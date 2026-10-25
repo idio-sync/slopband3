@@ -141,3 +141,15 @@ TEST_CASE("a line drawn: nothing for an empty line or no height") {
     CHECK(Rasterize(Layout(font, "", 10, 20, 20), texture, 10).width == 0);
     CHECK(Rasterize(Layout(font, "A", 10, 20, 20), texture, 0).alpha.empty());
 }
+
+TEST_CASE("the network's lines are set in the game's font only where it has every character as it is") {
+    const band3::milo::Font f = TwoCellFont();
+    CHECK(FontCovers(f, "AB"));
+    CHECK(FontCovers(f, "A B"));
+    CHECK(FontCovers(f, ""));
+    // a password's lower case isn't the font's capitals
+    CHECK_FALSE(FontCovers(f, "Ab"));
+    CHECK_FALSE(FontCovers(f, "A1"));
+    // UTF-8 bytes past ASCII, which ImGui's font sets instead
+    CHECK_FALSE(FontCovers(f, "A\xC3\xA9"));
+}

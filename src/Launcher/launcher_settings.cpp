@@ -583,19 +583,18 @@ constexpr Setting kSettings[] = {
      .about = "With the Black Background modifier, keeps a venue drawn black, so its lights "
               "still reach the Stage Kits."},
     {.cvar = "wifi_hotspot", .category = kLights, .section = "Wi-Fi hotspot",
-     .label = "Wi-Fi hotspot", .widget = kCheckbox, .deck_only = true, .linux_only = true,
-     .about = "Makes a Wi-Fi network of this Deck's own while band3 runs, for the wireless "
-              "Stage Kits to join where there's no other Wi-Fi. The Deck leaves the network "
-              "it's on until band3 quits or this is off."},
+     .label = "Wi-Fi hotspot", .widget = kCheckbox, .hotspot = true,
+     .about = "Makes a Wi-Fi network of this machine's own while band3 runs, for the wireless "
+              "Stage Kits and phones to join where there's no other Wi-Fi. The Music Library "
+              "shows its name and password. A Deck leaves the network it's on until band3 "
+              "quits or this is off."},
     {.cvar = "wifi_hotspot_name", .category = kLights, .section = "Wi-Fi hotspot",
-     .label = "Network name", .widget = kText, .shown_when = kWithHotspot, .deck_only = true,
-     .linux_only = true,
+     .label = "Network name", .widget = kText, .shown_when = kWithHotspot, .hotspot = true,
      .about = "The hotspot's name, which each Pico W kit is set to join."},
     {.cvar = "wifi_hotspot_password", .category = kLights, .section = "Wi-Fi hotspot",
-     .label = "Password", .widget = kText, .shown_when = kWithHotspot, .deck_only = true,
-     .linux_only = true,
+     .label = "Password", .widget = kText, .shown_when = kWithHotspot, .hotspot = true,
      .about = "The hotspot's password, 8 to 63 characters, which each Pico W kit is set to "
-              "join with. Shown, so you can copy it to the kits."},
+              "join with. Shown, so you can copy it to the kits, and on screen for guests."},
 
     // Online
     {.cvar = "liveless", .category = kOnline, .section = "Online play", .label = "Play online",
@@ -1030,13 +1029,14 @@ std::string_view SettingsModel::Description(std::string_view cvar) const {
 bool SettingsModel::Available(const Setting& setting) const {
     const CvarFacts* facts = Facts(setting.cvar);
     if (!facts || !facts->exists) return false;
-    if (setting.linux_only && env_.windows) return false;
     return !setting.windows_only || env_.windows;
 }
 
 bool SettingsModel::Visible(const Setting& setting) const {
     if (!Available(setting) || setting.widget == Widget::kNone) return false;
     if (setting.deck_only && !env_.steam_deck) return false;
+    // a Deck running Linux, or Windows not on a Deck (not through Proton)
+    if (setting.hotspot && env_.windows == env_.steam_deck) return false;
     if (!ForRenderer(setting.renderers)) return false;
     if (setting.shown_when.cvar.empty()) return true;
     const CvarFacts* facts = Facts(setting.shown_when.cvar);

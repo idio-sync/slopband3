@@ -148,6 +148,7 @@ add_executable(band3_tests
     kit_sender_test.cpp
     lights_view_test.cpp
     hotspot_plan_test.cpp
+    hotspot_windows_plan_test.cpp
     heap_report_test.cpp
     ${BAND3_ROOT}/src/Audio/mic_mapping_status.cpp
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
@@ -202,6 +203,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/settings_reference.cpp
     ${BAND3_ROOT}/src/Launcher/mic_level.cpp
     ${BAND3_ROOT}/src/Lights/hotspot_plan.cpp
+    ${BAND3_ROOT}/src/Lights/hotspot_windows_plan.cpp
     ${BAND3_ROOT}/src/Lights/kit_sender.cpp
     ${BAND3_ROOT}/src/Lights/lights_view.cpp
     ${BAND3_ROOT}/src/Lights/pico_fleet.cpp

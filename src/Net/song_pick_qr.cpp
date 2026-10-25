@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 #include "src/Hooks/aspect.h"
+#include "src/Lights/hotspot.h"
 #include "src/Net/http_game.h"
 #include "src/Net/http_server.h"
 #include "src/Net/local_address.h"
@@ -88,14 +89,18 @@ struct SongPickQrDialog::State {
     std::optional<Modules> code;
     std::chrono::steady_clock::time_point checked{};
     bool checked_once = false;
-    // the caption's lines, white in their alpha, made for this address at
-    // these heights with this drawer
+    // how to join band3's own Wi-Fi network, while phones can (kWifiLabel's
+    // and kPasswordLabel's lines), else empty; looked up with the address
+    std::string wifi, password;
+    // the caption's lines, white in their alpha, made for this address and
+    // network at these heights with this drawer; a line the font can't set
+    // as it is has no texture, and is set in ImGui's font
     struct LineTexture {
         std::unique_ptr<rex::ui::ImmediateTexture> texture;
         int width = 0, height = 0;
     };
-    LineTexture title, address;
-    std::string lines_url;
+    LineTexture title, address, wifi_line, password_line;
+    std::string lines_key;
     int title_h = 0, address_h = 0;
     rex::ui::ImmediateDrawer* lines_drawer = nullptr;
 };
@@ -113,12 +118,18 @@ void SongPickQrDialog::OnDraw(ImGuiIO& io) {
     if (!s.checked_once || now - s.checked >= kAddressCheck) {
         s.checked_once = true;
         s.checked = now;
+        // on band3's own network, its address there, where the phones that
+        // join it reach the page
+        const lights::hotspot::Status hotspot = lights::hotspot::Current();
+        const bool join = lights::hotspot::PhonesCanJoin(hotspot);
         std::string url;
         if (const auto listening = http::ListeningOn()) {
-            const std::string local =
-                listening->address == "0.0.0.0" ? net::LocalAddress() : std::string();
+            std::string local;
+            if (listening->address == "0.0.0.0") local = join ? hotspot.address : net::LocalAddress();
             url = PageUrl(listening->address, local, listening->port);
         }
+        s.wifi = join ? kWifiLabel + hotspot.name : std::string();
+        s.password = join ? kPasswordLabel + hotspot.password : std::string();
         if (url != s.url) {
             s.url = url;
             s.code = url.empty() ? std::nullopt : Encode(url, kQuiet);
@@ -155,23 +166,28 @@ void SongPickQrDialog::OnDraw(ImGuiIO& io) {
         }
     }
 
-    // the caption: two lines beside the code, the second's bottom level with it
+    // the caption: two lines beside the code, the second's bottom level with
+    // it, and above them the network's two while phones can join it
     const float caption_left = left + side + std::round(kCaptionGap * scale);
     const int title_h = std::max(1, int(std::lround(kTitlePx * scale)));
     const int address_h = std::max(1, int(std::lround(kAddressPx * scale)));
     const float line_gap = std::max(1.0f, std::round(kLineGap * scale));
     const float address_top = bottom - float(address_h);
     const float title_top = address_top - line_gap - float(title_h);
+    const float password_top = title_top - line_gap - float(address_h);
+    const float wifi_top = password_top - line_gap - float(address_h);
     const std::string address = Caption(s.url);
+    const std::string lines_key = s.url + '\n' + s.wifi + '\n' + s.password;
 
     rex::ui::ImmediateDrawer* drawer = drawer_ ? drawer_() : nullptr;
     const bool font_ready = s.font->status == FontLoad::Status::kReady;
     if (font_ready && drawer &&
-        (s.lines_url != s.url || s.title_h != title_h || s.address_h != address_h ||
+        (s.lines_key != lines_key || s.title_h != title_h || s.address_h != address_h ||
          s.lines_drawer != drawer)) {
         auto make = [&](std::string_view text, int height) {
             State::LineTexture out;
             const FontLoad& f = *s.font;
+            if (text.empty() || !FontCovers(f.font, text)) return out;
             const Mask mask = Rasterize(Layout(f.font, text, float(height), f.texture.width, f.texture.height),
                                         f.texture, height);
             if (mask.width <= 0) return out;
@@ -186,27 +202,36 @@ void SongPickQrDialog::OnDraw(ImGuiIO& io) {
         };
         s.title = make(kTitle, title_h);
         s.address = make(address, address_h);
-        s.lines_url = s.url;
+        s.wifi_line = make(s.wifi, address_h);
+        s.password_line = make(s.password, address_h);
+        s.lines_key = lines_key;
         s.title_h = title_h;
         s.address_h = address_h;
         s.lines_drawer = drawer;
     }
-    auto put = [&](const State::LineTexture& line, float y, uint8_t grey) {
-        const ImTextureRef texture(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(line.texture.get())));
-        draw->AddImage(texture, ImVec2(caption_left, y),
-                       ImVec2(caption_left + float(line.width), y + float(line.height)), ImVec2(0, 0),
-                       ImVec2(1, 1), Grey(grey));
+    // a line in the game's font, or in ImGui's at the same height where
+    // there's none (no font, no drawer, or characters it lacks)
+    const bool textures = font_ready && s.lines_drawer == drawer && s.lines_key == lines_key;
+    const bool imgui_only = s.font->status == FontLoad::Status::kFailed || !drawer;
+    if (!textures && !imgui_only) return;
+    auto put = [&](const State::LineTexture& line, std::string_view text, float y, int height,
+                   uint8_t grey) {
+        if (text.empty()) return;
+        if (textures && line.texture) {
+            const ImTextureRef texture(
+                static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(line.texture.get())));
+            draw->AddImage(texture, ImVec2(caption_left, y),
+                           ImVec2(caption_left + float(line.width), y + float(line.height)), ImVec2(0, 0),
+                           ImVec2(1, 1), Grey(grey));
+            return;
+        }
+        draw->AddText(ImGui::GetFont(), float(height), ImVec2(caption_left, y), Grey(grey),
+                      text.data(), text.data() + text.size());
     };
-    if (font_ready && s.lines_drawer == drawer && s.title.texture && s.address.texture) {
-        put(s.title, title_top, kTitleGrey);
-        put(s.address, address_top, kAddressGrey);
-    } else if (s.font->status == FontLoad::Status::kFailed || !drawer) {
-        // without the game's font, ImGui's at the same heights
-        draw->AddText(ImGui::GetFont(), float(title_h), ImVec2(caption_left, title_top), Grey(kTitleGrey),
-                      kTitle);
-        draw->AddText(ImGui::GetFont(), float(address_h), ImVec2(caption_left, address_top),
-                      Grey(kAddressGrey), address.c_str());
-    }
+    put(s.wifi_line, s.wifi, wifi_top, address_h, kAddressGrey);
+    put(s.password_line, s.password, password_top, address_h, kAddressGrey);
+    put(s.title, kTitle, title_top, title_h, kTitleGrey);
+    put(s.address, address, address_top, address_h, kAddressGrey);
 }
 
 }  // namespace band3::song_pick_qr

@@ -24,6 +24,17 @@ std::string Caption(std::string_view url) {
     return out;
 }
 
+bool FontCovers(const milo::Font& font, std::string_view text) {
+    for (const char c : text) {
+        const auto code = static_cast<unsigned char>(c);
+        if (code == ' ') continue;
+        const bool has = std::any_of(font.glyphs.begin(), font.glyphs.end(),
+                                     [code](const milo::Glyph& g) { return g.code == code; });
+        if (!has) return false;
+    }
+    return true;
+}
+
 std::optional<Modules> Encode(const std::string& text, int quiet) {
     try {
         const auto qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);

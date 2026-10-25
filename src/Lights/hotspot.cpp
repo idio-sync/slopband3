@@ -1,4 +1,15 @@
 #include "hotspot.h"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#endif
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -10,6 +21,7 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include "hotspot_plan.h"
+#include "wifi_direct_network.h"
 #include "src/Video/child_process.h"
 #include "src/settings.h"
 #include "src/steam_deck.h"
@@ -155,6 +167,7 @@ private:
         next_check_ = Clock::now() + kCheckInterval;
         SetStatus({.state = Status::State::kOn,
                    .name = wanted->name,
+                   .password = wanted->password,
                    .address = address,
                    .link_local = addressing == Addressing::kLinkLocal});
     }
@@ -191,6 +204,115 @@ private:
     Clock::time_point next_check_{};
 };
 
+#ifdef _WIN32
+// how often the address is looked up until Windows gives it one
+constexpr auto kAddressWait = 1s;
+// times in a row Windows may stop it before band3 stops starting it again
+constexpr int kMaxRestarts = 3;
+// running this long, a stop isn't counted with the ones before it
+constexpr auto kSteady = 60s;
+
+// Windows' Wi-Fi Direct network (wifi_direct_network.h): nothing outlives
+// band3, so there's nothing a crash left up to take down at the start
+class WindowsRunner {
+public:
+    void Run() {
+        std::optional<Config> applied;
+        bool acted = false;
+        for (;;) {
+            std::optional<Config> wanted;
+            Clock::time_point since;
+            {
+                std::unique_lock<std::mutex> lock(g.mutex);
+                g.cv.wait_for(lock, 250ms, [] { return g.stop; });
+                if (g.stop) break;
+                wanted = g.wanted;
+                since = g.wanted_since;
+            }
+            const auto now = Clock::now();
+            if (!acted || (wanted != applied && now - since >= kSettle)) {
+                Apply(wanted);
+                applied = wanted;
+                acted = true;
+            }
+            if (network_ && Clock::now() >= next_check_) Check(Clock::now());
+        }
+        g.cancel = false;
+        network_.reset();
+    }
+
+private:
+    void Apply(const std::optional<Config>& wanted) {
+        if (network_) REXLOG_INFO("Hotspot: stopping it");
+        network_.reset();
+        restarts_ = 0;
+        if (!wanted) return SetStatus({});
+        if (const std::string problem = ConfigProblem(*wanted); !problem.empty()) {
+            return SetStatus({.state = Status::State::kProblem, .problem = problem});
+        }
+        config_ = *wanted;
+        StartNetwork();
+    }
+
+    void StartNetwork() {
+        SetStatus({.state = Status::State::kStarting, .name = config_.name});
+        auto network = std::make_unique<WifiDirectNetwork>();
+        if (const std::string problem = network->Start(config_, g.cancel); !problem.empty() || g.cancel) {
+            if (!g.cancel) SetStatus(Problem(problem));
+            return;
+        }
+        network_ = std::move(network);
+        name_ = network_->Name();
+        if (name_.empty()) name_ = config_.name;
+        address_.reset();
+        started_ = Clock::now();
+        next_check_ = started_;
+        REXLOG_INFO("Hotspot: {} is up (Wi-Fi Direct)", name_);
+        SetStatus(On());
+    }
+
+    void Check(Clock::time_point now) {
+        next_check_ = now + (address_ ? kCheckInterval : kAddressWait);
+        if (!network_->Running()) {
+            network_.reset();
+            if (now - started_ >= kSteady) restarts_ = 0;
+            if (++restarts_ > kMaxRestarts) {
+                return SetStatus(Problem("The hotspot stopped, and didn't start again. Turn Wi-Fi hotspot "
+                                         "off, then on, to try again."));
+            }
+            REXLOG_WARN("Hotspot: Windows stopped it; starting it again");
+            return StartNetwork();
+        }
+        const auto address = CurrentHotspotAddress();
+        if (address == address_) return;
+        address_ = address;
+        if (address_) {
+            REXLOG_INFO("Hotspot: this PC at {} on {}{}", address_->address, name_,
+                        address_->link_local ? " (link-local: Windows hands out no addresses)" : "");
+        }
+        SetStatus(On());
+    }
+
+    Status On() const {
+        Status status{.state = Status::State::kOn, .name = name_, .password = config_.password};
+        if (address_) {
+            status.address = address_->address;
+            status.link_local = address_->link_local;
+            status.broadcast = htonl(address_->broadcast);
+        }
+        return status;
+    }
+
+    Config config_;
+    std::unique_ptr<WifiDirectNetwork> network_;
+    std::string name_;
+    std::optional<HotspotAddress> address_;
+    Clock::time_point started_{};
+    Clock::time_point next_check_{};
+    int restarts_ = 0;
+};
+#endif
+
 }
 
 void Follow() {
@@ -205,11 +327,16 @@ void Follow() {
 }
 
 void Start() {
-#ifndef _WIN32
     std::lock_guard<std::mutex> lock(g_lifecycle_mutex);
     if (g_started) return;
-    // a test harness run leaves the Deck's Wi-Fi alone
-    if (!steam_deck::IsSteamDeck() || REXCVAR_GET(test_port) != 0) return;
+    // a test harness run leaves the Wi-Fi alone
+    if (REXCVAR_GET(test_port) != 0) return;
+#ifdef _WIN32
+    // through Proton on a Deck there's no Wi-Fi Direct
+    if (steam_deck::IsSteamDeck()) return;
+#else
+    if (!steam_deck::IsSteamDeck()) return;
+#endif
     g_started = true;
     Follow();
     {
@@ -217,6 +344,9 @@ void Start() {
         g.stop = false;
     }
     g.cancel = false;
+#ifdef _WIN32
+    g.thread = std::thread([] { WindowsRunner().Run(); });
+#else
     g.thread = std::thread([] { Runner().Run(); });
 #endif
 }

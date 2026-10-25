@@ -82,6 +82,12 @@ if(WIN32)
     target_link_options(band3 PRIVATE "LINKER:/DEBUG" "LINKER:/OPT:REF" "LINKER:/OPT:ICF")
 endif()
 
+# Wi-Fi Direct (WinRT) and the adapters' addresses, for the Windows hotspot
+# (src/Lights/wifi_direct_network.cpp)
+if(WIN32)
+    target_link_libraries(band3 PRIVATE windowsapp iphlpapi)
+endif()
+
 # Media Foundation, which decodes music videos without FFmpeg (src/Video/video_decoder_mf.cpp)
 if(WIN32)
     target_link_libraries(band3 PRIVATE mfplat mfreadwrite mfuuid)

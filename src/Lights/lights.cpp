@@ -363,13 +363,15 @@ uint32_t SubnetBroadcast() {
 
 // where a broadcast goes: 255.255.255.255 and the default route's subnet,
 // and the networks the default route doesn't reach (the Steam Deck's own
-// hotspot, src/Lights/hotspot.h)
+// hotspot; a Windows PC's, which the hotspot's status names, src/Lights/hotspot.h)
 std::vector<uint32_t> BroadcastsNow() {
     std::vector<uint32_t> out{Broadcast()};
     if (const uint32_t subnet = SubnetBroadcast()) out.push_back(subnet);
-    for (const uint32_t other : net::OtherNetworkBroadcasts()) {
-        if (std::find(out.begin(), out.end(), other) == out.end()) out.push_back(other);
-    }
+    auto add = [&out](uint32_t to) {
+        if (to && std::find(out.begin(), out.end(), to) == out.end()) out.push_back(to);
+    };
+    for (const uint32_t other : net::OtherNetworkBroadcasts()) add(other);
+    add(hotspot::Current().broadcast);
     return out;
 }
 

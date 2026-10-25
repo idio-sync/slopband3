@@ -257,9 +257,9 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `wifi_hotspot`<br>Wi-Fi hotspot | `false` | `true`, `false` | On a Steam Deck: run a Wi-Fi network of the Deck's own while band3 runs, for the wireless Stage Kits (Pico W) to join where there's no other Wi-Fi. NetworkManager runs it (nmcli), on 2.4 GHz, which is all a Pico W can join. It takes the Deck's Wi-Fi off the network it was on until band3 quits or this is turned off. Without dnsmasq, which SteamOS doesn't have, nothing hands out addresses, so the kits that join pick link-local ones (169.254.x.x) themselves. Not under the test harness |
-| `wifi_hotspot_name`<br>Network name | `band3` | text | The Steam Deck hotspot's network name (SSID): 1 to 32 bytes |
-| `wifi_hotspot_password`<br>Password | *(empty)* | text | The Steam Deck hotspot's WPA2 password: 8 to 63 letters, digits and symbols. The hotspot doesn't start without one |
+| `wifi_hotspot`<br>Wi-Fi hotspot | `false` | `true`, `false` | Run a Wi-Fi network of this machine's own while band3 runs, for the wireless Stage Kits (Pico W) to join where there's no other Wi-Fi, and phones too: the Music Library's QR code then shows its name and password. On a Steam Deck running Linux, NetworkManager runs it (nmcli), on 2.4 GHz, which is all a Pico W can join; it takes the Deck's Wi-Fi off the network it was on until band3 quits or this is turned off. Without dnsmasq, which SteamOS doesn't have, nothing hands out addresses, so the kits that join pick link-local ones (169.254.x.x) themselves, and the QR code doesn't show how to join. On Windows, Wi-Fi Direct runs it, which needs no internet connection and a Wi-Fi card that can cast to a wireless display; Windows picks the band and hands out addresses (192.168.137.x), and where the card can, the PC stays on the network it's on. Not through Proton, nor under the test harness |
+| `wifi_hotspot_name`<br>Network name | `band3` | text | The hotspot's network name (SSID): 1 to 32 bytes |
+| `wifi_hotspot_password`<br>Password | *(empty)* | text | The hotspot's WPA2 password: 8 to 63 letters, digits and symbols, shown on screen with the Music Library's QR code while the hotspot is on. The hotspot doesn't start without one |
 
 ## Online
 

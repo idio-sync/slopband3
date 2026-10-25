@@ -1313,6 +1313,15 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             case State::kOff: break;
             case State::kStarting: chip("Starting the hotspot", ChipKind::kInfo); break;
             case State::kOn:
+#ifdef _WIN32
+                chip("On: " + hotspot.name + (hotspot.address.empty() ? "" : ", this PC at " + hotspot.address),
+                     ChipKind::kGood);
+                if (hotspot.link_local) {
+                    note("Windows hands out no addresses on it, so a kit that joins picks its own: Pico W "
+                         "firmware with link-local (AutoIP) addressing does. Phones may not stay on it.",
+                         color::kWarn);
+                }
+#else
                 chip("On: " + hotspot.name + (hotspot.address.empty() ? "" : ", this Deck at " + hotspot.address),
                      ChipKind::kGood);
                 if (hotspot.link_local) {
@@ -1320,6 +1329,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                          "address: Pico W firmware with link-local (AutoIP) addressing does.",
                          color::kWarn);
                 }
+#endif
                 break;
             case State::kProblem: note(hotspot.problem, color::kWarn); break;
             }

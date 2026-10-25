@@ -49,6 +49,19 @@ inline constexpr float kTitlePx = 15.0f, kAddressPx = 13.0f;
 inline constexpr uint8_t kTitleGrey = 193, kAddressGrey = 169;
 inline constexpr char kTitle[] = "SCAN TO PICK SONGS";
 
+// While band3's own Wi-Fi network is on and phones can join it
+// (lights/hotspot.h's PhonesCanJoin), two more lines above those: which
+// network to join and its password, address-sized, so the four fill the
+// code's height. The name and password as they are, not in capitals: both
+// are case-sensitive.
+inline constexpr char kWifiLabel[] = "WI-FI: ";
+inline constexpr char kPasswordLabel[] = "PASSWORD: ";
+
+// whether `font` has a glyph for each of `text`'s characters as it is (a
+// space needs none), so the line can be set in it without changing what it
+// says; else it's set in ImGui's font
+bool FontCovers(const milo::Font& font, std::string_view text);
+
 // where the game's 1280x720 frame lies in the window, in its pixels: the
 // largest centred 16:9 rectangle with `letterbox` (the picture letterboxed,
 // or the game's cameras filling a wider window, whose menus keep to the

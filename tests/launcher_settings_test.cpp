@@ -404,7 +404,7 @@ TEST_CASE("the Deck toggle does nothing off a Deck") {
     CHECK_FALSE(m2.Visible(*m2.Find("steam_deck_defaults")));
 }
 
-TEST_CASE("the hotspot's rows show only on a Steam Deck running Linux") {
+TEST_CASE("the hotspot's rows show on a Steam Deck running Linux, and on Windows off a Deck") {
     Fixture f;
     f.env.cvars["wifi_hotspot"] = Facts(ValueType::kBool, "false");
     f.env.cvars["wifi_hotspot_name"] = Facts(ValueType::kString, "band3");
@@ -412,10 +412,10 @@ TEST_CASE("the hotspot's rows show only on a Steam Deck running Linux") {
     f.store.values["wifi_hotspot_name"] = "band3";
     const Setting table[] = {
         {.cvar = "wifi_hotspot", .category = Category::kLights, .section = "Wi-Fi hotspot",
-         .label = "Wi-Fi hotspot", .widget = Widget::kCheckbox, .deck_only = true, .linux_only = true},
+         .label = "Wi-Fi hotspot", .widget = Widget::kCheckbox, .hotspot = true},
         {.cvar = "wifi_hotspot_name", .category = Category::kLights, .section = "Wi-Fi hotspot",
          .label = "Network name", .widget = Widget::kText, .shown_when = {"wifi_hotspot", "true"},
-         .deck_only = true, .linux_only = true},
+         .hotspot = true},
     };
     for (const bool deck : {false, true}) {
         for (const bool windows : {false, true}) {
@@ -423,8 +423,9 @@ TEST_CASE("the hotspot's rows show only on a Steam Deck running Linux") {
             f.env.steam_deck = deck;
             f.env.windows = windows;
             SettingsModel m(table, f.env, f.store);
-            CHECK(m.Visible(*m.Find("wifi_hotspot")) == (deck && !windows));
-            CHECK(m.Visible(*m.Find("wifi_hotspot_name")) == (deck && !windows));
+            // the Windows build on a Deck runs through Proton, which has no Wi-Fi Direct
+            CHECK(m.Visible(*m.Find("wifi_hotspot")) == (deck != windows));
+            CHECK(m.Visible(*m.Find("wifi_hotspot_name")) == (deck != windows));
         }
     }
 }
