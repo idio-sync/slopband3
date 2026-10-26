@@ -1,0 +1,236 @@
+# Builds a commit's zip for Linux and Windows, then replaces the rolling
+# nightly release with one holding both, its tag moved to the commit
+# (tools/publish_nightly.py --release). Nothing is published unless both build.
+#
+# It runs at 9 pm New York time: GitHub's schedules are UTC, so there's one
+# for each of EDT and EST, and the one that isn't 9 pm then skips. A scheduled
+# run also skips a commit whose zips are out already. The package-main skill
+# starts it for a pushed commit (publish_nightly.py --dispatch <commit>), and
+# Actions > Nightly > Run workflow does too; those always build.
+#
+# Codegen needs a default.xex: Rock Band 3 Deluxe's, which its repository
+# publishes and band3's function tables are for, pinned and checked. It's
+# never uploaded, nor is generated/. A cold build is hours on these 4-core
+# runners, nearly all of it the generated code; sccache keeps the objects in
+# the Actions cache, so it's only that long when the xex, band3_functions.toml,
+# band3_rb3dx.toml, the SDK or the compiler change. Each platform's band3.map
+# and band3.pdb (Windows), which resolve its crash traces, are kept as the
+# run's artifacts for 90 days, not put on the release.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 1 * * *"  # 9 pm EDT
+    - cron: "0 2 * * *"  # 9 pm EST
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to build (empty for the branch's head)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+env:
+  REXGLUE_SDK_TAG: nightly-20260925-5cf287f4
+  REXGLUE_SDK_VERSION: 0.10.0.15-dev.g5cf287f
+  # Deluxe's default.xex as of 12ff022 ("Fix an exploitable security issue in the executables")
+  XEX_URL: https://raw.githubusercontent.com/hmxmilohax/rock-band-3-deluxe/12ff02206ef64aceee0a6b35cf4a7f93c6ab0755/platform/xbox/default.xex
+  XEX_SHA256: 6639ce25745505b598480499ca53b421fdec5604d813f5ee2c8152ecdad2a5ea
+  SCCACHE_GHA_ENABLED: "true"
+
+jobs:
+  plan:
+    name: Decide
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.decide.outputs.commit }}
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+
+      - name: Decide
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          build=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            if [ "$(TZ=America/New_York date +%Z)" = EDT ]; then want="0 1 * * *"; else want="0 2 * * *"; fi
+            if [ "$SCHEDULE" != "$want" ]; then
+              echo "it isn't 9 pm in New York on this schedule ($SCHEDULE)"
+              build=false
+            elif python3 tools/publish_nightly.py --published "$commit"; then
+              build=false
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.preset }})
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      # one failing means nothing is published, so don't spend hours on the other
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sdk: linux-amd64
+            preset: linux-amd64-release
+          - os: windows-latest
+            sdk: win-amd64
+            preset: win-amd64-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          # package.py names the zip by HEAD and links its source
+          fetch-depth: 0
+
+      # the same cache as ci.yml's compile check
+      - name: Cache ReXGlue SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-sdk
+          key: rexglue-sdk-${{ env.REXGLUE_SDK_VERSION }}-${{ matrix.sdk }}
+
+      - name: Download ReXGlue SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-${{ matrix.sdk }}.zip"
+          mkdir -p .ci-sdk
+          unzip -q sdk.zip -d .ci-sdk
+          rm sdk.zip
+
+      # where the presets and package.py (for the SDK's licenses) look for it;
+      # on Windows a junction, as Git Bash's ln -s copies
+      - name: Link SDK
+        run: |
+          config=$(find .ci-sdk -path '*/lib/cmake/rexglue/rexglueConfig.cmake' | head -n 1)
+          test -n "$config" || { echo "rexglueConfig.cmake not found in the SDK zip"; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            root=$(cd "$(dirname "$config")/../../.." && pwd -W)
+            powershell -NoProfile -Command "New-Item -ItemType Junction -Path .rexglue-sdk -Target '$root' | Out-Null"
+          else
+            ln -s "$(cd "$(dirname "$config")/../../.." && pwd)" .rexglue-sdk
+          fi
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+
+      - name: Install Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja --no-progress -y
+
+      - name: Set up MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      # the runner's LLVM, ahead of anything the MSVC environment put on PATH
+      - name: Put LLVM first (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+          "/c/Program Files/LLVM/bin/clang++" --version
+
+      - name: Fetch default.xex
+        run: |
+          mkdir -p assets
+          curl -fsSL -o assets/default.xex "$XEX_URL"
+          echo "$XEX_SHA256  assets/default.xex" | sha256sum -c
+
+      - uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Codegen
+        run: .rexglue-sdk/bin/rexglue codegen band3_manifest.toml
+
+      # Windows: the standard libraries as clang's GNU-style driver spells
+      # them, as the local configure (out/configure.cmd) passes them
+      - name: Configure
+        # CMakeLists.txt reads band3's Last.fm API account from these
+        env:
+          BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
+          BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
+        run: |
+          args=(--preset=${{ matrix.preset }}
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+          if [ "$RUNNER_OS" = Windows ]; then
+            libs="-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames"
+            args+=("-DCMAKE_CXX_STANDARD_LIBRARIES=$libs" "-DCMAKE_C_STANDARD_LIBRARIES=$libs")
+          fi
+          cmake "${args[@]}"
+
+      - name: Build
+        run: ninja -C out/build/${{ matrix.preset }}
+
+      - name: Cache stats
+        if: always()
+        run: sccache --show-stats
+
+      # codegen rewrites the manifest's line endings, which package.py would call
+      # uncommitted changes
+      - name: Package
+        run: |
+          git checkout -- band3_manifest.toml
+          git status --porcelain --untracked-files=no
+          py=python; [ "$RUNNER_OS" = Windows ] || py=python3
+          $py tools/package.py --build-dir out/build/${{ matrix.preset }} 2>&1 | tee package.log
+          if grep -q "no Last.fm API key" package.log; then
+            echo "::warning::this build has no Last.fm API key (the BAND3_LASTFM_API_* secrets)"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.preset }}
+          path: out/package/slopband3-*-${{ matrix.preset }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Keep the symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ matrix.preset }}
+          path: |
+            out/package/slopband3-*-${{ matrix.preset }}.map
+            out/package/slopband3-*-${{ matrix.preset }}.pdb
+          retention-days: 90
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zip-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/publish_nightly.py --release "${{ needs.plan.outputs.commit }}" dist/*.zip
