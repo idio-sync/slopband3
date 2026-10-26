@@ -6,6 +6,7 @@
 #pragma once
 
 #include <rex/rex_app.h>
+#include <rex/system/gpu_plugin.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ui/imgui_dialog.h>
@@ -137,6 +138,22 @@ class DebugOverlayDialog : public rex::ui::ImGuiDialog {
   std::chrono::steady_clock::time_point rate_since_ = std::chrono::steady_clock::now();
 };
 
+namespace band3 {
+
+// settings::kStartupDefaults for those still at their default. A setting
+// the GPU plugin defines doesn't exist until the plugin loads, so it's
+// skipped until the call after that.
+inline void ApplyStartupDefaults() {
+  for (const auto& d : band3::settings::kStartupDefaults) {
+    if (rex::cvar::GetFlagSource(d.cvar) == rex::cvar::Source::kDefault &&
+        rex::cvar::SetFlagByName(d.cvar, d.value)) {
+      rex::cvar::ClearPendingRestartFlags();
+    }
+  }
+}
+
+}  // namespace band3
+
 class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -214,13 +231,8 @@ class Band3App : public rex::ReXApp {
     band3::ApplyLegacyIni();
 
     // band3's defaults for SDK settings (a shorter audio queue, a window)
-    // unless told otherwise
-    for (const auto& d : band3::settings::kStartupDefaults) {
-      if (rex::cvar::GetFlagSource(d.cvar) == rex::cvar::Source::kDefault) {
-        rex::cvar::SetFlagByName(d.cvar, d.value);
-        rex::cvar::ClearPendingRestartFlags();
-      }
-    }
+    // unless told otherwise; the GPU plugin's once it's loaded (OnPreSetup)
+    band3::ApplyStartupDefaults();
 
 #ifndef _WIN32
     if (rex::cvar::GetFlagByName("input_backend") == "xinput") {
@@ -482,8 +494,13 @@ class Band3App : public rex::ReXApp {
     if (gpu.native_only) {
       config.gpu_plugin.clear();
       config.graphics = std::make_unique<sync_gpu::Band3GraphicsSystem>();
-    } else if (config.gpu_plugin.empty()) {
-      config.gpu_plugin = "xenos";
+    } else {
+      if (config.gpu_plugin.empty()) config.gpu_plugin = "xenos";
+      // loaded here rather than by the SDK right after this, so its settings
+      // exist for band3's defaults (render_target_path_vulkan) before it
+      // reads them; null leaves the SDK to load it and report the failure
+      config.graphics = rex::system::LoadGpuPlugin(config.gpu_plugin);
+      band3::ApplyStartupDefaults();
     }
     // the SDK's input drivers plus band3's (virtual and PS3/Wii instruments):
     // the launcher's, when it was shown (OnFinalizePaths), or a new one. The
