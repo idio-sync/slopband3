@@ -24,9 +24,16 @@ std::string Lower(std::string text) {
     return text;
 }
 
+// a folder's name as UTF-8, lowercased: path::string() converts to the
+// system's code page on Windows and throws on names outside it
+std::string LowerName(const fs::path& folder) {
+    const std::u8string name = folder.filename().u8string();
+    return Lower(std::string(name.begin(), name.end()));
+}
+
 // folders no game is copied into, and hidden ones
 bool PassedOver(const fs::path& folder) {
-    const std::string name = Lower(folder.filename().string());
+    const std::string name = LowerName(folder);
     if (name.empty() || name[0] == '.' || name[0] == '$') return true;
     constexpr std::string_view kSystem[] = {
         "windows", "system volume information", "programdata", "appdata", "node_modules",
@@ -51,9 +58,7 @@ std::vector<fs::path> ListFolders(const fs::path& folder) {
         if (!it->is_directory(type_ec) || PassedOver(it->path())) continue;
         out.push_back(it->path());
     }
-    std::ranges::sort(out, [](const fs::path& a, const fs::path& b) {
-        return Lower(a.filename().string()) < Lower(b.filename().string());
-    });
+    std::ranges::sort(out, [](const fs::path& a, const fs::path& b) { return LowerName(a) < LowerName(b); });
     return out;
 }
 

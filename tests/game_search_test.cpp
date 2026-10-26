@@ -99,6 +99,22 @@ TEST_CASE("a folder's folders are listed by name, files left out") {
     CHECK(folders[2].filename() == "c");
 }
 
+// names outside the system's code page (Japanese, emoji) on an English
+// Windows: path::string() throws on those, and the search thread died with it
+TEST_CASE("folders named outside the code page are listed and searched") {
+    Tree t;
+    t.Folder(fs::path(u8"音楽"));
+    t.Folder(fs::path(u8"\U0001F3B8 songs"));
+    const fs::path game = t.Game(fs::path(u8"ゲーム") / "Rock Band 3");
+    const fs::path roots[] = {t.root};
+    std::vector<fs::path> folders;
+    CHECK_NOTHROW(folders = ListFolders(t.root));
+    CHECK(folders.size() == 3);
+    std::vector<fs::path> found;
+    CHECK_NOTHROW(found = FindGameFolders(roots, SearchLimits{}));
+    CHECK(found == std::vector<fs::path>{game});
+}
+
 TEST_CASE("a drive reads with its name and size") {
     const std::string dot = " \xC2\xB7 ";
     CHECK(DriveText("D:\\", "Games", 1'800'000'000'000) == "D:\\  Games" + dot + "1.8 TB");

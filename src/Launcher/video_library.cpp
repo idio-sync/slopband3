@@ -53,7 +53,7 @@ std::string Lower(std::string_view s) {
 }
 
 bool IsVideo(const fs::path& p) {
-    const std::string ext = Lower(p.extension().string());
+    const std::string ext = Lower(rex::path_to_utf8(p.extension()));
     return std::any_of(std::begin(video::kVideoExtensions), std::end(video::kVideoExtensions),
                        [&](std::string_view v) { return v == ext; });
 }

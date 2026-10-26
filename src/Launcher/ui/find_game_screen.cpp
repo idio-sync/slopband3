@@ -54,7 +54,12 @@ void FindGameScreen::StartSearch() {
     if (search_) search_->stop = true;
     search_ = std::make_shared<Search>();
     std::thread([search = search_, roots = roots_] {
-        std::vector<fs::path> found = FindGameFolders(roots, SearchLimits{}, &search->stop, &search->looked_in);
+        std::vector<fs::path> found;
+        // a throw on a detached thread ends the whole program, with no log
+        try {
+            found = FindGameFolders(roots, SearchLimits{}, &search->stop, &search->looked_in);
+        } catch (const std::exception&) {
+        }
         std::lock_guard lock(search->mutex);
         search->found = std::move(found);
         search->done = true;
