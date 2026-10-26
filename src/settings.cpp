@@ -639,6 +639,12 @@ REXCVAR_DEFINE_INT32(char_heap_size, 0, "Band3/Advanced/Memory",
     .validator(ValidHeapSize)
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_INT32(max_song_count, 32000, "Band3/Advanced/Memory",
+    "The most songs the game loads, DLC and custom songs included (Rock Band 3's is 3000, "
+    "Rock Band 3 Deluxe's 8000, and 32000 Deluxe's on a PS3 with more memory)")
+    .range(3000, 32000)
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 // Band3/Advanced/Scrobbling: where scrobbles go, for a test server
 
 REXCVAR_DEFINE_STRING(lastfm_api_url, "https://ws.audioscrobbler.com/2.0/",
@@ -1443,6 +1449,7 @@ void SnapshotStartupSettings() {
         .disable_metamusic = REXCVAR_GET(disable_metamusic),
         .main_heap_size = REXCVAR_GET(main_heap_size),
         .char_heap_size = REXCVAR_GET(char_heap_size),
+        .max_song_count = REXCVAR_GET(max_song_count),
         .events_target = REXCVAR_GET(events_target),
         .events_port = REXCVAR_GET(events_port),
         .discord_enabled = REXCVAR_GET(discord_enabled),
@@ -1498,6 +1505,7 @@ bool ReadAtStartupOnly(std::string_view name) {
     static constexpr std::string_view kNames[] = {
         // SnapshotStartupSettings' (most are kRequiresRestart too)
         "controller_type", "guitar_type", "rnd_sync", "disable_metamusic", "main_heap_size", "char_heap_size",
+        "max_song_count",
         "events_target", "events_port", "discord_enabled", "lastfm_enabled",
         "listenbrainz_enabled", "listenbrainz_token", "lastfm_api_url", "listenbrainz_api_url",
         "lastfm_api_key", "lastfm_api_secret",

@@ -372,6 +372,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `char_heap_size` | `0` | `0` to `134000000` | Character heap size in bytes, 0 = mem.dta's 32000000. At most 134000000 *Applies at the next start.* |
 | `main_heap_size` | `0` | `0` to `134000000` | Main heap size in bytes, 0 = 134000000, the most a heap can be (mem.dta's is 105000000, or 113000000 with Rock Band 3 Deluxe) *Applies at the next start.* |
+| `max_song_count` | `32000` | `3000` to `32000` | The most songs the game loads, DLC and custom songs included (Rock Band 3's is 3000, Rock Band 3 Deluxe's 8000, and 32000 Deluxe's on a PS3 with more memory) *Applies at the next start.* |
 
 ### Native renderer
 
