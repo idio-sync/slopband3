@@ -98,11 +98,12 @@ commit's source. No game files. `band3.map` and `band3.pdb` go beside the zip, n
 it: keep them to read crash reports from that build. With uncommitted changes to tracked
 files it stops unless `--allow-dirty`.
 
-The repository's rolling `nightly` release is built on GitHub by
-`.github/workflows/nightly.yml`, every evening at 9 pm New York time when main has
-moved, with Rock Band 3 Deluxe's published `default.xex`. It builds the Linux and Windows
-zips of one commit and, if both build, replaces the release with a new one holding them,
-its tag moved to that commit. The Last.fm key comes from the repository's
+The repository's nightly releases are built on GitHub by `.github/workflows/nightly.yml`,
+every evening at 9 pm New York time when main has moved, with Rock Band 3 Deluxe's
+published `default.xex`. It builds the Linux and Windows zips of one commit and, if both
+build, makes a release of them tagged `nightly-<date>-<commit>` and marked the latest
+(`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build
+with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
 `BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
 builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightly.py
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit

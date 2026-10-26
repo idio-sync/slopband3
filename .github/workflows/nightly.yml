@@ -1,6 +1,7 @@
-# Builds a commit's zip for Linux and Windows, then replaces the rolling
-# nightly release with one holding both, its tag moved to the commit
-# (tools/publish_nightly.py --release). Nothing is published unless both build.
+# Builds a commit's zip for Linux and Windows, then makes a release of both,
+# tagged nightly-<date>-<commit> and marked the latest, keeping the 10 newest
+# nightlies to roll back to (tools/publish_nightly.py --release). Nothing is
+# published unless both build.
 #
 # It runs at 9 pm New York time: GitHub's schedules are UTC, so there's one
 # for each of EDT and EST, and the one that isn't 9 pm then skips. A scheduled

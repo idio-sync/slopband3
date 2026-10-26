@@ -1,15 +1,17 @@
-"""publish_nightly: puts package.py's zips on the repository's rolling nightly release.
+"""publish_nightly: puts package.py's zips on the repository's nightly releases.
 
   python tools/publish_nightly.py --dispatch <commit>
   python tools/publish_nightly.py --published <commit>
   python tools/publish_nightly.py --release <commit> slopband3-<commit>-*.zip ...
 
 .github/workflows/nightly.yml builds a commit's zip for every platform, then
-calls --release, which replaces the nightly release with a new one holding
-those zips, its tag moved to the commit. A new release, rather than new zips
-on the old one, so the date GitHub shows for it is the build's. The workflow
-runs every evening (skipping a commit --published says is out already) and
-from --dispatch, which starts it for a pushed commit. A full build there takes
+calls --release, which makes a release of them, tagged nightly-<date>-<commit>
+and marked the latest (github.com/<repo>/releases/latest), and deletes all
+but the newest KEEP nightly releases and their tags, so a broken build can be
+rolled back from. The release is a draft until its zips are up, so it never
+shows without them, and its date is the build's. The workflow runs every
+evening (skipping a commit --published says is out already) and from
+--dispatch, which starts it for a pushed commit. A full build there takes
 hours; one whose generated code sccache already has, much less.
 
 The token is GITHUB_TOKEN or GH_TOKEN, else git's stored github.com
@@ -19,6 +21,7 @@ Standard library only.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -29,15 +32,18 @@ import urllib.parse
 import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# nightly-<date>-<commit>; plain "nightly" is the single rolling release this replaced
 TAG = "nightly"
+KEEP = 10
 WORKFLOW = "nightly.yml"
 # package.py's build folders, one zip each on the release
 BUILDS = ("linux-amd64-release", "win-amd64-release")
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
-NOTES = ("Rolling builds of main, one zip per platform, all from the commit this release's "
-         "tag points at (each zip's name has it). No game files: see README.txt in the zip.")
+NOTES = ("A nightly build of main, one zip per platform, all from the commit this release's "
+         "tag points at (each zip's name has it). Older nightlies are kept below, the last "
+         f"{KEEP}. No game files: see README.txt in the zip.")
 
 
 def git(*args, stdin=None):
@@ -99,36 +105,38 @@ class GitHub:
     def api(self, method, path, body=None):
         return self.call(method, f"{API}/repos/{self.repo}{path}", body)
 
-    def assets(self, release):
-        return self.api("GET", f"/releases/{release['id']}/assets?per_page=100") or []
+    def nightlies(self):
+        """The nightly releases, newest first."""
+        releases = self.api("GET", "/releases?per_page=100") or []
+        found = [r for r in releases
+                 if r["tag_name"] == TAG or r["tag_name"].startswith(TAG + "-")]
+        return sorted(found, key=lambda r: r["published_at"] or r["created_at"], reverse=True)
 
-    def move_tag(self, full):
-        if self.api("GET", f"/git/ref/tags/{TAG}"):
-            self.api("PATCH", f"/git/refs/tags/{TAG}", {"sha": full, "force": True})
-        else:
-            self.api("POST", "/git/refs", {"ref": f"refs/tags/{TAG}", "sha": full})
+    def delete(self, release):
+        """A release and its tag."""
+        self.api("DELETE", f"/releases/{release['id']}")
+        if not release["draft"] and self.api("GET", f"/git/ref/tags/{release['tag_name']}"):
+            self.api("DELETE", f"/git/refs/tags/{release['tag_name']}")
 
 
 def published(gh, commit):
-    """Whether the nightly release already holds commit's zip for every build."""
+    """Whether a nightly release already holds commit's zip for every build."""
     full = full_commit(commit)
-    release = gh.api("GET", f"/releases/tags/{TAG}")
-    if not release:
-        print("no nightly release yet")
-        return False
-    have = {m.group(3) for a in gh.assets(release)
-            if (m := ZIP_NAME.fullmatch(a["name"])) and not m.group(2)
-            and full.startswith(m.group(1))}
-    missing = [b for b in BUILDS if b not in have]
-    if missing:
-        print(f"the nightly release has no {', '.join(missing)} zip of {full[:7]}")
-        return False
-    print(f"the nightly release already has {full[:7]}'s zips")
-    return True
+    for release in gh.nightlies():
+        if release["draft"]:
+            continue
+        have = {m.group(3) for a in release["assets"]
+                if (m := ZIP_NAME.fullmatch(a["name"])) and not m.group(2)
+                and full.startswith(m.group(1))}
+        if all(b in have for b in BUILDS):
+            print(f"{release['tag_name']} already has {full[:7]}'s zips")
+            return True
+    print(f"no nightly release has {full[:7]}'s zips")
+    return False
 
 
 def release(gh, commit, zips):
-    """Replaces the nightly release with one at commit holding zips."""
+    """A new nightly release at commit holding zips, then the oldest pruned."""
     full = full_commit(commit)
     builds = []
     for path in zips:
@@ -142,24 +150,33 @@ def release(gh, commit, zips):
     if missing:
         sys.exit(f"no {', '.join(missing)} zip: the release has one for every build")
 
-    old = gh.api("GET", f"/releases/tags/{TAG}")
-    # keeps whatever it was set to on GitHub (a prerelease, or the latest release)
-    prerelease = old["prerelease"] if old else True
-    if old:
-        gh.api("DELETE", f"/releases/{old['id']}")
-        print(f"removed the release from {old['published_at']}")
-    gh.move_tag(full)
+    # the date the nightly ran (9 pm New York time is the next day in UTC)
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+    tag = f"{TAG}-{today:%Y%m%d}-{full[:7]}"
+    # the same commit rebuilt the same day, or a draft a failed upload left
+    for r in gh.nightlies():
+        if r["tag_name"] == tag:
+            gh.delete(r)
+            print(f"removed the earlier {tag}")
     new = gh.api("POST", "/releases", {
-        "tag_name": TAG, "name": f"Nightly {full[:7]}",
-        "body": f"{NOTES}\n\nBuilt from {full}.", "prerelease": prerelease,
-        **({} if prerelease else {"make_latest": "true"})})
+        "tag_name": tag, "target_commitish": full, "name": f"Nightly {today} · {full[:7]}",
+        "body": f"{NOTES}\n\nBuilt from {full}.", "draft": True, "prerelease": False})
     for path in zips:
         with open(path, "rb") as f:
             data = f.read()
         url = (f"{UPLOADS}/repos/{gh.repo}/releases/{new['id']}/assets?"
                + urllib.parse.urlencode({"name": os.path.basename(path)}))
         print(gh.call("POST", url, data, "application/zip")["browser_download_url"])
+    new = gh.api("PATCH", f"/releases/{new['id']}", {"draft": False, "make_latest": "true"})
     print(new["html_url"])
+
+    for r in gh.nightlies()[KEEP:]:
+        gh.delete(r)
+        print(f"removed {r['tag_name']}")
 
 
 def dispatch(gh, commit):
@@ -170,14 +187,14 @@ def dispatch(gh, commit):
 
 
 def main(argv):
-    p = argparse.ArgumentParser(description="Put package.py's zips on the nightly release.")
+    p = argparse.ArgumentParser(description="Put package.py's zips on a nightly release.")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dispatch", metavar="COMMIT",
                       help="start the nightly workflow on GitHub for COMMIT (pushed already)")
     mode.add_argument("--published", metavar="COMMIT",
-                      help="exit 0 if the nightly release has COMMIT's zips, else 1")
+                      help="exit 0 if a nightly release has COMMIT's zips, else 1")
     mode.add_argument("--release", metavar="COMMIT",
-                      help="replace the nightly release with one at COMMIT holding the zips")
+                      help="make a nightly release at COMMIT of the zips, pruning old ones")
     p.add_argument("zips", nargs="*", help="--release: a zip from tools/package.py per build")
     args = p.parse_args(argv)
     if bool(args.zips) != bool(args.release):
