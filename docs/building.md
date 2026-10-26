@@ -73,8 +73,14 @@ flake does with its revision.
 Last.fm scrobbling ([Integrations](integrations.md#scrobbling-lastfm-listenbrainz))
 signs its calls with an API account's key and shared secret. They aren't in the
 repository: pass them to the configure as `-DBAND3_LASTFM_API_KEY=<key>
--DBAND3_LASTFM_API_SECRET=<secret>`. Without them, Last.fm scrobbling logs that it isn't
-available. ListenBrainz needs nothing.
+-DBAND3_LASTFM_API_SECRET=<secret>`, or set environment variables of those names before
+configuring (a `-D` value wins). The nightly Linux build takes them from the repository's
+Actions secrets of the same names. Configure prints a line when it has none, and
+`tools/package.py` warns before zipping such a build. Without them, Last.fm scrobbling
+logs that it isn't available. ListenBrainz needs nothing.
+
+The environment variables are only read at configure time: after setting them, re-run
+the configure (or touch `CMakeLists.txt`) so an existing build folder picks them up.
 
 ## Packaging
 

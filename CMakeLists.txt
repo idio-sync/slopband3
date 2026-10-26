@@ -50,11 +50,24 @@ target_link_libraries(band3 PRIVATE ${CMAKE_DL_LIBS})
 
 # band3's Last.fm API account (last.fm/api/account/create), for scrobbling
 # (src/Net/scrobble.cpp); kept out of the repository and given at configure
-# time. Left empty, Last.fm scrobbling says it isn't configured.
+# time, as -D or as environment variables of the same names (the nightly's come
+# from the repository's Actions secrets). Left empty, Last.fm scrobbling says it
+# isn't configured.
 set(BAND3_LASTFM_API_KEY "" CACHE STRING "band3's Last.fm API key")
 set(BAND3_LASTFM_API_SECRET "" CACHE STRING "band3's Last.fm API shared secret")
+set(band3_lastfm_key "${BAND3_LASTFM_API_KEY}")
+set(band3_lastfm_secret "${BAND3_LASTFM_API_SECRET}")
+if(band3_lastfm_key STREQUAL "" AND DEFINED ENV{BAND3_LASTFM_API_KEY})
+    set(band3_lastfm_key "$ENV{BAND3_LASTFM_API_KEY}")
+endif()
+if(band3_lastfm_secret STREQUAL "" AND DEFINED ENV{BAND3_LASTFM_API_SECRET})
+    set(band3_lastfm_secret "$ENV{BAND3_LASTFM_API_SECRET}")
+endif()
+if(band3_lastfm_key STREQUAL "" OR band3_lastfm_secret STREQUAL "")
+    message(STATUS "band3: no Last.fm API key, so this build can't scrobble to Last.fm")
+endif()
 set_source_files_properties(src/Net/scrobble.cpp PROPERTIES COMPILE_DEFINITIONS
-    "BAND3_LASTFM_API_KEY=\"${BAND3_LASTFM_API_KEY}\";BAND3_LASTFM_API_SECRET=\"${BAND3_LASTFM_API_SECRET}\"")
+    "BAND3_LASTFM_API_KEY=\"${band3_lastfm_key}\";BAND3_LASTFM_API_SECRET=\"${band3_lastfm_secret}\"")
 # the SDK stages its runtime beside band3 on Windows and macOS only; Linux
 # looks for it there too ($ORIGIN)
 if(UNIX AND NOT APPLE)

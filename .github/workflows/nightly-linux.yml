@@ -85,6 +85,10 @@ jobs:
         run: .rexglue-sdk/bin/rexglue codegen band3_manifest.toml
 
       - name: Configure
+        # CMakeLists.txt reads band3's Last.fm API account from these
+        env:
+          BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
+          BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
         run: >
           cmake --preset=linux-amd64-release
           -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache

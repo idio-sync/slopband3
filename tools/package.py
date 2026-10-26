@@ -67,6 +67,16 @@ def source_url():
     return url.removesuffix(".git") if url.startswith("https://") else FALLBACK_URL
 
 
+def has_lastfm_key(build_dir):
+    """False when build.ninja compiles scrobble.cpp with an empty Last.fm API key
+    (CMakeLists.txt); None when there's no build.ninja to tell."""
+    ninja = os.path.join(build_dir, "build.ninja")
+    if not os.path.isfile(ninja):
+        return None
+    with open(ninja, encoding="utf-8", errors="replace") as f:
+        return not re.search(r'BAND3_LASTFM_API_KEY=\\?"\\?"', f.read())
+
+
 def binaries(build_dir):
     """band3's executable and the shared libraries beside it, and whether it's Windows's."""
     names = sorted(os.listdir(build_dir))
@@ -200,6 +210,9 @@ def main(argv):
         if diff and not args.allow_dirty:
             sys.exit(f"{diff}\ndocs/settings-reference.md isn't this build's: run "
                      "python tools/settings_reference.py and commit it, or pass --allow-dirty")
+    if has_lastfm_key(build_dir) is False:
+        print("warning: this build has no Last.fm API key, so its Last.fm scrobbling won't "
+              "work (docs/building.md#lastfm-api-key)", file=sys.stderr)
     commit = git("rev-parse", "--short", "HEAD")
     full_commit = git("rev-parse", "HEAD")
     name = f"slopband3-{commit}{'-dirty' if dirty else ''}-{os.path.basename(os.path.normpath(build_dir))}"
