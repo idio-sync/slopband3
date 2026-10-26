@@ -1111,6 +1111,23 @@ class Renderer {
             SetDecodeThreads(uint32_t(REXCVAR_GET(native_deferred_decode_threads)));
             auto cap = LatestCapture(presented, &decode_ms);
             decode_pending_ms += decode_ms;
+            // A frame that shows the post buffer needs the post frame before
+            // it drawn. If that one came while drawing the last and was
+            // passed over, draw it first: a few game frames older, but with
+            // the world the game shows. Otherwise, at game rates above what
+            // the worker draws, every post frame can be passed over until the
+            // buffer is too old (PostBufferFor), and frames show their world
+            // without post-processing (DOF, bloom) in flickering runs.
+            if (cap && ShowsPostBuffer(*cap)) {
+                std::chrono::steady_clock::time_point post_presented;
+                double post_decode_ms = 0;
+                auto post = LatestPostCapture(post_presented, &post_decode_ms);
+                decode_pending_ms += post_decode_ms;
+                if (post && post->frame > last_frame && post->frame < cap->frame) {
+                    cap = std::move(post);
+                    presented = post_presented;
+                }
+            }
             bool fresh = true;
             if (cap && presenting) {
                 std::lock_guard lock(mutex_);

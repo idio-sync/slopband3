@@ -727,6 +727,9 @@ constexpr std::chrono::seconds kMaxHold{3};
 std::mutex g_latest_mutex;
 std::shared_ptr<const FrameCapture> g_latest;
 std::chrono::steady_clock::time_point g_latest_published;
+// LatestPostCapture's, under g_latest_mutex
+std::shared_ptr<const FrameCapture> g_latest_post;
+std::chrono::steady_clock::time_point g_latest_post_published;
 // CaptureEpoch, under g_latest_mutex
 uint64_t g_capture_epoch = 0;
 std::condition_variable g_latest_cv;
@@ -2665,16 +2668,25 @@ std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
     }
     Lap(s, CaptureProfile::kStepCompose);
     // release the previous frame outside the lock: freeing it takes a while
-    std::shared_ptr<const FrameCapture> old;
+    std::shared_ptr<const FrameCapture> old, old_post;
     {
         std::lock_guard lock(g_latest_mutex);
         old = std::exchange(g_latest, done);
         g_latest_published = std::chrono::steady_clock::now();
         g_capture_epoch++;
+        // a frame that remakes the post buffer (gpu_view's `keeps`), for
+        // LatestPostCapture; a frame that doesn't say ends the even/odd run
+        if (!ProcKnown(*done)) {
+            old_post = std::move(g_latest_post);
+        } else if (done->proc_cmds & kProcPost) {
+            old_post = std::exchange(g_latest_post, done);
+            g_latest_post_published = g_latest_published;
+        }
     }
     g_latest_cv.notify_all();
-    // the old one goes back to the pool first if no one else holds it
+    // the old ones go back to the pool first if no one else holds them
     old.reset();
+    old_post.reset();
     auto next = PooledFrameCapture();
     s.profile.allocs++;
     next->draws.reserve(done->draws.size() + done->draws.size() / 8);
@@ -2819,6 +2831,24 @@ std::shared_ptr<const FrameCapture> LatestCapture(
                                                                start)
                          .count();
     return latest;
+}
+
+std::shared_ptr<const FrameCapture> LatestPostCapture(
+    std::chrono::steady_clock::time_point& published, double* decode_ms) {
+    std::shared_ptr<const FrameCapture> post;
+    {
+        std::lock_guard lock(g_latest_mutex);
+        published = g_latest_post_published;
+        post = g_latest_post;
+    }
+    if (!post) return post;
+    const auto start = std::chrono::steady_clock::now();
+    DecodeDeferred(*post);
+    if (decode_ms)
+        *decode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                               start)
+                         .count();
+    return post;
 }
 
 bool BuildTargetCapture(uint32_t tex, FrameCapture& out, uint32_t& version) {

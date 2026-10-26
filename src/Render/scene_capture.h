@@ -922,6 +922,11 @@ std::shared_ptr<const FrameCapture> LatestCapture();
 // renderer's latency starts) and the ms this call spent decoding
 std::shared_ptr<const FrameCapture> LatestCapture(
     std::chrono::steady_clock::time_point& published, double* decode_ms = nullptr);
+// As LatestCapture, the latest frame that post-processed (frame_compose.h's
+// kProcPost, so it remakes the post buffer), or null before the first and
+// after a frame that doesn't say (menus). LatestCapture's may be newer.
+std::shared_ptr<const FrameCapture> LatestPostCapture(
+    std::chrono::steady_clock::time_point& published, double* decode_ms = nullptr);
 // the latest FrameCapture::frame, 0 before the first, without decoding
 uint64_t LatestCaptureFrame();
 
