@@ -1,14 +1,15 @@
 """publish_nightly: puts package.py's zips on the repository's rolling nightly release.
 
   python tools/publish_nightly.py out/package/slopband3-<commit>-win-amd64-release.zip
-  python tools/publish_nightly.py --dispatch-linux <commit>
+  python tools/publish_nightly.py --dispatch-linux <commit> --dispatch-windows <commit>
 
 The release is tagged nightly and marked a prerelease; it's made on first use.
 A zip replaces the release's older zips from the same build folder (the name
-after the commit), so it holds one zip per platform. --dispatch-linux starts
-.github/workflows/nightly-linux.yml for that commit, which builds the Linux zip
-on GitHub and publishes it with this script: a full Linux build there takes
-about two hours, one whose generated code sccache already has much less.
+after the commit), so it holds one zip per platform. --dispatch-linux and
+--dispatch-windows start .github/workflows/nightly-linux.yml and
+nightly-windows.yml for that commit, which build that platform's zip on GitHub
+and publish it with this script: a full build there takes hours, one whose
+generated code sccache already has much less.
 
 The token is GITHUB_TOKEN or GH_TOKEN, else git's stored github.com
 credential (git credential fill, which never prompts here).
@@ -28,7 +29,7 @@ import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = "nightly"
-WORKFLOW = "nightly-linux.yml"
+WORKFLOWS = {"linux": "nightly-linux.yml", "windows": "nightly-windows.yml"}
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-[0-9a-f]+(?:-dirty)?-(.+)\.zip")
@@ -129,11 +130,12 @@ def publish(gh, path):
     print(asset["browser_download_url"])
 
 
-def dispatch_linux(gh, commit):
+def dispatch(gh, platform, commit):
+    workflow = WORKFLOWS[platform]
     full = git("rev-parse", "--verify", f"{commit}^{{commit}}").strip()
-    gh.api("POST", f"/actions/workflows/{WORKFLOW}/dispatches",
+    gh.api("POST", f"/actions/workflows/{workflow}/dispatches",
            {"ref": "main", "inputs": {"commit": full}})
-    print(f"started {WORKFLOW} for {full[:7]}: https://github.com/{gh.repo}/actions/workflows/{WORKFLOW}")
+    print(f"started {workflow} for {full[:7]}: https://github.com/{gh.repo}/actions/workflows/{workflow}")
 
 
 def main(argv):
@@ -141,14 +143,18 @@ def main(argv):
     p.add_argument("zips", nargs="*", help="zips from tools/package.py")
     p.add_argument("--dispatch-linux", metavar="COMMIT",
                    help="start the Linux nightly build on GitHub for COMMIT (pushed already)")
+    p.add_argument("--dispatch-windows", metavar="COMMIT",
+                   help="start the Windows nightly build on GitHub for COMMIT (pushed already)")
     args = p.parse_args(argv)
-    if not args.zips and not args.dispatch_linux:
-        p.error("nothing to do: give zips, --dispatch-linux, or both")
+    if not args.zips and not args.dispatch_linux and not args.dispatch_windows:
+        p.error("nothing to do: give zips, --dispatch-linux, --dispatch-windows, or some of them")
     gh = GitHub()
     for z in args.zips:
         publish(gh, z)
     if args.dispatch_linux:
-        dispatch_linux(gh, args.dispatch_linux)
+        dispatch(gh, "linux", args.dispatch_linux)
+    if args.dispatch_windows:
+        dispatch(gh, "windows", args.dispatch_windows)
     return 0
 
 
