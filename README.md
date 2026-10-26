@@ -30,8 +30,11 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 - Type on the song list to search it, with a Rock Band 3 Deluxe that has keyboard search
 - Runs at the display's refresh rate (`frame_cap`)
 - Forced venue, song speed and highway speed
-- Music videos: a song's own video (YouTube's VP9 and AV1 WebM, MP4 and more, through
-  FFmpeg) plays as the video venues' background, in time with the song
+- Music videos: a song's own video plays as the video venues' background, in time with the song
+  - Found, downloaded and synced automatically, for one song or the whole library
+    ([yt-dlp](https://github.com/yt-dlp/yt-dlp), not included), or fine-tuned with `[` and `]`
+  - YouTube's VP9 and AV1 WebM, MP4 and more, through FFmpeg
+    ([details](docs/settings.md#music-videos))
 - Steam Deck defaults: fullscreen, letterboxed, vsync
 
 <img src="docs/images/music-video.jpg" alt="No One Knows played with Queens of the Stone Age's music video behind the highway, in place of the venue" width="400"> <img src="docs/images/music-video-band.jpg" alt="Herald of Darkness by Old Gods of Asgard: guitar, drums and keys highways and the vocals over the song's music video" width="400">
