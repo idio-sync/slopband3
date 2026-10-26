@@ -90,6 +90,10 @@ enum class Widget {
     // the controllers left out of the band (left_out_controllers): A lists
     // the connected ones, and picking one leaves it out or brings it back
     kLeftOut,
+    // the Last.fm session (lastfm_session), a secret, with the user it's for
+    // (the companion, lastfm_user): A signs in through the browser
+    // (scrobble_account.h), or out
+    kLastfmAccount,
     // not drawn: another row's widget sets it (the companion)
     kNone,
 };
@@ -416,7 +420,8 @@ public:
     // "<value>"", and why when the limits tell (not a number, out of range,
     // not one of the allowed values); a Secret's value isn't repeated
     std::string Refusal(std::string_view cvar, std::string_view value) const;
-    // its row is a password (kPassword): its value isn't shown or logged
+    // its row is a password (kPassword) or the Last.fm session
+    // (kLastfmAccount): its value isn't shown or logged
     bool Secret(std::string_view cvar) const;
 
     // The "Open the launcher at startup" row (Game > Startup), saved as

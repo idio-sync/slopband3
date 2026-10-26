@@ -212,22 +212,31 @@ half its length or 4 minutes, whichever comes first (songs of 30 seconds or less
 count). That's the time from the song's start to its end, so a song you quit early
 doesn't count.
 
-- **Last.fm**: turn on `lastfm_enabled`. On the next start, band3 opens Last.fm in your
-  browser to ask whether band3 may scrobble to your account. Allow it within 10 minutes,
-  and band3 saves the session it's given to band3.toml as `lastfm_session`, so you're
-  asked only once. Clear `lastfm_session` to sign in again, as another Last.fm user.
+- **Last.fm**: turn on `lastfm_enabled`, then select **Last.fm account** below it. Last.fm
+  opens in your browser to ask whether band3 may scrobble to your account; allow it within
+  10 minutes, and the row says "Signed in as" your Last.fm name. band3 keeps the session
+  it's given in band3.toml (`lastfm_session`, with `lastfm_user`), so you sign in once.
+  Select the row again to sign out, then sign in as another Last.fm user if you like.
+  Signing in or out in game takes effect at once. With Last.fm on and no session at all
+  (band3.toml edited by hand), band3 opens the browser by itself at the next start.
 - **ListenBrainz**: turn on `listenbrainz_enabled` and paste your user token from
   [listenbrainz.org/settings](https://listenbrainz.org/settings/) into
-  `listenbrainz_token`.
+  `listenbrainz_token`. **Check token** below it asks ListenBrainz whether the token is
+  right, and shows whose account it's for.
 
 If a service can't be reached, the listens are kept and sent again a minute later, then
 at longer intervals. They're kept only while band3 runs, so listens still waiting when
 you quit are lost. The log says what was sent (`Scrobbling: scrobbled 1 song to
 Last.fm`) and why anything wasn't. It never shows your token or session.
 
-Last.fm scrobbling needs band3's Last.fm API key, which builds get at configure time
-(`-DBAND3_LASTFM_API_KEY=... -DBAND3_LASTFM_API_SECRET=...`). A build without it logs
-that it can't scrobble to Last.fm; ListenBrainz works either way.
+Last.fm scrobbling needs a Last.fm API key. The nightly builds have band3's, which builds
+get at configure time (`-DBAND3_LASTFM_API_KEY=... -DBAND3_LASTFM_API_SECRET=...`, see
+[Building](building.md#lastfm-api-key)). For a build without one, or to scrobble through
+an API account of your own, make one at
+[last.fm/api/account/create](https://www.last.fm/api/account/create) and give its key and
+shared secret in Settings > Advanced > Scrobbling (`lastfm_api_key`, `lastfm_api_secret`),
+then restart and sign in again: a session belongs to the API account it was made with.
+ListenBrainz needs no key.
 
 ## Web server
 

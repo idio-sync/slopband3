@@ -161,6 +161,8 @@ TEST_CASE("each type gets its widget") {
         choices,
         Cvar("liveless_gateway", "Band3/Advanced/Test harness", ValueType::kString),
         speed,
+        Cvar("lastfm_api_key", "Band3/Advanced/Scrobbling", ValueType::kString),
+        Cvar("lastfm_api_secret", "Band3/Advanced/Scrobbling", ValueType::kString),
     };
     const GeneratedRows generated(registry, kTable);
     const auto rows = generated.Rows();
@@ -185,6 +187,9 @@ TEST_CASE("each type gets its widget") {
     CHECK(Row(rows, "liveless_gateway")->widget == Widget::kText);
     CHECK(Row(rows, "speed")->widget == Widget::kFloatInput);
     CHECK(Row(rows, "speed")->range->max == 10);
+    // a secret is a password; the key that goes with it isn't
+    CHECK(Row(rows, "lastfm_api_secret")->widget == Widget::kPassword);
+    CHECK(Row(rows, "lastfm_api_key")->widget == Widget::kText);
 }
 
 TEST_CASE("a setting read only as band3 starts can't be changed on the launcher either") {

@@ -22,8 +22,9 @@ struct Reply {
 };
 
 // a GET, redirects followed, its reply read as far as max_bytes: a longer one
-// is cut off there (cut), not an error, for a look at a file's first bytes
-Reply Get(std::string_view url, size_t max_bytes);
+// is cut off there (cut), not an error, for a look at a file's first bytes. A
+// non-empty `authorization` is sent as the Authorization header's value.
+Reply Get(std::string_view url, size_t max_bytes, std::string_view authorization = {});
 
 // a POST of a form (application/x-www-form-urlencoded); replies past max_bytes
 // are cut off, as an error

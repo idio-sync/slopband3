@@ -300,8 +300,9 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `lastfm_enabled`<br>Last.fm | `false` | `true`, `false` | Scrobble the songs played to Last.fm. The first time, band3 opens Last.fm in the browser to ask for your permission, then remembers it (lastfm_session) *Applies at the next start.* |
-| `lastfm_session`<br>Last.fm sign-in | *(empty)* | text | The Last.fm session band3 was given when you allowed it to scrobble. Clear it to sign in again, as another Last.fm user. band3 never writes it to its log *Applies at the next start.* |
+| `lastfm_enabled`<br>Last.fm | `false` | `true`, `false` | Scrobble the songs played to Last.fm. Sign in from the settings (Last.fm account), or band3 opens Last.fm in the browser at the next start to ask for your permission; it then remembers it (lastfm_session) *Applies at the next start.* |
+| `lastfm_session`<br>Last.fm account | *(empty)* | text | The Last.fm session band3 was given when you allowed it to scrobble. Clear it to sign out, then sign in again, as another Last.fm user if you like. band3 never writes it to its log |
+| `lastfm_user`<br>Last.fm user | *(empty)* | text | The Last.fm user lastfm_session is for, which the settings show; set with it |
 | `listenbrainz_enabled`<br>ListenBrainz | `false` | `true`, `false` | Submit the songs played to ListenBrainz, with the user token from listenbrainz.org/settings *Applies at the next start.* |
 | `listenbrainz_token`<br>ListenBrainz token | *(empty)* | text | Your ListenBrainz user token (listenbrainz.org/settings). band3 never writes it to its log *Applies at the next start.* |
 
@@ -453,6 +454,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `lastfm_api_key` | *(empty)* | text | A Last.fm API account's key (last.fm/api/account/create) to sign Last.fm's calls with, instead of the one band3 was built with; needs lastfm_api_secret too. Sign in again after changing it: a session is for one API account *Applies at the next start.* |
+| `lastfm_api_secret` | *(empty)* | text | lastfm_api_key's shared secret. band3 never writes it to its log *Applies at the next start.* |
 | `lastfm_api_url` | `https://ws.audioscrobbler.com/2.0/` | text | Last.fm's API address, which scrobbling calls (lastfm_enabled) *Applies at the next start.* |
 | `listenbrainz_api_url` | `https://api.listenbrainz.org` | text | ListenBrainz's API address, which scrobbling calls (listenbrainz_enabled) *Applies at the next start.* |
 

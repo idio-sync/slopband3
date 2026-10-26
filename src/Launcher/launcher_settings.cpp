@@ -662,17 +662,22 @@ constexpr Setting kSettings[] = {
               "any script."},
     {.cvar = "lastfm_enabled", .category = kOtherApps, .section = "Scrobbling",
      .label = "Last.fm", .widget = kCheckbox,
-     .about = "Scrobbles the songs you play to Last.fm. The first time, band3 opens Last.fm "
-              "in the browser to ask for your permission."},
+     .about = "Scrobbles the songs you play to Last.fm. Sign in below to let band3 scrobble to "
+              "your account."},
     {.cvar = "lastfm_session", .category = kOtherApps, .section = "Scrobbling",
-     .label = "Last.fm sign-in", .widget = kPassword, .shown_when = kWithLastfm,
-     .about = "The session Last.fm gave band3. Clear it to sign in again, as another user."},
+     .label = "Last.fm account", .widget = kLastfmAccount, .shown_when = kWithLastfm,
+     .companion = "lastfm_user",
+     .about = "Select it to sign in: Last.fm opens in your browser, and once you allow band3 there, "
+              "this says whose account it scrobbles to. Select it again to sign out."},
+    {.cvar = "lastfm_user", .category = kOtherApps, .section = "Scrobbling",
+     .label = "Last.fm user", .widget = kNone},
     {.cvar = "listenbrainz_enabled", .category = kOtherApps, .section = "Scrobbling",
      .label = "ListenBrainz", .widget = kCheckbox,
      .about = "Submits the songs you play to ListenBrainz."},
     {.cvar = "listenbrainz_token", .category = kOtherApps, .section = "Scrobbling",
      .label = "ListenBrainz token", .widget = kPassword, .shown_when = kWithListenBrainz,
-     .about = "Your user token, from listenbrainz.org/settings."},
+     .about = "Your user token, from listenbrainz.org/settings. Check token, below, asks "
+              "ListenBrainz whose it is."},
     {.cvar = "rb3e_mode", .category = kOtherApps, .section = "RB3Enhanced",
      .label = "RB3E mode", .widget = kCheckbox,
      .about = "Tells the game's scripts RB3Enhanced is running, so Rock Band 3 Deluxe turns "
@@ -1326,7 +1331,7 @@ std::optional<std::string> SettingsModel::Warning(std::string_view cvar) const {
 
 bool SettingsModel::Secret(std::string_view cvar) const {
     const Setting* setting = Find(cvar);
-    return setting && setting->widget == Widget::kPassword;
+    return setting && (setting->widget == Widget::kPassword || setting->widget == Widget::kLastfmAccount);
 }
 
 std::string SettingsModel::Refusal(std::string_view cvar, std::string_view value) const {

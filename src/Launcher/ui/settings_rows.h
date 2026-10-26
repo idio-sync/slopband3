@@ -66,6 +66,8 @@ enum class Control {
     kLightsOff,
     // the SDK's own settings dialog (in game)
     kSdkSettings,
+    // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
+    kListenBrainzCheck,
 };
 
 struct Row {

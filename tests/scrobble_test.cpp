@@ -101,6 +101,22 @@ TEST_CASE("Last.fm's replies") {
     CHECK(LastfmToken(R"({"token":"abc123"})") == "abc123");
     CHECK(LastfmSessionKey(R"({"session":{"name":"user","key":"sk9","subscriber":0}})") == "sk9");
     CHECK(LastfmSessionKey(R"({"error":14})").empty());
+    CHECK(LastfmSessionUser(R"({"session":{"name":"user","key":"sk9","subscriber":0}})") == "user");
+    CHECK(LastfmSessionUser(R"({"error":14})").empty());
+}
+
+TEST_CASE("ListenBrainz's token check") {
+    const TokenValidity valid = ListenBrainzTokenValidity(
+        200, R"({"code":200,"message":"Token valid.","valid":true,"user_name":"someone"})");
+    CHECK(valid.outcome == Outcome::kOk);
+    CHECK(valid.user == "someone");
+    CHECK(ListenBrainzTokenValidity(200, R"({"code":200,"message":"Token invalid.","valid":false})")
+              .outcome == Outcome::kBadCredentials);
+    CHECK(ListenBrainzTokenValidity(401, "").outcome == Outcome::kBadCredentials);
+    CHECK(ListenBrainzTokenValidity(0, "").outcome == Outcome::kRetry);
+    CHECK(ListenBrainzTokenValidity(503, "").outcome == Outcome::kRetry);
+    // a 200 that isn't JSON isn't a verdict
+    CHECK(ListenBrainzTokenValidity(200, "<html>").outcome == Outcome::kRejected);
 }
 
 TEST_CASE("ListenBrainz's listens") {

@@ -290,6 +290,11 @@ std::string SettingValue(const SettingsModel& model, const Setting& s, const Dev
         return names.empty() ? "None" : names;
     }
     case Widget::kPassword: return value.empty() ? "Not set" : "Set";
+    case Widget::kLastfmAccount: {
+        if (value.empty()) return "Not signed in";
+        const std::string user = model.Value(s.companion);
+        return user.empty() ? "Signed in" : "Signed in as " + user;
+    }
     case Widget::kPath: {
         if (!value.empty()) return value;
         // the folder the default is, where it's known
@@ -369,6 +374,15 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
         if (category == Category::kControllers && name == "Instruments" && features.device_tester) {
             section.rows.push_back(ControlRow(Control::kTestControllers, "Test controllers"));
+        }
+        // under the token, while it shows
+        if (category == Category::kOtherApps && name == "Scrobbling") {
+            const auto token = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "listenbrainz_token";
+            });
+            if (token != section.rows.end()) {
+                section.rows.insert(token + 1, ControlRow(Control::kListenBrainzCheck, "Check token"));
+            }
         }
         if (category == Category::kVideos && name == "Playback") {
             section.rows.insert(section.rows.begin(),

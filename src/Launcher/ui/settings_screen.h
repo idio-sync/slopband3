@@ -128,6 +128,11 @@ private:
     void ResetRow(const Row& row);
     void Apply(const Row& row, const std::string& value);
     void RunControl(const Row& row, int delta = 0);
+    // the Last.fm account row: signs in, stops a sign-in, or asks to sign out
+    void LastfmAccount(const Row& row);
+    void SignOutOfLastfm();
+    // a sign-in that finished, into the settings and the scrobbler (each frame)
+    void TakeLastfmSignIn();
     void OpenDrop(const Row& row, float top);
     void PickDrop(int index);
     void OpenTyping(const Row& row);
@@ -202,6 +207,10 @@ private:
     std::vector<std::pair<std::string, std::string>> undo_;
     // a row's last refused change, until one goes through
     std::map<std::string, std::string, std::less<>> problems_;
+    // why the last Last.fm sign-in didn't work, until one starts
+    std::optional<std::string> lastfm_problem_;
+    // the sign-in page last logged (TakeLastfmSignIn)
+    std::string lastfm_url_logged_;
 
     // the Lights' test rows: the kit (by key; every kit when empty) and choices
     std::optional<std::string> lights_target_;

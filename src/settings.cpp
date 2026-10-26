@@ -474,13 +474,29 @@ REXCVAR_DEFINE_BOOL(discord_enabled, false, "Band3/Online",
 
 // scrobbling (src/Net/scrobble.h)
 REXCVAR_DEFINE_BOOL(lastfm_enabled, false, "Band3/Online",
-    "Scrobble the songs played to Last.fm. The first time, band3 opens Last.fm in the browser "
-    "to ask for your permission, then remembers it (lastfm_session)")
+    "Scrobble the songs played to Last.fm. Sign in from the settings (Last.fm account), or "
+    "band3 opens Last.fm in the browser at the next start to ask for your permission; it then "
+    "remembers it (lastfm_session)")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// set by signing in, so changed in game too: the scrobbler takes a new one at
+// once (scrobble::SetLastfmSession)
 REXCVAR_DEFINE_STRING(lastfm_session, "", "Band3/Online",
-    "The Last.fm session band3 was given when you allowed it to scrobble. Clear it to sign in "
-    "again, as another Last.fm user. band3 never writes it to its log")
+    "The Last.fm session band3 was given when you allowed it to scrobble. Clear it to sign "
+    "out, then sign in again, as another Last.fm user if you like. band3 never writes it to "
+    "its log");
+
+REXCVAR_DEFINE_STRING(lastfm_user, "", "Band3/Online",
+    "The Last.fm user lastfm_session is for, which the settings show; set with it");
+
+REXCVAR_DEFINE_STRING(lastfm_api_key, "", "Band3/Advanced/Scrobbling",
+    "A Last.fm API account's key (last.fm/api/account/create) to sign Last.fm's calls with, "
+    "instead of the one band3 was built with; needs lastfm_api_secret too. Sign in again "
+    "after changing it: a session is for one API account")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_STRING(lastfm_api_secret, "", "Band3/Advanced/Scrobbling",
+    "lastfm_api_key's shared secret. band3 never writes it to its log")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(listenbrainz_enabled, false, "Band3/Online",
@@ -1436,6 +1452,8 @@ void SnapshotStartupSettings() {
         .listenbrainz_token = REXCVAR_GET(listenbrainz_token),
         .lastfm_api_url = REXCVAR_GET(lastfm_api_url),
         .listenbrainz_api_url = REXCVAR_GET(listenbrainz_api_url),
+        .lastfm_api_key = REXCVAR_GET(lastfm_api_key),
+        .lastfm_api_secret = REXCVAR_GET(lastfm_api_secret),
         .http_enabled = REXCVAR_GET(http_enabled),
         .http_port = REXCVAR_GET(http_port),
         .http_address = REXCVAR_GET(http_address),
@@ -1480,8 +1498,9 @@ bool ReadAtStartupOnly(std::string_view name) {
     static constexpr std::string_view kNames[] = {
         // SnapshotStartupSettings' (most are kRequiresRestart too)
         "controller_type", "guitar_type", "rnd_sync", "disable_metamusic", "main_heap_size", "char_heap_size",
-        "events_target", "events_port", "discord_enabled", "lastfm_enabled", "lastfm_session",
+        "events_target", "events_port", "discord_enabled", "lastfm_enabled",
         "listenbrainz_enabled", "listenbrainz_token", "lastfm_api_url", "listenbrainz_api_url",
+        "lastfm_api_key", "lastfm_api_secret",
         "http_enabled", "http_port",
         "http_address", "ha_mqtt_host", "ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
         "ha_discovery_prefix", "ha_stagekit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",

@@ -122,6 +122,11 @@ std::string LastfmSessionKey(std::string_view body) {
     return reply ? (*reply)["session"]["key"].Text() : std::string();
 }
 
+std::string LastfmSessionUser(std::string_view body) {
+    const std::optional<json::Value> reply = json::Parse(body);
+    return reply ? (*reply)["session"]["name"].Text() : std::string();
+}
+
 std::string ListenBrainzJson(std::string_view listen_type, std::span<const Track> tracks) {
     const bool playing_now = listen_type == "playing_now";
     std::string json = std::format("{{\"listen_type\":{},\"payload\":[",
@@ -148,6 +153,18 @@ Outcome ListenBrainzOutcome(int status) {
     if (status == 401) return Outcome::kBadCredentials;
     if (status == 0 || status == 429 || status >= 500) return Outcome::kRetry;
     return Outcome::kRejected;
+}
+
+TokenValidity ListenBrainzTokenValidity(int status, std::string_view body) {
+    // {"code": 200, "message": "Token valid.", "valid": true, "user_name": "..."},
+    // or "valid": false for a token it doesn't know
+    const std::optional<json::Value> reply = json::Parse(body);
+    if (status == 200 && reply) {
+        if ((*reply)["valid"].Bool()) return {Outcome::kOk, (*reply)["user_name"].Text()};
+        return {Outcome::kBadCredentials, {}};
+    }
+    if (status == 400 || status == 401) return {Outcome::kBadCredentials, {}};
+    return {status == 0 || status == 429 || status >= 500 ? Outcome::kRetry : Outcome::kRejected, {}};
 }
 
 }

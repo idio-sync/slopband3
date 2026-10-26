@@ -62,14 +62,24 @@ enum class Outcome {
 // its JSON body; `message` gets Last.fm's reason, when it gives one
 Outcome LastfmOutcome(int status, std::string_view body, std::string* message = nullptr);
 
-// a string member of a Last.fm reply: "token", or "session" then "key"
+// a string member of a Last.fm reply: "token", or "session" then "key" (and
+// "name", the user it's for)
 std::string LastfmToken(std::string_view body);
 std::string LastfmSessionKey(std::string_view body);
+std::string LastfmSessionUser(std::string_view body);
 
 // a ListenBrainz submit-listens body: "playing_now" for one track (no
 // listened_at), "single" for one listen, "import" for more
 std::string ListenBrainzJson(std::string_view listen_type, std::span<const Track> tracks);
 
 Outcome ListenBrainzOutcome(int status);
+
+// what ListenBrainz's validate-token says of a token: kOk with its user's
+// name, kBadCredentials, or kRetry when the reply says neither
+struct TokenValidity {
+    Outcome outcome = Outcome::kRetry;
+    std::string user;
+};
+TokenValidity ListenBrainzTokenValidity(int status, std::string_view body);
 
 }

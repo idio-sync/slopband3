@@ -34,8 +34,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
-constexpr std::string_view kLastfmApiKey = BAND3_LASTFM_API_KEY;
-constexpr std::string_view kLastfmApiSecret = BAND3_LASTFM_API_SECRET;
+constexpr std::string_view kBuiltLastfmKey = BAND3_LASTFM_API_KEY;
+constexpr std::string_view kBuiltLastfmSecret = BAND3_LASTFM_API_SECRET;
 
 // how often to ask Last.fm whether the player has allowed band3 yet, and for
 // how long (its tokens last an hour)
@@ -89,16 +89,22 @@ struct State {
     std::deque<Job> jobs;
     // the song on now, from the game thread
     std::optional<Track> playing;
+    // a session the settings signed in with (or "", signed out), to use now
+    std::optional<std::string> new_session;
 };
 
 std::mutex g_control;
 std::shared_ptr<State> g_state;
 std::thread g_thread;
 std::atomic<bool> g_started{false};
+// the running worker's API account, for SignInApp (under g_control)
+LastfmApp g_app;
 
 struct Config {
     std::filesystem::path config_path;
+    // Last.fm was turned on, with an API account to sign with
     bool lastfm = false;
+    LastfmApp lastfm_app;
     std::string lastfm_session;
     std::string lastfm_url;
     bool listenbrainz = false;
@@ -128,8 +134,11 @@ public:
         while (!state_->stop) {
             std::deque<Job> jobs;
             jobs.swap(state_->jobs);
+            std::optional<std::string> new_session = std::move(state_->new_session);
+            state_->new_session.reset();
             lock.unlock();
 
+            if (new_session) TakeSession(*new_session);
             for (const Job& job : jobs) {
                 if (job.listen) {
                     lastfm_.Add(job.track);
@@ -180,7 +189,23 @@ private:
     // Every request ends with a check of Stopping(): past Stop the log may be
     // gone, so a worker left finishing a request says nothing more.
     web::Reply CallLastfm(const Params& params) {
-        return web::PostForm(config_.lastfm_url, LastfmForm(params, kLastfmApiSecret), 64 * 1024);
+        return web::PostForm(config_.lastfm_url, LastfmForm(params, config_.lastfm_app.secret),
+                             64 * 1024);
+    }
+
+    const std::string& LastfmKey() const { return config_.lastfm_app.key; }
+
+    // signed in or out from the settings, which saved it: Last.fm is on with
+    // a session, and a sign-in of the worker's own is no longer wanted
+    void TakeSession(const std::string& session) {
+        config_.lastfm_session = session;
+        authorizing_ = false;
+        token_.clear();
+        lastfm_.on = config_.lastfm && !session.empty();
+        if (!lastfm_.on) lastfm_.pending.clear();
+        lastfm_.retry = kFirstRetry;
+        lastfm_.next_send = {};
+        lastfm_warned_ = false;
     }
 
     // the session is no good: stop scrobbling to Last.fm, and forget it, so the
@@ -191,18 +216,21 @@ private:
                     why);
         lastfm_.on = false;
         lastfm_.pending.clear();
-        SaveSession("");
+        SaveSession("", "");
     }
 
-    void SaveSession(const std::string& session) {
+    // and the user it's for, which the settings show
+    void SaveSession(const std::string& session, const std::string& user) {
         config_.lastfm_session = session;
         // for the settings, so F4's Save keeps it
         rex::cvar::SetFlagByName("lastfm_session", session);
-        const launcher::ConfigEdit edit{
-            "lastfm_session",
-            session.empty() ? std::nullopt : std::optional<launcher::ConfigValue>(session)};
-        const launcher::SaveResult result =
-            launcher::SaveConfigFile(config_.config_path, std::span(&edit, 1));
+        rex::cvar::SetFlagByName("lastfm_user", user);
+        auto value = [](const std::string& v) {
+            return v.empty() ? std::nullopt : std::optional<launcher::ConfigValue>(v);
+        };
+        const launcher::ConfigEdit edits[] = {{"lastfm_session", value(session)},
+                                              {"lastfm_user", value(user)}};
+        const launcher::SaveResult result = launcher::SaveConfigFile(config_.config_path, edits);
         if (!result.ok) {
             REXLOG_WARN("Scrobbling: couldn't save the Last.fm session to {}: {}",
                         config_.config_path.string(), result.error);
@@ -210,7 +238,7 @@ private:
     }
 
     void BeginLastfmAuth() {
-        const web::Reply reply = CallLastfm(LastfmGetToken(kLastfmApiKey));
+        const web::Reply reply = CallLastfm(LastfmGetToken(LastfmKey()));
         if (Stopping()) return;
         std::string message;
         const Outcome outcome = LastfmOutcome(reply.status, reply.body, &message);
@@ -227,15 +255,16 @@ private:
         authorizing_ = true;
         auth_deadline_ = Clock::now() + kAuthWait;
         next_auth_poll_ = Clock::now() + kAuthPoll;
-        const std::string url = LastfmAuthUrl(kLastfmApiKey, token_);
+        const std::string url = LastfmAuthUrl(LastfmKey(), token_);
         REXLOG_INFO("Scrobbling: allow band3 to scrobble to your Last.fm account at {}", url);
-        if (!SDL_OpenURL(url.c_str())) {
+        // not under the test harness (test_port), where the page only gets in the way
+        if (REXCVAR_GET(test_port) == 0 && !SDL_OpenURL(url.c_str())) {
             REXLOG_WARN("Scrobbling: couldn't open the browser; open the address above yourself");
         }
     }
 
     void PollLastfmAuth(Clock::time_point now) {
-        const web::Reply reply = CallLastfm(LastfmGetSession(kLastfmApiKey, token_));
+        const web::Reply reply = CallLastfm(LastfmGetSession(LastfmKey(), token_));
         if (Stopping()) return;
         std::string message;
         const Outcome outcome = LastfmOutcome(reply.status, reply.body, &message);
@@ -244,8 +273,9 @@ private:
         if (!session.empty()) {
             authorizing_ = false;
             token_.clear();
-            SaveSession(session);
-            REXLOG_INFO("Scrobbling: signed in to Last.fm");
+            const std::string user = LastfmSessionUser(reply.body);
+            SaveSession(session, user);
+            REXLOG_INFO("Scrobbling: signed in to Last.fm{}", user.empty() ? "" : " as " + user);
             return;
         }
         if ((outcome == Outcome::kNotAuthorized || outcome == Outcome::kRetry) &&
@@ -264,7 +294,7 @@ private:
     void NowPlaying(const Track& track) {
         if (lastfm_.on && !authorizing_) {
             const web::Reply reply =
-                CallLastfm(LastfmNowPlaying(track, kLastfmApiKey, config_.lastfm_session));
+                CallLastfm(LastfmNowPlaying(track, LastfmKey(), config_.lastfm_session));
             if (Stopping()) return;
             std::string message;
             const Outcome outcome = LastfmOutcome(reply.status, reply.body, &message);
@@ -286,7 +316,7 @@ private:
             lastfm_.pending.begin(),
             lastfm_.pending.begin() + std::min(lastfm_.pending.size(), kLastfmBatch));
         const web::Reply reply =
-            CallLastfm(LastfmScrobble(batch, kLastfmApiKey, config_.lastfm_session));
+            CallLastfm(LastfmScrobble(batch, LastfmKey(), config_.lastfm_session));
         if (Stopping()) return;
         std::string message;
         switch (LastfmOutcome(reply.status, reply.body, &message)) {
@@ -387,6 +417,35 @@ void EndPlaying(State& state) {
 
 }
 
+LastfmApp ChooseLastfmApp(std::string_view key, std::string_view secret) {
+    if (!key.empty() && !secret.empty()) return {std::string(key), std::string(secret)};
+    return {std::string(kBuiltLastfmKey), std::string(kBuiltLastfmSecret)};
+}
+
+bool BuiltWithLastfmApp() { return !kBuiltLastfmKey.empty() && !kBuiltLastfmSecret.empty(); }
+
+LastfmApp SignInApp() {
+    {
+        std::lock_guard control(g_control);
+        if (g_started) return g_app;
+    }
+    return ChooseLastfmApp(REXCVAR_GET(lastfm_api_key), REXCVAR_GET(lastfm_api_secret));
+}
+
+void SetLastfmSession(const std::string& session) {
+    std::shared_ptr<State> state;
+    {
+        std::lock_guard control(g_control);
+        state = g_state;
+    }
+    if (!state) return;
+    {
+        std::lock_guard lock(state->mutex);
+        state->new_session = session;
+    }
+    state->cv.notify_all();
+}
+
 void Start(const std::filesystem::path& config_path) {
     std::lock_guard control(g_control);
     const auto& s = band3::settings::Startup();
@@ -399,10 +458,11 @@ void Start(const std::filesystem::path& config_path) {
     while (!config.listenbrainz_url.empty() && config.listenbrainz_url.back() == '/') {
         config.listenbrainz_url.pop_back();
     }
+    config.lastfm_app = ChooseLastfmApp(s.lastfm_api_key, s.lastfm_api_secret);
     if (s.lastfm_enabled) {
-        if (kLastfmApiKey.empty() || kLastfmApiSecret.empty()) {
-            REXLOG_WARN("Scrobbling: this build has no Last.fm API key "
-                        "(BAND3_LASTFM_API_KEY), so it can't scrobble to Last.fm");
+        if (config.lastfm_app.empty()) {
+            REXLOG_WARN("Scrobbling: this build has no Last.fm API key (BAND3_LASTFM_API_KEY), so it "
+                        "can't scrobble to Last.fm; give one with lastfm_api_key and lastfm_api_secret");
         } else {
             config.lastfm = true;
             config.lastfm_session = s.lastfm_session;
@@ -422,6 +482,7 @@ void Start(const std::filesystem::path& config_path) {
     REXLOG_INFO("Scrobbling: to {}{}{}", config.lastfm ? "Last.fm" : "",
                 config.lastfm && config.listenbrainz ? " and " : "",
                 config.listenbrainz ? "ListenBrainz" : "");
+    g_app = config.lastfm_app;
     g_state = std::make_shared<State>();
     g_thread = std::thread([state = g_state, config = std::move(config)]() mutable {
         Worker(std::move(state), std::move(config)).Run();

@@ -197,6 +197,33 @@ TEST_CASE("each kind of row shows its value as the screen words it") {
     CHECK(s.Value("content_folders") == "2 folders");
 }
 
+TEST_CASE("scrobbling: the Last.fm account says whose it is, and Check token sits under the token") {
+    Screen s;
+    s.store.values["lastfm_enabled"] = "true";
+    s.store.values["listenbrainz_enabled"] = "true";
+    const auto apps = s.Rows(Category::kOtherApps);
+    const Section* scrobbling = Named(apps, "Scrobbling");
+    REQUIRE(scrobbling);
+    // the user is the account row's companion, not a row of its own
+    CHECK(Labels(*scrobbling) == std::vector<std::string>{"Last.fm", "Last.fm account", "ListenBrainz",
+                                                          "ListenBrainz token", "Check token"});
+    CHECK(scrobbling->rows.back().control == Control::kListenBrainzCheck);
+
+    CHECK(s.Value("lastfm_session") == "Not signed in");
+    s.store.values["lastfm_session"] = "sk-secret";
+    CHECK(s.Value("lastfm_session") == "Signed in");
+    s.store.values["lastfm_user"] = "someone";
+    CHECK(s.Value("lastfm_session") == "Signed in as someone");
+    // the session is a secret, as a password is
+    CHECK(s.model->Secret("lastfm_session"));
+
+    // with ListenBrainz off, its token and the check go
+    s.store.values["listenbrainz_enabled"] = "false";
+    const auto off = s.Rows(Category::kOtherApps);
+    CHECK(Labels(*Named(off, "Scrobbling")) ==
+          std::vector<std::string>{"Last.fm", "Last.fm account", "ListenBrainz"});
+}
+
 TEST_CASE("a mic slot and a controller type's delay show theirs") {
     Screen s;
     s.lists.mics = {"Rock Band USB Mic", "Headset"};

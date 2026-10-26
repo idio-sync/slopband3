@@ -9,6 +9,10 @@ namespace {
 constexpr std::string_view kBand3 = "Band3/";
 constexpr std::string_view kAdvancedPrefix = "Advanced/";
 
+// the registry's secrets, which the registry can't mark: passwords, so never
+// shown or logged (SettingsModel::Secret)
+constexpr std::string_view kSecrets[] = {"lastfm_api_secret"};
+
 // where a registry category's rows go: the first that starts it
 struct RegistryPlace {
     std::string_view prefix;
@@ -103,6 +107,8 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                 }
                 row.widget = Widget::kCombo;
                 row.choices = choices;
+            } else if (std::ranges::find(kSecrets, row.cvar) != std::end(kSecrets)) {
+                row.widget = Widget::kPassword;
             }
             break;
         }

@@ -16,6 +16,7 @@
 #include "src/Launcher/launcher_style.h"
 #include "src/Lights/hotspot.h"
 #include "src/Lights/lights.h"
+#include "src/Net/scrobble_account.h"
 #include "src/paths.h"
 #include "widgets.h"
 
@@ -33,6 +34,11 @@ constexpr float kCategoriesLeft = 40, kCategoriesTop = 146, kCategoryPitch = 38;
 constexpr float kDropLeft = 560, kDropWidth = 340, kDropItem = 36;
 constexpr int kDropVisible = 11;
 constexpr float kHelpTop = 664;
+
+// the Last.fm account row's note when there's no API account to sign in with
+constexpr std::string_view kNoLastfmApp =
+    "This build has no Last.fm API key, so it can't sign in. Give your own in Advanced: "
+    "lastfm_api_key and lastfm_api_secret, from last.fm/api/account/create.";
 
 // a drop list's entry that types a value in instead of picking one
 constexpr std::string_view kTypeOne = "\x01" "type";
@@ -222,7 +228,27 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kLeds: return std::to_string(lights_led_ + 1);
         case Control::kPattern: return kPatterns[lights_pattern_].first;
         case Control::kLightsOff: return "Send";
+        case Control::kListenBrainzCheck: {
+            using State = scrobble::TokenCheck::State;
+            const scrobble::TokenCheck check = scrobble::CurrentTokenCheck();
+            // a check of another token says nothing of this one
+            if (check.token != model_.Value("listenbrainz_token")) return "Check";
+            switch (check.state) {
+            case State::kChecking: return "Checking...";
+            case State::kValid: return check.user.empty() ? "Valid" : "Valid: " + check.user;
+            case State::kInvalid: return "Not accepted";
+            case State::kFailed: return "No answer";
+            case State::kIdle: break;
+            }
+            return "Check";
         }
+        }
+    }
+    if (row.kind == RowKind::kSetting && row.setting && row.setting->widget == Widget::kLastfmAccount) {
+        using State = scrobble::LastfmSignIn::State;
+        const State state = scrobble::CurrentLastfmSignIn().state;
+        if (state == State::kStarting) return "Opening Last.fm...";
+        if (state == State::kWaiting) return "Waiting for you in the browser";
     }
     return ValueText(model_, row, devices_.Lists());
 }
@@ -398,6 +424,10 @@ void SettingsScreen::Activate(const Row& row) {
         return;
     }
     const Setting& s = *row.setting;
+    if (row.kind == RowKind::kSetting && s.widget == Widget::kLastfmAccount) {
+        LastfmAccount(row);
+        return;
+    }
     if (s.cvar == "game_data_root" && host_.find_game) {
         host_.find_game();
         return;
@@ -465,6 +495,8 @@ void SettingsScreen::ResetRow(const Row& row) {
     if (Locked(row) || IsShowLauncher(row) || !RowChanged(model_, row)) return;
     if (ui::ResetRow(model_, row)) {
         if (row.setting) problems_.erase(std::string(row.setting->cvar));
+        // signed out: the scrobbler stops using the session now
+        if (row.setting && row.setting->widget == Widget::kLastfmAccount) scrobble::SetLastfmSession("");
         Note("Reset " + row.label + " to " + RowValue(row), color::kGood);
     }
 }
@@ -549,6 +581,80 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
             SendTest(kAllOffCommand, lights_target_);
         }
         break;
+    case Control::kListenBrainzCheck: {
+        if (delta != 0) break;
+        const std::string token = model_.Value("listenbrainz_token");
+        if (token.empty()) {
+            Note("Type your token in first", color::kWarn);
+            break;
+        }
+        scrobble::CheckListenBrainzToken(token, model_.Value("listenbrainz_api_url"));
+        break;
+    }
+    }
+}
+
+void SettingsScreen::LastfmAccount(const Row& row) {
+    using State = scrobble::LastfmSignIn::State;
+    const State state = scrobble::CurrentLastfmSignIn().state;
+    if (state == State::kStarting || state == State::kWaiting) {
+        scrobble::CancelLastfmSignIn();
+        Note("Last.fm sign-in stopped", color::kInfo);
+        return;
+    }
+    const Setting& s = *row.setting;
+    if (!model_.Value(s.cvar).empty()) {
+        const std::string user = model_.Value(s.companion);
+        ShowBox({.title = "Sign out of Last.fm?",
+                 .lines = {"band3 stops scrobbling to " + (user.empty() ? std::string("this account") : user) + ".",
+                           "Last.fm's settings, under Applications, can take its access away too."},
+                 .options = {"Sign out", "Cancel"},
+                 .cancel = 1,
+                 .chosen = [this](int choice) {
+                     if (choice == 0) SignOutOfLastfm();
+                 }});
+        return;
+    }
+    const scrobble::LastfmApp app = scrobble::SignInApp();
+    if (app.empty()) {
+        lastfm_problem_ = std::string(kNoLastfmApp);
+        Note("No Last.fm API key to sign in with", color::kWarn);
+        return;
+    }
+    lastfm_problem_.reset();
+    scrobble::StartLastfmSignIn(app, model_.Value("lastfm_api_url"));
+    Note("Allow band3 in the browser that opens", color::kInfo);
+}
+
+void SettingsScreen::SignOutOfLastfm() {
+    model_.Set("lastfm_session", "");
+    model_.Set("lastfm_user", "");
+    scrobble::SetLastfmSession("");
+    Note("Signed out of Last.fm", color::kGood);
+    REXLOG_INFO("Scrobbling: signed out of Last.fm from the settings");
+}
+
+void SettingsScreen::TakeLastfmSignIn() {
+    // the page to allow band3 on, in the log in case no browser opened
+    const scrobble::LastfmSignIn current = scrobble::CurrentLastfmSignIn();
+    if (current.state == scrobble::LastfmSignIn::State::kWaiting && current.url != lastfm_url_logged_) {
+        lastfm_url_logged_ = current.url;
+        REXLOG_INFO("Scrobbling: allow band3 to scrobble to your Last.fm account at {}", current.url);
+    }
+    const std::optional<scrobble::LastfmSignIn> done = scrobble::TakeFinishedLastfmSignIn();
+    if (!done) return;
+    if (done->state == scrobble::LastfmSignIn::State::kSignedIn) {
+        model_.Set("lastfm_session", done->session);
+        model_.Set("lastfm_user", done->user);
+        scrobble::SetLastfmSession(done->session);
+        lastfm_problem_.reset();
+        const std::string as = done->user.empty() ? std::string() : " as " + done->user;
+        Note("Signed in to Last.fm" + as, color::kGood);
+        REXLOG_INFO("Scrobbling: signed in to Last.fm{} from the settings", as);
+    } else {
+        lastfm_problem_ = done->message;
+        Note("Last.fm sign-in failed", color::kBad);
+        REXLOG_WARN("Scrobbling: Last.fm sign-in failed: {}", done->message);
     }
 }
 
@@ -769,6 +875,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     origin_ = ImVec2(std::round((io.DisplaySize.x - 1280 * scale_) * 0.5f),
                      std::round((io.DisplaySize.y - 720 * scale_) * 0.5f));
     TakeFolderPick();
+    TakeLastfmSignIn();
     GameData(false);
     devices_.Refresh(model_, category_);
 
@@ -1264,6 +1371,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kPattern: about = "Lights a pattern of LEDs in the LED colour."; break;
         case Control::kChase: about = "Odd and even LEDs in turn, in red, green and blue, then off."; break;
         case Control::kLightsOff: about = "Turns every light, the strobe and the fog off."; break;
+        case Control::kListenBrainzCheck:
+            about = "Asks ListenBrainz whether the token above is right, and whose account it's for.";
+            break;
         }
         break;
     }
@@ -1304,6 +1414,19 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                          (checked_root_.empty() ? std::string("no folder set")
                                                 : rex::path_to_utf8(checked_root_)),
                      color::kBad);
+            }
+        }
+        if (s.widget == Widget::kLastfmAccount) {
+            using State = scrobble::LastfmSignIn::State;
+            if (scrobble::CurrentLastfmSignIn().state == State::kWaiting) {
+                note("Allow band3 on the page that opened in your browser; this updates by itself. If no "
+                     "page opened, its address is in band3's log. Select the row to stop.",
+                     color::kInfo);
+            }
+            if (lastfm_problem_) {
+                note(*lastfm_problem_, color::kBad);
+            } else if (model_.Value(cvar).empty() && scrobble::SignInApp().empty()) {
+                note(kNoLastfmApp, color::kWarn);
             }
         }
         if (cvar.starts_with("wifi_hotspot")) {

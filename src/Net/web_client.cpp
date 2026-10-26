@@ -276,10 +276,18 @@ Reply PostForm(std::string_view url, std::string_view form, size_t max_bytes) {
                 form, max_bytes, {});
 }
 
-Reply Get(std::string_view url, size_t max_bytes) {
+// an Authorization header line, for WinHTTP
+static std::wstring AuthorizationHeader(std::string_view authorization) {
+    if (authorization.empty()) return {};
+    std::wstring header = L"Authorization: ";
+    for (char c : authorization) header += static_cast<wchar_t>(static_cast<unsigned char>(c));
+    return header + L"\r\n";
+}
+
+Reply Get(std::string_view url, size_t max_bytes, std::string_view authorization) {
     Reply reply;
     Exchange x;
-    reply.error = Send(x, url, L"GET", {}, {}, true);
+    reply.error = Send(x, url, L"GET", AuthorizationHeader(authorization), {}, true);
     if (!reply.error.empty()) return reply;
     reply.status = x.status;
     reply.url = std::string(url);
@@ -317,12 +325,8 @@ Reply Get(std::string_view url, size_t max_bytes) {
 
 Reply PostJson(std::string_view url, std::string_view json, int timeout_ms,
                std::string_view authorization) {
-    std::wstring headers = L"Content-Type: application/json\r\n";
-    if (!authorization.empty()) {
-        headers += L"Authorization: ";
-        for (char c : authorization) headers += static_cast<wchar_t>(static_cast<unsigned char>(c));
-        headers += L"\r\n";
-    }
+    const std::wstring headers =
+        L"Content-Type: application/json\r\n" + AuthorizationHeader(authorization);
     return Post(url, headers, json, kJsonReplyBytes,
                 {.connect_ms = timeout_ms, .data_ms = timeout_ms});
 }
@@ -517,7 +521,7 @@ Reply PostJson(std::string_view url, std::string_view json, int timeout_ms,
                 timeout_ms);
 }
 
-Reply Get(std::string_view url, size_t max_bytes) {
+Reply Get(std::string_view url, size_t max_bytes, std::string_view authorization) {
     Reply reply;
     Easy curl = Open(url);
     if (!curl) {
@@ -525,6 +529,11 @@ Reply Get(std::string_view url, size_t max_bytes) {
         return reply;
     }
     CURL* c = curl.get();
+    const Headers headers(authorization.empty()
+                              ? nullptr
+                              : curl_slist_append(nullptr, ("Authorization: " + std::string(authorization)).c_str()),
+                          &curl_slist_free_all);
+    if (headers) curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers.get());
     curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     Collect collect{{}, max_bytes};
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, &CollectPiece);
@@ -572,7 +581,7 @@ Reply PostJson(std::string_view, std::string_view, int, std::string_view) {
     return Reply{0, {}, "band3 was built without libcurl, so it can't reach other sites"};
 }
 
-Reply Get(std::string_view, size_t) {
+Reply Get(std::string_view, size_t, std::string_view) {
     return Reply{0, {}, "band3 was built without libcurl, so it can't reach other sites"};
 }
 
