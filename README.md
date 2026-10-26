@@ -41,7 +41,7 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 
 **Instruments**
 - Xbox 360 instruments and gamepads, through SDL or XInput
-- PS3, Wii, PS4 and PS5 Rock Band guitars and drums through their USB dongles, and Xbox One
+- PS3, Wii, PS4 and PS5 Rock Band guitars and drums (and PS3/Wii keyboards and Pro Guitars) through their USB dongles, and Xbox One
   ones on Windows (experimental)
 - Electronic drum kits over MIDI, played as pro drums without a MIDI Pro Adapter
 - MIDI keyboards, played as the keytar for Keys and Pro Keys, menus, pausing and overdrive included
@@ -52,8 +52,8 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 
 **Integrations** (RB3Enhanced-compatible)
 - Network events over UDP: Stage Kit lighting, song, band and venue info
-- Stage Kits lit directly: Santroller and Xbox 360 Stage Kits plugged in by USB, and the Pico W wireless kits from [rb3e-stagekit-networked](https://github.com/idio-sync/rb3e-stagekit-networked) found and tested from Settings > Lights
-- A web page for browsing the song library from a phone and picking the next song, plus the RB3E web API
+- Stage Kits lit directly: Santroller and Xbox 360 Stage Kits plugged in by USB, and the Pico W wireless kits from [rb3e-stagekit-networked](https://github.com/idio-sync/rb3e-stagekit-networked) found and tested from Settings > Lights, with a Wi-Fi hotspot of band3's own for them to join
+- A web page for browsing the song library from a phone and picking the next song (a QR code in the Music Library opens it), plus the RB3E web API
 - Score history: every finished song's results, with played and stars filters and a History tab on that page
 - Searching [RhythmVerse](https://rhythmverse.co) for custom songs from that page, and downloading them into the game without a restart
 - A karaoke page for a screen facing the room: the lyrics as they're sung, in the game's own font and art
@@ -62,6 +62,8 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 - Rock Central's online features (leaderboards, Battles) through [GoCentral](https://github.com/ihatecompvir/GoCentral), using RB3Enhanced's server
 - Online play without Xbox Live (Liveless): by address, or by room code with Liveless Rooms (F10)
 - Discord Rich Presence
+- Scrobbling to Last.fm and ListenBrainz
+- Home Assistant: what the game is doing, and the Stage Kit lights, over MQTT or a webhook
 
 <img src="docs/images/web-song-browser.png" alt="band3's web song browser: the library with album art and part difficulties, and the song now playing" width="400"> <img src="docs/images/web-rhythmverse.png" alt="The web page's RhythmVerse tab: custom songs with their part difficulties and Download buttons" width="400">
 
@@ -88,6 +90,8 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
     `both` (F8 switches pictures); F9 opens its debug view
   - Played on Windows (Direct3D 12) and a Steam Deck (Vulkan, RADV); other Linux drivers are
     untested
+  - Performance settings for slower GPUs and the Steam Deck: post effects, shadows, render
+    size, drawing ahead
   - [Native renderer](docs/native-renderer.md) has the settings and what still differs
 - VR (experimental, Windows): play in a headset through OpenXR (`vr`), with the venue
   in 3D around a 3D track ([settings](docs/settings-reference.md#native-renderer))
@@ -123,7 +127,7 @@ CI runs and profiling.
 | [Settings, folders and songs](docs/settings.md) | the launcher, the pause menu and in-game settings, config files, where band3 keeps things, DLC and custom songs, music videos, loose-file mods, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting: its default, the values it takes and what it does, generated from the build |
 | [Instruments and microphones](docs/instruments.md) | Instrument Lab, PlayStation/Wii dongles, Xbox One instruments, MIDI drums and keyboards, USB mics, pro instruments, controller lag |
-| [Integrations](docs/integrations.md) | network events, Stage Kit lights, Discord, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
+| [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, Home Assistant, Discord, scrobbling, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
 | [Test harness](docs/test-harness.md) | `band3ctl`: driving the game from scripts, and the game tests |
 | [Native renderer](docs/native-renderer.md) | the native renderer, render checks, capture replay and parity measurement |
 

@@ -40,6 +40,20 @@ them.
   - Settings > Lights lists each Pico's signal and whether a kit is plugged in; a quiet one
     shows offline after 10 seconds and leaves the list after 30.
 
+**Wi-Fi hotspot:** where there's no Wi-Fi for the Picos to join, band3 can run its own
+network while it runs (`wifi_hotspot`, Settings > Lights; set a **Password** of 8 to 63
+characters, as it doesn't start without one, and a **Network name**, `band3` by default).
+Phones can join it too: the Music Library's QR code then shows its name and password.
+
+- **Windows:** through Wi-Fi Direct. It needs no internet connection, but needs a Wi-Fi card
+  that can cast to a wireless display. Windows picks the band and hands out addresses
+  (192.168.137.x), and where the card can, the PC stays on the network it's on.
+- **Steam Deck (Linux):** through NetworkManager, on 2.4 GHz, the only band a Pico W can
+  join. The Deck leaves the network it was on until band3 quits or the hotspot is turned
+  off. SteamOS has no dnsmasq, so nothing hands out addresses: kits pick link-local ones
+  (169.254.x.x) themselves, and the QR code can't show phones how to join.
+- Not through Proton, nor under the test harness.
+
 The **Try the lights** rows are the dashboard's test controls (colours, fog, strobe, LED
 patterns, a chase), for one kit or all (**Kit to test**). A song's next lighting command
 takes over from a test.
