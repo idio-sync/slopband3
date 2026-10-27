@@ -19,6 +19,9 @@ struct SuggestedVideo {
     // false: a medley's video, of which the song is a part: it syncs to
     // where the part starts, the rest of the medley playing on after it
     bool whole = true;
+    // its video_start_time, seconds, measured once for everyone: none to
+    // sync it by its sound
+    std::optional<double> offset;
 };
 
 std::optional<SuggestedVideo> SuggestedVideoFor(std::string_view shortname);

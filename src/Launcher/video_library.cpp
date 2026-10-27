@@ -349,6 +349,7 @@ void VideoLibrary::FetchSuggested(std::string_view collection) {
         video::VideoJob job;
         job.kind = video::VideoJob::Kind::kLink;
         job.link = s->suggested->url;
+        job.offset = s->suggested->offset;
         job.song = InfoOf(*s);
         job.folder = folders_.front();
         jobs.push_back(std::move(job));

@@ -1,15 +1,19 @@
 #include "video_suggestions.h"
 
 #include <cctype>
+#include <climits>
 
 namespace band3::video {
 
 namespace {
 
+constexpr int kUnmeasured = INT_MIN;
+
 struct Row {
     std::string_view shortname;  // without its version
     std::string_view video_id;
     bool whole;
+    int offset_ms;  // kUnmeasured: none
 };
 
 struct Collection {
@@ -46,7 +50,10 @@ std::optional<SuggestedVideo> SuggestedVideoFor(std::string_view shortname) {
             if (row.shortname == stem) {
                 return SuggestedVideo{.collection = collection.name,
                                       .url = "https://www.youtube.com/watch?v=" + std::string(row.video_id),
-                                      .whole = row.whole};
+                                      .whole = row.whole,
+                                      .offset = row.offset_ms == kUnmeasured
+                                                    ? std::nullopt
+                                                    : std::optional<double>(row.offset_ms / 1000.0)};
             }
         }
     }

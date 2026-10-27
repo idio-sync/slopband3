@@ -88,6 +88,17 @@ TEST_CASE("an envelope has kEnvelopeRate frames a second, at any sample rate") {
     }
 }
 
+TEST_CASE("a soundtrack silent for most of it is taken for one with no sound") {
+    std::vector<float> e(size_t(kEnvelopeRate) * 100, 0.0f);
+    // sound in the first 8 s and the last 5 s, as YouTube leaves a muted upload
+    for (size_t i = 0; i < size_t(kEnvelopeRate) * 8; i++) e[i] = 0.5f;
+    for (size_t i = e.size() - size_t(kEnvelopeRate) * 5; i < e.size(); i++) e[i] = 0.5f;
+    CHECK(MostlySilent(e));
+    for (size_t i = 0; i < size_t(kEnvelopeRate) * 60; i++) e[i] = 0.5f;
+    CHECK_FALSE(MostlySilent(e));
+    CHECK(MostlySilent(std::vector<float>{}));
+}
+
 TEST_CASE("a video whose song starts later is found that much later") {
     const std::vector<float> song = MakeSong(90.0, 44100, 7);
     // the song's start 7.25 s into the video (an intro before it)

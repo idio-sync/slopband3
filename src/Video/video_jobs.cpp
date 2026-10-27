@@ -228,6 +228,7 @@ void Run() {
             j.share = share;
         };
         setup.cancel = &j.cancel;
+        if (job.kind == VideoJob::Kind::kLink) setup.known_offset = job.offset;
         FetchResult r;
         switch (job.kind) {
             case VideoJob::Kind::kFind: r = FindSongVideo(job.song, setup); break;

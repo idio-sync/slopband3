@@ -608,4 +608,15 @@ Match MatchSong(std::span<const float> song, std::span<const float> video, doubl
     return m;
 }
 
+bool MostlySilent(std::span<const float> envelope) {
+    size_t seconds = 0, sounded = 0;
+    for (size_t at = 0; at + kEnvelopeRate <= envelope.size(); at += kEnvelopeRate) {
+        float sum = 0.0f;
+        for (size_t i = at; i < at + kEnvelopeRate; i++) sum += envelope[i];
+        seconds++;
+        sounded += sum > 0.01f;
+    }
+    return seconds == 0 || sounded * 2 < seconds;
+}
+
 }

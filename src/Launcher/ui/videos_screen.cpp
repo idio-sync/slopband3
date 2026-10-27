@@ -263,6 +263,7 @@ void VideosScreen::Options(int song) {
                 video::VideoJob job;
                 job.kind = video::VideoJob::Kind::kLink;
                 job.link = library_.Songs()[size_t(song)].suggested->url;
+                job.offset = library_.Songs()[size_t(song)].suggested->offset;
                 FindFor(song, std::move(job));
             });
     }

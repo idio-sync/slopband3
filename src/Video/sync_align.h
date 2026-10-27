@@ -80,6 +80,10 @@ SyncResult AlignEnvelopes(std::span<const float> song, std::span<const float> vi
 
 // how confident a match must be to be written without asking
 inline constexpr double kMinScore = 0.4;
+
+// whether an envelope has sound in under half its seconds: a soundtrack
+// muted (as YouTube mutes a recording it has matched) has nothing to sync by
+bool MostlySilent(std::span<const float> envelope);
 inline constexpr double kMinMargin = 1.3;
 inline constexpr double kMinOnsetScore = 0.08;
 

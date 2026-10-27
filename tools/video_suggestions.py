@@ -11,7 +11,9 @@ The songs are band3's own list of the game's songs (band3_game_songs.json in
 the user data folder, written as the game lists them), so run band3 with the
 import once first. A song is keyed by its shortname without the import's
 version (tbrb_heybulldogv2 is tbrb_heybulldog), so a later version of the
-import still matches.
+import still matches. Each video's offset (its video_start_time), measured
+once, comes from tools/video_offsets_<game>.json, {"<shortname without its
+version>": seconds}; a song without one syncs by its sound, as any link does.
 
 Usage:
   python tools/video_suggestions.py --game tbrb [--songs path/band3_game_songs.json]
@@ -133,12 +135,21 @@ def main():
     if args.check:
         return
 
+    offsets_path = os.path.join(REPO, 'tools', f'video_offsets_{args.game}.json')
+    offsets = {}
+    if os.path.exists(offsets_path):
+        with open(offsets_path, encoding='utf-8') as f:
+            offsets = json.load(f)
     out = os.path.join(REPO, 'src', 'Video', f'video_suggestions_{args.game}.inc')
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// Made by tools/video_suggestions.py --game {args.game}: run it again rather\n'
-                '// than editing. {shortname without its version, YouTube video id, whole}\n')
+                '// than editing. {shortname without its version, YouTube video id, whole,\n'
+                '// offset in ms or kUnmeasured}\n')
         for key, vid, whole in rows:
-            f.write(f'{{"{key}", "{vid}", {"true" if whole else "false"}}},\n')
+            offset = offsets.get(key)
+            ms = 'kUnmeasured' if offset is None else str(round(offset * 1000))
+            f.write(f'{{"{key}", "{vid}", {"true" if whole else "false"}, {ms}}},\n')
+    print(f'{sum(1 for k, _, _ in rows if k in offsets)} of {len(rows)} with a measured offset')
     print(out)
 
 

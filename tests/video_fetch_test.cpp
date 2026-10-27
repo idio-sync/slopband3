@@ -176,6 +176,21 @@ TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old vi
     CHECK(FindIniValue(Read(f.Ini()), "video_source") == url);
 }
 
+TEST_CASE("a link with its offset known is synced at it, whatever its sound") {
+    Fixture f;
+    // the song's sound isn't there to match, and isn't needed
+    f.song_sound = false;
+    f.setup.known_offset = 1.25;
+    const FetchResult r = FetchSongVideo(kSong, "https://vimeo.com/clicks_late", f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.offset == 1.25);
+    CHECK(fs::exists(f.folder / "masterofpuppets.mp4"));
+    CHECK(std::find(f.stages.begin(), f.stages.end(), FetchStage::kFetchingSound) == f.stages.end());
+    const std::string ini = Read(f.Ini());
+    CHECK(FindIniValue(ini, "video_start_time") == "1250");
+    CHECK(FindIniValue(ini, "video_pinned") == "1");
+}
+
 TEST_CASE("a picture refused on its own is fetched as one file with its sound") {
     Fixture f;
     const FetchResult r = FetchSongVideo(kSong, "https://www.youtube.com/watch?v=clicks_late_flaky", f.setup);

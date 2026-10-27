@@ -160,6 +160,9 @@ FetchResult TakeChosen(const SongInfo& song, const FetchSetup& s, const fs::path
                        Sound sound, const std::string& source) {
     FetchResult r;
     r.source = source;
+    // muted for most of it: no sound to sync by, rather than a guess from what's left
+    const bool muted = !sound.envelope.empty() && MostlySilent(sound.envelope);
+    if (muted) sound.envelope.clear();
     std::vector<float> song_env;
     std::string why;
     const bool have_song = s.song_envelope && s.song_envelope(song, song_env, why);
@@ -182,7 +185,8 @@ FetchResult TakeChosen(const SongInfo& song, const FetchSetup& s, const fs::path
     r.offset = offset;
     if (sound.envelope.empty()) {
         r.end = FetchEnd::kGuessed;
-        r.message = "saved; it has no sound to sync by, so set its offset by hand";
+        r.message = muted ? "saved; its sound is silent for most of it (muted?), so set its offset by hand"
+                          : "saved; it has no sound to sync by, so set its offset by hand";
     } else if (!have_song) {
         r.end = FetchEnd::kUnsynced;
         r.message = "saved; it syncs the first time its song plays (" + why + ")";
@@ -332,6 +336,37 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
 FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const FetchSetup& s) {
     FetchResult r;
     std::string error;
+    if (s.known_offset) {
+        // its offset measured already: the picture alone, synced as it says
+        std::error_code ec;
+        fs::create_directories(WorkFolder(s), ec);
+        std::optional<fs::path> picture = FetchPicture(s, song, url, error);
+        if (Stopped(s) || !picture) {
+            Tidy(s);
+            r.end = Stopped(s) ? FetchEnd::kStopped : FetchEnd::kFailed;
+            r.message = error;
+            return r;
+        }
+        Match match;
+        match.result.found = true;
+        match.result.confident = true;
+        match.result.offset = *s.known_offset;
+        match.result.score = match.result.margin = match.result.onset_score = match.result.coverage = 1.0;
+        Sound none;
+        r.source = std::string(url);
+        if (!Install(s, song, *picture, none, nullptr, match, r.source, true, r.video, error)) {
+            Remove(*picture);
+            Tidy(s);
+            r.end = FetchEnd::kFailed;
+            r.message = error;
+            return r;
+        }
+        Tidy(s);
+        r.end = FetchEnd::kDone;
+        r.offset = *s.known_offset;
+        r.message = std::format("saved, synced at its measured offset, {:+.3f} s", *s.known_offset);
+        return r;
+    }
     std::optional<Sound> sound = FetchSound(s, song, url, "chosen", error);
     std::optional<fs::path> picture;
     if (sound && !Stopped(s)) picture = FetchPicture(s, song, url, error);

@@ -26,6 +26,7 @@ struct VideoJob {
     SongInfo song;
     std::filesystem::path folder;  // the videos folder it goes in
     std::string link;              // kLink's
+    std::optional<double> offset;  // kLink's, when known (FetchSetup's known_offset)
     std::filesystem::path file;    // kFile's
 };
 

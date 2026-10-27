@@ -64,6 +64,9 @@ struct FetchSetup {
     // the song's rhythm envelope (song_audio.h, or one captured); false,
     // with why, without it
     std::function<bool(const SongInfo&, std::vector<float>&, std::string&)> song_envelope;
+    // a link's offset, when it's known (a suggested video's, measured once):
+    // its picture alone is fetched and synced at it, its sound not matched
+    std::optional<double> known_offset;
     // each stage as it starts (0), and a download's share done (0..1)
     std::function<void(FetchStage, double)> progress;
     const std::atomic<bool>* cancel = nullptr;
