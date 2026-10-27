@@ -5,6 +5,19 @@
 // keyset
 static const uint8_t NewKeyset[64] = {0x01, 0x22, 0x00, 0x38, 0xd2, 0x01, 0x78, 0x8b, 0xdd, 0xcd, 0xd0, 0xf0, 0xfe, 0x3e, 0x24, 0x7f, 0x51, 0x73, 0xad, 0xe5, 0xb3, 0x99, 0xb8, 0x61, 0x58, 0x1a, 0xf9, 0xb8, 0x1e, 0xa7, 0xbe, 0xbf, 0xc6, 0x22, 0x94, 0x30, 0xd8, 0x3c, 0x84, 0x14, 0x08, 0x73, 0x7c, 0xf2, 0x23, 0xf6, 0xeb, 0x5a, 0x02, 0x1a, 0x83, 0xf3, 0x97, 0xe9, 0xd4, 0xb8, 0x06, 0x74, 0x14, 0x6b, 0x30, 0x4c, 0x00, 0x91};
 
+// TU5's HvDecrypt hands the hypervisor its encrypted keys at 0x82C76258 (the
+// XeKeys calls below swap in NewKeyset). Deluxe's, which band3 is recompiled
+// from, reads the keys there in the clear with its own AES, as Deluxe's xex
+// stores them: with TU5's xex loaded, they're written there before the game
+// starts, or its encrypted disc songs never finish loading.
+static constexpr uint32_t kHvKeyTable = 0x82C76258;
+
+namespace band3 {
+void InstallPlainHvKeys(uint8_t* base) {
+    std::memcpy(base + kHvKeyTable, NewKeyset, sizeof(NewKeyset));
+}
+}  // namespace band3
+
 // guest addresses for crypto stuff
 static uint32_t g_aes_state_guest = 0;
 static uint32_t g_keyset_guest = 0;   
@@ -35,7 +48,7 @@ extern "C" REX_FUNC(XeKeysSetKey)
     uint32_t key_index = static_cast<uint32_t>(ctx.r3.u64);
     uint32_t key_buffer_guest = static_cast<uint32_t>(ctx.r4.u64);
 
-    uint32_t offset = key_buffer_guest - 0x82c76258;
+    uint32_t offset = key_buffer_guest - kHvKeyTable;
     uint32_t our_key_guest = g_keyset_guest + offset;
 
     REXLOG_INFO("XeKeysSetKey: index=0x{:X}, key_buffer=0x{:08X}, offset=0x{:X}",
