@@ -276,8 +276,11 @@ namespace band3::settings {
 // (Band3App::OnPostInitLogging): a shorter audio queue than the SDK's 8 (4,
 // the fewest it takes: it raises less to 4), a window rather than the
 // SDK's fullscreen (the launcher, which opens first, switches it), and writes
-// allowed to paths relative to the game folder, which the SDK refuses. The
-// launcher and the settings reference show them as the defaults.
+// allowed to paths relative to the game folder, which the SDK refuses. On
+// Vulkan the emulated GPU's render targets use fragment shader interlock: the
+// host render target path draws a red haze over the venue and the splash
+// screen (on an RTX 3080). The launcher and the settings reference show them
+// as the defaults.
 struct StartupDefault {
     std::string_view cvar;
     std::string_view value;
@@ -288,6 +291,7 @@ inline constexpr StartupDefault kStartupDefaults[] = {
     {"window_width", "1280"},
     {"window_height", "720"},
     {"allow_game_relative_writes", "true"},
+    {"render_target_path_vulkan", "fsi"},
 };
 
 // Reads the retired emulated_gpu into renderer (src/Render/renderer_mode.h's
