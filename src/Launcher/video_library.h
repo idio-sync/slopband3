@@ -8,6 +8,7 @@
 #include <vector>
 #include "src/Video/sync_align.h"
 #include "src/Video/video_jobs.h"
+#include "src/Video/video_suggestions.h"
 
 // The music videos the Music Videos screen shows, apart from drawing them:
 // the songs in band3's packages and the game's own (as last read, so before
@@ -47,6 +48,8 @@ public:
         // the game it came from, as the game last listed it
         std::string origin;
         bool in_package = true;
+        // a video offered for it, from its game's footage (video_suggestions.h)
+        std::optional<video::SuggestedVideo> suggested;
         // into Videos(), or -1
         int video = -1;
     };
@@ -104,6 +107,13 @@ public:
     // search has given up on or left to review
     std::vector<const Song*> BatchSongs() const;
     void FindBatch();
+    // the collections of suggested videos some song has one of, in order
+    std::vector<std::string_view> SuggestedCollections() const;
+    // the songs without a video that have one in the collection, not already
+    // being fetched
+    std::vector<const Song*> SuggestedSongs(std::string_view collection) const;
+    // fetches each of those songs' suggested video, as a link (pinned)
+    void FetchSuggested(std::string_view collection);
 
     // opens the system's file window for a song's video file
     void PickFile(const Song& song);

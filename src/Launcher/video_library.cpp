@@ -140,6 +140,7 @@ void VideoLibrary::ReadSongs() {
                          .in_package = false});
     }
     std::sort(songs.begin(), songs.end(), [](const Song& a, const Song& b) { return Lower(a.title) < Lower(b.title); });
+    for (Song& s : songs) s.suggested = video::SuggestedVideoFor(s.shortname);
     songs_ = std::move(songs);
     videos_read_ = {};  // matched to the videos again
 }
@@ -314,6 +315,40 @@ void VideoLibrary::FindBatch() {
     std::vector<video::VideoJob> jobs;
     for (const Song* s : BatchSongs()) {
         video::VideoJob job;
+        job.song = InfoOf(*s);
+        job.folder = folders_.front();
+        jobs.push_back(std::move(job));
+    }
+    video::QueueVideoJobs(std::move(jobs));
+}
+
+std::vector<std::string_view> VideoLibrary::SuggestedCollections() const {
+    std::vector<std::string_view> out;
+    for (const Song& s : songs_) {
+        if (s.suggested && std::find(out.begin(), out.end(), s.suggested->collection) == out.end()) {
+            out.push_back(s.suggested->collection);
+        }
+    }
+    return out;
+}
+
+std::vector<const VideoLibrary::Song*> VideoLibrary::SuggestedSongs(std::string_view collection) const {
+    std::vector<const Song*> out;
+    for (const Song& s : songs_) {
+        if (!s.suggested || s.suggested->collection != collection) continue;
+        if (s.video >= 0 || video::SongVideoQueued(s.shortname)) continue;
+        out.push_back(&s);
+    }
+    return out;
+}
+
+void VideoLibrary::FetchSuggested(std::string_view collection) {
+    if (folders_.empty()) return;
+    std::vector<video::VideoJob> jobs;
+    for (const Song* s : SuggestedSongs(collection)) {
+        video::VideoJob job;
+        job.kind = video::VideoJob::Kind::kLink;
+        job.link = s->suggested->url;
         job.song = InfoOf(*s);
         job.folder = folders_.front();
         jobs.push_back(std::move(job));

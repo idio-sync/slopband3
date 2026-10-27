@@ -218,6 +218,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/video_fetch.cpp
     ${BAND3_ROOT}/src/Video/video_job_state.cpp
     ${BAND3_ROOT}/src/Video/video_search.cpp
+    ${BAND3_ROOT}/src/Video/video_suggestions.cpp
     ${BAND3_ROOT}/src/Video/ytdlp.cpp
     ${BAND3_ROOT}/src/Video/picture_convert.cpp
     ${BAND3_ROOT}/src/Video/song_audio.cpp

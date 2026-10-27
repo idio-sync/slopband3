@@ -7,6 +7,7 @@
 #include <vector>
 #include "src/Video/video_job_state.h"
 #include "src/Video/video_search.h"
+#include "src/Video/video_suggestions.h"
 
 using namespace band3::video;
 
@@ -160,4 +161,24 @@ TEST_CASE("an artist's own channel or VEVO counts for it") {
     CHECK(vevo.score > stranger.score);
     CHECK(own.score > stranger.score);
     CHECK(CanAutoAccept(own));
+}
+
+TEST_CASE("The Beatles: Rock Band's songs have its footage to offer, whatever their version") {
+    const auto bulldog = SuggestedVideoFor("tbrb_heybulldogv2");
+    REQUIRE(bulldog);
+    CHECK(bulldog->collection == "The Beatles: Rock Band footage");
+    CHECK(bulldog->url == "https://www.youtube.com/watch?v=SC2nOdmcd_M");
+    CHECK(bulldog->whole);
+    CHECK(SuggestedVideoFor("TBRB_HeyBulldog")->url == bulldog->url);
+    CHECK(SuggestedVideoFor("tbrb_heybulldogv13")->url == bulldog->url);
+    // a medley's part: the medley's video
+    const auto sun_king = SuggestedVideoFor("tbrb_sunkingv2");
+    REQUIRE(sun_king);
+    CHECK_FALSE(sun_king->whole);
+    CHECK(sun_king->url == SuggestedVideoFor("tbrb_sunkingmeanmustardv2")->url);
+    // a number that's the song's own stays
+    CHECK(SuggestedVideoFor("tbrb_whenim64v2"));
+    CHECK_FALSE(SuggestedVideoFor("tbrb_whenim6"));
+    CHECK_FALSE(SuggestedVideoFor("heybulldog"));
+    CHECK_FALSE(SuggestedVideoFor(""));
 }

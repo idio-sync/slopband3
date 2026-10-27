@@ -46,13 +46,25 @@ public:
 private:
     enum class Filter { kAll, kWithout, kWith, kToReview, kFailed, kUnmatched };
     struct Item {
-        enum Kind { kFindAll, kGetYtDlp, kSettings, kFolder, kFilter, kLetter, kSong, kUnmatched, kEmpty } kind;
+        enum Kind {
+            kFindAll,
+            kSuggested,
+            kGetYtDlp,
+            kSettings,
+            kFolder,
+            kFilter,
+            kLetter,
+            kSong,
+            kUnmatched,
+            kEmpty
+        } kind;
         std::string label;
-        // into the library's songs or videos
+        // into the library's songs or videos; kSuggested's, into SuggestedCollections()
         int index = -1;
         // a letter band's counts; Find videos' value (Start, Pause, why it waits)
         std::string right;
-        // Find videos, while it can't run yet: dimmed, and the cursor starts past it
+        // Find videos, while it can't run yet, and a collection every song has
+        // a video of: dimmed, and the cursor starts past it
         bool blocked = false;
     };
     // what the cursor stops on: not the letter bands or a line of text

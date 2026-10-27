@@ -119,6 +119,14 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                                                                  : "";
         out.push_back({Item::kFindAll, "Find videos for every song", -1, *waits ? waits : "Start", *waits != 0});
     }
+    // an import's own footage, for its songs without a video: only when chosen
+    const auto collections = library_.SuggestedCollections();
+    for (size_t c = 0; c < collections.size(); c++) {
+        const size_t count = library_.SuggestedSongs(collections[c]).size();
+        out.push_back({Item::kSuggested, "Get " + std::string(collections[c]), int(c),
+                       count ? std::format("{} {}", Thousands(count), count == 1 ? "song" : "songs") : "Every song has one",
+                       count == 0});
+    }
     // while there's no yt-dlp, a row to get it, not only Y on Find
     if (const video::YtDlpState yt = video::YtDlpNow(false); !yt.checking && yt.version.empty()) {
         out.push_back({Item::kGetYtDlp, "Get yt-dlp"});
@@ -248,6 +256,16 @@ void VideosScreen::Options(int song) {
         add("Search for its video", [this, song] { FindFor(song, {}); });
     }
     if (results) add("Choose a result", [this, song] { ChooseResult(song); });
+    // its game's footage, unless it's the video it has
+    if (s.suggested && (s.video < 0 || library_.Videos()[size_t(s.video)].source != s.suggested->url)) {
+        add("Use " + std::string(s.suggested->collection) + (s.suggested->whole ? "" : " (the medley's)"),
+            [this, song] {
+                video::VideoJob job;
+                job.kind = video::VideoJob::Kind::kLink;
+                job.link = library_.Songs()[size_t(song)].suggested->url;
+                FindFor(song, std::move(job));
+            });
+    }
     add("Paste a link", [this, song] {
         typing_link_ = song;
         keyboard_.Open("");
@@ -394,6 +412,32 @@ void VideosScreen::Activate(const Item& item) {
                     .cancel = 1,
                     .chosen = [this](int choice) {
                         if (choice == 0) library_.FindBatch();
+                    }});
+        return;
+    }
+    case Item::kSuggested: {
+        const auto collections = library_.SuggestedCollections();
+        if (item.index < 0 || item.index >= int(collections.size())) return;
+        const std::string collection(collections[size_t(item.index)]);
+        const size_t count = library_.SuggestedSongs(collection).size();
+        if (count == 0) {
+            ShowBox(Box{.title = "Every song has a video",
+                        .lines = {"Songs with a video keep it. To use this footage for one, choose it in the song's options."},
+                        .options = {"OK"},
+                        .cancel = 0});
+            return;
+        }
+        if (NeedsYtDlp()) return;
+        const int height = REXCVAR_GET(music_video_max_height);
+        ShowBox(Box{.title = std::format("Get {} for {} songs?", collection, Thousands(count)),
+                    .lines = {"Each song's video is downloaded and synced with it, a song at a time. Songs with a "
+                              "video already keep theirs.",
+                              std::format("At {}p that's about {:.1f} GB.", height,
+                                          double(count) * MegabytesAt(height) / 1000.0)},
+                    .options = {"Get them", "Cancel"},
+                    .cancel = 1,
+                    .chosen = [this, collection](int choice) {
+                        if (choice == 0) library_.FetchSuggested(collection);
                     }});
         return;
     }
@@ -609,8 +653,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             continue;
         }
         ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kRowHeight);
-        if (item.kind == Item::kFindAll || item.kind == Item::kGetYtDlp || item.kind == Item::kSettings ||
-            item.kind == Item::kFolder) {
+        if (item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kGetYtDlp ||
+            item.kind == Item::kSettings || item.kind == Item::kFolder) {
             // what the screen does: rows with a button, as in Settings
             RowLook look;
             look.label = item.label;
@@ -619,10 +663,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             if (item.blocked) {
                 // Find videos, waiting: why, and dimmed
                 look.value = item.right;
-                look.value_color = color::kWarn;
+                look.value_color = item.kind == Item::kSuggested ? color::kMuted : color::kWarn;
                 look.locked = true;
             } else {
-                look.value = item.kind == Item::kFindAll ? std::string_view(item.right) : std::string_view("Open");
+                look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested ? std::string_view(item.right)
+                                                                                           : std::string_view("Open");
                 look.action = true;
             }
             DrawRow(dl, min, max, look, skin_);
@@ -710,6 +755,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             a = "Open";
         } else if (current && current->kind == Item::kFilter) {
             a = "Change";
+        } else if (current && current->kind == Item::kSuggested && !current->blocked) {
+            a = "Get them";
         }
         help = {{HelpButton::kA, a}, {HelpButton::kB, back}};
         // jumping by letter, once there are songs to jump through
@@ -866,6 +913,29 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             para("yt-dlp needs a JavaScript runtime to fetch from YouTube: install Deno or Node.js, then start "
                  "band3 again.",
                  color::kWarn);
+        }
+        break;
+    }
+    case Item::kSuggested: {
+        const auto collections = library_.SuggestedCollections();
+        if (item->index < 0 || item->index >= int(collections.size())) break;
+        const std::string_view collection = collections[size_t(item->index)];
+        heading(item->label);
+        rule();
+        const size_t count = library_.SuggestedSongs(collection).size();
+        para("Each of its songs as its game played them, on the game's own stages. band3 downloads the video, syncs "
+             "it with the song and keeps it: searches leave it alone.",
+             body);
+        y += 10;
+        para("Only the songs without a video get one. A song's options offer its own too, to replace the video it "
+             "has. A medley's parts get the medley's video, from where the part starts.",
+             body);
+        y += 10;
+        kv("Songs without a video", Thousands(count), color::kText);
+        if (count > 0) {
+            const int height = REXCVAR_GET(music_video_max_height);
+            kv("Download size", std::format("About {:.1f} GB", double(count) * MegabytesAt(height) / 1000.0),
+               color::kText);
         }
         break;
     }

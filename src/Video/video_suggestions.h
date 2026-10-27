@@ -1,0 +1,26 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+// Videos the Music Videos screen offers for an import's songs: footage of
+// that game's own venues (The Beatles: Rock Band's, from a playlist of its
+// songs played through), never fetched unless the player picks it. A song is
+// known by its shortname without the import's version (tbrb_heybulldogv2 as
+// tbrb_heybulldog), so a later version of the import keeps its suggestion.
+// The tables are made by tools/video_suggestions.py.
+
+namespace band3::video {
+
+struct SuggestedVideo {
+    std::string_view collection;  // "The Beatles: Rock Band footage"
+    std::string url;
+    // false: a medley's video, of which the song is a part: it syncs to
+    // where the part starts, the rest of the medley playing on after it
+    bool whole = true;
+};
+
+std::optional<SuggestedVideo> SuggestedVideoFor(std::string_view shortname);
+
+}
