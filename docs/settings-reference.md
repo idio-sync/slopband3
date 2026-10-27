@@ -32,6 +32,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `show_launcher`<br>Open the launcher at startup | `true` | `true`, `false` | Show the launcher, band3's setup screen, before the game starts. Off, band3 starts the game straight away; hold Shift as it starts, or start it with --launcher, to see the launcher anyway *Applies at the next start.* |
+| `update_check`<br>Check for updates | `ask` | `ask` Ask me, `on` On, `off` Off | Whether the launcher asks GitHub for a newer nightly as it opens, and offers Get update (which opens the release's page) when there is one: on, off, or ask, which the launcher asks once. Only the nightly builds check; nothing is downloaded or installed |
 | `fast_start`<br>Skip the splash screens | `false` | `true`, `false` | Skip the splash screens once the game has finished initializing *Applies at the next start.* |
 | `autosave`<br>Autosave | `true` | `true`, `false` | Let the game autosave profiles, after songs and setlist edits. Off, they're only saved from the options menu, e.g. to test with autoplay without touching your profile |
 | `disable_metamusic`<br>Menu music | `false` | `true`, `false` | Disable the background menu music *Applies at the next start.* |

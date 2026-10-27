@@ -68,6 +68,41 @@ if(band3_lastfm_key STREQUAL "" OR band3_lastfm_secret STREQUAL "")
 endif()
 set_source_files_properties(src/Net/scrobble.cpp PROPERTIES COMPILE_DEFINITIONS
     "BAND3_LASTFM_API_KEY=\"${band3_lastfm_key}\";BAND3_LASTFM_API_SECRET=\"${band3_lastfm_secret}\"")
+
+# the update check (src/Net/update_check.h): a nightly's build is named by its
+# preset, which the nightly workflow passes, and checks the repository it's
+# released from: GITHUB_REPOSITORY in Actions, else origin's owner/name. A
+# build without BAND3_UPDATE_BUILD never checks.
+set(BAND3_UPDATE_BUILD "" CACHE STRING
+    "the nightly's build name (its preset), for the update check; empty for none")
+set(BAND3_UPDATE_REPO "" CACHE STRING
+    "owner/name of the repository whose nightlies the update check looks for")
+set(band3_update_repo "${BAND3_UPDATE_REPO}")
+if(NOT BAND3_UPDATE_BUILD STREQUAL "" AND band3_update_repo STREQUAL "")
+    if(DEFINED ENV{GITHUB_REPOSITORY})
+        set(band3_update_repo "$ENV{GITHUB_REPOSITORY}")
+    else()
+        find_package(Git QUIET)
+        if(GIT_EXECUTABLE)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" remote get-url origin
+                            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                            OUTPUT_VARIABLE origin OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+            # https://github.com/owner/name(.git) or git@github.com:owner/name(.git)
+            if(origin MATCHES "github\\.com[:/]([^/]+/[^/]+)$")
+                string(REGEX REPLACE "\\.git$" "" band3_update_repo "${CMAKE_MATCH_1}")
+            endif()
+        endif()
+    endif()
+    if(band3_update_repo STREQUAL "")
+        message(WARNING "band3: BAND3_UPDATE_BUILD is set but no repository was found, so "
+                        "this build won't check for updates (set BAND3_UPDATE_REPO)")
+    endif()
+endif()
+if(NOT BAND3_UPDATE_BUILD STREQUAL "" AND NOT band3_update_repo STREQUAL "")
+    message(STATUS "band3: checks ${band3_update_repo}'s nightlies for ${BAND3_UPDATE_BUILD} updates")
+    set_source_files_properties(src/Net/update_check.cpp PROPERTIES COMPILE_DEFINITIONS
+        "BAND3_UPDATE_BUILD=\"${BAND3_UPDATE_BUILD}\";BAND3_UPDATE_REPO=\"${band3_update_repo}\"")
+endif()
 # the SDK stages its runtime beside band3 on Windows and macOS only; Linux
 # looks for it there too ($ORIGIN)
 if(UNIX AND NOT APPLE)

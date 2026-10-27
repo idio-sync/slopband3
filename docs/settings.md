@@ -37,7 +37,10 @@ switch category, and the panel on the right says what the setting picked does.
 Some of the categories:
 
 - **Game** has the folders (**Game data folder** opens Find Rock Band 3), the profile, and
-  **Startup**, with **Open the launcher at startup** ([When it opens](#when-it-opens)).
+  **Startup**, with **Open the launcher at startup** ([When it opens](#when-it-opens)) and,
+  for the nightly builds, **Check for updates**: the launcher asks once, and when it's on,
+  the menu shows **Get update** while a newer nightly is out, which opens its page on
+  GitHub. Nothing is downloaded or installed.
 - **Display** has the window's settings, and **Smoothness** the ones that trade lag ([Playing
   with the least lag](#playing-with-the-least-lag)).
   - **Fill the window** (on by default) draws the game at the window's shape with the native

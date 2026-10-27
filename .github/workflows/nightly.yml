@@ -172,7 +172,10 @@ jobs:
           BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
           BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
         run: |
+          # BAND3_UPDATE_BUILD: the zip's build name, which the update check
+          # looks for on later nightlies (src/Net/update_check.h)
           args=(--preset=${{ matrix.preset }}
+                -DBAND3_UPDATE_BUILD=${{ matrix.preset }}
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
           if [ "$RUNNER_OS" = Windows ]; then
             libs="-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames"

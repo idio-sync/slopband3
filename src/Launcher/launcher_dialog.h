@@ -110,6 +110,9 @@ private:
     void Pick(ui::HubItem item);
     // Quit, asking first when changes are kept unsaved
     void Quit();
+    // the update check, as update_check says: started, or (if `may_ask`)
+    // asked about
+    void StartUpdateCheck(bool may_ask);
 
     // sleeps until the display's next refresh is due
     void Pace();

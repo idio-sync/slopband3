@@ -76,6 +76,7 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 - In-game settings (the pause menu's Settings): the launcher's Settings over the running game,
   saved to `band3.toml`; Every SDK setting opens the SDK's own menu
 - Configurable save, cache and song folders, including a portable install
+- The nightlies tell you when a newer one is out (opt in; [details](docs/settings.md))
 
 **Graphics**
 - A native renderer, the default on Windows and on a Steam Deck: band3 draws each frame itself with the game's

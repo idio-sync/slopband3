@@ -47,6 +47,7 @@ REXCVAR_DECLARE(bool, game_origin_icons);
 REXCVAR_DECLARE(std::string, content_folders);
 REXCVAR_DECLARE(bool, show_launcher);
 REXCVAR_DECLARE(std::string, launcher_style);
+REXCVAR_DECLARE(std::string, update_check);
 
 // Band3/Graphics
 REXCVAR_DECLARE(std::string, renderer);

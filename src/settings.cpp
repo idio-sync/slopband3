@@ -173,6 +173,13 @@ REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
     "own textures, simple with solid colour boxes on a plain background, easier to read")
     .allowed({"rb3", "simple"});
 
+// src/Net/update_check.h
+REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
+    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Get update "
+    "(which opens the release's page) when there is one: on, off, or ask, which the launcher "
+    "asks once. Only the nightly builds check; nothing is downloaded or installed")
+    .allowed({"ask", "on", "off"});
+
 // Band3/Graphics
 
 // native on Windows, emulated elsewhere: renderer_default.h says why it's

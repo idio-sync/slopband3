@@ -47,6 +47,17 @@ TEST_CASE("the hub's menu starts with Play, or with finding the game when it's m
     CHECK(HubItemName(HubItem::kTestControllers) == "Test Controllers");
 }
 
+TEST_CASE("Get update shows above Quit only while a newer nightly is out") {
+    const auto menu = HubMenu(true, true);
+    REQUIRE(menu.size() == 6);
+    CHECK(menu[4].item == HubItem::kGetUpdate);
+    CHECK(menu[5].item == HubItem::kQuit);
+    for (const bool found : {true, false}) {
+        for (const HubEntry& e : HubMenu(found)) CHECK(e.item != HubItem::kGetUpdate);
+    }
+    CHECK(HubItemName(HubItem::kGetUpdate) == "Get update");
+}
+
 TEST_CASE("Deluxe's version is read from its dx_version file") {
     CHECK(DeluxeVersion(Dtb("rb3dx_version", "r1736+84a0b08")) == "r1736");
     // the whole string where there's no commit after it

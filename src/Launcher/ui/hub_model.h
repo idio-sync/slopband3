@@ -14,7 +14,7 @@
 
 namespace band3::launcher::ui {
 
-enum class HubItem { kFindGame, kPlay, kSettings, kMusicVideos, kTestControllers, kQuit };
+enum class HubItem { kFindGame, kPlay, kSettings, kMusicVideos, kTestControllers, kGetUpdate, kQuit };
 
 struct HubEntry {
     HubItem item;
@@ -23,8 +23,9 @@ struct HubEntry {
 };
 
 // the menu: Play first, or Find Rock Band 3 first (and Play greyed) when the
-// game data folder doesn't hold the game
-std::vector<HubEntry> HubMenu(bool game_found);
+// game data folder doesn't hold the game; Get update above Quit while a newer
+// nightly is out (src/Net/update_check.h)
+std::vector<HubEntry> HubMenu(bool game_found, bool update = false);
 std::string_view HubItemName(HubItem item);
 
 // the version Deluxe's dx/locale/gen/dx_version.dtb (decrypted) gives as

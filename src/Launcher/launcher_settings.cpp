@@ -75,6 +75,9 @@ constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
+// update_check's
+constexpr Choice kUpdateChecks[] = {{"ask", "Ask me"}, {"on", "On"}, {"off", "Off"}};
+
 // renderer_mode.h's RendererLabel
 constexpr Choice kRenderers[] = {
     {"native", "Native"},
@@ -225,6 +228,11 @@ constexpr Setting kSettings[] = {
      .label = "Open the launcher at startup", .widget = kCheckbox,
      .about = "Off starts the game straight away. To see the launcher again, hold Shift as "
               "band3 starts, or start it with --launcher."},
+    {.cvar = "update_check", .category = kGame, .section = "Startup",
+     .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
+     .about = "As the launcher opens, asks GitHub whether a newer nightly is out, and if so "
+              "offers Get update, which opens its page. Nothing is downloaded or installed. "
+              "Only the nightly builds check."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip the splash screens", .widget = kCheckbox,
      .about = "Goes straight to the title screen, past the logos, once the game has loaded."},

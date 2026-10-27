@@ -109,6 +109,15 @@ builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightl
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
 right away.
 
+The nightlies check for newer ones (the `update_check` setting, which the launcher asks
+about once): as the launcher opens, band3 asks GitHub for the repository's latest release,
+and when it's a nightly of another commit with a zip for this build, the hub offers Get
+update, which opens the release's page. Nothing is downloaded or installed. Only a build
+configured with `-DBAND3_UPDATE_BUILD=<preset>` checks, as the workflow configures the
+nightlies; the repository is `GITHUB_REPOSITORY` in Actions, else origin's
+(`-DBAND3_UPDATE_REPO=owner/name` sets it). A build whose tag says `-dirty`, or names no
+commit, never checks.
+
 `docs/settings-reference.md` is generated: band3 writes it from its settings registry
 (`band3 --settings_reference=<file>` quits without starting the game). After changing a
 setting (its description in `src/settings.cpp`, or its row in

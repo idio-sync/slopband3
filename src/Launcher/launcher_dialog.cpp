@@ -11,6 +11,7 @@
 #include "src/config.h"
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
+#include "src/Net/update_check.h"
 #include "src/paths.h"
 #include "src/settings.h"
 #include "config_file.h"
@@ -55,6 +56,11 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                             return out;
                         },
                     .user_data_root = [] { return UserDataRoot(); },
+                    .update = []() -> std::optional<std::string> {
+                        const auto newer = update::Newer();
+                        if (!newer) return std::nullopt;
+                        return newer->date;
+                    },
                 });
     screen_ = std::make_unique<ui::SettingsScreen>(
         model_, *skin_,
@@ -126,7 +132,8 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
         if (which == "simple") gallery_->SetShown(ui::WidgetGallery::Shown::kSimple);
     }
     hub_->Show();
-    if (const auto problem = ConfigFileProblem(host_.config_path)) {
+    const auto problem = ConfigFileProblem(host_.config_path);
+    if (problem) {
         REXLOG_WARN("Launcher: {} couldn't be read: {}", rex::path_to_utf8(host_.config_path), *problem);
         hub_->ShowBox(ui::Box{.title = "band3.toml couldn't be read",
                               .lines = {*problem,
@@ -134,10 +141,32 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                               .options = {"OK"},
                               .cancel = 0});
     }
+    // asked about only with no box up already
+    StartUpdateCheck(!problem);
     REXLOG_INFO("Launcher: {} rows, {} of them from the registry", table_.size(), generated_->Rows().size());
 }
 
 LauncherDialog::~LauncherDialog() { screen_->CloseMeters(); }
+
+void LauncherDialog::StartUpdateCheck(bool may_ask) {
+    // a test run asks nothing of GitHub, and has no one to answer the box
+    if (!update::Checks() || REXCVAR_GET(test_port) != 0) return;
+    const std::string choice = model_.Value("update_check");
+    if (choice == "on") update::Start();
+    if (choice != "ask" || !may_ask) return;
+    hub_->ShowBox(ui::Box{
+        .title = "Check for updates?",
+        .lines = {"band3 can ask GitHub for a newer nightly each time the launcher opens, and "
+                  "offer Get update here when there is one. Nothing is downloaded or installed.",
+                  "You can change this in Settings > Game."},
+        .options = {"Check for updates", "Don't check"},
+        .cancel = 1,
+        .chosen = [this](int choice) {
+            model_.Set("update_check", choice == 0 ? "on" : "off");
+            Save();
+            if (choice == 0) update::Start();
+        }});
+}
 
 bool LauncherDialog::HasUnsavedChanges() const { return model_.HasUnsavedChanges(); }
 
@@ -191,6 +220,7 @@ void LauncherDialog::Pick(ui::HubItem item) {
     case ui::HubItem::kSettings: Open(View::kSettings); break;
     case ui::HubItem::kMusicVideos: Open(View::kVideos); break;
     case ui::HubItem::kTestControllers: Open(View::kTestControllers); break;
+    case ui::HubItem::kGetUpdate: update::OpenPage(); break;
     case ui::HubItem::kQuit: Quit(); break;
     }
 }

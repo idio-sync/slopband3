@@ -112,7 +112,8 @@ void HubScreen::Pick(int index) {
 
 void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const bool found = host_.game_found ? host_.game_found() : true;
-    menu_ = HubMenu(found);
+    update_ = host_.update ? host_.update() : std::nullopt;
+    menu_ = HubMenu(found, update_.has_value());
     selected_ = std::clamp(selected_, 0, int(menu_.size()) - 1);
 
     // the card's facts, again when the game data folder changes
@@ -154,8 +155,8 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         }
     }
 
-    // a tip under the menu
-    if (found) {
+    // a tip under the menu, where Get update would run into it
+    if (found && !update_) {
         const float y = 505;
         dl->AddRectFilled(page.At(76, y + 5), page.At(98, y + 13), IM_COL32(185, 184, 29, 255));
         PaintText(dl, page.At(108, y), kCaps(22), color::kText, "Tip");
@@ -284,6 +285,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         // the songs the game listed when it last ran: none before its first
         if (songs > 0) line("Songs", Thousands(size_t(songs)), color::kText);
     }
+    if (update_) line("Newer nightly", *update_, color::kGood);
 
     // the controllers plugged in: how many, and RB3's icons for them
     std::vector<IconCell> icons;

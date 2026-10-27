@@ -14,14 +14,15 @@ uint32_t U32(std::span<const uint8_t> bytes, size_t at) {
 
 }
 
-std::vector<HubEntry> HubMenu(bool game_found) {
+std::vector<HubEntry> HubMenu(bool game_found, bool update) {
     std::vector<HubEntry> out;
     if (!game_found) out.push_back({HubItem::kFindGame});
     out.push_back({HubItem::kPlay, game_found});
-    for (const HubItem item : {HubItem::kSettings, HubItem::kMusicVideos, HubItem::kTestControllers,
-                               HubItem::kQuit}) {
+    for (const HubItem item : {HubItem::kSettings, HubItem::kMusicVideos, HubItem::kTestControllers}) {
         out.push_back({item});
     }
+    if (update) out.push_back({HubItem::kGetUpdate});
+    out.push_back({HubItem::kQuit});
     return out;
 }
 
@@ -32,6 +33,7 @@ std::string_view HubItemName(HubItem item) {
     case HubItem::kSettings: return "Settings";
     case HubItem::kMusicVideos: return "Music Videos";
     case HubItem::kTestControllers: return "Test Controllers";
+    case HubItem::kGetUpdate: return "Get update";
     case HubItem::kQuit: return "Quit";
     }
     return "";
