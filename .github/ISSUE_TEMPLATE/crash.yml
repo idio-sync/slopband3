@@ -1,0 +1,33 @@
+name: Crash
+description: band3 closed unexpectedly. The crash notice's "Report on GitHub" button fills in most of this.
+title: "Crash: "
+labels: ["crash"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. If you came from band3's crash notice, the details below are already filled in and band3 opened its `logs` folder for you.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What were you doing?
+      description: The screen you were on, the song, the instruments, anything you'd changed just before.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Crash details
+      description: From band3's crash report. Leave it as it is.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: files
+    attributes:
+      label: Crash report and log
+      description: |
+        In band3's `logs` folder, select the crash report (`crash-….txt`, plus the `.dmp` file with the same name if there is one) and the newest `band3_….log`. Right-click them, choose **Send to > Compressed (zipped) folder**, and drag the zip here.
+      placeholder: Drag the zip here.
+    validations:
+      required: false

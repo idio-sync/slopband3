@@ -38,9 +38,18 @@ void WatchGuestFaults();
 // If the last run ended in a crash (a fatal exception or signal, abort() or
 // std::terminate), tells the player in a message box: where its report is
 // and, after a GPU hang with band3's native renderer, that renderer = emulated
-// may avoid it (crash_report.h's Notice), with a button that opens the folder.
+// may avoid it (crash_report.h's Notice), with a button that opens the folder
+// and one that opens a GitHub issue about it (issue_report.h's CrashUrl).
 // Once: it forgets the crash.
 void ShowLastCrashNotice();
+
+// Opens `url` (an issue_report.h link) in the browser, and the logs folder
+// beside it, for the player to attach the crash report and the log.
+void OpenIssue(const std::string& url);
+
+// The adapter band3's Direct3D 12 device was made on, as the crash report
+// names it; "" before there's one, and elsewhere.
+std::string GpuName();
 
 // With BAND3_CRASH_TEST=abort, terminate, access-violation or stack-overflow
 // in the environment, crashes that way, to check the report, the minidump (on

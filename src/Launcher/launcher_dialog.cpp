@@ -12,6 +12,9 @@
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
 #include "src/Net/update_check.h"
+#include "src/build_tag.h"
+#include "src/crash_trace.h"
+#include "src/issue_report.h"
 #include "src/paths.h"
 #include "src/settings.h"
 #include "config_file.h"
@@ -221,6 +224,12 @@ void LauncherDialog::Pick(ui::HubItem item) {
     case ui::HubItem::kMusicVideos: Open(View::kVideos); break;
     case ui::HubItem::kTestControllers: Open(View::kTestControllers); break;
     case ui::HubItem::kGetUpdate: update::OpenPage(); break;
+    case ui::HubItem::kReportBug:
+        // no GPU yet: the game makes its device
+        crash_trace::OpenIssue(issue_report::BugUrl(
+            issue_report::RepoOr(update::Repo()),
+            {.build = BuildTag(), .renderer = model_.Value("renderer"), .where = "launcher"}));
+        break;
     case ui::HubItem::kQuit: Quit(); break;
     }
 }

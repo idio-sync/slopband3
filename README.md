@@ -70,9 +70,9 @@ You need your own copy of the game; no game files are included. RB3 Deluxe is hi
 <img src="docs/images/karaoke.jpg" alt="The karaoke page during 20th Century Boy: the line being sung and the next, under the song's album art and the band's score, with each player's part along the bottom" width="640">
 
 **Settings**
-- A launcher laid out like Rock Band 3's menus, shown on the first run (Shift at startup brings it back on Windows): Play, Settings in twelve categories, Music Videos, Test Controllers, and Find Rock Band 3 to look for the game's folder
+- A launcher laid out like Rock Band 3's menus, shown on the first run (Shift at startup brings it back on Windows): Play, Settings in twelve categories, Music Videos, Test Controllers, Report a Bug, and Find Rock Band 3 to look for the game's folder
 - A pause menu (Escape, or both stick clicks) that pauses a song, with Resume, Settings, the
-  Instrument Lab and Quit Game
+  Instrument Lab, Report a Bug and Quit Game
 - In-game settings (the pause menu's Settings): the launcher's Settings over the running game,
   saved to `band3.toml`; Every SDK setting opens the SDK's own menu
 - Configurable save, cache and song folders, including a portable install

@@ -1,5 +1,6 @@
 #pragma once
 #include <optional>
+#include <string_view>
 #include "update_release.h"
 
 // Checking for a newer nightly (the update_check setting): the launcher asks
@@ -26,5 +27,8 @@ std::optional<Release> Newer();
 
 // opens the newer nightly's page in the browser
 void OpenPage();
+
+// the repository ("owner/name") a nightly comes from; "" for other builds
+std::string_view Repo();
 
 }

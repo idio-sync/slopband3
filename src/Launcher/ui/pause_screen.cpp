@@ -9,7 +9,7 @@ namespace band3::launcher::ui {
 
 namespace {
 
-constexpr const char* kItems[] = {"Resume", "Settings", "Instrument Lab", "Quit Game"};
+constexpr const char* kItems[] = {"Resume", "Settings", "Instrument Lab", "Report a Bug", "Quit Game"};
 constexpr int kCount = int(std::size(kItems));
 
 double Now() {
@@ -75,7 +75,10 @@ void PauseScreen::Pick(int item) {
     case 2:
         if (host_.instrument_lab) host_.instrument_lab();
         break;
-    case 3: {
+    case 3:
+        if (host_.report_bug) host_.report_bug();
+        break;
+    case 4: {
         Box box{.title = "Quit Rock Band 3?", .options = {"Quit", "Cancel"}, .selected = 1, .cancel = 1,
                 .chosen = [this](int choice) {
                     if (choice == 0 && host_.quit) host_.quit();

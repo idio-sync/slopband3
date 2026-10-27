@@ -4,7 +4,7 @@
 
 The launcher is band3's setup screen, laid out like Rock Band 3's own menus. It opens in the
 game window before the game starts, on a menu of **Play**, **Settings**, **Music Videos**,
-**Test Controllers** and **Quit**. A card beside it says whether Rock Band 3 was found and
+**Test Controllers**, **Report a Bug** and **Quit**. A card beside it says whether Rock Band 3 was found and
 where, which Rock Band 3 Deluxe it has, how many songs there are, the controllers connected
 and the last song played. While the game data folder doesn't hold the game, [Find Rock Band
 3](#find-rock-band-3) comes first and Play is greyed out; Play then asks first.
@@ -144,8 +144,8 @@ After changing any of these, run the game's calibration again (in its Options).
 ## Pause menu and in-game settings
 
 Press **Escape**, or hold both stick clicks on a controller for a second, to open band3's pause
-menu, a box over the game like Rock Band 3's: **Resume**, **Settings**, **Instrument Lab** and
-**Quit Game**.
+menu, a box over the game like Rock Band 3's: **Resume**, **Settings**, **Instrument Lab**,
+**Report a Bug** and **Quit Game**.
 
 - During a song it pauses the song too, with the song's own pause menu underneath; **Resume**
   (or Escape, B or Start) resumes it. In the first couple of seconds of a song, before the game
@@ -153,6 +153,10 @@ menu, a box over the game like Rock Band 3's: **Resume**, **Settings**, **Instru
 - In the game's menus nothing is paused, but the game reads no input while the menu is open.
 - **Instrument Lab** opens the [Instrument Lab](instruments.md#instrument-lab), leaving a song
   paused. **Quit Game** asks, then closes band3.
+- **Report a Bug**, here and in the launcher, opens a new GitHub issue in the browser with the
+  build, renderer and (in game) graphics card filled in, and opens the `logs` folder beside it
+  for the log. Nothing is sent until you submit the issue. The menu stays open, and a song
+  stays paused.
 
 | Shortcut | Opens |
 |---|---|

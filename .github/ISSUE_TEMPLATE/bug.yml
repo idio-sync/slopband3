@@ -1,0 +1,45 @@
+name: Bug
+description: Something in band3 doesn't work right. band3's "Report a Bug" button fills in the setup details.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Screenshots and short videos help a lot. Drag them in here.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be made to happen again?
+      description: The steps, as far as you know them. "It happened once" is fine too.
+      placeholder: |
+        1. Open Music Library
+        2. Pick a song
+        3. ...
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: Setup
+      description: Filled in by band3's Report a Bug button. Otherwise, give band3's build (the zip's name) and your graphics card.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: files
+    attributes:
+      label: Log
+      description: |
+        In band3's `logs` folder (beside band3.exe; Report a Bug opens it), find the newest `band3_….log`. If it's from the run where the problem happened, zip it (right-click > **Send to > Compressed (zipped) folder**) and drag the zip here.
+      placeholder: Drag the zip here.
+    validations:
+      required: false
