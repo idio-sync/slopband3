@@ -198,6 +198,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp
+    ${BAND3_ROOT}/src/Launcher/ui/motion.cpp
     ${BAND3_ROOT}/src/Launcher/ui/navigation.cpp
     ${BAND3_ROOT}/src/Launcher/ui/settings_rows.cpp
     ${BAND3_ROOT}/src/Launcher/ui/onscreen_keyboard.cpp

@@ -534,7 +534,10 @@ void VideosScreen::Handle(Action action) {
         break;
     case Action::kLeft:
     case Action::kRight:
-        if (item) Step(*item, action == Action::kLeft ? -1 : 1);
+        if (item) {
+            NudgeArrow(action == Action::kLeft ? -1 : 1, ImGui::GetTime());
+            Step(*item, action == Action::kLeft ? -1 : 1);
+        }
         break;
     case Action::kSelect:
         if (item) Activate(*item);
@@ -652,6 +655,14 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         scroll_ -= io.MouseWheel * kRowPitch * 3;
     }
     scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, y - area));
+    Rect bar;
+    if (current && free) {
+        const float sy = ys[size_t(pickable[size_t(selected_)])];
+        bar = glide_.Follow(ToRect(page.At(kLeft, kTop + sy), page.At(kRight, kTop + sy + kRowHeight)), ImGui::GetTime(),
+                            page.At(0, -scroll_).y - page.At(0, 0).y);
+    } else {
+        glide_.Reset();
+    }
     dl->PushClipRect(amin, amax, true);
     int pick = -1;
     for (size_t i = 0; i < items.size(); i++) {
@@ -672,6 +683,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             RowLook look;
             look.label = item.label;
             look.selected = selected;
+            look.bar = &bar;
             look.value_caps = true;
             if (item.blocked) {
                 // Find videos, waiting: why, and dimmed
@@ -689,6 +701,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             look.label = "Show";
             look.value = kFilterNames[int(filter_)];
             look.selected = selected;
+            look.bar = &bar;
             look.arrows = selected;
             DrawRow(dl, min, max, look, skin_);
         } else if (item.kind == Item::kEmpty) {
@@ -700,6 +713,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             look.value_caps = true;
             look.action = true;
             look.selected = selected;
+            look.bar = &bar;
             DrawRow(dl, min, max, look, skin_);
         } else {
             const VideoLibrary::Song& s = library_.Songs()[size_t(item.index)];
@@ -713,6 +727,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             look.value = status;
             look.value_caps = true;
             look.selected = selected;
+            look.bar = &bar;
             look.arrows = selected && s.video >= 0;
             look.value_color = StateColor(state);
             DrawRow(dl, min, max, look, skin_);
@@ -720,11 +735,13 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             const float vw = TextWidth(kCaps(text::kValue), status);
             const float right = max.x - Px(look.arrows ? 40 : 22);
             const float room = (right - vw - Px(24)) - (min.x + Px(20));
-            const float tw = PaintText(dl, ImVec2(min.x + Px(20), min.y + Px(7)), kPlain(text::kRow),
-                                       selected ? color::kOnYellow : color::kText, s.title, room * 0.7f);
-            PaintText(dl, ImVec2(min.x + Px(20) + tw + Px(12), min.y + Px(10)), kPlain(20),
-                      selected ? IM_COL32(61, 58, 7, 255) : IM_COL32(198, 201, 212, 255), s.artist,
-                      room - tw - Px(12));
+            SplitByBar(dl, min, max, bar, [&](bool lit) {
+                const float tw = PaintText(dl, ImVec2(min.x + Px(20), min.y + Px(7)), kPlain(text::kRow),
+                                           lit ? color::kOnYellow : color::kText, s.title, room * 0.7f);
+                PaintText(dl, ImVec2(min.x + Px(20) + tw + Px(12), min.y + Px(10)), kPlain(20),
+                          lit ? IM_COL32(61, 58, 7, 255) : IM_COL32(198, 201, 212, 255), s.artist,
+                          room - tw - Px(12));
+            });
         }
         if (free && Pickable(item.kind) && ImGui::IsMouseHoveringRect(min, max) &&
             ImGui::IsMouseHoveringRect(amin, amax)) {

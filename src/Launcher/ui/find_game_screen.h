@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include <imgui.h>
+#include "motion.h"
 #include "screen_kit.h"
 #include "skin.h"
 #include "src/Launcher/folder_pick.h"
@@ -68,6 +69,8 @@ private:
     std::vector<std::string> root_names_;
     // among the items that can be picked (not the bands)
     int selected_ = 0;
+    // the selection bar, gliding to the row picked
+    Glide glide_;
     float scroll_ = 0;
     bool reveal_ = false;
     std::string problem_;

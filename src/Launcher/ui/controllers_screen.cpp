@@ -104,6 +104,22 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
 
     // the devices, then their settings
     float y = kTop;
+    Rect bar;
+    {
+        // the selected row's place, for the bar: a device, or one of the settings under them
+        const bool none = devices_.Listed() && entries_.empty();
+        const int devices = int(entries_.size());
+        const float devices_top = kTop + kBand + (none ? kRowHeight : 0);
+        float top = 0, height = kRowHeight;
+        if (selected_ < devices) {
+            top = devices_top + float(selected_) * (kDeviceHeight + 1);
+            height = kDeviceHeight;
+        } else {
+            top = devices_top + float(devices) * (kDeviceHeight + 1) + 14 + kBand +
+                  float(selected_ - devices) * (kRowHeight + 1);
+        }
+        bar = glide_.Follow(ToRect(page.At(kRowsLeft, top), page.At(kRowsRight, top + height)), ImGui::GetTime());
+    }
     DrawBand(dl, page.At(kRowsLeft, y), page.At(kRowsRight, y + kBand), "Devices", BandKind::kSection, skin_);
     y += kBand;
     if (devices_.Listed() && entries_.empty()) {
@@ -121,20 +137,23 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         look.label = "";
         look.value = player;
         look.selected = selected;
+        look.bar = &bar;
         look.dim = dim;
         look.value_caps = true;
         DrawRow(dl, min, max, look, skin_);
-        const ImU32 text_color = selected ? color::kOnYellow : dim ? IM_COL32(244, 244, 244, 107) : color::kText;
         float x = kRowsLeft + 16;
         if (const auto icon = EntryIcon(e)) {
             DrawIcon(dl, page.At(x, y + 9), page.At(x + 30, y + 39), skin_, icon->column, icon->row);
         }
         x += 42;
         const float value_room = TextWidth(kCaps(text::kValue), look.value) / page.scale + 40;
-        PaintText(dl, page.At(x, y + 3), kPlain(text::kRow), text_color, e.name,
-                  Px(kRowsRight - kRowsLeft - 58 - value_room));
-        PaintText(dl, page.At(x, y + 26), kCaps(18), selected ? color::kOnYellow : color::kMuted, e.kind_label,
-                  Px(kRowsRight - kRowsLeft - 58 - value_room));
+        SplitByBar(dl, min, max, bar, [&](bool lit) {
+            const ImU32 text_color = lit ? color::kOnYellow : dim ? IM_COL32(244, 244, 244, 107) : color::kText;
+            PaintText(dl, page.At(x, y + 3), kPlain(text::kRow), text_color, e.name,
+                      Px(kRowsRight - kRowsLeft - 58 - value_room));
+            PaintText(dl, page.At(x, y + 26), kCaps(18), lit ? color::kOnYellow : color::kMuted, e.kind_label,
+                      Px(kRowsRight - kRowsLeft - 58 - value_room));
+        });
         if (!testing && ImGui::IsMouseHoveringRect(min, max)) {
             if (input_.MouseMoved()) selected_ = i;
             if (input_.Clicked()) {
@@ -157,6 +176,7 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         look.value_caps = true;
         look.action = true;
         look.selected = index == selected_;
+        look.bar = &bar;
         look.dim = bool(testing);
         DrawRow(dl, min, max, look, skin_);
         if (!testing && ImGui::IsMouseHoveringRect(min, max)) {

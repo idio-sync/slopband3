@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include "box.h"
 #include "hub_model.h"
+#include "motion.h"
 #include "src/Launcher/game_data_check.h"
 #include "screen_kit.h"
 #include "skin.h"
@@ -69,6 +70,8 @@ private:
     HubHost host_;
     ScreenInput input_;
     int selected_ = 0;
+    // the selection bar, gliding to the item picked
+    Glide glide_;
     std::optional<Box> box_;
     int box_frame_ = -1;
     std::shared_ptr<Facts> facts_;

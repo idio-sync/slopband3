@@ -325,7 +325,10 @@ void SettingsScreen::HandleRows(Action action) {
         break;
     case Action::kLeft:
     case Action::kRight:
-        if (row) Step(*row, action == Action::kLeft ? -1 : 1);
+        if (row) {
+            NudgeArrow(action == Action::kLeft ? -1 : 1, ImGui::GetTime());
+            Step(*row, action == Action::kLeft ? -1 : 1);
+        }
         break;
     case Action::kSelect:
         if (row) Activate(*row);
@@ -1010,25 +1013,36 @@ void SettingsScreen::DrawCategories(ImDrawList* dl) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool free = !box_ && !typing_ && !drop_;
     const auto all = Categories();
+    const auto item_min = [&](size_t i) { return At(kCategoriesLeft - 10, kCategoriesTop + float(i) * kCategoryPitch + 1); };
+    const auto item_max = [&](size_t i) {
+        return At(kCategoriesLeft + 236, kCategoriesTop + float(i) * kCategoryPitch + kCategoryPitch - 1);
+    };
+    // the bar: yellow with the focus here, faint while it's on the rows
+    const bool focused = focus_ == Focus::kCategories;
+    const size_t at = size_t(std::ranges::find(all, category_) - all.begin());
+    Rect bar;
+    if (search_ || at >= all.size()) {
+        category_glide_.Reset();
+    } else {
+        bar = category_glide_.Follow(ToRect(item_min(at), item_max(at)), ImGui::GetTime());
+        DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_, Px(4), focused ? 1.0f : 0.26f);
+        // the text only turns dark on the yellow one
+        if (!focused) bar = Rect{};
+    }
     for (size_t i = 0; i < all.size(); i++) {
         const Category c = all[i];
         const float y = kCategoriesTop + float(i) * kCategoryPitch;
-        const ImVec2 min = At(kCategoriesLeft - 10, y + 1), max = At(kCategoriesLeft + 236, y + kCategoryPitch - 1);
+        const ImVec2 min = item_min(i), max = item_max(i);
         const bool current = !search_ && c == category_;
-        ImU32 col = color::kText;
-        if (current && focus_ == Focus::kCategories) {
-            DrawHighlight(dl, min, max, skin_, Px(4));
-            col = color::kOnYellow;
-        } else if (current) {
-            DrawHighlight(dl, min, max, skin_, Px(4), 0.26f);
-        } else if (focus_ == Focus::kRows || search_) {
-            col = IM_COL32(242, 242, 242, 140);
-        }
+        const ImU32 col = !current && (focus_ == Focus::kRows || search_) ? IM_COL32(242, 242, 242, 140) : color::kText;
         const int changed = model_.ChangedIn(c);
         float count_w = 0;
         if (changed > 0) count_w = DrawCount(dl, max.x - Px(8), (min.y + max.y) * 0.5f, changed) + Px(8);
-        PaintText(dl, At(kCategoriesLeft + 2, y + (kCategoryPitch - text::kCategory) * 0.5f),
-                  kCaps(text::kCategory), col, CategoryName(c), max.x - min.x - Px(14) - count_w);
+        SplitByBar(dl, min, max, bar, [&](bool lit) {
+            PaintText(dl, At(kCategoriesLeft + 2, y + (kCategoryPitch - text::kCategory) * 0.5f),
+                      kCaps(text::kCategory), lit ? color::kOnYellow : col, CategoryName(c),
+                      max.x - min.x - Px(14) - count_w);
+        });
         if (free && ImGui::IsMouseHoveringRect(min, max) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             if (search_) CloseSearch();
             SetCategory(c);
@@ -1084,6 +1098,16 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
     }
     scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content - area));
 
+    // the selection bar, placed in the list's own space so it scrolls with the rows
+    Rect bar;
+    const auto chosen = std::ranges::find_if(placed, [&](const Placed& p) { return p.row && p.index == row_; });
+    if (focus_ == Focus::kRows && !(typing_ && typing_->search) && chosen != placed.end()) {
+        bar = row_glide_.Follow(ToRect(At(kRowsLeft, kRowsTop + chosen->y), At(kRowsRight, kRowsTop + chosen->y + kRowHeight)),
+                                ImGui::GetTime(), At(0, -scroll_).y - At(0, 0).y);
+    } else {
+        row_glide_.Reset();
+    }
+
     dl->PushClipRect(area_min, area_max, true);
     const float top = kRowsTop - scroll_;
     if (search_) {
@@ -1133,6 +1157,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         look.label = r.label;
         look.value = value;
         look.selected = selected;
+        look.bar = &bar;
         look.locked = locked;
         look.changed = r.kind == RowKind::kControl ? false : RowChanged(model_, r);
         look.error = r.setting && r.kind != RowKind::kControl && problems_.contains(r.setting->cvar);
@@ -1192,8 +1217,10 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
             const float vw = std::min(TextWidth(vs, value), (max.x - min.x) * 0.48f);
             const float right = max.x - Px(22 + 10 + 8);
             if (look.arrows && mx > right) {
+                NudgeArrow(1, ImGui::GetTime());
                 Step(r, 1);
             } else if (look.arrows && mx > right - vw - Px(30) && mx < right - vw) {
+                NudgeArrow(-1, ImGui::GetTime());
                 Step(r, -1);
             } else {
                 Activate(r);
@@ -1615,21 +1642,28 @@ void SettingsScreen::DrawDrop(ImDrawList* dl) {
         drop.scroll = std::clamp(drop.scroll - int(io.MouseWheel), 0, std::max(0, count - shown));
     }
     float y = top + 26;
+    // the bar, in the list's own space so it scrolls with the choices
+    const float sel_y = top + 26 + float(drop.selected) * kDropItem;
+    const Rect bar = drop.glide.Follow(ToRect(At(kDropLeft + 22, sel_y), At(kDropLeft + kDropWidth - 22, sel_y + kDropItem)),
+                                       ImGui::GetTime(), At(0, -float(drop.scroll) * kDropItem).y - At(0, 0).y);
+    dl->PushClipRect(At(kDropLeft, top + 26), At(kDropLeft + kDropWidth, top + 26 + float(shown) * kDropItem), true);
+    DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_, Px(3));
+    dl->PopClipRect();
     for (int i = drop.scroll; i < drop.scroll + shown && i < count; i++) {
         const ChoiceItem& item = drop.items[size_t(i)];
         const ImVec2 imin = At(kDropLeft + 22, y), imax = At(kDropLeft + kDropWidth - 22, y + kDropItem);
-        const bool selected = i == drop.selected;
-        if (selected) DrawHighlight(dl, imin, imax, skin_, Px(3));
-        if (item.current) dl->AddRectFilled(ImVec2(imin.x, imin.y + Px(6)), ImVec2(imin.x + Px(4), imax.y - Px(6)),
-                                            selected ? color::kOnYellow : color::kYellow);
-        float tag_w = 0;
-        if (item.is_default) {
-            tag_w = TextWidth(kCaps(text::kChip), "Default") + Px(12);
-            PaintText(dl, ImVec2(imax.x - tag_w, imin.y + Px(9)), kCaps(text::kChip),
-                      selected ? color::kOnYellow : IM_COL32(159, 166, 184, 255), "Default");
-        }
-        PaintText(dl, ImVec2(imin.x + Px(14), imin.y + Px(6)), kPlain(22), selected ? color::kOnYellow : color::kText,
-                  item.label, imax.x - imin.x - Px(20) - tag_w);
+        SplitByBar(dl, imin, imax, bar, [&](bool lit) {
+            if (item.current) dl->AddRectFilled(ImVec2(imin.x, imin.y + Px(6)), ImVec2(imin.x + Px(4), imax.y - Px(6)),
+                                                lit ? color::kOnYellow : color::kYellow);
+            float tag_w = 0;
+            if (item.is_default) {
+                tag_w = TextWidth(kCaps(text::kChip), "Default") + Px(12);
+                PaintText(dl, ImVec2(imax.x - tag_w, imin.y + Px(9)), kCaps(text::kChip),
+                          lit ? color::kOnYellow : IM_COL32(159, 166, 184, 255), "Default");
+            }
+            PaintText(dl, ImVec2(imin.x + Px(14), imin.y + Px(6)), kPlain(22), lit ? color::kOnYellow : color::kText,
+                      item.label, imax.x - imin.x - Px(20) - tag_w);
+        });
         if (free && ImGui::IsMouseHoveringRect(imin, imax)) {
             if (MouseMoved(io)) drop.selected = i;
             if (Clicked()) {

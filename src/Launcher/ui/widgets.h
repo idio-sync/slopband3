@@ -1,9 +1,11 @@
 #pragma once
+#include <algorithm>
 #include <span>
 #include <string>
 #include <string_view>
 #include <imgui.h>
 #include "box.h"
+#include "motion.h"
 #include "skin.h"
 #include "theme.h"
 
@@ -66,7 +68,41 @@ struct RowLook {
     bool action = false;
     // the value's colour off the selection bar, when not the usual (a status)
     ImU32 value_color = 0;
+    // the list's gliding selection bar (motion.h's Glide), when it has one:
+    // the row is drawn selected where the bar covers it, rather than all
+    // over when `selected`. `selected` still says it has the focus (its arrows).
+    const Rect* bar = nullptr;
 };
+
+inline Rect ToRect(ImVec2 min, ImVec2 max) { return {min.x, min.y, max.x, max.y}; }
+inline ImVec2 RectMin(const Rect& r) { return ImVec2(r.x0, r.y0); }
+inline ImVec2 RectMax(const Rect& r) { return ImVec2(r.x1, r.y1); }
+
+// `draw(lit)` clipped to the part of `min`-`max` the bar covers (lit) and
+// then to each part it doesn't, so text turns dark exactly where the yellow
+// is and nothing is drawn twice
+template <class Draw>
+void SplitByBar(ImDrawList* dl, ImVec2 min, ImVec2 max, const Rect& bar, Draw&& draw) {
+    const Rect item = ToRect(min, max);
+    // parenthesized against windows.h's min and max macros
+    const Rect lit{(std::max)(item.x0, bar.x0), (std::max)(item.y0, bar.y0), (std::min)(item.x1, bar.x1),
+                   (std::min)(item.y1, bar.y1)};
+    if (lit.Empty()) {
+        draw(false);
+        return;
+    }
+    const auto part = [&](Rect r, bool on) {
+        if (r.Empty()) return;
+        dl->PushClipRect(RectMin(r), RectMax(r), true);
+        draw(on);
+        dl->PopClipRect();
+    };
+    part(lit, true);
+    part({item.x0, item.y0, item.x1, lit.y0}, false);
+    part({item.x0, lit.y1, item.x1, item.y1}, false);
+    part({item.x0, lit.y0, lit.x0, lit.y1}, false);
+    part({lit.x1, lit.y0, item.x1, lit.y1}, false);
+}
 
 // the screen's background: navy, lighter towards the menu, the ornament's
 // grain and the header's streaks when the skin has them, darker at the edges

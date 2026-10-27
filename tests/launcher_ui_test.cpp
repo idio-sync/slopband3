@@ -12,6 +12,7 @@
 #include <vector>
 #include "src/Launcher/ui/box.h"
 #include "src/Launcher/ui/font_plan.h"
+#include "src/Launcher/ui/motion.h"
 #include "src/Launcher/ui/navigation.h"
 #include "src/Launcher/ui/skin_images.h"
 #include "src/Input/instruments.h"
@@ -164,6 +165,45 @@ TEST_CASE("a held direction fires, waits, then repeats") {
     CHECK_FALSE(gate.Step(false, 0.5));
     // pressed again: at once
     CHECK(gate.Step(true, 0.51));
+}
+
+TEST_CASE("the selection bar glides to a new item, and jumps through a held direction's repeats") {
+    SetMotionForTests(true);
+    Glide glide;
+    const Rect a{0, 0, 100, 40}, b{0, 50, 100, 90}, c{0, 100, 100, 140};
+    // where it first appears, it's there at once
+    CHECK(glide.Follow(a, 1.0) == a);
+    // a press: it's on its way, then there
+    CHECK(glide.Follow(b, 2.0) == a);
+    const Rect mid = glide.Follow(b, 2.0 + Glide::kTime * 0.5);
+    CHECK(mid.y0 > 0);
+    CHECK(mid.y0 < 50);
+    CHECK(glide.Follow(b, 2.0 + Glide::kTime) == b);
+    // the repeat 0.07 s after the last move jumps
+    glide.Follow(c, 3.0);
+    CHECK(glide.Follow(a, 3.07) == a);
+    // scrolled, it moves with the list rather than gliding
+    CHECK(glide.Follow(a, 4.0, -30) == Rect{0, -30, 100, 10});
+    // after a reset it appears where it lands
+    glide.Reset();
+    CHECK(glide.Follow(c, 4.01) == c);
+
+    SetMotionForTests(false);
+    Glide still;
+    still.Follow(a, 1.0);
+    CHECK(still.Follow(b, 2.0) == b);
+    NudgeArrow(1, 2.0);
+    CHECK(ArrowNudge(1, 2.0) == 0);
+    SetMotionForTests(true);
+}
+
+TEST_CASE("a pressed arrow nudges out at once and settles back") {
+    SetMotionForTests(true);
+    NudgeArrow(-1, 10.0);
+    CHECK(ArrowNudge(-1, 10.0) > 2);
+    CHECK(ArrowNudge(1, 10.0) == 0);
+    CHECK(ArrowNudge(-1, 10.07) < ArrowNudge(-1, 10.0));
+    CHECK(ArrowNudge(-1, 10.2) == 0);
 }
 
 TEST_CASE("a held button fires once it has been held long enough") {

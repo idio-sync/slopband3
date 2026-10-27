@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "motion.h"
 #include "navigation.h"
 
 // A box over a screen, as Rock Band 3's pause container asks things: a title
@@ -20,6 +21,8 @@ struct Box {
     int cancel = -1;
     // called with the choice picked, after the box is closed
     std::function<void(int)> chosen;
+    // the selection bar, gliding to the choice picked (drawing moves it)
+    mutable Glide glide;
 };
 
 // moves the box's selection for `action`, wrapping; the choice A (or B, for

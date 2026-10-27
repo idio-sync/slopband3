@@ -140,17 +140,28 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     // the menu
     const TextStyle item_style = kCaps(text::kHubMenu);
     const float top = found ? 212 : 200;
+    const auto item_rect = [&](int i) {
+        const float y = top + 54.0f * i;
+        const float w = TextWidth(item_style, HubItemName(menu_[size_t(i)].item)) / page.scale;
+        return ToRect(page.At(62, y), page.At(76 + w + 14, y + 52));
+    };
+    Rect bar;
+    if (box_ || menu_.empty()) {
+        glide_.Reset();
+    } else {
+        bar = glide_.Follow(item_rect(selected_), ImGui::GetTime());
+        DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_, Px(4));
+    }
     for (int i = 0; i < int(menu_.size()); i++) {
         const HubEntry& e = menu_[size_t(i)];
         const std::string_view name = HubItemName(e.item);
         const float y = top + 54.0f * i;
-        const float w = TextWidth(item_style, name) / page.scale;
-        const ImVec2 min = page.At(62, y), max = page.At(76 + w + 14, y + 52);
-        const bool selected = i == selected_ && !box_;
-        if (selected) DrawHighlight(dl, min, max, skin_, Px(4));
-        ImU32 col = selected ? color::kOnYellow : color::kText;
-        if (!e.enabled && !selected) col = IM_COL32(242, 242, 242, 130);
-        PaintText(dl, page.At(76, y + 1), item_style, col, name);
+        const Rect r = item_rect(i);
+        const ImVec2 min = RectMin(r), max = RectMax(r);
+        const ImU32 col = e.enabled ? color::kText : IM_COL32(242, 242, 242, 130);
+        SplitByBar(dl, min, max, bar, [&](bool lit) {
+            PaintText(dl, page.At(76, y + 1), item_style, lit ? color::kOnYellow : col, name);
+        });
         if (!box_ && ImGui::IsMouseHoveringRect(min, max)) {
             if (input_.MouseMoved()) selected_ = i;
             if (input_.Clicked()) Pick(i);

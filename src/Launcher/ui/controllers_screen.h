@@ -2,6 +2,7 @@
 #include <functional>
 #include <span>
 #include <imgui.h>
+#include "motion.h"
 #include "screen_kit.h"
 #include "skin.h"
 #include "src/Launcher/instrument_view.h"
@@ -48,6 +49,8 @@ private:
     ScreenInput input_;
     // the devices, then the two settings rows
     int selected_ = 0;
+    // the selection bar, gliding to the row picked
+    Glide glide_;
     std::vector<DevicePanel::Entry> entries_;
 };
 

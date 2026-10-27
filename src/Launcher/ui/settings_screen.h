@@ -14,6 +14,7 @@
 #include "src/Launcher/launcher_settings.h"
 #include "src/Launcher/settings_devices.h"
 #include "box.h"
+#include "motion.h"
 #include "navigation.h"
 #include "onscreen_keyboard.h"
 #include "settings_rows.h"
@@ -109,6 +110,8 @@ private:
         int scroll = 0;
         // its top, in layout pixels
         float top = 0;
+        // the selection bar, gliding to the choice picked
+        Glide glide;
     };
     // what leaving goes on to, once saved
     enum class After { kLeave, kPlay };
@@ -185,6 +188,8 @@ private:
     float scroll_ = 0;
     // scroll so the selected row shows, after a move by the controller or keys
     bool reveal_ = false;
+    // the selection bars, gliding to the category and the row picked
+    Glide category_glide_, row_glide_;
     std::vector<Section> sections_;
     std::optional<std::string> search_;
     std::optional<Typing> typing_;

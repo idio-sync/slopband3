@@ -33,6 +33,7 @@ PauseScreen::PauseScreen(Skin& skin, PauseHost host) : skin_(skin), host_(std::m
 
 void PauseScreen::Show() {
     selected_ = 0;
+    glide_.Reset();
     box_.reset();
     pads_ = PadActions{};
     shown_frame_ = ImGui::GetFrameCount();
@@ -124,13 +125,21 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         const ImVec2 min = at(470, 220), max = at(810, 220 + 40 + 44 * kCount + 22);
         DrawPanel(dl, min, max, skin_);
         const TextStyle style = kCaps(34);
+        Rect bar;
+        if (box_) {
+            glide_.Reset();
+        } else {
+            bar = glide_.Follow(ToRect(at(482, 260 + 44.0f * selected_), at(798, 260 + 44.0f * selected_ + 42)),
+                                ImGui::GetTime());
+            DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_);
+        }
         for (int i = 0; i < kCount; i++) {
             const ImVec2 imin = at(482, 260 + 44.0f * i), imax = at(798, 260 + 44.0f * i + 42);
-            const bool selected = i == selected_ && !box_;
-            if (selected) DrawHighlight(dl, imin, imax, skin_);
             const float w = TextWidth(style, kItems[i]);
-            PaintText(dl, ImVec2((imin.x + imax.x - w) * 0.5f, imin.y + (imax.y - imin.y - Px(34)) * 0.5f), style,
-                      selected ? color::kOnYellow : color::kText, kItems[i]);
+            SplitByBar(dl, imin, imax, bar, [&](bool lit) {
+                PaintText(dl, ImVec2((imin.x + imax.x - w) * 0.5f, imin.y + (imax.y - imin.y - Px(34)) * 0.5f), style,
+                          lit ? color::kOnYellow : color::kText, kItems[i]);
+            });
             if (!box_ && ImGui::IsMouseHoveringRect(imin, imax)) {
                 if (moved) selected_ = i;
                 if (clicked) Pick(i);

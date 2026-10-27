@@ -233,6 +233,14 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const ImVec2 amin = page.At(kLeft, kTop), amax = page.At(kRight, kBottom);
     if (ImGui::IsMouseHoveringRect(amin, amax) && io.MouseWheel != 0) scroll_ -= io.MouseWheel * kRowPitch * 3;
     scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, y - area));
+    Rect bar;
+    if (current) {
+        const float sy = ys[size_t(pickable[size_t(selected_)])];
+        bar = glide_.Follow(ToRect(page.At(kLeft, kTop + sy), page.At(kRight, kTop + sy + kRowHeight)), ImGui::GetTime(),
+                            page.At(0, -scroll_).y - page.At(0, 0).y);
+    } else {
+        glide_.Reset();
+    }
     dl->PushClipRect(amin, amax, true);
     int pick = 0;
     for (size_t i = 0; i < items.size(); i++) {
@@ -251,6 +259,7 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         RowLook look;
         look.label = item.label;
         look.selected = index == selected_;
+        look.bar = &bar;
         look.value_caps = true;
         look.value = item.game ? "Game found" : item.kind == Item::kUp ? "" : "Open";
         look.action = !item.game && item.kind != Item::kUp;

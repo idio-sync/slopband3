@@ -8,6 +8,7 @@
 #include <imgui.h>
 #include "box.h"
 #include "onscreen_keyboard.h"
+#include "motion.h"
 #include "screen_kit.h"
 #include "skin.h"
 #include "src/Launcher/launcher_settings.h"
@@ -91,6 +92,8 @@ private:
     Filter filter_ = Filter::kAll;
     // among the items that can be picked (not the letter bands)
     int selected_ = 0;
+    // the selection bar, gliding to the row picked
+    Glide glide_;
     float scroll_ = 0;
     bool reveal_ = false;
     std::optional<Box> box_;

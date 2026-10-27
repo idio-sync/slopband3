@@ -4,6 +4,7 @@
 #include <span>
 #include <imgui.h>
 #include "box.h"
+#include "motion.h"
 #include "navigation.h"
 #include "skin.h"
 
@@ -44,6 +45,8 @@ private:
     PauseHost host_;
     PadActions pads_;
     int selected_ = 0;
+    // the selection bar, gliding to the item picked
+    Glide glide_;
     std::optional<Box> box_;
     bool keyboard_hints_ = false;
     // the frame it was shown in: that frame's keys opened it

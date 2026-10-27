@@ -291,21 +291,22 @@ void DrawBand(ImDrawList* dl, ImVec2 min, ImVec2 max, std::string_view text, Ban
              w - Px(28) - (right_w > 0 ? right_w + Px(16) : 0));
 }
 
-void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const Skin& skin) {
+// a row drawn as on the selection bar (`lit`) or off it
+static void DrawRowAs(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const Skin& skin, bool lit) {
     const float h = max.y - min.y;
     if (SimpleLook()) {
-        if (row.selected && row.locked) dl->AddRectFilled(min, max, color::kFlatLocked);
-        else if (row.selected) DrawHighlight(dl, min, max, skin);
+        if (lit && row.locked) dl->AddRectFilled(min, max, color::kFlatLocked);
+        else if (lit) DrawHighlight(dl, min, max, skin);
         else dl->AddRectFilled(min, max, color::kFlatRow);
         // the rows kept apart by a line of the page
         dl->AddLine(ImVec2(min.x, max.y - Px(0.5f)), ImVec2(max.x, max.y - Px(0.5f)), color::kFlatRowGap,
                     std::max(1.0f, Px(1)));
-    } else if (row.selected && row.locked) {
+    } else if (lit && row.locked) {
         Gradient(dl, min, max, IM_COL32(150, 150, 160, 140), IM_COL32(110, 110, 120, 102));
         dl->AddLine(min, ImVec2(max.x, min.y), IM_COL32(255, 255, 255, 115), Px(2));
         dl->AddLine(ImVec2(min.x, max.y - Px(1)), ImVec2(max.x, max.y - Px(1)), IM_COL32(255, 255, 255, 115),
                     Px(2));
-    } else if (row.selected) {
+    } else if (lit) {
         DrawHighlight(dl, min, max, skin);
         dl->AddLine(min, ImVec2(max.x, min.y), IM_COL32(255, 255, 255, 190), Px(2));
         dl->AddLine(ImVec2(min.x, max.y - Px(1)), ImVec2(max.x, max.y - Px(1)), IM_COL32(255, 255, 255, 190),
@@ -314,10 +315,10 @@ void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const S
         Gradient(dl, min, max, IM_COL32(0, 0, 0, 107), IM_COL32(0, 0, 0, 64));
         dl->AddLine(min, ImVec2(max.x, min.y), IM_COL32(255, 255, 255, 10), std::max(1.0f, Px(1)));
     }
-    const bool on_yellow = row.selected && !row.locked;
+    const bool on_yellow = lit && !row.locked;
     const float fade = row.dim || row.locked ? 0.42f : 1.0f;
     const ImU32 label_col = WithAlpha(on_yellow ? color::kOnYellow : IM_COL32(244, 244, 244, 255),
-                                      row.selected && row.locked ? 0.8f : fade);
+                                      lit && row.locked ? 0.8f : fade);
 
     // the value at the right, with arrows either side when it's a list being changed
     const TextStyle value_style = row.value_caps ? kCaps(text::kValue) : kPlain(text::kValue);
@@ -326,7 +327,7 @@ void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const S
     else if (row.on) value_col = color::kOn;
     else if (row.value_color) value_col = row.value_color;
     if (on_yellow) value_col = color::kOnYellow;
-    value_col = WithAlpha(value_col, row.selected && row.locked ? 0.8f : fade);
+    value_col = WithAlpha(value_col, lit && row.locked ? 0.8f : fade);
     const float arrow = Px(10);
     // an action's button: its word, then a >, in a frame
     const float chevron = Px(6), pad = Px(10);
@@ -348,9 +349,11 @@ void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const S
     if (row.arrows) {
         const float cy = min.y + h * 0.5f, half = Px(8);
         const ImU32 a = color::kOnYellow;
-        const float lx = value_x - Px(8);
+        // the one just pressed nudged out
+        const double now = ImGui::GetTime();
+        const float lx = value_x - Px(8) - Px(ArrowNudge(-1, now));
         dl->AddTriangleFilled(ImVec2(lx - arrow, cy), ImVec2(lx, cy - half), ImVec2(lx, cy + half), a);
-        const float rx = right + Px(8);
+        const float rx = right + Px(8) + Px(ArrowNudge(1, now));
         dl->AddTriangleFilled(ImVec2(rx + arrow, cy), ImVec2(rx, cy - half), ImVec2(rx, cy + half), a);
     }
     if (row.error) {
@@ -365,6 +368,14 @@ void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const S
     const float label_room = value_x - min.x - Px(20) - Px(24);
     PaintText(dl, ImVec2(min.x + Px(20), min.y + (h - Px(text::kRow)) * 0.5f), kPlain(text::kRow),
              label_col, row.label, std::max(label_room, Px(60)));
+}
+
+void DrawRow(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const Skin& skin) {
+    if (!row.bar) {
+        DrawRowAs(dl, min, max, row, skin, row.selected);
+        return;
+    }
+    SplitByBar(dl, min, max, *row.bar, [&](bool lit) { DrawRowAs(dl, min, max, row, skin, lit); });
 }
 
 void DrawPanel(ImDrawList* dl, ImVec2 min, ImVec2 max, const Skin& skin) {
@@ -532,13 +543,20 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     }
     y += Px(20);
     int hovered = -1;
+    Rect bar;
+    if (box.selected >= 0 && box.selected < int(box.options.size())) {
+        const float sy = y + Px(42) * float(box.selected);
+        bar = box.glide.Follow(ToRect(ImVec2(bmin.x + Px(30), sy), ImVec2(bmax.x - Px(30), sy + Px(40))),
+                               ImGui::GetTime());
+        DrawHighlight(dl, RectMin(bar), RectMax(bar), skin, Px(3));
+    }
     for (size_t i = 0; i < box.options.size(); i++) {
         const ImVec2 omin(bmin.x + Px(30), y), omax(bmax.x - Px(30), y + Px(40));
-        const bool selected = int(i) == box.selected;
-        if (selected) DrawHighlight(dl, omin, omax, skin, Px(3));
         const std::string& label = box.options[i];
-        PaintText(dl, ImVec2(cx - std::min(TextWidth(option, label), inner) * 0.5f, y + Px(6)), option,
-                  selected ? color::kOnYellow : color::kText, label, inner);
+        SplitByBar(dl, omin, omax, bar, [&](bool lit) {
+            PaintText(dl, ImVec2(cx - std::min(TextWidth(option, label), inner) * 0.5f, y + Px(6)), option,
+                      lit ? color::kOnYellow : color::kText, label, inner);
+        });
         if (ImGui::IsMouseHoveringRect(omin, omax)) hovered = int(i);
         y += Px(42);
     }
