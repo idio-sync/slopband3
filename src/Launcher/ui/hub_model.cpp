@@ -22,6 +22,7 @@ std::vector<HubEntry> HubMenu(bool game_found, bool update) {
         out.push_back({item});
     }
     if (update) out.push_back({HubItem::kGetUpdate});
+    out.push_back({HubItem::kReportBug});
     out.push_back({HubItem::kQuit});
     return out;
 }
@@ -34,6 +35,7 @@ std::string_view HubItemName(HubItem item) {
     case HubItem::kMusicVideos: return "Music Videos";
     case HubItem::kTestControllers: return "Test Controllers";
     case HubItem::kGetUpdate: return "Get update";
+    case HubItem::kReportBug: return "Report a Bug";
     case HubItem::kQuit: return "Quit";
     }
     return "";

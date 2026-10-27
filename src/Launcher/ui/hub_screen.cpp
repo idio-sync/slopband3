@@ -159,7 +159,7 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
 
     // a tip under the menu, where Get update would run into it
     if (found && !update_) {
-        const float y = 505;
+        const float y = top + 54.0f * float(menu_.size()) + 23;
         dl->AddRectFilled(page.At(76, y + 5), page.At(98, y + 13), IM_COL32(185, 184, 29, 255));
         PaintText(dl, page.At(108, y), kCaps(22), color::kText, "Tip");
         float ty = y + 28;

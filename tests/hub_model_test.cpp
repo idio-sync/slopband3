@@ -35,27 +35,30 @@ std::vector<uint8_t> Dtb(std::string_view key, std::string_view value) {
 
 TEST_CASE("the hub's menu starts with Play, or with finding the game when it's missing") {
     const auto found = HubMenu(true);
-    REQUIRE(found.size() == 5);
+    REQUIRE(found.size() == 6);
     CHECK(found[0].item == HubItem::kPlay);
     CHECK(found[0].enabled);
-    CHECK(found[4].item == HubItem::kQuit);
+    CHECK(found[4].item == HubItem::kReportBug);
+    CHECK(found[5].item == HubItem::kQuit);
     const auto missing = HubMenu(false);
-    REQUIRE(missing.size() == 6);
+    REQUIRE(missing.size() == 7);
     CHECK(missing[0].item == HubItem::kFindGame);
     CHECK(missing[1].item == HubItem::kPlay);
     CHECK_FALSE(missing[1].enabled);
     CHECK(HubItemName(HubItem::kTestControllers) == "Test Controllers");
 }
 
-TEST_CASE("Get update shows above Quit only while a newer nightly is out") {
+TEST_CASE("Get update shows above Report a Bug and Quit only while a newer nightly is out") {
     const auto menu = HubMenu(true, true);
-    REQUIRE(menu.size() == 6);
+    REQUIRE(menu.size() == 7);
     CHECK(menu[4].item == HubItem::kGetUpdate);
-    CHECK(menu[5].item == HubItem::kQuit);
+    CHECK(menu[5].item == HubItem::kReportBug);
+    CHECK(menu[6].item == HubItem::kQuit);
     for (const bool found : {true, false}) {
         for (const HubEntry& e : HubMenu(found)) CHECK(e.item != HubItem::kGetUpdate);
     }
     CHECK(HubItemName(HubItem::kGetUpdate) == "Get update");
+    CHECK(HubItemName(HubItem::kReportBug) == "Report a Bug");
 }
 
 TEST_CASE("Deluxe's version is read from its dx_version file") {

@@ -11,7 +11,11 @@
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
 #include "src/Input/xinput_state.h"
+#include "src/Net/update_check.h"
 #include "src/Render/native_view.h"
+#include "src/build_tag.h"
+#include "src/crash_trace.h"
+#include "src/issue_report.h"
 #include "src/paths.h"
 #include "src/settings.h"
 #include "config_file.h"
@@ -36,6 +40,15 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             SetView(View::kClosed);
                             REXLOG_INFO("Pause menu: closed for the Instrument Lab");
                             if (host_.open_instrument_lab) host_.open_instrument_lab();
+                        },
+                    .report_bug =
+                        [] {
+                            crash_trace::OpenIssue(issue_report::BugUrl(
+                                issue_report::RepoOr(update::Repo()),
+                                {.build = BuildTag(),
+                                 .renderer = REXCVAR_GET(renderer),
+                                 .gpu = crash_trace::GpuName(),
+                                 .where = "pause menu"}));
                         },
                     .quit =
                         [this] {

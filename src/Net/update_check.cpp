@@ -99,4 +99,6 @@ void OpenPage() {
     SDL_OpenURL(release->page.c_str());
 }
 
+std::string_view Repo() { return kRepo; }
+
 }

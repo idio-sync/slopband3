@@ -8,8 +8,9 @@
 #include "skin.h"
 
 // band3's pause menu in game, as Rock Band 3's: its pause container over the
-// darkened game, with Resume, Settings, Instrument Lab and Quit Game in caps
-// (Quit Game asks first). Driven by controllers, the keyboard and the mouse.
+// darkened game, with Resume, Settings, Instrument Lab, Report a Bug and Quit
+// Game in caps (Quit Game asks first). Driven by controllers, the keyboard and
+// the mouse.
 
 namespace band3::launcher::ui {
 
@@ -17,6 +18,8 @@ struct PauseHost {
     std::function<void()> resume;
     std::function<void()> settings;
     std::function<void()> instrument_lab;
+    // opens a GitHub issue in the browser; the menu stays up, the game paused
+    std::function<void()> report_bug;
     std::function<void()> quit;
     // what quitting loses, for the box that asks: a song playing, unsaved settings
     std::function<bool()> in_song;
