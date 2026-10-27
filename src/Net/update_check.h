@@ -4,8 +4,9 @@
 
 // Checking for a newer nightly (the update_check setting): the launcher asks
 // GitHub for the repository's latest release once as it opens, and when it's
-// a nightly of another commit with a zip for this build, the hub offers Get
-// update, which opens the release's page. Nothing is downloaded or installed.
+// a nightly with a zip for this build whose commit GitHub says is ahead of
+// this build's, the hub offers Get update, which opens the release's page.
+// Nothing is downloaded or installed.
 //
 // Only a nightly checks: a build configured with BAND3_UPDATE_BUILD (the
 // nightly workflow passes its preset) and BAND3_UPDATE_REPO, whose build tag
@@ -21,7 +22,8 @@ bool Checks();
 void Start();
 
 // the newer nightly, once the check has found one; nullopt before, and after
-// a check that found none or failed (the log says which)
+// a check that found none or failed (the log says which). One GitHub couldn't
+// compare with this build is offered too, not `confirmed`
 std::optional<Release> Newer();
 
 // opens the newer nightly's page in the browser

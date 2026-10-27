@@ -111,8 +111,10 @@ right away.
 
 The nightlies check for newer ones (the `update_check` setting, which the launcher asks
 about once): as the launcher opens, band3 asks GitHub for the repository's latest release,
-and when it's a nightly of another commit with a zip for this build, the hub offers Get
-update, which opens the release's page. Nothing is downloaded or installed. Only a build
+and when it's a nightly with a zip for this build whose commit is ahead of this build's
+(GitHub's comparison of the two; a commit GitHub doesn't have, as a local build's may be,
+is never offered one), the hub offers Get update, which opens the release's page. Nothing
+is downloaded or installed. Only a build
 configured with `-DBAND3_UPDATE_BUILD=<preset>` checks, as the workflow configures the
 nightlies; the repository is `GITHUB_REPOSITORY` in Actions, else origin's
 (`-DBAND3_UPDATE_REPO=owner/name` sets it). A build whose tag says `-dirty`, or names no

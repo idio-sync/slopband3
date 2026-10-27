@@ -38,14 +38,14 @@ Shared& Get() {
 }
 
 void Check(std::string own) {
-    const std::string url = "https://api.github.com/repos/" + std::string(kRepo) + "/releases/latest";
-    const web::Reply reply = web::Get(url, kMaxReply);
+    const std::string api = "https://api.github.com/repos/" + std::string(kRepo);
+    const web::Reply reply = web::Get(api + "/releases/latest", kMaxReply);
     if (reply.status != 200 || reply.cut) {
         REXLOG_WARN("Update check: GitHub didn't say what the latest nightly is ({})",
                     reply.status == 0 ? reply.error : "HTTP " + std::to_string(reply.status));
         return;
     }
-    const auto release = ParseLatest(reply.body, kBuild);
+    auto release = ParseLatest(reply.body, kBuild);
     if (!release) {
         REXLOG_INFO("Update check: the latest release isn't a nightly with a {} zip", kBuild);
         return;
@@ -53,6 +53,20 @@ void Check(std::string own) {
     if (!IsOther(own, release->commit)) {
         REXLOG_INFO("Update check: this is the latest nightly ({})", release->tag);
         return;
+    }
+    // another commit isn't a newer one: this build may be past it, or not on GitHub
+    const web::Reply compare = web::Get(api + ComparePath(own, release->commit), kMaxReply);
+    switch (compare.cut ? Order::kUnknown : ParseCompare(compare.status, compare.body)) {
+    case Order::kNewer: release->confirmed = true; break;
+    case Order::kNotNewer:
+        REXLOG_INFO("Update check: the latest nightly, {}, isn't newer than this build", release->tag);
+        return;
+    case Order::kUnknown:
+        // the notice is still worth it: only opening the page goes by it
+        REXLOG_WARN("Update check: GitHub didn't say whether {} is newer than this build ({}); "
+                    "offering it anyway",
+                    release->tag, compare.status == 0 ? compare.error : "HTTP " + std::to_string(compare.status));
+        break;
     }
     REXLOG_INFO("Update check: a newer nightly is out, {} ({})", release->tag, release->page);
     std::lock_guard lock(Get().mutex);

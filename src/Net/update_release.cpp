@@ -83,6 +83,23 @@ std::optional<Release> ParseLatest(std::string_view json, std::string_view build
     };
 }
 
+std::string ComparePath(std::string_view own, std::string_view release) {
+    return "/compare/" + std::string(own) + "..." + std::string(release) + "?page=2&per_page=1";
+}
+
+Order ParseCompare(int status, std::string_view json) {
+    // a commit GitHub doesn't have: this build's, built from one never pushed
+    if (status == 404) return Order::kNotNewer;
+    if (status != 200) return Order::kUnknown;
+    const auto reply = json::Parse(json);
+    if (!reply) return Order::kUnknown;
+    // base...head is this build...the release: ahead is the release past it
+    const std::string order = (*reply)["status"].Text();
+    if (order == "ahead") return Order::kNewer;
+    if (order == "behind" || order == "identical" || order == "diverged") return Order::kNotNewer;
+    return Order::kUnknown;
+}
+
 bool IsOther(std::string_view own, std::string_view release) {
     const size_t n = std::min(own.size(), release.size());
     return n == 0 || own.substr(0, n) != release.substr(0, n);

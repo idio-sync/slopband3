@@ -72,6 +72,25 @@ TEST_CASE("a release that isn't a nightly for this build is none") {
     CHECK_FALSE(ParseLatest(R"({"message": "Not Found"})", "win-amd64-release"));
 }
 
+TEST_CASE("a nightly is newer only when GitHub says it's ahead of this build") {
+    CHECK(ComparePath("be61a87b0", "41aca43") == "/compare/be61a87b0...41aca43?page=2&per_page=1");
+    const auto order = [](std::string_view status) {
+        return ParseCompare(200, R"({"status": ")" + std::string(status) + R"(", "ahead_by": 3})");
+    };
+    CHECK(order("ahead") == Order::kNewer);
+    // this build is past the latest nightly, a local one past main's
+    CHECK(order("behind") == Order::kNotNewer);
+    CHECK(order("identical") == Order::kNotNewer);
+    CHECK(order("diverged") == Order::kNotNewer);
+    // a commit GitHub doesn't have: never offered one
+    CHECK(ParseCompare(404, R"({"message": "Not Found"})") == Order::kNotNewer);
+    // no answer: can't say
+    CHECK(order("sideways") == Order::kUnknown);
+    CHECK(ParseCompare(200, "not json") == Order::kUnknown);
+    CHECK(ParseCompare(403, R"({"message": "API rate limit exceeded"})") == Order::kUnknown);
+    CHECK(ParseCompare(0, "") == Order::kUnknown);
+}
+
 TEST_CASE("another build is told by as many digits as both commits have") {
     CHECK_FALSE(IsOther("7f1604712", "7f16047"));
     CHECK_FALSE(IsOther("7f16047", "7f1604712"));

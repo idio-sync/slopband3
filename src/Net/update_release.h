@@ -17,7 +17,28 @@ struct Release {
     std::string date;    // 2026-10-25
     std::string commit;  // abc1234
     std::string page;    // the release's page on GitHub, html_url
+    // GitHub said it's ahead of this build (Order::kNewer), not just another
+    // commit: false when the comparison couldn't be had
+    bool confirmed = false;
 };
+
+// where a release's commit is from this build's, by GitHub's comparison of
+// the two (compare/<own>...<release>)
+enum class Order {
+    kNewer,
+    // behind, the same, diverged, or this build's commit unknown to GitHub
+    // (a local one): not offered
+    kNotNewer,
+    // no answer (no reply, a limit, a reply that doesn't say)
+    kUnknown,
+};
+
+// the comparison's path and query, after the repository's API address: page 2
+// of one commit apiece, which has no changed files, so the reply stays small
+std::string ComparePath(std::string_view own, std::string_view release);
+
+// GitHub's reply to ComparePath: its HTTP status (0 for none) and body
+Order ParseCompare(int status, std::string_view json);
 
 // the commit a build tag (build_tag.h, git describe) says it was built from:
 // the hash after -g (nightly-20261025-abc1234-3-gdef567890), the nightly's own
@@ -36,7 +57,8 @@ std::string ShownVersion(std::string_view tag);
 std::optional<Release> ParseLatest(std::string_view json, std::string_view build);
 
 // whether a release of `release` is another build than one of `own`: they
-// differ in as many hex digits as both have
+// differ in as many hex digits as both have. Another isn't newer: ParseCompare
+// says which
 bool IsOther(std::string_view own, std::string_view release);
 
 }
