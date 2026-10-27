@@ -31,7 +31,8 @@ NavPad Combined(std::span<const NavPad> pads) {
 
 PauseScreen::PauseScreen(Skin& skin, PauseHost host) : skin_(skin), host_(std::move(host)) {}
 
-void PauseScreen::Show() {
+void PauseScreen::Show(bool from_game) {
+    fade_start_ = from_game ? -2 : -1;
     selected_ = 0;
     glide_.Reset();
     box_.reset();
@@ -120,8 +121,11 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
     if (ImGui::Begin("band3##pause_screen", nullptr, flags)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        // the game, darkened
-        dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 158));
+        // the game, darkened, fading in as the menu opens over it; the menu itself is there at once
+        const double now = ImGui::GetTime();
+        if (fade_start_ == -2) fade_start_ = now;
+        const float dark = fade_start_ < 0 ? 1.0f : FadeIn(fade_start_, now);
+        dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(158 * dark)));
         const ImVec2 min = at(470, 220), max = at(810, 220 + 40 + 44 * kCount + 22);
         DrawPanel(dl, min, max, skin_);
         const TextStyle style = kCaps(34);

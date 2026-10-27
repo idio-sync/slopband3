@@ -97,7 +97,7 @@ void InGameSettingsDialog::SetView(View view) {
 void InGameSettingsDialog::OpenPause() {
     band3::song_pause::Pause();
     SetView(View::kPause);
-    pause_->Show();
+    pause_->Show(true);
     REXLOG_INFO("Pause menu: opened");
 }
 

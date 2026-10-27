@@ -206,6 +206,16 @@ TEST_CASE("a pressed arrow nudges out at once and settles back") {
     CHECK(ArrowNudge(-1, 10.2) == 0);
 }
 
+TEST_CASE("the pause menu's darkening fades in, or is there at once without motion") {
+    SetMotionForTests(true);
+    CHECK(FadeIn(5.0, 5.0) == 0);
+    CHECK(FadeIn(5.0, 5.0 + kFadeTime * 0.5) > 0.5f);
+    CHECK(FadeIn(5.0, 5.0 + kFadeTime) == 1);
+    SetMotionForTests(false);
+    CHECK(FadeIn(5.0, 5.0) == 1);
+    SetMotionForTests(true);
+}
+
 TEST_CASE("a held button fires once it has been held long enough") {
     HoldGate gate;
     CHECK_FALSE(gate.Step(true, 0.0));

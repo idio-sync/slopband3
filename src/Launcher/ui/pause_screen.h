@@ -31,8 +31,10 @@ class PauseScreen {
 public:
     PauseScreen(Skin& skin, PauseHost host);
 
-    // shown again: Resume selected, and the press that opened it isn't one
-    void Show();
+    // shown again: Resume selected, and the press that opened it isn't one.
+    // `from_game`: opened over the playing game, so the darkening fades in
+    // (back from Settings it's dark already)
+    void Show(bool from_game = false);
     void Draw(ImGuiIO& io, std::span<const NavPad> pads);
     // B or the pause bind: back to the game, or out of the box
     void Back();
@@ -51,6 +53,8 @@ private:
     bool keyboard_hints_ = false;
     // the frame it was shown in: that frame's keys opened it
     int shown_frame_ = -1;
+    // when the darkening started fading in: -1 for full, -2 for from the next frame
+    double fade_start_ = -1;
 };
 
 }

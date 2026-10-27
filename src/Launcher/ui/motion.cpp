@@ -76,6 +76,11 @@ Rect Glide::Follow(Rect target, double now, float shift_y) {
     return r;
 }
 
+float FadeIn(double since, double now) {
+    if (!MotionOn(now)) return 1;
+    return EaseOut(float((now - since) / kFadeTime));
+}
+
 void NudgeArrow(int direction, double now) {
     if (direction == 0 || !MotionOn(now)) return;
     g_nudge_side = direction < 0 ? -1 : 1;

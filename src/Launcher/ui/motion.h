@@ -43,6 +43,11 @@ private:
     double start_ = 0, last_move_ = -1;
 };
 
+// how far a backdrop shown at `since` has faded in, 0 to 1 over kFadeTime;
+// 1 at once when the menus don't move
+inline constexpr double kFadeTime = 0.12;
+float FadeIn(double since, double now);
+
 // a value stepped with left (-1) or right (+1): that arrow nudges out
 void NudgeArrow(int direction, double now);
 // how far the left (-1) or right (+1) arrow is nudged out now, in page pixels
