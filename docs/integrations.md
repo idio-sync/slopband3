@@ -519,14 +519,14 @@ logs in to a Rooms server and gets a code, and the server tells joining players 
 host's game is.
 
 **Setup:** turn on `liveless` and `liveless_rooms` (**Play online** and **Rooms**, Settings >
-Online), set `username` (Settings > Game), then restart. band3 logs in to
-`liveless_rooms_server`, RB3Enhanced's (`liveless-testing.ipg.pw`) unless you run your own. As with GoCentral, the server knows you by
-your name alone, so band3 won't log in while it's blank or "User".
+Online), set `username` (Settings > Game) and `liveless_rooms_server` (**Rooms server**) to
+the server you'll use, then restart. band3 doesn't come with a server set. As with GoCentral,
+the server knows you by your name alone, so band3 won't log in while it's blank or "User".
 
 **The Rooms panel** shows your code, the server, the connection's state and the last error.
 Open it with **F10** (`bind_liveless_rooms`), or once online with **Xbox Live Options** →
 **Invite Friends** in the overshell. Give your code to the players who'll join you. Codes are 1-8
-letters and digits in either case; the public server gives five.
+letters and digits in either case.
 
 If the connection drops, band3 reconnects by itself (5 s, then 10, 30 and 60 s apart); **Connect**
 tries now. It doesn't retry when the server refused the login: that needs a fix on your side.
@@ -554,6 +554,7 @@ What the panel's errors mean (✓: band3 connects again by itself, as above):
 
 | Error | | |
 |---|---|---|
+| `no liveless_rooms_server set` | no server is entered: set **Rooms server** and restart | |
 | `no IPv4 address for <server>` | `liveless_rooms_server` didn't resolve: check it and the PC's connection | ✓ |
 | `no answer from <server>`, `<server> refused the connection` | nothing is taking connections at that address (port 19532 unless it has `:port`), or a firewall is in the way | ✓ |
 | `the server turned the connection away` | the server isn't taking this client | |

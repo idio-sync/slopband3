@@ -156,7 +156,9 @@ void Start() {
     // against the address it was given, so the port stays out of it
     const auto endpoint = online::ParseEndpoint(server, kPort);
     std::string error;
-    if (endpoint) {
+    if (server.empty()) {
+        error = "no liveless_rooms_server set: enter the Rooms server you'll use";
+    } else if (endpoint) {
         config.host = endpoint->host;
         config.port = endpoint->port;
     } else {

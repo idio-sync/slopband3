@@ -274,7 +274,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `liveless_port`<br>Online play port | `9103` | `1024` to `65000` | The UDP port this game plays online on, which players joining you need open. RB3Enhanced's is 9103; another (9203, say) lets a second band3 on this PC join the first *Applies at the next start.* |
 | `liveless_port_mapping`<br>Open the port on the router | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP), as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. Deleted again when band3 closes *Applies at the next start.* |
 | `liveless_rooms`<br>Rooms | `false` | `true`, `false` | Join friends by a room code (1-8 letters and digits) through a Liveless Rooms server (RB3Enhanced's), instead of typing an address. Needs liveless *Applies at the next start.* |
-| `liveless_rooms_server`<br>Rooms server | `liveless-testing.ipg.pw` | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). Logging in registers your username there *Applies at the next start.* |
+| `liveless_rooms_server`<br>Rooms server | *(empty)* | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). None is set by default. Logging in registers your username there *Applies at the next start.* |
 
 ### GoCentral
 
