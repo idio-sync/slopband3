@@ -140,7 +140,7 @@ void VideoLibrary::ReadSongs() {
                          .in_package = false});
     }
     std::sort(songs.begin(), songs.end(), [](const Song& a, const Song& b) { return Lower(a.title) < Lower(b.title); });
-    for (Song& s : songs) s.suggested = video::SuggestedVideoFor(s.shortname);
+    for (Song& s : songs) s.suggested = video::SuggestedVideoFor(s.shortname, s.artist);
     songs_ = std::move(songs);
     videos_read_ = {};  // matched to the videos again
 }

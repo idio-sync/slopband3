@@ -5,11 +5,12 @@
 #include <string_view>
 
 // Videos the Music Videos screen offers for an import's songs: footage of
-// that game's own venues (The Beatles: Rock Band's, from a playlist of its
-// songs played through), never fetched unless the player picks it. A song is
-// known by its shortname without the import's version (tbrb_heybulldogv2 as
-// tbrb_heybulldog), so a later version of the import keeps its suggestion.
-// The tables are made by tools/video_suggestions.py.
+// that game's own venues (The Beatles: Rock Band's, Green Day: Rock Band's,
+// from playlists of their songs played through), never fetched unless the
+// player picks it. A song is known by its artist and its shortname without
+// the import's version (tbrb_heybulldogv2 as tbrb_heybulldog), so a later
+// version of the import keeps its suggestion. The tables are made by
+// tools/video_suggestions.py.
 
 namespace band3::video {
 
@@ -24,6 +25,6 @@ struct SuggestedVideo {
     std::optional<double> offset;
 };
 
-std::optional<SuggestedVideo> SuggestedVideoFor(std::string_view shortname);
+std::optional<SuggestedVideo> SuggestedVideoFor(std::string_view shortname, std::string_view artist);
 
 }

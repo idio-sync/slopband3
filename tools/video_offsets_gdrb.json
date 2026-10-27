@@ -1,0 +1,222 @@
+{
+ "21stcenturybreakdown": {
+  "offset": 4.66,
+  "check": false,
+  "how": "its 326.8 s of sound, 0.61 against 0.09"
+ },
+ "americaneulogy": {
+  "offset": 4.67,
+  "check": false,
+  "how": "its 254.9 s of sound, 0.71 against 0.08"
+ },
+ "americanidiot": {
+  "offset": 4.77,
+  "check": false,
+  "how": "its 190.0 s of sound, 0.59 against 0.15"
+ },
+ "arewethewaitingstjimmy": {
+  "offset": 4.16,
+  "check": false,
+  "how": "its 354.9 s of sound, 0.64 against 0.08"
+ },
+ "basketcase": {
+  "offset": 5.95,
+  "check": false,
+  "how": "its 194.6 s of sound, 0.60 against 0.08"
+ },
+ "boulevardof": {
+  "offset": 4.2,
+  "check": false,
+  "how": "its 273.2 s of sound, 0.50 against 0.17"
+ },
+ "brainstewjaded": {
+  "offset": 4.72,
+  "check": false,
+  "how": "its 296.9 s of sound, 0.63 against 0.10"
+ },
+ "burnout": {
+  "offset": 5.32,
+  "check": false,
+  "how": "its 141.9 s of sound, 0.64 against 0.04"
+ },
+ "chump": {
+  "offset": 5.73,
+  "check": false,
+  "how": "its 190.9 s of sound, 0.54 against 0.11"
+ },
+ "comingclean": {
+  "offset": 5.3,
+  "check": false,
+  "how": "its 112.0 s of sound, 0.53 against 0.06"
+ },
+ "emeniussleepus": {
+  "offset": 4.3,
+  "check": false,
+  "how": "its 120.5 s of sound, 0.57 against 0.05"
+ },
+ "extraordinarygirl": {
+  "offset": 3.24,
+  "check": false,
+  "how": "its 229.5 s of sound, 0.72 against 0.10"
+ },
+ "fod": {
+  "offset": 3.32,
+  "check": false,
+  "how": "its 181.3 s of sound, 0.54 against 0.09"
+ },
+ "geekstink": {
+  "offset": 5.24,
+  "check": false,
+  "how": "its 148.4 s of sound, 0.72 against 0.11"
+ },
+ "goodriddance": {
+  "offset": 5.35,
+  "check": false,
+  "how": "its 167.4 s of sound, 0.56 against 0.05"
+ },
+ "havingablast": {
+  "offset": 3.94,
+  "check": false,
+  "how": "its 178.9 s of sound, 0.67 against 0.08"
+ },
+ "hitchinaride": {
+  "offset": 4.75,
+  "check": false,
+  "how": "its 180.3 s of sound, 0.70 against 0.18"
+ },
+ "holiday": {
+  "offset": 4.71,
+  "check": false,
+  "how": "its 249.6 s of sound, 0.65 against 0.14"
+ },
+ "homecoming": {
+  "offset": 4.71,
+  "check": false,
+  "how": "its 571.1 s of sound, 0.72 against 0.03"
+ },
+ "horseshoes": {
+  "offset": 5.49,
+  "check": false,
+  "how": "its 207.3 s of sound, 0.68 against 0.14"
+ },
+ "intheend": {
+  "offset": 3.67,
+  "check": false,
+  "how": "its 118.2 s of sound, 0.57 against 0.07"
+ },
+ "jesusofsuburbia": {
+  "offset": 3.74,
+  "check": false,
+  "how": "its 561.1 s of sound, 0.66 against 0.08"
+ },
+ "lastnightonearth": {
+  "offset": 4.28,
+  "check": false,
+  "how": "its 253.3 s of sound, 0.60 against 0.15"
+ },
+ "letterbomb": {
+  "offset": 5.24,
+  "check": false,
+  "how": "its 255.9 s of sound, 0.70 against 0.10"
+ },
+ "littlegirl": {
+  "offset": 4.2,
+  "check": false,
+  "how": "its 242.7 s of sound, 0.63 against 0.13"
+ },
+ "lobotomy": {
+  "offset": 4.15,
+  "check": false,
+  "how": "its 294.4 s of sound, 0.69 against 0.08"
+ },
+ "longview": {
+  "offset": 4.76,
+  "check": false,
+  "how": "its 237.5 s of sound, 0.57 against 0.12"
+ },
+ "minority": {
+  "offset": 3.76,
+  "check": false,
+  "how": "its 180.4 s of sound, 0.65 against 0.11"
+ },
+ "murdercity": {
+  "offset": 4.79,
+  "check": false,
+  "how": "its 207.2 s of sound, 0.64 against 0.17"
+ },
+ "niceguys": {
+  "offset": 4.71,
+  "check": false,
+  "how": "its 185.3 s of sound, 0.62 against 0.15"
+ },
+ "novacaineshesarebel": {
+  "offset": 3.77,
+  "check": false,
+  "how": "its 343.3 s of sound, 0.73 against 0.13"
+ },
+ "peacemaker": {
+  "offset": 4.64,
+  "check": false,
+  "how": "its 215.7 s of sound, 0.63 against 0.17"
+ },
+ "pullingteeth": {
+  "offset": 5.29,
+  "check": false,
+  "how": "its 162.0 s of sound, 0.58 against 0.07"
+ },
+ "restlessheart": {
+  "offset": 4.18,
+  "check": false,
+  "how": "its 271.0 s of sound, 0.60 against 0.11"
+ },
+ "sassafrasroots": {
+  "offset": 3.25,
+  "check": false,
+  "how": "its 169.4 s of sound, 0.53 against 0.06"
+ },
+ "seethelight": {
+  "offset": 5.77,
+  "check": false,
+  "how": "its 257.1 s of sound, 0.53 against 0.08"
+ },
+ "she": {
+  "offset": 4.76,
+  "check": false,
+  "how": "its 146.4 s of sound, 0.56 against 0.10"
+ },
+ "songofthecentury": {
+  "offset": 4.66,
+  "check": false,
+  "how": "its 69.0 s of sound, 0.47 against 0.02"
+ },
+ "thestaticage": {
+  "offset": 5.04,
+  "check": false,
+  "how": "its 279.1 s of sound, 0.70 against 0.17"
+ },
+ "wakemeup": {
+  "offset": 4.65,
+  "check": false,
+  "how": "its 295.2 s of sound, 0.52 against 0.13"
+ },
+ "warning": {
+  "offset": 4.7,
+  "check": false,
+  "how": "its 240.3 s of sound, 0.68 against 0.17"
+ },
+ "welcometoparadise": {
+  "offset": 3.88,
+  "check": false,
+  "how": "its 240.4 s of sound, 0.51 against 0.12"
+ },
+ "whatsername": {
+  "offset": 4.69,
+  "check": false,
+  "how": "its 259.3 s of sound, 0.65 against 0.31"
+ },
+ "whenicomearound": {
+  "offset": 5.33,
+  "check": false,
+  "how": "its 196.3 s of sound, 0.59 against 0.06"
+ }
+}

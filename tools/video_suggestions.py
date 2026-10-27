@@ -17,7 +17,7 @@ once, comes from tools/video_offsets_<game>.json (tools/video_offsets.py's,
 without one syncs by its sound, as any link does.
 
 Usage:
-  python tools/video_suggestions.py --game tbrb [--songs path/band3_game_songs.json]
+  python tools/video_suggestions.py --game tbrb|gdrb [--songs path/band3_game_songs.json]
   python tools/video_suggestions.py --game tbrb --check   (print, write nothing)
 """
 
@@ -32,7 +32,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GAMES = {
     'tbrb': {
-        'origin': 'beatles',
+        # the songs offered it: their game_origin, artist (as the table's
+        # collection in video_suggestions.cpp) and shortnames' start
+        'origins': ['beatles'],
+        'artist': 'The Beatles',
         'prefix': 'tbrb_',
         'playlists': [
             'https://www.youtube.com/playlist?list=PL4gzBaaOEpUYWhXyNkvM33EDrlTf8VusY',  # the disc's
@@ -40,6 +43,7 @@ GAMES = {
         ],
         # the uploads' title, before the song's
         'title_prefix': re.compile(r'^The Beatles Rock Band( DLC)? - '),
+        'title_suffix': re.compile(r'\(60fps\)'),
         # an upload's title as its song's chart has it
         'aliases': {
             "sgt peppers lonely hearts club band a little help from my friends":
@@ -58,6 +62,20 @@ GAMES = {
             'sgt peppers lonely hearts club band': 'sgt peppers lonely hearts club band with a little help from my friends',
             'with a little help from my friends': 'sgt peppers lonely hearts club band with a little help from my friends',
         },
+    },
+    'gdrb': {
+        # the game's 44, and the 21st Century Breakdown songs it shared with
+        # Rock Band's DLC (as which band3 lists them)
+        'origins': ['greenday', 'rb1_dlc'],
+        'artist': 'Green Day',
+        'prefix': '',
+        'playlists': [
+            'https://www.youtube.com/playlist?list=PL4gzBaaOEpUZHYfGbSB1Zss1q2HNxD2kj',
+        ],
+        'title_prefix': re.compile(r'^Green Day Rock Band - '),
+        'title_suffix': re.compile(r'\(4K - 60fps\)'),
+        'aliases': {},
+        'parts': {},
     },
 }
 
@@ -102,13 +120,14 @@ def main():
         listed = json.load(f)['songs']
     songs = {}
     for s in listed:
-        if s.get('origin') == game['origin'] and s['shortname'].lower().startswith(game['prefix']):
+        if (s.get('origin') in game['origins'] and s.get('artist') == game['artist']
+                and s['shortname'].lower().startswith(game['prefix'])):
             songs.setdefault(stem(s['shortname']), s)
 
     videos = {}  # normalized title -> (id, seconds, title)
     for url in game['playlists']:
         for vid, duration, title in playlist_videos(url):
-            name = title.replace('(60fps)', '')
+            name = game['title_suffix'].sub('', title)
             name = normalized(game['title_prefix'].sub('', name))
             name = game['aliases'].get(name, name)
             videos.setdefault(name, (vid, duration, title))

@@ -24,6 +24,7 @@ ffmpeg and ffprobe on PATH, and yt-dlp.
 Usage:
   python tools/video_offsets.py --game tbrb --pack "T:/.../TheBeatlesRockBand3"
   python tools/video_offsets.py --game tbrb --pack ... --validate
+  python tools/video_offsets.py --game gdrb --pack "T:/.../Green-Day-Rock-Band-Export"
 """
 
 import argparse
@@ -53,6 +54,9 @@ MIN_SCORE, MIN_RATIO = 0.06, 1.5
 # others do, so a weak far one is likelier wrong)
 CHECK_FROM_MEDIAN = 0.3
 FAR_SCORE = 0.3
+# a match on this much sound stands on its own, wherever it falls (Green
+# Day: Rock Band's uploads lead in by 3 to 6 s, each its own)
+FULL_SOUND_S = 60
 
 
 # --- a package's files (STFS, read-only CON/LIVE as the import's) ---
@@ -234,12 +238,19 @@ def main():
     p.add_argument('--pack', required=True, help="the import's package, its songs' audio unencrypted")
     p.add_argument('--yt-dlp', default='yt-dlp', help='yt-dlp to run (a path, or "python -m yt_dlp")')
     p.add_argument('--work', default=None, help='where the sounds are kept (default out/video_offsets/<game>)')
+    p.add_argument('--search', type=float, default=SEARCH, help='how far from the song\'s start to look, seconds')
     p.add_argument('--validate', action='store_true')
     args = p.parse_args()
     work = args.work or os.path.join(REPO, 'out', 'video_offsets', args.game)
     ytdlp = args.yt_dlp.split() if ' ' in args.yt_dlp and not os.path.exists(args.yt_dlp) else [args.yt_dlp]
     songs = Songs(args.pack, os.path.join(work, 'songs'))
+    search = args.search
     rows = table(args.game)
+    # songs of the table from other packages (Green Day's DLC) aren't
+    # measured: they sync by their sound when fetched
+    for key in sorted(k for k, _, _ in rows if k not in songs.paths):
+        print(f'{key:28} not in the package: left to sync by its sound')
+    rows = [r for r in rows if r[0] in songs.paths]
     whole = [(k, v) for k, v, w in rows if w]
 
     if args.validate:
@@ -250,12 +261,12 @@ def main():
             if sounded.mean() < 0.8:
                 continue
             song = songs.onsets(key)
-            truth, _, ok = judge(scan(song, v, sounded, -SEARCH, SEARCH, 20 * RATE))
+            truth, _, ok = judge(scan(song, v, sounded, -search, search, 20 * RATE))
             line = f'{key:28} {truth[1]:+.2f}'
             for secs in (3, 5, 8):
                 cut = sounded.copy()
                 cut[int(secs * RATE):] = False
-                top, nxt, taken = judge(scan(song, v, cut, -SEARCH, SEARCH))
+                top, nxt, taken = judge(scan(song, v, cut, -search, search))
                 if top is None:
                     line += f' | {secs} s: no sound'
                     continue
@@ -271,7 +282,7 @@ def main():
     found = {}
     for key, vid in whole:
         v, sounded = upload_sound(ytdlp, vid, os.path.join(work, 'uploads'))
-        top, nxt, taken = judge(scan(songs.onsets(key), v, sounded, -SEARCH, SEARCH))
+        top, nxt, taken = judge(scan(songs.onsets(key), v, sounded, -search, search))
         found[key] = (top, nxt, taken, sounded.sum() / RATE)
         say = 'no sound left' if top is None else f'{top[1]:+.2f} s ({top[0]:.2f}/{nxt[0]:.2f}, {sounded.sum() / RATE:.1f} s of sound)'
         print(f'{key:28} {say}{"" if taken else "  -- left"}', flush=True)
@@ -279,7 +290,7 @@ def main():
     median = round(float(np.median(taken)), 3)
     out = {}
     for key, (top, nxt, ok, secs) in found.items():
-        far = ok and abs(top[1] - median) > CHECK_FROM_MEDIAN
+        far = ok and abs(top[1] - median) > CHECK_FROM_MEDIAN and secs < FULL_SOUND_S
         if far and top[0] < FAR_SCORE:
             # far from every other upload's, on little: likelier wrong than not
             out[key] = {'offset': median, 'check': True,

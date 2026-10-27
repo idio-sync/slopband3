@@ -183,6 +183,9 @@ band3 stands on the work of these projects:
   TheNathannator: the documentation behind band3's Xbox 360, PlayStation, Wii and Xbox One
   instrument support, and [RB4InstrumentMapper](https://github.com/TheNathannator/RB4InstrumentMapper),
   which the Xbox One support was checked against.
+- [jloe01](https://www.youtube.com/@jloe01) on YouTube: the recordings of The Beatles: Rock
+  Band and Green Day: Rock Band's venues that the Music Videos screen offers as those songs'
+  background videos.
 
 **Emulators**
 - [RPCS3](https://github.com/RPCS3/rpcs3): band3's MIDI drum support is adapted from its

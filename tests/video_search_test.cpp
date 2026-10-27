@@ -165,7 +165,8 @@ TEST_CASE("an artist's own channel or VEVO counts for it") {
 }
 
 TEST_CASE("The Beatles: Rock Band's songs have its footage to offer, whatever their version") {
-    const auto bulldog = SuggestedVideoFor("tbrb_heybulldogv2");
+    const std::string_view beatles = "The Beatles";
+    const auto bulldog = SuggestedVideoFor("tbrb_heybulldogv2", beatles);
     REQUIRE(bulldog);
     CHECK(bulldog->collection == "The Beatles: Rock Band footage");
     CHECK(bulldog->url == "https://www.youtube.com/watch?v=SC2nOdmcd_M");
@@ -173,16 +174,36 @@ TEST_CASE("The Beatles: Rock Band's songs have its footage to offer, whatever th
     // measured once (tools/video_offsets.py): near the song's start, as every upload of it
     REQUIRE(bulldog->offset);
     CHECK(std::abs(*bulldog->offset) < 0.5);
-    CHECK(SuggestedVideoFor("TBRB_HeyBulldog")->url == bulldog->url);
-    CHECK(SuggestedVideoFor("tbrb_heybulldogv13")->url == bulldog->url);
+    CHECK(SuggestedVideoFor("TBRB_HeyBulldog", "the beatles")->url == bulldog->url);
+    CHECK(SuggestedVideoFor("tbrb_heybulldogv13", beatles)->url == bulldog->url);
     // a medley's part: the medley's video
-    const auto sun_king = SuggestedVideoFor("tbrb_sunkingv2");
+    const auto sun_king = SuggestedVideoFor("tbrb_sunkingv2", beatles);
     REQUIRE(sun_king);
     CHECK_FALSE(sun_king->whole);
-    CHECK(sun_king->url == SuggestedVideoFor("tbrb_sunkingmeanmustardv2")->url);
+    CHECK(sun_king->url == SuggestedVideoFor("tbrb_sunkingmeanmustardv2", beatles)->url);
     // a number that's the song's own stays
-    CHECK(SuggestedVideoFor("tbrb_whenim64v2"));
-    CHECK_FALSE(SuggestedVideoFor("tbrb_whenim6"));
-    CHECK_FALSE(SuggestedVideoFor("heybulldog"));
-    CHECK_FALSE(SuggestedVideoFor(""));
+    CHECK(SuggestedVideoFor("tbrb_whenim64v2", beatles));
+    CHECK_FALSE(SuggestedVideoFor("tbrb_whenim6", beatles));
+    CHECK_FALSE(SuggestedVideoFor("heybulldog", beatles));
+    CHECK_FALSE(SuggestedVideoFor("", beatles));
+}
+
+TEST_CASE("Green Day: Rock Band's songs have its footage, and only Green Day's") {
+    const auto holiday = SuggestedVideoFor("holiday", "Green Day");
+    REQUIRE(holiday);
+    CHECK(holiday->collection == "Green Day: Rock Band footage");
+    CHECK(holiday->url == "https://www.youtube.com/watch?v=VZgxZed7HCo");
+    CHECK(holiday->whole);
+    // its uploads lead in by a few seconds before the song
+    REQUIRE(holiday->offset);
+    CHECK(*holiday->offset == doctest::Approx(4.71).epsilon(0.01));
+    // the 21st Century Breakdown songs, Rock Band DLC of their own, too;
+    // not in the import measured, so synced by their sound
+    const auto guns = SuggestedVideoFor("21guns", "Green Day");
+    REQUIRE(guns);
+    CHECK_FALSE(guns->offset);
+    // another band's song of the same shortname isn't offered it
+    CHECK_FALSE(SuggestedVideoFor("holiday", "Madonna"));
+    CHECK_FALSE(SuggestedVideoFor("holiday", ""));
+    CHECK_FALSE(SuggestedVideoFor("tbrb_heybulldog", "Green Day"));
 }
