@@ -256,8 +256,20 @@ void VideosScreen::Options(int song) {
         add("Search for its video", [this, song] { FindFor(song, {}); });
     }
     if (results) add("Choose a result", [this, song] { ChooseResult(song); });
-    // its game's footage, unless it's the video it has
-    if (s.suggested && (s.video < 0 || library_.Videos()[size_t(s.video)].source != s.suggested->url)) {
+    // its game's footage, unless it's the video it has; that one at another
+    // offset than the one measured, put back to it
+    if (s.suggested && s.video >= 0 && library_.Videos()[size_t(s.video)].source == s.suggested->url) {
+        const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+        if (s.suggested->offset && (!v.offset || std::abs(*v.offset - *s.suggested->offset) > 0.005)) {
+            add("Use the footage's measured offset", [this, song] {
+                const auto& sg = library_.Songs()[size_t(song)];
+                if (sg.video >= 0 && sg.suggested && sg.suggested->offset) {
+                    library_.SetOffset(const_cast<VideoLibrary::Video&>(library_.Videos()[size_t(sg.video)]),
+                                       int(std::lround(*sg.suggested->offset * 1000.0)));
+                }
+            });
+        }
+    } else if (s.suggested) {
         add("Use " + std::string(s.suggested->collection) + (s.suggested->whole ? "" : " (the medley's)"),
             [this, song] {
                 video::VideoJob job;
@@ -430,7 +442,7 @@ void VideosScreen::Activate(const Item& item) {
         }
         if (NeedsYtDlp()) return;
         const int height = REXCVAR_GET(music_video_max_height);
-        ShowBox(Box{.title = std::format("Get {} for {} songs?", collection, Thousands(count)),
+        ShowBox(Box{.title = std::format("Get {} for {} {}?", collection, Thousands(count), count == 1 ? "song" : "songs"),
                     .lines = {"Each song's video is downloaded and synced with it, a song at a time. Songs with a "
                               "video already keep theirs.",
                               std::format("At {}p that's about {:.1f} GB.", height,
