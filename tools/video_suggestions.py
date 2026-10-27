@@ -12,8 +12,9 @@ the user data folder, written as the game lists them), so run band3 with the
 import once first. A song is keyed by its shortname without the import's
 version (tbrb_heybulldogv2 is tbrb_heybulldog), so a later version of the
 import still matches. Each video's offset (its video_start_time), measured
-once, comes from tools/video_offsets_<game>.json, {"<shortname without its
-version>": seconds}; a song without one syncs by its sound, as any link does.
+once, comes from tools/video_offsets_<game>.json (tools/video_offsets.py's,
+{"<shortname without its version>": {"offset": seconds, ...}}); a song
+without one syncs by its sound, as any link does.
 
 Usage:
   python tools/video_suggestions.py --game tbrb [--songs path/band3_game_songs.json]
@@ -146,7 +147,7 @@ def main():
                 '// than editing. {shortname without its version, YouTube video id, whole,\n'
                 '// offset in ms or kUnmeasured}\n')
         for key, vid, whole in rows:
-            offset = offsets.get(key)
+            offset = offsets.get(key, {}).get('offset')
             ms = 'kUnmeasured' if offset is None else str(round(offset * 1000))
             f.write(f'{{"{key}", "{vid}", {"true" if whole else "false"}, {ms}}},\n')
     print(f'{sum(1 for k, _, _ in rows if k in offsets)} of {len(rows)} with a measured offset')

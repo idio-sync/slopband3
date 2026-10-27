@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 #include "src/Video/video_job_state.h"
@@ -169,6 +170,9 @@ TEST_CASE("The Beatles: Rock Band's songs have its footage to offer, whatever th
     CHECK(bulldog->collection == "The Beatles: Rock Band footage");
     CHECK(bulldog->url == "https://www.youtube.com/watch?v=SC2nOdmcd_M");
     CHECK(bulldog->whole);
+    // measured once (tools/video_offsets.py): near the song's start, as every upload of it
+    REQUIRE(bulldog->offset);
+    CHECK(std::abs(*bulldog->offset) < 0.5);
     CHECK(SuggestedVideoFor("TBRB_HeyBulldog")->url == bulldog->url);
     CHECK(SuggestedVideoFor("tbrb_heybulldogv13")->url == bulldog->url);
     // a medley's part: the medley's video

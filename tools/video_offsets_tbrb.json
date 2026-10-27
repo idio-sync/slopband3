@@ -1,0 +1,407 @@
+{
+ "tbrb_adayinthelife": {
+  "offset": 0.06,
+  "check": false,
+  "how": "its 3.7 s of sound, 0.39 against 0.18"
+ },
+ "tbrb_aharddaysnight": {
+  "offset": -0.23,
+  "check": false,
+  "how": "its 156.9 s of sound, 0.33 against 0.09"
+ },
+ "tbrb_allyouneedislove": {
+  "offset": -0.13,
+  "check": false,
+  "how": "its 3.4 s of sound, 0.22 against 0.04"
+ },
+ "tbrb_backintheussr": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: no sound left"
+ },
+ "tbrb_because": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 3.1 s of sound unsure, 0.68 against 0.56"
+ },
+ "tbrb_beingformrkite": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 3.5 s of sound unsure, 0.05 against 0.04"
+ },
+ "tbrb_birthday": {
+  "offset": 0.04,
+  "check": false,
+  "how": "its 2.1 s of sound, 0.74 against 0.24"
+ },
+ "tbrb_boys": {
+  "offset": 0.0,
+  "check": false,
+  "how": "its 142.4 s of sound, 0.37 against 0.09"
+ },
+ "tbrb_cantbuymelove": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 12.6 s of sound unsure, 0.12 against 0.09"
+ },
+ "tbrb_carrythatweight": {
+  "offset": 89.935,
+  "check": false,
+  "how": "tbrb_goldencarrytheend at -0.045 s, the part from 89.98 s in it (0.63 against 0.07)"
+ },
+ "tbrb_cometogether": {
+  "offset": -0.2,
+  "check": false,
+  "how": "its 1.6 s of sound, 0.55 against 0.08"
+ },
+ "tbrb_daytripper": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 12.8 s of sound unsure, 0.08 against 0.07"
+ },
+ "tbrb_dearprudence": {
+  "offset": -0.04,
+  "check": false,
+  "how": "its 7.2 s of sound, 0.58 against 0.17"
+ },
+ "tbrb_digapony": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 4.8 s of sound unsure, 0.04 against 0.04"
+ },
+ "tbrb_dontletmedown": {
+  "offset": -0.13,
+  "check": false,
+  "how": "its 11.2 s of sound, 0.09 against 0.04"
+ },
+ "tbrb_drivemycar": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 10.1 s of sound unsure, 0.08 against 0.06"
+ },
+ "tbrb_eightdaysaweek": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 11.0 s of sound gave +0.37 s, far from the others, on only 0.08 against 0.06"
+ },
+ "tbrb_fixingahole": {
+  "offset": 0.03,
+  "check": false,
+  "how": "its 1.6 s of sound, 0.32 against 0.07"
+ },
+ "tbrb_getback": {
+  "offset": -0.05,
+  "check": false,
+  "how": "its 188.9 s of sound, 0.58 against 0.22"
+ },
+ "tbrb_gettingbetter": {
+  "offset": -0.26,
+  "check": false,
+  "how": "its 4.1 s of sound, 0.30 against 0.19"
+ },
+ "tbrb_girl": {
+  "offset": -0.04,
+  "check": false,
+  "how": "its 6.6 s of sound, 0.23 against 0.07"
+ },
+ "tbrb_goldencarrytheend": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 1.5 s of sound unsure, 0.21 against 0.19"
+ },
+ "tbrb_goldenslumbers": {
+  "offset": -0.045,
+  "check": false,
+  "how": "tbrb_goldencarrytheend at -0.045 s, the part from 0.00 s in it (0.72 against 0.03)"
+ },
+ "tbrb_goodmorning": {
+  "offset": -0.15,
+  "check": false,
+  "how": "its 10.0 s of sound, 0.19 against 0.05"
+ },
+ "tbrb_hellogoodbye": {
+  "offset": -0.14,
+  "check": false,
+  "how": "its 6.3 s of sound, 0.35 against 0.11"
+ },
+ "tbrb_helterskelter": {
+  "offset": -0.12,
+  "check": false,
+  "how": "its 3.0 s of sound, 0.67 against 0.09"
+ },
+ "tbrb_herecomesthesun": {
+  "offset": 0.01,
+  "check": false,
+  "how": "its 1.4 s of sound, 0.61 against 0.18"
+ },
+ "tbrb_hermajesty": {
+  "offset": -0.03,
+  "check": false,
+  "how": "its 4.2 s of sound, 0.40 against 0.20"
+ },
+ "tbrb_heybulldog": {
+  "offset": -0.03,
+  "check": false,
+  "how": "its 13.6 s of sound, 0.58 against 0.08"
+ },
+ "tbrb_iamthewalrus": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 2.0 s of sound unsure, 0.04 against 0.03"
+ },
+ "tbrb_ifeelfine": {
+  "offset": -0.17,
+  "check": false,
+  "how": "its 149.4 s of sound, 0.48 against 0.07"
+ },
+ "tbrb_ifineededsomeone": {
+  "offset": -0.13,
+  "check": false,
+  "how": "its 151.9 s of sound, 0.25 against 0.07"
+ },
+ "tbrb_imemine": {
+  "offset": -0.07,
+  "check": false,
+  "how": "its 15.0 s of sound, 0.21 against 0.07"
+ },
+ "tbrb_imlookingthrough": {
+  "offset": -0.09,
+  "check": false,
+  "how": "its 14.0 s of sound, 0.12 against 0.06"
+ },
+ "tbrb_inmylife": {
+  "offset": -0.13,
+  "check": false,
+  "how": "its 3.8 s of sound, 0.64 against 0.31"
+ },
+ "tbrb_isawherstanding": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 11.3 s of sound gave +0.83 s, far from the others, on only 0.21 against 0.14"
+ },
+ "tbrb_ivegotafeeling": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 8.8 s of sound gave -0.60 s, far from the others, on only 0.10 against 0.03"
+ },
+ "tbrb_iwannabeyourman": {
+  "offset": -0.06,
+  "check": false,
+  "how": "its 130.4 s of sound, 0.28 against 0.04"
+ },
+ "tbrb_iwanttoholdyourhand": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 11.5 s of sound unsure, 0.10 against 0.09"
+ },
+ "tbrb_iwantyou": {
+  "offset": -0.13,
+  "check": false,
+  "how": "its 4.5 s of sound, 0.23 against 0.05"
+ },
+ "tbrb_knowasecret": {
+  "offset": -0.25,
+  "check": false,
+  "how": "its 126.0 s of sound, 0.51 against 0.12"
+ },
+ "tbrb_lovelyrita": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: no sound left"
+ },
+ "tbrb_lucyinthesky": {
+  "offset": -0.02,
+  "check": false,
+  "how": "its 11.6 s of sound, 0.40 against 0.08"
+ },
+ "tbrb_maxwells": {
+  "offset": -0.02,
+  "check": false,
+  "how": "its 1.2 s of sound, 0.80 against 0.25"
+ },
+ "tbrb_meanmrmustard": {
+  "offset": 149.995,
+  "check": false,
+  "how": "tbrb_sunkingmeanmustard at -0.045 s, the part from 150.04 s in it (0.42 against 0.10)"
+ },
+ "tbrb_michelle": {
+  "offset": 0.1,
+  "check": false,
+  "how": "its 7.3 s of sound, 0.62 against 0.18"
+ },
+ "tbrb_myguitarweeps": {
+  "offset": -0.46,
+  "check": true,
+  "how": "its 2.2 s of sound, 0.63 against 0.18, far from the others"
+ },
+ "tbrb_norwegianwood": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 4.4 s of sound unsure, 0.35 against 0.25"
+ },
+ "tbrb_nowhereman": {
+  "offset": 0.02,
+  "check": false,
+  "how": "its 3.7 s of sound, 0.70 against 0.19"
+ },
+ "tbrb_octopusgarden": {
+  "offset": -0.21,
+  "check": false,
+  "how": "its 2.9 s of sound, 0.75 against 0.16"
+ },
+ "tbrb_ohdarling": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: no sound left"
+ },
+ "tbrb_paperbackwriter": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 17.6 s of sound unsure, 0.07 against 0.06"
+ },
+ "tbrb_polythenebathroom": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: no sound left"
+ },
+ "tbrb_polythenepam": {
+  "offset": -0.045,
+  "check": false,
+  "how": "tbrb_polythenebathroom at -0.045 s, the part from 0.00 s in it (0.97 against 0.15)"
+ },
+ "tbrb_revolution": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 2.8 s of sound unsure, 0.05 against 0.03"
+ },
+ "tbrb_runforyourlife": {
+  "offset": -0.25,
+  "check": false,
+  "how": "its 17.7 s of sound, 0.22 against 0.05"
+ },
+ "tbrb_sgtpepper": {
+  "offset": -0.045,
+  "check": false,
+  "how": "tbrb_sgtpepperlittlehelp at -0.045 s, the part from 0.00 s in it (0.89 against 0.09)"
+ },
+ "tbrb_sgtpepperlittlehelp": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 3.5 s of sound gave -1.45 s, far from the others, on only 0.06 against 0.04"
+ },
+ "tbrb_sgtpepperreprise": {
+  "offset": 0.0,
+  "check": false,
+  "how": "its 5.1 s of sound, 0.32 against 0.03"
+ },
+ "tbrb_shecamethrough": {
+  "offset": 80.075,
+  "check": false,
+  "how": "tbrb_polythenebathroom at -0.045 s, the part from 80.12 s in it (0.88 against 0.12)"
+ },
+ "tbrb_shesleavinghome": {
+  "offset": 0.02,
+  "check": false,
+  "how": "its 4.3 s of sound, 0.16 against 0.04"
+ },
+ "tbrb_shesleavinghomecust": {
+  "offset": 0.03,
+  "check": false,
+  "how": "its 4.3 s of sound, 0.14 against 0.04"
+ },
+ "tbrb_something": {
+  "offset": -0.17,
+  "check": false,
+  "how": "its 1.5 s of sound, 0.56 against 0.16"
+ },
+ "tbrb_sunking": {
+  "offset": -0.045,
+  "check": false,
+  "how": "tbrb_sunkingmeanmustard at -0.045 s, the part from 0.00 s in it (0.91 against 0.08)"
+ },
+ "tbrb_sunkingmeanmustard": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 4.9 s of sound unsure, 0.14 against 0.12"
+ },
+ "tbrb_taxman": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 13.8 s of sound unsure, 0.08 against 0.07"
+ },
+ "tbrb_theend": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 3.2 s of sound unsure, 0.21 against 0.17"
+ },
+ "tbrb_theword": {
+  "offset": -0.03,
+  "check": false,
+  "how": "its 20.8 s of sound, 0.15 against 0.03"
+ },
+ "tbrb_thinkforyourself": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 12.8 s of sound unsure, 0.06 against 0.05"
+ },
+ "tbrb_tickettoride": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 14.0 s of sound unsure, 0.07 against 0.05"
+ },
+ "tbrb_tomorrowwithin": {
+  "offset": -0.04,
+  "check": false,
+  "how": "its 3.8 s of sound, 0.34 against 0.03"
+ },
+ "tbrb_twistandshout": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 9.1 s of sound gave +1.64 s, far from the others, on only 0.10 against 0.04"
+ },
+ "tbrb_wait": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 13.2 s of sound unsure, 0.03 against 0.02"
+ },
+ "tbrb_whatgoeson": {
+  "offset": -0.045,
+  "check": true,
+  "how": "the median: its 14.4 s of sound gave +0.94 s, far from the others, on only 0.07 against 0.05"
+ },
+ "tbrb_whenim64": {
+  "offset": -0.04,
+  "check": false,
+  "how": "its 3.4 s of sound, 0.82 against 0.31"
+ },
+ "tbrb_withalittlehelp": {
+  "offset": 123.305,
+  "check": false,
+  "how": "tbrb_sgtpepperlittlehelp at -0.045 s, the part from 123.35 s in it (0.74 against 0.21)"
+ },
+ "tbrb_withinyouwithoutyou": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: no sound left"
+ },
+ "tbrb_yellowsubmarine": {
+  "offset": -0.06,
+  "check": false,
+  "how": "its 8.6 s of sound, 0.54 against 0.07"
+ },
+ "tbrb_younevergive": {
+  "offset": -0.04,
+  "check": false,
+  "how": "its 9.2 s of sound, 0.25 against 0.08"
+ },
+ "tbrb_yourbirdcansing": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 10.9 s of sound unsure, 0.08 against 0.07"
+ },
+ "tbrb_youwontseeme": {
+  "offset": -0.045,
+  "check": false,
+  "how": "the median: its 13.3 s of sound unsure, 0.16 against 0.12"
+ }
+}
