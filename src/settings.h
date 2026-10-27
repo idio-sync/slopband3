@@ -145,6 +145,7 @@ REXCVAR_DECLARE(std::string, wifi_hotspot_password);
 // Band3/Advanced/Memory
 REXCVAR_DECLARE(int32_t, main_heap_size);
 REXCVAR_DECLARE(int32_t, char_heap_size);
+REXCVAR_DECLARE(int32_t, max_song_count);
 
 // Band3/Advanced/Game code
 REXCVAR_DECLARE(bool, native_math);
@@ -318,6 +319,7 @@ struct StartupSettings {
     bool disable_metamusic;
     int32_t main_heap_size;
     int32_t char_heap_size;
+    int32_t max_song_count;
     std::string events_target;
     int32_t events_port;
     bool discord_enabled;

@@ -77,8 +77,10 @@ void UpdateArkHook(PPCRegister& r4) {
     r4.u64 = 0x82089B50;
 }
 
+// BandSongMgr::Init's song limit (mMaxSongCount): max_song_count, 32000 by
+// default as Deluxe gives a PS3 with more memory, where RB3E sets 8000
 void SongCountHook(PPCRegister& r3) {
-    r3.u64 = 8000; //8000 is apparently what rb3e sets, so use that
+    r3.u64 = uint32_t(band3::settings::Startup().max_song_count);
 }
 
 //replace calls to 822703D0 (bad) with 822703A8 (good)
