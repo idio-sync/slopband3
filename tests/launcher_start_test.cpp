@@ -110,6 +110,48 @@ TEST_CASE("only Title Update 5's default.xex passes, as vanilla or as Deluxe pat
     fs::remove_all(root);
 }
 
+TEST_CASE("a copy band3 can't play as it is is named, so the player learns what to do") {
+    const fs::path root = fs::temp_directory_path() / "band3_wrong_copy_test";
+    fs::remove_all(root);
+    fs::create_directories(root);
+
+    // a packed archive, a Games on Demand folder and a disc image: the disc
+    // image is named first, as the likeliest
+    WriteFile(root / "Rock Band 3.zip", "PK");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kPackedArchive);
+    fs::create_directories(root / "45410914" / "00007000");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kGamesOnDemand);
+    WriteFile(root / "Rock Band 3 (USA).ISO", "MICROSOFT*XBOX*MEDIA");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kDiscImage);
+
+    // the image or the archive chosen as the folder itself
+    CHECK(CheckGameData(root / "Rock Band 3 (USA).ISO").problem == GameDataProblem::kDiscImage);
+    CHECK(CheckGameData(root / "Rock Band 3.zip").problem == GameDataProblem::kPackedArchive);
+    // the Games on Demand folders themselves
+    CHECK(CheckGameData(root / "45410914").problem == GameDataProblem::kGamesOnDemand);
+    CHECK(CheckGameData(root / "45410914" / "00007000").problem == GameDataProblem::kGamesOnDemand);
+
+    // the game one folder down comes before all of those, and says where
+    const fs::path game = root / "rb3";
+    fs::create_directories(game / "gen");
+    WriteFile(game / "gen" / "main_xbox.hdr", "hdr");
+    const GameDataCheck check = CheckGameData(root);
+    CHECK(check.problem == GameDataProblem::kGameInSubfolder);
+    CHECK(check.nested == game);
+
+    // with default.xex there, what's beside it doesn't matter
+    WriteFile(root / "default.xex", XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
+    CHECK(CheckGameData(root).problem == GameDataProblem::kArchiveMissing);
+    fs::remove_all(root);
+
+    // any other file isn't the folder
+    fs::create_directories(root);
+    WriteFile(root / "notes.txt", "x");
+    CHECK(CheckGameData(root / "notes.txt").problem == GameDataProblem::kFolderMissing);
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexMissing);
+    fs::remove_all(root);
+}
+
 TEST_CASE("the xex identity is read from the header") {
     const fs::path xex = fs::temp_directory_path() / "band3_xex_identity_test.xex";
     WriteFile(xex, XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
@@ -132,6 +174,14 @@ TEST_CASE("every problem has a description, and none has none") {
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexNotRockBand3)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexWrongVersion)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kArchiveMissing)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kDiscImage)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGamesOnDemand)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kPackedArchive)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGameInSubfolder)).empty());
+    // the heading says what was found, so it doesn't say "not found" over a disc image
+    CHECK(std::string(ProblemTitle(GameDataProblem::kFolderMissing)) == "Rock Band 3 not found");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kXexWrongVersion)) == "Wrong default.xex");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImage)) == "Disc image not extracted");
 }
 
 TEST_CASE("the launcher shows on a first run, and not once show_launcher is off") {

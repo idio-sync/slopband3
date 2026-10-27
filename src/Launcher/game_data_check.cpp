@@ -1,9 +1,13 @@
 #include "game_data_check.h"
+#include <cctype>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace band3::launcher {
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -19,6 +23,56 @@ constexpr uint32_t kChecksumTimestamp = 0x00018002;
 // the header is the start of the file, up to where the image begins; far less
 // than this for any real xex (Rock Band 3's is 0x3000)
 constexpr size_t kMaxHeader = 0x10000;
+
+// Games on Demand and USB copies keep the game in a folder named for its
+// title id, with the package in its 00007000 folder
+constexpr std::string_view kTitleFolder = "45410914";
+constexpr std::string_view kGodFolder = "00007000";
+
+std::string LowerExtension(const fs::path& file) {
+    const std::u8string ext = file.extension().u8string();
+    std::string out(ext.begin(), ext.end());
+    for (char& c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+bool IsPackedArchive(const fs::path& file) {
+    const std::string ext = LowerExtension(file);
+    return ext == ".zip" || ext == ".7z" || ext == ".rar";
+}
+
+bool Named(const fs::path& path, std::string_view name) {
+    return path.filename().u8string() == std::u8string(name.begin(), name.end());
+}
+
+// a folder without default.xex: what it holds instead, when that's a copy of
+// the game band3 can't play as it is
+GameDataCheck WhyNoXex(const fs::path& root) {
+    auto fail = [](GameDataProblem problem) { return GameDataCheck{false, problem}; };
+    if (Named(root, kTitleFolder) || (Named(root, kGodFolder) && Named(root.parent_path(), kTitleFolder))) {
+        return fail(GameDataProblem::kGamesOnDemand);
+    }
+    bool disc_image = false, archive = false, god = false;
+    std::error_code ec;
+    fs::directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code type_ec;
+        const fs::path& path = it->path();
+        if (it->is_directory(type_ec)) {
+            if (fs::is_regular_file(path / "gen" / "main_xbox.hdr", type_ec)) {
+                return {false, GameDataProblem::kGameInSubfolder, path};
+            }
+            god = god || Named(path, kTitleFolder);
+        } else if (it->is_regular_file(type_ec)) {
+            disc_image = disc_image || IsDiscImage(path);
+            archive = archive || IsPackedArchive(path);
+        }
+    }
+    if (disc_image) return fail(GameDataProblem::kDiscImage);
+    if (god) return fail(GameDataProblem::kGamesOnDemand);
+    if (archive) return fail(GameDataProblem::kPackedArchive);
+    return fail(GameDataProblem::kXexMissing);
+}
 
 }  // namespace
 
@@ -58,14 +112,21 @@ std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex) {
     return id;
 }
 
-GameDataCheck CheckGameData(const std::filesystem::path& root) {
+bool IsDiscImage(const fs::path& file) { return LowerExtension(file) == ".iso"; }
+
+GameDataCheck CheckGameData(const fs::path& root) {
     std::error_code ec;
     auto fail = [](GameDataProblem problem) { return GameDataCheck{false, problem}; };
-    if (root.empty() || !std::filesystem::is_directory(root, ec)) {
+    if (!root.empty() && fs::is_regular_file(root, ec)) {
+        // the file itself, typed in or pasted as the folder
+        if (IsDiscImage(root)) return fail(GameDataProblem::kDiscImage);
+        if (IsPackedArchive(root)) return fail(GameDataProblem::kPackedArchive);
+    }
+    if (root.empty() || !fs::is_directory(root, ec)) {
         return fail(GameDataProblem::kFolderMissing);
     }
-    if (!std::filesystem::is_regular_file(root / "default.xex", ec)) {
-        return fail(GameDataProblem::kXexMissing);
+    if (!fs::is_regular_file(root / "default.xex", ec)) {
+        return WhyNoXex(root);
     }
     const auto xex = ReadXexIdentity(root / "default.xex");
     if (!xex || xex->title_id != kRockBand3TitleId) {
@@ -85,20 +146,52 @@ const char* DescribeProblem(GameDataProblem problem) {
         case GameDataProblem::kNone:
             return "";
         case GameDataProblem::kFolderMissing:
-            return "The folder doesn't exist.";
+            return "No folder is chosen, or it isn't there any more (moved, renamed, or on a "
+                   "drive that isn't plugged in).";
         case GameDataProblem::kXexMissing:
-            return "There's no default.xex in it: choose the folder Rock Band 3's disc was "
-                   "extracted to.";
+            return "There's no default.xex in it: choose the folder Rock Band 3's disc image "
+                   "(.iso) was extracted to.";
         case GameDataProblem::kXexNotRockBand3:
-            return "The default.xex here isn't Rock Band 3's.";
+            return "The default.xex here isn't Rock Band 3's: choose the folder holding Rock "
+                   "Band 3's files.";
         case GameDataProblem::kXexWrongVersion:
             return "The default.xex here is a version of Rock Band 3 band3 can't run, such as "
-                   "the disc's: use Title Update 5's default.xex, or Rock Band 3 Deluxe's.";
+                   "the disc's: copy Title Update 5's files, or Rock Band 3 Deluxe's, into this "
+                   "folder, replacing the ones there.";
         case GameDataProblem::kArchiveMissing:
-            return "There's no gen/main_xbox.hdr in it: the game's archives are missing, so "
-                   "the extracted disc is incomplete.";
+            return "There's a default.xex, but not the game's data (the gen folder): extract the "
+                   "whole disc image into this folder, then copy Title Update 5's files or Rock "
+                   "Band 3 Deluxe's over it again.";
+        case GameDataProblem::kDiscImage:
+            return "Rock Band 3 is still a disc image (.iso) here, which band3 can't play as it "
+                   "is. Extract its files to a folder with extract-xiso, copy Title Update 5's "
+                   "files or Rock Band 3 Deluxe's into that folder, replacing the ones there, "
+                   "then choose it.";
+        case GameDataProblem::kGamesOnDemand:
+            return "Rock Band 3 is a Games on Demand copy here (a 45410914 folder), not the "
+                   "disc's files. Turn it back into an .iso with god2iso, extract that with "
+                   "extract-xiso, copy Title Update 5's files or Rock Band 3 Deluxe's in, then "
+                   "choose that folder.";
+        case GameDataProblem::kPackedArchive:
+            return "There's no default.xex here, only a .zip, .7z or .rar: if Rock Band 3 is in "
+                   "it, unpack it first, then choose the folder it unpacked to.";
+        case GameDataProblem::kGameInSubfolder:
+            return "Rock Band 3 is in a folder inside this one: choose that folder instead.";
     }
     return "";
+}
+
+const char* ProblemTitle(GameDataProblem problem) {
+    switch (problem) {
+        case GameDataProblem::kXexNotRockBand3:
+        case GameDataProblem::kXexWrongVersion: return "Wrong default.xex";
+        case GameDataProblem::kArchiveMissing: return "Game files incomplete";
+        case GameDataProblem::kDiscImage: return "Disc image not extracted";
+        case GameDataProblem::kGamesOnDemand: return "Games on Demand copy";
+        case GameDataProblem::kPackedArchive: return "Game still packed";
+        case GameDataProblem::kGameInSubfolder: return "One folder too high";
+        default: return "Rock Band 3 not found";
+    }
 }
 
 }

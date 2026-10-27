@@ -32,14 +32,20 @@ struct SearchLimits {
 // the folders under `roots` (the roots too) that hold the game, nearest
 // first; the system's folders and hidden ones are passed over. `stop`, when
 // set, ends the search early; `looked_in`, when given, counts the folders
-// looked in as it goes.
+// looked in as it goes; `disc_images`, when given, gets the .iso files named
+// like Rock Band 3 it passes, the copy a player hasn't extracted yet.
 std::vector<std::filesystem::path> FindGameFolders(std::span<const std::filesystem::path> roots,
                                                    const SearchLimits& limits,
                                                    const std::atomic<bool>* stop = nullptr,
-                                                   std::atomic<size_t>* looked_in = nullptr);
+                                                   std::atomic<size_t>* looked_in = nullptr,
+                                                   std::vector<std::filesystem::path>* disc_images = nullptr);
 
 // a folder's folders, by name ignoring case; hidden and system ones left out
 std::vector<std::filesystem::path> ListFolders(const std::filesystem::path& folder);
+// a folder's disc images (.iso files), by name ignoring case
+std::vector<std::filesystem::path> ListDiscImages(const std::filesystem::path& folder);
+// a file named like Rock Band 3: "Rock Band 3 (USA).iso", "rb3.iso"
+bool NamedLikeRockBand3(const std::filesystem::path& file);
 
 // where a search starts: the drives on Windows; elsewhere the home folder and
 // the mounted drives

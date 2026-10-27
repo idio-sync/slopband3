@@ -21,6 +21,8 @@ struct FindGameScreen::Search {
     std::mutex mutex;
     bool done = false;
     std::vector<fs::path> found;
+    // Rock Band 3's .iso files, never extracted
+    std::vector<fs::path> disc_images;
 };
 
 namespace {
@@ -54,14 +56,15 @@ void FindGameScreen::StartSearch() {
     if (search_) search_->stop = true;
     search_ = std::make_shared<Search>();
     std::thread([search = search_, roots = roots_] {
-        std::vector<fs::path> found;
+        std::vector<fs::path> found, disc_images;
         // a throw on a detached thread ends the whole program, with no log
         try {
-            found = FindGameFolders(roots, SearchLimits{}, &search->stop, &search->looked_in);
+            found = FindGameFolders(roots, SearchLimits{}, &search->stop, &search->looked_in, &disc_images);
         } catch (const std::exception&) {
         }
         std::lock_guard lock(search->mutex);
         search->found = std::move(found);
+        search->disc_images = std::move(disc_images);
         search->done = true;
     }).detach();
 }
@@ -69,11 +72,13 @@ void FindGameScreen::StartSearch() {
 void FindGameScreen::Open(std::optional<fs::path> folder) {
     folder_ = std::move(folder);
     listing_.clear();
+    disc_images_.clear();
     if (folder_) {
         for (fs::path& child : ListFolders(*folder_)) {
             const bool game = HoldsGame(child);
             listing_.emplace_back(std::move(child), game);
         }
+        disc_images_ = ListDiscImages(*folder_);
     }
     selected_ = 0;
     scroll_ = 0;
@@ -88,19 +93,28 @@ std::vector<FindGameScreen::Item> FindGameScreen::Items() const {
         for (const auto& [path, game] : listing_) {
             out.push_back({Item::kFolder, rex::path_to_utf8(path.filename()), path, game});
         }
-        if (listing_.empty()) out.push_back({Item::kNote, "No folders in here"});
+        for (const fs::path& path : disc_images_) {
+            out.push_back({Item::kDiscImage, rex::path_to_utf8(path.filename()), path});
+        }
+        if (listing_.empty() && disc_images_.empty()) out.push_back({Item::kNote, "No folders in here"});
         return out;
     }
-    std::vector<fs::path> found;
+    std::vector<fs::path> found, disc_images;
     bool done = false;
     {
         std::lock_guard lock(search_->mutex);
         found = search_->found;
+        disc_images = search_->disc_images;
         done = search_->done;
     }
     out.push_back({Item::kBand, done ? "Found on this PC" : "Searching this PC..."});
     for (const fs::path& path : found) out.push_back({Item::kFound, Shown(path), path, true});
-    if (done && found.empty()) out.push_back({Item::kNote, "Not found by itself: open the drive you copied it to, or choose a folder in a window"});
+    if (done && found.empty() && !disc_images.empty()) {
+        out.push_back({Item::kNote, "Only disc images, which have to be extracted first:"});
+        for (const fs::path& path : disc_images) out.push_back({Item::kDiscImage, Shown(path), path});
+    } else if (done && found.empty()) {
+        out.push_back({Item::kNote, "None found: open the drive the game's files are on, or choose a folder in a window"});
+    }
     out.push_back({Item::kBand, "Browse"});
     for (size_t i = 0; i < roots_.size(); i++) {
         out.push_back({Item::kDrive, i < root_names_.size() ? root_names_[i] : Shown(roots_[i]), roots_[i]});
@@ -122,6 +136,7 @@ void FindGameScreen::Activate(const Item& item) {
         }
         break;
     case Item::kDrive: Open(item.path); break;
+    case Item::kDiscImage: problem_ = "band3 can't open a disc image as it is: extract it first."; break;
     case Item::kUp: {
         const fs::path parent = folder_->parent_path();
         // a drive's root is its own parent: back to the top
@@ -176,11 +191,17 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
             problem_ = "The folder window didn't open: " + answer->error;
         } else if (answer->folder) {
             const fs::path folder(std::u8string(answer->folder->begin(), answer->folder->end()));
-            if (CheckGameData(folder).ok) {
+            const GameDataCheck check = CheckGameData(folder);
+            if (check.ok) {
                 if (host_.use) host_.use(folder);
                 return;
             }
-            problem_ = "No Rock Band 3 in " + *answer->folder + ".";
+            // the folder above the game's: the game's, then
+            if (check.problem == GameDataProblem::kGameInSubfolder && CheckGameData(check.nested).ok) {
+                if (host_.use) host_.use(check.nested);
+                return;
+            }
+            problem_ = "No Rock Band 3 in " + *answer->folder + ". " + DescribeProblem(check.problem);
             Open(folder);
         }
     }
@@ -261,8 +282,9 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         look.selected = index == selected_;
         look.bar = &bar;
         look.value_caps = true;
-        look.value = item.game ? "Game found" : item.kind == Item::kUp ? "" : "Open";
-        look.action = !item.game && item.kind != Item::kUp;
+        const bool image = item.kind == Item::kDiscImage;
+        look.value = item.game ? "Game found" : image ? "Extract first" : item.kind == Item::kUp ? "" : "Open";
+        look.action = !item.game && !image && item.kind != Item::kUp;
         look.on = item.game;
         const ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kRowHeight);
         DrawRow(dl, min, max, look, skin_);
@@ -303,6 +325,15 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     } else if (current && current->kind == Item::kUp) {
         heading("Up a level");
         para("Back to the folder this one is in.", body);
+    } else if (current && current->kind == Item::kDiscImage) {
+        heading("Disc image");
+        para(Shown(current->path), color::kMuted);
+        py += 10;
+        para("band3 can't play an .iso as it is. Extract its files to a folder with extract-xiso, then copy "
+             "Title Update 5's files, or Rock Band 3 Deluxe's, into that folder, replacing the ones there.",
+             body);
+        py += 8;
+        para("Then come back and open that folder: it says Game found.", color::kMuted);
     } else if (current && current->kind == Item::kChoose) {
         heading("Choose a folder");
         para("Opens the system's folder window, to pick the game's folder with the mouse and keyboard.", body);
@@ -310,12 +341,14 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         heading(current->label);
         para("Open folders until one says Game found.", body);
         py += 8;
-        para("Rock Band 3 isn't in this folder itself. The game's folder has a folder named gen in it, holding "
-             "main_xbox.hdr.",
+        para("Rock Band 3 isn't in this folder itself. The game's folder holds default.xex and a folder named "
+             "gen.",
              color::kMuted);
     } else {
         heading("Find Rock Band 3");
-        para("band3 plays your own copy of Rock Band 3, copied from your Xbox 360 disc to this PC.", body);
+        para("band3 plays your own copy of Rock Band 3: the files extracted from your Xbox 360 disc image (.iso), "
+             "with Title Update 5 or Rock Band 3 Deluxe copied over them.",
+             body);
     }
     if (!problem_.empty()) {
         py += 12;
@@ -323,7 +356,8 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     }
 
     const bool use = current && current->game;
-    const HelpItem help[] = {{HelpButton::kA, use ? "Use this folder" : "Open"},
+    const bool image = current && current->kind == Item::kDiscImage;
+    const HelpItem help[] = {{HelpButton::kA, use ? "Use this folder" : image ? "What to do" : "Open"},
                              {HelpButton::kB, folder_ ? std::string("Up a level")
                                                       : host_.back_label ? host_.back_label() : std::string("Back")},
                              {HelpButton::kY, "Search again"}};

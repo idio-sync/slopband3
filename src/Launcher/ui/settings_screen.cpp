@@ -1437,9 +1437,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             if (check_.ok) {
                 chip("Rock Band 3 found here", ChipKind::kGood);
             } else {
-                note(std::string(DescribeProblem(check_.problem)) + ": " +
-                         (checked_root_.empty() ? std::string("no folder set")
-                                                : rex::path_to_utf8(checked_root_)),
+                note(checked_root_.empty() ? std::string("No folder chosen yet: select this row to find Rock Band 3.")
+                                           : std::string(DescribeProblem(check_.problem)),
                      color::kBad);
             }
         }

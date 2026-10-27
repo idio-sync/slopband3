@@ -195,8 +195,9 @@ constexpr Setting kSettings[] = {
     // Game
     {.cvar = "game_data_root", .category = kGame, .section = "Folders",
      .label = "Game data folder", .widget = kPath, .launcher_only = true,
-     .about = "Where Rock Band 3's own files are: the folder that holds gen/main_xbox.hdr. "
-              "band3 checks it as you pick it."},
+     .about = "Where Rock Band 3's own files are: the folder its disc image (.iso) was extracted "
+              "to, with Title Update 5's or Rock Band 3 Deluxe's files copied in. It holds "
+              "default.xex and a folder named gen. band3 checks it as you pick it."},
     {.cvar = "content_folders", .category = kGame, .section = "Folders", .label = "Song folders",
      .widget = kFolderList, .launcher_only = true,
      .about = "Folders of extra songs: customs, exports and DLC, loose or in packages, their "

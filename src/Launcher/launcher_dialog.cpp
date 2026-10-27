@@ -358,10 +358,7 @@ void LauncherDialog::Play() {
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
     ShowHub();
     hub_->ShowBox(ui::Box{
-        .title = check.problem == GameDataProblem::kXexNotRockBand3 ||
-                         check.problem == GameDataProblem::kXexWrongVersion
-                     ? "Wrong default.xex"
-                     : "Rock Band 3 not found",
+        .title = ProblemTitle(check.problem),
         .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::path_to_utf8(root)),
                   std::string(DescribeProblem(check.problem))},
         // no Play anyway: without the game it can't run

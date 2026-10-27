@@ -244,16 +244,18 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         const GameDataProblem problem = host_.game_problem ? host_.game_problem() : GameDataProblem::kNone;
         const bool wrong_xex =
             problem == GameDataProblem::kXexNotRockBand3 || problem == GameDataProblem::kXexWrongVersion;
-        PaintText(dl, at(x, y), heading, color::kText, wrong_xex ? "Wrong default.xex" : "Rock Band 3 not found",
-                  Px(width));
+        // nothing chosen or nothing there: what band3 needs, not what's wrong
+        const bool nothing = problem == GameDataProblem::kNone || problem == GameDataProblem::kFolderMissing;
+        PaintText(dl, at(x, y), heading, color::kText, ProblemTitle(problem), Px(width));
         y += 36;
         DrawRule(dl, at(x, y + 2), at(x + width, y + 6), skin_);
         y += 18;
         for (const std::string& l :
              WrapText(kPlain(text::kBody),
-                      wrong_xex ? DescribeProblem(problem)
-                                : "band3 plays your own copy of Rock Band 3, copied from your Xbox 360 disc to "
-                                  "this PC. Find Rock Band 3 looks for it, then lets you browse.",
+                      nothing ? "band3 plays your own copy of Rock Band 3: the files extracted from your Xbox "
+                                "360 disc image (.iso), with Title Update 5 or Rock Band 3 Deluxe copied over "
+                                "them. Find Rock Band 3 looks for it, then lets you browse."
+                              : DescribeProblem(problem),
                       Px(width))) {
             PaintText(dl, at(x, y), kPlain(text::kBody), color::kBody, l);
             y += text::kBodyLine;

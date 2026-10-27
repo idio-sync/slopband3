@@ -43,8 +43,9 @@ public:
 
 private:
     struct Item {
-        // kNote: a line of text, not picked
-        enum Kind { kBand, kFound, kDrive, kUp, kFolder, kChoose, kNote } kind;
+        // kNote: a line of text, not picked; kDiscImage: an .iso, which can't
+        // be used, listed so the player learns what to do with it
+        enum Kind { kBand, kFound, kDrive, kUp, kFolder, kDiscImage, kChoose, kNote } kind;
         std::string label;
         std::filesystem::path path;
         bool game = false;
@@ -64,6 +65,8 @@ private:
     std::optional<std::filesystem::path> folder_;
     // its folders, and which hold the game, as listed when it was opened
     std::vector<std::pair<std::filesystem::path, bool>> listing_;
+    // its disc images
+    std::vector<std::filesystem::path> disc_images_;
     std::vector<std::filesystem::path> roots_;
     // each root as listed: its name and size (DescribeRoot)
     std::vector<std::string> root_names_;

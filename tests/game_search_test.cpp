@@ -99,6 +99,32 @@ TEST_CASE("a folder's folders are listed by name, files left out") {
     CHECK(folders[2].filename() == "c");
 }
 
+TEST_CASE("a folder's disc images are listed, and the search notes Rock Band 3's") {
+    Tree t;
+    t.Folder("Downloads/sub.iso");  // a folder, not an image
+    std::ofstream(t.root / "Downloads" / "Rock Band 3 (USA, Europe).iso") << "x";
+    std::ofstream(t.root / "Downloads" / "a.ISO") << "x";
+    std::ofstream(t.root / "Downloads" / "Windows 11.iso") << "x";
+    std::ofstream(t.root / "Downloads" / "rb3.zip") << "x";
+    const std::vector<fs::path> images = ListDiscImages(t.root / "Downloads");
+    REQUIRE(images.size() == 3);
+    CHECK(images[0].filename() == "a.ISO");
+    CHECK(images[2].filename() == "Windows 11.iso");
+    // only the folders are listed as folders
+    CHECK(ListFolders(t.root / "Downloads").size() == 1);
+
+    CHECK(NamedLikeRockBand3("Rock Band 3 (USA, Europe).iso"));
+    CHECK(NamedLikeRockBand3("RockBand3.iso"));
+    CHECK(NamedLikeRockBand3("rb3_disc.iso"));
+    CHECK_FALSE(NamedLikeRockBand3("Rock Band 2.iso"));
+    CHECK_FALSE(NamedLikeRockBand3("Windows 11.iso"));
+
+    const fs::path roots[] = {t.root};
+    std::vector<fs::path> found;
+    CHECK(FindGameFolders(roots, SearchLimits{}, nullptr, nullptr, &found).empty());
+    CHECK(found == std::vector<fs::path>{t.root / "Downloads" / "Rock Band 3 (USA, Europe).iso"});
+}
+
 // names outside the system's code page (Japanese, emoji) on an English
 // Windows: path::string() throws on those, and the search thread died with it
 TEST_CASE("folders named outside the code page are listed and searched") {

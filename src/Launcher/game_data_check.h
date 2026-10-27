@@ -20,17 +20,31 @@ enum class GameDataProblem {
     kXexNotRockBand3,  // not an XEX2 file, or another game's
     kXexWrongVersion,  // Rock Band 3, but not Title Update 5's build (the disc's, say)
     kArchiveMissing,   // gen/main_xbox.hdr
+    // no default.xex, and the copy is in a form band3 can't play, which players
+    // who skipped the instructions pick: what they have, so the message says
+    // what to do with it
+    kDiscImage,        // an .iso, never extracted (or the folder holding one)
+    kGamesOnDemand,    // a 45410914 title folder: a Games on Demand / USB copy
+    kPackedArchive,    // a .zip, .7z or .rar, never unpacked
+    kGameInSubfolder,  // the game is in a folder inside this one: `nested`
 };
 
 struct GameDataCheck {
     bool ok = true;
     GameDataProblem problem = GameDataProblem::kNone;
+    // kGameInSubfolder: the folder that holds it
+    std::filesystem::path nested;
 };
+
+// an Xbox 360 disc image, by its extension
+bool IsDiscImage(const std::filesystem::path& file);
 
 GameDataCheck CheckGameData(const std::filesystem::path& root);
 
 // what's wrong, as a sentence for the player; empty for kNone
 const char* DescribeProblem(GameDataProblem problem);
+// a heading for it: "Wrong default.xex", "Disc image not extracted"
+const char* ProblemTitle(GameDataProblem problem);
 
 // What an xex's header says it is. A field the header doesn't have is 0.
 struct XexIdentity {
