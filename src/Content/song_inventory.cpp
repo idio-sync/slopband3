@@ -15,8 +15,9 @@ namespace {
 using http::JsonString;
 
 // 2: songs have their audio paths, lengths, albums and years (a cache of 1 is
-// read again)
-constexpr int64_t kCacheVersion = 2;
+// read again); 3: and their origins (and the packages a # inside a line
+// emptied are read again)
+constexpr int64_t kCacheVersion = 3;
 
 int64_t Whole(const json::Value& value) {
     const double d = value.Number(0);
@@ -82,6 +83,7 @@ std::vector<PackageSongs> ParseInventoryCache(std::string_view text) {
             song.song_length = static_cast<int32_t>(std::clamp<int64_t>(Whole(s["song_length"]), 0, INT32_MAX));
             song.album_name = s["album_name"].Text();
             song.year_released = static_cast<int32_t>(std::clamp<int64_t>(Whole(s["year_released"]), 0, INT32_MAX));
+            song.origin = s["origin"].Text();
             package.songs.push_back(std::move(song));
         }
         packages.push_back(std::move(package));
@@ -106,7 +108,8 @@ std::string FormatInventoryCache(const std::vector<PackageSongs>& packages) {
                    ", \"song_path\": " + JsonString(s.song_path) +
                    ", \"song_length\": " + std::to_string(s.song_length) +
                    ", \"album_name\": " + JsonString(s.album_name) +
-                   ", \"year_released\": " + std::to_string(s.year_released) + "}";
+                   ", \"year_released\": " + std::to_string(s.year_released) +
+                   ", \"origin\": " + JsonString(s.origin) + "}";
         }
         out += "]}";
     }

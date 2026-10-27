@@ -55,10 +55,13 @@ std::string OriginName(std::string_view origin) {
         {"rb1", "Rock Band"},           {"rb1_dlc", "Rock Band DLC"},
         {"rb2", "Rock Band 2"},         {"rb2_dlc", "Rock Band 2 DLC"},
         {"rb3", "Rock Band 3"},         {"rb3_dlc", "Rock Band 3 DLC"},
+        {"rb3dlc", "Rock Band 3 DLC"},
         {"rb4", "Rock Band 4"},         {"ugc", "Rock Band Network"},
         {"ugc_plus", "Rock Band Network"}, {"ugc1", "Rock Band Network"},
         {"ugc2", "Rock Band Network"},  {"lego", "LEGO Rock Band"},
         {"gdrb", "Green Day: Rock Band"}, {"tbrb", "The Beatles: Rock Band"},
+        // as their songs.dta's game_origin has them
+        {"greenday", "Green Day: Rock Band"}, {"beatles", "The Beatles: Rock Band"},
         {"rb4_dlc", "Rock Band 4 DLC"},  {"rbvr", "Rock Band VR"},
         {"fnfestival", "Fortnite Festival"},
     };

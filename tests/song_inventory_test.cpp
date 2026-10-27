@@ -100,6 +100,30 @@ TEST_CASE("a pack's songs.dta gives every song, in its order") {
     CHECK(songs[2].song_id == band3::CorrectedSongId("text_id"));
 }
 
+TEST_CASE("a directive inside a line leaves the rest of the line read") {
+    // C3's and Onyx's game_origin: the line's ) after #endif closes its list
+    const auto songs = ParseSongsDta(R"dta(
+('tbrb_a'
+   ('name' "A")
+   ('song' ('name' "songs/tbrb_a/tbrb_a"))
+   (game_origin #ifdef CUSTOMSOURCE beatles #else ugc_plus #endif)
+   ('song_id' 1005700002)
+)
+(b (name "B") (song (name "songs/b/b")) ('game_origin' 'rb3dlc'))
+(c (name "C") (song (name "songs/c/c")))
+#include ../other.dta
+(d (name "D") (song (name "songs/d/d")))
+)dta");
+    REQUIRE(songs.size() == 4);
+    CHECK(songs[0].shortname == "tbrb_a");
+    CHECK(songs[0].song_id == 1005700002);
+    // the first branch's, as the game lists it
+    CHECK(songs[0].origin == "beatles");
+    CHECK(songs[1].origin == "rb3dlc");
+    CHECK(songs[2].origin.empty());
+    CHECK(songs[3].shortname == "d");
+}
+
 TEST_CASE("a songs.dta's text becomes UTF-8 as the game reads it") {
     // Latin-1 unless the song says UTF-8
     auto songs = ParseSongsDta("(a (name \"Caf\xE9\") (artist \"x\") (song (name \"s\")))");
@@ -152,6 +176,7 @@ TEST_CASE("the cache reads back as written, times and all") {
     packages[0].songs[1].song_length = 245123;
     packages[0].songs[1].album_name = "Album";
     packages[0].songs[1].year_released = 1986;
+    packages[0].songs[1].origin = "beatles";
     packages[1].unreadable = true;
     const auto back = ParseInventoryCache(FormatInventoryCache(packages));
     REQUIRE(back.size() == 2);
@@ -165,11 +190,13 @@ TEST_CASE("the cache reads back as written, times and all") {
     CHECK(back[0].songs[1].song_length == 245123);
     CHECK(back[0].songs[1].album_name == "Album");
     CHECK(back[0].songs[1].year_released == 1986);
+    CHECK(back[0].songs[1].origin == "beatles");
     CHECK(back[1].unreadable);
     CHECK(ParseInventoryCache("").empty());
-    // a cache from before the songs had their audio paths is read again
+    // a cache from before the songs had their audio paths, or their origins, is read again
     CHECK(ParseInventoryCache(R"({"version": 1, "packages": [{"path": "x"}]})").empty());
-    CHECK(ParseInventoryCache(R"({"version": 3, "packages": [{"path": "x"}]})").empty());
+    CHECK(ParseInventoryCache(R"({"version": 2, "packages": [{"path": "x"}]})").empty());
+    CHECK(ParseInventoryCache(R"({"version": 4, "packages": [{"path": "x"}]})").empty());
 }
 
 TEST_CASE("the game's own song list is kept and read back, origins named") {
@@ -189,6 +216,10 @@ TEST_CASE("the game's own song list is kept and read back, origins named") {
     CHECK(OriginName("rb1") == "Rock Band");
     CHECK(OriginName("ugc_plus") == "Rock Band Network");
     CHECK(OriginName("fnfestival") == "Fortnite Festival");
+    // as the game lists the imports and DLC
+    CHECK(OriginName("beatles") == "The Beatles: Rock Band");
+    CHECK(OriginName("greenday") == "Green Day: Rock Band");
+    CHECK(OriginName("rb3dlc") == "Rock Band 3 DLC");
     CHECK(OriginName("my_pack") == "my_pack");
 }
 

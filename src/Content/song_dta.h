@@ -25,6 +25,8 @@ struct DtaSong {
     int32_t song_length = 0;  // milliseconds; 0 for none
     std::string album_name;   // as UTF-8
     int32_t year_released = 0;
+    // (game_origin ...): the game it came from (rb3, beatles, ugc_plus...); "" for none
+    std::string origin;
 };
 
 // the songs in a songs.dta, in its order; text that isn't DTA, and entries

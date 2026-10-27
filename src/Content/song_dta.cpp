@@ -64,15 +64,25 @@ private:
     static bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v'; }
 
     // whitespace, comments, and # directives (#ifdef, #include...), which
-    // don't change what songs there are
+    // don't change what songs there are: a directive and its one symbol or
+    // path only, as one can sit inside a line, (game_origin #ifdef
+    // CUSTOMSOURCE beatles #else ugc_plus #endif), both branches then read
     void Skip() {
         while (at_ < text_.size()) {
             const char c = text_[at_];
             if (IsSpace(c)) {
                 at_++;
-            } else if (c == ';' || c == '#') {
+            } else if (c == ';') {
                 const size_t end = text_.find('\n', at_);
                 at_ = end == std::string_view::npos ? text_.size() : end + 1;
+            } else if (c == '#') {
+                const std::string_view directive = Word();
+                if (directive == "#ifdef" || directive == "#ifndef" || directive == "#define" ||
+                    directive == "#undef" || directive == "#include" || directive == "#include_opt" ||
+                    directive == "#merge") {
+                    while (at_ < text_.size() && (text_[at_] == ' ' || text_[at_] == '\t')) at_++;
+                    Word();
+                }
             } else if (text_.substr(at_, 2) == "/*") {
                 const size_t end = text_.find("*/", at_ + 2);
                 at_ = end == std::string_view::npos ? text_.size() : end + 2;
@@ -80,6 +90,16 @@ private:
                 break;
             }
         }
+    }
+
+    // up to the next space or bracket
+    std::string_view Word() {
+        const size_t start = at_;
+        while (at_ < text_.size() && !IsSpace(text_[at_]) &&
+               std::string_view("()[]{}").find(text_[at_]) == std::string_view::npos) {
+            at_++;
+        }
+        return text_.substr(start, at_ - start);
     }
 
     std::string_view text_;
@@ -194,6 +214,8 @@ std::vector<DtaSong> ParseSongsDta(std::string_view text) {
                 song.year_released = PositiveOf(value);
             } else if (key == "encoding") {
                 utf8 = value.text == "utf8";
+            } else if (key == "game_origin") {
+                song.origin = value.text;
             }
         }
         if (!is_song) continue;
