@@ -1,8 +1,7 @@
 # Windows hotspot check (Wi-Fi Direct)
 
 What a Claude session (or a person) on a Wi-Fi laptop does to settle the unknowns in
-docs/superpowers/specs/2026-10-25-windows-wifi-hotspot-design.md before band3's
-Windows hotspot is trusted. tools/wifi_direct_check.ps1 does the PC side and writes a
+band3's Windows hotspot (src/Lights/hotspot_windows.cpp) before it is trusted. tools/wifi_direct_check.ps1 does the PC side and writes a
 report; the person at the laptop does the physical parts.
 
 Run it from the repo root, in Windows PowerShell 5.1, **not as admin**:
@@ -46,5 +45,5 @@ Virtual Adapter #2" at 192.168.137.1/24. No device joined there.
 ## Send back
 
 Each run's report file (the script prints its path at the end), plus the answers to
-the questions above, as `docs/superpowers/specs/2026-10-25-windows-wifi-hotspot-results.md`
-committed on a branch (or pasted back to the session that wrote the design).
+the questions above, as `docs/wifi-hotspot-results.md` committed on a branch (or
+pasted back to the session that asked for the check).
