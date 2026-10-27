@@ -15,9 +15,9 @@
 // The launcher's first screen, after Rock Band 3's main menu: BAND3 over the
 // menu (Play first, or Find Rock Band 3 first while the game can't be found)
 // and a status card for the player: whether Rock Band 3 is found and where,
-// Deluxe's version, how many songs, a newer nightly when there is one, the
-// controllers plugged in, and the last song played. Start plays from here as
-// from every launcher screen.
+// Deluxe's version, how many songs, band3's build (and a newer nightly when
+// there is one), the controllers plugged in, and the last song played. Start
+// plays from here as from every launcher screen.
 
 namespace band3::launcher::ui {
 

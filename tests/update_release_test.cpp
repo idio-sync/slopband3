@@ -35,6 +35,15 @@ TEST_CASE("a build tag names the commit it was built from") {
     CHECK_FALSE(CommitOfBuildTag("v1.0"));
 }
 
+TEST_CASE("the card shows a build by its commit, as the nightlies name it") {
+    CHECK(ShownVersion("nightly-20261026-41aca43-4-g7f1604712") == "7f16047");
+    CHECK(ShownVersion("nightly-20261026-41aca43") == "41aca43");
+    CHECK(ShownVersion("nightly-20261026-41aca43-4-g7f1604712-dirty") == "7f16047-dirty");
+    CHECK(ShownVersion("7f1604712") == "7f16047");
+    CHECK(ShownVersion("unknown") == "unknown");
+    CHECK(ShownVersion("v1.0") == "v1.0");
+}
+
 TEST_CASE("the latest nightly is read when it has this build's zip") {
     const auto r = ParseLatest(Reply("nightly-20261025-def5678", "slopband3-def5678-win-amd64-release.zip"),
                                "win-amd64-release");

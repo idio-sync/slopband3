@@ -52,6 +52,14 @@ std::optional<std::string> CommitOfBuildTag(std::string_view tag) {
     return std::nullopt;
 }
 
+std::string ShownVersion(std::string_view tag) {
+    constexpr std::string_view kDirty = "-dirty";
+    const bool dirty = tag.ends_with(kDirty);
+    const auto commit = CommitOfBuildTag(dirty ? tag.substr(0, tag.size() - kDirty.size()) : tag);
+    if (!commit) return std::string(tag);
+    return commit->substr(0, 7) + (dirty ? std::string(kDirty) : "");
+}
+
 std::optional<Release> ParseLatest(std::string_view json, std::string_view build) {
     const auto reply = json::Parse(json);
     if (!reply || !reply->IsObject() || (*reply)["draft"].Bool()) return std::nullopt;

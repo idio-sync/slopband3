@@ -10,6 +10,8 @@
 #include "src/Content/game_song_list.h"
 #include "src/Content/package_songs.h"
 #include "src/Launcher/launcher_style.h"
+#include "src/Net/update_release.h"
+#include "src/build_tag.h"
 #include "skin_images.h"
 #include "widgets.h"
 
@@ -285,6 +287,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         // the songs the game listed when it last ran: none before its first
         if (songs > 0) line("Songs", Thousands(size_t(songs)), color::kText);
     }
+    line("band3", update::ShownVersion(BuildTag()), color::kText);
     if (update_) line("Newer nightly", *update_, color::kGood);
 
     // the controllers plugged in: how many, and RB3's icons for them

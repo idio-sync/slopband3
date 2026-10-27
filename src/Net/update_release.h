@@ -25,6 +25,11 @@ struct Release {
 // without tags). nullopt for a -dirty build or a tag that says none.
 std::optional<std::string> CommitOfBuildTag(std::string_view tag);
 
+// the build as the launcher's card shows it: its commit's first 7 hex digits,
+// as the nightlies' zips and tags name it, with -dirty for uncommitted
+// changes; the tag as it is when it names no commit ("unknown")
+std::string ShownVersion(std::string_view tag);
+
 // the release in GitHub's reply for releases/latest, when it's a nightly with
 // a zip for `build` and a page on github.com; nullopt for anything else (a
 // draft, another tag, no zip)
