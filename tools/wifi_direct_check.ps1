@@ -1,6 +1,5 @@
 # Checks whether this Windows PC can run band3's Wi-Fi hotspot (Wi-Fi Direct's
-# legacy mode, which src/Lights/hotspot_windows.cpp uses), for the design in
-# docs/superpowers/specs/2026-10-25-windows-wifi-hotspot-design.md. Starts a
+# legacy mode, which src/Lights/hotspot_windows.cpp uses). Starts a
 # network named -Name with -Password, serves a test page on -Port, and every
 # few seconds writes down what Windows and the devices that join it show.
 # Everything it prints also goes to the report file it names at the end.
