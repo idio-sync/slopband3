@@ -317,6 +317,11 @@ class Band3App : public rex::ReXApp {
     cache_in_ini_ = !band3::ReadIniString("cache_root").empty();
     rex::PathConfig paths = FinalPaths();
     const auto check = band3::launcher::CheckGameData(paths.game_data_root);
+    // which game, version and build the player's xex is, for crash reports
+    if (const auto xex = band3::launcher::ReadXexIdentity(paths.game_data_root / "default.xex")) {
+      REXLOG_INFO("default.xex: title {:08X}, version {:08X}, executable linked {:08X}",
+                  xex->title_id, xex->version, xex->pe_timestamp);
+    }
     if (!check.ok) {
       REXLOG_WARN("Game data {}: {}", rex::path_to_utf8(paths.game_data_root),
                   band3::launcher::DescribeProblem(check.problem));

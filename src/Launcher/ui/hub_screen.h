@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include "box.h"
 #include "hub_model.h"
+#include "src/Launcher/game_data_check.h"
 #include "screen_kit.h"
 #include "skin.h"
 
@@ -34,6 +35,8 @@ struct HubHost {
     // the game data folder the game would start with, and whether it holds the game
     std::function<std::filesystem::path()> game_data_root;
     std::function<bool()> game_found;
+    // what's wrong with it when it doesn't: a wrong default.xex gets its own card
+    std::function<GameDataProblem()> game_problem;
     // what's plugged in, for the card
     std::function<std::vector<HubController>()> controllers;
     // where the score history is

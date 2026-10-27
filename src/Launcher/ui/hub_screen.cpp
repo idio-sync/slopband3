@@ -230,21 +230,26 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         return ShortPath(full_root, Px(width), [&](std::string_view s) { return TextWidth(style, s); });
     };
     if (!found) {
-        PaintText(dl, at(x, y), heading, color::kText, "Rock Band 3 not found", Px(width));
+        const GameDataProblem problem = host_.game_problem ? host_.game_problem() : GameDataProblem::kNone;
+        const bool wrong_xex =
+            problem == GameDataProblem::kXexNotRockBand3 || problem == GameDataProblem::kXexWrongVersion;
+        PaintText(dl, at(x, y), heading, color::kText, wrong_xex ? "Wrong default.xex" : "Rock Band 3 not found",
+                  Px(width));
         y += 36;
         DrawRule(dl, at(x, y + 2), at(x + width, y + 6), skin_);
         y += 18;
         for (const std::string& l :
              WrapText(kPlain(text::kBody),
-                      "band3 plays your own copy of Rock Band 3, copied from your Xbox 360 disc to this "
-                      "PC. Find Rock Band 3 looks for it, then lets you browse.",
+                      wrong_xex ? DescribeProblem(problem)
+                                : "band3 plays your own copy of Rock Band 3, copied from your Xbox 360 disc to "
+                                  "this PC. Find Rock Band 3 looks for it, then lets you browse.",
                       Px(width))) {
             PaintText(dl, at(x, y), kPlain(text::kBody), color::kBody, l);
             y += text::kBodyLine;
         }
         y += 12;
         PaintText(dl, at(x, y + 7), key, color::kText, "Looked in");
-        const char* none = "No game here";
+        const char* none = wrong_xex ? "Can't run it" : "No game here";
         const float vw = TextWidth(key, none);
         PaintText(dl, ImVec2(at(x + width, 0).x - vw, at(0, y + 7).y), key, color::kBad, none);
         dl->AddCircleFilled(ImVec2(at(x + width, 0).x - vw - Px(12), at(0, y + 18).y), Px(5), color::kBad);

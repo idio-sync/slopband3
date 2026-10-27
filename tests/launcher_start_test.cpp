@@ -2,6 +2,7 @@
 // check and when the launcher shows.
 
 #include <doctest/doctest.h>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -10,6 +11,40 @@
 
 namespace fs = std::filesystem;
 using namespace band3::launcher;
+
+namespace {
+
+constexpr uint32_t kRb3TitleId = 0x45410914;
+constexpr uint32_t kTu5Timestamp = 0x4E60C7FE;
+constexpr uint32_t kDiscTimestamp = 0x4C5DE3A7;
+
+// an XEX2 header with only the fields the check reads, where Rock Band 3's has
+// them: execution info (key 0x40006) and the PE checksum and timestamp (0x18002)
+std::string XexHeader(uint32_t title_id, uint32_t version, uint32_t pe_timestamp,
+                      bool with_timestamp = true) {
+    std::string h(0x100, '\0');
+    auto put = [&](size_t at, uint32_t v) {
+        for (int i = 0; i < 4; i++) h[at + i] = char(v >> (24 - 8 * i));
+    };
+    put(0x00, 0x58455832);  // "XEX2"
+    put(0x08, 0x100);       // the image starts where the header ends
+    put(0x14, with_timestamp ? 2 : 1);
+    put(0x18, 0x00040006);
+    put(0x1C, 0x40);
+    put(0x20, 0x00018002);
+    put(0x24, 0x60);
+    put(0x40 + 4, version);
+    put(0x40 + 8, version);
+    put(0x40 + 12, title_id);
+    put(0x60 + 4, pe_timestamp);
+    return h;
+}
+
+void WriteFile(const fs::path& path, const std::string& bytes) {
+    std::ofstream(path, std::ios::binary) << bytes;
+}
+
+}  // namespace
 
 TEST_CASE("the game data check names the first thing missing") {
     const fs::path root = fs::temp_directory_path() / "band3_game_data_test";
@@ -26,7 +61,7 @@ TEST_CASE("the game data check names the first thing missing") {
     CHECK(CheckGameData(root).problem == GameDataProblem::kXexMissing);
     fs::remove(root / "default.xex");
 
-    std::ofstream(root / "default.xex") << "XEX2";
+    WriteFile(root / "default.xex", XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
     CHECK(CheckGameData(root).problem == GameDataProblem::kArchiveMissing);
     fs::create_directories(root / "gen");
     CHECK(CheckGameData(root).problem == GameDataProblem::kArchiveMissing);
@@ -40,10 +75,62 @@ TEST_CASE("the game data check names the first thing missing") {
     fs::remove_all(root);
 }
 
+TEST_CASE("only Title Update 5's default.xex passes, as vanilla or as Deluxe patched it") {
+    const fs::path root = fs::temp_directory_path() / "band3_xex_check_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "gen");
+    WriteFile(root / "gen" / "main_xbox.hdr", "hdr");
+    const fs::path xex = root / "default.xex";
+
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
+    CHECK(CheckGameData(root).ok);
+
+    // the disc's: Rock Band 3, but not the build band3 is recompiled from
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x1, kDiscTimestamp));
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexWrongVersion);
+    // a header without the timestamp can't be told apart from another build
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x501, kTu5Timestamp, false));
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexWrongVersion);
+
+    // another game's
+    WriteFile(xex, XexHeader(0x4D5307E6, 0x501, kTu5Timestamp));
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexNotRockBand3);
+    // not an XEX2 file at all, or cut short
+    WriteFile(xex, "MZ not an xex");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexNotRockBand3);
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x501, kTu5Timestamp).substr(0, 0x50));
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexNotRockBand3);
+    WriteFile(xex, "");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexNotRockBand3);
+
+    // the xex is checked before the archives
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x1, kDiscTimestamp));
+    fs::remove(root / "gen" / "main_xbox.hdr");
+    CHECK(CheckGameData(root).problem == GameDataProblem::kXexWrongVersion);
+    fs::remove_all(root);
+}
+
+TEST_CASE("the xex identity is read from the header") {
+    const fs::path xex = fs::temp_directory_path() / "band3_xex_identity_test.xex";
+    WriteFile(xex, XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
+    const auto id = ReadXexIdentity(xex);
+    REQUIRE(id.has_value());
+    CHECK(id->title_id == kRb3TitleId);
+    CHECK(id->version == 0x501);
+    CHECK(id->pe_timestamp == kTu5Timestamp);
+
+    WriteFile(xex, "not an xex");
+    CHECK_FALSE(ReadXexIdentity(xex).has_value());
+    CHECK_FALSE(ReadXexIdentity(xex.parent_path() / "band3_no_such_file.xex").has_value());
+    fs::remove(xex);
+}
+
 TEST_CASE("every problem has a description, and none has none") {
     CHECK(std::string(DescribeProblem(GameDataProblem::kNone)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kFolderMissing)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexMissing)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexNotRockBand3)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexWrongVersion)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kArchiveMissing)).empty());
 }
 

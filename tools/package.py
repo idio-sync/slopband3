@@ -188,10 +188,10 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False):
         ]
     lines += [
         "- Bring your own Rock Band 3 (Xbox 360): the Title Update 5 default.xex, or",
-        "  Rock Band 3 Deluxe's, and the gen folder with the main and patch ARK files.",
-        "  Put them in a folder named assets beside band3, or pick their folder with",
-        "  Find Rock Band 3 in the launcher, which opens on the first start. No game",
-        "  files are included.",
+        "  Rock Band 3 Deluxe's (the disc's won't run), and the gen folder with the",
+        "  main and patch ARK files. Put them in a folder named assets beside band3,",
+        "  or pick their folder with Find Rock Band 3 in the launcher, which opens on",
+        "  the first start. No game files are included.",
         "",
         "Settings: the launcher, which "
         + ("holding Shift as band3 starts brings back" if windows

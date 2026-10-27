@@ -1,9 +1,14 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 
 // Whether a folder looks like Rock Band 3's game data: the extracted disc,
 // with default.xex and the gen/ folder of archives beside it. The SDK only
 // checks for default.xex, so a folder without gen/ used to fail inside the game.
+// The xex must also be the build band3 is recompiled from, Title Update 5's
+// (Rock Band 3 Deluxe patches that one): any other runs band3's code against
+// data it wasn't built for, and crashes as it starts (issue #5).
 
 namespace band3::launcher {
 
@@ -12,7 +17,9 @@ enum class GameDataProblem {
     kNone,
     kFolderMissing,
     kXexMissing,
-    kArchiveMissing,  // gen/main_xbox.hdr
+    kXexNotRockBand3,  // not an XEX2 file, or another game's
+    kXexWrongVersion,  // Rock Band 3, but not Title Update 5's build (the disc's, say)
+    kArchiveMissing,   // gen/main_xbox.hdr
 };
 
 struct GameDataCheck {
@@ -24,5 +31,16 @@ GameDataCheck CheckGameData(const std::filesystem::path& root);
 
 // what's wrong, as a sentence for the player; empty for kNone
 const char* DescribeProblem(GameDataProblem problem);
+
+// What an xex's header says it is. A field the header doesn't have is 0.
+struct XexIdentity {
+    uint32_t title_id = 0;
+    uint32_t version = 0;       // packed major.minor.build.qfe; TU5's is 0x501
+    uint32_t pe_timestamp = 0;  // when the executable inside was linked: which build it is
+};
+
+// nullopt when the file can't be read or isn't an XEX2 file. Reads only the
+// header, which isn't encrypted or compressed even when the image is.
+std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex);
 
 }

@@ -46,6 +46,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .pick = [this](ui::HubItem item) { Pick(item); },
                     .game_data_root = host_.game_data_root,
                     .game_found = [this] { return screen_->GameData(false).ok; },
+                    .game_problem = [this] { return screen_->GameData(false).problem; },
                     .controllers =
                         [this] {
                             std::vector<ui::HubController> out;
@@ -357,7 +358,10 @@ void LauncherDialog::Play() {
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
     ShowHub();
     hub_->ShowBox(ui::Box{
-        .title = "Rock Band 3 not found",
+        .title = check.problem == GameDataProblem::kXexNotRockBand3 ||
+                         check.problem == GameDataProblem::kXexWrongVersion
+                     ? "Wrong default.xex"
+                     : "Rock Band 3 not found",
         .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::path_to_utf8(root)),
                   std::string(DescribeProblem(check.problem))},
         // no Play anyway: without the game it can't run
