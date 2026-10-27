@@ -14,6 +14,7 @@ enum class Leaf { k1Ecx, k7Ebx, kExt1Ecx };
 
 struct Feature {
     const char* name;
+    uint32_t mask;  // its bit in cpu_check.h's enum
     Leaf leaf;
     int bit;
     bool needs_avx_state;  // usable only when the OS saves the YMM registers
@@ -21,21 +22,21 @@ struct Feature {
 
 // x86-64-v2's and v3's, in the order they're named
 constexpr Feature kFeatures[] = {
-    {"SSE3", Leaf::k1Ecx, 0, false},
-    {"SSSE3", Leaf::k1Ecx, 9, false},
-    {"SSE4.1", Leaf::k1Ecx, 19, false},
-    {"SSE4.2", Leaf::k1Ecx, 20, false},
-    {"POPCNT", Leaf::k1Ecx, 23, false},
-    {"CMPXCHG16B", Leaf::k1Ecx, 13, false},
-    {"LAHF", Leaf::kExt1Ecx, 0, false},
-    {"AVX", Leaf::k1Ecx, 28, true},
-    {"AVX2", Leaf::k7Ebx, 5, true},
-    {"BMI1", Leaf::k7Ebx, 3, false},
-    {"BMI2", Leaf::k7Ebx, 8, false},
-    {"FMA", Leaf::k1Ecx, 12, true},
-    {"F16C", Leaf::k1Ecx, 29, true},
-    {"LZCNT", Leaf::kExt1Ecx, 5, false},
-    {"MOVBE", Leaf::k1Ecx, 22, false},
+    {"SSE3", kSse3, Leaf::k1Ecx, 0, false},
+    {"SSSE3", kSsse3, Leaf::k1Ecx, 9, false},
+    {"SSE4.1", kSse41, Leaf::k1Ecx, 19, false},
+    {"SSE4.2", kSse42, Leaf::k1Ecx, 20, false},
+    {"POPCNT", kPopcnt, Leaf::k1Ecx, 23, false},
+    {"CMPXCHG16B", kCx16, Leaf::k1Ecx, 13, false},
+    {"LAHF", kLahf, Leaf::kExt1Ecx, 0, false},
+    {"AVX", kAvx, Leaf::k1Ecx, 28, true},
+    {"AVX2", kAvx2, Leaf::k7Ebx, 5, true},
+    {"BMI1", kBmi1, Leaf::k7Ebx, 3, false},
+    {"BMI2", kBmi2, Leaf::k7Ebx, 8, false},
+    {"FMA", kFma, Leaf::k1Ecx, 12, true},
+    {"F16C", kF16c, Leaf::k1Ecx, 29, true},
+    {"LZCNT", kLzcnt, Leaf::kExt1Ecx, 5, false},
+    {"MOVBE", kMovbe, Leaf::k1Ecx, 22, false},
 };
 
 constexpr int kOsxsaveBit = 27;   // CPUID 1 ECX: XGETBV is there
@@ -88,7 +89,7 @@ Registers ReadRegisters() {
     return r;
 }
 
-int MissingFeatures(const Registers& registers, char* names, size_t size) {
+int MissingFeatures(const Registers& registers, uint32_t required, char* names, size_t size) {
     const bool avx_state = (registers.leaf1_ecx & (1u << kOsxsaveBit)) &&
                            (registers.xcr0 & kYmmState) == kYmmState;
     int missing = 0;
@@ -97,6 +98,7 @@ int MissingFeatures(const Registers& registers, char* names, size_t size) {
         for (; *text && length + 1 < size; text++) names[length++] = *text;
     };
     for (const Feature& feature : kFeatures) {
+        if (!(required & feature.mask)) continue;
         uint32_t bits = 0;
         switch (feature.leaf) {
             case Leaf::k1Ecx: bits = registers.leaf1_ecx; break;

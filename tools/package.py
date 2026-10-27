@@ -145,16 +145,37 @@ def write_text(z, name, text):
     z.writestr(info, text)
 
 
-def readme(commit, full_commit, windows, dirty, own_ffmpeg):
+def older_cpu_build(build_dir):
+    """True when the build folder was configured for x86-64-v2 (docs/building.md),
+    not the presets' x86-64-v3."""
+    cache = os.path.join(build_dir, "CMakeCache.txt")
+    if not os.path.isfile(cache):
+        return False
+    with open(cache, encoding="utf-8", errors="replace") as f:
+        return any(line.startswith("CMAKE_CXX_FLAGS:") and "x86-64-v2" in line for line in f)
+
+
+def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False):
     lines = [
         f"band3 {commit}{' (with uncommitted changes)' if dirty else ''}: "
         "Rock Band 3, recompiled for PC.",
         "",
-        "Before the first start:",
-        "- band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation)",
-        "  or newer, or an AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons",
-        "  from before about 2020 lack it; band3 says so on one of those.",
     ]
+    if older_cpus:
+        lines += [
+            "An unsupported build for processors without AVX2. It needs SSE4.2: an Intel",
+            "Core i3, i5 or i7 (2008) or newer, or an AMD Bulldozer (2011), Jaguar or",
+            "Ryzen or newer. It takes about 5-10% more CPU time than the regular build,",
+            "so on a processor with AVX2, use the regular one.",
+            "",
+        ]
+    lines += ["Before the first start:"]
+    if not older_cpus:
+        lines += [
+            "- band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation)",
+            "  or newer, or an AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons",
+            "  from before about 2020 lack it; band3 says so on one of those.",
+        ]
     if windows:
         lines += [
             "- Install the Microsoft Visual C++ Redistributable (x64), a recent one:",
@@ -235,7 +256,8 @@ def main(argv):
         for license_name, text in third_party_licenses(build_dir).items():
             write_text(z, f"band3/licenses/{license_name}", text)
         write_text(z, "band3/README.txt", readme(commit, full_commit, windows, dirty,
-                                                 any(f.startswith("libavcodec.so.") for f in files)))
+                                                 any(f.startswith("libavcodec.so.") for f in files),
+                                                 older_cpu_build(build_dir)))
         packed = z.namelist()
 
     print(zip_path)

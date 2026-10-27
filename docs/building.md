@@ -11,6 +11,9 @@
   Band 3 Deluxe's patched XEX.
 - A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
   presets compile for it. On one without, band3 says so and stops (`src/cpu_check.h`).
+  For an older processor, `-march=x86-64-v2` in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`
+  builds one that needs only SSE4.2 and POPCNT (2008's Core i7 on), and the check then
+  asks only for those; it costs about 5-10% more CPU time a frame (measured 2026-10-27).
 - cmake, ninja and clang, plus:
   - **Windows:** Visual Studio with "Desktop development with C++". FFmpeg for [music
     videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build
