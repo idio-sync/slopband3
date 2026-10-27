@@ -18,6 +18,8 @@ This project heavily builds on the work done by the Rock Band/Harmonix community
 would not have been possible without the countless hours of work done by others. 
 
 You need your own copy of the game; no game files are included. RB3 Deluxe is highly recommended.
+band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation) or newer, or an
+AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 2020 lack it.
 
 ## Features
 

@@ -9,6 +9,8 @@
   CMake presets look for it, so that `.rexglue-sdk/include/rex/version.h` exists.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
+- A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
+  presets compile for it. On one without, band3 says so and stops (`src/cpu_check.h`).
 - cmake, ninja and clang, plus:
   - **Windows:** Visual Studio with "Desktop development with C++". FFmpeg for [music
     videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build

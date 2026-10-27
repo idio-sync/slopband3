@@ -34,6 +34,12 @@ endif()
 
 rexglue_setup_target(band3 GPU_PLUGINS xenos)
 
+# the CPU check (src/cpu_check.h) runs on processors without the presets'
+# x86-64-v3, so it's compiled for plain x86-64: the last -march wins, and
+# -mno-sse3 takes back the SSE4.1 the SDK adds (and what builds on it)
+set_source_files_properties(src/cpu_check.cpp src/cpu_check_startup.cpp
+    PROPERTIES COMPILE_OPTIONS "-march=x86-64;-mno-sse3;-mno-popcnt")
+
 # The SDK compiles Linux x86-64 targets with -mcmodel=large, for executables
 # past 2 GB; band3's code and data are about 75 MB. The large model calls
 # every function through a 64-bit absolute address in a register and reaches

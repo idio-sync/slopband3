@@ -115,6 +115,7 @@ add_executable(band3_tests
     frame_pacing_test.cpp
     world_poll_test.cpp
     fast_clock_test.cpp
+    cpu_check_test.cpp
     xapo_params_test.cpp
     audio_idle_test.cpp
     vorbis_mdct_test.cpp
@@ -152,6 +153,7 @@ add_executable(band3_tests
     hotspot_plan_test.cpp
     hotspot_windows_plan_test.cpp
     heap_report_test.cpp
+    ${BAND3_ROOT}/src/cpu_check.cpp
     ${BAND3_ROOT}/src/Audio/mic_mapping_status.cpp
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp

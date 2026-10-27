@@ -151,6 +151,9 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg):
         "Rock Band 3, recompiled for PC.",
         "",
         "Before the first start:",
+        "- band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation)",
+        "  or newer, or an AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons",
+        "  from before about 2020 lack it; band3 says so on one of those.",
     ]
     if windows:
         lines += [
