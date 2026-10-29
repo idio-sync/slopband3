@@ -1,0 +1,31 @@
+# Hooks in the middle of a function
+#
+# Each [[midasm_hook]] has codegen call `name` just before the instruction at
+# `address` (after it with after_instruction = true), passing it the listed
+# registers by reference: `bool name(PPCRegister& r1, ...)`, defined in src/
+# with C++ linkage and no ctx or base (rex::system::kernel_memory() has the
+# guest memory). With jump_address_on_true, a true return goes on at that
+# address instead, skipping the instruction; return_on_true returns from the
+# function. Without any of those keys the hook returns void. A function that
+# shares the address's code (sub_82756258 below, which starts 8 bytes before
+# DirLoader::LoadObjs) gets the hook too.
+#
+# Changing this file reruns codegen at the next build, as the other TOMLs do.
+
+# DirLoader::LoadObjs, a scene's objects being read: r29 is the object, r30 the
+# DirLoader. src/Hooks/milo_scene.cpp reads an object from a loose file in
+# their place (RB3Enhanced's per-object Milo replacement).
+
+# the bctrl to the object's PreLoad(BinStream&)
+[[midasm_hook]]
+name = "MiloScenePreLoadHook"
+address = 0x827562E4
+registers = ["r1", "r13", "r29", "r30"]
+jump_address_on_true = 0x827562E8
+
+# the bctrl to the object's PostLoad(BinStream&)
+[[midasm_hook]]
+name = "MiloScenePostLoadHook"
+address = 0x82756328
+registers = ["r1", "r13", "r29", "r30"]
+jump_address_on_true = 0x8275632C

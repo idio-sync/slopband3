@@ -8,6 +8,7 @@ out_directory_path = "generated"
 includes = [
   "band3_functions.toml",
   "band3_rb3dx.toml",
+  "band3_midasm_hooks.toml",
 ]
 
 longjmp_address = 0x82BBB620

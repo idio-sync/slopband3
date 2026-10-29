@@ -94,6 +94,7 @@ add_executable(band3_tests
     paths_test.cpp
     song_cache_files_test.cpp
     loose_name_test.cpp
+    milo_scene_paths_test.cpp
     package_scan_test.cpp
     stfs_reader_test.cpp
     json_test.cpp
