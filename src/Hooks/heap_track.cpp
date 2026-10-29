@@ -1,0 +1,338 @@
+#include "heap_track.h"
+#include <rex/filesystem.h>
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/types.h>
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+// A diagnostic for heap growth over a long session (BAND3_HEAP_TRACK=1): every
+// block MemHeap::Alloc hands out, with the guest return addresses that asked
+// for it, until MemHeap::Free takes it back. Dump writes the live blocks
+// grouped by heap and caller to logs/heap_track-<n>-<when>.csv, so two dumps
+// from the same point in the game (a song starting) diff to what stayed.
+
+// The small-object pool (PoolAlloc, up to 512 bytes) gets the same: its nodes
+// come out of 50 KB chunks of main that are never given back, so a pool that
+// outgrows its first chunk (mem.dta's big_hunk) leaves them all through main.
+
+extern "C" void __imp__MemHeap__Alloc(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MemHeap__Free(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__PoolAlloc(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__PoolFree(PPCContext& ctx, uint8_t* base);
+
+namespace {
+
+constexpr uint32_t kHeaps = 0x82E06BA8;  // Heap[], heap_report.cpp's
+constexpr uint32_t kHeapStride = 36;
+// the pool's ChunkAllocator*: 32 FixedSizeAlloc*, one per 16-byte size class
+constexpr uint32_t kChunkAllocator = 0x82E0699C;
+constexpr int kPoolClasses = 32;
+// FixedSizeAlloc::RawAlloc's chunk: bytes handed out over the run, its end
+// and where the next node comes from
+constexpr uint32_t kPoolRawTotal = 0x82E06994;
+constexpr uint32_t kPoolRawEnd = 0x82E069A0;
+constexpr uint32_t kPoolRawNext = 0x82E069A4;
+// a heap column for pool nodes in the dumps
+constexpr uint32_t kPoolHeap = 99;
+constexpr int kFrames = 8;
+// the allocator itself (pools, MemHeap, MemAlloc, MemRealloc and friends):
+// frames in here say nothing about who asked
+constexpr uint32_t kAllocatorBegin = 0x827BA000;
+constexpr uint32_t kAllocatorEnd = 0x827BD400;
+
+// a script command, by its DataArray's file (a Symbol: its string's guest
+// address) and line
+struct ScriptAt {
+    uint32_t file = 0;
+    uint32_t line = 0;
+};
+
+struct Block {
+    std::array<uint32_t, kFrames> frames{};
+    uint32_t heap = 0;
+    uint32_t seq = 0;
+    // the innermost script command running when it was allocated, if any
+    ScriptAt script;
+};
+
+// the script command each thread is running, innermost
+thread_local ScriptAt t_script;
+
+const bool g_enabled = [] {
+    const char* v = std::getenv("BAND3_HEAP_TRACK");
+    return v && *v && *v != '0';
+}();
+std::mutex g_mutex;
+std::unordered_map<uint32_t, Block> g_live;
+// pool nodes, with their size class's bytes in Block::heap's place
+std::unordered_map<uint32_t, Block> g_pool_live;
+uint32_t g_seq = 0;
+int g_dumps = 0;
+
+uint32_t Load32(uint8_t* base, uint32_t addr) {
+    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+}
+
+bool IsStack(uint32_t addr) { return addr >= 0x70000000 && addr < 0x80000000 && !(addr & 3); }
+bool IsCode(uint32_t addr) { return addr >= 0x82000000 && addr < 0x83000000; }
+
+// the return addresses above MemHeap::Alloc, past the allocator's own: its
+// caller's frame is ctx.r1, each frame's first word links to the one above,
+// and a function saves its return address 8 bytes below its caller's frame
+std::array<uint32_t, kFrames> Callers(const PPCContext& ctx, uint8_t* base) {
+    std::array<uint32_t, kFrames> out{};
+    int n = 0;
+    auto add = [&](uint32_t ret) {
+        if (n < kFrames && !(ret >= kAllocatorBegin && ret < kAllocatorEnd)) out[n++] = ret;
+    };
+    add(ctx.lr);
+    uint32_t frame = ctx.r1.u32;
+    for (int depth = 0; depth < 32 && n < kFrames && IsStack(frame); depth++) {
+        const uint32_t up = Load32(base, frame);
+        if (!IsStack(up) || up <= frame) break;
+        const uint32_t ret = Load32(base, up - 8);
+        if (!IsCode(ret)) break;
+        add(ret);
+        frame = up;
+    }
+    return out;
+}
+
+}
+
+extern "C" REX_FUNC(MemHeap__Alloc)
+{
+    if (!g_enabled) {
+        __imp__MemHeap__Alloc(ctx, base);
+        return;
+    }
+    const uint32_t heap = (ctx.r3.u32 - kHeaps) / kHeapStride;
+    const auto frames = Callers(ctx, base);
+    __imp__MemHeap__Alloc(ctx, base);
+    if (ctx.r3.u32) {
+        std::lock_guard lock(g_mutex);
+        g_live[ctx.r3.u32] = Block{frames, heap, g_seq++, t_script};
+    }
+}
+
+extern "C" REX_FUNC(MemHeap__Free)
+{
+    if (g_enabled) {
+        std::lock_guard lock(g_mutex);
+        g_live.erase(ctx.r4.u32);
+    }
+    __imp__MemHeap__Free(ctx, base);
+}
+
+extern "C" REX_FUNC(PoolAlloc)
+{
+    if (!g_enabled) {
+        __imp__PoolAlloc(ctx, base);
+        return;
+    }
+    // the size class's bytes: PoolAlloc picks it as (size - 1) >> 4
+    const uint32_t bytes = ((ctx.r3.u32 - 1) / 16 + 1) * 16;
+    const auto frames = Callers(ctx, base);
+    __imp__PoolAlloc(ctx, base);
+    if (ctx.r3.u32) {
+        std::lock_guard lock(g_mutex);
+        g_pool_live[ctx.r3.u32] = Block{frames, bytes, g_seq++, t_script};
+    }
+}
+
+extern "C" REX_FUNC(PoolFree)
+{
+    if (g_enabled) {
+        std::lock_guard lock(g_mutex);
+        g_pool_live.erase(ctx.r4.u32);
+    }
+    __imp__PoolFree(ctx, base);
+}
+
+namespace band3::heap_track {
+
+bool Enabled() { return g_enabled; }
+
+// the command's DataArray: its file Symbol at +4, its line at +0xC
+ScriptScope::ScriptScope(uint8_t* base, uint32_t command) {
+    if (!g_enabled || !command) return;
+    active_ = true;
+    outer_file_ = t_script.file;
+    outer_line_ = t_script.line;
+    t_script.file = Load32(base, command + 4);
+    t_script.line = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, command + 0xC);
+}
+
+ScriptScope::~ScriptScope() {
+    if (!active_) return;
+    t_script.file = outer_file_;
+    t_script.line = outer_line_;
+}
+
+std::string Dump(uint8_t* base, const char* when) {
+    if (!g_enabled) return {};
+    struct Group {
+        uint64_t count = 0;
+        uint64_t bytes = 0;
+        uint32_t newest = 0;
+        // the newest block, and its size, for a look at what's in it
+        uint32_t sample = 0;
+        uint32_t sample_bytes = 0;
+    };
+    auto add = [](Group& g, uint32_t ptr, const Block& b, uint64_t bytes) {
+        g.count++;
+        g.bytes += bytes;
+        if (b.seq >= g.newest) {
+            g.newest = b.seq;
+            g.sample = ptr;
+            g.sample_bytes = uint32_t(bytes);
+        }
+    };
+    std::map<std::pair<uint32_t, std::array<uint32_t, kFrames>>, Group> groups;
+    // the same blocks by the script command that was running: heap, file, line
+    std::map<std::array<uint32_t, 3>, Group> scripts;
+    // main's (heap 0's) live blocks as [start, end), for the gaps between them
+    std::vector<std::pair<uint32_t, uint32_t>> main_blocks;
+    uint64_t total = 0;
+    size_t live = 0;
+    int n = 0;
+    {
+        std::lock_guard lock(g_mutex);
+        live = g_live.size();
+        for (const auto& [ptr, b] : g_live) {
+            // the block's header word, before it: its size in words from bit 8
+            const uint64_t bytes = uint64_t((Load32(base, ptr - 4) >> 8) & 0xFFFFFF) * 4;
+            add(groups[{b.heap, b.frames}], ptr, b, bytes);
+            if (b.script.file) add(scripts[{b.heap, b.script.file, b.script.line}], ptr, b, bytes);
+            total += bytes;
+            if (b.heap == 0) main_blocks.push_back({ptr - 4, uint32_t(ptr - 4 + bytes)});
+        }
+        for (const auto& [ptr, b] : g_pool_live) {
+            add(groups[{kPoolHeap, b.frames}], ptr, b, b.heap);
+            if (b.script.file)
+                add(scripts[{kPoolHeap, b.script.file, b.script.line}], ptr, b, b.heap);
+        }
+        n = ++g_dumps;
+    }
+    // main's free space as the gaps between its live blocks: Heap's start
+    // address at +4, its size in words at +0xC
+    const uint32_t main_start = Load32(base, kHeaps + 4);
+    const uint32_t main_end = main_start + Load32(base, kHeaps + 0xC) * 4;
+    std::sort(main_blocks.begin(), main_blocks.end());
+    uint64_t gap_bytes = 0, gap_largest = 0, gaps = 0;
+    uint32_t at = main_start;
+    auto gap = [&](uint32_t to) {
+        if (to > at) {
+            gap_bytes += to - at;
+            gap_largest = std::max<uint64_t>(gap_largest, to - at);
+            gaps++;
+        }
+    };
+    for (const auto& [start, end] : main_blocks) {
+        if (start < main_start || end > main_end) continue;
+        gap(start);
+        at = std::max(at, end);
+    }
+    gap(main_end);
+    std::vector<std::pair<const decltype(groups)::key_type*, const Group*>> sorted;
+    sorted.reserve(groups.size());
+    for (const auto& [key, g] : groups) sorted.push_back({&key, &g});
+    std::sort(sorted.begin(), sorted.end(),
+              [](const auto& a, const auto& b) { return a.second->bytes > b.second->bytes; });
+
+    const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "logs";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::string name = when;
+    std::replace(name.begin(), name.end(), ' ', '_');
+    const std::filesystem::path path =
+        dir / ("heap_track-" + std::to_string(n) + "-" + name + ".csv");
+    // guest bytes as CSV-safe text, up to len of them or a NUL if stop_at_nul
+    auto text = [&](std::ostream& out, uint32_t addr, uint32_t len, bool stop_at_nul) {
+        for (uint32_t i = 0; i < len; i++) {
+            const char c = char(*rex::memory::GuestPtr<uint8_t*>(base, addr + i));
+            if (stop_at_nul && !c) break;
+            out << (c >= 0x20 && c < 0x7F && c != ',' && c != '"' ? c : '.');
+        }
+    };
+    std::ofstream file(path, std::ios::binary);
+    file << "heap,count,bytes,newest";
+    for (int i = 0; i < kFrames; i++) file << ",f" << i;
+    file << ",sample\n";
+    char hex[16];
+    for (const auto& [key, g] : sorted) {
+        file << key->first << "," << g->count << "," << g->bytes << "," << g->newest;
+        for (uint32_t f : key->second) {
+            std::snprintf(hex, sizeof(hex), "%08X", f);
+            file << "," << hex;
+        }
+        // the newest block's first bytes as text, for strings and names: it may
+        // have been freed since the lock, which only makes the sample stale
+        file << ",";
+        text(file, g->sample, std::min<uint32_t>(64, g->sample_bytes), false);
+        file << "\n";
+    }
+    // by script command: file is a Symbol, its string's guest address
+    {
+        std::vector<std::pair<const std::array<uint32_t, 3>*, const Group*>> by_bytes;
+        for (const auto& [key, g] : scripts) by_bytes.push_back({&key, &g});
+        std::sort(by_bytes.begin(), by_bytes.end(),
+                  [](const auto& a, const auto& b) { return a.second->bytes > b.second->bytes; });
+        std::ofstream out(dir / ("heap_track-" + std::to_string(n) + "-" + name + "-script.csv"),
+                          std::ios::binary);
+        out << "heap,file,line,count,bytes,newest,sample\n";
+        for (const auto& [key, g] : by_bytes) {
+            out << (*key)[0] << ",";
+            // a Symbol's string is in the image or a heap, never low or in the stacks
+            if (((*key)[1] >= 0x10000 && (*key)[1] < 0x70000000) || IsCode((*key)[1]))
+                text(out, (*key)[1], 160, true);
+            out << "," << (*key)[2] << "," << g->count << "," << g->bytes << "," << g->newest
+                << ",";
+            text(out, g->sample, std::min<uint32_t>(64, g->sample_bytes), false);
+            out << "\n";
+        }
+    }
+    REXLOG_INFO("Heap track #{} ({}): {} live blocks, {} bytes, {} callers; main {} bytes free "
+                "in {} gaps, the largest {} -> {}",
+                n, when, live, total, groups.size(), gap_bytes, gaps, gap_largest,
+                path.string());
+
+    // the pool by size class, from its FixedSizeAllocs: node size in words
+    // at +4, live nodes +8, the most ever live +12, refills +16 of +24 nodes
+    const uint32_t chunk_alloc = Load32(base, kChunkAllocator);
+    if (chunk_alloc) {
+        std::ofstream pool(dir / ("heap_track-" + std::to_string(n) + "-" + name + "-pool.csv"),
+                           std::ios::binary);
+        pool << "class,live,peak,capacity\n";
+        uint64_t live_bytes = 0, peak_bytes = 0, capacity_bytes = 0;
+        for (int i = 0; i < kPoolClasses; i++) {
+            const uint32_t fsa = Load32(base, chunk_alloc + i * 4);
+            if (!fsa) continue;
+            const uint32_t node = Load32(base, fsa + 4) * 4;
+            const uint32_t n_live = Load32(base, fsa + 8);
+            const uint32_t n_peak = Load32(base, fsa + 12);
+            const uint32_t n_cap = Load32(base, fsa + 16) * Load32(base, fsa + 24);
+            pool << node << "," << n_live << "," << n_peak << "," << n_cap << "\n";
+            live_bytes += uint64_t(n_live) * node;
+            peak_bytes += uint64_t(n_peak) * node;
+            capacity_bytes += uint64_t(n_cap) * node;
+        }
+        REXLOG_INFO("Heap track #{} ({}): pool {} bytes live, {} at the most, {} carved into "
+                    "nodes; RawAlloc has handed out {} bytes, {} left in its current chunk",
+                    n, when, live_bytes, peak_bytes, capacity_bytes,
+                    Load32(base, kPoolRawTotal),
+                    Load32(base, kPoolRawEnd) - Load32(base, kPoolRawNext));
+    }
+    return path.string();
+}
+
+}

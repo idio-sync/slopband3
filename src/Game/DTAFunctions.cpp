@@ -12,6 +12,7 @@
 #include "src/build_tag.h"
 #include "src/Net/events.h"
 #include "src/Game/SongCache.h"
+#include "src/Hooks/heap_track.h"
 #include "src/Net/local_address.h"
 #include "src/relaunch.h"
 #include "src/settings.h"
@@ -42,6 +43,7 @@ static void RegisterDTAFunc(PPCContext& ctx, uint8_t* base,
 extern "C" void __imp__DataArray__Execute(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(DataArray__Execute) {
     uint32_t args_addr = ctx.r4.u32;
+    const band3::heap_track::ScriptScope heap_scope(base, args_addr);
     uint32_t nodes_ptr = REX_LOAD_U32(args_addr);
     uint32_t first_type = REX_LOAD_U32(nodes_ptr + 4);
     uint32_t first_value = REX_LOAD_U32(nodes_ptr);

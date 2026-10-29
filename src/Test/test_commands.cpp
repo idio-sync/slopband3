@@ -685,6 +685,18 @@ std::string PresentStatsCommand(TestTarget& target, const std::vector<std::strin
     return Ok(PresentJson(target.Present(reset)));
 }
 
+// `heap_track <name>`: the game's live heap blocks by caller, written to
+// logs/heap_track-<n>-<name>.csv (with BAND3_HEAP_TRACK=1 only)
+std::string HeapTrackCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 2) return Error(target, "usage: heap_track <name>");
+    std::string path;
+    if (std::string error = target.HeapTrack(std::string(args[1]), path); !error.empty())
+        return Error(target, error);
+    std::string fields = "\"path\":";
+    AppendJsonString(fields, path);
+    return Ok(fields);
+}
+
 // native_view stats' `capture`: what capture cost the game's thread, per game
 // frame (0 with no frames), and per draw recorded
 std::string CaptureCostJson(const NativeViewStats::Capture& c) {
@@ -1682,6 +1694,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "port_mapping_status") return PortMappingStatus(target, args);
     if (verb == "native_view") return NativeView(target, args);
     if (verb == "present_stats") return PresentStatsCommand(target, args);
+    if (verb == "heap_track") return HeapTrackCommand(target, args);
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
     if (verb == "quit") {

@@ -247,6 +247,10 @@ public:
         out.state = vr_frames ? "focused" : "off";
         return {};
     }
+    std::string HeapTrack(const std::string& name, std::string& path) override {
+        path = "logs/heap_track-1-" + name + ".csv";
+        return {};
+    }
     // vr_eyes: the names and anchor asked for
     std::string vr_eyes_args;
     std::string VrEyes(const std::string& name, const std::string& out,

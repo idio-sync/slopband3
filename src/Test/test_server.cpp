@@ -47,7 +47,10 @@
 #include <rex/ui/window_sdl.h>
 #include <rex/ui/windowed_app_context.h>
 #include <rex/input/input_system.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 #include "src/Audio/usb_mic_capture.h"
+#include "src/Hooks/heap_track.h"
 #include "src/Content/game_song_list.h"
 #include "src/Content/live_content.h"
 #include "src/Content/package_songs.h"
@@ -1399,6 +1402,12 @@ public:
         }
         out.xr_json = render::xr::Session::Get().MeasuredJson();
         return out;
+    }
+
+    std::string HeapTrack(const std::string& name, std::string& path) override {
+        if (!heap_track::Enabled()) return "heap tracking is off (BAND3_HEAP_TRACK=1)";
+        path = heap_track::Dump(rex::system::kernel_memory()->virtual_membase(), name.c_str());
+        return {};
     }
 
     // the VR frames' timing ring, written whole (a header alone without VR)

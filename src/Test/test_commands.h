@@ -455,6 +455,10 @@ public:
     // the VR frames' timing ring as CSV, into logs/vr_frames-<name>.csv beside
     // the exe (an empty name picks one); returns an error, or empty
     virtual std::string VrFrames(const std::string& name, VrFramesInfo& out) = 0;
+    // with BAND3_HEAP_TRACK=1, the game's live heap blocks by caller into
+    // logs/heap_track-<n>-<name>.csv beside the exe (`path`); returns an
+    // error, or empty
+    virtual std::string HeapTrack(const std::string& name, std::string& path) = 0;
     // with `vr`: the capture `capture` saved as screenshots/<name>.cap drawn
     // into VR's eyes as `capture` draws them, as <out>.gpu.L.png and the
     // rest, laid out as in a song (a fixed viewpoint from `anchor`, "x,y,z,yaw",

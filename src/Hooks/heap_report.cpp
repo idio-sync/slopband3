@@ -1,4 +1,5 @@
 #include "heap_report.h"
+#include "heap_track.h"
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/types.h>
@@ -81,6 +82,7 @@ void LogHeaps(PPCContext& ctx, uint8_t* base, const char* when) {
         });
     }
     REXLOG_INFO("Memory ({}): {}", when, Describe(heaps));
+    band3::heap_track::Dump(base, when);
 }
 
 }
