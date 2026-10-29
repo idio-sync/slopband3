@@ -623,6 +623,14 @@ As with RB3E, keys on guitar is always unlocked: the overshell's part list offer
 a guitar without the career unlock. (RB3E's other always-on patches are already in: the
 8000-song limit, and the song blacklist, whose check TU5 itself no longer makes.)
 
+As RB3E's `SongSort` does, the Music Library's sort by **Source** gives every song source
+a heading of its own. The game only knows its own (Rock Band 3, 2 and 1, the Green Day and
+LEGO games) and puts any other `game_origin`, Rock Band 3 Deluxe's Rock Band 4, Rivals,
+Beatles and customs sources among them, under Newly or Previously Acquired. Each one now
+sorts under its own heading, named as Deluxe names it, in the order songs with it
+were first sorted. DLC and Rock Band Network songs (`rb3_dlc`, `ugc_plus`) stay where the
+game puts them. The Song Source filter needs none of this: it lists every source either way.
+
 Two of RB3E's options are settings too (Settings > Gameplay > Unlocks, both off by default):
 `unlock_clothing` unlocks every piece of clothing, tattoo and face paint and the video
 venues without earning them, and `gold_on_all_difficulties` lets gold stars be earned
