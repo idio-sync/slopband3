@@ -122,34 +122,49 @@ bool StackRange(Sampled& t) {
     return t.stack_lo < t.stack_hi;
 }
 
-// The thread's stack, unwound by its functions' unwind data while it's
-// suspended; nothing here allocates (the thread may hold the heap's lock),
-// and a frame without unwind data (a leaf: its return address on top) is
-// read only inside the stack's range.
+// The suspended thread's stack from ctx, by its functions' unwind data;
+// nothing here allocates (the thread may hold the heap's lock), and a frame
+// without unwind data (a leaf: its return address on top) is read only
+// inside the stack's range.
+void Unwind(const Sampled& t, CONTEXT& ctx, Stack& s) {
+    while (s.n < kMaxFrames) {
+        s.pc[s.n++] = ctx.Rip;
+        DWORD64 image = 0;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
+        if (fn) {
+            PVOID handler_data = nullptr;
+            DWORD64 establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, ctx.Rip, fn, &ctx, &handler_data,
+                             &establisher, nullptr);
+        } else {
+            if (ctx.Rsp < t.stack_lo || ctx.Rsp + 8 > t.stack_hi) break;
+            ctx.Rip = *reinterpret_cast<const DWORD64*>(ctx.Rsp);
+            ctx.Rsp += 8;
+        }
+        if (!ctx.Rip || ctx.Rsp < t.stack_lo || ctx.Rsp >= t.stack_hi) break;
+    }
+}
+
+// Unwind, but a fault in it only cuts the stack short: a thread caught in a
+// prologue or in code whose unwind data is off has RtlVirtualUnwind read
+// through a register that isn't a frame (a read of -1 ended a heap-tracking
+// soak, 2026-10-28), and the watcher must never be what takes the game down.
+void UnwindGuarded(const Sampled& t, CONTEXT& ctx, Stack& s) {
+    __try {
+        Unwind(t, ctx, s);
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER
+                                                                  : EXCEPTION_CONTINUE_SEARCH) {
+    }
+}
+
+// The thread's stack, sampled while it's suspended.
 Stack SampleStack(Sampled& t) {
     Stack s;
     if (!t.handle || !StackRange(t)) return s;
     if (SuspendThread(t.handle) == DWORD(-1)) return s;
     CONTEXT ctx{};
     ctx.ContextFlags = CONTEXT_FULL;
-    if (GetThreadContext(t.handle, &ctx)) {
-        while (s.n < kMaxFrames) {
-            s.pc[s.n++] = ctx.Rip;
-            DWORD64 image = 0;
-            PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
-            if (fn) {
-                PVOID handler_data = nullptr;
-                DWORD64 establisher = 0;
-                RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, ctx.Rip, fn, &ctx, &handler_data,
-                                 &establisher, nullptr);
-            } else {
-                if (ctx.Rsp < t.stack_lo || ctx.Rsp + 8 > t.stack_hi) break;
-                ctx.Rip = *reinterpret_cast<const DWORD64*>(ctx.Rsp);
-                ctx.Rsp += 8;
-            }
-            if (!ctx.Rip || ctx.Rsp < t.stack_lo || ctx.Rsp >= t.stack_hi) break;
-        }
-    }
+    if (GetThreadContext(t.handle, &ctx)) UnwindGuarded(t, ctx, s);
     ResumeThread(t.handle);
     return s;
 }
