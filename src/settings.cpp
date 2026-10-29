@@ -723,6 +723,14 @@ REXCVAR_DEFINE_BOOL(preload_song_start_resources, true, "Band3/Advanced/Game cod
     "starts, in that song's slowest frame (2.3 ms of the game's thread on a Steam Deck), "
     "which could then miss its paint. Costs one small font's memory");
 
+REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
+    "Free the copy the game's script command {array X} makes of an array X once nothing uses "
+    "it. The game keeps one reference too many to each, so every copy stays in memory for "
+    "good; Rock Band 3 Deluxe makes them every song (in its lyric and overdrive parsers and "
+    "its settings saver), about 120 KB a song into the small-object pool and 100 KB into the "
+    "main heap, which over a few hours fills the pool and splits up the main heap until a "
+    "venue can't load. Off keeps every copy, as the game does on a console");
+
 REXCVAR_DEFINE_BOOL(native_vorbis_check, false, "Band3/Advanced/Game code",
     "Run both the game's and native_vorbis's inverse MDCT and codebook decoding on every block "
     "of the songs' audio, play the game's, and log every 5 seconds how many samples and decoded "
