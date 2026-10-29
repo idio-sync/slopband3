@@ -653,6 +653,47 @@ Two of RB3E's options are settings too (Settings > Gameplay > Unlocks, both off 
 venues without earning them, and `gold_on_all_difficulties` lets gold stars be earned
 below expert, from the next song.
 
+### Scene objects, old meshes and custom characters
+
+RB3E's Milo scene mods are in too ([src/Hooks/milo_scene.cpp](../src/Hooks/milo_scene.cpp),
+[custom_characters.cpp](../src/Hooks/custom_characters.cpp)). Like other
+[loose files](settings.md#loose-files-mods), each goes in the game data folder or the user data
+root's `game` folder, and nothing changes without them.
+
+- **One object of a scene.** A file at the scene's path without `.milo_xbox`, then the object's
+  name, replaces that object (a mesh, texture, material...) as the scene loads:
+  `char/main/shared/gen/prefabs/x.tex` replaces `x.tex` in `char/main/shared/gen/prefabs.milo_xbox`.
+  The file is the object's data, as MiloEditor exports it. A scene inlined in another has its
+  objects looked for under the outer file's folder: the overshell's player panel is in
+  `overshell.milo_xbox`, so its objects go in `ui/overshell/gen/overshell/`. With
+  `log_level = debug`, the log names each scene's folder once (`Scene objects: ...`), and each
+  replaced object is logged as `Scene object: ...`. Objects saved little-endian (Guitar Hero 2
+  and older) are read too.
+- **Old meshes.** Meshes from Guitar Hero II (Xbox 360), Rock Band 1 and Rock Band 2, saved at
+  revision 34, keep their shape instead of tearing.
+- **Custom heads.** Some prefabs hide their head, being whole in one scene (Rock Band 3
+  Deluxe's Big Smoke, Isaac and She-Ra among them). With
+  `char/main/head/<male|female>/gen/head_custom.milo_xbox`, they wear that as their head.
+- **Custom characters.** Each `char/main/custom/characters/gen/<name>.milo_xbox` becomes a
+  session musician: it's in the overshell's Characters list, after the other prefabs and
+  named as its file is, and can be picked for the band. Make one from a glTF model with
+  [glTFMilo](https://github.com/ihatecompvir/glTFMilo) (`glTFMilo.exe <model.glb>
+  prefab_<name>.milo_xbox xbox --type character`), and install the `char_hook.dta` script it
+  ships as its instructions say: it hides the parts of a character's outfit that a glTFMilo
+  character replaces.
+  - The name must start with `prefab_`, as the game's prefabs do, and have only letters,
+    digits, `_` and `-`, up to 63 of them. A name the game's prefabs already have is skipped,
+    with a warning.
+  - Its portrait is `gen/<name>.bmp_xbox` beside it. Rock Band 3 Deluxe's Characters list
+    loads portraits itself, from `char/prefab/images/gen/<name>_keep.bmp_xbox`, so with
+    Deluxe put a copy there.
+  - A saved character description (a BandCharDesc) at `gen/<name>`, no extension, is read
+    into it if there is one.
+  - Each character's scene is loaded whole when it's on stage, into the game's memory, which
+    a song can fill (see `main_heap_size` and `char_heap_size` in the
+    [settings reference](settings-reference.md)): a few large characters at once may not fit.
+  - Each one added is logged as `Custom character: <name>`.
+
 ### Song source icons
 
 As RB3E does (its `GameOriginIcons`), band3 shows an icon at the left of each song in

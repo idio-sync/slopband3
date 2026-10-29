@@ -385,6 +385,8 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 - A path over 250 characters is left out, with a warning, since the game can't open it.
 - Each replaced file is logged as `NewFile: <path>`. If a mod doesn't show up, set `log_level =
   debug` to also list every file read from the ARK, marked `(ARK)`.
+- As with RB3Enhanced, a loose file can also replace one object inside a scene, and add custom
+  characters and heads: see [Integrations](integrations.md#scene-objects-old-meshes-and-custom-characters).
 
 ## Laptops and other low-powered systems
 
