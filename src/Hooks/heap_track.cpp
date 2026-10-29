@@ -11,6 +11,9 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <sstream>
+#include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -43,6 +46,10 @@ constexpr uint32_t kPoolRawEnd = 0x82E069A0;
 constexpr uint32_t kPoolRawNext = 0x82E069A4;
 // a heap column for pool nodes in the dumps
 constexpr uint32_t kPoolHeap = 99;
+// DataNode::Load's PoolAllocs of a loaded array's DataArray (an array,
+// command or property node) and of a string or glob's, by return address
+constexpr uint32_t kLoadArrayAt = 0x8274BA88;
+constexpr uint32_t kLoadGlobAt = 0x8274BA40;
 constexpr int kFrames = 8;
 // the allocator itself (pools, MemHeap, MemAlloc, MemRealloc and friends):
 // frames in here say nothing about who asked
@@ -200,6 +207,9 @@ std::string Dump(uint8_t* base, const char* when) {
     std::map<std::pair<uint32_t, std::array<uint32_t, kFrames>>, Group> groups;
     // the same blocks by the script command that was running: heap, file, line
     std::map<std::array<uint32_t, 3>, Group> scripts;
+    // the DataArrays a script command's file read made (read_file and the
+    // like), to decode below
+    std::vector<std::pair<uint32_t, ScriptAt>> loaded_arrays;
     // main's (heap 0's) live blocks as [start, end), for the gaps between them
     std::vector<std::pair<uint32_t, uint32_t>> main_blocks;
     uint64_t total = 0;
@@ -220,6 +230,9 @@ std::string Dump(uint8_t* base, const char* when) {
             add(groups[{kPoolHeap, b.frames}], ptr, b, b.heap);
             if (b.script.file)
                 add(scripts[{kPoolHeap, b.script.file, b.script.line}], ptr, b, b.heap);
+            if (b.script.file &&
+                (b.frames[0] == kLoadArrayAt || b.frames[0] == kLoadGlobAt))
+                loaded_arrays.push_back({ptr, b.script});
         }
         n = ++g_dumps;
     }
@@ -300,6 +313,43 @@ std::string Dump(uint8_t* base, const char* when) {
             text(out, g->sample, std::min<uint32_t>(64, g->sample_bytes), false);
             out << "\n";
         }
+    }
+    // the DataArrays script commands' file reads made that are still live, by
+    // what they are: a DataArray is its nodes at +0, its file Symbol +4, its
+    // size (negative for a string's bytes) +8, its refs +10 and line +12; a
+    // node is its value then its type (5 a symbol)
+    {
+        auto str = [&](uint32_t addr) {
+            std::ostringstream s;
+            if ((addr >= 0x10000 && addr < 0x70000000) || IsCode(addr)) text(s, addr, 48, true);
+            return s.str();
+        };
+        std::map<std::tuple<uint32_t, uint32_t, std::string, int, int, std::string, int>,
+                 uint64_t>
+            kinds;
+        for (const auto& [ptr, at] : loaded_arrays) {
+            const int size = int16_t(*rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 8));
+            const int refs = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 10);
+            const int line = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 12);
+            std::string first;
+            const uint32_t nodes = Load32(base, ptr);
+            if (size > 0 && nodes) {
+                const uint32_t type = Load32(base, nodes + 4);
+                first = type == 5 ? str(Load32(base, nodes)) : "<type " + std::to_string(type) + ">";
+            } else if (size < 0 && nodes) {
+                first = "\"" + str(nodes) + "\"";
+            }
+            // the source line only for empty arrays, which say nothing else
+            kinds[{at.file, at.line, str(Load32(base, ptr + 4)), size < 0 ? -1 : size, refs,
+                   first, size == 0 ? line : -1}]++;
+        }
+        std::ofstream out(dir / ("heap_track-" + std::to_string(n) + "-" + name + "-arrays.csv"),
+                          std::ios::binary);
+        out << "script,line,file,size,refs,first,array_line,count\n";
+        for (const auto& [k, count] : kinds)
+            out << str(std::get<0>(k)) << "," << std::get<1>(k) << "," << std::get<2>(k) << ","
+                << std::get<3>(k) << "," << std::get<4>(k) << "," << std::get<5>(k) << ","
+                << std::get<6>(k) << "," << count << "\n";
     }
     REXLOG_INFO("Heap track #{} ({}): {} live blocks, {} bytes, {} callers; main {} bytes free "
                 "in {} gaps, the largest {} -> {}",
