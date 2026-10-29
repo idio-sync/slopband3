@@ -25,3 +25,21 @@ TEST_CASE("other files, devices and odd names aren't looked at") {
     CHECK(SceneObjectPath("ui/main/gen/main.milo_xbox", "../x").empty());
     CHECK(SceneObjectPath("ui/main/gen/main.milo_xbox", "a\\b").empty());
 }
+
+using band3::CustomCharacterName;
+
+TEST_CASE("a custom character is named for its .milo_xbox") {
+    CHECK(CustomCharacterName("prefab_mychar.milo_xbox") == "prefab_mychar");
+    CHECK(CustomCharacterName("my-prefab_2.MILO_XBOX") == "my-prefab_2");
+}
+
+TEST_CASE("other files and names aren't custom characters") {
+    CHECK(CustomCharacterName("prefab_mychar").empty());
+    CHECK(CustomCharacterName("prefab_mychar.bmp_xbox").empty());
+    CHECK(CustomCharacterName("mychar.milo_xbox").empty());
+    CHECK(CustomCharacterName(".milo_xbox").empty());
+    CHECK(CustomCharacterName("prefab my char.milo_xbox").empty());
+    CHECK(CustomCharacterName(std::string(64, 'x') + "prefab_.milo_xbox").empty());
+    CHECK(CustomCharacterName("prefab_" + std::string(56, 'x') + ".milo_xbox") ==
+          "prefab_" + std::string(56, 'x'));
+}

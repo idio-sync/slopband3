@@ -377,6 +377,27 @@ bool GameFileExists(std::string_view path) {
     return std::filesystem::is_regular_file(root / rex::to_path(native), ec);
 }
 
+std::vector<std::string> GameFolderFiles(std::string_view path) {
+    std::string native(path);
+    std::replace(native.begin(), native.end(), '/', '\\');
+    std::vector<std::string> names;
+    if (g_game_device) {
+        const fs::Entry* dir = g_game_device->ResolvePath(native);
+        if (!dir || !(dir->attributes() & fs::kFileAttributeDirectory)) return names;
+        for (const auto& child : dir->children()) {
+            if (!(child->attributes() & fs::kFileAttributeDirectory)) names.push_back(child->name());
+        }
+        return names;
+    }
+    const std::filesystem::path& root = GameDataRoot();
+    if (root.empty()) return names;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(root / rex::to_path(native), ec)) {
+        if (entry.is_regular_file(ec)) names.push_back(rex::path_to_utf8(entry.path().filename()));
+    }
+    return names;
+}
+
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root) {
     return user_data_root / "game";
 }

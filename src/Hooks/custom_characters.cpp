@@ -1,37 +1,81 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <unordered_map>
+#include <vector>
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
+#include "src/Hooks/milo_scene_paths.h"
 
-// RB3Enhanced's custom characters (source/MiloSceneHooks.c), ported: a head
-// for prefabs that hide their own. Addresses are RB3E's Xbox 360 TU5 ones
-// (include/ports_xbox360.h), which match this project's function map; layouts
-// are its include/rb3/BandCharDesc.h, checked against the generated
-// BandCharDesc::MakeOutfitPath and Outfit::GetPiece. See docs/integrations.md.
+// RB3Enhanced's custom characters (source/MiloSceneHooks.c), ported: each
+// char/main/custom/characters/gen/<name>.milo_xbox (glTFMilo's output) is
+// added to the game's prefabs as a session musician, with its own portrait,
+// and a head for prefabs that hide their own. Addresses are RB3E's Xbox 360
+// TU5 ones (include/ports_xbox360.h), which match this project's function
+// map; layouts are its include/rb3/BandCharDesc.h, checked against the
+// generated BandCharDesc::MakeOutfitPath, Outfit::GetPiece and
+// BandCharDesc::NewObject. See docs/integrations.md.
 
 extern "C" void __imp__BandCharDesc__MakeOutfitPath(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__DirLoader__LoadObjects(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GetPrefabPortraitPath(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(FilePath__Set);
 REX_EXTERN(FileExists);
+REX_EXTERN(Symbol__Symbol);
+REX_EXTERN(ObjectDir__FindObject);
+REX_EXTERN(BandCharDesc__NewObject);
+REX_EXTERN(FileStream____ct);
 
 namespace {
 
 // BandCharDesc
-constexpr uint32_t kBandCharDesc_Gender = 0x10;    // Symbol: male, female
-constexpr uint32_t kBandCharDesc_HideHead = 0x20;  // bool, its Head's
+constexpr uint32_t kBandCharDesc_ObjectOffset = 0x238;  // where its Hmx::Object is
+constexpr uint32_t kBandCharDesc_Vtable2 = 0x8;         // the vtable whose +4 places the Object
+constexpr uint32_t kBandCharDesc_Prefab = 0x0C;         // Symbol
+constexpr uint32_t kBandCharDesc_Gender = 0x10;         // Symbol: male, female
+constexpr uint32_t kBandCharDesc_HideHead = 0x20;       // bool, its Head's
+constexpr uint32_t kBandCharDesc_Parts = 0x78;          // its Outfit's 12 pieces, eyebrows first
+constexpr uint32_t kOutfitParts = 12;
+constexpr uint32_t kOutfitPiece_Size = 0x18;
+constexpr uint32_t kOutfitPiece_Name = 0x8;  // Symbol
 
+// Hmx::Object's vtable
+constexpr uint32_t kObject_Load = 10;     // void (Object*, BinStream&)
+constexpr uint32_t kObject_SetName = 16;  // void (Object*, const char*, ObjectDir*)
+
+// BinStream's vtable, and FileStream (see milo_scene.cpp)
+constexpr uint32_t kBinStream_Dtor = 0;  // (BinStream*, int flags), 0 doesn't free it
+constexpr uint32_t kBinStream_ReadImpl = 8;
+constexpr uint32_t kBinStream_SeekImpl = 10;
+constexpr uint32_t kBinStream_LittleEndian = 4;
+constexpr uint32_t kFileStream_Size = 40;
+constexpr uint32_t kFileStream_Fail = 28;
+
+constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
 constexpr uint32_t kOutfitPathRoot = 0x82E06E14;
 constexpr uint32_t kString_Chars = 8;
 
+constexpr const char* kPrefabsMilo = "char/main/shared/prefabs.milo";
+constexpr const char* kCustomFolder = "char/main/custom/characters/";
+// RB3E keeps up to 128
+constexpr size_t kMaxCustomCharacters = 256;
+
 uint32_t Load32(uint8_t* base, uint32_t addr) {
     return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+}
+
+void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
+    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {
@@ -47,14 +91,38 @@ PPCContext CallContext(const PPCContext& ctx, uint32_t reserve) {
     return call;
 }
 
+// calls the object's virtual method `slot`; the arguments after `this` are set in `call`
+void CallVirtual(PPCContext& call, uint8_t* base, uint32_t object, uint32_t slot) {
+    const uint32_t method = Load32(base, Load32(base, object) + slot * 4);
+    call.r3.u64 = object;
+    rex::runtime::ResolveIndirectFunction(method)(call, base);
+}
+
+// a guest copy of text below the caller's frame, at `below` under it, for a
+// call that copies it
+uint32_t StackString(const PPCContext& ctx, uint8_t* base, uint32_t below, const std::string& text) {
+    const uint32_t addr = ctx.r1.u32 - below;
+    std::memcpy(base + addr, text.c_str(), text.size() + 1);
+    return addr;
+}
+
+// the game's Symbol for name: its interned string, which lasts
+uint32_t MakeSymbol(PPCContext& ctx, uint8_t* base, const std::string& name) {
+    const uint32_t text = StackString(ctx, base, 0x300, name);
+    const uint32_t symbol = ctx.r1.u32 - 0x310;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = symbol;
+    call.r4.u64 = text;
+    Symbol__Symbol(call, base);
+    return Load32(base, symbol);
+}
+
 // whether the game can read the ARK path `gen_path` (a gen/..._xbox one): a
 // loose file, or one in the ARK
 bool GameHas(PPCContext& ctx, uint8_t* base, const std::string& gen_path) {
     if (band3::GameFileExists(band3::LooseName(gen_path))) return true;
-    const uint32_t guest_path = ctx.r1.u32 - 0x300;
-    std::memcpy(base + guest_path, gen_path.c_str(), gen_path.size() + 1);
     PPCContext call = CallContext(ctx, 0x400);
-    call.r3.u64 = guest_path;
+    call.r3.u64 = StackString(ctx, base, 0x300, gen_path);
     call.r4.u64 = 0;
     FileExists(call, base);
     return (call.r3.u32 & 0xFF) != 0;
@@ -62,31 +130,156 @@ bool GameHas(PPCContext& ctx, uint8_t* base, const std::string& gen_path) {
 
 // FilePath::Set(out, root, path), as MakeOutfitPath ends
 void SetOutfitPath(PPCContext& ctx, uint8_t* base, uint32_t out, const std::string& path) {
-    const uint32_t guest_path = ctx.r1.u32 - 0x300;
-    std::memcpy(base + guest_path, path.c_str(), path.size() + 1);
     PPCContext call = CallContext(ctx, 0x400);
     call.r3.u64 = out;
     call.r4.u64 = Load32(base, kOutfitPathRoot + kString_Chars);
-    call.r5.u64 = guest_path;
+    call.r5.u64 = StackString(ctx, base, 0x300, path);
     FilePath__Set(call, base);
 }
 
 std::atomic<bool> g_head_logged[2];
 
+// the custom characters added to the prefabs, each with a guest copy of its
+// portrait's path, made once and kept
+std::mutex g_mutex;
+std::vector<std::string> g_characters;
+std::unordered_map<std::string, uint32_t> g_portraits;
+
+bool IsCustomCharacter(const char* name) {
+    std::lock_guard lock(g_mutex);
+    return std::find(g_characters.begin(), g_characters.end(), name) != g_characters.end();
+}
+
+// Reads a saved BandCharDesc (RB3E's optional gen/<name> beside the scene)
+// into the new prefab. RB3E takes a first word over 0xFFFF for a
+// little-endian file.
+bool LoadDescription(PPCContext& ctx, uint8_t* base, uint32_t object, const std::string& path) {
+    const uint32_t stream = ctx.r1.u32 - 0x380;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = stream;
+    call.r4.u64 = StackString(ctx, base, 0x300, path);
+    call.r5.u64 = 0;  // through NewFile, which finds the loose file
+    call.r6.u64 = 0;
+    FileStream____ct(call, base);
+    const bool opened = !base[stream + kFileStream_Fail];
+    if (opened) {
+        const uint32_t first_word = ctx.r1.u32 - 0x3A0;
+        std::memset(base + first_word, 0, 4);
+        call = CallContext(ctx, 0x400);
+        call.r4.u64 = first_word;
+        call.r5.u64 = 4;
+        CallVirtual(call, base, stream, kBinStream_ReadImpl);
+        base[stream + kBinStream_LittleEndian] = Load32(base, first_word) > 0xFFFF ? 1 : 0;
+        call = CallContext(ctx, 0x400);
+        call.r4.u64 = 0;
+        call.r5.u64 = 0;  // kSeekBegin
+        CallVirtual(call, base, stream, kBinStream_SeekImpl);
+        call = CallContext(ctx, 0x400);
+        call.r4.u64 = stream;
+        CallVirtual(call, base, object, kObject_Load);
+    }
+    call = CallContext(ctx, 0x400);
+    call.r4.u64 = 0;
+    CallVirtual(call, base, stream, kBinStream_Dtor);
+    return opened;
+}
+
+// Adds a prefab for each custom character to the prefabs' ObjectDir, as RB3E
+// does: a new BandCharDesc, read from a saved one if there is one, else
+// naming itself as its prefab, with every outfit piece empty but the
+// eyebrows, named for the character, which MakeOutfitPath (below) turns into
+// the character's scene.
+void AddCustomCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
+    const std::string gen_folder = std::string(kCustomFolder) + "gen";
+    std::vector<std::string> names;
+    for (const std::string& file : band3::GameFolderFiles(gen_folder)) {
+        const std::string name = band3::CustomCharacterName(file);
+        if (name.empty()) {
+            if (band3::detail::EndsWithNoCase(file, ".milo_xbox")) {
+                REXLOG_WARN("Custom character: {}/{} isn't one: its name needs \"prefab_\" in it, "
+                            "up to {} letters, digits, _ and -",
+                            gen_folder, file, band3::kMaxCustomCharacterName);
+            }
+            continue;
+        }
+        names.push_back(name);
+    }
+    std::sort(names.begin(), names.end());
+    if (names.size() > kMaxCustomCharacters) {
+        REXLOG_WARN("Custom character: {} found, only the first {} are added", names.size(),
+                    kMaxCustomCharacters);
+        names.resize(kMaxCustomCharacters);
+    }
+
+    {
+        std::lock_guard lock(g_mutex);
+        g_characters.clear();
+    }
+    const uint32_t null_symbol = Load32(base, kNullSymbol);
+    for (const std::string& name : names) {
+        PPCContext call = CallContext(ctx, 0x400);
+        call.r3.u64 = prefabs;
+        call.r4.u64 = StackString(ctx, base, 0x300, name);
+        call.r5.u64 = 0;
+        ObjectDir__FindObject(call, base);
+        if (call.r3.u32) {
+            REXLOG_WARN("Custom character: {} is a prefab the game has already, so it isn't added",
+                        name);
+            continue;
+        }
+
+        call = CallContext(ctx, 0x400);
+        BandCharDesc__NewObject(call, base);
+        const uint32_t object = call.r3.u32;
+        if (!object) {
+            REXLOG_WARN("Custom character: couldn't make a prefab for {}", name);
+            continue;
+        }
+        const uint32_t desc = object - kBandCharDesc_ObjectOffset;
+        if (Load32(base, Load32(base, desc + kBandCharDesc_Vtable2) + 4) + 8 != kBandCharDesc_ObjectOffset) {
+            REXLOG_ERROR("Custom character: a BandCharDesc isn't laid out as RB3E's, so none are added");
+            return;
+        }
+
+        const uint32_t symbol = MakeSymbol(ctx, base, name);
+        const std::string description = gen_folder + "/" + name;
+        const bool saved = band3::GameFileExists(band3::LooseName(description)) &&
+                           LoadDescription(ctx, base, object, description);
+        if (!saved) Store32(base, desc + kBandCharDesc_Prefab, symbol);
+        for (uint32_t i = 0; i < kOutfitParts; i++) {
+            Store32(base, desc + kBandCharDesc_Parts + i * kOutfitPiece_Size + kOutfitPiece_Name,
+                    i == 0 ? symbol : null_symbol);
+        }
+
+        call = CallContext(ctx, 0x400);
+        call.r4.u64 = symbol;
+        call.r5.u64 = prefabs;
+        CallVirtual(call, base, object, kObject_SetName);
+        {
+            std::lock_guard lock(g_mutex);
+            g_characters.push_back(name);
+        }
+        REXLOG_INFO("Custom character: {}{}", name, saved ? " (with its saved description)" : "");
+    }
+}
+
 }  // namespace
 
 // BandCharDesc::MakeOutfitPath(BandCharDesc*, Symbol part, FilePath* out): the
-// .milo a character's part is loaded from, or "" for none. A prefab whose
-// description hides its head (one made whole in a single scene) gets no head;
-// with a char/main/head/<gender>/head_custom.milo in the game, RB3E loads that
-// as the head instead, as this does.
+// .milo a character's part is loaded from, or "" for none.
+// - A prefab whose description hides its head (one made whole in a single
+//   scene) gets no head; with a char/main/head/<gender>/head_custom.milo in
+//   the game, RB3E loads that as the head instead, as this does.
+// - A custom character's eyebrows (see AddCustomCharacters) are its whole
+//   scene, char/main/custom/characters/<name>.milo.
 extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
     const uint32_t desc = ctx.r3.u32;
     const uint32_t out = ctx.r5.u32;
     const char* part = GuestStr(base, ctx.r4.u32);
     if (desc && out && part && std::strcmp(part, "head") == 0 && base[desc + kBandCharDesc_HideHead]) {
         const char* gender = GuestStr(base, Load32(base, desc + kBandCharDesc_Gender));
-        const bool female = gender && std::strcmp(gender, "female") == 0;        if (gender && (female || std::strcmp(gender, "male") == 0)) {
+        const bool female = gender && std::strcmp(gender, "female") == 0;
+        if (gender && (female || std::strcmp(gender, "male") == 0)) {
             const std::string folder = std::string("char/main/head/") + gender + "/";
             if (GameHas(ctx, base, folder + "gen/head_custom.milo_xbox")) {
                 const std::string path = folder + "head_custom.milo";
@@ -98,5 +291,59 @@ extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
             }
         }
     }
+    if (desc && out && part && std::strcmp(part, "eyebrows") == 0) {
+        const char* name = GuestStr(base, Load32(base, desc + kBandCharDesc_Parts + kOutfitPiece_Name));
+        if (name && IsCustomCharacter(name)) {
+            SetOutfitPath(ctx, base, out, std::string(kCustomFolder) + name + ".milo");
+            return;
+        }
+    }
     __imp__BandCharDesc__MakeOutfitPath(ctx, base);
+}
+
+// DirLoader::LoadObjects(FilePath*, callback, BinStream*): a scene loaded
+// whole, returning its ObjectDir. After the game's prefabs, the custom
+// characters are added to them.
+extern "C" REX_FUNC(DirLoader__LoadObjects) {
+    const uint32_t path = ctx.r3.u32;
+    const char* text = path ? GuestStr(base, Load32(base, path + kString_Chars)) : nullptr;
+    if (!text || std::strcmp(text, kPrefabsMilo) != 0) {
+        __imp__DirLoader__LoadObjects(ctx, base);
+        return;
+    }
+    __imp__DirLoader__LoadObjects(ctx, base);
+    const uint32_t prefabs = ctx.r3.u32;
+    if (!prefabs) {
+        REXLOG_WARN("Custom character: the game's {} didn't load, so none are added", kPrefabsMilo);
+        return;
+    }
+    AddCustomCharacters(ctx, base, prefabs);
+    ctx.r3.u64 = prefabs;
+}
+
+// GetPortraitPath(PrefabChar*): the picture shown for a prefab, a path with
+// its name in it (Rock Band 3 Deluxe's are char/prefab/images/<name>_keep.bmp).
+// A custom character's is char/main/custom/characters/<name>.bmp, so
+// gen/<name>.bmp_xbox on disk. Rock Band 3 Deluxe's overshell Characters list
+// loads its portraits itself, from char/prefab/images/gen/<name>_keep.bmp_xbox
+// (ui/overshell/slot_states.dta), which a loose file there gives it.
+extern "C" REX_FUNC(GetPrefabPortraitPath) {
+    __imp__GetPrefabPortraitPath(ctx, base);
+    const char* path = GuestStr(base, ctx.r3.u32);
+    if (!path) return;
+    std::lock_guard lock(g_mutex);
+    // the longest name in it, so prefab_a doesn't take prefab_ab's
+    const std::string* found = nullptr;
+    for (const std::string& name : g_characters) {
+        if (std::strstr(path, name.c_str()) && (!found || name.size() > found->size())) found = &name;
+    }
+    if (!found) return;
+    uint32_t& portrait = g_portraits[*found];
+    if (!portrait) {
+        const std::string text = std::string(kCustomFolder) + *found + ".bmp";
+        portrait = rex::system::kernel_memory()->SystemHeapAlloc(static_cast<uint32_t>(text.size() + 1), 4);
+        if (!portrait) return;
+        std::memcpy(base + portrait, text.c_str(), text.size() + 1);
+    }
+    ctx.r3.u64 = portrait;
 }

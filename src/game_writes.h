@@ -1,6 +1,8 @@
 #pragma once
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace rex {
 class Runtime;
@@ -37,5 +39,10 @@ bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
 // while band3 runs isn't there until the next launch. Without the mount, the
 // game data alone, as the SDK mounts it.
 bool GameFileExists(std::string_view path);
+
+// The names of the files (not folders) in game:\'s folder at path, listed as
+// GameFileExists sees them: the writes folder's and the game data's together.
+// Empty if there's no such folder.
+std::vector<std::string> GameFolderFiles(std::string_view path);
 
 }
