@@ -157,8 +157,9 @@ private:
 };
 
 // kVr: the VR headset's rate while a session runs (vr_game_rate, VrGameCap),
-// in place of frame_cap's
-enum class FrameCapMode { kOff, kDisplay, kAuto, kFixed, kVr };
+// in place of frame_cap's; kCrt: the CRT's field rate while crt_output is
+// connected to a MiSTer (groovy_sender.h), in place of both
+enum class FrameCapMode { kOff, kDisplay, kAuto, kFixed, kVr, kCrt };
 
 struct FrameCapSetting {
     FrameCapMode mode = FrameCapMode::kOff;
@@ -190,6 +191,7 @@ inline const char* FrameCapModeName(FrameCapMode mode) {
     case FrameCapMode::kAuto: return "auto";
     case FrameCapMode::kFixed: return "fixed";
     case FrameCapMode::kVr: return "vr";
+    case FrameCapMode::kCrt: return "crt";
     case FrameCapMode::kOff: break;
     }
     return "off";
@@ -383,6 +385,11 @@ inline FrameCap VrGameCap(std::string_view setting, int64_t refresh_ns) {
 // stops: while set it paces the game instead of frame_cap, turning the
 // SDK's vsync off as frame_cap's would. Any thread; logged as it changes.
 void SetVrCap(const FrameCap& cap);
+// The CRT's cap, set by the CRT output's thread while a MiSTer answers and
+// cleared as it stops: in place of VR's and frame_cap's while set. The
+// thread steers its beat (NudgeBeat) to the MiSTer's raster; PhaseLock
+// doesn't (PhaseLockSteers is false for kCrt). Any thread.
+void SetCrtCap(const FrameCap& cap);
 
 // Starts the cap at startup, once the GPU plugin is loaded and before the
 // runtime starts its vblank thread (Band3App::StartFrameCap): reads the display under `native_window`, turns the SDK's vsync

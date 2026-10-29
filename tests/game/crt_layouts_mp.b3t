@@ -1,0 +1,67 @@
+# The CRT output's relayout (crt_layouts.b3t) with two players, guitar and
+# drums: render_multiplayer.b3t's screens as the CRT gets them, each a
+# `crt_shot crt-screen-mp2-<kind>`. With the fake MiSTer as crt_layouts.b3t has it:
+#   python tools/band3ctl.py --port 21143 launch --fresh -- --crt_output=true --crt_mister_address=127.0.0.1 --test_random_seed=21
+#   python tools/band3ctl.py --port 21143 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21143 run tests/game/crt_layouts_mp.b3t
+# crt_layouts_mp4.b3t does four parts, the vocals' strip across the top.
+
+# the welcome hint, whose first choice customizes the band; back out of that
+# to the main menu
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+set autoplay true
+set forced_venue arena_04
+set song_speed 1
+# player 2 joins on drums, as a guest (skip_profile_prompt answers RB3's
+# Choose Profile with No Profile)
+p2 instrument drums
+sleep 1s
+p2 press start
+sleep 2s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1500ms
+press green
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+crt_shot crt-screen-mp2-part
+# player 1: Guitar, Expert; player 2 (drums press A for green): Drums, its
+# default difficulty
+press green
+sleep 500ms
+press green
+sleep 1s
+p2 press a
+sleep 1s
+p2 press a
+wait in_game timeout=60s
+expect song=20thcenturyboy
+wait frames=600 timeout=60s
+crt_shot crt-screen-mp2-10s
+wait frames=900 timeout=60s
+crt_shot crt-screen-mp2-25s
+wait frames=900 timeout=60s
+crt_shot crt-screen-mp2-40s
+# the pause menu, an overlay on the same screen, and on again
+press start
+sleep 500ms
+crt_shot crt-screen-mp2-pause
+press green
+sleep 2s
+# the results
+wait screen=coop_endgame_screen timeout=300s
+sleep 2s
+crt_shot crt-screen-mp2-results
+crt_status

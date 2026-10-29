@@ -65,6 +65,50 @@ Background modifier, or `forced_venue = none`) they stay dark. **Black backgroun
 venue drawn black, with the band hidden, so the kits light as usual. It costs what a venue
 costs. A forced venue still wins.
 
+## CRT TV (Groovy_MiSTer)
+
+band3 can play on a CRT TV through a [MiSTer](https://github.com/MiSTer-devel) running the
+[Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer) core: it sends the game's picture and
+sound over the network, and the MiSTer turns them into a real NTSC 480i signal. The PC's window
+keeps its own picture. The client is ported from
+[MiSTer_GroovyRelay](https://github.com/idio-sync/MiSTer_GroovyRelay), and its settings match
+the relay's, so a CRT already set up for the relay needs the same values here. They're in
+Settings > Graphics > **CRT TV (MiSTer)**, with the native renderer (`renderer native`, the
+Windows default).
+
+- Load the Groovy core on the MiSTer, then turn on **Play on a CRT TV** (`crt_output`) and
+  give the **MiSTer's address** (`crt_mister_address`). band3 asks again every 2 seconds
+  until the MiSTer answers, and the game runs on its own frame cap meanwhile.
+- While it's connected, the game runs at the CRT's 59.94 fields a second, locked to the
+  MiSTer's raster, in place of `frame_cap`: each frame becomes one field, as on a 360. A
+  frame is sent one field after it's drawn, a fixed delay, so run the game's calibration again
+  for the CRT.
+- **Fit to 4:3** (`crt_aspect`): Rock Band 3 has no 4:3 layout of its own. A 360 on a 4:3 TV
+  letterboxes its 16:9 picture. The default, **Rearranged for 4:3** (`relayout`), shows the
+  venue's middle in songs, with the tracks and the HUD moved in and scaled to fit inside
+  the CRT's safe area (`crt_safe_area`). Menus, the pause menu and anything it can't rearrange
+  letterbox. **Letterbox** is the 360's picture; **Crop** the middle 4:3; **Squeezed**
+  (`anamorphic`) is for a 16:9 CRT.
+
+<img src="images/crt-letterbox-vs-relayout.jpg" alt="20th Century Boy on the CRT at 4:3: letterboxed, everything at three quarters between bars, beside rearranged, the venue filling the screen and the track at full size with the meter, score, lyrics and title moved in from the 16:9 edges" width="640">
+
+<img src="images/crt-relayout-4parts.jpg" alt="Four parts rearranged for 4:3: guitar, drums and keys tracks scaled to fit side by side, the vocals' strip across the top, the meter and score inside the safe area" width="320">
+
+The CRT's picture as the TV shows it (480 lines at 4:3): one player letterboxed and
+rearranged, and four parts rearranged.
+
+- The picture's size and position (`crt_h_size`, `crt_v_size`, `crt_h_offset`,
+  `crt_v_offset`) are the relay's `picture_h_size` and the rest; **Calibration pattern**
+  (`crt_pattern`) shows the relay's grid and safe areas in place of the game while setting
+  them. **Flicker filter** (`crt_flicker_filter`) softens thin lines on the interlaced
+  picture, as a 360 does; if moving pictures comb, try the other **Field order**.
+- **Sound on the CRT** (`crt_audio`): the game's sound goes to the MiSTer too, as stereo.
+  The PC's sound plays as well; mute it (`audio_mute`) to hear the CRT's alone.
+- band3's own menus (its pause menu, F4, the on-screen keyboard, the Rooms panel) are drawn
+  on the PC's window only.
+- The harness's `crt_status` and `crt_shot` show what the CRT gets, and
+  `tools/fake_groovy.py` stands in for a MiSTer ([test harness](test-harness.md)).
+
 ## Home Assistant
 
 band3 can tell [Home Assistant](https://www.home-assistant.io) what the game is doing,

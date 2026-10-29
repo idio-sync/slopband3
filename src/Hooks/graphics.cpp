@@ -245,6 +245,7 @@ struct CapState {
     FrameCapSetting setting;
     RefreshRate display;  // the last rate read
     FrameCap vr;          // SetVrCap's, in place of the setting's while set
+    FrameCap crt;         // SetCrtCap's, in place of both while set
     FrameCap cap;         // what's published
     bool published = false;
 };
@@ -296,6 +297,11 @@ void LogCap(const FrameCap& cap, const FrameCapSetting& setting, RefreshRate dis
                     "place of frame_cap",
                     cap.hz, ms);
         return;
+    case FrameCapMode::kCrt:
+        REXLOG_INFO("Frame cap: {:.3f} Hz for the CRT (crt_output) -> {:.3f} ms, in place of "
+                    "frame_cap",
+                    cap.hz, ms);
+        return;
     case FrameCapMode::kOff: break;
     }
     if (setting.mode == FrameCapMode::kOff)
@@ -308,7 +314,8 @@ void LogCap(const FrameCap& cap, const FrameCapSetting& setting, RefreshRate dis
 // publishes the display's rate and what the setting comes to on it now,
 // logging the cap when that changes; whether the cap is on. g_cap.mutex held.
 bool Publish() {
-    const FrameCap cap = g_cap.vr.period_ns > 0
+    const FrameCap cap = g_cap.crt.period_ns > 0 ? g_cap.crt
+                         : g_cap.vr.period_ns > 0
                              ? g_cap.vr
                              : ResolveFrameCap(g_cap.setting, g_cap.display.num, g_cap.display.den);
     g_display_hz.store(g_cap.display.den ? double(g_cap.display.num) / g_cap.display.den : 0,
@@ -380,7 +387,9 @@ void StartFrameCap(void* native_window, std::function<void(std::function<void()>
     g_cap.setting = ParseFrameCap(REXCVAR_GET(frame_cap)).value_or(FrameCapSetting{});
     g_cap.display = launcher::DisplayRefresh(native_window);
     const bool on = Publish();
-    const double hz = g_cap.cap.hz;
+    // the CRT output runs the game at its 59.94 once its MiSTer answers
+    // (SetCrtCap), so the guest's rate goes with that, not the display's
+    const double hz = REXCVAR_GET(crt_output) ? 60000.0 / 1001.0 : g_cap.cap.hz;
     lock.unlock();
     if (on) {
         SetVsyncForCap(true);
@@ -421,6 +430,14 @@ void SetVrCap(const FrameCap& cap) {
     g_cap.vr = cap;
     // the poller publishes it, and turns vsync off or back as the cap
     // comes and goes, as for frame_cap's changes
+    g_cap.setting_changed = true;
+    g_cap.wake.notify_one();
+}
+
+void SetCrtCap(const FrameCap& cap) {
+    std::lock_guard lock(g_cap.mutex);
+    if (cap.mode == g_cap.crt.mode && cap.period_ns == g_cap.crt.period_ns) return;
+    g_cap.crt = cap;
     g_cap.setting_changed = true;
     g_cap.wake.notify_one();
 }

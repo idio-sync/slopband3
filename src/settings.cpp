@@ -278,6 +278,81 @@ REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
 
+// Band3/Graphics/CRT: the picture and sound streamed to a MiSTer running the Groovy_MiSTer
+// core, for a CRT TV (src/Groovy/groovy_sender.h); native renderer only
+
+REXCVAR_DEFINE_BOOL(crt_output, false, "Band3/Graphics/CRT",
+    "Native renderer (renderer native or both): stream the game's picture and sound over the "
+    "network to a MiSTer running the Groovy_MiSTer core (load it on the MiSTer first), which "
+    "plays them on a CRT TV as NTSC 480i. The window's picture stays as it is. While it's "
+    "on, the game runs at the CRT's 59.94 fields a second, locked to it. Run the game's "
+    "calibration again for the CRT");
+
+REXCVAR_DEFINE_STRING(crt_mister_address, "", "Band3/Graphics/CRT",
+    "With crt_output: the MiSTer's address or host name (UDP port 32100)");
+
+REXCVAR_DEFINE_STRING(crt_aspect, "relayout", "Band3/Graphics/CRT",
+    "With crt_output: how the 16:9 game fits the CRT's 4:3. relayout: songs rearranged for "
+    "4:3 (the venue's middle, the tracks and HUD moved in and scaled to fit), anything else "
+    "letterboxed; letterbox: the whole picture with bars, as a 360 on a 4:3 TV; crop: the "
+    "middle 4:3; anamorphic: squeezed into 4:3, for a 16:9 CRT")
+    .allowed({"relayout", "letterbox", "crop", "anamorphic"});
+
+REXCVAR_DEFINE_STRING(crt_flicker_filter, "light", "Band3/Graphics/CRT",
+    "With crt_output: blends each line a little with the lines above and below it, which "
+    "stops thin lines twittering on an interlaced CRT, as a 360 does. off, light, full")
+    .allowed({"off", "light", "full"});
+
+REXCVAR_DEFINE_STRING(crt_field_order, "bff", "Band3/Graphics/CRT",
+    "With crt_output: which field the MiSTer is sent while it scans which. bff is "
+    "MiSTer_GroovyRelay's default; if moving pictures comb or shimmer, try tff")
+    .allowed({"bff", "tff"});
+
+REXCVAR_DEFINE_DOUBLE(crt_h_size, 100.0, "Band3/Graphics/CRT",
+    "With crt_output: the picture's width, percent of the CRT's (80 to 100), smaller to see "
+    "edges a CRT cuts off; the border is black. As MiSTer_GroovyRelay's picture_h_size")
+    .range(80.0, 100.0);
+
+REXCVAR_DEFINE_DOUBLE(crt_v_size, 100.0, "Band3/Graphics/CRT",
+    "With crt_output: the picture's height, percent of the CRT's (80 to 100). As "
+    "MiSTer_GroovyRelay's picture_v_size")
+    .range(80.0, 100.0);
+
+REXCVAR_DEFINE_INT32(crt_h_offset, 0, "Band3/Graphics/CRT",
+    "With crt_output: moves the picture right (+) or left, in pixels of 720. As "
+    "MiSTer_GroovyRelay's picture_h_offset")
+    .range(-72, 72);
+
+REXCVAR_DEFINE_INT32(crt_v_offset, 0, "Band3/Graphics/CRT",
+    "With crt_output: moves the picture down (+) or up, in lines of a field. As "
+    "MiSTer_GroovyRelay's picture_v_offset")
+    .range(-28, 28);
+
+REXCVAR_DEFINE_INT32(crt_safe_area, 90, "Band3/Graphics/CRT",
+    "With crt_aspect relayout: the share of the picture, percent each way, the rearranged "
+    "tracks and HUD keep within, clear of what a CRT cuts off at its edges")
+    .range(80, 100);
+
+REXCVAR_DEFINE_BOOL(crt_audio, true, "Band3/Graphics/CRT",
+    "With crt_output: send the game's sound to the MiSTer too, as stereo. The PC's sound "
+    "plays as well; mute it (audio_mute) to hear the MiSTer alone");
+
+REXCVAR_DEFINE_BOOL(crt_lz4, true, "Band3/Graphics/CRT",
+    "With crt_output: compress each field (LZ4) before it's sent, a third or less of the "
+    "network's load. Off sends 518 KB a field, 31 MB/s");
+
+REXCVAR_DEFINE_BOOL(crt_pattern, false, "Band3/Graphics/CRT",
+    "With crt_output: show MiSTer_GroovyRelay's calibration pattern on the CRT in place of the "
+    "game (a grid, the 95 and 90 percent safe areas, a circle), to set the picture's size and "
+    "position");
+
+REXCVAR_DEFINE_DOUBLE(crt_frame_lead_ms, 4.0, "Band3/Graphics/CRT",
+    "With crt_output: how long before each field is sent the game's frame for it should be "
+    "ready, in ms; the game's frames are moved to keep it. Less is less delay, but a frame "
+    "a little slower than the rest then misses its field (the CRT shows the frame before "
+    "again)")
+    .range(1.0, 12.0);
+
 // Band3/Graphics/Emulated: the emulated GPU, with renderer emulated or both. The emulated GPU's
 // own settings (vsync, resolution_scale, ...) are the plugin's, in its categories.
 

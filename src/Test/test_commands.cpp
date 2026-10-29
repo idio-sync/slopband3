@@ -1703,6 +1703,13 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "port_mapping_status") return PortMappingStatus(target, args);
     if (verb == "native_view") return NativeView(target, args);
     if (verb == "present_stats") return PresentStatsCommand(target, args);
+    if (verb == "crt_status" || verb == "crt_shot") {
+        if (verb == "crt_status" ? args.size() != 1 : args.size() > 2)
+            return Error(target, "usage: crt_status, crt_shot [name]");
+        std::string json;
+        if (std::string error = target.Crt(args, json); !error.empty()) return Error(target, error);
+        return Ok(json);
+    }
     if (verb == "heap_track") return HeapTrackCommand(target, args);
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);

@@ -87,6 +87,16 @@ constexpr Choice kRenderers[] = {
 
 constexpr Choice kNativeMsaa[] = {{"1", "Off"}, {"2", "Game's (2x)"}, {"4", "4x"}};
 
+// the CRT output's (src/Groovy)
+constexpr Choice kCrtAspects[] = {
+    {"relayout", "Rearranged for 4:3"},
+    {"letterbox", "Letterbox"},
+    {"crop", "Crop to 4:3"},
+    {"anamorphic", "Squeezed (16:9 CRT)"},
+};
+constexpr Choice kCrtFlicker[] = {{"off", "Off"}, {"light", "Light"}, {"full", "Full"}};
+constexpr Choice kCrtFieldOrder[] = {{"bff", "Bottom first"}, {"tff", "Top first"}};
+
 // native_view_shadow_scale's: the characters' self-shadow maps, times the game's 512x512
 constexpr Choice kShadowScales[] = {
     {"1", "Game's (512)"},
@@ -173,6 +183,7 @@ constexpr Condition kWithEvents{"events_enabled", "true"};
 constexpr Condition kWithGoCentral{"gocentral", "true"};
 constexpr Condition kWithLiveless{"liveless", "true"};
 constexpr Condition kWithHotspot{"wifi_hotspot", "true"};
+constexpr Condition kWithCrt{"crt_output", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
 // a broker's host turns Home Assistant's MQTT on
 constexpr Condition kWithHaBroker{.cvar = "ha_mqtt_host", .not_empty = true};
@@ -418,6 +429,69 @@ constexpr Setting kSettings[] = {
      .about = "Threads that unpack a song's or a camera cut's new textures and meshes, so the "
               "picture holds for less time. On a processor with four threads or fewer, 1 or "
               "Off leaves more of it to the game."},
+    // the CRT output (src/Groovy/groovy_sender.h)
+    {.cvar = "crt_output", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Play on a CRT TV", .widget = kCheckbox, .renderers = kWithNative,
+     .note = "Run the game's calibration again for the CRT",
+     .about = "Sends the game's picture and sound to a MiSTer running the Groovy_MiSTer core, "
+              "which plays them on a CRT TV as NTSC 480i. Load the core on the MiSTer first. "
+              "This window's picture stays as it is."},
+    {.cvar = "crt_mister_address", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "MiSTer's address", .widget = kText, .shown_when = kWithCrt,
+     .renderers = kWithNative, .about = "The MiSTer's IP address or name on your network."},
+    {.cvar = "crt_aspect", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Fit to 4:3", .widget = kCombo, .choices = kCrtAspects, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .about = "Rearranged: in songs the venue's middle, with the tracks and HUD moved in to "
+              "fit; menus letterboxed. Letterbox: the whole picture with bars, as a 360 shows it "
+              "on a 4:3 TV. Crop: the middle 4:3. Squeezed: for a 16:9 CRT."},
+    {.cvar = "crt_flicker_filter", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Flicker filter", .widget = kCombo, .choices = kCrtFlicker, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .about = "Softens thin lines a little so they don't twitter on an interlaced CRT, as a "
+              "360 does."},
+    {.cvar = "crt_field_order", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Field order", .widget = kCombo, .choices = kCrtFieldOrder,
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "If moving pictures comb or shimmer on the CRT, try the other."},
+    {.cvar = "crt_h_size", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Picture width", .widget = kFloatSlider, .range = Range{80, 100, 1}, .unit = "%",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "Smaller to see edges your CRT cuts off. As MiSTer_GroovyRelay's picture size."},
+    {.cvar = "crt_v_size", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Picture height", .widget = kFloatSlider, .range = Range{80, 100, 1}, .unit = "%",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "Smaller to see the top and bottom your CRT cuts off."},
+    {.cvar = "crt_h_offset", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Move right", .widget = kIntStepper, .range = Range{-72, 72, 1}, .unit = "px",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "Moves the picture right, or left below 0."},
+    {.cvar = "crt_v_offset", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Move down", .widget = kIntStepper, .range = Range{-28, 28, 1}, .unit = "lines",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "Moves the picture down, or up below 0."},
+    {.cvar = "crt_pattern", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Calibration pattern", .widget = kCheckbox, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .about = "Shows a grid and the safe areas on the CRT in place of the game, to set the "
+              "picture's size and position."},
+    {.cvar = "crt_safe_area", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Safe area", .widget = kIntStepper, .range = Range{80, 100, 1}, .unit = "%",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "How far in from the CRT's edges the rearranged tracks and HUD keep."},
+    {.cvar = "crt_audio", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Sound on the CRT", .widget = kCheckbox, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .about = "Sends the game's sound to the MiSTer too. Mute this PC's to hear only the CRT's."},
+    {.cvar = "crt_lz4", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Compress the picture", .widget = kCheckbox, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .about = "A third or less of the network's load. Off sends 31 MB a second."},
+    {.cvar = "crt_frame_lead_ms", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Frame lead", .widget = kFloatSlider, .range = Range{1, 12, 0.5}, .unit = "ms",
+     .shown_when = kWithCrt, .renderers = kWithNative,
+     .about = "How early each frame is ready before the CRT needs it. Less is less delay; "
+              "raise it if the CRT repeats frames now and then."},
 
     // Audio
     {.cvar = "audio_maxqframes", .category = kAudio, .section = "Output",

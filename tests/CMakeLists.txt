@@ -155,7 +155,13 @@ add_executable(band3_tests
     hotspot_plan_test.cpp
     hotspot_windows_plan_test.cpp
     heap_report_test.cpp
+    groovy_test.cpp
+    crt_layout_test.cpp
     ${BAND3_ROOT}/src/cpu_check.cpp
+    ${BAND3_ROOT}/src/Groovy/groovy_protocol.cpp
+    ${BAND3_ROOT}/src/Groovy/crt_picture.cpp
+    ${BAND3_ROOT}/src/Groovy/crt_audio.cpp
+    ${BAND3_ROOT}/src/ThirdParty/lz4/lz4.c
     ${BAND3_ROOT}/src/Audio/mic_mapping_status.cpp
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp

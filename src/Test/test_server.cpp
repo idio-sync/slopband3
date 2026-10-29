@@ -50,6 +50,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include "src/Audio/usb_mic_capture.h"
+#include "src/Groovy/groovy_sender.h"
 #include "src/Hooks/heap_track.h"
 #include "src/Content/game_song_list.h"
 #include "src/Content/live_content.h"
@@ -1425,6 +1426,49 @@ public:
         file << csv;
         if (!file.good()) return "couldn't write " + path.string();
         out.path = path.string();
+        return {};
+    }
+
+    std::string Crt(const std::vector<std::string_view>& args, std::string& json) override {
+        // a JSON string: paths have backslashes
+        auto quoted = [](std::string_view text) {
+            std::string q = "\"";
+            for (char c : text) {
+                if (c == '"' || c == '\\') q += '\\';
+                q += c;
+            }
+            return q + '"';
+        };
+        if (args[0] == "crt_status") {
+            const groovy::CrtStatus s = groovy::GetCrtStatus();
+            json = fmt::format(
+                "\"crt\":{{\"state\":\"{}\",\"address\":{},\"fields\":{},\"fresh\":{},"
+                "\"repeats\":{},\"skipped\":{},\"parity_flips\":{},\"send_errors\":{},"
+                "\"bytes\":{},\"last_field_bytes\":{},\"last_lz4_ms\":{:.3f},"
+                "\"lead_lines\":{},\"ack_age_ms\":{},\"slack_ms\":{:.3f},\"paced\":{},"
+                "\"audio_kept\":{},\"audio_ratio\":{:.5f},\"audio_underruns\":{},"
+                "\"audio_dropped\":{},\"gpu_skipped\":{}}}",
+                groovy::CrtStateName(s.state), quoted(s.address), s.fields, s.fresh, s.repeats, s.skipped,
+                s.parity_flips, s.send_errors, s.bytes, s.last_field_bytes, s.last_lz4_ms,
+                s.lead_lines, s.ack_age_ms, s.slack_ms, s.paced ? "true" : "false", s.audio_kept,
+                s.audio_ratio, s.audio_underruns, s.audio_dropped,
+                render::GpuRenderer::Get().CrtSkipped());
+            return {};
+        }
+        std::vector<uint32_t> woven, picture;
+        if (!groovy::CrtShot(woven, picture)) return "no CRT fields sent yet";
+        const std::string name = args.size() > 1 ? std::string(args[1]) : TimestampName();
+        const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "screenshots";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        const std::filesystem::path path = dir / (name + ".png");
+        const std::filesystem::path pic_path = dir / (name + "-picture.png");
+        if (!render::WritePng(path.string(), woven, groovy::kCrtWidth, groovy::kCrtHeight))
+            return "couldn't write " + path.string();
+        if (picture.size() == woven.size() &&
+            !render::WritePng(pic_path.string(), picture, groovy::kCrtWidth, groovy::kCrtHeight))
+            return "couldn't write " + pic_path.string();
+        json = "\"path\":" + quoted(path.string()) + ",\"picture\":" + quoted(pic_path.string());
         return {};
     }
 

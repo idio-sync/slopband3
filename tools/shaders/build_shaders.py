@@ -139,6 +139,12 @@ SHADERS = [
         ("kGammaAlphaPixel", "PSGammaAlpha", "ps_5_1", "ps_6_0",
          {("ubos", "GammaUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
     ]),
+    # the CRT output's picture, scaled into the CRT's 720 x 480, drawn with
+    # post.hlsl's VSFullscreen
+    ("crt.hlsl", "crt_shaders.gen.h", [
+        ("kCrtScalePixel", "PSCrtScale", "ps_5_1", "ps_6_0",
+         {("ubos", "CrtUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+    ]),
     # a texture pass's mips, each level from the one above as SDL's blits
     # make them
     ("mips.hlsl", "mips_shaders.gen.h", [

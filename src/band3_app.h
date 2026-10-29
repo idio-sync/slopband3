@@ -36,6 +36,7 @@
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Game/SongCache.h"
+#include "Groovy/groovy_sender.h"
 #include "History/score_history.h"
 #include "Hooks/frame_pacing.h"
 #include "Input/input_system.h"
@@ -466,6 +467,7 @@ class Band3App : public rex::ReXApp {
     }
     band3::online::Stop();
     band3::lights::Stop();
+    band3::groovy::StopCrtOutput();
     return true;
   }
 
@@ -553,6 +555,8 @@ class Band3App : public rex::ReXApp {
       band3::render::StartNativePresent(graphics->presenter(), graphics->provider(), window(),
                                         [this] { return immediate_drawer(); });
     }
+    // the MiSTer's stream (crt_output), drawn by the native renderer's worker
+    band3::groovy::StartCrtOutput();
     band3::test::StartServer(runtime(), &app_context(), window());
     // before the web server, which serves it
     band3::history::OpenForGame();
@@ -563,6 +567,7 @@ class Band3App : public rex::ReXApp {
       app_context().CallInUIThreadDeferred([this] {
         band3::online::Stop();
         band3::lights::Stop();
+        band3::groovy::StopCrtOutput();
         if (window()) window()->RequestClose();
       });
     });
@@ -590,6 +595,8 @@ class Band3App : public rex::ReXApp {
     // before the input system goes: it holds the game's input while open
     all_settings_.reset();
     ingame_settings_.reset();
+    // the MiSTer told the stream's over, before the worker that feeds it goes
+    band3::groovy::StopCrtOutput();
     // off the presenter, and the GPU done with the textures its paints read,
     // before the GPU device goes
     band3::render::StopNativePresent();

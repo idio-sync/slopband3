@@ -4,7 +4,10 @@
 #include "src/Hooks/aspect_model.h"
 #include "src/Hooks/frame_pacing.h"
 #include "src/Launcher/launcher_platform.h"
+#include "src/Groovy/crt_picture.h"
+#include "src/Groovy/groovy_sender.h"
 #include "src/Render/camera_cut.h"
+#include "src/Render/crt_layout.h"
 #include "src/Render/capture_file.h"
 #include "src/Render/deferred_decode.h"
 #include "src/Render/frame_compose.h"
@@ -555,6 +558,147 @@ void ScaleRender(RasterOptions& o) {
     o.height = scaled(o.height);
 }
 
+// The CRT output's pictures (GpuRenderer::RequestCrt) read back as soon as the
+// GPU finishes each, on a thread of its own: the worker sleeps between
+// frames, and a picture found a frame late would miss the CRT's field it was
+// drawn for. Polls the CRT slot's fence every kPoll (never waits on it), and
+// gives a picture up after kGiveUp, as WaitFlight holds the worker, rather
+// than wait on a GPU that may have hung. It ends by itself when the CRT
+// output goes quiet for a second.
+class CrtReadback {
+ public:
+    static CrtReadback& Get() {
+        static CrtReadback r;
+        return r;
+    }
+    // the last frame's RenderFrameToOutput submitted a CRT picture
+    void Submitted() {
+        std::lock_guard lock(mutex_);
+        if (stop_) return;
+        submitted_++;
+        since_ = std::chrono::steady_clock::now();
+        if (!running_) {
+            if (thread_.joinable()) thread_.join();
+            running_ = true;
+            thread_ = std::thread([this] { Run(); });
+        }
+        wake_.notify_one();
+    }
+    void Stop() {
+        std::thread t;
+        {
+            std::lock_guard lock(mutex_);
+            stop_ = true;
+            t = std::move(thread_);
+        }
+        wake_.notify_all();
+        if (t.joinable()) t.join();
+    }
+
+ private:
+    static constexpr std::chrono::microseconds kPoll{250};
+    static constexpr std::chrono::milliseconds kGiveUp{2000};
+    static constexpr std::chrono::seconds kQuiet{1};
+
+    void Run() {
+        std::vector<uint32_t> rgba;
+        uint64_t read = 0;
+        std::unique_lock lock(mutex_);
+        while (!stop_) {
+            if (read == submitted_) {
+                if (!wake_.wait_for(lock, kQuiet, [&] { return stop_ || read != submitted_; }))
+                    break;
+                continue;
+            }
+            const uint64_t taking = submitted_;
+            const auto since = since_;
+            lock.unlock();
+            GpuRenderer& gpu = GpuRenderer::Get();
+            bool done = false;
+            if (gpu.OutputDone(GpuRenderer::CrtSlot())) {
+                uint32_t w = 0, h = 0;
+                if (gpu.ReadOutputBack(GpuRenderer::CrtSlot(), rgba, w, h) &&
+                    w == groovy::kCrtWidth && h == groovy::kCrtHeight)
+                    groovy::SubmitCrtPicture(
+                        rgba, Nanoseconds(std::chrono::steady_clock::now()));
+                done = true;
+            } else if (std::chrono::steady_clock::now() - since > kGiveUp) {
+                if (!gave_up_logged_) {
+                    gave_up_logged_ = true;
+                    REXLOG_WARN("CRT output: the GPU hasn't finished a CRT picture in 2 s; "
+                                "leaving it");
+                }
+                done = true;
+            } else {
+                pacing::SleepFor(std::chrono::nanoseconds(kPoll).count());
+            }
+            lock.lock();
+            // a newer one submitted meanwhile is polled for next
+            if (done) read = taking;
+        }
+        running_ = false;
+    }
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::thread thread_;
+    bool running_ = false, stop_ = false, gave_up_logged_ = false;
+    uint64_t submitted_ = 0;
+    std::chrono::steady_clock::time_point since_{};
+};
+
+// The CRT output's request for a frame (GpuRenderer::RequestCrt): where its
+// picture goes in the CRT's, and in songs with crt_aspect relayout its HUD and
+// tracks rearranged for 4:3 (crt_layout.h), the pieces held through the song.
+// Worker thread.
+class CrtFrames {
+ public:
+    // false: no CRT picture for this frame
+    bool Prepare(const FrameCapture& cap, const RasterOptions& o, const groovy::CrtWanted& want,
+                 bool song, GpuRenderer::CrtRequest& out) {
+        if (!want.on) return false;
+        // relaid in songs only, of a 16:9 picture, whose HUD splits
+        bool relaid = false;
+        const double aspect = o.height ? double(o.width) / double(o.height) : 0;
+        if (want.aspect == groovy::CrtAspect::kRelayout && song &&
+            std::abs(aspect - 16.0 / 9.0) < 0.02) {
+            const double now_s =
+                std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+            const vr::TrackCams tracks = vr::TrackCamerasOf(cap);
+            const RasterOptions ho = crt::HudOptionsFor(cap, tracks);
+            const vr::HudPieces pieces = hud_hold_.Hold(vr::HudPiecesOf(cap, ho), now_s);
+            const vr::PictureRect track_rect =
+                track_hold_.Hold(crt::TracksRect(cap, tracks), now_s);
+            const crt::RelayoutPlan plan =
+                crt::PlanRelayout(track_rect, pieces, float(want.safe_area) / 100.0f);
+            if (plan.ready) {
+                crt::ApplyRelayout(cap, ho, plan, vp_, whole_);
+                relaid = true;
+            }
+        } else if (!song) {
+            hud_hold_.Reset();
+            track_hold_.Reset();
+        }
+        const groovy::CrtPlacement p =
+            groovy::PlaceCrtPicture(want.aspect, relaid, want.geometry, o.width, o.height);
+        for (int k = 0; k < 4; k++) out.src[k] = p.src[k];
+        out.dst[0] = p.dst.x;
+        out.dst[1] = p.dst.y;
+        out.dst[2] = p.dst.w;
+        out.dst[3] = p.dst.h;
+        out.relayout = relaid ? &vp_ : nullptr;
+        out.whole = relaid ? &whole_ : nullptr;
+        return true;
+    }
+
+ private:
+    vr::HudPieceHold hud_hold_;
+    crt::CrtLayoutHold track_hold_;
+    std::vector<Mat4> vp_;
+    std::vector<uint8_t> whole_;
+};
+
 class Renderer {
  public:
     static Renderer& Get() {
@@ -887,6 +1031,8 @@ class Renderer {
         int64_t taken_ns = 0, submitted_ns = 0, done_ns = 0, due_ns = -1;
         // native_present_trace: the worker's scheduling, taken to submitted
         ThreadSched sched_taken, sched_submitted;
+        // drawn minimized for the CRT output alone: never the window's
+        bool crt_only = false;
     };
 
     void Run() {
@@ -959,6 +1105,10 @@ class Renderer {
             bool upload_pipe;
             // minimized and no screenshot wanted
             bool paused;
+            // the CRT output's wants (groovy_sender.h); drawing only for it
+            // (minimized: the window gets none of these frames)
+            groovy::CrtWanted crt_want;
+            bool crt_only;
             // presenting stretch (PresentSlots) and restores so far
             uint64_t generation, resumes;
             {
@@ -1033,7 +1183,9 @@ class Renderer {
                 changed = options_changed_;
                 options_changed_ = false;
                 presenting = present_;
-                paused = presenting && pause_.Paused() && !image_wanted_;
+                crt_want = groovy::CrtFrameWanted();
+                paused = presenting && pause_.Paused() && !image_wanted_ && !crt_want.on;
+                crt_only = presenting && pause_.Paused() && !image_wanted_ && crt_want.on;
                 generation = slots_.Generation();
                 resumes = resumes_;
                 pace = presenting && REXCVAR_GET(native_present_pacing);
@@ -1044,6 +1196,13 @@ class Renderer {
                 // not in menus: textures kept from them into a song kept the
                 // texture arrays from ever emptying
                 o.clock_keep = InSong();
+            }
+            // minimized, the window's size may be none: the CRT's frames are
+            // drawn at the game's own
+            if (crt_only && (o.width < 640 || o.height < 360)) {
+                o.width = 1280;
+                o.height = 720;
+                ScaleForPicture(o);
             }
             // native_world_ahead, or by itself on an integrated GPU or a Steam
             // Deck (native_world_ahead_auto); not with either pipeline, which
@@ -1262,9 +1421,15 @@ class Renderer {
             d.width = o.width;
             d.height = o.height;
             d.camera = cuts_.Next(*cap);
+            d.crt_only = crt_only;
             // without a device RenderFrame fails (for good) and the CPU draws
             if (slot >= 0) {
+                GpuRenderer::CrtRequest crt;
+                if (crt_frames_.Prepare(*cap, o, crt_want, InSong() && SongScreen(), crt))
+                    GpuRenderer::Get().RequestCrt(crt);
                 d.drew_output = GpuRenderer::Get().RenderFrameToOutput(*cap, o, slot, d.out, d.gs);
+                if (crt_want.on && GpuRenderer::Get().TakeCrtSubmitted())
+                    CrtReadback::Get().Submitted();
                 d.drew_gpu = d.drew_output;
                 d.submitted_ns = Nanoseconds(std::chrono::steady_clock::now());
                 if (trace) d.sched_submitted = ReadThreadSched();
@@ -1806,6 +1971,8 @@ class Renderer {
     // (vr_hud_hold_, Reset outside songs), which vr_hud_split cuts it into
     vr::HudPieces vr_hud_pieces_;
     vr::HudPieceHold vr_hud_hold_;
+    // the CRT output's relayout, held through songs (CrtFrames)
+    CrtFrames crt_frames_;
     // the picture was drawn with its pieces moved apart (vr::ShiftHudPieces),
     // and the pieces last shown
     bool vr_hud_moved_ = false;
@@ -1935,7 +2102,11 @@ class Renderer {
         // called after unlocking (SetPublished)
         std::shared_ptr<const std::function<void()>> published;
         bool to_window = false;
-        if (d.slot >= 0) {
+        // drawn minimized for the CRT alone: the window keeps its last frame
+        // for a restore (PresentSlots::Resume)
+        if (d.crt_only && d.slot >= 0) {
+            slots_.Abandon(d.slot);
+        } else if (d.slot >= 0) {
             if (d.drew_output && slots_.Publish(d.slot, d.generation)) {
                 outputs_[d.slot] = d.out;
                 slot_serial_[d.slot] = slots_.Serial();
@@ -3075,6 +3246,8 @@ void StartNativePresent(rex::ui::Presenter* presenter, rex::ui::GraphicsProvider
 }
 
 void StopNativePresent() {
+    // its pictures' reads, before the GPU device goes
+    CrtReadback::Get().Stop();
     if (!g_present) return;
     g_present->Stop();
     g_present.reset();

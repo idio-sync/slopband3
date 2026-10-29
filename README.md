@@ -100,6 +100,10 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
   - [Native renderer](docs/native-renderer.md) has the settings and what still differs
 - VR (experimental, Windows): play in a headset through OpenXR (`vr`), with the venue
   in 3D around a 3D track ([settings](docs/settings-reference.md#native-renderer))
+- CRT TV (experimental): play on a CRT through a [MiSTer](https://github.com/MiSTer-devel) running
+  [Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer), the picture as NTSC 480i locked to the
+  CRT and the sound with it, songs rearranged for 4:3 (`crt_output`,
+  [details](docs/integrations.md#crt-tv-groovy_mister))
 
 ![20th Century Boy in a 21:9 window: the crowd and the lit stage fill the sides, the highway and HUD at their usual size in the middle](docs/images/ultrawide.jpg)
 
@@ -134,7 +138,7 @@ CI runs and profiling.
 | [Settings, folders and songs](docs/settings.md) | the launcher, the pause menu and in-game settings, config files, where band3 keeps things, DLC and custom songs, music videos, loose-file mods, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting: its default, the values it takes and what it does, generated from the build |
 | [Instruments and microphones](docs/instruments.md) | Instrument Lab, PlayStation/Wii dongles, Xbox One instruments, MIDI drums, keyboards and guitars, USB mics, pro instruments, controller lag |
-| [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, Home Assistant, Discord, scrobbling, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
+| [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, a CRT TV through a MiSTer, Home Assistant, Discord, scrobbling, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
 | [Test harness](docs/test-harness.md) | `band3ctl`: driving the game from scripts, and the game tests |
 | [Native renderer](docs/native-renderer.md) | the native renderer, render checks, capture replay and parity measurement |
 

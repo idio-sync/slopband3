@@ -209,6 +209,12 @@ struct GpuStats {
     // itself (0 expected)
     double ahead_ms = 0;
     uint32_t ahead_gated = 0, ahead_used = 0, ahead_fallback_passes = 0;
+    // GpuRenderer::RequestCrt: the CRT view's recording and submitting (in
+    // ms), and its draws; crt_relaid: drawn relaid (else the window's frame
+    // scaled)
+    double crt_ms = 0;
+    uint32_t crt_draws = 0;
+    bool crt_relaid = false;
     // meshes sent from the CPU into this frame's pool, moved from the last
     // frame's pool into the arena on the GPU, and sent from the CPU into the
     // arena (on rebuild); bytes sent of meshes, textures and bones
@@ -739,9 +745,13 @@ class GpuRenderer {
     // them (HudSlot)
     static constexpr int kEyeOutputs = 2;
     static constexpr int kHudOutputs = 1;
-    static constexpr int kSlots = kOutputs + kEyeOutputs + kHudOutputs;
+    // and one for the CRT output's 720 x 480 picture (RequestCrt), never the
+    // window's or sampled in place, after them all (CrtSlot)
+    static constexpr int kCrtOutputs = 1;
+    static constexpr int kSlots = kOutputs + kEyeOutputs + kHudOutputs + kCrtOutputs;
     static constexpr int EyeSlot(int eye) { return kOutputs + eye; }
     static constexpr int HudSlot() { return kOutputs + kEyeOutputs; }
+    static constexpr int CrtSlot() { return kOutputs + kEyeOutputs + kHudOutputs; }
     bool RenderFrameToOutput(const FrameCapture& frame, const RasterOptions& options, int slot,
                              GpuOutput& out, GpuStats& stats);
     // VR's two eyes of one capture in one go (vr_shared_eyes): each as
@@ -785,6 +795,29 @@ class GpuRenderer {
     // itself. False as RenderFrame.
     bool RenderWorldAhead(const FrameCapture& world, const RasterOptions& options,
                           GpuStats& stats);
+    // The CRT output (src/Groovy/groovy_sender.h): the next RenderFrameToOutput
+    // also draws the CRT's picture, after the window's frame and in a
+    // command buffer of its own, into CrtSlot (kCrtWidth x kCrtHeight), read
+    // back in that submission and never waited for: OutputDone(CrtSlot())
+    // then ReadOutputBack. `src` (u0 v0 u1 v1) of the picture goes into
+    // `dst` (x y w h of the CRT's), black around it (crt.hlsl). With
+    // `relayout` (one matrix a draw; `whole`: drawn in the whole picture), the
+    // overlay is drawn again over the frame's world with those matrices
+    // (crt_layout.h) into a picture of the frame's size whose `src` is taken;
+    // else `src` of the window's finished frame. Skipped, and counted, while
+    // the CRT slot's last picture is still on the GPU. Pointers are read
+    // during that call only.
+    struct CrtRequest {
+        float src[4] = {0, 0, 1, 1};
+        int32_t dst[4] = {0, 0, 720, 480};
+        const std::vector<Mat4>* relayout = nullptr;
+        const std::vector<uint8_t>* whole = nullptr;
+    };
+    void RequestCrt(const CrtRequest& request);
+    // whether the last RenderFrameToOutput submitted the CRT's picture (each
+    // answer once); and CRT pictures skipped for a busy slot so far
+    bool TakeCrtSubmitted();
+    uint64_t CrtSkipped();
     // RasterOptions::output_readback: `slot`'s last frame, read back in its
     // own submission, once OutputDone says it's finished; false before, or
     // if it wasn't read back (each frame's read once)

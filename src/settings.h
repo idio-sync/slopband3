@@ -66,6 +66,22 @@ REXCVAR_DECLARE(int32_t, native_view_msaa);
 REXCVAR_DECLARE(bool, native_post_effects);
 REXCVAR_DECLARE(bool, native_fill_window);
 
+// Band3/Graphics/CRT
+REXCVAR_DECLARE(bool, crt_output);
+REXCVAR_DECLARE(std::string, crt_mister_address);
+REXCVAR_DECLARE(std::string, crt_aspect);
+REXCVAR_DECLARE(std::string, crt_flicker_filter);
+REXCVAR_DECLARE(std::string, crt_field_order);
+REXCVAR_DECLARE(double, crt_h_size);
+REXCVAR_DECLARE(double, crt_v_size);
+REXCVAR_DECLARE(int32_t, crt_h_offset);
+REXCVAR_DECLARE(int32_t, crt_v_offset);
+REXCVAR_DECLARE(int32_t, crt_safe_area);
+REXCVAR_DECLARE(bool, crt_audio);
+REXCVAR_DECLARE(bool, crt_lz4);
+REXCVAR_DECLARE(bool, crt_pattern);
+REXCVAR_DECLARE(double, crt_frame_lead_ms);
+
 // Band3/Audio
 REXCVAR_DECLARE(bool, usb_mics);
 REXCVAR_DECLARE(std::string, usb_mic_devices);

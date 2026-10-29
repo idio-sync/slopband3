@@ -471,6 +471,15 @@ public:
     // the window's pacing since it last started over; `reset` starts it over
     // once read
     virtual PresentStats Present(bool reset) = 0;
+    // The CRT output (crt_output): `crt_status` its sender's counters,
+    // `crt_shot [name]` the last two fields sent woven into a 720 x 480 PNG
+    // and the picture before fielding beside it (<name>-picture.png); the
+    // reply's fields into `json`. Returns an error, or empty.
+    virtual std::string Crt(const std::vector<std::string_view>& args, std::string& json) {
+        (void)args;
+        (void)json;
+        return "no CRT output here";
+    }
     virtual void Quit() = 0;
     // the harness is shutting down: a wait gives up
     virtual bool Cancelled() = 0;

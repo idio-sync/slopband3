@@ -1,0 +1,80 @@
+# The CRT output's pictures (crt_output, docs/integrations.md's CRT TV): one
+# player's song relaid for 4:3, then the same frames letterboxed, cropped and
+# squeezed, the pause menu (letterboxed whatever the mode), and the calibration
+# pattern, each a `crt_shot` (the last two fields sent, woven, and the picture
+# before fielding as <name>-picture.png). The fake MiSTer stands in for the
+# CRT and reports repeated and skipped fields:
+#   python tools/fake_groovy.py --seconds 240 --dump out/fake_groovy
+#   python tools/band3ctl.py --port 21143 launch --fresh -- --crt_output=true --crt_mister_address=127.0.0.1 --test_random_seed=21
+#   python tools/band3ctl.py --port 21143 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21143 run tests/game/crt_layouts.b3t
+# crt_layouts_mp.b3t does two players.
+
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+crt_status
+crt_shot crt-menu
+set autoplay true
+set forced_venue arena_04
+set song_speed 1
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+crt_shot crt-song-list
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+wait frames=600 timeout=60s
+crt_shot crt-1p-10s
+screenshot crt-1p-10s-window
+wait frames=900 timeout=60s
+crt_shot crt-1p-25s
+set crt_aspect letterbox
+sleep 300ms
+crt_shot crt-1p-25s-letterbox
+set crt_aspect crop
+sleep 300ms
+crt_shot crt-1p-25s-crop
+set crt_aspect anamorphic
+sleep 300ms
+crt_shot crt-1p-25s-anamorphic
+set crt_aspect relayout
+wait frames=900 timeout=60s
+crt_shot crt-1p-40s
+crt_status
+# the pause menu letterboxes, and the song comes back relaid
+press start
+sleep 700ms
+crt_shot crt-1p-pause
+press green
+sleep 2s
+crt_shot crt-1p-resumed
+# the picture's size and the calibration pattern
+set crt_h_size 90
+set crt_v_size 90
+set crt_pattern true
+sleep 300ms
+crt_shot crt-pattern-90
+set crt_pattern false
+sleep 300ms
+crt_shot crt-1p-90
+set crt_h_size 100
+set crt_v_size 100
+crt_status
