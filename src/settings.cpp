@@ -731,6 +731,13 @@ REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
     "main heap, which over a few hours fills the pool and splits up the main heap until a "
     "venue can't load. Off keeps every copy, as the game does on a console");
 
+REXCVAR_DEFINE_BOOL(fix_ifdef_leak, true, "Band3/Advanced/Game code",
+    "Free what a data file holds in a false #ifdef or #ifndef branch as the game skips it. "
+    "The game drops those nodes without freeing them, so every read of such a file leaves "
+    "one empty array behind for each array in the branch: Rock Band 3 Deluxe reads the disc's "
+    "songs.dta at every song's start for its music videos, about 450 arrays (7 KB of the "
+    "small-object pool) a song. Off keeps them, as the game does on a console");
+
 REXCVAR_DEFINE_BOOL(native_vorbis_check, false, "Band3/Advanced/Game code",
     "Run both the game's and native_vorbis's inverse MDCT and codebook decoding on every block "
     "of the songs' audio, play the game's, and log every 5 seconds how many samples and decoded "
