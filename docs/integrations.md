@@ -631,6 +631,23 @@ sorts under its own heading, named as Deluxe names it, in the order songs with i
 were first sorted. DLC and Rock Band Network songs (`rb3_dlc`, `ugc_plus`) stay where the
 game puts them. The Song Source filter needs none of this: it lists every source either way.
 
+RB3E's fixes for the game's own bugs are in too, always on
+([src/Hooks/rb3e_fixes.cpp](../src/Hooks/rb3e_fixes.cpp)):
+
+- a 22-fret pro guitar no longer overruns a debug count of the frets hit, which RB3E
+  blames for the old random 22-fret crashes;
+- talkies (spoken vocal phrases) can't get stuck unhittable for a whole song from vocal
+  energy values the game leaves unset;
+- the venue's lighting cues from a song restarted or quit partway are dropped when the
+  next song starts, instead of holding up its lights (and the Stage Kits');
+- the venue's fog reaches Stage Kits the game doesn't see as a controller, such as Picos;
+- the pause menu shows when a controller plays a part it isn't made for.
+
+So are RB3E's script checks: `{set}` of something that isn't a variable or property, and
+`{elem}` or `{set_elem}` of something that isn't an array or at an index outside it, give 0
+and log a warning once for the script line, where the game would read or write memory it
+shouldn't.
+
 Two of RB3E's options are settings too (Settings > Gameplay > Unlocks, both off by default):
 `unlock_clothing` unlocks every piece of clothing, tattoo and face paint and the video
 venues without earning them, and `gold_on_all_difficulties` lets gold stars be earned
