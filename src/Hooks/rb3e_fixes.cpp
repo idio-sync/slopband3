@@ -32,3 +32,28 @@ extern "C" REX_FUNC(VoiceBeat__Reset) {
         *rex::memory::GuestPtr<rex::be<uint64_t>*>(base, voice_beat + 0x130) = 0;
     }
 }
+
+extern "C" void __imp__BandDirector__Enter(PPCContext& ctx, uint8_t* base);
+// deque<pair<LightPreset::KeyframeCmd, float>>::clear
+REX_EXTERN(stlpmtx_std__deque_stlpmtx_std_pair_LightPreset_KeyframeCmd_float_stlpmtx_std_StlNodeAlloc_stlpmtx_std_pair_LightPreset);
+
+namespace {
+// LightPreset::sManualEvents: the venue's next/prev/first lighting cues, played
+// in order as the song reaches them
+constexpr uint32_t kLightPresetManualEvents = 0x82CC6E98;
+}  // namespace
+
+// BandDirector::Enter(BandDirector*): a song's band director starting. The game
+// only empties LightPreset::sManualEvents in the Milo editor, so after a song
+// is restarted or quit partway, its cues stay queued ahead of the next song's,
+// which wait behind them: the venue's lights (and the Stage Kits that follow
+// them) stick until the song catches up. RB3E empties the queue here, before
+// the song sets anything up, as this does.
+extern "C" REX_FUNC(BandDirector__Enter) {
+    PPCContext call{};
+    call.r1.u64 = ctx.r1.u32 - 0x100;
+    call.r13 = ctx.r13;
+    call.r3.u64 = kLightPresetManualEvents;
+    stlpmtx_std__deque_stlpmtx_std_pair_LightPreset_KeyframeCmd_float_stlpmtx_std_StlNodeAlloc_stlpmtx_std_pair_LightPreset(call, base);
+    __imp__BandDirector__Enter(ctx, base);
+}
