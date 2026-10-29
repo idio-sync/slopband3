@@ -4,6 +4,7 @@
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
+#include <cstring>
 
 // Game bugs RB3Enhanced fixes (source/rb3enhanced.c and its hooks), fixed the
 // same way here. Addresses are RB3E's Xbox 360 TU5 ones
@@ -83,4 +84,30 @@ extern "C" REX_FUNC(rex_sub_82521C80) {
         return;
     }
     __imp__rex_sub_82521C80(ctx, base);
+}
+
+extern "C" void __imp__RndPropAnim__SetFrame(PPCContext& ctx, uint8_t* base);
+
+namespace {
+// RndPropAnim's Hmx::Object::mName: RndAnimatable (0x10), the keys' list, the
+// last frame and flags, then the Object (+0x24) with its name 0x18 into it
+constexpr uint32_t kRndPropAnim_Name = 0x3C;
+}  // namespace
+
+// RndPropAnim::SetFrame(RndPropAnim*, float frame, float blend): the
+// overshell's slot_positions.anim lays out the players' slots, frame 0 for the
+// overshell's own layout. Playing a part the controller isn't made for (drums
+// on a keyboard, say), a song's pause menu sets a frame where its menu isn't
+// shown, so pausing shows nothing (RB3E issue #2). RB3E sets frame 2 for any
+// frame but 0, which shows it, as this does.
+extern "C" REX_FUNC(RndPropAnim__SetFrame) {
+    const uint32_t anim = ctx.r3.u32;
+    if (anim && ctx.f1.f64 != 0.0) {
+        const uint32_t name = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, anim + kRndPropAnim_Name);
+        if (name && std::strcmp(rex::memory::GuestPtr<const char*>(base, name), "slot_positions.anim") == 0) {
+            ctx.f1.f64 = 2.0;
+            ctx.f2.f64 = 1.0;
+        }
+    }
+    __imp__RndPropAnim__SetFrame(ctx, base);
 }
