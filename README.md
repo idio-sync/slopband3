@@ -101,7 +101,7 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 - VR (experimental, Windows): play in a headset through OpenXR (`vr`), with the venue
   in 3D around a 3D track ([settings](docs/settings-reference.md#native-renderer))
 - CRT TV (experimental): play on a CRT through a [MiSTer](https://github.com/MiSTer-devel) running
-  [Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer), the picture as NTSC 480i locked to the
+  [Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer), the picture as NTSC 480i or PAL 576i locked to the
   CRT and the sound with it, songs rearranged for 4:3 (`crt_output`,
   [details](docs/integrations.md#crt-tv-groovy_mister))
 

@@ -2,7 +2,8 @@
 
 // The CRT output (crt_output): band3's own Groovy_MiSTer client, ported from
 // the user's MiSTer_GroovyRelay. One thread owns the UDP socket while the
-// setting is on: INIT and SWITCHRES to NTSC 480i, then a field each tick of a
+// setting is on: INIT and SWITCHRES to NTSC 480i or PAL 576i (crt_video), then
+// a field each tick of a
 // clock locked to the MiSTer's raster (groovy_protocol.h's FieldClock), each
 // the field the MiSTer scans next (FieldParity) of the newest picture the
 // native renderer finished (SubmitCrtPicture), and the game's sound
@@ -38,10 +39,12 @@ struct CrtWanted {
     CrtAspect aspect = CrtAspect::kRelayout;
     PictureGeometry geometry;
     int safe_area = 90;  // percent, relayout's
+    // the CRT picture's lines (crt_video): kCrtHeight, or kCrtHeightPal
+    uint32_t height = kCrtHeight;
 };
 CrtWanted CrtFrameWanted();
 
-// A finished kCrtWidth x kCrtHeight RGBA picture (R in the low byte), read
+// A finished kCrtWidth x CrtWanted::height RGBA picture (R in the low byte), read
 // back at `ready_ns` (steady clock), for the next tick; a newer one replaces
 // it. Swapped with `rgba` (which gets an old buffer back). Any thread.
 void SubmitCrtPicture(std::vector<uint32_t>& rgba, int64_t ready_ns);
@@ -83,8 +86,8 @@ CrtStatus GetCrtStatus();
 const char* CrtStateName(CrtStatus::State s);
 
 // The harness's crt_shot: the last two fields sent woven into a
-// kCrtWidth x kCrtHeight RGBA picture, and the newest picture before fielding;
+// kCrtWidth x `height` RGBA picture, and the newest picture before fielding;
 // false if none was sent yet
-bool CrtShot(std::vector<uint32_t>& woven, std::vector<uint32_t>& picture);
+bool CrtShot(std::vector<uint32_t>& woven, std::vector<uint32_t>& picture, uint32_t& height);
 
 }  // namespace band3::groovy

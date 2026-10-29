@@ -1456,17 +1456,18 @@ public:
             return {};
         }
         std::vector<uint32_t> woven, picture;
-        if (!groovy::CrtShot(woven, picture)) return "no CRT fields sent yet";
+        uint32_t height = 0;
+        if (!groovy::CrtShot(woven, picture, height)) return "no CRT fields sent yet";
         const std::string name = args.size() > 1 ? std::string(args[1]) : TimestampName();
         const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path = dir / (name + ".png");
         const std::filesystem::path pic_path = dir / (name + "-picture.png");
-        if (!render::WritePng(path.string(), woven, groovy::kCrtWidth, groovy::kCrtHeight))
+        if (!render::WritePng(path.string(), woven, groovy::kCrtWidth, height))
             return "couldn't write " + path.string();
         if (picture.size() == woven.size() &&
-            !render::WritePng(pic_path.string(), picture, groovy::kCrtWidth, groovy::kCrtHeight))
+            !render::WritePng(pic_path.string(), picture, groovy::kCrtWidth, height))
             return "couldn't write " + pic_path.string();
         json = "\"path\":" + quoted(path.string()) + ",\"picture\":" + quoted(pic_path.string());
         return {};

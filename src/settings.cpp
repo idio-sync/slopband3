@@ -284,12 +284,18 @@ REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
 REXCVAR_DEFINE_BOOL(crt_output, false, "Band3/Graphics/CRT",
     "Native renderer (renderer native or both): stream the game's picture and sound over the "
     "network to a MiSTer running the Groovy_MiSTer core (load it on the MiSTer first), which "
-    "plays them on a CRT TV as NTSC 480i. The window's picture stays as it is. While it's "
-    "on, the game runs at the CRT's 59.94 fields a second, locked to it. Run the game's "
-    "calibration again for the CRT");
+    "plays them on a CRT TV as NTSC 480i or PAL 576i (crt_video). The window's picture stays "
+    "as it is. While it's on, the game runs at the CRT's field rate (59.94 or 50 a second), "
+    "locked to it. Run the game's calibration again for the CRT");
 
 REXCVAR_DEFINE_STRING(crt_mister_address, "", "Band3/Graphics/CRT",
     "With crt_output: the MiSTer's address or host name (UDP port 32100)");
+
+REXCVAR_DEFINE_STRING(crt_video, "ntsc", "Band3/Graphics/CRT",
+    "With crt_output: the CRT's video standard. ntsc: 480i at 59.94 fields a second; pal: "
+    "576i at 50, the game running at 50 frames a second with it. MiSTer_GroovyRelay's "
+    "modelines")
+    .allowed({"ntsc", "pal"});
 
 REXCVAR_DEFINE_STRING(crt_aspect, "relayout", "Band3/Graphics/CRT",
     "With crt_output: how the 16:9 game fits the CRT's 4:3. relayout: songs rearranged for "

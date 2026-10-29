@@ -387,9 +387,12 @@ void StartFrameCap(void* native_window, std::function<void(std::function<void()>
     g_cap.setting = ParseFrameCap(REXCVAR_GET(frame_cap)).value_or(FrameCapSetting{});
     g_cap.display = launcher::DisplayRefresh(native_window);
     const bool on = Publish();
-    // the CRT output runs the game at its 59.94 once its MiSTer answers
-    // (SetCrtCap), so the guest's rate goes with that, not the display's
-    const double hz = REXCVAR_GET(crt_output) ? 60000.0 / 1001.0 : g_cap.cap.hz;
+    // the CRT output runs the game at its field rate once its MiSTer answers
+    // (SetCrtCap: 59.94, or 50 for PAL), so the guest's rate goes with that,
+    // not the display's
+    const double hz = !REXCVAR_GET(crt_output)   ? g_cap.cap.hz
+                      : REXCVAR_GET(crt_video) == "pal" ? 50.0
+                                                        : 60000.0 / 1001.0;
     lock.unlock();
     if (on) {
         SetVsyncForCap(true);

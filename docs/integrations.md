@@ -69,7 +69,8 @@ costs. A forced venue still wins.
 
 band3 can play on a CRT TV through a [MiSTer](https://github.com/MiSTer-devel) running the
 [Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer) core: it sends the game's picture and
-sound over the network, and the MiSTer turns them into a real NTSC 480i signal. The PC's window
+sound over the network, and the MiSTer turns them into a real NTSC 480i or PAL 576i signal
+(**Video standard**, `crt_video`). The PC's window
 keeps its own picture. The client is ported from
 [MiSTer_GroovyRelay](https://github.com/idio-sync/MiSTer_GroovyRelay), and its settings match
 the relay's, so a CRT already set up for the relay needs the same values here. They're in
@@ -79,8 +80,9 @@ Windows default).
 - Load the Groovy core on the MiSTer, then turn on **Play on a CRT TV** (`crt_output`) and
   give the **MiSTer's address** (`crt_mister_address`). band3 asks again every 2 seconds
   until the MiSTer answers, and the game runs on its own frame cap meanwhile.
-- While it's connected, the game runs at the CRT's 59.94 fields a second, locked to the
-  MiSTer's raster, in place of `frame_cap`: each frame becomes one field, as on a 360. A
+- While it's connected, the game runs at the CRT's 59.94 fields a second (50 with PAL),
+  locked to the MiSTer's raster, in place of `frame_cap`: each frame becomes one field, as on a
+  360. A
   frame is sent one field after it's drawn, a fixed delay, so run the game's calibration again
   for the CRT.
 - **Fit to 4:3** (`crt_aspect`): Rock Band 3 has no 4:3 layout of its own. A 360 on a 4:3 TV

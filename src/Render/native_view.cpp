@@ -618,7 +618,8 @@ class CrtReadback {
             if (gpu.OutputDone(GpuRenderer::CrtSlot())) {
                 uint32_t w = 0, h = 0;
                 if (gpu.ReadOutputBack(GpuRenderer::CrtSlot(), rgba, w, h) &&
-                    w == groovy::kCrtWidth && h == groovy::kCrtHeight)
+                    w == groovy::kCrtWidth &&
+                    (h == groovy::kCrtHeight || h == groovy::kCrtHeightPal))
                     groovy::SubmitCrtPicture(
                         rgba, Nanoseconds(std::chrono::steady_clock::now()));
                 done = true;
@@ -680,8 +681,9 @@ class CrtFrames {
             hud_hold_.Reset();
             track_hold_.Reset();
         }
-        const groovy::CrtPlacement p =
-            groovy::PlaceCrtPicture(want.aspect, relaid, want.geometry, o.width, o.height);
+        const groovy::CrtPlacement p = groovy::PlaceCrtPicture(want.aspect, relaid, want.geometry,
+                                                               o.width, o.height, want.height);
+        out.height = want.height;
         for (int k = 0; k < 4; k++) out.src[k] = p.src[k];
         out.dst[0] = p.dst.x;
         out.dst[1] = p.dst.y;

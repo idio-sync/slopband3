@@ -69,11 +69,15 @@ struct Settings {
     PictureGeometry geometry;
     int safe_area = 90;
     int64_t lead_ns = 4'000'000;
+    CrtVideo video = CrtVideo::kNtsc;
+    const Modeline& Mode() const { return ModelineOf(video); }
+    uint32_t Height() const { return Mode().v_active; }
 };
 
 Settings ReadSettings() {
     Settings s;
     s.on = REXCVAR_GET(crt_output);
+    ParseCrtVideo(REXCVAR_GET(crt_video).c_str(), s.video);
     s.address = REXCVAR_GET(crt_mister_address);
     s.lz4 = REXCVAR_GET(crt_lz4);
     s.audio = REXCVAR_GET(crt_audio);
@@ -98,7 +102,9 @@ struct Shared {
     bool running = false;
     std::thread thread;
     // the newest picture, not yet taken by a tick
+    // and its lines (kCrtHeight or kCrtHeightPal)
     std::vector<uint32_t> picture;
+    uint32_t picture_height = 0;
     int64_t picture_ready_ns = 0;
     bool picture_new = false;
     uint64_t skipped = 0;
@@ -106,6 +112,7 @@ struct Shared {
     // crt_shot's
     std::vector<uint8_t> sent_field[2];
     std::vector<uint32_t> last_picture;
+    uint32_t sent_height = 0;
 };
 Shared g;
 
@@ -216,10 +223,10 @@ bool Session::Open(bool log) {
                         settings_.address);
         return false;
     }
-    const auto switchres = SwitchresPacket(kNtsc480i);
+    const auto switchres = SwitchresPacket(settings_.Mode());
     if (!Send(switchres.data(), switchres.size())) return false;
     const int64_t now = NowNs();
-    clock_ = FieldClock(now, kNtsc480i.FieldPeriodNs());
+    clock_ = FieldClock(now, settings_.Mode().FieldPeriodNs());
     parity_ = FieldParity(settings_.field_order);
     frame_ = 0;
     last_echo_ = last_corrected_ = 0;
@@ -233,8 +240,8 @@ bool Session::Open(bool log) {
         std::lock_guard lock(g_audio_mutex);
         g_audio.Reset();
     }
-    REXLOG_INFO("CRT output: the MiSTer at {} answered; NTSC 480i, {}, sound {}",
-                settings_.address, settings_.lz4 ? "LZ4" : "raw", settings_.audio ? "on" : "off");
+    REXLOG_INFO("CRT output: the MiSTer at {} answered; {}, {}, sound {}",
+                settings_.address, settings_.video == CrtVideo::kPal ? "PAL 576i" : "NTSC 480i", settings_.lz4 ? "LZ4" : "raw", settings_.audio ? "on" : "off");
     return true;
 }
 
@@ -272,12 +279,13 @@ void Session::OnAck(const Ack& a, int64_t now) {
     last_echo_ = a.frame_echo;
     if (parity_.Observe(a.frame_echo, a.F1()))
         REXLOG_INFO("CRT output: fields flipped to follow the MiSTer's raster");
-    if (const auto c = RasterCorrectionNs(a, kNtsc480i, last_corrected_)) {
+    if (const auto c = RasterCorrectionNs(a, settings_.Mode(), last_corrected_)) {
         clock_.Correct(*c);
         last_corrected_ = a.frame_echo;
     }
-    int64_t sent = int64_t(a.frame_echo - 1) * kNtsc480i.v_total + a.vcount_echo;
-    int64_t scanned = int64_t(a.fpga_frame) * kNtsc480i.v_total + a.fpga_vcount;
+    const int64_t v_total = settings_.Mode().v_total;
+    int64_t sent = int64_t(a.frame_echo - 1) * v_total + a.vcount_echo;
+    int64_t scanned = int64_t(a.fpga_frame) * v_total + a.fpga_vcount;
     std::lock_guard lock(g.mutex);
     g.status.lead_lines = int32_t((sent - scanned) / 2);
     g.status.parity_flips = parity_.Flips();
@@ -321,12 +329,14 @@ bool Session::Tick(int64_t now) {
         }
         ready = g.picture_ready_ns;
     }
+    const uint32_t height = settings_.Height();
     const std::vector<uint32_t>* picture = &picture_;
     if (settings_.pattern) {
-        CalibrationPattern(settings_.geometry, pattern_);
+        CalibrationPattern(settings_.geometry, pattern_, height);
         picture = &pattern_;
-    } else if (picture_.size() != size_t(kCrtWidth) * kCrtHeight) {
-        picture_.assign(size_t(kCrtWidth) * kCrtHeight, 0xff000000u);
+    } else if (picture_.size() != size_t(kCrtWidth) * height) {
+        // none yet, or drawn for the other standard: black
+        picture_.assign(size_t(kCrtWidth) * height, 0xff000000u);
     }
     bool repeat = false;
     if (fresh) {
@@ -336,7 +346,7 @@ bool Session::Tick(int64_t now) {
     }
     last_ready_ns_ = ready;
     const uint8_t field = parity_.Take(frame_);
-    PackField(picture->data(), field, settings_.filter, field_);
+    PackField(picture->data(), field, settings_.filter, field_, height);
     // after a raw blit past the congestion size, the relay's wait
     if (last_blit_bytes_ > kCongestionBytes) {
         const int64_t until = last_blit_ns_ + kCongestionWaitNs;
@@ -370,7 +380,7 @@ bool Session::Tick(int64_t now) {
     double ratio = 1;
     uint64_t underruns = 0, dropped = 0;
     if (settings_.audio) {
-        const size_t frames = FieldFrames(kNtsc480i.FieldRate(), audio_carry_);
+        const size_t frames = FieldFrames(settings_.Mode().FieldRate(), audio_carry_);
         std::lock_guard lock(g_audio_mutex);
         if (audio_ready_) g_audio.Take(frames, pcm_);
         kept = uint32_t(g_audio.Kept());
@@ -399,6 +409,7 @@ bool Session::Tick(int64_t now) {
     st.audio_dropped = dropped;
     st.ack_age_ms = (now - last_ack_ns_) / 1'000'000;
     g.sent_field[field].assign(field_.begin(), field_.end());
+    g.sent_height = height;
     if (fresh || settings_.pattern) g.last_picture = *picture;
     return ok;
 }
@@ -420,9 +431,9 @@ void Run() {
     int64_t retry_at = 0;
     pacing::FrameCap cap{};
     auto set_cap = [&](bool on) {
+        const Modeline& m = settings.Mode();
         const pacing::FrameCap want =
-            on ? pacing::FrameCap{pacing::FrameCapMode::kCrt, kNtsc480i.FieldRate(),
-                                  kNtsc480i.FieldPeriodNs()}
+            on ? pacing::FrameCap{pacing::FrameCapMode::kCrt, m.FieldRate(), m.FieldPeriodNs()}
                : pacing::FrameCap{};
         if (want.period_ns == cap.period_ns) return;
         cap = want;
@@ -436,7 +447,8 @@ void Run() {
         const Settings now_settings = ReadSettings();
         const bool reconnect = now_settings.address != settings.address ||
                                now_settings.lz4 != settings.lz4 ||
-                               now_settings.audio != settings.audio;
+                               now_settings.audio != settings.audio ||
+                               now_settings.video != settings.video;
         settings = now_settings;
         g_audio_wanted.store(settings.audio && session != nullptr, std::memory_order_relaxed);
         if (session && reconnect) {
@@ -496,7 +508,8 @@ void Run() {
         const int64_t slack = session->TakeSlack();
         if (slack >= 0) {
             const int64_t nudge =
-                pacing::PhaseLock::Correction(slack, kNtsc480i.FieldPeriodNs(), settings.lead_ns);
+                pacing::PhaseLock::Correction(slack, settings.Mode().FieldPeriodNs(),
+                                              settings.lead_ns);
             if (nudge) pacing::NudgeBeat(nudge);
         }
         if (slack >= 0) {
@@ -569,11 +582,17 @@ CrtWanted CrtFrameWanted() {
     w.geometry.h_offset = REXCVAR_GET(crt_h_offset);
     w.geometry.v_offset = REXCVAR_GET(crt_v_offset);
     w.safe_area = REXCVAR_GET(crt_safe_area);
+    CrtVideo video = CrtVideo::kNtsc;
+    ParseCrtVideo(REXCVAR_GET(crt_video).c_str(), video);
+    w.height = ModelineOf(video).v_active;
     return w;
 }
 
 void SubmitCrtPicture(std::vector<uint32_t>& rgba, int64_t ready_ns) {
-    if (rgba.size() != size_t(kCrtWidth) * kCrtHeight) return;
+    // either standard's; a tick for the other takes it as black
+    if (rgba.size() != size_t(kCrtWidth) * kCrtHeight &&
+        rgba.size() != size_t(kCrtWidth) * kCrtHeightPal)
+        return;
     std::lock_guard lock(g.mutex);
     if (!g.running) return;
     if (g.picture_new) g.skipped++;
@@ -609,12 +628,14 @@ const char* CrtStateName(CrtStatus::State s) {
     return "?";
 }
 
-bool CrtShot(std::vector<uint32_t>& woven, std::vector<uint32_t>& picture) {
+bool CrtShot(std::vector<uint32_t>& woven, std::vector<uint32_t>& picture, uint32_t& height) {
     std::lock_guard lock(g.mutex);
-    const size_t field_bytes = size_t(kCrtWidth) * (kCrtHeight / 2) * 3;
-    if (g.sent_field[0].size() != field_bytes || g.sent_field[1].size() != field_bytes) return false;
-    woven.assign(size_t(kCrtWidth) * kCrtHeight, 0xff000000u);
-    for (uint32_t y = 0; y < kCrtHeight; y++) {
+    height = g.sent_height;
+    const size_t field_bytes = size_t(kCrtWidth) * (height / 2) * 3;
+    if (!height || g.sent_field[0].size() != field_bytes || g.sent_field[1].size() != field_bytes)
+        return false;
+    woven.assign(size_t(kCrtWidth) * height, 0xff000000u);
+    for (uint32_t y = 0; y < height; y++) {
         const uint8_t* row = g.sent_field[y & 1].data() + size_t(y / 2) * kCrtWidth * 3;
         for (uint32_t x = 0; x < kCrtWidth; x++) {
             const uint8_t* p = row + x * 3;  // B G R

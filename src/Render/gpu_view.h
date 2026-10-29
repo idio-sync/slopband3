@@ -797,7 +797,7 @@ class GpuRenderer {
                           GpuStats& stats);
     // The CRT output (src/Groovy/groovy_sender.h): the next RenderFrameToOutput
     // also draws the CRT's picture, after the window's frame and in a
-    // command buffer of its own, into CrtSlot (kCrtWidth x kCrtHeight), read
+    // command buffer of its own, into CrtSlot (720 x `height`: 480 or 576), read
     // back in that submission and never waited for: OutputDone(CrtSlot())
     // then ReadOutputBack. `src` (u0 v0 u1 v1) of the picture goes into
     // `dst` (x y w h of the CRT's), black around it (crt.hlsl). With
@@ -810,6 +810,7 @@ class GpuRenderer {
     struct CrtRequest {
         float src[4] = {0, 0, 1, 1};
         int32_t dst[4] = {0, 0, 720, 480};
+        uint32_t height = 480;
         const std::vector<Mat4>* relayout = nullptr;
         const std::vector<uint8_t>* whole = nullptr;
     };

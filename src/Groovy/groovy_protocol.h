@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace band3::groovy {
 
@@ -81,6 +82,23 @@ struct Modeline {
 // The relay's NTSC 480i60 (builder.go, as MiSTerCast and Mistglow's
 // modelines.dat): 59.94 fields a second, 720 x 240 a field
 inline constexpr Modeline kNtsc480i{13.846, 720, 744, 809, 880, 480, 488, 494, 525, 1};
+// and its PAL 576i50: 50 fields a second, 720 x 288 a field
+inline constexpr Modeline kPal576i{13.5, 720, 732, 795, 864, 576, 580, 585, 625, 1};
+
+// crt_video: the CRT's video standard
+enum class CrtVideo : uint8_t { kNtsc, kPal };
+// "ntsc", "pal"; false for anything else
+inline bool ParseCrtVideo(const char* text, CrtVideo& out) {
+    if (!text) return false;
+    const std::string_view t(text);
+    if (t == "ntsc") out = CrtVideo::kNtsc;
+    else if (t == "pal") out = CrtVideo::kPal;
+    else return false;
+    return true;
+}
+inline const Modeline& ModelineOf(CrtVideo v) {
+    return v == CrtVideo::kPal ? kPal576i : kNtsc480i;
+}
 
 std::array<uint8_t, 5> InitPacket(bool lz4, uint8_t sound_rate, uint8_t sound_channels,
                                   uint8_t rgb_mode);

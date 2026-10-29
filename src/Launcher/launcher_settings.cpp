@@ -95,6 +95,7 @@ constexpr Choice kCrtAspects[] = {
     {"anamorphic", "Squeezed (16:9 CRT)"},
 };
 constexpr Choice kCrtFlicker[] = {{"off", "Off"}, {"light", "Light"}, {"full", "Full"}};
+constexpr Choice kCrtVideo[] = {{"ntsc", "NTSC 480i (60 Hz)"}, {"pal", "PAL 576i (50 Hz)"}};
 constexpr Choice kCrtFieldOrder[] = {{"bff", "Bottom first"}, {"tff", "Top first"}};
 
 // native_view_shadow_scale's: the characters' self-shadow maps, times the game's 512x512
@@ -434,11 +435,17 @@ constexpr Setting kSettings[] = {
      .label = "Play on a CRT TV", .widget = kCheckbox, .renderers = kWithNative,
      .note = "Run the game's calibration again for the CRT",
      .about = "Sends the game's picture and sound to a MiSTer running the Groovy_MiSTer core, "
-              "which plays them on a CRT TV as NTSC 480i. Load the core on the MiSTer first. "
-              "This window's picture stays as it is."},
+              "which plays them on a CRT TV as NTSC 480i or PAL 576i. Load the core on the "
+              "MiSTer first. This window's picture stays as it is."},
     {.cvar = "crt_mister_address", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "MiSTer's address", .widget = kText, .shown_when = kWithCrt,
      .renderers = kWithNative, .about = "The MiSTer's IP address or name on your network."},
+    {.cvar = "crt_video", .category = kGraphics, .section = "CRT TV (MiSTer)",
+     .label = "Video standard", .widget = kCombo, .choices = kCrtVideo, .shown_when = kWithCrt,
+     .renderers = kWithNative,
+     .note = "Run the game's calibration again after changing this",
+     .about = "NTSC for a North American or Japanese TV; PAL for a European or Australian one, "
+              "the game then running at 50 frames a second."},
     {.cvar = "crt_aspect", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Fit to 4:3", .widget = kCombo, .choices = kCrtAspects, .shown_when = kWithCrt,
      .renderers = kWithNative,

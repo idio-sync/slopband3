@@ -63,9 +63,9 @@ CrtRect PictureRect(const PictureGeometry& g, uint32_t out_w, uint32_t out_h, bo
 }
 
 CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const PictureGeometry& g,
-                             uint32_t pic_w, uint32_t pic_h) {
+                             uint32_t pic_w, uint32_t pic_h, uint32_t height) {
     CrtPlacement p;
-    p.dst = PictureRect(g);
+    p.dst = PictureRect(g, kCrtWidth, height);
     if (aspect == CrtAspect::kRelayout && !relayout_ready) aspect = CrtAspect::kLetterbox;
     // the picture's middle `shape` (width over height), as u v
     auto middle = [&](double shape) {
@@ -96,8 +96,8 @@ CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const Pictur
 }
 
 void PackField(const uint32_t* rgba, uint8_t field, FlickerFilter filter,
-               std::vector<uint8_t>& bgr) {
-    const uint32_t w = kCrtWidth, h = kCrtHeight, lines = h / 2;
+               std::vector<uint8_t>& bgr, uint32_t height) {
+    const uint32_t w = kCrtWidth, h = height, lines = h / 2;
     bgr.resize(size_t(w) * lines * 3);
     // weights above, at, below; their sum a power of two
     int above = 0, at = 1, shift = 0;
@@ -132,10 +132,11 @@ void PackField(const uint32_t* rgba, uint8_t field, FlickerFilter filter,
     }
 }
 
-void CalibrationPattern(const PictureGeometry& g, std::vector<uint32_t>& rgba) {
-    const int W = int(kCrtWidth), H = int(kCrtHeight);
+void CalibrationPattern(const PictureGeometry& g, std::vector<uint32_t>& rgba,
+                        uint32_t height) {
+    const int W = int(kCrtWidth), H = int(height);
     rgba.assign(size_t(W) * H, 0xff000000u);
-    const CrtRect r = PictureRect(g);
+    const CrtRect r = PictureRect(g, kCrtWidth, height);
     auto rgb = [](int R, int G, int B) {
         return 0xff000000u | uint32_t(B) << 16 | uint32_t(G) << 8 | uint32_t(R);
     };

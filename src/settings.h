@@ -69,6 +69,7 @@ REXCVAR_DECLARE(bool, native_fill_window);
 // Band3/Graphics/CRT
 REXCVAR_DECLARE(bool, crt_output);
 REXCVAR_DECLARE(std::string, crt_mister_address);
+REXCVAR_DECLARE(std::string, crt_video);
 REXCVAR_DECLARE(std::string, crt_aspect);
 REXCVAR_DECLARE(std::string, crt_flicker_filter);
 REXCVAR_DECLARE(std::string, crt_field_order);

@@ -304,3 +304,39 @@ TEST_CASE("the sound resamples to stay near its target, within 0.2%") {
     CHECK(dry.Underruns() == 1);
     CHECK(pcm[0] == 0);
 }
+
+TEST_CASE("PAL is the relay's 576i at 50 fields a second") {
+    CHECK(kPal576i.FieldRate() == doctest::Approx(50.0));
+    CHECK(kPal576i.FieldLines() == 288);
+    const auto s = SwitchresPacket(kPal576i);
+    double pclock;
+    std::memcpy(&pclock, &s[1], 8);
+    CHECK(pclock == 13.5);
+    const uint16_t want[8] = {720, 732, 795, 864, 576, 580, 585, 625};
+    for (int i = 0; i < 8; i++) CHECK(U16(&s[9 + 2 * i]) == want[i]);
+    CrtVideo v = CrtVideo::kNtsc;
+    CHECK(ParseCrtVideo("pal", v));
+    CHECK(v == CrtVideo::kPal);
+    CHECK(&ModelineOf(v) == &kPal576i);
+    CHECK(ParseCrtVideo("ntsc", v));
+    CHECK(&ModelineOf(v) == &kNtsc480i);
+    CHECK_FALSE(ParseCrtVideo("secam", v));
+    // 50 fields carry 960 frames of 48 kHz sound each
+    double carry = 0;
+    CHECK(FieldFrames(kPal576i.FieldRate(), carry) == 960);
+}
+
+TEST_CASE("a PAL picture is 720 x 576: its letterbox, fields and pattern") {
+    const CrtPlacement lb =
+        PlaceCrtPicture(CrtAspect::kLetterbox, false, {}, 1280, 720, kCrtHeightPal);
+    CHECK(lb.dst == CrtRect{0, 72, 720, 432});
+    std::vector<uint32_t> rgba;
+    CalibrationPattern({}, rgba, kCrtHeightPal);
+    REQUIRE(rgba.size() == size_t(kCrtWidth) * kCrtHeightPal);
+    std::vector<uint8_t> bgr;
+    PackField(rgba.data(), 1, FlickerFilter::kLight, bgr, kCrtHeightPal);
+    CHECK(bgr.size() == size_t(kCrtWidth) * 288 * 3);
+    // the pattern's border along the bottom line, now 575
+    const uint32_t white = 0xff000000u | 235u << 16 | 235u << 8 | 235u;
+    CHECK(rgba[size_t(575) * kCrtWidth + 360] == white);
+}

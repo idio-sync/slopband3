@@ -66,8 +66,9 @@ namespace band3::render {
 namespace {
 
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-// the CRT output's picture (GpuRenderer::RequestCrt; crt_picture.h's kCrtWidth)
-constexpr uint32_t kCrtW = 720, kCrtH = 480;
+// the CRT output's picture's width (GpuRenderer::RequestCrt; crt_picture.h's
+// kCrtWidth); its height is the request's
+constexpr uint32_t kCrtW = 720;
 // crt.hlsl's CrtUniforms
 struct CrtUniforms {
     float dst[4];
@@ -1011,7 +1012,8 @@ struct GpuRenderer::Impl {
     PostBuffer crt_world;
     SDL_GPUTexture* crt_graded = nullptr;
     uint32_t crt_graded_w = 0, crt_graded_h = 0;
-    bool EnsureCrtTargets(uint32_t w, uint32_t h);
+    // the CRT's picture at 720 x crt_h, and relayout's at w x h
+    bool EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h);
     void ReleaseCrt();
     std::vector<uint32_t> instance_base1, bone_base1;
     std::vector<uint8_t> redraw1;
@@ -3668,17 +3670,17 @@ bool GpuRenderer::Impl::EnsureOutput(int slot, uint32_t w, uint32_t h) {
     return true;
 }
 
-bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h) {
+bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h) {
     // the CRT's picture: an output of its own size, not checked for the
     // presenter (CheckZeroCopy), which never samples it
     Output& out = outputs[GpuRenderer::CrtSlot()];
-    if (!out.texture || out.w != kCrtW || out.h != kCrtH) {
+    if (!out.texture || out.w != kCrtW || out.h != crt_h) {
         if (out.texture) SDL_ReleaseGPUTexture(device, out.texture);
         ReleaseFence(out);
         out.texture = nullptr;
         out.w = out.h = 0;
         out.read_back = false;
-        const SDL_GPUTextureCreateInfo ti = OutputInfo(kCrtW, kCrtH);
+        const SDL_GPUTextureCreateInfo ti = OutputInfo(kCrtW, crt_h);
         out.texture = SDL_CreateGPUTexture(device, &ti);
         counts.textures++;
         if (!out.texture) {
@@ -3686,7 +3688,7 @@ bool GpuRenderer::Impl::EnsureCrtTargets(uint32_t w, uint32_t h) {
             return false;
         }
         out.w = kCrtW;
-        out.h = kCrtH;
+        out.h = crt_h;
         out.generation = ++output_generations;
     }
     // relayout's, at the frame's size (w 0: not relaid)
@@ -3806,7 +3808,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                    crt.relayout->size() == frame.draws.size() &&
                                    crt.whole->size() == frame.draws.size() &&
                                    o.view == RasterView::kFinal;
-    if (crt_on && !EnsureCrtTargets(o.width, o.height)) crt_on = false;
+    const uint32_t crt_h = crt.height == 576 ? 576u : 480u;
+    if (crt_on && !EnsureCrtTargets(o.width, o.height, crt_h)) crt_on = false;
     const bool crt_relaid = crt_on && crt_relaid_wanted;
     // for GpuStats::plan_ms and the rest
     using Clock = std::chrono::steady_clock;
@@ -6338,7 +6341,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             SDL_PushGPUFragmentUniformData(cmd, 0, &cu, sizeof(cu));
             SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
             SDL_EndGPURenderPass(rp);
-            const uint32_t bytes = kCrtW * kCrtH * 4;
+            const uint32_t bytes = kCrtW * crt_h * 4;
             if (!co.readback || co.readback_size < bytes) {
                 if (co.readback) SDL_ReleaseGPUTransferBuffer(device, co.readback);
                 SDL_GPUTransferBufferCreateInfo tbi{};
@@ -6353,9 +6356,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 SDL_GPUTextureRegion src{};
                 src.texture = co.texture;
                 src.w = kCrtW;
-                src.h = kCrtH;
+                src.h = crt_h;
                 src.d = 1;
-                SDL_GPUTextureTransferInfo dst{co.readback, 0, kCrtW, kCrtH};
+                SDL_GPUTextureTransferInfo dst{co.readback, 0, kCrtW, crt_h};
                 SDL_DownloadFromGPUTexture(copy, &src, &dst);
                 SDL_EndGPUCopyPass(copy);
                 co.read_back = true;

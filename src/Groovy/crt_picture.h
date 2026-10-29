@@ -1,6 +1,7 @@
 #pragma once
 
-// The CRT's picture in 720 x 480 (groovy_protocol.h's kNtsc480i), on the CPU:
+// The CRT's picture in 720 x 480 (groovy_protocol.h's kNtsc480i) or 720 x 576
+// (kPal576i; crt_video), on the CPU:
 // where the game's picture goes in it for each aspect mode and the picture
 // size and position settings, the flicker filter and the split into fields
 // (as BGR, the relay's bgr24), and the calibration pattern. The GPU only
@@ -12,7 +13,8 @@
 
 namespace band3::groovy {
 
-inline constexpr uint32_t kCrtWidth = 720, kCrtHeight = 480;
+// NTSC's lines; PAL's kCrtHeightPal. Every function taking `height` takes either.
+inline constexpr uint32_t kCrtWidth = 720, kCrtHeight = 480, kCrtHeightPal = 576;
 
 enum class CrtAspect : uint8_t {
     // songs rearranged for 4:3 (crt_layout.h), the centre 4:3 of that
@@ -59,23 +61,25 @@ struct CrtPlacement {
 // (relayout_ready) and crop take its middle 4:3; letterbox and anamorphic its
 // middle 16:9; relayout without its picture places as letterbox.
 CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const PictureGeometry& g,
-                             uint32_t pic_w = 1280, uint32_t pic_h = 720);
+                             uint32_t pic_w = 1280, uint32_t pic_h = 720,
+                             uint32_t height = kCrtHeight);
 
 // the flicker filter's vertical weights over the 480 lines
 enum class FlickerFilter : uint8_t { kOff, kLight, kFull };
 bool ParseFlickerFilter(const char* text, FlickerFilter& out);
 
-// One field of a kCrtWidth x kCrtHeight RGBA picture (R in the low byte):
+// One field of a kCrtWidth x `height` RGBA picture (R in the low byte):
 // lines `field`, field + 2, ..., each filtered with the lines above and below
 // it (off: none; light 1-6-1; full 1-2-1), as B G R into `bgr` (resized to
-// 720 x 240 x 3)
+// 720 x height / 2 x 3)
 void PackField(const uint32_t* rgba, uint8_t field, FlickerFilter filter,
-               std::vector<uint8_t>& bgr);
+               std::vector<uint8_t>& bgr, uint32_t height = kCrtHeight);
 
 // The relay's calibration pattern (internal/calibration/pattern.go) in the
 // picture's place: black, a 16 x 12 grid, the 95 % (yellow) and 90 % (cyan)
 // safe areas, a centre cross, an ellipse and a white border; RGBA, the
-// raster's size
-void CalibrationPattern(const PictureGeometry& g, std::vector<uint32_t>& rgba);
+// raster's size (kCrtWidth x `height`)
+void CalibrationPattern(const PictureGeometry& g, std::vector<uint32_t>& rgba,
+                        uint32_t height = kCrtHeight);
 
 }  // namespace band3::groovy
