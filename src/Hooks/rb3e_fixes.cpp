@@ -57,3 +57,30 @@ extern "C" REX_FUNC(BandDirector__Enter) {
     stlpmtx_std__deque_stlpmtx_std_pair_LightPreset_KeyframeCmd_float_stlpmtx_std_StlNodeAlloc_stlpmtx_std_pair_LightPreset(call, base);
     __imp__BandDirector__Enter(ctx, base);
 }
+
+extern "C" void __imp__BandDirector__SetFog(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__rex_sub_82521C80(PPCContext& ctx, uint8_t* base);
+
+namespace {
+thread_local bool t_setting_fog = false;
+}  // namespace
+
+// BandDirector::SetFog(BandDirector*, Symbol) only sends the venue's fog to
+// the Stage Kits when the game sees one as a controller (rex_sub_82521C80,
+// whether JoypadStageKitPadNum finds a pad). The colours and strobe go out
+// either way, and band3's kits (src/Lights) take every command at
+// JoypadStageKitSetRaw, pad or not, so fog never reached a Pico kit. RB3E NOPs
+// that check (its PORT_STAGEKIT_EXISTS); here it answers yes for SetFog alone.
+extern "C" REX_FUNC(BandDirector__SetFog) {
+    t_setting_fog = true;
+    __imp__BandDirector__SetFog(ctx, base);
+    t_setting_fog = false;
+}
+
+extern "C" REX_FUNC(rex_sub_82521C80) {
+    if (t_setting_fog) {
+        ctx.r3.u64 = 1;
+        return;
+    }
+    __imp__rex_sub_82521C80(ctx, base);
+}
