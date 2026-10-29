@@ -95,6 +95,15 @@ REXCVAR_DECLARE(bool, midi_keys);
 REXCVAR_DECLARE(std::string, midi_keys_device);
 REXCVAR_DECLARE(int32_t, midi_keys_base_note);
 
+// Band3/Controllers/MIDI guitar (experimental)
+REXCVAR_DECLARE(bool, midi_guitar);
+REXCVAR_DECLARE(std::string, midi_guitar_device);
+REXCVAR_DECLARE(std::string, midi_guitar_channels);
+REXCVAR_DECLARE(std::string, midi_guitar_tuning);
+REXCVAR_DECLARE(int32_t, midi_guitar_overdrive_cc);
+REXCVAR_DECLARE(std::string, midi_guitar_overdrive_device);
+REXCVAR_DECLARE(bool, midi_guitar_invert_pedal);
+
 // Band3/Online
 REXCVAR_DECLARE(bool, gocentral);
 REXCVAR_DECLARE(std::string, gocentral_address);
@@ -258,6 +267,7 @@ REXCVAR_DECLARE(bool, autoplay);
 REXCVAR_DECLARE(bool, stagekit_fake);
 REXCVAR_DECLARE(bool, music_video_test_pattern);
 REXCVAR_DECLARE(bool, midi_keys_test_device);
+REXCVAR_DECLARE(bool, midi_guitar_test_device);
 REXCVAR_DECLARE(bool, virtual_instrument);
 REXCVAR_DECLARE(std::string, virtual_instrument_type);
 REXCVAR_DECLARE(int32_t, virtual_instrument_player);

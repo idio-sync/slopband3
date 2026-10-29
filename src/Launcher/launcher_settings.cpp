@@ -164,6 +164,7 @@ constexpr Choice kHttpAddresses[] = {
 
 constexpr Condition kWithMidiDrums{"midi_drums", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
+constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
 constexpr Condition kWithHttp{"http_enabled", "true"};
 constexpr Condition kWithLastfm{"lastfm_enabled", "true"};
@@ -523,6 +524,36 @@ constexpr Setting kSettings[] = {
     // here so it isn't generated into the Advanced category
     {.cvar = "midi_keys_test_device", .category = kMidi, .section = "Keyboard",
      .label = "Harness keyboard", .widget = kNone},
+    {.cvar = "midi_guitar", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "MIDI guitar", .widget = kCheckbox,
+     .about = "Experimental, untested with a real guitar. Play a guitar with a hexaphonic MIDI "
+              "pickup (Fishman TriplePlay, Roland GK) as a Pro Guitar. Set the pickup to send "
+              "each string on its own channel."},
+    {.cvar = "midi_guitar_device", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Guitar port", .widget = kMidiPort, .shown_when = kWithMidiGuitar,
+     .about = "The pickup's MIDI port. The first port shows which one band3 takes by itself."},
+    {.cvar = "midi_guitar_channels", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "String channels", .widget = kText, .shown_when = kWithMidiGuitar,
+     .about = "Each string's MIDI channel, low E first; - for none. Most pickups send high E on "
+              "channel 1: 6 5 4 3 2 1. A 4-string bass: 4 3 2 1 - -."},
+    {.cvar = "midi_guitar_tuning", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Open notes", .widget = kText, .shown_when = kWithMidiGuitar,
+     .about = "Each string's open note, low E first. Standard: E2 A2 D3 G3 B3 E4. Drop D: D2 A2 "
+              "D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3."},
+    {.cvar = "midi_guitar_overdrive_cc", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Overdrive controller", .widget = kIntStepper, .range = Range{0, 119, 1},
+     .shown_when = kWithMidiGuitar,
+     .about = "The MIDI controller that deploys overdrive in a song: 64 is a sustain pedal."},
+    {.cvar = "midi_guitar_overdrive_device", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Pedal port", .widget = kMidiPort, .shown_when = kWithMidiGuitar,
+     .about = "Another MIDI port for the overdrive pedal, for a pickup with no pedal input: a "
+              "MIDI foot controller, or a keyboard's sustain jack."},
+    {.cvar = "midi_guitar_invert_pedal", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Invert pedal", .widget = kCheckbox, .shown_when = kWithMidiGuitar,
+     .about = "For a footswitch that reads down when it's up."},
+    // the test harness's (`midi_guitar`): not drawn, as midi_keys_test_device
+    {.cvar = "midi_guitar_test_device", .category = kMidi, .section = "Guitar (experimental)",
+     .label = "Harness guitar", .widget = kNone},
 
     // Music Videos
     {.cvar = "music_videos", .category = kVideos, .section = "Playback", .label = "Music videos",

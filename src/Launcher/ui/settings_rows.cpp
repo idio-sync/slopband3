@@ -79,18 +79,27 @@ const char* WindowModeValue(WindowMode mode) {
 
 // the MIDI port a driver opens with its setting empty, for "First port (...)"
 std::string FirstPortLabel(const SettingsModel& model, const Setting& s, const DeviceLists& lists) {
+    // the guitar's pedal reads the guitar's own port unless it's given one
+    if (s.cvar == "midi_guitar_overdrive_device") return "The guitar's port";
     std::vector<std::string> ports;
     for (const MidiPort& p : lists.midi_ports) ports.push_back(p.port);
-    // the kit's driver starts first, so the keyboard's passes over the kit's port
-    const bool keys = s.cvar == "midi_keys_device";
-    const std::string drums_saved = model.Value("midi_drums_device");
-    const MidiDriverSetting drivers[] = {
-        {keys ? AsBool(model.Value("midi_drums")) : true,
-         keys ? std::string_view(drums_saved) : std::string_view()},
-        {true, ""},
-    };
+    // the drivers start kit, keyboard, guitar, each passing over the ports
+    // those before it hold; this one is taken as empty
+    static constexpr std::string_view kDrivers[] = {"midi_drums", "midi_keys", "midi_guitar"};
+    std::vector<std::string> saved;
+    std::vector<MidiDriverSetting> drivers;
+    size_t mine = 0;
+    for (size_t i = 0; i < std::size(kDrivers); i++) {
+        const std::string device = std::string(kDrivers[i]) + "_device";
+        const bool this_one = s.cvar == device;
+        if (this_one) mine = i;
+        saved.push_back(this_one ? std::string() : model.Value(device));
+    }
+    for (size_t i = 0; i < std::size(kDrivers); i++) {
+        drivers.push_back({i == mine || AsBool(model.Value(std::string(kDrivers[i]))), saved[i]});
+    }
     std::string label = "First port";
-    if (const auto first = PickMidiPorts(ports, drivers)[keys ? 1 : 0]) {
+    if (const auto first = PickMidiPorts(ports, drivers)[mine]) {
         label += " (" + lists.midi_ports[*first].name + ")";
     }
     return label;

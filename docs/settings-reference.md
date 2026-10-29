@@ -218,6 +218,19 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `midi_keys_base_note`<br>Lowest C | `48` | `0` to `103` | The MIDI note of the keytar's lowest C: 48 (C3) on most 25-key keyboards. The 25 keys from it play the keytar's |
 | `midi_keys_test_device`<br>Harness keyboard | `false` | `true`, `false` | With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port open, from the first message the harness's midi command hands it *Applies at the next start.* |
 
+### Guitar (experimental)
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `midi_guitar`<br>MIDI guitar | `false` | `true`, `false` | Experimental, untested with a real guitar: play a guitar with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), sending each string on its own channel, as a Pro Guitar *Applies at the next start.* |
+| `midi_guitar_device`<br>Guitar port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
+| `midi_guitar_channels`<br>String channels | `6 5 4 3 2 1` | text | Each string's MIDI channel, low E first, 1-16, or - for none. Most pickups send string 1 (high E) on channel 1. A 4-string bass: 4 3 2 1 - - |
+| `midi_guitar_tuning`<br>Open notes | `E2 A2 D3 G3 B3 E4` | text | Each string's open note, low E first, as names (E2, F#3, Bb1) or MIDI note numbers. Drop D: D2 A2 D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3 |
+| `midi_guitar_overdrive_cc`<br>Overdrive controller | `64` | `0` to `119` | The MIDI controller that deploys overdrive in a song: 64 is a sustain pedal |
+| `midi_guitar_overdrive_device`<br>Pedal port | *(empty)* | text | A second MIDI input port for the overdrive pedal, for a pickup with no pedal input: a MIDI foot controller, or a keyboard's sustain jack. Empty reads it from the guitar's port *Applies at the next start.* |
+| `midi_guitar_invert_pedal`<br>Invert pedal | `false` | `true`, `false` | For a footswitch that reads down when it's up |
+| `midi_guitar_test_device`<br>Harness guitar | `false` | `true`, `false` | With test_port set and midi_guitar on: report a MIDI guitar named harness, with no port open, from the first message the harness's midi_guitar command hands it *Applies at the next start.* |
+
 ## Music Videos
 
 ### Playback

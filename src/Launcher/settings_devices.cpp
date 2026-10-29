@@ -55,7 +55,9 @@ void SettingsDevices::Refresh(const SettingsModel& model, Category category) {
         }
         mics_listed_ = true;
     }
-    if (due(category == Category::kMidi && (shown("midi_drums_device") || shown("midi_keys_device")),
+    if (due(category == Category::kMidi &&
+                (shown("midi_drums_device") || shown("midi_keys_device") ||
+                 shown("midi_guitar_device")),
             next_midi_)) {
         lists_.midi_ports = MidiInputPorts();
         midi_listed_ = true;

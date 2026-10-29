@@ -189,6 +189,14 @@ public:
         midi.emplace_back(message.begin(), message.end());
         return {};
     }
+    // midi_guitar is on; each message the guitar driver was handed
+    bool midi_guitar = true;
+    std::vector<std::vector<uint8_t>> guitar_midi;
+    std::string SendMidiGuitar(std::span<const uint8_t> message) override {
+        if (!midi_guitar) return "no MIDI guitar driver runs";
+        guitar_midi.emplace_back(message.begin(), message.end());
+        return {};
+    }
     std::string LivelessInvite(const std::string& host, uint16_t port, bool force_flag) override {
         if (host == "offline") return "liveless is off";
         invites.push_back({host, port, force_flag});
@@ -1841,6 +1849,20 @@ TEST_CASE("midi: bad bytes and no driver are errors that send nothing") {
     const std::string reply = RunCommand("midi 90 3c 64", game);
     CHECK_FALSE(Ok(reply));
     CHECK(Has(reply, "no MIDI keyboard driver runs"));
+}
+
+TEST_CASE("midi_guitar hands the guitar driver its messages, not the keyboard's") {
+    FakeGame game;
+    CHECK(Ok(RunCommand("midi_guitar 94 34 64 84 34 00", game)));
+    REQUIRE(game.guitar_midi.size() == 2);
+    CHECK(game.guitar_midi[0] == std::vector<uint8_t>{0x94, 0x34, 0x64});
+    CHECK(game.guitar_midi[1] == std::vector<uint8_t>{0x84, 0x34, 0x00});
+    CHECK(game.midi.empty());
+    CHECK(Has(RunCommand("midi_guitar", game), "usage: midi_guitar"));
+    game.midi_guitar = false;
+    const std::string reply = RunCommand("midi_guitar 94 34 64", game);
+    CHECK_FALSE(Ok(reply));
+    CHECK(Has(reply, "no MIDI guitar driver runs"));
 }
 
 TEST_CASE("midi until sends again every `every` until the condition holds") {

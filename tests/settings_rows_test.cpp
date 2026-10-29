@@ -47,7 +47,7 @@ struct Screen {
         env.windows = true;
         for (const Setting& s : SettingTable()) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
         Type("renderer", ValueType::kString, "native");
-        for (const char* b : {"autosave", "fast_start", "usb_mics", "midi_drums", "midi_keys",
+        for (const char* b : {"autosave", "fast_start", "usb_mics", "midi_drums", "midi_keys", "midi_guitar",
                               "fullscreen", "fullscreen_exclusive", "native_present_pacing",
                               "debug_overlay", "http_enabled", "liveless", "stagekit_usb"}) {
             Type(b, ValueType::kBool, "false");
@@ -382,6 +382,30 @@ TEST_CASE("the controllers left out: a list of the connected ones, each picked t
 
     CHECK(ApplyValue(*s.model, row, choices[1].value));
     CHECK(s.store.values["left_out_controllers"] == "Guitar|33;Drums|44;Xbox Series X Controller|22");
+}
+
+TEST_CASE("each MIDI driver's first port passes over the ports those starting before it take") {
+    Screen s;
+    s.lists.midi_ports = {{.name = "TD-17", .port = "TD-17 0"},
+                          {.name = "Keystation", .port = "Keystation 1"},
+                          {.name = "TriplePlay", .port = "TriplePlay 2"}};
+    s.store.values["midi_drums"] = "true";
+    s.store.values["midi_keys"] = "true";
+    s.store.values["midi_guitar"] = "true";
+    auto first = [&](std::string_view cvar) {
+        return Choices(*s.model, s.Of(cvar), s.lists).front().label;
+    };
+    CHECK(first("midi_drums_device") == "First port (TD-17)");
+    CHECK(first("midi_keys_device") == "First port (Keystation)");
+    CHECK(first("midi_guitar_device") == "First port (TriplePlay)");
+    // a keyboard that's off takes none
+    s.store.values["midi_keys"] = "false";
+    CHECK(first("midi_guitar_device") == "First port (Keystation)");
+    // a kit that named the keyboard's port leaves the first one free
+    s.store.values["midi_drums_device"] = "Keystation";
+    CHECK(first("midi_guitar_device") == "First port (TD-17)");
+    // the pedal reads the guitar's port unless it's given one
+    CHECK(first("midi_guitar_overdrive_device") == "The guitar's port");
 }
 
 TEST_CASE("with no controllers and none left out, the list says so") {

@@ -56,6 +56,7 @@ a machine someone is using, and `window offscreen` or `window minimize` it once 
 | `hit <pad\|cymbal\|keyN\|string> [velocity] [fret]` | drums, keys `key0`-`key24`, pro guitar strings `low_e a_str d_str g_str b_str high_e` |
 | `axis whammy\|tilt <0..1>` | |
 | `midi <hex bytes> [until <condition> [every=2s] [timeout=30s]]` | hands the [MIDI keyboard](#midi-keyboards) driver messages as its port would: `midi 90 3c 64` is a note-on. Each message starts with its status byte, so one command can hold several: `midi 90 30 64 80 30 00` taps the lowest C (a press is held at least 30 ms, a menu button 100 ms). With `until`, sends them all again every `every` while the screen hasn't changed, as `press` does. Fails unless `midi_keys` is on |
+| `midi_guitar <hex bytes> [until ...]` | the same for the [MIDI guitar](#midi-guitars) driver: `midi_guitar 94 34 64 84 34 00` strikes the A string (channel 5) at fret 7. Fails unless `midi_guitar` is on |
 | `state` | the screen, whether a song is `paused`, song, venue, band, frame count, each player's instrument, the band's `score` (0 when a song starts), `ha_state` (the [Home Assistant](integrations.md#connection-state) connection, left out while it's `off`) and, while `usb_mics` records, the `mics` slots: what records each, whether the game connected it, the bytes `fed` to it and, while band3 plays it to the speakers (`usb_mic_monitor`), the `monitor` volume (0 while the game wouldn't play it back) |
 | `pad [player]` | the buttons, triggers and sticks the game reads from a player (1-4) |
 | `wait <condition> [timeout=30s]`, `expect <condition> [timeout=5s]` | `screen=`, `screen~` (contains), `in_game`, `menus`, `song=<shortname>`, `frames=<n>`, `score>=<n>`, `mic=<slot>` (connected and fed audio since the wait began), `rooms=<off\|connecting\|connected\|logged_in\|disconnected\|failed>` (the Liveless Rooms connection), `port_mapping=<off\|searching\|mapped\|failed>` (Liveless' port mapping), `joined` (an online band formed with this game in it; `state` then shows `"joined":true`), `paused` (the song is paused, by its pause menu or the game) |
@@ -179,6 +180,27 @@ keys:
 |---|---|---|---|---|---|---|---|---|
 | Hex | `30` | `32` | `34` | `35` | `36` | `37` | `39` | `3b` |
 | Button | Left | Down | Up | Right | Back | A | B | Start |
+
+## MIDI guitars
+
+With `midi_guitar` on, `midi_guitar` plays the [MIDI guitar](instruments.md#midi-guitars-experimental)
+driver as if a hex pickup sent it, and `midi_guitar_test_device` reports a guitar on the port
+`harness` with no MIDI port open, as for the keyboard. It joins as player 2 the same way.
+
+- `tests/game/midi_guitar.b3t` works the menus from the open strings, plays Pro Guitar,
+  checks a wrong fret doesn't score, pauses from player 1 and deploys overdrive with the
+  pedal; its header has the launch line.
+
+With the default channels and tuning, each string's note-on status byte and open note:
+
+| String | low E | A | D | G | B | high E |
+|---|---|---|---|---|---|---|
+| Status (channel) | `95` (6) | `94` (5) | `93` (4) | `92` (3) | `91` (2) | `90` (1) |
+| Open note | `28` (40) | `2d` (45) | `32` (50) | `37` (55) | `3b` (59) | `40` (64) |
+| Menu button | Down | Up | Left | Right | B | A |
+
+A fret adds to the open note: the A string's fret 7 is `34`. Four open strings in one command
+are a strum, Start.
 
 ## Music videos
 

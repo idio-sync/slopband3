@@ -61,6 +61,7 @@
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
 #include "src/Input/keyboard_search_driver.h"
+#include "src/Input/midi_guitar_driver.h"
 #include "src/Input/midi_keys_driver.h"
 #include "src/Input/mouse_menus_driver.h"
 #include "src/Input/ui_round_trip.h"
@@ -1729,6 +1730,14 @@ public:
         if (!input::InjectMidiKeysMessage(message)) {
             return "no MIDI keyboard driver runs: launch with --midi_keys=true (and "
                    "--midi_keys_test_device=true for a keyboard with no port)";
+        }
+        return {};
+    }
+
+    std::string SendMidiGuitar(std::span<const uint8_t> message) override {
+        if (!input::InjectMidiGuitarMessage(message)) {
+            return "no MIDI guitar driver runs: launch with --midi_guitar=true (and "
+                   "--midi_guitar_test_device=true for a guitar with no port)";
         }
         return {};
     }

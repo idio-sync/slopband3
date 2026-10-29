@@ -47,6 +47,8 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
   ones on Windows (experimental)
 - Electronic drum kits over MIDI, played as pro drums without a MIDI Pro Adapter
 - MIDI keyboards, played as the keytar for Keys and Pro Keys, menus, pausing and overdrive included
+- Real guitars with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), played as a Pro Guitar,
+  menus included (experimental, untested with a real guitar; [controls](docs/instruments.md#midi-guitars-experimental))
 - USB microphones, including harmonies (experimental)
 - Pro Keys and Pro Guitar data
 - Per-type controller lag
@@ -131,7 +133,7 @@ CI runs and profiling.
 | [Building](docs/building.md) | requirements, Windows and Linux builds, unit tests, compile check, profiling |
 | [Settings, folders and songs](docs/settings.md) | the launcher, the pause menu and in-game settings, config files, where band3 keeps things, DLC and custom songs, music videos, loose-file mods, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting: its default, the values it takes and what it does, generated from the build |
-| [Instruments and microphones](docs/instruments.md) | Instrument Lab, PlayStation/Wii dongles, Xbox One instruments, MIDI drums and keyboards, USB mics, pro instruments, controller lag |
+| [Instruments and microphones](docs/instruments.md) | Instrument Lab, PlayStation/Wii dongles, Xbox One instruments, MIDI drums, keyboards and guitars, USB mics, pro instruments, controller lag |
 | [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, Home Assistant, Discord, scrobbling, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
 | [Test harness](docs/test-harness.md) | `band3ctl`: driving the game from scripts, and the game tests |
 | [Native renderer](docs/native-renderer.md) | the native renderer, render checks, capture replay and parity measurement |

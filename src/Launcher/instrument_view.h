@@ -109,6 +109,7 @@ private:
     void DrawPad(const input::Gamepad360& g);
     void DrawMidiHits();
     void DrawMidiKeyEvents();
+    void DrawMidiGuitarStrings();
 
     // how brightly a pad shows: its last hit's velocity, fading (FlashLevel)
     float Flash(Hit& hit, uint8_t velocity_now);

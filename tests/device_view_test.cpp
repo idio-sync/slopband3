@@ -34,6 +34,8 @@ TEST_CASE("devices are labelled by kind, and pads and instruments by the subtype
     CHECK(DeviceKindLabel(DeviceKind::kHidInstrument, "Pad", std::nullopt) == "Instrument (USB dongle)");
     CHECK(DeviceKindLabel(DeviceKind::kMidiDrums, "Pad", input::kSubtypeDrums) == "MIDI drum kit");
     CHECK(DeviceKindLabel(DeviceKind::kMidiKeys, "Pad", input::kSubtypeKeytar) == "MIDI keyboard");
+    CHECK(DeviceKindLabel(DeviceKind::kMidiGuitar, "Pad", input::kSubtypeProGuitar) ==
+          "MIDI guitar (experimental)");
     CHECK(DeviceKindLabel(DeviceKind::kSdlCopy, "Pad", std::nullopt).find("unused") != std::string::npos);
     CHECK(DeviceKindLabel(DeviceKind::kStageKit, "Pad", std::nullopt) ==
           "Stage Kit (lit from Settings > Lights, not a player)");
@@ -104,6 +106,7 @@ TEST_CASE("the keyboard and SDL's copies of dongle instruments don't navigate") 
     CHECK(DrivesNavigation(DeviceKind::kHidInstrument));
     CHECK(DrivesNavigation(DeviceKind::kMidiDrums));
     CHECK(DrivesNavigation(DeviceKind::kMidiKeys));
+    CHECK(DrivesNavigation(DeviceKind::kMidiGuitar));
     CHECK_FALSE(DrivesNavigation(DeviceKind::kSynthetic));
     CHECK_FALSE(DrivesNavigation(DeviceKind::kSdlCopy));
     CHECK_FALSE(DrivesNavigation(DeviceKind::kStageKit));

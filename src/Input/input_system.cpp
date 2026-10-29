@@ -21,6 +21,7 @@
 #include "keyboard_search_driver.h"
 #include "src/Lights/stagekit.h"
 #include "midi_drums_driver.h"
+#include "midi_guitar_driver.h"
 #include "midi_keys_driver.h"
 #include "mouse_menus_driver.h"
 #include "player_slots.h"
@@ -68,6 +69,7 @@ DeviceKind KindOf(const DeviceInfo& device) {
     if (IsHidInstrument(device)) return DeviceKind::kHidInstrument;
     if (IsMidiDrums(device)) return DeviceKind::kMidiDrums;
     if (IsMidiKeys(device)) return DeviceKind::kMidiKeys;
+    if (IsMidiGuitar(device)) return DeviceKind::kMidiGuitar;
     if (device.synthetic) return DeviceKind::kSynthetic;
     return DeviceKind::kPad;
 }
@@ -318,6 +320,20 @@ struct MidiKeysConfig {
     bool operator==(const MidiKeysConfig&) const = default;
 };
 
+// what the MIDI guitar driver reads from the settings only when it starts, so
+// a change restarts it. It reads the channels, tuning and pedal as it plays.
+struct MidiGuitarConfig {
+    bool enabled = false;
+    std::string device;
+    std::string pedal_device;
+
+    static MidiGuitarConfig Current() {
+        return {REXCVAR_GET(midi_guitar), REXCVAR_GET(midi_guitar_device),
+                REXCVAR_GET(midi_guitar_overdrive_device)};
+    }
+    bool operator==(const MidiGuitarConfig&) const = default;
+};
+
 // what decides which controllers are left out of the band
 struct PlayerSettings {
     std::string left_out;
@@ -355,22 +371,25 @@ struct Built {
     DriverSlot* hid = nullptr;
     DriverSlot* midi = nullptr;
     DriverSlot* keys = nullptr;
+    DriverSlot* guitar = nullptr;
     bool hid_on = false;
     MidiConfig midi_config;
     MidiLive midi_live;
     MidiKeysConfig keys_config;
+    MidiGuitarConfig guitar_config;
     // the MIDI settings restart their driver once they settle: a dropdown
     // clicked through, or a port typed and changed again, opens the kit (or
     // the keyboard) once. hid_instruments is a checkbox, which changes once a
     // click, so the HID driver restarts at once.
     RestartDebounce<MidiConfig> midi_settle{kMidiSettle};
     RestartDebounce<MidiKeysConfig> keys_settle{kMidiSettle};
+    RestartDebounce<MidiGuitarConfig> guitar_settle{kMidiSettle};
 
     // starts and stops the HID and MIDI drivers to match the settings, and
     // assigns the players again after any restart: a device the SDK still
     // lists may read differently now (PlayerAssignment::Reassign)
     void Follow(bool hid_wanted, const MidiConfig& midi_wanted,
-                const MidiKeysConfig& keys_wanted) {
+                const MidiKeysConfig& keys_wanted, const MidiGuitarConfig& guitar_wanted) {
         bool restarted = false;
         if (hid_wanted != hid_on) {
             hid->Restart(hid_wanted ? &CreateHidInstrumentDriver : nullptr);
@@ -387,6 +406,11 @@ struct Built {
         if (!(keys_wanted == keys_config)) {
             keys->Restart(keys_wanted.enabled ? &CreateMidiKeysDriver : nullptr);
             keys_config = keys_wanted;
+            restarted = true;
+        }
+        if (!(guitar_wanted == guitar_config)) {
+            guitar->Restart(guitar_wanted.enabled ? &CreateMidiGuitarDriver : nullptr);
+            guitar_config = guitar_wanted;
             restarted = true;
         }
         if (restarted && assignment) assignment->Reassign();
@@ -414,13 +438,17 @@ Built Build() {
     auto hid = std::make_unique<DriverSlot>();
     auto midi = std::make_unique<DriverSlot>();
     auto keys = std::make_unique<DriverSlot>();
+    auto guitar = std::make_unique<DriverSlot>();
     built.hid = hid.get();
     built.midi = midi.get();
     built.keys = keys.get();
+    built.guitar = guitar.get();
     built.system->AddDriver(std::move(hid));
     built.system->AddDriver(std::move(midi));
     built.system->AddDriver(std::move(keys));
-    built.Follow(REXCVAR_GET(hid_instruments), MidiConfig::Current(), MidiKeysConfig::Current());
+    built.system->AddDriver(std::move(guitar));
+    built.Follow(REXCVAR_GET(hid_instruments), MidiConfig::Current(), MidiKeysConfig::Current(),
+                 MidiGuitarConfig::Current());
     built.midi_live = MidiLive::Current();
 
     auto assignment = std::make_unique<PlayerAssignment>();
@@ -451,12 +479,17 @@ void ApplySettings(bool settle) {
     const MidiKeysConfig keys_wanted = MidiKeysConfig::Current();
     const bool keys_due = settle ? built.keys_settle.Due(keys_wanted, built.keys_config, now)
                                  : !(keys_wanted == built.keys_config);
+    const MidiGuitarConfig guitar_wanted = MidiGuitarConfig::Current();
+    const bool guitar_due = settle
+                                ? built.guitar_settle.Due(guitar_wanted, built.guitar_config, now)
+                                : !(guitar_wanted == built.guitar_config);
     built.FollowLive(MidiLive::Current());
     FollowPlayerSettings();
-    if (hid == built.hid_on && !midi_due && !keys_due) return;
+    if (hid == built.hid_on && !midi_due && !keys_due && !guitar_due) return;
     std::lock_guard<std::recursive_mutex> lock(InputLock());
     built.Follow(hid, midi_due ? wanted : built.midi_config,
-                 keys_due ? keys_wanted : built.keys_config);
+                 keys_due ? keys_wanted : built.keys_config,
+                 guitar_due ? guitar_wanted : built.guitar_config);
 }
 
 }

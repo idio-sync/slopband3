@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 #include "src/Input/midi_drums_driver.h"
+#include "src/Input/midi_guitar_driver.h"
 #include "src/Input/midi_keys_driver.h"
 #include "src/Input/player_slots.h"
 #include "src/settings.h"
@@ -223,6 +224,7 @@ void DevicePanel::DrawLive() {
         }
         if (d.kind == DeviceKind::kMidiDrums) DrawMidiHits();
         if (d.kind == DeviceKind::kMidiKeys) DrawMidiKeyEvents();
+        if (d.kind == DeviceKind::kMidiGuitar) DrawMidiGuitarStrings();
     }
     ImGui::PopTextWrapPos();
 }
@@ -562,6 +564,56 @@ void DevicePanel::DrawMidiKeyEvents() {
         } else {
             ImGui::TextUnformatted(it->what.c_str());
         }
+    }
+    ImGui::EndTable();
+}
+
+void DevicePanel::DrawMidiGuitarStrings() {
+    namespace guitar = input::midi_guitar;
+    const input::MidiGuitarStatus status = input::GetMidiGuitarStatus();
+    ImGui::Dummy(ImVec2(0, Px(4)));
+    ImGui::TextColored(kMuted, "Experimental. %s Overdrive pedal %s.",
+                       status.mode == guitar::Mode::kPlaying
+                           ? "In a song: every string plays."
+                           : "In menus: open strings are buttons, a strum is Start.",
+                       status.pedal ? "down" : "up");
+    if (ImGui::BeginTable("##midi_guitar_strings", 3, ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("String");
+        ImGui::TableSetupColumn("Fret");
+        ImGui::TableSetupColumn("Velocity", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        // high E on top, as tablature has it
+        for (int s = input::kStringCount - 1; s >= 0; s--) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(guitar::StringName(s));
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", status.frets[s]);
+            ImGui::TableNextColumn();
+            if (status.velocities[s] == 0) {
+                ImGui::TextColored(kMuted, "silent");
+            } else {
+                ImGui::Text("%u", status.velocities[s]);
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::TextColored(kMuted, "Last messages, newest first");
+    if (status.recent.empty()) {
+        ImGui::TextColored(kMuted, "Nothing yet: play a string.");
+        return;
+    }
+    if (!ImGui::BeginTable("##midi_guitar", 2, ImGuiTableFlags_SizingFixedFit)) return;
+    ImGui::TableSetupColumn("Message");
+    ImGui::TableSetupColumn("Does", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableHeadersRow();
+    int shown = 0;
+    for (auto it = status.recent.rbegin(); it != status.recent.rend() && shown < 6; ++it, ++shown) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%02X %02X %02X", it->message[0], it->message[1], it->message[2]);
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(it->what.c_str());
     }
     ImGui::EndTable();
 }

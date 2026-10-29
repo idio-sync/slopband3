@@ -65,6 +65,7 @@ std::string DeviceKindLabel(DeviceKind kind, std::string_view name,
         return Capitalized(instrument ? instrument : "instrument") + " (USB dongle)";
     case DeviceKind::kMidiDrums: return "MIDI drum kit";
     case DeviceKind::kMidiKeys: return "MIDI keyboard";
+    case DeviceKind::kMidiGuitar: return "MIDI guitar (experimental)";
     case DeviceKind::kSdlCopy: return "Dongle instrument as SDL sees it (unused)";
     case DeviceKind::kStageKit: return "Stage Kit (lit from Settings > Lights, not a player)";
     }

@@ -18,7 +18,7 @@ Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrume
 (guitar, drums, keys, or a Mustang or Squier pro guitar) as its own player (player 2
 by default) and plays it with the mouse, showing the exact data it sends. It is a tool
 for checking how the game reads each instrument without the hardware. Its other tabs
-(Connected instruments, MIDI drums, MIDI keyboard, Microphones, Pro instruments, Lag) are
+(Connected instruments, MIDI drums, MIDI keyboard, MIDI guitar, Microphones, Pro instruments, Lag) are
 described below.
 
 <img src="images/instrument-lab.png" alt="The Instrument Lab's virtual guitar: green, yellow and orange held, whammy at 0.6, and the XInput bytes it sends" width="600">
@@ -138,6 +138,96 @@ first keyboard, check:
 5. Both Cs held for a second pause it, and the menu keys move in the pause menu.
 6. The mod wheel or the pitch bend deploys overdrive.
 
+## MIDI guitars (experimental)
+
+Turn on `midi_guitar` (**MIDI guitar** in Settings > MIDI, then restart) to play a real guitar
+with a hexaphonic MIDI pickup, such as a Fishman TriplePlay or a Roland GK pickup into a
+GK-to-MIDI converter, as Rock Band 3's Pro Guitar (a 22-fret Squier). It joins as its own
+player, and the menus come from the guitar too.
+
+**This hasn't been tried with a real guitar.** It was built and tested by sending the MIDI a
+pickup would send. If you have one, see [Trying it out](#trying-a-midi-guitar) below and tell us
+how it went.
+
+A plain guitar through a Rocksmith Real Tone Cable or another audio interface won't work: band3
+needs to know which string each note is on, which only a pickup with one channel per string
+sends.
+
+### Setting it up
+
+- **Pickup:** set it to **mono mode**, one MIDI channel per string. In poly mode every string
+  arrives on one channel and can't be told apart.
+- **Port:** the first MIDI input no other band3 MIDI device has, unless `midi_guitar_device`
+  names one. Settings > MIDI's **Guitar port** says which it will open.
+- **String channels** (`midi_guitar_channels`): each string's channel, low E first. The default
+  `6 5 4 3 2 1` is the usual layout, with string 1 (high E) on channel 1. `-` leaves a string
+  out.
+- **Open notes** (`midi_guitar_tuning`): each string's open note, low E first, as names or MIDI
+  note numbers. Standard tuning is `E2 A2 D3 G3 B3 E4`; drop D is `D2 A2 D3 G3 B3 E4`. A fret
+  is the note played minus its string's open note, so a capo or another tuning needs these
+  changed.
+- **Bass:** for Pro Bass on a 4-string bass pickup that numbers its strings from G, set the
+  channels to `4 3 2 1 - -` and the open notes to `E1 A1 D2 G2 C3 F3`. The last two don't
+  matter.
+
+The channels, open notes and pedal settings take effect as you change them. The ports take a
+restart.
+
+### Controls
+
+In a song (practice included), every string plays at the fret it's played on, as hard as it's
+picked. Pitch bends and slides change nothing; a fret only changes with a new note.
+
+Outside a song, and while one is paused, the guitar works the menus. Fretted notes do nothing
+there.
+
+| Open string, picked alone | Button |
+|---|---|
+| Low E | Down |
+| A | Up |
+| D | Left |
+| G | Right |
+| B | B (back) |
+| High E | A (select) |
+| Four or more open strings strummed together | Start |
+
+- A picked open string waits 40 ms before it presses its button, to tell it from a strum. A
+  button is a short tap, however long the string rings.
+- A note keeps the meaning it had when it was picked: a string still ringing as a song starts
+  doesn't play into it.
+- **Overdrive:** a MIDI pedal or footswitch, MIDI controller 64 (sustain) by default
+  (`midi_guitar_overdrive_cc`). Pressed in a song, it deploys overdrive; in menus it does
+  nothing. If your pickup has no pedal input, plug the pedal into another MIDI device, such as a
+  MIDI foot controller or a keyboard's sustain jack, and set **Pedal port**
+  (`midi_guitar_overdrive_device`) to it; only its pedal is read. If pressing the pedal reads
+  as letting it go, turn on **Invert pedal** (`midi_guitar_invert_pedal`).
+- **Pause:** press Start on another controller, or Escape for band3's own pause menu. The
+  guitar has no pause of its own.
+
+### Not supported yet
+
+- Muted strums (the X notes): a muted string sends no clear note, so these can't be hit.
+- Playing 5-lane Guitar or Bass parts on the Pro Guitar: the guitar doesn't report the five
+  colours.
+- Tracking glitches pass straight through: a ghost note or an octave jump reaches the game as
+  a wrong note. The pickup's own sensitivity settings are the place to tune them out.
+
+### Trying a MIDI guitar
+
+The Instrument Lab's **MIDI guitar** tab (F6) shows the port, each string's channel, open note,
+fret and how hard it's sounding, the pedal, and what each of the last messages did. The launcher's
+Controllers screen shows the strings too. For a first try, check:
+
+1. The tab says it's playing your pickup's port.
+2. Each string shows up on its own row, open at fret 0, and the 12th fret reads 12. If notes
+   land on the wrong strings, fix **String channels**; if frets are off, **Open notes**.
+3. The open strings get you through the menus to a Pro Guitar song, and a strum is Start.
+4. A song scores, chords included.
+5. The pedal deploys overdrive.
+
+If something is wrong, a screenshot of the tab and the log (in `logs/`, next to the executable)
+help most.
+
 ## Microphones (experimental)
 
 Turn on `usb_mics` (**PC microphones** in Settings > Audio, on the launcher or in game, then restart) to sing through microphones on
@@ -170,7 +260,7 @@ reverb and overdrive echo; the song, calibration and scoring don't change.
 
 band3 hands the game a keytar's keys and a pro guitar's frets and strings itself, since RB3
 reads them through an Xbox 360 system call ReXGlue doesn't implement. It works for the
-Instrument Lab's instruments, a MIDI keyboard, or a real one on Windows with `input_backend =
+Instrument Lab's instruments, a MIDI keyboard or guitar, or a real one on Windows with `input_backend =
 xinput`, and both score in game.
 
 - The Instrument Lab's **Pro instruments** tab shows, per player, the type the game sees and

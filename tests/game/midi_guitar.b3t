@@ -1,0 +1,122 @@
+# Plays Rock Band 3 from a MIDI guitar (experimental), through the harness's
+# `midi_guitar` command (docs/test-harness.md, MIDI guitars): it joins as
+# player 2 with a strum, works the menus from its open strings, plays
+# Antibodies on Easy Pro Guitar, re-strums a ringing string, and is paused by
+# player 1. Player 1's virtual guitar only picks its part and pauses.
+#   python tools/band3ctl.py launch --fresh -- --midi_guitar=true --midi_guitar_test_device=true
+#   python tools/band3ctl.py run tests/game/boot.b3t
+#   python tools/band3ctl.py run tests/game/midi_guitar.b3t
+# Starts where boot.b3t leaves Rock Band 3 Deluxe, on the welcome hint.
+#
+# The strings, in hex, at the default channels and tuning (high E on channel
+# 1): low E 95/28, A 94/2d, D 93/32, G 92/37, B 91/3b, high E 90/40 (note-on
+# status, open note). In menus an open string picked alone is a button, after
+# 40 ms: low E Down, A Up, high E A. Four open strings in one command are a
+# strum, Start. Not checked here: overdrive. Earning energy takes autoplay,
+# which ignores the deploy button, or notes in time, which the harness can't
+# send.
+
+# to the main menu on the virtual guitar, as midi_keys.b3t does
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+
+# The guitar joins as player 2 (player 1's slot never empties, so it keeps the
+# virtual guitar's type: docs/test-harness.md, MIDI keyboards). The harness's
+# guitar connects with the first message (CC 7, which does nothing); a strum
+# of four open strings is Start, which joins it.
+midi_guitar b0 07 64
+sleep 2s
+midi_guitar 95 28 64 94 2d 64 93 32 64 92 37 64 85 28 00 84 2d 00 83 32 00 82 37 00
+sleep 3s
+screenshot midi-guitar-joined
+
+# Play Now, Quickplay, Choose Songs: the open high E (A) each
+midi_guitar 90 40 64 80 40 00
+sleep 1500ms
+midi_guitar 90 40 64 80 40 00
+sleep 1500ms
+midi_guitar 90 40 64 80 40 00 until screen=song_select_screen timeout=30s
+sleep 2s
+# from Random Song down to Antibodies, the headings counting: the open low E
+midi_guitar 95 28 64 85 28 00
+sleep 400ms
+midi_guitar 95 28 64 85 28 00
+sleep 400ms
+midi_guitar 95 28 64 85 28 00
+sleep 400ms
+midi_guitar 95 28 64 85 28 00
+sleep 400ms
+midi_guitar 95 28 64 85 28 00
+sleep 800ms
+screenshot midi-guitar-song-list
+midi_guitar 90 40 64 80 40 00 until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+
+# Player 1, the virtual guitar, which nobody plays: Guitar, Easy (the list
+# opens on Expert)
+press green
+sleep 500ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press green
+sleep 1s
+
+# Player 2, the MIDI guitar: its part list opens scrolled down (on Bass), with
+# Pro Guitar at the top; up to it with the open A, then Easy, up three from
+# Expert
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 600ms
+screenshot midi-guitar-part
+midi_guitar 90 40 64 80 40 00
+sleep 1200ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 400ms
+midi_guitar 94 2d 64 84 2d 00
+sleep 600ms
+screenshot midi-guitar-difficulty
+midi_guitar 90 40 64 80 40 00
+wait in_game timeout=60s
+# the song's own screen first (in_game starts on the intro's tv3_*_screen):
+# until then the guitar is in its menus
+wait screen=game_screen timeout=30s
+sleep 1s
+
+# Easy Pro Guitar's notes here are the A string at fret 7 (34); struck and let
+# go every 150 ms until one scores. (By hand: fret 5, 32, struck the same way
+# for 15 s scored nothing, the track showing the 5.)
+midi_guitar 94 34 64 84 34 00 until score>=1 every=150ms timeout=60s
+expect score>=1
+screenshot midi-guitar-scored
+
+# Struck again and again with no note-off, as hard each time: RB3 strums only
+# on a change of velocity, which the driver makes one off. Without that, only
+# the first would count.
+midi_guitar 94 34 64 until score>=300 every=150ms timeout=90s
+expect score>=300
+midi_guitar 84 34 00
+screenshot midi-guitar-restrums
+
+# Pause: the guitar has none of its own, so player 1's Start; RB3 gives the
+# pause menu to whoever paused
+press start
+wait paused timeout=5s
+sleep 1s
+screenshot midi-guitar-paused

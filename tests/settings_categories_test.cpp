@@ -84,7 +84,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
           Names{"Renderer", "Quality", "Effects", "Timing", "Performance"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Microphones"});
     CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
-    CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard"});
+    CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "Wi-Fi hotspot"});
     CHECK(Sections(Category::kOnline) == Names{"Online play", "GoCentral"});
@@ -132,6 +132,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"vsync", Category::kGraphics},
         {"midi_drums", Category::kMidi},
         {"midi_keys_base_note", Category::kMidi},
+        {"midi_guitar_tuning", Category::kMidi},
         {"music_video_fit", Category::kVideos},
         {"stagekit_usb", Category::kLights},
         {"gocentral", Category::kOnline},
@@ -153,7 +154,7 @@ TEST_CASE("no two rows a category shows share a label, whichever renderer runs")
     for (const char* renderer : {"native", "emulated", "both"}) {
         RealTable t(renderer);
         // what turns rows on, on
-        for (const char* on : {"midi_drums", "midi_keys", "usb_mics", "http_enabled",
+        for (const char* on : {"midi_drums", "midi_keys", "midi_guitar", "usb_mics", "http_enabled",
                                "events_enabled", "gocentral", "liveless", "liveless_rooms",
                                "lastfm_enabled", "listenbrainz_enabled"}) {
             t.store.values[on] = "true";
@@ -255,6 +256,7 @@ TEST_CASE("the generated rows go into the twelve categories") {
     CHECK(PlaceFor("Band3/Advanced/Native renderer")->section == "Native renderer");
     CHECK(PlaceFor("Band3/Controllers/MIDI drums")->category == Category::kMidi);
     CHECK(PlaceFor("Band3/Controllers/MIDI keyboard")->category == Category::kMidi);
+    CHECK(PlaceFor("Band3/Controllers/MIDI guitar")->category == Category::kMidi);
     CHECK(PlaceFor("Band3/Controllers")->category == Category::kControllers);
     CHECK(PlaceFor("Band3/Videos")->category == Category::kVideos);
     CHECK(PlaceFor("Band3/Graphics")->category == Category::kGraphics);

@@ -9,6 +9,7 @@
 #include "hid_instruments.h"
 #include "joypad_lag_status.h"
 #include "midi_drums_driver.h"
+#include "midi_guitar_driver.h"
 #include "midi_keys_driver.h"
 #include "pro_instrument_status.h"
 #include "virtual_instrument.h"
@@ -386,6 +387,111 @@ void DrawMidiKeys() {
                        "Lowest C). It takes at once.");
 }
 
+void DrawMidiGuitar() {
+    if (!REXCVAR_GET(midi_guitar)) {
+        ImGui::TextWrapped("MIDI guitars (experimental) are read when the midi_guitar setting is on "
+                           "(Escape > Settings > MIDI, MIDI guitar). It takes a restart.");
+        return;
+    }
+    const MidiGuitarStatus status = GetMidiGuitarStatus();
+    if (!status.running) {
+        ImGui::TextWrapped("midi_guitar is on but MIDI input isn't running: restart if it was "
+                           "just turned on, otherwise the log says why it didn't start.");
+        return;
+    }
+
+    if (!status.port.empty()) {
+        ImGui::Text("Playing %s", status.port.c_str());
+    } else {
+        const std::string& wanted = REXCVAR_GET(midi_guitar_device);
+        ImGui::Text("Waiting for %s", wanted.empty() ? "a MIDI input" : wanted.c_str());
+    }
+    if (const std::string& pedal = REXCVAR_GET(midi_guitar_overdrive_device); !pedal.empty()) {
+        if (!status.pedal_port.empty()) {
+            ImGui::Text("Pedal from %s", status.pedal_port.c_str());
+        } else {
+            ImGui::Text("Waiting for the pedal's %s (another band3 MIDI device may hold it)",
+                        pedal.c_str());
+        }
+    }
+    ImGui::TextDisabled("MIDI inputs");
+    if (status.ports.empty()) ImGui::TextUnformatted("(none found)");
+    for (const auto& port : status.ports) ImGui::BulletText("%s", port.c_str());
+
+    ImGui::Separator();
+    if (status.bad_channels) {
+        ImGui::TextWrapped("midi_guitar_channels isn't six channels, so the default (6 5 4 3 2 1) "
+                           "plays.");
+    }
+    if (status.bad_tuning) {
+        ImGui::TextWrapped("midi_guitar_tuning isn't six notes, so standard tuning plays.");
+    }
+    ImGui::Text("Now: %s", status.mode == midi_guitar::Mode::kPlaying
+                               ? "in a song, every string plays"
+                               : "menus, open strings are buttons");
+    if (ImGui::BeginTable("strings", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("String");
+        ImGui::TableSetupColumn("Channel");
+        ImGui::TableSetupColumn("Open");
+        ImGui::TableSetupColumn("Fret");
+        ImGui::TableSetupColumn("Velocity", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        // high E on top, as tablature has it
+        for (int s = kStringCount - 1; s >= 0; s--) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(midi_guitar::StringName(s));
+            ImGui::TableNextColumn();
+            const uint8_t channel = status.settings.channels[s];
+            if (channel == midi_guitar::kNoChannel) {
+                ImGui::TextDisabled("none");
+            } else {
+                ImGui::Text("%u", channel + 1);
+            }
+            ImGui::TableNextColumn();
+            const uint8_t open = status.settings.open_notes[s];
+            ImGui::Text("%u (%s)", open, midi_keys::NoteName(open).c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", status.frets[s]);
+            ImGui::TableNextColumn();
+            if (status.velocities[s] == 0) {
+                ImGui::TextDisabled("silent");
+            } else {
+                ImGui::Text("%u", status.velocities[s]);
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::Text("Overdrive pedal (controller %u): %s", status.settings.overdrive_cc,
+                status.pedal ? "down" : "up");
+
+    ImGui::TextDisabled("Last messages, newest first");
+    if (status.recent.empty()) {
+        ImGui::TextUnformatted("(nothing yet; play a string)");
+    } else if (ImGui::BeginTable("events", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("Message");
+        ImGui::TableSetupColumn("Note");
+        ImGui::TableSetupColumn("Does", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        for (auto it = status.recent.rbegin(); it != status.recent.rend(); ++it) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("%02x %02x %02x", it->message[0], it->message[1], it->message[2]);
+            ImGui::TableNextColumn();
+            if (const auto note = midi_keys::NoteOf(it->message)) {
+                ImGui::Text("ch %d, %d (%s)", (it->message[0] & 0x0F) + 1, *note,
+                            midi_keys::NoteName(*note).c_str());
+            }
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(it->what.c_str());
+        }
+        ImGui::EndTable();
+    }
+    ImGui::TextWrapped("Set the pickup to mono mode, one channel per string. If notes land on the "
+                       "wrong strings, set midi_guitar_channels; if frets are off, "
+                       "midi_guitar_tuning (Escape > Settings > MIDI). Both take at once.");
+}
+
 // the JoypadTypes whose pro data RB3 reads (UsbMidiGuitar::Poll and
 // UsbMidiKeyboard::Poll, for the Xbox types)
 bool GameReadsProData(uint32_t game_type) {
@@ -677,6 +783,10 @@ void InstrumentLabDialog::OnDraw(ImGuiIO&) {
         }
         if (ImGui::BeginTabItem("MIDI keyboard")) {
             DrawMidiKeys();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("MIDI guitar")) {
+            DrawMidiGuitar();
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Pro instruments")) {

@@ -1105,10 +1105,18 @@ std::string FoldersReply(TestTarget& target, const std::vector<std::string_view>
 // `midi 90 3c 64 80 3c 00` taps a key (held 30 ms, midi_keys.h) and a chord is
 // one command. With `until`, sends them all again each time `every` goes by
 // with the screen unchanged, as `press` does.
+//
+// `midi_guitar <hex bytes> [until ...]` does the same for the MIDI guitar
+// driver (midi_guitar.h): `midi_guitar 94 34 64 84 34 00` strikes the A string
+// (channel 5) at fret 7.
 std::string Midi(TestTarget& target, const std::vector<std::string_view>& args) {
+    const bool guitar = args[0] == "midi_guitar";
     const auto until = std::find(args.begin(), args.end(), "until");
     const char* usage =
-        "usage: midi <hex bytes> [until <condition> [every=<n>s] [timeout=<n>s]], e.g. midi 90 3c 64";
+        guitar ? "usage: midi_guitar <hex bytes> [until <condition> [every=<n>s] [timeout=<n>s]], "
+                 "e.g. midi_guitar 94 34 64"
+               : "usage: midi <hex bytes> [until <condition> [every=<n>s] [timeout=<n>s]], e.g. "
+                 "midi 90 3c 64";
     if (until == args.begin() + 1) return Error(target, usage);
     auto parsed = ParseMidiMessages({args.begin() + 1, until});
     if (auto* error = std::get_if<std::string>(&parsed)) return Error(target, *error);
@@ -1116,7 +1124,8 @@ std::string Midi(TestTarget& target, const std::vector<std::string_view>& args) 
 
     auto send = [&] {
         for (const auto& message : messages) {
-            if (std::string error = target.SendMidi(message); !error.empty()) return error;
+            std::string error = guitar ? target.SendMidiGuitar(message) : target.SendMidi(message);
+            if (!error.empty()) return error;
         }
         return std::string();
     };
@@ -1684,7 +1693,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "bind") return Bind(target, args);
     if (verb == "type") return Type(target, args);
     if (verb == "mouse") return Mouse(target, args);
-    if (verb == "midi") return Midi(target, args);
+    if (verb == "midi" || verb == "midi_guitar") return Midi(target, args);
     if (verb == "liveless_invite") return LivelessInvite(target, args);
     if (verb == "rooms_status") return RoomsStatus(target, args);
     if (verb == "rooms_join") return RoomsJoin(target, args);

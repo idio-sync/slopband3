@@ -412,6 +412,38 @@ REXCVAR_DEFINE_INT32(midi_keys_base_note, 48, "Band3/Controllers/MIDI keyboard",
     "from it play the keytar's")
     .range(0, 103);
 
+// Band3/Controllers/MIDI guitar (experimental)
+
+REXCVAR_DEFINE_BOOL(midi_guitar, false, "Band3/Controllers/MIDI guitar",
+    "Experimental, untested with a real guitar: play a guitar with a hexaphonic MIDI pickup "
+    "(Fishman TriplePlay, Roland GK), sending each string on its own channel, as a Pro Guitar")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_STRING(midi_guitar_device, "", "Band3/Controllers/MIDI guitar",
+    "MIDI input port to play, or part of its name. Empty takes the first one no other band3 "
+    "MIDI device has")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_STRING(midi_guitar_channels, "6 5 4 3 2 1", "Band3/Controllers/MIDI guitar",
+    "Each string's MIDI channel, low E first, 1-16, or - for none. Most pickups send string 1 "
+    "(high E) on channel 1. A 4-string bass: 4 3 2 1 - -");
+
+REXCVAR_DEFINE_STRING(midi_guitar_tuning, "E2 A2 D3 G3 B3 E4", "Band3/Controllers/MIDI guitar",
+    "Each string's open note, low E first, as names (E2, F#3, Bb1) or MIDI note numbers. Drop "
+    "D: D2 A2 D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3");
+
+REXCVAR_DEFINE_INT32(midi_guitar_overdrive_cc, 64, "Band3/Controllers/MIDI guitar",
+    "The MIDI controller that deploys overdrive in a song: 64 is a sustain pedal")
+    .range(0, 119);
+
+REXCVAR_DEFINE_STRING(midi_guitar_overdrive_device, "", "Band3/Controllers/MIDI guitar",
+    "A second MIDI input port for the overdrive pedal, for a pickup with no pedal input: a "
+    "MIDI foot controller, or a keyboard's sustain jack. Empty reads it from the guitar's port")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_BOOL(midi_guitar_invert_pedal, false, "Band3/Controllers/MIDI guitar",
+    "For a footswitch that reads down when it's up");
+
 // Band3/Online
 
 REXCVAR_DEFINE_BOOL(gocentral, false, "Band3/Online",
@@ -1357,6 +1389,11 @@ REXCVAR_DEFINE_BOOL(music_video_test_pattern, false, "Band3/Advanced/Test harnes
 REXCVAR_DEFINE_BOOL(midi_keys_test_device, false, "Band3/Advanced/Test harness",
     "With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port "
     "open, from the first message the harness's midi command hands it")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_BOOL(midi_guitar_test_device, false, "Band3/Advanced/Test harness",
+    "With test_port set and midi_guitar on: report a MIDI guitar named harness, with no port "
+    "open, from the first message the harness's midi_guitar command hands it")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(virtual_instrument, false, "Band3/Advanced/Test harness",

@@ -414,6 +414,8 @@ public:
     // hands the MIDI keyboard driver one message (1-3 bytes) as its port
     // would (InjectMidiKeysMessage); returns an error, or empty
     virtual std::string SendMidi(std::span<const uint8_t> message) = 0;
+    // the same for the MIDI guitar driver (InjectMidiGuitarMessage)
+    virtual std::string SendMidiGuitar(std::span<const uint8_t> message) = 0;
     // types on the window's keyboard as SDL would deliver it with the window
     // focused, without it having focus: each token is text (letters, digits
     // and - . , ' / `) or one key as {name}, with a name from TypeKeyNames;
