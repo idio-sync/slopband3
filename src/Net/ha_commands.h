@@ -87,7 +87,7 @@ public:
     virtual bool Gameplay() = 0;
     virtual bool Paused() = 0;
     virtual bool PauseBusy() = 0;
-    // band3's own pause menu (F4 / Escape) is up
+    // band3's own pause menu (Escape) is up
     virtual bool PauseMenuOpen() = 0;
     virtual void Pause() = 0;
     virtual void ResumeAny() = 0;

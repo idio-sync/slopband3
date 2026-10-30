@@ -93,7 +93,7 @@ command first says `pause: pausing`. Then, when the song's paused state changes 
 3 s cap. The command thread doesn't wait for this. It hands the pending outcome to the
 publisher side, which checks it on each produce call (every 50 ms).
 
-**`SongPause` needs changes, shared with F4** (the builder check found my first
+**`SongPause` needs changes, shared with band3's pause menu** (the builder check found my first
 description wrong). Today, once a pause lands, `goal_` goes back to `kNone` with
 `paused_by_` still set, and `Update()` returns early in `kNone`. So `paused_by_` is
 never cleared when a player resumes or a new song starts. A later player's pause then
@@ -109,11 +109,11 @@ from player 0, which could press Start twice. The changes:
   `src/Hooks/song_pause.cpp`.
 - unit tests in the existing `SongPause` tests for each of these
 
-These change F4's pause menu too. That's deliberate, and F4's pause and resume are
+These change band3's pause menu too. That's deliberate, and its pause and resume are
 re-tested in game.
 
 **Resume.** This one is for the dashboard. If the song is paused:
-- When band3 paused it (Home Assistant or F4), call `song_pause::Resume()`.
+- When band3 paused it (Home Assistant or the pause menu), call `song_pause::Resume()`.
 - When a player paused it, `SongPause` has no `paused_by_` and does nothing today. The
   user wants Resume to undo any pause, so this needs a new "resume any" mode: Start goes
   to each connected player in turn, with the same hold and settle times as Pause, until
@@ -121,14 +121,14 @@ re-tested in game.
   does anything harmful in RB3's pause menu, such as an overshell or a join. If it
   does, fall back: resume only band3's own pauses and report `paused by a player:
   press Start` for the rest.
-- While band3's F4 pause menu is open, refuse with `close band3's pause menu first`.
-  F4 holds the controllers, and it owns that pause.
+- While band3's pause menu is open, refuse with `close band3's pause menu first`.
+  The menu holds the controllers, and it owns that pause.
 
 Report `not paused` otherwise. `song_pause`'s functions lock a mutex, so any thread may
 call them. The comment that says they're for the UI thread describes who calls them
-today, not a requirement. Pause and Resume both share `SongPause` with F4, which is
-intended: a Home Assistant pause then F4 open, or the other way round, behaves as two
-presses of F4's Pause would.
+today, not a requirement. Pause and Resume both share `SongPause` with the pause menu, which is
+intended: a Home Assistant pause then the menu opened, or the other way round, behaves as two
+pauses from the menu would.
 
 **Song.** Trim the text. Match it against the song list **before** asking the game,
 first as a shortname, then as a case-insensitive title. `JumpToSong` turns any text it's
@@ -147,7 +147,7 @@ so Home Assistant's text box doesn't snap back.
 **Venue.** The options are the launcher's `kVenues` labels: Game's pick, Arena, Big
 club, Small club, Festival, Video venue, None (black). Choosing one calls
 `settings::SetSessionVenue(value)`. That lasts until band3 closes, isn't saved, and a
-change in F4 replaces it. This is RB3E's `rb3e_set_venue` behaviour, the user's choice.
+change in the in-game settings replaces it. This is RB3E's `rb3e_set_venue` behaviour, the user's choice.
 It applies from the next venue that loads. The state is `settings::ForcedVenue()`
 mapped back to its label. If the forced value isn't one of the seven (a specific venue
 like `arena_04`, or a list), the state is the option **Custom**. Choosing Custom from
@@ -252,7 +252,7 @@ Defined beside the other `ha_*` cvars in `src/settings.cpp`, group `Band3/Online
   lose a song in progress, so it's opt-in.
 
 Like the other `ha_*` settings they need a restart: add them to `ReadAtStartupOnly`'s
-list and to `StartupSettings`. They go in the launcher's and F4's Settings > Other Apps
+list and to `StartupSettings`. They go in the launcher's and the in-game Settings > Other Apps
 > Home Assistant rows (`src/Launcher/launcher_settings.cpp`), with short "about" texts.
 Quit shows as a sub-option of commands. Add them to the `band3.toml` / `band3_config.ini`
 mapping if the other `ha_*` keys are there (`src/config.cpp`). Then
@@ -301,7 +301,7 @@ its own `--port`, after checking no other session's build or band3 is running. C
    once, with no pause.
 8. Pause sent 10 times in a second → one pause, no stuck Start, and Last command ends at
    `pause: done`.
-11. F4's pause menu still pauses and resumes a song as before (after the `SongPause`
+11. band3's pause menu still pauses and resumes a song as before (after the `SongPause`
     changes).
 9. `ha_commands=false` → no subscription, and the command configs are emptied.
 10. Quit with `ha_commands_quit=true` → band3 closes, and status goes offline.
@@ -359,7 +359,7 @@ the harness gains anything.
 - How the command thread is shut down in `ha::Stop` (it must not outlive the client's
   callback, and a job waiting on the game must not hold up exit for long, as the
   webhook's poster does today).
-- How F4's pause menu being open is detected for Resume's refusal.
+- How band3's pause menu being open is detected for Resume's refusal.
 - Icons (`mdi:pause`, `mdi:play`, `mdi:music-box-outline`, `mdi:stadium`,
   `mdi:volume-high`, `mdi:volume-off`, `mdi:power`, `mdi:message-reply-text`).
 
@@ -381,7 +381,7 @@ Decisions made while building, for a reviewer:
 - **Volume** is `src/Audio/master_volume.{h,cpp}`. The gain is `(v/100)^2`. The mix's
   peak after the gain shows in the harness's `state` as `audio.peak`, so a muted test run
   can check it.
-- **F4 being open** is told to `song_pause::SetMenuOpen` from
+- **The pause menu being open** is told to `song_pause::SetMenuOpen` from
   `InGameSettingsDialog::SetView`, so the HA code doesn't depend on the launcher.
 - **A QoS 2 message**, never asked for, is dropped and logged once by the MQTT client. A
   malformed PUBLISH or a SUBACK for another packet id drops the connection, as any other

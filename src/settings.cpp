@@ -169,7 +169,7 @@ REXCVAR_DEFINE_BOOL(show_launcher, true, "Band3/Game",
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
-    "How the launcher and the in-game settings (F4) look: rb3 draws them with Rock Band 3's "
+    "How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's "
     "own textures, simple with solid colour boxes on a plain background, easier to read")
     .allowed({"rb3", "simple"});
 

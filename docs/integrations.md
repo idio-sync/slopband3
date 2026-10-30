@@ -106,7 +106,7 @@ rearranged, and four parts rearranged.
   picture, as a 360 does; if moving pictures comb, try the other **Field order**.
 - **Sound on the CRT** (`crt_audio`): the game's sound goes to the MiSTer too, as stereo.
   The PC's sound plays as well; mute it (`audio_mute`) to hear the CRT's alone.
-- band3's own menus (its pause menu, F4, the on-screen keyboard, the Rooms panel) are drawn
+- band3's own menus (its pause menu, the in-game settings, the on-screen keyboard, the Rooms panel) are drawn
   on the PC's window only.
 - The harness's `crt_status` and `crt_shot` show what the CRT gets, and
   `tools/fake_groovy.py` stands in for a MiSTer ([test harness](test-harness.md)).

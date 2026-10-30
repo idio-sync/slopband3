@@ -91,7 +91,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `launcher_style`<br>Menu style | `rb3` | `rb3` Rock Band 3, `simple` Simple | How the launcher and the in-game settings (F4) look: rb3 draws them with Rock Band 3's own textures, simple with solid colour boxes on a plain background, easier to read |
+| `launcher_style`<br>Menu style | `rb3` | `rb3` Rock Band 3, `simple` Simple | How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's own textures, simple with solid colour boxes on a plain background, easier to read |
 
 ## Graphics
 
