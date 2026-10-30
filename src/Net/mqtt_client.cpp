@@ -116,7 +116,8 @@ bool SendAll(socket_t s, const Bytes& bytes) {
 
 }  // namespace
 
-Session::Session(ConnectOptions options) : options_(std::move(options)) {}
+Session::Session(ConnectOptions options, std::vector<std::string> subscribe)
+    : options_(std::move(options)), subscribe_(std::move(subscribe)) {}
 
 Bytes Session::Connected(Clock::time_point now) {
     state_ = State::kConnecting;
@@ -147,6 +148,10 @@ void Session::Handle(const Packet& packet, Clock::time_point now) {
             was_connected_ = true;
             error_.clear();
             last_ping_ = now;
+            if (!subscribe_.empty()) {
+                subscription_ = Subscription::kWaiting;
+                subscribe_due_ = true;
+            }
         } else {
             state_ = State::kRefused;
             refused_code_ = code;
@@ -154,9 +159,32 @@ void Session::Handle(const Packet& packet, Clock::time_point now) {
         }
     } else if (packet.type == kPingResp) {
         ping_outstanding_.reset();
+    } else if (packet.type == kSuback) {
+        // only the one SUBSCRIBE is ever sent; a SUBACK unasked for changes nothing
+        if (subscription_ != Subscription::kWaiting || !subscribe_sent_) return;
+        const std::optional<Suback> suback = DecodeSuback(packet);
+        if (!suback || suback->packet_id != kSubscribeId) {
+            Lose("bad data from the broker");
+            return;
+        }
+        const bool refused = std::any_of(suback->codes.begin(), suback->codes.end(),
+                                         [](uint8_t code) { return code == 0x80; });
+        subscription_ = refused ? Subscription::kRefused : Subscription::kGranted;
+        subscribe_sent_.reset();
+    } else if (packet.type == kPublish) {
+        if (state_ != State::kConnected) return;
+        std::optional<Incoming> in = DecodePublish(packet);
+        if (!in) {
+            Lose("bad data from the broker");
+            return;
+        }
+        if (in->qos == 1) {
+            const Bytes ack = EncodePuback(in->packet_id);
+            owed_.insert(owed_.end(), ack.begin(), ack.end());
+        }
+        messages_.push_back(std::move(*in));
     }
-    // nothing else is asked for (no subscriptions, QoS 0 only); the reader
-    // has already stepped over it by its length
+    // nothing else is asked for; the reader has already stepped over it by its length
 }
 
 Bytes Session::Tick(Clock::time_point now) {
@@ -165,16 +193,38 @@ Bytes Session::Tick(Clock::time_point now) {
         return {};
     }
     if (state_ != State::kConnected) return {};
-    if (ping_outstanding_) {
-        if (now - *ping_outstanding_ > kPingWait) Lose("the broker stopped answering");
+    Bytes out = std::move(owed_);
+    owed_.clear();
+    if (subscribe_due_) {
+        subscribe_due_ = false;
+        subscribe_sent_ = now;
+        const Bytes subscribe = EncodeSubscribe(kSubscribeId, subscribe_);
+        out.insert(out.end(), subscribe.begin(), subscribe.end());
+    } else if (subscribe_sent_ && now - *subscribe_sent_ > kConnackWait) {
+        Lose("no answer from the broker to the subscription");
         return {};
+    }
+    if (ping_outstanding_) {
+        if (now - *ping_outstanding_ > kPingWait) {
+            Lose("the broker stopped answering");
+            return {};
+        }
+        return out;
     }
     // half the keepalive, so the broker hears from us well within it
     const auto interval = std::chrono::milliseconds(options_.keepalive_s) * 1000 / 2;
-    if (options_.keepalive_s == 0 || now - last_ping_ < interval) return {};
+    if (options_.keepalive_s == 0 || now - last_ping_ < interval) return out;
     last_ping_ = now;
     ping_outstanding_ = now;
-    return EncodePingReq();
+    const Bytes ping = EncodePingReq();
+    out.insert(out.end(), ping.begin(), ping.end());
+    return out;
+}
+
+std::vector<Incoming> Session::TakeMessages() {
+    std::vector<Incoming> out = std::move(messages_);
+    messages_.clear();
+    return out;
 }
 
 Bytes Session::Publish(const Message& message) {
@@ -223,6 +273,7 @@ void Client::Start(ClientConfig config, Produce produce) {
     // the thread isn't running yet, and starting it publishes this to it
     last_failure_.clear();
     connected_logged_ = false;
+    qos2_logged_ = false;
     thread_ = std::thread([this, config = std::move(config), produce = std::move(produce)] {
         Run(config, produce);
     });
@@ -289,7 +340,7 @@ void Client::Run(const ClientConfig& config, const Produce& produce) {
     // which of retry_delays the next wait is
     size_t backoff = 0;
     while (!stop_) {
-        Session session(config.connect);
+        Session session(config.connect, config.subscribe);
         SetStatus(ClientStatus::State::kConnecting);
         const bool lasted = Attempt(session, config, produce);
         if (stop_ || !session.Over()) return;
@@ -426,6 +477,8 @@ bool Client::Attempt(Session& session, const ClientConfig& config, const Produce
     if (!SendAll(s, session.Connected(Session::Clock::now()))) session.Closed();
     // the first produce after CONNACK resends everything
     bool fresh = true;
+    // what on_subscribed was last told, this connection
+    Session::Subscription told_subscription = Session::Subscription::kNone;
     std::optional<Session::Clock::time_point> connected_at;
     uint8_t buffer[1024];
     while (!stop_ && !session.Over()) {
@@ -442,10 +495,27 @@ bool Client::Attempt(Session& session, const ClientConfig& config, const Produce
             }
         }
         if (!session.Over()) {
-            const Bytes ping = session.Tick(now);
-            if (!ping.empty() && !SendAll(s, ping)) session.Closed();
+            const Bytes due = session.Tick(now);
+            if (!due.empty() && !SendAll(s, due)) session.Closed();
         }
         if (session.state() != Session::State::kConnected) continue;
+        const Session::Subscription subscription = session.subscription();
+        if (subscription != told_subscription &&
+            (subscription == Session::Subscription::kGranted ||
+             subscription == Session::Subscription::kRefused)) {
+            told_subscription = subscription;
+            if (config.on_subscribed) config.on_subscribed(subscription == Session::Subscription::kGranted);
+        }
+        for (const Incoming& message : session.TakeMessages()) {
+            if (message.qos == 2) {
+                if (!qos2_logged_) {
+                    qos2_logged_ = true;
+                    Log(config, "ignored a QoS 2 message on " + message.topic);
+                }
+                continue;
+            }
+            if (config.on_message) config.on_message(message);
+        }
         if (fresh) {
             connected_at = now;
             // the first time, and after a failure was logged; not on every

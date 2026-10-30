@@ -10,9 +10,10 @@
 #include <vector>
 #include "mqtt_protocol.h"
 
-// A connection to an MQTT broker that only publishes: connect, keep it alive,
-// publish what the caller produces, and connect again when it drops. Plain
-// sockets, no SDK, so it builds and is tested off Windows too.
+// A connection to an MQTT broker: connect, keep it alive, publish what the
+// caller produces, take the messages of its subscriptions (at QoS 0), and
+// connect again when it drops. Plain sockets, no SDK, so it builds and is
+// tested off Windows too.
 namespace band3::mqtt {
 
 // The protocol's side of one connection, without the socket: it's told what
@@ -21,20 +22,30 @@ namespace band3::mqtt {
 class Session {
 public:
     using Clock = std::chrono::steady_clock;
-    // how long the broker may take to answer CONNECT, and a PINGREQ
+    // how long the broker may take to answer CONNECT and SUBSCRIBE, and a PINGREQ
     static constexpr std::chrono::seconds kConnackWait{5};
     static constexpr std::chrono::seconds kPingWait{30};
+    // the one SUBSCRIBE's packet id
+    static constexpr uint16_t kSubscribeId = 1;
     enum class State { kConnecting, kConnected, kRefused, kLost };
+    // the subscription, when there are filters to subscribe to
+    enum class Subscription { kNone, kWaiting, kGranted, kRefused };
 
-    explicit Session(ConnectOptions options);
+    // `subscribe`: the topic filters to subscribe to once connected, at QoS 0
+    // (a clean session forgets them, so it's every connection)
+    explicit Session(ConnectOptions options, std::vector<std::string> subscribe = {});
 
     // the connection is up: the CONNECT to send, and the wait for CONNACK starts
     Bytes Connected(Clock::time_point now);
     // bytes from the broker, in whatever pieces they came
     void Received(const uint8_t* data, size_t size, Clock::time_point now);
-    // time passing: a PINGREQ every keepalive/2 while connected, and the
-    // connection lost when CONNACK or PINGRESP is overdue
+    // time passing: the SUBSCRIBE once connected, a PUBACK for each QoS 1
+    // message taken, a PINGREQ every keepalive/2 while connected, and the
+    // connection lost when CONNACK, SUBACK or PINGRESP is overdue
     Bytes Tick(Clock::time_point now);
+    // the PUBLISHes that came in since the last call, in order
+    std::vector<Incoming> TakeMessages();
+    Subscription subscription() const { return subscription_; }
     // the PUBLISH for `message`; empty unless connected
     Bytes Publish(const Message& message);
     // the connection dropped
@@ -58,6 +69,7 @@ private:
     void Lose(std::string error);
 
     ConnectOptions options_;
+    std::vector<std::string> subscribe_;
     State state_ = State::kConnecting;
     std::string error_;
     PacketReader reader_;
@@ -65,6 +77,13 @@ private:
     bool was_connected_ = false;
     // when CONNECT went, for its CONNACK's wait
     std::optional<Clock::time_point> connect_sent_;
+    Subscription subscription_ = Subscription::kNone;
+    // the SUBSCRIBE is due (connected, not sent yet), and when it went
+    bool subscribe_due_ = false;
+    std::optional<Clock::time_point> subscribe_sent_;
+    // what came in for the caller, and the PUBACKs owed for it
+    std::vector<Incoming> messages_;
+    Bytes owed_;
     // when the last PINGREQ went (or the connection was accepted)
     Clock::time_point last_ping_{};
     // a PINGREQ with no PINGRESP yet
@@ -99,6 +118,15 @@ struct ClientConfig {
     // lines without a prefix; a failure is logged only when its text differs
     // from the last one logged, unless a lasting connection came between
     std::function<void(const std::string&)> log;
+    // topic filters to subscribe to on every connection, at QoS 0; none keeps
+    // the client a publisher only
+    std::vector<std::string> subscribe;
+    // On the client's thread: each message from the subscriptions, as it came
+    // (a retained one replayed by the broker still has `retain` set, for the
+    // caller to drop), and whether the broker granted the subscription, once
+    // per connection. A QoS 2 message, never asked for, isn't passed on.
+    std::function<void(const Incoming&)> on_message;
+    std::function<void(bool granted)> on_subscribed;
     // how the host is looked up, on a thread of its own; net::ResolveIPv4
     // when empty (tests slow it down)
     std::function<std::vector<uint32_t>(const std::string& host)> resolve;
@@ -153,6 +181,8 @@ private:
     // the thread's: "connected to" was logged since the last failure was, so
     // a broker that keeps dropping band3 doesn't log it on every flap
     bool connected_logged_ = false;
+    // the thread's: a QoS 2 message was dropped and said so
+    bool qos2_logged_ = false;
 };
 
 }  // namespace band3::mqtt

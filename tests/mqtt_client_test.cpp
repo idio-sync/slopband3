@@ -3,6 +3,7 @@
 // scripted broker.
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -210,6 +211,117 @@ TEST_CASE("mqtt session: a dropped or failed connection is worth another try") {
     CHECK_FALSE(never.WasConnected());
 }
 
+namespace {
+
+const std::vector<std::string> kFilters{"band3/pc/+/set"};
+
+// a session with kFilters the broker accepted at kT0, its SUBSCRIBE sent
+Session Subscribing() {
+    Session session(Options(), kFilters);
+    session.Connected(kT0);
+    Receive(session, kAccepted, kT0);
+    REQUIRE(Hex(session.Tick(kT0)) == Hex(EncodeSubscribe(Session::kSubscribeId, kFilters)));
+    return session;
+}
+
+Bytes SubackBytes(uint8_t code) { return {0x90, 0x03, 0x00, Session::kSubscribeId, code}; }
+
+}  // namespace
+
+TEST_CASE("mqtt session: no filters, no SUBSCRIBE") {
+    Session session = Accepted();
+    CHECK(session.subscription() == Session::Subscription::kNone);
+    CHECK(session.Tick(kT0).empty());
+    CHECK(session.Tick(kT0 + 10s).empty());
+    CHECK(session.state() == State::kConnected);
+}
+
+TEST_CASE("mqtt session: subscribes once CONNACK accepts, and not before") {
+    Session session(Options(), kFilters);
+    session.Connected(kT0);
+    CHECK(session.Tick(kT0).empty());
+    CHECK(session.subscription() == Session::Subscription::kNone);
+    Receive(session, kAccepted, kT0 + 10ms);
+    CHECK(session.subscription() == Session::Subscription::kWaiting);
+    CHECK(Hex(session.Tick(kT0 + 20ms)) == Hex(EncodeSubscribe(Session::kSubscribeId, kFilters)));
+    // once
+    CHECK(session.Tick(kT0 + 30ms).empty());
+    Receive(session, SubackBytes(0x00), kT0 + 40ms);
+    CHECK(session.subscription() == Session::Subscription::kGranted);
+    CHECK(session.Tick(kT0 + 10s).empty());
+    CHECK(session.state() == State::kConnected);
+}
+
+TEST_CASE("mqtt session: a refused subscription keeps the connection") {
+    Session session = Subscribing();
+    Receive(session, SubackBytes(0x80), kT0 + 10ms);
+    CHECK(session.subscription() == Session::Subscription::kRefused);
+    CHECK(session.state() == State::kConnected);
+    CHECK(session.error().empty());
+}
+
+TEST_CASE("mqtt session: no SUBACK within 5 s loses the connection") {
+    Session session = Subscribing();
+    CHECK(session.Tick(kT0 + 5s).empty());
+    CHECK(session.state() == State::kConnected);
+    session.Tick(kT0 + 5s + 1ms);
+    CHECK(session.state() == State::kLost);
+    CHECK(session.error() == "no answer from the broker to the subscription");
+    CHECK(session.Retry());
+}
+
+TEST_CASE("mqtt session: a SUBACK for another packet id is bad data") {
+    Session session = Subscribing();
+    Receive(session, {0x90, 0x03, 0x00, 0x09, 0x00}, kT0);
+    CHECK(session.state() == State::kLost);
+    CHECK(session.error() == "bad data from the broker");
+}
+
+TEST_CASE("mqtt session: messages come out in order, split or together, with their retain flag") {
+    Session session = Subscribing();
+    Receive(session, SubackBytes(0x00), kT0);
+    const Bytes live = EncodePublish(Message{"band3/pc/pause/set", "PRESS", false});
+    const Bytes retained = EncodePublish(Message{"band3/pc/quit/set", "PRESS", true});
+    Bytes both = live;
+    both.insert(both.end(), retained.begin(), retained.end());
+    // in two pieces, the cut inside the first
+    Receive(session, Bytes(both.begin(), both.begin() + 5), kT0);
+    CHECK(session.TakeMessages().empty());
+    Receive(session, Bytes(both.begin() + 5, both.end()), kT0);
+    const std::vector<Incoming> messages = session.TakeMessages();
+    REQUIRE(messages.size() == 2);
+    CHECK(messages[0].topic == "band3/pc/pause/set");
+    CHECK(messages[0].payload == "PRESS");
+    CHECK_FALSE(messages[0].retain);
+    CHECK(messages[1].topic == "band3/pc/quit/set");
+    CHECK(messages[1].retain);
+    // taken
+    CHECK(session.TakeMessages().empty());
+    // nothing owed for QoS 0
+    CHECK(session.Tick(kT0 + 1s).empty());
+}
+
+TEST_CASE("mqtt session: a QoS 1 message is PUBACKed at the next tick") {
+    Session session = Subscribing();
+    Receive(session, SubackBytes(0x00), kT0);
+    // QoS 1, packet id 0x0203
+    Receive(session, {0x32, 0x07, 0x00, 0x01, 't', 0x02, 0x03, 'O', 'N'}, kT0);
+    const std::vector<Incoming> messages = session.TakeMessages();
+    REQUIRE(messages.size() == 1);
+    CHECK(messages[0].qos == 1);
+    CHECK(messages[0].payload == "ON");
+    CHECK(Hex(session.Tick(kT0 + 10ms)) == "40 02 02 03");
+    CHECK(session.Tick(kT0 + 20ms).empty());
+}
+
+TEST_CASE("mqtt session: a malformed PUBLISH is bad data") {
+    Session session = Subscribing();
+    // QoS 3
+    Receive(session, {0x36, 0x03, 0x00, 0x01, 't'}, kT0);
+    CHECK(session.state() == State::kLost);
+    CHECK(session.error() == "bad data from the broker");
+}
+
 TEST_CASE("mqtt status text") {
     CHECK(StatusText({}) == "off");
     CHECK(StatusText({ClientStatus::State::kConnecting, "", 0}) == "connecting");
@@ -246,7 +358,7 @@ Handle Listen(uint16_t& port) {
 }
 
 // whether a connection comes in on `listener` within `wait`
-bool Incoming(Handle listener, std::chrono::milliseconds wait) {
+bool Accepting(Handle listener, std::chrono::milliseconds wait) {
     fd_set set;
     FD_ZERO(&set);
     FD_SET(listener, &set);
@@ -401,6 +513,87 @@ TEST_CASE("mqtt client: publishes what it produces, then the last messages and D
     CHECK(lines[1] == "connected to " + where);
 }
 
+TEST_CASE("mqtt client: subscribes, passes on what comes in, and says the subscription was granted") {
+    uint16_t port = 0;
+    const Handle listener = Listen(port);
+    Heard heard;
+    std::thread broker([&] {
+        const Handle s = accept(listener, nullptr, nullptr);
+        if (s == kNone) return;
+        // CONNECT, then SUBSCRIBE: answer each, then send two messages and a
+        // QoS 2 one, and carry on serving until the client goes
+        PacketReader reader;
+        uint8_t buffer[512];
+        bool done = false;
+        while (!done) {
+            const int n = static_cast<int>(recv(s, reinterpret_cast<char*>(buffer), sizeof(buffer), 0));
+            if (n <= 0) break;
+            reader.Add(buffer, static_cast<size_t>(n));
+            while (auto packet = reader.Next()) {
+                Bytes reply;
+                if (packet->type == kConnect) {
+                    reply = kAccepted;
+                } else if (packet->type == kSubscribe) {
+                    reply = {0x90, 0x03, packet->body[0], packet->body[1], 0x00};
+                    for (const Message& m : {Message{"band3/pc/pause/set", "PRESS", false},
+                                             Message{"band3/pc/volume/set", "40", false}}) {
+                        const Bytes p = EncodePublish(m);
+                        reply.insert(reply.end(), p.begin(), p.end());
+                    }
+                    // QoS 2, packet id 5
+                    const Bytes qos2{0x34, 0x06, 0x00, 0x01, 'q', 0x00, 0x05, 'x'};
+                    reply.insert(reply.end(), qos2.begin(), qos2.end());
+                } else if (packet->type == kDisconnect) {
+                    done = true;
+                }
+                if (!reply.empty()) send(s, reinterpret_cast<const char*>(reply.data()), static_cast<int>(reply.size()), 0);
+                heard.Add(std::move(*packet));
+            }
+        }
+        Close(s);
+    });
+    Lines log;
+    ClientConfig config = LoopbackConfig(port);
+    config.log = log.Sink();
+    config.subscribe = {"band3/pc/+/set"};
+    std::mutex mutex;
+    std::vector<Incoming> got;
+    std::vector<bool> granted;
+    config.on_message = [&](const Incoming& in) {
+        std::lock_guard<std::mutex> lock(mutex);
+        got.push_back(in);
+    };
+    config.on_subscribed = [&](bool ok) {
+        std::lock_guard<std::mutex> lock(mutex);
+        granted.push_back(ok);
+    };
+    Client client;
+    client.Start(config, [](bool) { return std::vector<Message>{}; });
+    CHECK(WaitUntil([&] {
+        const std::vector<std::string> lines = log.Get();
+        std::lock_guard<std::mutex> lock(mutex);
+        return got.size() >= 2 &&
+               std::find(lines.begin(), lines.end(), "ignored a QoS 2 message on q") != lines.end();
+    }));
+    client.Stop();
+    broker.join();
+    Close(listener);
+
+    std::lock_guard<std::mutex> lock(mutex);
+    REQUIRE(got.size() == 2);
+    CHECK(got[0].topic == "band3/pc/pause/set");
+    CHECK(got[0].payload == "PRESS");
+    CHECK(got[1].topic == "band3/pc/volume/set");
+    CHECK(got[1].payload == "40");
+    CHECK(granted == std::vector<bool>{true});
+    const std::vector<Packet> packets = heard.Get();
+    REQUIRE(packets.size() >= 2);
+    CHECK(packets[1].type == kSubscribe);
+    CHECK(packets[1].flags == 0x02);
+    const std::vector<std::string> lines = log.Get();
+    CHECK(std::count(lines.begin(), lines.end(), "ignored a QoS 2 message on q") == 1);
+}
+
 TEST_CASE("mqtt client: a refused login stays refused, without connecting again") {
     uint16_t port = 0;
     const Handle listener = Listen(port);
@@ -410,7 +603,7 @@ TEST_CASE("mqtt client: a refused login stays refused, without connecting again"
         const Handle s = accept(listener, nullptr, nullptr);
         if (s == kNone) return;
         Serve(s, heard, {0x20, 0x02, 0x00, 0x04});
-        again = Incoming(listener, 500ms);
+        again = Accepting(listener, 500ms);
     });
     Lines log;
     ClientConfig config = LoopbackConfig(port);
@@ -553,7 +746,7 @@ TEST_CASE("mqtt client: a broker that accepts and drops at once is backed off fr
         // every connection: CONNACK, then hang up (as when another client
         // takes the id over)
         while (!done) {
-            if (!Incoming(listener, 20ms)) continue;
+            if (!Accepting(listener, 20ms)) continue;
             const Handle s = accept(listener, nullptr, nullptr);
             if (s == kNone) return;
             connections++;

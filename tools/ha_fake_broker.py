@@ -12,26 +12,38 @@ and band3 started with
   --ha_mqtt_host=127.0.0.1 --ha_mqtt_port=1883
   --ha_webhook_url=http://127.0.0.1:8124/api/webhook/rb3_event
 
-The broker speaks just enough MQTT 3.1.1 for one publisher: it reads CONNECT (client
-id, user name and password, the will), answers CONNACK (--connack-code, or 4 when
---username/--password are given and the client's don't match), PINGRESP to PINGREQ,
-PUBACK to a QoS 1 PUBLISH and SUBACK to SUBSCRIBE, and records every PUBLISH with a
-store of the retained ones (an empty retained payload deletes its topic). It forwards
-nothing to subscribers. A client that closes without DISCONNECT, or stays silent past
-one and a half times its keepalive, has its will published as a broker would: recorded
-with the rest, and kept if retained. After DISCONNECT the will is dropped.
+The broker speaks just enough MQTT 3.1.1 for band3 and Home Assistant's commands: it
+reads CONNECT (client id, user name and password, the will), answers CONNACK
+(--connack-code, or 4 when --username/--password are given and the client's don't
+match), PINGRESP to PINGREQ, PUBACK to a QoS 1 PUBLISH and SUBACK to SUBSCRIBE (0x80,
+refused, with --refuse-subscriptions), and records every PUBLISH with a store of the
+retained ones (an empty retained payload deletes its topic). Subscriptions take + and #
+filters. A new one gets the retained messages it matches at once, with RETAIN set, as a
+broker replays them; a PUBLISH after that goes on to every subscriber with RETAIN clear,
+at QoS 0. A client that closes without DISCONNECT, or stays silent past one and a half
+times its keepalive, has its will published as a broker would: recorded with the rest,
+and kept if retained. After DISCONNECT the will is dropped.
+
+Home Assistant's commands are sent with send(topic, payload, retain=False), or typed at
+the running broker, one a line:
+
+  band3/<id>/pause/set PRESS
+  band3/<id>/volume/set 30
+  retain band3/<id>/pause/set PRESS     (kept on the broker, as a mistake would be)
 
 The webhook receiver answers every POST with --webhook-status (200) and records its
 path, Content-Type and JSON body.
 
 It prints one line per event: `mqtt: connect ...`, `mqtt: publish <topic> [retained]
-<payload>`, `mqtt: lost <client>, will <topic> published`, `webhook: POST <path> ...`.
+<payload>`, `mqtt: subscribe <client> to <filters>`, `mqtt: sent <topic> ... to N
+clients`, `mqtt: lost <client>, will <topic> published`, `webhook: POST <path> ...`.
 Passwords are never printed, only whether one was given.
 
-As a library (tools/test_ha_fake_broker.py, tools/test_home_assistant.py), FakeBroker
-starts both on free ports (port 0) and gives thread-safe views of what arrived:
-publishes(), latest(topic), retained(topic), connects(), disconnects(), webhooks(),
-and wait_for(predicate, timeout).
+As a library (tools/test_ha_fake_broker.py, tools/test_home_assistant.py,
+tools/test_ha_commands.py), FakeBroker starts both on free ports (port 0) and gives
+thread-safe views of what arrived: publishes(), latest(topic), retained(topic),
+connects(), disconnects(), subscribes(), subscribed(topic), webhooks(), and
+wait_for(predicate, timeout).
 
 Standard library only.
 """
@@ -238,6 +250,45 @@ def decode_publish(flags, body):
     return topic, bytes(b.rest()), bool(flags & 0x01), qos, packet_id
 
 
+def topic_matches(topic_filter, topic):
+    """Whether topic matches an MQTT topic filter: + is one level, a trailing # the rest
+    (and the level above it, as the spec has it)."""
+    filter_levels = topic_filter.split("/")
+    topic_levels = topic.split("/")
+    for i, level in enumerate(filter_levels):
+        if level == "#":
+            return True
+        if i >= len(topic_levels):
+            return False
+        if level != "+" and level != topic_levels[i]:
+            return False
+    return len(filter_levels) == len(topic_levels)
+
+
+@dataclass
+class Subscribe:
+    client_id: str
+    filters: list
+    granted: list  # per filter, the QoS granted or 0x80
+    time: float = 0.0
+
+
+class _Session:
+    """One connected client, as the forwarding sees it: its socket (sends to it are
+    locked, since send() and other clients' publishes write to it from other threads)
+    and the filters it subscribed to."""
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.lock = threading.Lock()
+        self.client_id = None
+        self.filters = []
+
+    def send(self, data):
+        with self.lock:
+            self.sock.sendall(data)
+
+
 def _shown(payload, limit=200):
     text = payload.decode("utf-8", errors="replace")
     return text if len(text) <= limit else text[:limit] + f"... ({len(payload)} bytes)"
@@ -250,7 +301,8 @@ class FakeBroker:
     given, a client whose own don't match gets 4 (bad user name or password) instead."""
 
     def __init__(self, mqtt_port=0, webhook_port=0, connack_code=ACCEPTED, username=None,
-                 password=None, webhook_status=200, log=None, host=HOST):
+                 password=None, webhook_status=200, log=None, host=HOST,
+                 refuse_subscriptions=False):
         self.host = host
         self.mqtt_port = mqtt_port
         self.webhook_port = webhook_port
@@ -258,18 +310,21 @@ class FakeBroker:
         self.username = username
         self.password = password
         self.webhook_status = webhook_status
+        self.refuse_subscriptions = refuse_subscriptions
         self.log = log or (lambda line: None)
         self._changed = threading.Condition(threading.RLock())
         self._publishes = []
         self._retained = {}
         self._connects = []
         self._disconnects = []
+        self._subscribes = []
         self._webhooks = []
         self._stopping = False
         self._listener = None
         self._http = None
         self._threads = []
         self._clients = set()
+        self._sessions = {}  # socket -> _Session, once connected
 
     # life
 
@@ -351,6 +406,45 @@ class FakeBroker:
         with self._changed:
             return list(self._webhooks)
 
+    def subscribes(self):
+        """Every SUBSCRIBE so far, as Subscribe."""
+        with self._changed:
+            return list(self._subscribes)
+
+    def subscribed(self, topic):
+        """How many connected clients would get a message on topic."""
+        with self._changed:
+            return sum(1 for s in self._sessions.values()
+                       if any(topic_matches(f, topic) for f in s.filters))
+
+    # sending, as Home Assistant does
+
+    def send(self, topic, payload, retain=False):
+        """Publishes as another client would (Home Assistant pressing a button): recorded
+        with the rest (client id "<fake>"), kept if retained, and passed on at once to every
+        client subscribed to it, with RETAIN clear as a live message has it. Returns how
+        many clients it went to."""
+        data = payload.encode("utf-8") if isinstance(payload, str) else bytes(payload)
+        self._record("publish", Publish(topic, data, retain, 0, "<fake>"))
+        sent = self._forward(topic, data)
+        self.log(f"mqtt: sent {topic}" + (" [retained]" if retain else "")
+                 + f" {_shown(data)!r} to {sent} client{'' if sent == 1 else 's'}")
+        return sent
+
+    def _forward(self, topic, payload):
+        packet = encode_packet(PUBLISH, 0, encode_string(topic) + payload)
+        with self._changed:
+            targets = [s for s in self._sessions.values()
+                       if any(topic_matches(f, topic) for f in s.filters)]
+        sent = 0
+        for session in targets:
+            try:
+                session.send(packet)
+                sent += 1
+            except OSError:
+                pass
+        return sent
+
     def wait_for(self, predicate, timeout):
         """Waits until predicate() is truthy (checked whenever something arrives, and
         every 0.25 s); returns its value, or the last falsy one at the timeout."""
@@ -381,6 +475,8 @@ class FakeBroker:
                 self._connects.append(item)
             elif kind == "disconnect":
                 self._disconnects.append(item)
+            elif kind == "subscribe":
+                self._subscribes.append(item)
             elif kind == "webhook":
                 self._webhooks.append(item)
             self._changed.notify_all()
@@ -418,6 +514,7 @@ class FakeBroker:
 
     def _serve_client(self, sock, peer):
         reader = PacketReader()
+        session = _Session(sock)
         connect = None
         clean = False
         reason = "closed"
@@ -452,12 +549,15 @@ class FakeBroker:
                                 + (" (retained)" if connect.will_retain else "")
                                 if connect.will_topic is not None else "")
                              + f" -> connack {connect.return_code}")
-                    sock.sendall(encode_connack(connect.return_code))
+                    session.send(encode_connack(connect.return_code))
                     if connect.return_code != ACCEPTED:
                         # a refused client's will is never published
                         clean = True
                         reason = f"refused with {connect.return_code}"
                         break
+                    session.client_id = connect.client_id
+                    with self._changed:
+                        self._sessions[sock] = session
                     sock.settimeout(connect.keepalive_s * 1.5 if connect.keepalive_s else None)
                 elif kind == CONNECT:
                     reason = "a second CONNECT"
@@ -468,24 +568,43 @@ class FakeBroker:
                     self.log(f"mqtt: publish {topic}" + (" [retained]" if retain else "")
                              + (f" qos {qos}" if qos else "") + f" {_shown(payload)!r}")
                     if qos == 1:
-                        sock.sendall(encode_packet(PUBACK, 0, packet_id.to_bytes(2, "big")))
+                        session.send(encode_packet(PUBACK, 0, packet_id.to_bytes(2, "big")))
                     elif qos == 2:
-                        sock.sendall(encode_packet(PUBREC, 0, packet_id.to_bytes(2, "big")))
+                        session.send(encode_packet(PUBREC, 0, packet_id.to_bytes(2, "big")))
+                    # passed on live, RETAIN clear, at QoS 0 whatever it came at
+                    self._forward(topic, payload)
                 elif kind == PUBREL:
-                    sock.sendall(encode_packet(PUBCOMP, 0, body[:2]))
+                    session.send(encode_packet(PUBCOMP, 0, body[:2]))
                 elif kind == SUBSCRIBE:
+                    if flags != 0x02:
+                        raise ProtocolError("SUBSCRIBE's flags aren't 0b0010")
                     b = _Body(body)
                     packet_id = b.take(2)
-                    granted = bytearray()
+                    filters, granted = [], bytearray()
                     while b.at < len(body):
-                        b.string()
+                        filters.append(b.string())
                         b.u8()
-                        granted.append(0)
-                    sock.sendall(encode_packet(SUBACK, 0, packet_id + bytes(granted)))
+                        granted.append(0x80 if self.refuse_subscriptions else 0)
+                    if not filters:
+                        raise ProtocolError("SUBSCRIBE without a filter")
+                    self._record("subscribe", Subscribe(connect.client_id, filters, list(granted)))
+                    self.log(f"mqtt: subscribe {connect.client_id!r} to {', '.join(filters)}"
+                             + (" -> refused" if self.refuse_subscriptions else ""))
+                    if not self.refuse_subscriptions:
+                        with self._changed:
+                            session.filters.extend(filters)
+                            retained = [(t, p) for t, p in self._retained.items()
+                                        if any(topic_matches(f, t) for f in filters)]
+                    session.send(encode_packet(SUBACK, 0, packet_id + bytes(granted)))
+                    if not self.refuse_subscriptions:
+                        # as a broker does: the retained messages the new subscription
+                        # matches, with RETAIN set
+                        for topic, payload in retained:
+                            session.send(encode_packet(PUBLISH, 0x01, encode_string(topic) + payload))
                 elif kind == UNSUBSCRIBE:
-                    sock.sendall(encode_packet(UNSUBACK, 0, body[:2]))
+                    session.send(encode_packet(UNSUBACK, 0, body[:2]))
                 elif kind == PINGREQ:
-                    sock.sendall(encode_packet(PINGRESP, 0))
+                    session.send(encode_packet(PINGRESP, 0))
                 elif kind == DISCONNECT:
                     clean = True
                     reason = "DISCONNECT"
@@ -500,6 +619,7 @@ class FakeBroker:
         finally:
             with self._changed:
                 self._clients.discard(sock)
+                self._sessions.pop(sock, None)
                 stopping = self._stopping
             try:
                 sock.close()
@@ -561,6 +681,23 @@ class FakeBroker:
         return Handler
 
 
+def parse_send_line(line):
+    """A line typed at the running broker, "<topic> <payload>" or "retain <topic>
+    <payload>" (the payload may be empty or have spaces), as send()'s (topic, payload,
+    retain); None for a line that isn't one."""
+    parts = line.strip().split(" ", 1)
+    retain = False
+    if parts[0] == "retain":
+        if len(parts) < 2:
+            return None
+        retain = True
+        parts = parts[1].split(" ", 1)
+    topic = parts[0]
+    if not topic:
+        return None
+    return topic, parts[1] if len(parts) > 1 else "", retain
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description="A fake MQTT broker and webhook receiver on 127.0.0.1, for testing "
@@ -575,6 +712,8 @@ def main(argv):
     parser.add_argument("--password", help="refuse (code 4) clients without this password")
     parser.add_argument("--webhook-status", type=int, default=200,
                         help="the HTTP status the webhook answers with")
+    parser.add_argument("--refuse-subscriptions", action="store_true",
+                        help="answer every SUBSCRIBE with 0x80 (refused), as an ACL would")
     args = parser.parse_args(argv)
 
     def log(line):
@@ -584,7 +723,8 @@ def main(argv):
     broker = FakeBroker(mqtt_port=args.mqtt_port,
                         webhook_port=None if args.webhook_port < 0 else args.webhook_port,
                         connack_code=args.connack_code, username=args.username,
-                        password=args.password, webhook_status=args.webhook_status, log=log)
+                        password=args.password, webhook_status=args.webhook_status, log=log,
+                        refuse_subscriptions=args.refuse_subscriptions)
     try:
         broker.start()
     except OSError as e:
@@ -593,6 +733,17 @@ def main(argv):
     log(f"listening on mqtt://{HOST}:{broker.mqtt_port}"
         + (f", webhook {broker.webhook_url_base}/api/webhook/<id>"
            if broker.webhook_port is not None else ""))
+
+    def read_commands():
+        for line in sys.stdin:
+            parsed = parse_send_line(line)
+            if parsed is None:
+                if line.strip():
+                    log("send what? '<topic> <payload>' or 'retain <topic> <payload>'")
+                continue
+            broker.send(*parsed)
+
+    threading.Thread(target=read_commands, daemon=True).start()
     try:
         while True:
             time.sleep(1)

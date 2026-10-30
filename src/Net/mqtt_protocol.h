@@ -6,9 +6,10 @@
 #include <vector>
 
 // The few MQTT 3.1.1 packets band3 needs to tell Home Assistant what the game is
-// doing: CONNECT (with a last will), PUBLISH at QoS 0, PINGREQ and DISCONNECT
-// out, CONNACK and PINGRESP in. Bytes only, no sockets, so it's tested byte for
-// byte; mqtt_client.h puts it on a connection.
+// doing, and to take its commands: CONNECT (with a last will), PUBLISH at QoS 0,
+// SUBSCRIBE, PUBACK, PINGREQ and DISCONNECT out; CONNACK, SUBACK, PUBLISH and
+// PINGRESP in. Bytes only, no sockets, so it's tested byte for byte;
+// mqtt_client.h puts it on a connection.
 namespace band3::mqtt {
 
 using Bytes = std::vector<uint8_t>;
@@ -38,6 +39,9 @@ enum PacketType : uint8_t {
     kConnect = 1,
     kConnack = 2,
     kPublish = 3,
+    kPuback = 4,
+    kSubscribe = 8,
+    kSuback = 9,
     kPingReq = 12,
     kPingResp = 13,
     kDisconnect = 14,
@@ -47,6 +51,10 @@ enum PacketType : uint8_t {
 Bytes EncodeConnect(const ConnectOptions& options);
 // QoS 0: no packet id, nothing comes back
 Bytes EncodePublish(const Message& message);
+// one SUBSCRIBE for every filter, each asking for `qos` (0-2)
+Bytes EncodeSubscribe(uint16_t packet_id, const std::vector<std::string>& filters, uint8_t qos = 0);
+// the answer to a QoS 1 PUBLISH from the broker
+Bytes EncodePuback(uint16_t packet_id);
 Bytes EncodePingReq();
 Bytes EncodeDisconnect();
 // the fixed header's length: 7 bits a byte, low first, the top bit saying
@@ -78,5 +86,28 @@ private:
 int ConnackCode(const Packet& packet);
 // why the broker refused a connection, by its CONNACK's code
 std::string ConnackText(int code);
+
+// a SUBACK: the SUBSCRIBE's packet id, and per filter the QoS granted (0-2) or
+// 0x80 for refused
+struct Suback {
+    uint16_t packet_id = 0;
+    std::vector<uint8_t> codes;
+};
+// nullopt if `packet` isn't a valid SUBACK
+std::optional<Suback> DecodeSuback(const Packet& packet);
+
+// a PUBLISH from the broker. `retain` is set only on a retained message the
+// broker replays to a new subscription (3.3.1.3), never on one passed on live.
+struct Incoming {
+    std::string topic;
+    std::string payload;
+    uint8_t qos = 0;
+    bool retain = false;
+    bool dup = false;
+    uint16_t packet_id = 0;  // QoS 1 and 2 only
+};
+// nullopt if `packet` isn't a valid PUBLISH (QoS 3, a topic or packet id cut
+// short, a QoS 0 one marked dup)
+std::optional<Incoming> DecodePublish(const Packet& packet);
 
 }  // namespace band3::mqtt

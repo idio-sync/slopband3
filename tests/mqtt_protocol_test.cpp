@@ -260,3 +260,108 @@ TEST_CASE("mqtt CONNACK codes and their reasons") {
     CHECK(ConnackText(6) == "refused (code 6)");
     CHECK(ConnackText(-1) == "refused (code -1)");
 }
+
+TEST_CASE("mqtt SUBSCRIBE to one filter at QoS 0") {
+    const Bytes expected = Join({
+        {0x82, 19},                              // SUBSCRIBE, flags 0b0010; 2 + 2 + 14 + 1
+        {0x00, 0x01},                            // packet id 1
+        {0x00, 0x0E}, Ascii("band3/pc/+/set"),  // filter
+        {0x00},                                  // QoS 0
+    });
+    REQUIRE(expected.size() == 2 + 19);
+    CHECK(Hex(EncodeSubscribe(1, {"band3/pc/+/set"})) == Hex(expected));
+}
+
+TEST_CASE("mqtt SUBSCRIBE to two filters, QoS capped at 2") {
+    const Bytes expected = Join({
+        {0x82, 10},  // 2 + (3 + 1) + (3 + 1)
+        {0x12, 0x34},
+        {0x00, 0x01}, Ascii("a"), {0x02},
+        {0x00, 0x01}, Ascii("#"), {0x02},
+    });
+    CHECK(Hex(EncodeSubscribe(0x1234, {"a", "#"}, 7)) == Hex(expected));
+}
+
+TEST_CASE("mqtt PUBACK") {
+    CHECK(Hex(EncodePuback(0x0102)) == "40 02 01 02");
+    CHECK(Hex(EncodePuback(0)) == "40 02 00 00");
+}
+
+TEST_CASE("mqtt SUBACK granted, refused and malformed") {
+    auto granted = DecodeSuback(Packet{kSuback, 0, {0x00, 0x07, 0x00}});
+    REQUIRE(granted.has_value());
+    CHECK(granted->packet_id == 7);
+    CHECK(granted->codes == std::vector<uint8_t>{0x00});
+
+    auto mixed = DecodeSuback(Packet{kSuback, 0, {0xAB, 0xCD, 0x01, 0x80, 0x02}});
+    REQUIRE(mixed.has_value());
+    CHECK(mixed->packet_id == 0xABCD);
+    CHECK(mixed->codes == std::vector<uint8_t>{0x01, 0x80, 0x02});
+
+    // no codes, a code that isn't one, and the wrong packet
+    CHECK_FALSE(DecodeSuback(Packet{kSuback, 0, {0x00, 0x01}}).has_value());
+    CHECK_FALSE(DecodeSuback(Packet{kSuback, 0, {0x00, 0x01, 0x03}}).has_value());
+    CHECK_FALSE(DecodeSuback(Packet{kSuback, 0, {}}).has_value());
+    CHECK_FALSE(DecodeSuback(Packet{kConnack, 0, {0x00, 0x01, 0x00}}).has_value());
+}
+
+TEST_CASE("mqtt PUBLISH from the broker at QoS 0, live and retained") {
+    const Bytes body = Join({{0x00, 0x05}, Ascii("a/b/c"), Ascii("PRESS")});
+    auto live = DecodePublish(Packet{kPublish, 0x00, body});
+    REQUIRE(live.has_value());
+    CHECK(live->topic == "a/b/c");
+    CHECK(live->payload == "PRESS");
+    CHECK(live->qos == 0);
+    CHECK_FALSE(live->retain);
+    CHECK_FALSE(live->dup);
+    CHECK(live->packet_id == 0);
+
+    auto retained = DecodePublish(Packet{kPublish, 0x01, body});
+    REQUIRE(retained.has_value());
+    CHECK(retained->retain);
+    CHECK(retained->payload == "PRESS");
+
+    // an empty payload is still a PUBLISH
+    auto empty = DecodePublish(Packet{kPublish, 0x00, Join({{0x00, 0x01}, Ascii("t")})});
+    REQUIRE(empty.has_value());
+    CHECK(empty->topic == "t");
+    CHECK(empty->payload.empty());
+}
+
+TEST_CASE("mqtt PUBLISH from the broker at QoS 1 has a packet id") {
+    const Bytes body = Join({{0x00, 0x01}, Ascii("t"), {0x01, 0x02}, Ascii("ON")});
+    auto in = DecodePublish(Packet{kPublish, 0x02 | 0x08, body});  // QoS 1, dup
+    REQUIRE(in.has_value());
+    CHECK(in->qos == 1);
+    CHECK(in->dup);
+    CHECK(in->packet_id == 0x0102);
+    CHECK(in->payload == "ON");
+}
+
+TEST_CASE("mqtt PUBLISH from the broker that's malformed") {
+    // QoS 3
+    CHECK_FALSE(DecodePublish(Packet{kPublish, 0x06, Join({{0x00, 0x01}, Ascii("t")})}).has_value());
+    // QoS 0 marked dup
+    CHECK_FALSE(DecodePublish(Packet{kPublish, 0x08, Join({{0x00, 0x01}, Ascii("t")})}).has_value());
+    // the topic's length runs past the end
+    CHECK_FALSE(DecodePublish(Packet{kPublish, 0x00, Join({{0x00, 0x05}, Ascii("abc")})}).has_value());
+    // no room for the length
+    CHECK_FALSE(DecodePublish(Packet{kPublish, 0x00, {0x00}}).has_value());
+    // QoS 1 without its packet id
+    CHECK_FALSE(DecodePublish(Packet{kPublish, 0x02, Join({{0x00, 0x01}, Ascii("t"), {0x01}})}).has_value());
+    // not a PUBLISH
+    CHECK_FALSE(DecodePublish(Packet{kSuback, 0x00, Join({{0x00, 0x01}, Ascii("t")})}).has_value());
+}
+
+TEST_CASE("mqtt PUBLISH read back from what EncodePublish makes") {
+    const Bytes packet = EncodePublish(Message{"band3/pc/volume/set", "42", false});
+    PacketReader reader;
+    reader.Add(packet.data(), packet.size());
+    const auto got = reader.Next();
+    REQUIRE(got.has_value());
+    const auto in = DecodePublish(*got);
+    REQUIRE(in.has_value());
+    CHECK(in->topic == "band3/pc/volume/set");
+    CHECK(in->payload == "42");
+    CHECK_FALSE(in->retain);
+}

@@ -79,6 +79,22 @@ Bytes EncodePublish(const Message& message) {
     return Frame(static_cast<uint8_t>((kPublish << 4) | (message.retain ? 1 : 0)), body);
 }
 
+Bytes EncodeSubscribe(uint16_t packet_id, const std::vector<std::string>& filters, uint8_t qos) {
+    Bytes body;
+    AppendU16(body, packet_id);
+    for (const std::string& filter : filters) {
+        AppendString(body, filter);
+        body.push_back(static_cast<uint8_t>(std::min<uint8_t>(qos, 2)));
+    }
+    // SUBSCRIBE's flags are fixed at 0b0010
+    return Frame(static_cast<uint8_t>((kSubscribe << 4) | 0x02), body);
+}
+
+Bytes EncodePuback(uint16_t packet_id) {
+    return {static_cast<uint8_t>(kPuback << 4), 2, static_cast<uint8_t>(packet_id >> 8),
+            static_cast<uint8_t>(packet_id & 0xFF)};
+}
+
 Bytes EncodePingReq() { return {static_cast<uint8_t>(kPingReq << 4), 0}; }
 
 Bytes EncodeDisconnect() { return {static_cast<uint8_t>(kDisconnect << 4), 0}; }
@@ -129,6 +145,40 @@ std::string ConnackText(int code) {
     case 5: return "not authorized";
     default: return "refused (code " + std::to_string(code) + ")";
     }
+}
+
+std::optional<Suback> DecodeSuback(const Packet& packet) {
+    // a packet id and at least one code
+    if (packet.type != kSuback || packet.body.size() < 3) return std::nullopt;
+    Suback suback;
+    suback.packet_id = static_cast<uint16_t>((packet.body[0] << 8) | packet.body[1]);
+    suback.codes.assign(packet.body.begin() + 2, packet.body.end());
+    for (uint8_t code : suback.codes) {
+        if (code > 2 && code != 0x80) return std::nullopt;
+    }
+    return suback;
+}
+
+std::optional<Incoming> DecodePublish(const Packet& packet) {
+    if (packet.type != kPublish) return std::nullopt;
+    Incoming in;
+    in.retain = (packet.flags & 0x01) != 0;
+    in.qos = static_cast<uint8_t>((packet.flags >> 1) & 0x03);
+    in.dup = (packet.flags & 0x08) != 0;
+    if (in.qos == 3 || (in.qos == 0 && in.dup)) return std::nullopt;
+    const Bytes& body = packet.body;
+    if (body.size() < 2) return std::nullopt;
+    const size_t topic_size = static_cast<size_t>((body[0] << 8) | body[1]);
+    size_t at = 2 + topic_size;
+    if (body.size() < at) return std::nullopt;
+    in.topic.assign(body.begin() + 2, body.begin() + static_cast<std::ptrdiff_t>(at));
+    if (in.qos > 0) {
+        if (body.size() < at + 2) return std::nullopt;
+        in.packet_id = static_cast<uint16_t>((body[at] << 8) | body[at + 1]);
+        at += 2;
+    }
+    in.payload.assign(body.begin() + static_cast<std::ptrdiff_t>(at), body.end());
+    return in;
 }
 
 }  // namespace band3::mqtt

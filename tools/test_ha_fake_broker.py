@@ -280,6 +280,107 @@ class BrokerTest(unittest.TestCase):
         with self.assertRaises(fake.ProtocolError):
             reader.next()
 
+    # subscriptions and commands
+
+    def subscribed(self, broker, filters=("band3/pc/+/set",), client_id="band3_pc"):
+        """A client connected and subscribed (packet id 1), its CONNACK and SUBACK read."""
+        client = self.connected(broker, client_id=client_id)
+        self.assertEqual(client.read(4), bytes([0x20, 0x02, 0x00, 0x00]))
+        client.send(subscribe_packet(1, filters))
+        suback = client.read(2 + 2 + len(filters))
+        self.assertEqual(suback[:4], bytes([0x90, 2 + len(filters), 0x00, 0x01]))
+        return client, suback[4:]
+
+    def test_topic_filters(self):
+        match = fake.topic_matches
+        self.assertTrue(match("band3/pc/+/set", "band3/pc/pause/set"))
+        self.assertFalse(match("band3/pc/+/set", "band3/pc/pause"))
+        self.assertFalse(match("band3/pc/+/set", "band3/pc/a/b/set"))
+        self.assertFalse(match("band3/pc/+/set", "band3/other/pause/set"))
+        self.assertTrue(match("band3/#", "band3/pc/pause/set"))
+        self.assertTrue(match("band3/#", "band3"))
+        self.assertTrue(match("#", "anything/at/all"))
+        self.assertTrue(match("a/b", "a/b"))
+        self.assertFalse(match("a/b", "a/b/c"))
+
+    def test_subscribe_is_granted_and_recorded(self):
+        broker = self.start()
+        client, codes = self.subscribed(broker, ("band3/pc/+/set", "x/#"))
+        self.assertEqual(codes, bytes([0, 0]))
+        sub = broker.subscribes()[0]
+        self.assertEqual((sub.client_id, sub.filters, sub.granted),
+                         ("band3_pc", ["band3/pc/+/set", "x/#"], [0, 0]))
+        self.assertEqual(broker.subscribed("band3/pc/pause/set"), 1)
+        self.assertEqual(broker.subscribed("band3/pc/song"), 0)
+
+    def test_refused_subscriptions(self):
+        broker = self.start(refuse_subscriptions=True)
+        client, codes = self.subscribed(broker)
+        self.assertEqual(codes, bytes([0x80]))
+        self.assertEqual(broker.send("band3/pc/pause/set", "PRESS"), 0)
+
+    def test_send_goes_to_subscribers_live(self):
+        broker = self.start()
+        client, _ = self.subscribed(broker)
+        other, _ = self.subscribed(broker, ("band3/elsewhere/+/set",), client_id="other")
+        self.assertEqual(broker.send("band3/pc/pause/set", "PRESS"), 1)
+        expected = publish_packet("band3/pc/pause/set", "PRESS")
+        self.assertEqual(client.read(len(expected)), expected)
+        # recorded with the rest, as Home Assistant's
+        sent = broker.publishes("band3/pc/pause/set")[0]
+        self.assertEqual((sent.client_id, sent.retain, sent.text), ("<fake>", False, "PRESS"))
+        # nothing went to the other client
+        other.sock.settimeout(0.2)
+        with self.assertRaises(socket.timeout):
+            other.sock.recv(1)
+
+    def test_a_retained_command_is_replayed_with_retain_set_at_subscribing(self):
+        broker = self.start()
+        self.assertEqual(broker.send("band3/pc/pause/set", "PRESS", retain=True), 0)
+        self.assertEqual(broker.retained("band3/pc/pause/set"), "PRESS")
+        client, _ = self.subscribed(broker)
+        expected = publish_packet("band3/pc/pause/set", "PRESS", retain=True)
+        self.assertEqual(client.read(len(expected)), expected)
+        # sent again while subscribed, it goes live, RETAIN clear
+        broker.send("band3/pc/pause/set", "PRESS", retain=True)
+        live = publish_packet("band3/pc/pause/set", "PRESS")
+        self.assertEqual(client.read(len(live)), live)
+
+    def test_a_clients_publish_is_forwarded(self):
+        broker = self.start()
+        listener, _ = self.subscribed(broker, ("band3/pc/+/set",), client_id="ha")
+        sender = self.connected(broker, client_id="sender")
+        sender.read(4)
+        sender.send(publish_packet("band3/pc/mute/set", "ON", retain=True))
+        live = publish_packet("band3/pc/mute/set", "ON")
+        self.assertEqual(listener.read(len(live)), live)
+
+    def test_a_subscribe_with_wrong_flags_closes(self):
+        broker = self.start()
+        client = self.connected(broker)
+        client.read(4)
+        packet = bytearray(subscribe_packet(1, ["a"]))
+        packet[0] = 0x80
+        client.send(bytes(packet))
+        self.assertTrue(client.closed_by_broker())
+
+    def test_send_lines(self):
+        self.assertEqual(fake.parse_send_line("band3/pc/pause/set PRESS\n"),
+                         ("band3/pc/pause/set", "PRESS", False))
+        self.assertEqual(fake.parse_send_line("band3/pc/song_select/set Free Bird"),
+                         ("band3/pc/song_select/set", "Free Bird", False))
+        self.assertEqual(fake.parse_send_line("retain band3/pc/pause/set PRESS"),
+                         ("band3/pc/pause/set", "PRESS", True))
+        self.assertEqual(fake.parse_send_line("band3/pc/song_select/set"),
+                         ("band3/pc/song_select/set", "", False))
+        self.assertIsNone(fake.parse_send_line("\n"))
+        self.assertIsNone(fake.parse_send_line("retain"))
+
+
+def subscribe_packet(packet_id, filters):
+    body = packet_id.to_bytes(2, "big") + b"".join(string(f) + b"\x00" for f in filters)
+    return bytes([0x82]) + fake.encode_remaining_length(len(body)) + body
+
 
 if __name__ == "__main__":
     unittest.main()
