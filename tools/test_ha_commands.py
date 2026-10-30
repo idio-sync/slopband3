@@ -126,6 +126,15 @@ def log_lines(log_path, needle):
         return []
 
 
+def wait_until(condition, timeout_s):
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.1)
+    return condition()
+
+
 class Rig:
     """The broker, the game's <id> and its harness connection, and the checks."""
 
@@ -251,7 +260,8 @@ def in_library(rig):
                      f"it says {rig.latest('last_command')!r}")
     rig.command("song_select", "20thcenturyboy", "song_select: picked 20thcenturyboy")
     rig.checks.check("song_select's state is what was asked",
-                     rig.latest("song_select") == "20thcenturyboy", repr(rig.latest("song_select")))
+                     rig.broker.wait_for(lambda: rig.latest("song_select") == "20thcenturyboy", 5),
+                     repr(rig.latest("song_select")))
     rig.run(START_HIGHLIGHTED, "start the highlighted song")
     song = rig.state().get("song", {})
     rig.checks.check("the song started is the one picked",
@@ -328,9 +338,20 @@ def in_song(rig, args):
         rig.command("resume", "PRESS", "resume: close band3's pause menu first")
         time.sleep(1)
         checks.check("band3's pause menu keeps the song paused", rig.paused())
+        # Escape closes it, read while it draws, which a minimized window doesn't; a
+        # harness press or click wouldn't do, as they reach RB3's menu underneath, past
+        # the menu's hold on the controllers.
+        closed_before = len(log_lines(rig.log_path, "Pause menu: closed"))
+        window = band3ctl.GameWindow(args.pid)
+        window.offscreen()
+        time.sleep(1)
         rig.conn.command("type {esc}")
-        checks.check("closing band3's pause menu resumes the song", rig.wait_paused(False),
-                     f"paused {rig.paused()}")
+        closed = wait_until(
+            lambda: len(log_lines(rig.log_path, "Pause menu: closed")) > closed_before, 5)
+        window.minimize()
+        checks.check("band3's pause menu closes with Escape", closed)
+        checks.check("and resumes the song it paused (SongPause, shared with Home Assistant)",
+                     rig.wait_paused(False), f"paused {rig.paused()}")
 
     # back to the library through the song's own pause menu
     time.sleep(1)
@@ -432,6 +453,10 @@ def main(argv):
         pass
     os.makedirs(OUT, exist_ok=True)
     log_path = os.path.join(OUT, f"{args.name}.log")
+    # band3 appends, and the checks count lines of this run alone
+    for stale in (log_path, os.path.join(OUT, f"{args.name}_off.log")):
+        if os.path.exists(stale):
+            os.remove(stale)
     broker_log = open(os.path.join(OUT, f"{args.name}_broker.log"), "w", encoding="utf-8")
 
     def log(line):

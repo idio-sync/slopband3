@@ -312,14 +312,14 @@ void CommandHandler::SubscriptionRefused() {
 void CommandHandler::Finish(Outcome outcome) {
     if (config_.report) config_.report(outcome);
     if (!config_.log) return;
-    std::string& last = last_failure_[outcome.command];
-    if (outcome.ok) {
-        last.clear();
-        config_.log(OutcomeState(outcome), false);
-    } else if (outcome.result != last) {
-        last = outcome.result;
-        config_.log(OutcomeState(outcome), true);
-    }
+    // A button pressed again and again (outside a song, or once paused) says
+    // the same each time: the log has it once, until that command says
+    // something else.
+    std::string& last = last_logged_[outcome.command];
+    std::string text = OutcomeState(outcome);
+    if (text == last) return;
+    last = text;
+    config_.log(text, !outcome.ok);
 }
 
 std::string CommandHandler::FindSong(const std::string& name, std::string& error) {

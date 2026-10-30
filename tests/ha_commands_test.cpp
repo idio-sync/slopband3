@@ -403,6 +403,20 @@ TEST_CASE("ha commands: a failure is logged once until something else happens") 
     CHECK(rig.warnings.size() == 3);
 }
 
+TEST_CASE("ha commands: a no-op said again and again is logged once too") {
+    Rig rig;
+    rig.game.paused = true;
+    for (int i = 0; i < 10; i++) rig.Send("pause", "PRESS");
+    CHECK(rig.reports.size() == 10);
+    CHECK(rig.infos == std::vector<std::string>{"pause: already paused"});
+    // what it says next is news
+    rig.Send("resume", "PRESS");
+    rig.game.paused = false;
+    rig.game.busy = false;
+    rig.handler.Poll(kT0 + 1s);
+    CHECK(rig.infos.back() == "resume: done");
+}
+
 TEST_CASE("ha commands: topics that aren't commands, and payloads too big") {
     Rig rig;
     rig.handler.Receive("band3/other_pc/pause/set", "PRESS", false, kT0);

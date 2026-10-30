@@ -162,8 +162,8 @@ private:
         Clock::time_point until;
     };
     std::optional<Pending> pending_;
-    // per command, the failure logged last, so one said again isn't logged again
-    std::map<std::string, std::string> last_failure_;
+    // per command, the outcome logged last, so one said again isn't logged again
+    std::map<std::string, std::string> last_logged_;
     // topics whose retained message was said to be ignored
     std::map<std::string, bool> retained_said_;
     bool unknown_said_ = false;
