@@ -29,13 +29,24 @@ public:
     // the next player
     static constexpr Clock::duration kSettle = std::chrono::milliseconds(400);
 
-    // pause the song, if one is on and isn't paused
+    // pause the song, if one is on and isn't paused; nothing while a pause is
+    // still trying or Pause's pause still holds, so asking twice is one press
     void Pause();
     // resume the song, if Pause paused it and it's still paused. Asked while
-    // Pause is still trying, it resumes once the song pauses.
+    // Pause is still trying, it resumes once the song pauses; asked while a
+    // resume is under way, nothing.
     void Resume();
+    // Resume, or for a song a player paused (not Pause): Start for each
+    // connected player in turn, as Pause does, until it resumes
+    void ResumeAny();
     // forget Pause: the song stays as it is, and Resume does nothing
     void Forget();
+
+    // a pause or resume is under way (until it lands or gives up)
+    bool Busy() const { return goal_ != Goal::kNone; }
+    // the song is paused, and Pause paused it (it's forgotten once the song is
+    // seen unpaused, or off the gameplay screen)
+    bool PausedByUs() const { return paused_by_.has_value(); }
 
     // For each player the game reads, in order: whether Start is pressed for
     // `user` at `now`. `connected`: the player has a controller. `gameplay`: a
@@ -43,7 +54,7 @@ public:
     bool Update(uint32_t user, bool connected, bool gameplay, bool paused, Clock::time_point now);
 
 private:
-    enum class Goal { kNone, kPause, kResume };
+    enum class Goal { kNone, kPause, kResume, kResumeAny };
 
     // the lowest connected player from `first` on, as last read
     std::optional<uint32_t> NextPlayer(uint32_t first) const;

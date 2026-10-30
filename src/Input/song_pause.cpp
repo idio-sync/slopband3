@@ -4,10 +4,20 @@ namespace band3::input {
 
 void SongPause::Pause() {
     // a resume not started yet: the song is still paused, so it stays so
-    if (goal_ == Goal::kResume && !since_) {
+    if ((goal_ == Goal::kResume || goal_ == Goal::kResumeAny) && !since_) {
         goal_ = Goal::kNone;
+        pressing_.reset();
+        next_ = 0;
         return;
     }
+    // Already pausing, or paused by Pause: a second press now would be taken
+    // for the first's or open and close the song's menu. A resume asked for
+    // in between is called off.
+    if (goal_ == Goal::kPause) {
+        resume_after_ = false;
+        return;
+    }
+    if (goal_ == Goal::kNone && paused_by_) return;
     Finish();
     goal_ = Goal::kPause;
 }
@@ -17,12 +27,22 @@ void SongPause::Resume() {
         resume_after_ = true;
         return;
     }
+    if (goal_ == Goal::kResume || goal_ == Goal::kResumeAny) return;
     if (!paused_by_) {
         Finish();
         return;
     }
     goal_ = Goal::kResume;
     since_.reset();
+}
+
+void SongPause::ResumeAny() {
+    if (goal_ != Goal::kNone || paused_by_) {
+        Resume();
+        return;
+    }
+    Finish();
+    goal_ = Goal::kResumeAny;
 }
 
 void SongPause::Forget() { Finish(); }
@@ -49,6 +69,34 @@ bool SongPause::Update(uint32_t user, bool connected, bool gameplay, bool paused
     connected_[user] = connected;
     switch (goal_) {
     case Goal::kNone:
+        // a song resumed some other way (its player's Start, its own menu), or
+        // gone: the next pause isn't Pause's, whoever makes it
+        if (paused_by_ && (!paused || !gameplay)) paused_by_.reset();
+        return false;
+
+    case Goal::kResumeAny:
+        // resumed, or no song to resume
+        if (!paused || !gameplay) {
+            Finish();
+            return false;
+        }
+        if (!pressing_) {
+            const std::optional<uint32_t> next = NextPlayer(next_);
+            if (!next) {
+                // no player's Start resumed it
+                Finish();
+                return false;
+            }
+            if (*next != user) return false;
+            pressing_ = user;
+            since_ = now;
+        }
+        if (*pressing_ != user) return false;
+        if (now - *since_ < kHold) return connected;
+        if (now - *since_ < kHold + kSettle) return false;
+        next_ = *pressing_ + 1;
+        pressing_.reset();
+        since_.reset();
         return false;
 
     case Goal::kPause:

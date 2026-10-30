@@ -88,6 +88,8 @@ void InGameSettingsDialog::TogglePause() {
 
 void InGameSettingsDialog::SetView(View view) {
     view_ = view;
+    // for Home Assistant's Resume, which leaves this menu's pause to it
+    band3::song_pause::SetMenuOpen(view != View::kClosed);
     view_frame_ = ImGui::GetFrameCount();
     appearing_ = view != View::kClosed;
     back_requested_ = false;

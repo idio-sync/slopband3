@@ -25,12 +25,19 @@
 #include <utility>
 #include <vector>
 #include <rex/logging.h>
+#include "src/Audio/master_volume.h"
+#include "src/Content/game_song_list.h"
+#include "src/Hooks/song_pause.h"
+#include "src/app_quit.h"
 #include "src/build_tag.h"
 #include "src/settings.h"
 #include "src/Test/game_state.h"
 #include "discord.h"
 #include "events.h"
+#include "ha_commands.h"
 #include "ha_entities.h"
+#include "http_game.h"
+#include "http_server.h"
 #include "mqtt_client.h"
 #include "web_client.h"
 
@@ -67,6 +74,79 @@ struct Webhook {
     std::optional<Clock::time_point> warned;
 };
 
+// commands waiting for the command thread; past this the oldest go
+constexpr size_t kCommandQueueLimit = 8;
+// how often the command thread looks at a Pause or Resume under way
+constexpr std::chrono::milliseconds kCommandTick{50};
+// how long Stop waits for a command in flight (one waiting on the game)
+constexpr std::chrono::milliseconds kCommandStopWait{1000};
+
+// Home Assistant's commands (ha_commands.h): the MQTT client's thread queues
+// what comes in, and a thread of their own runs them, so a command waiting on
+// the game never holds up the connection. Shared like Webhook, for the same
+// reason: a thread left in a slow game job still has it after Stop.
+struct Commands {
+    struct Item {
+        // a message, or (subscribed) the broker's answer to the subscription
+        mqtt::Incoming message;
+        std::optional<bool> subscribed;
+    };
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<Item> queue;
+    bool stop = false;
+    bool done = false;
+    int dropped = 0;
+    std::optional<Clock::time_point> warned;
+    // what the entities show, from the thread, for the publisher
+    std::string last_command;
+    std::string last_command_attributes;
+    std::string song_asked;
+};
+
+// the game as the commands see it
+class CommandGame final : public GameControl {
+public:
+    bool Gameplay() override { return song_pause::Gameplay(); }
+    bool Paused() override { return song_pause::Paused(); }
+    bool PauseBusy() override { return song_pause::Busy(); }
+    bool PauseMenuOpen() override { return song_pause::MenuOpen(); }
+    void Pause() override { song_pause::Pause(); }
+    void ResumeAny() override { song_pause::ResumeAny(); }
+
+    std::vector<Song> Songs() override {
+        std::vector<Song> songs;
+        for (content::ListedSong& listed : content::LastGameSongs()) {
+            songs.push_back({std::move(listed.shortname), std::move(listed.title)});
+        }
+        return songs;
+    }
+    Jump JumpTo(const std::string& shortname) override {
+        auto result = http::game::JumpResult::kNotInLibrary;
+        if (!http::RunOnGameThreadAndWait([&result, &shortname](PPCContext& ctx, uint8_t* base) {
+                result = http::game::JumpToSong(ctx, base, shortname);
+            })) {
+            return Jump::kBusy;
+        }
+        switch (result) {
+        case http::game::JumpResult::kJumped: return Jump::kJumped;
+        case http::game::JumpResult::kNotInLibrary: return Jump::kNotInLibrary;
+        case http::game::JumpResult::kUnknownSong: return Jump::kUnknownSong;
+        }
+        return Jump::kUnknownSong;
+    }
+
+    std::string ForcedVenue() override { return settings::ForcedVenue(); }
+    void SetSessionVenue(const std::string& value) override { settings::SetSessionVenue(value); }
+
+    int Volume() override { return audio::Volume(); }
+    bool Muted() override { return audio::Muted(); }
+    void SetVolume(int percent) override { audio::SetVolume(percent); }
+    void SetMuted(bool muted) override { audio::SetMuted(muted); }
+
+    bool Quit() override { return app::Quit(); }
+};
+
 // Start and Stop, one at a time
 std::mutex g_control;
 bool g_started = false;
@@ -79,6 +159,8 @@ Options g_options;
 std::shared_ptr<Webhook> g_webhook;
 std::thread g_watcher;
 std::thread g_poster;
+std::shared_ptr<Commands> g_commands;
+std::thread g_commander;
 
 // never destroyed: its thread may still be running when the process exits
 // without OnShutdown (closing the window), and must not meet a destructor
@@ -137,7 +219,124 @@ GameView CurrentView() {
         band.track_type[i] = game.band[i].track_type;
     }
     view.band = discord::detail::BandText(band);
+    view.forced_venue = settings::ForcedVenue();
+    view.volume = audio::Volume();
+    view.muted = audio::Muted();
     return view;
+}
+
+// CurrentView, with what the command thread has to show
+GameView CommandsView(const std::shared_ptr<Commands>& commands) {
+    GameView view = CurrentView();
+    if (!commands) return view;
+    std::lock_guard lock(commands->mutex);
+    view.last_command = commands->last_command;
+    view.last_command_attributes = commands->last_command_attributes;
+    view.song_asked = commands->song_asked;
+    return view;
+}
+
+// the command thread: the queue's messages one at a time, and the Pause or
+// Resume under way looked at between them
+void RunCommands(std::shared_ptr<Commands> commands, std::string id, bool quit) {
+    CommandGame game;
+    CommandHandler::Config config;
+    config.id = std::move(id);
+    config.quit = quit;
+    // only ever called on this thread
+    config.report = [&commands](const Outcome& outcome) {
+        std::lock_guard lock(commands->mutex);
+        commands->last_command = OutcomeState(outcome);
+        commands->last_command_attributes = OutcomeAttributes(outcome);
+    };
+    config.log = [&commands](const std::string& line, bool warning) {
+        // past Stop the log may be gone
+        {
+            std::lock_guard lock(commands->mutex);
+            if (commands->stop) return;
+        }
+        if (warning) {
+            REXLOG_WARN("ha: {}", line);
+        } else {
+            REXLOG_INFO("ha: {}", line);
+        }
+    };
+    CommandHandler handler(std::move(config), game);
+    std::unique_lock lock(commands->mutex);
+    while (!commands->stop) {
+        commands->cv.wait_for(lock, kCommandTick,
+                              [&] { return commands->stop || !commands->queue.empty(); });
+        if (commands->stop) break;
+        std::optional<Commands::Item> item;
+        if (!commands->queue.empty()) {
+            item = std::move(commands->queue.front());
+            commands->queue.pop_front();
+        }
+        lock.unlock();
+        if (item && item->subscribed) {
+            if (*item->subscribed) {
+                handler.SubscriptionGranted();
+            } else {
+                handler.SubscriptionRefused();
+            }
+        } else if (item) {
+            handler.Receive(item->message.topic, item->message.payload, item->message.retain,
+                            Clock::now());
+        }
+        handler.Poll(Clock::now());
+        const std::string asked = handler.SongAsked();
+        lock.lock();
+        commands->song_asked = asked;
+    }
+    commands->done = true;
+    commands->cv.notify_all();
+}
+
+// from the MQTT client's thread: one more for the command thread
+void QueueCommand(const std::shared_ptr<Commands>& commands, Commands::Item item) {
+    int dropped = 0;
+    {
+        std::lock_guard lock(commands->mutex);
+        if (commands->stop) return;
+        if (commands->queue.size() >= kCommandQueueLimit) {
+            commands->queue.pop_front();
+            commands->dropped++;
+        }
+        commands->queue.push_back(std::move(item));
+        const Clock::time_point now = Clock::now();
+        if (commands->dropped > 0 &&
+            (!commands->warned || now - *commands->warned >= kDropWarnInterval)) {
+            dropped = std::exchange(commands->dropped, 0);
+            commands->warned = now;
+        }
+    }
+    commands->cv.notify_all();
+    if (dropped > 0) {
+        REXLOG_WARN("ha: commands coming faster than they run, dropped {}", dropped);
+    }
+}
+
+void StopCommands() {
+    if (!g_commands) return;
+    std::shared_ptr<Commands> commands = std::move(g_commands);
+    {
+        std::lock_guard lock(commands->mutex);
+        commands->stop = true;
+    }
+    commands->cv.notify_all();
+    bool done;
+    {
+        std::unique_lock lock(commands->mutex);
+        done = commands->cv.wait_for(lock, kCommandStopWait, [&] { return commands->done; });
+    }
+    if (!g_commander.joinable()) return;
+    // a song pick waiting on a game that's closing isn't worth holding band3's
+    // exit for; the thread keeps its own hold on `commands`
+    if (done) {
+        g_commander.join();
+    } else {
+        g_commander.detach();
+    }
 }
 
 // the client's lines: its comings and goings are news, the rest are failures
@@ -259,12 +458,26 @@ void Start() {
     // a prefix cleared by mistake would put the configs where HA never looks
     const std::string prefix =
         s.ha_discovery_prefix.empty() ? std::string("homeassistant") : s.ha_discovery_prefix;
-    g_options = Options{PcId(pc_name), pc_name, prefix, s.ha_stagekit, BuildTag()};
+    g_options = Options{PcId(pc_name), pc_name, prefix, s.ha_stagekit, BuildTag(), s.ha_commands,
+                        s.ha_commands && s.ha_commands_quit};
 
     if (mqtt) {
         g_stagekit.store(PackStageKit({}), std::memory_order_relaxed);
         g_stagekit_on = s.ha_stagekit;
         mqtt::ClientConfig config;
+        std::shared_ptr<Commands> commands;
+        if (g_options.commands) {
+            commands = std::make_shared<Commands>();
+            g_commands = commands;
+            g_commander = std::thread(RunCommands, commands, g_options.pc_id, g_options.commands_quit);
+            config.subscribe = {CommandFilter(g_options.pc_id)};
+            config.on_message = [commands](const mqtt::Incoming& message) {
+                QueueCommand(commands, {message, std::nullopt});
+            };
+            config.on_subscribed = [commands](bool granted) {
+                QueueCommand(commands, {{}, granted});
+            };
+        }
         config.host = s.ha_mqtt_host;
         config.port = static_cast<uint16_t>(std::clamp(s.ha_mqtt_port, 1, 65535));
         // A broker drops the older of two clients with one id, so two band3s
@@ -279,14 +492,17 @@ void Start() {
         config.log = LogMqtt;
         // the client's thread is the only one that touches it
         auto publisher = std::make_shared<Publisher>(g_options);
-        Client().Start(std::move(config), [publisher](bool fresh) {
+        Client().Start(std::move(config), [publisher, commands](bool fresh) {
             const StageKit stagekit =
                 UnpackStageKit(g_stagekit.load(std::memory_order_relaxed));
-            return publisher->Changes(CurrentView(), stagekit, Clock::now(), fresh);
+            return publisher->Changes(CommandsView(commands), stagekit, Clock::now(), fresh);
         });
         g_mqtt = true;
-        REXLOG_INFO("ha: MQTT as band3/{}{}", g_options.pc_id,
-                    s.ha_stagekit ? ", with the Stage Kit" : "");
+        REXLOG_INFO("ha: MQTT as band3/{}{}{}", g_options.pc_id,
+                    s.ha_stagekit ? ", with the Stage Kit" : "",
+                    !g_options.commands        ? ""
+                    : g_options.commands_quit ? ", taking commands (with Quit)"
+                                              : ", taking commands");
     }
 
     if (webhook) {
@@ -305,7 +521,9 @@ void Stop() {
     g_started = false;
     g_stagekit_on = false;
     StopWebhook();
+    // the client first: once it's stopped, no more commands come in
     if (g_mqtt) Client().Stop({mqtt::Message{StatusTopic(g_options), "offline", true}});
+    StopCommands();
 }
 
 bool Configured() {

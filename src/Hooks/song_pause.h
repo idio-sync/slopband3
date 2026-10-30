@@ -10,11 +10,23 @@ struct X_INPUT_STATE;
 
 namespace band3::song_pause {
 
-// The pause menu, on the UI thread: pause the song if one is on and isn't
+// band3's pause menu (on the UI thread) and Home Assistant's commands (on
+// their own); any thread, they lock. Pause the song if one is on and isn't
 // paused; resume it if Pause paused it; or leave it as it is from now on.
+// ResumeAny resumes a pause a player made too (input::SongPause::ResumeAny).
 void Pause();
 void Resume();
+void ResumeAny();
 void Forget();
+
+// what the game was last seen doing, for Home Assistant's commands
+bool Paused();    // the song is paused (Game::UpdatePausedState)
+bool Gameplay();  // a song is on its gameplay screen, where Start pauses it
+bool Busy();      // a Pause or Resume is still pressing Start
+bool PausedByBand3();
+// band3's pause menu says whether it's up (it has the controllers, and its pause)
+void SetMenuOpen(bool open);
+bool MenuOpen();
 
 // From the game's XInputGetState (src/Hooks/input_lock.cpp), after each read:
 // `state` is what the game read for `user`, or null when the player has no

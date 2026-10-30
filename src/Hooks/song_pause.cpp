@@ -36,6 +36,9 @@ constexpr uint32_t kUIScreen_Name = 0x18;         // Symbol (char*)
 constexpr uint32_t kGame_IsPaused = 0x78;
 
 std::atomic<bool> g_paused{false};
+// AddPress's last look at the screen
+std::atomic<bool> g_gameplay{false};
+std::atomic<bool> g_menu_open{false};
 
 struct Shared {
     std::mutex mutex;
@@ -80,12 +83,37 @@ void Resume() {
     State().pause.Resume();
 }
 
+void ResumeAny() {
+    std::lock_guard<std::mutex> lock(State().mutex);
+    State().pause.ResumeAny();
+}
+
 void Forget() {
     std::lock_guard<std::mutex> lock(State().mutex);
     State().pause.Forget();
 }
 
+bool Paused() { return g_paused.load(std::memory_order_relaxed); }
+
+bool Gameplay() { return g_gameplay.load(std::memory_order_relaxed); }
+
+bool Busy() {
+    std::lock_guard<std::mutex> lock(State().mutex);
+    return State().pause.Busy();
+}
+
+bool PausedByBand3() {
+    std::lock_guard<std::mutex> lock(State().mutex);
+    return State().pause.PausedByUs();
+}
+
+void SetMenuOpen(bool open) { g_menu_open.store(open, std::memory_order_relaxed); }
+
+bool MenuOpen() { return g_menu_open.load(std::memory_order_relaxed); }
+
 void ResetPaused() {
+    // a new song, or none: who paused the last one doesn't carry over
+    Forget();
     g_paused.store(false, std::memory_order_relaxed);
     test::GameState::Get().SetPaused(false);
     input::SetSongPaused(false);
@@ -96,6 +124,7 @@ void AddPress(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     const bool gameplay = render::InSong() && GameplayScreen(base);
     // for the MIDI keyboard, whose lowest octave is buttons outside a song
     input::SetSongOnScreen(gameplay);
+    g_gameplay.store(gameplay, std::memory_order_relaxed);
     Shared& shared = State();
     std::lock_guard<std::mutex> lock(shared.mutex);
     const bool press = shared.pause.Update(user, state != nullptr, gameplay,

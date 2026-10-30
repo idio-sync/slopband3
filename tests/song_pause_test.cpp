@@ -189,6 +189,151 @@ TEST_CASE("a song unpaused some other way isn't resumed again, nor one that ende
     CHECK(game.Pass(pause, t0 + 3s) == 0);
 }
 
+TEST_CASE("asking to pause twice while pressing is one press") {
+    SongPause pause;
+    Game game;
+    game.connected = {true, true, false, false};
+    game.Pass(pause, t0);
+    pause.Pause();
+    CHECK(pause.Busy());
+    CHECK(game.Pass(pause, t0) == 0b0001);
+    // mid-press: not started over from player 1 with a fresh hold
+    pause.Pause();
+    CHECK(game.Pass(pause, t0 + kHold) == 0);
+    // still player 1's settle, then player 2, as for one Pause
+    CHECK(game.Pass(pause, t0 + kHold + kSettle - 4ms) == 0);
+    CHECK(game.Pass(pause, t0 + kHold + kSettle) == 0b0010);
+}
+
+TEST_CASE("asking to pause again once paused keeps who paused it") {
+    SongPause pause;
+    Game game;
+    game.Pass(pause, t0);
+    pause.Pause();
+    game.Pass(pause, t0);
+    game.paused = true;
+    game.Pass(pause, t0 + 20ms);
+    CHECK_FALSE(pause.Busy());
+    CHECK(pause.PausedByUs());
+    pause.Pause();
+    CHECK_FALSE(pause.Busy());
+    CHECK(game.Pass(pause, t0 + 1s) == 0);
+    pause.Resume();
+    CHECK(game.Pass(pause, t0 + 2s) == 0b0001);
+}
+
+TEST_CASE("a pause made after a player resumed isn't taken for Pause's") {
+    SongPause pause;
+    Game game;
+    game.Pass(pause, t0);
+    pause.Pause();
+    game.Pass(pause, t0);
+    game.paused = true;
+    game.Pass(pause, t0 + 20ms);
+    CHECK(pause.PausedByUs());
+    // the player resumes with their own Start, and pauses again later
+    game.paused = false;
+    game.Pass(pause, t0 + 1s);
+    CHECK_FALSE(pause.PausedByUs());
+    game.paused = true;
+    game.Pass(pause, t0 + 2s);
+    CHECK_FALSE(pause.PausedByUs());
+    // so Resume leaves that pause alone
+    pause.Resume();
+    CHECK(game.Pass(pause, t0 + 3s) == 0);
+    CHECK(game.Pass(pause, t0 + 4s) == 0);
+}
+
+TEST_CASE("leaving the song forgets who paused it") {
+    SongPause pause;
+    Game game;
+    game.Pass(pause, t0);
+    pause.Pause();
+    game.Pass(pause, t0);
+    game.paused = true;
+    game.Pass(pause, t0 + 20ms);
+    game.gameplay = false;
+    game.Pass(pause, t0 + 1s);
+    CHECK_FALSE(pause.PausedByUs());
+}
+
+TEST_CASE("asking to resume twice is one press") {
+    SongPause pause;
+    Game game;
+    game.Pass(pause, t0);
+    pause.Pause();
+    game.Pass(pause, t0);
+    game.paused = true;
+    game.Pass(pause, t0 + 20ms);
+    pause.Resume();
+    CHECK(game.Pass(pause, t0 + 1s) == 0b0001);
+    pause.Resume();
+    CHECK(game.Pass(pause, t0 + 1s + kHold - 4ms) == 0b0001);
+    CHECK(game.Pass(pause, t0 + 1s + kHold) == 0);
+    CHECK_FALSE(pause.Busy());
+}
+
+TEST_CASE("resuming any pause presses Start for each connected player until it resumes") {
+    SongPause pause;
+    Game game;
+    game.connected = {true, false, true, false};
+    game.paused = true;  // a player paused it
+    game.Pass(pause, t0);
+    CHECK_FALSE(pause.PausedByUs());
+    pause.ResumeAny();
+    CHECK(pause.Busy());
+    CHECK(game.Pass(pause, t0) == 0b0001);
+    CHECK(game.Pass(pause, t0 + kHold) == 0);
+    // player 1's Start didn't resume it: player 3's turn
+    const auto second = t0 + kHold + kSettle;
+    CHECK(game.Pass(pause, second) == 0b0100);
+    game.paused = false;
+    CHECK(game.Pass(pause, second + 20ms) == 0);
+    CHECK_FALSE(pause.Busy());
+    CHECK(game.Pass(pause, second + 1s) == 0);
+}
+
+TEST_CASE("resuming any pause gives up when no player's Start resumes it") {
+    SongPause pause;
+    Game game;
+    game.connected = {true, true, false, false};
+    game.paused = true;
+    game.Pass(pause, t0);
+    pause.ResumeAny();
+    auto now = t0;
+    uint32_t seen = 0;
+    for (int i = 0; i < 1000; i++, now += 4ms) seen |= game.Pass(pause, now);
+    CHECK(seen == 0b0011);
+    CHECK_FALSE(pause.Busy());
+    CHECK(game.Pass(pause, now + 1s) == 0);
+}
+
+TEST_CASE("resuming any pause of Pause's goes to the player who paused it") {
+    SongPause pause;
+    Game game;
+    game.connected = {true, true, false, false};
+    game.Pass(pause, t0);
+    pause.Pause();
+    game.Pass(pause, t0);
+    game.Pass(pause, t0 + kHold + kSettle);
+    CHECK(game.Pass(pause, t0 + kHold + kSettle + 4ms) == 0b0010);
+    game.paused = true;
+    game.Pass(pause, t0 + 1s);
+    pause.ResumeAny();
+    CHECK(game.Pass(pause, t0 + 2s) == 0b0010);
+}
+
+TEST_CASE("pausing before a resume of any pause starts calls it off") {
+    SongPause pause;
+    Game game;
+    game.paused = true;
+    game.Pass(pause, t0);
+    pause.ResumeAny();
+    pause.Pause();
+    CHECK_FALSE(pause.Busy());
+    CHECK(game.Pass(pause, t0 + 1s) == 0);
+}
+
 TEST_CASE("forgetting the pause leaves the song paused") {
     SongPause pause;
     Game game;

@@ -77,6 +77,8 @@ constexpr IniSetting kIniSettings[] = {
     {"homeassistant", "mqtt_password", "ha_mqtt_password"},
     {"homeassistant", "discovery_prefix", "ha_discovery_prefix"},
     {"homeassistant", "stagekit", "ha_stagekit"},
+    {"homeassistant", "commands", "ha_commands"},
+    {"homeassistant", "commands_quit", "ha_commands_quit"},
     {"homeassistant", "webhook_url", "ha_webhook_url"},
     {"gocentral", "enabled", "gocentral"},
     {"gocentral", "address", "gocentral_address"},

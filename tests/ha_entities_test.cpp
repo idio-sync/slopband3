@@ -144,11 +144,11 @@ TEST_CASE("ha: discovery has every entity, retained, and the Stage Kit's only wh
 TEST_CASE("ha: a fresh connection gets discovery, online, then every state, all retained") {
     Publisher publisher(TestOptions());
     const std::vector<Message> out = publisher.Changes(Menus(), {}, At(0), true);
-    // the 9 configs, the 6 Stage Kit configs emptied, online, 11 states
-    REQUIRE(out.size() == 9 + 6 + 1 + 11);
+    // the 9 configs, the 6 Stage Kit and 8 command configs emptied, online, 11 states
+    REQUIRE(out.size() == 9 + 6 + 8 + 1 + 11);
     for (const Message& message : out) CHECK(message.retain);
-    CHECK(out[15].topic == "band3/living_room_pc/status");
-    CHECK(out[15].payload == "online");
+    CHECK(out[23].topic == "band3/living_room_pc/status");
+    CHECK(out[23].payload == "online");
     CHECK(State(out, "song") == "");
     CHECK(State(out, "song/attributes") == R"({"shortname":"","artist":"","length_ms":0})");
     CHECK(State(out, "playing") == "OFF");
@@ -158,13 +158,13 @@ TEST_CASE("ha: a fresh connection gets discovery, online, then every state, all 
     CHECK(State(out, "progress") == "0");
     CHECK(State(out, "progress/attributes") == R"({"position_ms":0,"length_ms":0})");
 
-    // and with the Stage Kit on, its configs and states too, none emptied
+    // and with the Stage Kit on, its configs and states too, none of its emptied
     Publisher stagekit(TestOptions(true));
     const std::vector<Message> with = stagekit.Changes(Menus(), {}, At(0), true);
-    CHECK(with.size() == 15 + 1 + 11 + 10);
+    CHECK(with.size() == 15 + 8 + 1 + 11 + 10);
     for (const Message& message : with) {
         const bool emptied = message.payload.empty() && message.topic.ends_with("/config");
-        CHECK_FALSE(emptied);
+        CHECK_FALSE((emptied && message.topic.find("/stagekit_") != std::string::npos));
     }
 }
 
@@ -201,7 +201,7 @@ TEST_CASE("ha: an unchanged view publishes nothing; fresh sends everything again
     publisher.Changes(Menus(), {}, At(0), true);
     CHECK(publisher.Changes(Menus(), {}, At(50), false).empty());
     CHECK(publisher.Changes(Menus(), {}, At(5000), false).empty());
-    CHECK(publisher.Changes(Menus(), {}, At(5050), true).size() == 27);
+    CHECK(publisher.Changes(Menus(), {}, At(5050), true).size() == 35);
     CHECK(publisher.Changes(Menus(), {}, At(5100), false).empty());
 }
 
@@ -459,4 +459,146 @@ TEST_CASE("ha: webhook payloads") {
     CHECK(menus_watcher.Changes(chosen) ==
           std::vector<std::string>{R"({"type":"song","name":"Free Bird"})"});
     CHECK(menus_watcher.Changes(Menus()).empty());
+}
+
+namespace {
+
+Options CommandOptions(bool quit = false) {
+    Options options = TestOptions();
+    options.commands = true;
+    options.commands_quit = quit;
+    return options;
+}
+
+const char* const kDevice =
+    R"json("availability_topic":"band3/living_room_pc/status",)json"
+    R"json("payload_available":"online","payload_not_available":"offline",)json"
+    R"json("device":{"identifiers":["band3_living_room_pc"],"name":"band3 (Living Room PC)",)json"
+    R"json("manufacturer":"band3","model":"Rock Band 3","sw_version":"v1.2"}})json";
+
+// the retained config published to homeassistant/<topic>/config
+std::string ConfigOf(const std::vector<Message>& configs, const std::string& topic) {
+    const Message* message = FindMessage(configs, "homeassistant/" + topic + "/config");
+    REQUIRE(message);
+    CHECK(message->retain);
+    return message->payload;
+}
+
+}  // namespace
+
+TEST_CASE("ha: the command entities' discovery configs") {
+    const std::vector<Message> configs = Discovery(CommandOptions(true));
+    CHECK(configs.size() == 9 + 8);
+    CHECK(ConfigOf(configs, "button/band3_living_room_pc/pause") ==
+          std::string(R"json({"name":"Pause","unique_id":"band3_living_room_pc_pause",)json"
+                      R"json("command_topic":"band3/living_room_pc/pause/set",)json"
+                      R"json("payload_press":"PRESS","icon":"mdi:pause",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "button/band3_living_room_pc/resume") ==
+          std::string(R"json({"name":"Resume","unique_id":"band3_living_room_pc_resume",)json"
+                      R"json("command_topic":"band3/living_room_pc/resume/set",)json"
+                      R"json("payload_press":"PRESS","icon":"mdi:play",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "text/band3_living_room_pc/song_select") ==
+          std::string(R"json({"name":"Pick song","unique_id":"band3_living_room_pc_song_select",)json"
+                      R"json("state_topic":"band3/living_room_pc/song_select",)json"
+                      R"json("command_topic":"band3/living_room_pc/song_select/set",)json"
+                      R"json("max":255,"icon":"mdi:music-box-outline",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "select/band3_living_room_pc/venue_select") ==
+          std::string(R"json({"name":"Force venue","unique_id":"band3_living_room_pc_venue_select",)json"
+                      R"json("state_topic":"band3/living_room_pc/venue_select",)json"
+                      R"json("command_topic":"band3/living_room_pc/venue_select/set",)json"
+                      R"json("options":["Game's pick","Arena","Big club","Small club","Festival",)json"
+                      R"json("Video venue","None (black)","Custom"],"icon":"mdi:stadium",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "number/band3_living_room_pc/volume") ==
+          std::string(R"json({"name":"Volume","unique_id":"band3_living_room_pc_volume",)json"
+                      R"json("state_topic":"band3/living_room_pc/volume",)json"
+                      R"json("command_topic":"band3/living_room_pc/volume/set",)json"
+                      R"json("min":0,"max":100,"step":1,"mode":"slider",)json"
+                      R"json("unit_of_measurement":"%","icon":"mdi:volume-high",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "switch/band3_living_room_pc/mute") ==
+          std::string(R"json({"name":"Mute","unique_id":"band3_living_room_pc_mute",)json"
+                      R"json("state_topic":"band3/living_room_pc/mute",)json"
+                      R"json("command_topic":"band3/living_room_pc/mute/set",)json"
+                      R"json("payload_on":"ON","payload_off":"OFF","icon":"mdi:volume-off",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "sensor/band3_living_room_pc/last_command") ==
+          std::string(R"json({"name":"Last command","unique_id":"band3_living_room_pc_last_command",)json"
+                      R"json("state_topic":"band3/living_room_pc/last_command",)json"
+                      R"json("json_attributes_topic":"band3/living_room_pc/last_command/attributes",)json"
+                      R"json("entity_category":"diagnostic","icon":"mdi:message-reply-text",)json") +
+              kDevice);
+    CHECK(ConfigOf(configs, "button/band3_living_room_pc/quit") ==
+          std::string(R"json({"name":"Quit band3","unique_id":"band3_living_room_pc_quit",)json"
+                      R"json("command_topic":"band3/living_room_pc/quit/set",)json"
+                      R"json("payload_press":"PRESS","icon":"mdi:power",)json") +
+              kDevice);
+}
+
+TEST_CASE("ha: Quit band3 is only there with ha_commands_quit, and removed without it") {
+    const std::vector<Message> configs = Discovery(CommandOptions(false));
+    CHECK(configs.size() == 9 + 7);
+    CHECK_FALSE(FindMessage(configs, "homeassistant/button/band3_living_room_pc/quit/config"));
+
+    Publisher publisher(CommandOptions(false));
+    const std::vector<Message> out = publisher.Changes(Menus(), {}, At(0), true);
+    const Message* quit = FindMessage(out, "homeassistant/button/band3_living_room_pc/quit/config");
+    REQUIRE(quit);
+    CHECK(quit->payload.empty());
+    CHECK(quit->retain);
+    // the other commands are there, not emptied
+    const Message* pause = FindMessage(out, "homeassistant/button/band3_living_room_pc/pause/config");
+    REQUIRE(pause);
+    CHECK_FALSE(pause->payload.empty());
+}
+
+TEST_CASE("ha: with commands off, a fresh connection removes their entities") {
+    Publisher publisher(TestOptions());
+    const std::vector<Message> out = publisher.Changes(Menus(), {}, At(0), true);
+    for (const char* topic :
+         {"button/band3_living_room_pc/pause", "button/band3_living_room_pc/resume",
+          "text/band3_living_room_pc/song_select", "select/band3_living_room_pc/venue_select",
+          "number/band3_living_room_pc/volume", "switch/band3_living_room_pc/mute",
+          "sensor/band3_living_room_pc/last_command", "button/band3_living_room_pc/quit"}) {
+        CAPTURE(topic);
+        const Message* message = FindMessage(out, "homeassistant/" + std::string(topic) + "/config");
+        REQUIRE(message);
+        CHECK(message->payload.empty());
+    }
+    // and none of their states
+    CHECK_FALSE(State(out, "volume"));
+    CHECK_FALSE(State(out, "last_command"));
+}
+
+TEST_CASE("ha: the command entities' states, and what changes publish") {
+    Publisher publisher(CommandOptions());
+    GameView view = Menus();
+    view.forced_venue = "false";
+    const std::vector<Message> fresh = publisher.Changes(view, {}, At(0), true);
+    CHECK(State(fresh, "song_select") == "");
+    CHECK(State(fresh, "venue_select") == "Game's pick");
+    CHECK(State(fresh, "volume") == "100");
+    CHECK(State(fresh, "mute") == "OFF");
+    CHECK(State(fresh, "last_command") == "");
+    CHECK(State(fresh, "last_command/attributes") == "");
+
+    view.volume = 30;
+    view.muted = true;
+    view.forced_venue = "arena_04";
+    view.song_asked = "Everlong";
+    view.last_command = "mute: muted";
+    view.last_command_attributes = R"({"command":"mute"})";
+    const std::vector<Message> changed = publisher.Changes(view, {}, At(50), false);
+    CHECK(changed.size() == 6);
+    CHECK(State(changed, "volume") == "30");
+    CHECK(State(changed, "mute") == "ON");
+    CHECK(State(changed, "venue_select") == "Custom");
+    CHECK(State(changed, "song_select") == "Everlong");
+    CHECK(State(changed, "last_command") == "mute: muted");
+    CHECK(State(changed, "last_command/attributes") == R"({"command":"mute"})");
+    for (const Message& message : changed) CHECK(message.retain);
+    CHECK(publisher.Changes(view, {}, At(100), false).empty());
 }

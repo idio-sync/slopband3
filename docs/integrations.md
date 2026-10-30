@@ -123,9 +123,11 @@ It does it two ways, and you can use either or both:
 - **Webhook**: band3 POSTs the dashboard's webhook payloads when a song starts, ends or
   changes, so an automation written for the dashboard works unchanged.
 
-Home Assistant only watches: nothing it sends changes the game. The settings are in
-Settings > Other Apps > Home Assistant, or `band3.toml`'s `ha_*` keys (`[homeassistant]` without
-the `ha_` in the older `band3_config.ini`). All of them need a restart.
+Over MQTT, Home Assistant can also control the game: pause and resume the song, pick a
+song in the Music Library, force the venue, and turn band3 down or mute it (see
+[Controlling the game](#controlling-the-game)). The settings are in Settings > Other Apps >
+Home Assistant, or `band3.toml`'s `ha_*` keys (`[homeassistant]` without the `ha_` in the
+older `band3_config.ini`). All of them need a restart.
 
 ### Setting up MQTT
 
@@ -193,6 +195,66 @@ band3 connects.
 The entities are unavailable while band3 isn't running, even after a crash (the connection's
 last will). Their states are retained on the broker, so a Home Assistant restart gets them
 back at once.
+
+### Controlling the game
+
+With **Let Home Assistant control the game** (`ha_commands`, on) band3 also takes commands
+over MQTT, and these entities appear on the same device:
+
+| Entity | Kind | What it does |
+|---|---|---|
+| Pause | button | pauses the song, as Start does: Rock Band 3's own pause menu comes up, and you resume with Start on your instrument, as always |
+| Resume | button | resumes the song, whoever paused it. Not while band3's own pause menu (Escape) is open: that menu's pause is its own |
+| Pick song | text | highlights a song in the Music Library, by its shortname (`everlong`) or its exact title (`Everlong`, any case; only if one song has it). It doesn't start it. The Music Library has to be open |
+| Force venue | select | the venue for every song from the next one: Game's pick, Arena, Big club, Small club, Festival, Video venue, None (black). It lasts until band3 closes and isn't saved, like RB3E's `rb3e_set_venue`; changing the venue in Settings replaces it. It shows **Custom** when Settings forces a venue of its own (`arena_04`, a list) |
+| Volume | number (slider, %) | band3's volume over everything it plays: the game, the mic monitor and the CRT output. Back to 100 % at every start |
+| Mute | switch | silences band3 without losing the volume. Off again at every start |
+| Quit band3 | button | closes band3 as its window's close button does, even mid-song. Only with **Quit band3 button** (`ha_commands_quit`, off) |
+| Last command | sensor (diagnostic) | how the last command went: `pause: done`, `pause: no song playing`, `song_select: open the Music Library first`... Attributes `command`, `payload`, `ok` and `result` |
+
+A command that can't run now (Pause outside a song, Pick song outside the Music Library)
+does nothing; Last command says why, and band3's log says it once rather than at every
+press. Pause and Resume say `pausing` and `resuming` first, then `done`, or `nothing paused
+it` if no player's Start paused the song within 3 s. Sending one again does nothing more:
+ten Pauses are one pause.
+
+Commands go to `band3/<id>/<entity>/set` (Home Assistant's own buttons and controls send
+them there), and band3 only takes them while it's connected: one sent while band3 is
+closed or reconnecting is gone, not run later. Never publish one **retained**: band3
+ignores a retained command (the broker replays it at every connection, so a retained
+`pause` would otherwise pause every song from then on), and its log says where to clear it.
+If the broker refuses band3's subscription (an ACL), Last command says `commands: refused
+by the broker` and the sensors carry on.
+
+Two band3s on one PC (a test copy beside the usual one) share the device, so both take
+each command.
+
+To browse the library from a phone, band3's own [web page](#web-server) is better than
+Home Assistant: the Music Library's QR code opens it, and a tap on a song picks it. A
+dashboard can link to it (`http://<PC>:<http_port>/`).
+
+An automation that pauses the song when the doorbell rings, if one's playing (the
+entity ids are for a PC named DESKTOP-ABC):
+
+```yaml
+automation:
+  - alias: Pause Rock Band when the doorbell rings
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.front_doorbell
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.band3_desktop_abc_playing
+        state: "on"
+    actions:
+      - action: button.press
+        target:
+          entity_id: button.band3_desktop_abc_pause
+```
+
+Turning **Let Home Assistant control the game** off removes these entities the next time
+band3 connects, and band3 then subscribes to nothing.
 
 ### Connection state
 

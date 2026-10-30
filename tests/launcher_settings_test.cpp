@@ -1089,7 +1089,8 @@ TEST_CASE("the launcher's table is consistent") {
     // Home Assistant: the broker's settings show once there's a broker; the
     // webhook doesn't need one
     for (const char* needs_broker : {"ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
-                                     "ha_discovery_prefix", "ha_stagekit"}) {
+                                     "ha_discovery_prefix", "ha_stagekit", "ha_commands",
+                                     "ha_commands_quit"}) {
         INFO(needs_broker);
         const Setting* s = FindSetting(table, needs_broker);
         REQUIRE(s);

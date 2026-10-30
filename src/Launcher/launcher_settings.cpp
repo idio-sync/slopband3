@@ -833,6 +833,15 @@ constexpr Setting kSettings[] = {
      .label = "Stage Kit lights", .widget = kCheckbox, .shown_when = kWithHaBroker,
      .about = "Also tells Home Assistant the Stage Kit's lights, strobe and fog. They change "
               "many times a second: leave them out of its recorder."},
+    {.cvar = "ha_commands", .category = kOtherApps, .section = "Home Assistant",
+     .label = "Let Home Assistant control the game", .widget = kCheckbox,
+     .shown_when = kWithHaBroker,
+     .about = "Pause and resume the song, pick a song in the Music Library, force the venue "
+              "and set band3's volume from Home Assistant. Off, band3 only reports."},
+    {.cvar = "ha_commands_quit", .category = kOtherApps, .section = "Home Assistant",
+     .label = "Quit band3 button", .widget = kCheckbox, .shown_when = kWithHaBroker,
+     .about = "Also lets Home Assistant close band3, even in the middle of a song. Needs "
+              "the control above."},
     {.cvar = "ha_webhook_url", .category = kOtherApps, .section = "Home Assistant",
      .label = "Webhook URL", .widget = kText,
      .about = "A Home Assistant webhook told when a song starts, ends and changes, as the "

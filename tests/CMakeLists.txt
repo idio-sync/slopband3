@@ -110,6 +110,8 @@ add_executable(band3_tests
     mqtt_protocol_test.cpp
     mqtt_client_test.cpp
     ha_entities_test.cpp
+    ha_commands_test.cpp
+    master_volume_test.cpp
     scrobble_test.cpp
     update_release_test.cpp
     port_mapping_protocol_test.cpp
@@ -165,6 +167,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/mic_mapping_status.cpp
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
+    ${BAND3_ROOT}/src/Audio/master_volume.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_mdct.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
@@ -241,6 +244,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/broadcast_addresses.cpp
     ${BAND3_ROOT}/src/Net/local_address.cpp
     ${BAND3_ROOT}/src/Net/ha_entities.cpp
+    ${BAND3_ROOT}/src/Net/ha_commands.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_client.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_protocol.cpp
     ${BAND3_ROOT}/src/Net/mqtt_client.cpp

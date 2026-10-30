@@ -359,6 +359,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `ha_mqtt_password`<br>MQTT password | *(empty)* | text | Password for the MQTT broker, sent only with a user name. band3 never writes it to its log *Applies at the next start.* |
 | `ha_discovery_prefix`<br>Discovery prefix | `homeassistant` | text | Home Assistant's MQTT discovery prefix (homeassistant unless it was changed) *Applies at the next start.* |
 | `ha_stagekit`<br>Stage Kit lights | `false` | `true`, `false` | Also tell Home Assistant the Stage Kit's lights, strobe and fog. They change many times a second, so leave them out of Home Assistant's recorder *Applies at the next start.* |
+| `ha_commands`<br>Let Home Assistant control the game | `true` | `true`, `false` | Let Home Assistant control the game over MQTT: pause and resume the song, pick a song in the Music Library, force the venue for this session, and set band3's volume or mute it. Off, band3 only reports *Applies at the next start.* |
+| `ha_commands_quit`<br>Quit band3 button | `false` | `true`, `false` | Also give Home Assistant a Quit band3 button, which closes the game as its window's close button does, song or not. Needs ha_commands *Applies at the next start.* |
 | `ha_webhook_url`<br>Webhook URL | *(empty)* | text | A Home Assistant webhook URL told when a song starts, ends and changes, as the RB3E Dashboard tells it, so its rb3e_lighting automation works unchanged. Empty leaves it off *Applies at the next start.* |
 
 ### Discord
@@ -581,6 +583,8 @@ band3 still reads a `band3_config.ini` from the folder it starts in, or the one 
 | `[homeassistant]` | `mqtt_password` | `ha_mqtt_password` |
 | `[homeassistant]` | `discovery_prefix` | `ha_discovery_prefix` |
 | `[homeassistant]` | `stagekit` | `ha_stagekit` |
+| `[homeassistant]` | `commands` | `ha_commands` |
+| `[homeassistant]` | `commands_quit` | `ha_commands_quit` |
 | `[homeassistant]` | `webhook_url` | `ha_webhook_url` |
 | `[gocentral]` | `enabled` | `gocentral` |
 | `[gocentral]` | `address` | `gocentral_address` |

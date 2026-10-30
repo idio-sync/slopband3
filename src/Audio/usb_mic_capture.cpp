@@ -15,6 +15,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <rex/audio/flags.h>
 #include <rex/logging.h>
+#include "master_volume.h"
 #include "mic_fx.h"
 #include "src/settings.h"
 #include "usb_mic.h"
@@ -207,9 +208,11 @@ public:
         }
         s.monitor_fx.Process(std::span(samples.data(), count), s.monitor_gain);
         std::array<float, kMaxChunk> stereo;
+        // band3's volume, as the game's sound has it (Home Assistant's Volume and Mute)
+        const float master = MasterGain();
         for (size_t i = 0; i < count; i++) {
-            stereo[i * 2] = samples[i] * kMonitorGainLeft;
-            stereo[i * 2 + 1] = samples[i] * kMonitorGainRight;
+            stereo[i * 2] = samples[i] * kMonitorGainLeft * master;
+            stereo[i * 2 + 1] = samples[i] * kMonitorGainRight * master;
         }
         SDL_PutAudioStreamData(s.monitor, stereo.data(), static_cast<int>(count * 2 * sizeof(float)));
     }

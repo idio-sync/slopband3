@@ -65,6 +65,12 @@ struct GameStateSnapshot {
     // the Home Assistant connection's state, as home_assistant.h's StateName
     // says it; the test server adds it too
     std::string ha_state = "off";
+    // band3's own volume (src/Audio/master_volume.h) and the loudest sample
+    // of the game's last mixed block after it; the test server adds them, and
+    // a peak below 0 leaves them out
+    int volume = 100;
+    bool muted = false;
+    float mix_peak = -1.0f;
     // an online band formed with this game in it: as the host, it let a
     // player join (NetSession::CheckJoinable); as a player joining, the host
     // said yes (JoinResultMsg, error 0). Kept once set: a script waits on it

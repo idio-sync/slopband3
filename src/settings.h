@@ -157,6 +157,8 @@ REXCVAR_DECLARE(std::string, ha_mqtt_username);
 REXCVAR_DECLARE(std::string, ha_mqtt_password);
 REXCVAR_DECLARE(std::string, ha_discovery_prefix);
 REXCVAR_DECLARE(bool, ha_stagekit);
+REXCVAR_DECLARE(bool, ha_commands);
+REXCVAR_DECLARE(bool, ha_commands_quit);
 REXCVAR_DECLARE(std::string, ha_webhook_url);
 REXCVAR_DECLARE(bool, rb3e_mode);
 
@@ -369,6 +371,8 @@ struct StartupSettings {
     std::string ha_mqtt_password;
     std::string ha_discovery_prefix;
     bool ha_stagekit;
+    bool ha_commands;
+    bool ha_commands_quit;
     std::string ha_webhook_url;
     bool rb3e_mode;
     bool gocentral;

@@ -363,6 +363,38 @@ the harness gains anything.
 - Icons (`mdi:pause`, `mdi:play`, `mdi:music-box-outline`, `mdi:stadium`,
   `mdi:volume-high`, `mdi:volume-off`, `mdi:power`, `mdi:message-reply-text`).
 
+## Implementation notes (2026-10-29)
+
+Decisions made while building, for a reviewer:
+
+- **Entity names:** Pause, Resume, Pick song, Force venue, Volume, Mute, Quit band3, and
+  Last command (marked `entity_category: diagnostic`). "Pick song" and "Force venue" keep
+  them apart from the existing Song and Venue sensors.
+- **Commands** live in `src/Net/ha_commands.{h,cpp}`, a `CommandHandler` with the game
+  behind a `GameControl` interface. `home_assistant.cpp` runs it on a command thread with a
+  queue of 8. The thread looks at a pending Pause or Resume every 50 ms.
+- **Resume while a Pause is still pressing** is refused (`still pausing, try again`).
+  Queuing a resume there could report `done` before the song ever paused.
+- **Repeats** of something already in effect report `ok` (`already paused`, `not
+  paused`). Only real failures are logged as warnings, once per distinct text per
+  command.
+- **Volume** is `src/Audio/master_volume.{h,cpp}`. The gain is `(v/100)^2`. The mix's
+  peak after the gain shows in the harness's `state` as `audio.peak`, so a muted test run
+  can check it.
+- **F4 being open** is told to `song_pause::SetMenuOpen` from
+  `InGameSettingsDialog::SetView`, so the HA code doesn't depend on the launcher.
+- **A QoS 2 message**, never asked for, is dropped and logged once by the MQTT client. A
+  malformed PUBLISH or a SUBACK for another packet id drops the connection, as any other
+  bad data does.
+
+**Starting the song, investigated:** the web jump (RB3E's `/jump`, band3's
+`http::game::JumpToSong`) only calls `MusicLibrary::TryToSetHighlight`. Starting a song
+from there goes through the part and difficulty screens, one per player, and no single
+game call that skips them turned up in band3's hooks or RB3E's. The only general route is
+injected confirm presses, which the design rules out. **Not built; a follow-up.** It
+would need a look at the song select panel's DTA (the ARK's `song_select_panel` handlers)
+for a call that starts a setlist with each player's part and difficulty already chosen.
+
 ## How to work
 
 Write a plan (superpowers:writing-plans), then build in this worktree. Build inside

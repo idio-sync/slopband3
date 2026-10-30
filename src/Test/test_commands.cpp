@@ -147,6 +147,12 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += ",\"ha_state\":";
         AppendJsonString(out, s.ha_state);
     }
+    if (s.mix_peak >= 0.0f) {
+        char peak[32];
+        std::snprintf(peak, sizeof(peak), "%.4f", s.mix_peak);
+        out += ",\"audio\":{\"volume\":" + std::to_string(s.volume) +
+               ",\"muted\":" + (s.muted ? "true" : "false") + ",\"peak\":" + peak + "}";
+    }
     if (s.joined) out += ",\"joined\":true";
     out += ",\"instruments\":[";
     for (int player = 1; player <= kPlayerCount; player++) {

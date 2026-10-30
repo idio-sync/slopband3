@@ -689,6 +689,17 @@ REXCVAR_DEFINE_BOOL(ha_stagekit, false, "Band3/Online",
     "second, so leave them out of Home Assistant's recorder")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(ha_commands, true, "Band3/Online",
+    "Let Home Assistant control the game over MQTT: pause and resume the song, pick a song in "
+    "the Music Library, force the venue for this session, and set band3's volume or mute it. "
+    "Off, band3 only reports")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_BOOL(ha_commands_quit, false, "Band3/Online",
+    "Also give Home Assistant a Quit band3 button, which closes the game as its window's close "
+    "button does, song or not. Needs ha_commands")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_STRING(ha_webhook_url, "", "Band3/Online",
     "A Home Assistant webhook URL told when a song starts, ends and changes, as the RB3E "
     "Dashboard tells it, so its rb3e_lighting automation works unchanged. Empty leaves it off")
@@ -1610,6 +1621,8 @@ void SnapshotStartupSettings() {
         .ha_mqtt_password = REXCVAR_GET(ha_mqtt_password),
         .ha_discovery_prefix = REXCVAR_GET(ha_discovery_prefix),
         .ha_stagekit = REXCVAR_GET(ha_stagekit),
+        .ha_commands = REXCVAR_GET(ha_commands),
+        .ha_commands_quit = REXCVAR_GET(ha_commands_quit),
         .ha_webhook_url = REXCVAR_GET(ha_webhook_url),
         .rb3e_mode = REXCVAR_GET(rb3e_mode),
         .gocentral = REXCVAR_GET(gocentral),
@@ -1651,7 +1664,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         "lastfm_api_key", "lastfm_api_secret",
         "http_enabled", "http_port",
         "http_address", "ha_mqtt_host", "ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
-        "ha_discovery_prefix", "ha_stagekit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
+        "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
         "liveless_connect", "liveless_external_ip", "liveless_port", "liveless_port_mapping",
         "liveless_rooms", "liveless_rooms_server", "liveless_gateway", "liveless_upnp_url",
         "native_camera_shake",

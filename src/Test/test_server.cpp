@@ -49,6 +49,7 @@
 #include <rex/input/input_system.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
+#include "src/Audio/master_volume.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Groovy/groovy_sender.h"
 #include "src/Hooks/heap_track.h"
@@ -342,6 +343,9 @@ public:
         state.rooms_state = rooms::StateName(rooms::GetStatus().state);
         state.port_mapping_state = port_mapping::StateName(port_mapping::GetStatus().state);
         state.ha_state = ha::StateName();
+        state.volume = audio::Volume();
+        state.muted = audio::Muted();
+        state.mix_peak = audio::MixPeak();
         return state;
     }
 

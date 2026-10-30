@@ -10,8 +10,9 @@
 #include "src/Lights/stagekit.h"
 
 // What band3 tells Home Assistant, without a connection: the MQTT discovery
-// configs of its entities, their state topics and what changed since they were
-// last published, the Stage Kit's lights as the game sets them, and the RB3E
+// configs of its entities (the command entities' too; ha_commands.h runs the
+// commands), their state topics and what changed since they were last
+// published, the Stage Kit's lights as the game sets them, and the RB3E
 // Dashboard's webhook payloads. home_assistant.cpp puts it on the wire.
 namespace band3::ha {
 
@@ -37,6 +38,15 @@ struct GameView {
     std::string venue;
     int64_t score = 0;
     std::string band;  // discord::detail::BandText's text
+
+    // the command entities' states (ha_commands.h), published with commands on
+    std::string song_asked;    // what Pick song was last given
+    std::string forced_venue;  // settings::ForcedVenue()
+    int volume = 100;
+    bool muted = false;
+    // Last command's state and attributes, empty before the first command
+    std::string last_command;
+    std::string last_command_attributes;
 };
 
 struct Options {
@@ -45,6 +55,10 @@ struct Options {
     std::string discovery_prefix = "homeassistant";
     bool stagekit = false;
     std::string sw_version;  // left out of the device when empty
+    // ha_commands: the command entities (ha_commands.h), and ha_commands_quit:
+    // Quit band3 among them
+    bool commands = false;
+    bool commands_quit = false;
 };
 
 // band3/<id>/status: "online" / "offline", retained, and the connection's will
@@ -61,7 +75,8 @@ public:
 
     explicit Publisher(Options options);
 
-    // fresh: discovery (with the Stage Kit's configs emptied, so removed, when it's off) +
+    // fresh: discovery (with the Stage Kit's or the commands' configs emptied, so removed, when
+    // they're off) +
     // "online" + every state, as after a (re)connect; otherwise only changed payloads,
     // progress (and its attributes) at most once a second but for a song's last values,
     // each Stage Kit topic at most once per 50 ms, a held-back value sent once its interval

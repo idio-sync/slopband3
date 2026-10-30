@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include "ha_commands.h"
 #include "http_request.h"
 
 namespace band3::ha {
@@ -26,6 +27,13 @@ public:
     JsonObject& Number(std::string_view key, int64_t value) {
         return Raw(key, std::to_string(value));
     }
+    // "key":value pairs already written as JSON; nothing when empty
+    JsonObject& Pairs(std::string_view pairs) {
+        if (pairs.empty()) return *this;
+        if (text_.size() > 1) text_ += ',';
+        text_ += pairs;
+        return *this;
+    }
     std::string Close() const { return text_ + "}"; }
 
 private:
@@ -35,13 +43,17 @@ private:
 // One of the entities HA is told about. The extras are left out when null.
 struct Entity {
     const char* key;
-    const char* component;  // "sensor" or "binary_sensor"
+    const char* component;  // "sensor", "binary_sensor", or a command's (below)
     const char* name;
     bool attributes;  // has a json_attributes_topic
     const char* device_class;
     const char* state_class;
     const char* unit;
     const char* icon;
+    // a command entity: its command_topic is band3/<id>/<key>/set
+    bool command = false;
+    // has a state_topic (a button doesn't)
+    bool state = true;
 };
 
 constexpr Entity kGameEntities[] = {
@@ -65,6 +77,42 @@ constexpr Entity kStageKitEntities[] = {
     {"stagekit_fog", "binary_sensor", "Stage Kit fog", false, nullptr, nullptr, nullptr, nullptr},
 };
 
+// what Home Assistant can ask (ha_commands.h); Quit band3 last, as it's only
+// there with ha_commands_quit
+constexpr Entity kCommandEntities[] = {
+    {"pause", "button", "Pause", false, nullptr, nullptr, nullptr, "mdi:pause", true, false},
+    {"resume", "button", "Resume", false, nullptr, nullptr, nullptr, "mdi:play", true, false},
+    {"song_select", "text", "Pick song", false, nullptr, nullptr, nullptr, "mdi:music-box-outline",
+     true},
+    {"venue_select", "select", "Force venue", false, nullptr, nullptr, nullptr, "mdi:stadium", true},
+    {"volume", "number", "Volume", false, nullptr, nullptr, "%", "mdi:volume-high", true},
+    {"mute", "switch", "Mute", false, nullptr, nullptr, nullptr, "mdi:volume-off", true},
+    {"last_command", "sensor", "Last command", true, nullptr, nullptr, nullptr,
+     "mdi:message-reply-text"},
+    {"quit", "button", "Quit band3", false, nullptr, nullptr, nullptr, "mdi:power", true, false},
+};
+
+bool IsQuit(const Entity& entity) { return std::string_view(entity.key) == kQuitKey; }
+
+// the component's own keys, after the topics
+std::string Extras(const Entity& entity) {
+    const std::string_view component = entity.component;
+    if (component == "button") return R"("payload_press":"PRESS")";
+    if (component == "switch") return R"("payload_on":"ON","payload_off":"OFF")";
+    if (component == "text") return R"("max":)" + std::to_string(kMaxText);
+    if (component == "number") return R"("min":0,"max":100,"step":1,"mode":"slider")";
+    if (component == "select") {
+        std::string options = R"("options":[)";
+        for (const VenueOption& option : kVenueOptions) {
+            options += http::JsonString(option.label);
+            options += ',';
+        }
+        return options + http::JsonString(kCustomVenue) + "]";
+    }
+    if (std::string_view(entity.key) == kLastCommandKey) return R"("entity_category":"diagnostic")";
+    return {};
+}
+
 std::string Id(const Options& options) {
     return options.pc_id.empty() ? PcId(options.pc_name) : options.pc_id;
 }
@@ -85,11 +133,12 @@ std::string ConfigTopic(const Options& options, const std::string& id, const Ent
 mqtt::Message Config(const Options& options, const std::string& id, const Entity& entity) {
     const bool binary = std::string_view(entity.component) == "binary_sensor";
     JsonObject config;
-    config.Text("name", entity.name)
-        .Text("unique_id", "band3_" + id + "_" + entity.key)
-        .Text("state_topic", StateTopic(id, entity.key));
+    config.Text("name", entity.name).Text("unique_id", "band3_" + id + "_" + entity.key);
+    if (entity.state) config.Text("state_topic", StateTopic(id, entity.key));
+    if (entity.command) config.Text("command_topic", CommandTopic(id, entity.key));
     if (entity.attributes) config.Text("json_attributes_topic", AttributesTopic(id, entity.key));
     if (binary) config.Text("payload_on", "ON").Text("payload_off", "OFF");
+    config.Pairs(Extras(entity));
     if (entity.device_class) config.Text("device_class", entity.device_class);
     if (entity.state_class) config.Text("state_class", entity.state_class);
     if (entity.unit) config.Text("unit_of_measurement", entity.unit);
@@ -147,6 +196,12 @@ std::vector<mqtt::Message> Discovery(const Options& options) {
     for (const Entity& entity : kGameEntities) configs.push_back(Config(options, id, entity));
     if (options.stagekit) {
         for (const Entity& entity : kStageKitEntities) configs.push_back(Config(options, id, entity));
+    }
+    if (options.commands) {
+        for (const Entity& entity : kCommandEntities) {
+            if (IsQuit(entity) && !options.commands_quit) continue;
+            configs.push_back(Config(options, id, entity));
+        }
     }
     return configs;
 }
@@ -213,6 +268,14 @@ std::vector<mqtt::Message> Publisher::Changes(const GameView& view, const StageK
             Rate::kStageKit);
         add("stagekit_fog", OnOff(stagekit.fog), Rate::kStageKit);
     }
+    if (options_.commands) {
+        add(kSongKey, view.song_asked);
+        add(kVenueKey, VenueLabel(view.forced_venue));
+        add(kVolumeKey, std::to_string(std::clamp(view.volume, 0, 100)));
+        add(kMuteKey, OnOff(view.muted));
+        add(kLastCommandKey, view.last_command);
+        add_attributes(kLastCommandKey, view.last_command_attributes);
+    }
 
     // Every state is retained, so HA has them all again when it restarts while
     // band3 runs; the retained "offline" makes them unavailable once band3 is
@@ -228,6 +291,11 @@ std::vector<mqtt::Message> Publisher::Changes(const GameView& view, const StageK
             for (const Entity& entity : kStageKitEntities) {
                 out.push_back({ConfigTopic(options_, id, entity), "", true});
             }
+        }
+        // the same for the commands turned off, or Quit alone
+        for (const Entity& entity : kCommandEntities) {
+            if (options_.commands && (!IsQuit(entity) || options_.commands_quit)) continue;
+            out.push_back({ConfigTopic(options_, id, entity), "", true});
         }
         out.push_back({StatusTopic(options_), "online", true});
         sent_.clear();
