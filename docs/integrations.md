@@ -816,9 +816,9 @@ characters are looked up by name:
 - It's out of the game's character lists from the next time one opens.
 - It isn't picked for the session musicians. If the slots hold one when it's hidden, they're
   picked again; a character already on stage stays until the game next updates its characters.
-- A slot saved with it shows a stand-in of the same gender, the same one each time. The log
-  says `Hidden characters: <name> shows as <stand-in>`. Show it again and the slot's back,
-  though playing a song as the stand-in saves it as that player's last character.
+- A stand-in assigned in Manage Band shows a replacement of the same gender, the same one each
+  time. The log says `Hidden characters: <name> shows as <replacement>`. Show it again and the
+  slot's back. A player whose saved character is hidden starts as someone from the slots.
 - Manage Band's list of stand-ins still names it, as that text is the save's.
 - Hiding is yours alone: other players see their own choices, and a character of theirs you've
   hidden shows as its stand-in for you.

@@ -1,17 +1,18 @@
-# Checks hidden_characters where a fresh profile's band has Futurama's Fry, on
-# guitar with seed 21 (render_song.b3t). Starts where boot.b3t leaves Rock Band 3
-# Deluxe:
-#   python tools/band3ctl.py --port 21143 launch --fresh -- --test_random_seed=21 --hidden_characters=prefab_fn_fry
+# Checks hidden_characters. With seed 21 a fresh profile's band has Big Smoke,
+# who tops the overshell's Characters list as the player's character, and Isaac.
+# Starts where boot.b3t leaves Rock Band 3 Deluxe:
+#   python tools/band3ctl.py --port 21143 launch --fresh -- --test_random_seed=21 "--hidden_characters=prefab_gtasa_bigsmoke;prefab_isaac"
 #   python tools/band3ctl.py --port 21143 run tests/game/boot.b3t
 #   python tools/band3ctl.py --port 21143 run tests/game/hidden_characters.b3t
 # The log says what can be picked and who the slots hold ("Hidden characters:"),
-# and what band3_characters.json has ("Characters:"). The first screenshot is
-# the overshell's Characters list, without him; hidden-song, a song with someone
-# else on guitar. Then a slot's character is hidden while the game runs, which
-# should pick the slots again: name one from the log's list in the `cvar` below.
-# For a slot saved with a hidden character, run this without the launch's
-# --hidden_characters, then launch again with it and without --fresh: the log
-# has "prefab_fn_fry shows as ...".
+# and what band3_characters.json has ("Characters:"); the slots are the band on
+# stage. hidden-chars is the Characters list, without them; hidden-song, a song
+# without them. `set hidden_characters ...` while the game runs, naming someone
+# in the slots, picks the slots again.
+# For the stand-in: Customize, Customize Band, Assign Stand-Ins, give a slot a
+# character, then `set hidden_characters` to name it and back out. The log has
+# "<name> shows as <stand-in>", and the stand-in takes the stage. It takes a
+# stand-in: the player's own saved character is picked from the slots at boot.
 
 # the welcome hint, whose first choice customizes the band; back out of that
 # to the main menu

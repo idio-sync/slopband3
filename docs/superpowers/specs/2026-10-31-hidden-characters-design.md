@@ -5,7 +5,7 @@ Branch: `hide-characters`
 
 ## Intent
 
-Rock Band 3 Deluxe adds about 180 characters, and band3's custom folder can add more. A
+Rock Band 3 Deluxe adds about 170 characters, and band3's custom folder can add more. A
 player who doesn't like some of them wants those to stop appearing: not selectable, not
 picked as random bandmates, and not shown from a slot saved before they were turned off.
 This is about taste, not memory.
@@ -45,7 +45,7 @@ Read from the generated code (function names as in `band3_functions.toml`):
 
 `AssignPrefabsToSlots` shuffles indices in a 256-entry array on its stack (the frame is 1200
 bytes, the array starts at +96, and its save area takes the rest), with no bound. Deluxe has
-198 prefabs and `kMaxCustomCharacters` is 256, so a custom folder of more than 58 would write
+190 prefabs and `kMaxCustomCharacters` is 256, so a custom folder of more than 66 would write
 past it. This work closes that too (below).
 
 ## Design
@@ -117,5 +117,24 @@ Online isn't tested. If a replaced remote character turns out to cause trouble, 
 - A hidden character on stage stays until the game next updates its characters.
 - A character that's hidden can't be picked by `set_prefab_char` scripts: the name isn't found,
   so the player keeps who they had.
-- `BandProfile::GetLastCharUsed` gets the stand-in like the rest, so a player who then plays a
-  song as it saves the stand-in as their last character. Saved bands' stand-ins stay as they were.
+- `BandProfile::GetLastCharUsed` gets the stand-in like the rest. If a player then plays a song
+  as it, the game may save it as their last character; that wasn't seen in testing.
+
+## Outcome
+
+Checked in game on 2026-10-31 (native renderer, Deluxe r1736), three runs on one test profile:
+
+- The game has 190 prefabs; 171 are listed, 19 stock. `Locale::Localize` gives the names the
+  game shows ("[Marvel] Spider-Man").
+- Hidden characters were gone from the overshell list and from Assign Stand-Ins, and weren't
+  picked. The slots in the log were the band on stage. A saved player character that's hidden
+  comes back as whoever slot 0 is, without `GetPrefab`.
+- The setting changed while the game ran: the callback fired and the slots were picked again.
+- A stand-in assigned in Manage Band, then hidden: the log had `prefab_ani_ichi shows as
+  prefab_fn_fabiosparklemane`, and he took the stage.
+- The Characters screen in game, on an on-screen capture: the list, portraits, Enter hiding and
+  saving to `band3.toml`, and search.
+
+Not checked: the launcher's copy of the screen (the same class, opened from the same row; the
+harness can't drive the launcher), online, a custom-folder character, Hide and Show every
+character listed, and a run with more than 256 prefabs.
