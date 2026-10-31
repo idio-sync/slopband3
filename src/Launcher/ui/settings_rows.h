@@ -52,6 +52,7 @@ enum class Control {
     kLowestDelay,
     kTestControllers,
     kVideosList,
+    kCharactersList,
     // the Lights' test rows: which kit, then what to send it
     kLightsDevice,
     kLightsCheck,

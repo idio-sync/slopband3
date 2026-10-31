@@ -79,6 +79,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .play = [this] { Play(); },
             .test_controllers = [this] { Pick(ui::HubItem::kTestControllers); },
             .videos_list = [this] { Pick(ui::HubItem::kMusicVideos); },
+            .characters_list = [this] { Open(View::kCharacters); },
             .find_game = [this] { Pick(ui::HubItem::kFindGame); },
         });
     find_ = std::make_unique<ui::FindGameScreen>(
@@ -124,6 +125,18 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .settings = [this] { Open(View::kSettings, Category::kVideos); },
                     .back = [this] { Back(View::kVideos); },
                     .back_label = [this] { return BackLabel(View::kVideos); },
+                    .play = [this] { Play(); },
+                });
+    characters_ = std::make_unique<ui::CharactersScreen>(
+        *skin_, ui::CharactersHost{
+                    .hidden = [this] { return model_.Value("hidden_characters"); },
+                    .set_hidden =
+                        [this](const std::string& list) {
+                            if (model_.Set("hidden_characters", list)) Save();
+                        },
+                    .game_data_root = host_.game_data_root,
+                    .back = [this] { Back(View::kCharacters); },
+                    .back_label = [this] { return BackLabel(View::kCharacters); },
                     .play = [this] { Play(); },
                 });
     gallery_ = std::make_unique<ui::WidgetGallery>(*skin_);
@@ -188,6 +201,7 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
     case View::kFindGame: find_->Show(); break;
     case View::kTestControllers: controllers_->Show(); break;
     case View::kVideos: videos_->Show(); break;
+    case View::kCharacters: characters_->Show(); break;
     }
     view_ = view;
 }
@@ -210,6 +224,7 @@ std::string LauncherDialog::BackLabel(View from) const {
     switch (it == opened_from_.end() ? View::kHub : it->second) {
     case View::kSettings: return "Back to Settings";
     case View::kVideos: return "Back to Music Videos";
+    case View::kCharacters: return "Back to Characters";
     case View::kTestControllers: return "Back to Test Controllers";
     case View::kFindGame: return "Back to Find Rock Band 3";
     case View::kHub: break;
@@ -311,6 +326,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kFindGame: find_->Draw(io, pads); break;
             case View::kTestControllers: controllers_->Draw(io, pads); break;
             case View::kVideos: videos_->Draw(io, pads, false); break;
+            case View::kCharacters: characters_->Draw(io, pads, false); break;
             }
         } else {
             // nothing of the launcher's records once Play is pressed: the

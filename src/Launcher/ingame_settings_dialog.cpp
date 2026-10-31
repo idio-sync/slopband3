@@ -80,6 +80,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kPause:
     case View::kSettings:
     case View::kVideos:
+    case View::kCharacters:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
         back_requested_ = true;
         break;
@@ -148,6 +149,11 @@ void InGameSettingsDialog::EnsureModel() {
                     videos_->Show();
                     SetView(View::kVideos);
                 },
+            .characters_list =
+                [this] {
+                    characters_->Show();
+                    SetView(View::kCharacters);
+                },
             .sdk_settings =
                 [this] {
                     if (!host_.open_all_settings) return;
@@ -176,6 +182,20 @@ void InGameSettingsDialog::EnsureModel() {
                             screen_->Show();
                             SetView(View::kSettings);
                         },
+                    .back =
+                        [this] {
+                            screen_->Show();
+                            SetView(View::kSettings);
+                        },
+                });
+    characters_ = std::make_unique<ui::CharactersScreen>(
+        *skin_, ui::CharactersHost{
+                    .hidden = [this] { return model_->Value("hidden_characters"); },
+                    .set_hidden =
+                        [this](const std::string& list) {
+                            if (model_->Set("hidden_characters", list)) Save();
+                        },
+                    .game_data_root = host_.game_data_root,
                     .back =
                         [this] {
                             screen_->Show();
@@ -306,6 +326,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 videos_->Back();
             }
             if (view_ == View::kVideos) videos_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kCharacters) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                characters_->Back();
+            }
+            if (view_ == View::kCharacters) characters_->Draw(io, pads.nav, true);
         }
         if (all_settings) DrawAllSettingsNote(io);
     }

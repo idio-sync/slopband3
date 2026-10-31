@@ -40,13 +40,16 @@ public:
     // in texels
     ImVec2 Size(SkinPart part) const;
 
+    // a texture of the image, for the screens' own pictures; null without a drawer yet
+    std::unique_ptr<rex::ui::ImmediateTexture> MakeTexture(const http::Image& image) const;
+    static ImTextureRef Ref(rex::ui::ImmediateTexture* texture);
+
     // a white disc fading to clear at its edge, for glows and vignettes
     bool HasGlow() const { return glow_ != nullptr; }
     ImTextureRef Glow() const { return Ref(glow_.get()); }
 
 private:
     static size_t Index(SkinPart part) { return static_cast<size_t>(part); }
-    static ImTextureRef Ref(rex::ui::ImmediateTexture* texture);
 
     DrawerGetter drawer_;
     std::array<std::unique_ptr<rex::ui::ImmediateTexture>, kSkinPartCount> textures_;

@@ -211,6 +211,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kLowestDelay: return "Apply";
         case Control::kTestControllers:
         case Control::kVideosList:
+        case Control::kCharactersList:
         case Control::kSdkSettings: return "Open";
         case Control::kLightsDevice: {
             if (!lights_target_) return "All kits";
@@ -530,6 +531,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kVideosList:
         if (delta == 0 && host_.videos_list) host_.videos_list();
+        break;
+    case Control::kCharactersList:
+        if (delta == 0 && host_.characters_list) host_.characters_list();
         break;
     case Control::kSdkSettings:
         if (delta == 0 && host_.sdk_settings) host_.sdk_settings();
@@ -1168,7 +1172,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         // as it is (a file's name, a colour)
         const bool action = r.kind == RowKind::kControl &&
                             (r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
-                             r.control == Control::kVideosList || r.control == Control::kSdkSettings ||
+                             r.control == Control::kVideosList || r.control == Control::kCharactersList ||
+                             r.control == Control::kSdkSettings ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
         look.value_caps = toggle || action;
@@ -1380,6 +1385,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kVideosList:
             about = "Every song and its music video: find one, sync it with the song, or change its "
                     "offset.";
+            break;
+        case Control::kCharactersList:
+            about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
+                    "want appearing in the game.";
             break;
         case Control::kSdkSettings:
             about = "The SDK's own settings, the key binds too. Saving there rewrites band3.toml "

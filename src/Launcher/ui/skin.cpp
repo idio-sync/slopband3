@@ -42,6 +42,13 @@ ImTextureRef Skin::Ref(rex::ui::ImmediateTexture* texture) {
     return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(texture)));
 }
 
+std::unique_ptr<rex::ui::ImmediateTexture> Skin::MakeTexture(const http::Image& image) const {
+    rex::ui::ImmediateDrawer* drawer = drawer_ ? drawer_() : nullptr;
+    if (!drawer) return nullptr;
+    return drawer->CreateTexture(uint32_t(image.width), uint32_t(image.height),
+                                 rex::ui::ImmediateTextureFilter::kLinear, false, image.rgba.data());
+}
+
 ImVec2 Skin::Size(SkinPart part) const {
     const auto& t = textures_[Index(part)];
     return t ? ImVec2(float(t->width), float(t->height)) : ImVec2(0, 0);

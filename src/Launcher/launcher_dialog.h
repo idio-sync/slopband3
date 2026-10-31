@@ -18,6 +18,7 @@
 #include "ui/find_game_screen.h"
 #include "ui/hub_screen.h"
 #include "ui/settings_screen.h"
+#include "ui/characters_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 #include "ui/widget_gallery.h"
@@ -96,6 +97,7 @@ private:
         kFindGame,
         kTestControllers,
         kVideos,
+        kCharacters,
     };
     void ShowHub();
     // shows a screen (Settings at `category`)
@@ -155,6 +157,7 @@ private:
     std::unique_ptr<ui::FindGameScreen> find_;
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;
+    std::unique_ptr<ui::CharactersScreen> characters_;
     std::unique_ptr<ui::WidgetGallery> gallery_;
     bool show_gallery_ = false;
 

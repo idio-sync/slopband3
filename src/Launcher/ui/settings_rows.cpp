@@ -393,6 +393,9 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 section.rows.insert(token + 1, ControlRow(Control::kListenBrainzCheck, "Check token"));
             }
         }
+        if (category == Category::kGame && name == "Profile") {
+            section.rows.push_back(ControlRow(Control::kCharactersList, "Characters screen"));
+        }
         if (category == Category::kVideos && name == "Playback") {
             section.rows.insert(section.rows.begin(),
                                 ControlRow(Control::kVideosList, "Music Videos screen"));

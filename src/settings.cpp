@@ -429,6 +429,11 @@ REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",
     "controller buttons, and while the search is typed in, the arrows, Enter and Backspace "
     "edit it. Off during songs");
 
+REXCVAR_DEFINE_STRING(hidden_characters, "", "Band3/Game",
+    "Characters that don't appear in the game: not in its lists, not picked at random, and "
+    "replaced in a slot saved with one. Their names, separated by ';'. The Characters screen "
+    "in Settings > Game sets it. The game's own 19 can't be hidden");
+
 REXCVAR_DEFINE_STRING(left_out_controllers, "", "Band3/Controllers",
     "Controllers that play no part in the band, as name|guid, separated by ';': they feed no "
     "player, as if they weren't connected, and the other controllers take the players. For a "

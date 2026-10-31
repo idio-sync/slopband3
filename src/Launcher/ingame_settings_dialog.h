@@ -18,6 +18,7 @@
 #include "launcher_settings.h"
 #include "ui/pause_screen.h"
 #include "ui/settings_screen.h"
+#include "ui/characters_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 
@@ -97,6 +98,7 @@ private:
         kSettings,
         // the Music Videos screen, over the game
         kVideos,
+        kCharacters,
         // the SDK's settings menu, which band3 opened: only the note over it
         kAllSettings,
     };
@@ -149,6 +151,7 @@ private:
     std::unique_ptr<ui::PauseScreen> pause_;
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::VideosScreen> videos_;
+    std::unique_ptr<ui::CharactersScreen> characters_;
 
     // HoldInput's state
     bool input_held_ = false;

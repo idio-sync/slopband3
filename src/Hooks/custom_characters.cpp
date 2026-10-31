@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "custom_characters.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
 #include "src/Hooks/milo_scene_paths.h"
@@ -264,6 +265,11 @@ void AddCustomCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
 }
 
 }  // namespace
+
+std::vector<std::string> band3::CustomCharacters() {
+    std::lock_guard lock(g_mutex);
+    return g_characters;
+}
 
 // BandCharDesc::MakeOutfitPath(BandCharDesc*, Symbol part, FilePath* out): the
 // .milo a character's part is loaded from, or "" for none.

@@ -57,6 +57,7 @@ struct SettingsScreenHost {
     // without one the row isn't shown
     std::function<void()> test_controllers;
     std::function<void()> videos_list;
+    std::function<void()> characters_list;
     // the Game data folder row opens Find Rock Band 3 (the launcher's)
     std::function<void()> find_game;
     std::function<void()> sdk_settings;

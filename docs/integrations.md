@@ -802,6 +802,27 @@ root's `game` folder, and nothing changes without them.
     [settings reference](settings-reference.md)): a few large characters at once may not fit.
   - Each one added is logged as `Custom character: <name>`.
 
+### Hiding characters
+
+The **Characters screen** (Settings > Game, in the launcher and in game) lists the characters
+Rock Band 3 Deluxe and the custom characters folder add. A hides or shows one and saves; the
+game's own 19 can't be hidden, so it can always fill its slots. Search and Show narrow the list,
+and the two rows above it hide or show everyone listed. It fills in once the game has run: the
+game writes `band3_characters.json` to the user data folder as it starts.
+
+A hidden character (`hidden_characters`, names separated by `;`) stays in the game, as saved
+characters are looked up by name:
+
+- It's out of the game's character lists from the next time one opens.
+- It isn't picked for the session musicians. If the slots hold one when it's hidden, they're
+  picked again; a character already on stage stays until the game next updates its characters.
+- A slot saved with it shows a stand-in of the same gender, the same one each time. The log
+  says `Hidden characters: <name> shows as <stand-in>`. Show it again and the slot's back,
+  though playing a song as the stand-in saves it as that player's last character.
+- Manage Band's list of stand-ins still names it, as that text is the save's.
+- Hiding is yours alone: other players see their own choices, and a character of theirs you've
+  hidden shows as its stand-in for you.
+
 ### Song source icons
 
 As RB3E does (its `GameOriginIcons`), band3 shows an icon at the left of each song in

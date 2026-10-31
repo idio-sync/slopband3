@@ -37,6 +37,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `autosave`<br>Autosave | `true` | `true`, `false` | Let the game autosave profiles, after songs and setlist edits. Off, they're only saved from the options menu, e.g. to test with autoplay without touching your profile |
 | `disable_metamusic`<br>Menu music | `false` | `true`, `false` | Disable the background menu music *Applies at the next start.* |
 
+### More settings
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `hidden_characters` | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
+
 ## Gameplay
 
 ### Speed
