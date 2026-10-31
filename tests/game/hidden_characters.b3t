@@ -1,0 +1,63 @@
+# Checks hidden_characters where a fresh profile's band has Futurama's Fry, on
+# guitar with seed 21 (render_song.b3t). Starts where boot.b3t leaves Rock Band 3
+# Deluxe:
+#   python tools/band3ctl.py --port 21143 launch --fresh -- --test_random_seed=21 --hidden_characters=prefab_fn_fry
+#   python tools/band3ctl.py --port 21143 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21143 run tests/game/hidden_characters.b3t
+# The log says what can be picked and who the slots hold ("Hidden characters:"),
+# and what band3_characters.json has ("Characters:"). The first screenshot is
+# the overshell's Characters list, without him; hidden-song, a song with someone
+# else on guitar. Then a slot's character is hidden while the game runs, which
+# should pick the slots again: name one from the log's list in the `cvar` below.
+# For a slot saved with a hidden character, run this without the launch's
+# --hidden_characters, then launch again with it and without --fresh: the log
+# has "prefab_fn_fry shows as ...".
+
+# the welcome hint, whose first choice customizes the band; back out of that
+# to the main menu
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 2s
+
+# the overshell's menu (Start), Characters
+press start
+sleep 1500ms
+press down
+sleep 400ms
+press down
+sleep 400ms
+press green
+sleep 2500ms
+screenshot hidden-chars
+press red
+sleep 1s
+press red
+sleep 1s
+
+set autoplay true
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+wait frames=1500 timeout=60s
+screenshot hidden-song
+wait frames=300 timeout=30s
+screenshot hidden-song-later
