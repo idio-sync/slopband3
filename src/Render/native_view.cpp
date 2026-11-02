@@ -669,8 +669,7 @@ class CrtFrames {
             const vr::TrackCams tracks = vr::TrackCamerasOf(cap);
             const RasterOptions ho = crt::HudOptionsFor(cap, tracks);
             const vr::HudPieces pieces = hud_hold_.Hold(vr::HudPiecesOf(cap, ho), now_s);
-            const vr::PictureRect track_rect =
-                track_hold_.Hold(crt::TracksRect(cap, tracks), now_s);
+            const vr::PictureRect track_rect = track_hold_.Hold(crt::TracksRect(tracks), now_s);
             const crt::RelayoutPlan plan =
                 crt::PlanRelayout(track_rect, pieces, float(want.safe_area) / 100.0f);
             if (plan.ready) {

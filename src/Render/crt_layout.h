@@ -134,15 +134,63 @@ inline RelayoutPlan PlanRelayout(const PictureRect& tracks, const vr::HudPieces&
     return plan;
 }
 
-// The tracks' drawn rectangle: their draws' (vr::HudDrawRect) together
-inline PictureRect TracksRect(const FrameCapture& fc, const vr::TrackCams& tracks) {
+// RB3's board as every track camera sees it: its rails at x = +-kBoardHalfWidth
+// on the plane z = 0, ending at y = kBoardFar (its near end, y -50, is below
+// the picture)
+inline constexpr float kBoardHalfWidth = 10.67f, kBoardFar = 270;
+
+// point (x, y) of the board through camera `t`, as the picture's u v; false
+// behind it
+inline bool BoardPoint(const vr::TrackCamera& t, float x, float y, float& u, float& v) {
+    const float p[3] = {x, y, 0};
+    float c[4];
+    freecam::Transform(p, t.view_proj, c);
+    if (!(c[3] > 0)) return false;
+    u = (t.viewport[0] + (c[0] / c[3] + 1) / 2 * t.viewport[2]) / float(t.target_w);
+    v = (t.viewport[1] + (1 - c[1] / c[3]) / 2 * t.viewport[3]) / float(t.target_h);
+    return true;
+}
+
+// The tracks' rectangle: a camera's rails from the board's far end to where
+// they leave the bottom of its viewport. Taken from the cameras, not the
+// frame's draws: those include sparks from hit gems, draws reaching past the
+// near plane and the board's near end, all far wider than what's on screen and
+// coming and going through a song, and a track scaled to them changes size.
+// Rails seen as lines don't change as a camera flies along them. Two tracks or
+// more take their viewports' width: scaled to their rails alone, the far end
+// of two players' right track would reach under the score. A camera level with
+// the board (its rails on the horizon, as a song's one at eye y -768) isn't a
+// track's.
+inline PictureRect TracksRect(const vr::TrackCams& tracks) {
     PictureRect out;
-    if (!tracks.count || fc.post_boundary == FrameCapture::kNoPost) return out;
-    for (size_t d = fc.post_boundary; d < fc.draws.size(); d++) {
-        const DrawItem& it = fc.draws[d];
-        if (!DrawnToBackBuffer(it) || it.rect_shader >= 0 || !tracks.Find(it.cam)) continue;
+    float view_u0 = 1, view_u1 = 0;
+    int boards = 0;
+    for (int i = 0; i < tracks.count; i++) {
+        const vr::TrackCamera& t = tracks.cams[i];
+        if (!t.target_w || !t.target_h) continue;
+        const float bottom = (t.viewport[1] + t.viewport[3]) / float(t.target_h);
+        const float near_y = t.pose.eye[1] + 60, far_y = near_y + 240;
+        auto rail = [&](float x, float& at) {
+            float u0, v0, u1, v1;
+            if (!BoardPoint(t, x, near_y, u0, v0) || !BoardPoint(t, x, far_y, u1, v1)) return false;
+            if (!(v0 > v1 + 1e-3f)) return false;
+            at = u0 + (u1 - u0) * (bottom - v0) / (v1 - v0);
+            return true;
+        };
         PictureRect r;
-        if (vr::HudDrawRect(fc, it, r)) out = vr::Union(out, r);
+        r.v1 = bottom;
+        float far_u;
+        if (!rail(-kBoardHalfWidth, r.u0) || !rail(kBoardHalfWidth, r.u1) ||
+            !BoardPoint(t, 0, kBoardFar, far_u, r.v0))
+            continue;
+        out = vr::Union(out, r);
+        view_u0 = std::min(view_u0, t.viewport[0] / float(t.target_w));
+        view_u1 = std::max(view_u1, (t.viewport[0] + t.viewport[2]) / float(t.target_w));
+        boards++;
+    }
+    if (boards > 1) {
+        out.u0 = view_u0;
+        out.u1 = view_u1;
     }
     return out;
 }
@@ -215,8 +263,8 @@ inline void ApplyRelayout(const FrameCapture& fc, const RasterOptions& o, const 
 }
 
 // The tracks' rectangle held through a song beside vr::HudPieceHold's pieces:
-// its union over the last kHudHoldSeconds to twice that, so a track's gems
-// coming and going don't move it, and it lets go once a track leaves
+// its union over the last kHudHoldSeconds to twice that, so a camera missing
+// from a frame doesn't move it, and it lets go once a track leaves
 class CrtLayoutHold {
  public:
     // `t` in seconds of a steady clock

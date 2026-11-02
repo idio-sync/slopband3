@@ -3,10 +3,12 @@
 // alone, within the safe area of the 4:3 middle; a frame whose HUD doesn't
 // split staying as it is; the clip-space move putting a draw's picture where
 // the plan says, from the whole picture or a camera's viewport; and the
-// tracks' rectangle held through a song.
+// tracks' rectangle, read from their cameras and held through a song.
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <initializer_list>
 #include <memory>
 #include <vector>
 
@@ -44,6 +46,33 @@ void Lands(const Mat4& m, float x, float y, float& u, float& v) {
         for (int i = 0; i < 4; i++) out[j] += c[i] * m.m[i][j];
     u = (out[0] / out[3] + 1) / 2;
     v = (1 - out[1] / out[3]) / 2;
+}
+
+// a track camera as one player's: 36.6 degrees across, looking 7 degrees down
+// the board from `eye`, in the picture's middle
+vr::TrackCamera TrackCam(float eye_y, float eye_z = 22.6f) {
+    const float eye[3] = {0, eye_y, eye_z};
+    const float target[3] = {0, eye_y + 100, eye_z - 100 * std::tan(7 * 3.14159265f / 180)};
+    vr::TrackCamera t;
+    t.pose = freecam::LookAt(eye, target);
+    const float sx = 1 / std::tan(18.3f * 3.14159265f / 180);
+    Mat4 proj{};
+    proj.m[0][0] = sx;
+    proj.m[2][1] = sx * 16 / 9;
+    proj.m[1][2] = proj.m[1][3] = 1;
+    proj.m[3][2] = -30;
+    t.view_proj = freecam::Mul(freecam::View(t.pose), proj);
+    t.viewport[2] = 1280;
+    t.viewport[3] = 720;
+    t.target_w = 1280;
+    t.target_h = 720;
+    return t;
+}
+
+vr::TrackCams Cams(std::initializer_list<vr::TrackCamera> list) {
+    vr::TrackCams out;
+    for (const vr::TrackCamera& t : list) out.cams[out.count++] = t;
+    return out;
 }
 
 }  // namespace
@@ -165,6 +194,62 @@ TEST_CASE("the clip move puts a draw's picture where the plan says") {
     const Mat4 id = crt::ClipMove({}, 0, 0, 1280, 720, 1280, 720);
     for (int i = 0; i < 4; i++)
         for (int j = 0; j < 4; j++) CHECK(id.m[i][j] == doctest::Approx(i == j ? 1 : 0));
+}
+
+TEST_CASE("one player's track fits as it is: its rails meet the picture's bottom inside the safe width") {
+    const PictureRect r = crt::TracksRect(Cams({TrackCam(-91.8f)}));
+    CHECK((r.u0 + r.u1) / 2 == doctest::Approx(0.5).epsilon(0.001));
+    // captures of real songs: 0.281..0.719
+    CHECK(r.u0 == doctest::Approx(0.281).epsilon(0.05));
+    CHECK(r.u1 == doctest::Approx(0.719).epsilon(0.05));
+    CHECK(r.v1 == doctest::Approx(1));
+    CHECK(r.v0 < 0.5f);
+    const vr::HudPieces p = Pieces({0.04f, 0.31f, 0.09f, 0.69f}, {0.77f, 0.2f, 0.98f, 0.39f});
+    CHECK(crt::PlanRelayout(r, p, 0.9f).tracks.k == 1);
+}
+
+TEST_CASE("a camera flying along the board keeps the tracks' width") {
+    // RB3's cameras go past the board's near end, and past the strikeline
+    const PictureRect rest = crt::TracksRect(Cams({TrackCam(-91.8f)}));
+    for (const float eye_y : {-67.8f, -6.2f, 146.9f}) {
+        const PictureRect r = crt::TracksRect(Cams({TrackCam(eye_y)}));
+        CHECK(r.u0 == doctest::Approx(rest.u0));
+        CHECK(r.u1 == doctest::Approx(rest.u1));
+        CHECK(r.v1 == doctest::Approx(rest.v1));
+    }
+}
+
+TEST_CASE("a camera level with the board isn't a track's") {
+    // captures of real songs have one, at eye y -768: its rails stay on the
+    // horizon, and never reach the picture's bottom
+    vr::TrackCamera level = TrackCam(-768, 0);
+    const float eye[3] = {0, -768, 0}, ahead[3] = {0, 0, 0};
+    level.pose = freecam::LookAt(eye, ahead);
+    Mat4 proj{};
+    proj.m[0][0] = 3;
+    proj.m[2][1] = 5;
+    proj.m[1][2] = proj.m[1][3] = 1;
+    level.view_proj = freecam::Mul(freecam::View(level.pose), proj);
+    CHECK(crt::TracksRect(Cams({level})).Empty());
+    const PictureRect track = crt::TracksRect(Cams({TrackCam(-91.8f)}));
+    // nor does it make one track two
+    const PictureRect both = crt::TracksRect(Cams({level, TrackCam(-91.8f)}));
+    CHECK(both.u0 == doctest::Approx(track.u0));
+    CHECK(both.u1 == doctest::Approx(track.u1));
+}
+
+TEST_CASE("two tracks take their viewports' width, so they stay clear of the score") {
+    // two players' viewports, 998 wide at 0 and at 281
+    vr::TrackCamera left = TrackCam(-104.3f, 26.3f), right = left;
+    left.viewport[2] = right.viewport[2] = 998;
+    right.viewport[0] = 281;
+    const PictureRect one = crt::TracksRect(Cams({left}));
+    const PictureRect both = crt::TracksRect(Cams({left, right}));
+    CHECK(both.u0 == doctest::Approx(0));
+    CHECK(both.u1 == doctest::Approx(1279.0 / 1280));
+    CHECK(both.v0 == doctest::Approx(one.v0));
+    CHECK(both.v1 == doctest::Approx(one.v1));
+    CHECK(crt::TracksRect({}).Empty());
 }
 
 TEST_CASE("the tracks' rectangle grows at once and lets go after twice the hold") {
