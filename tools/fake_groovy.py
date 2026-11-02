@@ -28,6 +28,11 @@ between fields isn't what counts but how it moves:
            its 60 blits after the first 60)
   jitter:  the phase's spread, 1st to 99th percentile, in ms
 
+It doesn't scan anything out, but the core scans frame N on field N & 1, so:
+
+  wrong_field: blits whose field bit isn't their frame's. Raw only shows such a field late
+               on the real core; LZ4 shows it on the wrong lines, as a 30 Hz shimmer
+
 It prints a line every 5 s and a JSON summary at the end (--seconds, or Ctrl+C):
 `{"fields": ..., "gaps": ..., "bunched": ..., "late": ..., "jitter_ms": ..., ...}`.
 --dump DIR writes every --dump-every'th pair of fields woven into a 720x480 PNG
@@ -145,8 +150,8 @@ class Fake:
         self.last_done = None  # when the last blit's payload finished
         self.phases = []  # each blit's phase (fields), this session
         self.reference = None  # the session's phase, once known
-        self.stats = dict(fields=0, gaps=0, bunched=0, late=0, jitter_ms=0.0, bad=0,
-                          verified=0, audio_bytes=0, inits=0, closes=0, bytes=0)
+        self.stats = dict(fields=0, gaps=0, bunched=0, late=0, wrong_field=0, jitter_ms=0.0,
+                          bad=0, verified=0, audio_bytes=0, inits=0, closes=0, bytes=0)
         self.sent = [None, None]  # the last field of each parity decoded, BGR
         self.packed = [None, None]  # and as it came
         self.next_report = time.monotonic() + 5
@@ -166,6 +171,8 @@ class Fake:
         self.ack(frame, vsync)
         now = time.perf_counter()
         self.stats["fields"] += 1
+        if (field_bit ^ frame) & 1:
+            self.stats["wrong_field"] += 1
         if self.last_done is not None:
             gap = (now - self.last_done) / self.raster.period
             if gap > 1.5:
@@ -306,6 +313,7 @@ class Fake:
                     self.next_report += 5
                     self.jitter()
                     print("fields %(fields)d gaps %(gaps)d bunched %(bunched)d late %(late)d "
+                          "wrong_field %(wrong_field)d "
                           "jitter %(jitter_ms).3f ms bad %(bad)d audio %(audio_bytes)d B"
                           % self.stats, flush=True)
         except KeyboardInterrupt:

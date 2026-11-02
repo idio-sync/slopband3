@@ -3,8 +3,8 @@
 // Groovy_MiSTer's UDP protocol (github.com/psakhis/Groovy_MiSTer), as the
 // user's own client, MiSTer_GroovyRelay (internal/groovy, internal/groovynet,
 // internal/dataplane), speaks it: packets, the MiSTer's ACK, the field clock
-// locked to its raster, and which field it scans next. No sockets or threads
-// here (groovy_sender.cpp has those), so it's unit-tested.
+// locked to its raster, and the field it scans each frame on. No sockets or
+// threads here (groovy_sender.cpp has those), so it's unit-tested.
 //
 // A session: INIT (the one command answered, an ACK within 60 ms, 3 tries),
 // SWITCHRES with the modeline, then a BLIT_FIELD_VSYNC per field (a header,
@@ -159,37 +159,30 @@ class FieldClock {
     int64_t period_ = 0, slot_ = 0, next_ = 0;
 };
 
-// Which field each blit carries, kept to the raster. The sender alternates
-// fields one a tick; the MiSTer reports in each blit's ACK the field it's
-// scanning (Ack::F1). While the clock stays locked, sent ^ F1 for the echoed
-// blit is constant (the relay's fieldparity.go); this holds it at `want` (the
-// field order setting): once kLockSamples ACKs in a row disagree, the
-// alternation flips. A tick the clock had to skip, or one the MiSTer
-// dropped, can otherwise leave every field a scan late.
+// Which field each blit carries. The core scans frame N on the raster field
+// its frame count says: F1 is fpga_frame & 1 from INIT on, and field 1 is the
+// picture's odd rows on the raster's odd lines. Raw hides a wrong field (the
+// core reads its field buffers by frame number, so it only shows a field
+// late), but LZ4 scans the blit's own pixels as they're decoded, so a wrong
+// field puts every row on the line next to its own. So a frame's field comes
+// from its number, never from when an ACK landed: the lock puts ACKs on a
+// field's edge, either side of it. Each ACK's frame and field are read
+// together, and only tell if the core's field counter restarted, which a mode
+// change on the MiSTer does without zeroing its frame count. `want` 1 (the
+// field order setting) sends every field to the other lines.
 class FieldParity {
  public:
-    static constexpr int kHistory = 64;
-    static constexpr int kLockSamples = 30;  // ~0.5 s of agreeing ACKs
-
     explicit FieldParity(uint8_t want = 0) : want_(want & 1) {}
     void SetWant(uint8_t want) { want_ = want & 1; }
-    // the field the next blit carries (and its rows of the frame), counted
-    // as sent for `frame`
-    uint8_t Take(uint32_t frame);
-    // an ACK echoing `frame`; true if this one flipped the alternation
-    bool Observe(uint32_t frame, bool f1);
+    // the field frame `frame` carries (and its rows of the picture)
+    uint8_t Take(uint32_t frame) const;
+    // an ACK's fpga_frame and F1; true if the fields had to move
+    bool Observe(uint32_t fpga_frame, bool f1);
     uint64_t Flips() const { return flips_; }
 
  private:
-    struct Sent {
-        uint32_t frame = 0;
-        uint8_t field = 0;
-        bool ok = false;
-    };
-    Sent sent_[kHistory];
     uint8_t want_ = 0;
-    uint8_t next_ = 0;
-    int against_ = 0;  // ACKs in a row whose relation isn't want_
+    uint8_t raster_ = 0;  // fpga_frame ^ F1
     uint64_t flips_ = 0;
 };
 

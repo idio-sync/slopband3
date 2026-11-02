@@ -460,7 +460,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "crt_field_order", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Field order", .widget = kCombo, .choices = kCrtFieldOrder,
      .shown_when = kWithCrt, .renderers = kWithNative,
-     .about = "If moving pictures comb or shimmer on the CRT, try the other."},
+     .about = "Leave on bottom first unless something between the MiSTer and the TV swaps "
+              "the fields."},
     {.cvar = "crt_h_size", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Picture width", .widget = kFloatSlider, .range = Range{80, 100, 1}, .unit = "%",
      .shown_when = kWithCrt, .renderers = kWithNative,

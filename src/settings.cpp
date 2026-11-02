@@ -310,8 +310,8 @@ REXCVAR_DEFINE_STRING(crt_flicker_filter, "light", "Band3/Graphics/CRT",
     .allowed({"off", "light", "full"});
 
 REXCVAR_DEFINE_STRING(crt_field_order, "bff", "Band3/Graphics/CRT",
-    "With crt_output: which field the MiSTer is sent while it scans which. bff is "
-    "MiSTer_GroovyRelay's default; if moving pictures comb or shimmer, try tff")
+    "With crt_output: bff sends each field to the lines the MiSTer scans it on. tff swaps "
+    "them; only for something between the MiSTer and the TV that swaps them back")
     .allowed({"bff", "tff"});
 
 REXCVAR_DEFINE_DOUBLE(crt_h_size, 100.0, "Band3/Graphics/CRT",

@@ -81,32 +81,15 @@ std::optional<int64_t> RasterCorrectionNs(const Ack& a, const Modeline& m, uint3
     return std::clamp(lines * line, -half, half);
 }
 
-uint8_t FieldParity::Take(uint32_t frame) {
-    const uint8_t field = next_;
-    Sent& s = sent_[frame % kHistory];
-    s.frame = frame;
-    s.field = field;
-    s.ok = true;
-    next_ ^= 1;
-    return field;
+uint8_t FieldParity::Take(uint32_t frame) const {
+    return uint8_t((frame ^ raster_ ^ want_) & 1);
 }
 
-bool FieldParity::Observe(uint32_t frame, bool f1) {
-    const Sent& s = sent_[frame % kHistory];
-    if (!s.ok || s.frame != frame) return false;
-    const uint8_t relation = uint8_t(s.field ^ (f1 ? 1 : 0));
-    if (relation == want_) {
-        against_ = 0;
-        return false;
-    }
-    if (++against_ < kLockSamples) return false;
-    // every blit since has the wrong field: the next takes the other one
-    next_ ^= 1;
-    against_ = 0;
+bool FieldParity::Observe(uint32_t fpga_frame, bool f1) {
+    const uint8_t raster = uint8_t((fpga_frame ^ (f1 ? 1 : 0)) & 1);
+    if (raster == raster_) return false;
+    raster_ = raster;
     flips_++;
-    // what was sent before the flip can't be judged against the new
-    // alternation
-    for (Sent& old : sent_) old.ok = false;
     return true;
 }
 

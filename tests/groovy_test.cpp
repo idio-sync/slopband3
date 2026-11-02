@@ -1,7 +1,7 @@
 // Checks the CRT output's Groovy_MiSTer client without a MiSTer
 // (src/Groovy): packets byte for byte as MiSTer_GroovyRelay's builder_test.go
 // and ack_test.go have them, the raster correction and field clock, the field
-// alternation kept to the raster, the picture's placement, fields and
+// each frame carries, the picture's placement, fields and
 // flicker filter, the calibration pattern, and the sound's fold, resampling
 // and field sizes; and LZ4 round trips the fields.
 
@@ -113,33 +113,41 @@ TEST_CASE("the field clock ticks on its own timeline") {
     CHECK(c.Next() == 1700);
 }
 
-TEST_CASE("fields alternate, and flip once the raster disagrees for long enough") {
+TEST_CASE("each frame carries the field it's scanned on") {
+    // the core scans frame N on raster field N & 1, in step with fpga_frame:
+    // ACKs from before a session's first field and at both sides of a field's
+    // edge all say so, wherever the lock puts them
     FieldParity p(0);
-    // sent 0, 1, 0, 1 while the FPGA scans 0, 1, 0, 1: relation 0, as wanted
+    CHECK_FALSE(p.Observe(0, false));
     for (uint32_t f = 1; f <= 40; f++) {
-        const uint8_t field = p.Take(f);
-        CHECK(field == ((f - 1) & 1));
-        CHECK_FALSE(p.Observe(f, field == 1));
+        CHECK(p.Take(f) == (f & 1));
+        CHECK_FALSE(p.Observe(f, (f & 1) != 0));
+        CHECK_FALSE(p.Observe(f - 1, ((f - 1) & 1) != 0));
     }
-    // a tick skipped by the clock: the raster moves on a field without us
-    // and every blit now meets the other field
-    bool flipped = false;
-    uint32_t f = 41;
-    for (int i = 0; i < FieldParity::kLockSamples && !flipped; i++, f++) {
-        const uint8_t field = p.Take(f);
-        flipped = p.Observe(f, field == 0);
-    }
-    CHECK(flipped);
+    CHECK(p.Flips() == 0);
+    // a frame the clock skipped changes nothing: the next is still its own
+    CHECK(p.Take(45) == 1);
+    CHECK(p.Take(46) == 0);
+}
+
+TEST_CASE("the core's field counter restarting moves the fields with it") {
+    // a mode change on the MiSTer zeroes its field but not its frame count
+    FieldParity p(0);
+    CHECK(p.Take(11) == 1);
+    CHECK(p.Observe(11, false));
     CHECK(p.Flips() == 1);
-    // a few ACKs sampled at a field's edge are flutter, not a flip
-    FieldParity q(0);
-    for (uint32_t g = 1; g <= 10; g++) {
-        const uint8_t field = q.Take(g);
-        CHECK_FALSE(q.Observe(g, (field == 1) != (g % 3 == 0)));
-    }
-    CHECK(q.Flips() == 0);
-    // an echo of a frame not sent, or overwritten, says nothing
-    CHECK_FALSE(q.Observe(9999, true));
+    CHECK(p.Take(11) == 0);
+    CHECK(p.Take(12) == 1);
+    CHECK_FALSE(p.Observe(12, true));
+    CHECK(p.Flips() == 1);
+}
+
+TEST_CASE("the other field order sends every field to the other lines") {
+    FieldParity p(1);
+    CHECK(p.Take(1) == 0);
+    CHECK(p.Take(2) == 1);
+    p.SetWant(0);
+    CHECK(p.Take(1) == 1);
 }
 
 TEST_CASE("pacing waits after each burst of 32 datagrams, cumulatively") {

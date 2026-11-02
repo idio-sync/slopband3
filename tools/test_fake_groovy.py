@@ -79,11 +79,15 @@ class SessionTest(unittest.TestCase):
             self.assertEqual(echo, 1)
             self.assertEqual(bool(status & 0x20), bool(field & 1))
             self.assertLess(vcount, 525)
+            # frame 1 went as field 0, the wrong one; frame 2 as field 0 is right
+            s.sendto(bytes([7]) + struct.pack("<IBH", 2, 0, 0) + bytes([1]), to)
+            self.assertEqual(struct.unpack("<IHIHB", s.recv(64))[0], 2)
             s.close()
         finally:
             runner.join()
-        self.assertEqual(fake.stats["fields"], 1)
-        self.assertEqual(fake.stats["verified"], 1)
+        self.assertEqual(fake.stats["fields"], 2)
+        self.assertEqual(fake.stats["verified"], 2)
+        self.assertEqual(fake.stats["wrong_field"], 1)
 
 
 if __name__ == "__main__":

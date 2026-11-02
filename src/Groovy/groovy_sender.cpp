@@ -277,7 +277,7 @@ void Session::OnAck(const Ack& a, int64_t now) {
     audio_ready_ = settings_.audio && a.AudioReady();
     if (a.frame_echo == 0 || a.frame_echo == last_echo_) return;
     last_echo_ = a.frame_echo;
-    if (parity_.Observe(a.frame_echo, a.F1()))
+    if (parity_.Observe(a.fpga_frame, a.F1()))
         REXLOG_INFO("CRT output: fields flipped to follow the MiSTer's raster");
     if (const auto c = RasterCorrectionNs(a, settings_.Mode(), last_corrected_)) {
         clock_.Correct(*c);

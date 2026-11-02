@@ -5,7 +5,7 @@
 // setting is on: INIT and SWITCHRES to NTSC 480i or PAL 576i (crt_video), then
 // a field each tick of a
 // clock locked to the MiSTer's raster (groovy_protocol.h's FieldClock), each
-// the field the MiSTer scans next (FieldParity) of the newest picture the
+// the field the MiSTer scans it on (FieldParity) of the newest picture the
 // native renderer finished (SubmitCrtPicture), and the game's sound
 // (PushCrtAudio) a field's worth at a time while the MiSTer asks for it.
 //
@@ -62,7 +62,7 @@ struct CrtStatus {
     // ticks sent; of them carrying a picture newer than the last tick's
     // (`fresh`) or the same one again while the game ran (`repeats`: a frame
     // that missed its tick); pictures replaced before a tick took them
-    // (`skipped`); field alternation flipped to follow the raster
+    // (`skipped`); fields moved to follow the core's field counter
     uint64_t fields = 0, fresh = 0, repeats = 0, skipped = 0, parity_flips = 0;
     uint64_t send_errors = 0;
     uint64_t bytes = 0;
