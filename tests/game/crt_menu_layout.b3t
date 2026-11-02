@@ -1,0 +1,53 @@
+# The CRT output's Music Library laid out for 4:3 (crt_menu_layout.h), with
+# its awkward moments: frames as it comes up, the rows scrolling, the "view
+# more info" panel (the same UIScreen, which isn't laid out), the next screen
+# and the way back. Each a `crt_shot`, the fake MiSTer standing in for the CRT:
+#   python tools/fake_groovy.py --seconds 200
+#   python tools/band3ctl.py --port 21143 launch --fresh -- --crt_output=true --crt_mister_address=127.0.0.1 --test_random_seed=21
+#   python tools/band3ctl.py --port 21143 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21143 run tests/game/crt_menu_layout.b3t
+wait screen=hint_rb3_welcome_screen timeout=60s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 2s
+crt_shot m-hub
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+crt_shot m-enter0
+crt_shot m-enter1
+crt_shot m-enter2
+sleep 3s
+crt_status
+crt_shot m-heading
+press down
+press down
+press down
+sleep 1500ms
+crt_shot m-song
+press down
+crt_shot m-scrolling
+press down
+press down
+press down
+press down
+press down
+sleep 1500ms
+crt_shot m-song2
+press yellow
+sleep 1500ms
+crt_shot m-info
+press yellow
+sleep 1500ms
+crt_shot m-info-closed
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+crt_shot m-part
+press red until screen=song_select_screen timeout=30s
+sleep 2s
+crt_shot m-back
+crt_status

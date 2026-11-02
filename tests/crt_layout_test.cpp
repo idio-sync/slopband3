@@ -2,8 +2,9 @@
 // where each group of draws goes for one player, two and the vocals' strip
 // alone, within the safe area of the 4:3 middle; a frame whose HUD doesn't
 // split staying as it is; the clip-space move putting a draw's picture where
-// the plan says, from the whole picture or a camera's viewport; and the
-// tracks' rectangle, read from their cameras and held through a song.
+// the plan says, from the whole picture or a camera's viewport; the tracks'
+// rectangle, read from their cameras and held through a song; and
+// crt_menu_layout.h's Music Library.
 
 #include <doctest/doctest.h>
 
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "src/Render/crt_layout.h"
+#include "src/Render/crt_menu_layout.h"
 #include "src/Render/free_cam.h"
 
 using namespace band3::render;
@@ -260,4 +262,70 @@ TEST_CASE("the tracks' rectangle grows at once and lets go after twice the hold"
     // b still held well after it's gone
     CHECK(hold.Hold(a, vr::kHudHoldSeconds + 1).u0 == doctest::Approx(0.3));
     CHECK(hold.Hold(a, 2 * vr::kHudHoldSeconds + 2).u0 == doctest::Approx(0.4));
+}
+
+TEST_CASE("the menus' clip move puts a draw's picture where its move says") {
+    const crt::MenuMove m{0.8f, 0.92f, 208, 118};
+    const Mat4 c = crt::MenuClipMove(m);
+    float u, v;
+    Lands(c, -1, 1, u, v);
+    CHECK(u == doctest::Approx(208.0 / 1280));
+    CHECK(v == doctest::Approx(118.0 / 720));
+    Lands(c, 1, -1, u, v);
+    CHECK(u == doctest::Approx((208.0 + 0.8 * 1280) / 1280));
+    CHECK(v == doctest::Approx((118.0 + 0.92 * 720) / 720));
+}
+
+TEST_CASE("the Music Library's pieces land in the 4:3 safe area, text keeping its shape") {
+    using crt::MenuRect;
+    auto put = [](const MenuRect& r) {
+        const crt::MenuMove m = crt::song_select::Layout(r);
+        return MenuRect{m.kx * r.x0 + m.dx, m.ky * r.y0 + m.dy, m.kx * r.x1 + m.dx,
+                        m.ky * r.y1 + m.dy};
+    };
+    auto safe = [&](const MenuRect& r) {
+        const MenuRect p = put(r);
+        CHECK(p.x0 >= 196);
+        CHECK(p.x1 <= 1084);
+        CHECK(p.y0 >= 36);
+        CHECK(p.y1 <= 684);
+    };
+    // as a capture of the screen has them: the title, a song, a row's stars
+    // and count, the art, the labels and values, the rings, a hint, a player
+    for (const MenuRect& r : {MenuRect{70, 29, 531, 90}, MenuRect{90, 572, 608, 601},
+                              MenuRect{851, 446, 883, 479}, MenuRect{602, 450, 723, 479},
+                              MenuRect{902, 29, 1210, 338}, MenuRect{909, 425, 1011, 443},
+                              MenuRect{1171, 425, 1210, 443}, MenuRect{1146, 540, 1210, 601},
+                              MenuRect{922, 605, 1088, 626}, MenuRect{954, 677, 1190, 695}})
+        safe(r);
+    // a row's text is scaled alike both ways, its bar taller than that
+    const crt::MenuMove text = crt::song_select::Layout({90, 284, 346, 313});
+    CHECK(text.kx == text.ky);
+    const crt::MenuMove bar = crt::song_select::Layout({0, 281, 896, 320});
+    CHECK(bar.ky > bar.kx);
+    // text on a row stands on the line its bar's lands on
+    const MenuRect song = put({90, 284, 346, 313}), artist = put({90, 288, 422, 313});
+    CHECK(song.y1 == doctest::Approx(artist.y1));
+    // a long album fits the column; a short one is as big as the labels
+    CHECK(put({902, 382, 1197, 418}).W() <= 1072.5f - crt::song_select::kColumnX);
+    CHECK(put({1024, 392, 1088, 407}).W() == doctest::Approx(0.85 * 64));
+    // the top band stays
+    CHECK_FALSE(crt::song_select::Layout({0, 0, 1280, 115}).Moved());
+}
+
+TEST_CASE("the Music Library's list is told by its rows' bars") {
+    using crt::song_select::IsRowBar;
+    // padded as HudDrawRect's are
+    CHECK(IsRowBar({0, 115, 901, 161}));
+    CHECK(IsRowBar({0, 562, 901, 611}));
+    // the highlight's narrower, the title's bar higher up, the info panel's short
+    CHECK_FALSE(IsRowBar({0, 79, 933, 115}));
+    CHECK_FALSE(IsRowBar({0, 317, 895, 400}));
+    CHECK_FALSE(IsRowBar({70, 200, 900, 240}));
+}
+
+TEST_CASE("only the screens with a layout have one") {
+    CHECK(crt::MenuScreenOf("song_select_screen") == crt::MenuScreen::kSongSelect);
+    CHECK(crt::MenuScreenOf("main_hub_screen") == crt::MenuScreen::kNone);
+    CHECK(crt::MenuScreenOf("") == crt::MenuScreen::kNone);
 }

@@ -8,6 +8,7 @@
 #include "src/Groovy/groovy_sender.h"
 #include "src/Render/camera_cut.h"
 #include "src/Render/crt_layout.h"
+#include "src/Render/crt_menu_layout.h"
 #include "src/Render/capture_file.h"
 #include "src/Render/deferred_decode.h"
 #include "src/Render/frame_compose.h"
@@ -648,21 +649,28 @@ class CrtReadback {
     std::chrono::steady_clock::time_point since_{};
 };
 
+// the screen up, as SetScreenForVr heard it, if it has a CRT layout
+std::atomic<crt::MenuScreen> g_menu_screen{crt::MenuScreen::kNone};
+
 // The CRT output's request for a frame (GpuRenderer::RequestCrt): where its
-// picture goes in the CRT's, and in songs with crt_aspect relayout its HUD and
-// tracks rearranged for 4:3 (crt_layout.h), the pieces held through the song.
-// Worker thread.
+// picture goes in the CRT's, and with crt_aspect relayout, in songs its HUD and
+// tracks rearranged for 4:3 (crt_layout.h), the pieces held through the song,
+// and in the menus with a layout their pieces (crt_menu_layout.h). Worker
+// thread.
 class CrtFrames {
  public:
     // false: no CRT picture for this frame
     bool Prepare(const FrameCapture& cap, const RasterOptions& o, const groovy::CrtWanted& want,
-                 bool song, GpuRenderer::CrtRequest& out) {
+                 bool song, crt::MenuScreen menu, GpuRenderer::CrtRequest& out) {
         if (!want.on) return false;
-        // relaid in songs only, of a 16:9 picture, whose HUD splits
+        // relaid in songs, whose HUD splits, and laid-out menus, of a 16:9
+        // picture
         bool relaid = false;
         const double aspect = o.height ? double(o.width) / double(o.height) : 0;
-        if (want.aspect == groovy::CrtAspect::kRelayout && song &&
-            std::abs(aspect - 16.0 / 9.0) < 0.02) {
+        const bool relayout =
+            want.aspect == groovy::CrtAspect::kRelayout && std::abs(aspect - 16.0 / 9.0) < 0.02;
+        if (relayout && !song && crt::ApplyMenuLayout(cap, menu, vp_, whole_)) relaid = true;
+        if (relayout && song) {
             const double now_s =
                 std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
                     .count();
@@ -1426,7 +1434,8 @@ class Renderer {
             // without a device RenderFrame fails (for good) and the CPU draws
             if (slot >= 0) {
                 GpuRenderer::CrtRequest crt;
-                if (crt_frames_.Prepare(*cap, o, crt_want, InSong() && SongScreen(), crt))
+                if (crt_frames_.Prepare(*cap, o, crt_want, InSong() && SongScreen(),
+                                        g_menu_screen.load(std::memory_order_relaxed), crt))
                     GpuRenderer::Get().RequestCrt(crt);
                 d.drew_output = GpuRenderer::Get().RenderFrameToOutput(*cap, o, slot, d.out, d.gs);
                 if (crt_want.on && GpuRenderer::Get().TakeCrtSubmitted())
@@ -3272,6 +3281,7 @@ void SetScreenForVr(const char* name) {
     const std::string_view n = name ? name : "";
     g_song_screen.store(n == "game_screen" || n == "practice_game_screen",
                         std::memory_order_relaxed);
+    g_menu_screen.store(crt::MenuScreenOf(n), std::memory_order_relaxed);
 }
 bool SongScreen() { return g_song_screen.load(std::memory_order_relaxed); }
 
