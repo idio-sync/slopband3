@@ -1,6 +1,6 @@
 # The CRT output's Music Library laid out for 4:3 (crt_menu_layout.h), with
 # its awkward moments: frames as it comes up, the rows scrolling, the "view
-# more info" panel (the same UIScreen, which isn't laid out), the next screen
+# more info" panel (the same UIScreen, which fits as any screen), the next screen
 # and the way back. Each a `crt_shot`, the fake MiSTer standing in for the CRT:
 #   python tools/fake_groovy.py --seconds 200
 #   python tools/band3ctl.py --port 21143 launch --fresh -- --crt_output=true --crt_mister_address=127.0.0.1 --test_random_seed=21
@@ -13,6 +13,17 @@ sleep 1s
 press red until screen=main_hub_screen timeout=30s
 sleep 2s
 crt_shot m-hub
+# the player's menu, a card's panel opened up the screen
+press start
+sleep 1500ms
+crt_shot m-player-menu
+press green
+sleep 1500ms
+crt_shot m-player-menu2
+press red
+sleep 1s
+press red until screen=main_hub_screen timeout=10s
+sleep 1500ms
 press green
 sleep 1s
 press green

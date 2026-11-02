@@ -86,11 +86,13 @@ Windows default).
   frame is sent one field after it's drawn, a fixed delay, so run the game's calibration again
   for the CRT.
 - **Fit to 4:3** (`crt_aspect`): Rock Band 3 has no 4:3 layout of its own. A 360 on a 4:3 TV
-  letterboxes its 16:9 picture. The default, **Rearranged for 4:3** (`relayout`), shows the
-  venue's middle in songs, with the tracks and the HUD moved in and scaled to fit inside
-  the CRT's safe area (`crt_safe_area`). Menus, the pause menu and anything it can't rearrange
-  letterbox. **Letterbox** is the 360's picture; **Crop** the middle 4:3; **Squeezed**
-  (`anamorphic`) is for a 16:9 CRT.
+  letterboxes its 16:9 picture. The default, **Rearranged for 4:3** (`relayout`), fills the
+  screen everywhere: the middle of the venue or the scene behind a menu, with the tracks, the
+  HUD and the menus' pieces moved in and scaled to fit, the songs' inside the CRT's safe area
+  (`crt_safe_area`) and the menus' inside its default. The song lists, the main menu and others
+  like it are laid out for 4:3 by hand; any other screen's pieces are scaled together to fit.
+  **Letterbox** is the 360's picture; **Crop** the middle 4:3; **Squeezed** (`anamorphic`) is
+  for a 16:9 CRT.
 
 <img src="images/crt-letterbox-vs-relayout.jpg" alt="20th Century Boy on the CRT at 4:3: letterboxed, everything at three quarters between bars, beside rearranged, the venue filling the screen and the track at full size with the meter, score, lyrics and title moved in from the 16:9 edges" width="640">
 

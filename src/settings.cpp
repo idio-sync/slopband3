@@ -298,10 +298,10 @@ REXCVAR_DEFINE_STRING(crt_video, "ntsc", "Band3/Graphics/CRT",
     .allowed({"ntsc", "pal"});
 
 REXCVAR_DEFINE_STRING(crt_aspect, "relayout", "Band3/Graphics/CRT",
-    "With crt_output: how the 16:9 game fits the CRT's 4:3. relayout: songs rearranged for "
-    "4:3 (the venue's middle, the tracks and HUD moved in and scaled to fit), anything else "
-    "letterboxed; letterbox: the whole picture with bars, as a 360 on a 4:3 TV; crop: the "
-    "middle 4:3; anamorphic: squeezed into 4:3, for a 16:9 CRT")
+    "With crt_output: how the 16:9 game fits the CRT's 4:3. relayout: the whole game "
+    "rearranged for 4:3 (the scene's middle, the tracks, HUD and menus moved in and scaled to "
+    "fit); letterbox: the whole picture with bars, as a 360 on a 4:3 TV; crop: the middle 4:3; "
+    "anamorphic: squeezed into 4:3, for a 16:9 CRT")
     .allowed({"relayout", "letterbox", "crop", "anamorphic"});
 
 REXCVAR_DEFINE_STRING(crt_flicker_filter, "light", "Band3/Graphics/CRT",

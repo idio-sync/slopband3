@@ -170,26 +170,29 @@ TEST_CASE("the picture rect follows the relay's size and offsets") {
 TEST_CASE("each aspect mode places the 16:9 picture as a 4:3 TV would") {
     const PictureGeometry full;
     // letterbox: 3/4 of the height, centred, on even lines
-    const CrtPlacement lb = PlaceCrtPicture(CrtAspect::kLetterbox, false, full);
+    const CrtPlacement lb = PlaceCrtPicture(CrtAspect::kLetterbox, full);
     CHECK(lb.dst == CrtRect{0, 60, 720, 360});
     CHECK(lb.src[0] == 0.0f);
     CHECK(lb.src[2] == 1.0f);
     // crop and relayout's own: the middle 3/4 across
-    const CrtPlacement crop = PlaceCrtPicture(CrtAspect::kCrop, false, full);
+    const CrtPlacement crop = PlaceCrtPicture(CrtAspect::kCrop, full);
     CHECK(crop.dst == CrtRect{0, 0, 720, 480});
     CHECK(crop.src[0] == doctest::Approx(0.125));
     CHECK(crop.src[2] == doctest::Approx(0.875));
-    const CrtPlacement relayout = PlaceCrtPicture(CrtAspect::kRelayout, true, full);
+    const CrtPlacement relayout = PlaceCrtPicture(CrtAspect::kRelayout, full);
     CHECK(relayout.dst == crop.dst);
     CHECK(relayout.src[0] == doctest::Approx(0.125));
-    // relayout without its picture (a menu) letterboxes
-    CHECK(PlaceCrtPicture(CrtAspect::kRelayout, false, full).dst == lb.dst);
+    // relayout of the title: a little more of the picture across
+    const CrtPlacement title =
+        PlaceCrtPicture(CrtAspect::kRelayout, full, 1280, 720, kCrtHeight, 1.404);
+    CHECK(title.dst == crop.dst);
+    CHECK(title.src[0] == doctest::Approx((1 - 1.404 / (16.0 / 9)) / 2));
     // anamorphic fills it
-    const CrtPlacement ana = PlaceCrtPicture(CrtAspect::kAnamorphic, false, full);
+    const CrtPlacement ana = PlaceCrtPicture(CrtAspect::kAnamorphic, full);
     CHECK(ana.dst == CrtRect{0, 0, 720, 480});
     CHECK(ana.src[0] == 0.0f);
     // a 21:9 window (native_fill_window): letterbox shows its 16:9 middle
-    const CrtPlacement wide = PlaceCrtPicture(CrtAspect::kLetterbox, false, full, 2520, 1080);
+    const CrtPlacement wide = PlaceCrtPicture(CrtAspect::kLetterbox, full, 2520, 1080);
     CHECK(wide.src[0] == doctest::Approx((1 - (16.0 / 9) / (2520.0 / 1080)) / 2));
     CHECK(wide.src[1] == 0.0f);
 }
@@ -336,7 +339,7 @@ TEST_CASE("PAL is the relay's 576i at 50 fields a second") {
 
 TEST_CASE("a PAL picture is 720 x 576: its letterbox, fields and pattern") {
     const CrtPlacement lb =
-        PlaceCrtPicture(CrtAspect::kLetterbox, false, {}, 1280, 720, kCrtHeightPal);
+        PlaceCrtPicture(CrtAspect::kLetterbox, {}, 1280, 720, kCrtHeightPal);
     CHECK(lb.dst == CrtRect{0, 72, 720, 432});
     std::vector<uint32_t> rgba;
     CalibrationPattern({}, rgba, kCrtHeightPal);

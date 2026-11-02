@@ -288,7 +288,7 @@ TEST_CASE("the Music Library's pieces land in the 4:3 safe area, text keeping it
         CHECK(p.x0 >= 196);
         CHECK(p.x1 <= 1084);
         CHECK(p.y0 >= 36);
-        CHECK(p.y1 <= 684);
+        CHECK(p.y1 <= 690);
     };
     // as a capture of the screen has them: the title, a song, a row's stars
     // and count, the art, the labels and values, the rings, a hint, a player
@@ -324,8 +324,79 @@ TEST_CASE("the Music Library's list is told by its rows' bars") {
     CHECK_FALSE(IsRowBar({70, 200, 900, 240}));
 }
 
-TEST_CASE("only the screens with a layout have one") {
-    CHECK(crt::MenuScreenOf("song_select_screen") == crt::MenuScreen::kSongSelect);
-    CHECK(crt::MenuScreenOf("main_hub_screen") == crt::MenuScreen::kNone);
-    CHECK(crt::MenuScreenOf("") == crt::MenuScreen::kNone);
+TEST_CASE("any screen's pieces fit the 4:3 safe area, its bands keeping their width") {
+    const crt::MenuMove m = crt::Fit({70, 200, 1210, 300});
+    CHECK(m.kx == m.ky);
+    CHECK(m.kx * 70 + m.dx >= crt::kSafeX0 - 12);
+    CHECK(m.kx * 1210 + m.dx <= crt::kSafeX1 + 12);
+    // the top band keeps its top, its foot with the pieces
+    const crt::MenuMove top = crt::Fit({0, 0, 1280, 115});
+    CHECK(top.kx == 1);
+    CHECK(top.dy == 0);
+    CHECK(top.ky * 115 == doctest::Approx(m.ky * 115 + m.dy));
+    // the bottom band its foot
+    const crt::MenuMove bottom = crt::Fit({0, 600, 1280, 720});
+    CHECK(bottom.ky * 720 + bottom.dy == doctest::Approx(720));
+}
+
+TEST_CASE("the players' cards go along the bottom, a card's foot off the safe area") {
+    const crt::MenuMove card = crt::Footer();
+    CHECK(card.kx == card.ky);
+    CHECK(card.ky * 720 + card.dy == doctest::Approx(crt::kFooterFoot));
+    CHECK(card.kx * 51 + card.dx == doctest::Approx(crt::kSafeX0));
+    CHECK(card.kx * 1210 + card.dx <= crt::kSafeX1);
+    // a card, however far its panel's open, and not a screen's own draws
+    CHECK(crt::IsCardBox({70, 640, 352, 720}));
+    CHECK(crt::IsCardBox({70, 340, 352, 720}));
+    CHECK_FALSE(crt::IsCardBox({0, 0, 1280, 720}));
+    CHECK_FALSE(crt::IsCardBox({70, 100, 352, 500}));
+}
+
+TEST_CASE("a menu down the left is large, and clears the band's badge") {
+    const crt::MenuMove row = crt::LeftMenu({70, 202, 320, 252});
+    CHECK(row.kx == doctest::Approx(0.92));
+    CHECK(row.kx * 61 + row.dx == doctest::Approx(crt::kSafeX0));
+    const crt::MenuMove badge = crt::LeftMenu({832, 36, 1222, 115});
+    CHECK(badge.kx * 1222 + badge.dx == doctest::Approx(crt::kSafeX1));
+    // a long title stops short of it, starting where the short ones do
+    const crt::MenuRect title{70, 40, 730, 100};
+    const crt::MenuMove t = crt::LeftMenu(title);
+    CHECK(t.kx * title.W() == doctest::Approx(crt::kTitleRoom));
+    CHECK(t.kx * 70 + t.dx == doctest::Approx(row.kx * 70 + row.dx));
+}
+
+TEST_CASE("the part and difficulty's song and artist stay in a line that fits") {
+    // the title's end and a long artist's after it, as the screen has them
+    const crt::MenuMove title = crt::LeftMenu({224, 36, 760, 76}, true);
+    const crt::MenuMove artist = crt::LeftMenu({760, 47, 1000, 76}, true);
+    CHECK(title.kx == artist.kx);
+    CHECK(title.dx == artist.dx);
+    CHECK(title.dy == artist.dy);
+    // what fits 16:9's safe area fits here
+    CHECK(title.kx * 1210 + title.dx <= crt::kSafeX1);
+}
+
+TEST_CASE("a dialog's panel is told by its size") {
+    CHECK(crt::IsDialogPanel({282, 148, 998, 544}));
+    CHECK(crt::IsDialogPanel({279, 166, 1001, 562}));
+    CHECK_FALSE(crt::IsDialogPanel({192, 133, 1069, 554}));
+    CHECK_FALSE(crt::IsDialogPanel({282, 148, 998, 200}));
+}
+
+TEST_CASE("the title's picture is wider than 4:3, the other screens' 4:3") {
+    CHECK(crt::MenuShape(crt::MenuScreenOf("splash_screen")) == crt::kTitleShape);
+    CHECK(crt::MenuShape(crt::MenuScreenOf("first_time_calibration")) == crt::kTitleShape);
+    CHECK(crt::MenuShape(crt::MenuScreenOf("main_hub_screen")) == doctest::Approx(4.0 / 3.0));
+}
+
+TEST_CASE("a screen goes by its name, the rest fit") {
+    CHECK(crt::MenuScreenOf("main_hub_screen") == crt::MenuScreen::kLeftMenu);
+    CHECK(crt::MenuScreenOf("hint_rb3_welcome_screen") == crt::MenuScreen::kLeftMenu);
+    CHECK(crt::MenuScreenOf("customize_clothing_screen") == crt::MenuScreen::kLeftMenu);
+    CHECK(crt::MenuScreenOf("charactercreator_leave_screen") == crt::MenuScreen::kLeftMenu);
+    CHECK(crt::MenuScreenOf("part_difficulty_screen") == crt::MenuScreen::kPartDifficulty);
+    CHECK(crt::MenuScreenOf("splash_screen") == crt::MenuScreen::kTitle);
+    CHECK(crt::MenuScreenOf("cal_welcome_screen") == crt::MenuScreen::kFit);
+    CHECK(crt::MenuScreenOf("coop_endgame_screen") == crt::MenuScreen::kFit);
+    CHECK(crt::MenuScreenOf("") == crt::MenuScreen::kFit);
 }

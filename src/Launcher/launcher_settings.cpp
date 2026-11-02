@@ -449,9 +449,9 @@ constexpr Setting kSettings[] = {
     {.cvar = "crt_aspect", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Fit to 4:3", .widget = kCombo, .choices = kCrtAspects, .shown_when = kWithCrt,
      .renderers = kWithNative,
-     .about = "Rearranged: in songs the venue's middle, with the tracks and HUD moved in to "
-              "fit; menus letterboxed. Letterbox: the whole picture with bars, as a 360 shows it "
-              "on a 4:3 TV. Crop: the middle 4:3. Squeezed: for a 16:9 CRT."},
+     .about = "Rearranged: the scene's middle fills the screen, with the tracks, HUD and menus "
+              "moved in to fit. Letterbox: the whole picture with bars, as a 360 shows it on a "
+              "4:3 TV. Crop: the middle 4:3. Squeezed: for a 16:9 CRT."},
     {.cvar = "crt_flicker_filter", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Flicker filter", .widget = kCombo, .choices = kCrtFlicker, .shown_when = kWithCrt,
      .renderers = kWithNative,

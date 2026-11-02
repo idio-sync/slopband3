@@ -649,34 +649,43 @@ class CrtReadback {
     std::chrono::steady_clock::time_point since_{};
 };
 
-// the screen up, as SetScreenForVr heard it, if it has a CRT layout
-std::atomic<crt::MenuScreen> g_menu_screen{crt::MenuScreen::kNone};
+// the kind of screen up, as SetScreenForVr heard it, for the CRT's layout
+std::atomic<crt::MenuScreen> g_menu_screen{crt::MenuScreen::kFit};
 
 // The CRT output's request for a frame (GpuRenderer::RequestCrt): where its
 // picture goes in the CRT's, and with crt_aspect relayout, in songs its HUD and
 // tracks rearranged for 4:3 (crt_layout.h), the pieces held through the song,
-// and in the menus with a layout their pieces (crt_menu_layout.h). Worker
-// thread.
+// and in menus their pieces (crt_menu_layout.h). Worker thread.
 class CrtFrames {
  public:
     // false: no CRT picture for this frame
     bool Prepare(const FrameCapture& cap, const RasterOptions& o, const groovy::CrtWanted& want,
                  bool song, crt::MenuScreen menu, GpuRenderer::CrtRequest& out) {
         if (!want.on) return false;
-        // relaid in songs, whose HUD splits, and laid-out menus, of a 16:9
-        // picture
+        // relaid in menus and in songs, a 16:9 picture's
         bool relaid = false;
         const double aspect = o.height ? double(o.width) / double(o.height) : 0;
         const bool relayout =
             want.aspect == groovy::CrtAspect::kRelayout && std::abs(aspect - 16.0 / 9.0) < 0.02;
-        if (relayout && !song && crt::ApplyMenuLayout(cap, menu, vp_, whole_)) relaid = true;
-        if (relayout && song) {
+        if (relayout && !song) {
+            crt::ApplyMenuLayout(cap, menu, vp_, whole_);
+            relaid = true;
+        } else if (relayout) {
             const double now_s =
                 std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
                     .count();
             const vr::TrackCams tracks = vr::TrackCamerasOf(cap);
             const RasterOptions ho = crt::HudOptionsFor(cap, tracks);
-            const vr::HudPieces pieces = hud_hold_.Hold(vr::HudPiecesOf(cap, ho), now_s);
+            vr::HudPieces pieces = hud_hold_.Hold(vr::HudPiecesOf(cap, ho), now_s);
+            // a frame that doesn't split (the pause menu, a dialog, a fade)
+            // keeps the song's layout, what's over it the rest
+            if (pieces.split) {
+                split_ = pieces;
+            } else if (split_.split) {
+                const vr::PictureRect rest = pieces.rect[int(vr::HudPiece::kRest)];
+                pieces = split_;
+                pieces.rect[int(vr::HudPiece::kRest)] = rest;
+            }
             const vr::PictureRect track_rect = track_hold_.Hold(crt::TracksRect(tracks), now_s);
             const crt::RelayoutPlan plan =
                 crt::PlanRelayout(track_rect, pieces, float(want.safe_area) / 100.0f);
@@ -684,12 +693,15 @@ class CrtFrames {
                 crt::ApplyRelayout(cap, ho, plan, vp_, whole_);
                 relaid = true;
             }
-        } else if (!song) {
+        }
+        if (!song) {
             hud_hold_.Reset();
             track_hold_.Reset();
+            split_ = {};
         }
-        const groovy::CrtPlacement p = groovy::PlaceCrtPicture(want.aspect, relaid, want.geometry,
-                                                               o.width, o.height, want.height);
+        const groovy::CrtPlacement p =
+            groovy::PlaceCrtPicture(want.aspect, want.geometry, o.width, o.height, want.height,
+                                    song ? 4.0 / 3.0 : crt::MenuShape(menu));
         out.height = want.height;
         for (int k = 0; k < 4; k++) out.src[k] = p.src[k];
         out.dst[0] = p.dst.x;
@@ -704,6 +716,7 @@ class CrtFrames {
  private:
     vr::HudPieceHold hud_hold_;
     crt::CrtLayoutHold track_hold_;
+    vr::HudPieces split_;  // the song's pieces, as last split
     std::vector<Mat4> vp_;
     std::vector<uint8_t> whole_;
 };

@@ -17,8 +17,8 @@ namespace band3::groovy {
 inline constexpr uint32_t kCrtWidth = 720, kCrtHeight = 480, kCrtHeightPal = 576;
 
 enum class CrtAspect : uint8_t {
-    // songs rearranged for 4:3 (crt_layout.h), the centre 4:3 of that
-    // picture; elsewhere letterbox
+    // songs (crt_layout.h) and menus (crt_menu_layout.h) rearranged for 4:3,
+    // the centre 4:3 of that picture
     kRelayout,
     // the whole 16:9 picture with bars above and below, as a 360 on a 4:3 TV
     kLetterbox,
@@ -57,12 +57,12 @@ struct CrtPlacement {
     CrtRect dst;
 };
 // The game's picture is `pic_w` x `pic_h`: 16:9, or wider or taller with
-// native_fill_window, its 16:9 frame in the middle. Relayout's own picture
-// (relayout_ready) and crop take its middle 4:3; letterbox and anamorphic its
-// middle 16:9; relayout without its picture places as letterbox.
-CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const PictureGeometry& g,
-                             uint32_t pic_w = 1280, uint32_t pic_h = 720,
-                             uint32_t height = kCrtHeight);
+// native_fill_window, its 16:9 frame in the middle. Crop takes its middle 4:3,
+// relayout its middle `relayout_shape` (4:3, a little wider for the title,
+// crt_menu_layout.h); letterbox and anamorphic its middle 16:9.
+CrtPlacement PlaceCrtPicture(CrtAspect aspect, const PictureGeometry& g, uint32_t pic_w = 1280,
+                             uint32_t pic_h = 720, uint32_t height = kCrtHeight,
+                             double relayout_shape = 4.0 / 3.0);
 
 // the flicker filter's vertical weights over the 480 lines
 enum class FlickerFilter : uint8_t { kOff, kLight, kFull };

@@ -62,11 +62,10 @@ CrtRect PictureRect(const PictureGeometry& g, uint32_t out_w, uint32_t out_h, bo
     return {(ow - w) / 2 + ho, y + vo * (interlaced ? 2 : 1), w, h};
 }
 
-CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const PictureGeometry& g,
-                             uint32_t pic_w, uint32_t pic_h, uint32_t height) {
+CrtPlacement PlaceCrtPicture(CrtAspect aspect, const PictureGeometry& g, uint32_t pic_w,
+                             uint32_t pic_h, uint32_t height, double relayout_shape) {
     CrtPlacement p;
     p.dst = PictureRect(g, kCrtWidth, height);
-    if (aspect == CrtAspect::kRelayout && !relayout_ready) aspect = CrtAspect::kLetterbox;
     // the picture's middle `shape` (width over height), as u v
     auto middle = [&](double shape) {
         const double a = pic_w && pic_h ? double(pic_w) / double(pic_h) : 16.0 / 9.0;
@@ -76,7 +75,9 @@ CrtPlacement PlaceCrtPicture(CrtAspect aspect, bool relayout_ready, const Pictur
         p.src[1] = float((1 - v) / 2);
         p.src[3] = float((1 + v) / 2);
     };
-    middle(aspect == CrtAspect::kRelayout || aspect == CrtAspect::kCrop ? 4.0 / 3.0 : 16.0 / 9.0);
+    middle(aspect == CrtAspect::kRelayout ? relayout_shape
+           : aspect == CrtAspect::kCrop   ? 4.0 / 3.0
+                                          : 16.0 / 9.0);
     switch (aspect) {
         case CrtAspect::kRelayout:
         case CrtAspect::kCrop: break;

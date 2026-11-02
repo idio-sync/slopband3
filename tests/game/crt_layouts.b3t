@@ -1,6 +1,6 @@
 # The CRT output's pictures (crt_output, docs/integrations.md's CRT TV): one
 # player's song relaid for 4:3, then the same frames letterboxed, cropped and
-# squeezed, the pause menu (letterboxed whatever the mode), and the calibration
+# squeezed, the pause menu (over the song's own layout), and the calibration
 # pattern, each a `crt_shot` (the last two fields sent, woven, and the picture
 # before fielding as <name>-picture.png). The fake MiSTer stands in for the
 # CRT and reports repeated and skipped fields:
@@ -59,7 +59,7 @@ set crt_aspect relayout
 wait frames=900 timeout=60s
 crt_shot crt-1p-40s
 crt_status
-# the pause menu letterboxes, and the song comes back relaid
+# the pause menu stays in the song's layout, and the song comes back as it was
 press start
 sleep 700ms
 crt_shot crt-1p-pause
