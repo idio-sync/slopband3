@@ -1352,6 +1352,12 @@ public:
         return {};
     }
 
+    std::string NativeViewWindow(uint32_t width, uint32_t height) override {
+        if (!render::NativePresentSizeForTest(width, height))
+            return "the native renderer isn't drawing the window (renderer is emulated)";
+        return {};
+    }
+
     void NativeViewOff() override {
         render::StopLiveView();
         StartMeasuring();

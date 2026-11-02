@@ -542,6 +542,27 @@ void CapHeight(RasterOptions& o) {
     o.height = uint32_t(max_h);
 }
 
+// A 4:3 window's picture drawn at 16:9 on the CPU (or by RenderFrame), which
+// isn't laid out: `w.src` of it scaled to the window's size, nearest pixels,
+// as the GPU's output would be
+void CutToWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
+                 const GpuRenderer::WindowRequest& w) {
+    if (!width || !height || rgba.size() < size_t(width) * height || !w.width || !w.height) return;
+    std::vector<uint32_t> out(size_t(w.width) * w.height);
+    for (uint32_t y = 0; y < w.height; y++) {
+        const double v = w.src[1] + (w.src[3] - w.src[1]) * (y + 0.5) / w.height;
+        const uint32_t sy = std::min(height - 1, uint32_t(v * height));
+        for (uint32_t x = 0; x < w.width; x++) {
+            const double u = w.src[0] + (w.src[2] - w.src[0]) * (x + 0.5) / w.width;
+            const uint32_t sx = std::min(width - 1, uint32_t(u * width));
+            out[size_t(y) * w.width + x] = rgba[size_t(sy) * width + sx];
+        }
+    }
+    rgba.swap(out);
+    width = w.width;
+    height = w.height;
+}
+
 // native_view_render_scale (debug): the picture drawn at that times its size,
 // after CapHeight, which the presenter scales to the window (present.hlsl,
 // bilinear, so a smaller picture is aliased), to measure the GPU at sizes the
@@ -652,21 +673,19 @@ class CrtReadback {
 // the kind of screen up, as SetScreenForVr heard it, for the CRT's layout
 std::atomic<crt::MenuScreen> g_menu_screen{crt::MenuScreen::kFit};
 
-// The CRT output's request for a frame (GpuRenderer::RequestCrt): where its
-// picture goes in the CRT's, and with crt_aspect relayout, in songs its HUD and
-// tracks rearranged for 4:3 (crt_layout.h), the pieces held through the song,
-// and in menus their pieces (crt_menu_layout.h). Worker thread.
-class CrtFrames {
+// A frame laid out for 4:3: in songs its HUD and tracks rearranged
+// (crt_layout.h), the pieces held through the song, and in menus their pieces
+// (crt_menu_layout.h). The CRT output's crt_aspect relayout has one (CrtFrames)
+// and a 4:3 window another (WindowFrames). Worker thread.
+class Relayout {
  public:
-    // false: no CRT picture for this frame
-    bool Prepare(const FrameCapture& cap, const RasterOptions& o, const groovy::CrtWanted& want,
-                 bool song, crt::MenuScreen menu, GpuRenderer::CrtRequest& out) {
-        if (!want.on) return false;
-        // relaid in menus and in songs, a 16:9 picture's
+    // true if `cap` was laid out (vp() and whole() have it); a 16:9 frame's
+    // only. `safe_area`: the share of the picture a song's pieces keep within.
+    bool Lay(const FrameCapture& cap, const RasterOptions& o, bool song, crt::MenuScreen menu,
+             float safe_area) {
         bool relaid = false;
         const double aspect = o.height ? double(o.width) / double(o.height) : 0;
-        const bool relayout =
-            want.aspect == groovy::CrtAspect::kRelayout && std::abs(aspect - 16.0 / 9.0) < 0.02;
+        const bool relayout = std::abs(aspect - 16.0 / 9.0) < 0.02;
         if (relayout && !song) {
             crt::ApplyMenuLayout(cap, menu, vp_, whole_);
             relaid = true;
@@ -687,18 +706,46 @@ class CrtFrames {
                 pieces.rect[int(vr::HudPiece::kRest)] = rest;
             }
             const vr::PictureRect track_rect = track_hold_.Hold(crt::TracksRect(tracks), now_s);
-            const crt::RelayoutPlan plan =
-                crt::PlanRelayout(track_rect, pieces, float(want.safe_area) / 100.0f);
+            const crt::RelayoutPlan plan = crt::PlanRelayout(track_rect, pieces, safe_area);
             if (plan.ready) {
                 crt::ApplyRelayout(cap, ho, plan, vp_, whole_);
                 relaid = true;
             }
         }
-        if (!song) {
-            hud_hold_.Reset();
-            track_hold_.Reset();
-            split_ = {};
-        }
+        if (!song) Forget();
+        return relaid;
+    }
+    // what's held through a song
+    void Forget() {
+        hud_hold_.Reset();
+        track_hold_.Reset();
+        split_ = {};
+    }
+    const std::vector<Mat4>& vp() const { return vp_; }
+    const std::vector<uint8_t>& whole() const { return whole_; }
+
+ private:
+    vr::HudPieceHold hud_hold_;
+    crt::CrtLayoutHold track_hold_;
+    vr::HudPieces split_;  // the song's pieces, as last split
+    std::vector<Mat4> vp_;
+    std::vector<uint8_t> whole_;
+};
+
+// The CRT output's request for a frame (GpuRenderer::RequestCrt): where its
+// picture goes in the CRT's, laid out for 4:3 with crt_aspect relayout.
+// Worker thread.
+class CrtFrames {
+ public:
+    // false: no CRT picture for this frame
+    bool Prepare(const FrameCapture& cap, const RasterOptions& o, const groovy::CrtWanted& want,
+                 bool song, crt::MenuScreen menu, GpuRenderer::CrtRequest& out) {
+        if (!want.on) return false;
+        bool relaid = false;
+        if (want.aspect == groovy::CrtAspect::kRelayout)
+            relaid = layout_.Lay(cap, o, song, menu, float(want.safe_area) / 100.0f);
+        else
+            layout_.Forget();
         const groovy::CrtPlacement p =
             groovy::PlaceCrtPicture(want.aspect, want.geometry, o.width, o.height, want.height,
                                     song ? 4.0 / 3.0 : crt::MenuShape(menu));
@@ -708,17 +755,41 @@ class CrtFrames {
         out.dst[1] = p.dst.y;
         out.dst[2] = p.dst.w;
         out.dst[3] = p.dst.h;
-        out.relayout = relaid ? &vp_ : nullptr;
-        out.whole = relaid ? &whole_ : nullptr;
+        out.relayout = relaid ? &layout_.vp() : nullptr;
+        out.whole = relaid ? &layout_.whole() : nullptr;
         return true;
     }
 
  private:
-    vr::HudPieceHold hud_hold_;
-    crt::CrtLayoutHold track_hold_;
-    vr::HudPieces split_;  // the song's pieces, as last split
-    std::vector<Mat4> vp_;
-    std::vector<uint8_t> whole_;
+    Relayout layout_;
+};
+
+// A 4:3 window's request for a frame (GpuRenderer::WindowRequest, its size
+// set): the frame, drawn at 16:9, laid out as the CRT's is, and the slice of it
+// the window shows: the middle at the window's shape, or for the title a wider
+// one (crt_menu_layout.h's MenuShape) squeezed in. Worker thread.
+class WindowFrames {
+ public:
+    // the share of the picture a song's pieces keep within: the CRT's
+    // default, as the menus' layouts are made for it
+    static constexpr float kSafeArea = 0.9f;
+
+    void Prepare(const FrameCapture& cap, const RasterOptions& o, bool song, crt::MenuScreen menu,
+                 GpuRenderer::WindowRequest& out) {
+        const bool relaid = layout_.Lay(cap, o, song, menu, kSafeArea);
+        out.relayout = relaid ? &layout_.vp() : nullptr;
+        out.whole = relaid ? &layout_.whole() : nullptr;
+        const float u = crt::WindowSlice(o.width, o.height, out.width, out.height,
+                                         song ? 4.0 / 3.0 : crt::MenuShape(menu));
+        out.src[0] = 0.5f - u / 2;
+        out.src[1] = 0.0f;
+        out.src[2] = 0.5f + u / 2;
+        out.src[3] = 1.0f;
+    }
+    void Forget() { layout_.Forget(); }
+
+ private:
+    Relayout layout_;
 };
 
 class Renderer {
@@ -1131,6 +1202,9 @@ class Renderer {
             // (minimized: the window gets none of these frames)
             groovy::CrtWanted crt_want;
             bool crt_only;
+            // a 4:3 window (aspect_model.h's RelaidWindow): its size, the
+            // frame drawn at 16:9 and laid out for it (width 0: not one)
+            GpuRenderer::WindowRequest window43;
             // presenting stretch (PresentSlots) and restores so far
             uint64_t generation, resumes;
             {
@@ -1147,6 +1221,12 @@ class Renderer {
                     o.height = present_h_;
                     CapHeight(o);
                     ScaleRender(o);
+                    if (band3::aspect::RelaidWindow(present_w_, present_h_,
+                                                    REXCVAR_GET(native_fill_window))) {
+                        window43.width = o.width;
+                        window43.height = o.height;
+                        o.width = std::max<uint32_t>(1, uint32_t(std::lround(o.height * 16.0 / 9.0)));
+                    }
                     band3::aspect::CurrentOverlayEdge(o.overlay_edge);
                     // the in-song HUD under the track runs past 16:9's bottom
                     // by design; show it whole rather than stretched
@@ -1444,13 +1524,17 @@ class Renderer {
             d.height = o.height;
             d.camera = cuts_.Next(*cap);
             d.crt_only = crt_only;
+            const bool song_now = InSong() && SongScreen();
+            const crt::MenuScreen menu_now = g_menu_screen.load(std::memory_order_relaxed);
+            if (window43.width) window_frames_.Prepare(*cap, o, song_now, menu_now, window43);
+            else window_frames_.Forget();
             // without a device RenderFrame fails (for good) and the CPU draws
             if (slot >= 0) {
                 GpuRenderer::CrtRequest crt;
-                if (crt_frames_.Prepare(*cap, o, crt_want, InSong() && SongScreen(),
-                                        g_menu_screen.load(std::memory_order_relaxed), crt))
+                if (crt_frames_.Prepare(*cap, o, crt_want, song_now, menu_now, crt))
                     GpuRenderer::Get().RequestCrt(crt);
-                d.drew_output = GpuRenderer::Get().RenderFrameToOutput(*cap, o, slot, d.out, d.gs);
+                d.drew_output = GpuRenderer::Get().RenderFrameToOutput(
+                    *cap, o, slot, d.out, d.gs, window43.width ? &window43 : nullptr);
                 if (crt_want.on && GpuRenderer::Get().TakeCrtSubmitted())
                     CrtReadback::Get().Submitted();
                 d.drew_gpu = d.drew_output;
@@ -1471,14 +1555,21 @@ class Renderer {
                     uint32_t w = 0, h = 0;
                     d.drew_gpu = GpuRenderer::Get().DownloadOutput(slot, rgba, w, h);
                     d.want_rgba = true;
+                    // a 4:3 window's output is the window's size
+                    if (d.drew_gpu) {
+                        d.width = w;
+                        d.height = h;
+                    }
                     WaitFlight(d, nullptr);
                 }
             } else if (gpu) {
                 d.drew_gpu = GpuRenderer::Get().RenderFrame(*cap, o, rgba, d.gs);
+                if (d.drew_gpu && window43.width) CutToWindow(rgba, d.width, d.height, window43);
             }
             if (!d.drew_gpu) {
                 d.rs = Rasterize(*cap, o, rgba);
                 d.want_rgba = true;
+                if (window43.width) CutToWindow(rgba, d.width, d.height, window43);
             }
             // the deferred decode counts toward the frame's time
             d.gs.decode_ms = decode_pending_ms;
@@ -1994,8 +2085,10 @@ class Renderer {
     // (vr_hud_hold_, Reset outside songs), which vr_hud_split cuts it into
     vr::HudPieces vr_hud_pieces_;
     vr::HudPieceHold vr_hud_hold_;
-    // the CRT output's relayout, held through songs (CrtFrames)
+    // the CRT output's relayout, held through songs (CrtFrames), and a 4:3
+    // window's (WindowFrames)
     CrtFrames crt_frames_;
+    WindowFrames window_frames_;
     // the picture was drawn with its pieces moved apart (vr::ShiftHudPieces),
     // and the pieces last shown
     bool vr_hud_moved_ = false;
@@ -2084,6 +2177,11 @@ class Renderer {
         }
         f.slot = -1;
         f.drew_gpu = f.drew_gpu && read;
+        // a 4:3 window's output is the window's size
+        if (read) {
+            f.width = w;
+            f.height = h;
+        }
         // ReadOutputBack fills rgba whole each time, so its pixels can be
         // swapped in rather than copied
         PublishDrawn(f, read ? &rgba : nullptr, read);
@@ -3281,6 +3379,13 @@ void NativePresentMinimized(bool minimized) {
 }
 
 bool NativePresenting() { return Renderer::Get().Presenting(); }
+
+bool NativePresentSizeForTest(uint32_t width, uint32_t height) {
+    if (!Renderer::Get().Presenting()) return false;
+    band3::aspect::SetWindow(width, height, REXCVAR_GET(native_fill_window));
+    Renderer::Get().SetPresentSize(width, height);
+    return true;
+}
 
 namespace {
 std::atomic<bool> g_in_song{false};

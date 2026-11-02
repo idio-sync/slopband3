@@ -243,6 +243,13 @@ public:
     }
     void NativeViewOff() override { view = NativeViewStats{}; }
     NativeViewStats NativeView() override { return view; }
+    // native_view window's size
+    uint32_t window_w = 0, window_h = 0;
+    std::string NativeViewWindow(uint32_t width, uint32_t height) override {
+        window_w = width;
+        window_h = height;
+        return {};
+    }
     // VR's timing ring: its frames, or why it couldn't be written
     uint64_t vr_frames = 0;
     std::string vr_frames_error;

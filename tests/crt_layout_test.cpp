@@ -389,6 +389,22 @@ TEST_CASE("the title's picture is wider than 4:3, the other screens' 4:3") {
     CHECK(crt::MenuShape(crt::MenuScreenOf("main_hub_screen")) == doctest::Approx(4.0 / 3.0));
 }
 
+TEST_CASE("a 4:3 window shows the 16:9 frame's middle at its shape, the title's wider") {
+    // 4:3 of 16:9: three quarters across, 160..1120 of 1280
+    CHECK(crt::WindowSlice(1920, 1080, 1440, 1080, 4.0 / 3.0) == doctest::Approx(0.75));
+    CHECK(crt::WindowSlice(1280, 720, 960, 720, 4.0 / 3.0) * 1280 == doctest::Approx(960));
+    // 5:4 a little less, still holding the layouts' safe area
+    const float five_four = crt::WindowSlice(1707, 1024, 1280, 1024, 4.0 / 3.0);
+    CHECK(five_four == doctest::Approx(1.25 / (1707.0 / 1024.0)));
+    CHECK((0.5f - five_four / 2) * crt::kMenuW <= crt::kSafeX0);
+    CHECK((0.5f + five_four / 2) * crt::kMenuW >= crt::kSafeX1);
+    // the title as wide as on the CRT, squeezed in
+    CHECK(crt::WindowSlice(1920, 1080, 1440, 1080, crt::kTitleShape) ==
+          doctest::Approx(crt::kTitleShape / (16.0 / 9.0)));
+    // never wider than the frame
+    CHECK(crt::WindowSlice(1920, 1080, 1440, 1080, 3.0) == 1.0f);
+}
+
 TEST_CASE("a screen goes by its name, the rest fit") {
     CHECK(crt::MenuScreenOf("main_hub_screen") == crt::MenuScreen::kLeftMenu);
     CHECK(crt::MenuScreenOf("hint_rb3_welcome_screen") == crt::MenuScreen::kLeftMenu);

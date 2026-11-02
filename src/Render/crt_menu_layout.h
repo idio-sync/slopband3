@@ -3,7 +3,8 @@
 // The CRT output's menus laid out for 4:3 (crt_aspect relayout). RB3's menus
 // are drawn for 16:9 alone, but each row, label, icon and bar is a draw of its
 // own, so a screen's pieces can be put where a 4:3 picture wants them, in the
-// CRT's view only. What's behind the menu is cropped to the picture's middle
+// CRT's view and a 4:3 window's (aspect_model.h's RelaidWindow), the 16:9
+// window's untouched. What's behind the menu is cropped to the picture's middle
 // 4:3 (kMiddleU0 .. kMiddleU1); the pieces go within the safe area of
 // crt_safe_area's default, each from where it is in the 16:9 picture, text and
 // art keeping their shape, flat bars and panels stretching:
@@ -220,6 +221,18 @@ inline MenuScreen MenuScreenOf(std::string_view name) {
 // the shape of the picture's middle the screen's scene is taken from
 inline double MenuShape(MenuScreen s) {
     return s == MenuScreen::kTitle ? kTitleShape : 4.0 / 3.0;
+}
+
+// A 4:3 window's slice of the 16:9 frame it's drawn at (aspect_model.h's
+// RelaidWindow), as a share of the frame's width, centred: the window's shape
+// (5:4 to a little over 4:3), or as much wider as `shape` (MenuShape) is than
+// 4:3, squeezed in as the CRT's picture is
+inline float WindowSlice(uint32_t frame_w, uint32_t frame_h, uint32_t window_w, uint32_t window_h,
+                         double shape) {
+    if (!frame_w || !frame_h || !window_w || !window_h) return 1.0f;
+    const double window = double(window_w) / double(window_h);
+    const double frame = double(frame_w) / double(frame_h);
+    return float(std::min(1.0, window * shape / (4.0 / 3.0) / frame));
 }
 
 // a card's camera: what it draws (`box`, together) is a slot's width and

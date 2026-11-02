@@ -454,6 +454,10 @@ public:
     virtual std::string NativeViewOn(uint32_t width, uint32_t height, bool sized, bool post) = 0;
     virtual void NativeViewOff() = 0;
     virtual NativeViewStats NativeView() = 0;
+    // `native_view window <w>x<h>`: the native renderer draws the window as
+    // if it were that size (a minimized test window has none); an error, or
+    // empty
+    virtual std::string NativeViewWindow(uint32_t width, uint32_t height) = 0;
     // the VR frames' timing ring as CSV, into logs/vr_frames-<name>.csv beside
     // the exe (an empty name picks one); returns an error, or empty
     virtual std::string VrFrames(const std::string& name, VrFramesInfo& out) = 0;

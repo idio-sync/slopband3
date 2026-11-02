@@ -1006,7 +1006,16 @@ std::string NativeView(TestTarget& target, const std::vector<std::string_view>& 
         return Ok(NativeViewJson(stats));
     }
     if (what == "stats" && args.size() == 2) return Ok(NativeViewJson(target.NativeView()));
-    return Error(target, "usage: native_view on [<width>x<height>] [nopost]|off|stats");
+    if (what == "window" && args.size() == 3) {
+        auto parsed = ParseSize(args[2]);
+        if (!parsed) return Error(target, "a window size is <width>x<height>, 16x16 up");
+        if (std::string error = target.NativeViewWindow(parsed->first, parsed->second);
+            !error.empty())
+            return Error(target, error);
+        return Ok();
+    }
+    return Error(target,
+                 "usage: native_view on [<width>x<height>] [nopost]|off|stats|window <width>x<height>");
 }
 
 // `vr_frames [name]`: the VR frames' timing (the last few thousand) as CSV;

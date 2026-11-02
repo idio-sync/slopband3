@@ -752,8 +752,21 @@ class GpuRenderer {
     static constexpr int EyeSlot(int eye) { return kOutputs + eye; }
     static constexpr int HudSlot() { return kOutputs + kEyeOutputs; }
     static constexpr int CrtSlot() { return kOutputs + kEyeOutputs + kHudOutputs; }
+    // A 4:3 window (aspect_model.h's RelaidWindow): the frame is drawn at
+    // options' 16:9 size, with `relayout` (one matrix a draw; `whole`: drawn
+    // in the whole picture) its overlay laid out for 4:3 as the CRT's is
+    // (crt_menu_layout.h, crt_layout.h), and `src` (u0 v0 u1 v1) of it scaled
+    // into the output, which is `width` x `height` (crt.hlsl). Pointers are
+    // read during the call only.
+    struct WindowRequest {
+        float src[4] = {0, 0, 1, 1};
+        uint32_t width = 0, height = 0;
+        const std::vector<Mat4>* relayout = nullptr;
+        const std::vector<uint8_t>* whole = nullptr;
+    };
     bool RenderFrameToOutput(const FrameCapture& frame, const RasterOptions& options, int slot,
-                             GpuOutput& out, GpuStats& stats);
+                             GpuOutput& out, GpuStats& stats,
+                             const WindowRequest* window = nullptr);
     // VR's two eyes of one capture in one go (vr_shared_eyes): each as
     // RenderFrameToOutput draws it with RasterOptions::eye_override
     // `eyes[e]` into `slots[e]`, from one plan (one walk and upload, the

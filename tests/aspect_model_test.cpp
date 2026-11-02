@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 #include <cmath>
+#include <utility>
 #include "src/Hooks/aspect_model.h"
 
 using namespace band3::aspect;
@@ -56,10 +57,27 @@ TEST_CASE("a taller window keeps 16:9's sides and shows more above and below") {
         // and 1.6 / (16 / 9) as much up and down
         CHECK(YScale(widened) == doctest::Approx(YScale(fov) * 0.9));
     }
-    // a 4:3 window too
-    const uint64_t square = ShapeFor(1024, 768, true);
-    const float widened = WidenedFov(0.6f, 0.5f, TallScale(square));
-    CHECK(XScale(widened, YRatio(square)) == doctest::Approx(XScale(0.6f, 9.0 / 16.0)));
+    // a 3:2 window too
+    const uint64_t three_two = ShapeFor(1440, 960, true);
+    REQUIRE(three_two != 0);
+    const float widened = WidenedFov(0.6f, 0.5f, TallScale(three_two));
+    CHECK(XScale(widened, YRatio(three_two)) == doctest::Approx(XScale(0.6f, 9.0 / 16.0)));
+}
+
+TEST_CASE("a 4:3 window is laid out for 4:3 instead, the cameras at 16:9") {
+    for (auto [w, h] : {std::pair{1024u, 768u}, {1440u, 1080u}, {960u, 720u}, {1280u, 1024u}}) {
+        CHECK(RelaidWindow(w, h, true));
+        CHECK(ShapeFor(w, h, true) == 0);
+    }
+    // a window a little off 4:3 (a title bar's worth) still is
+    CHECK(RelaidWindow(1440, 1050, true));
+    // not filling: 16:9 with bars
+    CHECK_FALSE(RelaidWindow(1440, 1080, false));
+    // 3:2, 16:10 and 16:9 aren't
+    CHECK_FALSE(RelaidWindow(1440, 960, true));
+    CHECK_FALSE(RelaidWindow(1920, 1200, true));
+    CHECK_FALSE(RelaidWindow(1920, 1080, true));
+    CHECK_FALSE(RelaidWindow(0, 0, true));
 }
 
 TEST_CASE("the overlay's edge is where the game's 16:9 ends in the picture") {

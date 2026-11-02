@@ -1015,6 +1015,13 @@ struct GpuRenderer::Impl {
     // the CRT's picture at 720 x crt_h, and relayout's at w x h
     bool EnsureCrtTargets(uint32_t w, uint32_t h, uint32_t crt_h);
     void ReleaseCrt();
+    // RenderFrameToOutput's, for its Render: a 4:3 window's (width 0: none),
+    // and the window frame's picture through the gamma ramp, at the frame's
+    // size, which the output is scaled from
+    GpuRenderer::WindowRequest window_request;
+    SDL_GPUTexture* window_graded = nullptr;
+    uint32_t window_graded_w = 0, window_graded_h = 0;
+    bool EnsureWindowGraded(uint32_t w, uint32_t h);
     std::vector<uint32_t> instance_base1, bone_base1;
     std::vector<uint8_t> redraw1;
     std::vector<uint32_t> cams_seen;
@@ -3709,6 +3716,21 @@ void GpuRenderer::Impl::ReleaseCrt() {
     if (device && crt_graded) SDL_ReleaseGPUTexture(device, crt_graded);
     crt_graded = nullptr;
     crt_graded_w = crt_graded_h = 0;
+    if (device && window_graded) SDL_ReleaseGPUTexture(device, window_graded);
+    window_graded = nullptr;
+    window_graded_w = window_graded_h = 0;
+}
+
+bool GpuRenderer::Impl::EnsureWindowGraded(uint32_t w, uint32_t h) {
+    if (window_graded && window_graded_w == w && window_graded_h == h) return true;
+    if (window_graded) SDL_ReleaseGPUTexture(device, window_graded);
+    const SDL_GPUTextureCreateInfo ti = OutputInfo(w, h);
+    window_graded = SDL_CreateGPUTexture(device, &ti);
+    counts.textures++;
+    window_graded_w = window_graded ? w : 0;
+    window_graded_h = window_graded ? h : 0;
+    if (!window_graded) REXLOG_WARN("native view gpu: no 4:3 window picture ({})", SDL_GetError());
+    return window_graded != nullptr;
 }
 
 void GpuRenderer::Impl::ReleaseFence(Output& out) {
@@ -3811,6 +3833,18 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     const uint32_t crt_h = crt.height == 576 ? 576u : 480u;
     if (crt_on && !EnsureCrtTargets(o.width, o.height, crt_h)) crt_on = false;
     const bool crt_relaid = crt_on && crt_relaid_wanted;
+    // RenderFrameToOutput's 4:3 window: the window frame's alone (not an
+    // eye's, a pass's or the world ahead's), `src` of its picture scaled into
+    // an output of the window's size, its overlay relaid if it can be
+    const GpuRenderer::WindowRequest win = window_request;
+    bool win_on = win.width && win.height && crt_pipeline && slot >= 0 &&
+                  slot < GpuRenderer::kOutputs && !rgba && !pre_pass && !ahead_pass && !both &&
+                  !o.eye_override && o.part == BackBufferPart::kAll;
+    if (win_on && !EnsureWindowGraded(o.width, o.height)) win_on = false;
+    const bool win_relaid = win_on && win.relayout && win.whole &&
+                            win.relayout->size() == frame.draws.size() &&
+                            win.whole->size() == frame.draws.size() &&
+                            o.view == RasterView::kFinal;
     // for GpuStats::plan_ms and the rest
     using Clock = std::chrono::steady_clock;
     const auto render_start = Clock::now();
@@ -3818,7 +3852,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
     };
     if (!o.width || !o.height || !EnsureTargets(o.width, o.height)) return false;
-    if (slot >= 0 && !EnsureOutput(slot, o.width, o.height)) return false;
+    if (slot >= 0 && !EnsureOutput(slot, win_on ? win.width : o.width,
+                                   win_on ? win.height : o.height))
+        return false;
     if (both && !EnsureOutput(two.slot, o.width, o.height)) return false;
     keep_frames = ResidencyKeepFrames(o.world_period);
     // first-placed textures kept as blocks or k_8 bytes (UseTexture)
@@ -3948,8 +3984,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                                       : frame.draws[d].geom;
     };
     auto vp_of = [&](size_t d) -> const Mat4& {
-        // the CRT view's, relaid (crt_layout.h)
+        // the CRT view's, relaid (crt_layout.h), and a 4:3 window's
         if (crt_relaid && view_now == 1) return (*crt.relayout)[d];
+        if (win_relaid && view_now == 0) return (*win.relayout)[d];
         const vr::EyeOverride* const v = ovs[view_now];
         if (!v) return frame.draws[d].view_proj;
         const EyeDrawn& e = eye_drawn[view_now][d];
@@ -4994,14 +5031,17 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // the second view: the CRT's (RequestCrt), or VR's second eye
         const bool crt_now = view == 1 && crt_on;
         const bool eye1 = view == 1 && both;
+        // the 4:3 window's frame, relaid
+        const bool win_now = view == 0 && win_relaid;
         rec = crt_now ? &crt_st : view ? two.st : st0;
         GpuStats& st = *rec;
         const int slot = crt_now ? GpuRenderer::CrtSlot() : view ? two.slot : slot0;
         // the CRT view's gamma pass goes into a picture of the frame's size,
-        // which its scale then takes from
-        SDL_GPUTexture* const output = crt_now  ? crt_graded
-                                       : slot >= 0 ? outputs[slot].texture
-                                                   : graded;
+        // which its scale then takes from, as a 4:3 window's does
+        SDL_GPUTexture* const output = crt_now                ? crt_graded
+                                       : view == 0 && win_on ? window_graded
+                                       : slot >= 0           ? outputs[slot].texture
+                                                             : graded;
         const vr::EyeOverride* const ov = ovs[view];
         const auto view_start = Clock::now();
         if (view) {
@@ -6003,7 +6043,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     if (ov)
                         PlaceBackBufferDraw(layout, frame, it, width, height, vp, depth_map, vp_of(d),
                                             vr::WholePictureCam(*ov, it.cam));
-                    else if (crt_now && (*crt.whole)[d])
+                    else if ((crt_now && (*crt.whole)[d]) || (win_now && (*win.whole)[d]))
                         // moved: in the whole picture, so no viewport cuts it
                         PlaceBackBufferDraw(layout, frame, it, width, height, vp, depth_map, vp_of(d),
                                             true);
@@ -6024,8 +6064,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                        vp[2] == float(width) && vp[3] == float(height);
                     const bool overlay_whole = resolved && whole && it.rect_shader < 0;
                     // except the song list's rows, scissored to 16:9 (InOverlayCut);
-                    // the CRT's 4:3 is neither
-                    const bool cut = overlay_whole && !crt_now && InOverlayCut(it, o);
+                    // the CRT's 4:3 and a 4:3 window's are neither
+                    const bool cut = overlay_whole && !crt_now && !win_now && InOverlayCut(it, o);
                     if (cut != scissor_cut) {
                         const float e = o.overlay_edge[0];
                         const int x0 = cut ? int(std::lround((1 - e) / 2 * float(width))) : 0;
@@ -6038,7 +6078,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                         MarkTime(cmd, gpu_timing::kWorld, uint32_t(draw_tags.size()));
                         draw_tags.push_back(TagOf(frame, it));
                     }
-                    draw(d, alpha, false, false, depth_map, overlay_whole && !cut && !crt_now);
+                    draw(d, alpha, false, false, depth_map,
+                         overlay_whole && !cut && !crt_now && !win_now);
                     depth_fresh = false;
                 }
                 continue;
@@ -6299,6 +6340,30 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             timed_first([&] { SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0); });
             SDL_EndGPURenderPass(rp);
         }
+        // a 4:3 window's: `src` of the picture scaled into the whole output
+        // (crt.hlsl), each pixel the mean of the picture's under it
+        if (view == 0 && win_on) {
+            Output& wo = outputs[slot];
+            CrtUniforms cu{};
+            cu.dst[2] = float(wo.w);
+            cu.dst[3] = float(wo.h);
+            for (int k = 0; k < 4; k++) cu.src[k] = win.src[k];
+            const float across = (win.src[2] - win.src[0]) * float(width) / float(wo.w);
+            const float down = (win.src[3] - win.src[1]) * float(height) / float(wo.h);
+            cu.taps[0] = uint32_t(std::clamp(std::ceil(across), 1.0f, 4.0f));
+            cu.taps[1] = uint32_t(std::clamp(std::ceil(down), 1.0f, 4.0f));
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = wo.texture;
+            ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
+            SDL_BindGPUGraphicsPipeline(rp, crt_pipeline);
+            const SDL_GPUTextureSamplerBinding tb{window_graded, linear_sampler};
+            SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &cu, sizeof(cu));
+            SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+            SDL_EndGPURenderPass(rp);
+        }
 
         // RenderFrame's is read back in the same submission; the presenter's
         // stays on the GPU
@@ -6368,7 +6433,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // while this one is drawn and read back (ReadOutputBack)
             Output& out = outputs[slot];
             out.read_back = false;
-            const uint32_t bytes = width * height * 4;
+            // the output's size, a 4:3 window's not the frame's
+            const uint32_t ow = out.w, oh = out.h;
+            const uint32_t bytes = ow * oh * 4;
             if (!out.readback || out.readback_size < bytes) {
                 if (out.readback) SDL_ReleaseGPUTransferBuffer(device, out.readback);
                 SDL_GPUTransferBufferCreateInfo tbi{};
@@ -6381,11 +6448,11 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 MarkTime(cmd, gpu_timing::kReadback);
                 SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
                 SDL_GPUTextureRegion src{};
-                src.texture = output;
-                src.w = width;
-                src.h = height;
+                src.texture = out.texture;
+                src.w = ow;
+                src.h = oh;
                 src.d = 1;
-                SDL_GPUTextureTransferInfo dst{out.readback, 0, width, height};
+                SDL_GPUTextureTransferInfo dst{out.readback, 0, ow, oh};
                 SDL_DownloadFromGPUTexture(copy, &src, &dst);
                 SDL_EndGPUCopyPass(copy);
                 out.read_back = true;
@@ -6607,10 +6674,15 @@ bool GpuRenderer::RenderFrame(const FrameCapture& frame, const RasterOptions& op
 }
 
 bool GpuRenderer::RenderFrameToOutput(const FrameCapture& frame, const RasterOptions& options,
-                                      int slot, GpuOutput& out, GpuStats& stats) {
+                                      int slot, GpuOutput& out, GpuStats& stats,
+                                      const WindowRequest* window) {
     if (slot < 0 || slot >= kSlots) return false;
     std::lock_guard lock(impl_->mutex);
-    if (!Draw(frame, options, slot, nullptr, stats)) return false;
+    // taken by the Render that Draw calls
+    impl_->window_request = window ? *window : WindowRequest{};
+    const bool drew = Draw(frame, options, slot, nullptr, stats);
+    impl_->window_request = {};
+    if (!drew) return false;
     const Impl::Output& o = impl_->outputs[slot];
     out.d3d12_resource = o.resource;
     out.width = o.w;

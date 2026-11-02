@@ -1,0 +1,69 @@
+# A 4:3 window laid out as the CRT output's crt_aspect relayout lays out the
+# CRT's picture (aspect_model.h's RelaidWindow): from the title through the
+# menus into a song, its pause menu and the results, each `screenshot native`
+# 1440x1080 with nothing letterboxed. The test window is minimized, so
+# `native_view window` stands in for its size.
+#   python tools/band3ctl.py --port 21157 launch --fresh -- --test_random_seed=21
+#   python tools/band3ctl.py --port 21157 run tests/game/window_4x3.b3t
+wait screen=splash_screen timeout=120s
+native_view window 1440x1080
+sleep 3s
+screenshot native w43-title
+press start until screen=first_time_calibration timeout=30s
+sleep 1500ms
+screenshot native w43-calibration
+# Continue, not Calibrate System
+press down
+press green until screen=dx_welcome_screen timeout=30s
+sleep 1500ms
+screenshot native w43-dx-welcome
+press green until screen=hint_rb3_welcome_screen timeout=30s
+sleep 1500ms
+screenshot native w43-welcome
+press green until screen=manage_band_screen timeout=30s
+sleep 1500ms
+screenshot native w43-band
+press red until screen=main_hub_screen timeout=30s
+sleep 2s
+screenshot native w43-hub
+# the player's menu, a card's panel
+press start
+sleep 1500ms
+screenshot native w43-player-menu
+press red
+sleep 1s
+press red until screen=main_hub_screen timeout=10s
+sleep 1500ms
+set autoplay true
+set forced_venue arena_04
+set song_speed 2
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 3s
+screenshot native w43-music-library
+press yellow
+sleep 1500ms
+screenshot native w43-more-info
+press yellow
+sleep 1500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+screenshot native w43-part-difficulty
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait screen=game_screen timeout=60s
+wait frames=600 timeout=60s
+screenshot native w43-song
+press start
+sleep 1s
+screenshot native w43-pause
+press start
+wait screen=coop_endgame_screen timeout=400s
+sleep 3s
+screenshot native w43-results

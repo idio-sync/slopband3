@@ -173,6 +173,11 @@ void StopNativePresent();
 void NativePresentMinimized(bool minimized);
 // whether the native renderer is drawing the window
 bool NativePresenting();
+// The harness's `native_view window`: draws as for a window of this size (its
+// shape, a 4:3 window's layout) while the window's own paints don't come, as
+// a test's minimized window's don't; its next paint sets its own again.
+// False if the native renderer isn't drawing the window.
+bool NativePresentSizeForTest(uint32_t width, uint32_t height);
 // The window's paints since `since`, either renderer, for the harness's
 // present_stats; `reset` restarts them. `path`: "zero-copy", "upload", or
 // empty while the native renderer isn't drawing. Paint times are when the

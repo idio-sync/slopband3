@@ -250,7 +250,9 @@ REXCVAR_DEFINE_BOOL(native_fill_window, true, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): draw the game at the window's shape rather "
     "than 16:9 with black bars. A wider window (21:9) shows more to the sides, a taller one "
     "(16:10) more above and below, with the HUD and tracks at their size in the middle 16:9. "
-    "The emulated GPU's picture stays 16:9");
+    "A 4:3 window (5:4 to a little over 4:3) is laid out as crt_aspect relayout lays out the "
+    "CRT's picture: the scene's middle 4:3, the menus, HUD and tracks rearranged in it. The "
+    "emulated GPU's picture stays 16:9");
 
 // read by src/Render/scene_capture.cpp (NativeAnisotropy, renderer_mode.h)
 REXCVAR_DEFINE_INT32(native_anisotropic, -1, "Band3/Graphics/Native",

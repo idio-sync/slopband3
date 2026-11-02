@@ -23,11 +23,22 @@
 
 namespace band3::aspect {
 
+// A 4:3 window (5:4 to a little wider than 4:3) filled is laid out as the CRT
+// output's crt_aspect relayout lays it out (crt_menu_layout.h, crt_layout.h):
+// the game draws at 16:9, its menus and HUD moved into the middle 4:3 and the
+// scene cut there, rather than more shown above and below. The middle 4:3 of
+// a 16:9 picture holds that layout's safe area, so 5:4 cuts nothing of it.
+inline bool RelaidWindow(uint32_t width, uint32_t height, bool fill) {
+    if (!fill || !width || !height) return false;
+    const double aspect = double(width) / double(height);
+    return aspect >= 1.24 && aspect <= 1.42;
+}
+
 // what the cameras are built for, width << 32 | height: 0 for RB3's own 16:9,
-// when not filling the window or when it is 16:9 within half a percent
-// (1366x768)
+// when not filling the window, when it is 16:9 within half a percent
+// (1366x768), or when it's laid out for 4:3 (RelaidWindow)
 inline uint64_t ShapeFor(uint32_t width, uint32_t height, bool fill) {
-    if (!fill || !width || !height) return 0;
+    if (!fill || !width || !height || RelaidWindow(width, height, fill)) return 0;
     const double aspect = double(width) / double(height);
     if (std::abs(aspect / (16.0 / 9.0) - 1.0) < 0.005) return 0;
     return uint64_t(width) << 32 | height;

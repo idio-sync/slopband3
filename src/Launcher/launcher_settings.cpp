@@ -299,9 +299,9 @@ constexpr Setting kSettings[] = {
     {.cvar = "resolution", .category = kDisplay, .section = "Screen", .label = "Window size",
      .widget = kResolution, .choices = kResolutions,
      .about = "The game window's size. The monitor's own sizes come first, then common ones. "
-              "A 4:3 size makes a 4:3 window: with Fill the window on the game fills it, "
-              "showing more above and below, the menus and tracks at their 16:9 size; off, "
-              "it's 16:9 with bars above and below."},
+              "A 4:3 size makes a 4:3 window: with Fill the window on, the game is laid out "
+              "for 4:3 as on a CRT, its menus and tracks rearranged to fill it; off, it's "
+              "16:9 with bars above and below."},
     {.cvar = "present_letterbox", .category = kDisplay, .section = "Screen",
      .label = "Picture shape", .widget = kCombo, .choices = kAspect,
      .about = "On a screen that isn't 16:9, keep the picture's shape with bars at the edges, "
@@ -309,7 +309,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "native_fill_window", .category = kDisplay, .section = "Screen",
      .label = "Fill the window", .widget = kCheckbox, .renderers = kWithNative,
      .about = "Draws the game at the window's shape rather than 16:9 with bars: a wider "
-              "screen shows more to the sides, the tracks and HUD in the middle."},
+              "screen shows more to the sides, the tracks and HUD in the middle. A 4:3 "
+              "window gets the CRT output's 4:3 layouts, menus and tracks rearranged."},
     {.cvar = "steam_deck_defaults", .category = kDisplay, .section = "Screen",
      .label = "Steam Deck settings", .widget = kCheckbox, .deck_only = true,
      .about = "Settings that suit the Deck are the defaults (fullscreen, letterboxed, 60 Hz, "
