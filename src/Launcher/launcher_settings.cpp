@@ -68,6 +68,10 @@ constexpr Choice kResolutions[] = {
     {"1080p", "1920 x 1080"},
     {"1440p", "2560 x 1440"},
     {"4k", "3840 x 2160"},
+    // 4:3, as on a CRT or an old TV
+    {"960x720", "960 x 720 (4:3)"},
+    {"1440x1080", "1440 x 1080 (4:3)"},
+    {"1920x1440", "1920 x 1440 (4:3)"},
 };
 
 constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
@@ -294,7 +298,10 @@ constexpr Setting kSettings[] = {
      .label = "Exclusive fullscreen", .widget = kNone},
     {.cvar = "resolution", .category = kDisplay, .section = "Screen", .label = "Window size",
      .widget = kResolution, .choices = kResolutions,
-     .about = "The game window's size. The monitor's own sizes come first, then common ones."},
+     .about = "The game window's size. The monitor's own sizes come first, then common ones. "
+              "A 4:3 size makes a 4:3 window: with Fill the window on the game fills it, "
+              "showing more above and below, the menus and tracks at their 16:9 size; off, "
+              "it's 16:9 with bars above and below."},
     {.cvar = "present_letterbox", .category = kDisplay, .section = "Screen",
      .label = "Picture shape", .widget = kCombo, .choices = kAspect,
      .about = "On a screen that isn't 16:9, keep the picture's shape with bars at the edges, "

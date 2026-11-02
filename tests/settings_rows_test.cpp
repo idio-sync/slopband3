@@ -304,6 +304,43 @@ TEST_CASE("a list's choices mark the current one and the default") {
     CHECK(monitors[2].value == "2");
 }
 
+TEST_CASE("window sizes: the monitor's, then the presets, each not 16:9 with its shape") {
+    Screen s;
+    auto labels = [&] {
+        std::vector<std::string> out;
+        for (const ChoiceItem& c : Choices(*s.model, s.Of("resolution"), s.lists)) out.push_back(c.label);
+        return out;
+    };
+    auto has = [](const std::vector<std::string>& list, std::string_view label) {
+        return std::ranges::find(list, label) != list.end();
+    };
+    // no monitors listed: the presets, 4:3 ones among them
+    auto presets = labels();
+    CHECK(presets.front() == "Default");
+    CHECK(has(presets, "1920 x 1080"));
+    CHECK(has(presets, "1440 x 1080 (4:3)"));
+    CHECK(has(presets, "960 x 720 (4:3)"));
+    // a monitor's sizes come first, a preset it has listed once
+    Monitor m{.name = "CRT", .primary = true, .current = {1600, 1200, 60}};
+    m.modes = {{1920, 1200, 60}, {1600, 1200, 60}, {1440, 1080, 60}, {1280, 1024, 60},
+               {2560, 1080, 60}};
+    s.lists.monitors.push_back(m);
+    const auto listed = labels();
+    REQUIRE(listed.size() > 5);
+    CHECK(listed[1] == "1920 x 1200 (16:10)");
+    CHECK(listed[2] == "1600 x 1200 (4:3, desktop)");
+    CHECK(listed[3] == "1440 x 1080 (4:3)");
+    CHECK(listed[4] == "1280 x 1024 (5:4)");
+    CHECK(listed[5] == "2560 x 1080 (21:9)");
+    CHECK(std::ranges::count(listed, std::string("1440 x 1080 (4:3)")) == 1);
+    // the one saved is current, written as a size or as the SDK's preset
+    s.store.values["resolution"] = "480p";
+    const auto choices = Choices(*s.model, s.Of("resolution"), s.lists);
+    const auto current = std::ranges::find_if(choices, [](const ChoiceItem& c) { return c.current; });
+    REQUIRE(current != choices.end());
+    CHECK(current->label == "640 x 480 (4:3)");
+}
+
 TEST_CASE("search finds rows in every category by label and description") {
     Screen s;
     const auto found = SearchRows(*s.model, "anti-ALIAS", RowOptions{});

@@ -46,8 +46,9 @@ std::vector<std::string> MicSlots(const SettingsModel& model, const Setting& s) 
 // a window size as the SDK reads resolution: a preset, or WxH
 std::optional<std::pair<int, int>> SizeOf(std::string_view value) {
     constexpr std::pair<std::string_view, std::pair<int, int>> kPresets[] = {
-        {"720p", {1280, 720}}, {"1080p", {1920, 1080}}, {"1440p", {2560, 1440}},
-        {"4k", {3840, 2160}},  {"2160p", {3840, 2160}},
+        {"480p", {640, 480}},    {"540p", {960, 540}},    {"720p", {1280, 720}},
+        {"900p", {1600, 900}},   {"1080p", {1920, 1080}}, {"1440p", {2560, 1440}},
+        {"1800p", {3200, 1800}}, {"4k", {3840, 2160}},    {"2160p", {3840, 2160}},
     };
     const std::string lower = Lower(value);
     for (const auto& [name, size] : kPresets) {
@@ -66,7 +67,32 @@ std::optional<std::pair<int, int>> SizeOf(std::string_view value) {
     return std::pair<int, int>(w, h);
 }
 
-std::string SizeLabel(int w, int h) { return std::to_string(w) + " x " + std::to_string(h); }
+// a size's shape when it isn't the game's 16:9 ("4:3"), or ""
+std::string_view ShapeOf(int w, int h) {
+    constexpr std::pair<std::string_view, double> kShapes[] = {
+        {"4:3", 4.0 / 3.0},    {"5:4", 5.0 / 4.0},   {"3:2", 3.0 / 2.0},
+        {"16:10", 16.0 / 10.0}, {"21:9", 64.0 / 27.0}, {"32:9", 32.0 / 9.0},
+    };
+    const double aspect = double(w) / double(h);
+    if (std::abs(aspect / (16.0 / 9.0) - 1.0) < 0.01) return {};
+    for (const auto& [name, shape] : kShapes) {
+        // 21:9 monitors are 2560x1080 (2.37) and 3440x1440 (2.39)
+        if (std::abs(aspect / shape - 1.0) < 0.02) return name;
+    }
+    return {};
+}
+
+// "1440 x 1080 (4:3, desktop)": the size, its shape if not 16:9, and a note
+std::string SizeLabel(int w, int h, std::string_view note = {}) {
+    std::string label = std::to_string(w) + " x " + std::to_string(h);
+    const std::string_view shape = ShapeOf(w, h);
+    if (shape.empty() && note.empty()) return label;
+    label += " (";
+    label += shape;
+    if (!shape.empty() && !note.empty()) label += ", ";
+    label += note;
+    return label + ")";
+}
 
 const char* WindowModeValue(WindowMode mode) {
     switch (mode) {
@@ -186,13 +212,14 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
                 const bool desktop = mode.width == monitor->current.width &&
                                      mode.height == monitor->current.height;
                 add_size(mode.width, mode.height,
-                         SizeLabel(mode.width, mode.height) + (desktop ? " (desktop)" : ""),
+                         SizeLabel(mode.width, mode.height, desktop ? "desktop" : ""),
                          std::to_string(mode.width) + "x" + std::to_string(mode.height));
             }
         }
         for (const Choice& c : s.choices) {
             if (const auto preset = SizeOf(c.value)) {
-                add_size(preset->first, preset->second, std::string(c.label), std::string(c.value));
+                add_size(preset->first, preset->second, SizeLabel(preset->first, preset->second),
+                         std::string(c.value));
             }
         }
         if (size) add_size(size->first, size->second, SizeLabel(size->first, size->second), value);
