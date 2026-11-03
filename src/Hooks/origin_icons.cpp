@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 #include "src/game_writes.h"
+#include "src/Hooks/dynamic_tex.h"
 #include "src/Hooks/loose_name.h"
 #include "src/settings.h"
 
@@ -24,9 +25,8 @@
 //
 // As on RB3E, the origins are gathered as songs load, each one with an icon gets
 // a material when the Music Library is entered, and they're freed when it
-// unloads. The textures are loaded as RB3E does, through the game's DynamicTex,
-// but freed by its own destructor, and the material takes its texture through
-// the game's ObjPtr setter. Addresses are RB3E's Xbox 360 TU5 ones
+// unloads. The textures are loaded as RB3E does, through the game's DynamicTex
+// (dynamic_tex.h). Addresses are RB3E's Xbox 360 TU5 ones
 // (include/ports_xbox360.h), which match this project's function map; layouts
 // are its include/rb3 headers', checked against the RB3 decomp.
 
@@ -38,11 +38,6 @@ extern "C" void __imp__SongMetadata__Load(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(SongSortMgr__GetSort);
 REX_EXTERN(MusicLibrary__GetNodeByIndex);
 REX_EXTERN(FileExists);
-REX_EXTERN(operator_new);
-REX_EXTERN(DynamicTex____ct);
-REX_EXTERN(DynamicTex__sdtor);
-REX_EXTERN(RndTex__SetBitmap3);
-REX_EXTERN(ObjRefConcrete_Hmx_Object_ObjectDir__SetObjConcrete);
 
 namespace {
 
@@ -54,11 +49,6 @@ constexpr uint32_t kUIListSlot_MatchNameBuf = 0x6C;   // String mMatchName's buf
 constexpr uint32_t kSortNode_Record = 0x40;           // a song node's SongRecord*
 constexpr uint32_t kSongRecord_Metadata = 0x108;      // SongMetadata*
 constexpr uint32_t kSongMetadata_Origin = 0x38;       // Symbol
-constexpr uint32_t kDynamicTex_Size = 0x20;
-constexpr uint32_t kDynamicTex_Tex = 0x4;             // RndTex*
-constexpr uint32_t kDynamicTex_Mat = 0x14;            // RndMat*
-constexpr uint32_t kDynamicTex_Loader = 0x18;         // FileLoader*
-constexpr uint32_t kRndMat_DiffuseTex = 0x8C;         // ObjPtr<RndTex>
 
 // SortNode's vtable: GetType() after Hmx::Object's 21 methods
 constexpr uint32_t kSortNode_GetType = 21;
@@ -70,10 +60,6 @@ constexpr size_t kMaxOrigins = 256;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
     return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
-}
-
-void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
-    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {
@@ -126,68 +112,13 @@ bool IconExists(PPCContext& ctx, uint8_t* base, const std::string& path) {
     return (call.r3.u32 & 0xFF) != 0;
 }
 
-void FreeIcon(PPCContext& ctx, uint8_t* base, uint32_t dynamic_tex) {
-    // DynamicTex's deleting destructor: its material, loader and texture, its
-    // name, then the DynamicTex
-    PPCContext call = CallContext(ctx, 0x400);
-    call.r3.u64 = dynamic_tex;
-    call.r4.u64 = 1;
-    DynamicTex__sdtor(call, base);
-}
-
 // a DynamicTex showing ui/resource/game_origins/<origin>.png, or 0 if the game
 // has no such icon or it didn't load
 uint32_t MakeIcon(PPCContext& ctx, uint8_t* base, const std::string& origin) {
-    // the ARK path the game is given, and the file it reads for it
-    const std::string path = "ui/resource/game_origins/" + origin + ".png";
     if (!IconExists(ctx, base, "ui/resource/game_origins/gen/" + origin + ".png_xbox")) {
         return 0;
     }
-
-    PPCContext call = CallContext(ctx, 0x400);
-    call.r3.u64 = kDynamicTex_Size;
-    operator_new(call, base);
-    const uint32_t dynamic_tex = call.r3.u32;
-    if (!dynamic_tex) return 0;
-
-    // DynamicTex(DynamicTex*, const char* path, const char* mat_name,
-    // bool new_mat, bool z_buffer), the strings below this frame: it copies both
-    const uint32_t guest_path = ctx.r1.u32 - 0x300;
-    const uint32_t guest_name = ctx.r1.u32 - 0x200;
-    std::memcpy(base + guest_path, path.c_str(), path.size() + 1);
-    std::memcpy(base + guest_name, origin.c_str(), origin.size() + 1);
-    call = CallContext(ctx, 0x400);
-    call.r3.u64 = dynamic_tex;
-    call.r4.u64 = guest_path;
-    call.r5.u64 = guest_name;
-    call.r6.u64 = 1;
-    call.r7.u64 = 0;
-    DynamicTex____ct(call, base);
-
-    const uint32_t tex = Load32(base, dynamic_tex + kDynamicTex_Tex);
-    const uint32_t mat = Load32(base, dynamic_tex + kDynamicTex_Mat);
-    const uint32_t loader = Load32(base, dynamic_tex + kDynamicTex_Loader);
-    if (!tex || !mat || !loader) {
-        REXLOG_WARN("origin icons: couldn't load {}", path);
-        FreeIcon(ctx, base, dynamic_tex);
-        return 0;
-    }
-
-    // RndTex::SetBitmap(RndTex*, FileLoader*) waits for the file and deletes the
-    // loader, so the DynamicTex mustn't delete it again
-    call = CallContext(ctx, 0x400);
-    call.r3.u64 = tex;
-    call.r4.u64 = loader;
-    RndTex__SetBitmap3(call, base);
-    Store32(base, dynamic_tex + kDynamicTex_Loader, 0);
-
-    // the material's diffuse texture, through ObjPtr's setter, which keeps the
-    // texture's references (the material, freed first, lets go of it)
-    call = CallContext(ctx, 0x400);
-    call.r3.u64 = mat + kRndMat_DiffuseTex;
-    call.r4.u64 = tex;
-    ObjRefConcrete_Hmx_Object_ObjectDir__SetObjConcrete(call, base);
-    return dynamic_tex;
+    return band3::LoadDynamicTex(ctx, base, "ui/resource/game_origins/" + origin + ".png", origin);
 }
 
 // the icon's material for list row idx, or 0 for a row that isn't a song or a
@@ -226,7 +157,7 @@ uint32_t RowMaterial(PPCContext& ctx, uint8_t* base, uint32_t library, int32_t i
 
     std::lock_guard lock(g_mutex);
     const auto icon = g_icons.find(origin);
-    return icon == g_icons.end() ? 0 : Load32(base, icon->second + kDynamicTex_Mat);
+    return icon == g_icons.end() ? 0 : band3::DynamicTexMat(base, icon->second);
 }
 
 }  // namespace
@@ -302,7 +233,7 @@ extern "C" REX_FUNC(MusicLibrary__OnUnload) {
         std::lock_guard lock(g_mutex);
         icons.swap(g_icons);
     }
-    for (const auto& [origin, icon] : icons) FreeIcon(ctx, base, icon);
+    for (const auto& [origin, icon] : icons) band3::FreeDynamicTex(ctx, base, icon);
 }
 
 // SongMetadata(SongMetadata*, DataArray*, DataArray*, bool on_disc): a song read

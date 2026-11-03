@@ -242,6 +242,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/sync_align.cpp
     ${BAND3_ROOT}/src/Video/sync_cache.cpp
     ${BAND3_ROOT}/src/Video/video_files.cpp
+    ${BAND3_ROOT}/src/Video/music_video_icon.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp
     ${BAND3_ROOT}/src/Net/broadcast_addresses.cpp
     ${BAND3_ROOT}/src/Net/local_address.cpp

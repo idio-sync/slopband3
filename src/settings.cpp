@@ -57,6 +57,11 @@ REXCVAR_DEFINE_BOOL(music_video_hide_band, true, "Band3/Videos",
     "Leave the band out of the picture while a song's music video plays, so only the "
     "video shows behind the highways. The venue's lights (and Stage Kit) go on as before");
 
+REXCVAR_DEFINE_BOOL(music_video_song_marks, true, "Band3/Videos",
+    "Mark each song with a music video in the Music Library's song list with a video icon, "
+    "at the right of its row before its score, while music_videos is on. A video added while the game runs is marked "
+    "within a few seconds");
+
 REXCVAR_DEFINE_BOOL(music_video_as_is, true, "Band3/Videos",
     "Show a song's music video as it is: the video venue's colour filter, film grain, glow "
     "and trails are left off while it plays (and on the black background's black)");

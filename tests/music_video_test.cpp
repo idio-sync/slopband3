@@ -12,10 +12,13 @@
 #include <memory>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <string>
+#include "src/Net/album_art.h"
 #include "src/Video/frame_queue.h"
 #include "src/Video/picture_convert.h"
 #include "src/Video/sync_cache.h"
+#include "src/Video/music_video_icon.h"
 #include "src/Video/video_files.h"
 #include "src/Video/video_venue.h"
 
@@ -341,6 +344,59 @@ TEST_CASE("a song's video is found by its shortname, first folder first") {
     CHECK_FALSE(FindVideo(folders, "song3"));
     CHECK_FALSE(FindVideo(folders, ""));
     CHECK_FALSE(FindVideo(folders, "../b/song1"));
+    fs::remove_all(root);
+}
+
+TEST_CASE("the song list's video icon is a white screen with a play triangle cut out") {
+    const auto icon = band3::http::DecodeXboxBitmap(MusicVideoIconBitmap());
+    REQUIRE(icon);
+    REQUIRE(icon->width == 64);
+    REQUIRE(icon->height == 64);
+    const auto pixel = [&](int x, int y) { return &icon->rgba[(y * 64 + x) * 4]; };
+    // the screen, left of the triangle: white, opaque
+    CHECK(pixel(12, 32)[0] == 255);
+    CHECK(pixel(12, 32)[3] == 255);
+    // the triangle, the corners and above the screen: clear
+    CHECK(pixel(32, 32)[3] == 0);
+    CHECK(pixel(0, 0)[3] == 0);
+    CHECK(pixel(32, 4)[3] == 0);
+    // the round corners and the triangle's slopes smoothed: partly clear
+    int partly = 0;
+    for (int i = 0; i < 64 * 64; i++) {
+        const uint8_t a = icon->rgba[i * 4 + 3];
+        if (a > 0 && a < 255) partly++;
+    }
+    CHECK(partly > 20);
+}
+
+TEST_CASE("the song list's video icon is written once, to the file the game reads") {
+    const fs::path root = fs::temp_directory_path() / "band3_video_icon_test";
+    fs::remove_all(root);
+    REQUIRE(WriteMusicVideoIcon(root));
+    const fs::path file = root / "ui" / "band3" / "gen" / "music_video_icon.png_xbox";
+    REQUIRE(fs::is_regular_file(file));
+    CHECK(fs::file_size(file) == MusicVideoIconBitmap().size());
+    CHECK(WriteMusicVideoIcon(root));
+    fs::remove_all(root);
+}
+
+TEST_CASE("the songs with videos are read in one look, as FindVideo finds them") {
+    const fs::path root = fs::temp_directory_path() / "band3_video_names_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "a");
+    fs::create_directories(root / "b" / "song4.mp4");
+    std::ofstream(root / "a" / "song1.webm") << "x";
+    std::ofstream(root / "b" / "song1.mp4") << "x";
+    std::ofstream(root / "b" / "song2.mkv") << "x";
+    std::ofstream(root / "b" / "song3.ini") << "[song]\n";
+    std::ofstream(root / "b" / "song3.txt") << "x";
+    const std::vector<fs::path> folders = {root / "a", root / "b", root / "missing"};
+
+    const std::set<std::string> names = VideoNames(folders);
+    CHECK(names == std::set<std::string>{"song1", "song2"});
+    for (const char* name : {"song1", "song2", "song3", "song4"}) {
+        CHECK(names.count(VideoNameKey(name)) == (FindVideo(folders, name) ? 1u : 0u));
+    }
     fs::remove_all(root);
 }
 

@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -62,6 +63,13 @@ inline constexpr std::string_view kVideoExtensions[] = {".mp4", ".m4v", ".mov", 
 // its start time from the .ini beside it, 0 without one
 std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& folders,
                                    std::string_view shortname);
+
+// The shortnames FindVideo finds a video for in the folders, read in one look
+// through each, as VideoNameKey gives them: for marking many songs at once
+std::set<std::string> VideoNames(const std::vector<std::filesystem::path>& folders);
+// a shortname as VideoNames keeps it: as it is, or in lower case on Windows,
+// whose folders don't tell case apart
+std::string VideoNameKey(std::string_view shortname);
 
 // video_start_time in an .ini's text, in seconds; 0 without it. A
 // `[section]` line and `;` or `#` comments are skipped, as are other keys.

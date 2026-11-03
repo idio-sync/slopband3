@@ -657,6 +657,9 @@ constexpr Setting kSettings[] = {
      .label = "Hide the band", .widget = kCheckbox,
      .about = "Leaves the band out while a video plays, so only the video shows behind the "
               "tracks."},
+    {.cvar = "music_video_song_marks", .category = kVideos, .section = "Playback",
+     .label = "Mark songs with videos", .widget = kCheckbox,
+     .about = "Shows a video icon on the row of each song that has a video in the game's song list."},
     {.cvar = "music_video_as_is", .category = kVideos, .section = "Playback",
      .label = "Without the venue's filters", .widget = kCheckbox,
      .about = "Shows a video as it is, without the video venue's colour filter, grain and "

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -225,6 +226,34 @@ std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& fol
         }
     }
     return std::nullopt;
+}
+
+std::string VideoNameKey(std::string_view shortname) {
+    std::string key(shortname);
+#ifdef _WIN32
+    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+#endif
+    return key;
+}
+
+std::set<std::string> VideoNames(const std::vector<std::filesystem::path>& folders) {
+    std::set<std::string> names;
+    for (const auto& folder : folders) {
+        std::error_code ec;
+        std::filesystem::directory_iterator it(folder, ec);
+        for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            // as FindVideo builds its paths: one of its extensions, as written
+            const std::string ext = VideoNameKey(it->path().extension().string());
+            if (std::find(std::begin(kVideoExtensions), std::end(kVideoExtensions), ext) ==
+                std::end(kVideoExtensions)) {
+                continue;
+            }
+            const std::string stem = it->path().stem().string();
+            if (PlainName(stem)) names.insert(VideoNameKey(stem));
+        }
+    }
+    return names;
 }
 
 }

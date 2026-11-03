@@ -23,6 +23,7 @@ REXCVAR_DECLARE(std::string, forced_venue);
 REXCVAR_DECLARE(bool, music_videos);
 REXCVAR_DECLARE(int32_t, music_video_venue_chance);
 REXCVAR_DECLARE(bool, music_video_hide_band);
+REXCVAR_DECLARE(bool, music_video_song_marks);
 REXCVAR_DECLARE(bool, music_video_as_is);
 REXCVAR_DECLARE(bool, music_video_full_rate);
 REXCVAR_DECLARE(bool, music_video_auto_sync);

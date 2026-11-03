@@ -43,6 +43,7 @@
 #include "Input/input_system.h"
 #include "Input/instrument_lab.h"
 #include "Video/music_video.h"
+#include "Video/music_video_icon.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/game_data_check.h"
@@ -529,6 +530,10 @@ class Band3App : public rex::ReXApp {
     band3::crash_trace::RunCrashTest();
     // a song cache rb3e_delete_songcache marked, before the game mounts it
     band3::song_cache::DeletePending(runtime()->user_data_root());
+    // band3's own files the game reads, there before game:\ lists its folders
+    if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(runtime()->user_data_root()))) {
+      REXLOG_WARN("Music video marks: can't write the icon");
+    }
     band3::MountGameWrites(*runtime());
     // band3's content overrides hand saves to the SDK's own exports; without
     // them the first save would fail, so fail here instead
