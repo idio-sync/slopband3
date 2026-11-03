@@ -27,6 +27,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
 constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video",
                                         "To review",  "Failed",          "Files named for no song"};
+constexpr const char* kSortNames[] = {"Title", "Artist"};
 
 // a music video's size, in MB, for a few minutes at each height: for the
 // batch's estimate only
@@ -149,6 +150,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     out.push_back({Item::kSettings, "Video settings"});
     out.push_back({Item::kFolder, "Open the videos folder"});
     out.push_back({Item::kFilter, "Show"});
+    out.push_back({Item::kSort, "Sort by"});
     const auto& songs = library_.Songs();
     const auto& videos = library_.Videos();
     if (filter_ == Filter::kUnmatched) {
@@ -170,7 +172,21 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                                           band_videos, band_videos == 1 ? "video" : "videos");
         }
     };
-    for (int i = 0; i < int(songs.size()); i++) {
+    // the library's are by title; by artist, each artist's by title
+    std::vector<int> order(songs.size());
+    for (int i = 0; i < int(order.size()); i++) order[size_t(i)] = i;
+    if (sort_ == Sort::kArtist) {
+        const auto lower = [](std::string_view text) {
+            std::string out(text);
+            for (char& c : out) c = char(std::tolower(static_cast<unsigned char>(c)));
+            return out;
+        };
+        std::vector<std::string> keys;
+        keys.reserve(songs.size());
+        for (const VideoLibrary::Song& s : songs) keys.push_back(lower(s.artist));
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return keys[size_t(a)] < keys[size_t(b)]; });
+    }
+    for (const int i : order) {
         const VideoLibrary::Song& s = songs[size_t(i)];
         const State state = library_.StateOf(s);
         const bool shown = filter_ == Filter::kAll || (filter_ == Filter::kWithout && s.video < 0) ||
@@ -178,7 +194,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                            (filter_ == Filter::kToReview && state == State::kToReview) ||
                            (filter_ == Filter::kFailed && state == State::kFailed);
         if (!shown) continue;
-        const std::string l = Letter(s.title);
+        const std::string l = Letter(sort_ == Sort::kArtist ? s.artist : s.title);
         if (l != letter) {
             close_band();
             letter = l;
@@ -494,6 +510,7 @@ void VideosScreen::Activate(const Item& item) {
         return;
     }
     case Item::kFilter: Step(item, 1); return;
+    case Item::kSort: Step(item, 1); return;
     case Item::kSong: Options(item.index); return;
     case Item::kUnmatched: OpenFile(library_.Videos()[size_t(item.index)].path); return;
     default: return;
@@ -504,6 +521,10 @@ void VideosScreen::Step(const Item& item, int delta) {
     if (item.kind == Item::kFilter) {
         const int count = int(std::size(kFilterNames));
         filter_ = Filter(((int(filter_) + delta) % count + count) % count);
+        return;
+    }
+    if (item.kind == Item::kSort) {
+        sort_ = sort_ == Sort::kTitle ? Sort::kArtist : Sort::kTitle;
         return;
     }
     if (item.kind == Item::kFindAll) {
@@ -680,6 +701,28 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
     if (free && ImGui::IsMouseHoveringRect(amin, amax) && io.MouseWheel != 0) {
         scroll_ -= io.MouseWheel * kRowPitch * 3;
     }
+    // the scroll bar, dragged: by its thumb where it was held, or from where
+    // the track was clicked, the thumb centred there
+    const ImVec2 tmin = page.At(kRight + 1, kTop), tmax = page.At(kRight + 16, kBottom);
+    const float thumb_h = y > area ? std::max(area * area / y, 30.0f) : area;
+    bool bar_hot = false;
+    if (y > area) {
+        const float mouse_y = (io.MousePos.y - page.origin.y) / page.scale;
+        const float thumb_top = kTop + (area - thumb_h) * (std::clamp(scroll_, 0.0f, y - area) / (y - area));
+        bar_hot = free && ImGui::IsMouseHoveringRect(tmin, tmax);
+        if (bar_hot && input_.Clicked()) {
+            dragging_bar_ = true;
+            const bool on_thumb = mouse_y >= thumb_top && mouse_y <= thumb_top + thumb_h;
+            drag_grab_ = on_thumb ? mouse_y - thumb_top : thumb_h * 0.5f;
+        }
+        if (dragging_bar_ && free && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            scroll_ = (mouse_y - drag_grab_ - kTop) / (area - thumb_h) * (y - area);
+        } else {
+            dragging_bar_ = false;
+        }
+    } else {
+        dragging_bar_ = false;
+    }
     scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, y - area));
     Rect bar;
     if (current && free) {
@@ -722,10 +765,10 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
                 look.action = true;
             }
             DrawRow(dl, min, max, look, skin_);
-        } else if (item.kind == Item::kFilter) {
+        } else if (item.kind == Item::kFilter || item.kind == Item::kSort) {
             RowLook look;
-            look.label = "Show";
-            look.value = kFilterNames[int(filter_)];
+            look.label = item.label;
+            look.value = item.kind == Item::kFilter ? kFilterNames[int(filter_)] : kSortNames[int(sort_)];
             look.selected = selected;
             look.bar = &bar;
             look.arrows = selected;
@@ -761,15 +804,19 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             const float vw = TextWidth(kCaps(text::kValue), status);
             const float right = max.x - Px(look.arrows ? 40 : 22);
             const float room = (right - vw - Px(24)) - (min.x + Px(20));
+            // by artist, the artist first, as it's what the list is sorted by
+            const bool by_artist = sort_ == Sort::kArtist;
+            const std::string& first = by_artist ? s.artist : s.title;
+            const std::string& second = by_artist ? s.title : s.artist;
             SplitByBar(dl, min, max, bar, [&](bool lit) {
                 const float tw = PaintText(dl, ImVec2(min.x + Px(20), min.y + Px(7)), kPlain(text::kRow),
-                                           lit ? color::kOnYellow : color::kText, s.title, room * 0.7f);
+                                           lit ? color::kOnYellow : color::kText, first, room * 0.7f);
                 PaintText(dl, ImVec2(min.x + Px(20) + tw + Px(12), min.y + Px(10)), kPlain(20),
-                          lit ? IM_COL32(61, 58, 7, 255) : IM_COL32(198, 201, 212, 255), s.artist,
+                          lit ? IM_COL32(61, 58, 7, 255) : IM_COL32(198, 201, 212, 255), second,
                           room - tw - Px(12));
             });
         }
-        if (free && Pickable(item.kind) && ImGui::IsMouseHoveringRect(min, max) &&
+        if (free && !dragging_bar_ && Pickable(item.kind) && ImGui::IsMouseHoveringRect(min, max) &&
             ImGui::IsMouseHoveringRect(amin, amax)) {
             if (input_.MouseMoved()) selected_ = pick;
             if (input_.Clicked()) {
@@ -781,9 +828,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
     dl->PopClipRect();
     if (y > area) {
         dl->AddRectFilled(page.At(893, kTop), page.At(897, kBottom), IM_COL32(255, 255, 255, 20));
-        const float h = std::max(area * area / y, 30.0f);
-        const float t = kTop + (area - h) * (scroll_ / (y - area));
-        dl->AddRectFilled(page.At(893, t), page.At(897, t + h), IM_COL32(255, 255, 255, 120), Px(2));
+        const float t = kTop + (area - thumb_h) * (scroll_ / (y - area));
+        // wider and brighter under the mouse, to say it can be dragged
+        const bool lit = bar_hot || dragging_bar_;
+        dl->AddRectFilled(page.At(lit ? 892 : 893, t), page.At(lit ? 898 : 897, t + thumb_h),
+                          IM_COL32(255, 255, 255, lit ? 200 : 120), Px(lit ? 3 : 2));
     }
 
     DrawPanel(dl, page, current);
@@ -809,7 +858,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         if (current && (current->kind == Item::kGetYtDlp || current->kind == Item::kSettings ||
                         current->kind == Item::kFolder || current->kind == Item::kUnmatched)) {
             a = "Open";
-        } else if (current && current->kind == Item::kFilter) {
+        } else if (current && (current->kind == Item::kFilter || current->kind == Item::kSort)) {
             a = "Change";
         } else if (current && current->kind == Item::kSuggested && !current->blocked) {
             a = "Get them";
@@ -1018,6 +1067,13 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         heading("Show");
         rule();
         para("Which songs the list shows. Left and right change it.", body);
+        break;
+    case Item::kSort:
+        heading("Sort by");
+        rule();
+        para("The list by song title, or by artist (each artist's songs by title), under letter bands of what it's "
+             "sorted by. Left and right change it.",
+             body);
         break;
     case Item::kEmpty: break;
     case Item::kLetter: break;

@@ -20,7 +20,8 @@
 // to open the videos' settings, and the song picked in the panel: its video,
 // its offset and how well it's synced. A song's options (play it, sync it
 // again, search, choose a result, paste a link, choose a file, delete) open
-// in a box; left and right move its offset; LB and RB jump by letter.
+// in a box; left and right move its offset; LB and RB jump by letter. The
+// list is sorted by title or by artist, and its scroll bar can be dragged.
 
 namespace band3::launcher::ui {
 
@@ -46,6 +47,7 @@ public:
 
 private:
     enum class Filter { kAll, kWithout, kWith, kToReview, kFailed, kUnmatched };
+    enum class Sort { kTitle, kArtist };
     struct Item {
         enum Kind {
             kFindAll,
@@ -54,6 +56,7 @@ private:
             kSettings,
             kFolder,
             kFilter,
+            kSort,
             kLetter,
             kSong,
             kUnmatched,
@@ -90,11 +93,15 @@ private:
     VideoLibrary library_;
     ScreenInput input_;
     Filter filter_ = Filter::kAll;
+    Sort sort_ = Sort::kTitle;
     // among the items that can be picked (not the letter bands)
     int selected_ = 0;
     // the selection bar, gliding to the row picked
     Glide glide_;
     float scroll_ = 0;
+    // the scroll bar's thumb, held with the mouse: where on it, in page units
+    bool dragging_bar_ = false;
+    float drag_grab_ = 0;
     bool reveal_ = false;
     std::optional<Box> box_;
     int box_frame_ = -1;

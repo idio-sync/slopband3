@@ -323,7 +323,8 @@ a negative one starts it that far into the song.
   bands, each with its video's state (synced, set by hand, not sure, not synced, no video), and
   on the right the song picked with its offset. LB and RB jump by letter, and **Show** filters
   the list; its last choice, **Files named for no song**, lists videos named after no song
-  (misnamed ones). On a song, left and right move its offset 10 ms, Y syncs it again (matching
+  (misnamed ones). **Sort by** lists them by title or by artist, and the scroll bar can be
+  dragged with the mouse. On a song, left and right move its offset 10 ms, Y syncs it again (matching
   its video with its song again) and X finds its video (below). A opens its options: **Play
   it**, **Sync it again**, **Use the guess** when auto-sync wasn't sure, **Use one offset
   throughout** for a video with parts, **Search for another**, **Choose a result**, **Paste a
