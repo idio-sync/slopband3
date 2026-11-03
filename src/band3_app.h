@@ -28,6 +28,7 @@
 #include "guest_memory_file.h"
 #include "paths.h"
 #include "relaunch.h"
+#include "perf_log.h"
 #include "settings.h"
 #include "stall_watch.h"
 #include "steam_deck.h"
@@ -558,6 +559,8 @@ class Band3App : public rex::ReXApp {
     // the MiSTer's stream (crt_output), drawn by the native renderer's worker
     band3::groovy::StartCrtOutput();
     band3::test::StartServer(runtime(), &app_context(), window());
+    // writes nothing until perf_log is on
+    band3::perf_log::Start();
     // before the web server, which serves it
     band3::history::OpenForGame();
     band3::http::StartServer();
@@ -578,6 +581,7 @@ class Band3App : public rex::ReXApp {
     launcher_.reset();
     band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();
+    band3::perf_log::Stop();
     // the Liveless Rooms client's thread reaches into the game (a join's
     // invite, a NAT punch from the game's socket), so it ends while the kernel
     // is still there, and before the test server that asks it for its status.

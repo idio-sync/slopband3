@@ -22,6 +22,7 @@
 #include "src/Render/vr_pose.h"
 #include "src/Render/xr_present.h"
 #include "src/crash_trace.h"
+#include "src/perf_log.h"
 #include "src/settings.h"
 #include "src/stall_watch.h"
 #include "src/steam_deck.h"
@@ -2314,6 +2315,28 @@ class Renderer {
         lock.unlock();
         // redraws aren't timed
         if (to_window && d.new_frame) {
+            if (perf_log::On()) {
+                perf_log::Frame f;
+                f.frame = d.cap->frame;
+                f.kind = int(KindOf(*d.cap));
+                f.presented = Nanoseconds(d.presented);
+                f.taken = d.taken_ns;
+                f.submitted = d.submitted_ns;
+                f.done = d.done_ns;
+                f.published = Nanoseconds(std::chrono::steady_clock::now());
+                f.worker_ms = float(d.gs.ms);
+                f.plan_ms = float(d.gs.plan_ms);
+                f.upload_ms = float(d.gs.upload_ms);
+                f.record_ms = float(d.gs.record_ms);
+                f.submit_ms = float(d.gs.submit_ms);
+                f.wait_ms = float(d.gs.wait_ms);
+                uint64_t hooks_ns = 0;
+                for (uint64_t ns : d.cap->cost.hook_ns) hooks_ns += ns;
+                f.capture_ms = float(hooks_ns / 1e6);
+                f.game_ms = float(d.cap->cost.game_ns / 1e6);
+                f.draws = d.cap->cost.draws;
+                perf_log::FrameDrawn(f);
+            }
             if (REXCVAR_GET(native_present_trace)) {
                 PresentTraceEntry e;
                 e.frame = d.cap->frame;
@@ -2707,6 +2730,7 @@ void NotePaint(std::chrono::steady_clock::time_point now, bool native, int sourc
                                           REXCVAR_GET(native_phase_lock_slack), 1e9 / period) /
                                       100);
     }
+    perf_log::Paint(Nanoseconds(now), native, serial, presented_ns);
     if (native && REXCVAR_GET(native_present_trace)) {
         PresentTraceEntry e;
         e.paint = true;
@@ -3400,6 +3424,7 @@ void SetScreenForVr(const char* name) {
     g_song_screen.store(n == "game_screen" || n == "practice_game_screen",
                         std::memory_order_relaxed);
     g_menu_screen.store(crt::MenuScreenOf(n), std::memory_order_relaxed);
+    perf_log::SetScreen(name);
 }
 bool SongScreen() { return g_song_screen.load(std::memory_order_relaxed); }
 

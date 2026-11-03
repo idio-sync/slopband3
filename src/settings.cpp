@@ -1443,6 +1443,15 @@ REXCVAR_DEFINE_BOOL(log_shake_timing, false, "Band3/Advanced/Logging",
 REXCVAR_DEFINE_BOOL(log_net_calls, false, "Band3/Advanced/Logging",
     "Log each of the game's network calls (sockets, XNet) and what it returned");
 
+REXCVAR_DEFINE_BOOL(perf_log, false, "Band3/Advanced/Logging",
+    "Write a performance log while it's on: a line a second to logs/perf-<date>-<time>.csv "
+    "beside the executable (the window's paints, the native picture's repeated and skipped "
+    "frames, the game's frame times, the renderer's worker and GPU times, and on Linux the "
+    "busiest threads, CPU and GPU load, clocks, power and temperature), and each second that "
+    "dropped a frame's frames to a -frames.csv beside it, to look at a session played away "
+    "from the test harness, such as in a Steam Deck's Game Mode "
+    "(tools/perf_log_summary.py). Turning it on starts a new log");
+
 REXCVAR_DEFINE_INT32(game_stall_log_ms, 100, "Band3/Advanced/Logging",
     "Log each of the game's frames that takes longer than this many milliseconds, with "
     "samples of the game thread's stack and what else was going on (src/stall_watch.h); at "

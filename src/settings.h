@@ -277,6 +277,7 @@ REXCVAR_DECLARE(int32_t, native_view_shadow_scale);
 REXCVAR_DECLARE(bool, log_shake_timing);
 REXCVAR_DECLARE(bool, log_net_calls);
 REXCVAR_DECLARE(int32_t, game_stall_log_ms);
+REXCVAR_DECLARE(bool, perf_log);
 REXCVAR_DECLARE(bool, dred);
 
 // Band3/Advanced/Test harness
