@@ -16,6 +16,10 @@ struct Box {
     std::string title;
     std::vector<std::string> lines;
     std::vector<std::string> options;
+    // a smaller line under each choice, for choices told apart by more than
+    // their names (a search's results); with any, the box is drawn wide and
+    // its choices in plain text, left-aligned, over two lines if they need
+    std::vector<std::string> details;
     int selected = 0;
     // the choice B picks; -1 when the box must be answered
     int cancel = -1;

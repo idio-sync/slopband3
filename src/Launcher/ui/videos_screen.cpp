@@ -34,6 +34,21 @@ int MegabytesAt(int height) {
     return height <= 480 ? 20 : height <= 720 ? 45 : height <= 1080 ? 90 : height <= 1440 ? 180 : 350;
 }
 
+// a length as m:ss
+std::string Length(double seconds) {
+    const int total = int(std::lround(seconds));
+    return std::format("{}:{:02}", total / 60, total % 60);
+}
+
+// a view count, rounded as YouTube shows it
+std::string Views(int64_t views) {
+    if (views >= 1'000'000'000) return std::format("{:.1f}B views", double(views) / 1e9);
+    if (views >= 10'000'000) return std::format("{}M views", views / 1'000'000);
+    if (views >= 1'000'000) return std::format("{:.1f}M views", double(views) / 1e6);
+    if (views >= 1'000) return std::format("{}K views", views / 1'000);
+    return std::format("{} views", views);
+}
+
 std::string Letter(std::string_view title) {
     for (const char c : title) {
         if (std::isalpha(static_cast<unsigned char>(c))) {
@@ -323,20 +338,31 @@ void VideosScreen::ChooseResult(int song) {
     const auto status = video::SongVideoStatusOf(s.shortname);
     if (!status || status->candidates.empty()) return;
     std::vector<std::string> options;
+    std::vector<std::string> details;
     std::vector<std::string> urls;
     for (const video::TriedCandidate& t : status->candidates) {
         if (options.size() >= 6) break;
         const video::YtCandidate& c = t.candidate.video;
-        std::string label = c.title;
-        if (label.size() > 60) label = label.substr(0, 57) + "...";
-        options.push_back(std::move(label));
+        options.push_back(c.title);
+        // what tells the results apart besides their titles
+        std::vector<std::string> parts;
+        if (!c.channel.empty()) parts.push_back(c.verified ? c.channel + " (verified)" : c.channel);
+        if (c.duration > 0) parts.push_back(Length(c.duration));
+        if (c.views >= 0) parts.push_back(Views(c.views));
+        if (!t.candidate.note.empty()) parts.push_back(t.candidate.note);
+        std::string line;
+        for (const std::string& part : parts) line += (line.empty() ? "" : "  \xC2\xB7  ") + part;
+        details.push_back(std::move(line));
         urls.push_back(c.url);
     }
     options.push_back("Cancel");
     const int cancel = int(options.size()) - 1;
+    std::string lead = "The search's likeliest results. The one chosen is downloaded and synced.";
+    if (s.length_ms > 0) lead = std::format("{} by {}, {} long. ", s.title, s.artist, Length(s.length_ms / 1000.0)) + lead;
     ShowBox(Box{.title = "Choose its video",
-                .lines = {"The search's likeliest results. The one chosen is downloaded and synced."},
+                .lines = {std::move(lead)},
                 .options = std::move(options),
+                .details = std::move(details),
                 .cancel = cancel,
                 .chosen = [this, song, urls](int choice) {
                     if (choice >= int(urls.size())) return;
