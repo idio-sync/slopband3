@@ -327,14 +327,16 @@ void VideosScreen::Options(int song) {
             if (sg.video < 0) return;
             const std::string file = rex::path_to_utf8(library_.Videos()[size_t(sg.video)].path.filename());
             ShowBox(Box{.title = "Delete its video?",
-                        .lines = {file + " and its offset go."},
-                        .options = {"Delete it", "Keep it"},
-                        .selected = 1,
-                        .cancel = 1,
+                        .lines = {file + " and its offset go.",
+                                  "With no video for this song, finding many videos at once passes it by."},
+                        .options = {"Delete it", "Delete it, no video for this song", "Keep it"},
+                        .selected = 2,
+                        .cancel = 2,
                         .chosen = [this, song](int choice) {
                             const auto& sg2 = library_.Songs()[size_t(song)];
-                            if (choice == 0 && sg2.video >= 0) {
-                                library_.Delete(library_.Videos()[size_t(sg2.video)], sg2.shortname);
+                            if (choice <= 1 && sg2.video >= 0) {
+                                library_.Delete(library_.Videos()[size_t(sg2.video)], sg2.shortname,
+                                                choice == 1);
                             }
                         }});
         });

@@ -75,7 +75,8 @@ void ApplyIfPlaying(const fs::path& video) {
     if (!playing || !fs::equivalent(playing->path, video, ec)) return;
     const std::string ini = video::ReadIni(video);
     video::SetMusicVideoSegments(song, video::FindStartTime(ini).value_or(0.0),
-                                 video::ParseSegments(video::FindIniValue(ini, "video_segments").value_or("")));
+                                 video::ParseSegments(video::FindIniValue(ini, "video_segments").value_or("")),
+                                 video::ParseRate(ini));
 }
 
 void SDLCALL OnFilePicked(void* userdata, const char* const* files, int) {
@@ -230,7 +231,8 @@ void VideoLibrary::UseGuess(Video& v) {
     if (!v.result) return;
     // one offset throughout
     video::WriteIniValues(v.path, {{"video_start_time", std::to_string(std::lround(v.result->offset * 1000.0))},
-                                   {"video_segments", std::nullopt}});
+                                   {"video_segments", std::nullopt},
+                                   {"video_rate", video::FormatRate(v.result->rate)}});
     v.segments.clear();
     ApplyIfPlaying(v.path);
     v.offset = v.result->offset;
@@ -282,13 +284,19 @@ std::optional<std::string> VideoLibrary::TakeSyncMessage() {
     return std::format("Not sure: the best guess was {:+.0f} ms, not saved", sync_->result->offset * 1000);
 }
 
-void VideoLibrary::Delete(const Video& v, const std::string& song) {
+void VideoLibrary::Delete(const Video& v, const std::string& song, bool no_video) {
     std::error_code ec;
     for (const fs::path& p : {v.path, video::IniFor(v.path), video::SongEnvelopePath(v.path),
                               video::VideoEnvelopePath(v.path), video::ResultPath(v.path)}) {
         fs::remove(p, ec);
     }
-    if (!song.empty()) video::ForgetSongVideoStatus(song);
+    if (!song.empty()) {
+        if (no_video) {
+            video::MarkSongNoVideo(song, "Deleted by hand: no video for this song");
+        } else {
+            video::ForgetSongVideoStatus(song);
+        }
+    }
     videos_read_ = {};
 }
 

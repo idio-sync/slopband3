@@ -62,6 +62,9 @@ std::optional<FetchEnd> SongVideoEndOf(std::string_view shortname);
 // whether a job for it is waiting or running
 bool SongVideoQueued(std::string_view shortname);
 void ForgetSongVideoStatus(std::string_view shortname);
+// recorded as if a search found no video (FetchEnd::kNoVideo), with
+// `message`: finding many songs' videos at once then passes it by
+void MarkSongNoVideo(std::string_view shortname, std::string message);
 
 // yt-dlp as music_video_ytdlp_path finds it, checked on a thread: its
 // version, or why it can't be run; `again` checks again (after the setting

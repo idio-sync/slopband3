@@ -393,6 +393,24 @@ void ForgetSongVideoStatus(std::string_view shortname) {
     Save(text);
 }
 
+void MarkSongNoVideo(std::string_view shortname, std::string message) {
+    auto& j = TheJobs();
+    std::string text;
+    {
+        std::lock_guard lock(j.mutex);
+        LoadLocked(j);
+        SongVideoStatus& status = j.statuses[std::string(shortname)];
+        status.end = FetchEnd::kNoVideo;
+        status.message = std::move(message);
+        status.candidates.clear();
+        status.when = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+        text = FormatVideoStatuses(j.statuses);
+    }
+    Save(text);
+}
+
 YtDlpState YtDlpNow(bool again) {
     auto& j = TheJobs();
     std::lock_guard lock(j.mutex);

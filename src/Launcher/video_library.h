@@ -97,8 +97,10 @@ public:
     bool SyncingThis(const Video& video) const;
     // what the last sync came to, once, when it's done
     std::optional<std::string> TakeSyncMessage();
-    // the video, its offset and what auto-sync kept of both
-    void Delete(const Video& video, const std::string& song);
+    // the video, its offset and what auto-sync kept of both; `no_video`
+    // also marks the song as having none, so finding many songs' videos at
+    // once doesn't fetch it again (searching for it alone still does)
+    void Delete(const Video& video, const std::string& song, bool no_video = false);
 
     // finds a song's video: a search (job.kind kFind), a link or a file; a
     // song with a video keeps it until the new one's in
