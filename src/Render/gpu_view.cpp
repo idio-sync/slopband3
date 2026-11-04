@@ -2117,8 +2117,12 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud) {
         for (CullWinding cull :
              {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
             for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                for (const DepthRules& r : kRules)
+                for (const DepthRules& r : kRules) {
                     Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples);
+                    // and PSMain's variants for it (the menus' big quads)
+                    for (int v = 0; v < shaders::kNumMeshVariants; v++)
+                        Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples, v);
+                }
     }
     if (hud) PrewarmHud(overlay_samples);
     if (upload_size < kInitialUploadBytes) {
@@ -5068,6 +5072,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // the scissor is the song list's cut (InOverlayCut)
         bool scissor_cut = false;
         uint32_t pass_samples = 1;  // the open pass's targets'
+        // native_gpu_draw_profile: the back-buffer draw being drawn has its
+        // tag at draw_tags' back
+        bool draw_profiled = false;
         auto begin_pass = [&](const SDL_GPUColorTargetInfo& ct,
                               const SDL_GPUDepthStencilTargetInfo& dt) {
             pass = BeginPass(cmd, &ct, 1, &dt);
@@ -5805,8 +5812,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
             // native_view_shader_variants: PSMain's variant for the flags as
             // they stand now, and its maps' samplers
-            // (not the HUD panel's coverage: PrewarmHud makes none for them)
-            if (o.shader_variants && kind == PixelKind::kMesh && pass_samples == 1 &&
+            // (not the HUD panel's coverage: PrewarmHud makes none for them);
+            // multisampled, the overlay's only (AlphaMode::kNone), as Prewarm makes
+            if (o.shader_variants && kind == PixelKind::kMesh &&
+                (pass_samples == 1 || alpha == AlphaMode::kNone) &&
                 alpha != AlphaMode::kCoverage) {
                 bool shader_filters = false;
                 for (int s : {kSlotDiffuse, kSlotSpecular, kSlotGlow, kSlotNormal, kSlotDetail})
@@ -5816,11 +5825,24 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 const int v = MeshVariantFor(sp.flags.x, shader_filters);
                 if (v >= 0) {
                     if (SDL_GPUGraphicsPipeline* p =
-                            Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind, 1, v)) {
+                            Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind,
+                                     pass_samples, v)) {
                         pipeline = p;
                         st.variant_draws++;
+                        if (draw_profiled) draw_tags.back().variant = true;
                     }
                 }
+            }
+            if (draw_profiled && kind == PixelKind::kMesh) {
+                draw_tags.back().fits = MeshVariantFor(sp.flags.x, false);
+                draw_tags.back().flags = sp.flags.x;
+            }
+            if (draw_profiled && tex[kSlotDiffuse].texture) {
+                DrawTag& t = draw_tags.back();
+                t.tex_w = tex[kSlotDiffuse].w;
+                t.tex_h = tex[kSlotDiffuse].h;
+                if (packed_sampler[kSlotDiffuse][0] & kSampleFiltered)
+                    t.hw = (packed_sampler[kSlotDiffuse][0] & kSampleHardware) ? 1 : 0;
             }
             if (pipeline != bound) {
                 timed_uniform([&] { SDL_BindGPUGraphicsPipeline(pass, pipeline); });
@@ -6074,12 +6096,16 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                         SDL_SetGPUScissor(pass, &r);
                         scissor_cut = cut;
                     }
-                    if (!resolved && o.gpu_draw_profile && timing_region >= 0 && !timing_aside) {
-                        MarkTime(cmd, gpu_timing::kWorld, uint32_t(draw_tags.size()));
+                    if (o.gpu_draw_profile && timing_region >= 0 && !timing_aside) {
+                        MarkTime(cmd, resolved ? gpu_timing::kOverlay : gpu_timing::kWorld,
+                                 uint32_t(draw_tags.size()));
                         draw_tags.push_back(TagOf(frame, it));
+                        draw_tags.back().overlay = resolved;
+                        draw_profiled = true;
                     }
                     draw(d, alpha, false, false, depth_map,
                          overlay_whole && !cut && !crt_now && !win_now);
+                    draw_profiled = false;
                     depth_fresh = false;
                 }
                 continue;

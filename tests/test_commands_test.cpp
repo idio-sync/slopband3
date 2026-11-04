@@ -274,6 +274,12 @@ public:
         vr_json = "{\"window\":false}";
         return {};
     }
+    // redraw: the names asked for
+    std::string redraw_args;
+    std::string Redraw(const std::string& name, const std::string& out) override {
+        redraw_args = name + " " + out;
+        return {};
+    }
     PresentStats Present(bool reset) override {
         const PresentStats out = present;
         if (reset) {
@@ -1822,6 +1828,16 @@ TEST_CASE("vr_eyes draws a saved capture's eyes under another name, from an anch
     CHECK(Ok(reply));
     CHECK(game.vr_eyes_args == "vp_arena_front vp_again 5.3,-647.1,271.8,0.6");
     for (const char* bad : {"vr_eyes", "vr_eyes a", "vr_eyes ../a b", "vr_eyes a b c d"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(Ok(RunCommand(bad, game)));
+    }
+}
+
+TEST_CASE("redraw draws a saved capture again under another name") {
+    FakeGame game;
+    CHECK(Ok(RunCommand("redraw ss_1 ss_1_again", game)));
+    CHECK(game.redraw_args == "ss_1 ss_1_again");
+    for (const char* bad : {"redraw", "redraw a", "redraw ../a b", "redraw a b c"}) {
         CAPTURE(bad);
         CHECK_FALSE(Ok(RunCommand(bad, game)));
     }

@@ -1049,6 +1049,18 @@ std::string VrEyesCommand(TestTarget& target, const std::vector<std::string_view
     return Ok("\"vr\":" + (vr.empty() ? std::string("{}") : vr));
 }
 
+// `redraw <capture> <out>`: a saved capture drawn by the GPU again as
+// `capture` draws its .gpu.png, under another name
+std::string RedrawCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 3) return Error(target, "usage: redraw <capture> <out>");
+    if (!IsFileName(args[1]) || !IsFileName(args[2]))
+        return Error(target, "a redraw name is up to 64 letters, digits, _ and -");
+    if (std::string error = target.Redraw(std::string(args[1]), std::string(args[2]));
+        !error.empty())
+        return Error(target, error);
+    return Ok();
+}
+
 std::string Set(TestTarget& target, std::string_view line,
                 const std::vector<std::string_view>& args) {
     if (args.size() < 3) return Error(target, "usage: set <setting> <value>");
@@ -1728,6 +1740,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "heap_track") return HeapTrackCommand(target, args);
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
+    if (verb == "redraw") return RedrawCommand(target, args);
     if (verb == "quit") {
         target.Quit();
         return Ok();

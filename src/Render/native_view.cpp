@@ -2486,29 +2486,34 @@ class Renderer {
                     double(now - draw_profile_since_) / 1e9, draw_profile_.Frames(),
                     draw_profile_.TotalMs() / frames, draw_profile_.Groups());
         // by kind: shader type, blend, skinned
-        std::map<std::tuple<int32_t, int, bool>, DrawProfile::Row> kinds;
+        std::map<std::tuple<bool, int32_t, int, bool>, DrawProfile::Row> kinds;
         for (const DrawProfile::Row& r : draw_profile_.Top(SIZE_MAX)) {
-            DrawProfile::Row& k = kinds[{r.tag.shader_type, r.tag.blend, r.tag.skinned}];
+            DrawProfile::Row& k =
+                kinds[{r.tag.overlay, r.tag.shader_type, r.tag.blend, r.tag.skinned}];
             k.ms += r.ms;
             k.draws += r.draws;
             k.tag.tris += uint32_t(std::min<uint64_t>(uint64_t(r.tag.tris) * r.draws, UINT32_MAX));
         }
-        std::vector<std::pair<std::tuple<int32_t, int, bool>, DrawProfile::Row>> by_kind(
+        std::vector<std::pair<std::tuple<bool, int32_t, int, bool>, DrawProfile::Row>> by_kind(
             kinds.begin(), kinds.end());
         std::sort(by_kind.begin(), by_kind.end(),
                   [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
         for (const auto& [kind, k] : by_kind)
-            REXLOG_INFO("  by kind: {:6.3f} ms {:6.1f} draws {:8.0f} tris, shader {} blend {}{}",
+            REXLOG_INFO("  by kind: {:6.3f} ms {:6.1f} draws {:8.0f} tris, {} shader {} blend {}{}",
                         k.ms / frames, double(k.draws) / frames, double(k.tag.tris) / frames,
-                        std::get<0>(kind), std::get<1>(kind), std::get<2>(kind) ? " skinned" : "");
+                        std::get<0>(kind) ? "overlay" : "world", std::get<1>(kind),
+                        std::get<2>(kind), std::get<3>(kind) ? " skinned" : "");
         for (const DrawProfile::Row& r : draw_profile_.Top(40)) {
             const DrawTag& t = r.tag;
-            REXLOG_INFO("  {:6.3f} ms {:5.1f} draws {:6} tris, mesh '{}' material '{}', shader "
-                        "{} options {:#x} blend {} z {}{}{}",
+            REXLOG_INFO("  {:6.3f} ms {:5.1f} draws {:6} tris, {}{} tex {}x{}{} mesh '{}' material "
+                        "'{}', shader {} options {:#x} blend {} z {}{}{} fits {} flags {:#x}",
                         r.ms / frames, double(r.draws) / frames, t.tris,
+                        t.overlay ? "overlay" : "world", t.variant ? " variant" : "", t.tex_w,
+                        t.tex_h, t.hw < 0 ? " unfiltered" : t.hw ? " hw" : " shader-filtered",
                         GuestObjectName(t.mesh), GuestObjectName(t.mat), t.shader_type,
                         t.options, t.blend, t.z_mode, t.skinned ? " skinned" : "",
-                        t.draw_mode ? " draw mode " + std::to_string(t.draw_mode) : "");
+                        t.draw_mode ? " draw mode " + std::to_string(t.draw_mode) : "", t.fits,
+                        t.flags);
         }
         draw_profile_.Reset();
         draw_profile_since_ = now;

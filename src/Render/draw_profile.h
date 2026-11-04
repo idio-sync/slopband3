@@ -26,6 +26,16 @@ struct DrawTag {
     uint32_t tris = 0;
     bool skinned = false;
     uint8_t draw_mode = 0;
+    // drawn after the resolve (the track, the HUD, the menus), not the world
+    bool overlay = false;
+    // with one of PSMain's variants; its diffuse map's size, and whether the
+    // device's sampler filtered it (-1 unfiltered or none)
+    bool variant = false;
+    uint32_t tex_w = 0, tex_h = 0;
+    int hw = -1;
+    // the variant its flags fit, its filtering aside (-1 none)
+    int fits = -1;
+    uint32_t flags = 0;
 };
 
 struct DrawTime {

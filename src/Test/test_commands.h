@@ -472,6 +472,10 @@ public:
     // into `vr_json`; returns an error, or empty
     virtual std::string VrEyes(const std::string& name, const std::string& out,
                                const std::string& anchor, std::string& vr_json) = 0;
+    // the capture `capture` saved as screenshots/<name>.cap drawn by the GPU
+    // again as `capture` draws its .gpu.png, with the settings as they stand,
+    // as <out>.gpu.png; returns an error, or empty
+    virtual std::string Redraw(const std::string& name, const std::string& out) = 0;
     // the window's pacing since it last started over; `reset` starts it over
     // once read
     virtual PresentStats Present(bool reset) = 0;

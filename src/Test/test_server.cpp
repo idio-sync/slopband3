@@ -1184,6 +1184,28 @@ public:
         return {};
     }
 
+    // `redraw`: a saved capture drawn as GpuCapture draws it, at the game's
+    // size (renderer native's captures are 1280x720)
+    std::string Redraw(const std::string& name, const std::string& out_name) override {
+        if (REXCVAR_GET(native_view_backend) != "gpu")
+            return "native_view_backend is " + REXCVAR_GET(native_view_backend);
+        bool ready = false;
+        OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        if (!ready) return "no GPU device for the native view (see the log)";
+        const std::filesystem::path folder = rex::filesystem::GetExecutableFolder() / "screenshots";
+        auto frame = render::LoadCapture((folder / (name + ".cap")).string());
+        if (!frame) return "couldn't read " + (folder / (name + ".cap")).string();
+        const render::RasterOptions options = CaptureOptions(1280, 720);
+        std::vector<uint32_t> rgba;
+        render::GpuStats stats;
+        if (!render::GpuRenderer::Get().RenderFrame(*frame, options, rgba, stats))
+            return "the GPU didn't draw the frame (see the log)";
+        const std::filesystem::path path = folder / (out_name + ".gpu.png");
+        if (!render::WritePng(path.string(), rgba, options.width, options.height))
+            return "couldn't write " + path.string();
+        return {};
+    }
+
     // what `capture` draws its GPU pictures with: the window's settings, at
     // its picture's size or, with renderer native, the game's (1280x720)
     static render::RasterOptions CaptureOptions(uint32_t width, uint32_t height) {
@@ -1250,6 +1272,19 @@ public:
                                          .string(),
                                      px, options.width, options.height);
             }
+        }
+        // and with native_view_shader_variants on, drawn by PSMain alone
+        // (<name>.gpu.novariants.png): the same picture as .gpu.png expected
+        if (options.shader_variants) {
+            render::RasterOptions vo = options;
+            vo.shader_variants = false;
+            std::vector<uint32_t> px;
+            render::GpuStats vs;
+            if (render::GpuRenderer::Get().RenderFrame(frame, vo, px, vs))
+                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                                  (file + ".gpu.novariants.png"))
+                                     .string(),
+                                 px, options.width, options.height);
         }
         // with `vr` on, the frame from each eye as the headset's are drawn
         // (native_view.cpp's VrFrame): xr::LayoutFor of this capture with the
