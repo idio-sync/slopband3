@@ -94,6 +94,10 @@ int SwsMatrix(AVColorSpace space, int height) {
     }
 }
 
+// pixels kept past a converted picture's end for swscale to overrun into
+// (it's been seen to write 4); generous, since it's a kilobyte a frame
+constexpr size_t kScalerSlack = 256;
+
 class FfmpegDecoder : public VideoDecoder {
 public:
     ~FfmpegDecoder() override {
@@ -224,6 +228,11 @@ private:
                                        1 << 16);
         out.width = dw;
         out.height = dh;
+        // room past the last row: swscale's SIMD writes whole blocks, so at a
+        // width that isn't a multiple of 8 its last row runs past the end (16
+        // bytes at 1436 or 1484 wide, measured with FFmpeg 8.1), which broke
+        // the heap and aborted the game when the vector was freed
+        out.pixels.reserve(size_t(dw) * dh + kScalerSlack);
         out.pixels.resize(size_t(dw) * dh);
         uint8_t* dst[4] = {reinterpret_cast<uint8_t*>(out.pixels.data()), nullptr, nullptr,
                            nullptr};
