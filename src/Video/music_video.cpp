@@ -121,13 +121,15 @@ public:
     }
 
     // a new offset, or map, for the song's video (auto-sync's); one offset
-    // takes the place of any segments
-    void SetStartTime(uint64_t song, double seconds, std::vector<VideoSegment> later = {}) {
+    // takes the place of any segments, at the song's speed
+    void SetStartTime(uint64_t song, double seconds, std::vector<VideoSegment> later = {},
+                      double rate = 1.0) {
         std::lock_guard lock(mutex_);
         if (song != song_ || !file_) return;
         file_->start_time = seconds;
         file_->start_time_set = true;
         file_->segments = std::move(later);
+        file_->rate = rate;
         // the decoder seeks to the new place from the next frame
         wake_.notify_one();
     }
@@ -421,8 +423,9 @@ void SetMusicVideoStartTime(uint64_t song, double seconds) {
     ThePlayer().SetStartTime(song, seconds);
 }
 
-void SetMusicVideoSegments(uint64_t song, double start_time, std::vector<VideoSegment> later) {
-    ThePlayer().SetStartTime(song, start_time, std::move(later));
+void SetMusicVideoSegments(uint64_t song, double start_time, std::vector<VideoSegment> later,
+                           double rate) {
+    ThePlayer().SetStartTime(song, start_time, std::move(later), rate);
 }
 
 namespace {

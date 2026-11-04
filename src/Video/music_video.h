@@ -44,8 +44,9 @@ bool BlackVenue();
 std::optional<VideoFile> CurrentMusicVideo(uint64_t& song);
 void SetMusicVideoStartTime(uint64_t song, double seconds);
 // a map of segments in its place (sync_align.h's AlignSegments: the first
-// part's offset, and the parts after it), the same way
-void SetMusicVideoSegments(uint64_t song, double start_time, std::vector<VideoSegment> later);
+// part's offset, the parts after it, and its speed), the same way
+void SetMusicVideoSegments(uint64_t song, double start_time, std::vector<VideoSegment> later,
+                           double rate = 1.0);
 
 // music_videos_folder's folders, resolved, the first first
 std::vector<std::filesystem::path> MusicVideoFolders();

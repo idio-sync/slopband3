@@ -41,12 +41,15 @@ std::optional<VideoFile> g_video;
 void Apply(uint64_t song, const Match& m) {
     double start = m.result.offset;
     std::vector<VideoSegment> later;
-    if (m.map && m.result.confident) SplitMap(*m.map, start, later);
-    SetMusicVideoSegments(song, start, std::move(later));
+    double rate = 1.0;
+    if (m.map && m.result.confident && SplitMap(*m.map, start, later)) rate = m.map->rate;
+    SetMusicVideoSegments(song, start, std::move(later), rate);
 }
 
 std::string Parts(const SyncResult& r) {
-    return r.parts > 1 ? std::format(" in {} parts", r.parts) : std::string();
+    std::string out = r.parts > 1 ? std::format(" in {} parts", r.parts) : std::string();
+    if (r.rate != 1.0) out += std::format(" at {:.3f}% speed", r.rate * 100);
+    return out;
 }
 
 void Align(uint64_t song, VideoFile video, std::vector<float> song_env) {

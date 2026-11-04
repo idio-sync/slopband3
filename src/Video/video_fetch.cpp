@@ -134,7 +134,9 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     if (!WriteIniValues(video, {{"video_source", value(!source.empty(), source)},
                                 {"video_pinned", value(pinned, "1")}}) ||
         (offset ? !WriteMatch(video, *match)
-                : !WriteIniValues(video, {{"video_start_time", std::nullopt}, {"video_segments", std::nullopt}}))) {
+                : !WriteIniValues(video, {{"video_start_time", std::nullopt},
+                                          {"video_segments", std::nullopt},
+                                          {"video_rate", std::nullopt}}))) {
         error = "its .ini couldn't be written";
         return false;
     }

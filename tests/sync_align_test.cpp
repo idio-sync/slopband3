@@ -280,6 +280,29 @@ TEST_CASE("a whole song is matched as a map, a capture's stretch as one offset")
     CHECK(std::abs(capture.result.offset - 4.0) < 0.01);
 }
 
+TEST_CASE("a video at another speed is mapped at it, to the song's end") {
+    for (const double speed : {1.0 / 1.001, 1.0015}) {
+        CAPTURE(speed);
+        const std::vector<float> song = MakeSong(200.0, 44100, 30);
+        // the song from 6 s into the video; its samples read as 48 kHz times
+        // `speed`, so its time runs 1/speed as fast as the song's
+        const std::vector<float> video = Splice(song, 44100, 48000, {{-1, 6.0}, {0.0, 200.0}});
+        const SegmentMap m = AlignSegments(Envelope(song, 44100), Envelope(video, int(std::lround(48000 * speed))));
+        REQUIRE(m.found);
+        CHECK(m.rate == doctest::Approx(1.0 / speed).epsilon(0.0002));
+        REQUIRE(m.segments.size() == 1);
+        CHECK(std::abs(*m.segments[0].offset - 6.0 / speed) < 0.02);
+        CHECK(m.coverage > 0.95);
+        CHECK(m.confident);
+    }
+}
+
+TEST_CASE("a video at the song's speed keeps it") {
+    const std::vector<float> song = MakeSong(200.0, 44100, 31);
+    const std::vector<float> video = Splice(song, 44100, 48000, {{-1, 6.0}, {0.0, 200.0}});
+    CHECK(AlignSegments(Envelope(song, 44100), Envelope(video, 48000)).rate == 1.0);
+}
+
 TEST_CASE("an unrelated soundtrack maps nothing surely") {
     const std::vector<float> song = MakeSong(120.0, 44100, 26);
     const std::vector<float> other = MakeSong(150.0, 48000, 999);

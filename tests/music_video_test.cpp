@@ -506,6 +506,20 @@ TEST_CASE("a song's time maps to its video's through the segments") {
     CHECK_FALSE(VideoTimeAt(f, 130.0));
     CHECK(VideoTimeAt(f, 160.0) == 130.0);
     CHECK(SegmentAt(f, 160.0) == 3);
+    // a video at another speed: its time runs at that rate in every part
+    f.rate = 0.999;
+    CHECK(VideoTimeAt(f, 10.0) == doctest::Approx(10.0 * 0.999 - 1.0));
+    CHECK(VideoTimeAt(f, 160.0) == doctest::Approx(160.0 * 0.999 - 30.0));
+    CHECK_FALSE(VideoTimeAt(f, 130.0));
+}
+
+TEST_CASE("video_rate is read as a speed, 1 without one or for one far off") {
+    CHECK(ParseRate("") == 1.0);
+    CHECK(ParseRate("[song]\nvideo_rate = 0.998855\n") == 0.998855);
+    CHECK(ParseRate("video_rate = 2\n") == 1.0);
+    CHECK(ParseRate("video_rate = fast\n") == 1.0);
+    CHECK(FormatRate(0.998855) == "0.998855");
+    CHECK_FALSE(FormatRate(1.0));
 }
 
 TEST_CASE("a map is written as video_start_time and video_segments, read back alike") {
@@ -533,20 +547,32 @@ TEST_CASE("a map is written as video_start_time and video_segments, read back al
     found = FindVideo({root}, "song1");
     CHECK(found->start_time == -2.0);
     CHECK(found->segments.empty());
+    CHECK(found->rate == 1.0);
     CHECK_FALSE(FindIniValue(ReadIni(video), "video_segments"));
+    CHECK_FALSE(FindIniValue(ReadIni(video), "video_rate"));
+    // at another speed: video_rate, read back as the video's
+    m.rate = 0.999;
+    CHECK(WriteSegmentMap(video, m));
+    CHECK(FindVideo({root}, "song1")->rate == 0.999);
+    m.rate = 1.0;
+    CHECK(WriteSegmentMap(video, m));
+    CHECK_FALSE(FindIniValue(ReadIni(video), "video_rate"));
     // a match: a sure map's parts, else one offset, which takes old parts out
     Match match;
     match.map = SegmentMap{true, {{0.0, 1.0, 0.8}, {50.0, 9.0, 0.8}}, 1.0, 0.8, true};
     match.result.found = match.result.confident = true;
     match.result.offset = 1.0;
+    match.map->rate = 1.002;
     CHECK(WriteMatch(video, match));
     CHECK(FindIniValue(ReadIni(video), "video_segments") == "50000:9000");
+    CHECK(FindIniValue(ReadIni(video), "video_rate") == "1.002000");
     match.result.confident = false;
     match.result.offset = 1.5;
     CHECK(WriteMatch(video, match));
     found = FindVideo({root}, "song1");
     CHECK(found->start_time == 1.5);
     CHECK(found->segments.empty());
+    CHECK(found->rate == 1.0);
     fs::remove_all(root);
 }
 
@@ -594,6 +620,7 @@ TEST_CASE("an alignment's result is saved as text and read back") {
     r.margin = 1.52;
     r.onset_score = 0.13;
     r.confident = true;
+    r.rate = 0.998855;
     const std::optional<SyncResult> back = ParseResult(ResultText(r));
     REQUIRE(back);
     CHECK(back->offset == doctest::Approx(-3.252));
@@ -601,5 +628,8 @@ TEST_CASE("an alignment's result is saved as text and read back") {
     CHECK(back->margin == doctest::Approx(1.52));
     CHECK(back->onset_score == doctest::Approx(0.13));
     CHECK(back->confident);
+    CHECK(back->rate == doctest::Approx(0.998855));
+    // one from before speeds: 1
+    CHECK(ParseResult("offset = 1.0\nscore = 1\nmargin = 1\nonset = 1\nconfident = 1\n")->rate == 1.0);
     CHECK_FALSE(ParseResult("offset = 1.0\n"));
 }

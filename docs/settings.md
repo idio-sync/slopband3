@@ -315,6 +315,11 @@ a negative one starts it that far into the song.
   (`video_segments = 61500:4100, 143000:gap`). At each change the video jumps to the next
   part. A stretch the soundtracks match poorly (a quiet part mixed otherwise) is played
   through, and a riff heard again elsewhere in the video doesn't move the song there.
+- **A video at another speed** than its song (a film or tape transfer: NTSC's 29.97 fps runs
+  0.1% slow), whose offset slides on through the song, gets `video_rate`: the video's seconds
+  a second of the song (`video_rate = 0.998855`). Each part's offset is then the video's time
+  at the song's start on that part's line. Without it, 0.1% is 0.2 s out by a three-minute
+  song's end.
 - **By hand:** while a video plays, `[` shows it 50 ms earlier and `]` 50 ms later
   (`bind_music_video_earlier`, `bind_music_video_later`); each press is saved to the `.ini`.
   Earlier is for a singer whose lips move after the sound. In a video with parts it moves only

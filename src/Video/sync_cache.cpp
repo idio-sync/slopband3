@@ -51,9 +51,9 @@ size_t EnvelopeFrames(const std::filesystem::path& path) {
 
 std::string ResultText(const SyncResult& r) {
     return std::format("offset = {:.3f}\nscore = {:.3f}\nmargin = {:.3f}\nonset = {:.3f}\n"
-                       "confident = {}\nparts = {}\ncoverage = {:.3f}\n",
+                       "confident = {}\nparts = {}\ncoverage = {:.3f}\nrate = {:.6f}\n",
                        r.offset, r.score, r.margin, r.onset_score, r.confident ? 1 : 0, r.parts,
-                       r.coverage);
+                       r.coverage, r.rate);
 }
 
 std::optional<SyncResult> ParseResult(std::string_view text) {
@@ -77,6 +77,8 @@ std::optional<SyncResult> ParseResult(std::string_view text) {
         // not in a result from before segment maps
         else if (key == "parts") r.parts = v >= 1 ? int(v) : 1;
         else if (key == "coverage") r.coverage = v;
+        // not in a result from before speeds
+        else if (key == "rate" && v >= 0.9 && v <= 1.1) r.rate = v;
     }
     if (fields < 5) return std::nullopt;
     r.found = true;

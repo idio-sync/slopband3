@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -45,6 +46,22 @@ std::optional<std::string> FindIniValue(std::string_view ini, std::string_view k
         return std::string(Trim(line.substr(eq + 1)));
     }
     return std::nullopt;
+}
+
+double ParseRate(std::string_view ini) {
+    const std::optional<std::string> value = FindIniValue(ini, "video_rate");
+    if (!value) return 1.0;
+    double rate = 0;
+    const auto [ptr, ec] = std::from_chars(value->data(), value->data() + value->size(), rate);
+    if (ec != std::errc() || !(rate >= 0.9 && rate <= 1.1)) return 1.0;
+    return rate;
+}
+
+std::optional<std::string> FormatRate(double rate) {
+    if (std::abs(rate - 1.0) < 1e-7) return std::nullopt;
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.6f", rate);
+    return std::string(text);
 }
 
 std::optional<double> FindStartTime(std::string_view ini) {
@@ -164,7 +181,7 @@ std::optional<double> VideoTimeAt(const VideoFile& file, double song_time) {
     const std::optional<double> offset = k == 0 ? std::optional<double>(file.start_time)
                                                 : file.segments[k - 1].offset;
     if (!offset) return std::nullopt;
-    return song_time + *offset;
+    return song_time * file.rate + *offset;
 }
 
 std::string ReadIni(const std::filesystem::path& video) {
@@ -192,13 +209,15 @@ bool WriteSegmentMap(const std::filesystem::path& video, const SegmentMap& map) 
     if (!SplitMap(map, start, later)) return false;
     return WriteIniValues(
         video, {{"video_start_time", std::to_string(std::llround(start * 1000.0))},
-                {"video_segments", later.empty() ? std::nullopt : std::optional<std::string>(FormatSegments(later))}});
+                {"video_segments", later.empty() ? std::nullopt : std::optional<std::string>(FormatSegments(later))},
+                {"video_rate", FormatRate(map.rate)}});
 }
 
 bool WriteMatch(const std::filesystem::path& video, const Match& match) {
     if (match.map && match.result.confident) return WriteSegmentMap(video, *match.map);
     return WriteIniValues(video, {{"video_start_time", std::to_string(std::llround(match.result.offset * 1000.0))},
-                                  {"video_segments", std::nullopt}});
+                                  {"video_segments", std::nullopt},
+                                  {"video_rate", std::nullopt}});
 }
 
 std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& folders,
@@ -221,6 +240,7 @@ std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& fol
                 file.source = FindIniValue(text, "video_source").value_or("");
                 file.pinned = FindIniValue(text, "video_pinned").value_or("") == "1";
                 file.segments = ParseSegments(FindIniValue(text, "video_segments").value_or(""));
+                file.rate = ParseRate(text);
             }
             return file;
         }

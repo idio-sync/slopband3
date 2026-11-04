@@ -68,6 +68,8 @@ struct SyncResult {
     // the share of the song it covers; 1 and 0 for one offset
     int parts = 1;
     double coverage = 0.0;
+    // a segment map's speed (SegmentMap::rate); 1 for one offset
+    double rate = 1.0;
 };
 
 // The video envelope's offset against the song's: song frame t matches video
@@ -88,8 +90,9 @@ inline constexpr double kMinMargin = 1.3;
 inline constexpr double kMinOnsetScore = 0.08;
 
 // A stretch of the song, from song_start to the next one's (or the song's
-// end), and the video's time over it: song time + offset. No offset is a gap:
-// the video hasn't this part of the song.
+// end), and the video's time over it: song time * rate + offset, rate being
+// the map's (SegmentMap::rate; 1 but for a video at another speed). No
+// offset is a gap: the video hasn't this part of the song.
 struct VideoSegment {
     double song_start = 0.0;
     std::optional<double> offset;
@@ -109,6 +112,11 @@ struct SegmentMap {
     // unrelated soundtrack doesn't pass for a map
     double support = 0.0;
     bool confident = false;
+    // the video's seconds a second of the song: 1, but for a soundtrack at
+    // another speed (a film or tape transfer: NTSC's 1000/1001 slows it
+    // 0.1%), whose offset slides on through the song; each segment's offset
+    // is the video's time at the song's start on that part's line
+    double rate = 1.0;
 };
 
 // The song's envelope against the video's, a part at a time: each 10 s
@@ -116,7 +124,9 @@ struct SegmentMap {
 // and a path through them chosen that changes offset only where the match
 // holds the new one for a while (so a chorus heard again elsewhere in the
 // video doesn't pull the song there); each change is then placed to the
-// frame. Offsets searched from min_offset to max_offset seconds.
+// frame. Offsets searched from min_offset to max_offset seconds. A video at
+// another speed (its offset sliding steadily through the song) is found by
+// the slide across the first map's parts, and mapped again at that speed.
 SegmentMap AlignSegments(std::span<const float> song, std::span<const float> video,
                          double min_offset = -120.0, double max_offset = 600.0);
 
@@ -126,6 +136,10 @@ inline constexpr double kMinCoverage = 0.5;
 inline constexpr double kMinSegmentScore = 0.4;
 inline constexpr double kMinSupport = 0.5;
 inline constexpr int kMaxJumps = 4;
+// the speeds a map takes: a slide under kMinDrift (0.03%: 0.05 s over a
+// three-minute song) is the same speed; over kMaxDrift isn't looked for
+inline constexpr double kMinDrift = 0.0003;
+inline constexpr double kMaxDrift = 0.005;
 
 // The match auto-sync and finding videos make: over a song's whole sound
 // (from its package), a segment map, summed up as a SyncResult (its first

@@ -32,6 +32,9 @@ struct VideoFile {
     // AlignSegments), the parts after the first, whose offset is start_time;
     // none for one offset throughout
     std::vector<VideoSegment> segments;
+    // video_rate: the video's seconds a second of the song, for a soundtrack
+    // at another speed (SegmentMap::rate); 1 without it
+    double rate = 1.0;
 };
 
 // "61500:4100, 143000:gap": each part's start in the song and its offset (or
@@ -42,7 +45,8 @@ std::string FormatSegments(const std::vector<VideoSegment>& later);
 // which part the song's time is in: 0 the first (start_time's), k the
 // segments' k-1th
 size_t SegmentAt(const VideoFile& file, double song_time);
-// the video's time at the song's, or none in a gap
+// the video's time at the song's (song time * rate + its part's offset), or
+// none in a gap
 std::optional<double> VideoTimeAt(const VideoFile& file, double song_time);
 
 // a key and its value for an .ini; no value takes the key out
@@ -77,6 +81,11 @@ double ParseStartTime(std::string_view ini);
 std::optional<double> FindStartTime(std::string_view ini);
 // a key's value in an .ini's text, trimmed; none without it
 std::optional<std::string> FindIniValue(std::string_view ini, std::string_view key);
+// video_rate in an .ini's text; 1 without it, or for one that isn't a speed
+// a map takes (sync_align.h's kMaxDrift, with room for one set by hand)
+double ParseRate(std::string_view ini);
+// a rate as video_rate's value, or none (taking it out) for 1
+std::optional<std::string> FormatRate(double rate);
 
 // The .ini's text with each key set to its value: its line replaced where
 // there is one, else added under [song] (made if missing); a key with no
@@ -89,14 +98,14 @@ std::string WithStartTime(std::string_view ini, double seconds);
 bool WriteIniValues(const std::filesystem::path& video, const std::vector<IniValue>& values);
 bool WriteStartTime(const std::filesystem::path& video, double seconds);
 // A map as video_start_time (its first matched part's offset, which also
-// covers a gap before it: the video hasn't begun there) and video_segments
-// (the rest; taken out for a map of one part)
+// covers a gap before it: the video hasn't begun there), video_segments
+// (the rest; taken out for a map of one part) and video_rate (taken out at 1)
 bool WriteSegmentMap(const std::filesystem::path& video, const SegmentMap& map);
 // the map as those two: its first matched part's offset and the parts after;
 // false with none matched
 bool SplitMap(const SegmentMap& map, double& start, std::vector<VideoSegment>& later);
 // a match (sync_align.h's MatchSong) as the .ini's: a sure map's parts, else
-// its first offset alone, which takes any video_segments out
+// its first offset alone, which takes any video_segments and video_rate out
 bool WriteMatch(const std::filesystem::path& video, const Match& match);
 // the video's .ini's text; "" without one
 std::string ReadIni(const std::filesystem::path& video);

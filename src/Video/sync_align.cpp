@@ -252,9 +252,8 @@ struct Run {
     int matched = 0;           // how many do
 };
 
-}
-
-SegmentMap AlignSegments(std::span<const float> song_env, std::span<const float> video_env,
+// AlignSegments' map with the video at the song's speed
+SegmentMap MapAtOneSpeed(std::span<const float> song_env, std::span<const float> video_env,
                          double min_offset, double max_offset) {
     SegmentMap map;
     if (song_env.size() < size_t(kEnvelopeRate) * 15 || video_env.empty()) return map;
@@ -574,6 +573,175 @@ SegmentMap AlignSegments(std::span<const float> song_env, std::span<const float>
     return map;
 }
 
+// The rate - 1 a map's video slides at against the song: each 20 s stretch's
+// offset to the frame, near its part's (a gap's, the nearest part's before,
+// else after), and the line through them all (each part its own, at one
+// slope). 0 for none to be sure of.
+constexpr double kDriftWindow = 20.0;
+constexpr double kDriftHop = 5.0;
+// how far round its part's offset a stretch's is looked for, then round the
+// line's (seconds); a stretch that matches worse than kDriftMatch counts not
+constexpr double kDriftReach = 0.4;
+constexpr double kDriftNear = 0.1;
+constexpr double kDriftMatch = 0.3;
+// the line needs this many stretches over this many seconds, and to slide
+// this far over them, more than kDriftFit times its stretches' spread round it
+constexpr int kDriftStretches = 8;
+constexpr double kDriftSpan = 60.0;
+constexpr double kDriftSeconds = 0.04;
+constexpr double kDriftFit = 3.0;
+
+double Drift(std::span<const float> song_env, std::span<const float> video_env, const SegmentMap& map) {
+    const std::vector<float> song = Smooth(Normalize(song_env), 4);
+    const std::vector<float> video = Smooth(Normalize(video_env), 4);
+    const long window = long(kDriftWindow * kEnvelopeRate);
+    // each part's offset, or the nearest part's for a gap
+    std::vector<std::optional<double>> part_offset(map.segments.size());
+    std::vector<int> part_of(map.segments.size(), -1);
+    for (size_t i = 0; i < map.segments.size(); i++) {
+        if (map.segments[i].offset) {
+            part_offset[i] = map.segments[i].offset;
+            part_of[i] = int(i);
+        }
+    }
+    for (size_t i = 1; i < map.segments.size(); i++)
+        if (part_of[i] < 0) part_of[i] = part_of[i - 1];
+    for (size_t i = map.segments.size(); i-- > 1;)
+        if (part_of[i - 1] < 0) part_of[i - 1] = part_of[i];
+    struct Stretch {
+        double t;      // its middle, song seconds
+        int part;      // whose line
+        double base;   // that part's offset
+        double off;    // its own
+        double weight;
+    };
+    std::vector<Stretch> stretches;
+    for (long t0 = 0; t0 + window <= long(song.size()); t0 += long(kDriftHop * kEnvelopeRate)) {
+        const double t = (double(t0) + window / 2.0) / kEnvelopeRate;
+        size_t seg = 0;
+        while (seg + 1 < map.segments.size() && map.segments[seg + 1].song_start <= t) seg++;
+        if (part_of[seg] < 0) return 0.0;
+        const double base = *map.segments[size_t(part_of[seg])].offset;
+        stretches.push_back({t, part_of[seg], base, base, 0.0});
+    }
+    // each stretch's best offset within `reach` of `around`; weight 0 where
+    // it matches too little, or the best is at the reach's edge
+    const auto find = [&](Stretch& s, double around, double reach) {
+        const long t0 = long((s.t - kDriftWindow / 2) * kEnvelopeRate);
+        const long lo = std::lround((around - reach) * kEnvelopeRate);
+        const long hi = std::lround((around + reach) * kEnvelopeRate);
+        double best = -2.0;
+        long at = lo;
+        for (long lag = lo; lag <= hi; lag++) {
+            const double c = WindowCorr(song, video, t0, window, lag, window * 3 / 4);
+            if (c > best) {
+                best = c;
+                at = lag;
+            }
+        }
+        s.off = double(at) / kEnvelopeRate;
+        s.weight = best >= kDriftMatch && at > lo && at < hi ? best : 0.0;
+    };
+    // the slope of off - base against t, each part about its own mean
+    const auto fit = [&](double& slope, std::vector<double>& mean_t, std::vector<double>& mean_d) {
+        const size_t parts = map.segments.size();
+        std::vector<double> w(parts, 0.0);
+        mean_t.assign(parts, 0.0);
+        mean_d.assign(parts, 0.0);
+        for (const Stretch& s : stretches) {
+            w[size_t(s.part)] += s.weight;
+            mean_t[size_t(s.part)] += s.weight * s.t;
+            mean_d[size_t(s.part)] += s.weight * (s.off - s.base);
+        }
+        for (size_t k = 0; k < parts; k++) {
+            if (w[k] <= 0) continue;
+            mean_t[k] /= w[k];
+            mean_d[k] /= w[k];
+        }
+        double num = 0, den = 0;
+        for (const Stretch& s : stretches) {
+            const double dt = s.t - mean_t[size_t(s.part)];
+            num += s.weight * dt * (s.off - s.base - mean_d[size_t(s.part)]);
+            den += s.weight * dt * dt;
+        }
+        if (den <= 0) return false;
+        slope = num / den;
+        return true;
+    };
+    for (Stretch& s : stretches) find(s, s.base, kDriftReach);
+    double slope = 0;
+    std::vector<double> mean_t, mean_d;
+    if (!fit(slope, mean_t, mean_d)) return 0.0;
+    // again, each stretch near the line: one that took a beat either side of
+    // its place first now finds its own
+    const auto line = [&](const Stretch& s) {
+        return s.base + mean_d[size_t(s.part)] + slope * (s.t - mean_t[size_t(s.part)]);
+    };
+    for (Stretch& s : stretches) find(s, line(s), kDriftNear);
+    if (!fit(slope, mean_t, mean_d)) return 0.0;
+    // what it comes to
+    int counted = 0;
+    double first = 1e300, last = -1e300, spread = 0, weights = 0;
+    for (const Stretch& s : stretches) {
+        if (s.weight <= 0) continue;
+        counted++;
+        first = std::min(first, s.t);
+        last = std::max(last, s.t);
+        const double r = s.off - line(s);
+        spread += s.weight * r * r;
+        weights += s.weight;
+    }
+    if (counted < kDriftStretches || last - first < kDriftSpan) return 0.0;
+    spread = std::sqrt(spread / weights);
+    const double slide = std::abs(slope) * (last - first);
+    if (std::abs(slope) < kMinDrift || std::abs(slope) > kMaxDrift || slide < kDriftSeconds ||
+        slide < kDriftFit * spread)
+        return 0.0;
+    return slope;
+}
+
+// the video's envelope at the song's speed: frame u of it is the video's at
+// u * rate
+std::vector<float> AtRate(std::span<const float> video, double rate) {
+    const size_t count = size_t(double(video.size()) / rate);
+    std::vector<float> out(count, 0.0f);
+    for (size_t u = 0; u < count; u++) {
+        const double pos = double(u) * rate;
+        const size_t k = size_t(pos);
+        if (k + 1 >= video.size()) {
+            out[u] = k < video.size() ? video[k] : 0.0f;
+            continue;
+        }
+        const double f = pos - double(k);
+        out[u] = float(video[k] * (1.0 - f) + video[k + 1] * f);
+    }
+    return out;
+}
+
+// how much of the song a map has, and how well
+double Worth(const SegmentMap& m) { return m.found ? m.coverage * m.score : 0.0; }
+
+}
+
+SegmentMap AlignSegments(std::span<const float> song_env, std::span<const float> video_env,
+                         double min_offset, double max_offset) {
+    SegmentMap map = MapAtOneSpeed(song_env, video_env, min_offset, max_offset);
+    if (!map.found) return map;
+    const double drift = Drift(song_env, video_env, map);
+    if (drift == 0.0) return map;
+    // Mapped again with the video at the song's speed: song frame t matches
+    // its frame t + lag, the video's (t + lag) * rate, so each offset is
+    // lag * rate
+    const double rate = 1.0 + drift;
+    const std::vector<float> stretched = AtRate(video_env, rate);
+    SegmentMap again = MapAtOneSpeed(song_env, stretched, min_offset / rate, max_offset / rate);
+    if (!again.found || (map.confident && !again.confident) || Worth(again) <= Worth(map)) return map;
+    for (VideoSegment& s : again.segments)
+        if (s.offset) *s.offset *= rate;
+    again.rate = rate;
+    return again;
+}
+
 Match MatchSong(std::span<const float> song, std::span<const float> video, double min_overlap) {
     Match m;
     if (song.size() < size_t(kMinMapSeconds * kEnvelopeRate)) {
@@ -586,6 +754,7 @@ Match MatchSong(std::span<const float> song, std::span<const float> video, doubl
     r.score = r.onset_score = m.map->score;
     r.coverage = m.map->coverage;
     r.confident = m.map->confident;
+    r.rate = m.map->rate;
     // the parts after a gap before the first: that gap is the video's not
     // having begun
     size_t first = 0;
