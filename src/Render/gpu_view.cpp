@@ -480,13 +480,18 @@ uint32_t NextPow2(uint32_t v) {
 }
 
 // A texture's size class (its array's layer size): powers of two, at least
-// kMinClassSize, at most 2:1, so few arrays are needed. An array has its
-// class's full chain; a texture's levels sit in each level's corner.
+// kMinClassSize, and unless `wide` at most 2:1, so few arrays are needed. An
+// array has its class's full chain; a texture's levels sit in each level's
+// corner. `wide` (RasterOptions::wide_layers) lets a wide texture fill its
+// layer, so the device's sampler can filter it: the menus' 512x64 and
+// 1024x256 panels were the shader's to filter, by PSMain, about 2.3 ms of a
+// 1080p song select frame on a Steam Deck, for some 20 MB more arrays.
 constexpr uint32_t kMinClassSize = 64;
 
-void SizeClass(uint32_t w, uint32_t h, uint32_t& cw, uint32_t& ch) {
+void SizeClass(uint32_t w, uint32_t h, uint32_t& cw, uint32_t& ch, bool wide) {
     cw = std::max(kMinClassSize, NextPow2(w));
     ch = std::max(kMinClassSize, NextPow2(h));
+    if (wide) return;
     cw = std::max(cw, ch / 2);
     ch = std::max(ch, cw / 2);
 }
@@ -1162,6 +1167,9 @@ struct GpuRenderer::Impl {
     // a layer in its size class's `format` array, growing the array if full
     // and none of its textures can go
     bool PlaceTexture(Tex& tx, SDL_GPUTextureFormat format);
+    // the frame's RasterOptions::wide_layers, with hardware_sampling: where
+    // PlaceTexture and premaking put textures (SizeClass)
+    bool wide_layers = false;
     // the texels a copy of a `texels`-long level into a BC array's
     // `level_size`-long level spans: whole blocks, which on Vulkan stop at the
     // level's edge
@@ -2369,7 +2377,7 @@ bool GpuRenderer::Impl::PlaceInArena() {
 bool GpuRenderer::Impl::PlaceTexture(Tex& tx, SDL_GPUTextureFormat format) {
     const Texture& t = *tx.keep;
     uint32_t w, h;
-    SizeClass(t.width, t.height, w, h);
+    SizeClass(t.width, t.height, w, h, wide_layers);
     TexArray& a = tex_arrays[ArrayKey(w, h, format)];
     a.w = w;
     a.h = h;
@@ -2671,7 +2679,7 @@ bool GpuRenderer::Impl::Premake(const RasterOptions& o) {
                                                     : bc_formats && o.bc_textures))
             format = kept;
         uint32_t w, h;
-        SizeClass(t.width, t.height, w, h);
+        SizeClass(t.width, t.height, w, h, wide_layers);
         const uint64_t key = ArrayKey(w, h, format);
         if (tex_arrays.count(key)) continue;
         const uint32_t layers = FirstArrayLayers(w, h, format);
@@ -3805,6 +3813,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                std::vector<uint32_t>* rgba, GpuStats& st, int pre_pass,
                                bool ahead_pass) {
     const Ahead ahead_was = std::exchange(ahead, Ahead{});
+    wide_layers = o.wide_layers && o.hardware_sampling;
     // RenderEyes' second view, drawn from this plan after the first: an
     // eye's output, never a world pass's or the world ahead's (which Render
     // draws by calling itself; RenderEyes leaves out worlds that refract)

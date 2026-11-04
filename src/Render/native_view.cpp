@@ -1241,6 +1241,7 @@ class Renderer {
                 o.normal_maps = REXCVAR_GET(native_view_normal_maps);
                 o.filtering = REXCVAR_GET(native_view_texture_filtering);
                 o.hardware_sampling = REXCVAR_GET(native_view_hardware_sampling);
+                o.wide_layers = REXCVAR_GET(native_view_wide_layers);
                 o.shader_variants = REXCVAR_GET(native_view_shader_variants);
                 o.instancing = REXCVAR_GET(native_view_instancing);
                 o.hoist_passes = REXCVAR_GET(native_view_hoist_passes);

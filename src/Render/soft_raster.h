@@ -192,6 +192,10 @@ struct RasterOptions {
     // GPU (native_view_hardware_sampling), with filtering: the device's
     // samplers filter the textures they can (gpu_view.cpp's HardwareSampler)
     bool hardware_sampling = false;
+    // GPU (native_view_wide_layers), with hardware_sampling: texture arrays
+    // at any aspect, not at most 2:1, so a wide texture fills its layer and
+    // the device's sampler filters it (gpu_view.cpp's SizeClass)
+    bool wide_layers = false;
     // GPU (native_view_shader_variants): draws whose shading fits one of
     // PSMain's variants (build_shaders.py's MESH_VARIANTS) use it
     bool shader_variants = false;

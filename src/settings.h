@@ -229,6 +229,7 @@ REXCVAR_DECLARE(bool, native_view_record_targets);
 REXCVAR_DECLARE(bool, native_view_normal_maps);
 REXCVAR_DECLARE(bool, native_view_texture_filtering);
 REXCVAR_DECLARE(bool, native_view_hardware_sampling);
+REXCVAR_DECLARE(bool, native_view_wide_layers);
 REXCVAR_DECLARE(bool, native_view_shader_variants);
 REXCVAR_DECLARE(bool, native_view_instancing);
 REXCVAR_DECLARE(bool, native_view_hoist_passes);

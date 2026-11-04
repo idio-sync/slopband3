@@ -434,6 +434,7 @@ public:
         options.normal_maps = REXCVAR_GET(native_view_normal_maps);
         options.filtering = REXCVAR_GET(native_view_texture_filtering);
         options.hardware_sampling = REXCVAR_GET(native_view_hardware_sampling);
+        options.wide_layers = REXCVAR_GET(native_view_wide_layers);
         options.shader_variants = REXCVAR_GET(native_view_shader_variants);
         options.instancing = REXCVAR_GET(native_view_instancing);
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
@@ -1222,6 +1223,7 @@ public:
         options.normal_maps = REXCVAR_GET(native_view_normal_maps);
         options.filtering = REXCVAR_GET(native_view_texture_filtering);
         options.hardware_sampling = REXCVAR_GET(native_view_hardware_sampling);
+        options.wide_layers = REXCVAR_GET(native_view_wide_layers);
         options.shader_variants = REXCVAR_GET(native_view_shader_variants);
         options.instancing = REXCVAR_GET(native_view_instancing);
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
