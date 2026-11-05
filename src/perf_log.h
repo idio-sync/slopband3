@@ -39,6 +39,15 @@ struct Frame {
     float worker_ms = 0, plan_ms = 0, upload_ms = 0, record_ms = 0, submit_ms = 0, wait_ms = 0;
     float game_ms = 0, capture_ms = 0;
     uint32_t draws = 0;
+    // a camera cut (CameraCuts), and what the frame's new content cost the
+    // worker: decoding it, the world passes before the frame, the walk
+    // placing it, texture passes drawn, textures and meshes sent (KB),
+    // textures and meshes drawn for the first time, render targets made
+    // and texture arrays made or grown
+    bool cut = false;
+    float decode_ms = 0, pre_ms = 0, walk_ms = 0;
+    uint32_t passes = 0, texture_kb = 0, mesh_kb = 0, textures_first = 0, meshes_first = 0;
+    uint32_t targets_made = 0, arrays_grown = 0;
 };
 void FrameDrawn(const Frame& f);
 

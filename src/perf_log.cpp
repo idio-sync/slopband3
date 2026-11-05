@@ -576,7 +576,9 @@ class Logger {
             if (!frames_) return;
             std::fputs("t_ms,type,frame,kind,interval_ms,latency_ms,repeat,skipped,"
                        "taken_ms,worker_ms,plan_ms,upload_ms,record_ms,submit_ms,gpu_ms,"
-                       "wait_ms,publish_ms,capture_ms,draws\n",
+                       "wait_ms,publish_ms,capture_ms,draws,cut,decode_ms,pre_ms,walk_ms,passes,"
+                       "texture_kb,mesh_kb,textures_first,meshes_first,targets_made,"
+                       "arrays_grown\n",
                        frames_);
         }
         static constexpr const char* kKinds[] = {"world", "post", "between", "full"};
@@ -590,22 +592,25 @@ class Logger {
             const double t = double(e.at - start) / 1e6;
             switch (e.type) {
             case Event::kPaint:
-                std::fprintf(frames_, "%.3f,paint,%llu,%s,%.2f,%.2f,%d,%u,,,,,,,,,,,\n", t,
+                std::fprintf(frames_, "%.3f,paint,%llu,%s,%.2f,%.2f,%d,%u,,,,,,,,,,,,,,,,,,,,,,\n", t,
                              (unsigned long long)e.serial, e.native ? "native" : "other",
                              e.interval_ms, e.latency_ms, e.repeat ? 1 : 0, e.skipped);
                 break;
             case Event::kGame:
-                std::fprintf(frames_, "%.3f,game,,,%.2f,,,,,,,,,,,,,,\n", t, e.interval_ms);
+                std::fprintf(frames_, "%.3f,game,,,%.2f,,,,,,,,,,,,,,,,,,,,,,,,,\n", t, e.interval_ms);
                 break;
             case Event::kFrame: {
                 const Frame& f = e.frame;
                 std::fprintf(frames_,
                              "%.3f,frame,%llu,%s,,,,,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,"
-                             "%.2f,%.2f,%u\n",
+                             "%.2f,%.2f,%u,%d,%.2f,%.2f,%.2f,%u,%u,%u,%u,%u,%u,%u\n",
                              t, (unsigned long long)f.frame, kKinds[f.kind & 3],
                              ms(f.presented, f.taken), f.worker_ms, f.plan_ms, f.upload_ms,
                              f.record_ms, f.submit_ms, ms(f.submitted, f.done), f.wait_ms,
-                             ms(f.presented, f.published), f.capture_ms, f.draws);
+                             ms(f.presented, f.published), f.capture_ms, f.draws, f.cut ? 1 : 0,
+                             f.decode_ms, f.pre_ms, f.walk_ms, f.passes, f.texture_kb,
+                             f.mesh_kb, f.textures_first, f.meshes_first, f.targets_made,
+                             f.arrays_grown);
                 break;
             }
             }

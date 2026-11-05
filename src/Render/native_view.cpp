@@ -2336,6 +2336,17 @@ class Renderer {
                 f.capture_ms = float(hooks_ns / 1e6);
                 f.game_ms = float(d.cap->cost.game_ns / 1e6);
                 f.draws = d.cap->cost.draws;
+                f.cut = d.camera.cut;
+                f.decode_ms = float(d.gs.decode_ms);
+                f.pre_ms = float(d.gs.pre_ms);
+                f.walk_ms = float(d.gs.plan_walk_ms);
+                f.passes = d.gs.passes;
+                f.texture_kb = uint32_t(d.gs.texture_bytes >> 10);
+                f.mesh_kb = uint32_t(d.gs.mesh_bytes >> 10);
+                f.textures_first = d.gs.textures_first;
+                f.meshes_first = d.gs.meshes_first;
+                f.targets_made = d.gs.targets_made;
+                f.arrays_grown = d.gs.arrays_grown;
                 perf_log::FrameDrawn(f);
             }
             if (REXCVAR_GET(native_present_trace)) {
