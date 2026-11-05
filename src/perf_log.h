@@ -12,7 +12,8 @@
 // the command line, band3.toml, the display and the environment (gamescope,
 // Steam). A second in which a frame was repeated or skipped or the game ran
 // long also writes its frames and paints, and the second before's, to
-// perf-<date>-<time>-frames.csv. tools/perf_log_summary.py reads both.
+// perf-<date>-<time>-frames.csv (every second's with
+// BAND3_PERF_LOG_ALL_FRAMES=1). tools/perf_log_summary.py reads both.
 //
 // The callers' notes cost an atomic load while it's off. A thread samples the
 // GPU every 100 ms and writes each second, flushing as it goes, since closing
@@ -48,6 +49,11 @@ struct Frame {
     float decode_ms = 0, pre_ms = 0, walk_ms = 0;
     uint32_t passes = 0, texture_kb = 0, mesh_kb = 0, textures_first = 0, meshes_first = 0;
     uint32_t targets_made = 0, arrays_grown = 0;
+    // with native_gpu_timestamps, the GPU's ms by part (gpu_timing_model.h):
+    // the world, texture passes (and their blurs and mips), post-processing
+    // (the resolve's copies through the composite), the overlay to the
+    // output (its start, draws, resolve, gamma and readback); -1 untimed
+    float gpu_world = -1, gpu_passes = -1, gpu_post = -1, gpu_overlay = -1;
 };
 void FrameDrawn(const Frame& f);
 

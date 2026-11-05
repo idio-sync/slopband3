@@ -2347,6 +2347,17 @@ class Renderer {
                 f.meshes_first = d.gs.meshes_first;
                 f.targets_made = d.gs.targets_made;
                 f.arrays_grown = d.gs.arrays_grown;
+                if (d.gs.gpu_timed) {
+                    using namespace gpu_timing;
+                    const double* g = d.gs.gpu_ms;
+                    f.gpu_world = float(g[kWorld] + g[kPreWorld] + g[kWorldAhead]);
+                    f.gpu_passes = float(g[kPassShadow] + g[kPassSpot] + g[kPassOther] +
+                                         g[kPassBlur] + g[kMips]);
+                    f.gpu_post = float(g[kCopies] + g[kVelocity] + g[kDof] + g[kBloom] +
+                                       g[kComposite]);
+                    f.gpu_overlay = float(g[kOverlayStart] + g[kOverlay] + g[kOverlayResolve] +
+                                          g[kGamma] + g[kReadback]);
+                }
                 perf_log::FrameDrawn(f);
             }
             if (REXCVAR_GET(native_present_trace)) {
@@ -2482,8 +2493,9 @@ class Renderer {
     LiveViewStats live_;
     // native_gpu_draw_profile's sums since it last logged them
     static constexpr int64_t kDrawProfileNs = 10000000000;
-    DrawProfile draw_profile_;
+    DrawProfile draw_profile_, heavy_profile_;
     int64_t draw_profile_since_ = 0;
+    double world_ms_avg_ = 0;
 
     // native_gpu_draw_profile: adds a frame's world draws, and every
     // kDrawProfileNs logs the meshes and materials that took the most
@@ -2491,15 +2503,30 @@ class Renderer {
         const int64_t now = Nanoseconds(std::chrono::steady_clock::now());
         if (!draw_profile_since_) draw_profile_since_ = now;
         draw_profile_.AddFrame(draws);
+        // frames whose world took well over the recent run of them, profiled
+        // apart too: what makes some views of a venue slower than the rest
+        double world = 0;
+        for (const DrawTime& d : draws)
+            if (!d.tag.overlay) world += d.ms;
+        if (world_ms_avg_ > 0 && world > 1.3 * world_ms_avg_) heavy_profile_.AddFrame(draws);
+        world_ms_avg_ = world_ms_avg_ > 0 ? world_ms_avg_ * 0.98 + world * 0.02 : world;
         if (now - draw_profile_since_ < kDrawProfileNs) return;
-        const double frames = double(draw_profile_.Frames());
-        REXLOG_INFO("native renderer: draw profile over {:.1f} s, {} frames with world draws: "
+        LogProfile(draw_profile_, now, "");
+        if (heavy_profile_.Frames())
+            LogProfile(heavy_profile_, now, " (heavy: world over 1.3 times the recent mean)");
+        draw_profile_.Reset();
+        heavy_profile_.Reset();
+        draw_profile_since_ = now;
+    }
+    void LogProfile(const DrawProfile& profile, int64_t now, const char* what) {
+        const double frames = double(profile.Frames());
+        REXLOG_INFO("native renderer: draw profile{} over {:.1f} s, {} frames with world draws: "
                     "{:.2f} ms of GPU a frame in {} meshes and materials; the most, a frame:",
-                    double(now - draw_profile_since_) / 1e9, draw_profile_.Frames(),
-                    draw_profile_.TotalMs() / frames, draw_profile_.Groups());
+                    what, double(now - draw_profile_since_) / 1e9, profile.Frames(),
+                    profile.TotalMs() / frames, profile.Groups());
         // by kind: shader type, blend, skinned
         std::map<std::tuple<bool, int32_t, int, bool>, DrawProfile::Row> kinds;
-        for (const DrawProfile::Row& r : draw_profile_.Top(SIZE_MAX)) {
+        for (const DrawProfile::Row& r : profile.Top(SIZE_MAX)) {
             DrawProfile::Row& k =
                 kinds[{r.tag.overlay, r.tag.shader_type, r.tag.blend, r.tag.skinned}];
             k.ms += r.ms;
@@ -2515,7 +2542,7 @@ class Renderer {
                         k.ms / frames, double(k.draws) / frames, double(k.tag.tris) / frames,
                         std::get<0>(kind) ? "overlay" : "world", std::get<1>(kind),
                         std::get<2>(kind), std::get<3>(kind) ? " skinned" : "");
-        for (const DrawProfile::Row& r : draw_profile_.Top(40)) {
+        for (const DrawProfile::Row& r : profile.Top(40)) {
             const DrawTag& t = r.tag;
             REXLOG_INFO("  {:6.3f} ms {:5.1f} draws {:6} tris, {}{} tex {}x{}{} mesh '{}' material "
                         "'{}', shader {} options {:#x} blend {} z {}{}{} fits {} flags {:#x}",
@@ -2527,8 +2554,6 @@ class Renderer {
                         t.draw_mode ? " draw mode " + std::to_string(t.draw_mode) : "", t.fits,
                         t.flags);
         }
-        draw_profile_.Reset();
-        draw_profile_since_ = now;
     }
     uint64_t live_base_ = 0, live_last_ = 0;
     // -1 none yet
