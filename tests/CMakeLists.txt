@@ -34,6 +34,7 @@ add_executable(band3_tests
     vr_pose_test.cpp
     vr_hud_test.cpp
     vr_venue_test.cpp
+    text_encoding_test.cpp
     vr_timing_test.cpp
     vr_teleport_test.cpp
     target_premake_test.cpp

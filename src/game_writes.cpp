@@ -13,6 +13,7 @@
 #include <rex/runtime.h>
 #include <rex/string.h>
 #include "src/config.h"
+#include "src/text_encoding.h"
 
 namespace band3 {
 
@@ -332,8 +333,12 @@ public:
     }
 
     // without its "." folders: RB3 makes its file root "." a path as "game:.\",
-    // as when Rock Band 3 Deluxe's file_list looks for its saved themes
-    fs::Entry* ResolvePath(std::string_view path) override {
+    // as when Rock Band 3 Deluxe's file_list looks for its saved themes. A
+    // Latin-1 path (a custom song's "é") is looked up as UTF-8: the SDK's
+    // lookup throws on what isn't, ending the game
+    fs::Entry* ResolvePath(std::string_view guest_path) override {
+        const std::string utf8 = text::AsUtf8(guest_path);
+        const std::string_view path = utf8;
         std::string resolved;
         size_t start = 0;
         while (start <= path.size()) {
@@ -365,7 +370,7 @@ GameDevice* g_game_device = nullptr;
 }
 
 bool GameFileExists(std::string_view path) {
-    std::string native(path);
+    std::string native = text::AsUtf8(path);
     std::replace(native.begin(), native.end(), '/', '\\');
     if (g_game_device) {
         const fs::Entry* entry = g_game_device->ResolvePath(native);
@@ -378,7 +383,7 @@ bool GameFileExists(std::string_view path) {
 }
 
 std::vector<std::string> GameFolderFiles(std::string_view path) {
-    std::string native(path);
+    std::string native = text::AsUtf8(path);
     std::replace(native.begin(), native.end(), '/', '\\');
     std::vector<std::string> names;
     if (g_game_device) {
