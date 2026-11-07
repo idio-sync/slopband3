@@ -1,0 +1,79 @@
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index 9ac8d15..29cbbab 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -671,6 +671,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       pthread_attr_destroy(&attr);
+       return false;
+     }
++    owned_ = true;
+     pthread_attr_destroy(&attr);
+     return true;
+   }
+@@ -697,6 +698,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     // Match Canary/Edge behavior.
+     // Force-cancel/join from the condition destructor can self-join/crash
+     // depending on shutdown ordering, so threads must be stopped explicitly.
++    // A thread nobody waited on (post_execution joins it) is detached instead:
++    // that never blocks and is safe from the thread itself, and frees its
++    // stack now if it has ended, or when it ends. Without it every such
++    // thread's stack stays mapped for the life of the process.
++    ReleaseThread(false);
++    ReleaseSuspendSemaphore();
+   }
+ 
+   bool Signal() override { return true; }
+@@ -1014,8 +1021,25 @@ class PosixCondition<Thread> : public PosixConditionBase {
+   static void* ThreadStartRoutine(void* parameter);
+   inline bool signaled() const override { return signaled_; }
+   inline void post_execution() override {
+-    if (thread_) {
++    // runs after every successful wait on the thread: join and destroy once
++    ReleaseThread(true);
++    ReleaseSuspendSemaphore();
++  }
++  // Joins (join) or detaches the thread, once, and only one this object
++  // created: not one wrapped by the pthread_t constructor (the main thread).
++  void ReleaseThread(bool join) {
++    if (!owned_ || thread_released_.exchange(true)) {
++      return;
++    }
++    if (join && !pthread_equal(thread_, pthread_self())) {
+       pthread_join(thread_, nullptr);
++    } else {
++      pthread_detach(thread_);
++    }
++  }
++  void ReleaseSuspendSemaphore() {
++    if (suspend_sem_released_.exchange(true)) {
++      return;
+     }
+ #if defined(__APPLE__)
+     if (suspend_sem_ != SEM_FAILED) {
+@@ -1027,6 +1051,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
+ #endif
+   }
+   pthread_t thread_;
++  bool owned_ = false;
++  std::atomic<bool> thread_released_{false};
++  std::atomic<bool> suspend_sem_released_{false};
+   bool signaled_;
+   int exit_code_;
+   State state_;             // Protected by state_mutex_
+diff --git a/src/kernel/xam/xam_task.cpp b/src/kernel/xam/xam_task.cpp
+index e0e7dab..45a20d6 100644
+--- a/src/kernel/xam/xam_task.cpp
++++ b/src/kernel/xam/xam_task.cpp
+@@ -66,6 +66,12 @@ u32 XamTaskSchedule_entry(mapped_void callback, ppc_ptr_t<XTASK_MESSAGE> message
+     return result;
+   }
+ 
++  // The guest gets no handle to the task (handle_ptr above), so nothing would
++  // ever close the one the object table made for it: the thread object, its
++  // host thread and its system heap blocks would outlive the task forever.
++  // Drop it; the thread holds its own reference until it exits.
++  thread->ReleaseHandle();
++
+   REXKRNL_DEBUG("XAM task ({:08X}) scheduled asynchronously", callback.guest_address());
+ 
+   return X_STATUS_SUCCESS;

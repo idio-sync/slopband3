@@ -2,11 +2,17 @@
 
 ## Requirements
 
-- [rexglue-sdk nightly 0.10.0.15-dev.g5cf287f](https://github.com/rexglue/rexglue-sdk/releases/tag/nightly-20260925-5cf287f4)
-  (nightly-20260925-5cf287f4). The plain v0.10.0 release isn't enough: band3 needs this
-  nightly's XInput changes. Unpack the zip for your platform and put the folder inside it
-  (`win-amd64`, `linux-amd64`, ...) at `.rexglue-sdk` in the repository root, where the
-  CMake presets look for it, so that `.rexglue-sdk/include/rex/version.h` exists.
+- [rexglue-sdk v0.10.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.10.1). Unpack
+  the zip for your platform and put the folder inside it (`win-amd64`, `linux-amd64`, ...) at
+  `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
+  `.rexglue-sdk/include/rex/version.h` exists.
+  - **Linux:** the release's runtime never frees the stack of a game thread nobody waited on
+    (every XAM task's), so a long session piles up tens of GB of address space.
+    [`tools/linux/rexglue-sdk-thread-release.patch`](../tools/linux/rexglue-sdk-thread-release.patch)
+    fixes it: build the SDK from its v0.10.1 tag with the patch applied (`git apply`, then
+    `cmake --preset linux-amd64` and `cmake --build out/build/linux-amd64 --config Release
+    --target install`, with clang 19 or later) and use `out/install/linux-amd64` as
+    `.rexglue-sdk`. Without it band3 works, with the leak.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
 - A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the

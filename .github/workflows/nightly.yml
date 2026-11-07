@@ -37,8 +37,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REXGLUE_SDK_TAG: nightly-20260925-5cf287f4
-  REXGLUE_SDK_VERSION: 0.10.0.15-dev.g5cf287f
+  REXGLUE_SDK_TAG: v0.10.1
+  REXGLUE_SDK_VERSION: 0.10.1
   # Deluxe's default.xex as of 12ff022 ("Fix an exploitable security issue in the executables")
   XEX_URL: https://raw.githubusercontent.com/hmxmilohax/rock-band-3-deluxe/12ff02206ef64aceee0a6b35cf4a7f93c6ab0755/platform/xbox/default.xex
   XEX_SHA256: 6639ce25745505b598480499ca53b421fdec5604d813f5ee2c8152ecdad2a5ea

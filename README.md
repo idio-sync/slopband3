@@ -113,7 +113,7 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 
 ## Quick start
 
-1. Get the [ReXGlue SDK nightly-20260925-5cf287f4](https://github.com/rexglue/rexglue-sdk/releases/tag/nightly-20260925-5cf287f4)
+1. Get the [ReXGlue SDK v0.10.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.10.1)
    and unpack its platform folder to `.rexglue-sdk` in the repository root.
 2. Put the game's `default.xex` and `gen` folder (with the `main` and `patch` ARKs) in `assets/`.
    The xex must be Title Update 5's or Rock Band 3 Deluxe's: the disc's is a different build,
