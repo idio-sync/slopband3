@@ -14,6 +14,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -197,19 +198,13 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     return result;
 #else
     int pipe_fds[2];
-    if (pipe(pipe_fds) != 0) {
+    // both ends close on exec (the child's 1 and 2, dup2'd, stay open):
+    // band3's other threads can start programs meanwhile, and one holding
+    // the write end would keep this reading past the program's end
+    if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
         result.error = std::string("couldn't make a pipe: ") + std::strerror(errno);
         return result;
     }
-    // told apart from the program's own exit codes: exec failed
-    int exec_error[2];
-    if (pipe(exec_error) != 0) {
-        close(pipe_fds[0]);
-        close(pipe_fds[1]);
-        result.error = std::string("couldn't make a pipe: ") + std::strerror(errno);
-        return result;
-    }
-    fcntl(exec_error[1], F_SETFD, FD_CLOEXEC);
     const std::string path = program.string();
     std::vector<std::string> argv_text{path};
     argv_text.insert(argv_text.end(), args.begin(), args.end());
@@ -220,35 +215,30 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     std::vector<char*> env;
     for (std::string& e : env_text) env.push_back(e.data());
     env.push_back(nullptr);
-    const pid_t child = fork();
-    if (child < 0) {
-        result.error = std::string("couldn't start it: ") + std::strerror(errno);
-        return result;
-    }
-    if (child == 0) {
-        const int null_in = open("/dev/null", O_RDONLY);
-        if (null_in >= 0) dup2(null_in, 0);
-        dup2(pipe_fds[1], 1);
-        dup2(pipe_fds[1], 2);
-        close(pipe_fds[0]);
-        close(exec_error[0]);
-        // a name without a slash is looked for on PATH
-        execvpe(argv[0], argv.data(), env.data());
-        const int e = errno;
-        (void)!write(exec_error[1], &e, sizeof(e));
-        _exit(127);
-    }
+    // posix_spawn, not fork: fork copies band3's address space, and the
+    // kernel refuses that (ENOMEM) once any one writable mapping is bigger
+    // than RAM and swap together. The SDK never frees the stacks of guest
+    // threads that end (each XAM task's, the content manager's among them),
+    // and the kernel merges neighbouring ones into a single mapping, which
+    // reached 54 GB in a long session on the Steam Deck: yt-dlp then
+    // couldn't be started at all. glibc's posix_spawn shares the address
+    // space until the exec (CLONE_VM | CLONE_VFORK), so none of it is
+    // copied or counted, and it reports a failed exec as its result.
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], 1);
+    posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], 2);
+    pid_t child = 0;
+    // a name without a slash is looked for on PATH
+    const int e = posix_spawnp(&child, argv[0], &actions, nullptr, argv.data(), env.data());
+    posix_spawn_file_actions_destroy(&actions);
     close(pipe_fds[1]);
-    close(exec_error[1]);
-    int e = 0;
-    if (read(exec_error[0], &e, sizeof(e)) == sizeof(e)) {
-        close(exec_error[0]);
+    if (e != 0) {
         close(pipe_fds[0]);
-        waitpid(child, nullptr, 0);
         result.error = e == ENOENT ? "it isn't there" : std::string("it couldn't be started: ") + std::strerror(e);
         return result;
     }
-    close(exec_error[0]);
     result.started = true;
     char buffer[4096];
     int status = 0;

@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <csignal>
 #include <fstream>
+#include <spawn.h>
 #include <thread>
 #include <unistd.h>
 #endif
@@ -103,14 +104,13 @@ bool StartAgain(const std::vector<std::string>& extra_args) {
     for (std::string& arg : args) argv.push_back(arg.data());
     argv.push_back(nullptr);
 
-    const pid_t child = fork();
-    if (child < 0) {
-        REXLOG_ERROR("Relaunch: couldn't start band3 again (errno {})", errno);
+    // posix_spawn, not fork, which the kernel refuses late in a long session
+    // (see child_process.cpp); /proc/self is the child's own, still band3
+    pid_t child = 0;
+    if (const int e = posix_spawn(&child, "/proc/self/exe", nullptr, nullptr, argv.data(), environ);
+        e != 0) {
+        REXLOG_ERROR("Relaunch: couldn't start band3 again (errno {})", e);
         return false;
-    }
-    if (child == 0) {
-        execv("/proc/self/exe", argv.data());
-        _exit(127);
     }
     REXLOG_INFO("Relaunch: started band3 again (pid {}); this one closes", child);
     return true;
