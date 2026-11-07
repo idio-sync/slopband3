@@ -138,6 +138,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
 
+      # The release's runtime leaks every XAM task's thread on Linux (see
+      # tools/linux/rexglue-sdk-thread-release.patch). Its library is built
+      # from the SDK's source at the same tag, with the patch, and takes the
+      # zip's place; nothing else changes, so the rest of the SDK still fits.
+      # Kept by tag and patch, so it's built once (about 5 minutes locally).
+      - name: Cache patched SDK runtime (Linux)
+        if: runner.os == 'Linux'
+        id: runtime-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-runtime
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch') }}
+
+      # clang 19 or later: the SDK uses std::expected
+      - name: Build patched SDK runtime (Linux)
+        if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y clang-20 libgtk-3-dev libx11-xcb-dev libxss-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev libpulse-dev libpipewire-0.3-dev
+          git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$RUNNER_TEMP/rexglue-sdk"
+          git -C "$RUNNER_TEMP/rexglue-sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          (cd "$RUNNER_TEMP/rexglue-sdk" &&
+           cmake --preset linux-amd64 -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 &&
+           cmake --build out/build/linux-amd64 --config Release --target rexruntime --parallel)
+          mkdir -p .ci-runtime
+          cp "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/Release/librexruntime.so" .ci-runtime/
+
+      # into the SDK the presets link against, so the build copies it beside band3
+      - name: Use patched SDK runtime (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cp .ci-runtime/librexruntime.so .rexglue-sdk/lib/librexruntime.so
+          cmp .ci-runtime/librexruntime.so .rexglue-sdk/lib/librexruntime.so
+
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
         run: choco install ninja --no-progress -y

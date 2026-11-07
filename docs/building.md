@@ -12,7 +12,9 @@
     fixes it: build the SDK from its v0.10.1 tag with the patch applied (`git apply`, then
     `cmake --preset linux-amd64` and `cmake --build out/build/linux-amd64 --config Release
     --target install`, with clang 19 or later) and use `out/install/linux-amd64` as
-    `.rexglue-sdk`. Without it band3 works, with the leak.
+    `.rexglue-sdk`. Without it band3 works, with the leak. Only `librexruntime.so` changes,
+    so building just that (`--target rexruntime`, which lands in `out/linux-amd64/Release/`)
+    and copying it over the zip's `lib/librexruntime.so` does too; the nightly does that.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
 - A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
