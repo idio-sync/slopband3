@@ -247,6 +247,16 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.message = "the search failed: " + error;
         return r;
     }
+    // as likely as each other: the sharpest picture first
+    if (const std::vector<size_t> ties = NearTies(ranked); !ties.empty() && !Stopped(s)) {
+        for (const size_t i : ties) {
+            std::string info_error;
+            if (const auto info = s.ytdlp->Info(ranked[i].video.url, info_error, s.cancel))
+                ranked[i].video.max_height = info->max_height;
+            if (Stopped(s)) break;
+        }
+        PreferSharper(ranked, ties, s.format.max_height);
+    }
     for (ScoredCandidate& c : ranked) r.candidates.push_back({std::move(c), std::nullopt, {}});
     if (r.candidates.empty() || r.candidates[0].candidate.score < kPlausibleScore) {
         r.end = FetchEnd::kNoVideo;

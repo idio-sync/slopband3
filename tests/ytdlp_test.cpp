@@ -91,6 +91,14 @@ TEST_CASE("yt-dlp's search results and videos are read from its JSON") {
     REQUIRE(info);
     CHECK(info->url == "https://vimeo.com/123");
     CHECK(info->duration == 15.0);
+    // a search's results don't say how sharp they are; a description's formats do
+    CHECK(results[1].max_height == 0);
+    const auto described = ParseCandidate(
+        R"({"id": "TsdIO8RHMTc", "title": "x", "formats": [{"vcodec": "none", "height": null},)"
+        R"( {"vcodec": "avc1.4d401f", "height": 720}, {"vcodec": "vp9", "height": 1080},)"
+        R"( {"format_id": "sb0", "height": 2000, "vcodec": "none"}]})");
+    REQUIRE(described);
+    CHECK(described->max_height == 1080);
     CHECK_FALSE(yt.Info("https://x/unavailable", error));
     CHECK(error == "Video unavailable");
     CHECK(yt.Version(error) == "2026.09.30");

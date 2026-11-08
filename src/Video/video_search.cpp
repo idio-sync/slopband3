@@ -244,4 +244,36 @@ bool CanAutoAccept(const ScoredCandidate& c) {
     return c.score >= kAutoAcceptScore && !c.penalized && !c.rejected;
 }
 
+std::vector<size_t> NearTies(const std::vector<ScoredCandidate>& ranked) {
+    std::vector<size_t> out;
+    const auto first = std::find_if(ranked.begin(), ranked.end(), CanAutoAccept);
+    if (first == ranked.end()) return out;
+    const double floor = first->score - kSameScore;
+    for (size_t i = size_t(first - ranked.begin()); i < ranked.size() && out.size() < kMaxCompared; i++) {
+        if (ranked[i].score < floor) break;
+        if (CanAutoAccept(ranked[i])) out.push_back(i);
+    }
+    int64_t most = -1;
+    for (const size_t i : out) most = std::max(most, ranked[i].video.views);
+    if (most > 0) {
+        std::erase_if(out, [&](size_t i) {
+            const int64_t views = ranked[i].video.views;
+            return views >= 0 && double(views) < double(most) * kMinViewsShare;
+        });
+    }
+    if (out.size() < 2) out.clear();
+    return out;
+}
+
+void PreferSharper(std::vector<ScoredCandidate>& ranked, const std::vector<size_t>& places, int max_height) {
+    std::vector<ScoredCandidate> group;
+    for (const size_t i : places) group.push_back(ranked[i]);
+    const auto counted = [&](const ScoredCandidate& c) {
+        return c.video.max_height <= 0 ? -1 : std::min(c.video.max_height, std::max(max_height, 1));
+    };
+    std::stable_sort(group.begin(), group.end(),
+                     [&](const ScoredCandidate& a, const ScoredCandidate& b) { return counted(a) > counted(b); });
+    for (size_t k = 0; k < places.size(); k++) ranked[places[k]] = std::move(group[k]);
+}
+
 }

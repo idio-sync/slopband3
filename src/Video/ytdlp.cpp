@@ -1,5 +1,6 @@
 #include "src/Video/ytdlp.h"
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstdlib>
@@ -82,6 +83,12 @@ std::optional<YtCandidate> ParseCandidate(std::string_view json_line) {
     c.duration = o["duration"].Number(0.0);
     c.views = o["view_count"].IsNumber() ? int64_t(o["view_count"].Number()) : -1;
     c.verified = o["channel_is_verified"].Bool(false);
+    // a described video's formats (a search's results have none): the tallest
+    // with a picture
+    for (const json::Value& f : o["formats"].Items()) {
+        if (f["vcodec"].Text() == "none") continue;
+        c.max_height = std::max(c.max_height, int(f["height"].Number(0)));
+    }
     return c;
 }
 

@@ -386,6 +386,7 @@ void VideosScreen::ChooseResult(int song) {
         std::vector<std::string> parts;
         if (!c.channel.empty()) parts.push_back(c.verified ? c.channel + " (verified)" : c.channel);
         if (c.duration > 0) parts.push_back(Length(c.duration));
+        if (c.max_height > 0) parts.push_back(std::to_string(c.max_height) + "p");
         if (c.views >= 0) parts.push_back(Views(c.views));
         if (!t.candidate.note.empty()) parts.push_back(t.candidate.note);
         std::string line;

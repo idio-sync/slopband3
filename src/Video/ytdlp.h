@@ -29,6 +29,8 @@ struct YtCandidate {
     double duration = 0.0;    // seconds; 0 not known
     int64_t views = -1;       // -1 not known
     bool verified = false;    // the channel's verified
+    // the tallest picture it's offered at; 0 not known (a search's results don't say)
+    int max_height = 0;
 };
 
 // one line of --dump-json; none for what isn't a video's

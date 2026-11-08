@@ -207,3 +207,47 @@ TEST_CASE("Green Day: Rock Band's songs have its footage, and only Green Day's")
     CHECK_FALSE(SuggestedVideoFor("holiday", ""));
     CHECK_FALSE(SuggestedVideoFor("tbrb_heybulldog", "Green Day"));
 }
+
+namespace {
+
+ScoredCandidate Scored(std::string id, double score, int64_t views, int max_height = 0) {
+    ScoredCandidate c;
+    c.video = Video(std::move(id), "x", "y", 240, views);
+    c.video.max_height = max_height;
+    c.score = score;
+    return c;
+}
+
+}
+
+TEST_CASE("of results about as likely, the sharpest is tried first, not a little-watched upscale") {
+    // Mastodon's Blood and Thunder, as searched: the official upload's 240p,
+    // the label's HD one 1080p, a fan's "4K remaster" 2160p with 233 views
+    std::vector<ScoredCandidate> ranked = {
+        Scored("labytsb3gfI", 0.843, 8943053, 240), Scored("TsdIO8RHMTc", 0.840, 2424234, 1080),
+        Scored("TNzkzluDMvk", 0.815, 233, 2160), Scored("v-Su1YXQYek", 0.743, 7498010, 480)};
+    const std::vector<size_t> ties = NearTies(ranked);
+    // the fan's copy left out, and what scored well under them
+    CHECK(ties == std::vector<size_t>{0, 1});
+    PreferSharper(ranked, ties, 1080);
+    CHECK(ranked[0].video.id == "TsdIO8RHMTc");
+    CHECK(ranked[1].video.id == "labytsb3gfI");
+    CHECK(ranked[2].video.id == "TNzkzluDMvk");
+    CHECK(ranked[3].video.id == "v-Su1YXQYek");
+
+    // past the height downloaded, a taller picture's no better: the likelier stays first
+    std::vector<ScoredCandidate> sharp = {Scored("a", 0.9, 1000, 1080), Scored("b", 0.88, 1000, 2160)};
+    PreferSharper(sharp, NearTies(sharp), 1080);
+    CHECK(sharp[0].video.id == "a");
+    // a size not known goes after the known ones
+    std::vector<ScoredCandidate> unknown = {Scored("a", 0.9, 1000, 0), Scored("b", 0.88, 1000, 360)};
+    PreferSharper(unknown, NearTies(unknown), 1080);
+    CHECK(unknown[0].video.id == "b");
+
+    // one alone, or ones that can't be taken without asking, aren't compared
+    CHECK(NearTies({Scored("a", 0.9, 1000)}).empty());
+    std::vector<ScoredCandidate> penalized = {Scored("a", 0.9, 1000), Scored("b", 0.89, 1000)};
+    penalized[1].penalized = true;
+    CHECK(NearTies(penalized).empty());
+    CHECK(NearTies({Scored("a", 0.9, 1000), Scored("b", 0.8, 1000)}).empty());
+}

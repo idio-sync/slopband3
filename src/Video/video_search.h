@@ -50,6 +50,20 @@ ScoredCandidate Score(const SongInfo& song, const YtCandidate& video);
 // all of them, best first
 std::vector<ScoredCandidate> Rank(const SongInfo& song, const std::vector<YtCandidate>& videos);
 
+// Results scoring this near the likeliest one taken without asking are as
+// likely: often the same video uploaded again, in HD. Their pictures' sizes
+// (yt-dlp's description of each) put the sharpest first, up to the height
+// downloaded. One watched under kMinViewsShare as often as the most-watched
+// of them is left where it is: an upscale, or a fan's copy.
+inline constexpr double kSameScore = 0.05;
+inline constexpr double kMinViewsShare = 0.01;
+inline constexpr size_t kMaxCompared = 4;
+// those results' places in `ranked`, in order; none unless there are two
+std::vector<size_t> NearTies(const std::vector<ScoredCandidate>& ranked);
+// those places' results reordered, the tallest picture (counted up to
+// `max_height`) first; an unknown size (0) last; else as they were
+void PreferSharper(std::vector<ScoredCandidate>& ranked, const std::vector<size_t>& places, int max_height);
+
 // worth fetching the sound of, to match against the song
 inline constexpr double kPlausibleScore = 0.35;
 // taken without asking, once its sound matches too
