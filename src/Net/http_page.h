@@ -104,6 +104,9 @@ button.dl { min-width: 104px; }
 .sheet li > .meters { display: none; }
 /* the downloads' line above RhythmVerse's songs, and why they're not in the game */
 #rv-note button { background: none; color: var(--accent); font-weight: 500; padding: 0; }
+/* one author's songs: which, and the way back to everyone's; a song's author,
+   to see them */
+#rv-author button, .facts button.link { background: none; color: var(--accent); font-weight: 500; padding: 0; }
 /* a song in more than one package: each copy, and whether the game has it */
 .dupe {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px;
@@ -298,6 +301,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
   </section>
   <section id="rv" hidden>
     <div class="note" id="rv-note" hidden></div>
+    <div class="note" id="rv-author" hidden></div>
     <div id="rv-message"></div>
     <ul id="rv-list"></ul>
     <button id="rv-more" class="plain" hidden>Show more</button>
@@ -853,6 +857,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 // the ones band3 can (RhythmVerse's own, MediaFire, Drive...) into the songs folder
 const rv = {
   text: null,        // what the list is a search for; null before the first
+  author: null,      // {id, name}: one author's songs only (showRvAuthor)
   page: 0, total: 0,
   rows: new Map(),   // file_id -> {s, li}: the row's song and its element
   downloads: new Map(),  // file_id -> this session's download, from /rv/downloads
@@ -899,6 +904,7 @@ function rvQuery(page) {
   if (rvFilters.genres.length) q.set("genre", rvFilters.genres.join(","));
   if (rvFilters.decades.length) q.set("decade", rvFilters.decades.join(","));
   if (rvFilters.cap_tier !== null) q.set("cap", rvFilters.cap_part + ":" + rvFilters.cap_tier);
+  if (rv.author) q.set("author", rv.author.id);
   return q.toString();
 }
 
@@ -1247,9 +1253,18 @@ function openRvSong(s) {
   const facts = [s.year || null, s.genre || null, s.length_ms ? minutes(s.length_ms) : null,
                  s.vocal_parts > 1 ? s.vocal_parts + "-part harmonies" : null];
   body.append(el("div", "facts", facts.filter(Boolean).join(" · ")));
-  const by = [s.author ? "By " + s.author : null, s.size ? megabytes(s.size) : null,
-              s.downloads.toLocaleString() + " downloads"];
-  body.append(el("div", "facts", by.filter(Boolean).join(" · ")));
+  const by = el("div", "facts");
+  if (s.author && s.author_id) {
+    const more = el("button", "link", "By " + s.author);
+    more.title = "Show " + s.author + "'s songs";
+    more.onclick = () => showRvAuthor({id: s.author_id, name: s.author});
+    by.append(more);
+  } else if (s.author) {
+    by.append("By " + s.author);
+  }
+  const rest = [s.size ? megabytes(s.size) : null, s.downloads.toLocaleString() + " downloads"];
+  by.append((s.author ? " · " : "") + rest.filter(Boolean).join(" · "));
+  body.append(by);
   const [have, why] = libraryTag(s);
   if (have) body.append(el("div", "facts", have + ": " + why.charAt(0).toLowerCase() + why.slice(1) + "."));
   body.append(el("h3", "", "Difficulty"), partsGrid(s.tiers));
@@ -1268,6 +1283,23 @@ function openRvSong(s) {
   if (!$("sheet").open) $("sheet").showModal();
 }
 
+// one author's songs (their shortname and name), the search's text cleared
+// for all of them; null for everyone's
+function showRvAuthor(author) {
+  rv.author = author;
+  const note = $("rv-author");
+  note.hidden = !author;
+  note.replaceChildren();
+  if (author) {
+    const all = el("button", "", "Everyone's songs");
+    all.onclick = () => showRvAuthor(null);
+    note.append("Songs by " + author.name + " · ", all);
+    $("search").value = "";
+  }
+  if ($("sheet").open) $("sheet").close();
+  rvSearch(false);
+}
+
 // a new search (or the newest songs, without text), or its next page
 let rvSeq = 0;
 async function rvSearch(more) {
@@ -1278,7 +1310,8 @@ async function rvSearch(more) {
     rv.rows.clear();
     rv.emptyPages = 0;
     $("rv-list").replaceChildren();
-    $("rv-message").textContent = rv.text ? "Searching RhythmVerse…" : "Loading RhythmVerse's newest songs…";
+    $("rv-message").textContent = rv.text ? "Searching RhythmVerse…"
+      : rv.author ? "Loading " + rv.author.name + "'s songs…" : "Loading RhythmVerse's newest songs…";
   }
   const seq = ++rvSeq;
   $("rv-more").hidden = true;

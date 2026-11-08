@@ -41,6 +41,8 @@ struct SearchOptions {
     // a part's difficulty at most: the game's tier, 0 (Warmup) to 6
     std::string cap_part;
     int32_t cap_tier = -1;
+    // one author's songs only: their RhythmVerse shortname (Song::author_id)
+    std::string author;
 };
 SearchOptions ParseSearchOptions(std::string_view target);
 
@@ -62,6 +64,10 @@ struct Song {
     std::string album;
     std::string genre;
     std::string author;
+    // the author's shortname, as RhythmVerse's author pages and its search
+    // name them (rhythmverse.co/songfiles/author/<id>); empty when it gives
+    // none, or one that isn't a shortname (ValidAuthorId)
+    std::string author_id;
     int32_t year = 0;
     int32_t length_s = 0;
     int32_t vocal_parts = 0;
@@ -115,6 +121,9 @@ int32_t SongIdOf(std::string_view custom_id);
 
 // file IDs are letters, digits and dots, which keeps them safe in a file name
 bool ValidFileId(std::string_view file_id);
+
+// author shortnames are lowercase letters, digits, - and _ (at most 64)
+bool ValidAuthorId(std::string_view author_id);
 
 // the file a download is saved as: the uploaded name with anything but
 // letters, digits, spaces and -_.() made '_', then '_' and the file ID

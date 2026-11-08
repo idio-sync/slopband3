@@ -80,6 +80,7 @@ TEST_CASE("a search reply gives each song's details") {
     CHECK(s.size == 3706880);
     CHECK(s.downloads == 2702);
     CHECK(s.author == "DenVaktare");
+    CHECK(s.author_id == "denvaktare");
     CHECK(s.file_name == "DVNeverGonnaStopFinal");
     CHECK(s.song_id == 1689100131);
     CHECK(s.hash == "e1cf/4116/4298");
@@ -107,6 +108,7 @@ TEST_CASE("songs RhythmVerse hosts unzipped can be downloaded, and not archives 
     CHECK(result->songs[1].download_url.empty());  // a .rar, on MediaFire
     CHECK(result->songs[1].host == "www.mediafire.com");
     CHECK(result->songs[1].author == "someone");  // no author record: the uploader's name
+    CHECK(result->songs[1].author_id == "someone");
     CHECK(result->songs[2].download_url.empty());
     CHECK(result->songs[2].host == "marketplace.xbox.com");
     CHECK(result->songs[3].download_url.empty());
@@ -258,6 +260,22 @@ TEST_CASE("a search's sort and filters become RhythmVerse's form fields") {
           "&vocal_parts%5B%5D=2&vocal_parts%5B%5D=3&genre%5B%5D=metal&decade%5B%5D=1990"
           // Solid (2) at most: RhythmVerse's tiers 1 to 3
           "&tierinstrument%5B%5D=drums&tier%5B%5D=1&tier%5B%5D=2&tier%5B%5D=3");
+}
+
+TEST_CASE("one author's songs are a search's author field, by their shortname") {
+    SearchOptions options;
+    options.author = "c3-theoreo";
+    CHECK(Search(options).form ==
+          "records=25&page=1&data_type=full&sort%5B0%5D%5Bsort_by%5D=release_date&"
+          "sort%5B0%5D%5Bsort_order%5D=DESC&author=c3-theoreo");
+    CHECK(ParseSearchOptions("/rv/search?author=theoreo").author == "theoreo");
+    // not a shortname: left out
+    CHECK(ParseSearchOptions("/rv/search?author=The%20Oreo").author.empty());
+    CHECK(ParseSearchOptions("/rv/search?author=a%26b=c").author.empty());
+    CHECK(ValidAuthorId("dh-rb_3"));
+    CHECK(!ValidAuthorId(""));
+    CHECK(!ValidAuthorId("TheOreo"));
+    CHECK(!ValidAuthorId(std::string(65, 'a')));
 }
 
 TEST_CASE("parts RhythmVerse doesn't have are left out of a search") {
@@ -543,6 +561,7 @@ TEST_CASE("records keep when they were downloaded, the latest version seen, and 
     latest.album = "Album \"quoted\"";
     latest.genre = "Rock";
     latest.author = "someone";
+    latest.author_id = "some-one";
     latest.year = 2001;
     latest.length_s = 190;
     latest.vocal_parts = 3;
@@ -568,6 +587,7 @@ TEST_CASE("records keep when they were downloaded, the latest version seen, and 
     CHECK(s.album == latest.album);
     CHECK(s.genre == "Rock");
     CHECK(s.author == "someone");
+    CHECK(s.author_id == "some-one");
     CHECK(s.year == 2001);
     CHECK(s.length_s == 190);
     CHECK(s.vocal_parts == 3);

@@ -297,6 +297,11 @@ def _rv_number(value):
         return 0
 
 
+def _rv_author_id(text):
+    """An author's shortname, as ValidAuthorId takes it."""
+    return 0 < len(text) <= 64 and all(c in '-_' or 'a' <= c <= 'z' or '0' <= c <= '9' for c in text)
+
+
 def rv_song(entry):
     """One song of RhythmVerse's search reply as band3's /rv/search gives it
     (src/Net/rhythmverse.cpp), or None without a usable file ID."""
@@ -324,6 +329,7 @@ def rv_song(entry):
     hosted = bool(url) and host in ('', 'rhythmverse.co')
     download = hosted and not _rv_number(upload.get('zippata'))
     art = field('album_art', 'album_art') or ''
+    author_id = str((upload.get('author') or {}).get('shortname') or upload.get('user') or '')
     return {
         'file_id': file_id,
         'title': str(field('file_title', 'title') or ''),
@@ -331,6 +337,7 @@ def rv_song(entry):
         'album': str(field('file_album', 'album') or ''),
         'genre': str(field('file_genre', 'genre') or ''),
         'author': str((upload.get('author') or {}).get('name') or upload.get('user') or ''),
+        'author_id': author_id if _rv_author_id(author_id) else '',
         'year': _rv_number(field('file_year', 'year')),
         'length_ms': _rv_number(field('song_length', 'song_length')) * 1000,
         'vocal_parts': _rv_number(field('vocal_parts_authored', 'vocal_parts')),
@@ -389,6 +396,8 @@ def rv_search_form(query):
     if part in RV_INSTRUMENTS and tier.isdigit() and int(tier) <= 6:
         form.append(('tierinstrument[]', RV_INSTRUMENTS[part]))
         form += [('tier[]', str(t + 1)) for t in range(int(tier) + 1)]
+    if _rv_author_id(query.get('author', '')):
+        form.append(('author', query['author']))
     return url, form, size
 
 

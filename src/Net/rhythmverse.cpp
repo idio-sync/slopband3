@@ -90,6 +90,9 @@ std::optional<Song> ParseSong(const json::Value& entry) {
     song.downloads = Whole(file["downloads"]);
     song.author = file["author"]["name"].Text();
     if (song.author.empty()) song.author = file["user"].Text();
+    song.author_id = file["author"]["shortname"].Text();
+    if (song.author_id.empty()) song.author_id = file["user"].Text();
+    if (!ValidAuthorId(song.author_id)) song.author_id.clear();
 
     for (const auto& [key, part] : kParts) {
         const int64_t value = Whole(Field(file, data, key, key));
@@ -201,6 +204,7 @@ void AppendSong(std::string& out, const Song& s, const LocalSongs& local) {
     AppendField(out, "album", JsonString(s.album));
     AppendField(out, "genre", JsonString(s.genre));
     AppendField(out, "author", JsonString(s.author));
+    AppendField(out, "author_id", JsonString(s.author_id));
     AppendField(out, "year", std::to_string(s.year));
     AppendField(out, "length_ms", std::to_string(int64_t{s.length_s} * 1000));
     AppendField(out, "vocal_parts", std::to_string(s.vocal_parts));
@@ -229,6 +233,7 @@ std::string StoredSong(const Song& s) {
     AppendField(out, "album", JsonString(s.album));
     AppendField(out, "genre", JsonString(s.genre));
     AppendField(out, "author", JsonString(s.author));
+    AppendField(out, "author_id", JsonString(s.author_id));
     AppendField(out, "year", std::to_string(s.year));
     AppendField(out, "length_s", std::to_string(s.length_s));
     AppendField(out, "vocal_parts", std::to_string(s.vocal_parts));
@@ -257,6 +262,8 @@ Song ReadStoredSong(const json::Value& v, const std::string& file_id) {
     s.album = v["album"].Text();
     s.genre = v["genre"].Text();
     s.author = v["author"].Text();
+    s.author_id = v["author_id"].Text();
+    if (!ValidAuthorId(s.author_id)) s.author_id.clear();
     s.year = Whole32(v["year"]);
     s.length_s = Whole32(v["length_s"]);
     s.vocal_parts = Whole32(v["vocal_parts"]);
@@ -338,6 +345,7 @@ SearchOptions ParseSearchOptions(std::string_view target) {
             options.cap_tier = *tier;
         }
     }
+    if (const std::string author = param("author"); ValidAuthorId(author)) options.author = author;
     return options;
 }
 
@@ -381,6 +389,7 @@ SearchRequest Search(const SearchOptions& options) {
             add("tier[]", std::to_string(tier + 1));
         }
     }
+    if (ValidAuthorId(options.author)) add("author", options.author);
     return request;
 }
 
@@ -570,6 +579,13 @@ bool ValidFileId(std::string_view file_id) {
     return std::all_of(file_id.begin(), file_id.end(), [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
                c == '.';
+    });
+}
+
+bool ValidAuthorId(std::string_view author_id) {
+    if (author_id.empty() || author_id.size() > 64) return false;
+    return std::all_of(author_id.begin(), author_id.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
     });
 }
 
