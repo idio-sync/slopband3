@@ -65,13 +65,6 @@ std::vector<std::string> KeyWords(std::string_view text) {
     return out;
 }
 
-std::string Compact(std::string_view text) {
-    std::string out;
-    for (const char c : Normalized(text))
-        if (c != ' ') out += c;
-    return out;
-}
-
 // whether `phrase` is a whole word, or whole words, of normalized text
 bool HasPhrase(std::string_view normalized, std::string_view phrase) {
     const std::string padded = " " + std::string(normalized) + " ";
@@ -92,10 +85,65 @@ constexpr std::string_view kTakeWords[] = {"live", "acoustic", "unplugged", "rem
 constexpr std::string_view kOtherUploads[] = {
     "lyric",      "lyrics",       "visualizer", "visualiser", "live",       "cover",
     "karaoke",    "remix",        "sped up",    "slowed",     "8d",         "nightcore",
-    "reaction",   "reacts",       "playthrough", "rock band", "full album", "tutorial",
+    "reaction",   "reacts",       "reacting",   "first time hearing", "first time listening",
+    "playthrough", "rock band",   "full album", "tutorial",
     "lesson",     "instrumental", "backing track", "audio",   "how to play", "isolated",
     "drum cam",   "guitar cam",
+    // a performance on a stage or a show: another take of the song
+    "performs",   "performance",  "concert",    "tour",       "session",    "sessions",
+    "unplugged",  "acoustic",     "festival",   "letterman",  "tonight show", "snl",
+    "rockpalast",
 };
+
+// Someone else's take on the video, or it again with subtitles: held
+// against a video but from the artist's own channel (Weird Al's are
+// parodies; a label upscales its own)
+constexpr std::string_view kOthersTakes[] = {
+    "parody",     "fan made",     "fanmade",    "fan video",  "fan edit",   "unofficial",
+    "tribute",    "upscaled",     "up scaled",  "recut",      "re cut",     "ai",
+    "ai generated", "legendado",  "legendada",  "subtitulado", "sub espanol", "traducida",
+    "letra",
+};
+
+// a chart's text with its escaped quotes (\q) as quotes
+std::string Unescaped(std::string_view text) {
+    std::string out(text);
+    for (size_t at = 0; (at = out.find("\\q", at)) != std::string::npos;) out.replace(at, 2, "\"");
+    return out;
+}
+
+// The channel's name as the artist's own: the same once "official", "vevo",
+// "music", "tv", "band" and "channel" are taken off either end (and "the"
+// and "and" out of both), or the start or end of the artist's name, five
+// letters or more (Huey Lewis and the News' "hueylewisofficial", Dixie
+// Chicks' "The Chicks"). Not a fan's channel that only starts with it
+// ("BlondieClips").
+bool OwnChannel(std::string_view artist_name, std::string_view channel_name) {
+    const auto core = [](std::string_view text) {
+        std::string out;
+        for (const std::string& w : Words(Normalized(text)))
+            if (w != "the" && w != "and") out += w;
+        return out;
+    };
+    const std::string artist = core(artist_name);
+    std::string channel = core(channel_name);
+    if (artist.empty() || channel.empty()) return false;
+    for (bool trimmed = true; trimmed;) {
+        trimmed = false;
+        for (std::string_view affix : {"official", "vevo", "music", "tv", "band", "channel"}) {
+            if (channel.size() > affix.size() && channel.ends_with(affix) && channel != artist) {
+                channel.resize(channel.size() - affix.size());
+                trimmed = true;
+            }
+            if (channel.size() > affix.size() && channel.starts_with(affix) && channel != artist) {
+                channel.erase(0, affix.size());
+                trimmed = true;
+            }
+        }
+    }
+    if (channel == artist) return true;
+    return channel.size() >= 5 && (artist.starts_with(channel) || artist.ends_with(channel));
+}
 
 }
 
@@ -117,6 +165,8 @@ std::string Normalized(std::string_view text) {
             const char a = char(c);
             if (a >= 'A' && a <= 'Z') add(std::string(1, char(a - 'A' + 'a')));
             else if ((a >= 'a' && a <= 'z') || (a >= '0' && a <= '9')) add(std::string(1, a));
+            // Ke$ha, A$AP: an s
+            else if (a == '$') add("s");
             else if (a == '&') {
                 gap();
                 add("and");
@@ -172,11 +222,16 @@ std::string ChartTitle(std::string_view title) {
     return tidy;
 }
 
-std::string PlainQuery(const SongInfo& song) { return song.artist + " " + ChartTitle(song.title); }
+std::string PlainQuery(const SongInfo& song) {
+    return Unescaped(song.artist) + " " + ChartTitle(Unescaped(song.title));
+}
 
 std::string SearchQuery(const SongInfo& song) { return PlainQuery(song) + " official music video"; }
 
-ScoredCandidate Score(const SongInfo& song, const YtCandidate& video) {
+ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
+    SongInfo song = chart_song;
+    song.title = Unescaped(song.title);
+    song.artist = Unescaped(song.artist);
     ScoredCandidate s;
     s.video = video;
     const std::string title = Normalized(video.title);
@@ -193,26 +248,51 @@ ScoredCandidate Score(const SongInfo& song, const YtCandidate& video) {
     };
 
     // the song's title, and its artist, in the video's
-    s.score += 0.4 * share(KeyWords(ChartTitle(song.title)), in_title);
-    s.score += 0.2 * share(KeyWords(song.artist), in_title_or_channel);
-    // the artist's own channel, or their VEVO
-    const std::string artist = Compact(song.artist), from = Compact(video.channel);
-    if (!artist.empty() && (from == artist || from == artist + "vevo" ||
-                            from == artist + "official" || from == "official" + artist))
-        s.score += 0.15;
+    // a subtitle in brackets ("Relax (Come Fighting)") needn't be in it
+    const auto bare = [](std::string_view t) {
+        std::string out;
+        int depth = 0;
+        for (const char c : t) {
+            if (c == '(' || c == '[') depth++;
+            else if ((c == ')' || c == ']') && depth > 0) depth--;
+            else if (depth == 0) out += c;
+        }
+        return out;
+    };
+    const double title_share = std::max(share(KeyWords(ChartTitle(song.title)), in_title),
+                                        share(KeyWords(bare(ChartTitle(song.title))), in_title));
+    const double artist_share = share(KeyWords(song.artist), in_title_or_channel);
+    s.score += 0.4 * title_share;
+    s.score += 0.2 * artist_share;
+    // the artist's own channel, or their VEVO; a verified one (a label's, a
+    // broadcaster's) a little
+    const bool artists = OwnChannel(song.artist, video.channel);
+    // without the song's title, another of the artist's songs; without a word
+    // of the artist (nor theirs the channel), someone else's song of its name
+    if (title_share < 0.5) {
+        s.score -= 0.3;
+        s.note = "its title isn't the song's";
+    } else if (artist_share < 0.5 && !artists) {
+        s.score -= 0.2;
+        s.note = "nothing says it's " + song.artist + "'s";
+    }
+    if (artists) s.score += 0.15;
+    else if (video.verified) s.score += 0.05;
+    // "official video" said by anyone is cheap: re-uploaders put it in every title
     if (HasPhrase(title, "official video") || HasPhrase(title, "official music video") ||
         HasPhrase(title, "music video"))
-        s.score += 0.1;
-    // a video often runs longer than its song (an intro, an ending), seldom shorter
+        s.score += artists || video.verified ? 0.1 : 0.03;
+    // a music video is often another edit than the album's: shorter, or with
+    // an intro or a skit of its own (Thriller's runs 7 minutes past it), which
+    // syncing in parts follows; only far off is it likely another song
     if (song.length_ms > 0 && video.duration > 0) {
         const double d = video.duration - song.length_ms / 1000.0;
-        if (d >= -10 && d <= 90) s.score += 0.1;
-        else if (d < -10) s.score -= std::min(0.3, (-d - 10) / 60 * 0.3);
-        else s.score -= std::min(0.2, (d - 90) / 300 * 0.2);
+        if (d >= -90 && d <= 300) s.score += 0.05;
+        else if (d < -90) s.score -= std::min(0.3, (-d - 90) / 60 * 0.3);
+        else s.score -= std::min(0.2, (d - 300) / 300 * 0.2);
         // a radio edit, most often: a single offset can't follow its cuts
         if (d < -30) s.note = std::format("{:.0f} s shorter than the song: likely another edit", -d);
     }
-    if (video.views > 0) s.score += std::min(0.05, std::log10(double(video.views)) / 8 * 0.05);
 
     const std::string own = Normalized(song.title) + " " + Normalized(song.artist);
     for (std::string_view word : kOtherUploads) {
@@ -221,6 +301,15 @@ ScoredCandidate Score(const SongInfo& song, const YtCandidate& video) {
         s.score -= 0.3;
         s.note = "\"" + std::string(word) + "\" in its title";
         break;
+    }
+    if (!artists && !s.penalized) {
+        for (std::string_view word : kOthersTakes) {
+            if (!HasPhrase(title, word) || HasPhrase(own, word)) continue;
+            s.penalized = true;
+            s.score -= 0.3;
+            s.note = "\"" + std::string(word) + "\" in its title";
+            break;
+        }
     }
     const std::string about = Normalized(video.description);
     if (channel.ends_with(" topic") || channel == "topic" ||
@@ -235,6 +324,18 @@ ScoredCandidate Score(const SongInfo& song, const YtCandidate& video) {
 std::vector<ScoredCandidate> Rank(const SongInfo& song, const std::vector<YtCandidate>& videos) {
     std::vector<ScoredCandidate> out;
     for (const YtCandidate& v : videos) out.push_back(Score(song, v));
+    // how often each is watched, against the most-watched of those that could
+    // be it: the official video's mostly far ahead of re-uploads of it
+    int64_t most = 0;
+    for (const ScoredCandidate& c : out)
+        if (!c.penalized && !c.rejected && c.score >= kPlausibleScore) most = std::max(most, c.video.views);
+    if (most > 0) {
+        for (ScoredCandidate& c : out) {
+            if (c.video.views <= 0) continue;
+            const double behind = std::log10(double(most) / double(c.video.views));
+            c.score += kViewsWeight * std::clamp(1.0 - behind / kViewsSpan, 0.0, 1.0);
+        }
+    }
     std::stable_sort(out.begin(), out.end(),
                      [](const ScoredCandidate& a, const ScoredCandidate& b) { return a.score > b.score; });
     return out;

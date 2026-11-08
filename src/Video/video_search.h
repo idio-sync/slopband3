@@ -8,8 +8,9 @@
 
 // Matching a song to its music video among a search's results, by what
 // yt-dlp says of each: its title has the song's title and artist, its
-// channel is the artist's own (or VEVO), "official video" in its title, its
-// length near the song's. Words that say it's another kind of upload (a
+// channel is the artist's own (or VEVO), "official video" in its title (from
+// the artist or a verified channel), its length not far off the song's, and
+// how often it's watched against the others (Rank). Words that say it's another kind of upload (a
 // lyric video, a live one, a cover...) count against it, unless the chart's
 // own title has them; an auto-generated art track (a "- Topic" channel) is
 // never taken without asking, as its sound matches the song perfectly over a
@@ -25,7 +26,7 @@ struct SongInfo {
     int length_ms = 0;  // 0 not known
 };
 
-// lower case, accents taken off Latin letters, & as "and", apostrophes
+// lower case, accents taken off Latin letters, & as "and", $ as s, apostrophes
 // dropped, other punctuation as spaces, one space between words
 std::string Normalized(std::string_view text);
 
@@ -46,8 +47,13 @@ struct ScoredCandidate {
     std::string note;        // why, for the Music Videos screen; "" for neither
 };
 
+// a result alone, but for how often it's watched
 ScoredCandidate Score(const SongInfo& song, const YtCandidate& video);
-// all of them, best first
+// The most-watched of the results that could be the song's video gets
+// kViewsWeight more, one watched 10^kViewsSpan times less none
+inline constexpr double kViewsWeight = 0.15;
+inline constexpr double kViewsSpan = 3.0;
+// all of them scored, how often each's watched too, best first
 std::vector<ScoredCandidate> Rank(const SongInfo& song, const std::vector<YtCandidate>& videos);
 
 // Results scoring this near the likeliest one taken without asking are as

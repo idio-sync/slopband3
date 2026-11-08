@@ -251,3 +251,75 @@ TEST_CASE("of results about as likely, the sharpest is tried first, not a little
     CHECK(NearTies(penalized).empty());
     CHECK(NearTies({Scored("a", 0.9, 1000), Scored("b", 0.8, 1000)}).empty());
 }
+
+TEST_CASE("the official video beats re-uploads of it, however their titles read") {
+    // TiK ToK: a re-uploader's "Official Music Video" at 34 thousand views,
+    // the artist's at 773 million
+    const SongInfo tiktok{"TikTok", "Tik Tok", "Ke$ha", 206000};
+    auto ranked = Rank(tiktok, {Video("edd", "Ke$ha - Tik Tok Official Music Video", "Bad Boy Edd", 277, 34036),
+                                Video("own", "Ke$ha - TiK ToK (Official HD Video)", "kesha", 216, 773482679)});
+    CHECK(ranked[0].video.id == "own");
+    // Amber: the official video's an edit 34 s shorter than the album's; the
+    // fan's has the album's sound, to the second
+    const SongInfo amber{"amber", "Amber", "311", 213000};
+    ranked = Rank(amber, {Video("fan", "Amber 311 Music Video", "Rachel Gerber", 209, 41648),
+                          Video("own", "311 - Amber (Official Music Video)", "311", 179, 51306708)});
+    CHECK(ranked[0].video.id == "own");
+    CHECK(CanAutoAccept(ranked[0]));
+    // a band renamed since: the channel's the new name's end
+    const SongInfo earl{"x", "Goodbye Earl", "Dixie Chicks", 264000};
+    ranked = Rank(earl, {Video("fan", "Dixie Chicks - Goodbye Earl Music Video 2004", "Mary Mojica", 260, 104389),
+                         Video("own", "The Chicks - Goodbye Earl (Official Video)", "The Chicks", 259, 58447597)});
+    CHECK(ranked[0].video.id == "own");
+}
+
+TEST_CASE("an artist's channel is told from a fan's named after them") {
+    const SongInfo huey{"x", "Back in Time", "Huey Lewis and the News", 252000};
+    const SongInfo florence{"x", "Kiss With A Fist", "Florence + The Machine", 131000};
+    const SongInfo blondie{"x", "Heart of Glass", "Blondie", 0};
+    const SongInfo gogos{"x", "We Got the Beat", "Go-Go's", 161000};
+    const auto own = [](const SongInfo& song, const char* channel) {
+        const auto mine = Score(song, Video("a", song.artist + " - " + song.title, channel, song.length_ms / 1000.0));
+        const auto other = Score(song, Video("b", song.artist + " - " + song.title, "Someone Else", song.length_ms / 1000.0));
+        return mine.score > other.score + 0.1;
+    };
+    CHECK(own(huey, "hueylewisofficial"));
+    CHECK(own(florence, "florencemachine"));
+    CHECK(own(blondie, "BlondieMusicOfficial"));
+    CHECK(own(gogos, "Official GoGos"));
+    CHECK_FALSE(own(blondie, "BlondieClips"));
+}
+
+TEST_CASE("someone else's take is held against a video, but not the artist's own") {
+    const SongInfo picture{"x", "Take a Picture", "Filter", 362000};
+    CHECK(Score(picture, Video("a", "Filter - Take A Picture (Official Music Video Parody)", "Zmusic", 459)).penalized);
+    CHECK(Score(picture, Video("b", "Filter - Take A Picture (Fan-Made Music Video)", "Someone", 362)).penalized);
+    // Weird Al's are parodies; the chart writes his quotes as \q
+    const SongInfo amish{"x", "Amish Paradise", "\\qWeird Al\\q Yankovic", 200000};
+    const auto al = Score(amish, Video("c", "\"Weird\" Al Yankovic - Amish Paradise (Parody of \"Gangsta's Paradise\") "
+                                            "- Official Video", "alyankovic", 214));
+    CHECK_FALSE(al.penalized);
+    CHECK(CanAutoAccept(al));
+    CHECK(PlainQuery(amish) == "\"Weird Al\" Yankovic Amish Paradise");
+    // a show's performance is another take of the song
+    const SongInfo sabotage{"x", "Sabotage", "Beastie Boys", 178000};
+    CHECK(Score(sabotage, Video("d", "Beastie Boys Performs Sabotage | Letterman", "Letterman", 190)).penalized);
+}
+
+TEST_CASE("another of the artist's songs, or another artist's of the name, isn't taken") {
+    // MSI's own channel, its "Music Video", watched most: not Prescription
+    const SongInfo prescription{"x", "Prescription", "Mindless Self Indulgence", 160000};
+    auto ranked = Rank(prescription, {Video("a", "Mindless Self Indulgence \"Never Wanted To Dance\" Music Video",
+                                            "Mindless Self Indulgence", 200, 15061463)});
+    CHECK_FALSE(CanAutoAccept(ranked[0]));
+    CHECK(ranked[0].note == "its title isn't the song's");
+    const SongInfo gump{"x", "Gump", "\\qWeird Al\\q Yankovic", 130000};
+    ranked = Rank(gump, {Video("b", "Forrest Gump", "thedbdmusic", 130, 765)});
+    CHECK_FALSE(CanAutoAccept(ranked[0]));
+    // a subtitle in brackets needn't be in its title
+    const SongInfo relax{"x", "Relax (Come Fighting)", "Frankie Goes to Hollywood", 236000};
+    ranked = Rank(relax, {Video("c", "Frankie Goes To Hollywood - Relax (Official Video)", "Frankie Goes To Hollywood",
+                                236, 33464299)});
+    CHECK(CanAutoAccept(ranked[0]));
+}
+
