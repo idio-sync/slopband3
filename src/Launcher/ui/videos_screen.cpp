@@ -151,6 +151,17 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     out.push_back({Item::kFolder, "Open the videos folder"});
     out.push_back({Item::kFilter, "Show"});
     out.push_back({Item::kSort, "Sort by"});
+    if (filter_ == Filter::kWith) {
+        if (const VideoLibrary::SyncAllProgress p = library_.SyncAllNow(); p.running) {
+            out.push_back({Item::kSyncAll, std::format("Syncing videos: {} of {}", p.done, p.total), -1, "Stop"});
+        } else {
+            const size_t count = library_.UnsyncedVideos().size();
+            out.push_back({Item::kSyncAll, "Sync every video not synced", -1,
+                           count ? std::format("{} {}", Thousands(count), count == 1 ? "video" : "videos")
+                                 : "Every one's synced",
+                           count == 0});
+        }
+    }
     const auto& songs = library_.Songs();
     const auto& videos = library_.Videos();
     if (filter_ == Filter::kUnmatched) {
@@ -498,6 +509,37 @@ void VideosScreen::Activate(const Item& item) {
                     }});
         return;
     }
+    case Item::kSyncAll: {
+        if (library_.SyncAllNow().running) {
+            library_.StopSyncAll();
+            return;
+        }
+        const size_t count = library_.UnsyncedVideos().size();
+        if (count == 0) {
+            ShowBox(Box{.title = "Every video's synced",
+                        .lines = {"Or it's set by hand, or a sync wasn't sure of it: those keep what they have."},
+                        .options = {"OK"},
+                        .cancel = 0});
+            return;
+        }
+        if (library_.Syncing()) {
+            ShowBox(Box{.title = "A video's syncing",
+                        .lines = {"Once it's done, this can start."},
+                        .options = {"OK"},
+                        .cancel = 0});
+            return;
+        }
+        ShowBox(Box{.title = std::format("Sync {} {}?", Thousands(count), count == 1 ? "video" : "videos"),
+                    .lines = {"Each video's sound is matched with its song's, a video at a time; nothing's "
+                              "downloaded. A sure match is saved, and an unsure one is left for you to check.",
+                              "A song's sound is read from its package, so the drive it's on has to be there."},
+                    .options = {"Sync them", "Cancel"},
+                    .cancel = 1,
+                    .chosen = [this](int choice) {
+                        if (choice == 0) library_.SyncAll();
+                    }});
+        return;
+    }
     case Item::kGetYtDlp: NeedsYtDlp(); return;
     case Item::kSettings:
         if (host_.settings) host_.settings();
@@ -533,6 +575,10 @@ void VideosScreen::Step(const Item& item, int delta) {
         const video::VideoJobsProgress p = video::VideoJobsNow();
         // left stops the batch
         if (delta < 0 && (p.running || p.waiting > 0)) video::StopVideoJobs();
+        return;
+    }
+    if (item.kind == Item::kSyncAll) {
+        if (delta < 0) library_.StopSyncAll();
         return;
     }
     // a song's offset, 10 ms a step
@@ -621,6 +667,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         note_color_ = message->starts_with("Synced") ? color::kGood : color::kWarn;
         note_until_ = NowSeconds() + 5;
     }
+    if (const auto message = library_.TakeSyncAllMessage()) {
+        note_ = *message;
+        note_color_ = message->find("failed") == std::string::npos ? color::kGood : color::kWarn;
+        note_until_ = NowSeconds() + 8;
+    }
     if (typing_link_) {
         bool edited = false;
         const OnScreenKeyboard::Result r = TypeIntoKeyboard(keyboard_, io, edited);
@@ -668,6 +719,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             right_color = color::kWarn;
         } else if (p.waiting_for_song) {
             right = "Waiting for the song being played";
+        } else if (const VideoLibrary::SyncAllProgress s = library_.SyncAllNow(); s.running) {
+            right = std::format("Syncing videos: {} of {}", s.done, s.total);
         }
         if (!right.empty()) {
             const float w = std::min(TextWidth(kCaps(text::kHelp), right), Px(420));
@@ -749,7 +802,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         }
         ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kRowHeight);
         if (item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kGetYtDlp ||
-            item.kind == Item::kSettings || item.kind == Item::kFolder) {
+            item.kind == Item::kSettings || item.kind == Item::kFolder || item.kind == Item::kSyncAll) {
             // what the screen does: rows with a button, as in Settings
             RowLook look;
             look.label = item.label;
@@ -759,11 +812,13 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             if (item.blocked) {
                 // Find videos, waiting: why, and dimmed
                 look.value = item.right;
-                look.value_color = item.kind == Item::kSuggested ? color::kMuted : color::kWarn;
+                look.value_color =
+                    item.kind == Item::kSuggested || item.kind == Item::kSyncAll ? color::kMuted : color::kWarn;
                 look.locked = true;
             } else {
-                look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested ? std::string_view(item.right)
-                                                                                           : std::string_view("Open");
+                look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kSyncAll
+                                 ? std::string_view(item.right)
+                                 : std::string_view("Open");
                 look.action = true;
             }
             DrawRow(dl, min, max, look, skin_);
@@ -864,6 +919,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             a = "Change";
         } else if (current && current->kind == Item::kSuggested && !current->blocked) {
             a = "Get them";
+        } else if (current && current->kind == Item::kSyncAll && !current->blocked) {
+            a = library_.SyncAllNow().running ? "Stop" : "Sync them";
         }
         help = {{HelpButton::kA, a}, {HelpButton::kB, back}};
         // jumping by letter, once there are songs to jump through
@@ -1043,6 +1100,47 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             const int height = REXCVAR_GET(music_video_max_height);
             kv("Download size", std::format("About {:.1f} GB", double(count) * MegabytesAt(height) / 1000.0),
                color::kText);
+        }
+        break;
+    }
+    case Item::kSyncAll: {
+        heading("Sync every video not synced");
+        rule();
+        const VideoLibrary::SyncAllProgress p = library_.SyncAllNow();
+        if (p.running || p.done > 0) {
+            if (p.running) {
+                para(std::format("{} of {} videos done. Select it, or Left, to stop after this one.", p.done, p.total),
+                     body);
+            } else {
+                para(std::format("{} of {} videos done.", p.done, p.total), body);
+            }
+            y += 8;
+            if (p.total > 0) {
+                dl->AddRectFilled(page.At(x, y), page.At(x + width, y + 6), IM_COL32(255, 255, 255, 31), Px(3));
+                dl->AddRectFilled(page.At(x, y), page.At(x + width * float(p.done) / float(p.total), y + 6),
+                                  color::kYellow, Px(3));
+                y += 18;
+            }
+            if (p.running) kv("Now", rex::path_to_utf8(p.current.stem()), color::kInfo);
+            kv("Synced", std::to_string(p.synced), color::kGood);
+            kv("Not sure", std::to_string(p.not_sure), color::kWarn);
+            kv("Failed", std::to_string(p.failed), color::kBad);
+            if (!p.last_error.empty()) {
+                y += 8;
+                std::string why = "Last failed: " + p.last_error;
+                if (why.size() > 200) why = why.substr(0, 197) + "...";
+                para(why, color::kBad);
+            }
+        } else {
+            para("Matches each video's sound with its song's, as Y does for one, a video at a time; nothing's "
+                 "downloaded. A sure match is saved; an unsure one is left as Not sure, for you to check.",
+                 body);
+            y += 10;
+            para("Videos set by hand, or already tried and not sure, keep what they have. A song's sound is read "
+                 "from its package, so the drive its package is on has to be there.",
+                 color::kMuted);
+            y += 10;
+            kv("Not synced", Thousands(library_.UnsyncedVideos().size()), color::kText);
         }
         break;
     }

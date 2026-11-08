@@ -57,6 +57,8 @@ private:
             kFolder,
             kFilter,
             kSort,
+            // with a video shown: sync every one not synced yet
+            kSyncAll,
             kLetter,
             kSong,
             kUnmatched,

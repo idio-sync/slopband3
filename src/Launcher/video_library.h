@@ -97,6 +97,26 @@ public:
     bool SyncingThis(const Video& video) const;
     // what the last sync came to, once, when it's done
     std::optional<std::string> TakeSyncMessage();
+
+    // the videos synced with no song yet (State::kNotSynced): those a batch syncs
+    std::vector<const Video*> UnsyncedVideos() const;
+    // syncs each of them, a video at a time, on a thread of its own; not while
+    // one's being synced alone
+    void SyncAll();
+    // stops it after the video it's on
+    void StopSyncAll();
+    struct SyncAllProgress {
+        bool running = false;
+        size_t done = 0, total = 0;
+        size_t synced = 0, not_sure = 0, failed = 0;
+        // the video it's on
+        std::filesystem::path current;
+        // why the last that failed did
+        std::string last_error;
+    };
+    SyncAllProgress SyncAllNow() const;
+    // what the batch came to, once, when it's ended
+    std::optional<std::string> TakeSyncAllMessage();
     // the video, its offset and what auto-sync kept of both; `no_video`
     // also marks the song as having none, so finding many songs' videos at
     // once doesn't fetch it again (searching for it alone still does)
@@ -123,6 +143,7 @@ public:
     // what the file window shares with its callback
     struct FilePick;
     struct SyncJob;
+    struct SyncAllJob;
 
 private:
     void ReadSongs();
@@ -138,6 +159,10 @@ private:
     size_t jobs_done_ = 0;
     std::shared_ptr<SyncJob> sync_;
     bool sync_taken_ = true;
+    std::shared_ptr<SyncAllJob> sync_all_;
+    bool sync_all_taken_ = true;
+    // the batch's videos done when the folder was last read
+    size_t sync_all_seen_ = 0;
     std::shared_ptr<FilePick> pick_;
 };
 

@@ -32,6 +32,13 @@ struct VideoLibrary::SyncJob {
     std::string error;
 };
 
+struct VideoLibrary::SyncAllJob {
+    mutable std::mutex mutex;
+    std::vector<fs::path> videos;
+    SyncAllProgress progress;
+    bool stop = false;
+};
+
 struct VideoLibrary::FilePick {
     std::mutex mutex;
     bool done = false;
@@ -96,7 +103,7 @@ video::SongInfo InfoOf(const VideoLibrary::Song& s) { return {s.shortname, s.tit
 }
 
 VideoLibrary::VideoLibrary() = default;
-VideoLibrary::~VideoLibrary() = default;
+VideoLibrary::~VideoLibrary() { StopSyncAll(); }
 
 void VideoLibrary::Refresh(const std::vector<fs::path>& folders) {
     TakeFilePick();
@@ -107,6 +114,14 @@ void VideoLibrary::Refresh(const std::vector<fs::path>& folders) {
     if (p.done != jobs_done_) {
         jobs_done_ = p.done;
         videos_read_ = {};
+    }
+    // a batch sync's video done: its state shows now
+    if (sync_all_) {
+        const size_t done = SyncAllNow().done;
+        if (done != sync_all_seen_) {
+            sync_all_seen_ = done;
+            videos_read_ = {};
+        }
     }
     if (folders != folders_ || now - videos_read_ > kVideosEvery) {
         folders_ = folders;
@@ -245,7 +260,7 @@ void VideoLibrary::MergeParts(Video& v) {
 }
 
 void VideoLibrary::Sync(const Video& v) {
-    if (Syncing()) return;
+    if (Syncing() || SyncAllNow().running) return;
     sync_ = std::make_shared<SyncJob>();
     sync_->video = v.path;
     sync_taken_ = false;
@@ -265,7 +280,81 @@ bool VideoLibrary::Syncing() const {
     return !sync_->done;
 }
 
-bool VideoLibrary::SyncingThis(const Video& v) const { return Syncing() && sync_->video == v.path; }
+bool VideoLibrary::SyncingThis(const Video& v) const {
+    if (Syncing() && sync_->video == v.path) return true;
+    const SyncAllProgress p = SyncAllNow();
+    return p.running && p.current == v.path;
+}
+
+std::vector<const VideoLibrary::Video*> VideoLibrary::UnsyncedVideos() const {
+    std::vector<const Video*> out;
+    for (const Song& s : songs_) {
+        if (s.video >= 0 && StateOf(s) == State::kNotSynced) out.push_back(&videos_[size_t(s.video)]);
+    }
+    return out;
+}
+
+void VideoLibrary::SyncAll() {
+    if (Syncing() || SyncAllNow().running) return;
+    auto job = std::make_shared<SyncAllJob>();
+    for (const Video* v : UnsyncedVideos()) job->videos.push_back(v->path);
+    if (job->videos.empty()) return;
+    job->progress.running = true;
+    job->progress.total = job->videos.size();
+    sync_all_ = job;
+    sync_all_taken_ = false;
+    sync_all_seen_ = 0;
+    std::thread([job] {
+        for (const fs::path& video : job->videos) {
+            {
+                std::lock_guard lock(job->mutex);
+                if (job->stop) break;
+                job->progress.current = video;
+            }
+            std::string error;
+            // its song's sound from its package, its offset saved when it's sure
+            const std::optional<video::Match> m = video::AlignVideo(video, {}, true, error);
+            std::lock_guard lock(job->mutex);
+            job->progress.done++;
+            if (!m) {
+                job->progress.failed++;
+                job->progress.last_error = rex::path_to_utf8(video.stem()) + ": " + error;
+            } else if (m->result.confident) {
+                job->progress.synced++;
+            } else {
+                job->progress.not_sure++;
+            }
+        }
+        std::lock_guard lock(job->mutex);
+        job->progress.running = false;
+        job->progress.current.clear();
+    }).detach();
+}
+
+void VideoLibrary::StopSyncAll() {
+    if (!sync_all_) return;
+    std::lock_guard lock(sync_all_->mutex);
+    sync_all_->stop = true;
+}
+
+VideoLibrary::SyncAllProgress VideoLibrary::SyncAllNow() const {
+    if (!sync_all_) return {};
+    std::lock_guard lock(sync_all_->mutex);
+    return sync_all_->progress;
+}
+
+std::optional<std::string> VideoLibrary::TakeSyncAllMessage() {
+    if (!sync_all_ || sync_all_taken_) return std::nullopt;
+    const SyncAllProgress p = SyncAllNow();
+    if (p.running) return std::nullopt;
+    sync_all_taken_ = true;
+    videos_read_ = {};
+    std::string out = std::format("Synced {} of {}", p.synced, p.total);
+    if (p.not_sure) out += std::format(", {} not sure", p.not_sure);
+    if (p.failed) out += std::format(", {} failed", p.failed);
+    if (p.done < p.total) out += " (stopped)";
+    return out;
+}
 
 std::optional<std::string> VideoLibrary::TakeSyncMessage() {
     if (!sync_ || sync_taken_) return std::nullopt;
