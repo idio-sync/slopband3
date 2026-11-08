@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include <imgui.h>
+#include <cstdint>
 #include "motion.h"
 #include "navigation.h"
 
@@ -15,8 +15,8 @@ namespace band3::launcher::ui {
 
 // a picture beside a box's choices
 struct BoxPicture {
-    // none: an empty frame, with `note` in it
-    std::optional<ImTextureRef> texture;
+    // its texture, as ImGui's ImTextureID; none (0): an empty frame, with `note` in it
+    uint64_t texture = 0;
     // its width over its height
     float aspect = 16.0f / 9.0f;
     std::string note;
