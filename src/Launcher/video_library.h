@@ -134,6 +134,16 @@ public:
     // searches again for a sharper copy of each of these songs' videos, each
     // with its video's lines now (VideoJob's sharper_than)
     void FindSharper(const std::vector<std::pair<const Song*, int>>& songs);
+    // the songs whose videos a search's results, ranked as now, would pick
+    // otherwise (not those chosen by hand, nor files): what's picked now
+    struct Repick {
+        const Song* song = nullptr;
+        video::YtCandidate now;
+    };
+    std::vector<Repick> PicksToChange() const;
+    // tries each's results again, best first as ranked now, its video kept
+    // unless one's sound matches the song's
+    void ChangePicks(const std::vector<Repick>& picks);
     // the collections of suggested videos some song has one of, in order
     std::vector<std::string_view> SuggestedCollections() const;
     // the songs without a video that have one in the collection, not already

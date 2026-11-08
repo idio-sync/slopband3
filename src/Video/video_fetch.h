@@ -74,7 +74,21 @@ struct FetchSetup {
     // tall: only results with a taller picture (up to format's) whose sound
     // matches the song's are taken; 0 any
     int sharper_than = 0;
+    // a search done before: its results ranked again, in place of searching
+    std::vector<YtCandidate> results;
+    // the video the song has stays unless one taken matches the song's
+    // sound (so, as with sharper_than, not without it)
+    bool replacing = false;
+    // the page of the video the song has: not fetched again, kept among the results
+    std::string has_source;
 };
+
+// A search's results as kept, those found wanting for a reason of their own
+// left out (a still picture, an art track, its sound not the song's, the
+// site refusing it): what searching again would try
+std::vector<YtCandidate> ResultsWorthTrying(const std::vector<TriedCandidate>& tried);
+// the first of those, ranked as now, that would be taken without asking
+std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<TriedCandidate>& tried);
 
 // how many of a search's likely results have their sound fetched, at most
 inline constexpr int kMaxTries = 3;

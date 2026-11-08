@@ -62,6 +62,8 @@ private:
             kSyncAll,
             // under 720p shown: search again for sharper copies
             kSharper,
+            // with a video shown: the searches' results ranked again
+            kRepick,
             kLetter,
             kSong,
             kUnmatched,

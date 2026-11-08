@@ -441,6 +441,40 @@ void VideoLibrary::FindSharper(const std::vector<std::pair<const Song*, int>>& s
     video::QueueVideoJobs(std::move(jobs));
 }
 
+std::vector<VideoLibrary::Repick> VideoLibrary::PicksToChange() const {
+    std::vector<Repick> out;
+    for (const Song& s : songs_) {
+        if (s.video < 0) continue;
+        const Video& v = videos_[size_t(s.video)];
+        if (v.pinned || v.source.empty()) continue;
+        const auto status = video::SongVideoStatusOf(s.shortname);
+        if (!status || status->candidates.empty()) continue;
+        const auto now = video::PickNow(InfoOf(s), status->candidates);
+        if (now && now->url != v.source) out.push_back({&s, *now});
+    }
+    return out;
+}
+
+void VideoLibrary::ChangePicks(const std::vector<Repick>& picks) {
+    if (folders_.empty()) return;
+    std::vector<video::VideoJob> jobs;
+    for (const Repick& p : picks) {
+        const auto status = video::SongVideoStatusOf(p.song->shortname);
+        if (!status || p.song->video < 0) continue;
+        const std::string source = videos_[size_t(p.song->video)].source;
+        video::VideoJob job;
+        job.song = InfoOf(*p.song);
+        job.folder = folders_.front();
+        job.replacing = true;
+        // the video it has stays among them, not fetched again: should the
+        // others fail, it's the pick, and isn't offered to change again
+        job.has_source = source;
+        job.results = video::ResultsWorthTrying(status->candidates);
+        jobs.push_back(std::move(job));
+    }
+    video::QueueVideoJobs(std::move(jobs));
+}
+
 std::vector<std::string_view> VideoLibrary::SuggestedCollections() const {
     std::vector<std::string_view> out;
     for (const Song& s : songs_) {

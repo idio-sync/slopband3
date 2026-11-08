@@ -183,6 +183,45 @@ TEST_CASE("a search for a sharper copy takes only a taller picture that matches 
     CHECK(r.candidates.empty());
 }
 
+TEST_CASE("a search's kept results are ranked again, the song's video kept unless one matches") {
+    std::vector<TriedCandidate> tried(3);
+    tried[0].candidate.video = {.id = "offic0001", .url = "https://www.youtube.com/watch?v=offic0001",
+                                .title = "Metallica: Master of Puppets (Official Music Video)",
+                                .channel = "Metallica", .duration = 517, .views = 120000000};
+    tried[1].candidate.video = {.id = "still01", .url = "https://www.youtube.com/watch?v=still01",
+                                .title = "Metallica - Master of Puppets", .channel = "Metallica", .duration = 515,
+                                .views = 200000000};
+    tried[1].problem = "its picture doesn't move (a still picture)";
+    tried[2].candidate.video = {.id = "fan01", .url = "https://www.youtube.com/watch?v=fan01",
+                                .title = "Metallica - Master of Puppets Music Video", .channel = "A Fan",
+                                .duration = 515, .views = 40000};
+    // the still picture's left out; of the rest the official one's picked
+    const auto worth = ResultsWorthTrying(tried);
+    CHECK(worth.size() == 2);
+    const auto now = PickNow(kSong, tried);
+    REQUIRE(now);
+    CHECK(now->id == "offic0001");
+
+    // replacing the fan's with them: the official one taken, no search
+    Fixture f;
+    f.setup.results = worth;
+    f.setup.replacing = true;
+    f.setup.has_source = "https://www.youtube.com/watch?v=fan01";
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kDone);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic0001");
+    // the video it has isn't fetched again; with none else, it's kept
+    Fixture kept;
+    kept.setup.results = {worth[1]};
+    kept.setup.replacing = true;
+    kept.setup.has_source = worth[1].url;
+    r = FindSongVideo(kSong, kept.setup);
+    CHECK(r.end == FetchEnd::kNoVideo);
+    CHECK(r.video.empty());
+    REQUIRE(r.candidates.size() == 1);
+    CHECK(r.candidates[0].problem == "the video it has");
+}
+
 TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old video") {
     Fixture f;
     fs::create_directories(f.folder);

@@ -229,6 +229,9 @@ void Run() {
         };
         setup.cancel = &j.cancel;
         setup.sharper_than = job.sharper_than;
+        setup.results = job.results;
+        setup.replacing = job.replacing;
+        setup.has_source = job.has_source;
         // its song's drive gone (an SD card not mounted): its video couldn't
         // be synced, nor any after it on that drive, so the queue waits
         if (const auto missing = MissingSongDrive(job.song.shortname)) {

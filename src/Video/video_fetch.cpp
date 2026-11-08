@@ -218,23 +218,48 @@ std::string_view FetchEndText(FetchEnd end) {
     return "";
 }
 
+std::vector<YtCandidate> ResultsWorthTrying(const std::vector<TriedCandidate>& tried) {
+    std::vector<YtCandidate> out;
+    for (const TriedCandidate& t : tried) {
+        // an art track's told by its description, which isn't kept
+        if (t.candidate.rejected) continue;
+        const std::string& p = t.problem;
+        if (p.find("still") != std::string::npos || p.find("art track") != std::string::npos ||
+            p.find("match") != std::string::npos || p.find("403") != std::string::npos ||
+            p.find("sign in") != std::string::npos || p.find("unavailable") != std::string::npos)
+            continue;
+        out.push_back(t.candidate.video);
+    }
+    return out;
+}
+
+std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<TriedCandidate>& tried) {
+    for (const ScoredCandidate& c : Rank(song, ResultsWorthTrying(tried))) {
+        if (c.score < kPlausibleScore) break;
+        if (CanAutoAccept(c)) return c.video;
+    }
+    return std::nullopt;
+}
+
 FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     FetchResult r;
     std::vector<float> song_env;
     std::string why;
     const bool have_song = s.song_envelope && s.song_envelope(song, song_env, why);
-    // a sharper copy takes the place of a synced video only once it's synced too
-    if (s.sharper_than > 0 && !have_song) {
+    // another video takes the place of the song's only once it's synced too
+    const bool replacing = s.replacing || s.sharper_than > 0;
+    if (replacing && !have_song) {
         r.end = FetchEnd::kFailed;
-        r.message = "a sharper copy can't be checked against the song: " + why;
+        r.message = "another video can't be checked against the song: " + why;
         return r;
     }
 
     Stage(s, FetchStage::kSearching);
     std::string error;
-    std::vector<YtCandidate> found = s.ytdlp->Search(SearchQuery(song), 8, error, s.cancel);
+    std::vector<YtCandidate> found =
+        s.results.empty() ? s.ytdlp->Search(SearchQuery(song), 8, error, s.cancel) : s.results;
     std::vector<ScoredCandidate> ranked = Rank(song, found);
-    if (!Stopped(s) && (ranked.empty() || ranked[0].score < kPlausibleScore)) {
+    if (s.results.empty() && !Stopped(s) && (ranked.empty() || ranked[0].score < kPlausibleScore)) {
         // the official video may not say so
         std::string more_error;
         std::set<std::string> ids;
@@ -276,6 +301,10 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         if (c.score < kPlausibleScore || tries >= kMaxTries) break;
         if (!CanAutoAccept(c)) {
             t.problem = c.note.empty() ? "not likely enough to take without asking" : c.note;
+            continue;
+        }
+        if (!s.has_source.empty() && c.video.url == s.has_source) {
+            t.problem = "the video it has";
             continue;
         }
         if (s.sharper_than > 0) {
@@ -361,6 +390,11 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     if (s.sharper_than > 0) {
         r.end = FetchEnd::kNoVideo;
         r.message = std::format("no sharper copy than its {}p one matches the song", s.sharper_than);
+        return r;
+    }
+    if (replacing) {
+        r.end = FetchEnd::kNoVideo;
+        r.message = "its video kept: no other result surely matches the song";
         return r;
     }
     r.end = FetchEnd::kReview;

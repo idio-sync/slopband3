@@ -175,6 +175,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                              : "None under 720p",
                        count == 0});
     }
+    if (filter_ == Filter::kWith) out.push_back({Item::kRepick, "Check picks with the new ranking", -1, "Check"});
     if (filter_ == Filter::kWith || filter_ == Filter::kNotSynced) {
         if (const VideoLibrary::SyncAllProgress p = library_.SyncAllNow(); p.running) {
             out.push_back({Item::kSyncAll, std::format("Syncing videos: {} of {}", p.done, p.total), -1, "Stop"});
@@ -601,6 +602,37 @@ void VideosScreen::Activate(const Item& item) {
                     }});
         return;
     }
+    case Item::kRepick: {
+        std::vector<VideoLibrary::Repick> picks = library_.PicksToChange();
+        if (picks.empty()) {
+            ShowBox(Box{.title = "Every pick stands",
+                        .lines = {"Ranked as band3 ranks them now, each song's search results still pick the video it "
+                                  "has."},
+                        .options = {"OK"},
+                        .cancel = 0});
+            return;
+        }
+        if (NeedsYtDlp()) return;
+        std::vector<std::string> lines = {
+            "Ranked as band3 ranks them now (the artist's own uploads, and those watched most, first), these songs' "
+            "search results pick another video. Each is downloaded and takes the old one's place only if its sound "
+            "matches the song; otherwise the old one stays. No new searches."};
+        for (size_t i = 0; i < picks.size() && i < 4; i++) {
+            const VideoLibrary::Repick& p = picks[i];
+            lines.push_back(std::format("{}: \"{}\" ({})", p.song->title, p.now.title, p.now.channel));
+        }
+        if (picks.size() > 4) lines.push_back(std::format("...and {} more.", picks.size() - 4));
+        ShowBox(Box{.title = std::format("Replace {} {}?", Thousands(picks.size()),
+                                         picks.size() == 1 ? "video" : "videos"),
+                    .lines = std::move(lines),
+                    .options = {"Replace them", "Cancel"},
+                    .cancel = 1,
+                    .chosen = [this](int choice) {
+                        // read again: the list may have changed while the box was up
+                        if (choice == 0) library_.ChangePicks(library_.PicksToChange());
+                    }});
+        return;
+    }
     case Item::kSharper: {
         const auto songs = LowResSongs();
         if (songs.empty()) {
@@ -897,7 +929,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kRowHeight);
         if (item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kGetYtDlp ||
             item.kind == Item::kSettings || item.kind == Item::kFolder || item.kind == Item::kSyncAll ||
-            item.kind == Item::kSharper) {
+            item.kind == Item::kSharper || item.kind == Item::kRepick) {
             // what the screen does: rows with a button, as in Settings
             RowLook look;
             look.label = item.label;
@@ -914,7 +946,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
                 look.locked = true;
             } else {
                 look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested ||
-                                     item.kind == Item::kSyncAll || item.kind == Item::kSharper
+                                     item.kind == Item::kSyncAll || item.kind == Item::kSharper ||
+                                     item.kind == Item::kRepick
                                  ? std::string_view(item.right)
                                  : std::string_view("Open");
                 look.action = true;
@@ -1033,6 +1066,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             a = library_.SyncAllNow().running ? "Stop" : "Sync them";
         } else if (current && current->kind == Item::kSharper && !current->blocked) {
             a = "Find them";
+        } else if (current && current->kind == Item::kRepick) {
+            a = "Check";
         }
         help = {{HelpButton::kA, a}, {HelpButton::kB, back}};
         // jumping by letter, once there are songs to jump through
@@ -1243,6 +1278,18 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             kv("Download size", std::format("About {:.1f} GB", double(count) * MegabytesAt(height) / 1000.0),
                color::kText);
         }
+        break;
+    }
+    case Item::kRepick: {
+        heading("Check picks with the new ranking");
+        rule();
+        para("band3 now ranks the artist's own uploads, and those watched far more, ahead of re-uploads and fans' "
+             "versions. This ranks each song's search results again, as kept: no new searches.",
+             body);
+        y += 10;
+        para("Where another result comes first now, it's downloaded and takes the old video's place only if its "
+             "sound matches the song. Videos chosen by hand, or from a file, are left alone.",
+             color::kMuted);
         break;
     }
     case Item::kSharper: {

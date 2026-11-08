@@ -31,6 +31,11 @@ struct VideoJob {
     // kFind's, for a song with a video this many lines tall: only a sharper
     // copy that matches the song (FetchSetup's sharper_than)
     int sharper_than = 0;
+    // kFind's: a search done before, ranked again in place of searching, the
+    // song's video kept unless one matches (FetchSetup's results, replacing)
+    std::vector<YtCandidate> results;
+    bool replacing = false;
+    std::string has_source;
 };
 
 // Adds jobs at the queue's end. A search (kFind) for a song whose video was
