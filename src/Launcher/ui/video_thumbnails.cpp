@@ -54,8 +54,8 @@ constexpr double kFrameTimes[] = {40.0, 20.0, 75.0, 0.0};
 constexpr double kBusyEnough = 45.0;
 // the requests kept waiting: older ones are let go, asked again once shown again
 constexpr size_t kMaxWaiting = 6;
-// sizes: a screenful of rows and then some
-constexpr size_t kMaxSizesWaiting = 64;
+// sizes: every video's, for a list shown by size
+constexpr size_t kMaxSizesWaiting = 4096;
 // textures kept, the least lately shown let go past it
 constexpr size_t kMaxKept = 48;
 // a thumbnail's bytes at most, from a site

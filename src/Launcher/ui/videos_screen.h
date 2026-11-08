@@ -47,7 +47,7 @@ public:
     void Back() { Handle(Action::kBack); }
 
 private:
-    enum class Filter { kAll, kWithout, kWith, kToReview, kFailed, kUnmatched };
+    enum class Filter { kAll, kWithout, kWith, kNotSynced, kNotSure, kLowRes, kToReview, kFailed, kUnmatched };
     enum class Sort { kTitle, kArtist };
     struct Item {
         enum Kind {
@@ -58,8 +58,10 @@ private:
             kFolder,
             kFilter,
             kSort,
-            // with a video shown: sync every one not synced yet
+            // with a video, or not synced, shown: sync every one not synced yet
             kSyncAll,
+            // under 720p shown: search again for sharper copies
+            kSharper,
             kLetter,
             kSong,
             kUnmatched,
@@ -84,6 +86,9 @@ private:
     void Options(int song);
     void ChooseResult(int song);
     void FindFor(int song, video::VideoJob job);
+    // the songs whose videos are under kSharpLines tall, with their lines;
+    // not those chosen by hand, which searches leave alone
+    std::vector<std::pair<const VideoLibrary::Song*, int>> LowResSongs() const;
     // a box saying yt-dlp can't be run; false when it can
     bool NeedsYtDlp();
     void ShowBox(Box box);
@@ -96,7 +101,8 @@ private:
     Skin& skin_;
     VideosHost host_;
     VideoLibrary library_;
-    VideoThumbnails thumbs_{skin_};
+    // mutable: the list (Items) asks the videos' sizes
+    mutable VideoThumbnails thumbs_{skin_};
     ScreenInput input_;
     Filter filter_ = Filter::kAll;
     Sort sort_ = Sort::kTitle;

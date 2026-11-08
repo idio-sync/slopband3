@@ -19,12 +19,14 @@
 #include <vector>
 
 #include "src/Content/ark_archive.h"
+#include "src/Content/live_content.h"
 #include "src/Content/package_songs.h"
 #include "src/Content/stfs_device.h"
 #include "src/Video/mogg.h"
 #include "src/Video/mogg_crypt.h"
 #include "src/Video/video_decoder.h"
 #include "src/config.h"
+#include "src/settings.h"
 
 namespace band3::video {
 
@@ -146,6 +148,29 @@ SongAudioResult FromArchive(std::string_view shortname, std::vector<float>& enve
     return SongAudioResult::kNotFound;
 }
 
+}
+
+std::optional<std::string> MissingSongDrive(std::string_view shortname) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const std::optional<SongMogg> where =
+        FindSongMogg(content::PackageSongsNow(std::chrono::seconds(20)), shortname);
+    if (where) {
+        const fs::path package = rex::to_path(where->package);
+        if (fs::exists(package, ec)) return std::nullopt;
+        // the nearest folder that's gone: the drive's, or the songs folder on it
+        fs::path gone = package.parent_path();
+        while (gone.has_parent_path() && gone.parent_path() != gone && !fs::exists(gone.parent_path(), ec))
+            gone = gone.parent_path();
+        return fs::exists(gone, ec) ? "its package " + rex::path_to_utf8(package) + " isn't there"
+                                    : "the folder " + rex::path_to_utf8(gone) + " isn't there";
+    }
+    const std::string name = std::format("songs/{0}/{0}.mogg", shortname);
+    for (const auto& ark : Archives())
+        if (ark->Has(name)) return std::nullopt;
+    for (const fs::path& folder : content::ContentFolders(REXCVAR_GET(content_folders)))
+        if (!fs::exists(folder, ec)) return "the folder " + rex::path_to_utf8(folder) + " isn't there";
+    return std::nullopt;
 }
 
 SongAudioResult PackageSongEnvelope(std::string_view shortname, std::vector<float>& envelope,

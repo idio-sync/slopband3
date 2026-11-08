@@ -4,7 +4,8 @@
 //   --version, -U              a version, an update's message
 //   --echo-args ...            each argument back on a line of its own
 //   ytsearchN:<query>          tests/data/ytdlp_search.jsonl's lines
-//   --dump-json <url>          one video's description; "unavailable" in it fails
+//   --dump-json <url>          one video's description ("offic": 1080p formats);
+//                              "unavailable" in it fails
 //   -o <stem>.%(ext)s <url>    a download, copied from tests/data by the link:
 //                              "clicks_late" or "offic" sync_clicks_late.m4a, else
 //                              sync_clicks.webm; a picture (-f bv*/b or b) the
@@ -87,8 +88,12 @@ int Run(const std::vector<std::string>& args) {
         return 1;
     }
     if (dump) {
+        // the official video's offered at 1080p; the others don't say
         std::cout << R"({"id": "pasted1", "title": "A pasted video", "webpage_url": ")" << url
-                  << R"(", "channel": "Someone", "duration": 15.0})" << "\n";
+                  << R"(", "channel": "Someone", "duration": 15.0)"
+                  << (Has(url, "offic") ? R"(, "formats": [{"vcodec": "none"}, {"vcodec": "avc1", "height": 1080}])"
+                                        : "")
+                  << "}\n";
         return 0;
     }
     if (out.empty() || url.empty()) return 2;

@@ -16,6 +16,7 @@
 #include "src/Content/package_songs.h"
 #include "src/Video/auto_sync.h"
 #include "src/Video/music_video.h"
+#include "src/Video/song_audio.h"
 #include "src/Video/sync_cache.h"
 #include "src/Video/video_files.h"
 
@@ -311,6 +312,12 @@ void VideoLibrary::SyncAll() {
                 if (job->stop) break;
                 job->progress.current = video;
             }
+            // its song's drive gone: none after it on that drive could be synced either
+            if (const auto missing = video::MissingSongDrive(rex::path_to_utf8(video.stem()))) {
+                std::lock_guard lock(job->mutex);
+                job->progress.stopped_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
+                break;
+            }
             std::string error;
             // its song's sound from its package, its offset saved when it's sure
             const std::optional<video::Match> m = video::AlignVideo(video, {}, true, error);
@@ -349,6 +356,7 @@ std::optional<std::string> VideoLibrary::TakeSyncAllMessage() {
     if (p.running) return std::nullopt;
     sync_all_taken_ = true;
     videos_read_ = {};
+    if (!p.stopped_why.empty()) return std::format("Stopped after {} of {}: {}", p.done, p.total, p.stopped_why);
     std::string out = std::format("Synced {} of {}", p.synced, p.total);
     if (p.not_sure) out += std::format(", {} not sure", p.not_sure);
     if (p.failed) out += std::format(", {} failed", p.failed);
@@ -415,6 +423,19 @@ void VideoLibrary::FindBatch() {
         video::VideoJob job;
         job.song = InfoOf(*s);
         job.folder = folders_.front();
+        jobs.push_back(std::move(job));
+    }
+    video::QueueVideoJobs(std::move(jobs));
+}
+
+void VideoLibrary::FindSharper(const std::vector<std::pair<const Song*, int>>& songs) {
+    if (folders_.empty()) return;
+    std::vector<video::VideoJob> jobs;
+    for (const auto& [s, lines] : songs) {
+        video::VideoJob job;
+        job.song = InfoOf(*s);
+        job.folder = folders_.front();
+        job.sharper_than = lines;
         jobs.push_back(std::move(job));
     }
     video::QueueVideoJobs(std::move(jobs));

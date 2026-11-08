@@ -28,13 +28,18 @@ struct VideoJob {
     std::string link;              // kLink's
     std::optional<double> offset;  // kLink's, when known (FetchSetup's known_offset)
     std::filesystem::path file;    // kFile's
+    // kFind's, for a song with a video this many lines tall: only a sharper
+    // copy that matches the song (FetchSetup's sharper_than)
+    int sharper_than = 0;
 };
 
 // Adds jobs at the queue's end. A search (kFind) for a song whose video was
 // chosen by hand (video_pinned), or one already waiting, is left out; a link
 // or a file for a song replaces a job waiting for it. How many were added. A
 // job that fails because the network's down or the disk's full (ytdlp.h's
-// TroubleOf) pauses the queue, and is put back first for when it goes on.
+// TroubleOf) pauses the queue, and is put back first for when it goes on;
+// so does one whose song's drive isn't there (song_audio.h's
+// MissingSongDrive), before it's searched for: its video couldn't be synced.
 size_t QueueVideoJobs(std::vector<VideoJob> jobs);
 void PauseVideoJobs(bool paused);
 // stops the job running and drops those waiting
@@ -43,7 +48,7 @@ void StopVideoJobs();
 struct VideoJobsProgress {
     bool running = false;    // a job's under way
     bool paused = false;
-    std::string paused_why;  // paused by itself: the network's down or the disk's full
+    std::string paused_why;  // paused by itself: the network's down, the disk's full, or the songs' drive isn't there
     bool waiting_for_song = false;  // a song's being played
     size_t waiting = 0;      // jobs not started
     size_t done = 0;         // of this batch (since the queue was last empty)

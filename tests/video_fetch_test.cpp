@@ -156,6 +156,33 @@ TEST_CASE("a song nothing looks like gets none") {
     CHECK(r.end == FetchEnd::kNoVideo);
 }
 
+TEST_CASE("a search for a sharper copy takes only a taller picture that matches the song") {
+    Fixture f;
+    // the official video's 1080p: sharper than a 360p one, so it's taken, synced
+    f.setup.sharper_than = 360;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kDone);
+    CHECK(r.source.find("offic0001") != std::string::npos);
+    // a 1080p one has nothing sharper (at the 1080p downloaded): nothing's taken
+    Fixture again;
+    again.setup.sharper_than = 1080;
+    r = FindSongVideo(kSong, again.setup);
+    CHECK(r.end == FetchEnd::kNoVideo);
+    CHECK(r.video.empty());
+    const auto offic = std::find_if(r.candidates.begin(), r.candidates.end(), [](const TriedCandidate& t) {
+        return t.candidate.video.id == "offic0001";
+    });
+    REQUIRE(offic != r.candidates.end());
+    CHECK(offic->problem == "no sharper than the video it has (1080p)");
+    // without the song's sound, a copy can't be checked: none's fetched
+    Fixture unheard;
+    unheard.song_sound = false;
+    unheard.setup.sharper_than = 360;
+    r = FindSongVideo(kSong, unheard.setup);
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(r.candidates.empty());
+}
+
 TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old video") {
     Fixture f;
     fs::create_directories(f.folder);

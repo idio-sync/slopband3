@@ -25,8 +25,11 @@ constexpr float kLeft = 40, kRight = 890, kTop = 140, kBottom = 652;
 constexpr float kBandHeight = 34, kRowHeight = 40, kRowPitch = 41, kGap = 6;
 constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
-constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video",
-                                        "To review",  "Failed",          "Files named for no song"};
+constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
+                                        "Not sure",   "Under 720p",      "To review",    "Failed",
+                                        "Files named for no song"};
+// a video under this many lines is offered a sharper copy
+constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
 
 // a music video's size, in MB, for a few minutes at each height: for the
@@ -116,6 +119,20 @@ void VideosScreen::Show() {
     }
 }
 
+std::vector<std::pair<const VideoLibrary::Song*, int>> VideosScreen::LowResSongs() const {
+    std::vector<std::pair<const VideoLibrary::Song*, int>> out;
+    for (const VideoLibrary::Song& s : library_.Songs()) {
+        if (s.video < 0) continue;
+        const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+        if (v.pinned) continue;
+        const auto size = thumbs_.SizeOf(v.path, v.written);
+        if (!size) continue;
+        const int lines = std::min(size->width, size->height);
+        if (lines < kSharpLines) out.emplace_back(&s, lines);
+    }
+    return out;
+}
+
 void VideosScreen::ShowBox(Box box) {
     box_ = std::move(box);
     box_frame_ = ImGui::GetFrameCount();
@@ -151,7 +168,14 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     out.push_back({Item::kFolder, "Open the videos folder"});
     out.push_back({Item::kFilter, "Show"});
     out.push_back({Item::kSort, "Sort by"});
-    if (filter_ == Filter::kWith) {
+    if (filter_ == Filter::kLowRes) {
+        const size_t count = LowResSongs().size();
+        out.push_back({Item::kSharper, "Find sharper copies", -1,
+                       count ? std::format("{} {}", Thousands(count), count == 1 ? "video" : "videos")
+                             : "None under 720p",
+                       count == 0});
+    }
+    if (filter_ == Filter::kWith || filter_ == Filter::kNotSynced) {
         if (const VideoLibrary::SyncAllProgress p = library_.SyncAllNow(); p.running) {
             out.push_back({Item::kSyncAll, std::format("Syncing videos: {} of {}", p.done, p.total), -1, "Stop"});
         } else {
@@ -200,8 +224,17 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     for (const int i : order) {
         const VideoLibrary::Song& s = songs[size_t(i)];
         const State state = library_.StateOf(s);
+        const auto low_res = [&] {
+            if (s.video < 0) return false;
+            const VideoLibrary::Video& v = videos[size_t(s.video)];
+            const auto size = thumbs_.SizeOf(v.path, v.written);
+            return size && std::min(size->width, size->height) < kSharpLines;
+        };
         const bool shown = filter_ == Filter::kAll || (filter_ == Filter::kWithout && s.video < 0) ||
                            (filter_ == Filter::kWith && s.video >= 0) ||
+                           (filter_ == Filter::kNotSynced && state == State::kNotSynced) ||
+                           (filter_ == Filter::kNotSure && state == State::kNotSure) ||
+                           (filter_ == Filter::kLowRes && low_res()) ||
                            (filter_ == Filter::kToReview && state == State::kToReview) ||
                            (filter_ == Filter::kFailed && state == State::kFailed);
         if (!shown) continue;
@@ -385,7 +418,12 @@ void VideosScreen::ChooseResult(int song) {
         // what tells the results apart besides their titles
         std::vector<std::string> parts;
         if (!c.channel.empty()) parts.push_back(c.verified ? c.channel + " (verified)" : c.channel);
-        if (c.duration > 0) parts.push_back(Length(c.duration));
+        if (c.duration > 0) {
+            // how far it runs from the song: an intro or an outro of its own
+            const double off = s.length_ms > 0 ? c.duration - s.length_ms / 1000.0 : 0.0;
+            parts.push_back(std::abs(off) >= 2 ? std::format("{} ({:+.0f} s)", Length(c.duration), off)
+                                               : Length(c.duration));
+        }
         if (c.max_height > 0) parts.push_back(std::to_string(c.max_height) + "p");
         if (c.views >= 0) parts.push_back(Views(c.views));
         if (!t.candidate.note.empty()) parts.push_back(t.candidate.note);
@@ -412,11 +450,16 @@ void VideosScreen::ChooseResult(int song) {
                     FindFor(song, std::move(job));
                 },
                 // the result picked's picture; none for Cancel
-                .picture = [this, shown = std::move(shown)](int selected) -> std::optional<BoxPicture> {
+                .picture = [this, shown](int selected) -> std::optional<BoxPicture> {
                     if (selected < 0 || selected >= int(shown.size())) return std::nullopt;
                     const Thumbnail t = thumbs_.OfResult(shown[size_t(selected)]);
                     if (t.state == Thumbnail::State::kNone) return BoxPicture{.note = "No picture"};
                     return AsPicture(t);
+                },
+                // a look at it first, in the browser
+                .secondary_label = "Open its page",
+                .secondary = [urls](int selected) {
+                    if (selected >= 0 && selected < int(urls.size())) SDL_OpenURL(urls[size_t(selected)].c_str());
                 }});
 }
 
@@ -558,6 +601,32 @@ void VideosScreen::Activate(const Item& item) {
                     }});
         return;
     }
+    case Item::kSharper: {
+        const auto songs = LowResSongs();
+        if (songs.empty()) {
+            ShowBox(Box{.title = "No video under 720p",
+                        .lines = {"Or its size hasn't been read yet, or it was chosen by hand: those are left alone."},
+                        .options = {"OK"},
+                        .cancel = 0});
+            return;
+        }
+        if (NeedsYtDlp()) return;
+        const int height = REXCVAR_GET(music_video_max_height);
+        ShowBox(Box{.title = std::format("Find sharper copies of {} {}?", Thousands(songs.size()),
+                                         songs.size() == 1 ? "video" : "videos"),
+                    .lines = {std::format("Each song's video is searched for again. A copy with a taller picture (up to "
+                                          "{}p) is downloaded, and takes the old one's place only if its sound "
+                                          "matches the song. Videos chosen by hand are left alone.",
+                                          height),
+                              std::format("At most about {:.1f} GB, a song at a time. It goes on while you play.",
+                                          double(songs.size()) * MegabytesAt(height) / 1000.0)},
+                    .options = {"Find them", "Cancel"},
+                    .cancel = 1,
+                    .chosen = [this](int choice) {
+                        if (choice == 0) library_.FindSharper(LowResSongs());
+                    }});
+        return;
+    }
     case Item::kGetYtDlp: NeedsYtDlp(); return;
     case Item::kSettings:
         if (host_.settings) host_.settings();
@@ -610,6 +679,10 @@ void VideosScreen::Step(const Item& item, int delta) {
 
 void VideosScreen::Handle(Action action) {
     if (box_) {
+        if (action == Action::kReset && box_->secondary) {
+            box_->secondary(box_->selected);
+            return;
+        }
         if (const auto picked = StepBox(*box_, action)) {
             const auto chosen = std::move(box_->chosen);
             box_.reset();
@@ -688,7 +761,9 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
     }
     if (const auto message = library_.TakeSyncAllMessage()) {
         note_ = *message;
-        note_color_ = message->find("failed") == std::string::npos ? color::kGood : color::kWarn;
+        note_color_ = message->find("failed") == std::string::npos && !message->starts_with("Stopped")
+                          ? color::kGood
+                          : color::kWarn;
         note_until_ = NowSeconds() + 8;
     }
     if (typing_link_) {
@@ -821,7 +896,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         }
         ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kRowHeight);
         if (item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kGetYtDlp ||
-            item.kind == Item::kSettings || item.kind == Item::kFolder || item.kind == Item::kSyncAll) {
+            item.kind == Item::kSettings || item.kind == Item::kFolder || item.kind == Item::kSyncAll ||
+            item.kind == Item::kSharper) {
             // what the screen does: rows with a button, as in Settings
             RowLook look;
             look.label = item.label;
@@ -831,11 +907,14 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             if (item.blocked) {
                 // Find videos, waiting: why, and dimmed
                 look.value = item.right;
-                look.value_color =
-                    item.kind == Item::kSuggested || item.kind == Item::kSyncAll ? color::kMuted : color::kWarn;
+                look.value_color = item.kind == Item::kSuggested || item.kind == Item::kSyncAll ||
+                                           item.kind == Item::kSharper
+                                       ? color::kMuted
+                                       : color::kWarn;
                 look.locked = true;
             } else {
-                look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested || item.kind == Item::kSyncAll
+                look.value = item.kind == Item::kFindAll || item.kind == Item::kSuggested ||
+                                     item.kind == Item::kSyncAll || item.kind == Item::kSharper
                                  ? std::string_view(item.right)
                                  : std::string_view("Open");
                 look.action = true;
@@ -931,6 +1010,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
                 {HelpButton::kY, "Space"}};
     } else if (box_) {
         help = {{HelpButton::kA, "Select"}, {HelpButton::kB, "Back"}};
+        if (box_->secondary && !box_->secondary_label.empty()) help.push_back({HelpButton::kY, box_->secondary_label});
     } else if (current && current->kind == Item::kSong) {
         help = {{HelpButton::kA, "Options"}, {HelpButton::kB, back}, {HelpButton::kX, "Find this video"},
                 {HelpButton::kY, "Sync again"}};
@@ -951,6 +1031,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             a = "Get them";
         } else if (current && current->kind == Item::kSyncAll && !current->blocked) {
             a = library_.SyncAllNow().running ? "Stop" : "Sync them";
+        } else if (current && current->kind == Item::kSharper && !current->blocked) {
+            a = "Find them";
         }
         help = {{HelpButton::kA, a}, {HelpButton::kB, back}};
         // jumping by letter, once there are songs to jump through
@@ -1163,6 +1245,22 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         }
         break;
     }
+    case Item::kSharper: {
+        heading("Find sharper copies");
+        rule();
+        para("Searches again for each video under 720p, for a copy with a taller picture: often the same video, "
+             "uploaded again in HD. A copy is downloaded only if it's sharper, and takes the old one's place only "
+             "once its sound matches the song, synced.",
+             body);
+        y += 10;
+        para("Videos chosen by hand are left alone. Their songs' sound has to be readable, so the drive their "
+             "packages are on has to be there.",
+             color::kMuted);
+        y += 10;
+        kv("Under 720p", Thousands(LowResSongs().size()), color::kText);
+        kv("Up to", std::format("{}p", REXCVAR_GET(music_video_max_height)), color::kText);
+        break;
+    }
     case Item::kSyncAll: {
         heading("Sync every video not synced");
         rule();
@@ -1185,6 +1283,10 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             kv("Synced", std::to_string(p.synced), color::kGood);
             kv("Not sure", std::to_string(p.not_sure), color::kWarn);
             kv("Failed", std::to_string(p.failed), color::kBad);
+            if (!p.stopped_why.empty()) {
+                y += 8;
+                para("Stopped: " + p.stopped_why, color::kWarn);
+            }
             if (!p.last_error.empty()) {
                 y += 8;
                 std::string why = "Last failed: " + p.last_error;
@@ -1226,7 +1328,9 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
     case Item::kFilter:
         heading("Show");
         rule();
-        para("Which songs the list shows. Left and right change it.", body);
+        para("Which songs the list shows. Left and right change it. Under 720p lists a video once its size has "
+             "been read, which for many videos takes a little while the first time.",
+             body);
         break;
     case Item::kSort:
         heading("Sort by");

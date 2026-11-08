@@ -228,6 +228,19 @@ void Run() {
             j.share = share;
         };
         setup.cancel = &j.cancel;
+        setup.sharper_than = job.sharper_than;
+        // its song's drive gone (an SD card not mounted): its video couldn't
+        // be synced, nor any after it on that drive, so the queue waits
+        if (const auto missing = MissingSongDrive(job.song.shortname)) {
+            std::lock_guard lock(j.mutex);
+            j.running = false;
+            j.song.clear();
+            j.paused = true;
+            j.paused_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
+            j.waiting.push_front(std::move(job));
+            REXLOG_WARN("Music videos: paused, {}", j.paused_why);
+            continue;
+        }
         if (job.kind == VideoJob::Kind::kLink) setup.known_offset = job.offset;
         FetchResult r;
         switch (job.kind) {

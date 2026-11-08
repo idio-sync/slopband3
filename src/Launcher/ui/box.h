@@ -38,6 +38,9 @@ struct Box {
     // the picture for the choice selected, asked as it's drawn (nullopt: none
     // for it); with one, the box is drawn wide, the picture right of its choices
     std::function<std::optional<BoxPicture>(int selected)> picture;
+    // Y's, with the choice selected, the box left open; none without a label
+    std::string secondary_label;
+    std::function<void(int selected)> secondary;
     // the selection bar, gliding to the choice picked (drawing moves it)
     mutable Glide glide;
 };

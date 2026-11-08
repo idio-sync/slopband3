@@ -223,6 +223,12 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     std::vector<float> song_env;
     std::string why;
     const bool have_song = s.song_envelope && s.song_envelope(song, song_env, why);
+    // a sharper copy takes the place of a synced video only once it's synced too
+    if (s.sharper_than > 0 && !have_song) {
+        r.end = FetchEnd::kFailed;
+        r.message = "a sharper copy can't be checked against the song: " + why;
+        return r;
+    }
 
     Stage(s, FetchStage::kSearching);
     std::string error;
@@ -271,6 +277,19 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         if (!CanAutoAccept(c)) {
             t.problem = c.note.empty() ? "not likely enough to take without asking" : c.note;
             continue;
+        }
+        if (s.sharper_than > 0) {
+            YtCandidate& v = t.candidate.video;
+            if (v.max_height <= 0) {
+                std::string info_error;
+                if (const auto info = s.ytdlp->Info(v.url, info_error, s.cancel)) v.max_height = info->max_height;
+                if (Stopped(s)) break;
+            }
+            if (std::min(v.max_height, s.format.max_height) <= s.sharper_than) {
+                t.problem = v.max_height > 0 ? std::format("no sharper than the video it has ({}p)", v.max_height)
+                                             : "how sharp it is couldn't be read";
+                continue;
+            }
         }
         tries++;
         error.clear();
@@ -337,6 +356,11 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     Tidy(s);
     if (Stopped(s)) {
         r.end = FetchEnd::kStopped;
+        return r;
+    }
+    if (s.sharper_than > 0) {
+        r.end = FetchEnd::kNoVideo;
+        r.message = std::format("no sharper copy than its {}p one matches the song", s.sharper_than);
         return r;
     }
     r.end = FetchEnd::kReview;

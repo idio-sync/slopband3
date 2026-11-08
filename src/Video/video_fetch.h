@@ -70,6 +70,10 @@ struct FetchSetup {
     // each stage as it starts (0), and a download's share done (0..1)
     std::function<void(FetchStage, double)> progress;
     const std::atomic<bool>* cancel = nullptr;
+    // a search for a sharper copy of the video the song has, this many lines
+    // tall: only results with a taller picture (up to format's) whose sound
+    // matches the song's are taken; 0 any
+    int sharper_than = 0;
 };
 
 // how many of a search's likely results have their sound fetched, at most

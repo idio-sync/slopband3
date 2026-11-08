@@ -113,6 +113,8 @@ public:
         std::filesystem::path current;
         // why the last that failed did
         std::string last_error;
+        // why it stopped before the end by itself: its songs' drive isn't there
+        std::string stopped_why;
     };
     SyncAllProgress SyncAllNow() const;
     // what the batch came to, once, when it's ended
@@ -129,6 +131,9 @@ public:
     // search has given up on or left to review
     std::vector<const Song*> BatchSongs() const;
     void FindBatch();
+    // searches again for a sharper copy of each of these songs' videos, each
+    // with its video's lines now (VideoJob's sharper_than)
+    void FindSharper(const std::vector<std::pair<const Song*, int>>& songs);
     // the collections of suggested videos some song has one of, in order
     std::vector<std::string_view> SuggestedCollections() const;
     // the songs without a video that have one in the collection, not already

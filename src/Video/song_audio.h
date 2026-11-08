@@ -52,4 +52,11 @@ inline constexpr double kPackageSongSeconds = 1200.0;
 SongAudioResult PackageSongEnvelope(std::string_view shortname, std::vector<float>& envelope,
                                     std::string& error);
 
+// Why the song's audio can't be there now, when it's that its drive isn't:
+// the package band3 last read it in has gone (an SD card not mounted, a
+// drive unplugged), or it's in no package nor the game's archive while one
+// of content_folders is missing. "the folder ... isn't there"; nullopt
+// otherwise. Waits as PackageSongEnvelope does.
+std::optional<std::string> MissingSongDrive(std::string_view shortname);
+
 }
