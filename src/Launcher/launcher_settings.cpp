@@ -574,6 +574,12 @@ constexpr Setting kSettings[] = {
      .label = "Leave out the Deck's controls", .widget = kCheckbox, .deck_only = true,
      .about = "While another controller is connected, the Deck's own controls play no part, "
               "so a docked Deck doesn't take a player. Unplug the others and they play again."},
+    {.cvar = "steam_input_direct", .category = kControllers, .section = "Players",
+     .label = "Read controllers past Steam Input", .widget = kCheckbox, .deck_only = true,
+     .about = "Steam Input hands band3 a pad of its own for each controller, and those can lose "
+              "their type and name as controllers come and go (drums playing as a guitar). On, "
+              "band3 reads the controllers themselves and leaves out Steam's copies; the Deck's "
+              "own controls still come through Steam. Off, everything comes through Steam."},
 
     // MIDI
     {.cvar = "midi_drums", .category = kMidi, .section = "Drums", .label = "MIDI drum kit",

@@ -36,7 +36,10 @@ void SettingsDevices::Refresh(const SettingsModel& model, Category category) {
         next_controllers_ = now + std::chrono::milliseconds(500);
         lists_.controllers.clear();
         for (const input::InputDevice& d : input::PlayerDevices()) {
-            if (!DrivesNavigation(d.kind) || d.kind == input::DeviceKind::kVirtual) continue;
+            // a Steam Input pad's copy isn't a controller of its own
+            if (!DrivesNavigation(d.kind) || d.kind == input::DeviceKind::kVirtual || d.steam_copy) {
+                continue;
+            }
             lists_.controllers.push_back({.name = d.name.empty() ? "(unnamed)" : d.name,
                                           .key = input::LeftOutKey(d.name, d.guid),
                                           .player = d.player,

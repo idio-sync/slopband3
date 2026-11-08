@@ -450,6 +450,13 @@ REXCVAR_DEFINE_BOOL(leave_out_deck_controls, true, "Band3/Controllers",
     "While another controller is connected, leave a Steam Deck's own controls out of the band, "
     "so a docked Deck doesn't take a player. Unplug the others and they play again");
 
+REXCVAR_DEFINE_BOOL(steam_input_direct, true, "Band3/Controllers",
+    "On Linux, when Steam Input gives band3 its virtual pads, read the controllers themselves "
+    "too and leave out the pads that copy them, so each keeps its own type and name (Steam's "
+    "pads can lose them as controllers come and go). Pads that copy nothing band3 reads, such "
+    "as the Deck's own controls, still play")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_STRING(joypad_lag, "", "Band3/Controllers",
     "Change the extra lag the game builds in per controller type, as type=ms, comma "
     "separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; "

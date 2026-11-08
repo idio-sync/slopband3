@@ -101,6 +101,9 @@ struct InputDevice {
     // a Steam Deck's own controls, left out while another controller is
     // connected (leave_out_deck_controls)
     bool deck_aside = false;
+    // a Steam Input pad left out as the copy of a controller band3 reads
+    // itself (steam_input.h)
+    bool steam_copy = false;
 };
 
 // Every device the input system has, in connection order, with the player

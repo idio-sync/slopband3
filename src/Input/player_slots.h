@@ -34,7 +34,8 @@ struct SlotDevice {
 //
 // A pad keeps its seat while it's connected and its player isn't reserved; the
 // other pads take the lowest free players in order, so a pad never moves when
-// another device comes or goes.
+// another device comes or goes. Synthetic devices come after player 1's pad,
+// which the game then reads first.
 std::array<std::vector<size_t>, kPlayers> AssignPlayers(
     const std::vector<SlotDevice>& devices, const std::array<bool, kPlayers>& reserved);
 

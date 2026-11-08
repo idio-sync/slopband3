@@ -164,9 +164,11 @@ std::vector<DevicePanel::Entry> DevicePanel::Entries() const {
         e.player = d.player;
         // the keyboard navigates by itself, so it's only shown, not tested
         e.testable = DrivesNavigation(d.kind);
-        e.copy = d.kind == DeviceKind::kSdlCopy;
+        // and a Steam Input pad that copies a controller band3 reads itself
+        e.copy = d.kind == DeviceKind::kSdlCopy || d.steam_copy;
         e.deck_aside = d.deck_aside;
-        e.can_leave_out = DrivesNavigation(d.kind) && d.kind != DeviceKind::kVirtual && !d.deck_aside;
+        e.can_leave_out = DrivesNavigation(d.kind) && d.kind != DeviceKind::kVirtual && !d.deck_aside &&
+                          !d.steam_copy;
         e.left_out = d.left_out;
         e.left_out_key = input::LeftOutKey(d.name, d.guid);
         out.push_back(std::move(e));
@@ -185,6 +187,9 @@ void DevicePanel::DrawLive() {
     if (d.kind == DeviceKind::kSdlCopy) {
         ImGui::TextColored(kMuted, "SDL's copy of an instrument band3 reads through its USB dongle. "
                                    "The game doesn't play this copy: its dongle's row is it.");
+    } else if (d.steam_copy) {
+        ImGui::TextColored(kMuted, "Steam Input's copy of a controller band3 reads itself. The "
+                                   "game doesn't play this copy: the controller's own row is it.");
     } else if (!device->caps || !device->state) {
         ImGui::TextColored(kMuted, "Can't read it right now.");
     } else {

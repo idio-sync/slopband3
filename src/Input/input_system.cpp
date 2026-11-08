@@ -26,6 +26,7 @@
 #include "mouse_menus_driver.h"
 #include "player_slots.h"
 #include "restart_debounce.h"
+#include "steam_input.h"
 #include "src/settings.h"
 #include "virtual_instrument.h"
 #include "xinput_caps.h"
@@ -52,14 +53,27 @@ bool IsStageKit(const DeviceInfo& device) {
 }
 
 // a Steam Deck's own controls (leave_out_deck_controls), by SDL's name or the
-// USB ids in its guid
+// USB ids in its guid. A Steam Input pad's guid has Steam's ids (28de:11ff),
+// and Steam names the Deck's "#SettingsController_SteamController", so for
+// one the ids are those SDL reports for the controller behind it.
 bool IsDeckControls(const DeviceInfo& device) {
     Uint16 vendor = 0, product = 0;
     // an SDL GUID is 32 hex digits; anything else is some other driver's id
     if (device.guid.size() == 32 && device.guid.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
         SDL_GetJoystickGUIDInfo(SDL_StringToGUID(device.guid.c_str()), &vendor, &product, nullptr, nullptr);
+        if (vendor == 0x28de && product == 0x11ff) {
+            const auto ids = SteamPadIds(device.guid);
+            vendor = ids ? ids->first : 0;
+            product = ids ? ids->second : 0;
+        }
     }
     return IsSteamDeckControls(device.name, vendor, product);
+}
+
+// a Steam Input pad that copies a controller SDL reads itself (steam_input.h)
+bool IsSteamCopy(const DeviceInfo& device) {
+    const auto pad = SteamPadFor(device.guid);
+    return pad && pad->copy;
 }
 
 DeviceKind KindOf(const DeviceInfo& device) {
@@ -85,7 +99,8 @@ DeviceKind KindOf(const DeviceInfo& device) {
 //   pads close up over its slot, as if it had never connected. So is a Stage
 //   Kit, which band3 lights itself, and a controller the player left out
 //   (left_out_controllers), and a Steam Deck's own controls while another
-//   controller is connected (leave_out_deck_controls).
+//   controller is connected (leave_out_deck_controls), and a Steam Input pad
+//   that copies a controller SDL reads itself (steam_input.h).
 // - the keyboard and other synthetic devices feed player 1, as in the SDK, unless
 //   a virtual instrument has player 1: then it has the slot to itself, so a type
 //   change empties the slot and RB3 reads the new type when it comes back (RB3
@@ -148,7 +163,7 @@ private:
         // the controllers left out: those the player named, and a Deck's own
         // controls while another plays
         const std::string left_out_list = REXCVAR_GET(left_out_controllers);
-        std::vector<bool> left_out(devices.size()), deck(devices.size());
+        std::vector<bool> left_out(devices.size()), deck(devices.size()), steam_copy(devices.size());
         bool another = false;
         for (size_t i = 0; i < devices.size(); i++) {
             const DeviceInfo& device = devices[i];
@@ -156,6 +171,9 @@ private:
                 IsStageKit(device)) {
                 continue;
             }
+            // the controller it copies plays, and counts as another for the Deck
+            steam_copy[i] = IsSteamCopy(device);
+            if (steam_copy[i]) continue;
             left_out[i] = IsLeftOut(left_out_list, LeftOutKey(device.name, device.guid));
             deck[i] = IsDeckControls(device);
             if (!left_out[i] && !deck[i]) another = true;
@@ -171,7 +189,8 @@ private:
             if (int player = VirtualInstrumentPlayer(device)) {
                 slot.kind = SlotDevice::Kind::kVirtual;
                 slot.virtual_player = player;
-            } else if (IsSdlCopyOfHidInstrument(device) || IsStageKit(device) || left_out[i] || deck[i]) {
+            } else if (IsSdlCopyOfHidInstrument(device) || IsStageKit(device) || left_out[i] || deck[i] ||
+                       steam_copy[i]) {
                 slot.kind = SlotDevice::Kind::kSkipped;
             } else if (device.synthetic) {
                 slot.kind = SlotDevice::Kind::kSynthetic;
@@ -188,6 +207,7 @@ private:
             seen[i].kind = KindOf(devices[i]);
             seen[i].left_out = left_out[i];
             seen[i].deck_aside = deck[i];
+            seen[i].steam_copy = steam_copy[i];
         }
         seats_.clear();
         for (uint32_t user = 0; user < kMaxGuestUsers; user++) {
@@ -425,6 +445,8 @@ struct Built {
 };
 
 Built Build() {
+    // before the SDL driver looks for gamepads
+    PrepareSteamInput();
     Built built;
     built.backend = Backend();
     built.system = rex::input::CreateDefaultInputSystem(false);
@@ -464,7 +486,20 @@ rex::input::InputSystem* g_game_input = nullptr;
 // The launcher's input system, before the runtime takes it (UI thread only).
 std::optional<Built> g_prepared;
 // ReadyInputForGame was called: the game's from here on
-bool g_ready = false;
+std::atomic<bool> g_ready{false};
+
+// A Steam pad turned out to copy a controller, or not (steam_input.h), on the
+// watch's thread. As for a controller left out: before the game the others
+// close up, in game they keep their players.
+void OnSteamPadsChanged() {
+    std::lock_guard<std::recursive_mutex> lock(InputLock());
+    if (!g_assignment) return;
+    if (g_ready) {
+        g_assignment->Refresh();
+    } else {
+        g_assignment->Reassign();
+    }
+}
 
 // ApplyInputSettings; `settle` holds a MIDI restart back until its settings
 // have settled, which Play's last apply doesn't
@@ -515,6 +550,7 @@ std::unique_ptr<rex::system::IInputSystem> CreateInputSystem(bool tool_mode) {
     }
     g_ready = true;
     g_game_input = input.get();
+    StartSteamPadWatch(&OnSteamPadsChanged);
     return input;
 }
 
@@ -544,6 +580,7 @@ void PrepareInputSystem(rex::ui::Window* window) {
         REXLOG_INFO("Input: the launcher's input system uses {}", g_prepared->backend);
     }
     if (window) g_prepared->system->AttachWindow(window);
+    StartSteamPadWatch(&OnSteamPadsChanged);
 }
 
 bool InputBackendChanged() {

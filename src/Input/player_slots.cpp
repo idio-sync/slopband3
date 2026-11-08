@@ -10,6 +10,11 @@ std::array<std::vector<size_t>, kPlayers> AssignPlayers(
 
     // the pads that keep their seat; the rest wait for the free players
     std::vector<size_t> unseated;
+    // the keyboard and the like join player 1 after its pad: the SDK hands the
+    // game the first of a player's devices until one has been used, and RB3
+    // reads a player's type as it connects, so a drum kit on player 1 would
+    // otherwise play as the keyboard's type (a guitar, by controller_type)
+    std::vector<size_t> synthetic;
     for (size_t i = 0; i < devices.size(); i++) {
         const SlotDevice& device = devices[i];
         switch (device.kind) {
@@ -23,7 +28,7 @@ std::array<std::vector<size_t>, kPlayers> AssignPlayers(
         case SlotDevice::Kind::kSynthetic:
             // a virtual instrument on player 1 has the slot to itself, so a type
             // change empties it and RB3 reads the new type when it comes back
-            if (!reserved[0]) players[0].push_back(i);
+            if (!reserved[0]) synthetic.push_back(i);
             break;
         case SlotDevice::Kind::kPad: {
             const int seat = device.seat - 1;
@@ -46,6 +51,7 @@ std::array<std::vector<size_t>, kPlayers> AssignPlayers(
             break;
         }
     }
+    players[0].insert(players[0].end(), synthetic.begin(), synthetic.end());
     return players;
 }
 

@@ -23,7 +23,8 @@ constexpr std::array<bool, kPlayers> kNoneReserved{};
 TEST_CASE("pads feed players in the order they connected, synthetic devices player 1") {
     const Players players =
         AssignPlayers({Synthetic(), Pad(), Pad()}, kNoneReserved);
-    CHECK(players[0] == std::vector<size_t>{0, 1});
+    // the pad first, which the game reads until one has been used
+    CHECK(players[0] == std::vector<size_t>{1, 0});
     CHECK(players[1] == std::vector<size_t>{2});
     CHECK(players[2].empty());
 }
@@ -174,4 +175,12 @@ TEST_CASE("a Steam Deck's own controls, by name or USB ids") {
     CHECK(IsSteamDeckControls("Steam Virtual Gamepad", 0x28de, 0x1205));
     CHECK_FALSE(IsSteamDeckControls("Steam Virtual Gamepad", 0x28de, 0x11ff));
     CHECK_FALSE(IsSteamDeckControls("Xbox Series X Controller", 0x045e, 0x0b12));
+}
+
+TEST_CASE("player 1's pad comes before the keyboard, seated or new") {
+    // a drum kit on player 1 is what the game reads, not the keyboard
+    CHECK(AssignPlayers({Synthetic(), Pad()}, kNoneReserved)[0] == std::vector<size_t>{1, 0});
+    CHECK(AssignPlayers({Synthetic(), Pad(1)}, kNoneReserved)[0] == std::vector<size_t>{1, 0});
+    CHECK(AssignPlayers({Pad(1), Synthetic()}, kNoneReserved)[0] == std::vector<size_t>{0, 1});
+    CHECK(AssignPlayers({Synthetic()}, kNoneReserved)[0] == std::vector<size_t>{0});
 }

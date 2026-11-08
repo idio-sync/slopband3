@@ -221,6 +221,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `left_out_controllers`<br>Left out of the band | *(empty)* | text | Controllers that play no part in the band, as name\|guid, separated by ';': they feed no player, as if they weren't connected, and the other controllers take the players. For a Steam Deck's own controls while it's docked. Test Controllers' X button sets it |
 | `leave_out_deck_controls`<br>Leave out the Deck's controls | `true` | `true`, `false` | While another controller is connected, leave a Steam Deck's own controls out of the band, so a docked Deck doesn't take a player. Unplug the others and they play again |
+| `steam_input_direct`<br>Read controllers past Steam Input | `true` | `true`, `false` | On Linux, when Steam Input gives band3 its virtual pads, read the controllers themselves too and leave out the pads that copy them, so each keeps its own type and name (Steam's pads can lose them as controllers come and go). Pads that copy nothing band3 reads, such as the Deck's own controls, still play *Applies at the next start.* |
 
 ## MIDI
 
