@@ -354,12 +354,20 @@ void VideosScreen::Options(int song) {
     }
     options.push_back("Cancel");
     const int cancel = int(options.size()) - 1;
-    ShowBox(Box{.title = s.title,
-                .options = std::move(options),
-                .cancel = cancel,
-                .chosen = [actions = std::move(actions)](int choice) {
-                    if (choice < int(actions.size())) actions[size_t(choice)]();
-                }});
+    Box box{.title = s.title,
+            .options = std::move(options),
+            .cancel = cancel,
+            .chosen = [actions = std::move(actions)](int choice) {
+                if (choice < int(actions.size())) actions[size_t(choice)]();
+            }};
+    // its video's picture, whichever choice is picked
+    if (s.video >= 0) {
+        const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+        box.picture = [this, path = v.path, written = v.written](int) {
+            return AsPicture(thumbs_.OfFile(path, written));
+        };
+    }
+    ShowBox(std::move(box));
 }
 
 void VideosScreen::ChooseResult(int song) {
@@ -369,6 +377,7 @@ void VideosScreen::ChooseResult(int song) {
     std::vector<std::string> options;
     std::vector<std::string> details;
     std::vector<std::string> urls;
+    std::vector<video::YtCandidate> shown;
     for (const video::TriedCandidate& t : status->candidates) {
         if (options.size() >= 6) break;
         const video::YtCandidate& c = t.candidate.video;
@@ -383,6 +392,7 @@ void VideosScreen::ChooseResult(int song) {
         for (const std::string& part : parts) line += (line.empty() ? "" : "  \xC2\xB7  ") + part;
         details.push_back(std::move(line));
         urls.push_back(c.url);
+        shown.push_back(c);
     }
     options.push_back("Cancel");
     const int cancel = int(options.size()) - 1;
@@ -399,6 +409,13 @@ void VideosScreen::ChooseResult(int song) {
                     job.kind = video::VideoJob::Kind::kLink;
                     job.link = urls[size_t(choice)];
                     FindFor(song, std::move(job));
+                },
+                // the result picked's picture; none for Cancel
+                .picture = [this, shown = std::move(shown)](int selected) -> std::optional<BoxPicture> {
+                    if (selected < 0 || selected >= int(shown.size())) return std::nullopt;
+                    const Thumbnail t = thumbs_.OfResult(shown[size_t(selected)]);
+                    if (t.state == Thumbnail::State::kNone) return BoxPicture{.note = "No picture"};
+                    return AsPicture(t);
                 }});
 }
 
@@ -662,6 +679,7 @@ void VideosScreen::Handle(Action action) {
 void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_game) {
     over_game_ = over_game;
     library_.Refresh(host_.folders ? host_.folders() : std::vector<fs::path>{});
+    thumbs_.Poll();
     if (const auto message = library_.TakeSyncMessage()) {
         note_ = *message;
         note_color_ = message->starts_with("Synced") ? color::kGood : color::kWarn;
@@ -1003,6 +1021,36 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         dl->AddLine(page.At(x, y + 30), page.At(x + width, y + 30), color::kHairline);
         y += 30;
     };
+    // a thumbnail across the panel, 16:9: while it loads, its room, dark
+    const auto thumbnail = [&](const Thumbnail& t, std::string_view caption) {
+        if (t.state == Thumbnail::State::kNone) return;
+        const float h = std::round(width * 9.0f / 16.0f);
+        const ImVec2 pmin = page.At(x, y), pmax = page.At(x + width, y + h);
+        dl->AddRectFilled(pmin, pmax, IM_COL32(0, 0, 0, 160), Px(3));
+        if (t.texture) {
+            const float aspect = std::max(t.aspect, 0.1f);
+            float iw = width, ih = width / aspect;
+            if (ih > h) {
+                ih = h;
+                iw = h * aspect;
+            }
+            const float left = x + (width - iw) * 0.5f, top = y + (h - ih) * 0.5f;
+            dl->AddImage(Skin::Ref(const_cast<rex::ui::ImmediateTexture*>(t.texture)), page.At(left, top),
+                         page.At(left + iw, top + ih));
+        } else {
+            const std::string_view loading = "Loading...";
+            const float tw = TextWidth(kPlain(text::kBody), loading);
+            PaintText(dl, ImVec2(page.At(x + width * 0.5f, 0).x - tw * 0.5f, page.At(0, y + h * 0.5f - 12).y),
+                      kPlain(text::kBody), color::kMuted, loading);
+        }
+        dl->AddRect(pmin, pmax, IM_COL32(255, 255, 255, 40), Px(3));
+        y += h + 6;
+        if (!caption.empty()) {
+            PaintText(dl, page.At(x, y), kPlain(text::kChip), color::kMuted, caption, Px(width));
+            y += text::kChip + 6;
+        }
+        y += 6;
+    };
     if (!item) return;
     switch (item->kind) {
     case Item::kFindAll: {
@@ -1198,6 +1246,13 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         const State state = library_.StateOf(s);
         if (s.video >= 0) {
             const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+            thumbnail(thumbs_.OfFile(v.path, v.written), {});
+        } else if (const auto found = video::SongVideoStatusOf(s.shortname); found && !found->candidates.empty()) {
+            // a search's likeliest, left to choose from
+            thumbnail(thumbs_.OfResult(found->candidates.front().candidate.video), "The likeliest result");
+        }
+        if (s.video >= 0) {
+            const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
             kv("Video", rex::path_to_utf8(v.path.filename()), color::kText);
             kv("Offset", v.offset ? std::format("{:+.0f} ms", *v.offset * 1000) : std::string("None yet"),
                color::kText);
@@ -1245,6 +1300,17 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         break;
     }
     }
+}
+
+std::optional<BoxPicture> VideosScreen::AsPicture(const Thumbnail& thumb) {
+    switch (thumb.state) {
+    case Thumbnail::State::kReady:
+        return BoxPicture{.texture = Skin::Ref(const_cast<rex::ui::ImmediateTexture*>(thumb.texture)),
+                          .aspect = thumb.aspect};
+    case Thumbnail::State::kLoading: return BoxPicture{.note = "Loading..."};
+    case Thumbnail::State::kNone: break;
+    }
+    return std::nullopt;
 }
 
 }

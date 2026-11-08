@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <imgui.h>
 #include "motion.h"
 #include "navigation.h"
 
@@ -11,6 +12,15 @@
 // until a choice is picked (widgets.h's DrawBox draws it).
 
 namespace band3::launcher::ui {
+
+// a picture beside a box's choices
+struct BoxPicture {
+    // none: an empty frame, with `note` in it
+    std::optional<ImTextureRef> texture;
+    // its width over its height
+    float aspect = 16.0f / 9.0f;
+    std::string note;
+};
 
 struct Box {
     std::string title;
@@ -25,6 +35,9 @@ struct Box {
     int cancel = -1;
     // called with the choice picked, after the box is closed
     std::function<void(int)> chosen;
+    // the picture for the choice selected, asked as it's drawn (nullopt: none
+    // for it); with one, the box is drawn wide, the picture right of its choices
+    std::function<std::optional<BoxPicture>(int selected)> picture;
     // the selection bar, gliding to the choice picked (drawing moves it)
     mutable Glide glide;
 };

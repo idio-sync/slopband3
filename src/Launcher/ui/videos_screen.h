@@ -13,6 +13,7 @@
 #include "skin.h"
 #include "src/Launcher/launcher_settings.h"
 #include "src/Launcher/video_library.h"
+#include "video_thumbnails.h"
 
 // The Music Videos screen, laid out as Rock Band 3's Music Library: every
 // song under letter bands with how its video stands (synced, not synced, no
@@ -89,10 +90,13 @@ private:
     void Jump(int direction);
 
     void DrawPanel(ImDrawList* dl, const Page& page, const Item* item);
+    // a thumbnail as a box's picture: still loading says so
+    static std::optional<BoxPicture> AsPicture(const Thumbnail& thumb);
 
     Skin& skin_;
     VideosHost host_;
     VideoLibrary library_;
+    VideoThumbnails thumbs_{skin_};
     ScreenInput input_;
     Filter filter_ = Filter::kAll;
     Sort sort_ = Sort::kTitle;

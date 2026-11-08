@@ -376,7 +376,8 @@ std::optional<std::string> VideoLibrary::TakeSyncMessage() {
 void VideoLibrary::Delete(const Video& v, const std::string& song, bool no_video) {
     std::error_code ec;
     for (const fs::path& p : {v.path, video::IniFor(v.path), video::SongEnvelopePath(v.path),
-                              video::VideoEnvelopePath(v.path), video::ResultPath(v.path)}) {
+                              video::VideoEnvelopePath(v.path), video::ResultPath(v.path),
+                              video::ThumbnailPath(v.path)}) {
         fs::remove(p, ec);
     }
     if (!song.empty()) {

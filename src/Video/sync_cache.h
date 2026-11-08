@@ -32,6 +32,10 @@ inline std::filesystem::path SongEnvelopePath(const std::filesystem::path& video
 inline std::filesystem::path VideoEnvelopePath(const std::filesystem::path& video) {
     return SyncFolder(video) / (video.stem().string() + ".video.env");
 }
+// the Music Videos screen's picture of the video: <shortname>.thumb.jpg
+inline std::filesystem::path ThumbnailPath(const std::filesystem::path& video) {
+    return SyncFolder(video) / (video.stem().string() + ".thumb.jpg");
+}
 // the last alignment's result, for the Music Videos screen: <shortname>.result
 inline std::filesystem::path ResultPath(const std::filesystem::path& video) {
     return SyncFolder(video) / (video.stem().string() + ".result");

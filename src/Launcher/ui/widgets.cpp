@@ -516,8 +516,13 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     const TextStyle name = kPlain(text::kValue);
     const TextStyle detail = kPlain(text::kChip);
     const bool detailed = !box.details.empty();
-    const float w = detailed ? std::round(std::min(Px(1000), max.x - min.x - Px(40))) : Px(560);
+    const bool pictured = bool(box.picture);
+    const float w = detailed || pictured ? std::round(std::min(Px(1000), max.x - min.x - Px(40))) : Px(560);
     const float inner = w - Px(70);
+    // the picture's room, right of the choices: 16:9
+    const float pic_w = pictured ? Px(320) : 0, pic_h = std::round(pic_w * 9.0f / 16.0f);
+    const float pic_gap = pictured ? Px(24) : 0;
+    const float column = inner - pic_w - pic_gap;
     std::vector<std::string> title_lines = WrapText(title, box.title, inner);
     std::vector<std::string> body_lines;
     for (const std::string& line : box.lines) {
@@ -525,7 +530,7 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     }
     // each choice's lines and height: a plain one's 40, a detailed one's its
     // name's lines (the second cut with an ellipsis) and its detail's
-    const float name_w = inner - Px(10);
+    const float name_w = column - Px(10);
     std::vector<std::vector<std::string>> names(box.options.size());
     std::vector<float> heights(box.options.size(), Px(40));
     for (size_t i = 0; i < box.options.size(); i++) {
@@ -542,9 +547,10 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     }
     float options_h = 0;
     for (const float oh : heights) options_h += oh + Px(2);
+    const float choices_h = std::max(options_h, pictured ? pic_h + Px(2) : 0.0f);
     const float title_h = Px(text::kBoxTitle + 2) * float(title_lines.size());
     const float body_h = Px(text::kBodyLine) * float(body_lines.size());
-    const float h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + Px(20) + options_h + Px(24);
+    const float h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + Px(20) + choices_h + Px(24);
     const ImVec2 bmin(std::round((min.x + max.x - w) * 0.5f),
                       std::round(std::max(min.y + Px(30), (min.y + max.y - h) * 0.5f)));
     const ImVec2 bmax(bmin.x + w, bmin.y + h);
@@ -565,23 +571,48 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
         }
     }
     y += Px(20);
+    // the choices' column, and the picture's right of it
+    const float col_left = bmin.x + Px(30), col_right = bmax.x - Px(30) - pic_w - pic_gap;
+    const float col_cx = (col_left + col_right) * 0.5f;
+    if (pictured) {
+        const ImVec2 pmin(col_right + pic_gap, y), pmax(col_right + pic_gap + pic_w, y + pic_h);
+        if (const std::optional<BoxPicture> picture = box.picture(box.selected)) {
+            dl->AddRectFilled(pmin, pmax, IM_COL32(0, 0, 0, 160), Px(3));
+            if (picture->texture) {
+                // whole, in the room there is
+                const float aspect = std::max(picture->aspect, 0.1f);
+                float iw = pic_w, ih = pic_w / aspect;
+                if (ih > pic_h) {
+                    ih = pic_h;
+                    iw = pic_h * aspect;
+                }
+                const ImVec2 imin(std::round(pmin.x + (pic_w - iw) * 0.5f), std::round(pmin.y + (pic_h - ih) * 0.5f));
+                dl->AddImage(*picture->texture, imin, ImVec2(imin.x + iw, imin.y + ih));
+            } else if (!picture->note.empty()) {
+                const float tw = std::min(TextWidth(body, picture->note), pic_w - Px(20));
+                PaintText(dl, ImVec2(pmin.x + (pic_w - tw) * 0.5f, pmin.y + (pic_h - Px(text::kBody)) * 0.5f), body,
+                          color::kMuted, picture->note, pic_w - Px(20));
+            }
+            dl->AddRect(pmin, pmax, IM_COL32(255, 255, 255, 40), Px(3));
+        }
+    }
     int hovered = -1;
     Rect bar;
     if (box.selected >= 0 && box.selected < int(box.options.size())) {
         float sy = y;
         for (int i = 0; i < box.selected; i++) sy += heights[size_t(i)] + Px(2);
         bar = box.glide.Follow(
-            ToRect(ImVec2(bmin.x + Px(30), sy), ImVec2(bmax.x - Px(30), sy + heights[size_t(box.selected)])),
+            ToRect(ImVec2(col_left, sy), ImVec2(col_right, sy + heights[size_t(box.selected)])),
             ImGui::GetTime());
         DrawHighlight(dl, RectMin(bar), RectMax(bar), skin, Px(3));
     }
     for (size_t i = 0; i < box.options.size(); i++) {
-        const ImVec2 omin(bmin.x + Px(30), y), omax(bmax.x - Px(30), y + heights[i]);
+        const ImVec2 omin(col_left, y), omax(col_right, y + heights[i]);
         const std::string& label = box.options[i];
         SplitByBar(dl, omin, omax, bar, [&](bool lit) {
             if (names[i].empty()) {
-                PaintText(dl, ImVec2(cx - std::min(TextWidth(option, label), inner) * 0.5f, y + Px(6)), option,
-                          lit ? color::kOnYellow : color::kText, label, inner);
+                PaintText(dl, ImVec2(col_cx - std::min(TextWidth(option, label), column) * 0.5f, y + Px(6)), option,
+                          lit ? color::kOnYellow : color::kText, label, column);
                 return;
             }
             const float x = omin.x + Px(10);
