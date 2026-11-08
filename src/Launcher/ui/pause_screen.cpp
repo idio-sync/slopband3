@@ -9,9 +9,6 @@ namespace band3::launcher::ui {
 
 namespace {
 
-constexpr const char* kItems[] = {"Resume", "Settings", "Instrument Lab", "Report a Bug", "Quit Game"};
-constexpr int kCount = int(std::size(kItems));
-
 double Now() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
@@ -42,6 +39,19 @@ void PauseScreen::Show(bool from_game) {
 
 void PauseScreen::Back() { Handle(Action::kBack); }
 
+std::vector<PauseScreen::Entry> PauseScreen::Entries() const {
+    std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"},
+                           {Item::kInstrumentLab, "Instrument Lab"}};
+    if (host_.web_page_label) {
+        if (std::string label = host_.web_page_label(); !label.empty()) {
+            out.push_back({Item::kWebPage, std::move(label)});
+        }
+    }
+    out.push_back({Item::kReportBug, "Report a Bug"});
+    out.push_back({Item::kQuit, "Quit Game"});
+    return out;
+}
+
 void PauseScreen::Handle(Action action) {
     if (box_) {
         if (const auto picked = StepBox(*box_, action)) {
@@ -54,9 +64,11 @@ void PauseScreen::Handle(Action action) {
     switch (action) {
     case Action::kUp:
     case Action::kDown:
-        selected_ = MoveSelection(selected_, action == Action::kUp ? -1 : 1, kCount, true);
+        selected_ = MoveSelection(selected_, action == Action::kUp ? -1 : 1, int(entries_.size()), true);
         break;
-    case Action::kSelect: Pick(selected_); break;
+    case Action::kSelect:
+        if (selected_ >= 0 && selected_ < int(entries_.size())) Pick(entries_[selected_].item);
+        break;
     // Start, as on a console, and B go back to the game
     case Action::kBack:
     case Action::kPlay:
@@ -66,21 +78,24 @@ void PauseScreen::Handle(Action action) {
     }
 }
 
-void PauseScreen::Pick(int item) {
+void PauseScreen::Pick(Item item) {
     switch (item) {
-    case 0:
+    case Item::kResume:
         if (host_.resume) host_.resume();
         break;
-    case 1:
+    case Item::kSettings:
         if (host_.settings) host_.settings();
         break;
-    case 2:
+    case Item::kInstrumentLab:
         if (host_.instrument_lab) host_.instrument_lab();
         break;
-    case 3:
+    case Item::kWebPage:
+        if (host_.open_web_page) host_.open_web_page();
+        break;
+    case Item::kReportBug:
         if (host_.report_bug) host_.report_bug();
         break;
-    case 4: {
+    case Item::kQuit: {
         Box box{.title = "Quit Rock Band 3?", .options = {"Quit", "Cancel"}, .selected = 1, .cancel = 1,
                 .chosen = [this](int choice) {
                     if (choice == 0 && host_.quit) host_.quit();
@@ -93,11 +108,14 @@ void PauseScreen::Pick(int item) {
         shown_frame_ = ImGui::GetFrameCount();
         break;
     }
-    default: break;
     }
 }
 
 void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
+    // the web server can stop (or not have started yet) while the menu's up
+    entries_ = Entries();
+    const int count = int(entries_.size());
+    if (selected_ >= count) selected_ = count - 1;
     const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
     const std::vector<Action> from_pads = pads_.Step(Combined(pads), Now());
     if (!from_pads.empty()) keyboard_hints_ = false;
@@ -126,7 +144,7 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         if (fade_start_ == -2) fade_start_ = now;
         const float dark = fade_start_ < 0 ? 1.0f : FadeIn(fade_start_, now);
         dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(158 * dark)));
-        const ImVec2 min = at(470, 220), max = at(810, 220 + 40 + 44 * kCount + 22);
+        const ImVec2 min = at(470, 220), max = at(810, 220 + 40 + 44 * count + 22);
         DrawPanel(dl, min, max, skin_);
         const TextStyle style = kCaps(34);
         Rect bar;
@@ -137,16 +155,17 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                                 ImGui::GetTime());
             DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_);
         }
-        for (int i = 0; i < kCount; i++) {
+        for (int i = 0; i < count; i++) {
             const ImVec2 imin = at(482, 260 + 44.0f * i), imax = at(798, 260 + 44.0f * i + 42);
-            const float w = TextWidth(style, kItems[i]);
+            const char* label = entries_[i].label.c_str();
+            const float w = TextWidth(style, label);
             SplitByBar(dl, imin, imax, bar, [&](bool lit) {
                 PaintText(dl, ImVec2((imin.x + imax.x - w) * 0.5f, imin.y + (imax.y - imin.y - Px(34)) * 0.5f), style,
-                          lit ? color::kOnYellow : color::kText, kItems[i]);
+                          lit ? color::kOnYellow : color::kText, label);
             });
             if (!box_ && ImGui::IsMouseHoveringRect(imin, imax)) {
                 if (moved) selected_ = i;
-                if (clicked) Pick(i);
+                if (clicked) Pick(entries_[i].item);
             }
         }
         const HelpItem help[] = {{HelpButton::kA, "Select"}, {HelpButton::kB, box_ ? "Back" : "Resume"}};

@@ -1,4 +1,5 @@
 #include "ingame_settings_dialog.h"
+#include <SDL3/SDL_misc.h>
 #include <imgui.h>
 #include <rex/filesystem.h>
 #include <rex/input/input_system.h>
@@ -11,6 +12,7 @@
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
 #include "src/Input/xinput_state.h"
+#include "src/Net/http_server.h"
 #include "src/Net/update_check.h"
 #include "src/Render/native_view.h"
 #include "src/build_tag.h"
@@ -40,6 +42,24 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             SetView(View::kClosed);
                             REXLOG_INFO("Pause menu: closed for the Instrument Lab");
                             if (host_.open_instrument_lab) host_.open_instrument_lab();
+                        },
+                    // the web page on this PC, at its RhythmVerse tab while that's on
+                    .web_page_label =
+                        []() -> std::string {
+                            if (!http::ListeningOn()) return {};
+                            return REXCVAR_GET(http_rhythmverse) ? "RhythmVerse" : "Song Browser";
+                        },
+                    .open_web_page =
+                        [] {
+                            const auto listening = http::ListeningOn();
+                            if (!listening) return;
+                            // listening on every address: this PC's is one
+                            const std::string host =
+                                listening->address == "0.0.0.0" ? "127.0.0.1" : listening->address;
+                            const std::string url = "http://" + host + ":" + std::to_string(listening->port) +
+                                                    (REXCVAR_GET(http_rhythmverse) ? "/#rv" : "/#library");
+                            REXLOG_INFO("Pause menu: opening {}", url);
+                            SDL_OpenURL(url.c_str());
                         },
                     .report_bug =
                         [] {

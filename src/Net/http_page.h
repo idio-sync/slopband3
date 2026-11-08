@@ -1397,6 +1397,12 @@ async function pollDownloads() {
   } catch (e) {}
 }
 
+// the tab the address asks for (#library, #rv, #history), "" for none
+function hashMode() {
+  const h = location.hash.slice(1);
+  return ["library", "rv", "history"].includes(h) ? h : "";
+}
+
 function setMode(next) {
   // a search typed, or a filter changed, on the other tab isn't this one's
   clearTimeout(searchTimer);
@@ -1435,7 +1441,8 @@ async function initRhythmVerse() {
   pollDownloads();
   let saved = null;
   try { saved = localStorage.getItem("band3.mode"); } catch (e) {}
-  if (saved === "rv") setMode("rv");
+  // a tab asked for in the address (band3's pause menu opens #rv) over the saved one
+  if (hashMode() === "rv" || (!hashMode() && saved === "rv")) setMode("rv");
   else loadUpdates();  // for the count of them on the tab
 }
 
@@ -1664,7 +1671,7 @@ async function loadHistory() {
       try { saved = localStorage.getItem("band3.sort"); } catch (e) {}
       if (saved && saved.startsWith("hist_")) $("sort").value = saved;
       try { saved = localStorage.getItem("band3.mode"); } catch (e) { saved = null; }
-      if (saved === "history") setMode("history");
+      if (hashMode() === "history" || (!hashMode() && saved === "history")) setMode("history");
     }
     changed();
     if (mode === "history") showRecent();

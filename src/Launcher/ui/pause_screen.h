@@ -1,7 +1,9 @@
 #pragma once
 #include <functional>
 #include <optional>
+#include <string>
 #include <span>
+#include <vector>
 #include <imgui.h>
 #include "box.h"
 #include "motion.h"
@@ -9,9 +11,9 @@
 #include "skin.h"
 
 // band3's pause menu in game, as Rock Band 3's: its pause container over the
-// darkened game, with Resume, Settings, Instrument Lab, Report a Bug and Quit
-// Game in caps (Quit Game asks first). Driven by controllers, the keyboard and
-// the mouse.
+// darkened game, with Resume, Settings, Instrument Lab, the web page (while
+// the web server is up), Report a Bug and Quit Game in caps (Quit Game asks
+// first). Driven by controllers, the keyboard and the mouse.
 
 namespace band3::launcher::ui {
 
@@ -19,6 +21,10 @@ struct PauseHost {
     std::function<void()> resume;
     std::function<void()> settings;
     std::function<void()> instrument_lab;
+    // the web page's item: its name ("RhythmVerse", "Song Browser"), or empty
+    // for none (the web server off); opening it leaves the menu up, as Report a Bug
+    std::function<std::string()> web_page_label;
+    std::function<void()> open_web_page;
     // opens a GitHub issue in the browser; the menu stays up, the game paused
     std::function<void()> report_bug;
     std::function<void()> quit;
@@ -40,13 +46,22 @@ public:
     void Back();
 
 private:
+    enum class Item { kResume, kSettings, kInstrumentLab, kWebPage, kReportBug, kQuit };
+    struct Entry {
+        Item item;
+        std::string label;
+    };
+    // this frame's items: the web page's only while it has a name
+    std::vector<Entry> Entries() const;
     void Handle(Action action);
-    void Pick(int item);
+    void Pick(Item item);
 
     Skin& skin_;
     PauseHost host_;
     PadActions pads_;
     int selected_ = 0;
+    // the frame's items (Draw), which Handle's selection indexes
+    std::vector<Entry> entries_;
     // the selection bar, gliding to the item picked
     Glide glide_;
     std::optional<Box> box_;
