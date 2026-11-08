@@ -54,14 +54,17 @@ constexpr double kFrameTimes[] = {40.0, 20.0, 75.0, 0.0};
 constexpr double kBusyEnough = 45.0;
 // the requests kept waiting: older ones are let go, asked again once shown again
 constexpr size_t kMaxWaiting = 6;
+// sizes: a screenful of rows and then some
+constexpr size_t kMaxSizesWaiting = 64;
 // textures kept, the least lately shown let go past it
 constexpr size_t kMaxKept = 48;
 // a thumbnail's bytes at most, from a site
 constexpr size_t kMaxDownload = 2 << 20;
 
 struct Job {
+    enum class Kind { kFile, kSite, kSize };
     std::string key;
-    bool file = false;
+    Kind kind = Kind::kFile;
     std::string where;  // the video's path (UTF-8), or the picture's address
 };
 
@@ -69,6 +72,42 @@ struct Done {
     std::string key;
     std::optional<http::Image> image;
 };
+
+struct SizeDone {
+    std::string key;
+    std::optional<VideoSize> size;
+};
+
+// whether `cache` was written since `video` was
+bool Fresh(const fs::path& cache, const fs::path& video) {
+    std::error_code a, b;
+    const auto cache_time = fs::last_write_time(cache, a);
+    const auto video_time = fs::last_write_time(video, b);
+    return !a && !b && cache_time >= video_time;
+}
+
+void SaveSize(const fs::path& video, uint32_t w, uint32_t h) {
+    std::error_code ec;
+    fs::create_directories(video::SyncFolder(video), ec);
+    std::ofstream(video::SizePath(video), std::ios::binary | std::ios::trunc) << w << "x" << h << "\n";
+}
+
+std::optional<VideoSize> ReadSize(const fs::path& video, bool can_decode) {
+    const fs::path cache = video::SizePath(video);
+    if (Fresh(cache, video)) {
+        VideoSize size;
+        char x = 0;
+        std::ifstream in(cache, std::ios::binary);
+        if (in >> size.width >> x >> size.height && x == 'x' && size.width > 0 && size.height > 0) return size;
+    }
+    if (!can_decode) return std::nullopt;
+    std::string error;
+    const std::unique_ptr<video::VideoDecoder> decoder = video::OpenVideo(video, error);
+    uint32_t w = 0, h = 0;
+    if (!decoder || !decoder->StoredSize(w, h)) return std::nullopt;
+    SaveSize(video, w, h);
+    return VideoSize{int(w), int(h)};
+}
 
 std::optional<http::Image> DecodeJpeg(const std::string& bytes) {
     int w = 0, h = 0, channels = 0;
@@ -168,16 +207,15 @@ void SaveJpeg(const fs::path& path, const http::Image& image) {
 
 std::optional<http::Image> FromFile(const fs::path& video, bool can_decode) {
     const fs::path thumb = video::ThumbnailPath(video);
-    std::error_code a, b;
-    const auto thumb_time = fs::last_write_time(thumb, a);
-    const auto video_time = fs::last_write_time(video, b);
-    if (!a && !b && thumb_time >= video_time) {
+    if (Fresh(thumb, video)) {
         if (auto image = DecodeJpeg(ReadFile(thumb))) return image;
     }
     if (!can_decode) return std::nullopt;
     std::string error;
     std::unique_ptr<video::VideoDecoder> decoder = video::OpenVideo(video, error);
     if (!decoder) return std::nullopt;
+    // its size too, while it's open
+    if (uint32_t w = 0, h = 0; decoder->StoredSize(w, h) && !Fresh(video::SizePath(video), video)) SaveSize(video, w, h);
     // a little bigger than the thumbnail, so its pixels are averages
     decoder->ShrinkFor(kWidth * 3 / 2, kHeight * 3 / 2, video::Fit::kFit, 16.0f / 9.0f);
     std::optional<video::RgbFrame> best;
@@ -212,6 +250,10 @@ struct VideoThumbnails::Shared {
     std::deque<Job> waiting;  // the last asked at the back
     std::vector<Done> done;
     std::vector<std::string> dropped;
+    // sizes, after any picture
+    std::deque<Job> sizes_waiting;
+    std::vector<SizeDone> sizes_done;
+    std::vector<std::string> sizes_dropped;
     bool stop = false;
     bool started = false;
 };
@@ -225,13 +267,22 @@ void Work(std::shared_ptr<VideoThumbnails::Shared> shared) {
         Job job;
         {
             std::unique_lock lock(shared->mutex);
-            shared->wake.wait(lock, [&] { return shared->stop || !shared->waiting.empty(); });
+            shared->wake.wait(lock, [&] {
+                return shared->stop || !shared->waiting.empty() || !shared->sizes_waiting.empty();
+            });
             if (shared->stop) break;
-            job = std::move(shared->waiting.back());
-            shared->waiting.pop_back();
+            std::deque<Job>& from = shared->waiting.empty() ? shared->sizes_waiting : shared->waiting;
+            job = std::move(from.back());
+            from.pop_back();
+        }
+        if (job.kind == Job::Kind::kSize) {
+            std::optional<VideoSize> size = ReadSize(rex::to_path(job.where), can_decode);
+            std::lock_guard lock(shared->mutex);
+            shared->sizes_done.push_back({std::move(job.key), size});
+            continue;
         }
         std::optional<http::Image> image =
-            job.file ? FromFile(rex::to_path(job.where), can_decode) : FromSite(job.where);
+            job.kind == Job::Kind::kFile ? FromFile(rex::to_path(job.where), can_decode) : FromSite(job.where);
         std::lock_guard lock(shared->mutex);
         shared->done.push_back({std::move(job.key), std::move(image)});
     }
@@ -264,10 +315,19 @@ VideoThumbnails::~VideoThumbnails() {
 void VideoThumbnails::Poll() {
     std::vector<Done> done;
     std::vector<std::string> dropped;
+    std::vector<SizeDone> sizes_done;
+    std::vector<std::string> sizes_dropped;
     {
         std::lock_guard lock(shared_->mutex);
         done.swap(shared_->done);
         dropped.swap(shared_->dropped);
+        sizes_done.swap(shared_->sizes_done);
+        sizes_dropped.swap(shared_->sizes_dropped);
+    }
+    // a size let go is asked again; one that can't be read stays unknown
+    for (const std::string& key : sizes_dropped) sizes_.erase(key);
+    for (SizeDone& d : sizes_done) {
+        if (const auto it = sizes_.find(d.key); it != sizes_.end()) it->second = d.size;
     }
     for (const std::string& key : dropped) {
         const auto it = entries_.find(key);
@@ -287,30 +347,56 @@ void VideoThumbnails::Poll() {
 }
 
 Thumbnail VideoThumbnails::OfFile(const fs::path& video, int64_t written) {
-    return Ask("file:" + std::to_string(written) + ":" + rex::path_to_utf8(video), true, rex::path_to_utf8(video));
+    return Ask("file:" + std::to_string(written) + ":" + rex::path_to_utf8(video), int(Job::Kind::kFile),
+               rex::path_to_utf8(video));
 }
 
 Thumbnail VideoThumbnails::OfResult(const video::YtCandidate& candidate) {
     const std::string url = ResultThumbnailUrl(candidate);
     if (url.empty()) return {};
-    return Ask("web:" + url, false, url);
+    return Ask("web:" + url, int(Job::Kind::kSite), url);
 }
 
-Thumbnail VideoThumbnails::Ask(const std::string& key, bool file, const std::string& where) {
+std::optional<VideoSize> VideoThumbnails::SizeOf(const fs::path& video, int64_t written) {
+    std::string key = std::to_string(written) + ":" + rex::path_to_utf8(video);
+    const auto it = sizes_.find(key);
+    if (it != sizes_.end()) return it->second;
+    sizes_.emplace(key, std::nullopt);
+    std::lock_guard lock(shared_->mutex);
+    shared_->sizes_waiting.push_back({std::move(key), Job::Kind::kSize, rex::path_to_utf8(video)});
+    while (shared_->sizes_waiting.size() > kMaxSizesWaiting) {
+        shared_->sizes_dropped.push_back(std::move(shared_->sizes_waiting.front().key));
+        shared_->sizes_waiting.pop_front();
+    }
+    Start();
+    shared_->wake.notify_one();
+    return std::nullopt;
+}
+
+std::string SizeLabel(const VideoSize& size) {
+    const int lines = std::min(size.width, size.height);
+    if (lines >= 2000) return std::min(size.width, size.height) >= 4000 ? "8K" : "4K";
+    return std::to_string(lines) + "p";
+}
+
+void VideoThumbnails::Start() {
+    if (shared_->started) return;
+    shared_->started = true;
+    std::thread(Work, shared_).detach();
+}
+
+Thumbnail VideoThumbnails::Ask(const std::string& key, int kind, const std::string& where) {
     const int frame = ImGui::GetFrameCount();
     auto it = entries_.find(key);
     if (it == entries_.end()) {
         it = entries_.emplace(key, Entry{}).first;
         std::lock_guard lock(shared_->mutex);
-        shared_->waiting.push_back({key, file, where});
+        shared_->waiting.push_back({key, Job::Kind(kind), where});
         while (shared_->waiting.size() > kMaxWaiting) {
             shared_->dropped.push_back(std::move(shared_->waiting.front().key));
             shared_->waiting.pop_front();
         }
-        if (!shared_->started) {
-            shared_->started = true;
-            std::thread(Work, shared_).detach();
-        }
+        Start();
         shared_->wake.notify_one();
     }
     Entry& e = it->second;

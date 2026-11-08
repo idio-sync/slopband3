@@ -109,6 +109,11 @@ public:
     }
 
     double FrameRate() const override { return frame_rate_; }
+    bool StoredSize(uint32_t& w, uint32_t& h) const override {
+        w = crop_w_;
+        h = crop_h_;
+        return w > 0 && h > 0;
+    }
 
 private:
     bool Copy(IMFSample* sample, RgbFrame& out) {

@@ -875,10 +875,17 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             look.arrows = selected && s.video >= 0;
             look.value_color = StateColor(state);
             DrawRow(dl, min, max, look, skin_);
-            // the title and the artist, left of the status
+            // the title and the artist, left of the video's size and the status
             const float vw = TextWidth(kCaps(text::kValue), status);
             const float right = max.x - Px(look.arrows ? 40 : 22);
-            const float room = (right - vw - Px(24)) - (min.x + Px(20));
+            std::string size;
+            if (s.video >= 0) {
+                const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+                if (const auto known = thumbs_.SizeOf(v.path, v.written)) size = SizeLabel(*known);
+            }
+            const float sw = size.empty() ? 0 : TextWidth(kPlain(20), size);
+            const float size_x = right - vw - Px(18) - sw;
+            const float room = (size.empty() ? right - vw - Px(24) : size_x - Px(18)) - (min.x + Px(20));
             // by artist, the artist first, as it's what the list is sorted by
             const bool by_artist = sort_ == Sort::kArtist;
             const std::string& first = by_artist ? s.artist : s.title;
@@ -889,6 +896,10 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
                 PaintText(dl, ImVec2(min.x + Px(20) + tw + Px(12), min.y + Px(10)), kPlain(20),
                           lit ? IM_COL32(61, 58, 7, 255) : IM_COL32(198, 201, 212, 255), second,
                           room - tw - Px(12));
+                if (!size.empty()) {
+                    PaintText(dl, ImVec2(size_x, min.y + Px(10)), kPlain(20),
+                              lit ? IM_COL32(61, 58, 7, 255) : color::kMuted, size);
+                }
             });
         }
         if (free && !dragging_bar_ && Pickable(item.kind) && ImGui::IsMouseHoveringRect(min, max) &&
@@ -1254,6 +1265,9 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         if (s.video >= 0) {
             const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
             kv("Video", rex::path_to_utf8(v.path.filename()), color::kText);
+            if (const auto known = thumbs_.SizeOf(v.path, v.written)) {
+                kv("Size", std::format("{} x {} ({})", known->width, known->height, SizeLabel(*known)), color::kText);
+            }
             kv("Offset", v.offset ? std::format("{:+.0f} ms", *v.offset * 1000) : std::string("None yet"),
                color::kText);
             kv("Sync", library_.SyncingThis(v) ? "Syncing..." : StateText(state),

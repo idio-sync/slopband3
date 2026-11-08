@@ -149,6 +149,8 @@ public:
         const AVRational rate =
             stream->avg_frame_rate.num > 0 ? stream->avg_frame_rate : stream->r_frame_rate;
         frame_rate_ = rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0.0;
+        stored_w_ = uint32_t(std::max(stream->codecpar->width, 0));
+        stored_h_ = uint32_t(std::max(stream->codecpar->height, 0));
         packet_ = g_av->av_packet_alloc();
         frame_ = g_av->av_frame_alloc();
         if (!packet_ || !frame_) {
@@ -190,6 +192,11 @@ public:
     }
 
     double FrameRate() const override { return frame_rate_; }
+    bool StoredSize(uint32_t& w, uint32_t& h) const override {
+        w = stored_w_;
+        h = stored_h_;
+        return w > 0 && h > 0;
+    }
 
     void ShrinkFor(uint32_t w, uint32_t h, Fit fit, float screen_aspect) override {
         shrink_w_ = w;
@@ -256,6 +263,7 @@ private:
     int stream_ = -1;
     double time_base_ = 0.0;
     double frame_rate_ = 0.0;
+    uint32_t stored_w_ = 0, stored_h_ = 0;
     int64_t start_ = 0;
     // the file's read to its end; the decoder's last frames are coming out
     bool draining_ = false;
