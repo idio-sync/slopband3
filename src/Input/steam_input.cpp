@@ -19,6 +19,7 @@
 #include <rex/logging.h>
 #include "src/settings.h"
 #include "steam_pads.h"
+#include "xbox360_wireless_driver.h"
 
 namespace band3::input {
 
@@ -90,6 +91,9 @@ std::vector<PadSample> Sample(std::vector<std::pair<std::string, Known>>& steam_
     }
     SDL_free(ids);
     SDL_UnlockJoysticks();
+    // and the controllers band3 reads off an Xbox 360 wireless adapter, which
+    // SDL doesn't see
+    for (const PadSample& sample : Xbox360WirelessSamples()) samples.push_back(sample);
     return samples;
 }
 

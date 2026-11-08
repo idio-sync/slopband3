@@ -30,6 +30,7 @@
 #include "src/settings.h"
 #include "virtual_instrument.h"
 #include "xinput_caps.h"
+#include "xbox360_wireless_driver.h"
 #include "xinput_state.h"
 
 namespace band3::input {
@@ -454,6 +455,12 @@ Built Build() {
     auto virtual_driver = CreateVirtualInstrumentDriver();
     if (virtual_driver->Setup() == X_STATUS_SUCCESS) {
         built.system->AddDriver(std::move(virtual_driver));
+    }
+    if (REXCVAR_GET(xbox360_wireless_adapter)) {
+        if (auto wireless = CreateXbox360WirelessDriver();
+            wireless && wireless->Setup() == X_STATUS_SUCCESS) {
+            built.system->AddDriver(std::move(wireless));
+        }
     }
     built.system->AddDriver(CreateMouseMenusDriver());
     built.system->AddDriver(CreateKeyboardSearchDriver());

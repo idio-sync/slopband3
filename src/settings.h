@@ -101,6 +101,7 @@ REXCVAR_DECLARE(std::string, hidden_characters);
 REXCVAR_DECLARE(std::string, left_out_controllers);
 REXCVAR_DECLARE(bool, leave_out_deck_controls);
 REXCVAR_DECLARE(bool, steam_input_direct);
+REXCVAR_DECLARE(bool, xbox360_wireless_adapter);
 
 // Band3/Controllers/MIDI drums
 REXCVAR_DECLARE(bool, midi_drums);

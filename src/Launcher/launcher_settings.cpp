@@ -580,6 +580,11 @@ constexpr Setting kSettings[] = {
               "their type and name as controllers come and go (drums playing as a guitar). On, "
               "band3 reads the controllers themselves and leaves out Steam's copies; the Deck's "
               "own controls still come through Steam. Off, everything comes through Steam."},
+    {.cvar = "xbox360_wireless_adapter", .category = kControllers, .section = "Players",
+     .label = "Read the Xbox 360 wireless adapter", .widget = kCheckbox, .deck_only = true,
+     .about = "Each controller on an Xbox 360 wireless adapter plays as what it is: a guitar as "
+              "a guitar, drums as drums, a 360 controller as a gamepad (Gamepads play as). Off, "
+              "the system reads the adapter, and everything on it is a gamepad."},
 
     // MIDI
     {.cvar = "midi_drums", .category = kMidi, .section = "Drums", .label = "MIDI drum kit",

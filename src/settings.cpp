@@ -457,6 +457,13 @@ REXCVAR_DEFINE_BOOL(steam_input_direct, true, "Band3/Controllers",
     "as the Deck's own controls, still play")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(xbox360_wireless_adapter, true, "Band3/Controllers",
+    "On Linux, read Xbox 360 wireless adapters directly, so each controller on one plays as "
+    "what it is: a guitar as a guitar, a drum kit as drums, a 360 controller as a gamepad "
+    "(the system's driver reads them all as gamepads). band3 takes the adapter from the "
+    "system's driver while it runs and gives it back as it ends")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_STRING(joypad_lag, "", "Band3/Controllers",
     "Change the extra lag the game builds in per controller type, as type=ms, comma "
     "separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; "
