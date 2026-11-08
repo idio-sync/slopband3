@@ -158,6 +158,17 @@ TEST_CASE("a zipped upload is one whatever type its flag comes as") {
     CHECK(result->songs[2].download_url.empty());
 }
 
+TEST_CASE("a download link's spaces are escaped, and its own escapes kept") {
+    const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
+        {"data":{},"file":{"file_id":"1143105492b84e8e8b738f76b8564b1a","zippata":0,
+         "download_url":"/download_file/mlowks/1143105492b84e8e8b738f76b8564b1a/The Wonder Years - Cigarettes %26 Saints_rb3con"}}]}})json");
+    REQUIRE(result);
+    REQUIRE(result->songs.size() == 1);
+    CHECK(result->songs[0].download_url ==
+          "https://rhythmverse.co/download_file/mlowks/1143105492b84e8e8b738f76b8564b1a/"
+          "The%20Wonder%20Years%20-%20Cigarettes%20%26%20Saints_rb3con");
+}
+
 TEST_CASE("replies that aren't a successful search fail") {
     CHECK(!ParseSearch(""));
     CHECK(!ParseSearch("<html>Cloudflare</html>"));

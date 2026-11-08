@@ -26,9 +26,30 @@ constexpr std::pair<std::string_view, std::string_view> kParts[] = {
     {"diff_prokeys", "real_keys"},
 };
 
+// url with what a URL can't hold as it is escaped: RhythmVerse's download
+// links keep the uploaded file's name, spaces and all ("/download_file/u/id/
+// The Wonder Years - Cigarettes %26 Saints_rb3con"), which libcurl refuses.
+// Its own escapes (%26) are left as they are.
+std::string Escaped(std::string_view url) {
+    constexpr char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(url.size());
+    for (const char c : url) {
+        const auto b = static_cast<unsigned char>(c);
+        if (b <= 0x20 || b >= 0x7F || std::string_view("\"<>\\^`{|}").find(c) != std::string_view::npos) {
+            out += '%';
+            out += kHex[b >> 4];
+            out += kHex[b & 15];
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
 std::string Absolute(std::string_view url) {
-    if (url.starts_with("/")) return std::string(kSite) + std::string(url);
-    return std::string(url);
+    if (url.starts_with("/")) return std::string(kSite) + Escaped(url);
+    return Escaped(url);
 }
 
 // "https://www.mediafire.com/x" -> "www.mediafire.com"; "" for a relative URL
