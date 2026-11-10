@@ -441,6 +441,26 @@ TEST_CASE("a sharper copy is taken only if it's itself official") {
     CHECK_FALSE(r.candidates[0].match);
 }
 
+TEST_CASE("a sharper copy that's official is taken") {
+    // YouTube Music's official upload, at 1080p (fake_ytdlp.cpp: "offic" links are)
+    Fixture f;
+    f.Official({Omv("officomv01", "Master of Puppets", "Metallica")});
+    f.setup.sharper_than = 360;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=officomv01");
+    // a verified label's strong hit, YouTube Music saying none is official
+    Fixture label;
+    label.Official({});
+    label.setup.sharper_than = 360;
+    YtCandidate rhino = Result("offic_label", "Metallica - Master of Puppets (Official Music Video)", "Label Records", 517);
+    rhino.verified = true;
+    label.setup.results = {rhino};
+    r = FindSongVideo(kSong, label.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic_label");
+}
+
 TEST_CASE("a live chart takes the artist's official live video") {
     Fixture f;
     const SongInfo live{"puppetslive", "Master of Puppets (Live)", "Metallica", 519095};

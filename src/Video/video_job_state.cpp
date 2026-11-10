@@ -54,6 +54,7 @@ std::string FormatVideoStatuses(const SongVideoStatuses& statuses) {
                    ", \"title\": " + JsonString(v.title) + ", \"channel\": " + JsonString(v.channel) +
                    ", \"duration\": " + Number(v.duration) + ", \"views\": " + std::to_string(v.views) +
                    ", \"height\": " + std::to_string(v.max_height) +
+                   ", \"verified\": " + (v.verified ? "true" : "false") +
                    ", \"score\": " + Number(t.candidate.score) +
                    ", \"penalized\": " + (t.candidate.penalized ? "true" : "false") +
                    ", \"rejected\": " + (t.candidate.rejected ? "true" : "false") +
@@ -97,6 +98,7 @@ SongVideoStatuses ParseVideoStatuses(std::string_view text) {
             v.duration = c["duration"].Number(0);
             v.views = int64_t(c["views"].Number(-1));
             v.max_height = int(c["height"].Number(0));
+            v.verified = c["verified"].Bool();
             t.candidate.score = c["score"].Number(0);
             t.candidate.penalized = c["penalized"].Bool();
             t.candidate.rejected = c["rejected"].Bool();

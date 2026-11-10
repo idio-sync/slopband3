@@ -135,12 +135,22 @@ TEST_CASE("what each song's search came to is saved and read back") {
     lyric.not_official = "lyric video";
     s.candidates.push_back(lyric);
     statuses["other"].end = FetchEnd::kNoVideo;
+    // a verified label's strong hit stays one, read back
+    const SongInfo lobster{"x", "Rock Lobster", "The B-52's", 303375};
+    TriedCandidate rhino;
+    rhino.candidate.video = Video("n4QSYx4wVQg", "The B-52's - Rock Lobster (Official Music Video)", "RHINO", 290);
+    rhino.candidate.video.verified = true;
+    statuses["rocklobster"].candidates.push_back(rhino);
     SongVideoStatus& unchecked = statuses["unchecked"];
     unchecked.end = FetchEnd::kNoOfficial;
     unchecked.lookup_failed = true;
 
     const SongVideoStatuses back = ParseVideoStatuses(FormatVideoStatuses(statuses));
-    REQUIRE(back.size() == 3);
+    REQUIRE(back.size() == 4);
+    REQUIRE(back.at("rocklobster").candidates.size() == 1);
+    CHECK(back.at("rocklobster").candidates[0].candidate.video.verified);
+    CHECK(IsStrongHit(lobster, back.at("rocklobster").candidates[0].candidate));
+    CHECK_FALSE(back.at("masterofpuppets").candidates[1].candidate.video.verified);
     CHECK(back.at("unchecked").end == FetchEnd::kNoOfficial);
     CHECK(back.at("unchecked").lookup_failed);
     CHECK_FALSE(back.at("masterofpuppets").lookup_failed);
@@ -155,6 +165,7 @@ TEST_CASE("what each song's search came to is saved and read back") {
     CHECK_FALSE(old.at("x").lookup_failed);
     REQUIRE(old.at("x").candidates.size() == 1);
     CHECK_FALSE(old.at("x").candidates[0].official);
+    CHECK_FALSE(old.at("x").candidates[0].candidate.video.verified);
     CHECK(old.at("x").candidates[0].not_official.empty());
     const SongVideoStatus& b = back.at("masterofpuppets");
     CHECK(b.end == FetchEnd::kReview);
@@ -372,6 +383,16 @@ TEST_CASE("a strong hit is the artist's own official video, scored without its v
     // the artist's, but without "official video" in its title, or a live one
     CHECK_FALSE(strong(kPuppets, "Metallica - Master of Puppets", "Metallica", 517));
     CHECK_FALSE(strong(kPuppets, "Metallica - Master of Puppets (Live) [Official Video]", "Metallica", 517));
+    // a verified label's, though not the artist's own channel (RHINO's Rock
+    // Lobster, n4QSYx4wVQg); an unverified label's isn't (No Sleep Records' Flagpole Sitta)
+    const SongInfo lobster{"x", "Rock Lobster", "The B-52's", 303375};
+    YtCandidate rhino = Video("n4QSYx4wVQg", "The B-52's - Rock Lobster (Official Music Video)", "RHINO", 290);
+    rhino.verified = true;
+    CHECK(IsStrongHit(lobster, Score(lobster, rhino)));
+    rhino.verified = false;
+    CHECK_FALSE(IsStrongHit(lobster, Score(lobster, rhino)));
+    CHECK_FALSE(strong({"x", "Flagpole Sitta", "Harvey Danger", 222436},
+                       "Harvey Danger - Flagpole Sitta (Official Music Video)", "No Sleep Records", 222));
     // a score the views bring over kStrongScore doesn't count
     const SongInfo relax{"x", "Relax", "Frankie Goes to Hollywood", 236000};
     const auto ranked =

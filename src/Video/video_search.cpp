@@ -9,6 +9,10 @@ namespace band3::video {
 
 namespace {
 
+// what the artist's own channel adds to a result's score, and a verified one's
+constexpr double kOwnChannelWeight = 0.15;
+constexpr double kVerifiedWeight = 0.05;
+
 // a Latin letter with an accent (Latin-1 and Latin Extended-A), as plain
 // letters; nullptr for anything else
 const char* Plain(char32_t c) {
@@ -81,7 +85,8 @@ constexpr std::string_view kChartWords[] = {
 constexpr std::string_view kTakeWords[] = {"live", "acoustic", "unplugged", "remix", "demo",
                                            "instrumental", "cover"};
 
-// words in a video's title that say it's another kind of upload
+// words in a video's title that say it's another kind of upload (KindOf
+// names each for the Music Videos screen; one it doesn't list reads "live")
 constexpr std::string_view kOtherUploads[] = {
     "lyric",      "lyrics",       "visualizer", "visualiser", "live",       "cover",
     "karaoke",    "remix",        "sped up",    "slowed",     "8d",         "nightcore",
@@ -205,7 +210,9 @@ std::string ArtistKey(std::string_view name) {
     return out;
 }
 
-// whether a title has the song's (ChartTitle), or the song's without a subtitle in brackets
+// whether a title has the song's (ChartTitle), or the song's without a
+// subtitle in brackets ("Relax" for "Relax (Come Fighting)"), as Score's
+// title share takes either
 bool HasSongTitle(const SongInfo& song, std::string_view title) {
     const std::string chart = ChartTitle(Unescaped(song.title));
     const std::string have = Normalized(title);
@@ -354,8 +361,8 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
         s.score -= 0.2;
         s.note = "nothing says it's " + song.artist + "'s";
     }
-    if (artists) s.score += 0.15;
-    else if (video.verified) s.score += 0.05;
+    if (artists) s.score += kOwnChannelWeight;
+    else if (video.verified) s.score += kVerifiedWeight;
     // "official video" said by anyone is cheap: re-uploaders put it in every title
     s.official_title = HasPhrase(title, "official video") || HasPhrase(title, "official music video");
     if (s.official_title || HasPhrase(title, "music video")) s.score += artists || video.verified ? 0.1 : 0.03;
@@ -421,8 +428,12 @@ bool IsLikely(const ScoredCandidate& c) { return c.score >= kLikelyScore && !c.p
 bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c) {
     // scored again: `c` may have been ranked, its views counted
     const ScoredCandidate s = Score(song, c.video);
-    return s.score >= kStrongScore && !s.penalized && !s.rejected && !c.rejected &&
-           (s.own_channel || c.video.verified) && s.official_title;
+    if (s.penalized || s.rejected || c.rejected || !s.official_title) return false;
+    if (s.own_channel) return s.score >= kStrongScore;
+    // a verified channel (the artist's label's: RHINO's Rock Lobster) counts
+    // as the artist's own here; Score gives it kOwnChannelWeight less, so the
+    // best upload a label has would fall short of kStrongScore at 0.80
+    return c.video.verified && s.score + kOwnChannelWeight - kVerifiedWeight >= kStrongScore;
 }
 
 bool IsOfficialUpload(const SongInfo& song, const YtMusicVideo& video, std::string_view ytdlp_title) {

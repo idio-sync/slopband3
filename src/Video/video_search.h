@@ -89,8 +89,9 @@ bool IsLikely(const ScoredCandidate& c);
 // official (it often types the artists' own as user uploads). Scored without
 // how often it's watched (Score, not Rank) at kStrongScore or more, not
 // another kind of upload nor an art track, from the artist's own channel (or
-// VEVO, or a verified channel), with "official video" or "official music
-// video" in its title.
+// VEVO, or a verified channel, its score counted as the artist's own
+// channel's would be), with "official video" or "official music video" in
+// its title.
 inline constexpr double kStrongScore = 0.82;
 bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c);
 
