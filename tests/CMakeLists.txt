@@ -79,6 +79,7 @@ add_executable(band3_tests
     video_fetch_test.cpp
     video_search_test.cpp
     ytdlp_test.cpp
+    ytmusic_test.cpp
     sync_align_test.cpp
     video_decoder_test.cpp
     frame_compose_test.cpp
@@ -242,6 +243,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/video_search.cpp
     ${BAND3_ROOT}/src/Video/video_suggestions.cpp
     ${BAND3_ROOT}/src/Video/ytdlp.cpp
+    ${BAND3_ROOT}/src/Video/ytmusic.cpp
     ${BAND3_ROOT}/src/Video/picture_convert.cpp
     ${BAND3_ROOT}/src/Video/song_audio.cpp
     ${BAND3_ROOT}/src/Video/sync_align.cpp
