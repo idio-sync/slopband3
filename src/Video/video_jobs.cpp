@@ -45,7 +45,7 @@ struct Jobs {
     std::string song;
     FetchStage stage = FetchStage::kSearching;
     double share = 0.0;
-    size_t done = 0, total = 0, synced = 0, guessed = 0, review = 0, none = 0, failed = 0;
+    size_t done = 0, total = 0, synced = 0, guessed = 0, review = 0, none = 0, no_official = 0, failed = 0;
     SongVideoStatuses statuses;
     bool loaded = false;
     YtDlpState ytdlp;
@@ -197,8 +197,8 @@ void Count(Jobs& j, FetchEnd end) {
         case FetchEnd::kUnsynced: j.synced++; break;
         case FetchEnd::kGuessed: j.guessed++; break;
         case FetchEnd::kReview: j.review++; break;
-        case FetchEnd::kNoVideo:
-        case FetchEnd::kNoOfficial: j.none++; break;
+        case FetchEnd::kNoVideo: j.none++; break;
+        case FetchEnd::kNoOfficial: j.no_official++; break;
         case FetchEnd::kFailed: j.failed++; break;
         case FetchEnd::kStopped: break;
     }
@@ -344,7 +344,7 @@ size_t QueueVideoJobs(std::vector<VideoJob> jobs) {
     {
         std::lock_guard lock(j.mutex);
         if (!j.running && j.waiting.empty()) {
-            j.done = j.total = j.synced = j.guessed = j.review = j.none = j.failed = 0;
+            j.done = j.total = j.synced = j.guessed = j.review = j.none = j.no_official = j.failed = 0;
         }
         for (VideoJob& job : jobs) {
             auto same = std::find_if(j.waiting.begin(), j.waiting.end(), [&](const VideoJob& w) {
@@ -401,6 +401,7 @@ VideoJobsProgress VideoJobsNow() {
     p.guessed = j.guessed;
     p.review = j.review;
     p.none = j.none;
+    p.no_official = j.no_official;
     p.failed = j.failed;
     p.song = j.song;
     p.stage = j.stage;

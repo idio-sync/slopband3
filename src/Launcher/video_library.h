@@ -64,6 +64,7 @@ public:
         kWaiting,
         kToReview,
         kFailed,
+        kNoOfficial,
         kNoneFound,
         kNoVideo,
     };

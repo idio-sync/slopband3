@@ -26,8 +26,8 @@ constexpr float kBandHeight = 34, kRowHeight = 40, kRowPitch = 41, kGap = 6;
 constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
 constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
-                                        "Not sure",   "Under 720p",      "To review",    "Failed",
-                                        "Files named for no song"};
+                                        "Not sure",   "Under 720p",      "To review",    "No official video",
+                                        "Failed",     "Files named for no song"};
 // a video under this many lines is offered a sharper copy
 constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
@@ -74,6 +74,7 @@ const char* StateText(State state) {
     case State::kWaiting: return "Waiting";
     case State::kToReview: return "To review";
     case State::kFailed: return "Failed";
+    case State::kNoOfficial: return "No official video";
     case State::kNoneFound: return "None found";
     case State::kNoVideo: return "No video";
     }
@@ -85,6 +86,7 @@ ImU32 StateColor(State state) {
     case State::kSynced: return color::kGood;
     case State::kNotSure:
     case State::kNotSynced:
+    case State::kNoOfficial:
     case State::kToReview: return color::kWarn;
     case State::kSetByHand: return color::kSoft;
     case State::kFinding: return color::kInfo;
@@ -237,6 +239,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                            (filter_ == Filter::kNotSure && state == State::kNotSure) ||
                            (filter_ == Filter::kLowRes && low_res()) ||
                            (filter_ == Filter::kToReview && state == State::kToReview) ||
+                           (filter_ == Filter::kNoOfficial && state == State::kNoOfficial) ||
                            (filter_ == Filter::kFailed && state == State::kFailed);
         if (!shown) continue;
         const std::string l = Letter(sort_ == Sort::kArtist ? s.artist : s.title);
@@ -336,9 +339,15 @@ void VideosScreen::Options(int song) {
         }
         add("Search for another", [this, song] { FindFor(song, SearchedByHand()); });
     } else {
-        add("Search for its video", [this, song] { FindFor(song, SearchedByHand()); });
+        const bool no_official = status && status->end == video::FetchEnd::kNoOfficial;
+        // the candidates first: they're what the panel shows
+        if (no_official && results) add("Use this one", [this, song] { ChooseResult(song); });
+        add(no_official ? "Search again" : "Search for its video",
+            [this, song] { FindFor(song, SearchedByHand()); });
     }
-    if (results) add("Choose a result", [this, song] { ChooseResult(song); });
+    if (results && !(s.video < 0 && status->end == video::FetchEnd::kNoOfficial)) {
+        add("Choose a result", [this, song] { ChooseResult(song); });
+    }
     // its game's footage, unless it's the video it has; that one at another
     // offset than the one measured, put back to it
     if (s.suggested && s.video >= 0 && library_.Videos()[size_t(s.video)].source == s.suggested->url) {
@@ -435,6 +444,9 @@ void VideosScreen::ChooseResult(int song) {
         if (c.max_height > 0) parts.push_back(std::to_string(c.max_height) + "p");
         if (c.views >= 0) parts.push_back(Views(c.views));
         if (!t.candidate.note.empty()) parts.push_back(t.candidate.note);
+        // why it isn't the song's official music video, and which are
+        if (!t.not_official.empty() && t.not_official != t.candidate.note) parts.push_back(t.not_official);
+        if (t.official) parts.push_back("official upload");
         std::string line;
         for (const std::string& part : parts) line += (line.empty() ? "" : "  \xC2\xB7  ") + part;
         details.push_back(std::move(line));
@@ -443,7 +455,10 @@ void VideosScreen::ChooseResult(int song) {
     }
     options.push_back("Cancel");
     const int cancel = int(options.size()) - 1;
-    std::string lead = "The search's likeliest results. The one chosen is downloaded and synced.";
+    std::string lead = status->end == video::FetchEnd::kNoOfficial
+                           ? "No official music video was found. The one chosen is checked against the song, "
+                             "downloaded and synced, and kept as your choice."
+                           : "The search's likeliest results. The one chosen is downloaded and synced.";
     if (s.length_ms > 0) lead = std::format("{} by {}, {} long. ", s.title, s.artist, Length(s.length_ms / 1000.0)) + lead;
     ShowBox(Box{.title = "Choose its video",
                 .lines = {std::move(lead)},
@@ -528,7 +543,7 @@ void VideosScreen::Activate(const Item& item) {
         const size_t count = library_.BatchSongs().size();
         if (count == 0) {
             ShowBox(Box{.title = "Every song has a video",
-                        .lines = {"Or a search found none, or left one for you to review."},
+                        .lines = {"Or a search found none, found no official one, or left one for you to review."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
@@ -1205,6 +1220,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             kv("Found", std::to_string(p.synced), color::kGood);
             kv("To check", std::to_string(p.guessed), color::kText);
             kv("To review", std::to_string(p.review), color::kWarn);
+            kv("No official video", std::to_string(p.no_official), color::kWarn);
             kv("None found", std::to_string(p.none), color::kText);
             kv("Failed", std::to_string(p.failed), color::kBad);
         } else if (item->blocked) {
@@ -1453,11 +1469,32 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                                 : status->end == video::FetchEnd::kReview || status->end == video::FetchEnd::kGuessed
                                     ? color::kWarn
                                     : color::kMuted;
+                if (status->end == video::FetchEnd::kNoOfficial) {
+                    para("No official music video was found for this song.", color::kWarn);
+                    if (status->lookup_failed) para("The check couldn't reach YouTube Music.", color::kMuted);
+                    // the first few, each with why it isn't the official one
+                    size_t shown = 0;
+                    for (const video::TriedCandidate& t : status->candidates) {
+                        if (++shown > 4) break;
+                        y += 6;
+                        std::string title = t.candidate.video.title;
+                        if (title.size() > 80) title = title.substr(0, 77) + "...";
+                        para(title, body);
+                        std::string detail = t.candidate.video.channel;
+                        if (!t.not_official.empty()) detail += (detail.empty() ? "" : "  \xC2\xB7  ") + t.not_official;
+                        if (!detail.empty()) para(detail, color::kMuted);
+                    }
+                    y += 6;
+                    para(status->candidates.empty() ? "Search again, paste a link, or choose a file, in its options (A)."
+                                                    : "Use one of these, or search again, in its options (A).",
+                         color::kMuted);
+                } else {
                 std::string what = std::string(video::FetchEndText(status->end));
                 if (!status->message.empty()) what += ": " + status->message;
                 if (what.size() > 200) what = what.substr(0, 197) + "...";
                 para(what, c);
-                if (!status->candidates.empty()) {
+                }
+                if (status->end != video::FetchEnd::kNoOfficial && !status->candidates.empty()) {
                     y += 6;
                     para(std::format("{} results to choose from, in its options (A).", status->candidates.size()),
                          color::kMuted);

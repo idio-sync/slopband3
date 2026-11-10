@@ -62,7 +62,7 @@ struct VideoJobsProgress {
     size_t waiting = 0;      // jobs not started
     size_t done = 0;         // of this batch (since the queue was last empty)
     size_t total = 0;
-    size_t synced = 0, guessed = 0, review = 0, none = 0, failed = 0;  // this batch's
+    size_t synced = 0, guessed = 0, review = 0, none = 0, no_official = 0, failed = 0;  // this batch's
     std::string song;        // the running job's shortname
     FetchStage stage = FetchStage::kSearching;
     double share = 0.0;      // of its download

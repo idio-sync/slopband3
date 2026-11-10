@@ -226,6 +226,7 @@ VideoLibrary::State VideoLibrary::StateOf(const Song& s) const {
     if (const auto end = video::SongVideoEndOf(s.shortname)) {
         if (*end == FetchEnd::kReview) return State::kToReview;
         if (*end == FetchEnd::kFailed) return State::kFailed;
+        if (*end == FetchEnd::kNoOfficial) return State::kNoOfficial;
         if (*end == FetchEnd::kNoVideo) return State::kNoneFound;
     }
     return State::kNoVideo;
