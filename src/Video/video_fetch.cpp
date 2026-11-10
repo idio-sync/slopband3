@@ -214,6 +214,7 @@ std::string_view FetchEndText(FetchEnd end) {
         case FetchEnd::kNoVideo: return "No music video found";
         case FetchEnd::kFailed: return "Failed";
         case FetchEnd::kStopped: return "Stopped";
+        case FetchEnd::kNoOfficial: return "No official video";
     }
     return "";
 }
@@ -234,10 +235,14 @@ std::vector<YtCandidate> ResultsWorthTrying(const std::vector<TriedCandidate>& t
 }
 
 std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<TriedCandidate>& tried) {
-    for (const ScoredCandidate& c : Rank(song, ResultsWorthTrying(tried))) {
-        if (c.score < kPlausibleScore) break;
-        if (CanAutoAccept(c)) return c.video;
-    }
+    std::set<std::string> official;
+    for (const TriedCandidate& t : tried)
+        if (t.official) official.insert(t.candidate.video.url);
+    const std::vector<ScoredCandidate> ranked = Rank(song, ResultsWorthTrying(tried));
+    for (const ScoredCandidate& c : ranked)
+        if (official.count(c.video.url)) return c.video;
+    for (const ScoredCandidate& c : ranked)
+        if (IsStrongHit(song, c)) return c.video;
     return std::nullopt;
 }
 
@@ -278,6 +283,34 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.message = "the search failed: " + error;
         return r;
     }
+    // YouTube Music's word on which are official; its official uploads the
+    // search didn't find are tried too
+    YtMusicLookup lookup;
+    if (s.official_answer) lookup = *s.official_answer;
+    else if (s.official_lookup) lookup = s.official_lookup(song);
+    else lookup.error = "not set up to be asked";
+    if (Stopped(s)) {
+        r.end = FetchEnd::kStopped;
+        return r;
+    }
+    r.lookup_failed = !lookup.ran;
+    if (lookup.ran) {
+        std::set<std::string> ids;
+        for (const YtCandidate& c : found) ids.insert(c.id);
+        bool added = false;
+        for (const YtMusicVideo& v : lookup.videos) {
+            if (v.id.empty() || ids.count(v.id) || !IsOfficialUpload(song, v)) continue;
+            YtCandidate c;
+            c.id = v.id;
+            c.url = "https://www.youtube.com/watch?v=" + v.id;
+            c.title = v.title;
+            c.channel = v.artists.empty() ? std::string() : v.artists.front();
+            ids.insert(v.id);
+            found.push_back(std::move(c));
+            added = true;
+        }
+        if (added) ranked = Rank(song, found);
+    }
     // as likely as each other: the sharpest picture first
     if (const std::vector<size_t> ties = NearTies(ranked); !ties.empty() && !Stopped(s)) {
         for (const size_t i : ties) {
@@ -288,8 +321,27 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         PreferSharper(ranked, ties, s.format.max_height);
     }
-    for (ScoredCandidate& c : ranked) r.candidates.push_back({std::move(c), std::nullopt, {}});
-    if (r.candidates.empty() || r.candidates[0].candidate.score < kPlausibleScore) {
+    // each said official or not, and why; official uploads first, then
+    // strong hits, then the rest, each kind as ranked
+    std::vector<std::pair<int, TriedCandidate>> kinds;
+    for (ScoredCandidate& c : ranked) {
+        TriedCandidate t;
+        t.candidate = std::move(c);
+        if (lookup.ran) {
+            for (const YtMusicVideo& v : lookup.videos)
+                if (v.id == t.candidate.video.id && IsOfficialUpload(song, v, t.candidate.video.title))
+                    t.official = true;
+        }
+        const std::optional<std::string> why = NotOfficialReason(song, t.candidate, lookup);
+        if (why) t.not_official = *why;
+        const int kind = t.official ? 0 : !why ? 1 : 2;
+        kinds.emplace_back(kind, std::move(t));
+    }
+    std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (auto& [kind, t] : kinds) r.candidates.push_back(std::move(t));
+    if (std::none_of(r.candidates.begin(), r.candidates.end(), [](const TriedCandidate& t) {
+            return t.official || t.candidate.score >= kPlausibleScore;
+        })) {
         r.end = FetchEnd::kNoVideo;
         r.message = "no result looks like its music video";
         return r;
@@ -298,15 +350,16 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     int tries = 0;
     for (TriedCandidate& t : r.candidates) {
         const ScoredCandidate& c = t.candidate;
-        if (c.score < kPlausibleScore || tries >= kMaxTries) break;
-        if (!CanAutoAccept(c)) {
-            t.problem = c.note.empty() ? "not likely enough to take without asking" : c.note;
-            continue;
-        }
         if (!s.has_source.empty() && c.video.url == s.has_source) {
             t.problem = "the video it has";
             continue;
         }
+        // only the song's official music video is taken without asking
+        if (!t.not_official.empty()) {
+            t.problem = t.not_official;
+            continue;
+        }
+        if (tries >= kMaxTries) continue;
         if (s.sharper_than > 0) {
             YtCandidate& v = t.candidate.video;
             if (v.max_height <= 0) {
@@ -397,9 +450,15 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.message = "its video kept: no other result surely matches the song";
         return r;
     }
-    r.end = FetchEnd::kReview;
-    r.message = s.auto_accept ? "nothing sure enough to take: choose one, or paste a link"
-                              : "choose one, or paste a link";
+    if (!s.auto_accept) {
+        r.end = FetchEnd::kReview;
+        r.message = "choose one, or paste a link";
+        return r;
+    }
+    r.end = FetchEnd::kNoOfficial;
+    r.message = lookup.ran ? "no official music video matches the song: choose one, or paste a link"
+                           : "whether any is the official music video couldn't be checked (YouTube Music: " +
+                                 lookup.error + "): choose one, or search again";
     return r;
 }
 

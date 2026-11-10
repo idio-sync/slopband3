@@ -76,11 +76,11 @@ TEST_CASE("the official video ranks first; lyric, live, cover and art tracks don
     const auto ranked = Rank(kPuppets, results);
     REQUIRE(ranked.size() == results.size());
     CHECK(ranked[0].video.id == "offic");
-    CHECK(CanAutoAccept(ranked[0]));
+    CHECK(IsLikely(ranked[0]));
     CHECK(Find(ranked, "lyric").penalized);
-    CHECK_FALSE(CanAutoAccept(Find(ranked, "lyric")));
+    CHECK_FALSE(IsLikely(Find(ranked, "lyric")));
     CHECK(Find(ranked, "topic").rejected);
-    CHECK_FALSE(CanAutoAccept(Find(ranked, "topic")));
+    CHECK_FALSE(IsLikely(Find(ranked, "topic")));
     CHECK(Find(ranked, "live").penalized);
     CHECK(Find(ranked, "cover").penalized);
     // another song by the same band isn't it
@@ -129,13 +129,33 @@ TEST_CASE("what each song's search came to is saved and read back") {
     r.margin = 1.2;
     t.match = r;
     s.candidates.push_back(t);
+    s.candidates.back().official = true;
     TriedCandidate lyric;
     lyric.candidate = Score(kPuppets, Video("lyr", "Master of Puppets (Lyrics)", "X", 515));
+    lyric.not_official = "lyric video";
     s.candidates.push_back(lyric);
     statuses["other"].end = FetchEnd::kNoVideo;
+    SongVideoStatus& unchecked = statuses["unchecked"];
+    unchecked.end = FetchEnd::kNoOfficial;
+    unchecked.lookup_failed = true;
 
     const SongVideoStatuses back = ParseVideoStatuses(FormatVideoStatuses(statuses));
-    REQUIRE(back.size() == 2);
+    REQUIRE(back.size() == 3);
+    CHECK(back.at("unchecked").end == FetchEnd::kNoOfficial);
+    CHECK(back.at("unchecked").lookup_failed);
+    CHECK_FALSE(back.at("masterofpuppets").lookup_failed);
+    CHECK(back.at("masterofpuppets").candidates[0].official);
+    CHECK(back.at("masterofpuppets").candidates[0].not_official.empty());
+    CHECK_FALSE(back.at("masterofpuppets").candidates[1].official);
+    CHECK(back.at("masterofpuppets").candidates[1].not_official == "lyric video");
+    // a file from before the check reads as unchecked
+    const SongVideoStatuses old = ParseVideoStatuses(
+        R"({"version": 1, "songs": {"x": {"end": "review", "message": "", "when": 1, "candidates": [{"url": "u", "title": "t"}]}}})");
+    REQUIRE(old.size() == 1);
+    CHECK_FALSE(old.at("x").lookup_failed);
+    REQUIRE(old.at("x").candidates.size() == 1);
+    CHECK_FALSE(old.at("x").candidates[0].official);
+    CHECK(old.at("x").candidates[0].not_official.empty());
     const SongVideoStatus& b = back.at("masterofpuppets");
     CHECK(b.end == FetchEnd::kReview);
     CHECK(b.message == s.message);
@@ -161,7 +181,9 @@ TEST_CASE("an artist's own channel or VEVO counts for it") {
     const auto stranger = Score(song, Video("c", "Take On Me", "Random 80s", 228));
     CHECK(vevo.score > stranger.score);
     CHECK(own.score > stranger.score);
-    CHECK(CanAutoAccept(own));
+    CHECK(IsLikely(own));
+    CHECK(IsStrongHit(song, own));
+    CHECK_FALSE(IsStrongHit(song, vevo));
 }
 
 TEST_CASE("The Beatles: Rock Band's songs have its footage to offer, whatever their version") {
@@ -265,7 +287,7 @@ TEST_CASE("the official video beats re-uploads of it, however their titles read"
     ranked = Rank(amber, {Video("fan", "Amber 311 Music Video", "Rachel Gerber", 209, 41648),
                           Video("own", "311 - Amber (Official Music Video)", "311", 179, 51306708)});
     CHECK(ranked[0].video.id == "own");
-    CHECK(CanAutoAccept(ranked[0]));
+    CHECK(IsLikely(ranked[0]));
     // a band renamed since: the channel's the new name's end
     const SongInfo earl{"x", "Goodbye Earl", "Dixie Chicks", 264000};
     ranked = Rank(earl, {Video("fan", "Dixie Chicks - Goodbye Earl Music Video 2004", "Mary Mojica", 260, 104389),
@@ -299,7 +321,7 @@ TEST_CASE("someone else's take is held against a video, but not the artist's own
     const auto al = Score(amish, Video("c", "\"Weird\" Al Yankovic - Amish Paradise (Parody of \"Gangsta's Paradise\") "
                                             "- Official Video", "alyankovic", 214));
     CHECK_FALSE(al.penalized);
-    CHECK(CanAutoAccept(al));
+    CHECK(IsLikely(al));
     CHECK(PlainQuery(amish) == "\"Weird Al\" Yankovic Amish Paradise");
     // a show's performance is another take of the song
     const SongInfo sabotage{"x", "Sabotage", "Beastie Boys", 178000};
@@ -311,15 +333,116 @@ TEST_CASE("another of the artist's songs, or another artist's of the name, isn't
     const SongInfo prescription{"x", "Prescription", "Mindless Self Indulgence", 160000};
     auto ranked = Rank(prescription, {Video("a", "Mindless Self Indulgence \"Never Wanted To Dance\" Music Video",
                                             "Mindless Self Indulgence", 200, 15061463)});
-    CHECK_FALSE(CanAutoAccept(ranked[0]));
+    CHECK_FALSE(IsLikely(ranked[0]));
     CHECK(ranked[0].note == "its title isn't the song's");
     const SongInfo gump{"x", "Gump", "\\qWeird Al\\q Yankovic", 130000};
     ranked = Rank(gump, {Video("b", "Forrest Gump", "thedbdmusic", 130, 765)});
-    CHECK_FALSE(CanAutoAccept(ranked[0]));
+    CHECK_FALSE(IsLikely(ranked[0]));
     // a subtitle in brackets needn't be in its title
     const SongInfo relax{"x", "Relax (Come Fighting)", "Frankie Goes to Hollywood", 236000};
     ranked = Rank(relax, {Video("c", "Frankie Goes To Hollywood - Relax (Official Video)", "Frankie Goes To Hollywood",
                                 236, 33464299)});
-    CHECK(CanAutoAccept(ranked[0]));
+    CHECK(IsLikely(ranked[0]));
+}
+
+TEST_CASE("a strong hit is the artist's own official video, scored without its views") {
+    const auto strong = [](const SongInfo& song, const char* title, const char* channel, double duration) {
+        return IsStrongHit(song, Score(song, Video("a", title, channel, duration)));
+    };
+    // the study's songs YouTube Music calls user uploads, though they're the artists' own
+    CHECK(strong({"x", "20th Century Boy", "T. Rex", 236108}, "T.Rex - 20th Century Boy (Official Video)", "T. Rex",
+                 220));
+    CHECK(strong({"x", "Relax (Come Fighting)", "Frankie Goes to Hollywood", 238063},
+                 "Frankie Goes To Hollywood - Relax (Official Video)", "Frankie Goes To Hollywood", 236));
+    CHECK(strong({"x", "L.E.S. Artistes", "Santigold", 211520}, "Santigold - L.E.S Artistes (Official Music Video)",
+                 "Santigold", 211));
+    CHECK(strong({"x", "One Vision (RB3 version)", "Queen", 242959},
+                 "Queen - One Vision (Extended) 1985 [Official Video]", "Queen Official", 390));
+    CHECK(strong({"x", "Worst Day (ft. MAX)", "ILLENIUM", 171876}, "ILLENIUM & MAX - Worst Day (Official Music Video)",
+                 "ILLENIUM", 172));
+    CHECK(strong({"x", "The Waiting (Live)", "Tom Petty and the Heartbreakers", 252727},
+                 "Tom Petty And The Heartbreakers - The Waiting (Official Music Video)", "Tom Petty & The Heartbreakers",
+                 240));
+    // their VEVO
+    CHECK(strong({"x", "Take On Me", "a-ha", 225000}, "a-ha - Take On Me (Official Video)", "ahaVEVO", 228));
+    // the fans' uploads taken at 0.80 before, and a re-uploader's "Official Music Video"
+    CHECK_FALSE(strong({"x", "Linoleum", "NOFX", 128779}, "linoleum nofx", "Stixy Pa", 130));
+    CHECK_FALSE(strong({"x", "King George", "Dover", 177042}, "Dover - King George", "Kike", 177));
+    CHECK_FALSE(strong({"x", "Tik Tok", "Ke$ha", 206000}, "Ke$ha - Tik Tok Official Music Video", "Bad Boy Edd", 277));
+    // the artist's, but without "official video" in its title, or a live one
+    CHECK_FALSE(strong(kPuppets, "Metallica - Master of Puppets", "Metallica", 517));
+    CHECK_FALSE(strong(kPuppets, "Metallica - Master of Puppets (Live) [Official Video]", "Metallica", 517));
+    // a score the views bring over kStrongScore doesn't count
+    const SongInfo relax{"x", "Relax", "Frankie Goes to Hollywood", 236000};
+    const auto ranked =
+        Rank(relax, {Video("b", "Frankie Goes To Hollywood - Relax (Official Video)", "Frankie Goes To Hollywood", 136)});
+    CHECK(ranked[0].score >= kStrongScore);
+    CHECK_FALSE(IsStrongHit(relax, ranked[0]));
+}
+
+namespace {
+
+YtMusicVideo Omv(std::string id, std::string title, std::vector<std::string> artists,
+                 std::string_view type = kYtMusicOfficial) {
+    return {std::move(id), std::move(title), std::move(artists), std::string(type)};
+}
+
+}
+
+TEST_CASE("an official upload is YouTube Music's, the song's artist's, the song's, and the song as released") {
+    CHECK(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets", {"Metallica"})));
+    CHECK(IsOfficialUpload(kPuppets, Omv("a", "Metallica: Master of Puppets (Official Music Video)", {"MetallicaVEVO"})));
+    CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets", {"Metallica"}, "MUSIC_VIDEO_TYPE_UGC")));
+    // another of theirs, another artist's cover
+    CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Enter Sandman", {"Metallica"})));
+    const SongInfo take_on_me{"x", "Take On Me", "a-ha", 225000};
+    CHECK(IsOfficialUpload(take_on_me, Omv("a", "a-ha - Take On Me (Official Video)", {"a-ha"})));
+    CHECK_FALSE(IsOfficialUpload(take_on_me, Omv("a", "Take On Me", {"Hindley Street Country Club"})));
+    // one of the artists credited is enough; "the", a trailing "official" or "vevo" don't count
+    CHECK(IsOfficialUpload({"x", "Worst Day (ft. MAX)", "ILLENIUM", 0}, Omv("a", "Worst Day", {"ILLENIUM", "MAX"})));
+    CHECK(IsOfficialUpload({"x", "Hey Jude", "The Beatles", 0}, Omv("a", "Hey Jude", {"Beatles"})));
+    CHECK(IsOfficialUpload({"x", "Du Hast", "Rammstein", 0}, Omv("a", "Du Hast", {"Rammstein Official"})));
+    CHECK(IsOfficialUpload({"x", "The Waiting", "Tom Petty and the Heartbreakers", 0},
+                           Omv("a", "The Waiting", {"Tom Petty & The Heartbreakers"})));
+    // the artist's official lyric, live or audio uploads aren't the video
+    CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets (Lyric Video)", {"Metallica"})));
+    CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets (Live in Seattle)", {"Metallica"})));
+    CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets (Official Audio)", {"Metallica"})));
+    // yt-dlp's title for the same video says which take it is: YouTube Music's can be another's
+    const SongInfo hysteria{"x", "Hysteria", "Muse", 0};
+    const YtMusicVideo wembley = Omv("a", "Hysteria (Live from Wembley Stadium)", {"Muse"});
+    CHECK_FALSE(IsOfficialUpload(hysteria, wembley));
+    CHECK(IsOfficialUpload(hysteria, wembley, "Muse - Hysteria [Official Music Video]"));
+    // a live chart takes its official live video
+    CHECK(IsOfficialUpload({"x", "Good Vibrations (Live)", "The Beach Boys", 0},
+                           Omv("a", "Good Vibrations (Live at Live Aid, John F. Kennedy Stadium, 13th July 1985)",
+                               {"The Beach Boys"})));
+    // a subtitle in brackets needn't be in its title
+    CHECK(IsOfficialUpload({"x", "Relax (Come Fighting)", "Frankie Goes to Hollywood", 0},
+                           Omv("a", "Relax", {"Frankie Goes To Hollywood"})));
+}
+
+TEST_CASE("why a result isn't the song's official music video") {
+    YtMusicLookup lookup;
+    lookup.ran = true;
+    lookup.videos = {Omv("omv", "Master of Puppets", {"Metallica"}), Omv("sandman", "Enter Sandman", {"Metallica"}),
+                     Omv("cover", "Master of Puppets", {"Some Band"}), Omv("fan", "Master of Puppets", {"A Fan"}, "")};
+    const auto why = [&](const YtCandidate& v) { return NotOfficialReason(kPuppets, Score(kPuppets, v), lookup); };
+    // YouTube Music's official upload, or a strong hit
+    CHECK_FALSE(why(Video("omv", "Master of Puppets", "Metallica", 517)));
+    CHECK_FALSE(why(Video("offic", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)));
+    const YtCandidate fan = Video("fan", "Metallica - Master of Puppets", "A Fan", 517);
+    CHECK(why(fan) == "not an official upload");
+    CHECK(why(Video("lyric", "Metallica - Master of Puppets (Lyrics)", "Lyric Vault", 515)) == "lyric video");
+    CHECK(why(Video("live", "Metallica - Master of Puppets (Live in Seattle 1989)", "Metallica", 560)) == "live");
+    CHECK(why(Video("sandman", "Metallica - Enter Sandman (Official Music Video)", "Metallica", 330)) ==
+          "another song");
+    CHECK(why(Video("cover", "Master of Puppets", "Some Band", 517)) == "another artist's");
+    CHECK(why(Video("topic", "Master of Puppets (Remastered)", "Metallica - Topic", 516, 1000,
+                    "Provided to YouTube by Universal Music Group")) == "an art track");
+    // without YouTube Music's word, nothing but a strong hit is known to be official
+    lookup.ran = false;
+    CHECK(why(fan) == "not known to be official: YouTube Music couldn't be asked");
+    CHECK_FALSE(why(Video("offic", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)));
 }
 

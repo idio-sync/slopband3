@@ -80,12 +80,44 @@ struct Fixture {
         fs::remove_all(folder);
     }
     fs::path Ini() const { return folder / "masterofpuppets.ini"; }
+    // YouTube Music's answer, as the lookup would give it
+    void Official(std::vector<YtMusicVideo> videos) {
+        setup.official_lookup = [videos](const SongInfo&) {
+            YtMusicLookup l;
+            l.ran = true;
+            l.videos = videos;
+            return l;
+        };
+    }
+    void Unreachable() {
+        setup.official_lookup = [](const SongInfo&) {
+            YtMusicLookup l;
+            l.error = "the network is down";
+            return l;
+        };
+    }
 };
 
 const TriedCandidate* Find(const FetchResult& r, std::string_view id) {
     for (const TriedCandidate& t : r.candidates)
         if (t.candidate.video.id == id) return &t;
     return nullptr;
+}
+
+YtMusicVideo Omv(std::string id, std::string title, std::string artist) {
+    return {std::move(id), std::move(title), {std::move(artist)}, std::string(kYtMusicOfficial)};
+}
+
+// a result; one with "offic" or "clicks_late" in its link has the song's sound (fake_ytdlp.cpp)
+YtCandidate Result(std::string id, std::string title, std::string channel, double duration, int64_t views = 1000000) {
+    YtCandidate c;
+    c.id = std::move(id);
+    c.url = "https://www.youtube.com/watch?v=" + c.id;
+    c.title = std::move(title);
+    c.channel = std::move(channel);
+    c.duration = duration;
+    c.views = views;
+    return c;
 }
 
 }
@@ -116,11 +148,13 @@ TEST_CASE("a search takes the official video once its sound matches the song's")
     CHECK(std::find(f.stages.begin(), f.stages.end(), FetchStage::kChecking) != f.stages.end());
 }
 
-TEST_CASE("a still picture isn't taken, and with nothing else sure it's for review") {
+TEST_CASE("a still picture isn't taken, and with nothing else official there's no official video") {
     Fixture f;
+    f.Official({});
     SetStill(true);
     const FetchResult r = FindSongVideo(kSong, f.setup);
-    CHECK(r.end == FetchEnd::kReview);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK_FALSE(r.lookup_failed);
     CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.mp4"));
     const TriedCandidate* official = Find(r, "offic0001");
     REQUIRE(official);
@@ -201,6 +235,15 @@ TEST_CASE("a search's kept results are ranked again, the song's video kept unles
     const auto now = PickNow(kSong, tried);
     REQUIRE(now);
     CHECK(now->id == "offic0001");
+    // the fan's alone is never picked, likely as it looks; YouTube Music's
+    // official upload is, before a strong hit
+    std::vector<TriedCandidate> fans = {tried[2]};
+    fans[0].candidate.video.title = "Metallica - Master of Puppets";
+    CHECK_FALSE(PickNow(kSong, fans));
+    fans.push_back(tried[0]);
+    fans[0].official = true;
+    REQUIRE(PickNow(kSong, fans));
+    CHECK(PickNow(kSong, fans)->id == "fan01");
 
     // replacing the fan's with them: the official one taken, no search
     Fixture f;
@@ -273,6 +316,139 @@ TEST_CASE("a file of the player's is copied in, pinned; without sound it's set b
     const std::string ini = Read(f.Ini());
     CHECK(FindIniValue(ini, "video_pinned") == "1");
     CHECK_FALSE(FindIniValue(ini, "video_source"));
+}
+
+TEST_CASE("YouTube Music's official upload is tried first, though the search didn't find it") {
+    Fixture f;
+    f.Official({Omv("officomv01", "Master of Puppets", "Metallica")});
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=officomv01");
+    const TriedCandidate* omv = Find(r, "officomv01");
+    REQUIRE(omv);
+    CHECK(omv->official);
+    CHECK(omv->not_official.empty());
+    CHECK(omv->candidate.video.channel == "Metallica");
+    CHECK_FALSE(r.lookup_failed);
+    // the others say why they aren't official
+    CHECK(Find(r, "lyric0001")->not_official == "lyric video");
+    CHECK(Find(r, "live00001")->not_official == "live");
+    // a strong hit isn't YouTube Music's, but is the song's video
+    CHECK_FALSE(Find(r, "offic0001")->official);
+    CHECK(Find(r, "offic0001")->not_official.empty());
+}
+
+TEST_CASE("an official upload of another song, or another artist's, isn't taken") {
+    Fixture f;
+    f.Official({Omv("officsandman", "Enter Sandman", "Metallica"), Omv("officcover", "Master of Puppets", "Some Band")});
+    // both have the song's sound, here: only the rule keeps them out
+    f.setup.results = {Result("officsandman", "Metallica - Enter Sandman (Official Music Video)", "Metallica", 330),
+                       Result("officcover", "Master of Puppets", "Some Band", 517),
+                       Result("clicks_late_fan", "Metallica - Master of Puppets", "Stixy Pa", 517, 40000)};
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK(r.video.empty());
+    CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.mp4"));
+    REQUIRE(Find(r, "officsandman"));
+    CHECK_FALSE(Find(r, "officsandman")->official);
+    CHECK(Find(r, "officsandman")->not_official == "another song");
+    REQUIRE(Find(r, "officcover"));
+    CHECK_FALSE(Find(r, "officcover")->official);
+    CHECK(Find(r, "officcover")->not_official == "another artist's");
+    CHECK(Find(r, "officcover")->problem == "another artist's");
+    CHECK_FALSE(Find(r, "officcover")->match);
+}
+
+TEST_CASE("with no official upload, the artist's own official video is taken") {
+    Fixture f;
+    f.Official({});
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic0001");
+    CHECK_FALSE(r.lookup_failed);
+}
+
+TEST_CASE("a fan's upload, however likely it looks, ends with no official video, its candidates kept") {
+    Fixture f;
+    f.Official({});
+    // the album's sound, from a fan's channel: scored 0.80, taken before
+    f.setup.results = {Result("clicks_late_fan", "Metallica - Master of Puppets", "Stixy Pa", 517, 40000)};
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK_FALSE(r.lookup_failed);
+    CHECK(r.video.empty());
+    CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.mp4"));
+    CHECK(std::find(f.stages.begin(), f.stages.end(), FetchStage::kFetchingSound) == f.stages.end());
+    REQUIRE(r.candidates.size() == 1);
+    CHECK(IsLikely(r.candidates[0].candidate));
+    CHECK(r.candidates[0].not_official == "not an official upload");
+}
+
+TEST_CASE("without YouTube Music's word, only a strong hit is taken") {
+    // the fan's upload: no official video, and it says the check couldn't run
+    Fixture f;
+    f.Unreachable();
+    f.setup.results = {Result("clicks_late_fan", "Metallica - Master of Puppets", "Stixy Pa", 517, 40000)};
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK(r.lookup_failed);
+    CHECK(r.message.find("couldn't") != std::string::npos);
+    CHECK(r.message.find("the network is down") != std::string::npos);
+    REQUIRE(r.candidates.size() == 1);
+    CHECK(r.candidates[0].not_official == "not known to be official: YouTube Music couldn't be asked");
+    // with no lookup set up, the same
+    Fixture none;
+    none.setup.results = f.setup.results;
+    r = FindSongVideo(kSong, none.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK(r.lookup_failed);
+    // the artist's own official video is taken all the same
+    Fixture strong;
+    strong.Unreachable();
+    r = FindSongVideo(kSong, strong.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic0001");
+    CHECK(r.lookup_failed);
+}
+
+TEST_CASE("with taking without asking off, the review's candidates say which are official") {
+    Fixture f;
+    f.setup.auto_accept = false;
+    f.Official({Omv("officomv01", "Master of Puppets", "Metallica")});
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kReview);
+    CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.mp4"));
+    REQUIRE(Find(r, "officomv01"));
+    CHECK(Find(r, "officomv01")->official);
+    CHECK(Find(r, "officomv01")->problem == "for you to choose");
+    CHECK(Find(r, "lyric0001")->not_official == "lyric video");
+    CHECK(Find(r, "cover0001")->not_official == "cover");
+    // the official upload's first
+    CHECK(r.candidates[0].candidate.video.id == "officomv01");
+}
+
+TEST_CASE("a sharper copy is taken only if it's itself official") {
+    Fixture f;
+    f.Official({});
+    f.setup.sharper_than = 360;
+    // 1080p and the song's sound, but a stranger's upload
+    f.setup.results = {Result("offic_hd_reup", "Metallica - Master of Puppets 1080p", "HD Uploads", 517)};
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kNoVideo);
+    CHECK(r.video.empty());
+    REQUIRE(r.candidates.size() == 1);
+    CHECK(r.candidates[0].problem == "not an official upload");
+    CHECK_FALSE(r.candidates[0].match);
+}
+
+TEST_CASE("a live chart takes the artist's official live video") {
+    Fixture f;
+    const SongInfo live{"puppetslive", "Master of Puppets (Live)", "Metallica", 519095};
+    f.Official({Omv("officlive01", "Metallica - Master of Puppets (Live in Seattle 1989)", "Metallica")});
+    const FetchResult r = FindSongVideo(live, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=officlive01");
+    CHECK(Find(r, "officlive01")->official);
 }
 
 #endif

@@ -18,7 +18,7 @@ constexpr std::pair<FetchEnd, std::string_view> kEnds[] = {
     {FetchEnd::kDone, "done"},         {FetchEnd::kGuessed, "guessed"},
     {FetchEnd::kUnsynced, "unsynced"}, {FetchEnd::kReview, "review"},
     {FetchEnd::kNoVideo, "no_video"},  {FetchEnd::kFailed, "failed"},
-    {FetchEnd::kStopped, "stopped"},
+    {FetchEnd::kStopped, "stopped"},   {FetchEnd::kNoOfficial, "no_official"},
 };
 
 std::string_view EndName(FetchEnd end) {
@@ -45,7 +45,7 @@ std::string FormatVideoStatuses(const SongVideoStatuses& statuses) {
         first = false;
         out += JsonString(shortname) + ": {\"end\": \"" + std::string(EndName(s.end)) +
                "\", \"message\": " + JsonString(s.message) + ", \"when\": " + std::to_string(s.when) +
-               ", \"candidates\": [";
+               ", \"lookup_failed\": " + (s.lookup_failed ? "true" : "false") + ", \"candidates\": [";
         for (size_t i = 0; i < s.candidates.size(); i++) {
             const TriedCandidate& t = s.candidates[i];
             const YtCandidate& v = t.candidate.video;
@@ -58,7 +58,8 @@ std::string FormatVideoStatuses(const SongVideoStatuses& statuses) {
                    ", \"penalized\": " + (t.candidate.penalized ? "true" : "false") +
                    ", \"rejected\": " + (t.candidate.rejected ? "true" : "false") +
                    ", \"note\": " + JsonString(t.candidate.note) + ", \"problem\": " + JsonString(t.problem) +
-                   ", \"match\": ";
+                   ", \"official\": " + (t.official ? "true" : "false") +
+                   ", \"not_official\": " + JsonString(t.not_official) + ", \"match\": ";
             if (t.match) {
                 out += "{\"offset\": " + Number(t.match->offset) + ", \"score\": " + Number(t.match->score) +
                        ", \"margin\": " + Number(t.match->margin) +
@@ -84,6 +85,7 @@ SongVideoStatuses ParseVideoStatuses(std::string_view text) {
         status.end = *end;
         status.message = s["message"].Text();
         status.when = int64_t(s["when"].Number(0));
+        status.lookup_failed = s["lookup_failed"].Bool();
         for (const json::Value& c : s["candidates"].Items()) {
             TriedCandidate t;
             YtCandidate& v = t.candidate.video;
@@ -100,6 +102,8 @@ SongVideoStatuses ParseVideoStatuses(std::string_view text) {
             t.candidate.rejected = c["rejected"].Bool();
             t.candidate.note = c["note"].Text();
             t.problem = c["problem"].Text();
+            t.official = c["official"].Bool();
+            t.not_official = c["not_official"].Text();
             if (const json::Value& m = c["match"]; m.IsObject()) {
                 SyncResult r;
                 r.found = true;

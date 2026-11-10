@@ -180,7 +180,8 @@ void Count(Jobs& j, FetchEnd end) {
         case FetchEnd::kUnsynced: j.synced++; break;
         case FetchEnd::kGuessed: j.guessed++; break;
         case FetchEnd::kReview: j.review++; break;
-        case FetchEnd::kNoVideo: j.none++; break;
+        case FetchEnd::kNoVideo:
+        case FetchEnd::kNoOfficial: j.none++; break;
         case FetchEnd::kFailed: j.failed++; break;
         case FetchEnd::kStopped: break;
     }
@@ -281,6 +282,7 @@ void Run() {
                 if (!r.candidates.empty() || r.end != FetchEnd::kFailed) status.candidates = std::move(r.candidates);
                 status.end = r.end;
                 status.message = std::move(r.message);
+                status.lookup_failed = r.lookup_failed;
                 status.when = std::chrono::duration_cast<std::chrono::seconds>(
                                   std::chrono::system_clock::now().time_since_epoch())
                                   .count();

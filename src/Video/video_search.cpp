@@ -145,6 +145,92 @@ bool OwnChannel(std::string_view artist_name, std::string_view channel_name) {
     return channel.size() >= 5 && (artist.starts_with(channel) || artist.ends_with(channel));
 }
 
+// a title without its bracketed parts ("Relax (Come Fighting)" as "Relax ")
+std::string WithoutBrackets(std::string_view t) {
+    std::string out;
+    int depth = 0;
+    for (const char c : t) {
+        if (c == '(' || c == '[') depth++;
+        else if ((c == ')' || c == ']') && depth > 0) depth--;
+        else if (depth == 0) out += c;
+    }
+    return out;
+}
+
+// the first word of a video's title saying it's another kind of upload, but
+// those the song's own title or artist have; "" for none
+std::string_view OtherUploadWord(const SongInfo& song, std::string_view video_title) {
+    const std::string title = Normalized(video_title);
+    const std::string own = Normalized(Unescaped(song.title)) + " " + Normalized(Unescaped(song.artist));
+    for (std::string_view word : kOtherUploads)
+        if (HasPhrase(title, word) && !HasPhrase(own, word)) return word;
+    return {};
+}
+
+// the kind of upload a word of kOtherUploads says it is, for the Music Videos screen
+std::string KindOf(std::string_view word) {
+    static constexpr std::pair<std::string_view, std::string_view> kKinds[] = {
+        {"lyric", "lyric video"},     {"lyrics", "lyric video"},     {"visualizer", "visualizer"},
+        {"visualiser", "visualizer"}, {"cover", "cover"},            {"karaoke", "karaoke"},
+        {"remix", "remix"},           {"sped up", "remix"},          {"slowed", "remix"},
+        {"8d", "remix"},              {"nightcore", "remix"},        {"reaction", "reaction"},
+        {"reacts", "reaction"},       {"reacting", "reaction"},      {"first time hearing", "reaction"},
+        {"first time listening", "reaction"}, {"playthrough", "a play-along"}, {"rock band", "a play-along"},
+        {"isolated", "a play-along"}, {"drum cam", "a play-along"},  {"guitar cam", "a play-along"},
+        {"tutorial", "a lesson"},     {"lesson", "a lesson"},        {"how to play", "a lesson"},
+        {"full album", "full album"}, {"instrumental", "instrumental"}, {"backing track", "instrumental"},
+        {"audio", "audio only"},      {"unplugged", "acoustic"},     {"acoustic", "acoustic"},
+    };
+    for (const auto& [w, kind] : kKinds)
+        if (w == word) return std::string(kind);
+    // the rest are a stage's or a show's
+    return "live";
+}
+
+// an artist's name as compared with YouTube Music's credits: its words but
+// "the" run together, without "vevo" or "official" at the end
+std::string ArtistKey(std::string_view name) {
+    std::string out;
+    for (const std::string& w : Words(Normalized(Unescaped(name))))
+        if (w != "the") out += w;
+    for (bool trimmed = true; trimmed;) {
+        trimmed = false;
+        for (std::string_view end : {"vevo", "official"}) {
+            if (out.size() > end.size() && out.ends_with(end)) {
+                out.resize(out.size() - end.size());
+                trimmed = true;
+            }
+        }
+    }
+    return out;
+}
+
+// whether a title has the song's (ChartTitle), or the song's without a subtitle in brackets
+bool HasSongTitle(const SongInfo& song, std::string_view title) {
+    const std::string chart = ChartTitle(Unescaped(song.title));
+    const std::string have = Normalized(title);
+    for (const std::string& want : {Normalized(chart), Normalized(WithoutBrackets(chart))})
+        if (!want.empty() && HasPhrase(have, want)) return true;
+    return false;
+}
+
+constexpr std::string_view kNotOfficial = "not an official upload";
+
+// why a YouTube Music result isn't the song's official upload; "" when it is
+std::string UploadFault(const SongInfo& song, const YtMusicVideo& v, std::string_view ytdlp_title) {
+    if (v.type != kYtMusicOfficial) return std::string(kNotOfficial);
+    const std::string artist = ArtistKey(song.artist);
+    if (artist.empty() ||
+        std::none_of(v.artists.begin(), v.artists.end(), [&](const std::string& a) { return ArtistKey(a) == artist; }))
+        return "another artist's";
+    if (!HasSongTitle(song, v.title) && (ytdlp_title.empty() || !HasSongTitle(song, ytdlp_title)))
+        return "another song";
+    if (const std::string_view word = OtherUploadWord(song, ytdlp_title.empty() ? v.title : ytdlp_title);
+        !word.empty())
+        return KindOf(word);
+    return {};
+}
+
 }
 
 std::string Normalized(std::string_view text) {
@@ -249,24 +335,16 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
 
     // the song's title, and its artist, in the video's
     // a subtitle in brackets ("Relax (Come Fighting)") needn't be in it
-    const auto bare = [](std::string_view t) {
-        std::string out;
-        int depth = 0;
-        for (const char c : t) {
-            if (c == '(' || c == '[') depth++;
-            else if ((c == ')' || c == ']') && depth > 0) depth--;
-            else if (depth == 0) out += c;
-        }
-        return out;
-    };
     const double title_share = std::max(share(KeyWords(ChartTitle(song.title)), in_title),
-                                        share(KeyWords(bare(ChartTitle(song.title))), in_title));
+                                        share(KeyWords(WithoutBrackets(ChartTitle(song.title))), in_title));
     const double artist_share = share(KeyWords(song.artist), in_title_or_channel);
     s.score += 0.4 * title_share;
     s.score += 0.2 * artist_share;
     // the artist's own channel, or their VEVO; a verified one (a label's, a
     // broadcaster's) a little
     const bool artists = OwnChannel(song.artist, video.channel);
+    s.own_channel = artists;
+    s.other_song = title_share < 0.5;
     // without the song's title, another of the artist's songs; without a word
     // of the artist (nor theirs the channel), someone else's song of its name
     if (title_share < 0.5) {
@@ -279,9 +357,8 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
     if (artists) s.score += 0.15;
     else if (video.verified) s.score += 0.05;
     // "official video" said by anyone is cheap: re-uploaders put it in every title
-    if (HasPhrase(title, "official video") || HasPhrase(title, "official music video") ||
-        HasPhrase(title, "music video"))
-        s.score += artists || video.verified ? 0.1 : 0.03;
+    s.official_title = HasPhrase(title, "official video") || HasPhrase(title, "official music video");
+    if (s.official_title || HasPhrase(title, "music video")) s.score += artists || video.verified ? 0.1 : 0.03;
     // a music video is often another edit than the album's: shorter, or with
     // an intro or a skit of its own (Thriller's runs 7 minutes past it), which
     // syncing in parts follows; only far off is it likely another song
@@ -295,12 +372,10 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
     }
 
     const std::string own = Normalized(song.title) + " " + Normalized(song.artist);
-    for (std::string_view word : kOtherUploads) {
-        if (!HasPhrase(title, word) || HasPhrase(own, word)) continue;
+    if (const std::string_view word = OtherUploadWord(song, video.title); !word.empty()) {
         s.penalized = true;
         s.score -= 0.3;
         s.note = "\"" + std::string(word) + "\" in its title";
-        break;
     }
     if (!artists && !s.penalized) {
         for (std::string_view word : kOthersTakes) {
@@ -341,18 +416,47 @@ std::vector<ScoredCandidate> Rank(const SongInfo& song, const std::vector<YtCand
     return out;
 }
 
-bool CanAutoAccept(const ScoredCandidate& c) {
-    return c.score >= kAutoAcceptScore && !c.penalized && !c.rejected;
+bool IsLikely(const ScoredCandidate& c) { return c.score >= kLikelyScore && !c.penalized && !c.rejected; }
+
+bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c) {
+    // scored again: `c` may have been ranked, its views counted
+    const ScoredCandidate s = Score(song, c.video);
+    return s.score >= kStrongScore && !s.penalized && !s.rejected && !c.rejected &&
+           (s.own_channel || c.video.verified) && s.official_title;
+}
+
+bool IsOfficialUpload(const SongInfo& song, const YtMusicVideo& video, std::string_view ytdlp_title) {
+    return UploadFault(song, video, ytdlp_title).empty();
+}
+
+std::optional<std::string> NotOfficialReason(const SongInfo& song, const ScoredCandidate& c,
+                                             const YtMusicLookup& lookup) {
+    const YtMusicVideo* ytm = nullptr;
+    if (lookup.ran && !c.video.id.empty()) {
+        for (const YtMusicVideo& v : lookup.videos)
+            if (v.id == c.video.id) ytm = &v;
+    }
+    const std::string fault = ytm ? UploadFault(song, *ytm, c.video.title) : std::string(kNotOfficial);
+    if (fault.empty() || IsStrongHit(song, c)) return std::nullopt;
+    if (c.rejected) return "an art track";
+    if (const std::string_view word = OtherUploadWord(song, c.video.title); !word.empty()) return KindOf(word);
+    // YouTube Music's official upload, but of another song or another artist's
+    if (fault != kNotOfficial) return fault;
+    if (c.other_song) return "another song";
+    // someone else's take ("fan made", "parody"...)
+    if (c.penalized && !c.note.empty()) return c.note;
+    if (!lookup.ran) return "not known to be official: YouTube Music couldn't be asked";
+    return fault;
 }
 
 std::vector<size_t> NearTies(const std::vector<ScoredCandidate>& ranked) {
     std::vector<size_t> out;
-    const auto first = std::find_if(ranked.begin(), ranked.end(), CanAutoAccept);
+    const auto first = std::find_if(ranked.begin(), ranked.end(), IsLikely);
     if (first == ranked.end()) return out;
     const double floor = first->score - kSameScore;
     for (size_t i = size_t(first - ranked.begin()); i < ranked.size() && out.size() < kMaxCompared; i++) {
         if (ranked[i].score < floor) break;
-        if (CanAutoAccept(ranked[i])) out.push_back(i);
+        if (IsLikely(ranked[i])) out.push_back(i);
     }
     int64_t most = -1;
     for (const size_t i : out) most = std::max(most, ranked[i].video.views);
