@@ -42,6 +42,11 @@ YtMusicLookup SearchYtMusic(std::string_view query, int max) {
         lookup.error = "YouTube Music's reply wasn't in the shape expected";
         return lookup;
     }
+    if (!YtMusicVideosUsable(lookup.videos)) {
+        lookup.videos.clear();
+        lookup.error = "YouTube Music's reply wasn't in the shape expected";
+        return lookup;
+    }
     lookup.ran = true;
     return lookup;
 }

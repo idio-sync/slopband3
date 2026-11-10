@@ -223,12 +223,24 @@ bool HasSongTitle(const SongInfo& song, std::string_view title) {
 
 constexpr std::string_view kNotOfficial = "not an official upload";
 
+// whether the chart's artist is a credit: the same name, or the credit's name
+// then more words ("X & Y", "X feat. Y" for X)
+bool CreditsMatch(std::string_view chart_artist, std::string_view credit) {
+    std::vector<std::string> have = Words(Normalized(Unescaped(chart_artist)));
+    std::vector<std::string> want = Words(Normalized(Unescaped(credit)));
+    std::erase(have, "the");
+    std::erase(want, "the");
+    if (want.empty()) return false;
+    if (ArtistKey(chart_artist) == ArtistKey(credit)) return true;
+    return have.size() > want.size() && std::equal(want.begin(), want.end(), have.begin());
+}
+
 // why a YouTube Music result isn't the song's official upload; "" when it is
 std::string UploadFault(const SongInfo& song, const YtMusicVideo& v, std::string_view ytdlp_title) {
     if (v.type != kYtMusicOfficial) return std::string(kNotOfficial);
     const std::string artist = ArtistKey(song.artist);
     if (artist.empty() ||
-        std::none_of(v.artists.begin(), v.artists.end(), [&](const std::string& a) { return ArtistKey(a) == artist; }))
+        std::none_of(v.artists.begin(), v.artists.end(), [&](const std::string& a) { return CreditsMatch(song.artist, a); }))
         return "another artist's";
     if (!HasSongTitle(song, v.title) && (ytdlp_title.empty() || !HasSongTitle(song, ytdlp_title)))
         return "another song";

@@ -31,6 +31,11 @@ std::string YtMusicSearchBody(std::string_view query);
 // not JSON or not the shape it was
 std::vector<YtMusicVideo> ParseYtMusicSearch(std::string_view reply, int max);
 
+// whether parsed results look like a real answer: some result has a type and
+// some has an artist. Results that lost both mean the reply's shape changed.
+// An empty list is YouTube Music having nothing, which is an answer.
+bool YtMusicVideosUsable(const std::vector<YtMusicVideo>& videos);
+
 struct YtMusicLookup {
     bool ran = false;  // false when it couldn't be asked or the reply made no sense; see error
     std::string error;

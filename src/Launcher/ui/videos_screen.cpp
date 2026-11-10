@@ -27,7 +27,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
 constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
                                         "Not sure",   "Under 720p",      "To review",    "No official video",
-                                        "Not official", "Failed",        "Files named for no song"};
+                                        "Flagged: not official", "Failed",        "Files named for no song"};
 // a video under this many lines is offered a sharper copy
 constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
@@ -1498,9 +1498,10 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             if (Flagged(s)) {
                 y += 10;
                 std::string line = "Not an official music video";
-                if (!v.official.why.empty()) line += ": " + v.official.why;
-                if (!v.official.by.empty()) line += " by " + v.official.by;
+                if (!v.official.why.empty() && v.official.why != "not an official upload")
+                    line += " (" + v.official.why + ")";
                 para(line, color::kWarn);
+                if (!v.official.by.empty()) para("Uploaded by " + v.official.by, color::kMuted);
                 para("Find the official video, or keep this one, in its options (A).", color::kMuted);
             }
             y += 10;
@@ -1529,7 +1530,11 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                     // the first few, each with why it isn't the official one
                     size_t shown = 0;
                     for (const video::TriedCandidate& t : status->candidates) {
-                        if (++shown > 4) break;
+                        if (++shown > 4) {
+                            y += 6;
+                            para(std::format("and {} more", status->candidates.size() - 4), color::kMuted);
+                            break;
+                        }
                         y += 6;
                         std::string title = t.candidate.video.title;
                         if (title.size() > 80) title = title.substr(0, 77) + "...";
@@ -1543,10 +1548,10 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                                                     : "Use one of these, or search again, in its options (A).",
                          color::kMuted);
                 } else {
-                std::string what = std::string(video::FetchEndText(status->end));
-                if (!status->message.empty()) what += ": " + status->message;
-                if (what.size() > 200) what = what.substr(0, 197) + "...";
-                para(what, c);
+                    std::string what = std::string(video::FetchEndText(status->end));
+                    if (!status->message.empty()) what += ": " + status->message;
+                    if (what.size() > 200) what = what.substr(0, 197) + "...";
+                    para(what, c);
                 }
                 if (status->end != video::FetchEnd::kNoOfficial && !status->candidates.empty()) {
                     y += 6;

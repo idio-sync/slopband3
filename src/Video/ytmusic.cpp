@@ -119,4 +119,14 @@ std::vector<YtMusicVideo> ParseYtMusicSearch(std::string_view reply, int max) {
     return videos;
 }
 
+bool YtMusicVideosUsable(const std::vector<YtMusicVideo>& videos) {
+    if (videos.empty()) return true;
+    bool typed = false, credited = false;
+    for (const YtMusicVideo& v : videos) {
+        typed = typed || !v.type.empty();
+        credited = credited || !v.artists.empty();
+    }
+    return typed && credited;
+}
+
 }

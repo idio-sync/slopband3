@@ -425,6 +425,11 @@ TEST_CASE("an official upload is YouTube Music's, the song's artist's, the song'
     CHECK(IsOfficialUpload({"x", "Du Hast", "Rammstein", 0}, Omv("a", "Du Hast", {"Rammstein Official"})));
     CHECK(IsOfficialUpload({"x", "The Waiting", "Tom Petty and the Heartbreakers", 0},
                            Omv("a", "The Waiting", {"Tom Petty & The Heartbreakers"})));
+    // a chart artist that is several: "X & Y", "X feat. Y" match a credit of X, but not the reverse
+    CHECK(IsOfficialUpload({"x", "Song", "Foo & Bar", 0}, Omv("a", "Song", {"Foo", "Bar"})));
+    CHECK(IsOfficialUpload({"x", "Song", "Foo feat. Bar", 0}, Omv("a", "Song", {"Foo"})));
+    CHECK_FALSE(IsOfficialUpload({"x", "Song", "Prince", 0}, Omv("a", "Song", {"Prince Royce"})));
+    CHECK_FALSE(IsOfficialUpload({"x", "Song", "Princess", 0}, Omv("a", "Song", {"Prince"})));
     // the artist's official lyric, live or audio uploads aren't the video
     CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets (Lyric Video)", {"Metallica"})));
     CHECK_FALSE(IsOfficialUpload(kPuppets, Omv("a", "Master of Puppets (Live in Seattle)", {"Metallica"})));

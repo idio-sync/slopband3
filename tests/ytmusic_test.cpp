@@ -101,3 +101,18 @@ TEST_CASE("a result without a type or artist is still a video") {
     CHECK(videos[0].type.empty());
     CHECK(videos[0].artists.empty());
 }
+
+TEST_CASE("a reply whose results lost their types or artists isn't an answer") {
+    const std::string typeless = R"({"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":
+        {"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":
+        [{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":
+        {"text":{"runs":[{"text":"Song","navigationEndpoint":{"watchEndpoint":{"videoId":"abc"}}}]}}}]}}]}}]}}}}]}}})";
+    CHECK_FALSE(YtMusicVideosUsable(ParseYtMusicSearch(typeless, 10)));
+    CHECK_FALSE(YtMusicVideosUsable({{"a", "Song", {"Artist"}, ""}}));
+    CHECK_FALSE(YtMusicVideosUsable({{"a", "Song", {}, "MUSIC_VIDEO_TYPE_OMV"}}));
+    // one result with both is enough
+    CHECK(YtMusicVideosUsable({{"a", "Song", {}, ""}, {"b", "Song", {"Artist"}, "MUSIC_VIDEO_TYPE_UGC"}}));
+    // no results at all is YouTube Music having nothing, which the caller tells apart
+    CHECK(YtMusicVideosUsable({}));
+    CHECK(YtMusicVideosUsable(ParseYtMusicSearch(SavedReply(), 10)));
+}
