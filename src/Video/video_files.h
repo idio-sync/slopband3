@@ -20,6 +20,26 @@
 
 namespace band3::video {
 
+// What band3 found when it checked a video downloaded before it took only
+// official music videos (video_fetch.h's CheckDownloadedVideo), kept in the
+// .ini beside it: video_official_checked = 1 once it's been looked at, and
+// for one that isn't the song's official music video, video_not_official = 1
+// with why (video_not_official_why) and whose upload it is
+// (video_not_official_by). A video downloaded or chosen again takes them out.
+inline constexpr std::string_view kOfficialCheckedKey = "video_official_checked";
+inline constexpr std::string_view kNotOfficialKey = "video_not_official";
+inline constexpr std::string_view kNotOfficialWhyKey = "video_not_official_why";
+inline constexpr std::string_view kNotOfficialByKey = "video_not_official_by";
+
+struct OfficialFlag {
+    bool checked = false;
+    bool not_official = false;  // flagged
+    std::string why;            // flagged: why, in a few words ("live", "not an official upload"...)
+    std::string by;             // flagged: its channel; "" not known
+};
+// as an .ini's text has it
+OfficialFlag ParseOfficialFlag(std::string_view ini);
+
 struct VideoFile {
     std::filesystem::path path;
     // seconds into the video at the song's start
@@ -28,6 +48,7 @@ struct VideoFile {
     bool start_time_set = false;
     std::string source;  // video_source; "" for none
     bool pinned = false;  // video_pinned = 1
+    OfficialFlag official;
     // video_segments: for a video cut otherwise than its song (sync_align.h's
     // AlignSegments), the parts after the first, whose offset is start_time;
     // none for one offset throughout

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/Video/sync_align.h"
+#include "src/Video/video_files.h"
 #include "src/Video/video_search.h"
 #include "src/Video/ytdlp.h"
 #include "src/Video/ytmusic.h"
@@ -122,5 +123,33 @@ FetchResult UseVideoFile(const SongInfo& song, const std::filesystem::path& file
 
 // a FetchEnd's words, for the log and the Music Videos screen
 std::string_view FetchEndText(FetchEnd end);
+
+// A video downloaded before only official music videos were taken, checked
+// once for being the song's: YouTube Music's official upload of it, or a
+// strong hit (IsStrongHit). Never flagged on doubt: only when YouTube Music
+// answered and the video's title and channel are known.
+enum class OfficialCheck {
+    kSkipped,      // chosen by hand (pinned), not from a page (no video_source), or checked before
+    kOfficial,     // the song's official music video
+    kNotOfficial,  // flagged
+    kUnchecked,    // YouTube Music or yt-dlp couldn't be asked: tried again on a later pass
+};
+struct OfficialVerdict {
+    OfficialCheck check = OfficialCheck::kSkipped;
+    std::string why;  // kNotOfficial's reason (NotOfficialReason); kUnchecked's trouble
+    std::string by;   // kNotOfficial's: its channel
+};
+// `saved` are the song's search's candidates as kept (video_job_state.h),
+// read for the video's title, channel and length; `lookup` asks YouTube Music
+// (or gives its answer kept); `info` asks yt-dlp of the video's page, for a
+// video not among them, and to confirm a flag from one kept before "verified"
+// was (it would read as not verified).
+OfficialVerdict CheckDownloadedVideo(
+    const SongInfo& song, const VideoFile& video, const std::vector<TriedCandidate>& saved,
+    const std::function<YtMusicLookup(const SongInfo&)>& lookup,
+    const std::function<std::optional<YtCandidate>(std::string_view url, std::string& error)>& info);
+// the .ini values that record it (VideoFile's OfficialFlag); none for one
+// skipped or unchecked
+std::vector<IniValue> OfficialFlagValues(const OfficialVerdict& verdict);
 
 }

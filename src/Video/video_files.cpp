@@ -220,6 +220,17 @@ bool WriteMatch(const std::filesystem::path& video, const Match& match) {
                                   {"video_rate", std::nullopt}});
 }
 
+OfficialFlag ParseOfficialFlag(std::string_view ini) {
+    OfficialFlag flag;
+    flag.checked = FindIniValue(ini, kOfficialCheckedKey).value_or("") == "1";
+    flag.not_official = FindIniValue(ini, kNotOfficialKey).value_or("") == "1";
+    if (flag.not_official) {
+        flag.why = FindIniValue(ini, kNotOfficialWhyKey).value_or("");
+        flag.by = FindIniValue(ini, kNotOfficialByKey).value_or("");
+    }
+    return flag;
+}
+
 std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& folders,
                                    std::string_view shortname) {
     if (!PlainName(shortname)) return std::nullopt;
@@ -239,6 +250,7 @@ std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& fol
                 file.start_time_set = start.has_value();
                 file.source = FindIniValue(text, "video_source").value_or("");
                 file.pinned = FindIniValue(text, "video_pinned").value_or("") == "1";
+                file.official = ParseOfficialFlag(text);
                 file.segments = ParseSegments(FindIniValue(text, "video_segments").value_or(""));
                 file.rate = ParseRate(text);
             }

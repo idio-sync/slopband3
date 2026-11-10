@@ -47,7 +47,7 @@ public:
     void Back() { Handle(Action::kBack); }
 
 private:
-    enum class Filter { kAll, kWithout, kWith, kNotSynced, kNotSure, kLowRes, kToReview, kNoOfficial, kFailed, kUnmatched };
+    enum class Filter { kAll, kWithout, kWith, kNotSynced, kNotSure, kLowRes, kToReview, kNoOfficial, kNotOfficial, kFailed, kUnmatched };
     enum class Sort { kTitle, kArtist };
     struct Item {
         enum Kind {
@@ -91,6 +91,8 @@ private:
     // the songs whose videos are under kSharpLines tall, with their lines;
     // not those chosen by hand, which searches leave alone
     std::vector<std::pair<const VideoLibrary::Song*, int>> LowResSongs() const;
+    // the song's video, if it's flagged as not its official music video
+    const VideoLibrary::Video* Flagged(const VideoLibrary::Song& s) const;
     // a box saying yt-dlp can't be run; false when it can
     bool NeedsYtDlp();
     void ShowBox(Box box);
@@ -127,6 +129,9 @@ private:
     ImU32 note_color_ = 0;
     double note_until_ = 0;
     bool over_game_ = false;
+    // the check of old downloads for official music videos was seen running:
+    // its count is said once it ends
+    bool checks_seen_ = false;
 };
 
 }

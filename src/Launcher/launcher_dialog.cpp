@@ -12,6 +12,7 @@
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
 #include "src/Net/update_check.h"
+#include "src/Video/video_jobs.h"
 #include "src/build_tag.h"
 #include "src/crash_trace.h"
 #include "src/issue_report.h"
@@ -161,9 +162,14 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
     // asked about only with no box up already
     StartUpdateCheck(!problem);
     REXLOG_INFO("Launcher: {} rows, {} of them from the registry", table_.size(), generated_->Rows().size());
+    // the music videos' check of old downloads runs only now, never in game
+    video::SetLauncherShown(true);
 }
 
-LauncherDialog::~LauncherDialog() { screen_->CloseMeters(); }
+LauncherDialog::~LauncherDialog() {
+    video::SetLauncherShown(false);
+    screen_->CloseMeters();
+}
 
 void LauncherDialog::StartUpdateCheck(bool may_ask) {
     // a test run asks nothing of GitHub, and has no one to answer the box
@@ -402,6 +408,8 @@ void LauncherDialog::Begin() {
                 : gpu_changed ? ", restarting band3 for the new renderer"
                               : ", restarting band3 for the new input backend");
     device_panel_.EndTest();
+    // the game's starting: the music videos' check stops
+    video::SetLauncherShown(false);
     stage_ = Stage::kStarting;
     starting_frames_ = 0;
 }

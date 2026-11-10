@@ -27,7 +27,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
 constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
                                         "Not sure",   "Under 720p",      "To review",    "No official video",
-                                        "Failed",     "Files named for no song"};
+                                        "Not official", "Failed",        "Files named for no song"};
 // a video under this many lines is offered a sharper copy
 constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
@@ -135,6 +135,12 @@ std::vector<std::pair<const VideoLibrary::Song*, int>> VideosScreen::LowResSongs
     return out;
 }
 
+const VideoLibrary::Video* VideosScreen::Flagged(const VideoLibrary::Song& s) const {
+    if (s.video < 0) return nullptr;
+    const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
+    return v.official.not_official && !v.pinned ? &v : nullptr;
+}
+
 void VideosScreen::ShowBox(Box box) {
     box_ = std::move(box);
     box_frame_ = ImGui::GetFrameCount();
@@ -240,6 +246,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                            (filter_ == Filter::kLowRes && low_res()) ||
                            (filter_ == Filter::kToReview && state == State::kToReview) ||
                            (filter_ == Filter::kNoOfficial && state == State::kNoOfficial) ||
+                           (filter_ == Filter::kNotOfficial && Flagged(s)) ||
                            (filter_ == Filter::kFailed && state == State::kFailed);
         if (!shown) continue;
         const std::string l = Letter(sort_ == Sort::kArtist ? s.artist : s.title);
@@ -316,6 +323,17 @@ void VideosScreen::Options(int song) {
     if (s.video >= 0) {
         const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
         const fs::path path = v.path;
+        // not its official music video: what the panel offers, first
+        if (Flagged(s)) {
+            add("Find the official video", [this, song] {
+                if (NeedsYtDlp()) return;
+                library_.FindOfficial(library_.Songs()[size_t(song)]);
+            });
+            add("Keep it", [this, song] {
+                const auto& sg = library_.Songs()[size_t(song)];
+                if (sg.video >= 0) library_.KeepVideo(library_.Videos()[size_t(sg.video)]);
+            });
+        }
         add("Play it", [path] { OpenFile(path); });
         add("Sync it again", [this, song] {
             const auto& sg = library_.Songs()[size_t(song)];
@@ -807,7 +825,27 @@ void VideosScreen::Handle(Action action) {
 void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_game) {
     over_game_ = over_game;
     library_.Refresh(host_.folders ? host_.folders() : std::vector<fs::path>{});
+    // in the launcher (it plays), not in game: old downloads checked for
+    // being official music videos, behind anything asked for
+    if (host_.play && !over_game) library_.CheckOfficial();
     thumbs_.Poll();
+    {
+        const video::VideoJobsProgress p = video::VideoJobsNow();
+        if (p.checking) {
+            checks_seen_ = true;
+        } else if (checks_seen_) {
+            checks_seen_ = false;
+            if (p.checks_done > 0) {
+                note_ = p.not_official == 1 ? std::string("1 video isn't an official music video")
+                        : p.not_official > 1
+                            ? std::format("{} videos aren't official music videos", Thousands(p.not_official))
+                            : std::string("Every video checked is an official music video");
+                if (p.unchecked > 0) note_ += std::format(" ({} couldn't be checked)", Thousands(p.unchecked));
+                note_color_ = p.not_official > 0 ? color::kWarn : color::kGood;
+                note_until_ = NowSeconds() + 8;
+            }
+        }
+    }
     if (const auto message = library_.TakeSyncMessage()) {
         note_ = *message;
         note_color_ = message->starts_with("Synced") ? color::kGood : color::kWarn;
@@ -869,6 +907,8 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             right = "Waiting for the song being played";
         } else if (const VideoLibrary::SyncAllProgress s = library_.SyncAllNow(); s.running) {
             right = std::format("Syncing videos: {} of {}", s.done, s.total);
+        } else if (p.checking) {
+            right = std::format("Checking videos are official: {} of {}", p.checks_done, p.checks_total);
         }
         if (!right.empty()) {
             const float w = std::min(TextWidth(kCaps(text::kHelp), right), Px(420));
@@ -1025,7 +1065,13 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             const bool by_artist = sort_ == Sort::kArtist;
             const std::string& first = by_artist ? s.artist : s.title;
             const std::string& second = by_artist ? s.title : s.artist;
+            // its video isn't the song's official music video: a mark before the title
+            const bool flagged = Flagged(s) != nullptr;
             SplitByBar(dl, min, max, bar, [&](bool lit) {
+                if (flagged) {
+                    dl->AddCircleFilled(ImVec2(min.x + Px(10), (min.y + max.y) * 0.5f), Px(4),
+                                        lit ? IM_COL32(61, 58, 7, 255) : color::kWarn);
+                }
                 const float tw = PaintText(dl, ImVec2(min.x + Px(20), min.y + Px(7)), kPlain(text::kRow),
                                            lit ? color::kOnYellow : color::kText, first, room * 0.7f);
                 PaintText(dl, ImVec2(min.x + Px(20) + tw + Px(12), min.y + Px(10)), kPlain(20),
@@ -1449,6 +1495,14 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                library_.SyncingThis(v) ? color::kInfo : StateColor(state));
             if (!v.segments.empty()) kv("Parts", std::to_string(v.segments.size() + 1), color::kText);
             if (v.pinned) kv("Chosen", "By hand", color::kText);
+            if (Flagged(s)) {
+                y += 10;
+                std::string line = "Not an official music video";
+                if (!v.official.why.empty()) line += ": " + v.official.why;
+                if (!v.official.by.empty()) line += " by " + v.official.by;
+                para(line, color::kWarn);
+                para("Find the official video, or keep this one, in its options (A).", color::kMuted);
+            }
             y += 10;
             para(input_.Keyboard() ? "Left and right move its offset 10 ms; R syncs it again."
                                    : "Left and right move its offset 10 ms; Y syncs it again.",

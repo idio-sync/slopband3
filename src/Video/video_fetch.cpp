@@ -131,8 +131,14 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     // its offset (a sure map's parts; else one offset), or none to sync as
     // the song first plays
     const bool offset = match && match->result.found;
+    // an old video's flag goes with it (CheckDownloadedVideo); one a search
+    // takes now is the song's official music video, so needn't be checked
     if (!WriteIniValues(video, {{"video_source", value(!source.empty(), source)},
-                                {"video_pinned", value(pinned, "1")}}) ||
+                                {"video_pinned", value(pinned, "1")},
+                                {std::string(kOfficialCheckedKey), value(!pinned && !source.empty(), "1")},
+                                {std::string(kNotOfficialKey), std::nullopt},
+                                {std::string(kNotOfficialWhyKey), std::nullopt},
+                                {std::string(kNotOfficialByKey), std::nullopt}}) ||
         (offset ? !WriteMatch(video, *match)
                 : !WriteIniValues(video, {{"video_start_time", std::nullopt},
                                           {"video_segments", std::nullopt},
@@ -244,6 +250,107 @@ std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<Tried
     for (const ScoredCandidate& c : ranked)
         if (IsStrongHit(song, c)) return c.video;
     return std::nullopt;
+}
+
+namespace {
+
+// a YouTube page's video ID: watch?v=<id> or youtu.be/<id>; "" for another's
+std::string YouTubeId(std::string_view url) {
+    std::string_view rest;
+    if (const size_t v = url.find("v="); v != std::string_view::npos &&
+                                          (v > 0 && (url[v - 1] == '?' || url[v - 1] == '&'))) {
+        rest = url.substr(v + 2);
+    } else if (const size_t b = url.find("youtu.be/"); b != std::string_view::npos) {
+        rest = url.substr(b + 9);
+    }
+    return std::string(rest.substr(0, rest.find_first_of("&?#/")));
+}
+
+}
+
+OfficialVerdict CheckDownloadedVideo(
+    const SongInfo& song, const VideoFile& video, const std::vector<TriedCandidate>& saved,
+    const std::function<YtMusicLookup(const SongInfo&)>& lookup,
+    const std::function<std::optional<YtCandidate>(std::string_view url, std::string& error)>& info) {
+    OfficialVerdict v;
+    if (video.pinned || video.source.empty() || video.official.checked) return v;
+    const YtMusicLookup answer = lookup ? lookup(song) : YtMusicLookup{false, "not set up to be asked", {}};
+    if (!answer.ran) {
+        v.check = OfficialCheck::kUnchecked;
+        v.why = "YouTube Music couldn't be asked: " + answer.error;
+        return v;
+    }
+    // the video as its search described it, if it's among the song's
+    // candidates; else as yt-dlp does
+    const std::string id = YouTubeId(video.source);
+    std::optional<YtCandidate> described;
+    bool from_page = false;
+    for (const TriedCandidate& t : saved) {
+        const YtCandidate& c = t.candidate.video;
+        if (c.url == video.source || (!id.empty() && c.id == id)) {
+            described = c;
+            break;
+        }
+    }
+    std::string error;
+    const auto ask_page = [&] {
+        from_page = true;
+        std::optional<YtCandidate> page = info ? info(video.source, error) : std::nullopt;
+        if (page && page->id.empty()) page->id = id;
+        return page;
+    };
+    if (!described) described = ask_page();
+    const YtMusicVideo* typed = nullptr;
+    for (const YtMusicVideo& m : answer.videos)
+        if (!m.id.empty() && m.id == (described && !described->id.empty() ? described->id : id)) typed = &m;
+    const auto official = [&](const YtCandidate& c) {
+        return (typed && IsOfficialUpload(song, *typed, c.title)) || IsStrongHit(song, Score(song, c));
+    };
+    if (!described) {
+        // YouTube Music's word alone can clear it, never flag it
+        if (typed && IsOfficialUpload(song, *typed)) {
+            v.check = OfficialCheck::kOfficial;
+            return v;
+        }
+        v.check = OfficialCheck::kUnchecked;
+        v.why = "its page couldn't be read: " + error;
+        return v;
+    }
+    if (official(*described)) {
+        v.check = OfficialCheck::kOfficial;
+        return v;
+    }
+    // kept from a search before "verified" was, it reads as not verified: a
+    // flag is confirmed by its page first
+    if (!from_page && !described->verified) {
+        const std::optional<YtCandidate> page = ask_page();
+        if (!page) {
+            v.check = OfficialCheck::kUnchecked;
+            v.why = "its page couldn't be read: " + error;
+            return v;
+        }
+        described = page;
+        if (official(*described)) {
+            v.check = OfficialCheck::kOfficial;
+            return v;
+        }
+    }
+    v.check = OfficialCheck::kNotOfficial;
+    v.why = NotOfficialReason(song, Score(song, *described), answer).value_or("not an official upload");
+    v.by = described->channel;
+    return v;
+}
+
+std::vector<IniValue> OfficialFlagValues(const OfficialVerdict& verdict) {
+    const bool flagged = verdict.check == OfficialCheck::kNotOfficial;
+    if (!flagged && verdict.check != OfficialCheck::kOfficial) return {};
+    const auto value = [flagged](std::string v) {
+        return flagged && !v.empty() ? std::optional<std::string>(std::move(v)) : std::nullopt;
+    };
+    return {{std::string(kOfficialCheckedKey), "1"},
+            {std::string(kNotOfficialKey), value("1")},
+            {std::string(kNotOfficialWhyKey), value(verdict.why)},
+            {std::string(kNotOfficialByKey), value(verdict.by)}};
 }
 
 FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {

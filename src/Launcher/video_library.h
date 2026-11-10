@@ -38,6 +38,9 @@ public:
         int64_t written = 0;
         // video_segments: its parts after the first (sync_align.h)
         std::vector<video::VideoSegment> segments;
+        // whether it's been checked for being the song's official music
+        // video, and flagged if it isn't (video_files.h)
+        video::OfficialFlag official;
     };
     struct Song {
         std::string shortname;
@@ -145,6 +148,18 @@ public:
     // tries each's results again, best first as ranked now, its video kept
     // unless one's sound matches the song's
     void ChangePicks(const std::vector<Repick>& picks);
+
+    // Checks each song's video downloaded from a page, not chosen by hand and
+    // not checked yet, for being its official music video (video_jobs.h's
+    // kCheck), in the background after everything else. Once a run of the
+    // launcher, once the songs and videos are read; how many were queued.
+    size_t CheckOfficial();
+    // a flagged video: searches again for the song's official music video,
+    // with YouTube Music asked again, its video replaced only by one found and
+    // synced (as ChangePicks)
+    void FindOfficial(const Song& song);
+    // a flagged video kept as the song's: chosen by hand (pinned), its flag taken off
+    void KeepVideo(const Video& video);
     // the collections of suggested videos some song has one of, in order
     std::vector<std::string_view> SuggestedCollections() const;
     // the songs without a video that have one in the collection, not already
@@ -173,6 +188,8 @@ private:
     std::chrono::steady_clock::time_point songs_read_{};
     std::chrono::steady_clock::time_point videos_read_{};
     size_t jobs_done_ = 0;
+    size_t checks_done_ = 0;
+    bool checks_queued_ = false;
     std::shared_ptr<SyncJob> sync_;
     bool sync_taken_ = true;
     std::shared_ptr<SyncAllJob> sync_all_;

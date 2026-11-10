@@ -116,6 +116,11 @@ void VideoLibrary::Refresh(const std::vector<fs::path>& folders) {
         jobs_done_ = p.done;
         videos_read_ = {};
     }
+    // a check's flag shows now
+    if (p.checks_done != checks_done_) {
+        checks_done_ = p.checks_done;
+        videos_read_ = {};
+    }
     // a batch sync's video done: its state shows now
     if (sync_all_) {
         const size_t done = SyncAllNow().done;
@@ -188,6 +193,7 @@ void VideoLibrary::ReadVideos() {
             v.segments = video::ParseSegments(video::FindIniValue(ini, "video_segments").value_or(""));
             v.pinned = video::FindIniValue(ini, "video_pinned").value_or("") == "1";
             v.source = video::FindIniValue(ini, "video_source").value_or("");
+            v.official = video::ParseOfficialFlag(ini);
             v.result = video::LoadResult(video::ResultPath(v.path));
             videos_.push_back(std::move(v));
         }
@@ -474,6 +480,43 @@ void VideoLibrary::ChangePicks(const std::vector<Repick>& picks) {
         jobs.push_back(std::move(job));
     }
     video::QueueVideoJobs(std::move(jobs));
+}
+
+size_t VideoLibrary::CheckOfficial() {
+    if (checks_queued_ || songs_.empty() || folders_.empty()) return 0;
+    checks_queued_ = true;
+    std::vector<video::VideoJob> jobs;
+    for (const Song& s : songs_) {
+        if (s.video < 0) continue;
+        const Video& v = videos_[size_t(s.video)];
+        if (v.pinned || v.source.empty() || v.official.checked) continue;
+        video::VideoJob job;
+        job.kind = video::VideoJob::Kind::kCheck;
+        job.song = InfoOf(s);
+        job.folder = v.path.parent_path();
+        jobs.push_back(std::move(job));
+    }
+    return video::QueueVideoJobs(std::move(jobs));
+}
+
+void VideoLibrary::FindOfficial(const Song& song) {
+    if (folders_.empty() || song.video < 0) return;
+    video::VideoJob job;
+    job.song = InfoOf(song);
+    job.folder = folders_.front();
+    job.replacing = true;
+    job.fresh_lookup = true;
+    // the video it has isn't fetched again, nor taken
+    job.has_source = videos_[size_t(song.video)].source;
+    video::QueueVideoJobs({std::move(job)});
+}
+
+void VideoLibrary::KeepVideo(const Video& v) {
+    video::WriteIniValues(v.path, {{"video_pinned", "1"},
+                                   {std::string(video::kNotOfficialKey), std::nullopt},
+                                   {std::string(video::kNotOfficialWhyKey), std::nullopt},
+                                   {std::string(video::kNotOfficialByKey), std::nullopt}});
+    videos_read_ = {};
 }
 
 std::vector<std::string_view> VideoLibrary::SuggestedCollections() const {

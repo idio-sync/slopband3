@@ -250,9 +250,19 @@ TEST_CASE("a search's kept results are ranked again, the song's video kept unles
     f.setup.results = worth;
     f.setup.replacing = true;
     f.setup.has_source = "https://www.youtube.com/watch?v=fan01";
+    // the fan's flagged as not official (CheckDownloadedVideo)
+    fs::create_directories(f.folder);
+    std::ofstream(f.Ini()) << "[song]\nvideo_source = https://www.youtube.com/watch?v=fan01\n"
+                              "video_official_checked = 1\nvideo_not_official = 1\n"
+                              "video_not_official_why = not an official upload\nvideo_not_official_by = A Fan\n";
     FetchResult r = FindSongVideo(kSong, f.setup);
     CHECK(r.end == FetchEnd::kDone);
     CHECK(r.source == "https://www.youtube.com/watch?v=offic0001");
+    // its flag went with it; the official one needn't be checked
+    const OfficialFlag flag = ParseOfficialFlag(Read(f.Ini()));
+    CHECK(flag.checked);
+    CHECK_FALSE(flag.not_official);
+    CHECK_FALSE(FindIniValue(Read(f.Ini()), "video_not_official_why"));
     // the video it has isn't fetched again; with none else, it's kept
     Fixture kept;
     kept.setup.results = {worth[1]};
@@ -269,6 +279,7 @@ TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old vi
     Fixture f;
     fs::create_directories(f.folder);
     std::ofstream(f.folder / "masterofpuppets.webm") << "old";
+    std::ofstream(f.Ini()) << "[song]\nvideo_official_checked = 1\nvideo_not_official = 1\n";
     const std::string url = "https://vimeo.com/clicks_late";
     FetchResult r = FetchSongVideo(kSong, url, f.setup);
     REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
@@ -277,6 +288,9 @@ TEST_CASE("a link chosen by hand is taken, pinned, in place of the song's old vi
     const std::string ini = Read(f.Ini());
     CHECK(FindIniValue(ini, "video_pinned") == "1");
     CHECK(FindIniValue(ini, "video_source") == url);
+    // the old video's flag and check go: a hand choice is never checked
+    CHECK_FALSE(ParseOfficialFlag(ini).checked);
+    CHECK_FALSE(ParseOfficialFlag(ini).not_official);
     // a link that fails leaves the video as it was
     r = FetchSongVideo(kSong, "https://x/fail", f.setup);
     CHECK(r.end == FetchEnd::kFailed);

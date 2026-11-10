@@ -22,7 +22,13 @@
 namespace band3::video {
 
 struct VideoJob {
-    enum class Kind { kFind, kLink, kFile };
+    // kCheck: the song's video, downloaded before only official music videos
+    // were taken, checked for being its official one (video_fetch.h's
+    // CheckDownloadedVideo) and flagged in its .ini if it isn't; `folder` is
+    // the video's own. Checks wait behind every other job, a few seconds
+    // apart, and run only while the launcher is up (SetLauncherShown): never
+    // while the game runs.
+    enum class Kind { kFind, kLink, kFile, kCheck };
     Kind kind = Kind::kFind;
     SongInfo song;
     std::filesystem::path folder;  // the videos folder it goes in
@@ -42,18 +48,26 @@ struct VideoJob {
     bool fresh_lookup = false;
 };
 
-// Adds jobs at the queue's end. A search (kFind) for a song whose video was
-// chosen by hand (video_pinned), or one already waiting, is left out; a link
-// or a file for a song replaces a job waiting for it. How many were added. A
+// Adds jobs at the queue's end, ahead of any check (kCheck). A search (kFind)
+// for a song whose video was chosen by hand (video_pinned), or one already
+// waiting, is left out; a link or a file for a song replaces a job waiting
+// for it; any job for a song replaces its check, and a check for a song with a
+// job waiting or running is left out. How many were added. A
 // job that fails because the network's down or the disk's full (ytdlp.h's
 // TroubleOf) pauses the queue, and is put back first for when it goes on;
 // so does one whose song's drive isn't there (song_audio.h's
 // MissingSongDrive), before it's searched for: its video couldn't be synced.
 size_t QueueVideoJobs(std::vector<VideoJob> jobs);
+// A pause holds checks only while other jobs wait: one pause can't be undone
+// once those are stopped.
 void PauseVideoJobs(bool paused);
-// stops the job running and drops those waiting
+// stops the job running and drops those waiting, checks aside
 void StopVideoJobs();
+// whether the launcher is up, the game not started: checks run only then;
+// those waiting are dropped (and one running stopped) when it goes
+void SetLauncherShown(bool shown);
 
+// what follows counts jobs other than checks, which have their own
 struct VideoJobsProgress {
     bool running = false;    // a job's under way
     bool paused = false;
@@ -66,6 +80,11 @@ struct VideoJobsProgress {
     std::string song;        // the running job's shortname
     FetchStage stage = FetchStage::kSearching;
     double share = 0.0;      // of its download
+    // the checks (kCheck): one running or waiting, and this pass's counts
+    // (since none was last waiting): done, of, flagged not official, and
+    // not checked (YouTube Music or the video's page couldn't be read)
+    bool checking = false;
+    size_t checks_done = 0, checks_total = 0, not_official = 0, unchecked = 0;
 };
 VideoJobsProgress VideoJobsNow();
 
@@ -73,7 +92,7 @@ VideoJobsProgress VideoJobsNow();
 std::optional<SongVideoStatus> SongVideoStatusOf(std::string_view shortname);
 // how it ended, alone: cheap enough for every row of a list
 std::optional<FetchEnd> SongVideoEndOf(std::string_view shortname);
-// whether a job for it is waiting or running
+// whether a job for it is waiting or running, a check aside
 bool SongVideoQueued(std::string_view shortname);
 void ForgetSongVideoStatus(std::string_view shortname);
 // recorded as if a search found no video (FetchEnd::kNoVideo), with

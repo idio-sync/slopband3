@@ -77,6 +77,7 @@ add_executable(band3_tests
     mogg_crypt_test.cpp
     ark_archive_test.cpp
     video_fetch_test.cpp
+    video_official_check_test.cpp
     video_search_test.cpp
     ytdlp_test.cpp
     ytmusic_test.cpp
