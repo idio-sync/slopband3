@@ -38,8 +38,10 @@ TEST_CASE("the request asks for videos only, for the query as given") {
 }
 
 TEST_CASE("a query with quotes and backslashes stays one JSON string") {
-    const std::string query = "Say \"Hi\" \ Tab\there";
-    const auto parsed = band3::json::Parse(YtMusicSearchBody(query));
+    const std::string query = "Say \"Hi\" \\ Tab\there";
+    const std::string body = YtMusicSearchBody(query);
+    CHECK(body.find("Say \\\"Hi\\\" \\\\ Tab\\there") != std::string::npos);
+    const auto parsed = band3::json::Parse(body);
     REQUIRE(parsed);
     CHECK((*parsed)["query"].Text() == query);
 }
