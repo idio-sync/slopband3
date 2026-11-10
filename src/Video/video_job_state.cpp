@@ -35,6 +35,50 @@ std::optional<FetchEnd> EndOf(std::string_view name) {
 
 std::string Number(double d) { return std::isfinite(d) ? std::format("{}", d) : "0"; }
 
+std::string FormatLookup(const YtMusicLookup& l, int64_t when) {
+    std::string out = std::string("{\"ran\": ") + (l.ran ? "true" : "false") +
+                      ", \"error\": " + JsonString(l.error) + ", \"when\": " + std::to_string(when) +
+                      ", \"videos\": [";
+    for (size_t i = 0; i < l.videos.size(); i++) {
+        const YtMusicVideo& v = l.videos[i];
+        if (i) out += ", ";
+        out += "{\"id\": " + JsonString(v.id) + ", \"title\": " + JsonString(v.title) + ", \"artists\": [";
+        for (size_t a = 0; a < v.artists.size(); a++) out += (a ? ", " : "") + JsonString(v.artists[a]);
+        out += "], \"type\": " + JsonString(v.type) + "}";
+    }
+    return out + "]}";
+}
+
+YtMusicLookup ParseLookup(const json::Value& j) {
+    YtMusicLookup l;
+    l.ran = j["ran"].Bool();
+    l.error = j["error"].Text();
+    for (const json::Value& c : j["videos"].Items()) {
+        YtMusicVideo v;
+        v.id = c["id"].Text();
+        if (v.id.empty()) continue;
+        v.title = c["title"].Text();
+        for (const json::Value& a : c["artists"].Items()) v.artists.push_back(a.Text());
+        v.type = c["type"].Text();
+        l.videos.push_back(std::move(v));
+    }
+    return l;
+}
+
+}
+
+bool LibraryRunSkips(const SongVideoStatus& status) {
+    switch (status.end) {
+        case FetchEnd::kNoVideo:
+        case FetchEnd::kReview: return true;
+        case FetchEnd::kNoOfficial: return !status.lookup_failed;
+        default: return false;
+    }
+}
+
+std::optional<YtMusicLookup> LookupToReuse(const SongVideoStatus& status) {
+    if (status.lookup && status.lookup->ran) return status.lookup;
+    return std::nullopt;
 }
 
 std::string FormatVideoStatuses(const SongVideoStatuses& statuses) {
@@ -45,7 +89,9 @@ std::string FormatVideoStatuses(const SongVideoStatuses& statuses) {
         first = false;
         out += JsonString(shortname) + ": {\"end\": \"" + std::string(EndName(s.end)) +
                "\", \"message\": " + JsonString(s.message) + ", \"when\": " + std::to_string(s.when) +
-               ", \"lookup_failed\": " + (s.lookup_failed ? "true" : "false") + ", \"candidates\": [";
+               ", \"lookup_failed\": " + (s.lookup_failed ? "true" : "false") + ", " +
+               (s.lookup ? "\"lookup\": " + FormatLookup(*s.lookup, s.lookup_when) + ", " : "") +
+               "\"candidates\": [";
         for (size_t i = 0; i < s.candidates.size(); i++) {
             const TriedCandidate& t = s.candidates[i];
             const YtCandidate& v = t.candidate.video;
@@ -87,6 +133,10 @@ SongVideoStatuses ParseVideoStatuses(std::string_view text) {
         status.message = s["message"].Text();
         status.when = int64_t(s["when"].Number(0));
         status.lookup_failed = s["lookup_failed"].Bool();
+        if (const json::Value& l = s["lookup"]; l.IsObject()) {
+            status.lookup = ParseLookup(l);
+            status.lookup_when = int64_t(l["when"].Number(0));
+        }
         for (const json::Value& c : s["candidates"].Items()) {
             TriedCandidate t;
             YtCandidate& v = t.candidate.video;

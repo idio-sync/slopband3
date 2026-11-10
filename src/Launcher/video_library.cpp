@@ -409,8 +409,8 @@ std::vector<const VideoLibrary::Song*> VideoLibrary::BatchSongs() const {
     std::vector<const Song*> out;
     for (const Song& s : songs_) {
         if (s.video >= 0 || video::SongVideoQueued(s.shortname)) continue;
-        const auto end = video::SongVideoEndOf(s.shortname);
-        if (end == FetchEnd::kNoVideo || end == FetchEnd::kReview) continue;
+        const auto status = video::SongVideoStatusOf(s.shortname);
+        if (status && video::LibraryRunSkips(*status)) continue;
         out.push_back(&s);
     }
     return out;

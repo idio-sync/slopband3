@@ -275,6 +275,13 @@ bool VideosScreen::NeedsYtDlp() {
     return true;
 }
 
+// a search the player asked for: it asks YouTube Music again
+static video::VideoJob SearchedByHand() {
+    video::VideoJob job;
+    job.fresh_lookup = true;
+    return job;
+}
+
 void VideosScreen::FindFor(int song, video::VideoJob job) {
     if (NeedsYtDlp()) return;
     const VideoLibrary::Song& s = library_.Songs()[size_t(song)];
@@ -327,9 +334,9 @@ void VideosScreen::Options(int song) {
                 }
             });
         }
-        add("Search for another", [this, song] { FindFor(song, {}); });
+        add("Search for another", [this, song] { FindFor(song, SearchedByHand()); });
     } else {
-        add("Search for its video", [this, song] { FindFor(song, {}); });
+        add("Search for its video", [this, song] { FindFor(song, SearchedByHand()); });
     }
     if (results) add("Choose a result", [this, song] { ChooseResult(song); });
     // its game's footage, unless it's the video it has; that one at another
@@ -761,7 +768,7 @@ void VideosScreen::Handle(Action action) {
         if (item) Activate(*item);
         break;
     case Action::kSecondary:
-        if (item && item->kind == Item::kSong) FindFor(item->index, {});
+        if (item && item->kind == Item::kSong) FindFor(item->index, SearchedByHand());
         break;
     case Action::kReset:
         // yt-dlp updated: YouTube changes often, and an old one stops finding videos

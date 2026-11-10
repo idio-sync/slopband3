@@ -467,3 +467,67 @@ TEST_CASE("why a result isn't the song's official music video") {
     CHECK_FALSE(why(Video("offic", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)));
 }
 
+
+TEST_CASE("a song's YouTube Music answer is kept with its status, and a failed one is asked again") {
+    SongVideoStatuses statuses;
+    SongVideoStatus& s = statuses["rocklobster"];
+    s.end = FetchEnd::kNoOfficial;
+    YtMusicLookup ran;
+    ran.ran = true;
+    ran.videos.push_back({"abc123", "Rock Lobster \"Live\"", {"The B-52's", "Fred"}, "MUSIC_VIDEO_TYPE_OMV"});
+    ran.videos.push_back({"def456", "Roam", {"The B-52's"}, ""});
+    s.lookup = ran;
+    s.lookup_when = 1791800123;
+    SongVideoStatus& none = statuses["none"];
+    none.end = FetchEnd::kNoOfficial;
+    none.lookup = YtMusicLookup{true, "", {}};
+    SongVideoStatus& failed = statuses["failed"];
+    failed.end = FetchEnd::kNoOfficial;
+    failed.lookup_failed = true;
+    failed.lookup = YtMusicLookup{false, "no network", {}};
+    statuses["never"].end = FetchEnd::kDone;
+
+    const SongVideoStatuses back = ParseVideoStatuses(FormatVideoStatuses(statuses));
+    REQUIRE(back.size() == 4);
+    REQUIRE(back.at("rocklobster").lookup);
+    const YtMusicLookup& l = *back.at("rocklobster").lookup;
+    CHECK(l.ran);
+    CHECK(back.at("rocklobster").lookup_when == 1791800123);
+    REQUIRE(l.videos.size() == 2);
+    CHECK(l.videos[0].id == "abc123");
+    CHECK(l.videos[0].title == "Rock Lobster \"Live\"");
+    CHECK(l.videos[0].artists == std::vector<std::string>{"The B-52's", "Fred"});
+    CHECK(l.videos[0].type == "MUSIC_VIDEO_TYPE_OMV");
+    CHECK(l.videos[1].type.empty());
+    REQUIRE(back.at("none").lookup);
+    CHECK(back.at("none").lookup->ran);
+    CHECK(back.at("none").lookup->videos.empty());
+    REQUIRE(back.at("failed").lookup);
+    CHECK_FALSE(back.at("failed").lookup->ran);
+    CHECK(back.at("failed").lookup->error == "no network");
+    CHECK_FALSE(back.at("never").lookup);
+
+    // an answer that ran is reused, one that didn't or none at all is asked for
+    CHECK(LookupToReuse(back.at("rocklobster")));
+    CHECK(LookupToReuse(back.at("none")));
+    CHECK_FALSE(LookupToReuse(back.at("failed")));
+    CHECK_FALSE(LookupToReuse(back.at("never")));
+}
+
+TEST_CASE("a library run leaves out what a search gave up on, and tries again a check that couldn't run") {
+    SongVideoStatus s;
+    for (const FetchEnd end : {FetchEnd::kNoVideo, FetchEnd::kReview}) {
+        s.end = end;
+        CHECK(LibraryRunSkips(s));
+    }
+    for (const FetchEnd end : {FetchEnd::kDone, FetchEnd::kGuessed, FetchEnd::kUnsynced, FetchEnd::kFailed,
+                               FetchEnd::kStopped}) {
+        s.end = end;
+        CHECK_FALSE(LibraryRunSkips(s));
+    }
+    s.end = FetchEnd::kNoOfficial;
+    s.lookup_failed = false;
+    CHECK(LibraryRunSkips(s));
+    s.lookup_failed = true;
+    CHECK_FALSE(LibraryRunSkips(s));
+}

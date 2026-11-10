@@ -174,6 +174,23 @@ bool SongEnvelope(const fs::path& folder, const SongInfo& song, std::vector<floa
     return false;
 }
 
+// YouTube Music asked for one song at a time across the process, a second
+// apart, so a batch is no burden to it
+std::mutex g_lookup_mutex;
+std::chrono::steady_clock::time_point g_last_lookup;
+
+YtMusicLookup AskYtMusic(const SongInfo& song) {
+    std::lock_guard lock(g_lookup_mutex);
+    constexpr auto kGap = std::chrono::seconds(1);
+    const auto now = std::chrono::steady_clock::now();
+    if (g_last_lookup.time_since_epoch().count() != 0 && now - g_last_lookup < kGap) {
+        std::this_thread::sleep_for(kGap - (now - g_last_lookup));
+    }
+    YtMusicLookup lookup = SearchYtMusic(song.artist + " " + ChartTitle(song.title), 10);
+    g_last_lookup = std::chrono::steady_clock::now();
+    return lookup;
+}
+
 void Count(Jobs& j, FetchEnd end) {
     switch (end) {
         case FetchEnd::kDone:
@@ -233,6 +250,20 @@ void Run() {
         setup.results = job.results;
         setup.replacing = job.replacing;
         setup.has_source = job.has_source;
+        // YouTube Music's answer kept for the song, unless this is a search asked for by hand;
+        // what is asked now is kept in its place
+        std::optional<YtMusicLookup> asked;
+        if (!job.fresh_lookup) {
+            std::lock_guard lock(j.mutex);
+            LoadLocked(j);
+            if (const auto it = j.statuses.find(job.song.shortname); it != j.statuses.end()) {
+                setup.official_answer = LookupToReuse(it->second);
+            }
+        }
+        setup.official_lookup = [&asked](const SongInfo& s) {
+            asked = AskYtMusic(s);
+            return *asked;
+        };
         // its song's drive gone (an SD card not mounted): its video couldn't
         // be synced, nor any after it on that drive, so the queue waits
         if (const auto missing = MissingSongDrive(job.song.shortname)) {
@@ -283,6 +314,12 @@ void Run() {
                 status.end = r.end;
                 status.message = std::move(r.message);
                 status.lookup_failed = r.lookup_failed;
+                if (asked) {
+                    status.lookup = std::move(asked);
+                    status.lookup_when = std::chrono::duration_cast<std::chrono::seconds>(
+                                             std::chrono::system_clock::now().time_since_epoch())
+                                             .count();
+                }
                 status.when = std::chrono::duration_cast<std::chrono::seconds>(
                                   std::chrono::system_clock::now().time_since_epoch())
                                   .count();

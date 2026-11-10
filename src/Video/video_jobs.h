@@ -16,7 +16,8 @@
 // _ytdlp_args, _max_height, _prefer_60fps, _auto_accept, _keep_audio). A
 // batch and a single song go through it alike. While a song is being
 // played it waits, so a batch never takes the game's time; it goes on in the
-// menus. Each song's outcome is kept (video_job_state.h) for review.
+// menus. Each song's outcome is kept (video_job_state.h) for review, with
+// YouTube Music's answer on which of its videos are official.
 
 namespace band3::video {
 
@@ -36,6 +37,9 @@ struct VideoJob {
     std::vector<YtCandidate> results;
     bool replacing = false;
     std::string has_source;
+    // kFind's: a search the player asked for by hand, which asks YouTube Music
+    // again in place of using the answer kept with the song's status
+    bool fresh_lookup = false;
 };
 
 // Adds jobs at the queue's end. A search (kFind) for a song whose video was
