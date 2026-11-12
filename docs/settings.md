@@ -242,6 +242,26 @@ Files the game writes to its own folder (`game:\`) go to `game` in the user data
 3 Deluxe keeps its settings, modifiers and playlists there (`dx_settings.dta` and so on), so
 deleting that folder resets them. Test runs have their own user data.
 
+## Xbox 360 saves
+
+Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 progress over from a
+360. The save isn't tied to the console, so the game reads it as it is.
+
+1. On the 360, copy the Rock Band 3 save to a USB stick (Settings > System > Storage). The 360
+   formats the stick its own way (FATX), which Windows can't read, so copy the save off it with
+   Horizon, Velocity or FATXplorer. The save is a package named `band3`, in
+   `Content/<profile>/45410914/00000001/`.
+2. Pick that package, or the `save.dat` taken out of it. band3 checks it's Rock Band 3's save and
+   one the game reads (save revisions 0x8F to 0x98), and says why if not.
+3. The import replaces your save the next time the game starts: press Play on the launcher, or,
+   in game, restart band3 when it asks. Rock Band 3 keeps the save it loaded and would save
+   it over an import made while it runs.
+
+The save it replaces is kept in `save_backups` in the user data folder, a folder per import.
+**Restore a backup** puts one back the same way, and backs up the save it replaces too. Only
+the profile is imported: the song cache and the game's global options stay this PC's. band3 has
+one profile, so a second player's 360 save can only be imported in place of the first's.
+
 ## DLC and custom songs
 
 band3 reads DLC and custom songs (Xbox 360 `CON`, `LIVE` and `PIRS` packages, Rock Band and

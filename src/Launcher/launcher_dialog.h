@@ -35,6 +35,8 @@ struct LauncherHost {
     std::filesystem::path anchor;
     // the game data folder the game would start with now
     std::function<std::filesystem::path()> game_data_root;
+    // the user data folder, the same way
+    std::function<std::filesystem::path()> user_data_root;
     // the refresh rate of the window's display, in Hz (0 when unknown); the
     // launcher paces itself to it, since nothing else does before the game runs
     std::function<double()> refresh_rate;

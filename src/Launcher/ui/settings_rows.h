@@ -69,6 +69,10 @@ enum class Control {
     kSdkSettings,
     // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
     kListenBrainzCheck,
+    // stages a save from an Xbox 360 for the next start (save_import.h)
+    kImportSave,
+    // stages a save an import or restore backed up
+    kRestoreSave,
 };
 
 struct Row {
@@ -91,6 +95,10 @@ struct RowOptions {
     Where where = Where::kLauncher;
     // a row that opens the SDK's settings dialog, where the host can
     bool sdk_settings = false;
+    // the save import's rows, where the host knows the user data folder; Restore
+    // a backup only once there's a backup
+    bool save_import = false;
+    bool save_backups = false;
 };
 
 // the category's sections with the rows visible now; sections without any

@@ -422,6 +422,12 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
         if (category == Category::kGame && name == "Profile") {
             section.rows.push_back(ControlRow(Control::kCharactersList, "Characters screen"));
+            if (options.save_import) {
+                section.rows.push_back(ControlRow(Control::kImportSave, "Import Xbox 360 save"));
+                if (options.save_backups) {
+                    section.rows.push_back(ControlRow(Control::kRestoreSave, "Restore a backup"));
+                }
+            }
         }
         if (category == Category::kVideos && name == "Playback") {
             section.rows.insert(section.rows.begin(),

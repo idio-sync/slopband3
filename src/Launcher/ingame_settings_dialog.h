@@ -36,6 +36,10 @@ struct InGameHost {
     std::function<std::filesystem::path()> anchor;
     // the game data folder the game runs with
     std::function<std::filesystem::path()> game_data_root;
+    // the user data folder the game runs with
+    std::function<std::filesystem::path()> user_data_root;
+    // starts band3 again and closes this one (for an imported save)
+    std::function<void()> restart;
     // the game window's native handle (an HWND), for which monitor it's on
     std::function<void*()> native_window;
     // "Every SDK setting": the SDK's own settings menu, which band3 opens and

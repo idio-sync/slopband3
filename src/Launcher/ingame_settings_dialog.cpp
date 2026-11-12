@@ -156,6 +156,7 @@ void InGameSettingsDialog::EnsureModel() {
             .where = Where::kInGame,
             .config_path = [this] { return config_path_; },
             .game_data_root = host_.game_data_root,
+            .user_data_root = host_.user_data_root,
             .native_window = host_.native_window,
             .save = [this] { return Save(); },
             .left =
@@ -183,6 +184,7 @@ void InGameSettingsDialog::EnsureModel() {
                     SetView(View::kAllSettings);
                     host_.open_all_settings();
                 },
+            .restart = host_.restart,
         });
     videos_ = std::make_unique<ui::VideosScreen>(
         *skin_, ui::VideosHost{

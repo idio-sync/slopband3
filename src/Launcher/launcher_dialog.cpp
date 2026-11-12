@@ -73,6 +73,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .where = Where::kLauncher,
             .config_path = [this] { return host_.config_path; },
             .game_data_root = host_.game_data_root,
+            .user_data_root = host_.user_data_root,
             .native_window = host_.native_window,
             .save = [this] { return Save(); },
             .left = [this] { Back(View::kSettings); },

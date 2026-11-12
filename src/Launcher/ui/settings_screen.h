@@ -17,6 +17,7 @@
 #include "motion.h"
 #include "navigation.h"
 #include "onscreen_keyboard.h"
+#include "save_import_flow.h"
 #include "settings_rows.h"
 #include "skin.h"
 
@@ -42,6 +43,9 @@ struct SettingsScreenHost {
     std::function<std::filesystem::path()> config_path;
     // the game data folder the game would start with now (runs with, in game)
     std::function<std::filesystem::path()> game_data_root;
+    // the user data folder, the same way, where saves are imported to; without
+    // one the save import's rows aren't shown
+    std::function<std::filesystem::path()> user_data_root;
     // the game window's native handle (an HWND), for its display
     std::function<void*()> native_window;
     // writes the model's changes to band3.toml
@@ -181,6 +185,7 @@ private:
     RowOptions options_;
     SettingsDevices devices_;
     FolderPicker picker_;
+    SaveImportFlow save_import_;
 
     Focus focus_ = Focus::kCategories;
     Category category_ = Category::kGame;

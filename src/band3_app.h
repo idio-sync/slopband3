@@ -36,6 +36,7 @@
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
+#include "Content/save_import.h"
 #include "Game/SongCache.h"
 #include "Groovy/groovy_sender.h"
 #include "History/score_history.h"
@@ -367,6 +368,7 @@ class Band3App : public rex::ReXApp {
             .path_defaults = {defaults.game_data_root, defaults.user_data_root},
             .anchor = anchor_,
             .game_data_root = [this] { return RulePaths().game_data_root; },
+            .user_data_root = [this] { return RulePaths().user_data_root; },
             .refresh_rate =
                 [this] {
                   return band3::launcher::DisplayRefreshRate(
@@ -530,6 +532,8 @@ class Band3App : public rex::ReXApp {
     band3::crash_trace::RunCrashTest();
     // a song cache rb3e_delete_songcache marked, before the game mounts it
     band3::song_cache::DeletePending(runtime()->user_data_root());
+    // a save imported or restored in the settings, before the game loads its saves
+    ApplyImportedSave(runtime()->user_data_root());
     // band3's own files the game reads, there before game:\ lists its folders
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(runtime()->user_data_root()))) {
       REXLOG_WARN("Music video marks: can't write the icon");
@@ -701,6 +705,8 @@ class Band3App : public rex::ReXApp {
                 },
             .anchor = [this] { return anchor_; },
             .game_data_root = [this] { return game_data_root(); },
+            .user_data_root = [this] { return user_data_root(); },
+            .restart = [this] { RestartFromPauseMenu(); },
             .native_window =
                 [this]() -> void* { return window() ? window()->GetNativeWindowHandle() : nullptr; },
             .open_all_settings = [this] { SetAllSettingsOpen(true); },
@@ -726,6 +732,33 @@ class Band3App : public rex::ReXApp {
   // as the window's close button: RequestClose skips the close request the
   // button makes (OnWindowCloseRequested), so online play lets go of the
   // router's port mapping and the Rooms server here first
+  // a save the settings staged (save_import.h) in place of the current one
+  static void ApplyImportedSave(const std::filesystem::path& user_data) {
+    const auto result = band3::save_import::ApplyPending(user_data, band3::save_import::NowStamp());
+    if (result.nothing) return;
+    if (!result.applied) {
+      REXLOG_ERROR("Save import: {} wasn't applied, and stays staged for the next start: {}",
+                   result.source, result.problem);
+      return;
+    }
+    if (result.backup.empty()) {
+      REXLOG_INFO("Save import: applied {}; there was no save before it", result.source);
+    } else {
+      REXLOG_INFO("Save import: applied {}; the save it replaced is in {}", result.source,
+                  rex::path_to_utf8(result.backup));
+    }
+  }
+
+  // the settings' restart (an imported save): starts band3 again, which waits
+  // for this one to close, then closes this one as Quit does
+  void RestartFromPauseMenu() {
+    if (!band3::relaunch::StartAgain()) {
+      REXLOG_WARN("Settings: couldn't restart band3; the change applies at the next start");
+      return;
+    }
+    QuitFromPauseMenu();
+  }
+
   void QuitFromPauseMenu() {
     app_context().CallInUIThreadDeferred([this] {
       band3::online::Stop();

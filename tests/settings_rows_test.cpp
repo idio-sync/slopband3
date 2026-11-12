@@ -115,6 +115,31 @@ TEST_CASE("a category lists its sections' visible rows, under their labels") {
     CHECK(Labels(s.Rows(Category::kMidi)[0]).size() == 6);
 }
 
+TEST_CASE("the save import's rows sit under Profile, Restore once there's a backup") {
+    Screen s;
+    auto rows = [&](RowOptions options) {
+        const auto game = CategoryRows(*s.model, Category::kGame, options);
+        const Section* profile = Named(game, "Profile");
+        REQUIRE(profile);
+        return Labels(*profile);
+    };
+    auto has = [](const std::vector<std::string>& labels, std::string_view label) {
+        return std::ranges::find(labels, label) != labels.end();
+    };
+    // without a user data folder to import to, neither
+    auto labels = rows({});
+    CHECK_FALSE(has(labels, "Import Xbox 360 save"));
+    CHECK_FALSE(has(labels, "Restore a backup"));
+    labels = rows({.save_import = true});
+    REQUIRE(has(labels, "Import Xbox 360 save"));
+    CHECK_FALSE(has(labels, "Restore a backup"));
+    labels = rows({.where = Where::kInGame, .save_import = true, .save_backups = true});
+    REQUIRE(labels.size() >= 3);
+    CHECK(labels[labels.size() - 3] == "Characters screen");
+    CHECK(labels[labels.size() - 2] == "Import Xbox 360 save");
+    CHECK(labels.back() == "Restore a backup");
+}
+
 TEST_CASE("Lowest delay sits under the rows it sets") {
     Screen s;
     const auto display = s.Rows(Category::kDisplay);

@@ -43,6 +43,14 @@ void FolderPicker::Start(std::string target, const std::string& from) {
                              false);
 }
 
+void FolderPicker::StartFile(std::string target) {
+    pick_ = std::make_shared<Pick>();
+    target_ = std::move(target);
+    static constexpr SDL_DialogFileFilter kAnyFile[] = {{"All files", "*"}};
+    auto* holder = new std::shared_ptr<Pick>(pick_);
+    SDL_ShowOpenFileDialog(OnPicked, holder, nullptr, kAnyFile, 1, nullptr, false);
+}
+
 std::optional<FolderPicker::Answer> FolderPicker::Take() {
     if (!pick_) return std::nullopt;
 #ifndef _WIN32

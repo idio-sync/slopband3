@@ -103,6 +103,7 @@ add_executable(band3_tests
     milo_scene_paths_test.cpp
     package_scan_test.cpp
     stfs_reader_test.cpp
+    save_import_test.cpp
     json_test.cpp
     score_history_test.cpp
     rhythmverse_test.cpp
@@ -179,6 +180,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
     ${BAND3_ROOT}/src/Content/package_scan.cpp
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
+    ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp

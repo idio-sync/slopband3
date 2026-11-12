@@ -112,6 +112,9 @@ constexpr std::pair<const char*, uint8_t> kPatterns[] = {
     {"Odds", lights::kPatternOdds},   {"Evens", lights::kPatternEvens},
     {"Left", lights::kPatternLeft},   {"Right", lights::kPatternRight}};
 
+// the file dialog's target for the save import, apart from the settings' names
+constexpr std::string_view kSaveImportPick = "save_import";
+
 int Wrap(int value, int delta, int count) { return ((value + delta) % count + count) % count; }
 
 void OpenFolder(const std::filesystem::path& folder) {
@@ -124,8 +127,23 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
     : model_(model),
       skin_(skin),
       host_(std::move(host)),
-      options_{.where = host_.where, .sdk_settings = bool(host_.sdk_settings)},
-      devices_(host_.native_window) {}
+      options_{.where = host_.where,
+               .sdk_settings = bool(host_.sdk_settings),
+               .save_import = bool(host_.user_data_root)},
+      devices_(host_.native_window),
+      save_import_(SaveImportHost{
+          .user_data_root = host_.user_data_root,
+          .show_box = [this](Box box) { ShowBox(std::move(box)); },
+          .note = [this](std::string text, bool good) { Note(std::move(text), good ? color::kGood : color::kBad); },
+          .pick_file = [this] { picker_.StartFile(std::string(kSaveImportPick)); },
+          .restart = host_.where == Where::kInGame && host_.restart
+                         ? std::function<void()>([this] {
+                               // the settings changed meanwhile, as leaving would
+                               if (model_.HasUnsavedChanges() && host_.save) host_.save();
+                               host_.restart();
+                           })
+                         : std::function<void()>(),
+      }) {}
 
 SettingsScreen::~SettingsScreen() = default;
 
@@ -209,6 +227,8 @@ std::string SettingsScreen::RowValue(const Row& row) const {
             return path.empty() ? "band3.toml" : rex::path_to_utf8(path.filename());
         }
         case Control::kLowestDelay: return "Apply";
+        case Control::kImportSave: return save_import_.ImportValue();
+        case Control::kRestoreSave: return save_import_.RestoreValue();
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
@@ -538,6 +558,12 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     case Control::kSdkSettings:
         if (delta == 0 && host_.sdk_settings) host_.sdk_settings();
         break;
+    case Control::kImportSave:
+        if (delta == 0) save_import_.Import();
+        break;
+    case Control::kRestoreSave:
+        if (delta == 0) save_import_.Restore();
+        break;
     case Control::kLightsDevice: {
         const std::vector<DeviceRow> devices = Devices();
         if (delta == 0) {
@@ -853,6 +879,15 @@ void SettingsScreen::Finish(After after) {
 void SettingsScreen::TakeFolderPick() {
     const auto answer = picker_.Take();
     if (!answer) return;
+    if (answer->target == kSaveImportPick) {
+        if (!answer->error.empty()) {
+            REXLOG_WARN("Launcher: the file dialog failed: {}", answer->error);
+            Note("The file window didn't open: " + answer->error, color::kBad);
+        } else if (answer->folder) {
+            save_import_.Picked(rex::to_path(*answer->folder));
+        }
+        return;
+    }
     if (!answer->error.empty()) {
         REXLOG_WARN("Launcher: the folder dialog failed: {}", answer->error);
         problems_[answer->target] = "The folder window didn't open: " + answer->error;
@@ -884,6 +919,10 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     TakeFolderPick();
     TakeLastfmSignIn();
     GameData(false);
+    if (options_.save_import) {
+        save_import_.Refresh();
+        options_.save_backups = save_import_.HasBackups();
+    }
     devices_.Refresh(model_, category_);
 
     // the rows showing, before the input moves over them
@@ -1390,6 +1429,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
                     "want appearing in the game.";
             break;
+        case Control::kImportSave: about = save_import_.ImportAbout(); break;
+        case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
         case Control::kSdkSettings:
             about = "The SDK's own settings, the key binds too. Saving there rewrites band3.toml "
                     "with every setting, not only what you changed.";
