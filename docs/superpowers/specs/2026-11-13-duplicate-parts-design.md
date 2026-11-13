@@ -1,7 +1,7 @@
 # Several players on one part: design
 
 Date: 2026-11-13. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1
-and 2 built ([Progress](#progress)).
+to 3 built ([Progress](#progress)).
 
 ## Goal
 
@@ -294,6 +294,18 @@ track counts (only songs past 16 are logged), freeing the fallback's chart copie
 watchers may outlive the `SongData`).
 
 The shared smasher plate shows: player 2's frets light with player 1's presses, notes or not.
+
+**Step 3**: no sinks in front of `MasterAudio` after all. With step 2 each player has a track
+of their own, and `MasterAudio`'s callbacks take the player's track (the clone's or the
+original's), so hooking them is enough: Hit marks a player succeeding; Miss, Pass (a note let
+by), ReleaseGem (a sustain let go) and MuteTrack(int) (`BeatMatcher::Enable(false)`, failing
+out) mark them missing and reach the stem only when nobody else on it is succeeding;
+ResetTrack(int, false) (`Leave`) waits for the stem's last player; SetTrack (the stem's
+owner: whammy, Ignore) and SetFX(int) (`GemPlayer::SetReverb`) are the first player's;
+Jump (restart, seek) clears the misses. The harness can't hear a stem (autoplay keeps it on),
+so a throwaway build with autoplay on player 1 only logged the decisions: all of player 2's
+misses kept the stem playing. Not covered: drum fills (`FadeOutDrums`/`RestoreDrums`) and
+button-mashing mode, still per stem.
 
 ## Decisions
 

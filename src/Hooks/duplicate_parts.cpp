@@ -4,6 +4,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -237,6 +238,16 @@ std::map<uint32_t, std::vector<OwnObject>> g_own_objects;
 // (SongData, track) plays the song's chart, others a copy
 std::map<std::pair<uint32_t, uint32_t>, uint32_t> g_track_owner;
 
+// A song with clones: which players' tracks play one audio stem, and how each is
+// doing, for MasterAudio's hooks below. By track, as MasterAudio's callbacks are.
+struct PartAudio {
+    std::vector<uint32_t> source;  // the track it was cloned from, or itself
+    std::vector<uint8_t> failing;  // missed since its last hit
+    std::vector<uint8_t> left;     // its player left the song
+};
+// per SongData
+std::map<uint32_t, PartAudio> g_part_audio;
+
 // element i of the pointer vector at object + list
 uint32_t VectorAt(uint8_t* base, uint32_t object, uint32_t list, uint32_t i) {
     return Load32(base, Load32(base, object + list) + i * 4);
@@ -315,6 +326,8 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
     }
     std::vector<bool> taken(types.size(), false);
     std::vector<OwnObject> own;
+    PartAudio audio;
+    for (uint32_t i = 0; i < types.size(); i++) audio.source.push_back(i);
 
     const uint32_t end = Load32(base, configs + kConfigsEnd);
     for (uint32_t c = Load32(base, configs + kConfigsBegin); c < end; c += kConfigSize) {
@@ -340,12 +353,16 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
         const uint32_t clone = CloneTrack(ctx, base, song_data, source, own);
         types.push_back(types[source]);
         taken.push_back(true);
+        audio.source.push_back(static_cast<uint32_t>(source));
         REXLOG_INFO("duplicate_parts: track {} is a clone of track {} (type {})", clone, source,
                     types[source]);
     }
     if (!own.empty()) {
+        audio.failing.assign(audio.source.size(), 0);
+        audio.left.assign(audio.source.size(), 0);
         std::lock_guard lock(g_mutex);
         g_own_objects[song_data] = std::move(own);
+        g_part_audio[song_data] = std::move(audio);
     }
 }
 }  // namespace
@@ -370,6 +387,7 @@ extern "C" REX_FUNC(SongData__dt) {
             g_own_objects.erase(it);
         }
         std::erase_if(g_track_owner, [&](const auto& e) { return e.first.first == song_data; });
+        g_part_audio.erase(song_data);
     }
     __imp__SongData__dt(ctx, base);
 }
@@ -452,4 +470,145 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     REXLOG_INFO("duplicate_parts: player slot {} plays a copy of shared track {}'s notes", slot,
                 track);
     r3.u64 = copy;
+}
+
+// The part's audio ---------------------------------------------------------------
+//
+// A clone plays its part's audio stem, so MasterAudio hears two players on one
+// stem: each one's hits unmute it and misses mute it, and its owner (whose
+// whammy bends the pitch, whose Ignore counts) is whoever set the track last.
+// Its callbacks take the player's track, the clone's or the original's, so the
+// hooks below tell the players apart: a miss mutes the stem only while nobody
+// else on it is succeeding, the part's first player owns it, and a player
+// failing out or leaving doesn't mute or reset a stem another still plays.
+
+extern "C" void __imp__MasterAudio__Hit(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__Miss(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__Pass(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__ReleaseGem(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__SetTrack(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__MuteTrack_8277EB70(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__ResetTrack_8277F918(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__SetFX_8277E928(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MasterAudio__Jump(PPCContext& ctx, uint8_t* base);
+
+namespace {
+// MasterAudio: its SongData* +56
+constexpr uint32_t kMasterAudioSongData = 56;
+
+// the song's PartAudio, when it has clones and `track` is one of its tracks
+PartAudio* FindPartAudio(uint8_t* base, uint32_t audio, int32_t track) {
+    const auto it = g_part_audio.find(Load32(base, audio + kMasterAudioSongData));
+    if (it == g_part_audio.end() || track < 0 ||
+        static_cast<size_t>(track) >= it->second.source.size()) {
+        return nullptr;
+    }
+    return &it->second;
+}
+
+// another player on track's stem who hasn't left (and, with `succeeding`, isn't
+// missing)
+bool OtherPlayer(const PartAudio& a, int32_t track, bool succeeding) {
+    for (size_t i = 0; i < a.source.size(); i++) {
+        if (static_cast<int32_t>(i) != track && a.source[i] == a.source[track] && !a.left[i] &&
+            (!succeeding || !a.failing[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// a player on `track` missed: true keeps the stem playing for another who isn't
+bool KeepPlaying(uint8_t* base, uint32_t audio, int32_t track) {
+    std::lock_guard lock(g_mutex);
+    PartAudio* a = FindPartAudio(base, audio, track);
+    if (!a) return false;
+    a->failing[track] = 1;
+    return OtherPlayer(*a, track, true);
+}
+
+// `track` is a clone: the part's first player owns the stem
+bool IsClone(uint8_t* base, uint32_t audio, int32_t track) {
+    std::lock_guard lock(g_mutex);
+    const PartAudio* a = FindPartAudio(base, audio, track);
+    return a && a->source[track] != static_cast<uint32_t>(track);
+}
+}  // namespace
+
+// MasterAudio::Hit(track, ms, gem, ...): the player is succeeding
+extern "C" REX_FUNC(MasterAudio__Hit) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32)) a->failing[ctx.r4.s32] = 0;
+    }
+    __imp__MasterAudio__Hit(ctx, base);
+}
+
+// MasterAudio::Miss(track, ...): mutes the stem
+extern "C" REX_FUNC(MasterAudio__Miss) {
+    if (KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    __imp__MasterAudio__Miss(ctx, base);
+}
+
+// MasterAudio::Pass(track, ms, gem, missed): a note let by mutes the stem
+extern "C" REX_FUNC(MasterAudio__Pass) {
+    if (ctx.r6.u32 & 0xFF && KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    __imp__MasterAudio__Pass(ctx, base);
+}
+
+// MasterAudio::ReleaseGem(track, ...): a sustain let go early mutes the stem
+// (when it's the stem's last played note)
+extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
+    {
+        std::lock_guard lock(g_mutex);
+        const PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32);
+        if (a && OtherPlayer(*a, ctx.r4.s32, true)) return;
+    }
+    __imp__MasterAudio__ReleaseGem(ctx, base);
+}
+
+// MasterAudio::SetTrack(const UserGuid&, track): makes the player the stem's owner
+extern "C" REX_FUNC(MasterAudio__SetTrack) {
+    if (IsClone(base, ctx.r3.u32, ctx.r5.s32)) return;
+    __imp__MasterAudio__SetTrack(ctx, base);
+}
+
+// MasterAudio::SetFX(track, core, on): GemPlayer::SetReverb, the overdrive
+// reverb; a stem has one, the first player's
+extern "C" REX_FUNC(MasterAudio__SetFX_8277E928) {
+    if (IsClone(base, ctx.r3.u32, ctx.r4.s32)) return;
+    __imp__MasterAudio__SetFX_8277E928(ctx, base);
+}
+
+// MasterAudio::MuteTrack(track), from BeatMatcher::Enable(false): the player
+// failed out
+extern "C" REX_FUNC(MasterAudio__MuteTrack_8277EB70) {
+    if (KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    __imp__MasterAudio__MuteTrack_8277EB70(ctx, base);
+}
+
+// MasterAudio::ResetTrack(track, joined), from Leave (false) and a player
+// joining mid-song (true): a player leaving makes the stem background audio
+extern "C" REX_FUNC(MasterAudio__ResetTrack_8277F918) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32)) {
+            const bool joined = ctx.r5.u32 & 0xFF;
+            a->left[ctx.r4.s32] = !joined;
+            if (!joined && OtherPlayer(*a, ctx.r4.s32, false)) return;
+        }
+    }
+    __imp__MasterAudio__ResetTrack_8277F918(ctx, base);
+}
+
+// MasterAudio::Jump(ms): a restart or seek resets every stem; so are the players
+extern "C" REX_FUNC(MasterAudio__Jump) {
+    {
+        std::lock_guard lock(g_mutex);
+        const auto it = g_part_audio.find(Load32(base, ctx.r3.u32 + kMasterAudioSongData));
+        if (it != g_part_audio.end()) {
+            std::fill(it->second.failing.begin(), it->second.failing.end(), 0);
+        }
+    }
+    __imp__MasterAudio__Jump(ctx, base);
 }

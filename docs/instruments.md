@@ -284,10 +284,12 @@ overdrive and streak.
 - With the setting off, a part someone has can be highlighted but not picked, as in Rock
   Band 3.
 
+- The part's audio keeps playing while any of its players is hitting notes, and cuts out
+  only when they're all missing. Whammy and the overdrive reverb follow its first player.
+
 Still to come (see the
-[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): the part's audio follows
-its first player's hits and misses, and a song with a shared part still saves its scores like
-any other.
+[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): a song with a shared part
+still saves its scores like any other, and the players' strikelines light up together.
 
 ## Controller lag
 
