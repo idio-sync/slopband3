@@ -555,12 +555,17 @@ API isn't documented, so a change on its side can break the tab until band3 foll
 
 Rock Band 3's online features (leaderboards, Battles, setlists shared with friends,
 Rock Central's goals) talked to Harmonix's Rock Central, which closed.
-[GoCentral](https://github.com/ihatecompvir/GoCentral) is a fan-run replacement that
-RB3Enhanced players use. Set `username` (**Profile name**, Settings > Game) to a name of your
-own, turn on `gocentral` (**Leaderboards and battles**, Settings > Online), then restart; or
-do it in the [launcher](settings.md#the-launcher)'s Settings and press Play. band3 then logs into
-`gocentral_address`, RB3Enhanced's Xbox 360 server (`gocentral-xbox.rbenhanced.rocks`)
-unless you run your own, as RB3Enhanced does on a console with Xbox Live blocked.
+[GoCentral](https://github.com/ihatecompvir/GoCentral) is a fan-run, open source replacement.
+Set `username` (**Profile name**, Settings > Game) to a name of your own, turn on `gocentral`
+(**Leaderboards and battles**, Settings > Online), set `gocentral_address` (**Server**) to the
+server you'll use, then restart; or do it in the [launcher](settings.md#the-launcher)'s
+Settings and press Play. band3 then sends the game's Rock Central traffic to that server, as
+RB3Enhanced does on a console with Xbox Live blocked.
+
+band3 doesn't come with a server set. Use one you run yourself, from GoCentral's source, or
+one whose operator has said band3 may connect. RBEnhanced's servers (GoCentral and Liveless
+Rooms) are for RB3Enhanced on real consoles and the emulators they approve, and band3 is
+neither: ask them before connecting to one.
 
 GoCentral knows Xbox players by their name alone, with no password: anyone using
 your name logs in as you. band3 won't connect while `username` is blank or "User",
@@ -631,8 +636,10 @@ host's game is.
 
 **Setup:** turn on `liveless` and `liveless_rooms` (**Play online** and **Rooms**, Settings >
 Online), set `username` (Settings > Game) and `liveless_rooms_server` (**Rooms server**) to
-the server you'll use, then restart. band3 doesn't come with a server set. As with GoCentral,
-the server knows you by your name alone, so band3 won't log in while it's blank or "User".
+the server you'll use, then restart. band3 doesn't come with a server set: as with
+[GoCentral](#gocentral-rock-central), use one you run or one whose operator lets band3 in,
+and ask RBEnhanced before using theirs. The server knows you by your name alone, so band3
+won't log in while it's blank or "User".
 
 **The Rooms panel** shows your code, the server, the connection's state and the last error.
 Open it with **F10** (`bind_liveless_rooms`), or once online with **Xbox Live Options** →

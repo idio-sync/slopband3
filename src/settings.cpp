@@ -559,13 +559,14 @@ REXCVAR_DEFINE_BOOL(midi_guitar_invert_pedal, false, "Band3/Controllers/MIDI gui
 // Band3/Online
 
 REXCVAR_DEFINE_BOOL(gocentral, false, "Band3/Online",
-    "Connect to GoCentral, the fan-run Rock Central server RB3Enhanced uses, for "
-    "leaderboards, battles and setlist sharing. Needs username set: it's your account "
-    "there, with no password, so pick one nobody else uses")
+    "Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, "
+    "battles and setlist sharing. Needs gocentral_address and username set: the name is your "
+    "account there, with no password, so pick one nobody else uses")
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_STRING(gocentral_address, "gocentral-xbox.rbenhanced.rocks", "Band3/Online",
-    "The GoCentral server to connect to: RB3Enhanced's Xbox 360 one, or your own")
+REXCVAR_DEFINE_STRING(gocentral_address, "", "Band3/Online",
+    "The GoCentral server to connect to: one you run, or one whose operator lets band3 "
+    "connect. None is set by default")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(liveless, false, "Band3/Online",

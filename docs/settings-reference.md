@@ -328,8 +328,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to GoCentral, the fan-run Rock Central server RB3Enhanced uses, for leaderboards, battles and setlist sharing. Needs username set: it's your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
-| `gocentral_address`<br>Server | `gocentral-xbox.rbenhanced.rocks` | text | The GoCentral server to connect to: RB3Enhanced's Xbox 360 one, or your own *Applies at the next start.* |
+| `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, battles and setlist sharing. Needs gocentral_address and username set: the name is your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
+| `gocentral_address`<br>Server | *(empty)* | text | The GoCentral server to connect to: one you run, or one whose operator lets band3 connect. None is set by default *Applies at the next start.* |
 
 ## Other Apps
 

@@ -6,9 +6,6 @@
 
 namespace band3::online {
 
-// The GoCentral server RB3Enhanced's Xbox 360 builds connect to.
-inline constexpr std::string_view kDefaultGoCentral = "gocentral-xbox.rbenhanced.rocks";
-
 // The UDP port RB3 plays online on, as RB3Enhanced's Liveless has it.
 inline constexpr uint16_t kGamePort = 9103;
 

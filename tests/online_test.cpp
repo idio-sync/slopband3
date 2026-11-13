@@ -30,7 +30,7 @@ TEST_CASE("other hosts are left alone") {
     CHECK_FALSE(IsRockCentralHost(".hmxservices.com"));
     CHECK_FALSE(IsRockCentralHost("hmxservices.com"));
     CHECK_FALSE(IsRockCentralHost("example.com"));
-    CHECK_FALSE(IsRockCentralHost("gocentral-xbox.rbenhanced.rocks"));
+    CHECK_FALSE(IsRockCentralHost("gocentral.example.com"));
     CHECK_FALSE(IsRockCentralHost("other.quazal.com"));
 }
 

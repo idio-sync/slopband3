@@ -635,6 +635,27 @@ TEST_CASE("GoCentral warns until the profile name is one of your own") {
     CHECK_FALSE(m.Warning("username"));
 }
 
+TEST_CASE("GoCentral warns until a server is entered, as none is set by default") {
+    Fixture f;
+    f.env.cvars["gocentral"] = Facts(ValueType::kBool, "false");
+    f.env.cvars["gocentral_address"] = Facts(ValueType::kString, "");
+    f.store.values["gocentral"] = "false";
+    f.store.values["gocentral_address"] = "";
+    const Setting table[] = {
+        {.cvar = "gocentral", .category = Category::kOnline, .section = "GoCentral", .label = "GoCentral",
+         .widget = Widget::kCheckbox},
+        {.cvar = "gocentral_address", .category = Category::kOnline, .section = "GoCentral", .label = "Server",
+         .widget = Widget::kText},
+    };
+    SettingsModel m(table, f.env, f.store);
+    // off, nothing to warn about
+    CHECK_FALSE(m.Warning("gocentral_address"));
+    m.Set("gocentral", "true");
+    CHECK(m.Warning("gocentral_address"));
+    m.Set("gocentral_address", "gocentral.example.com");
+    CHECK_FALSE(m.Warning("gocentral_address"));
+}
+
 TEST_CASE("Liveless warns when the game to join isn't an address") {
     Fixture f;
     f.env.cvars["liveless"] = Facts(ValueType::kBool, "false");

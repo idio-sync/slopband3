@@ -775,11 +775,12 @@ constexpr Setting kSettings[] = {
      .about = "The Liveless Rooms server. Logging in registers your profile name there."},
     {.cvar = "gocentral", .category = kOnline, .section = "GoCentral",
      .label = "Leaderboards and battles", .widget = kCheckbox,
-     .about = "Connects to GoCentral, the fan-run server RB3Enhanced uses, for leaderboards, "
-              "battles and shared setlists. Your profile name is your account there."},
+     .about = "Connects to a GoCentral server, a fan-run stand-in for Rock Central, for "
+              "leaderboards, battles and shared setlists. Your profile name is your account "
+              "there."},
     {.cvar = "gocentral_address", .category = kOnline, .section = "GoCentral", .label = "Server",
      .widget = kText, .shown_when = kWithGoCentral,
-     .about = "The GoCentral server: RB3Enhanced's, or your own."},
+     .about = "The GoCentral server: one you run, or one whose operator lets band3 connect."},
 
     // Other Apps
     {.cvar = "http_enabled", .category = kOtherApps, .section = "Web song browser",
@@ -1477,6 +1478,9 @@ std::optional<std::string> SettingsModel::Warning(std::string_view cvar) const {
     if (cvar == "gocentral" && AsBool(Value(cvar)) && !online::IsOwnAccountName(Value("username"))) {
         return "Set the profile name (Settings > Game) to a name of your own first: it's your "
                "GoCentral account, and band3 won't connect as \"User\" or a blank one";
+    }
+    if (cvar == "gocentral_address" && AsBool(Value("gocentral")) && Value(cvar).find_first_not_of(" 	") == std::string::npos) {
+        return "Enter a GoCentral server: one you run, or one whose operator lets band3 connect";
     }
     if (cvar == "liveless_connect" && AsBool(Value("liveless"))) {
         const auto port = AsInt(Value("liveless_port"));

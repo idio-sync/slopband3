@@ -85,8 +85,13 @@ bool StartGoCentral() {
                      "first, it's your account on GoCentral", band3::settings::Username());
         return false;
     }
-    std::string address = startup.gocentral_address;
-    if (address.empty()) address = band3::online::kDefaultGoCentral;
+    // no server by default: RBEnhanced's are for RB3Enhanced on consoles and the
+    // emulators they approve, so the player picks one that lets band3 in
+    const std::string& address = startup.gocentral_address;
+    if (address.empty()) {
+        REXLOG_ERROR("gocentral: no gocentral_address set: enter the GoCentral server you'll use");
+        return false;
+    }
     g_gocentral_server = GuestCopy(address);
     if (!g_gocentral_server) return false;
     REXLOG_INFO("gocentral: Rock Central goes to {}, as {}", address, band3::settings::Username());
