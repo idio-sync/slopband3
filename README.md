@@ -25,6 +25,8 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 
 **Playing**
 - Local multiplayer: up to four players, each controller its own player
+- Players can share a part, such as two guitarists or two drummers, in Quickplay (experimental;
+  [details](docs/instruments.md#sharing-a-part-experimental))
 - DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders, nothing to install
 - Rock Band 3 Deluxe support
 - A Quit button on the main menu
