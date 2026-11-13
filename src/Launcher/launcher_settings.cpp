@@ -290,7 +290,7 @@ constexpr Setting kSettings[] = {
      .label = "Players can share a part (experimental)", .widget = kCheckbox,
      .about = "More than one player can pick the same part, such as two guitarists or two "
               "drummers, in Quickplay songs and setlists. Not online, in battles, career, "
-              "tour or training. For now they all play at the first player's difficulty."},
+              "tour or training. Each plays their own track, at their own difficulty."},
 
     // Display
     {.cvar = "monitor", .category = kDisplay, .section = "Screen", .label = "Monitor",

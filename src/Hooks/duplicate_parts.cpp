@@ -8,6 +8,7 @@
 #include <map>
 #include <mutex>
 #include <utility>
+#include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/Symbol.h"
 #include "src/settings.h"
@@ -17,12 +18,11 @@
 // is prototyping the same on the Wii (its instrument-duplication-new branch).
 //
 // Joining: any instrument joins any player slot, and a third guitar can join. A
-// part someone has stays selectable in Quickplay (songs and setlists), outside
-// battles, while the band isn't online. Loading: a second player of a part
-// shares its track and plays a copy of its note chart, so each hits their own
-// notes. Sharing a track leaves difficulty, overdrive, stars and the part's
-// audio with the part's first player; a track of their own per player (the
-// design's step 2) replaces it.
+// part someone has (not vocals) stays selectable in Quickplay (songs and
+// setlists), outside battles, while the band isn't online. Loading: a second
+// player of a part gets a clone of its track, so difficulty, notes, overdrive
+// and stars are their own; the clone plays the part's audio stem. A song with
+// too many tracks to clone shares the track instead, with a copy of its notes.
 
 namespace {
 
@@ -128,32 +128,92 @@ void DuplicatePartsJoinHook(PPCRegister& r19) {
 
 // Choosing a part -------------------------------------------------------------
 
-// OvershellPartSelectProvider::IsActive(int), after its loop's
-// RepresentSamePart(part, other player's track type): r3 true takes the part off
-// the list. Its other RepresentSamePart, career's required part, stays.
-void DuplicatePartsPartTakenHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3) {
-    if (!(r3.u32 & 0xFF)) return;
-    if (ShareAllowed(GuestBase(), r1.u32, r13)) r3.u64 = 0;
+namespace {
+constexpr uint32_t kTrackVocals = 3;  // TrackType
+// BandUser: mTrackType +16 (BandUser::GetTrackType)
+constexpr uint32_t kBandUserTrackType = 16;
+}  // namespace
+
+// OvershellPartSelectProvider::IsActive(int), at its loop's bl
+// RepresentSamePart(r3 the part's track type, r4 another player's): true skips
+// the call with r3 false (not the same part), leaving the part on the list.
+// Vocals stay one singer to a part: harmonies already give singers parts of
+// their own. IsActive's other RepresentSamePart, career's required part, stays.
+bool DuplicatePartsPartTakenHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3) {
+    if (r3.u32 == kTrackVocals || !ShareAllowed(GuestBase(), r1.u32, r13)) return false;
+    r3.u64 = 0;
+    return true;
 }
 
 // OvershellSlot::ShowChoosePartWait, after its `li r4,11`: a player who picked a
 // part goes on to its difficulty (12) instead of waiting for the band's parts to
-// settle (11), where two players on one part would be told to pick again
-void DuplicatePartsChooseDiffHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r4) {
-    if (ShareAllowed(GuestBase(), r1.u32, r13)) r4.s64 = 12;
+// settle (11), where two players on one part would be told to pick again. r31
+// is the player. Singers wait as before: that's where solo and harmony vocals
+// are sorted out.
+void DuplicatePartsChooseDiffHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r4,
+                                  PPCRegister& r31) {
+    uint8_t* base = GuestBase();
+    if (Load32(base, r31.u32 + kBandUserTrackType) == kTrackVocals) return;
+    if (ShareAllowed(base, r1.u32, r13)) r4.s64 = 12;
 }
 
 // Loading a song --------------------------------------------------------------
+//
+// SongData::PostLoad gives each player a track: its first call,
+// FixUpTrackConfig, has PlayerTrackConfigList::Process hand each player's config
+// the first free track of its type (TrackNumOfType). Before that, a player who
+// would find none gets a clone of the part's track, appended by the game's own
+// SongData::AddTrack: everything the game keeps per track (difficulty, overdrive
+// phrases, star thresholds, the gem display) is then that player's own. The
+// clone copies the note charts, which a song marks as they're hit; the rest of a
+// track's data is only read once loaded (fills, drum maps, rolls, trills, drum
+// mixes, phrase lists), so the clone points at the original's. It keeps the
+// original's audio track, so both play one stem.
 
+extern "C" void __imp__SongData__PostLoad(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__SongData__dt(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__PlayerTrackConfigList__TrackNumOfExactType(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemTrackResourceManager__GetFreeSmasherPlate(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(SongData__AddTrack);
+REX_EXTERN(GameGemList__CopyFrom);
 REX_EXTERN(GameGemDB__Duplicate);
 REX_EXTERN(GameGemList__Reset);
 
 namespace {
-// PlayerTrackConfigList: mTrackTypes vector<TrackType> (+24 begin, +28 end)
+// TrackType
+constexpr int32_t kTrackRealGuitar = 6;
+constexpr int32_t kTrackRealGuitar22Fret = 7;
+constexpr int32_t kTrackRealBass = 8;
+constexpr int32_t kTrackRealBass22Fret = 9;
+constexpr int32_t kTrackNone = 10;  // and above: pending
+
+// SongData (vectors of one pointer per track; begin, end, capacity)
+constexpr uint32_t kSongDataTrackInfos = 0x44;
+constexpr uint32_t kSongDataGemDBs = 0xB0;
+// the per-track lists a clone shares: fills, drum maps, rolls, trills, pro
+// guitar rolls and trills, drum mixes, phrase lists
+constexpr uint32_t kSongDataShared[] = {0x5C, 0x68, 0x74, 0x80, 0x8C, 0x98, 0xA4, 0xBC};
+// SongData::TrackInfo: name (Symbol) +0, audio type +8, audio track +12, TrackType
+// +16, independent slots (bool) +20
+constexpr uint32_t kTrackInfoName = 0;
+constexpr uint32_t kTrackInfoAudioType = 8;
+constexpr uint32_t kTrackInfoAudioTrack = 12;
+constexpr uint32_t kTrackInfoType = 16;
+constexpr uint32_t kTrackInfoIndependent = 20;
+// GameGemDB: vector<GameGemList*> +0, one per difficulty
+// PlayerTrackConfigList: mTrackTypes vector<TrackType> (+24 begin, +28 end);
+// configs +48 begin, +52 end, 36 bytes each with the TrackType at +16; Process
+// hands out tracks only with mNeedsProcessing (+80)
 constexpr uint32_t kTrackTypesBegin = 24;
 constexpr uint32_t kTrackTypesEnd = 28;
+constexpr uint32_t kConfigsBegin = 48;
+constexpr uint32_t kConfigsEnd = 52;
+constexpr uint32_t kConfigSize = 36;
+constexpr uint32_t kConfigType = 16;
+constexpr uint32_t kNeedsProcessing = 80;
+// overdrive phrases keep their tracks in 16 bits (PhraseAnalyzer::PhraseData)
+constexpr size_t kMaxTracks = 16;
+
 // GemTrackResourceManager: vector<SmasherPlateInfo> (+52 begin, +56 end), 20-byte
 // entries: plate RndDir* +8, TrackInstrument +12
 constexpr uint32_t kPlatesBegin = 52;
@@ -162,27 +222,173 @@ constexpr uint32_t kPlateSize = 20;
 constexpr uint32_t kPlateDir = 8;
 constexpr uint32_t kPlateInst = 12;
 constexpr int32_t kInstPending = -2;
-// SongData: vector<GameGemDB*> +0xB0, one per track; GameGemDB: vector<GameGemList*> +0
-constexpr uint32_t kSongDataGemDBs = 0xB0;
 
-// the first player slot seen on each (SongData, track): it plays the song's chart
-std::mutex g_gem_mutex;
+// a clone's own (empty) object in a slot it shares, put back before ~SongData
+struct OwnObject {
+    uint32_t list;  // SongData offset of the per-track vector
+    uint32_t track;
+    uint32_t object;
+};
+
+std::mutex g_mutex;
+// per SongData: the clones' own objects
+std::map<uint32_t, std::vector<OwnObject>> g_own_objects;
+// past kMaxTracks, players share a track: the first player slot seen on each
+// (SongData, track) plays the song's chart, others a copy
 std::map<std::pair<uint32_t, uint32_t>, uint32_t> g_track_owner;
+
+// element i of the pointer vector at object + list
+uint32_t VectorAt(uint8_t* base, uint32_t object, uint32_t list, uint32_t i) {
+    return Load32(base, Load32(base, object + list) + i * 4);
+}
+
+// the first track of `type` that isn't taken, or -1
+int32_t FreeTrack(const std::vector<int32_t>& types, const std::vector<bool>& taken, int32_t type) {
+    for (size_t i = 0; i < types.size(); i++) {
+        if (types[i] == type && !taken[i]) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+// the first track of `type`, or -1
+int32_t FirstTrack(const std::vector<int32_t>& types, int32_t type) {
+    for (size_t i = 0; i < types.size(); i++) {
+        if (types[i] == type) return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+// TrackNumOfType: without a track of their own type, 22-fret pro guitar and
+// bass take the 17-fret one (the game charts one)
+int32_t FallbackType(int32_t type) {
+    if (type == kTrackRealGuitar22Fret) return kTrackRealGuitar;
+    if (type == kTrackRealBass22Fret) return kTrackRealBass;
+    return -1;
+}
+
+// appends a clone of track `source`; returns its index
+uint32_t CloneTrack(PPCContext& ctx, uint8_t* base, uint32_t song_data, uint32_t source,
+                    std::vector<OwnObject>& own) {
+    const uint32_t info = VectorAt(base, song_data, kSongDataTrackInfos, source);
+    const uint32_t index = (Load32(base, song_data + kSongDataTrackInfos + 4) -
+                            Load32(base, song_data + kSongDataTrackInfos)) / 4;
+    PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+    call.r3.u64 = song_data;
+    call.r4.s64 = -1;  // AddTrack appends whatever this says
+    call.r5.u64 = Load32(base, info + kTrackInfoAudioTrack);
+    call.r6.u64 = Load32(base, info + kTrackInfoName);
+    call.r7.u64 = Load32(base, info + kTrackInfoAudioType);
+    call.r8.u64 = Load32(base, info + kTrackInfoType);
+    call.r9.u64 = REX_LOAD_U8(info + kTrackInfoIndependent);
+    SongData__AddTrack(call, base);
+
+    // each difficulty's notes, as GameGemDB::Duplicate copies them
+    const uint32_t from = VectorAt(base, song_data, kSongDataGemDBs, source);
+    const uint32_t to = VectorAt(base, song_data, kSongDataGemDBs, index);
+    const uint32_t lists = (Load32(base, from + 4) - Load32(base, from)) / 4;
+    for (uint32_t d = 0; d < lists; d++) {
+        call = CallContext(ctx.r1.u32, ctx.r13);
+        call.r3.u64 = VectorAt(base, to, 0, d);
+        call.r4.u64 = VectorAt(base, from, 0, d);
+        GameGemList__CopyFrom(call, base);
+    }
+    for (const uint32_t list : kSongDataShared) {
+        const uint32_t slot = Load32(base, song_data + list) + index * 4;
+        own.push_back({list, index, Load32(base, slot)});
+        REX_STORE_U32(slot, VectorAt(base, song_data, list, source));
+    }
+    return index;
+}
+
+// Replays PlayerTrackConfigList::Process' handing out of tracks (configs in
+// order, TrackNumOfType) and clones a track for each player it would leave
+// without one. Vocals aren't shared (the lobby keeps one singer to a part).
+void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
+    const uint32_t song_data = ctx.r3.u32;
+    const uint32_t configs = ctx.r4.u32;
+    if (!configs || !REX_LOAD_U8(configs + kNeedsProcessing)) return;
+
+    std::vector<int32_t> types;
+    const uint32_t infos_end = Load32(base, song_data + kSongDataTrackInfos + 4);
+    for (uint32_t i = Load32(base, song_data + kSongDataTrackInfos); i < infos_end; i += 4) {
+        types.push_back(static_cast<int32_t>(Load32(base, Load32(base, i) + kTrackInfoType)));
+    }
+    std::vector<bool> taken(types.size(), false);
+    std::vector<OwnObject> own;
+
+    const uint32_t end = Load32(base, configs + kConfigsEnd);
+    for (uint32_t c = Load32(base, configs + kConfigsBegin); c < end; c += kConfigSize) {
+        const int32_t type = static_cast<int32_t>(Load32(base, c + kConfigType));
+        if (type < 0 || type >= kTrackNone || type == static_cast<int32_t>(kTrackVocals)) continue;
+        const int32_t fallback = FallbackType(type);
+        int32_t track = FreeTrack(types, taken, type);
+        if (track < 0 && fallback >= 0) track = FreeTrack(types, taken, fallback);
+        if (track >= 0) {
+            taken[track] = true;
+            continue;
+        }
+        // every track of the part is taken: clone the part's first
+        int32_t source = FirstTrack(types, type);
+        if (source < 0 && fallback >= 0) source = FirstTrack(types, fallback);
+        if (source < 0) continue;  // the song hasn't the part
+        if (types.size() >= kMaxTracks) {
+            REXLOG_WARN("duplicate_parts: the song has {} tracks, so a player shares track {} "
+                        "(its overdrive, stars and difficulty follow the track's first player)",
+                        types.size(), source);
+            continue;
+        }
+        const uint32_t clone = CloneTrack(ctx, base, song_data, source, own);
+        types.push_back(types[source]);
+        taken.push_back(true);
+        REXLOG_INFO("duplicate_parts: track {} is a clone of track {} (type {})", clone, source,
+                    types[source]);
+    }
+    if (!own.empty()) {
+        std::lock_guard lock(g_mutex);
+        g_own_objects[song_data] = std::move(own);
+    }
+}
 }  // namespace
 
-// PlayerTrackConfigList::TrackNumOfExactType(TrackType): when every track of the
-// type is taken, the first one, shared, instead of -1 (which fails the song's
-// load: "Couldn't create track of type")
+// SongData::PostLoad(PlayerTrackConfigList*): every MIDI file is read, and no
+// track is handed out yet
+extern "C" REX_FUNC(SongData__PostLoad) {
+    if (REXCVAR_GET(duplicate_parts)) CloneTracksForPlayers(ctx, base);
+    __imp__SongData__PostLoad(ctx, base);
+}
+
+// SongData::~SongData deletes each track's objects: the clones' shared slots get
+// their own objects back first, so each object is deleted once
+extern "C" REX_FUNC(SongData__dt) {
+    const uint32_t song_data = ctx.r3.u32;
+    {
+        std::lock_guard lock(g_mutex);
+        if (const auto it = g_own_objects.find(song_data); it != g_own_objects.end()) {
+            for (const OwnObject& o : it->second) {
+                REX_STORE_U32(Load32(base, song_data + o.list) + o.track * 4, o.object);
+            }
+            g_own_objects.erase(it);
+        }
+        std::erase_if(g_track_owner, [&](const auto& e) { return e.first.first == song_data; });
+    }
+    __imp__SongData__dt(ctx, base);
+}
+
+// PlayerTrackConfigList::TrackNumOfExactType(TrackType): past kMaxTracks, where
+// no track was cloned, the type's first track, shared, instead of -1 (which
+// fails the song's load: "Couldn't create track of type")
 extern "C" REX_FUNC(PlayerTrackConfigList__TrackNumOfExactType) {
     const uint32_t list = ctx.r3.u32;
     const int32_t type = ctx.r4.s32;
     __imp__PlayerTrackConfigList__TrackNumOfExactType(ctx, base);
-    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.s32 != -1) return;
+    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.s32 != -1 ||
+        type == static_cast<int32_t>(kTrackVocals)) {
+        return;
+    }
     const uint32_t begin = Load32(base, list + kTrackTypesBegin);
     const uint32_t end = Load32(base, list + kTrackTypesEnd);
     for (uint32_t i = 0; begin + i * 4 < end; i++) {
         if (static_cast<int32_t>(Load32(base, begin + i * 4)) == type) {
-            REXLOG_INFO("duplicate_parts: track type {} shares track {}", type, i);
             ctx.r3.s64 = i;
             return;
         }
@@ -206,12 +412,12 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 }
 
 // NewTrackWatcherImpl(track, guid, slot, ...), after SongData::GetGemList: r3 is
-// the note chart the new watcher (a player's note tracker) gets, at the track's
-// difficulty; r26 the player slot, r28 the track, r29 the SongData. The first
-// player on a track plays the song's chart; another gets a copy from a copy of
-// the track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
-// first's notes. Copies aren't freed: the design's step 2 gives each player a
-// track instead.
+// the note chart the new watcher (a player's note tracker) gets; r26 the player
+// slot, r28 the track, r29 the SongData. On a shared track (past kMaxTracks) the
+// first player plays the song's chart and another a copy from a copy of the
+// track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
+// first's notes. Those copies aren't freed: the watchers holding them may
+// outlive the SongData.
 void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
     if (!REXCVAR_GET(duplicate_parts) || !r3.u32) return;
@@ -221,11 +427,11 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     const uint32_t slot = r26.u32;
     const uint32_t list = r3.u32;
     {
-        std::lock_guard lock(g_gem_mutex);
+        std::lock_guard lock(g_mutex);
         auto [it, inserted] = g_track_owner.try_emplace({song_data, track}, slot);
         if (inserted || it->second == slot) return;
     }
-    const uint32_t db = Load32(base, Load32(base, song_data + kSongDataGemDBs) + track * 4);
+    const uint32_t db = VectorAt(base, song_data, kSongDataGemDBs, track);
     const uint32_t lists = Load32(base, db);
     const uint32_t lists_end = Load32(base, db + 4);
     int32_t diff = -1;
@@ -239,10 +445,11 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     PPCContext call = CallContext(r1.u32, r13);
     call.r3.u64 = db;
     GameGemDB__Duplicate(call, base);
-    const uint32_t copy = Load32(base, Load32(base, call.r3.u32) + diff * 4);
+    const uint32_t copy = VectorAt(base, call.r3.u32, 0, diff);
     call = CallContext(r1.u32, r13);
     call.r3.u64 = copy;
     GameGemList__Reset(call, base);
-    REXLOG_INFO("duplicate_parts: player slot {} plays a copy of track {}'s notes", slot, track);
+    REXLOG_INFO("duplicate_parts: player slot {} plays a copy of shared track {}'s notes", slot,
+                track);
     r3.u64 = copy;
 }

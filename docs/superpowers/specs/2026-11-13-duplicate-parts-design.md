@@ -1,7 +1,7 @@
 # Several players on one part: design
 
-Date: 2026-11-13. Status: design, decisions agreed the same day ([Decisions](#decisions)). A
-spike (uncommitted, `src/Hooks/duplicate_parts.cpp`) has played a song with two guitarists.
+Date: 2026-11-13. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1
+and 2 built ([Progress](#progress)).
 
 ## Goal
 
@@ -247,16 +247,15 @@ lobby; a song already loaded keeps what it has.
    notes per player, so a doubled song plays. Commit with `duplicate_parts_guitar.b3t`; the
    setting is marked experimental until steps 2-4.
 2. **Track cloning.** `SongData::PostLoad` and `~SongData` overrides; the spike's
-   `TrackNumOfExactType` share and watcher copy stay only as the past-16-tracks fallback,
-   with the copies freed. Log the library's track counts. Commit with the two-guitar
-   harness test.
+   `TrackNumOfExactType` share and watcher copy stay only as the past-16-tracks fallback.
+   Commit with `duplicate_parts_difficulty.b3t`.
 3. **Audio.** The per-player sinks: the stem mutes only while nobody on it hits.
 4. **Saves.** The doubled flag and its hooks; score history's mark. Commit with a test
    that a doubled song leaves the profile's scores alone.
 5. **Overdrive and stars check.** Phrases and unisons in a song with overdrive deploys
    (Deluxe's Autoplay modifier deploys; `tools/overdrive_check.py`), solo stars per player;
    fix what the run shows.
-6. **Smasher plate**, if step 2's screenshots need it.
+6. **Smasher plate**: step 2's screenshots need it (see Progress).
 7. **Docs:** [instruments.md](../../instruments.md) (playing with several players on one
    part), settings docs.
 
@@ -279,6 +278,22 @@ entering the Music Library.
 
 By hand, with real instruments: two people strumming the same part at different
 difficulties, one missing on purpose, listening to the guitar stem; one player failing out.
+
+## Progress
+
+**Step 1** (ac569f3): as designed, plus `RefreshJoinableUsers`' limit of two guitars and pro
+guitars (a third couldn't join), lifted while joining is allowed.
+
+**Step 2**: a clone per extra player, as designed; vocals left out of sharing altogether
+(step 1's `IsActive` bypass let two singers pick Solo Vocals, and its skipped part wait is
+where solo and harmony vocals are sorted out). 20th Century Boy has 11 tracks, so its first
+clone is track 11 and four players reach 14. Harness: two guitars on Expert, 53,364 at the
+check (both scoring); Expert and Easy, each track drawing its own chart, both 100%; quitting
+and loading another song (the clones' `~SongData`) fine. Not done: logging the library's
+track counts (only songs past 16 are logged), freeing the fallback's chart copies (their
+watchers may outlive the `SongData`).
+
+The shared smasher plate shows: player 2's frets light with player 1's presses, notes or not.
 
 ## Decisions
 

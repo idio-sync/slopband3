@@ -1,0 +1,57 @@
+# Two players on Guitar (duplicate_parts) at different difficulties: player 1 on
+# Expert, player 2 on Easy, each on a track of their own (player 2's a clone of
+# the guitar track), each drawing and scoring their own chart on autoplay.
+# Starts on the main menu (main_hub_screen), with player 1 joined, on Rock Band 3
+# Deluxe, on a fresh profile (as multiplayer.b3t: tests/game/boot.b3t, then the
+# welcome hint backed out of), and past Deluxe's "requires a newer build of
+# RB3Enhanced" (Continue), which shows once a boot and takes the next press,
+# player 2's join with it. Sharing one track (no clone) gives both players the
+# difficulty picked last.
+
+set duplicate_parts true
+set autoplay true
+p2 instrument guitar
+sleep 2s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 3s
+p2 press start
+sleep 2500ms
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# player 1: Guitar, the top of the list (which starts on their last part), Expert
+press up
+press up
+press up
+sleep 500ms
+press green
+sleep 500ms
+press green
+sleep 1500ms
+# player 2: the list starts on Bass, the first part nobody has; up to Guitar
+p2 press up
+p2 press up
+p2 press up
+sleep 700ms
+p2 press green
+sleep 1500ms
+# straight to the difficulty: Easy, the top of the list
+p2 press up
+p2 press up
+p2 press up
+sleep 500ms
+p2 press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+wait frames=3600 timeout=120s
+screenshot duplicate-parts-difficulty
+# about 30,800 here: Expert alone scores about 27,000 by now
+expect score>=29000
