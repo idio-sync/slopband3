@@ -9,7 +9,6 @@
 
 #include "generated/band3_init.h"
 #include "src/app_quit.h"
-#include "src/build_tag.h"
 #include "src/Net/events.h"
 #include "src/Game/SongCache.h"
 #include "src/Hooks/heap_track.h"
@@ -163,15 +162,20 @@ static void PrintDebugHandler(PPCContext& ctx, uint8_t* base) {
     ReturnInt(ctx, base, 1);
 }
 
-// {rb3e_api_version}: RB3E's DTA API version, which Deluxe checks before
-// using any of these; band3 answers as the version it follows (1, the song
-// track and gem queries below)
-static void ApiVersionHandler(PPCContext& ctx, uint8_t* base) { ReturnInt(ctx, base, 1); }
+// RB3E's DTA API version band3 follows (1, the song track and gem queries below)
+static constexpr int kRb3eApiVersion = 1;
 
-// {rb3e_build_tag}: RB3E's is its git describe; band3's the same, named, as
-// the Liveless Rooms server gets it
+// {rb3e_api_version}: which Deluxe checks before using any of these
+static void ApiVersionHandler(PPCContext& ctx, uint8_t* base) {
+    ReturnInt(ctx, base, kRb3eApiVersion);
+}
+
+// {rb3e_build_tag}: RB3E's is its git describe. band3 isn't an RB3E build but
+// its own reimplementation, so it says that and the API it follows; Deluxe
+// shows it after "RB3Enhanced " on its main menu. band3's build is on its hub.
 static void BuildTagHandler(PPCContext& ctx, uint8_t* base) {
-    ReturnSymbol(ctx, base, std::string("band3 ") + band3::BuildTag(), "unknown");
+    ReturnSymbol(ctx, base, "built into band3 (API " + std::to_string(kRb3eApiVersion) + ")",
+                 "unknown");
 }
 
 // RB3E's build's commit; band3's build doesn't record one
