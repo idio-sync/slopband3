@@ -1,20 +1,4 @@
-#pragma once
-#include <string_view>
-
-// The web server's page (http_server.h): the song library, searchable and
-// filterable, with a button that selects a song in the game's Music Library.
-// It uses RB3E's endpoints, so RB3E's own page (rb3e_index.html in the game
-// data root) can replace it, and this one works against RB3E too. band3's own
-// (/album_art, /song_details, /status) add album art, difficulties and filters,
-// a song's details, and a banner saying what the game is doing; without them
-// the page goes on as RB3E's endpoints allow. Nothing loads from outside the
-// server: the logo and favicon are band3.ico's 32x32 image, as a PNG data URI
-// (redo them if the icon changes). tools/web_preview.py serves this page
-// without the game, to work on it.
-
-namespace band3::http {
-
-inline constexpr std::string_view kIndexPage = R"html(<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -228,6 +212,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); }
 /* a run that doesn't count toward bests: modified or slowed down */
 .run.dim, li.dim { opacity: .55; }
 #more[hidden], #rv-more[hidden] { display: none; }
+/* served by band3-bot (/status's host): no game to select in, nothing of the
+   game's own to look after, and which paired games have a song in Select's place */
+body.bot #karaoke-link, body.bot button.pick, body.bot #dupes, body.bot #rv-updates { display: none; }
+.request .sub { white-space: normal; }
+li > .tag.games { grid-column: 4; grid-row: 1 / span 2; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 #toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 2;
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px;
@@ -355,6 +344,9 @@ let details = null;
 let hasArt = false;
 // the list that's up: the song library, or RhythmVerse's songs ("rv")
 let mode = "library";
+// served by band3-bot, which /status says: the library is its paired games',
+// merged, and Download makes a request of them all
+let bot = false;
 
 // the parts the rows show, and the pro parts the details add
 const PARTS = [["band", "Band"], ["guitar", "Guitar"], ["bass", "Bass"],
@@ -547,6 +539,15 @@ function pickButton(s) {
   return b;
 }
 
+// band3-bot's /song_details: the paired games that have the song, by name
+function gamesTag(d) {
+  const games = (d && d.games) || [];
+  if (!games.length) return el("span");
+  const tag = el("span", "tag games", games.length > 2 ? games.length + " games" : games.join(", "));
+  tag.title = "In " + games.join(", ");
+  return tag;
+}
+
 function row(s) {
   const li = el("li");
   if (hasArt) li.append(art(s));
@@ -555,8 +556,9 @@ function row(s) {
               el("div", "sub", [s.artist, s.album].filter(Boolean).join(" · ")));
   const played = playedLine(s);
   if (played) info.append(played);
-  li.append(info, s.origin ? el("span", "tag", s.origin) : el("span"), pickButton(s));
   const d = details && details[s.shortname];
+  li.append(info, s.origin ? el("span", "tag", s.origin) : el("span"),
+            bot ? gamesTag(d) : pickButton(s));
   if (d) li.append(meters(d));
   li.onclick = () => openSong(s, false);
   return li;
@@ -592,6 +594,7 @@ function openSong(s, random) {
     const facts = [d.year || null, d.genre || null, d.length_ms ? minutes(d.length_ms) : null,
                    d.vocal_parts > 1 ? d.vocal_parts + "-part harmonies" : null];
     body.append(el("div", "facts", facts.filter(Boolean).join(" · ")));
+    if (bot && d.games && d.games.length) body.append(el("div", "facts", "In " + d.games.join(", ")));
     body.append(el("h3", "", "Difficulty"), partsGrid(d.tiers));
   }
   if (histSummary) body.append(songHistory(s));
@@ -804,6 +807,7 @@ async function jump(s) {
 let bannerSong = null, bannerParts = null;
 function showStatus(st) {
   const banner = $("banner");
+  if (st && st.host === "band3-bot") { showBot(st); return; }
   // Select works unless /status says the Music Library is closed
   document.body.classList.toggle("closed", !!st && !st.in_library);
   const p = st && st.playing;
@@ -834,6 +838,25 @@ function showStatus(st) {
   }
 }
 
+// band3-bot's /status: its name and its paired games, in the banner; the
+// first one turns the page over to what the bot does
+function showBot(st) {
+  const games = st.games || [];
+  const names = games.map(g => g.online ? g.name : g.name + " (offline)");
+  $("banner").replaceChildren(el("span", "", (st.name || "band3-bot") + ": " + (games.length
+    ? "requests go to " + names.join(", ")
+    : "no games paired yet, so requests wait for one")));
+  $("banner").hidden = false;
+  if (bot) return;
+  bot = true;
+  document.body.classList.add("bot");
+  document.body.classList.remove("closed");
+  clearTimeout(updatesTimer);
+  // the rows again: Games for Select, Request for Download
+  filter();
+  for (const id of [...rv.rows.keys()]) refreshRow(id);
+}
+
 let statusTimer = null;
 async function pollStatus() {
   clearTimeout(statusTimer);
@@ -849,7 +872,8 @@ async function pollStatus() {
   } catch (e) {
     showStatus(null);
   }
-  statusTimer = setTimeout(pollStatus, 2000);
+  // the bot's games come and go slowly, and its page is open to many
+  statusTimer = setTimeout(pollStatus, bot ? 30000 : 2000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollStatus(); });
 
@@ -1052,10 +1076,10 @@ function rvUpdateButton(s) {
 }
 
 function rvAction(s) {
-  if (updateAvailable(s)) return rvUpdateButton(s);
+  if (updateAvailable(s) && !bot) return rvUpdateButton(s);
   const d = rvState(s);
   // an update downloading: its progress, below
-  if (inGame(s) && !(d && d.update && (d.state === "queued" || d.state === "downloading"))) {
+  if (inGame(s) && !bot && !(d && d.update && (d.state === "queued" || d.state === "downloading"))) {
     return rvSelectButton(s);
   }
   if (!s.download && !(d && d.state === "done")) {
@@ -1065,9 +1089,11 @@ function rvAction(s) {
       : "Download it from its RhythmVerse page";
     return a;
   }
-  const b = el("button", "dl", "Download");
+  // the bot asks its paired games to download it
+  const b = el("button", "dl", bot ? "Request" : "Download");
   b.onclick = e => { e.stopPropagation(); download(s); };
   if (s.host) b.title = "From " + s.host;
+  if (bot) b.title = "Ask for it: every paired game downloads it";
   if (!d) return b;
   if (d.state === "failed") {
     b.textContent = "Retry";
@@ -1076,7 +1102,7 @@ function rvAction(s) {
   }
   b.className = "dl plain";
   b.disabled = true;
-  b.textContent = d.state === "done" ? "Downloaded" : d.state === "queued" ? "Waiting"
+  b.textContent = d.state === "done" ? "Downloaded" : d.state === "queued" ? (bot ? "Requested" : "Waiting")
     : d.total ? Math.min(99, Math.floor(100 * d.received / d.total)) + "%" : megabytes(d.received);
   return b;
 }
@@ -1086,6 +1112,14 @@ function rvAction(s) {
 function libraryTag(s) {
   const d = rv.downloads.get(s.file_id);
   const downloaded = rvState(s) && rvState(s).state === "done";
+  // the bot's: who asked for it, how each game's getting on in its tooltip;
+  // downloaded is any paired game having it
+  if (bot) {
+    if (d && d.requested_by) return ["Requested by " + d.requested_by, gameStates(d).join(" · ")];
+    if (s.downloaded) return ["In library", "A paired game has this song"];
+    if (inLibrary(s)) return ["Similar in library", "Another chart of this artist and title is in a paired game"];
+    return [null, null];
+  }
   if (updateAvailable(s)) return ["Update available", "RhythmVerse has a newer version than the one band3 downloaded"];
   if (updateDownloading(s)) return ["Updating", "Downloading RhythmVerse's newer version"];
   if (updatePending(s)) return ["Updated at next launch", "The newer version is downloaded; band3 puts it in place of the old one (kept as .replaced) when it next starts"];
@@ -1266,17 +1300,19 @@ function openRvSong(s) {
   by.append((s.author ? " · " : "") + rest.filter(Boolean).join(" · "));
   body.append(by);
   const [have, why] = libraryTag(s);
-  if (have) body.append(el("div", "facts", have + ": " + why.charAt(0).toLowerCase() + why.slice(1) + "."));
+  const request = bot && rv.downloads.get(s.file_id);
+  if (request && request.requested_by) body.append(requestFacts(request));
+  else if (have) body.append(el("div", "facts", have + ": " + why.charAt(0).toLowerCase() + why.slice(1) + "."));
   body.append(el("h3", "", "Difficulty"), partsGrid(s.tiers));
   const actions = el("div", "actions");
   const close = el("button", "plain", "Close");
   close.onclick = () => $("sheet").close();
   actions.append(close, rvPageLink(s, "RhythmVerse page"));
-  if (inGame(s) || s.download || rvState(s)) {
+  if ((inGame(s) && !bot) || s.download || rvState(s)) {
     const action = rvAction(s);
     if (action.tagName === "BUTTON") action.addEventListener("click", () => $("sheet").close());
     // Select as well as Update, for a song the game has
-    if (updateAvailable(s) && inGame(s)) actions.append(rvSelectButton(s));
+    if (updateAvailable(s) && inGame(s) && !bot) actions.append(rvSelectButton(s));
     actions.append(action);
   }
   body.append(actions);
@@ -1361,6 +1397,8 @@ async function download(s, update) {
     }
     rv.downloads.set(s.file_id, {file_id: s.file_id, title: s.title, state: "queued", received: 0,
                                  total: s.size, song_id: s.song_id, update: !!update});
+    // the bot says what it made of the request
+    if (bot) toast(text || `Requested “${s.title}”`);
     waitingSince = null;
     refreshRow(s.file_id);
     pollDownloads();
@@ -1386,7 +1424,7 @@ async function pollDownloads() {
       const was = rv.downloads.get(d.file_id);
       rv.downloads.set(d.file_id, d);
       if (was && was.state !== d.state) {
-        if (d.state === "done") toast(`Downloaded “${d.title}”`);
+        if (d.state === "done") toast(bot ? `Every game has “${d.title}”` : `Downloaded “${d.title}”`);
         if (d.state === "failed") toast(`Couldn't download “${d.title}”: ${d.error}`);
       } else if (was && d.in_library && was.in_library === false) {
         toast(`“${d.title}” is in the game`);
@@ -1396,6 +1434,14 @@ async function pollDownloads() {
     }
     // an update moving from newer to ready
     if (updatesOpen()) showUpdatesSheet();
+    if (requestsOpen()) showRequests();
+    if (bot) {
+      showRequestsNote(res.downloads);
+      // a request waits on games that are off, so not as often as a download
+      clearTimeout(downloadsTimer);
+      if (busy) downloadsTimer = setTimeout(pollDownloads, 5000);
+      return;
+    }
     const done = res.downloads.filter(d => d.state === "done" && !d.update);
     // in_library is null while the game's busy: still waiting, as far as anyone knows
     // only songs with a song ID can be seen joining the game
@@ -1430,6 +1476,72 @@ async function pollDownloads() {
   } catch (e) {}
 }
 
+// ---- band3-bot's requests: its /rv/downloads, each with who asked for it and
+// how each paired game is getting on (games)
+const GAME_STATES = {queued: "waiting", downloading: "downloading", done: "downloaded",
+                     in_library: "in the game", have: "had it", failed: "failed",
+                     not_hosted: "can't download it", no_folder: "no songs folder",
+                     // the bot's own: the game hasn't said yet, or an approver hasn't
+                     waiting: "not heard from yet", approval: "waiting for approval"};
+
+// "Living room: 45%" and the like, a game each
+function gameStates(d) {
+  return (d.games || []).map(g => g.name + ": " + (g.state === "downloading" && g.total
+    ? Math.min(99, Math.floor(100 * g.received / g.total)) + "%" : GAME_STATES[g.state] || g.state));
+}
+
+// a request in a song's sheet
+function requestFacts(d) {
+  const box = el("div");
+  box.append(el("div", "facts", "Requested by " + d.requested_by +
+                                (d.state === "failed" && d.error ? " · " + d.error : "")));
+  for (const line of gameStates(d)) box.append(el("div", "facts", line));
+  return box;
+}
+
+function requestsOpen() { return $("sheet").open && $("sheet").dataset.view === "requests"; }
+
+// every request the bot has, newest first
+function showRequests() {
+  const body = $("sheet-body");
+  body.replaceChildren(el("h2", "", "Requests"));
+  const all = [...rv.downloads.values()].filter(d => d.requested_by).reverse();
+  if (!all.length) body.append(el("div", "facts", "Nothing requested yet."));
+  for (const d of all) {
+    const row = el("div", "dupe request");
+    const sub = el("div", "sub", ["Requested by " + d.requested_by, ...gameStates(d)].join(" · "));
+    sub.title = sub.textContent;
+    const state = d.state === "done" ? "In every game" : d.state === "failed" ? "Failed"
+      : d.state === "downloading" ? "Downloading" : "Waiting";
+    const tag = el("span", d.state === "done" ? "tag have" : "tag", state);
+    if (d.error) tag.title = d.error;
+    row.append(el("div", "title", d.title + (d.artist ? " – " + d.artist : "")), sub, tag);
+    body.append(row);
+  }
+  const actions = el("div", "actions");
+  const close = el("button", "plain", "Close");
+  close.onclick = () => $("sheet").close();
+  actions.append(close);
+  body.append(actions);
+}
+
+// the line above RhythmVerse's songs: how many requests, and the way to them
+function showRequestsNote(downloads) {
+  const asked = downloads.filter(d => d.requested_by);
+  const done = asked.filter(d => d.state === "done").length;
+  const note = $("rv-note");
+  note.hidden = !asked.length;
+  if (!asked.length) return;
+  const show = el("button", "", "See them");
+  show.onclick = () => {
+    $("sheet").dataset.view = "requests";
+    showRequests();
+    if (!$("sheet").open) $("sheet").showModal();
+  };
+  note.replaceChildren((asked.length === 1 ? "1 request" : asked.length + " requests") + ", " +
+    (done === asked.length ? "all" : done) + " in every game. ", show);
+}
+
 // the tab the address asks for (#library, #rv, #history), "" for none
 function hashMode() {
   const h = location.hash.slice(1);
@@ -1454,7 +1566,7 @@ function setMode(next) {
                           : mode === "history" ? "Search played songs"
                                                : "Search songs, artists, albums";
   if (mode === "rv" && rv.text === null) rvSearch(false);
-  if (mode === "rv") loadUpdates();
+  if (mode === "rv" && !bot) loadUpdates();
   if (mode === "history") showRecent();
   else showCount();
 }
@@ -1476,7 +1588,7 @@ async function initRhythmVerse() {
   try { saved = localStorage.getItem("band3.mode"); } catch (e) {}
   // a tab asked for in the address (band3's pause menu opens #rv) over the saved one
   if (hashMode() === "rv" || (!hashMode() && saved === "rv")) setMode("rv");
-  else loadUpdates();  // for the count of them on the tab
+  else if (!bot) loadUpdates();  // for the count of them on the tab
 }
 
 // ---- score history (band3's /history/...): each played song's plays and
@@ -1733,7 +1845,7 @@ async function load() {
     const r = await fetch("/list_songs");
     if (!r.ok) throw new Error(await r.text());
     // band3's own endpoints only when the server says it's band3
-    hasArt = r.headers.get("Server") === "band3";
+    hasArt = ["band3", "band3-bot"].includes(r.headers.get("Server"));
     document.body.classList.toggle("plain", !hasArt);
     songs = parseSongs(await r.text());
     libraryKeys = null;
@@ -1780,6 +1892,3 @@ load();
 </script>
 </body>
 </html>
-)html";
-
-}

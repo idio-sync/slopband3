@@ -19,3 +19,25 @@ function(band3_embed_file target input name)
     target_sources(${target} PRIVATE "${out}")
     target_include_directories(${target} PRIVATE "${dir}")
 endfunction()
+
+# Text compiled into band3 as a std::string_view: the web server's library page
+# (web/library.html), which band3-bot's build takes from the same file. The
+# header, made again when the file changes (embed_text_write.cmake), holds
+#   namespace <namespace> { inline constexpr std::string_view <name> = R"<delim>(...)<delim>"; }
+# with line endings as LF, whatever the checkout has. A raw string this long is
+# fine for clang and GCC, not for MSVC (the unit tests), so only band3 takes it.
+function(band3_embed_text target input header namespace name delim)
+    set(dir "${CMAKE_CURRENT_BINARY_DIR}/embedded")
+    set(out "${dir}/${header}")
+    add_custom_command(
+        OUTPUT "${out}"
+        COMMAND ${CMAKE_COMMAND} "-DIN=${input}" "-DOUT=${out}" "-DNAMESPACE=${namespace}"
+            "-DNAME=${name}" "-DDELIM=${delim}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/embed_text_write.cmake"
+        DEPENDS "${input}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/embed_text_write.cmake"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/embed_text.h.in"
+        COMMENT "Embedding ${header}"
+        VERBATIM)
+    target_sources(${target} PRIVATE "${out}")
+    target_include_directories(${target} PRIVATE "${dir}")
+endfunction()

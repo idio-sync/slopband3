@@ -193,9 +193,78 @@ class StatusTest(unittest.TestCase):
 
 
 class PageTest(unittest.TestCase):
-    def test_takes_the_page_out_of_the_header(self):
-        header = 'inline constexpr std::string_view kIndexPage = R"html(<p>hi</p>\n)html";\n'
-        self.assertEqual(web_preview.index_page(header), '<p>hi</p>\n')
+    def test_the_page_is_web_library_html(self):
+        with open(web_preview.PAGE, encoding='utf-8') as f:
+            page = f.read()
+        self.assertTrue(page.startswith('<!DOCTYPE html>'))
+        # cmake/embed.cmake builds it in as R"html(...)html", which this would end
+        self.assertNotIn(')html"', page)
+
+    def test_its_bot_mode_turns_on_from_status(self):
+        with open(web_preview.PAGE, encoding='utf-8') as f:
+            page = f.read()
+        self.assertIn('st.host === "band3-bot"', page)
+
+
+class BotTest(unittest.TestCase):
+    """--bot's endpoints, as band3-bot answers the page's."""
+
+    SONGS = [{'shortname': n, 'details': {'genre': '', 'tiers': {}}} for n in ('a', 'b', 'c')]
+
+    def test_status_says_its_the_bot(self):
+        status = web_preview.bot_status()
+        self.assertEqual(status['host'], 'band3-bot')
+        self.assertTrue(status['name'])
+        self.assertEqual([set(g) for g in status['games']], [{'name', 'online'}] * 2)
+
+    def test_details_say_which_games_have_each_song(self):
+        details = json.loads(web_preview.bot_details(self.SONGS))
+        self.assertEqual(details['a']['games'], ['Living room', 'Den'])
+        self.assertEqual(details['b']['games'], ['Living room'])
+        self.assertEqual(details['a']['genre'], '')
+
+    def test_answers_only_what_the_bot_does(self):
+        for path in ('/', '/list_songs', '/song_details', '/status', '/album_art', '/rv/search',
+                     '/rv/downloads', '/rv/download', '/song_123'):
+            self.assertTrue(web_preview.bot_answers(path), path)
+        for path in ('/jump', '/history/summary', '/library/duplicates', '/rv/updates', '/rv/check',
+                     '/karaoke', '/live/events', '/song_x'):
+            self.assertFalse(web_preview.bot_answers(path), path)
+
+    def test_merged_state(self):
+        merge = lambda *states: web_preview.bot_merge([{'state': s} for s in states])
+        self.assertEqual(merge('done', 'in_library', 'have'), 'done')
+        self.assertEqual(merge('done', 'downloading'), 'downloading')
+        self.assertEqual(merge('in_library', 'no_folder'), 'failed')
+        self.assertEqual(merge('done', 'queued'), 'queued')
+
+    def test_a_request_goes_to_every_game(self):
+        requests = web_preview.FakeRequests()
+        song = {'file_id': 'x.1', 'title': 'X', 'artist': 'Y', 'song_id': 0, 'size': 100,
+                'download': True}
+        requests.remember([song, dict(song, file_id='x.2', download=False)])
+        self.assertEqual(requests.queue('x.1'), (200, 'Requested \u201cX\u201d'))
+        self.assertEqual(requests.queue('x.2')[0], 409)
+        report = requests.report()
+        self.assertEqual(report['folder'], '')
+        by_id = {d['file_id']: d for d in report['downloads']}
+        # the made-up one someone else asked for, which one game couldn't download
+        self.assertEqual((by_id['preview.req']['requested_by'], by_id['preview.req']['state']),
+                         ('alex', 'failed'))
+        mine = by_id['x.1']
+        self.assertEqual(mine['requested_by'], web_preview.FakeRequests.REQUESTER)
+        self.assertEqual(mine['state'], 'downloading')
+        self.assertEqual([g['name'] for g in mine['games']], ['Living room', 'Den'])
+        for key in ('state', 'received', 'total'):
+            self.assertIn(key, mine['games'][0])
+        self.assertNotIn('x.1', requests.downloaded())
+        # the first game done: some game has it; both: done
+        song_, start, by = requests.requested['x.1']
+        requests.requested['x.1'] = (song_, start - 5, by)
+        self.assertIn('x.1', requests.downloaded())
+        requests.requested['x.1'] = (song_, start - 11, by)
+        self.assertEqual({d['file_id']: d['state'] for d in requests.report()['downloads']}['x.1'],
+                         'done')
 
 
 class RhythmVerseTest(unittest.TestCase):

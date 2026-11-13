@@ -51,10 +51,22 @@
 #include "album_art.h"
 #include "game_assets.h"
 #include "http_game.h"
-#include "http_page.h"
 #include "http_request.h"
 #include "json.h"
 #include "karaoke_page.h"
+// kIndexPage: the web server's page, web/library.html, made into a header at
+// build time (cmake/embed.cmake). The song library, searchable and filterable,
+// with a button that selects a song in the game's Music Library. It uses
+// RB3E's endpoints, so RB3E's own page (rb3e_index.html in the game data root)
+// can replace it, and this one works against RB3E too. band3's own
+// (/album_art, /song_details, /status) add album art, difficulties and filters,
+// a song's details, and a banner saying what the game is doing; without them
+// the page goes on as RB3E's endpoints allow. band3-bot serves the same file,
+// and its /status turns the page's bot mode on. Nothing loads from outside the
+// server: the logo and favicon are band3.ico's 32x32 image, as a PNG data URI
+// (redo them if the icon changes). tools/web_preview.py serves the file
+// without the game, to work on it.
+#include "library_page.h"
 #include "live_events.h"
 #include "local_address.h"
 #include "lyrics.h"

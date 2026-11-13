@@ -46,6 +46,10 @@ function(band3_setup_compile target root)
     band3_embed_file(${target} ${root}/src/ThirdParty/montserrat/Montserrat-ExtraBold.ttf
                      kMontserratExtraBold)
 
+    # the web server's library page (src/Net/http_server.cpp), as library_page.h
+    band3_embed_text(${target} ${root}/web/library.html library_page.h band3::http
+                     kIndexPage html)
+
     # the build tag src/build_tag.cpp gives the log and the Liveless Rooms server
     band3_setup_build_tag(${target} ${root})
 endfunction()

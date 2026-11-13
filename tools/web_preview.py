@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Serve band3's web page without the game, to look at it while changing it.
 
-The page comes from src/Net/http_page.h on every load, so an edit shows on a
+The page comes from web/library.html on every load, so an edit shows on a
 refresh, without a rebuild. The songs and their album art come from the game
 data as the game finds them: a loose file in the game data root first, then
 the title update's archive (patch_xbox.hdr), then the main one. Select can't
@@ -19,11 +19,18 @@ is a singer and a guitarist, its score a steady climb. /game_asset's textures,
 fonts and milo textures come from the game data (the last two through
 band3_milo_font, built with the unit tests too).
 
+--bot answers as band3-bot does instead (the page's bot mode): /status names
+the bot and two paired games, /song_details says which of them has each song,
+Download makes a request that the two games take 4 and 10 s to download, with
+one made-up request already there that one game couldn't download, and what
+the bot doesn't answer (Select, Duplicates, updates, history, karaoke) is a 404.
+
 Usage:
   python tools/web_preview.py                 open http://127.0.0.1:21080/
   python tools/web_preview.py --status playing
   python tools/web_preview.py --port 8000 --address 0.0.0.0
   python tools/web_preview.py --game-data D:/rb3
+  python tools/web_preview.py --bot
 """
 
 import argparse
@@ -43,7 +50,8 @@ import zlib
 import read_game_config
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(REPO, 'src', 'Net', 'http_page.h')
+# the page band3 builds in (cmake/embed.cmake) and band3-bot serves
+PAGE = os.path.join(REPO, 'web', 'library.html')
 KARAOKE_PAGE = os.path.join(REPO, 'src', 'Net', 'karaoke_page.h')
 # tools/lyrics_dump, built with the unit tests (out\tests.cmd)
 LYRICS_TOOL = os.path.join(REPO, 'out', 'tests', 'Release', 'band3_lyrics.exe')
@@ -103,11 +111,6 @@ def tier(part, rank):
         if rank <= threshold:
             return i
     return len(THRESHOLDS[part]) - 1
-
-
-def index_page(header):
-    """kIndexPage's raw string out of http_page.h's text."""
-    return header.split('R"html(', 1)[1].split(')html"', 1)[0]
 
 
 def karaoke_page(header):
@@ -516,6 +519,123 @@ class FakeUpdates:
                 'downloads': 12, 'updates': updates}
 
 
+# --bot's paired games, and the seconds each takes over a download
+BOT_GAMES = (('Living room', 4), ('Den', 10))
+BOT_NAME = 'band3-bot (web_preview)'
+
+
+def bot_status():
+    """band3-bot's /status: its name and paired games, both online."""
+    return {'host': 'band3-bot', 'name': BOT_NAME,
+            'games': [{'name': name, 'online': True} for name, _ in BOT_GAMES]}
+
+
+def bot_details(songs):
+    """band3-bot's /song_details: band3's, with the games that have each song
+    (the first game every song, the second every other one)."""
+    out = {}
+    for i, s in enumerate(songs):
+        games = [BOT_GAMES[0][0]] + ([BOT_GAMES[1][0]] if i % 2 == 0 else [])
+        out[s['shortname']] = dict(s['details'], games=games)
+    return json.dumps(out, separators=(',', ':'))
+
+
+# a game's states that leave nothing to do, done or not
+BOT_DONE = ('done', 'in_library', 'have')
+BOT_FAILED = ('failed', 'not_hosted', 'no_folder')
+
+
+def bot_merge(games):
+    """A request's state across its games' states: done once every game is
+    done, in_library or have; downloading while any is; failed once each has
+    finished and one couldn't; else queued."""
+    states = [g['state'] for g in games]
+    if all(s in BOT_DONE for s in states):
+        return 'done'
+    if 'downloading' in states:
+        return 'downloading'
+    if all(s in BOT_DONE + BOT_FAILED for s in states):
+        return 'failed'
+    return 'queued'
+
+
+class FakeRequests(FakeDownloads):
+    """band3-bot's requests, made up: each game of BOT_GAMES downloads a request
+    in its own time, and one request from someone else is there already, which
+    one game had no songs folder for."""
+
+    REQUESTER = 'you (web_preview)'
+
+    def __init__(self):
+        super().__init__()
+        self.requested = {}  # file_id -> (song, monotonic start, requested_by)
+        seeded = {'file_id': 'preview.req', 'title': "Someone Else's Pick", 'artist': 'The Previews',
+                  'song_id': 0, 'size': 20 * 1048576, 'download': True}
+        self.requested[seeded['file_id']] = (seeded, None, 'alex')
+
+    def queue(self, file_id, update=False):
+        """(status, text) as band3-bot's POST /rv/download answers."""
+        with self.lock:
+            song = self.known.get(file_id)
+            if not song:
+                return 404, 'No search has found that song; search for it again'
+            if not song['download']:
+                return 409, "RhythmVerse doesn't host this one, so the games can't download it"
+            if file_id in self.requested:
+                return 200, f'“{song["title"]}” is requested already'
+            self.requested[file_id] = (song, time.monotonic(), self.REQUESTER)
+            return 200, f'Requested “{song["title"]}”'
+
+    @staticmethod
+    def games(song, start, now):
+        """Each game's state of a request; the seeded one's (no start) are fixed."""
+        total = song['size'] or 50 * 1048576
+        if start is None:
+            return [{'name': BOT_GAMES[0][0], 'state': 'in_library', 'received': total, 'total': total},
+                    {'name': BOT_GAMES[1][0], 'state': 'no_folder', 'received': 0, 'total': total}]
+        out = []
+        for name, seconds in BOT_GAMES:
+            part = min((now - start) / seconds, 1)
+            out.append({'name': name, 'state': 'done' if part >= 1 else 'downloading',
+                        'received': int(total * part), 'total': total})
+        return out
+
+    def downloaded(self):
+        """Requests some game has: /rv/search's downloaded, as the bot gives it."""
+        now = time.monotonic()
+        with self.lock:
+            return {i for i, (song, start, _) in self.requested.items()
+                    if any(g['state'] in BOT_DONE for g in self.games(song, start, now))}
+
+    def report(self):
+        now = time.monotonic()
+        out = []
+        with self.lock:
+            for file_id, (song, start, by) in self.requested.items():
+                games = self.games(song, start, now)
+                state = bot_merge(games)
+                # the progress of the game furthest behind
+                going = [g for g in games if g['state'] == 'downloading'] or games
+                slowest = min(going, key=lambda g: g['received'] / max(g['total'], 1))
+                out.append({'file_id': file_id, 'title': song['title'], 'artist': song['artist'],
+                            'state': state, 'song_id': song['song_id'], 'update': False,
+                            'received': slowest['received'], 'total': slowest['total'],
+                            'error': "Den has no songs folder to download to" if state == 'failed' else '',
+                            'in_library': None, 'requested_by': by, 'games': games})
+        return {'folder': '', 'downloads': out}
+
+
+# what band3-bot answers, by path; the rest of band3's is a 404 there
+BOT_PATHS = ('/', '/list_songs', '/song_details', '/status', '/album_art', '/rv/search',
+             '/rv/downloads', '/rv/download')
+
+
+def bot_answers(path):
+    """Whether band3-bot answers a request for `path` (its query left off), as
+    the bot's design has it."""
+    return path in BOT_PATHS or (path.startswith('/song_') and path[6:].isdigit())
+
+
 def fake_set_aside(report, set_aside, request, put_back):
     """band3's POST /library/set_aside and /library/put_back on the made-up
     report: (status, text), changing set_aside ({file: next_launch})."""
@@ -697,8 +817,9 @@ def genre_names(game):
 
 
 class Preview:
-    def __init__(self, game, status='library', karaoke_song=None, vocals='lead'):
+    def __init__(self, game, status='library', karaoke_song=None, vocals='lead', bot=False):
         self.game = game
+        self.bot = bot
         self.status = status
         self.karaoke_song = karaoke_song
         self.vocals = vocals
@@ -713,10 +834,10 @@ class Preview:
         self.by_shortname = {s['shortname']: s for s in self.songs}
         self.wall_started = time.time()
         self.list_songs = format_songs(self.songs).encode()
-        self.details = format_details(self.songs).encode()
+        self.details = (bot_details(self.songs) if bot else format_details(self.songs)).encode()
         self.art = {}
         self.lock = threading.Lock()
-        self.downloads = FakeDownloads()
+        self.downloads = FakeRequests() if bot else FakeDownloads()
         self.updates = FakeUpdates(self.downloads)
         self.set_aside = {}  # Duplicates' made-up set-aside packages: {file: next_launch}
 
@@ -867,8 +988,8 @@ def history_summary(runs):
 
 def handler(preview):
     class Handler(http.server.BaseHTTPRequestHandler):
-        # the page shows album art only when the server says it's band3
-        server_version = 'band3'
+        # the page shows album art only when the server says it's band3 (or the bot)
+        server_version = 'band3-bot' if preview.bot else 'band3'
         sys_version = ''
 
         def reply(self, status, content_type, body, max_age=0):
@@ -882,13 +1003,18 @@ def handler(preview):
         def do_GET(self):
             path = urllib.parse.unquote(self.path)
             text = 'text/plain; charset=utf-8'
-            if path == '/':
-                with open(PAGE, encoding='utf-8') as f:
-                    self.reply(200, 'text/html; charset=utf-8', index_page(f.read()).encode())
+            if preview.bot and not bot_answers(urllib.parse.urlsplit(self.path).path):
+                self.reply(404, text, b'Not Found')
+            elif path == '/':
+                with open(PAGE, 'rb') as f:
+                    # as band3 builds it in: LF line endings, whatever the checkout's
+                    self.reply(200, 'text/html; charset=utf-8', f.read().replace(b'\r\n', b'\n'))
             elif path == '/list_songs':
                 self.reply(200, text, preview.list_songs)
             elif path == '/song_details':
                 self.reply(200, 'application/json', preview.details)
+            elif path == '/status' and preview.bot:
+                self.reply(200, 'application/json', json.dumps(bot_status()).encode())
             elif path == '/status':
                 status = demo_status(preview.status, preview.songs,
                                      time.monotonic() - preview.started)
@@ -899,6 +1025,9 @@ def handler(preview):
                     self.reply(200, 'image/png', image, max_age=3600)
                 else:
                     self.reply(404, text, b'No album art for that shortname')
+            elif path.startswith('/song_') and preview.bot:
+                # web_preview's songs have no song IDs to go by
+                self.reply(404, text, b'No song has that ID')
             elif path.startswith('/jump?shortname='):
                 self.reply(409, text, b'This is web_preview.py: there is no game to select it in')
             elif urllib.parse.urlsplit(self.path).path == '/rv/search':
@@ -989,6 +1118,9 @@ def handler(preview):
             if self.path not in ('/rv/download', '/rv/check', '/library/set_aside', '/library/put_back'):
                 self.reply(405, text, b'Only GET is supported')
                 return
+            if preview.bot and not bot_answers(self.path):
+                self.reply(404, text, b'Not Found')
+                return
             if not (self.headers.get('Content-Type') or '').startswith('application/json'):
                 self.reply(415, text, b'Send the request as JSON')
                 return
@@ -1030,11 +1162,14 @@ def main():
     ap.add_argument('--karaoke-song', help="a song's shortname for /karaoke's made-up show, its "
                     "lyrics from its MIDI file through band3_lyrics (built with the unit "
                     "tests); without it, made-up lyrics")
+    ap.add_argument('--bot', action='store_true',
+                    help="answer as band3-bot does, for the page's bot mode")
     ap.add_argument('--vocals', choices=('none', 'lead', 'harmonies'), default='lead',
                     help="what /karaoke's made-up band sings")
     args = ap.parse_args()
 
-    preview = Preview(GameData(args.game_data), args.status, args.karaoke_song, args.vocals)
+    preview = Preview(GameData(args.game_data), args.status, args.karaoke_song, args.vocals,
+                      args.bot)
     server = http.server.ThreadingHTTPServer((args.address, args.port), handler(preview))
     print(f'{len(preview.songs)} songs; open http://127.0.0.1:{args.port}/ (Ctrl+C stops it)',
           flush=True)
