@@ -1,7 +1,7 @@
 # Several players on one part: design
 
 Date: 2026-11-13. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1
-to 5 built ([Progress](#progress)).
+to 6 built ([Progress](#progress)).
 
 ## Goal
 
@@ -328,6 +328,19 @@ unchanged. Overdrive with Deluxe's Autoplay (its bots deploy): each player's hig
 gold on its own (one track gold while the other wasn't, both at the first deploy), so meters
 and deploys are per player; unisons had already reached both (step 4). Deluxe's Autoplay
 turns saving off, so those runs left no score history to count deploys from.
+
+**Step 6**: not RB3E's disabled clone. `RndDir::NewObject` plus `Copy` copies an
+`ObjectDir`'s subdirectory pointers, not its objects, so the copy's smashers would be the
+same objects and still light together. Each plate is its own .milo (its `ObjectDir`
+`mPathName`, +100: `ui/track/smasher_plate_guitar.milo`), so when
+`GemTrackResourceManager::GetFreeSmasherPlate` finds none free, the hook loads the file
+again (`FilePath(path)`, `DirLoader::LoadObjects`), adds it to the pool as
+`InitSmasherPlates` adds its own (a `SmasherPlateInfo` through `ObjPtr<RndDir>`'s
+assignment, the vector's push_back, in use) and sends it `setup_draworder` (the function's
+static `Message`, to the plate's `Hmx::Object`). Released with the track like the others, it's
+reused by the next song (a second song loaded none). The plates outlive the pool (it's made
+in `TrackPanelDir::SyncObjects`); sharing remains if the load fails. Harness: Expert and
+Easy, player 1's lit frets with player 2's dark, and both lit together on a shared note.
 
 ## Decisions
 

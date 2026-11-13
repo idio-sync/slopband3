@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <map>
 #include <mutex>
+#include <string>
 #include <utility>
 #include <vector>
 #include "generated/band3_init.h"
@@ -421,19 +423,132 @@ extern "C" REX_FUNC(PlayerTrackConfigList__TrackNumOfExactType) {
     }
 }
 
-// GemTrackResourceManager::GetFreeSmasherPlate(TrackInstrument): the pool has one
-// strikeline (smasher plate) per instrument; a second track of it shares it
+// The strikeline (smasher plate): GemTrackResourceManager's pool has one per
+// instrument (InitSmasherPlates), each its own .milo, and a track takes one
+// (GemTrackDir::SetupSmasherPlate) for its frets' smash and flame animations. A
+// second track of an instrument found none free. Sharing the first's lit both
+// tracks' frets for either player's presses, so the pool gets another plate:
+// a fresh load of the same file, set up as InitSmasherPlates sets up its own and
+// handed back to the pool on release like them, for the next song to reuse.
+
+REX_EXTERN(FilePath__ct);
+REX_EXTERN(FilePath__sdtor);
+REX_EXTERN(DirLoader__LoadObjects);
+REX_EXTERN(Hmx__Object__HandleType);
+REX_EXTERN(DataArray__Release);
+// ObjPtr<RndDir>::operator=(RndDir*), its destructor, and the pool's push_back
+REX_EXTERN(ObjPtr_EventTrigger_ObjectDir_as);
+REX_EXTERN(ObjPtr_RndDir__ObjPtr_RndDir_8229E258);
+REX_EXTERN(stlpmtx_std__vector_GemTrackResourceManager_SmasherPlateInfo_stlpmtx_std_StlNodeAlloc_GemTrackResourceManager_SmasherPla_82356980);
+
+namespace {
+// ObjectDir: the .milo it was loaded from (const char*) +100
+constexpr uint32_t kObjectDirPathName = 100;
+// SmasherPlateInfo: ObjPtr<RndDir> (vtable +0, owner +4, plate +8), in use (bool) +16
+constexpr uint32_t kPlateInUse = 16;
+// InitSmasherPlates' static Message setup_draworder (its DataArray +4) and the
+// guard bit that says it's built
+constexpr uint32_t kSetupDrawOrder = 0x82CBE77C;
+constexpr uint32_t kSetupDrawOrderGuard = 0x82CBE778;
+// a DataNode's type (+4) flag for a DataArray it holds a reference on
+constexpr uint32_t kDataNodeArrayFlag = 0x10;
+
+// Loads another copy of `plate`'s .milo, adds it to the pool `mgr` (vector at
+// +52) as `inst`'s and in use, and returns it; 0 when it can't
+uint32_t LoadExtraPlate(PPCContext& ctx, uint8_t* base, uint32_t mgr, uint32_t entry, int32_t inst) {
+    const uint32_t plate = Load32(base, entry + kPlateDir);
+    const uint32_t path = plate ? Load32(base, plate + kObjectDirPathName) : 0;
+    const char* text = path ? rex::memory::GuestPtr<const char*>(base, path) : nullptr;
+    if (!text || !*text) return 0;
+    const std::string file = text;  // copied: the stack below holds the guest's copy
+
+    // the stack below the hooked frame: the path's text, its FilePath, a
+    // SmasherPlateInfo, a DataNode, and the calls' frames below them
+    const uint32_t top = ctx.r1.u32;
+    const uint32_t text_at = top - 0x200;
+    const uint32_t file_path = top - 0x220;
+    const uint32_t info = top - 0x240;
+    const uint32_t node = top - 0x250;
+    std::memcpy(base + text_at, file.c_str(), file.size() + 1);
+    auto call_context = [&] {
+        PPCContext call{};
+        call.r1.u64 = top - 0x400;
+        call.r13 = ctx.r13;
+        return call;
+    };
+
+    PPCContext call = call_context();
+    call.r3.u64 = file_path;
+    call.r4.u64 = text_at;
+    FilePath__ct(call, base);
+    call = call_context();
+    call.r3.u64 = file_path;
+    call.r4.u64 = 0;  // no callback: loaded now
+    call.r5.u64 = 0;
+    DirLoader__LoadObjects(call, base);
+    const uint32_t copy = call.r3.u32;
+    call = call_context();
+    call.r3.u64 = file_path;
+    call.r4.u64 = 0;  // destroy, don't free
+    FilePath__sdtor(call, base);
+    if (!copy) {
+        REXLOG_WARN("duplicate_parts: {} didn't load, so a second track shares its strikeline", file);
+        return 0;
+    }
+
+    // a SmasherPlateInfo as InitSmasherPlates builds one, copied into the pool
+    REX_STORE_U32(info, Load32(base, entry));          // ObjPtr's vtable
+    REX_STORE_U32(info + 4, Load32(base, entry + 4));  // its owner, the pool
+    REX_STORE_U32(info + kPlateDir, 0);
+    call = call_context();
+    call.r3.u64 = info;
+    call.r4.u64 = copy;
+    ObjPtr_EventTrigger_ObjectDir_as(call, base);
+    REX_STORE_U32(info + kPlateInst, static_cast<uint32_t>(inst));
+    REX_STORE_U8(info + kPlateInUse, 1);
+    call = call_context();
+    call.r3.u64 = mgr + kPlatesBegin;
+    call.r4.u64 = info;
+    stlpmtx_std__vector_GemTrackResourceManager_SmasherPlateInfo_stlpmtx_std_StlNodeAlloc_GemTrackResourceManager_SmasherPla_82356980(call, base);
+    call = call_context();
+    call.r3.u64 = info;
+    ObjPtr_RndDir__ObjPtr_RndDir_8229E258(call, base);
+
+    // setup_draworder, as InitSmasherPlates sends each of its plates: to the
+    // plate's Hmx::Object, its virtual base
+    if (Load32(base, kSetupDrawOrderGuard) & 1) {
+        call = call_context();
+        call.r3.u64 = node;
+        call.r4.u64 = copy + Load32(base, Load32(base, copy + 4) + 4) + 4;
+        call.r5.u64 = Load32(base, kSetupDrawOrder + 4);
+        Hmx__Object__HandleType(call, base);
+        if (Load32(base, node + 4) & kDataNodeArrayFlag) {
+            call = call_context();
+            call.r3.u64 = Load32(base, node);
+            DataArray__Release(call, base);
+        }
+    }
+    REXLOG_INFO("duplicate_parts: another strikeline from {} for a second track", file);
+    return copy;
+}
+}  // namespace
+
+// GemTrackResourceManager::GetFreeSmasherPlate(TrackInstrument): a free plate
+// for the instrument, or another loaded into the pool; failing that, the
+// instrument's first, shared
 extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
     const uint32_t mgr = ctx.r3.u32;
     const int32_t inst = ctx.r4.s32;
+    PPCContext saved = ctx;
     __imp__GemTrackResourceManager__GetFreeSmasherPlate(ctx, base);
     if (!REXCVAR_GET(duplicate_parts) || ctx.r3.u32 != 0 || inst == kInstPending) return;
     const uint32_t end = Load32(base, mgr + kPlatesEnd);
     for (uint32_t e = Load32(base, mgr + kPlatesBegin); e < end; e += kPlateSize) {
-        if (static_cast<int32_t>(Load32(base, e + kPlateInst)) == inst) {
-            ctx.r3.u64 = Load32(base, e + kPlateDir);
-            return;
-        }
+        if (static_cast<int32_t>(Load32(base, e + kPlateInst)) != inst) continue;
+        const uint32_t shared = Load32(base, e + kPlateDir);
+        const uint32_t extra = LoadExtraPlate(saved, base, mgr, e, inst);
+        ctx.r3.u64 = extra ? extra : shared;
+        return;
     }
 }
 
