@@ -289,10 +289,8 @@ overdrive and streak.
 - A song where players shared a part saves nothing: no scores or stars in the profile, no
   career goals, nothing online. The results screen still shows it, and the
   [score history](integrations.md#score-history) keeps its runs, marked, out of the bests.
-
-Still to come (see the
-[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): the players'
-strikelines light up together.
+- For now, players on one part share its strikeline: a fret one of them presses lights up on
+  both tracks.
 
 ## Controller lag
 
