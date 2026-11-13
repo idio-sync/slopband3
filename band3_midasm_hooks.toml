@@ -29,3 +29,34 @@ name = "MiloScenePostLoadHook"
 address = 0x82756328
 registers = ["r1", "r13", "r29", "r30"]
 jump_address_on_true = 0x8275632C
+
+# Several players on one part: src/Hooks/duplicate_parts.cpp
+
+# OvershellPanel::RefreshJoinableUsers, the `mr r27,r3` after it reads a joining
+# player's controller type: r19 is the band's guitars and pro guitars
+[[midasm_hook]]
+name = "DuplicatePartsJoinHook"
+address = 0x825B5F8C
+registers = ["r19"]
+
+# OvershellPartSelectProvider::IsActive, after its loop's bl RepresentSamePart:
+# r3 true takes a part another player has off the list
+[[midasm_hook]]
+name = "DuplicatePartsPartTakenHook"
+address = 0x82668668
+after_instruction = true
+registers = ["r1", "r13", "r3"]
+
+# OvershellSlot::ShowChoosePartWait, after its `li r4,11` (kState_ChoosePartWait)
+[[midasm_hook]]
+name = "DuplicatePartsChooseDiffHook"
+address = 0x825D8A1C
+after_instruction = true
+registers = ["r1", "r13", "r4"]
+
+# NewTrackWatcherImpl, after its SongData::GetGemList: r3 the note chart for the
+# new watcher, r26 the player slot, r28 the track, r29 the SongData
+[[midasm_hook]]
+name = "DuplicatePartsNewWatcherHook"
+address = 0x8279DA98
+registers = ["r1", "r13", "r3", "r26", "r28", "r29"]

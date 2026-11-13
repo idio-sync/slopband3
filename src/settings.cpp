@@ -137,6 +137,11 @@ REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
     "Players who join without a profile join as guests, without the game asking them to "
     "choose one (No Profile, Sign In, Swap to User). Off, it asks, as on a console");
 
+REXCVAR_DEFINE_BOOL(duplicate_parts, false, "Band3/Game",
+    "Let more than one player pick the same part, two guitarists or two drummers, in "
+    "Quickplay songs and setlists. Any instrument joins any player slot. Not while the "
+    "band is online, in a battle, in career or tour, or in training");
+
 REXCVAR_DEFINE_DOUBLE(song_speed, 1.0, "Band3/Game",
     "Plays songs faster or slower: 1.5 is half again as fast, 0.75 three quarters. "
     "Applies from the next song. A speed other than 1 that practice mode or Rock Band 3 "

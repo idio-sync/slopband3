@@ -78,7 +78,7 @@ TEST_CASE("each category says in a line what it's for") {
 
 TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGame) == Names{"Folders", "Profile", "Startup"});
-    CHECK(Sections(Category::kGameplay) == Names{"Speed", "Unlocks", "Song list", "Venue"});
+    CHECK(Sections(Category::kGameplay) == Names{"Speed", "Unlocks", "Song list", "Venue", "Band"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness", "Menus"});
     CHECK(Sections(Category::kGraphics) ==
           Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "CRT TV (MiSTer)"});

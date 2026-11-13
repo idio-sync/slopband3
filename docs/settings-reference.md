@@ -71,6 +71,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), none for a black background, or a comma separated list to pick from at random |
 
+### Band
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `duplicate_parts`<br>Players can share a part (experimental) | `false` | `true`, `false` | Let more than one player pick the same part, two guitarists or two drummers, in Quickplay songs and setlists. Any instrument joins any player slot. Not while the band is online, in a battle, in career or tour, or in training |
+
 ## Display
 
 ### Screen

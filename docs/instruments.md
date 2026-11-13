@@ -269,6 +269,25 @@ xinput`, and both score in game.
   `right_stick_deadzone_percentage`) at 0: these instruments send their keys and frets in the
   stick values.
 
+## Sharing a part (experimental)
+
+With `duplicate_parts` (**Players can share a part**, Settings > Gameplay), more than one
+player can pick the same part, such as two guitarists or two drummers, up to the game's four
+players. Each plays their own notes and builds their own
+streak.
+
+- Any instrument joins any player slot, and more than two guitars can join.
+- Only in Quickplay songs and setlists. Career, tour, battles, training and practice keep
+  one player to a part, and so does a band that's online (or can be joined online), since
+  every console or PC in it has to agree on the parts.
+- With the setting off, a part someone has can be highlighted but not picked, as in Rock
+  Band 3.
+
+Still to come (see the
+[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): players on one part get
+the part's first player's difficulty, its overdrive phrases, star thresholds and audio, and
+a song with a shared part still saves its scores like any other.
+
 ## Controller lag
 
 On top of calibration, RB3 builds in extra lag for each controller type, from the Xbox

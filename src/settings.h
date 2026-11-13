@@ -40,6 +40,7 @@ REXCVAR_DECLARE(bool, steam_deck_defaults);
 REXCVAR_DECLARE(bool, autosave);
 REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);
+REXCVAR_DECLARE(bool, duplicate_parts);
 REXCVAR_DECLARE(double, song_speed);
 REXCVAR_DECLARE(double, track_speed);
 REXCVAR_DECLARE(bool, unlock_clothing);
