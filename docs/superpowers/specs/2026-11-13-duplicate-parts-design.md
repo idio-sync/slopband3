@@ -1,7 +1,7 @@
 # Several players on one part: design
 
 Date: 2026-11-13. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1
-to 4 built ([Progress](#progress)).
+to 5 built ([Progress](#progress)).
 
 ## Goal
 
@@ -316,6 +316,18 @@ no stars, and both runs `"shared_part":true`; the same song with guitar and bass
 saved as ever (Band High Score, "13 goals completed!"). Both players' runs had 6 unisons, so
 unison phrases reach the clone's player (a step 5 question). Not a `.b3t` test: a script
 can't read the profile or the history file.
+
+**Step 5**: solo stars were wrong. `Scoring::GetPlayerScoreInfo` finds a player's thresholds
+(SongDB's base scores, one per player with its track type and difficulty) by track type
+alone, so an Easy guitarist beside an Expert one was judged against Expert's: 100% on Easy
+gave 2 stars. The player's stars go through `GemPlayer::GetNumStars` (`GetStarsForScore`,
+by the user's track type) and `Player::GetNumStars`, `GetNumStarsFloat` and
+`GetScoreForStars`; hooks on them note the player's difficulty, and `GetPlayerScoreInfo`
+then takes the entry of that type and difficulty. After: 5 stars on Easy at 100%, Expert's
+unchanged. Overdrive with Deluxe's Autoplay (its bots deploy): each player's highway turned
+gold on its own (one track gold while the other wasn't, both at the first deploy), so meters
+and deploys are per player; unisons had already reached both (step 4). Deluxe's Autoplay
+turns saving off, so those runs left no score history to count deploys from.
 
 ## Decisions
 

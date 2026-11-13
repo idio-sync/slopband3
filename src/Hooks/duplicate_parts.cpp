@@ -671,3 +671,89 @@ extern "C" REX_FUNC(AccomplishmentManager__HandleSetlistCompleted) {
     if (g_shared_part) return;
     __imp__AccomplishmentManager__HandleSetlistCompleted(ctx, base);
 }
+
+// Solo stars -----------------------------------------------------------------------
+//
+// Each player's star thresholds come from SongDB's base scores
+// (MultiplayerAnalyzer::PostLoad, one PlayerScoreInfo per player, with its track
+// type and difficulty), but Scoring::GetPlayerScoreInfo finds them by track type
+// alone: two guitarists both got the first's, so one on Easy beside one on
+// Expert was judged against Expert's (and the gold cap followed the first's
+// difficulty). The Player functions that ask for a player's stars set which
+// difficulty to look for.
+
+extern "C" void __imp__Scoring__GetPlayerScoreInfo(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__Player__GetNumStars(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__Player__GetNumStarsFloat(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__Player__GetScoreForStars(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GemPlayer__GetNumStars(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(SongDB__GetBaseScores);
+
+namespace {
+constexpr uint32_t kTheSongDB = 0x82E023F8;  // SongDB*
+// Player: its BandUser* +0x260; BandUser: Difficulty +0x8
+constexpr uint32_t kPlayerUser = 0x260;
+constexpr uint32_t kBandUserDifficulty = 0x8;
+// PlayerScoreInfo, 32 bytes: TrackType +0, Difficulty +4
+constexpr uint32_t kScoreInfoSize = 32;
+constexpr uint32_t kScoreInfoDifficulty = 4;
+
+// the difficulty of the player whose stars are being worked out, or -1
+thread_local int32_t t_star_difficulty = -1;
+
+// runs a Player star function with its player's difficulty set
+template <void (*Original)(PPCContext&, uint8_t*)>
+void WithPlayerDifficulty(PPCContext& ctx, uint8_t* base) {
+    const uint32_t user = Load32(base, ctx.r3.u32 + kPlayerUser);
+    const int32_t previous = t_star_difficulty;
+    if (g_shared_part && user) {
+        t_star_difficulty = static_cast<int32_t>(Load32(base, user + kBandUserDifficulty));
+    }
+    Original(ctx, base);
+    t_star_difficulty = previous;
+}
+}  // namespace
+
+// Scoring::GetPlayerScoreInfo(TrackType): with a player's difficulty set, the
+// base score of that type at that difficulty (22-fret pro guitar and bass
+// falling back to 17-fret, as the game's own lookup does)
+extern "C" REX_FUNC(Scoring__GetPlayerScoreInfo) {
+    const int32_t difficulty = t_star_difficulty;
+    if (difficulty >= 0) {
+        const int32_t type = ctx.r4.s32;
+        PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+        call.r3.u64 = Load32(base, kTheSongDB);
+        SongDB__GetBaseScores(call, base);
+        const uint32_t begin = Load32(base, call.r3.u32);
+        const uint32_t end = Load32(base, call.r3.u32 + 4);
+        for (const int32_t t : {type, FallbackType(type)}) {
+            for (uint32_t e = begin; t >= 0 && e < end; e += kScoreInfoSize) {
+                if (static_cast<int32_t>(Load32(base, e)) == t &&
+                    static_cast<int32_t>(Load32(base, e + kScoreInfoDifficulty)) == difficulty) {
+                    ctx.r3.u64 = e;
+                    return;
+                }
+            }
+        }
+    }
+    __imp__Scoring__GetPlayerScoreInfo(ctx, base);
+}
+
+// Player::GetNumStars, GetNumStarsFloat, GetScoreForStars(int), and
+// GemPlayer::GetNumStars (through GetStarsForScore): the player's solo stars,
+// through Scoring's
+extern "C" REX_FUNC(Player__GetNumStars) {
+    WithPlayerDifficulty<__imp__Player__GetNumStars>(ctx, base);
+}
+
+extern "C" REX_FUNC(Player__GetNumStarsFloat) {
+    WithPlayerDifficulty<__imp__Player__GetNumStarsFloat>(ctx, base);
+}
+
+extern "C" REX_FUNC(Player__GetScoreForStars) {
+    WithPlayerDifficulty<__imp__Player__GetScoreForStars>(ctx, base);
+}
+
+extern "C" REX_FUNC(GemPlayer__GetNumStars) {
+    WithPlayerDifficulty<__imp__GemPlayer__GetNumStars>(ctx, base);
+}
