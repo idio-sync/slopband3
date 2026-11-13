@@ -70,6 +70,7 @@ TEST_CASE("a run survives its line") {
     REQUIRE(back->modifiers.size() == 1);
     CHECK(back->modifiers[0] == "no_fail");
     CHECK_FALSE(back->autoplay);
+    CHECK_FALSE(back->shared_part);
 }
 
 TEST_CASE("fields a part doesn't have are left out, not zeroed") {
@@ -78,6 +79,7 @@ TEST_CASE("fields a part doesn't have are left out, not zeroed") {
     CHECK(line.find("solo_pct") == std::string::npos);
     CHECK(line.find("unison") == std::string::npos);
     CHECK(line.find("autoplay") == std::string::npos);
+    CHECK(line.find("shared_part") == std::string::npos);
     const auto back = ParseLine(line);
     REQUIRE(back);
     CHECK_FALSE(back->solo_pct);
@@ -95,6 +97,20 @@ TEST_CASE("only unmodified full-speed runs count toward bests") {
     run.modifiers.clear();
     run.autoplay = true;
     CHECK_FALSE(run.Counts());
+    run.autoplay = false;
+    run.shared_part = true;
+    CHECK_FALSE(run.Counts());
+}
+
+TEST_CASE("a run from a song with a shared part keeps its mark") {
+    Run run = MakeRun("song", "guitar", 3, 1000, 1);
+    run.shared_part = true;
+    const std::string line = FormatLine(run);
+    CHECK(line.find("\"shared_part\":true") != std::string::npos);
+    const auto back = ParseLine(line);
+    REQUIRE(back);
+    CHECK(back->shared_part);
+    CHECK_FALSE(back->Counts());
 }
 
 TEST_CASE("the index sums plays and keeps bests from counted runs only") {

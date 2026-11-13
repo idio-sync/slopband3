@@ -286,10 +286,13 @@ overdrive and streak.
 
 - The part's audio keeps playing while any of its players is hitting notes, and cuts out
   only when they're all missing. Whammy and the overdrive reverb follow its first player.
+- A song where players shared a part saves nothing: no scores or stars in the profile, no
+  career goals, nothing online. The results screen still shows it, and the
+  [score history](integrations.md#score-history) keeps its runs, marked, out of the bests.
 
 Still to come (see the
-[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): a song with a shared part
-still saves its scores like any other, and the players' strikelines light up together.
+[design](superpowers/specs/2026-11-13-duplicate-parts-design.md)): the players'
+strikelines light up together.
 
 ## Controller lag
 

@@ -12,6 +12,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/Modifiers.h"
 #include "src/History/score_history.h"
+#include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/speed.h"
 #include "src/Test/test_server.h"
 #include "src/config.h"
@@ -224,6 +225,7 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
         history::Run run;
         run.autoplay = cheating || (CallVirtual(ctx, base, player, kPlayerVtable_IsAutoplay) & 0xFF);
         if (run.autoplay && !harness) continue;
+        run.shared_part = band3::duplicate_parts::SongHasSharedPart();
 
         // MetaPerformer::GetScoreTypeForUser(MetaPerformer*, BandUser*) -> ScoreType
         PPCContext call = CallContext(ctx);

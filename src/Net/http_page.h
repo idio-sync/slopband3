@@ -1605,6 +1605,7 @@ function runLine(r, withPart) {
   if (r.speed !== 100) tags.push(r.speed + "% speed");
   tags.push(...r.modifiers.map(m => m.replace(/_/g, " ")));
   if (r.autoplay) tags.push("autoplay");
+  if (r.shared_part) tags.push("shared part");
   row.append(el("div", "", ago(r.t) + " · " + partName(r.part, r.diff)),
              el("div", "score", r.score.toLocaleString()));
   const facts = [stars(r.stars), r.pct + "%", "streak " + r.streak];

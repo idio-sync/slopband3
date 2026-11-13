@@ -38,8 +38,12 @@ struct Run {
     int speed = 100;  // the song's speed, in percent
     std::vector<std::string> modifiers;
     bool autoplay = false;  // only ever stored by a harness session
+    // a song where players shared a part (duplicate_parts), so its scores and
+    // stars aren't a band's like any other's
+    bool shared_part = false;
 
-    // a run that counts toward bests: no modifiers, at full speed, not autoplay
+    // a run that counts toward bests: no modifiers, at full speed, not autoplay,
+    // no shared part
     bool Counts() const;
 };
 

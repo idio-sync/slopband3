@@ -1,7 +1,7 @@
 # Several players on one part: design
 
 Date: 2026-11-13. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1
-to 3 built ([Progress](#progress)).
+to 4 built ([Progress](#progress)).
 
 ## Goal
 
@@ -306,6 +306,16 @@ Jump (restart, seek) clears the misses. The harness can't hear a stem (autoplay 
 so a throwaway build with autoplay on player 1 only logged the decisions: all of player 2's
 misses kept the stem playing. Not covered: drum fills (`FadeOutDrums`/`RestoreDrums`) and
 button-mashing mode, still per stem.
+
+**Step 4**: as designed. The flag is set by `SongData::PostLoad` when it clones a track or
+leaves a player sharing one, and cleared at the next song's. Score history's runs get
+`shared_part` (written, shown as a "shared part" tag on the History tab, out of `Counts()`).
+Harness, with `test_score_history`: two guitars to the end of 20th Century Boy logged "saves
+no scores", the results screen showed no Band High Score (a "Previous Best: 0"), the library
+no stars, and both runs `"shared_part":true`; the same song with guitar and bass after it
+saved as ever (Band High Score, "13 goals completed!"). Both players' runs had 6 unisons, so
+unison phrases reach the clone's player (a step 5 question). Not a `.b3t` test: a script
+can't read the profile or the history file.
 
 ## Decisions
 

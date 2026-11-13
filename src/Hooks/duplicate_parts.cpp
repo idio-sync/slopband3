@@ -5,6 +5,7 @@
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -12,6 +13,7 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/Symbol.h"
+#include "src/Hooks/duplicate_parts.h"
 #include "src/settings.h"
 
 // Several players on one part (duplicate_parts): two guitarists, two drummers.
@@ -248,6 +250,9 @@ struct PartAudio {
 // per SongData
 std::map<uint32_t, PartAudio> g_part_audio;
 
+// the song loaded last has players sharing a part
+std::atomic<bool> g_shared_part{false};
+
 // element i of the pointer vector at object + list
 uint32_t VectorAt(uint8_t* base, uint32_t object, uint32_t list, uint32_t i) {
     return Load32(base, Load32(base, object + list) + i * 4);
@@ -348,12 +353,14 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
             REXLOG_WARN("duplicate_parts: the song has {} tracks, so a player shares track {} "
                         "(its overdrive, stars and difficulty follow the track's first player)",
                         types.size(), source);
+            g_shared_part = true;
             continue;
         }
         const uint32_t clone = CloneTrack(ctx, base, song_data, source, own);
         types.push_back(types[source]);
         taken.push_back(true);
         audio.source.push_back(static_cast<uint32_t>(source));
+        g_shared_part = true;
         REXLOG_INFO("duplicate_parts: track {} is a clone of track {} (type {})", clone, source,
                     types[source]);
     }
@@ -370,6 +377,7 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
 // SongData::PostLoad(PlayerTrackConfigList*): every MIDI file is read, and no
 // track is handed out yet
 extern "C" REX_FUNC(SongData__PostLoad) {
+    g_shared_part = false;
     if (REXCVAR_GET(duplicate_parts)) CloneTracksForPlayers(ctx, base);
     __imp__SongData__PostLoad(ctx, base);
 }
@@ -611,4 +619,55 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
         }
     }
     __imp__MasterAudio__Jump(ctx, base);
+}
+
+// Saves ---------------------------------------------------------------------------
+//
+// A song where players shared a part saves nothing to the profile or online: its
+// band score and stars aren't comparable to a band's like any other's. The
+// results screen still shows it, and band3's score history keeps its runs,
+// marked. MetaPerformer::TriggerSongCompletion and CompleteSong run as ever (tour
+// reads their gig data, score history hooks them); what they'd write is skipped.
+
+bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
+
+extern "C" void __imp__MetaPerformer__CanUpdateScoreLeaderboards(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__BandProfile__UpdatePerformanceData(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__AccomplishmentManager__HandlePreSongCompleted(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__AccomplishmentManager__HandleSongCompleted(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__AccomplishmentManager__HandleSetlistCompleted(PPCContext& ctx, uint8_t* base);
+
+// MetaPerformer::CanUpdateScoreLeaderboards: false keeps
+// PotentiallyUpdateLeaderboards from SaveAndUploadScores, the song's band and
+// part scores in the profile and their upload (RecordScore)
+extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
+    if (g_shared_part) {
+        REXLOG_INFO("duplicate_parts: a song with a shared part saves no scores");
+        ctx.r3.u64 = 0;
+        return;
+    }
+    __imp__MetaPerformer__CanUpdateScoreLeaderboards(ctx, base);
+}
+
+// BandProfile::UpdatePerformanceData: each player's and the band's stats for the
+// song, later sent by RecordPerformance
+extern "C" REX_FUNC(BandProfile__UpdatePerformanceData) {
+    if (g_shared_part) return;
+    __imp__BandProfile__UpdatePerformanceData(ctx, base);
+}
+
+// AccomplishmentManager's song and setlist completion: career goals
+extern "C" REX_FUNC(AccomplishmentManager__HandlePreSongCompleted) {
+    if (g_shared_part) return;
+    __imp__AccomplishmentManager__HandlePreSongCompleted(ctx, base);
+}
+
+extern "C" REX_FUNC(AccomplishmentManager__HandleSongCompleted) {
+    if (g_shared_part) return;
+    __imp__AccomplishmentManager__HandleSongCompleted(ctx, base);
+}
+
+extern "C" REX_FUNC(AccomplishmentManager__HandleSetlistCompleted) {
+    if (g_shared_part) return;
+    __imp__AccomplishmentManager__HandleSetlistCompleted(ctx, base);
 }

@@ -58,6 +58,7 @@ std::string RunFields(const Run& run) {
     }
     out += ']';
     if (run.autoplay) out += ",\"autoplay\":true";
+    if (run.shared_part) out += ",\"shared_part\":true";
     return out;
 }
 
@@ -73,7 +74,7 @@ std::optional<int> OptionalInt(const json::Value& v) {
 }  // namespace
 
 bool Run::Counts() const {
-    return modifiers.empty() && speed == 100 && !autoplay;
+    return modifiers.empty() && speed == 100 && !autoplay && !shared_part;
 }
 
 std::string FormatLine(const Run& run) {
@@ -107,6 +108,7 @@ std::optional<Run> ParseLine(std::string_view line) {
     run.speed = static_cast<int>(o["speed"].Number(100));
     for (const auto& m : o["modifiers"].Items()) run.modifiers.push_back(m.Text());
     run.autoplay = o["autoplay"].Bool();
+    run.shared_part = o["shared_part"].Bool();
     if (run.shortname.empty()) return std::nullopt;
     return run;
 }

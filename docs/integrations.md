@@ -415,7 +415,7 @@ band3 adds its own, which RB3E doesn't have:
 | `/rv/updates` | newer versions on RhythmVerse of the songs band3 downloaded, as JSON: `checking` (a check is running), `checked` (when the last one finished, in seconds since 1970; 0 for never), `error` (why the last one failed), `downloads` (how many songs band3 has downloaded) and `updates`, songs as `/rv/search` gives them, with `update` `available`, or `pending` once downloaded |
 | `POST /rv/check` | checks RhythmVerse for those updates now (send `{}` as JSON); `/rv/updates` says when it's done |
 | `/history/summary` | [score history](#score-history)'s played songs as JSON: `songs` by shortname, each with `plays`, `last` (seconds since 1970) and `parts` by `<part>:<difficulty>` (`real_drum:3`), each with `plays`, `last`, `best_score`, `best_stars` (6 is gold) and `best_pct`, the bests from runs that count (0 when none does). `{"enabled": false}` with `score_history` off, as for all three |
-| `/history/runs?shortname=<name>` | that song's runs, newest first, as JSON (`runs`): each with `t`, `shortname`, `song_id`, `title`, `artist`, `part`, `diff` (0 easy to 3 expert), `score`, `stars`, `pct`, `streak`, `od_deploys`, `solo_pct` and `unison` (when the part has them), `band_size`, `speed` (percent), `modifiers`, `autoplay` (harness runs only) and `counts` (toward bests). Optional: `part=`, `diff=` |
+| `/history/runs?shortname=<name>` | that song's runs, newest first, as JSON (`runs`): each with `t`, `shortname`, `song_id`, `title`, `artist`, `part`, `diff` (0 easy to 3 expert), `score`, `stars`, `pct`, `streak`, `od_deploys`, `solo_pct` and `unison` (when the part has them), `band_size`, `speed` (percent), `modifiers`, `autoplay` (harness runs only), `shared_part` (players shared a part) and `counts` (toward bests). Optional: `part=`, `diff=` |
 | `/history/recent?limit=<n>` | the last runs across all songs, newest first, as `/history/runs` gives them (50 by default, 500 at most) |
 
 - `http_allow_cors` adds `Access-Control-Allow-Origin: *`, for pages served from elsewhere.
@@ -443,8 +443,9 @@ included. A song quit or failed isn't kept, nor one played on autoplay.
   gains **Never played**, **Played**, **Not gold-starred**, **Not played in 30 days** and a
   best-stars cap, judged on a part and difficulty you pick, or any.
 - Bests count only runs at full speed without modifiers (No Fail, and RB3Enhanced's Force
-  HOPOs, Mirror Mode, the shuffles and Double Bass Pedal); slowed or modified runs still count
-  as plays.
+  HOPOs, Mirror Mode, the shuffles and Double Bass Pedal), and from songs where players
+  didn't [share a part](instruments.md#sharing-a-part-experimental); slowed, modified or
+  shared runs still count as plays.
 - The test harness never writes to it: a harness session keeps its runs, autoplay ones
   included, in `test_score_history`'s file if one is set (`tools/score_history_check.py`).
 
