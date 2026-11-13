@@ -425,6 +425,45 @@ void CheckWork() {
     EndCheck(CheckState{newest, NowSeconds()}, {});
 }
 
+bool Known(std::string_view file_id) {
+    auto& state = TheState();
+    std::lock_guard lock(state.mutex);
+    return state.known.contains(std::string(file_id));
+}
+
+// An upload no search has found, looked for as LookupSearches says: the
+// requests go one at a time across band3, kCheckPause apart, as RhythmVerse's
+// API isn't band3's to load. nullopt when none of them has it, or RhythmVerse
+// didn't answer.
+std::optional<Song> LookUp(std::string_view file_id, const SongHint& hint) {
+    static std::mutex lookup_mutex;
+    static std::chrono::steady_clock::time_point last{};
+    std::lock_guard lock(lookup_mutex);
+    for (const SearchRequest& request : LookupSearches(hint.title, hint.artist)) {
+        const auto wait = last + kCheckPause - std::chrono::steady_clock::now();
+        if (wait > std::chrono::steady_clock::duration::zero()) std::this_thread::sleep_for(wait);
+        if (TheState().stopping) return std::nullopt;
+        const web::Reply reply = web::PostForm(request.url, request.form);
+        last = std::chrono::steady_clock::now();
+        if (!reply.error.empty() || reply.status != 200) {
+            REXLOG_WARN("RhythmVerse: couldn't look up {}: {}", file_id,
+                        reply.error.empty() ? "it answered " + std::to_string(reply.status) : reply.error);
+            return std::nullopt;
+        }
+        const auto result = ParseSearch(reply.body);
+        if (!result) continue;
+        // what's found is worth keeping: the next request may be for one of them
+        Remember(result->songs);
+        if (const Song* song = FindFile(*result, file_id)) {
+            REXLOG_INFO("RhythmVerse: found {} ({} - {})", file_id, song->artist, song->title);
+            return *song;
+        }
+    }
+    REXLOG_WARN("RhythmVerse: found nothing with the file ID {} ({} - {})", file_id, hint.artist,
+                hint.title);
+    return std::nullopt;
+}
+
 }
 
 fs::path DownloadFolder() {
@@ -455,8 +494,11 @@ void Remember(const std::vector<Song>& songs) {
     }
 }
 
-QueueResult QueueDownload(std::string_view file_id, bool update) {
+QueueResult QueueDownload(std::string_view file_id, bool update, const SongHint* hint) {
     if (!ValidFileId(file_id)) return QueueResult::kUnknown;
+    if (hint && !update && !Known(file_id)) {
+        if (auto song = LookUp(file_id, *hint)) Remember({*song});
+    }
     const fs::path folder = DownloadFolder();
     // listed before the lock: the folders may be on a slow drive
     LocalSongs local;

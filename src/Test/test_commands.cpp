@@ -1431,6 +1431,30 @@ std::string RoomsConnect(TestTarget& target, const std::vector<std::string_view>
     return Ok();
 }
 
+// requests: Discord song requests' status, in `requests`
+std::string RequestsStatus(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 1) return Error(target, "usage: requests");
+    const std::string json = target.RequestsStatus();
+    if (json.empty()) return Error(target, "song requests aren't in this build");
+    return Ok("\"requests\":" + json);
+}
+
+// requests_pair [<bot_id>]: asks a bot found for a pairing code (the first
+// found without one); `requests` then shows the code, and the pairing
+std::string RequestsPair(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() > 2) return Error(target, "usage: requests_pair [<bot_id>]");
+    const std::string bot_id = args.size() == 2 ? std::string(args[1]) : std::string();
+    if (std::string error = target.RequestsPair(bot_id); !error.empty()) return Error(target, error);
+    return Ok();
+}
+
+// requests_unpair: forgets the pairing, as the settings' Unpair does
+std::string RequestsUnpair(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 1) return Error(target, "usage: requests_unpair");
+    if (std::string error = target.RequestsUnpair(); !error.empty()) return Error(target, error);
+    return Ok();
+}
+
 // lights: the Stage Kits found (each with the key lights_test names it by),
 // the [left, right] commands the pretend kit (stagekit_fake) has been sent
 // since the last lights, and why Picos can't be found, if they can't
@@ -1725,6 +1749,9 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "rooms_status") return RoomsStatus(target, args);
     if (verb == "rooms_join") return RoomsJoin(target, args);
     if (verb == "rooms_connect") return RoomsConnect(target, args);
+    if (verb == "requests") return RequestsStatus(target, args);
+    if (verb == "requests_pair") return RequestsPair(target, args);
+    if (verb == "requests_unpair") return RequestsUnpair(target, args);
     if (verb == "lights") return Lights(target, args);
     if (verb == "lights_test") return LightsTest(target, args);
     if (verb == "port_mapping_status") return PortMappingStatus(target, args);

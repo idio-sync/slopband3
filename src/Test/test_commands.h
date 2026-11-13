@@ -440,6 +440,12 @@ public:
     virtual rooms::Status RoomsStatus() = 0;
     virtual std::string RoomsJoin(const std::string& code) = 0;
     virtual std::string RoomsConnect() = 0;
+    // Discord song requests (src/Net/song_requests.h): the status as a JSON
+    // object (without the token; "" where there are none), pairing with a bot
+    // found (by its ID; the first found for none) and unpairing; errors, or empty
+    virtual std::string RequestsStatus() { return {}; }
+    virtual std::string RequestsPair(const std::string&) { return "song requests aren't in this build"; }
+    virtual std::string RequestsUnpair() { return "song requests aren't in this build"; }
     // Liveless' port mapping on the router (src/Net/port_mapping.h)
     virtual port_mapping::Status PortMappingStatus() = 0;
     // the Stage Kits (src/Lights/lights.h): those found, and the commands the

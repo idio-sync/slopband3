@@ -69,7 +69,8 @@ Some of the categories:
   lights** tests them.
 - **Online** and **Other Apps** turn on online play, GoCentral, the web song browser,
   scrobbling, RB3Enhanced's events, Home Assistant and Discord ([Integrations](integrations.md)).
-  They're read as the game starts, so Play applies them without a restart.
+  They're read as the game starts, so Play applies them without a restart. Online's **Request
+  bot** pairs with a [Discord song request bot](integrations.md#song-requests-discord).
 - **Advanced** lists band3's technical settings by group (Game code, Graphics, Logging,
   Memory (the heap sizes), Native renderer, Scrobbling, Startup and Test harness), named as in
   `band3.toml`. The ones only the command line sets are shown, but can't be changed there.

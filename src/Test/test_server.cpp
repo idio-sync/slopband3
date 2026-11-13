@@ -74,6 +74,7 @@
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
+#include "src/Net/song_requests.h"
 #include "src/Render/capture_file.h"
 #include "src/Render/frame_compose.h"
 #include "src/Render/gpu_skip.h"
@@ -1843,6 +1844,25 @@ public:
     std::string RoomsJoin(const std::string& code) override { return rooms::Join(code); }
 
     std::string RoomsConnect() override { return rooms::Connect(); }
+
+    std::string RequestsStatus() override { return requests::StatusJson(); }
+
+    std::string RequestsPair(const std::string& bot_id) override {
+        std::string id = bot_id;
+        if (id.empty()) {
+            const requests::Status status = requests::Current();
+            if (status.bots.empty()) return "no request bot has answered yet";
+            id = status.bots.front().bot.bot_id;
+        }
+        // as the settings showing the code: the pairing goes on while they look
+        requests::Look(300);
+        return requests::Pair(id);
+    }
+
+    std::string RequestsUnpair() override {
+        requests::Unpair();
+        return {};
+    }
 
     port_mapping::Status PortMappingStatus() override { return port_mapping::GetStatus(); }
 

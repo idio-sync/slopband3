@@ -141,6 +141,14 @@ private:
     void SignOutOfLastfm();
     // a sign-in that finished, into the settings and the scrobbler (each frame)
     void TakeLastfmSignIn();
+    // the Request bot row (song_requests.h): what it shows, and A on it, which
+    // pairs with a bot found, stops a pairing, or asks to unpair
+    std::string RequestsBotValue() const;
+    void RequestsBot();
+    void PairWithBot(const std::string& bot_id);
+    // each frame: while the row shows, band3 looks for bots; an address
+    // pairing set goes into what the settings save
+    void TakeRequests();
     void OpenDrop(const Row& row, float top);
     void PickDrop(int index);
     void OpenTyping(const Row& row);
@@ -222,6 +230,8 @@ private:
     std::optional<std::string> lastfm_problem_;
     // the sign-in page last logged (TakeLastfmSignIn)
     std::string lastfm_url_logged_;
+    // song_requests.h's Saved::generation the settings last took
+    uint64_t requests_generation_ = 0;
 
     // the Lights' test rows: the kit (by key; every kit when empty) and choices
     std::optional<std::string> lights_target_;

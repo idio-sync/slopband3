@@ -423,11 +423,12 @@ band3 adds its own, which RB3E doesn't have:
 - Files at `game:\` are found as the game finds them: the user data root's `game` folder
   ([Folders](settings.md#folders)) first, then the game data root.
 
-**Working on the page:** `python tools/web_preview.py` serves it without the game at
-http://127.0.0.1:21080/, with songs read from the game data. It reloads `src/Net/http_page.h`
-on every request, so edits show on a refresh. **Select** can't work there, `--status` (`menu`,
-`library` or `playing`) sets what `/status` says, and RhythmVerse downloads and updates are
-made up, as is the score history.
+**Working on the page:** the page is `web/library.html`, which band3 builds in.
+`python tools/web_preview.py` serves it without the game at http://127.0.0.1:21080/, with
+songs read from the game data, and reads it on every request, so edits show on a refresh.
+**Select** can't work there, `--status` (`menu`, `library` or `playing`) sets what `/status`
+says, and RhythmVerse downloads and updates are made up, as is the score history. `--bot`
+answers as band3-bot does, to see the page as a song-request bot serves it.
 
 ### Score history
 
@@ -550,6 +551,68 @@ the top with **Update** and **Update all**.
 
 Turn `http_rhythmverse` off (`[http] rhythmverse = false`) to leave the tab out. RhythmVerse's
 API isn't documented, so a change on its side can break the tab until band3 follows.
+
+## Song requests (Discord)
+
+[band3-bot](https://github.com/idio-sync/band3-bot) is a Discord bot you run on your own
+network (a Docker container, on Unraid or elsewhere). People on your Discord server ask for
+RhythmVerse songs with `/request`, and every band3 paired with the bot downloads each one
+the next time it's running. `/browse` gives a link to a page listing the songs your games
+already have. Requests work without the web server: band3 only talks to the bot.
+
+**Pairing (once per PC):**
+
+1. Start the bot, on the same network as the PC (its Unraid template uses `br0`, so
+   broadcasts reach it).
+2. In band3, Settings > Online > **Discord song requests**: with **Song requests** on,
+   **Request bot** says which bots answered. Select it (and pick a bot, if there are several).
+3. It shows a 4-digit code. In Discord, someone with the bot's approver role (or the server's
+   owner) types `/pair <code>`. The row turns to **Paired** by itself; the code lasts 5
+   minutes.
+
+band3 saves the pairing in `band3.toml`, so it's done once. Select **Request bot** again to
+unpair; `/games` and `/unpair` in Discord remove a game from the bot's side.
+
+**What happens to a request:** band3 asks the bot for new requests when it starts and then
+every minute while the game runs. Each one is looked up on RhythmVerse and downloaded as the
+[RhythmVerse tab](#rhythmverse)'s **Download** does, into `songs\rhythmverse`, and joins the
+game without a restart. The request's message in Discord follows along: queued, downloading,
+in the library, or why not.
+
+- Only what RhythmVerse lists and band3 can download: songs it hosts, and files on MediaFire,
+  Google Drive, Dropbox or dingorb. Anything else (mega.nz, zips, official DLC) shows in
+  Discord as not downloadable.
+- A song already in your content folders isn't downloaded again ("have").
+- Every paired game gets every request, those from before it paired too. A request is
+  handled once per game: a restart doesn't download it again, and one cut off by closing
+  band3 starts again at the next launch.
+- With **Share your song list** on, band3 sends the bot your song list (titles, artists, parts
+  and difficulties) when it changes, at most every 5 minutes and never during a song, and the
+  album art the bot asks for. The browse page and `/request` use it to show who has what.
+
+**Settings:**
+
+| Setting | Row | |
+|---|---|---|
+| `requests_enabled` | **Song requests** | on by default: unpaired, band3 only looks for bots (a UDP broadcast on port 21072 at launch, every 5 minutes, and while the settings show the row) |
+| `requests_server` | **Bot address** | set by pairing. For a bot broadcasts don't reach (another network, or through a reverse proxy), type its address in (`http://host:port`): **Request bot** then pairs with that |
+| `requests_share_library` | **Share your song list** | on by default |
+| `requests_token`, `requests_bot_id` | | set by pairing; the token is never shown or logged |
+| `requests_game_id` | | this PC's ID for the bot, made once |
+
+**Troubleshooting:**
+
+| What you see | |
+|---|---|
+| **None found** | the bot isn't running, or broadcasts don't reach it: Docker's default bridge network doesn't pass them, so use `br0` or host networking. A firewall must let band3 send and receive UDP on port 21072 |
+| "This game already has codes waiting" | three codes are still open for this PC: wait 5 minutes, or use one of them |
+| "The code ran out" | nobody typed it in 5 minutes, or it was typed wrong 5 times: select the row for a new one |
+| "Couldn't reach the bot" | the paired address doesn't answer. band3 keeps trying, and broadcasts for the bot: if it answers from a new address (a new container IP), band3 takes that |
+| "The bot doesn't know this game any more" | the game was unpaired in Discord, or the bot lost its data: pair again |
+| A request says it isn't downloadable | it isn't on RhythmVerse, or it's somewhere band3 can't download from |
+
+The log's `Song requests:` lines follow it: bots found, pairing, each request and what became
+of it.
 
 ## GoCentral (Rock Central)
 

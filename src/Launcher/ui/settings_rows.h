@@ -69,6 +69,9 @@ enum class Control {
     kSdkSettings,
     // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
     kListenBrainzCheck,
+    // the Discord song request bot (song_requests.h): A pairs with one found,
+    // or unpairs
+    kRequestsBot,
     // stages a save from an Xbox 360 for the next start (save_import.h)
     kImportSave,
     // stages a save an import or restore backed up

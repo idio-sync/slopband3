@@ -324,6 +324,17 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `liveless_rooms`<br>Rooms | `false` | `true`, `false` | Join friends by a room code (1-8 letters and digits) through a Liveless Rooms server (RB3Enhanced's), instead of typing an address. Needs liveless *Applies at the next start.* |
 | `liveless_rooms_server`<br>Rooms server | *(empty)* | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). None is set by default. Logging in registers your username there *Applies at the next start.* |
 
+### Discord song requests
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `requests_enabled`<br>Song requests | `true` | `true`, `false` | Look for Discord song request bots (band3-bot) on the local network, and download the songs the paired one's requests ask for. Nothing is downloaded until a bot is paired in Settings &gt; Online |
+| `requests_server`<br>Bot address | *(empty)* | text | The paired song request bot's address (http://host:port). Pairing sets it; type one in for a bot the network's broadcasts can't reach |
+| `requests_share_library`<br>Share your song list | `true` | `true`, `false` | Send the paired song request bot your song list, and album art when it asks, for its browse page and its requests |
+| `requests_token`<br>Request bot token | *(empty)* | text | The token the paired song request bot gave this game. Set by pairing; band3 never shows it or writes it to its log |
+| `requests_bot_id`<br>Request bot ID | *(empty)* | text | The paired song request bot's ID; set by pairing |
+| `requests_game_id`<br>Request game ID | *(empty)* | text | This game's ID for song request bots, made at random once and kept |
+
 ### GoCentral
 
 | Setting | Default | Takes | What it does |

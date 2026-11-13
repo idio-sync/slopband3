@@ -331,6 +331,37 @@ Reply PostJson(std::string_view url, std::string_view json, int timeout_ms,
                 {.connect_ms = timeout_ms, .data_ms = timeout_ms});
 }
 
+Reply Send(const Call& call) {
+    Reply reply;
+    std::wstring headers;
+    for (const std::string& line : call.headers) {
+        for (char c : line) headers += static_cast<wchar_t>(static_cast<unsigned char>(c));
+        headers += L"\r\n";
+    }
+    const std::wstring verb(Wide(call.method));
+    Exchange x;
+    reply.error = Send(x, call.url, verb.c_str(), headers, call.body, true,
+                       {.connect_ms = call.timeout_ms, .data_ms = call.timeout_ms});
+    if (!reply.error.empty()) return reply;
+    reply.status = x.status;
+    reply.url = std::string(call.url);
+    std::vector<char> buf(64 * 1024);
+    while (true) {
+        const int64_t n = Read(x, buf);
+        if (n < 0) {
+            reply.error = Failure("reading the reply");
+            return reply;
+        }
+        if (n == 0) break;
+        reply.body.append(buf.data(), static_cast<size_t>(n));
+        if (reply.body.size() > call.max_bytes) {
+            reply.error = "the reply was too big";
+            return reply;
+        }
+    }
+    return reply;
+}
+
 std::string Download(std::string_view url, const std::filesystem::path& path,
                      const DownloadHooks& hooks, int64_t max_bytes) {
     Exchange x;
@@ -521,6 +552,48 @@ Reply PostJson(std::string_view url, std::string_view json, int timeout_ms,
                 timeout_ms);
 }
 
+Reply Send(const Call& call) {
+    Reply reply;
+    Easy curl = Open(call.url);
+    if (!curl) {
+        reply.error = "couldn't start a request";
+        return reply;
+    }
+    CURL* c = curl.get();
+    curl_slist* list = nullptr;
+    for (const std::string& line : call.headers) list = curl_slist_append(list, line.c_str());
+    const Headers headers(list, &curl_slist_free_all);
+    if (headers) curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers.get());
+    if (call.timeout_ms > 0) {
+        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(call.timeout_ms));
+        curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, static_cast<long>(call.timeout_ms));
+    }
+    const std::string method(call.method);
+    if (method == "GET") {
+        curl_easy_setopt(c, CURLOPT_HTTPGET, 1L);
+    } else {
+        // a body, even an empty one, as POST sends it; PUT and the rest by name
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(call.body.size()));
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, call.body.data());  // not copied: call outlives it
+        if (method != "POST") curl_easy_setopt(c, CURLOPT_CUSTOMREQUEST, method.c_str());
+    }
+    curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
+    Collect collect{{}, call.max_bytes};
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, &CollectPiece);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &collect);
+    const CURLcode code = curl_easy_perform(c);
+    reply.status = Status(c);
+    reply.url = std::string(call.url);
+    if (collect.too_big) {
+        reply.error = "the reply was too big";
+    } else if (code != CURLE_OK) {
+        reply.error = Failure(code, "the request");
+    } else {
+        reply.body = std::move(collect.body);
+    }
+    return reply;
+}
+
 Reply Get(std::string_view url, size_t max_bytes, std::string_view authorization) {
     Reply reply;
     Easy curl = Open(url);
@@ -582,6 +655,10 @@ Reply PostJson(std::string_view, std::string_view, int, std::string_view) {
 }
 
 Reply Get(std::string_view, size_t, std::string_view) {
+    return Reply{0, {}, "band3 was built without libcurl, so it can't reach other sites"};
+}
+
+Reply Send(const Call&) {
     return Reply{0, {}, "band3 was built without libcurl, so it can't reach other sites"};
 }
 

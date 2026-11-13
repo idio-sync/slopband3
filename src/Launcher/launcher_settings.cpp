@@ -190,6 +190,7 @@ constexpr Condition kWithLiveless{"liveless", "true"};
 constexpr Condition kWithHotspot{"wifi_hotspot", "true"};
 constexpr Condition kWithCrt{"crt_output", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
+constexpr Condition kWithRequests{"requests_enabled", "true"};
 // a broker's host turns Home Assistant's MQTT on
 constexpr Condition kWithHaBroker{.cvar = "ha_mqtt_host", .not_empty = true};
 // vsync paces the game only with the frame cap off; the cap turns it off
@@ -773,6 +774,24 @@ constexpr Setting kSettings[] = {
     {.cvar = "liveless_rooms_server", .category = kOnline, .section = "Online play",
      .label = "Rooms server", .widget = kText, .shown_when = kWithRooms,
      .about = "The Liveless Rooms server. Logging in registers your profile name there."},
+    {.cvar = "requests_enabled", .category = kOnline, .section = "Discord song requests",
+     .label = "Song requests", .widget = kCheckbox,
+     .about = "Download the songs people ask for on your Discord server, through a band3-bot "
+              "on your network. Nothing is downloaded until you pair with one, below."},
+    {.cvar = "requests_server", .category = kOnline, .section = "Discord song requests",
+     .label = "Bot address", .widget = kText, .shown_when = kWithRequests,
+     .about = "The paired bot's address. Pairing sets it; type one in (http://host:port) for a "
+              "bot this PC's network broadcasts don't reach."},
+    {.cvar = "requests_share_library", .category = kOnline, .section = "Discord song requests",
+     .label = "Share your song list", .widget = kCheckbox, .shown_when = kWithRequests,
+     .about = "Sends the paired bot the songs you have, and their album art when it asks, so "
+              "its browse page and its requests show what you have."},
+    {.cvar = "requests_token", .category = kOnline, .section = "Discord song requests",
+     .label = "Request bot token", .widget = kNone, .saved_by_band3 = true},
+    {.cvar = "requests_bot_id", .category = kOnline, .section = "Discord song requests",
+     .label = "Request bot ID", .widget = kNone, .saved_by_band3 = true},
+    {.cvar = "requests_game_id", .category = kOnline, .section = "Discord song requests",
+     .label = "Request game ID", .widget = kNone, .saved_by_band3 = true},
     {.cvar = "gocentral", .category = kOnline, .section = "GoCentral",
      .label = "Leaderboards and battles", .widget = kCheckbox,
      .about = "Connects to a GoCentral server, a fan-run stand-in for Rock Central, for "
@@ -987,7 +1006,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kMidi: return "A MIDI drum kit or keyboard: its port, its pads and its notes.";
     case Category::kVideos: return "Music videos behind the band: how they play, and how band3 finds them.";
     case Category::kLights: return "Stage Kits, plugged in or over the network, and a way to try them.";
-    case Category::kOnline: return "Playing online with other bands, and the GoCentral server.";
+    case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
     }
@@ -1403,7 +1422,7 @@ Lock SettingsModel::LockOf(std::string_view cvar) const {
 
 bool SettingsModel::ReadOnly(std::string_view cvar) const {
     const Setting* setting = Find(cvar);
-    if (setting && setting->command_line_only) return true;
+    if (setting && (setting->command_line_only || setting->saved_by_band3)) return true;
     if (!env_.in_game) return false;
     const CvarFacts* facts = Facts(cvar);
     return (facts && facts->lifecycle == Lifecycle::kInitOnly) ||
@@ -1493,7 +1512,8 @@ std::optional<std::string> SettingsModel::Warning(std::string_view cvar) const {
 
 bool SettingsModel::Secret(std::string_view cvar) const {
     const Setting* setting = Find(cvar);
-    return setting && (setting->widget == Widget::kPassword || setting->widget == Widget::kLastfmAccount);
+    return setting && (setting->widget == Widget::kPassword || setting->widget == Widget::kLastfmAccount ||
+                       cvar == "requests_token");
 }
 
 std::string SettingsModel::Refusal(std::string_view cvar, std::string_view value) const {

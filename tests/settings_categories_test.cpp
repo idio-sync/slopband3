@@ -87,7 +87,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "Wi-Fi hotspot"});
-    CHECK(Sections(Category::kOnline) == Names{"Online play", "GoCentral"});
+    CHECK(Sections(Category::kOnline) == Names{"Online play", "Discord song requests", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
           Names{"Web song browser", "Scrobbling", "RB3Enhanced", "Home Assistant", "Discord"});
     // the table has none of Advanced's: they're generated from the registry

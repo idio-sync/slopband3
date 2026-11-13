@@ -160,6 +160,9 @@ struct Setting {
     // read once as band3 starts, from the command line (a generated row of a
     // kInitOnly setting, as --settings_reference): shown, never changed
     bool command_line_only = false;
+    // set and saved by band3 itself, never by the settings (a song request
+    // bot's pairing, song_requests.h): not shown, and Save leaves it as it is
+    bool saved_by_band3 = false;
     // a warning about the choice, for the detail panel: what it costs the
     // game, where the row's label can't say it
     std::string_view note = {};

@@ -582,6 +582,34 @@ bool ValidFileId(std::string_view file_id) {
     });
 }
 
+std::vector<SearchRequest> LookupSearches(std::string_view title, std::string_view artist) {
+    auto trimmed = [](std::string_view text) {
+        while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
+        return std::string(text);
+    };
+    auto page = [](std::string text) {
+        SearchOptions options;
+        options.text = std::move(text);
+        // a page of 100 (downloadable or not: ParseSearch tells them apart)
+        options.downloadable_only = true;
+        return Search(options);
+    };
+    std::vector<SearchRequest> out;
+    if (std::string text = trimmed(title); !text.empty()) out.push_back(page(std::move(text)));
+    if (std::string text = trimmed(artist); !text.empty()) out.push_back(page(std::move(text)));
+    // no text: the list, the newest first
+    out.push_back(page({}));
+    return out;
+}
+
+const Song* FindFile(const SearchResult& result, std::string_view file_id) {
+    for (const Song& song : result.songs) {
+        if (song.file_id == file_id) return &song;
+    }
+    return nullptr;
+}
+
 bool ValidAuthorId(std::string_view author_id) {
     if (author_id.empty() || author_id.size() > 64) return false;
     return std::all_of(author_id.begin(), author_id.end(), [](char c) {

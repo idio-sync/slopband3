@@ -17,6 +17,7 @@
 #include "src/Lights/hotspot.h"
 #include "src/Lights/lights.h"
 #include "src/Net/scrobble_account.h"
+#include "src/Net/song_requests.h"
 #include "src/paths.h"
 #include "widgets.h"
 
@@ -249,6 +250,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kLeds: return std::to_string(lights_led_ + 1);
         case Control::kPattern: return kPatterns[lights_pattern_].first;
         case Control::kLightsOff: return "Send";
+        case Control::kRequestsBot: return RequestsBotValue();
         case Control::kListenBrainzCheck: {
             using State = scrobble::TokenCheck::State;
             const scrobble::TokenCheck check = scrobble::CurrentTokenCheck();
@@ -614,6 +616,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
             SendTest(kAllOffCommand, lights_target_);
         }
         break;
+    case Control::kRequestsBot:
+        if (delta == 0) RequestsBot();
+        break;
     case Control::kListenBrainzCheck: {
         if (delta != 0) break;
         const std::string token = model_.Value("listenbrainz_token");
@@ -689,6 +694,101 @@ void SettingsScreen::TakeLastfmSignIn() {
         Note("Last.fm sign-in failed", color::kBad);
         REXLOG_WARN("Scrobbling: Last.fm sign-in failed: {}", done->message);
     }
+}
+
+std::string SettingsScreen::RequestsBotValue() const {
+    using Pairing = requests::Status::Pairing;
+    const requests::Status s = requests::Current();
+    if (s.pairing == Pairing::kStarting) return "Asking for a code...";
+    if (s.pairing == Pairing::kWaiting) return "Code " + s.code;
+    if (s.paired) return s.bot_name.empty() ? std::string("Paired") : "Paired: " + s.bot_name;
+    if (s.bots.empty() && !model_.Value("requests_server").empty()) return "Pair with the bot address";
+    if (s.bots.empty()) return s.running ? "None found" : "Looking...";
+    if (s.bots.size() == 1) return "Pair with " + s.bots.front().bot.name;
+    return std::to_string(s.bots.size()) + " bots found";
+}
+
+void SettingsScreen::RequestsBot() {
+    using Pairing = requests::Status::Pairing;
+    const requests::Status s = requests::Current();
+    if (s.pairing == Pairing::kStarting || s.pairing == Pairing::kWaiting) {
+        requests::CancelPairing();
+        Note("Pairing stopped", color::kInfo);
+        return;
+    }
+    if (s.paired) {
+        const std::string name = s.bot_name.empty() ? std::string("the bot") : s.bot_name;
+        ShowBox({.title = "Unpair from " + name + "?",
+                 .lines = {"band3 stops taking its song requests.",
+                           "In Discord, /games lists the games the bot knows, and /unpair removes one."},
+                 .options = {"Unpair", "Cancel"},
+                 .cancel = 1,
+                 .chosen = [this](int choice) {
+                     if (choice != 0) return;
+                     requests::Unpair();
+                     model_.Set("requests_server", "");
+                     Note("Unpaired", color::kGood);
+                 }});
+        return;
+    }
+    if (s.bots.empty()) {
+        // one typed in, which broadcasts may not reach
+        if (const std::string typed = model_.Value("requests_server"); !typed.empty()) {
+            if (std::string error = requests::Pair("", typed); !error.empty()) {
+                Note(error, color::kBad);
+            } else {
+                Note("Asking the bot for a code", color::kInfo);
+            }
+            return;
+        }
+        requests::Look();
+        Note("No request bots found yet", color::kWarn);
+        return;
+    }
+    if (s.bots.size() == 1) {
+        PairWithBot(s.bots.front().bot.bot_id);
+        return;
+    }
+    Box box{.title = "Pair with which bot?", .cancel = static_cast<int>(s.bots.size())};
+    std::vector<std::string> ids;
+    for (const requests::FoundBot& found : s.bots) {
+        box.options.push_back(found.bot.name);
+        box.details.push_back(found.bot.url);
+        ids.push_back(found.bot.bot_id);
+    }
+    box.options.push_back("Cancel");
+    box.details.push_back("");
+    box.chosen = [this, ids](int choice) {
+        if (choice >= 0 && choice < static_cast<int>(ids.size())) PairWithBot(ids[size_t(choice)]);
+    };
+    ShowBox(std::move(box));
+}
+
+void SettingsScreen::PairWithBot(const std::string& bot_id) {
+    if (std::string error = requests::Pair(bot_id); !error.empty()) {
+        Note(error, color::kBad);
+        return;
+    }
+    Note("Asking the bot for a code", color::kInfo);
+}
+
+void SettingsScreen::TakeRequests() {
+    bool showing = false;
+    for (const Section& section : sections_) {
+        for (const Row& row : section.rows) {
+            showing |= row.kind == RowKind::kControl && row.control == Control::kRequestsBot;
+        }
+    }
+    if (showing) {
+        // on the launcher, nothing has started it yet
+        if (host_.config_path) requests::Start(host_.config_path());
+        requests::Look();
+    }
+    const requests::Saved saved = requests::SavedSettings();
+    if (saved.generation == requests_generation_) return;
+    requests_generation_ = saved.generation;
+    // pairing's address, or unpairing's none, into what the settings save
+    if (model_.Value("requests_server") != saved.server) model_.Set("requests_server", saved.server);
 }
 
 void SettingsScreen::OpenDrop(const Row& row, float top) {
@@ -918,6 +1018,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
                      std::round((io.DisplaySize.y - 720 * scale_) * 0.5f));
     TakeFolderPick();
     TakeLastfmSignIn();
+    TakeRequests();
     GameData(false);
     if (options_.save_import) {
         save_import_.Refresh();
@@ -1451,6 +1552,11 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kListenBrainzCheck:
             about = "Asks ListenBrainz whether the token above is right, and whose account it's for.";
             break;
+        case Control::kRequestsBot:
+            about = "The band3-bot this game takes song requests from. Select it to pair with one "
+                    "found on your network: it shows a code to type in Discord as /pair <code>. "
+                    "Select it again to unpair.";
+            break;
         }
         break;
     }
@@ -1467,6 +1573,56 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         Paragraph(dl, text, x + 14, y, width - 14, color);
         dl->AddRectFilled(At(x, start + 4), At(x + 4, y - 4), color);
     };
+    if (row.kind == RowKind::kControl && row.control == Control::kRequestsBot) {
+        using Pairing = requests::Status::Pairing;
+        const requests::Status s = requests::Current();
+        switch (s.pairing) {
+        case Pairing::kStarting: chip("Asking " + s.pairing_bot + " for a code", ChipKind::kInfo); break;
+        case Pairing::kWaiting:
+            chip("Code " + s.code, ChipKind::kInfo);
+            note("Type /pair " + s.code + " in Discord to pair with " + s.pairing_bot +
+                     ". This updates by itself; the code lasts 5 minutes. Select the row to stop.",
+                 color::kInfo);
+            break;
+        case Pairing::kPaired: chip("Paired with " + s.pairing_bot, ChipKind::kGood); break;
+        case Pairing::kExpired:
+            note("The code ran out, or was typed wrong too many times. Select the row for a new one.",
+                 color::kWarn);
+            break;
+        case Pairing::kFailed: note(s.pairing_error, color::kBad); break;
+        case Pairing::kIdle: break;
+        }
+        if (s.paired) {
+            std::string line = "Takes requests from " + (s.bot_name.empty() ? std::string("the bot") : s.bot_name) +
+                               " at " + s.server + ". ";
+            if (s.last_contact) {
+                const int64_t ago = std::chrono::duration_cast<std::chrono::seconds>(
+                                        std::chrono::system_clock::now().time_since_epoch())
+                                        .count() -
+                                    s.last_contact;
+                line += ago < 90 ? "Last heard from " + std::to_string(std::max<int64_t>(ago, 0)) + " s ago."
+                                 : "Last heard from " + std::to_string(ago / 60) + " min ago.";
+            } else {
+                line += "Not heard from yet: band3 asks once the game is running.";
+            }
+            y += 8;
+            Paragraph(dl, line, x, y, width, color::kMuted);
+        }
+        if (!s.last_error.empty()) note(s.last_error, s.dropped ? color::kBad : color::kWarn);
+        if (!s.bots.empty()) {
+            y += 8;
+            Paragraph(dl, "Found on your network:", x, y, width, color::kMuted);
+            for (const requests::FoundBot& found : s.bots) {
+                const bool ours = s.paired && found.bot.bot_id == s.bot_id;
+                Paragraph(dl, found.bot.name + " (" + found.bot.url + ")" + (ours ? ", paired" : ""), x + 14, y,
+                          width - 14, color::kMuted);
+            }
+        } else if (!s.paired) {
+            note("No request bots found yet. band3 looks while this page shows; one it can't find can be "
+                 "typed in as the Bot address.",
+                 color::kMuted);
+        }
+    }
     if (row.setting && row.kind != RowKind::kControl) {
         const Setting& s = *row.setting;
         const std::string cvar(s.cvar);

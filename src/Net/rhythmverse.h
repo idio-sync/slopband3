@@ -122,6 +122,16 @@ int32_t SongIdOf(std::string_view custom_id);
 // file IDs are letters, digits and dots, which keeps them safe in a file name
 bool ValidFileId(std::string_view file_id);
 
+// RhythmVerse has no way to ask for one upload by its file ID, and its search
+// matches a title or an artist but not both together. So an upload known only
+// by its file ID and what a song request says it is (song_downloads.h's
+// QueueDownload) is looked for with these, in turn, each a page of 100: its
+// title, its artist, and the newest uploads, which the search may not have
+// taken in yet. Blank text is left out.
+std::vector<SearchRequest> LookupSearches(std::string_view title, std::string_view artist);
+// the song with this file ID among a search's; nullptr when it isn't there
+const Song* FindFile(const SearchResult& result, std::string_view file_id);
+
 // author shortnames are lowercase letters, digits, - and _ (at most 64)
 bool ValidAuthorId(std::string_view author_id);
 

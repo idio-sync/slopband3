@@ -113,6 +113,7 @@ add_executable(band3_tests
     modifiers_test.cpp
     online_test.cpp
     liveless_rooms_protocol_test.cpp
+    song_requests_test.cpp
     liveless_rooms_client_test.cpp
     mqtt_protocol_test.cpp
     mqtt_client_test.cpp
@@ -279,6 +280,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/sha1.cpp
     ${BAND3_ROOT}/src/Net/md5.cpp
     ${BAND3_ROOT}/src/Net/scrobble_protocol.cpp
+    ${BAND3_ROOT}/src/Net/song_requests_protocol.cpp
     ${BAND3_ROOT}/src/Net/update_release.cpp
     ${BAND3_ROOT}/src/paths.cpp
     ${BAND3_ROOT}/src/Render/capture_file.cpp

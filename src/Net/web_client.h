@@ -4,10 +4,11 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // band3 asking other sites for things over HTTP and HTTPS (for RhythmVerse
 // and the sites its songs are on, through src/Net/song_downloads.h, and Home
-// Assistant's webhook): Windows'
+// Assistant's webhook, a song request bot, src/Net/song_requests.h): Windows'
 // WinHTTP, so nothing more to ship, or libcurl elsewhere. Built without
 // libcurl, every request fails, saying so.
 
@@ -36,6 +37,20 @@ Reply PostForm(std::string_view url, std::string_view form, size_t max_bytes = 1
 // the Authorization header's value (ListenBrainz's "Token ...").
 Reply PostJson(std::string_view url, std::string_view json, int timeout_ms,
                std::string_view authorization = {});
+
+// Any request: a method (GET, POST, PUT...), header lines ("Name: value"), a
+// body (sent when not empty, or always with POST and PUT), and how long it may
+// take (as PostJson's timeout_ms). Replies past max_bytes are cut off, as an
+// error.
+struct Call {
+    std::string_view method = "GET";
+    std::string_view url;
+    std::vector<std::string> headers;
+    std::string_view body;
+    int timeout_ms = 15000;
+    size_t max_bytes = 1024 * 1024;
+};
+Reply Send(const Call& call);
 
 // What a download has read: the first bytes of the reply (`peek` of them, or
 // all of a shorter file) for `check` to say what's wrong with them ("" for

@@ -420,6 +420,16 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 section.rows.insert(token + 1, ControlRow(Control::kListenBrainzCheck, "Check token"));
             }
         }
+        // under Song requests, while it's on
+        if (category == Category::kOnline && name == "Discord song requests" &&
+            AsBool(model.Value("requests_enabled"))) {
+            const auto on = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "requests_enabled";
+            });
+            if (on != section.rows.end()) {
+                section.rows.insert(on + 1, ControlRow(Control::kRequestsBot, "Request bot"));
+            }
+        }
         if (category == Category::kGame && name == "Profile") {
             section.rows.push_back(ControlRow(Control::kCharactersList, "Characters screen"));
             if (options.save_import) {

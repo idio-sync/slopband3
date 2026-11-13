@@ -660,6 +660,31 @@ REXCVAR_DEFINE_STRING(listenbrainz_token, "", "Band3/Online",
     "Your ListenBrainz user token (listenbrainz.org/settings). band3 never writes it to its log")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// Discord song requests (src/Net/song_requests.h): pairing sets the server,
+// token and bot ID and saves them itself, so they change in game too
+REXCVAR_DEFINE_BOOL(requests_enabled, true, "Band3/Online",
+    "Look for Discord song request bots (band3-bot) on the local network, and download the "
+    "songs the paired one's requests ask for. Nothing is downloaded until a bot is paired in "
+    "Settings > Online");
+
+REXCVAR_DEFINE_STRING(requests_server, "", "Band3/Online",
+    "The paired song request bot's address (http://host:port). Pairing sets it; type one in "
+    "for a bot the network's broadcasts can't reach");
+
+REXCVAR_DEFINE_STRING(requests_token, "", "Band3/Online",
+    "The token the paired song request bot gave this game. Set by pairing; band3 never shows "
+    "it or writes it to its log");
+
+REXCVAR_DEFINE_STRING(requests_bot_id, "", "Band3/Online",
+    "The paired song request bot's ID; set by pairing");
+
+REXCVAR_DEFINE_STRING(requests_game_id, "", "Band3/Online",
+    "This game's ID for song request bots, made at random once and kept");
+
+REXCVAR_DEFINE_BOOL(requests_share_library, true, "Band3/Online",
+    "Send the paired song request bot your song list, and album art when it asks, for its "
+    "browse page and its requests");
+
 REXCVAR_DEFINE_BOOL(http_enabled, false, "Band3/Online",
     "Serve RB3Enhanced's web page and API to this PC and the local network: browse the "
     "song library from a phone and select songs in the Music Library")

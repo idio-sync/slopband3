@@ -62,6 +62,7 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 - A web page for browsing the song library from a phone and picking the next song (a QR code in the Music Library opens it), plus the RB3E web API
 - Score history: every finished song's results, with played and stars filters and a History tab on that page
 - Searching [RhythmVerse](https://rhythmverse.co) for custom songs from that page, and downloading them into the game without a restart
+- Song requests from Discord: songs asked for on a Discord server through a [band3-bot](https://github.com/idio-sync/band3-bot) on your network are downloaded from RhythmVerse the next time the game is running
 - A karaoke page for a screen facing the room: the lyrics as they're sung, in the game's own font and art
 - Script functions, modifiers and unlock options, so Deluxe's RB3E features work
 - Song source icons in the song list, from Deluxe's icons
@@ -140,7 +141,7 @@ CI runs and profiling.
 | [Settings, folders and songs](docs/settings.md) | the launcher, the pause menu and in-game settings, config files, where band3 keeps things, DLC and custom songs, music videos, loose-file mods, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting: its default, the values it takes and what it does, generated from the build |
 | [Instruments and microphones](docs/instruments.md) | Instrument Lab, PlayStation/Wii dongles, Xbox One instruments, MIDI drums, keyboards and guitars, USB mics, pro instruments, controller lag |
-| [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, a CRT TV through a MiSTer, Home Assistant, Discord, scrobbling, the web server and its API, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
+| [Integrations](docs/integrations.md) | network events, Stage Kit lights and the Wi-Fi hotspot, a CRT TV through a MiSTer, Home Assistant, Discord, scrobbling, the web server and its API, Discord song requests, GoCentral, Liveless online play, RB3Enhanced and Deluxe compatibility |
 | [Test harness](docs/test-harness.md) | `band3ctl`: driving the game from scripts, and the game tests |
 | [Native renderer](docs/native-renderer.md) | the native renderer, render checks, capture replay and parity measurement |
 
