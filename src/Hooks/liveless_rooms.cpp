@@ -1,18 +1,14 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xsocket.h>
 #include <rex/types.h>
 #include <atomic>
-#include <chrono>
-#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
-#include <thread>
 #include "generated/band3_init.h"
 #include "src/build_tag.h"
 #include "src/Net/liveless_rooms.h"
+#include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
@@ -38,91 +34,14 @@ std::mutex g_mutex;
 band3::rooms::Config g_config;
 std::string g_start_error;
 
-// 0 until the game first goes online
-std::atomic<uint32_t> g_game_socket{0};
 std::atomic<uint32_t> g_advertised{0};
 std::atomic<bool> g_panel_requested{false};
 
-rex::system::object_ref<rex::system::XSocket> GameSocket();
-
-// A join made before the game went online (Join asked it to, GoOnline): the
-// host's address waits here until the game's online socket opens, then a
-// moment more for the overshell's register-online flow to finish, since the
-// game only takes an invite once it's online.
-constexpr auto kOnlineTimeout = std::chrono::seconds(30);
-constexpr auto kOnlineSettle = std::chrono::seconds(2);
-constexpr auto kOnlinePoll = std::chrono::milliseconds(250);
-std::mutex g_waiting_mutex;
-std::condition_variable g_waiting_cv;
-uint32_t g_waiting_join = 0;  // network order; 0 for none
-bool g_waiting_stop = false;
-std::string g_waiting_error;
-std::thread g_waiting_thread;
-
-std::string Invite(uint32_t address) {
-    return band3::online::FakeInvite(Ipv4Text(address), band3::online::kGamePort, false);
-}
-
-void WaitThenJoin() {
-    std::unique_lock lock(g_waiting_mutex);
-    const auto deadline = std::chrono::steady_clock::now() + kOnlineTimeout;
-    while (!g_waiting_stop && !GameSocket() && std::chrono::steady_clock::now() < deadline) {
-        g_waiting_cv.wait_for(lock, kOnlinePoll);
-    }
-    if (!g_waiting_stop && GameSocket()) {
-        g_waiting_cv.wait_for(lock, kOnlineSettle, [] { return g_waiting_stop; });
-    }
-    const uint32_t address = g_waiting_join;
-    g_waiting_join = 0;
-    if (g_waiting_stop) return;
-    if (!GameSocket()) {
-        g_waiting_error = "the game didn't go online: check player 1's overshell (with Rock Band 3 "
-                          "Deluxe, the slots must be the standard four), then join again";
-        REXLOG_WARN("rooms: {}", g_waiting_error);
-        return;
-    }
-    lock.unlock();
-    REXLOG_INFO("rooms: the game is online, joining {}", Ipv4Text(address));
-    if (std::string error = Invite(address); !error.empty()) {
-        std::lock_guard relock(g_waiting_mutex);
-        g_waiting_error = error;
-    }
-}
-
-void StopWaiting() {
-    {
-        std::lock_guard lock(g_waiting_mutex);
-        g_waiting_stop = true;
-    }
-    g_waiting_cv.notify_all();
-    if (g_waiting_thread.joinable()) g_waiting_thread.join();
-}
-
 // a join: the game accepts an invite to the host's game, on RB3Enhanced's
-// port (a Rooms server knows nothing of liveless_port); offline, once it's online
+// port (a Rooms server knows nothing of liveless_port); offline, once it's
+// online (Join has asked it to go)
 std::string JoinGame(uint32_t address) {
-    if (GameSocket()) return Invite(address);
-    std::lock_guard lock(g_waiting_mutex);
-    if (g_waiting_stop) return "band3 is closing";
-    g_waiting_error.clear();
-    const bool running = g_waiting_join != 0;
-    g_waiting_join = address;
-    if (!running) {
-        if (g_waiting_thread.joinable()) g_waiting_thread.join();
-        g_waiting_thread = std::thread(WaitThenJoin);
-    }
-    REXLOG_INFO("rooms: joining {} once the game is online", Ipv4Text(address));
-    return {};
-}
-
-// The game's online socket while it's open, null before the game goes online
-// and again once it leaves Play on Xbox Live and closes it. The kernel's
-// object table locks, so any thread asks.
-rex::system::object_ref<rex::system::XSocket> GameSocket() {
-    const uint32_t handle = g_game_socket;
-    rex::system::KernelState* kernel = REX_KERNEL_STATE();
-    if (handle == 0 || !kernel) return {};
-    return kernel->object_table()->LookupObject<rex::system::XSocket>(handle);
+    return band3::liveless_join::Join(address, band3::online::kGamePort, "rooms");
 }
 
 // The host's side of a join, as RB3Enhanced's: four bytes from the game's
@@ -130,13 +49,9 @@ rex::system::object_ref<rex::system::XSocket> GameSocket() {
 // joiner's packets in as answers. This thread sends on the socket Quazal
 // polls; a datagram sent is all it shares with it.
 void PunchTo(uint32_t address) {
-    if (g_game_socket == 0) {
-        REXLOG_INFO("rooms: NAT punch asked for before the game went online, skipped");
-        return;
-    }
-    auto socket = GameSocket();
+    auto socket = band3::liveless_join::GameSocket();
     if (!socket) {
-        REXLOG_WARN("rooms: NAT punch to {}: the game's socket is gone", Ipv4Text(address));
+        REXLOG_INFO("rooms: NAT punch to {}: the game isn't online", Ipv4Text(address));
         return;
     }
     static constexpr uint8_t kPunch[] = {'N', 'A', 'T', '!'};
@@ -185,12 +100,10 @@ Status GetStatus() {
         }
     }
     status.advertised_ipv4 = g_advertised;
-    status.game_socket_seen = static_cast<bool>(GameSocket());
-    {
-        std::lock_guard lock(g_waiting_mutex);
-        status.join_waiting_online = g_waiting_join != 0;
-        status.join_error = g_waiting_error;
-    }
+    status.game_socket_seen = liveless_join::GameOnline();
+    const liveless_join::Status join = liveless_join::GetStatus();
+    status.join_waiting_online = join.waiting;
+    status.join_error = join.error;
     return status;
 }
 
@@ -198,13 +111,10 @@ std::string Join(std::string code) {
     if (!g_enabled) return "Liveless Rooms isn't running";
     // a join ends in an invite, which the game only takes while it's online:
     // offline, the game goes online as the server looks the code up
-    if (!GameSocket()) {
+    if (!liveless_join::GameOnline()) {
         if (std::string error = online::GoOnline(); !error.empty()) return error;
     }
-    {
-        std::lock_guard lock(g_waiting_mutex);
-        g_waiting_error.clear();
-    }
+    liveless_join::ClearError();
     return g_client.Join(std::move(code));
 }
 
@@ -221,10 +131,6 @@ std::string Connect() {
 }
 
 uint32_t PublicAddress() { return g_client.PublicAddress(); }
-
-void NoteGameSocket(uint32_t guest_handle) {
-    g_game_socket = guest_handle;
-}
 
 void NoteAdvertised(uint32_t ipv4) { g_advertised = ipv4; }
 
@@ -270,10 +176,7 @@ void Start() {
     g_client.Start(std::move(config), MakeCallbacks());
 }
 
-void Stop() {
-    g_client.Stop();
-    StopWaiting();
-}
+void Stop() { g_client.Stop(); }
 
 bool PanelRequested() { return g_panel_requested.exchange(false); }
 

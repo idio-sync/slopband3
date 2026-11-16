@@ -10,6 +10,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
 #include "src/Net/http_server.h"
+#include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
@@ -211,6 +212,8 @@ void Start() {
 
 void Stop() {
     rooms::Stop();
+    // after Rooms, whose thread starts joins
+    liveless_join::Stop();
     port_mapping::Stop();
 }
 
@@ -220,6 +223,23 @@ bool Liveless() { return g_liveless; }
 uint16_t LivelessJoinPort() { return g_liveless_join_port; }
 uint16_t LivelessPort() { return g_liveless_port; }
 uint32_t LivelessExternalAddress() { return g_liveless_external; }
+
+uint32_t KnownPublicAddress(const char** source) {
+    const char* from = nullptr;
+    uint32_t address = 0;
+    if (!band3::settings::Startup().liveless_external_ip.empty()) {
+        address = g_liveless_external;
+        from = "setting";
+    } else if (const uint32_t rooms = rooms::PublicAddress()) {
+        address = rooms;
+        from = "rooms server";
+    } else if (const uint32_t mapped = port_mapping::ExternalAddress()) {
+        address = mapped;
+        from = "port mapping";
+    }
+    if (source) *source = from;
+    return address;
+}
 
 bool SetLivelessJoin(const std::string& host, uint16_t port) {
     // the old name stays allocated: Quazal may be looking it up as it changes

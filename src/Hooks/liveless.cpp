@@ -10,6 +10,7 @@
 #include <mutex>
 #include <unordered_set>
 #include "generated/band3_init.h"
+#include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/native_socket.h"
@@ -269,19 +270,11 @@ extern "C" REX_FUNC(XNetGetTitleXnAddr) {
     const uint32_t address = ctx.r3.u32;
     __imp__XNetGetTitleXnAddr(ctx, base);
     if (!Liveless() || !address) return;
-    uint32_t external = band3::online::LivelessExternalAddress();
-    const char* source = "local network";
-    uint64_t from = 0;
-    if (!band3::settings::Startup().liveless_external_ip.empty()) {
-        source = "setting";
-    } else if (const uint32_t rooms = band3::rooms::PublicAddress()) {
-        external = rooms;
-        source = "rooms server";
-        from = 1;
-    } else if (const uint32_t mapped = band3::port_mapping::ExternalAddress()) {
-        external = mapped;
-        source = "port mapping";
-        from = 2;
+    const char* source = nullptr;
+    uint32_t external = band3::online::KnownPublicAddress(&source);
+    if (!source) {
+        external = band3::online::LivelessExternalAddress();
+        source = "local network";
     }
     if (external) StoreNetworkOrder(base, address + kXnAddrInaOnline, external);
     REX_STORE_U16(address + kXnAddrPortOnline, band3::online::LivelessPort());
@@ -290,9 +283,12 @@ extern "C" REX_FUNC(XNetGetTitleXnAddr) {
     std::memcpy(&advertised, base + address + kXnAddrInaOnline, 4);
     band3::rooms::NoteAdvertised(advertised);
     // the game asks often; say it when it changes
-    static std::atomic<uint64_t> last{~uint64_t{0}};
-    const uint64_t now = advertised | (from << 32);
-    if (last.exchange(now) != now) {
+    // (each source's text is a literal of its own)
+    static std::atomic<uint32_t> last_address{0};
+    static std::atomic<const char*> last_source{nullptr};
+    const bool new_address = last_address.exchange(advertised) != advertised;
+    const bool new_source = last_source.exchange(source) != source;
+    if (new_address || new_source) {
         REXLOG_INFO("liveless: advertising {} ({})", band3::rooms::Ipv4Text(advertised), source);
     }
 }
@@ -433,8 +429,9 @@ extern "C" REX_FUNC(band_NetDll_socket) {
 // bind(socket, sockaddr*, length): the game's online socket goes on
 // liveless_port, if that isn't RB3Enhanced's 9103, and its others near it
 // (9100, for finding games on the local network) move with it, so a second
-// band3 on this PC can play the first. The online socket is noted for Liveless
-// Rooms, whose NAT punches go from it.
+// band3 on this PC can play the first. The online socket is noted for joins
+// made from outside the game's menus (liveless_join.h), which wait for it, and
+// for Liveless Rooms' NAT punches, which go from it.
 extern "C" REX_FUNC(band_NetDll_bind) {
     constexpr uint16_t kFirstGamePort = 9100;
     const uint32_t handle = ctx.r3.u32, name = ctx.r4.u32;
@@ -449,7 +446,7 @@ extern "C" REX_FUNC(band_NetDll_bind) {
         REX_STORE_U16(name + 2, port);
     }
     if (Liveless() && port == band3::online::kGamePort && ctx.r3.u32 == 0) {
-        band3::rooms::NoteGameSocket(handle);
+        band3::liveless_join::NoteGameSocket(handle);
     }
 }
 

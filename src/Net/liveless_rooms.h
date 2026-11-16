@@ -89,10 +89,9 @@ std::string Connect();
 // in. The game thread's XNetGetTitleXnAddr hook calls it, so it never locks.
 uint32_t PublicAddress();
 
-// The game thread's hooks: the guest socket handle the game bound its online
-// port with (NetDll_bind), which a NAT punch sends from, and the address
-// XNetGetTitleXnAddr gave the game, for GetStatus.
-void NoteGameSocket(uint32_t guest_handle);
+// The game thread's XNetGetTitleXnAddr hook: the address it gave the game, for
+// GetStatus. (A NAT punch sends from the game's online socket, which
+// liveless_join.h keeps.)
 void NoteAdvertised(uint32_t ipv4);
 
 // Start: from online::Start, before the game runs, when liveless_rooms is on
