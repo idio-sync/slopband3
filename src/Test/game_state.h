@@ -65,6 +65,10 @@ struct GameStateSnapshot {
     // the Home Assistant connection's state, as home_assistant.h's StateName
     // says it; the test server adds it too
     std::string ha_state = "off";
+    // Discord's Ask to Join: join requests waiting for an answer, and whether
+    // friends can ask to join now; the test server adds them too
+    int discord_requests = 0;
+    bool discord_joinable = false;
     // band3's own volume (src/Audio/master_volume.h) and the loudest sample
     // of the game's last mixed block after it; the test server adds them, and
     // a peak below 0 leaves them out

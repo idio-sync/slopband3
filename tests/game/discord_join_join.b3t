@@ -1,0 +1,38 @@
+# Joins a Discord friend's game on this PC, and plays a song in its band on
+# autoplay to the results: the joiner's half of the pair, against the stand-in
+# Discord (tools/fake_discord.py). discord_join_host.b3t's header has the
+# launches; python tools/discord_join_play.py runs both.
+#
+# This game waits at the main hub, offline: once the host accepts its request,
+# the stand-in hands it ACTIVITY_JOIN with the host's join secret, and band3
+# takes the game online and joins the host (`joined`: the host's
+# JoinResultMsg said yes). Both games share the public address 127.0.0.1, so
+# it goes to the host's local network address. The host picks the song; each
+# player picks their own part.
+
+discord_status join=subscribed
+set autoplay true
+wait joined timeout=180s
+discord_status last_join~:9103 error=
+# the join's own screen (join_invite_screen) goes first: a press during it
+# is lost
+wait screen=main_hub_screen timeout=30s
+sleep 3s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 3s
+press green
+sleep 3s
+press green
+wait screen=song_select_screen timeout=60s
+# the host makes the setlist
+wait screen=part_difficulty_screen timeout=120s
+wait frames=90
+# Bass (offered first, as the host has guitar), its default difficulty
+press green
+wait frames=30
+press green
+wait in_game timeout=120s
+expect song=20thcenturyboy
+wait score>=1 timeout=60s
+wait screen=coop_endgame_screen timeout=300s

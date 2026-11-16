@@ -11,6 +11,7 @@
 #include <vector>
 #include "src/Input/instrument_kind.h"
 #include "src/Lights/lights_view.h"
+#include "src/Net/discord_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/port_mapping.h"
 #include "game_state.h"
@@ -446,6 +447,11 @@ public:
     virtual std::string RequestsStatus() { return {}; }
     virtual std::string RequestsPair(const std::string&) { return "song requests aren't in this build"; }
     virtual std::string RequestsUnpair() { return "song requests aren't in this build"; }
+    // Discord's Ask to Join (src/Net/discord.h): its status, nullopt when
+    // Discord isn't running; and answering a waiting request, by its user ID,
+    // as the overlay's Accept and Decline do (an error, or empty)
+    virtual std::optional<discord_join::Status> DiscordStatus() { return std::nullopt; }
+    virtual std::string DiscordAnswer(const std::string&, bool) { return "Discord isn't running"; }
     // Liveless' port mapping on the router (src/Net/port_mapping.h)
     virtual port_mapping::Status PortMappingStatus() = 0;
     // the Stage Kits (src/Lights/lights.h): those found, and the commands the
@@ -508,7 +514,7 @@ public:
 struct Condition {
     enum class Kind {
         kScreen, kScreenContains, kInGame, kMenus, kSong, kFrames, kScore, kMic, kRooms,
-        kPortMapping, kJoined, kPaused
+        kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable
     };
     Kind kind = Kind::kInGame;
     std::string text;

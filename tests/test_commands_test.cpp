@@ -219,6 +219,15 @@ public:
         rooms_connects++;
         return {};
     }
+    // Discord's Ask to Join: none while Discord isn't running
+    std::optional<band3::discord_join::Status> discord;
+    std::vector<std::pair<std::string, bool>> discord_answers;
+    std::optional<band3::discord_join::Status> DiscordStatus() override { return discord; }
+    std::string DiscordAnswer(const std::string& user_id, bool accept) override {
+        if (user_id == "999") return "no request from 999 is waiting";
+        discord_answers.emplace_back(user_id, accept);
+        return {};
+    }
     band3::port_mapping::Status port_mapping;
     band3::port_mapping::Status PortMappingStatus() override { return port_mapping; }
     LightsView lights;
@@ -1949,4 +1958,81 @@ TEST_CASE("ParseMidiMessages splits a byte stream into messages") {
     CHECK(messages[0] == std::vector<uint8_t>{0xB0, 0x01, 0x7F});
     CHECK(messages[1] == std::vector<uint8_t>{0xE0, 0x00, 0x40});
     CHECK(std::holds_alternative<std::string>(ParseMidiMessages({})));
+}
+
+namespace {
+
+band3::discord_join::Status HostWithRequest() {
+    band3::discord_join::Status s;
+    s.running = true;
+    s.connected = true;
+    s.user = "Host";
+    s.join_setting = true;
+    s.subscribed = true;
+    s.joinable = true;
+    s.secret = "b3j1:127.0.0.1:9103:192.168.1.20";
+    s.party = "band3-0000000000000001";
+    s.players = 1;
+    s.public_ipv4 = 0x0100007F;
+    s.requests.push_back({"100000000000000002", "Stagehand", {}});
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("discord_status reports Ask to Join, and fails while Discord isn't running") {
+    FakeGame game;
+    const std::string off = RunCommand("discord_status", game);
+    CHECK_FALSE(Ok(off));
+    CHECK(Has(off, "Discord isn't running"));
+    game.discord = HostWithRequest();
+    CHECK(RunCommand("discord_status", game) ==
+          "{\"ok\":true,\"discord\":{\"connected\":true,\"user\":\"Host\",\"join\":\"subscribed\","
+          "\"joinable\":true,\"not_joinable\":\"\",\"secret\":\"b3j1:127.0.0.1:9103:192.168.1.20\","
+          "\"party\":\"band3-0000000000000001\",\"players\":1,\"public_ip\":\"127.0.0.1\","
+          "\"requests\":1,\"request_user\":\"100000000000000002\",\"request_name\":\"Stagehand\","
+          "\"accepting\":\"\",\"last_invited\":\"\",\"last_declined\":\"\",\"last_join\":\"\","
+          "\"notice\":\"\",\"error\":\"\"}}");
+    CHECK(Ok(RunCommand("discord_status joinable=true requests=1 request_name=Stagehand", game)));
+    CHECK(Ok(RunCommand("discord_status secret~:9103: join!=refused", game)));
+    const std::string wrong = RunCommand("discord_status joinable=false", game);
+    CHECK_FALSE(Ok(wrong));
+    CHECK(Has(wrong, "discord joinable is \\\"true\\\", not \\\"false\\\""));
+    game.discord->refused = true;
+    CHECK(Ok(RunCommand("discord_status join=refused", game)));
+    game.discord->join_setting = false;
+    CHECK(Ok(RunCommand("discord_status join=off", game)));
+}
+
+TEST_CASE("discord_answer answers the request showing, accept or decline") {
+    FakeGame game;
+    CHECK(Has(RunCommand("discord_answer accept", game), "Discord isn't running"));
+    game.discord = HostWithRequest();
+    CHECK(Has(RunCommand("discord_answer", game), "usage: discord_answer accept|decline"));
+    CHECK(Has(RunCommand("discord_answer yes", game), "usage: discord_answer accept|decline"));
+    const std::string accepted = RunCommand("discord_answer accept", game);
+    CHECK(Ok(accepted));
+    CHECK(Has(accepted, "\"user\":\"100000000000000002\""));
+    CHECK(Ok(RunCommand("discord_answer decline", game)));
+    REQUIRE(game.discord_answers.size() == 2);
+    CHECK(game.discord_answers[0] == std::pair<std::string, bool>{"100000000000000002", true});
+    CHECK(game.discord_answers[1] == std::pair<std::string, bool>{"100000000000000002", false});
+    game.discord->requests.front().user_id = "999";
+    CHECK(Has(RunCommand("discord_answer accept", game), "no request from 999 is waiting"));
+    game.discord->requests.clear();
+    CHECK(Has(RunCommand("discord_answer accept", game), "no join request is waiting"));
+}
+
+TEST_CASE("wait discord_request and discord_joinable wait for Ask to Join") {
+    FakeGame game;
+    CHECK_FALSE(Ok(RunCommand("expect discord_request timeout=1s", game)));
+    CHECK_FALSE(Ok(RunCommand("expect discord_joinable timeout=1s", game)));
+    game.on_sleep = [](FakeGame& g) {
+        if (g.slept >= 2s) g.state.discord_joinable = true;
+        if (g.slept >= 4s) g.state.discord_requests = 1;
+    };
+    CHECK(Ok(RunCommand("wait discord_joinable timeout=10s", game)));
+    CHECK(game.slept < 3s);
+    CHECK(Ok(RunCommand("wait discord_request timeout=10s", game)));
+    CHECK(game.slept >= 4s);
 }

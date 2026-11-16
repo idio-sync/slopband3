@@ -1434,6 +1434,82 @@ std::string RoomsConnect(TestTarget& target, const std::vector<std::string_view>
     return Ok();
 }
 
+// Discord's Ask to Join, each field as text: the address dotted, empty for
+// none; the request showing is the first waiting
+StatusFields DiscordFields(const discord_join::Status& s) {
+    const discord_join::Request* first = s.requests.empty() ? nullptr : &s.requests.front();
+    return {
+        {"connected", s.connected ? "true" : "false"},
+        {"user", s.user},
+        {"join", !s.join_setting ? "off" : s.refused ? "refused" : s.subscribed ? "subscribed" : "on"},
+        {"joinable", s.joinable ? "true" : "false"},
+        {"not_joinable", s.not_joinable},
+        {"secret", s.secret},
+        {"party", s.party},
+        {"players", std::to_string(s.players)},
+        {"public_ip", s.public_ipv4 ? discord_join::Ipv4Text(s.public_ipv4) : std::string()},
+        {"requests", std::to_string(s.requests.size())},
+        {"request_user", first ? first->user_id : std::string()},
+        {"request_name", first ? first->name : std::string()},
+        {"accepting", s.accepting_user},
+        {"last_invited", s.last_invited},
+        {"last_declined", s.last_declined},
+        {"last_join", s.last_join},
+        {"notice", s.notice},
+        {"error", s.error},
+    };
+}
+
+std::string DiscordJson(const discord_join::Status& s) {
+    std::string out = "\"discord\":{";
+    bool first = true;
+    for (const auto& [name, value] : DiscordFields(s)) {
+        if (!first) out += ',';
+        first = false;
+        AppendJsonString(out, name);
+        out += ':';
+        // booleans and numbers, bare
+        if (name == "connected" || name == "joinable" || name == "players" || name == "requests") {
+            out += value;
+        } else {
+            AppendJsonString(out, value);
+        }
+    }
+    out += '}';
+    return out;
+}
+
+// discord_status [<field>=<value>|<field>!=<value>|<field>~<text>]...:
+// Discord's Ask to Join; with checks (CheckStatusFields'), a failure unless
+// each holds
+std::string DiscordStatus(TestTarget& target, const std::vector<std::string_view>& args) {
+    const auto status = target.DiscordStatus();
+    if (!status) return Error(target, "Discord isn't running (discord_enabled)");
+    const std::string json = DiscordJson(*status);
+    if (std::string error = CheckStatusFields("discord_status", "discord", DiscordFields(*status), json, args);
+        !error.empty()) {
+        return Error(target, error);
+    }
+    return Ok(json);
+}
+
+// discord_answer accept|decline: answers the join request showing (the first
+// waiting), as the overlay's buttons do
+std::string DiscordAnswer(TestTarget& target, const std::vector<std::string_view>& args) {
+    constexpr std::string_view kUsage = "usage: discord_answer accept|decline";
+    if (args.size() != 2 || (args[1] != "accept" && args[1] != "decline")) return Error(target, kUsage);
+    const auto status = target.DiscordStatus();
+    if (!status) return Error(target, "Discord isn't running (discord_enabled)");
+    if (status->requests.empty()) return Error(target, "no join request is waiting");
+    const std::string user = status->requests.front().user_id;
+    if (std::string error = target.DiscordAnswer(user, args[1] == "accept"); !error.empty()) {
+        return Error(target, error);
+    }
+    std::string fields = "\"user\":";
+    AppendJsonString(fields, user);
+    return Ok(fields);
+}
+
 // requests: Discord song requests' status, in `requests`
 std::string RequestsStatus(TestTarget& target, const std::vector<std::string_view>& args) {
     if (args.size() != 1) return Error(target, "usage: requests");
@@ -1609,6 +1685,10 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
             known |= c.text == rooms::StateName(state);
         }
         if (!known) return "rooms= takes off, connecting, connected, logged_in, disconnected or failed";
+    } else if (text == "discord_request") {
+        c.kind = Condition::Kind::kDiscordRequest;
+    } else if (text == "discord_joinable") {
+        c.kind = Condition::Kind::kDiscordJoinable;
     } else if (text.starts_with("port_mapping=")) {
         c.kind = Condition::Kind::kPortMapping;
         c.text = text.substr(13);
@@ -1621,7 +1701,7 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
     } else {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, frames=, score>=, mic=, rooms=, "
-               "port_mapping=, joined, paused)";
+               "port_mapping=, joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
          c.kind == Condition::Kind::kSong) &&
@@ -1677,6 +1757,8 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     case Condition::Kind::kPortMapping: return state.port_mapping_state == condition.text;
     case Condition::Kind::kJoined: return state.joined;
     case Condition::Kind::kPaused: return state.paused;
+    case Condition::Kind::kDiscordRequest: return state.discord_requests > 0;
+    case Condition::Kind::kDiscordJoinable: return state.discord_joinable;
     }
     return false;
 }
@@ -1752,6 +1834,8 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "rooms_status") return RoomsStatus(target, args);
     if (verb == "rooms_join") return RoomsJoin(target, args);
     if (verb == "rooms_connect") return RoomsConnect(target, args);
+    if (verb == "discord_status") return DiscordStatus(target, args);
+    if (verb == "discord_answer") return DiscordAnswer(target, args);
     if (verb == "requests") return RequestsStatus(target, args);
     if (verb == "requests_pair") return RequestsPair(target, args);
     if (verb == "requests_unpair") return RequestsUnpair(target, args);

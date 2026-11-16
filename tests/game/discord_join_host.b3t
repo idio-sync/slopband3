@@ -1,0 +1,59 @@
+# Hosts a game a Discord friend asks to join, against the stand-in Discord
+# (tools/fake_discord.py), never the real one, and plays a song with them on
+# autoplay to the results: the host's half of the pair, discord_join_join.b3t
+# the joiner's. python tools/discord_join_play.py runs it all: the stand-in,
+# both launches (each with --discord_enabled=true --discord_join=true
+# --discord_test_ipc=band3-fake-discord-<host|joiner> and
+# --liveless_external_ip=127.0.0.1, so the host has a public address to offer
+# and the joiner, sharing it, goes to the host's local one), both games to the
+# main hub offline (liveless_main_hub.b3t), then this and the joiner's at once.
+# The runner has the stand-in's friend ask to join once the host's activity
+# offers a join secret.
+#
+# The host stays at the main hub, offline: accepting takes it online
+# (online::GoOnline) before Discord is told yes, and the joiner's band3 then
+# joins it as an invite, which a host there lets in. From the joined band on,
+# as liveless_rooms_host.b3t: Choose Songs, 20th Century Boy, Guitar, Expert.
+
+discord_status join=subscribed
+wait discord_joinable timeout=60s
+discord_status joinable=true players!=4 public_ip=127.0.0.1 secret~b3j1:127.0.0.1:9103:
+set autoplay true
+wait discord_request timeout=120s
+discord_status request_name=Stagehand
+# a moment for the runner's picture of the pop-up
+sleep 3s
+discord_answer accept
+wait joined timeout=180s
+discord_status last_invited=100000000000000002 error=
+sleep 3s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 3s
+press green
+sleep 3s
+press green
+wait screen=song_select_screen timeout=180s
+wait frames=60
+# past the 123 heading to 20th Century Boy; adding it puts Finish Setlist
+# above the songs, one up
+press down
+press down
+wait frames=30
+press green
+wait frames=60
+press up
+wait frames=30
+press green
+wait screen=part_difficulty_screen timeout=30s
+wait frames=90
+# Guitar, Expert; the song starts once the joiner has picked too
+press green
+wait frames=30
+press green
+wait in_game timeout=120s
+expect song=20thcenturyboy
+# a song playing: friends can't ask to join
+discord_status joinable=false not_joinable~song
+wait score>=1 timeout=60s
+wait screen=coop_endgame_screen timeout=300s

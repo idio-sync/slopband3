@@ -59,7 +59,7 @@ a machine someone is using, and `window offscreen` or `window minimize` it once 
 | `midi_guitar <hex bytes> [until ...]` | the same for the [MIDI guitar](#midi-guitars) driver: `midi_guitar 94 34 64 84 34 00` strikes the A string (channel 5) at fret 7. Fails unless `midi_guitar` is on |
 | `state` | the screen, whether a song is `paused`, song, venue, band, frame count, each player's instrument, the band's `score` (0 when a song starts), `ha_state` (the [Home Assistant](integrations.md#connection-state) connection, left out while it's `off`), `audio` (band3's own `volume` and `muted`, which Home Assistant [sets](integrations.md#controlling-the-game), and the `peak`: the loudest sample of the game's last mixed block after them, there to check them in a muted test run) and, while `usb_mics` records, the `mics` slots: what records each, whether the game connected it, the bytes `fed` to it and, while band3 plays it to the speakers (`usb_mic_monitor`), the `monitor` volume (0 while the game wouldn't play it back) |
 | `pad [player]` | the buttons, triggers and sticks the game reads from a player (1-4) |
-| `wait <condition> [timeout=30s]`, `expect <condition> [timeout=5s]` | `screen=`, `screen~` (contains), `in_game`, `menus`, `song=<shortname>`, `frames=<n>`, `score>=<n>`, `mic=<slot>` (connected and fed audio since the wait began), `rooms=<off\|connecting\|connected\|logged_in\|disconnected\|failed>` (the Liveless Rooms connection), `port_mapping=<off\|searching\|mapped\|failed>` (Liveless' port mapping), `joined` (an online band formed with this game in it; `state` then shows `"joined":true`), `paused` (the song is paused, by its pause menu or the game) |
+| `wait <condition> [timeout=30s]`, `expect <condition> [timeout=5s]` | `screen=`, `screen~` (contains), `in_game`, `menus`, `song=<shortname>`, `frames=<n>`, `score>=<n>`, `mic=<slot>` (connected and fed audio since the wait began), `rooms=<off\|connecting\|connected\|logged_in\|disconnected\|failed>` (the Liveless Rooms connection), `port_mapping=<off\|searching\|mapped\|failed>` (Liveless' port mapping), `joined` (an online band formed with this game in it; `state` then shows `"joined":true`), `paused` (the song is paused, by its pause menu or the game), `discord_request` (a Discord join request is waiting), `discord_joinable` (Discord friends can ask to join) |
 | `sleep <n>s\|<n>ms` | waits that long, up to 600 s. `frames=` counts the main thread's frames, which stand still during the boot logos and pass twice as fast at `refresh_rate` 120, so a pause for a menu to settle is a `sleep` |
 | `screenshot [emulated\|native] [name]` | the picture the window shows: the emulated GPU's at the game's size, or the native renderer's next frame at the size it draws at (minimized too). `emulated` or `native` takes that one whatever the window shows; `native` with the native renderer off draws the next frame once at 1280x720. The reply has `renderer`, `width` and `height`. `emulated` is an error with no emulated GPU (`renderer` native) and while it skips the game's draws (`both` under `skip_draws` or `swap_only`; `capture` takes one it drew whole) |
 | `capture [name] [composed]` | a screenshot (`<name>.png`), the native view's capture of the same frame (`<name>.cap`) and the native view's GPU drawing of it (`<name>.gpu.png`), under `screenshots/`. With `composed` it fails unless the capture is a post frame composed with the world frame before it; the files are written either way. Its reply, and how `renderer` native changes it, are under [Render checks](native-renderer.md#render-checks) |
@@ -87,6 +87,8 @@ a machine someone is using, and `window offscreen` or `window minimize` it once 
 | `requests_unpair` | forgets the pairing, as **Request bot**'s Unpair does |
 | `lights` | the [Stage Kits](integrations.md#stage-kit-lights) found, in `lights`: `devices` (each with its `key`, `kind`, `name`, `detail` and `online`, as Settings > Lights lists them), `fake`, the `[left, right]` commands the pretend kit (launch with `-- --stagekit_fake=true`) has been sent since the last `lights`, and `problem`, why Picos can't be found, if they can't |
 | `lights_test <left> <right> [<device>]` | a Stage Kit command (each byte decimal or `0x` hex) for the device a `lights` key names (`usb:fake`, `pico:127.0.0.1`), or every device, as the Try the lights rows send it |
+| `discord_status [<field>=<value>\|<field>!=<value>\|<field>~<text>]...` | Discord's [Ask to Join](integrations.md#ask-to-join), in `discord`: `connected`, `user` (the account signed in), `join` (`off`, `on`, `subscribed` once Discord took the join events, `refused`), `joinable` and `not_joinable` (why not), `secret` and `party` (offered while joinable), `players`, `public_ip`, `requests` (waiting) with the one showing as `request_user` and `request_name`, `accepting` (a request accepted, waiting for the game to go online), `last_invited` and `last_declined` (user IDs), `last_join` (where a join from Discord went, `ip:port`), `notice` (what the pop-up last said) and `error` (Discord's last error). Fails while `discord_enabled` is off. Checks as `rooms_status`'s: `discord_status joinable=true request_name=Stagehand` |
+| `discord_answer accept\|decline` | answers the request showing, as the pop-up's Accept and Decline do; replies with its `user` |
 | `port_mapping_status [<field>=<value>\|<field>!=<value>\|<field>~<text>]...` | Liveless' [port mapping](integrations.md#port-mapping), in `port_mapping`: `state`, `method` (`pcp`, `natpmp`, `upnp`), `external_ip`, `port`, `lease_s` (0 for a permanent UPnP mapping) and `error`. Checks as `rooms_status`'s: `port_mapping_status state=mapped method=pcp` |
 | `quit` | |
 
@@ -150,8 +152,9 @@ Online tests never touch real services. Every launch with `liveless_rooms` on pa
 `--liveless_rooms_server=127.0.0.1`, under the harness the game looks up no host names
 (only addresses and `localhost` resolve, so nothing sends a DNS query), and band3 asks only
 `liveless_gateway`/`liveless_upnp_url` for [port mapping](integrations.md#port-mapping) (without
-them it maps nothing) and broadcasts no Pico discovery. Each script's or tool's header has
-its launch lines.
+them it maps nothing) and broadcasts no Pico discovery. Under the harness band3 talks to no
+Discord client at all unless `discord_test_ipc` names a stand-in (`tools/fake_discord.py`).
+Each script's or tool's header has its launch lines.
 
 | Test | Checks |
 |---|---|
@@ -160,6 +163,7 @@ its launch lines.
 | `tests/game/liveless_rooms.b3t` | a Rooms login against `tools/liveless_rooms_mock.py`: the code, staying logged in, the advertised address, a join by an unknown code. The mock's `--codes HOST0001,JOIN0001` hands out codes in connection order |
 | `tests/game/liveless_rooms_reconnect.b3t` | reconnecting after the mock drops the game (`--drop-after-login 3 --drop-count 1`): `disconnected`, `retry_in` counting down, then `attempt` 2 |
 | `liveless_rooms_host.b3t`, `liveless_rooms_join.b3t` | a join by code through a song on autoplay, the band's score matching on both. `python tools/liveless_rooms_play.py` runs it all, mock included; with `--offline-join` the joiner waits at the main hub offline (`liveless_main_hub.b3t`), so its join takes it online first |
+| `discord_join_host.b3t`, `discord_join_join.b3t` | [Ask to Join](integrations.md#ask-to-join) through a song on autoplay, against `tools/fake_discord.py`: the host's activity offers a join secret, the stand-in's friend asks, the host accepts (going online by itself), the joiner is handed the secret and goes online and joins; the band's score matches on both. `python tools/discord_join_play.py` runs it all, stand-in included, both games starting offline at the main hub; `--shots <dir>` also saves the windows as the pop-ups show |
 | `tests/game/liveless_port_mapping.b3t` | mapping through `tools/port_mapping_mock.py` (PCP, `--mode natpmp`, or UPnP only with `--mode silent`) and the advertised address. `python tools/port_mapping_check.py` runs every case, checking each quit deletes the mapping |
 | `python tools/test_home_assistant.py` | the [Home Assistant](integrations.md#home-assistant) link against `tools/ha_fake_broker.py`: discovery, the song, paused, progress and score topics, the webhook's payloads and the `offline` will |
 | `python tools/test_ha_commands.py --port <n>` | Home Assistant's [commands](integrations.md#controlling-the-game) through the fake broker: a retained command ignored, the "can't now" answers, Pick song by title and shortname, the venue, Volume and Mute against the mix's peak, Pause (ten at once), Resume, Start resuming Home Assistant's pause, Quit, and a second start with `ha_commands=false` |
@@ -167,7 +171,23 @@ its launch lines.
 | `tests/game/usb_mic.b3t` | singing through the mics' test tone (`-- --usb_mics=true --usb_mic_test_tone=220`) raises the score |
 
 The mocks have their own checks: `tools/test_liveless_rooms_mock.py`,
-`tools/test_port_mapping_mock.py` and `tools/test_ha_fake_broker.py`.
+`tools/test_port_mapping_mock.py`, `tools/test_ha_fake_broker.py` and
+`tools/test_fake_discord.py`.
+
+### The stand-in Discord
+
+`tools/fake_discord.py` serves Discord's IPC for one fake account per name: `--users
+host:Host,joiner:Stagehand` serves the named pipes `band3-fake-discord-host` and
+`band3-fake-discord-joiner` (sockets under `/tmp` on Linux), and each band3 is launched with
+`--discord_enabled=true --discord_join=true --discord_test_ipc=band3-fake-discord-<name>`. It
+answers the handshake, `SUBSCRIBE`, `SET_ACTIVITY` and `PING` as the Discord app does and keeps
+each account's activity. Its control channel (`--control <port>`, 127.0.0.1, one command a
+line, one line of JSON back) makes the accounts act: `request <from> <to>` has `<from>` ask
+to join `<to>`'s game (refused unless `<to>`'s activity offers a join secret), and when
+`<to>`'s band3 accepts, `<from>`'s band3 is sent `ACTIVITY_JOIN` with that secret; `status`
+lists each account's connection, activity, requests, invites, declines and joins; `ping`
+and `drop <name>` test the connection. `--refuse-subscribe` answers `SUBSCRIBE` with
+Discord's 4006 error.
 
 ## MIDI keyboards
 

@@ -71,6 +71,7 @@
 #include "src/Input/xinput_state.h"
 #include "src/Lights/lights.h"
 #include "src/Net/home_assistant.h"
+#include "src/Net/discord.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
@@ -344,6 +345,11 @@ public:
         state.rooms_state = rooms::StateName(rooms::GetStatus().state);
         state.port_mapping_state = port_mapping::StateName(port_mapping::GetStatus().state);
         state.ha_state = ha::StateName();
+        if (discord::Enabled()) {
+            const discord_join::Status discord = discord::JoinStatus();
+            state.discord_requests = static_cast<int>(discord.requests.size());
+            state.discord_joinable = discord.joinable;
+        }
         state.volume = audio::Volume();
         state.muted = audio::Muted();
         state.mix_peak = audio::MixPeak();
@@ -1844,6 +1850,15 @@ public:
     std::string RoomsJoin(const std::string& code) override { return rooms::Join(code); }
 
     std::string RoomsConnect() override { return rooms::Connect(); }
+
+    std::optional<discord_join::Status> DiscordStatus() override {
+        if (!discord::Enabled()) return std::nullopt;
+        return discord::JoinStatus();
+    }
+
+    std::string DiscordAnswer(const std::string& user_id, bool accept) override {
+        return discord::Answer(user_id, accept);
+    }
 
     std::string RequestsStatus() override { return requests::StatusJson(); }
 
