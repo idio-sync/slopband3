@@ -1416,6 +1416,35 @@ std::string RoomsStatus(TestTarget& target, const std::vector<std::string_view>&
     return Ok(json);
 }
 
+// net_stats: the game's own UDP traffic since its first datagram, in total
+// and by local port and other end, payload bytes (no UDP/IP headers); a
+// runner samples it and takes differences for rates
+std::string NetStatsJson(const net_stats::Snapshot& s) {
+    const auto counts = [](const net_stats::Counts& c) {
+        return "{\"packets\":" + std::to_string(c.packets) + ",\"bytes\":" + std::to_string(c.bytes) +
+               "}";
+    };
+    std::string out = "\"net\":{\"elapsed_ms\":" + std::to_string(s.elapsed_ms) +
+                      ",\"sent\":" + counts(s.sent) + ",\"received\":" + counts(s.received) +
+                      ",\"peers\":[";
+    bool first = true;
+    for (const net_stats::Peer& peer : s.peers) {
+        if (!first) out += ',';
+        first = false;
+        out += "{\"local_port\":" + std::to_string(peer.local_port) + ",\"address\":";
+        AppendJsonString(out, rooms::Ipv4Text(peer.address));
+        out += ",\"port\":" + std::to_string(peer.port) + ",\"sent\":" + counts(peer.sent) +
+               ",\"received\":" + counts(peer.received) + "}";
+    }
+    out += "]}";
+    return out;
+}
+
+std::string NetStats(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 1) return Error(target, "usage: net_stats");
+    return Ok(NetStatsJson(target.NetStats()));
+}
+
 // rooms_join <code>: asks the Rooms server for the game with that code
 std::string RoomsJoin(TestTarget& target, const std::vector<std::string_view>& args) {
     if (args.size() != 2) return Error(target, "usage: rooms_join <code>");
@@ -1842,6 +1871,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "lights") return Lights(target, args);
     if (verb == "lights_test") return LightsTest(target, args);
     if (verb == "port_mapping_status") return PortMappingStatus(target, args);
+    if (verb == "net_stats") return NetStats(target, args);
     if (verb == "native_view") return NativeView(target, args);
     if (verb == "present_stats") return PresentStatsCommand(target, args);
     if (verb == "crt_status" || verb == "crt_shot") {

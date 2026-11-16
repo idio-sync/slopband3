@@ -13,6 +13,7 @@
 #include "src/Lights/lights_view.h"
 #include "src/Net/discord_join.h"
 #include "src/Net/liveless_rooms.h"
+#include "src/Net/net_stats.h"
 #include "src/Net/port_mapping.h"
 #include "game_state.h"
 
@@ -454,6 +455,8 @@ public:
     virtual std::string DiscordAnswer(const std::string&, bool) { return "Discord isn't running"; }
     // Liveless' port mapping on the router (src/Net/port_mapping.h)
     virtual port_mapping::Status PortMappingStatus() = 0;
+    // the game's own UDP traffic so far (src/Net/net_stats.h)
+    virtual net_stats::Snapshot NetStats() { return {}; }
     // the Stage Kits (src/Lights/lights.h): those found, and the commands the
     // pretend kit was sent since the last call; a test command for one device
     // (its row's key) or all of them

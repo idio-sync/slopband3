@@ -15,6 +15,7 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Net/native_socket.h"
+#include "src/Net/net_stats.h"
 #include "src/sdk_export.h"
 #include "src/settings.h"
 
@@ -27,7 +28,8 @@
 //     WSAGetOverlappedResult until a datagram lands, sending with WSASendTo.
 //     The SDK reports each receive done at once with nothing in it, so
 //     Quazal never hears back.
-// The rest go on to the SDK's. With log_net_calls on, each is logged.
+// The rest go on to the SDK's. With log_net_calls on, each is logged; the
+// datagrams sent and received are counted too (net_stats.h).
 
 namespace {
 
@@ -91,6 +93,15 @@ constexpr uint32_t kNinthArgument = 0x54;
 // the guest's sockaddr_in: family (big-endian), port and address (network
 // order), padding
 constexpr uint32_t kSockaddrSize = 16;
+
+uint16_t HostOrder(uint16_t port) { return static_cast<uint16_t>((port >> 8) | (port << 8)); }
+
+// the host socket's local port, host order; 0 if it can't be read
+uint16_t LocalPort(uint64_t native) {
+    uint16_t port = 0;
+    uint32_t address = 0;
+    return band3::net::BoundAddress(native, port, address) ? HostOrder(port) : 0;
+}
 
 void SetLastError(PPCContext& ctx, uint8_t* base, uint32_t error) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSASetLastError");
@@ -163,6 +174,7 @@ int TakeDatagram(uint8_t* base, const Receive& receive, uint64_t native, int wai
         WriteSockaddr(base, receive.from, address, port);
         REX_STORE_U32(receive.from_length, kSockaddrSize);
     }
+    band3::net_stats::NoteReceived(LocalPort(native), address, HostOrder(port), copied);
     static std::atomic<uint64_t> calls{0};
     if (ShouldLog(calls)) {
         REXLOG_INFO("net: received {} bytes from {}", copied, Endpoint(address, port));
@@ -411,6 +423,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSASendTo) {
         SetLastError(ctx, base, band3::net::LastSocketError());
         return;
     }
+    band3::net_stats::NoteSent(LocalPort(native), address, HostOrder(port), static_cast<uint32_t>(sent));
     if (bytes) REX_STORE_U32(bytes, static_cast<uint32_t>(sent));
     if (overlapped) Complete(base, overlapped, static_cast<uint32_t>(sent));
     ctx.r3.u64 = 0;

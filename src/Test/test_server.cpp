@@ -1880,6 +1880,7 @@ public:
     }
 
     port_mapping::Status PortMappingStatus() override { return port_mapping::GetStatus(); }
+    net_stats::Snapshot NetStats() override { return net_stats::Get(); }
 
     LightsView Lights() override {
         return {lights::Devices(), lights::TakeFakeCommands(), lights::PicoProblem()};

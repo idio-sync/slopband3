@@ -230,6 +230,8 @@ public:
     }
     band3::port_mapping::Status port_mapping;
     band3::port_mapping::Status PortMappingStatus() override { return port_mapping; }
+    band3::net_stats::Snapshot net;
+    band3::net_stats::Snapshot NetStats() override { return net; }
     LightsView lights;
     std::vector<std::pair<band3::lights::Command, std::optional<std::string>>> light_tests;
     // the pretend kit's commands are taken, as lights::TakeFakeCommands does
@@ -1515,6 +1517,37 @@ TEST_CASE("port_mapping_status reports the router's mapping, and checks its fiel
     CHECK(Has(RunCommand("port_mapping_status colour=red", game),
               "port_mapping_status has no field colour"));
     CHECK_FALSE(Ok(RunCommand("p2 port_mapping_status", game)));
+}
+
+TEST_CASE("net_stats reports the game's datagrams, in total and by peer") {
+    FakeGame game;
+    CHECK(RunCommand("net_stats", game) ==
+          "{\"ok\":true,\"net\":{\"elapsed_ms\":0,\"sent\":{\"packets\":0,\"bytes\":0},"
+          "\"received\":{\"packets\":0,\"bytes\":0},\"peers\":[]}}");
+
+    game.net.elapsed_ms = 12500;
+    game.net.sent = {30, 4200};
+    game.net.received = {25, 3100};
+    band3::net_stats::Peer joiner;
+    joiner.local_port = 9103;
+    joiner.address = 0x0100007F;  // 127.0.0.1
+    joiner.port = 9203;
+    joiner.sent = {30, 4200};
+    joiner.received = {24, 3000};
+    band3::net_stats::Peer other;
+    other.address = 0x25DCA8C0;  // 192.168.220.37
+    other.port = 9100;
+    other.received = {1, 100};
+    game.net.peers = {joiner, other};
+    CHECK(RunCommand("net_stats", game) ==
+          "{\"ok\":true,\"net\":{\"elapsed_ms\":12500,\"sent\":{\"packets\":30,\"bytes\":4200},"
+          "\"received\":{\"packets\":25,\"bytes\":3100},\"peers\":["
+          "{\"local_port\":9103,\"address\":\"127.0.0.1\",\"port\":9203,"
+          "\"sent\":{\"packets\":30,\"bytes\":4200},\"received\":{\"packets\":24,\"bytes\":3000}},"
+          "{\"local_port\":0,\"address\":\"192.168.220.37\",\"port\":9100,"
+          "\"sent\":{\"packets\":0,\"bytes\":0},\"received\":{\"packets\":1,\"bytes\":100}}]}}");
+    CHECK(Has(RunCommand("net_stats reset", game), "usage: net_stats"));
+    CHECK_FALSE(Ok(RunCommand("p2 net_stats", game)));
 }
 
 TEST_CASE("port_mapping_status checks a field isn't a value") {

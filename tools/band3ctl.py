@@ -17,7 +17,7 @@ band3 started with --test_port=<port> takes one command per line on
 Commands joined with ; share one connection, which `hold` needs: band3 lets go
 of everything held when a client disconnects. `run` replays a .b3t script: harness commands one per line, # comments. It
 stops at the first command that fails, saves a screenshot of the moment, and
-exits 1. It prints the replies that carry measurements (`native_view`'s stats). The commands are listed in the README's Test harness section.
+exits 1. It prints the replies that carry measurements (`native_view`'s stats, `net_stats`). The commands are listed in the README's Test harness section.
 
 `window` works on the game's window itself, through Win32, never activating it,
 for checking what the window presents (the harness's screenshots are the
@@ -81,10 +81,10 @@ class ScriptResult:
 def run_script(conn, commands, name, report=None):
     """Sends each command in turn; stops at the first failure and screenshots it.
 
-    A reply with measurements in it (`stats`, from `native_view`) or a
-    capture's (`capture`: its counts, which tools/capdiff.py sets against
-    another run's) goes to report(line number, command, reply) as well, for
-    the script's reader.
+    A reply with measurements in it (`stats`, from `native_view`; `net`, from
+    `net_stats`) or a capture's (`capture`: its counts, which tools/capdiff.py
+    sets against another run's) goes to report(line number, command, reply) as
+    well, for the script's reader.
     """
     for number, command in commands:
         reply = conn.command(command)
@@ -92,7 +92,7 @@ def run_script(conn, commands, name, report=None):
             safe = re.sub(r"[^A-Za-z0-9_-]", "_", name)
             conn.command(f"screenshot fail-{safe}-line{number}")
             return ScriptResult(False, number, command, reply)
-        if report and ("stats" in reply or "capture" in reply):
+        if report and ("stats" in reply or "net" in reply or "capture" in reply):
             report(number, command, reply)
     return ScriptResult(True)
 
