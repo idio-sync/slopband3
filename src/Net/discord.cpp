@@ -25,169 +25,27 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <iterator>
+#include <map>
 #include <mutex>
+#include <optional>
+#include <random>
 #include <thread>
+#include <utility>
+#include <vector>
 #include <rex/logging.h>
+#include "src/Net/liveless_join.h"
+#include "src/Net/local_address.h"
+#include "src/Net/native_socket.h"
+#include "src/Net/online_hooks.h"
+#include "src/Render/native_view.h"
 #include "src/settings.h"
 
 namespace band3::discord {
 
-namespace detail {
-
-namespace {
-
-// Discord rejects details/state shorter than 2 characters
-constexpr size_t kMinChars = 2;
-constexpr size_t kMaxChars = 128;
-
-bool IsContinuation(unsigned char c) { return (c & 0xC0) == 0x80; }
-
-bool IsValidUtf8(std::string_view s) {
-    size_t i = 0;
-    while (i < s.size()) {
-        unsigned char c = s[i];
-        size_t extra;
-        if (c < 0x80) extra = 0;
-        else if (c >= 0xC2 && c <= 0xDF) extra = 1;
-        else if (c >= 0xE0 && c <= 0xEF) extra = 2;
-        else if (c >= 0xF0 && c <= 0xF4) extra = 3;
-        else return false;
-        for (size_t k = 1; k <= extra; k++) {
-            if (i + k >= s.size() || !IsContinuation(s[i + k])) return false;
-        }
-        i += extra + 1;
-    }
-    return true;
-}
-
-size_t CountChars(std::string_view utf8) {
-    return std::count_if(utf8.begin(), utf8.end(),
-                         [](char c) { return !IsContinuation(static_cast<unsigned char>(c)); });
-}
-
-void AppendJsonString(std::string& out, std::string_view s) {
-    out += '"';
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out += buf;
-                } else {
-                    out += static_cast<char>(c);
-                }
-        }
-    }
-    out += '"';
-}
-
-// fits text to Discord's 2..128 character limits
-std::string Field(std::string text) {
-    text = Truncate(text, kMaxChars);
-    while (CountChars(text) < kMinChars) text += "\xE2\x80\x8B";  // zero-width space
-    return text;
-}
-
-}
-
-std::string ToUtf8(std::string_view text) {
-    if (IsValidUtf8(text)) return std::string(text);
-    std::string out;
-    out.reserve(text.size() * 2);
-    for (unsigned char c : text) {
-        if (c < 0x80) {
-            out += static_cast<char>(c);
-        } else {
-            out += static_cast<char>(0xC0 | (c >> 6));
-            out += static_cast<char>(0x80 | (c & 0x3F));
-        }
-    }
-    return out;
-}
-
-std::string Truncate(std::string_view utf8, size_t max_chars) {
-    size_t chars = 0;
-    for (size_t i = 0; i < utf8.size(); i++) {
-        if (!IsContinuation(static_cast<unsigned char>(utf8[i]))) {
-            if (chars == max_chars) return std::string(utf8.substr(0, i));
-            chars++;
-        }
-    }
-    return std::string(utf8);
-}
-
-std::string BandText(const events::BandInfo& band) {
-    // RB3E's TrackType and Difficulty enums
-    static const char* const kTracks[] = {"Drums", "Guitar", "Bass", "Vocals", "Keys",
-                                          "Pro Keys", "Pro Guitar", "Pro Guitar",
-                                          "Pro Bass", "Pro Bass"};
-    static const char* const kDifficulties[] = {"Easy", "Medium", "Hard", "Expert"};
-
-    std::string text;
-    for (int i = 0; i < 4; i++) {
-        if (!band.member_exists[i] || band.track_type[i] >= std::size(kTracks)) continue;
-        if (!text.empty()) text += " \xC2\xB7 ";  // middle dot
-        text += kTracks[band.track_type[i]];
-        if (band.difficulty[i] < std::size(kDifficulties)) {
-            text += " (";
-            text += kDifficulties[band.difficulty[i]];
-            text += ")";
-        }
-    }
-    return Truncate(text, kMaxChars);
-}
-
-std::string ActivityJson(const Presence& p, uint32_t pid, uint64_t nonce, bool clear) {
-    std::string json = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(pid);
-    if (!clear) {
-        std::string details, state, large_text = "Rock Band 3";
-        if (p.playing) {
-            details = p.title.empty() ? "Unknown Song" : p.title;
-            state = p.artist.empty() ? "Playing" : "by " + p.artist;
-            if (!p.band.empty()) large_text = p.band;
-        } else {
-            details = "Browsing Songs";
-            state = "In Menus";
-        }
-
-        json += ",\"activity\":{\"details\":";
-        AppendJsonString(json, Field(details));
-        json += ",\"state\":";
-        AppendJsonString(json, Field(state));
-        if (p.playing && p.start > 0) {
-            json += ",\"timestamps\":{\"start\":" + std::to_string(p.start) + "}";
-        }
-        json += ",\"assets\":{\"large_image\":\"guitar\",\"large_text\":";
-        AppendJsonString(json, Field(large_text));
-        json += "}}";
-    }
-    json += "},\"nonce\":\"" + std::to_string(nonce) + "\"}";
-    return json;
-}
-
-std::string Frame(uint32_t opcode, std::string_view json) {
-    std::string frame(8, '\0');
-    uint32_t length = static_cast<uint32_t>(json.size());
-    for (int i = 0; i < 4; i++) {
-        frame[i] = static_cast<char>((opcode >> (8 * i)) & 0xFF);
-        frame[4 + i] = static_cast<char>((length >> (8 * i)) & 0xFF);
-    }
-    frame.append(json);
-    return frame;
-}
-
-}
-
 namespace {
 
 using Clock = std::chrono::steady_clock;
+namespace dj = discord_join;
 
 // band3's own Discord application, shown as "Rock Band 3". Its art assets are Rock Band 3 Deluxe's
 // app's, under the same keys ("guitar" and the other instruments)
@@ -195,9 +53,30 @@ constexpr char kClientId[] = "1458963857585209450";
 constexpr auto kRetryInterval = std::chrono::seconds(15);
 constexpr auto kSendInterval = std::chrono::seconds(4);  // Discord allows ~5 updates / 20 s
 constexpr int kHandshakeTimeoutMs = 3000;
+constexpr int kFrameTimeoutMs = 1000;
+
+// how often the worker looks at Discord's frames and the game: with joining on,
+// often enough that a request or an accept doesn't wait on it
+constexpr auto kPresencePoll = std::chrono::seconds(1);
+constexpr auto kJoinPoll = std::chrono::milliseconds(250);
+// an accepted request: how long the game has to go online, and a moment more
+// once it has, for the overshell's register-online flow to finish, before the
+// friend is invited (liveless_join.h waits as long for a join)
+constexpr auto kAcceptOnlineTimeout = std::chrono::seconds(30);
+constexpr auto kAcceptSettle = std::chrono::seconds(2);
+// how long after a join from Discord its error (the game didn't go online) is
+// still news
+constexpr auto kJoinErrorWindow = std::chrono::seconds(45);
 
 constexpr uint32_t kOpHandshake = 0;
 constexpr uint32_t kOpFrame = 1;
+constexpr uint32_t kOpClose = 2;
+constexpr uint32_t kOpPing = 3;
+constexpr uint32_t kOpPong = 4;
+
+// the endpoint to use under the test harness: discord_test_ipc, or none
+bool UnderHarness() { return REXCVAR_GET(test_port) != 0; }
+const std::string& TestIpc() { return band3::settings::Startup().discord_test_ipc; }
 
 // one connection to the Discord client's IPC endpoint
 class Connection {
@@ -206,14 +85,18 @@ public:
 
 #ifdef _WIN32
     bool Open() {
+        if (UnderHarness()) {
+            const std::string& name = TestIpc();
+            if (name.empty()) return false;
+            const int length = MultiByteToWideChar(CP_UTF8, 0, name.data(), static_cast<int>(name.size()),
+                                                   nullptr, 0);
+            std::wstring wide(static_cast<size_t>(length), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, name.data(), static_cast<int>(name.size()), wide.data(),
+                                length);
+            return OpenPipe(L"\\\\?\\pipe\\" + wide);
+        }
         for (int i = 0; i < 10; i++) {
-            std::wstring name = L"\\\\?\\pipe\\discord-ipc-" + std::to_wstring(i);
-            HANDLE pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                                      OPEN_EXISTING, 0, nullptr);
-            if (pipe != INVALID_HANDLE_VALUE) {
-                pipe_ = pipe;
-                return true;
-            }
+            if (OpenPipe(L"\\\\?\\pipe\\discord-ipc-" + std::to_wstring(i))) return true;
         }
         return false;
     }
@@ -239,6 +122,14 @@ public:
     }
 
 private:
+    bool OpenPipe(const std::wstring& name) {
+        HANDLE pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                                  OPEN_EXISTING, 0, nullptr);
+        if (pipe == INVALID_HANDLE_VALUE) return false;
+        pipe_ = pipe;
+        return true;
+    }
+
     // bytes waiting to be read, or -1 if the pipe is broken
     long Available() {
         DWORD avail = 0;
@@ -255,6 +146,7 @@ private:
     HANDLE pipe_ = INVALID_HANDLE_VALUE;
 #else
     bool Open() {
+        if (UnderHarness()) return !TestIpc().empty() && OpenSocket(TestIpc());
         const char* dirs[] = {std::getenv("XDG_RUNTIME_DIR"), std::getenv("TMPDIR"),
                               std::getenv("TMP"), std::getenv("TEMP"), "/tmp"};
         const char* subdirs[] = {"", "app/com.discordapp.Discord/", "snap.discord/"};
@@ -262,19 +154,9 @@ private:
             if (!dir || !*dir) continue;
             for (const char* sub : subdirs) {
                 for (int i = 0; i < 10; i++) {
-                    std::string path = std::string(dir) + "/" + sub + "discord-ipc-" + std::to_string(i);
-                    sockaddr_un addr{};
-                    if (path.size() >= sizeof(addr.sun_path)) continue;
-                    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-                    if (fd < 0) return false;
-                    addr.sun_family = AF_UNIX;
-                    std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
-                    if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
-                        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-                        fd_ = fd;
+                    if (OpenSocket(std::string(dir) + "/" + sub + "discord-ipc-" + std::to_string(i))) {
                         return true;
                     }
-                    close(fd);
                 }
             }
         }
@@ -304,11 +186,29 @@ private:
     }
 
 private:
+    bool OpenSocket(const std::string& path) {
+        sockaddr_un addr{};
+        if (path.size() >= sizeof(addr.sun_path)) return false;
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) return false;
+        addr.sun_family = AF_UNIX;
+        std::memcpy(addr.sun_path, path.c_str(), path.size() + 1);
+        if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+            close(fd);
+            return false;
+        }
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+        fd_ = fd;
+        return true;
+    }
+
     long Available() {
         pollfd p{fd_, POLLIN, 0};
         int r = poll(&p, 1, 0);
-        if (r < 0 || (p.revents & (POLLERR | POLLHUP | POLLNVAL))) return -1;
-        return (p.revents & POLLIN) ? 1 : 0;
+        if (r < 0 || (p.revents & (POLLERR | POLLNVAL))) return -1;
+        // a hang-up with data still to read reads it first; recv then says closed
+        if (p.revents & POLLIN) return 1;
+        return (p.revents & POLLHUP) ? -1 : 0;
     }
 
     long ReadSome(char* buf, size_t len) {
@@ -338,16 +238,17 @@ public:
         return ReadExact(payload.data(), length, deadline);
     }
 
-    // discards replies Discord has sent; false if the connection is gone
-    bool Drain() {
-        char buf[1024];
+    // the frames Discord has sent since the last call, without waiting for
+    // more; false if the connection is gone
+    bool ReadFrames(std::vector<std::pair<uint32_t, std::string>>& frames) {
         for (;;) {
-            long avail = Available();
+            const long avail = Available();
             if (avail < 0) return false;
             if (avail == 0) return true;
-            long got = ReadSome(buf, std::min(sizeof(buf), static_cast<size_t>(avail)));
-            if (got < 0) return false;
-            if (got == 0) return true;
+            uint32_t opcode = 0;
+            std::string payload;
+            if (!ReadFrame(opcode, payload, kFrameTimeoutMs)) return false;
+            frames.emplace_back(opcode, std::move(payload));
         }
     }
 
@@ -378,6 +279,9 @@ uint32_t ProcessId() {
 #endif
 }
 
+// Shared with the worker, under g_mutex: the presence wanted, the answers to
+// requests the overlay and harness gave, and the status the worker last
+// published for them.
 std::atomic<bool> g_started{false};
 std::thread g_thread;
 std::mutex g_mutex;
@@ -385,6 +289,17 @@ std::condition_variable g_cv;
 bool g_stop = false;
 detail::Presence g_desired;
 uint64_t g_version = 0;  // bumped on every state change
+struct AnswerItem {
+    std::string user_id;
+    bool accept = false;
+};
+std::vector<AnswerItem> g_answers;
+dj::Status g_status;
+
+// discord_join and liveless on at startup: the game thread's frame hook
+// reports the band's size
+std::atomic<bool> g_join_active{false};
+std::atomic<int> g_band_size{0};
 
 void Post(detail::Presence presence) {
     {
@@ -395,11 +310,108 @@ void Post(detail::Presence presence) {
     g_cv.notify_one();
 }
 
-bool Connect(Connection& conn, bool& reported_missing) {
-    if (!conn.Open()) {
-        if (!reported_missing) {
+// The worker's own state, which only its thread touches: the connection and
+// Ask to Join's requests, accepts and replies to wait for.
+class Worker {
+public:
+    Worker() {
+        const auto& startup = band3::settings::Startup();
+        status_.running = true;
+        status_.join_setting = startup.discord_join;
+        std::random_device random;
+        party_id_ = dj::PartyId((static_cast<uint64_t>(random()) << 32) | random());
+        const auto local = net::ResolveIPv4(net::LocalAddress());
+        local_ipv4_ = local.empty() ? 0 : local.front();
+    }
+
+    void Run();
+
+private:
+    // what a command was sent for, to know what an ERROR reply answers
+    struct Pending {
+        enum class What { kSubscribe, kInvite, kClose } what;
+        std::string user_id;
+        std::string name;
+    };
+    struct Accepting {
+        dj::Request request;
+        Clock::time_point deadline;
+        std::optional<Clock::time_point> online_at;
+    };
+
+    bool Connect();
+    void Disconnect(const char* why);
+    bool Send(const std::string& json);
+    bool SendCommand(const std::string& json, uint64_t nonce, Pending pending);
+    void HandleFrame(uint32_t opcode, const std::string& payload);
+    void HandleEvent(const dj::Event& event);
+    void HandleJoinRequest(const dj::Event& event);
+    void HandleJoin(const dj::Event& event);
+    void UpdateJoinable();
+    void Accept(const std::string& user_id);
+    void Decline(const dj::Request& request, const std::string& why);
+    void Invite(const dj::Request& request);
+    void PollAccepting();
+    void PollRequests();
+    void SendPresence(const detail::Presence& presence, uint64_t version);
+    void Notice(std::string text, bool error);
+
+    const uint32_t pid_ = ProcessId();
+    Connection conn_;
+    uint64_t nonce_ = 0;
+    bool reported_missing_ = false;
+    Clock::time_point next_connect_ = Clock::now();
+    Clock::time_point next_send_ = Clock::now();
+    uint64_t sent_version_ = 0;
+    std::string sent_join_;  // the joinable part of the activity last sent
+    bool resend_ = true;
+
+    std::string party_id_;
+    uint32_t local_ipv4_ = 0;
+    dj::Requests requests_;
+    std::map<std::string, Pending> pending_;  // by nonce
+    std::optional<Accepting> accepting_;
+    std::optional<dj::Party> party_;  // while joinable
+    std::string logged_reason_ = "-";
+    Clock::time_point joined_at_{};
+    std::string join_error_shown_;
+    dj::Status status_;
+};
+
+void Worker::Notice(std::string text, bool error) {
+    REXLOG_INFO("Discord: {}", text);
+    status_.notice = std::move(text);
+    status_.notice_error = error;
+    status_.notice_id++;
+    status_.notice_at = Clock::now();
+}
+
+bool Worker::Send(const std::string& json) {
+    if (!conn_.IsOpen()) return false;
+    if (conn_.Write(detail::Frame(kOpFrame, json))) return true;
+    Disconnect("connection lost");
+    return false;
+}
+
+bool Worker::SendCommand(const std::string& json, uint64_t nonce, Pending pending) {
+    if (!Send(json)) return false;
+    pending_[std::to_string(nonce)] = std::move(pending);
+    return true;
+}
+
+bool Worker::Connect() {
+    if (UnderHarness() && TestIpc().empty()) {
+        if (!reported_missing_) {
+            REXLOG_INFO("Discord: not connecting under the test harness: discord_test_ipc names no "
+                        "stand-in");
+            reported_missing_ = true;
+        }
+        return false;
+    }
+    if (!conn_.Open()) {
+        if (!reported_missing_) {
             REXLOG_INFO("Discord: not running; retrying every {} s", kRetryInterval.count());
-            reported_missing = true;
+            reported_missing_ = true;
         }
         return false;
     }
@@ -407,71 +419,366 @@ bool Connect(Connection& conn, bool& reported_missing) {
     std::string handshake = std::string("{\"v\":1,\"client_id\":\"") + kClientId + "\"}";
     uint32_t opcode = 0;
     std::string reply;
-    if (!conn.Write(detail::Frame(kOpHandshake, handshake)) ||
-        !conn.ReadFrame(opcode, reply, kHandshakeTimeoutMs) ||
-        opcode != kOpFrame || reply.find("\"READY\"") == std::string::npos) {
+    std::optional<dj::Event> ready;
+    if (conn_.Write(detail::Frame(kOpHandshake, handshake)) &&
+        conn_.ReadFrame(opcode, reply, kHandshakeTimeoutMs) && opcode == kOpFrame) {
+        ready = dj::ParseEvent(reply);
+    }
+    if (!ready || ready->kind != dj::Event::Kind::kReady) {
         REXLOG_WARN("Discord: handshake failed: {}", reply.empty() ? "no reply" : reply);
-        conn.Close();
+        conn_.Close();
         return false;
     }
 
-    REXLOG_INFO("Discord: connected");
-    reported_missing = false;
+    REXLOG_INFO("Discord: connected{}", UnderHarness() ? " to the harness's stand-in" : "");
+    reported_missing_ = false;
+    status_.connected = true;
+    status_.user = ready->user_name;
+    // presence goes on as before when Discord refuses these (a refused
+    // subscription is an ERROR reply, HandleEvent)
+    if (status_.join_setting && !status_.refused) {
+        for (const char* event : {"ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"}) {
+            const uint64_t nonce = ++nonce_;
+            if (!SendCommand(detail::SubscribeJson(event, nonce), nonce, {Pending::What::kSubscribe, {}, {}})) {
+                return false;
+            }
+        }
+    }
+    resend_ = true;
     return true;
 }
 
-void Worker() {
-    const uint32_t pid = ProcessId();
-    Connection conn;
-    uint64_t nonce = 0;
-    uint64_t sent_version = 0;
-    bool reported_missing = false;
-    auto next_connect = Clock::now();
-    auto next_send = Clock::now();
+// Discord closed or restarted: what was waiting on it goes, and connecting
+// again subscribes and sends the activity again.
+void Worker::Disconnect(const char* why) {
+    if (!conn_.IsOpen()) return;
+    REXLOG_INFO("Discord: {}; retrying every {} s", why, kRetryInterval.count());
+    conn_.Close();
+    next_connect_ = Clock::now() + kRetryInterval;
+    status_.connected = false;
+    status_.subscribed = false;
+    pending_.clear();
+    if (!requests_.Empty() || accepting_) {
+        REXLOG_INFO("Discord: the join requests waiting went with the connection");
+    }
+    requests_.TakeAll();
+    accepting_.reset();
+}
 
-    std::unique_lock<std::mutex> lock(g_mutex);
-    while (!g_stop) {
-        auto now = Clock::now();
+void Worker::HandleFrame(uint32_t opcode, const std::string& payload) {
+    switch (opcode) {
+        case kOpPing:
+            if (!conn_.Write(detail::Frame(kOpPong, payload))) Disconnect("connection lost");
+            return;
+        case kOpClose:
+            REXLOG_INFO("Discord: closed the connection: {}", payload);
+            Disconnect("closed");
+            return;
+        case kOpFrame:
+            if (const auto event = dj::ParseEvent(payload)) HandleEvent(*event);
+            return;
+        default:
+            return;
+    }
+}
 
-        if (!conn.IsOpen() && now >= next_connect) {
-            lock.unlock();
-            bool ok = Connect(conn, reported_missing);
-            lock.lock();
-            now = Clock::now();
-            if (ok) sent_version = 0;  // resend the current state
-            else next_connect = now + kRetryInterval;
+void Worker::HandleEvent(const dj::Event& event) {
+    std::optional<Pending> pending;
+    if (const auto it = pending_.find(event.nonce); it != pending_.end()) {
+        pending = std::move(it->second);
+        pending_.erase(it);
+    }
+    switch (event.kind) {
+        case dj::Event::Kind::kError: {
+            const std::string message =
+                event.error_message.empty() ? "error " + std::to_string(event.error_code) : event.error_message;
+            if (event.cmd == "SUBSCRIBE" || (pending && pending->what == Pending::What::kSubscribe)) {
+                if (!status_.refused) {
+                    REXLOG_WARN("Discord: refused the join events ({}: {}); joining is off until band3 "
+                                "restarts, presence carries on",
+                                event.error_code, message);
+                }
+                status_.refused = true;
+                status_.subscribed = false;
+                status_.error = message;
+                // the activity loses its party
+                UpdateJoinable();
+                return;
+            }
+            status_.error = message;
+            if (pending && pending->what == Pending::What::kInvite) {
+                Notice("Discord couldn't invite " + pending->name + ": " + message, true);
+            } else if (pending && pending->what == Pending::What::kClose) {
+                Notice("Discord couldn't turn down " + pending->name + "'s request: " + message, true);
+            } else {
+                REXLOG_WARN("Discord: {} failed ({}: {})", event.cmd, event.error_code, message);
+            }
+            return;
         }
+        case dj::Event::Kind::kJoinRequest: HandleJoinRequest(event); return;
+        case dj::Event::Kind::kJoin: HandleJoin(event); return;
+        case dj::Event::Kind::kReady:
+        case dj::Event::Kind::kOther:
+            if (pending && pending->what == Pending::What::kSubscribe && !status_.refused) {
+                status_.subscribed = true;
+            }
+            return;
+    }
+}
 
-        if (conn.IsOpen()) {
-            bool ok = conn.Drain();
-            if (ok && sent_version != g_version && now >= next_send) {
-                detail::Presence presence = g_desired;
-                uint64_t version = g_version;
-                lock.unlock();
-                ok = conn.Write(detail::Frame(kOpFrame, detail::ActivityJson(presence, pid, ++nonce)));
-                lock.lock();
-                if (ok) {
-                    sent_version = version;
-                    next_send = now + kSendInterval;
+void Worker::HandleJoinRequest(const dj::Event& event) {
+    if (!status_.join_setting || status_.refused) return;
+    const dj::Request request{event.user_id, event.user_name.empty() ? "A friend" : event.user_name,
+                              Clock::now()};
+    REXLOG_INFO("Discord: {} ({}) asks to join", request.name, request.user_id);
+    if (band3::render::InSong()) {
+        Decline(request, "a song is playing");
+        return;
+    }
+    requests_.Add(request);
+}
+
+void Worker::HandleJoin(const dj::Event& event) {
+    if (!status_.join_setting) return;
+    const auto secret = dj::DecodeSecret(event.secret);
+    if (!secret) {
+        REXLOG_WARN("Discord: a join whose secret band3 can't read ({}), dropped", event.secret);
+        return;
+    }
+    if (!online::Liveless()) {
+        Notice("Turn on Play online (Settings > Online) to join", true);
+        return;
+    }
+    if (band3::render::InSong()) {
+        Notice("Finish the song first", true);
+        return;
+    }
+    const uint32_t address = dj::JoinAddress(*secret, online::KnownPublicAddress());
+    const std::string where = dj::Ipv4Text(address) + ":" + std::to_string(secret->port);
+    REXLOG_INFO("Discord: a friend let this game in; joining {}", where);
+    if (!liveless_join::GameOnline()) {
+        if (std::string error = online::GoOnline(); !error.empty()) {
+            Notice("Couldn't join: " + error, true);
+            return;
+        }
+    }
+    if (std::string error = liveless_join::Join(address, secret->port, "discord"); !error.empty()) {
+        Notice("Couldn't join: " + error, true);
+        return;
+    }
+    status_.last_join = where;
+    joined_at_ = Clock::now();
+    join_error_shown_.clear();
+    // the join event doesn't name the host
+    Notice("Joining a Discord friend's game...", false);
+}
+
+void Worker::UpdateJoinable() {
+    dj::HostState host;
+    host.join_setting = status_.join_setting;
+    host.liveless = online::Liveless();
+    host.refused = status_.refused;
+    host.in_song = band3::render::InSong();
+    host.players = g_band_size;
+    host.public_ipv4 = online::KnownPublicAddress();
+    const std::string reason = dj::WhyNotJoinable(host);
+    status_.players = host.players;
+    status_.public_ipv4 = host.public_ipv4;
+    status_.joinable = reason.empty();
+    status_.not_joinable = reason;
+    if (reason.empty()) {
+        dj::Secret secret{host.public_ipv4, online::LivelessPort(),
+                          local_ipv4_ ? local_ipv4_ : host.public_ipv4};
+        party_ = dj::Party{party_id_, std::max(host.players, 1), dj::EncodeSecret(secret)};
+        status_.secret = party_->secret;
+        status_.party = party_id_;
+    } else {
+        party_.reset();
+        status_.secret.clear();
+        status_.party.clear();
+    }
+    // a change of reason is logged once; the band's size changing isn't one
+    if (status_.join_setting && reason != logged_reason_) {
+        if (reason.empty()) {
+            REXLOG_INFO("Discord: friends can ask to join (secret {})", status_.secret);
+        } else {
+            REXLOG_INFO("Discord: friends can't ask to join: {}", reason);
+        }
+        logged_reason_ = reason;
+    }
+}
+
+void Worker::Decline(const dj::Request& request, const std::string& why) {
+    REXLOG_INFO("Discord: turning down {}'s request: {}", request.name, why);
+    status_.last_declined = request.user_id;
+    const uint64_t nonce = ++nonce_;
+    SendCommand(detail::CloseRequestJson(request.user_id, nonce), nonce,
+                {Pending::What::kClose, request.user_id, request.name});
+}
+
+void Worker::Invite(const dj::Request& request) {
+    REXLOG_INFO("Discord: inviting {} ({})", request.name, request.user_id);
+    status_.last_invited = request.user_id;
+    const uint64_t nonce = ++nonce_;
+    if (SendCommand(detail::InviteJson(request.user_id, nonce), nonce,
+                    {Pending::What::kInvite, request.user_id, request.name})) {
+        Notice(request.name + " is joining your band", false);
+    }
+}
+
+void Worker::Accept(const std::string& user_id) {
+    std::optional<dj::Request> request = requests_.Take(user_id);
+    if (!request) {
+        Notice("That request ran out", true);
+        return;
+    }
+    if (accepting_) {
+        Decline(*request, "already going online for another");
+        Notice("Still going online for " + accepting_->request.name, true);
+        return;
+    }
+    UpdateJoinable();
+    if (status_.players >= dj::kMaxPlayers) {
+        Decline(*request, "the band is full");
+        Notice("Your band is full: " + request->name + " was turned down", true);
+        return;
+    }
+    if (!status_.joinable) {
+        Decline(*request, status_.not_joinable);
+        Notice("Can't take " + request->name + " now: " + status_.not_joinable, true);
+        return;
+    }
+    if (liveless_join::GameOnline()) {
+        Invite(*request);
+        return;
+    }
+    // Accepting takes the game online by itself; the invite goes once it is
+    if (std::string error = online::GoOnline(); !error.empty()) {
+        Decline(*request, error);
+        Notice("Couldn't go online: " + error, true);
+        return;
+    }
+    accepting_ = Accepting{*request, Clock::now() + kAcceptOnlineTimeout, std::nullopt};
+    Notice("Going online...", false);
+}
+
+void Worker::PollAccepting() {
+    if (!accepting_) return;
+    const auto now = Clock::now();
+    if (band3::render::InSong()) {
+        const dj::Request request = accepting_->request;
+        accepting_.reset();
+        Decline(request, "a song started");
+        Notice("A song started, so " + request.name + " was turned down", true);
+        return;
+    }
+    if (liveless_join::GameOnline()) {
+        if (!accepting_->online_at) accepting_->online_at = now;
+        if (now - *accepting_->online_at >= kAcceptSettle) {
+            const dj::Request request = accepting_->request;
+            accepting_.reset();
+            Invite(request);
+        }
+        return;
+    }
+    if (now >= accepting_->deadline) {
+        const dj::Request request = accepting_->request;
+        accepting_.reset();
+        Decline(request, "the game didn't go online");
+        Notice("The game didn't go online: check player 1's overshell (with Rock Band 3 Deluxe, the "
+               "slots must be the standard four). " + request.name + " was turned down",
+               true);
+    }
+}
+
+void Worker::PollRequests() {
+    for (const dj::Request& request : requests_.Expire(Clock::now())) {
+        REXLOG_INFO("Discord: {}'s request ran out", request.name);
+    }
+    // a song starting turns down the requests waiting
+    if (!requests_.Empty() && band3::render::InSong()) {
+        for (const dj::Request& request : requests_.TakeAll()) Decline(request, "a song started");
+    }
+    // a join from Discord that waited for the game to go online, and didn't
+    if (!status_.last_join.empty() && Clock::now() - joined_at_ < kJoinErrorWindow) {
+        const std::string error = liveless_join::GetStatus().error;
+        if (!error.empty() && error != join_error_shown_) {
+            join_error_shown_ = error;
+            Notice("Couldn't join: " + error, true);
+        }
+    }
+}
+
+void Worker::SendPresence(const detail::Presence& presence, uint64_t version) {
+    const std::string join_key = party_ ? party_->secret + "/" + std::to_string(party_->players) : "";
+    const auto now = Clock::now();
+    if (!resend_ && sent_version_ == version && sent_join_ == join_key) return;
+    if (now < next_send_) return;
+    const uint64_t nonce = ++nonce_;
+    if (!Send(detail::ActivityJson(presence, pid_, nonce, false, party_ ? &*party_ : nullptr))) return;
+    sent_version_ = version;
+    sent_join_ = join_key;
+    resend_ = false;
+    next_send_ = now + kSendInterval;
+}
+
+void Worker::Run() {
+    std::unique_lock<std::mutex> lock(g_mutex);
+    g_status = status_;
+    while (!g_stop) {
+        const detail::Presence presence = g_desired;
+        const uint64_t version = g_version;
+        std::vector<AnswerItem> answers;
+        answers.swap(g_answers);
+        lock.unlock();
+
+        if (!conn_.IsOpen() && Clock::now() >= next_connect_) {
+            if (!Connect()) {
+                conn_.Close();
+                next_connect_ = Clock::now() + kRetryInterval;
+            }
+        }
+        if (conn_.IsOpen()) {
+            std::vector<std::pair<uint32_t, std::string>> frames;
+            const bool ok = conn_.ReadFrames(frames);
+            for (const auto& [opcode, payload] : frames) HandleFrame(opcode, payload);
+            if (!ok) Disconnect("connection lost");
+        }
+        if (status_.join_setting) {
+            UpdateJoinable();
+            for (const AnswerItem& answer : answers) {
+                if (answer.accept) {
+                    Accept(answer.user_id);
+                } else if (auto request = requests_.Take(answer.user_id)) {
+                    Decline(*request, "the host said no");
                 }
             }
-            if (!ok) {
-                REXLOG_INFO("Discord: connection lost; retrying every {} s", kRetryInterval.count());
-                conn.Close();
-                next_connect = now + kRetryInterval;
-            }
+            PollAccepting();
+            PollRequests();
         }
+        if (conn_.IsOpen()) SendPresence(presence, version);
 
-        // wake for new state, the next allowed send, a reconnect, or to drain replies
-        auto wake = now + std::chrono::seconds(1);
-        if (!conn.IsOpen()) wake = std::max(wake, next_connect);
-        else if (sent_version != g_version) wake = std::min(wake, next_send);
-        g_cv.wait_until(lock, wake);
+        status_.requests.assign(requests_.All().begin(), requests_.All().end());
+        status_.accepting_user = accepting_ ? accepting_->request.user_id : "";
+        status_.accepting_name = accepting_ ? accepting_->request.name : "";
+
+        lock.lock();
+        g_status = status_;
+        // wake for new state or an answer, the next allowed send, a reconnect,
+        // or to read what Discord sent
+        auto wake = Clock::now() + (status_.join_setting ? kJoinPoll : kPresencePoll);
+        if (!conn_.IsOpen()) {
+            wake = std::max(wake, next_connect_);
+        } else if (sent_version_ != g_version) {
+            wake = std::min(wake, next_send_);
+        }
+        if (!g_stop && g_answers.empty()) g_cv.wait_until(lock, wake);
     }
+    lock.unlock();
 
-    if (conn.IsOpen()) {
-        conn.Write(detail::Frame(kOpFrame, detail::ActivityJson({}, pid, ++nonce, true)));
-        conn.Close();
+    if (conn_.IsOpen()) {
+        conn_.Write(detail::Frame(kOpFrame, detail::ActivityJson({}, pid_, ++nonce_, true)));
+        conn_.Close();
     }
 }
 
@@ -482,11 +789,19 @@ bool Enabled() {
 }
 
 void Start() {
-    if (g_started || !band3::settings::Startup().discord_enabled) return;
+    const auto& startup = band3::settings::Startup();
+    if (g_started || !startup.discord_enabled) return;
     g_stop = false;
     g_started = true;
+    g_join_active = startup.discord_join && startup.liveless;
+    if (startup.discord_join && !startup.liveless) {
+        REXLOG_INFO("Discord: discord_join needs liveless to host; joining friends says so");
+    }
     SetMenus();
-    g_thread = std::thread(Worker);
+    g_thread = std::thread([] {
+        Worker worker;
+        worker.Run();
+    });
 }
 
 void Stop() {
@@ -498,6 +813,7 @@ void Stop() {
     g_cv.notify_one();
     if (g_thread.joinable()) g_thread.join();
     g_started = false;
+    g_join_active = false;
 }
 
 void SetMenus() {
@@ -514,6 +830,29 @@ void SetPlaying(std::string title, std::string artist, const events::BandInfo& b
     presence.band = detail::BandText(band);
     presence.start = static_cast<int64_t>(std::time(nullptr));
     Post(std::move(presence));
+}
+
+bool JoinActive() { return g_join_active.load(std::memory_order_relaxed); }
+
+void NoteBandSize(int players) { g_band_size = players; }
+
+discord_join::Status JoinStatus() {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_status;
+}
+
+std::string Answer(const std::string& user_id, bool accept) {
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        if (!g_started) return "Discord isn't running (discord_enabled)";
+        if (!g_status.join_setting) return "discord_join is off";
+        const bool waiting = std::any_of(g_status.requests.begin(), g_status.requests.end(),
+                                         [&](const dj::Request& r) { return r.user_id == user_id; });
+        if (!waiting) return "no request from " + user_id + " is waiting";
+        g_answers.push_back({user_id, accept});
+    }
+    g_cv.notify_one();
+    return {};
 }
 
 }

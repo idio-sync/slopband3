@@ -112,6 +112,7 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     online_test.cpp
+    discord_test.cpp
     liveless_rooms_protocol_test.cpp
     song_requests_test.cpp
     liveless_rooms_client_test.cpp
@@ -265,6 +266,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/mqtt_protocol.cpp
     ${BAND3_ROOT}/src/Net/native_socket.cpp
     ${BAND3_ROOT}/src/Net/online.cpp
+    ${BAND3_ROOT}/src/Net/discord_format.cpp
+    ${BAND3_ROOT}/src/Net/discord_join.cpp
     ${BAND3_ROOT}/src/Net/port_mapping_protocol.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp

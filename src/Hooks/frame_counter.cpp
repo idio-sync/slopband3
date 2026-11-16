@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstdint>
 #include "generated/band3_init.h"
+#include "src/Hooks/band_size.h"
 #include "src/Hooks/keyboard_search.h"
 #include "src/Hooks/music_video.h"
 #include "src/Hooks/mouse_hover.h"
@@ -17,8 +18,9 @@
 // Counts the frames RB3 draws, for the test harness's `wait frames=N`, keeps
 // the song's position for the web server's /status and Home Assistant, runs the game work the
 // web server's requests wait on (src/Net/http_server.h), and sends the game
-// the keys typed into Deluxe's search (keyboard_search.h), and hovers the
-// mouse over the focused list's rows (mouse_hover.h).
+// the keys typed into Deluxe's search (keyboard_search.h), hovers the
+// mouse over the focused list's rows (mouse_hover.h), and tells Discord's Ask
+// to Join how many are in the band (band_size.h).
 // App::DrawRegular runs once per frame; profiling builds also give it its zone
 // here, next to the others in profile_zones.cpp.
 
@@ -65,5 +67,6 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::mouse_hover::RunFrame(ctx, base);
     band3::music_video::RunFrame(base);
     band3::vr_view::RunFrame(ctx, base);
+    band3::band_size::RunFrame(ctx, base);
     __imp__App__DrawRegular(ctx, base);
 }

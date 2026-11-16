@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include "src/Hooks/aspect.h"
+#include "src/Hooks/band_size.h"
 #include "src/Hooks/heap_report.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Lights/lights.h"
@@ -235,6 +236,19 @@ bool ReadHarmonies(const PPCContext& ctx, uint8_t* base) {
 }
 
 }
+
+namespace band3::band_size {
+
+void RunFrame(PPCContext& ctx, uint8_t* base) {
+    static uint32_t frame = 0;
+    if (!band3::discord::JoinActive() || frame++ % 30 != 0) return;
+    const band3::events::BandInfo band = ReadBandInfo(ctx, base);
+    int players = 0;
+    for (const uint8_t exists : band.member_exists) players += exists ? 1 : 0;
+    band3::discord::NoteBandSize(players);
+}
+
+}  // namespace band3::band_size
 
 // JoypadStageKitSetRaw(left, right), RB3E's StageKit::SetState: left = LED pattern, right =
 // colour/strobe/fog command. StageKitPoll sends at most one command a frame, to the first

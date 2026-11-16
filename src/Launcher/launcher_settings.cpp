@@ -774,6 +774,11 @@ constexpr Setting kSettings[] = {
     {.cvar = "liveless_rooms_server", .category = kOnline, .section = "Online play",
      .label = "Rooms server", .widget = kText, .shown_when = kWithRooms,
      .about = "The Liveless Rooms server. Logging in registers your profile name there."},
+    {.cvar = "discord_join", .category = kOnline, .section = "Online play",
+     .label = "Let Discord friends ask to join", .widget = kCheckbox, .shown_when = kWithLiveless,
+     .about = "Friends see Ask to Join on your Discord profile; you say yes or no in band3, "
+              "and their band3 joins your game. Needs Discord status (Other apps) on, and "
+              "players able to reach your online play port."},
     {.cvar = "requests_enabled", .category = kOnline, .section = "Discord song requests",
      .label = "Song requests", .widget = kCheckbox,
      .about = "Download the songs people ask for on your Discord server, through a band3-bot "

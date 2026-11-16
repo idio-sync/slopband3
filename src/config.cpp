@@ -61,6 +61,7 @@ constexpr IniSetting kIniSettings[] = {
     {"events", "target", "events_target"},
     {"events", "port", "events_port"},
     {"discord", "enabled", "discord_enabled"},
+    {"discord", "join", "discord_join"},
     {"scrobble", "lastfm", "lastfm_enabled"},
     {"scrobble", "listenbrainz", "listenbrainz_enabled"},
     {"scrobble", "listenbrainz_token", "listenbrainz_token"},

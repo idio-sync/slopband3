@@ -323,6 +323,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `liveless_port_mapping`<br>Open the port on the router | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP), as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. Deleted again when band3 closes *Applies at the next start.* |
 | `liveless_rooms`<br>Rooms | `false` | `true`, `false` | Join friends by a room code (1-8 letters and digits) through a Liveless Rooms server (RB3Enhanced's), instead of typing an address. Needs liveless *Applies at the next start.* |
 | `liveless_rooms_server`<br>Rooms server | *(empty)* | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). None is set by default. Logging in registers your username there *Applies at the next start.* |
+| `discord_join`<br>Let Discord friends ask to join | `false` | `true`, `false` | Let Discord friends ask to join your game from your Discord profile, and join theirs: you say yes or no to each in band3. Needs discord_enabled and liveless, a public address and UDP liveless_port reachable; the friend's band3 has to be running *Applies at the next start.* |
 
 ### Discord song requests
 
@@ -539,6 +540,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `autoplay` | `false` | `true`, `false` | The game plays every part itself, from the next song start: for repeatable profiling runs and for checking a song without playing it |
+| `discord_test_ipc` | *(empty)* | text | With test_port set: Discord presence and joining talk to a stand-in Discord (tools/fake_discord.py) on this IPC name instead of the Discord app: a named pipe of this name on Windows, the socket at this path elsewhere. Under the test harness, empty connects to no Discord at all *Applies at the next start.* |
 | `liveless_gateway` | *(empty)* | text | Where liveless_port_mapping sends PCP and NAT-PMP (host[:port], port 5351 by default) instead of the router, for testing against a stand-in. Empty asks the default gateway; under the test harness, empty skips PCP and NAT-PMP *Applies at the next start.* |
 | `liveless_upnp_url` | *(empty)* | text | The UPnP router description liveless_port_mapping uses (http://host:port/desc.xml) instead of looking for one on the network, for testing against a stand-in. Under the test harness, empty skips UPnP *Applies at the next start.* |
 | `music_video_test_pattern` | `false` | `true`, `false` | Draw a test pattern in place of the video venues' movie frames (their backgrounds): a white border, a grey ramp, a moving bar and four colour quadrants |
@@ -595,6 +597,7 @@ band3 still reads a `band3_config.ini` from the folder it starts in, or the one 
 | `[events]` | `target` | `events_target` |
 | `[events]` | `port` | `events_port` |
 | `[discord]` | `enabled` | `discord_enabled` |
+| `[discord]` | `join` | `discord_join` |
 | `[scrobble]` | `lastfm` | `lastfm_enabled` |
 | `[scrobble]` | `listenbrainz` | `listenbrainz_enabled` |
 | `[scrobble]` | `listenbrainz_token` | `listenbrainz_token` |

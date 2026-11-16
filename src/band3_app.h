@@ -56,6 +56,7 @@
 #include "Launcher/launcher_style.h"
 #include "Launcher/mic_meter.h"
 #include "Net/discord.h"
+#include "Net/discord_join_dialog.h"
 #include "Net/home_assistant.h"
 #include "Net/scrobble.h"
 #include "Net/song_requests.h"
@@ -170,6 +171,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut_;
   // the Liveless Rooms panel, see src/Net/liveless_rooms_panel.h
   std::unique_ptr<band3::rooms::RoomsPanelDialog> rooms_panel_;
+  // Discord's Ask to Join pop-up, see src/Net/discord_join_dialog.h
+  std::unique_ptr<band3::discord_join::JoinDialog> discord_join_;
   // the native view, see src/Render/native_view.h
   std::unique_ptr<band3::render::NativeViewDialog> native_view_;
   // the launcher while it's up, before the game starts (src/Launcher/)
@@ -668,6 +671,8 @@ class Band3App : public rex::ReXApp {
       // also opened by the overshell's Invite Friends while Rooms is on, which
       // the panel watches for itself
       rooms_panel_ = std::make_unique<band3::rooms::RoomsPanelDialog>(drawer);
+      // shows itself when a Discord friend asks to join, or a join comes
+      discord_join_ = std::make_unique<band3::discord_join::JoinDialog>(drawer);
       rex::ui::RegisterBind("bind_liveless_rooms", "F10", "Toggle the Liveless Rooms panel", [this] {
         if (rooms_panel_ && !launcher_) rooms_panel_->Toggle();
       });
@@ -690,6 +695,7 @@ class Band3App : public rex::ReXApp {
       instrument_lab_.reset();
       menu_shortcut_.reset();
       rooms_panel_.reset();
+      discord_join_.reset();
       native_view_.reset();
     }
   }

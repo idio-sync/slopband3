@@ -624,6 +624,14 @@ REXCVAR_DEFINE_BOOL(discord_enabled, false, "Band3/Online",
     "Show the current song as Discord Rich Presence (needs the Discord desktop app)")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// off until a join between two real Discord accounts has been seen to work
+// (docs/integrations.md, Discord)
+REXCVAR_DEFINE_BOOL(discord_join, false, "Band3/Online",
+    "Let Discord friends ask to join your game from your Discord profile, and join theirs: "
+    "you say yes or no to each in band3. Needs discord_enabled and liveless, a public "
+    "address and UDP liveless_port reachable; the friend's band3 has to be running")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 // scrobbling (src/Net/scrobble.h)
 REXCVAR_DEFINE_BOOL(lastfm_enabled, false, "Band3/Online",
     "Scrobble the songs played to Last.fm. Sign in from the settings (Last.fm account), or "
@@ -1593,6 +1601,13 @@ REXCVAR_DEFINE_STRING(liveless_upnp_url, "", "Band3/Advanced/Test harness",
     "test harness, empty skips UPnP")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_STRING(discord_test_ipc, "", "Band3/Advanced/Test harness",
+    "With test_port set: Discord presence and joining talk to a stand-in Discord "
+    "(tools/fake_discord.py) on this IPC name instead of the Discord app: a named pipe of "
+    "this name on Windows, the socket at this path elsewhere. Under the test harness, empty "
+    "connects to no Discord at all")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 // Band3/Advanced/Startup: read once as band3 starts, then cleared by band3
 // itself. kInitOnly has the settings menus show them read-only; the SDK refuses
 // SetFlagByName on them only once rex::cvar::FinalizeInit has run, which
@@ -1678,6 +1693,7 @@ void SnapshotStartupSettings() {
         .events_target = REXCVAR_GET(events_target),
         .events_port = REXCVAR_GET(events_port),
         .discord_enabled = REXCVAR_GET(discord_enabled),
+        .discord_join = REXCVAR_GET(discord_join),
         .lastfm_enabled = REXCVAR_GET(lastfm_enabled),
         .lastfm_session = REXCVAR_GET(lastfm_session),
         .listenbrainz_enabled = REXCVAR_GET(listenbrainz_enabled),
@@ -1710,6 +1726,7 @@ void SnapshotStartupSettings() {
         .liveless_rooms_server = REXCVAR_GET(liveless_rooms_server),
         .liveless_gateway = REXCVAR_GET(liveless_gateway),
         .liveless_upnp_url = REXCVAR_GET(liveless_upnp_url),
+        .discord_test_ipc = REXCVAR_GET(discord_test_ipc),
         .native_camera_shake = REXCVAR_GET(native_camera_shake),
     };
 }
@@ -1733,7 +1750,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         // SnapshotStartupSettings' (most are kRequiresRestart too)
         "controller_type", "guitar_type", "rnd_sync", "disable_metamusic", "main_heap_size", "char_heap_size",
         "max_song_count",
-        "events_target", "events_port", "discord_enabled", "lastfm_enabled",
+        "events_target", "events_port", "discord_enabled", "discord_join", "lastfm_enabled",
         "listenbrainz_enabled", "listenbrainz_token", "lastfm_api_url", "listenbrainz_api_url",
         "lastfm_api_key", "lastfm_api_secret",
         "http_enabled", "http_port",
@@ -1741,6 +1758,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
         "liveless_connect", "liveless_external_ip", "liveless_port", "liveless_port_mapping",
         "liveless_rooms", "liveless_rooms_server", "liveless_gateway", "liveless_upnp_url",
+        "discord_test_ipc",
         "native_camera_shake",
         // the emulated GPU reads FXAA once, as it's set up (GraphicsSystem::SetupGuestGpu;
         // see Band3App::StartFromLauncher)

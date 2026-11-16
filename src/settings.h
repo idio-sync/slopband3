@@ -140,6 +140,7 @@ REXCVAR_DECLARE(bool, events_enabled);
 REXCVAR_DECLARE(std::string, events_target);
 REXCVAR_DECLARE(int32_t, events_port);
 REXCVAR_DECLARE(bool, discord_enabled);
+REXCVAR_DECLARE(bool, discord_join);
 REXCVAR_DECLARE(bool, lastfm_enabled);
 REXCVAR_DECLARE(std::string, lastfm_session);
 REXCVAR_DECLARE(std::string, lastfm_user);
@@ -306,6 +307,7 @@ REXCVAR_DECLARE(int32_t, virtual_instrument_player);
 REXCVAR_DECLARE(int32_t, usb_mic_test_tone);
 REXCVAR_DECLARE(std::string, liveless_gateway);
 REXCVAR_DECLARE(std::string, liveless_upnp_url);
+REXCVAR_DECLARE(std::string, discord_test_ipc);
 
 // Band3/Advanced/Startup
 REXCVAR_DECLARE(bool, launcher);
@@ -367,6 +369,7 @@ struct StartupSettings {
     std::string events_target;
     int32_t events_port;
     bool discord_enabled;
+    bool discord_join;
     bool lastfm_enabled;
     std::string lastfm_session;
     bool listenbrainz_enabled;
@@ -399,6 +402,7 @@ struct StartupSettings {
     std::string liveless_rooms_server;
     std::string liveless_gateway;
     std::string liveless_upnp_url;
+    std::string discord_test_ipc;
     bool native_camera_shake;
 };
 const StartupSettings& Startup();
