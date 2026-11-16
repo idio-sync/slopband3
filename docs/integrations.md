@@ -704,6 +704,16 @@ the server you'll use, then restart. band3 doesn't come with a server set: as wi
 and ask RBEnhanced before using theirs. The server knows you by your name alone, so band3
 won't log in while it's blank or "User".
 
+**Running a server:** [band3-rooms](https://github.com/idio-sync/band3-rooms) is a Rooms
+server for band3 (and RB3Enhanced) small enough to run at home: a Docker image
+(`ghcr.io/idio-sync/band3-rooms`), an Unraid template, or one program to build with Go.
+Set its `ROOMS_ADDRESS` to the name players will reach it by and forward TCP 19532 to it.
+Everyone then sets **Rooms server** to that name exactly as `ROOMS_ADDRESS` has it (with
+`:port` if the server isn't on 19532): each game signs its login with the name it was
+given, and the server turns away a login signed for another (`login refused`, below). The
+server only tells games where to find each other: whoever hosts still needs UDP 9103
+reachable, as without Rooms ([Port mapping](#port-mapping)). Its README has every setting.
+
 **The Rooms panel** shows your code, the server, the connection's state and the last error.
 Open it with **F10** (`bind_liveless_rooms`), or once online with **Xbox Live Options** →
 **Invite Friends** in the overshell. Give your code to the players who'll join you. Codes are 1-8
