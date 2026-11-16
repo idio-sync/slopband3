@@ -327,6 +327,52 @@ answer, or a status other than 2xx) is logged once per distinct error
 Turn on `discord_enabled` (then restart) to show the current song as Discord Rich
 Presence. It talks to the Discord desktop app directly; no companion app is needed.
 
+### Ask to Join
+
+With `discord_join` on as well (**Let Discord friends ask to join**, Settings > Online, then
+restart), Discord friends join each other's games without typing addresses or codes. band3
+uses Discord as the friend list and the invite; the game itself goes through
+[Liveless](#liveless-online-play), so both players need **Play online** (`liveless`) on.
+
+**Off by default for now:** it works against a stand-in for Discord on one PC, but hasn't
+yet been tried between two real Discord accounts. Discord's documentation says only
+approved apps get join events, so a friend's click may not reach their band3 yet.
+
+**Hosting.** While your game can be joined, your Discord profile shows **Ask to Join** on
+band3's activity. That's while you're in the menus (not during a song) with room in the
+band, and band3 knows your public address: `liveless_external_ip`, the address the
+router gave when band3 [mapped the port](#port-mapping), or the one a
+[Rooms server](#liveless-rooms-joining-by-code) saw. Players over the internet reach you on
+UDP `liveless_port` (9103), so that port has to be reachable, as for any Liveless host.
+
+When a friend asks, band3 shows it over the game:
+
+<img src="images/discord-join-request.png" alt="Over the main menu, a Discord pop-up: Stagehand wants to join your band, with Accept and Decline buttons" width="640">
+
+- **Accept** (A) takes your game online if it isn't, as **Play on Xbox Live** in your
+  overshell does ("Going online..."), then tells Discord yes, and your friend's band3 joins
+  your band. With Rock Band 3 Deluxe its rule for going online applies (the standard four
+  slots); if the game doesn't go online within 30 s the request is turned down and the
+  pop-up says why.
+- **Decline** (B) turns the request down. One request shows at a time; each goes after
+  30 s unanswered, as Discord's do. A song starting turns down any request waiting.
+- The d-pad moves between the buttons, and the game reads no buttons while a request is
+  showing.
+
+<img src="images/discord-join-going-online.png" alt="The Discord pop-up after Accept: Going online..., Stagehand joins once your game is online" width="400"> <img src="images/discord-join-joining.png" alt="The friend's game on the Joining Session screen, under the Discord notice: Joining a Discord friend's game..." width="400">
+
+**Joining.** Have band3 running, in the menus, then press **Ask to Join** on a friend's
+band3 activity in Discord (band3 isn't started for you). When the host accepts, your band3
+goes online by itself and joins ("Joining a Discord friend's game..."). It joins over your local network when
+you and the host share a public address, else over the internet. If **Play online** is
+off, or a song is playing, it says so and the join is dropped; ask again.
+
+Then, as with any Liveless join, both pick Play Now → Quickplay → **Choose Songs**.
+
+If Discord refuses the join events, band3 logs it once (`Discord: refused the join
+events`) and carries on with presence alone. The log's `Discord:` lines follow each
+request and join.
+
 ## Scrobbling (Last.fm, ListenBrainz)
 
 band3 can tell [Last.fm](https://www.last.fm) and [ListenBrainz](https://listenbrainz.org)

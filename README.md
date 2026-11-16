@@ -68,7 +68,7 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 - Song source icons in the song list, from Deluxe's icons
 - Rock Central's online features (leaderboards, Battles) through a [GoCentral](https://github.com/ihatecompvir/GoCentral) server you run or are allowed to use (none is set; RBEnhanced's servers are for RB3Enhanced, so [ask them first](docs/integrations.md#gocentral-rock-central))
 - Online play without Xbox Live (Liveless): by address, or by room code through a Liveless Rooms server (F10), such as [band3-rooms](https://github.com/idio-sync/band3-rooms) run at home
-- Discord Rich Presence
+- Discord Rich Presence, and Ask to Join: Discord friends join your game once you accept in band3 ([off by default for now](docs/integrations.md#ask-to-join))
 - Scrobbling to Last.fm and ListenBrainz
 - Home Assistant: what the game is doing, and the Stage Kit lights, over MQTT or a webhook
 
