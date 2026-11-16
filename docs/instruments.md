@@ -347,4 +347,4 @@ off.
 - While typing in the search: left and right move the caret, up and down go through earlier
   searches, Enter searches, Tab stops typing, and ctrl+a, c, x and v work.
 - Escape always opens band3's pause menu. Nothing changes during a song or while the pause
-  menu or the Rooms panel has the controller.
+  menu or the Rooms menu has the controller.

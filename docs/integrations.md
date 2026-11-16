@@ -108,8 +108,8 @@ rearranged, and four parts rearranged.
   picture, as a 360 does; if moving pictures comb, try the other **Field order**.
 - **Sound on the CRT** (`crt_audio`): the game's sound goes to the MiSTer too, as stereo.
   The PC's sound plays as well; mute it (`audio_mute`) to hear the CRT's alone.
-- band3's own menus (its pause menu, the in-game settings, the on-screen keyboard, the Rooms panel) are drawn
-  on the PC's window only.
+- band3's own menus (its pause menu, the in-game settings, the on-screen keyboard, the Rooms menu,
+  online play's boxes and banners) are drawn on the PC's window only.
 - The harness's `crt_status` and `crt_shot` show what the CRT gets, and
   `tools/fake_groovy.py` stands in for a MiSTer ([test harness](test-harness.md)).
 
@@ -345,27 +345,32 @@ router gave when band3 [mapped the port](#port-mapping), or the one a
 [Rooms server](#liveless-rooms-joining-by-code) saw. Players over the internet reach you on
 UDP `liveless_port` (9103), so that port has to be reachable, as for any Liveless host.
 
-When a friend asks, band3 shows it over the game:
+When a friend asks, band3 asks you in a **Join Request** box over the game, in the same
+look as its pause menu (and over the pause menu or the settings, if they're open):
 
-<img src="images/discord-join-request.png" alt="Over the main menu, a Discord pop-up: Stagehand wants to join your band, with Accept and Decline buttons" width="640">
+<img src="images/discord-join-request.png" alt="Over the darkened main menu, a Join Request box in Rock Band 3's pause container: Stagehand wants to join your band, a countdown to answer, and Accept and Decline" width="640">
 
 - **Accept** (A) takes your game online if it isn't, as **Play on Xbox Live** in your
-  overshell does ("Going online..."), then tells Discord yes, and your friend's band3 joins
-  your band. With Rock Band 3 Deluxe its rule for going online applies (the standard four
-  slots); if the game doesn't go online within 30 s the request is turned down and the
-  pop-up says why.
+  overshell does (a "Going online..." banner at the top of the screen), then tells Discord
+  yes, and your friend's band3 joins your band ("Stagehand is joining"). With Rock Band 3
+  Deluxe its rule for going online applies (the standard four slots); if the game doesn't
+  go online within 30 s the request is turned down and a banner says why.
 - **Decline** (B) turns the request down. One request shows at a time; each goes after
   30 s unanswered, as Discord's do. A song starting turns down any request waiting.
-- The d-pad moves between the buttons, and the game reads no buttons while a request is
+- The d-pad moves between the choices, and the game reads no buttons while a request is
   showing.
 
-<img src="images/discord-join-going-online.png" alt="The Discord pop-up after Accept: Going online..., Stagehand joins once your game is online" width="400"> <img src="images/discord-join-joining.png" alt="The friend's game on the Joining Session screen, under the Discord notice: Joining a Discord friend's game..." width="400">
+The banners need no answer: they sit at the top of the screen without darkening the game
+or taking the controller, two at most, for a few seconds (errors, in orange, for longer).
+
+<img src="images/discord-join-going-online.png" alt="A banner at the top of the main menu: Discord, Going online..." width="400"> <img src="images/discord-join-joining.png" alt="The friend's game at its main menu, a banner at the top: Discord, Joining a Discord friend's game..." width="400">
 
 **Joining.** Have band3 running, in the menus, then press **Ask to Join** on a friend's
 band3 activity in Discord (band3 isn't started for you). When the host accepts, your band3
-goes online by itself and joins ("Joining a Discord friend's game..."). It joins over your local network when
-you and the host share a public address, else over the internet. If **Play online** is
-off, or a song is playing, it says so and the join is dropped; ask again.
+goes online by itself and joins (a "Joining a Discord friend's game..." banner). It joins over your local
+network when you and the host share a public address, else over the internet. If **Play
+online** is off, or a song is playing, a banner says so and the join is dropped; ask
+again.
 
 Then, as with any Liveless join, both pick Play Now → Quickplay → **Choose Songs**.
 
@@ -719,8 +724,8 @@ router reports. The mapping lasts an hour, is renewed every half hour, and is de
 band3 closes. Turn `liveless_port_mapping` off (**Open the port on the router**, Settings >
 Online, then restart) to leave the router alone.
 
-The log's `port mapping:` lines and the Rooms panel (F10) show how it went, e.g. `UDP 9103:
-mapped by PCP, public 203.0.113.5` or `not mapped:` and why.
+The log's `port mapping:` lines show how it went, e.g. `port mapping: UDP 9103 mapped by
+PCP, public address 203.0.113.5, for 3600 s` or `not mapped:` and why.
 
 **If it doesn't work:**
 
@@ -760,37 +765,46 @@ given, and the server turns away a login signed for another (`login refused`, be
 server only tells games where to find each other: whoever hosts still needs UDP 9103
 reachable, as without Rooms ([Port mapping](#port-mapping)). Its README has every setting.
 
-**The Rooms panel** shows your code, the server, the connection's state and the last error.
-Open it with **F10** (`bind_liveless_rooms`), or once online with **Xbox Live Options** →
-**Invite Friends** in the overshell. Give your code to the players who'll join you. Codes are 1-8
-letters and digits in either case.
+**The Rooms menu** is drawn as band3's pause menu is: **YOUR CODE** and your code, large,
+then **JOIN A FRIEND** and **CLOSE**, and a small line with the server and the connection's
+state. Open it with **F10** (`bind_liveless_rooms`), with **Rooms** in the pause menu
+(Escape), or once online with **Xbox Live Options** → **Invite Friends** in the overshell.
+Give your code to the players who'll join you. Codes are 1-8 letters and digits in either
+case. While there's no code the menu says what the connection is doing (**CONNECTING...**,
+**RECONNECTING IN 10 S**) or what went wrong.
 
-If the connection drops, band3 reconnects by itself (5 s, then 10, 30 and 60 s apart); **Connect**
-tries now. It doesn't retry when the server refused the login: that needs a fix on your side.
+<img src="images/rooms-menu.png" alt="Over the darkened main menu, Rock Band 3's pause container: YOUR CODE, HOST0001 in large yellow letters, JOIN A FRIEND selected, CLOSE, and 127.0.0.1, logged in" width="400"> <img src="images/rooms-code-entry.png" alt="Join a Friend in the same container: HOST00 typed so far over a 6 by 6 grid of letters and digits, then Delete and Done" width="400">
+
+If the connection drops, band3 reconnects by itself (5 s, then 10, 30 and 60 s apart);
+**RECONNECT**, in the menu while disconnected, tries now. It doesn't retry when the server
+refused the login: that needs a fix on your side.
 
 To join someone:
 
-1. Open the panel, enter the host's code (type it, or pick its characters from the
-   grid under the field) and press **Join** (or Enter in the field). Do it from the
-   menus, not during a song.
-2. If your game isn't online yet, band3 takes it online first, as **Play on Xbox Live**
-   in your overshell does ("Going online to join ..."). With Rock Band 3 Deluxe, its
-   rule for going online applies: only with the standard four slots (guitar or keys,
-   drums, vocals, guitar or keys), or it shows its warning in your overshell and the join stops. Fix
-   the slots and press **Join** again.
+1. Open the menu and pick **JOIN A FRIEND**: an on-screen keyboard of letters and digits
+   opens. Enter the host's code with the controller (or type it on a keyboard) and pick
+   **Done** (Start, or Enter). Do it from the menus, not during a song.
+2. The menu closes and a banner at the top of the screen follows the join ("Asking for
+   HOST0001...", then "Joining host..."). If your game isn't online yet, band3 takes it
+   online first, as **Play on Xbox Live** in your overshell does ("Going online to
+   join..."). With Rock Band 3 Deluxe, its rule for going online applies: only with the
+   standard four slots (guitar or keys, drums, vocals, guitar or keys), or it shows its
+   warning in your overshell and the join stops. Fix the slots and join again.
 3. Your game joins the host's band, as when accepting an invite on a console. Then
    you both pick the same mode: Play Now → Quickplay → **Choose Songs**. The host waits
    ("Waiting for Xbox LIVE Players...") until the player who joined picks it too.
 
-- **With a controller:** the d-pad moves around the panel, A presses, X deletes a character
-  and B closes it. The game reads no buttons while the panel is in front.
+- **With a controller:** the d-pad moves, A picks, and B goes back (to the pause menu, if
+  you came from it). On the keyboard X deletes a character and B gives up. The game reads
+  no buttons while the menu is open.
 - **Ports:** joins by code always go to UDP 9103, as RB3Enhanced's do, so the host keeps
-  `liveless_port` at 9103 (the panel warns otherwise), forwarded by band3
+  `liveless_port` at 9103 (the menu warns otherwise), forwarded by band3
   ([Port mapping](#port-mapping)) or by hand. `liveless_external_ip` isn't needed: the server
   supplies the public address. Players behind the same public address join over the local
   network.
 
-What the panel's errors mean (✓: band3 connects again by itself, as above):
+What the Rooms errors (in the menu, or a banner) mean (✓: band3 connects again by itself,
+as above):
 
 | Error | | |
 |---|---|---|
