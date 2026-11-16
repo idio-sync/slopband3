@@ -16,6 +16,8 @@
 #include "generated/band3_init.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/net_stats.h"
+#include "src/Net/online.h"
+#include "src/Net/online_hooks.h"
 #include "src/sdk_export.h"
 #include "src/settings.h"
 
@@ -23,7 +25,8 @@
 // SDK's NetDll exports. Quazal needs some the SDK doesn't do as a console
 // does, which band3 does on the host instead:
 //   - XNetDnsLookup, which finds nothing in the SDK;
-//   - getsockname, a stub there, which Quazal asks for its socket's port;
+//   - getsockname, a stub there, which Quazal asks for its socket's port
+//     (the port it asked for, where Liveless moved it: GuestPort);
 //   - its overlapped UDP: it posts a WSARecvFrom and polls
 //     WSAGetOverlappedResult until a datagram lands, sending with WSASendTo.
 //     The SDK reports each receive done at once with nothing in it, so
@@ -101,6 +104,23 @@ uint16_t LocalPort(uint64_t native) {
     uint16_t port = 0;
     uint32_t address = 0;
     return band3::net::BoundAddress(native, port, address) ? HostOrder(port) : 0;
+}
+
+// The port the guest asked bind for, for a socket bound on `port` (host
+// order): Liveless' bind hook (liveless.cpp) moves the game's ports 9100-9103
+// by liveless_port's distance from 9103, and the game, told the port it bound,
+// must hear its own. Told 9203 for its 9103 socket, Quazal never closed its
+// sockets when joining a game, so the join went out on a port of its own, and
+// a join that failed left the game with no session (its own game couldn't
+// bind its ports again).
+uint16_t GuestPort(uint16_t port) {
+    if (!band3::online::Liveless()) return port;
+    const int shift = band3::online::LivelessPort() - band3::online::kGamePort;
+    constexpr int kFirstGamePort = 9100;
+    if (shift == 0 || port < kFirstGamePort + shift || port > band3::online::kGamePort + shift) {
+        return port;
+    }
+    return static_cast<uint16_t>(port - shift);
 }
 
 void SetLastError(PPCContext& ctx, uint8_t* base, uint32_t error) {
@@ -282,6 +302,7 @@ extern "C" REX_FUNC(__imp__NetDll_getsockname) {
     if (native != ~uint64_t{0} && name && name_length &&
         REX_LOAD_U32(name_length) >= kSockaddrSize &&
         band3::net::BoundAddress(native, port, address)) {
+        port = HostOrder(GuestPort(HostOrder(port)));
         WriteSockaddr(base, name, address, port);
         REX_STORE_U32(name_length, kSockaddrSize);
         ctx.r3.u64 = 0;
