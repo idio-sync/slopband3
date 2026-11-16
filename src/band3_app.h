@@ -38,6 +38,7 @@
 #include "Content/live_content.h"
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
+#include "Game/overshell_pc_menu.h"
 #include "Groovy/groovy_sender.h"
 #include "History/score_history.h"
 #include "Hooks/frame_pacing.h"
@@ -720,6 +721,7 @@ class Band3App : public rex::ReXApp {
                   app_context().CallInUIThreadDeferred([this] { PressBind("bind_instrument_lab"); });
                 },
             .quit = [this] { QuitFromPauseMenu(); },
+            .pc_menu_requested = [] { return band3::overshell::PcMenuRequested(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
             // online play's menu, request box and banners (the Rooms menu,
             // Discord's Ask to Join)

@@ -78,6 +78,9 @@ struct InGameHost {
     std::function<void()> open_instrument_lab;
     // the pause menu's Quit game: closes band3
     std::function<void()> quit;
+    // the overshell's PC Menu was picked (on the game thread) since last asked:
+    // the pause menu opens
+    std::function<bool()> pc_menu_requested;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
     OnlineHost online;

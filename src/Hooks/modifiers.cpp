@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <utility>
 #include "src/Game/Modifiers.h"
+#include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
 
 // RB3Enhanced's six modifiers: added to the game's list when ModifierMgr is
@@ -119,8 +120,10 @@ extern "C" REX_FUNC(Locale__Localize)
     const uint32_t token = ctx.r4.u32;
     __imp__Locale__Localize(ctx, base);
     if (ctx.r3.u32 || !token) return;
-    const char* label =
-        band3::modifiers::FallbackName(rex::memory::GuestPtr<const char*>(base, token));
+    const char* name = rex::memory::GuestPtr<const char*>(base, token);
+    const char* label = band3::modifiers::FallbackName(name);
+    // the overshell's PC Menu (src/Hooks/overshell_pc_menu.cpp)
+    if (!label) label = band3::overshell::FallbackName(name);
     if (!label) return;
 
     // each name copied into guest memory once; the game keeps the pointer

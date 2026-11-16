@@ -144,9 +144,14 @@ After changing any of these, run the game's calibration again (in its Options).
 
 ## Pause menu and in-game settings
 
-Press **Escape**, or hold both stick clicks on a controller for a second, to open band3's pause
-menu, a box over the game like Rock Band 3's: **Resume**, **Settings**, **Instrument Lab**,
-**Report a Bug** and **Quit Game**.
+Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
+player's overshell menu (Start), to open band3's pause menu, a box over the game like Rock Band
+3's: **Resume**, **Settings**, **Instrument Lab**, **Report a Bug** and **Quit Game**.
+
+- **PC Menu** is the way in from a guitar, drums or keys. It's in the overshell's options in the
+  menus, above **Leave**, and in a song's pause options; with Rock Band 3 Deluxe as without it.
+  Picked during a song, the song stays paused under band3's menu, and **Resume** goes back to
+  the song's pause options.
 
 - During a song it pauses the song too, with the song's own pause menu underneath; **Resume**
   (or Escape, B or Start) resumes it. In the first couple of seconds of a song, before the game
@@ -163,6 +168,7 @@ menu, a box over the game like Rock Band 3's: **Resume**, **Settings**, **Instru
 |---|---|
 | Escape (`bind_pause_menu`) | the pause menu; not while the launcher shows |
 | both stick clicks, held a second | the pause menu |
+| **PC Menu**, in a player's overshell menu | the pause menu, from any controller or instrument |
 | both stick clicks and LB, held a second | the [Instrument Lab](instruments.md#instrument-lab) |
 
 The same chords close them. They work with either input backend once the game is running, from

@@ -1,0 +1,227 @@
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
+#include <rex/types.h>
+#include <cstdint>
+#include <cstring>
+#include <string_view>
+#include <vector>
+#include "generated/band3_init.h"
+#include "src/Game/DataArray.h"
+#include "src/Game/Symbol.h"
+#include "src/Game/overshell_pc_menu.h"
+
+// The overshell's PC Menu (src/Game/overshell_pc_menu.h): added to a player's
+// options as the script hands them to options.lst, and answered when picked,
+// in the game's code, so RB3's scripts and Rock Band 3 Deluxe's need nothing.
+// rb3-xenon, src/system/ui/UIList.cpp (OnSetData) and
+// src/band3/meta_band/OvershellSlot.cpp (OnMsg(const UIComponentSelectMsg&)).
+
+extern "C" void __imp__UIList__OnSetData(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__OvershellSlot__OnMsg_825DAD58(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(DataArray__Insert);
+REX_EXTERN(UIList__SelectedSym);
+REX_EXTERN(RTDynamicCast);
+REX_EXTERN(Synth__Play);
+
+namespace {
+
+// Hmx::Object::mName
+constexpr uint32_t kObject_Name = 0x18;
+// Message::mData, after its vtable
+constexpr uint32_t kMessage_Data = 4;
+// the RTTI type descriptors OvershellSlot's list handlers cast a message's
+// component with: Hmx::Object to UIComponent, then UIComponent to UIList
+// (OvershellSlot::OnMsg(const UIComponentScrollMsg&), 0x825DAA20)
+constexpr uint32_t kType_Object = 0x82C649D4;
+constexpr uint32_t kType_UIComponent = 0x82C6C548;
+constexpr uint32_t kType_UIList = 0x82C6C530;
+// TheSynth, and "overshell_select.cue", as OnMsg(UIComponentSelectMsg) plays it
+constexpr uint32_t kTheSynth = 0x82E036FC;
+constexpr uint32_t kSelectCue = 0x82CB4DA0;
+
+PPCContext CallContext(const PPCContext& ctx) {
+    PPCContext call{};
+    call.r1.u64 = ctx.r1.u32 - 0x100;
+    call.r13 = ctx.r13;
+    return call;
+}
+
+std::string_view GuestString(uint8_t* base, uint32_t address) {
+    if (!address) return {};
+    const char* s = reinterpret_cast<const char*>(REX_RAW_ADDR(address));
+    return {s, strnlen(s, 256)};
+}
+
+std::string_view ObjectName(uint8_t* base, uint32_t object) {
+    return object ? GuestString(base, REX_LOAD_U32(object + kObject_Name)) : std::string_view{};
+}
+
+// A UIList's Hmx::Object, its virtual base: the list's vbtable pointer (after
+// its vtable) points at the base's offset from it, second, as UIList::Handle
+// finds the object for PathName
+uint32_t ListObject(uint8_t* base, uint32_t list) {
+    constexpr uint32_t kVbtablePtr = 4;
+    const uint32_t vbtable = REX_LOAD_U32(list + kVbtablePtr);
+    return vbtable ? list + kVbtablePtr + REX_LOAD_U32(vbtable + 4) : 0;
+}
+
+const band3::DataNode* Nodes(uint8_t* base, uint32_t array) {
+    auto* a = reinterpret_cast<const band3::DataArray*>(REX_RAW_ADDR(array));
+    return reinterpret_cast<const band3::DataNode*>(REX_RAW_ADDR(a->mNodes));
+}
+
+int Size(uint8_t* base, uint32_t array) {
+    return static_cast<short>(reinterpret_cast<const band3::DataArray*>(REX_RAW_ADDR(array))->mSize);
+}
+
+// the array a (<list> set_data <array> ...) message gives: a literal one, or
+// a variable's ($options, as both scripts have it), without running anything
+uint32_t SetDataArray(uint8_t* base, uint32_t msg) {
+    if (Size(base, msg) < 3) return 0;
+    const band3::DataNode& node = Nodes(base, msg)[2];
+    if (node.type == band3::kDataArray) return node.value;
+    if (node.type != band3::kDataVar || !node.value) return 0;
+    auto* var = reinterpret_cast<const band3::DataNode*>(REX_RAW_ADDR(node.value));
+    return var->type == band3::kDataArray ? static_cast<uint32_t>(var->value) : 0;
+}
+
+// a symbol per node, empty for anything else
+std::vector<std::string_view> Entries(uint8_t* base, uint32_t array) {
+    std::vector<std::string_view> entries;
+    const int size = Size(base, array);
+    const band3::DataNode* nodes = Nodes(base, array);
+    for (int i = 0; i < size; i++) {
+        entries.push_back(nodes[i].type == band3::kDataSymbol ? GuestString(base, nodes[i].value)
+                                                              : std::string_view{});
+    }
+    return entries;
+}
+
+// 16 bytes of guest memory for a node to insert and a symbol to read back; the
+// hooks run on the game thread only
+uint32_t Scratch() {
+    static const uint32_t scratch = rex::system::kernel_memory()->SystemHeapAlloc(16, 8);
+    return scratch;
+}
+
+// PC Menu's symbol (the interned string), made once
+uint32_t PcMenuSymbol(PPCContext& ctx, uint8_t* base) {
+    static uint32_t symbol = 0;
+    if (!symbol) symbol = band3::Symbol(ctx, base, band3::overshell::kPcMenu.data()).value(base);
+    return symbol;
+}
+
+void AddPcMenu(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
+    const std::string_view name = ObjectName(base, ListObject(base, list));
+    if (name != band3::overshell::kOptionsList) return;
+    const uint32_t array = SetDataArray(base, msg);
+    if (!array) return;
+    const std::vector<std::string_view> entries = Entries(base, array);    if (!band3::overshell::IsOvershellOptions(name, entries)) return;
+    const auto index = band3::overshell::PcMenuIndex(entries);
+    const uint32_t symbol = PcMenuSymbol(ctx, base);
+    const uint32_t node = Scratch();
+    if (!index || !symbol || !node) return;
+
+    REX_STORE_U32(node, symbol);
+    REX_STORE_U32(node + 4, band3::kDataSymbol);
+    // DataArray::Insert(this, int index, const DataNode&)
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = array;
+    call.r4.u64 = *index;
+    call.r5.u64 = node;
+    DataArray__Insert(call, base);
+
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        REXLOG_INFO("overshell: PC Menu added to the players' options");
+    }
+}
+
+// __RTDynamicCast(object, vfdelta, from, to, is_reference): the object as
+// `to`, or 0
+uint32_t Cast(PPCContext& ctx, uint8_t* base, uint32_t object, uint32_t from, uint32_t to) {
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = object;
+    call.r4.u64 = 0;
+    call.r5.u64 = from;
+    call.r6.u64 = to;
+    call.r7.u64 = 0;
+    RTDynamicCast(call, base);
+    return call.r3.u32;
+}
+
+// whether a (component_select <component> <user>) message picks PC Menu in
+// options.lst
+bool PicksPcMenu(PPCContext& ctx, uint8_t* base, uint32_t message) {
+    const uint32_t msg = REX_LOAD_U32(message + kMessage_Data);
+    if (!msg || Size(base, msg) < 3) return false;
+    const band3::DataNode& node = Nodes(base, msg)[2];
+    if (node.type != band3::kDataObject || !node.value) return false;
+    const uint32_t component = node.value;
+    if (ObjectName(base, component) != band3::overshell::kOptionsList) return false;
+
+    // as the game casts it: to UIComponent, then to UIList
+    const uint32_t ui_component = Cast(ctx, base, component, kType_Object, kType_UIComponent);
+    const uint32_t list = ui_component ? Cast(ctx, base, ui_component, kType_UIComponent, kType_UIList) : 0;
+    const uint32_t scratch = Scratch();
+    if (!list || !scratch) return false;
+    const uint32_t out = scratch + 8;
+
+    // Symbol UIList::SelectedSym(this, bool fail), returned through r3
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = out;
+    call.r4.u64 = list;
+    call.r5.u64 = 0;
+    REX_STORE_U32(out, 0);
+    UIList__SelectedSym(call, base);
+    return GuestString(base, REX_LOAD_U32(out)) == band3::overshell::kPcMenu;
+}
+
+void PlaySelectCue(PPCContext& ctx, uint8_t* base) {
+    const uint32_t synth = REX_LOAD_U32(kTheSynth);
+    if (!synth) return;
+    // Synth::Play(this, const char* name, float volume, float pan, float transpose)
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = synth;
+    call.r4.u64 = kSelectCue;
+    call.f1.f64 = 0.0;
+    call.f2.f64 = 0.0;
+    call.f3.f64 = 0.0;
+    Synth__Play(call, base);
+}
+
+}  // namespace
+
+// DataNode UIList::OnSetData(this, DataArray* msg): r3 is the DataNode it
+// returns, r4 this, r5 (<list> set_data <array> ...). PC Menu goes into the
+// array before the list takes it.
+extern "C" REX_FUNC(UIList__OnSetData) {
+    const uint32_t list = ctx.r4.u32;
+    const uint32_t msg = ctx.r5.u32;
+    if (list && msg) AddPcMenu(ctx, base, list, msg);
+    __imp__UIList__OnSetData(ctx, base);
+}
+
+// DataNode OvershellSlot::OnMsg(this, const UIComponentSelectMsg&): r3 is the
+// DataNode it returns, r4 this, r5 the message. PC Menu opens band3's pause
+// menu, with the overshell's select sound; the overshell stays as it is, so
+// in a song the song stays paused under it. Other picks go to the slot's
+// state as before.
+extern "C" REX_FUNC(OvershellSlot__OnMsg_825DAD58) {
+    const uint32_t ret = ctx.r3.u32;
+    const uint32_t message = ctx.r5.u32;
+    if (!message || !PicksPcMenu(ctx, base, message)) {
+        __imp__OvershellSlot__OnMsg_825DAD58(ctx, base);
+        return;
+    }
+
+    REXLOG_INFO("overshell: PC Menu picked; opening the pause menu");
+    PlaySelectCue(ctx, base);
+    band3::overshell::RequestPcMenu();
+    REX_STORE_U32(ret, 1);
+    REX_STORE_U32(ret + 4, band3::kDataInt);
+    ctx.r3.u64 = ret;
+}

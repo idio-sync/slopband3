@@ -514,6 +514,10 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     const ui::OnlineClock::time_point now = ui::OnlineClock::now();
     PollOnline(now);
     const bool all_settings = host_.all_settings_open && host_.all_settings_open();
+    // the overshell's PC Menu: the pause menu, unless something of band3's is
+    // open already (the request's taken either way)
+    const bool pc_menu = host_.pc_menu_requested && host_.pc_menu_requested();
+    if (pc_menu && view_ == View::kClosed && !all_settings && !request_box_) OpenPause();
     // the SDK's menu opens a moment after it's asked for; once it has, its
     // own close goes back to the pause menu too, as does its not opening
     if (view_ == View::kAllSettings) {
