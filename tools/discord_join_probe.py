@@ -17,7 +17,7 @@ server member list) and press Join / Ask to Join on the activity. With Ask to
 Join the host answers in Discord, or --accept answers yes from here.
 
 Options:
-  --client-id ID   Discord application to use (default: the one band3 uses now)
+  --client-id ID   Discord application to use (default: band3's)
   --secret TEXT    the host's join secret (default: band3-probe-<random>)
   --accept         host: accept each ACTIVITY_JOIN_REQUEST (SEND_ACTIVITY_JOIN_INVITE)
   --private        host: party privacy 0 (private) instead of 1 (public)
@@ -37,7 +37,7 @@ import sys
 import time
 import uuid
 
-DEFAULT_CLIENT_ID = "1125571051607298190"  # src/Net/discord.cpp's kClientId
+DEFAULT_CLIENT_ID = "1458963857585209450"  # band3's, src/Net/discord.cpp's kClientId
 
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = 0, 1, 2, 3, 4
 EVENTS = ("ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST", "ACTIVITY_SPECTATE")

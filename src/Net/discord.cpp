@@ -147,7 +147,7 @@ std::string BandText(const events::BandInfo& band) {
 std::string ActivityJson(const Presence& p, uint32_t pid, uint64_t nonce, bool clear) {
     std::string json = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(pid);
     if (!clear) {
-        std::string details, state, large_text = "Rock Band 3 Deluxe";
+        std::string details, state, large_text = "Rock Band 3";
         if (p.playing) {
             details = p.title.empty() ? "Unknown Song" : p.title;
             state = p.artist.empty() ? "Playing" : "by " + p.artist;
@@ -189,8 +189,9 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// RB3 Deluxe's Discord application: "Rock Band 3 Deluxe" with the "guitar" asset
-constexpr char kClientId[] = "1125571051607298190";
+// band3's own Discord application, shown as "Rock Band 3". Its art assets are Rock Band 3 Deluxe's
+// app's, under the same keys ("guitar" and the other instruments)
+constexpr char kClientId[] = "1458963857585209450";
 constexpr auto kRetryInterval = std::chrono::seconds(15);
 constexpr auto kSendInterval = std::chrono::seconds(4);  // Discord allows ~5 updates / 20 s
 constexpr int kHandshakeTimeoutMs = 3000;
