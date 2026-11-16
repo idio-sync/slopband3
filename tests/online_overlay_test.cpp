@@ -1,0 +1,252 @@
+// Checks what online play's overlays show (src/Launcher/ui/online_model.h):
+// the banners' queue and timing, the Rooms menu's items and heading for each
+// connection state, the banners Discord's and Rooms' status make; and the
+// on-screen keyboard's code mode (onscreen_keyboard.h), which Rooms codes are
+// typed with.
+
+#include <doctest/doctest.h>
+#include <string>
+#include "src/Launcher/ui/onscreen_keyboard.h"
+#include "src/Launcher/ui/online_model.h"
+
+using namespace band3::launcher::ui;
+using namespace std::chrono_literals;
+using Result = OnScreenKeyboard::Result;
+
+namespace {
+
+const OnlineClock::time_point t0 = OnlineClock::time_point{} + std::chrono::hours(1);
+
+std::vector<std::string> Lines(BannerQueue& q, OnlineClock::time_point now) {
+    std::vector<std::string> out;
+    for (const Banner& b : q.Showing(now)) out.push_back(b.line);
+    return out;
+}
+
+band3::rooms::Status Rooms(band3::rooms::State state) {
+    band3::rooms::Status s;
+    s.state = state;
+    s.server = "rooms.example";
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("a banner shows for about 4 s, an error for about 8") {
+    BannerQueue q;
+    q.Show({.key = "a", .title = "Discord", .line = "Going online..."}, t0);
+    q.Show({.key = "b", .title = "Rooms", .line = "Finish the song first", .error = true}, t0);
+    CHECK(Lines(q, t0 + 3900ms) == std::vector<std::string>{"Going online...", "Finish the song first"});
+    CHECK(Lines(q, t0 + 4s) == std::vector<std::string>{"Finish the song first"});
+    CHECK(Lines(q, t0 + 7900ms).size() == 1);
+    CHECK(Lines(q, t0 + 8s).empty());
+    CHECK(q.Empty());
+}
+
+TEST_CASE("at most two banners show; a third waits, its time starting when it shows") {
+    BannerQueue q;
+    q.Show({.key = "a", .title = "T", .line = "one"}, t0);
+    q.Show({.key = "b", .title = "T", .line = "two"}, t0 + 1s);
+    q.Show({.key = "c", .title = "T", .line = "three"}, t0 + 2s);
+    CHECK(Lines(q, t0 + 2s) == std::vector<std::string>{"one", "two"});
+    // "one" goes at 4 s and "three" takes its place, for 4 s from then
+    CHECK(Lines(q, t0 + 4s) == std::vector<std::string>{"two", "three"});
+    CHECK(Lines(q, t0 + 5s) == std::vector<std::string>{"three"});
+    CHECK(Lines(q, t0 + 7900ms) == std::vector<std::string>{"three"});
+    CHECK(Lines(q, t0 + 8s).empty());
+}
+
+TEST_CASE("a banner's next step takes its place, and ending the step takes it down") {
+    BannerQueue q;
+    q.Show({.key = "discord", .title = "T", .line = "Going online..."}, t0);
+    q.Show({.key = "rooms", .title = "T", .line = "Asking for HOST0001..."}, t0 + 1s);
+    q.Show({.key = "discord", .title = "T", .line = "Stagehand is joining"}, t0 + 3s);
+    // same place, time from the new step
+    CHECK(Lines(q, t0 + 6s) == std::vector<std::string>{"Stagehand is joining"});
+    CHECK(Lines(q, t0 + 6900ms).size() == 1);
+    q.End("discord");
+    CHECK(Lines(q, t0 + 6900ms).empty());
+    // an error as the next step stays longer
+    q.Show({.key = "rooms", .title = "T", .line = "Going online to join..."}, t0 + 10s);
+    q.Show({.key = "rooms", .title = "T", .line = "the game didn't go online", .error = true}, t0 + 11s);
+    CHECK(Lines(q, t0 + 18s).size() == 1);
+    CHECK(Lines(q, t0 + 19s).empty());
+}
+
+TEST_CASE("the Rooms menu offers Reconnect only while disconnected or failed") {
+    using band3::rooms::State;
+    const std::vector<RoomsItem> usual{RoomsItem::kJoin, RoomsItem::kClose};
+    const std::vector<RoomsItem> broken{RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
+    CHECK(RoomsItems(State::kLoggedIn) == usual);
+    CHECK(RoomsItems(State::kConnecting) == usual);
+    CHECK(RoomsItems(State::kConnected) == usual);
+    CHECK(RoomsItems(State::kDisconnected) == broken);
+    CHECK(RoomsItems(State::kFailed) == broken);
+    // Rooms off: nothing to join with
+    CHECK(RoomsItems(State::kOff) == std::vector<RoomsItem>{RoomsItem::kClose});
+    CHECK(RoomsItemLabel(RoomsItem::kJoin) == "Join a Friend");
+    CHECK(RoomsItemLabel(RoomsItem::kReconnect) == "Reconnect");
+}
+
+TEST_CASE("the Rooms menu's heading follows the connection") {
+    using band3::rooms::State;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.code = "HOST0001";
+    RoomsHeading h = RoomsHeadingFor(s);
+    CHECK(h.label == "Your code");
+    CHECK(h.code == "HOST0001");
+    CHECK_FALSE(h.error);
+    CHECK(RoomsHeadingFor(Rooms(State::kConnecting)).label == "Connecting...");
+    CHECK(RoomsHeadingFor(Rooms(State::kConnected)).label == "Connecting...");
+    s = Rooms(State::kDisconnected);
+    s.retry_in_s = 10;
+    s.error = "the server closed the connection";
+    h = RoomsHeadingFor(s);
+    CHECK(h.label == "Reconnecting in 10 s");
+    CHECK(h.detail == "the server closed the connection");
+    CHECK(h.error);
+    CHECK(h.code.empty());
+    s = Rooms(State::kFailed);
+    s.error = "login refused";
+    h = RoomsHeadingFor(s);
+    CHECK(h.label == "Not connected");
+    CHECK(h.detail == "login refused");
+    CHECK(RoomsHeadingFor(Rooms(State::kOff)).label == "Rooms are off");
+}
+
+TEST_CASE("the Rooms menu's footer names the server and warns of another port") {
+    using band3::rooms::State;
+    CHECK(RoomsFooter(Rooms(State::kLoggedIn), 9103) == "rooms.example, logged in");
+    CHECK(RoomsFooter(Rooms(State::kDisconnected), 9203) ==
+          "rooms.example, disconnected. liveless_port is 9203, but joins by code come to 9103");
+}
+
+TEST_CASE("Discord's notices become one banner, each the next step") {
+    BannerQueue q;
+    DiscordBanners d;
+    band3::discord_join::Status s;
+    d.Update(s, q, t0);
+    CHECK(Lines(q, t0).empty());
+    s.notice = "Going online...";
+    s.notice_id = 1;
+    s.notice_at = t0;
+    s.accepting_user = "2";
+    d.Update(s, q, t0);
+    CHECK(Lines(q, t0) == std::vector<std::string>{"Going online..."});
+    // nothing new, nothing more
+    d.Update(s, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s).size() == 1);
+    s.notice = "Stagehand is joining";
+    s.notice_id = 2;
+    s.accepting_user.clear();
+    d.Update(s, q, t0 + 2s);
+    const auto shown = q.Showing(t0 + 2s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].line == "Stagehand is joining");
+    CHECK(shown[0].title == "Discord");
+    // an error notice is an error banner
+    s.notice = "Finish the song first";
+    s.notice_error = true;
+    s.notice_id = 3;
+    d.Update(s, q, t0 + 3s);
+    CHECK(q.Showing(t0 + 3s)[0].error);
+}
+
+TEST_CASE("an accept that ends without news takes Going online down") {
+    BannerQueue q;
+    DiscordBanners d;
+    band3::discord_join::Status s;
+    s.notice = "Going online...";
+    s.notice_id = 1;
+    s.notice_at = t0;
+    s.accepting_user = "2";
+    d.Update(s, q, t0);
+    s.accepting_user.clear();
+    d.Update(s, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s).empty());
+}
+
+TEST_CASE("an old Discord notice isn't news to the overlay") {
+    BannerQueue q;
+    DiscordBanners d;
+    band3::discord_join::Status s;
+    s.notice = "Stagehand is joining";
+    s.notice_id = 4;
+    s.notice_at = t0;
+    d.Update(s, q, t0 + 10s);
+    CHECK(Lines(q, t0 + 10s).empty());
+}
+
+TEST_CASE("a Rooms join's steps and errors become banners") {
+    using band3::rooms::State;
+    BannerQueue q;
+    RoomsBanners r;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.error = "an old error";
+    r.Update(s, q, t0);
+    CHECK(Lines(q, t0).empty());
+    r.Asked("HOST0001", "", q, t0);
+    CHECK(Lines(q, t0) == std::vector<std::string>{"Asking for HOST0001..."});
+    s.join_waiting_online = true;
+    r.Update(s, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s) == std::vector<std::string>{"Going online to join..."});
+    s.join_waiting_online = false;
+    s.last_join_user = "host";
+    s.last_join_ipv4 = 0x0100007F;
+    r.Update(s, q, t0 + 2s);
+    CHECK(Lines(q, t0 + 2s) == std::vector<std::string>{"Joining host..."});
+    s.error = "no game with code NOPE0000";
+    r.Update(s, q, t0 + 3s);
+    const auto shown = q.Showing(t0 + 3s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].error);
+    CHECK(shown[0].line == "no game with code NOPE0000");
+    // a join that couldn't be asked for at all
+    r.Asked("HOST0001", "finish the song first: joins work from the menus", q, t0 + 20s);
+    CHECK(q.Showing(t0 + 20s)[0].error);
+}
+
+TEST_CASE("the keyboard's code mode has letters and digits, upper case, then Delete and Done") {
+    OnScreenKeyboard k;
+    k.Open("", 8, OnScreenKeyboard::Mode::kCode);
+    CHECK(k.Columns() == 6);
+    CHECK(k.RowCount() == 7);
+    CHECK(k.KeyCount() == 38);
+    std::string keys;
+    for (int i = 0; i < 36; i++) keys += k.Key(i).label;
+    CHECK(keys == "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+    CHECK(k.Key(36).label == "Delete");
+    CHECK(k.Key(37).label == "Done");
+    CHECK(k.Upper());
+    // up from the top goes to the bottom row, whose keys cover three columns
+    // each; down from Done is the column it covers
+    k.Handle(Action::kUp);
+    CHECK(k.Key(k.Selected()).label == "Delete");
+    k.Handle(Action::kRight);
+    CHECK(k.Key(k.Selected()).label == "Done");
+    k.Handle(Action::kDown);
+    CHECK(k.Key(k.Selected()).label == "D");
+}
+
+TEST_CASE("a code takes letters and digits alone, upper case, up to its length") {
+    OnScreenKeyboard k;
+    k.Open("ho-st 1\xC3\xA9", 8, OnScreenKeyboard::Mode::kCode);
+    CHECK(k.Text() == "HOST1");
+    k.Type("abcdefgh");
+    CHECK(k.Text() == "HOST1ABC");
+    // Y types no space in a code; X and Delete delete
+    k.Handle(Action::kReset);
+    CHECK(k.Text() == "HOST1ABC");
+    k.Handle(Action::kSecondary);
+    CHECK(k.Text() == "HOST1AB");
+    CHECK(k.Press(36) == Result::kNone);
+    CHECK(k.Text() == "HOST1A");
+    CHECK(k.Press(0) == Result::kNone);
+    CHECK(k.Text() == "HOST1AA");
+    CHECK(k.Press(37) == Result::kDone);
+    // the text keyboard is as it was
+    k.Open("");
+    CHECK(k.GetMode() == OnScreenKeyboard::Mode::kText);
+    CHECK(k.Columns() == 7);
+    CHECK_FALSE(k.Upper());
+}

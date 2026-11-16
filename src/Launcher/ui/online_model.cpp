@@ -1,0 +1,179 @@
+#include "online_model.h"
+#include <algorithm>
+
+namespace band3::launcher::ui {
+
+namespace {
+
+constexpr int kRoomsPort = 9103;
+
+OnlineClock::duration Lasts(const Banner& banner) {
+    return banner.error ? OnlineClock::duration(BannerQueue::kErrorFor)
+                        : OnlineClock::duration(BannerQueue::kShowFor);
+}
+
+// how the menu's footer names the connection's state
+std::string_view StateWords(rooms::State state) {
+    switch (state) {
+        case rooms::State::kOff: return "off";
+        case rooms::State::kConnecting: return "connecting";
+        case rooms::State::kConnected: return "logging in";
+        case rooms::State::kLoggedIn: return "logged in";
+        case rooms::State::kDisconnected: return "disconnected";
+        case rooms::State::kFailed: return "not connected";
+    }
+    return "off";
+}
+
+}  // namespace
+
+void BannerQueue::Show(Banner banner, OnlineClock::time_point now) {
+    const auto same = std::find_if(entries_.begin(), entries_.end(),
+                                   [&](const Entry& e) { return !banner.key.empty() && e.banner.key == banner.key; });
+    if (same != entries_.end()) {
+        same->banner = std::move(banner);
+        if (same->shown) same->since = now;
+        return;
+    }
+    entries_.push_back({std::move(banner), false, now});
+    Promote(now);
+}
+
+void BannerQueue::End(std::string_view key) {
+    std::erase_if(entries_, [&](const Entry& e) { return e.banner.key == key; });
+}
+
+void BannerQueue::Promote(OnlineClock::time_point now) {
+    size_t shown = 0;
+    for (Entry& e : entries_) {
+        if (e.shown) {
+            shown++;
+        } else if (shown < kMaxShown) {
+            e.shown = true;
+            e.since = now;
+            shown++;
+        }
+    }
+}
+
+std::vector<Banner> BannerQueue::Showing(OnlineClock::time_point now) {
+    std::erase_if(entries_, [&](const Entry& e) { return e.shown && now - e.since >= Lasts(e.banner); });
+    Promote(now);
+    std::vector<Banner> out;
+    for (const Entry& e : entries_) {
+        if (e.shown) out.push_back(e.banner);
+    }
+    return out;
+}
+
+std::vector<RoomsItem> RoomsItems(rooms::State state) {
+    switch (state) {
+        case rooms::State::kOff: return {RoomsItem::kClose};
+        case rooms::State::kDisconnected:
+        case rooms::State::kFailed: return {RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
+        default: return {RoomsItem::kJoin, RoomsItem::kClose};
+    }
+}
+
+std::string_view RoomsItemLabel(RoomsItem item) {
+    switch (item) {
+        case RoomsItem::kJoin: return "Join a Friend";
+        case RoomsItem::kReconnect: return "Reconnect";
+        case RoomsItem::kClose: return "Close";
+    }
+    return "";
+}
+
+RoomsHeading RoomsHeadingFor(const rooms::Status& status) {
+    switch (status.state) {
+        case rooms::State::kOff:
+            return {.label = "Rooms are off",
+                    .detail = "Turn on Play online and Rooms in Settings > Online, set your profile "
+                              "name, then restart."};
+        case rooms::State::kLoggedIn: return {.label = "Your code", .code = status.code};
+        case rooms::State::kConnecting:
+        case rooms::State::kConnected: return {.label = "Connecting..."};
+        case rooms::State::kDisconnected:
+        case rooms::State::kFailed: {
+            RoomsHeading heading;
+            heading.label = status.retry_in_s > 0 ? "Reconnecting in " + std::to_string(status.retry_in_s) + " s"
+                                                  : "Not connected";
+            heading.detail = status.error;
+            heading.error = !status.error.empty();
+            return heading;
+        }
+    }
+    return {};
+}
+
+std::string RoomsFooter(const rooms::Status& status, int liveless_port) {
+    std::string footer;
+    if (!status.server.empty()) footer = status.server + ", ";
+    footer += StateWords(status.state);
+    if (liveless_port != kRoomsPort) {
+        footer += ". liveless_port is " + std::to_string(liveless_port) +
+                  ", but joins by code come to 9103";
+    }
+    return footer;
+}
+
+void DiscordBanners::Update(const discord_join::Status& status, BannerQueue& banners,
+                            OnlineClock::time_point now) {
+    // the notices said before the overlay first looked are old news
+    if (seen_notice_ == 0 && status.notice_id != 0 && now - status.notice_at > BannerQueue::kShowFor) {
+        seen_notice_ = status.notice_id;
+    }
+    if (status.notice_id != seen_notice_) {
+        seen_notice_ = status.notice_id;
+        if (!status.notice.empty()) {
+            banners.Show({.key = "discord", .title = "Discord", .line = status.notice, .error = status.notice_error},
+                         now);
+        }
+    }
+    const bool accepting = !status.accepting_user.empty();
+    // the step "Going online..." was for is over; what came of it is the next notice
+    if (accepting_ && !accepting && status.notice == "Going online...") banners.End("discord");
+    accepting_ = accepting;
+}
+
+void RoomsBanners::Asked(const std::string& code, const std::string& error, BannerQueue& banners,
+                         OnlineClock::time_point now) {
+    if (!error.empty()) {
+        banners.Show({.key = "rooms", .title = "Rooms", .line = error, .error = true}, now);
+        return;
+    }
+    banners.Show({.key = "rooms", .title = "Rooms", .line = "Asking for " + code + "..."}, now);
+}
+
+void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now) {
+    // the state before the overlay first looked is no news
+    if (!seen_) {
+        seen_ = true;
+        waiting_ = status.join_waiting_online;
+        join_user_ = status.last_join_user;
+        join_ipv4_ = status.last_join_ipv4;
+        error_ = status.error;
+        join_error_ = status.join_error;
+        return;
+    }
+    if (status.join_waiting_online && !waiting_) {
+        banners.Show({.key = "rooms", .title = "Rooms", .line = "Going online to join..."}, now);
+    }
+    waiting_ = status.join_waiting_online;
+    if (!status.last_join_user.empty() &&
+        (status.last_join_user != join_user_ || status.last_join_ipv4 != join_ipv4_)) {
+        banners.Show({.key = "rooms", .title = "Rooms", .line = "Joining " + status.last_join_user + "..."}, now);
+    }
+    join_user_ = status.last_join_user;
+    join_ipv4_ = status.last_join_ipv4;
+    if (status.error != error_ && !status.error.empty()) {
+        banners.Show({.key = "rooms", .title = "Rooms", .line = status.error, .error = true}, now);
+    }
+    error_ = status.error;
+    if (status.join_error != join_error_ && !status.join_error.empty()) {
+        banners.Show({.key = "rooms", .title = "Rooms", .line = status.join_error, .error = true}, now);
+    }
+    join_error_ = status.join_error;
+}
+
+}

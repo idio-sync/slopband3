@@ -111,6 +111,7 @@ add_executable(band3_tests
     song_inventory_test.cpp
     song_id_test.cpp
     modifiers_test.cpp
+    overshell_pc_menu_test.cpp
     online_test.cpp
     discord_test.cpp
     liveless_rooms_protocol_test.cpp
@@ -139,6 +140,7 @@ add_executable(band3_tests
     settings_categories_test.cpp
     settings_rows_test.cpp
     onscreen_keyboard_test.cpp
+    online_overlay_test.cpp
     hub_model_test.cpp
     game_search_test.cpp
     generated_rows_test.cpp
@@ -188,6 +190,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
+    ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
@@ -227,6 +230,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/ui/navigation.cpp
     ${BAND3_ROOT}/src/Launcher/ui/settings_rows.cpp
     ${BAND3_ROOT}/src/Launcher/ui/onscreen_keyboard.cpp
+    ${BAND3_ROOT}/src/Launcher/ui/online_model.cpp
     ${BAND3_ROOT}/src/Launcher/ui/box.cpp
     ${BAND3_ROOT}/src/Launcher/ui/hub_model.cpp
     ${BAND3_ROOT}/src/Launcher/ui/skin_images.cpp

@@ -11,12 +11,17 @@
 // Y types a space, B gives up, Done or Start finishes; a plugged-in keyboard
 // types straight in. Only the keys and the text: the Settings screen draws
 // it in its detail panel.
+//
+// Its code mode is for a Liveless Rooms code: the 26 letters and 10 digits in
+// a 6x6 grid, upper case only, then Delete and Done. Anything else, typed on
+// it or on a plugged-in keyboard, is left out, and letters go upper case.
 
 namespace band3::launcher::ui {
 
 class OnScreenKeyboard {
 public:
     enum class Result { kNone, kDone, kCancelled };
+    enum class Mode { kText, kCode };
 
     struct KeyInfo {
         // as drawn: the letter in the current case, or the key's name
@@ -27,11 +32,10 @@ public:
         int span = 1;
     };
 
-    static constexpr int kColumns = 7;
-
     // starts over with `text`, on the first key; `max_length` characters at
-    // most (0: no limit)
-    void Open(std::string text, size_t max_length = 0);
+    // most (0: no limit). In code mode, what `text` has that a code can't is
+    // dropped.
+    void Open(std::string text, size_t max_length = 0, Mode mode = Mode::kText);
 
     // a controller's (or the keyboard's) action
     Result Handle(Action action);
@@ -44,16 +48,22 @@ public:
 
     const std::string& Text() const { return text_; }
     bool Upper() const { return upper_; }
+    Mode GetMode() const { return mode_; }
     int Selected() const { return selected_; }
     void Select(int index);
     int KeyCount() const;
     KeyInfo Key(int index) const;
+    // the grid: columns across, and rows down, the bottom row's wide keys included
+    int Columns() const;
+    int RowCount() const;
 
 private:
     // the key in `row` that covers `column`
     int KeyAt(int row, int column) const;
-    int RowCount() const;
+    int CharRows() const;
+    int CharKeys() const;
 
+    Mode mode_ = Mode::kText;
     std::string text_;
     size_t max_length_ = 0;
     bool upper_ = false;

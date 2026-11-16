@@ -75,7 +75,8 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
     // the keys
     OnScreenKeyboard::Result result = OnScreenKeyboard::Result::kNone;
     const float gap = 2;
-    const float key = (width - gap * (OnScreenKeyboard::kColumns - 1)) / OnScreenKeyboard::kColumns;
+    const int columns = keyboard.Columns();
+    const float key = (width - gap * float(columns - 1)) / float(columns);
     const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
     for (int i = 0; i < keyboard.KeyCount(); i++) {
         const OnScreenKeyboard::KeyInfo k = keyboard.Key(i);
@@ -104,7 +105,7 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
             if (clicks && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) result = keyboard.Press(i);
         }
     }
-    y += 8 * (key + gap) + 10;
+    y += float(keyboard.RowCount()) * (key + gap) + 10;
     for (const std::string& line : WrapText(kPlain(text::kBody), look.hint, Px(width))) {
         PaintText(dl, page.At(x, y), kPlain(text::kBody), color::kMuted, line);
         y += text::kBodyLine;

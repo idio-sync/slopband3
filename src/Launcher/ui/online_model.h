@@ -1,0 +1,112 @@
+#pragma once
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "src/Net/discord_join.h"
+#include "src/Net/liveless_rooms.h"
+
+// What online play's overlays show, apart from drawing them (online_overlay.h,
+// rooms_screen.h): the banners and the order they come and go in, the Rooms
+// menu's items and heading for the connection's state, and what changes in
+// Discord's and Rooms' status make a banner of. No ImGui and no networking:
+// the statuses are handed in.
+
+namespace band3::launcher::ui {
+
+using OnlineClock = std::chrono::steady_clock;
+
+// A slim note at the top of the screen, which needs no answer.
+struct Banner {
+    // a banner with the same key takes this one's place (the next step of the
+    // same thing); End takes it down early
+    std::string key;
+    std::string title;
+    std::string line;
+    // drawn in the warning colour, and up for longer
+    bool error = false;
+};
+
+// The banners: at most two showing at once, oldest first; one more waits for
+// a place, its time starting when it shows. Each goes after kShowFor (an
+// error after kErrorFor) or when its step ends.
+class BannerQueue {
+public:
+    static constexpr auto kShowFor = std::chrono::seconds(4);
+    static constexpr auto kErrorFor = std::chrono::seconds(8);
+    static constexpr size_t kMaxShown = 2;
+
+    // A new banner, or the next step of one with its key: that one's text
+    // changes where it is, and its time starts again.
+    void Show(Banner banner, OnlineClock::time_point now);
+    // Its step finished: the banner with `key` goes now.
+    void End(std::string_view key);
+    // The banners showing at `now`: the ones out of time go, and those
+    // waiting take their places.
+    std::vector<Banner> Showing(OnlineClock::time_point now);
+    bool Empty() const { return entries_.empty(); }
+
+private:
+    struct Entry {
+        Banner banner;
+        bool shown = false;
+        OnlineClock::time_point since{};
+    };
+    void Promote(OnlineClock::time_point now);
+    std::deque<Entry> entries_;
+};
+
+// The Rooms menu (rooms_screen.h): its items for the connection's state
+enum class RoomsItem { kJoin, kReconnect, kClose };
+std::vector<RoomsItem> RoomsItems(rooms::State state);
+std::string_view RoomsItemLabel(RoomsItem item);
+
+// What tops the Rooms menu: YOUR CODE and the code while logged in;
+// otherwise what the connection is doing, or what went wrong.
+struct RoomsHeading {
+    std::string label;
+    // the code, drawn large; empty while there's none
+    std::string code;
+    // a line under the label (an error), in the warning colour when `error`
+    std::string detail;
+    bool error = false;
+};
+RoomsHeading RoomsHeadingFor(const rooms::Status& status);
+
+// The small line under the menu: the server and its state, and the port
+// warning when `liveless_port` isn't the 9103 joins by code go to.
+std::string RoomsFooter(const rooms::Status& status, int liveless_port);
+
+// Discord's status as banners: the worker's notices (going online, a friend
+// joining, joining a friend's game, why one couldn't go), each a step of one
+// banner. "Going online..." ends when the accept it's for does.
+class DiscordBanners {
+public:
+    void Update(const discord_join::Status& status, BannerQueue& banners, OnlineClock::time_point now);
+
+private:
+    uint64_t seen_notice_ = 0;
+    bool accepting_ = false;
+};
+
+// Rooms' status as banners, after a join this game asked for (Asked): going
+// online for it, the game found, and the client's errors as they come.
+class RoomsBanners {
+public:
+    // a join by `code` asked for; `error` when it couldn't even be asked
+    void Asked(const std::string& code, const std::string& error, BannerQueue& banners,
+               OnlineClock::time_point now);
+    void Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now);
+
+private:
+    bool seen_ = false;
+    bool waiting_ = false;
+    std::string join_user_;
+    uint32_t join_ipv4_ = 0;
+    std::string error_;
+    std::string join_error_;
+};
+
+}
