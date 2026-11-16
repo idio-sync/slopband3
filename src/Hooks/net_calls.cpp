@@ -199,6 +199,23 @@ BAND3_NET_CALL(NetDll_select)
 BAND3_NET_CALL(NetDll_recvfrom)
 BAND3_NET_CALL(NetDll_sendto)
 
+// Under the test harness (test_port) the game looks up no names, so a test
+// never sends a DNS query off the PC: only addresses ("127.0.0.1") and
+// localhost resolve, and anything else, a Rock Central server's name say, is
+// not found. The harness's online tests use addresses throughout.
+bool HarnessAllowsLookup(const std::string& host) {
+    if (REXCVAR_GET(test_port) == 0 || host == "localhost") return true;
+    int parts = 1;
+    for (char c : host) {
+        if (c == '.') {
+            parts++;
+        } else if (c < '0' || c > '9') {
+            return false;
+        }
+    }
+    return parts == 4;
+}
+
 // NetDll_XNetDnsLookup(caller, const char* host, event, XNDNS** result),
 // looked up on the host before it returns, which Quazal, polling the result,
 // takes as a lookup that finished at once
@@ -213,7 +230,9 @@ extern "C" REX_FUNC(__imp__NetDll_XNetDnsLookup) {
     }
     const std::string host(reinterpret_cast<const char*>(base + host_ptr),
                            strnlen(reinterpret_cast<const char*>(base + host_ptr), 256));
-    const auto addresses = band3::net::ResolveIPv4(host);
+    const bool allowed = HarnessAllowsLookup(host);
+    if (!allowed) REXLOG_INFO("net: DNS {} not looked up under the test harness", host);
+    const auto addresses = allowed ? band3::net::ResolveIPv4(host) : std::vector<uint32_t>{};
     const uint32_t dns = rex::system::kernel_memory()->SystemHeapAlloc(kSize, 4);
     if (!dns) {
         ctx.r3.u64 = kNoBuffers;
