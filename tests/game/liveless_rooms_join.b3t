@@ -1,18 +1,20 @@
 # Joins a Liveless Rooms game on this PC by typing its code, and plays a song
 # in its band on autoplay to the results: the joiner's half of the pair.
 # liveless_rooms_host.b3t's header has the mock, both launches and the order
-# to run them in; this one runs last, in front, once both games are online.
+# to run them in; this one runs last, in front, once both games are online,
+# or with the joiner still offline at the main hub (liveless_main_hub.b3t),
+# when the join takes it online first.
 #
 # The Rooms server answers the code with the host's address (its local network
 # one, both games having the same public address), and the game takes it as an
 # invite and joins the host's band (`joined`: the host's JoinResultMsg said
 # yes). The host picks the song; each player picks their own part.
 
-rooms_status state=logged_in code=JOIN0001 game_socket=true
+rooms_status state=logged_in code=JOIN0001
 set autoplay true
 rooms_join HOST0001
-wait joined timeout=30s
-rooms_status last_join_user=host error=
+wait joined timeout=60s
+rooms_status last_join_user=host error= join_error= game_socket=true
 # the join's own screen (join_invite_screen) goes first: a press during it
 # is lost, and on a Steam Deck running both games it lasted past the sleep
 wait screen=main_hub_screen timeout=30s

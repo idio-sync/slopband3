@@ -714,11 +714,14 @@ tries now. It doesn't retry when the server refused the login: that needs a fix 
 
 To join someone:
 
-1. Go online first: press Start for the overshell, pick **Play on Xbox Live**, then
-   back out of it. Until then, and again once the game leaves Xbox Live, the panel's
-   **Join** stays greyed out ("Go online first: Play on Xbox Live in the overshell.").
-2. Open the panel, enter the host's code (type it, or pick its characters from the
-   grid under the field) and press **Join** (or Enter in the field).
+1. Open the panel, enter the host's code (type it, or pick its characters from the
+   grid under the field) and press **Join** (or Enter in the field). Do it from the
+   menus, not during a song.
+2. If your game isn't online yet, band3 takes it online first, as **Play on Xbox Live**
+   in your overshell does ("Going online to join ..."). With Rock Band 3 Deluxe, its
+   rule for going online applies: only with the standard four slots (guitar or keys,
+   drums, vocals, guitar or keys), or it shows its warning in your overshell and the join stops. Fix
+   the slots and press **Join** again.
 3. Your game joins the host's band, as when accepting an invite on a console. Then
    you both pick the same mode: Play Now → Quickplay → **Choose Songs**. The host waits
    ("Waiting for Xbox LIVE Players...") until the player who joined picks it too.

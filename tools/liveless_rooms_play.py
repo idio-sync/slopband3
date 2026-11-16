@@ -16,6 +16,11 @@ the address the mock Rooms server saw, as before port mapping.
 
   python tools/liveless_rooms_play.py                 logs as out/liveless_rooms_play_*.log
   python tools/liveless_rooms_play.py --name run1     logs as out/run1_*.log
+  python tools/liveless_rooms_play.py --offline-join  the joiner stays offline at the main
+                                                      hub, so its join takes it online
+
+Nothing leaves the PC: the mock is on 127.0.0.1, the games look up no host names under
+the harness (net_calls.cpp), and Discord presence is off.
 
 Standard library only.
 """
@@ -32,7 +37,7 @@ OUT = os.path.join(REPO, "out")
 CTL = [sys.executable, os.path.join(REPO, "tools", "band3ctl.py")]
 HOST, JOINER = 21181, 21182
 GAME = ["--liveless=true", "--liveless_rooms=true", "--liveless_rooms_server=127.0.0.1",
-        "--log_net_calls=true"]
+        "--log_net_calls=true", "--discord_enabled=false"]
 
 
 def ctl(port, *args):
@@ -71,7 +76,7 @@ def wait_for_mock(log_path, mock, timeout_s=10):
     raise SystemExit(f"the mock didn't start; see {log_path}")
 
 
-def play(name):
+def play(name, offline_join=False):
     log = lambda what: os.path.join(OUT, f"{name}_{what}.log")
     check(HOST, "launch", "--fresh", "--", *GAME, "--username=host",
           f"--log_file={log('host')}")
@@ -79,8 +84,10 @@ def play(name):
     check(HOST, "wait rooms=logged_in timeout=20s")
     check(JOINER, "launch", "--fresh", "--user-data", "out/test_user_data_b", "--", *GAME,
           "--username=joiner", "--liveless_port=9203", f"--log_file={log('joiner')}")
-    # both online before the joiner asks for the host's code
-    run_both(["run", "tests/game/liveless_online.b3t"], ["run", "tests/game/liveless_online.b3t"])
+    # the host online before the joiner asks for its code; the joiner too, unless its
+    # join is to take it online
+    joiner_start = "liveless_main_hub.b3t" if offline_join else "liveless_online.b3t"
+    run_both(["run", "tests/game/liveless_online.b3t"], ["run", f"tests/game/{joiner_start}"])
     run_both(["run", "tests/game/liveless_rooms_host.b3t"],
              ["run", "tests/game/liveless_rooms_join.b3t"])
     host, joiner = state(HOST), state(JOINER)
@@ -97,6 +104,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--name", default="liveless_rooms_play",
                         help="the logs' prefix, under out/")
+    parser.add_argument("--offline-join", action="store_true",
+                        help="the joiner joins from the main hub without going online first")
     args = parser.parse_args()
     os.makedirs(OUT, exist_ok=True)
     mock_log = os.path.join(OUT, f"{args.name}_mock.log")
@@ -107,7 +116,7 @@ def main():
             cwd=REPO, stdout=f, stderr=subprocess.STDOUT)
     try:
         wait_for_mock(mock_log, mock)
-        play(args.name)
+        play(args.name, args.offline_join)
     finally:
         for port in (HOST, JOINER):
             subprocess.run(ctl(port, "quit"), cwd=REPO, capture_output=True)

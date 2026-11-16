@@ -1,0 +1,22 @@
+# Takes a fresh profile to the main hub without going online: liveless_online.b3t
+# without its overshell steps. For a game whose join by code takes it online by
+# itself (tools/liveless_rooms_play.py --offline-join); launched as
+# liveless_rooms_host.b3t's games are.
+
+wait screen=splash_screen timeout=120s
+press start
+wait screen=first_time_calibration timeout=30s
+press down
+press green
+wait screen=dx_welcome_screen timeout=30s
+sleep 2s
+press green
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 2s
+press green
+wait screen=manage_band_screen timeout=30s
+sleep 2s
+press red
+wait screen=main_hub_screen timeout=30s
+sleep 2s
+rooms_status game_socket=false

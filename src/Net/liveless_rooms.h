@@ -58,6 +58,10 @@ struct Status {
     // online, and not left Play on Xbox Live since. A join and a NAT punch
     // both need it.
     bool game_socket_seen = false;
+    // a join found while the game wasn't online yet, waiting for it to go
+    // online (Join takes it there); and why the last such join didn't happen
+    bool join_waiting_online = false;
+    std::string join_error;
 };
 
 // Whether liveless_rooms is on and Start ran. Any thread; the game thread's
@@ -68,8 +72,9 @@ bool Enabled();
 Status GetStatus();
 
 // Joins the game with `code` (any case; 1-8 letters and digits) once the server
-// answers. Returns an error (one is the game not being online), or empty when
-// the request went. Any thread (the panel's, the test server's); doesn't wait
+// answers, first taking the game online if it isn't (online::GoOnline: the
+// join then waits for it, join_waiting_online). Returns an error (one is a
+// song playing), or empty when the request went. Any thread (the panel's, the test server's); doesn't wait
 // for the server.
 std::string Join(std::string code);
 

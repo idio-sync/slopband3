@@ -1377,6 +1377,8 @@ StatusFields RoomsFields(const rooms::Status& s) {
         {"last_join_user", s.last_join_user},
         {"last_join_ip", ip(s.last_join_ipv4)},
         {"game_socket", s.game_socket_seen ? "true" : "false"},
+        {"join_waiting", s.join_waiting_online ? "true" : "false"},
+        {"join_error", s.join_error},
         {"retry_in", std::to_string(s.retry_in_s)},
         {"attempt", std::to_string(s.attempt)},
     };
@@ -1391,7 +1393,8 @@ std::string RoomsJson(const rooms::Status& s) {
         AppendJsonString(out, name);
         out += ':';
         // a boolean and numbers, bare
-        if (name == "game_socket" || name == "retry_in" || name == "attempt") {
+        if (name == "game_socket" || name == "join_waiting" || name == "retry_in" ||
+            name == "attempt") {
             out += value;
         } else {
             AppendJsonString(out, value);

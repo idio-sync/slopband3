@@ -206,9 +206,11 @@ public:
     std::vector<std::string> rooms_joins;
     int rooms_connects = 0;
     band3::rooms::Status RoomsStatus() override { return rooms; }
+    // why the game can't join now, as rooms::Join's GoOnline says (a song playing)
+    std::string rooms_join_refusal;
     std::string RoomsJoin(const std::string& code) override {
         if (rooms.state != band3::rooms::State::kLoggedIn) return "not logged in to the Rooms server";
-        if (!rooms.game_socket_seen) return "the game isn't online yet: Play on Xbox Live first";
+        if (!rooms_join_refusal.empty()) return rooms_join_refusal;
         rooms_joins.push_back(code);
         return {};
     }
@@ -1313,14 +1315,16 @@ TEST_CASE("rooms_status reports Liveless Rooms' status, addresses dotted") {
     CHECK(off ==
           "{\"ok\":true,\"rooms\":{\"state\":\"off\",\"server\":\"\",\"code\":\"\",\"public_ip\":\"\","
           "\"advertised_ip\":\"\",\"error\":\"\",\"last_join_user\":\"\",\"last_join_ip\":\"\","
-          "\"game_socket\":false,\"retry_in\":0,\"attempt\":0}}");
+          "\"game_socket\":false,\"join_waiting\":false,\"join_error\":\"\",\"retry_in\":0,"
+          "\"attempt\":0}}");
     game.rooms = LoggedInRooms();
     game.rooms.error = "no game with code \"NOPE0000\"";
     CHECK(RunCommand("rooms_status", game) ==
           "{\"ok\":true,\"rooms\":{\"state\":\"logged_in\",\"server\":\"127.0.0.1\",\"code\":\"HOST0001\","
           "\"public_ip\":\"127.0.0.1\",\"advertised_ip\":\"127.0.0.1\","
           "\"error\":\"no game with code \\\"NOPE0000\\\"\",\"last_join_user\":\"host\","
-          "\"last_join_ip\":\"192.168.1.2\",\"game_socket\":true,\"retry_in\":0,\"attempt\":1}}");
+          "\"last_join_ip\":\"192.168.1.2\",\"game_socket\":true,\"join_waiting\":false,"
+          "\"join_error\":\"\",\"retry_in\":0,\"attempt\":1}}");
     CHECK_FALSE(Ok(RunCommand("p2 rooms_status", game)));
 }
 
@@ -1387,13 +1391,22 @@ TEST_CASE("rooms_join asks for a game by code, in upper case") {
     CHECK(game.rooms_joins.size() == 2);
 }
 
-TEST_CASE("rooms_join says so when the game isn't online") {
+TEST_CASE("rooms_join asks even when the game isn't online, which it then goes") {
     FakeGame game;
     game.rooms = LoggedInRooms();
     game.rooms.game_socket_seen = false;
+    CHECK(Ok(RunCommand("rooms_join HOST0001", game)));
+    CHECK(game.rooms_joins.size() == 1);
+}
+
+TEST_CASE("rooms_join says why the game can't go online to join") {
+    FakeGame game;
+    game.rooms = LoggedInRooms();
+    game.rooms.game_socket_seen = false;
+    game.rooms_join_refusal = "finish the song first: joins work from the menus";
     const std::string reply = RunCommand("rooms_join HOST0001", game);
     CHECK_FALSE(Ok(reply));
-    CHECK(Has(reply, "the game isn't online yet: Play on Xbox Live first"));
+    CHECK(Has(reply, "finish the song first"));
     CHECK(game.rooms_joins.empty());
 }
 

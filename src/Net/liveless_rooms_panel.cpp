@@ -255,7 +255,7 @@ void RoomsPanelDialog::DrawRooms(const Status& status) {
     ImGui::Separator();
     ImGui::TextUnformatted("Join a game");
     const bool logged_in = status.state == State::kLoggedIn;
-    const bool can_join = logged_in && status.game_socket_seen && IsValidCode(code_);
+    const bool can_join = logged_in && IsValidCode(code_);
     ImGui::SetNextItemWidth(PanelWidth());
     if (ImGui::InputTextWithHint("##code", "their code", code_, sizeof(code_),
                                  ImGuiInputTextFlags_CharsUppercase |
@@ -266,13 +266,17 @@ void RoomsPanelDialog::DrawRooms(const Status& status) {
         TryJoin();
     }
     DrawPicker(can_join);
-    if (!status.game_socket_seen) {
-        Wrapped(kBusy, "Go online first: Play on Xbox Live in the overshell.");
-    } else if (!logged_in) {
+    if (!logged_in) {
         Hint("Joining needs the Rooms server.");
+    } else if (!status.game_socket_seen && !status.join_waiting_online) {
+        Hint("Not online yet: joining takes the game online, as Play on Xbox Live does.");
     }
     if (!request_error_.empty()) {
         Wrapped(kBad, request_error_);
+    } else if (!status.join_error.empty()) {
+        Wrapped(kBad, status.join_error);
+    } else if (status.join_waiting_online) {
+        Wrapped(kBusy, "Going online to join " + Ipv4Text(status.last_join_ipv4) + "...");
     } else if (!requested_code_.empty()) {
         Hint("Asked the server for " + requested_code_ + ".");
     }

@@ -8,10 +8,13 @@
 #include <string>
 #include <string_view>
 #include "generated/band3_init.h"
+#include "src/Game/Script.h"
+#include "src/Net/http_server.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/online.h"
+#include "src/Render/native_view.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
 #include "src/sdk_export.h"
@@ -44,6 +47,39 @@ constexpr uint32_t kSignedInToLive = 2;
 constexpr uint32_t kSigninInfoState = 0x0C;
 // StepSequenceJobStep's name, on the Xbox 360
 constexpr uint32_t kStepName = 0x08;
+
+// Play on Xbox Live from player 1's overshell, for a join made while offline:
+// the first local player in a slot asks to register online, the flow the menu
+// option starts (OvershellSlot::AttemptRegisterOnline). With Rock Band 3
+// Deluxe its option first refuses slots other than the standard four, "as it
+// crashes others online" (_ark/ui/overshell/slot_states.dta,
+// overshell_register_online, as of 2026-11), and so does this: the same
+// checks and the same warning, opened in that player's overshell
+// (kState_OptionsExtras is 45 and dxState_SlotsOnlineWarn 69119, from its
+// config/macros.dta). Without Deluxe, $dx_instruments_slot_1 is unset (0).
+constexpr char kGoOnlineScript[] = R"({if {exists overshell}
+   {do
+      ($band3_slot 0)
+      {user_mgr foreach_local_user $band3_user
+         {if {&& {! $band3_slot} {$band3_user is_participating}}
+            {set $band3_slot {overshell get_slot $band3_user}}}}
+      {if $band3_slot
+         {if_else {== $dx_instruments_slot_1 0}
+            {$band3_slot attempt_register_online}
+            {if_else
+               {&&
+                  {dx_array_eq $dx_instruments_slot_1 (guitar real_guitar keys)}
+                  {dx_array_eq $dx_instruments_slot_2 (drum)}
+                  {dx_array_eq $dx_instruments_slot_3 (vocals)}
+                  {dx_array_eq $dx_instruments_slot_4 (guitar real_guitar keys)}
+                  {! $dx_linear_join_order}}
+               {if_else $dx_slot_restart_required
+                  {dx_passive_messenger os_slot_options_warn}
+                  {$band3_slot attempt_register_online}}
+               {do
+                  {set $in_dx_settings TRUE}
+                  {set $this_state 69119}
+                  {$band3_slot show_state 45}}}}}}})";
 
 bool g_live = false;
 bool g_gocentral = false;
@@ -193,6 +229,18 @@ bool SetLivelessJoin(const std::string& host, uint16_t port) {
     g_liveless_join = name;
     REXLOG_INFO("liveless: the game to join is now {}:{}", host, port);
     return true;
+}
+
+std::string GoOnline() {
+    if (!g_liveless) return "liveless is off";
+    if (band3::render::InSong()) return "finish the song first: joins work from the menus";
+    if (!band3::http::RunOnGameThreadAndWait([](PPCContext& ctx, uint8_t* base) {
+            band3::RunScript(ctx, base, kGoOnlineScript);
+        })) {
+        return "the game didn't answer: try again from the menus";
+    }
+    REXLOG_INFO("liveless: taking the game online, as Play on Xbox Live in player 1's overshell");
+    return {};
 }
 
 }  // namespace band3::online
