@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 #include <rex/ui/imgui_dialog.h>
@@ -16,13 +17,36 @@
 #include "generated_rows.h"
 #include "launcher_cvars.h"
 #include "launcher_settings.h"
+#include "ui/online_model.h"
 #include "ui/pause_screen.h"
+#include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 
 namespace band3::launcher {
+
+// Online play, as the in-game UI reaches it (Band3App wires these to
+// src/Net/discord.h and src/Net/liveless_rooms.h): the UI holds no
+// networking of its own. Each is called on the UI thread, every frame for the
+// statuses; none waits on the network.
+struct OnlineHost {
+    // Discord's Ask to Join: its status, nullopt while Discord isn't running;
+    // answering a waiting request by its user ID (an error, or empty)
+    std::function<std::optional<discord_join::Status>()> discord_status;
+    std::function<std::string(const std::string& user_id, bool accept)> discord_answer;
+    // Liveless Rooms: whether it's on (the Esc menu's ROOMS), its status, a
+    // join by code and connecting again (each an error, or empty)
+    std::function<bool()> rooms_on;
+    std::function<rooms::Status()> rooms_status;
+    std::function<std::string(const std::string& code)> rooms_join;
+    std::function<std::string()> rooms_reconnect;
+    // the overshell's Invite Friends asked for the Rooms menu; true once a request
+    std::function<bool()> rooms_requested;
+    // the port this game plays online on (liveless_port)
+    std::function<int()> liveless_port;
+};
 
 // What the in-game settings need from the app (Band3App).
 struct InGameHost {
@@ -56,6 +80,7 @@ struct InGameHost {
     std::function<void()> quit;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
+    OnlineHost online;
 };
 
 // band3's pause menu, and band3's settings in game, which its Settings opens.
@@ -81,6 +106,12 @@ struct InGameHost {
 // Always attached; draws nothing while closed. The settings' model is built
 // when they first open and kept for the session, so a change kept unsaved is
 // still unsaved when they open again.
+//
+// It's online play's UI too, in the same look: the Liveless Rooms menu
+// (ui/rooms_screen.h; F10, the overshell's Invite Friends, the pause menu's
+// Rooms), a Discord friend's join request as a box over whatever shows (the
+// game, or a menu, whose input it takes first), and the banners at the top
+// of the screen that need no answer (ui/online_model.h), which take no input.
 class InGameSettingsDialog : public rex::ui::ImGuiDialog {
 public:
     InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, InGameHost host);
@@ -90,6 +121,8 @@ public:
     // to the game, from the settings to the pause menu (saving), from the
     // SDK's menu to the pause menu
     void TogglePause();
+    // F10 (bind_liveless_rooms): opens the Rooms menu, or closes it
+    void ToggleRooms();
 
 protected:
     void OnDraw(ImGuiIO& io) override;
@@ -103,6 +136,8 @@ private:
         // the Music Videos screen, over the game
         kVideos,
         kCharacters,
+        // the Liveless Rooms menu
+        kRooms,
         // the SDK's settings menu, which band3 opened: only the note over it
         kAllSettings,
     };
@@ -119,6 +154,18 @@ private:
 
     // the note over the SDK's settings menu while it's open
     void DrawAllSettingsNote(ImGuiIO& io);
+
+    // the Rooms menu; `from_pause`: its Back goes to the pause menu, else to the game
+    void OpenRooms(bool from_pause);
+    void CloseRooms();
+    // Discord's and Rooms' status this frame: banners, and the request box
+    void PollOnline(ui::OnlineClock::time_point now);
+    void SyncRequestBox(const discord_join::Status& status);
+    // the request box's input, taken before the screen under it sees any;
+    // returns whether the mouse clicked this frame
+    bool RequestBoxInput(std::span<const NavPad> pads);
+    void DrawRequestBox(ImGuiIO& io, bool clicked);
+    void DrawBanners(ImGuiIO& io, std::span<const ui::Banner> banners);
 
     // The input the game doesn't get while a menu is open: takes the UI
     // blocker, so the menus read the keyboard and the controllers alone. Let
@@ -156,6 +203,22 @@ private:
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
+    std::unique_ptr<ui::RoomsScreen> rooms_;
+    bool rooms_from_pause_ = false;
+
+    // the banners, and what makes them
+    ui::BannerQueue banners_;
+    ui::DiscordBanners discord_banners_;
+    ui::RoomsBanners rooms_banners_;
+    // a Discord friend's join request, one at a time: its box, whose it is,
+    // and the request answered and not yet off the worker's queue
+    std::optional<ui::Box> request_box_;
+    std::string request_user_;
+    std::string answered_user_;
+    ui::PadActions box_pads_;
+    int box_frame_ = -1;
+    bool box_back_requested_ = false;
+    bool box_keyboard_hints_ = false;
 
     // HoldInput's state
     bool input_held_ = false;

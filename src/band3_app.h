@@ -56,12 +56,11 @@
 #include "Launcher/launcher_style.h"
 #include "Launcher/mic_meter.h"
 #include "Net/discord.h"
-#include "Net/discord_join_dialog.h"
 #include "Net/home_assistant.h"
 #include "Net/scrobble.h"
 #include "Net/song_requests.h"
 #include "Lights/lights.h"
-#include "Net/liveless_rooms_panel.h"
+#include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Net/http_server.h"
 #include "Net/song_pick_qr.h"
@@ -169,10 +168,6 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut_;
-  // the Liveless Rooms panel, see src/Net/liveless_rooms_panel.h
-  std::unique_ptr<band3::rooms::RoomsPanelDialog> rooms_panel_;
-  // Discord's Ask to Join pop-up, see src/Net/discord_join_dialog.h
-  std::unique_ptr<band3::discord_join::JoinDialog> discord_join_;
   // the native view, see src/Render/native_view.h
   std::unique_ptr<band3::render::NativeViewDialog> native_view_;
   // the launcher while it's up, before the game starts (src/Launcher/)
@@ -668,13 +663,11 @@ class Band3App : public rex::ReXApp {
                             "Switch between the native and the emulated GPU's picture (renderer "
                             "both only)",
                             [] { band3::render::PressRendererSwitch(); });
-      // also opened by the overshell's Invite Friends while Rooms is on, which
-      // the panel watches for itself
-      rooms_panel_ = std::make_unique<band3::rooms::RoomsPanelDialog>(drawer);
-      // shows itself when a Discord friend asks to join, or a join comes
-      discord_join_ = std::make_unique<band3::discord_join::JoinDialog>(drawer);
-      rex::ui::RegisterBind("bind_liveless_rooms", "F10", "Toggle the Liveless Rooms panel", [this] {
-        if (rooms_panel_ && !launcher_) rooms_panel_->Toggle();
+      // the Rooms menu, in the in-game dialog with the pause menu (also
+      // opened by the overshell's Invite Friends while Rooms is on, which the
+      // dialog watches for itself)
+      rex::ui::RegisterBind("bind_liveless_rooms", "F10", "Open or close the Liveless Rooms menu", [this] {
+        if (ingame_settings_ && !launcher_) ingame_settings_->ToggleRooms();
       });
       // deferred: this runs while the dialogs draw, and a key bind's press
       // can add or remove a dialog
@@ -694,8 +687,6 @@ class Band3App : public rex::ReXApp {
       song_pick_qr_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();
-      rooms_panel_.reset();
-      discord_join_.reset();
       native_view_.reset();
     }
   }
@@ -730,6 +721,23 @@ class Band3App : public rex::ReXApp {
                 },
             .quit = [this] { QuitFromPauseMenu(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
+            // online play's menu, request box and banners (the Rooms menu,
+            // Discord's Ask to Join)
+            .online =
+                band3::launcher::OnlineHost{
+                    .discord_status = []() -> std::optional<band3::discord_join::Status> {
+                      if (!band3::discord::Enabled()) return std::nullopt;
+                      return band3::discord::JoinStatus();
+                    },
+                    .discord_answer = [](const std::string& user_id,
+                                         bool accept) { return band3::discord::Answer(user_id, accept); },
+                    .rooms_on = [] { return band3::settings::Startup().liveless_rooms; },
+                    .rooms_status = [] { return band3::rooms::GetStatus(); },
+                    .rooms_join = [](const std::string& code) { return band3::rooms::Join(code); },
+                    .rooms_reconnect = [] { return band3::rooms::Connect(); },
+                    .rooms_requested = [] { return band3::rooms::PanelRequested(); },
+                    .liveless_port = [] { return band3::settings::Startup().liveless_port; },
+                },
         });
     // UnregisterBind leaves the bind's cvar registered, so it goes too
     rex::ui::UnregisterBind("bind_settings");

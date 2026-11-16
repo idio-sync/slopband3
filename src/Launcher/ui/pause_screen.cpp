@@ -42,6 +42,7 @@ void PauseScreen::Back() { Handle(Action::kBack); }
 std::vector<PauseScreen::Entry> PauseScreen::Entries() const {
     std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"},
                            {Item::kInstrumentLab, "Instrument Lab"}};
+    if (host_.rooms_on && host_.rooms_on()) out.push_back({Item::kRooms, "Rooms"});
     if (host_.web_page_label) {
         if (std::string label = host_.web_page_label(); !label.empty()) {
             out.push_back({Item::kWebPage, std::move(label)});
@@ -88,6 +89,9 @@ void PauseScreen::Pick(Item item) {
         break;
     case Item::kInstrumentLab:
         if (host_.instrument_lab) host_.instrument_lab();
+        break;
+    case Item::kRooms:
+        if (host_.rooms) host_.rooms();
         break;
     case Item::kWebPage:
         if (host_.open_web_page) host_.open_web_page();

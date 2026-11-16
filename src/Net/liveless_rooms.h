@@ -4,7 +4,7 @@
 #include <string_view>
 
 // band3's Liveless Rooms client, as the rest of band3 sees it: the game's
-// hooks, the Rooms panel, the test server and online::Start. With
+// hooks, the Rooms menu, the test server and online::Start. With
 // liveless_rooms on, band3 logs in to RB3Enhanced's Rooms server for a code,
 // and a player joins another by theirs instead of typing an address. The
 // connection runs on a thread of its own; these are safe from any thread, and
@@ -12,7 +12,7 @@
 // src/Hooks/liveless_rooms.cpp; the packets are liveless_rooms_protocol.h's.
 namespace band3::rooms {
 
-// Shared by the client, harness and panel: one to eight ASCII letters or digits.
+// Shared by the client, harness and Rooms menu: one to eight ASCII letters or digits.
 bool IsValidCode(std::string_view code);
 
 enum class State {
@@ -68,18 +68,18 @@ struct Status {
 // Friends-button hook asks it.
 bool Enabled();
 
-// A copy of the client's status. Any thread (the panel's, the test server's).
+// A copy of the client's status. Any thread (the Rooms menu's, the test server's).
 Status GetStatus();
 
 // Joins the game with `code` (any case; 1-8 letters and digits) once the server
 // answers, first taking the game online if it isn't (online::GoOnline: the
 // join then waits for it, join_waiting_online). Returns an error (one is a
-// song playing), or empty when the request went. Any thread (the panel's, the test server's); doesn't wait
+// song playing), or empty when the request went. Any thread (the Rooms menu's, the test server's); doesn't wait
 // for the server.
 std::string Join(std::string code);
 
 // Connects again after a disconnect or a failure, now rather than when the
-// client would by itself. Returns an error, or empty. The panel's or the test
+// client would by itself. Returns an error, or empty. The Rooms menu's or the test
 // server's thread; waits for the old connection's thread to end.
 std::string Connect();
 
@@ -100,8 +100,8 @@ void NoteAdvertised(uint32_t ipv4);
 void Start();
 void Stop();
 
-// The overshell's Friends button opens the Rooms panel: its hook (the game
-// thread) calls RequestPanel, and the panel (the UI thread) takes the request
+// The overshell's Friends button opens the Rooms menu: its hook (the game
+// thread) calls RequestPanel, and the in-game dialog (the UI thread) takes the request
 // with PanelRequested, which clears it.
 bool PanelRequested();
 void RequestPanel();

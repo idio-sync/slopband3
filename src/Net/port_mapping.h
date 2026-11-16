@@ -41,7 +41,7 @@ inline std::string_view MethodName(Method method) {
     return "";
 }
 
-// As players know them, for the Rooms panel.
+// As players know them, for the Rooms menu.
 inline std::string_view MethodLabel(Method method) {
     switch (method) {
         case Method::kPcp: return "PCP";

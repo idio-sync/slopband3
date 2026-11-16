@@ -1,0 +1,76 @@
+#pragma once
+#include <functional>
+#include <span>
+#include <string>
+#include <vector>
+#include <imgui.h>
+#include "motion.h"
+#include "navigation.h"
+#include "online_model.h"
+#include "onscreen_keyboard.h"
+#include "screen_kit.h"
+#include "skin.h"
+
+// The Liveless Rooms menu, as the pause menu is drawn (pause_screen.h): the
+// pause container over the darkened game, YOUR CODE and the code large at its
+// top (or what the connection is doing), then JOIN A FRIEND, RECONNECT while
+// disconnected or failed, and CLOSE, and one small line with the server and
+// its state. JOIN A FRIEND opens the on-screen keyboard in its code mode;
+// Done asks for the code. Driven by controllers, the keyboard and the mouse.
+// What it shows comes from the host; it holds no networking of its own.
+
+namespace band3::launcher::ui {
+
+struct RoomsHost {
+    // the client's status (rooms::GetStatus), and the port this game plays on
+    std::function<rooms::Status()> status;
+    std::function<int()> liveless_port;
+    // a join by code, from the keyboard's Done: the host asks and shows a
+    // banner, and closes the menu
+    std::function<void(const std::string& code)> join;
+    // RECONNECT: connects again now; an error, or empty
+    std::function<std::string()> reconnect;
+    // B and CLOSE: back where the menu was opened from
+    std::function<void()> back;
+};
+
+class RoomsScreen {
+public:
+    RoomsScreen(Skin& skin, RoomsHost host);
+
+    // shown again: the menu, its first item selected. `from_game`: opened
+    // over the playing game, so the darkening fades in
+    void Show(bool from_game);
+    void Draw(ImGuiIO& io, std::span<const NavPad> pads);
+    // B or the pause bind: out of the keyboard, or back
+    void Back();
+    bool Typing() const { return typing_; }
+
+private:
+    void Handle(Action action);
+    void Pick(RoomsItem item);
+    void HandleTyping(OnScreenKeyboard::Result result);
+    void DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status);
+    void DrawKeyboard(ImDrawList* dl, const Page& page);
+    // input from now on: the press that showed the menu or the keyboard isn't one
+    void Restart();
+    // a left click this frame, not the one that showed it
+    bool Clicked() const;
+
+    Skin& skin_;
+    RoomsHost host_;
+    PadActions pads_;
+    int shown_frame_ = -1;
+    // the last input was the keyboard's: its keys in the help bar
+    bool keyboard_hints_ = false;
+    std::vector<RoomsItem> items_;
+    int selected_ = 0;
+    Glide glide_;
+    bool typing_ = false;
+    OnScreenKeyboard keyboard_;
+    // why RECONNECT didn't go
+    std::string note_;
+    double fade_start_ = -1;
+};
+
+}

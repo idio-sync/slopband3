@@ -12,7 +12,8 @@
 // With discord_join on as well, the same connection carries Ask to Join
 // (discord_join.h): while this game can be joined, its activity offers friends
 // a join secret; a friend's request waits in a queue the overlay
-// (discord_join_dialog.h) answers, and a join Discord hands this game goes
+// (the in-game dialog's request box, src/Launcher/ingame_settings_dialog.h)
+// answers, and a join Discord hands this game goes
 // through Liveless (liveless_join.h).
 
 namespace band3::discord {

@@ -1,0 +1,257 @@
+#include "rooms_screen.h"
+#include <cmath>
+#include "keyboard_actions.h"
+#include "keyboard_panel.h"
+#include "src/Launcher/launcher_style.h"
+#include "src/Net/liveless_rooms_protocol.h"
+#include "widgets.h"
+
+namespace band3::launcher::ui {
+
+namespace {
+
+// the pause container's place and its items' (pause_screen.cpp's), at 1280x720
+constexpr float kLeft = 450, kRight = 830;
+constexpr float kTop = 150;
+constexpr float kItemHeight = 44;
+constexpr float kHelpTop = 664;
+// the keyboard's container
+constexpr float kKeysLeft = 470, kKeysWidth = 340, kKeysTop = 110;
+
+}  // namespace
+
+RoomsScreen::RoomsScreen(Skin& skin, RoomsHost host) : skin_(skin), host_(std::move(host)) {}
+
+void RoomsScreen::Show(bool from_game) {
+    fade_start_ = from_game ? -2 : -1;
+    selected_ = 0;
+    typing_ = false;
+    note_.clear();
+    glide_.Reset();
+    Restart();
+}
+
+void RoomsScreen::Restart() {
+    pads_ = PadActions{};
+    shown_frame_ = ImGui::GetFrameCount();
+}
+
+bool RoomsScreen::Clicked() const {
+    return ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetFrameCount() > shown_frame_;
+}
+
+void RoomsScreen::Back() { Handle(Action::kBack); }
+
+void RoomsScreen::Handle(Action action) {
+    if (typing_) {
+        HandleTyping(keyboard_.Handle(action));
+        return;
+    }
+    const int count = int(items_.size());
+    switch (action) {
+    case Action::kUp:
+    case Action::kDown:
+        selected_ = MoveSelection(selected_, action == Action::kUp ? -1 : 1, count, true);
+        break;
+    case Action::kSelect:
+        if (selected_ >= 0 && selected_ < count) Pick(items_[selected_]);
+        break;
+    case Action::kBack:
+        if (host_.back) host_.back();
+        break;
+    default: break;
+    }
+}
+
+void RoomsScreen::Pick(RoomsItem item) {
+    switch (item) {
+    case RoomsItem::kJoin:
+        keyboard_.Open("", rooms::kMaxCodeLength, OnScreenKeyboard::Mode::kCode);
+        typing_ = true;
+        note_.clear();
+        Restart();
+        ShowSteamKeyboard();
+        break;
+    case RoomsItem::kReconnect:
+        note_ = host_.reconnect ? host_.reconnect() : std::string();
+        break;
+    case RoomsItem::kClose:
+        if (host_.back) host_.back();
+        break;
+    }
+}
+
+void RoomsScreen::HandleTyping(OnScreenKeyboard::Result result) {
+    if (result == OnScreenKeyboard::Result::kCancelled) {
+        typing_ = false;
+        Restart();
+        return;
+    }
+    // nothing typed: nothing to ask for
+    if (result != OnScreenKeyboard::Result::kDone || keyboard_.Text().empty()) return;
+    typing_ = false;
+    if (host_.join) host_.join(keyboard_.Text());
+}
+
+void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
+    const rooms::Status status = host_.status ? host_.status() : rooms::Status{};
+    items_ = RoomsItems(status.state);
+    if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
+
+    // input: the controllers, then the keyboard; whichever was used last picks the hints
+    const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
+    std::vector<Action> actions = pads_.Step(CombinedPads(pads), NowSeconds());
+    if (!actions.empty()) keyboard_hints_ = false;
+    if (first) {
+        // the keys that opened it
+    } else if (typing_) {
+        // a plugged-in keyboard types (Enter is Done, Escape gives up); the
+        // arrows still move over the keys
+        bool edited = false;
+        const OnScreenKeyboard::Result r = TypeIntoKeyboard(keyboard_, io, edited);
+        if (edited) keyboard_hints_ = true;
+        if (r != OnScreenKeyboard::Result::kNone) HandleTyping(r);
+        for (const Action a : KeyboardActions()) {
+            if (a == Action::kUp || a == Action::kDown || a == Action::kLeft || a == Action::kRight ||
+                a == Action::kPlay) {
+                actions.push_back(a);
+            }
+        }
+    } else {
+        const std::vector<Action> keys = KeyboardActions();
+        if (!keys.empty()) keyboard_hints_ = true;
+        actions.insert(actions.end(), keys.begin(), keys.end());
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) actions.push_back(Action::kBack);
+    }
+    for (const Action a : actions) Handle(a);
+
+    const Page page = PageFor(io);
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                   ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
+    if (ImGui::Begin("band3##rooms_screen", nullptr, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        // the game, darkened, fading in as the menu opens over it
+        const double now = ImGui::GetTime();
+        if (fade_start_ == -2) fade_start_ = now;
+        const float dark = fade_start_ < 0 ? 1.0f : FadeIn(fade_start_, now);
+        dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(158 * dark)));
+        if (typing_) {
+            DrawKeyboard(dl, page);
+        } else {
+            DrawMenu(dl, page, io, status);
+        }
+        std::vector<HelpItem> help;
+        if (typing_ && keyboard_hints_) {
+            // typing on a keyboard: Enter is Done, Escape gives up
+            help = {{HelpButton::kA, "Done"}, {HelpButton::kB, "Cancel"}};
+        } else if (typing_) {
+            help = {{HelpButton::kA, "Type"}, {HelpButton::kX, "Delete"}, {HelpButton::kB, "Cancel"},
+                    {HelpButton::kStart, "Done"}};
+        } else {
+            help = {{HelpButton::kA, "Select"}, {HelpButton::kB, "Back"}};
+        }
+        const int hovered = DrawHelpBar(dl, ImVec2(0, page.At(0, kHelpTop).y), io.DisplaySize, help,
+                                        keyboard_hints_, false, skin_);
+        if (hovered >= 0 && Clicked()) {
+            const bool typed_done = typing_ && keyboard_hints_ && help[size_t(hovered)].button == HelpButton::kA;
+            const Action a = typed_done                                         ? Action::kPlay
+                             : help[size_t(hovered)].button == HelpButton::kA     ? Action::kSelect
+                             : help[size_t(hovered)].button == HelpButton::kX   ? Action::kSecondary
+                             : help[size_t(hovered)].button == HelpButton::kStart ? Action::kPlay
+                                                                                  : Action::kBack;
+            Handle(a);
+        }
+    }
+    ImGui::End();
+}
+
+void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status) {
+    const RoomsHeading heading = RoomsHeadingFor(status);
+    const float inner = Px(kRight - kLeft - 60);
+    const TextStyle label_style = kCaps(24);
+    const TextStyle code_style = kCaps(64);
+    const TextStyle detail_style = kPlain(text::kBody);
+    const TextStyle footer_style = kPlain(text::kChip);
+    const TextStyle item_style = kCaps(34);
+    const std::vector<std::string> detail = WrapText(detail_style, heading.detail, inner);
+    std::vector<std::string> footer = WrapText(footer_style, RoomsFooter(status, host_.liveless_port ? host_.liveless_port() : 9103), inner);
+    if (!note_.empty()) {
+        for (std::string& line : WrapText(footer_style, note_, inner)) footer.push_back(std::move(line));
+    }
+
+    // heights at 1280x720
+    float head_h = 40 + 30;
+    if (!heading.code.empty()) head_h += 70;
+    head_h += float(detail.size()) * text::kBodyLine;
+    const int count = int(items_.size());
+    const float items_top = kTop + head_h + 14;
+    const float footer_top = items_top + kItemHeight * float(count) + 12;
+    const float bottom = footer_top + float(footer.size()) * (text::kChip + 5) + 24;
+    DrawPanel(dl, page.At(kLeft, kTop), page.At(kRight, bottom), skin_);
+
+    const float cx = page.At((kLeft + kRight) * 0.5f, 0).x;
+    float y = kTop + 40;
+    PaintText(dl, ImVec2(cx - TextWidth(label_style, heading.label) * 0.5f, page.At(0, y).y), label_style,
+              heading.code.empty() ? color::kText : color::kMuted, heading.label);
+    y += 30;
+    if (!heading.code.empty()) {
+        PaintText(dl, ImVec2(cx - TextWidth(code_style, heading.code) * 0.5f, page.At(0, y).y), code_style,
+                  color::kYellow, heading.code);
+        y += 70;
+    }
+    for (const std::string& line : detail) {
+        PaintText(dl, ImVec2(cx - TextWidth(detail_style, line) * 0.5f, page.At(0, y).y), detail_style,
+                  heading.error ? color::kWarn : color::kBody, line);
+        y += text::kBodyLine;
+    }
+
+    const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
+    const bool clicked = Clicked();
+    const Rect bar = glide_.Follow(ToRect(page.At(kLeft + 12, items_top + kItemHeight * float(selected_)),
+                                          page.At(kRight - 12, items_top + kItemHeight * float(selected_) + 42)),
+                                   ImGui::GetTime());
+    DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_);
+    for (int i = 0; i < count; i++) {
+        const ImVec2 imin = page.At(kLeft + 12, items_top + kItemHeight * float(i));
+        const ImVec2 imax = page.At(kRight - 12, items_top + kItemHeight * float(i) + 42);
+        const std::string_view label = RoomsItemLabel(items_[i]);
+        const float w = TextWidth(item_style, label);
+        SplitByBar(dl, imin, imax, bar, [&](bool lit) {
+            PaintText(dl, ImVec2((imin.x + imax.x - w) * 0.5f, imin.y + (imax.y - imin.y - Px(34)) * 0.5f),
+                      item_style, lit ? color::kOnYellow : color::kText, label);
+        });
+        if (ImGui::IsMouseHoveringRect(imin, imax)) {
+            if (moved) selected_ = i;
+            if (clicked) Pick(items_[i]);
+        }
+    }
+    y = footer_top;
+    for (const std::string& line : footer) {
+        PaintText(dl, ImVec2(cx - TextWidth(footer_style, line) * 0.5f, page.At(0, y).y), footer_style,
+                  color::kMuted, line);
+        y += text::kChip + 5;
+    }
+}
+
+void RoomsScreen::DrawKeyboard(ImDrawList* dl, const Page& page) {
+    // the keys' size follows the width; the container fits around them
+    const float inner = kKeysWidth - 60;
+    const float key = (inner - 2.0f * float(keyboard_.Columns() - 1)) / float(keyboard_.Columns());
+    const float height = 30 + (text::kPanelHeading + 4) + 22 + 52 + float(keyboard_.RowCount()) * (key + 2) +
+                         10 + 2 * text::kBodyLine + 26;
+    DrawPanel(dl, page.At(kKeysLeft, kKeysTop), page.At(kKeysLeft + kKeysWidth, kKeysTop + height), skin_);
+    const OnScreenKeyboard::Result result = DrawKeyboardPanel(
+        dl, page, keyboard_,
+        KeyboardPanel{.heading = "Join a Friend",
+                      .hint = "Their code: up to 8 letters and digits.",
+                      .x = kKeysLeft + 30,
+                      .y = kKeysTop + 30,
+                      .width = inner},
+        skin_, Clicked());
+    if (result != OnScreenKeyboard::Result::kNone) HandleTyping(result);
+}
+
+}

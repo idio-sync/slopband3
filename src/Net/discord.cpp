@@ -546,7 +546,7 @@ void Worker::HandleJoin(const dj::Event& event) {
         return;
     }
     if (!online::Liveless()) {
-        Notice("Turn on Play online (Settings > Online) to join", true);
+        Notice("Turn on Play online (Settings > Online)", true);
         return;
     }
     if (band3::render::InSong()) {
@@ -622,7 +622,7 @@ void Worker::Invite(const dj::Request& request) {
     const uint64_t nonce = ++nonce_;
     if (SendCommand(detail::InviteJson(request.user_id, nonce), nonce,
                     {Pending::What::kInvite, request.user_id, request.name})) {
-        Notice(request.name + " is joining your band", false);
+        Notice(request.name + " is joining", false);
     }
 }
 

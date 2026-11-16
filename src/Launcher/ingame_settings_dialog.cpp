@@ -1,6 +1,7 @@
 #include "ingame_settings_dialog.h"
 #include <SDL3/SDL_misc.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <rex/filesystem.h>
 #include <rex/input/input_system.h>
 #include <rex/logging.h>
@@ -22,6 +23,10 @@
 #include "src/settings.h"
 #include "config_file.h"
 #include "launcher_style.h"
+#include "ui/keyboard_actions.h"
+#include "ui/online_overlay.h"
+#include "ui/screen_kit.h"
+#include "ui/widgets.h"
 
 namespace band3::launcher {
 
@@ -43,6 +48,8 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             REXLOG_INFO("Pause menu: closed for the Instrument Lab");
                             if (host_.open_instrument_lab) host_.open_instrument_lab();
                         },
+                    .rooms_on = [this] { return host_.online.rooms_on && host_.online.rooms_on(); },
+                    .rooms = [this] { OpenRooms(true); },
                     // the web page on this PC, at its RhythmVerse tab while that's on
                     .web_page_label =
                         []() -> std::string {
@@ -78,12 +85,43 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                     .in_song = [] { return render::InSong(); },
                     .unsaved_settings = [this] { return model_ && model_->HasUnsavedChanges(); },
                 });
+    rooms_ = std::make_unique<ui::RoomsScreen>(
+        *skin_, ui::RoomsHost{
+                    .status = [this] {
+                        return host_.online.rooms_status ? host_.online.rooms_status() : rooms::Status{};
+                    },
+                    .liveless_port = [this] {
+                        return host_.online.liveless_port ? host_.online.liveless_port() : 9103;
+                    },
+                    .join =
+                        [this](const std::string& code) {
+                            const std::string error =
+                                host_.online.rooms_join ? host_.online.rooms_join(code) : "Rooms isn't running";
+                            REXLOG_INFO("Rooms menu: joining {}{}", code, error.empty() ? "" : ": " + error);
+                            rooms_banners_.Asked(code, error, banners_, ui::OnlineClock::now());
+                            // the banner takes over; the game is where the join goes
+                            if (rooms_from_pause_) {
+                                Resume();
+                            } else {
+                                CloseRooms();
+                            }
+                        },
+                    .reconnect = [this] {
+                        return host_.online.rooms_reconnect ? host_.online.rooms_reconnect() : std::string();
+                    },
+                    .back = [this] { CloseRooms(); },
+                });
 }
 
-// Not the blocker: the input system may be gone by then (the Rooms panel's rule).
+// Not the blocker: the input system may be gone by then.
 InGameSettingsDialog::~InGameSettingsDialog() = default;
 
 void InGameSettingsDialog::TogglePause() {
+    // a join request's box has the input first: the bind is its Decline
+    if (request_box_) {
+        box_back_requested_ = true;
+        return;
+    }
     if (host_.all_settings_open && host_.all_settings_open()) {
         if (host_.close_all_settings) host_.close_all_settings();
         SetView(View::kPause);
@@ -101,10 +139,186 @@ void InGameSettingsDialog::TogglePause() {
     case View::kSettings:
     case View::kVideos:
     case View::kCharacters:
+    case View::kRooms:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
         back_requested_ = true;
         break;
     }
+}
+
+void InGameSettingsDialog::ToggleRooms() {
+    if (view_ == View::kRooms) {
+        // closed all the way, a song paused under the pause menu resumed
+        if (rooms_from_pause_) {
+            Resume();
+        } else {
+            SetView(View::kClosed);
+        }
+        return;
+    }
+    if (view_ == View::kAllSettings || (host_.all_settings_open && host_.all_settings_open())) return;
+    // over a menu, Back goes to the pause menu
+    OpenRooms(view_ != View::kClosed);
+}
+
+void InGameSettingsDialog::OpenRooms(bool from_pause) {
+    if (screen_) screen_->CloseMeters();
+    rooms_->Show(view_ == View::kClosed);
+    rooms_from_pause_ = from_pause;
+    SetView(View::kRooms);
+    REXLOG_INFO("Rooms menu: opened");
+}
+
+void InGameSettingsDialog::CloseRooms() {
+    if (rooms_from_pause_) {
+        SetView(View::kPause);
+        pause_->Show();
+    } else {
+        SetView(View::kClosed);
+    }
+    REXLOG_INFO("Rooms menu: closed");
+}
+
+void InGameSettingsDialog::PollOnline(ui::OnlineClock::time_point now) {
+    const OnlineHost& online = host_.online;
+    std::optional<discord_join::Status> discord;
+    if (online.discord_status) discord = online.discord_status();
+    if (discord) {
+        discord_banners_.Update(*discord, banners_, now);
+        SyncRequestBox(*discord);
+    } else {
+        request_box_.reset();
+        request_user_.clear();
+    }
+    if (online.rooms_on && online.rooms_on() && online.rooms_status) {
+        rooms_banners_.Update(online.rooms_status(), banners_, now);
+    }
+    // the overshell's Invite Friends, pressed on the game thread
+    if (online.rooms_requested && online.rooms_requested() && view_ != View::kRooms) OpenRooms(false);
+}
+
+void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {
+    const auto waiting = [&](const std::string& user) {
+        return std::any_of(status.requests.begin(), status.requests.end(),
+                           [&](const discord_join::Request& r) { return r.user_id == user; });
+    };
+    // an answer the worker has taken (or a request run out) no longer hides
+    // that friend's next request
+    if (!answered_user_.empty() && !waiting(answered_user_)) answered_user_.clear();
+    const discord_join::Request* request = nullptr;
+    // one at a time: none while an accept is going online
+    if (status.accepting_user.empty()) {
+        for (const discord_join::Request& r : status.requests) {
+            if (r.user_id != answered_user_) {
+                request = &r;
+                break;
+            }
+        }
+    }
+    if (!request) {
+        request_box_.reset();
+        request_user_.clear();
+        return;
+    }
+    const auto left = std::chrono::duration_cast<std::chrono::seconds>(
+        discord_join::kRequestLifetime - (discord_join::Clock::now() - request->received));
+    const std::string countdown = "Accepting takes your game online. " +
+                                  std::to_string(std::max<long long>(left.count(), 0)) + " s to answer.";
+    if (request->user_id != request_user_ || !request_box_) {
+        const std::string user = request->user_id;
+        request_user_ = user;
+        request_box_ = ui::Box{.title = "Join Request",
+                               .lines = {request->name + " wants to join your band.", countdown},
+                               .options = {"Accept", "Decline"},
+                               .selected = 0,
+                               .cancel = 1,
+                               .chosen = [this, user](int choice) {
+                                   answered_user_ = user;
+                                   if (!host_.online.discord_answer) return;
+                                   const std::string error = host_.online.discord_answer(user, choice == 0);
+                                   if (!error.empty()) REXLOG_INFO("Join request: {}", error);
+                               }};
+        box_pads_ = ui::PadActions{};
+        box_frame_ = ImGui::GetFrameCount();
+        box_back_requested_ = false;
+        REXLOG_INFO("Join request: {} asks to join", request->name);
+        return;
+    }
+    request_box_->lines[1] = countdown;
+}
+
+bool InGameSettingsDialog::RequestBoxInput(std::span<const NavPad> pads) {
+    std::vector<ui::Action> actions = box_pads_.Step(ui::CombinedPads(pads), ui::NowSeconds());
+    if (!actions.empty()) box_keyboard_hints_ = false;
+    // the frame it showed in: that frame's keys were for what was under it
+    const bool first = ImGui::GetFrameCount() <= box_frame_ + 1;
+    if (!first) {
+        const std::vector<ui::Action> keys = ui::KeyboardActions();
+        if (!keys.empty()) box_keyboard_hints_ = true;
+        actions.insert(actions.end(), keys.begin(), keys.end());
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) actions.push_back(ui::Action::kBack);
+    }
+    // the bind, when it isn't Escape (which the keys above read)
+    if (std::exchange(box_back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        actions.push_back(ui::Action::kBack);
+    }
+    for (const ui::Action action : actions) {
+        if (!request_box_) break;
+        if (const auto picked = ui::StepBox(*request_box_, action)) {
+            const auto chosen = std::move(request_box_->chosen);
+            request_box_.reset();
+            if (chosen) chosen(*picked);
+        }
+    }
+    return !first && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+}
+
+void InGameSettingsDialog::DrawRequestBox(ImGuiIO& io, bool clicked) {
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                   ImGuiWindowFlags_NoBackground;
+    if (ImGui::Begin("band3##join_request", nullptr, flags)) {
+        // over whatever screen drew this frame
+        ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName("band3##join_request"));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const int option = ui::DrawBox(dl, ImVec2(0, 0), io.DisplaySize, *request_box_, *skin_);
+        const ui::HelpItem help[] = {{ui::HelpButton::kA, "Select"}, {ui::HelpButton::kB, "Decline"}};
+        const int hovered = ui::DrawHelpBar(dl, ImVec2(0, ui::PageFor(io).At(0, 664).y), io.DisplaySize, help,
+                                            box_keyboard_hints_, false, *skin_);
+        const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
+        if (option >= 0 && moved) request_box_->selected = option;
+        std::optional<ui::Action> action;
+        if (option >= 0 && clicked) {
+            request_box_->selected = option;
+            action = ui::Action::kSelect;
+        } else if (hovered >= 0 && clicked) {
+            action = hovered == 0 ? ui::Action::kSelect : ui::Action::kBack;
+        }
+        if (action) {
+            if (const auto picked = ui::StepBox(*request_box_, *action)) {
+                const auto chosen = std::move(request_box_->chosen);
+                request_box_.reset();
+                if (chosen) chosen(*picked);
+            }
+        }
+    }
+    ImGui::End();
+}
+
+void InGameSettingsDialog::DrawBanners(ImGuiIO& io, std::span<const ui::Banner> banners) {
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
+                                   ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("band3##banners", nullptr, flags)) {
+        ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName("band3##banners"));
+        ui::DrawBanners(ImGui::GetWindowDrawList(), io, banners, *skin_);
+    }
+    ImGui::End();
 }
 
 void InGameSettingsDialog::SetView(View view) {
@@ -297,6 +511,8 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
 }
 
 void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
+    const ui::OnlineClock::time_point now = ui::OnlineClock::now();
+    PollOnline(now);
     const bool all_settings = host_.all_settings_open && host_.all_settings_open();
     // the SDK's menu opens a moment after it's asked for; once it has, its
     // own close goes back to the pause menu too, as does its not opening
@@ -307,8 +523,10 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             SetView(View::kPause);
         }
     }
-    HoldInput(io, view_ != View::kClosed || all_settings);
-    if (view_ == View::kClosed && !all_settings) return;
+    const bool box = request_box_.has_value();
+    HoldInput(io, view_ != View::kClosed || all_settings || box);
+    const std::vector<ui::Banner> banners = banners_.Showing(now);
+    if (view_ == View::kClosed && !all_settings && !box && banners.empty()) return;
 
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiStyle sdk_style = style;
@@ -316,18 +534,29 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     ApplyStyle(style, Scale());
     {
         FontScope font(kBodySize);
-        const PadReading pads = ReadPads();
-        // the menu shortcut's chords, which the game can't see while it's blocked
-        const input::MenuShortcutAction chord =
-            shortcut_.Update(pads.chord_buttons, input::MenuShortcut::Clock::now());
-        if (chord == input::MenuShortcutAction::kPauseMenu) {
-            TogglePause();
-        } else if (chord == input::MenuShortcutAction::kInstrumentLab && host_.open_instrument_lab) {
-            host_.open_instrument_lab();
-        }
+        PadReading pads = input_held_ ? ReadPads() : PadReading{};
         skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
         skin_->Poll();
         ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
+        // a join request's box takes the input before the screen under it,
+        // which then sees none: no pads, keys or mouse this frame
+        bool box_clicked = false;
+        const ImVec2 mouse = io.MousePos;
+        if (box) {
+            box_clicked = RequestBoxInput(pads.nav);
+            pads.nav.clear();
+            io.ClearInputKeys();
+            io.ClearInputMouse();
+        } else {
+            // the menu shortcut's chords, which the game can't see while it's blocked
+            const input::MenuShortcutAction chord =
+                shortcut_.Update(pads.chord_buttons, input::MenuShortcut::Clock::now());
+            if (chord == input::MenuShortcutAction::kPauseMenu) {
+                TogglePause();
+            } else if (chord == input::MenuShortcutAction::kInstrumentLab && host_.open_instrument_lab) {
+                host_.open_instrument_lab();
+            }
+        }
         if (view_ == View::kPause) {
             // the bind, when it isn't Escape (which the menu reads itself), goes back
             if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
@@ -354,7 +583,19 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 characters_->Back();
             }
             if (view_ == View::kCharacters) characters_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kRooms) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                rooms_->Back();
+            }
+            if (view_ == View::kRooms) rooms_->Draw(io, pads.nav);
         }
+        if (request_box_) {
+            // the box's own mouse, which the screens under it didn't get
+            io.MousePos = mouse;
+            DrawRequestBox(io, box_clicked);
+        }
+        if (!banners.empty()) DrawBanners(io, banners);
         if (all_settings) DrawAllSettingsNote(io);
     }
     style = sdk_style;
