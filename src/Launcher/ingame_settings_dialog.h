@@ -90,6 +90,9 @@ struct InGameHost {
     std::function<void()> signin_closed;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
+    // notes for the banners since last asked, once a frame: a music video's
+    // offset moved with [ and ], an achievement unlocked
+    std::function<std::vector<ui::Banner>()> notices;
     OnlineHost online;
 };
 

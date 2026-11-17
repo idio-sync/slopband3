@@ -11,14 +11,20 @@
 #include <rex/logging.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
+#include <rex/ui/overlay/achievement_notification.h>
 #include <rex/ui/overlay/settings_overlay.h>
 #include <imgui.h>
 
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "build_tag.h"
 #include "config.h"
@@ -55,6 +61,8 @@
 #include "Launcher/launcher_platform.h"
 #include "Launcher/launcher_start.h"
 #include "Launcher/launcher_style.h"
+#include "Launcher/ui/fps_counter.h"
+#include "Launcher/ui/theme.h"
 #include "Launcher/mic_meter.h"
 #include "Net/discord.h"
 #include "Net/home_assistant.h"
@@ -74,33 +82,12 @@
 #include "Render/sync_gpu/sync_graphics_system.h"
 #include "Test/test_server.h"
 
-// always attached, and draws nothing while debug_overlay is off, so the
-// setting can be flipped in the in-game settings
-// What [ and ] did to the playing music video's offset (music_video.h's
-// NudgeMusicVideo), for a couple of seconds, at the top of the window
-class MusicVideoNudgeDialog : public rex::ui::ImGuiDialog {
+// band3's FPS counter (src/Launcher/ui/fps_counter.h): always attached, and
+// draws nothing while debug_overlay is off, so the setting can be flipped in
+// the in-game settings. Under band3's menus, and takes no input.
+class FpsCounterDialog : public rex::ui::ImGuiDialog {
  public:
-  explicit MusicVideoNudgeDialog(rex::ui::ImGuiDrawer* imgui_drawer)
-      : rex::ui::ImGuiDialog(imgui_drawer) {}
-
- protected:
-  void OnDraw(ImGuiIO& io) override {
-    const std::string message = band3::video::RecentNudgeMessage();
-    if (message.empty()) return;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 40.0f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.65f);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                   ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
-                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings;
-    if (ImGui::Begin("##music_video_nudge", nullptr, flags)) ImGui::TextUnformatted(message.c_str());
-    ImGui::End();
-  }
-};
-
-class DebugOverlayDialog : public rex::ui::ImGuiDialog {
- public:
-  explicit DebugOverlayDialog(rex::ui::ImGuiDrawer* imgui_drawer)
+  explicit FpsCounterDialog(rex::ui::ImGuiDrawer* imgui_drawer)
       : rex::ui::ImGuiDialog(imgui_drawer) {}
 
   // hidden while the launcher is up
@@ -110,19 +97,27 @@ class DebugOverlayDialog : public rex::ui::ImGuiDialog {
   void OnDraw(ImGuiIO& io) override {
     if (hidden_ || !REXCVAR_GET(debug_overlay)) return;
     UpdateGameRate();
-    ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(260, 92), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.5f);
-    if (ImGui::Begin("Debug##overlay", nullptr, ImGuiWindowFlags_NoCollapse)) {
-      // the game's frames (what the frame cap paces, and hit timing follows),
-      // and the window's paints, which the display's refresh holds back
-      ImGui::Text("Game   %.1f FPS (%.2f ms)", game_fps_,
-                  game_fps_ > 0 ? 1000.0 / game_fps_ : 0.0);
-      ImGui::Text("Window %.1f FPS", io.Framerate);
-      // how long a frame waits to be shown, which the frame cap and
-      // native_present_pacing trade against smoothness
-      if (const double latency = band3::render::RecentPaintLatencyMs(); latency > 0)
-        ImGui::Text("Frame to window %.1f ms", latency);
+    namespace ui = band3::launcher::ui;
+    band3::launcher::SetScale(band3::launcher::ScaleFor(io.DisplaySize));
+    ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
+    // the rate the cap paces, else the emulated console's refresh (60 unless set)
+    const double target = band3::pacing::GameHz();
+    const ui::FpsReading reading{
+        .game_fps = game_fps_,
+        .target_fps = target > 0 ? target : 60.0,
+        .window_fps = io.Framerate,
+        .latency_ms = band3::render::RecentPaintLatencyMs(),
+    };
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(io.DisplaySize);
+    const ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    if (ImGui::Begin("band3##fps_counter", nullptr, flags)) {
+      ui::DrawFpsCounter(ImGui::GetWindowDrawList(), io, reading,
+                         ui::FpsCounterStyleFrom(REXCVAR_GET(fps_counter_style)),
+                         ui::ScreenCornerFrom(REXCVAR_GET(fps_counter_corner)));
     }
     ImGui::End();
   }
@@ -145,6 +140,43 @@ class DebugOverlayDialog : public rex::ui::ImGuiDialog {
   std::chrono::steady_clock::time_point rate_since_ = std::chrono::steady_clock::now();
 };
 
+// The achievements RB3 unlocks, as the SDK reports them (on a guest thread),
+// waiting for the in-game banners (InGameHost::notices) to take them
+class AchievementInbox {
+ public:
+  void Add(std::string name) {
+    std::lock_guard lock(mutex_);
+    names_.push_back(std::move(name));
+  }
+  std::vector<std::string> Take() {
+    std::lock_guard lock(mutex_);
+    return std::exchange(names_, {});
+  }
+
+ private:
+  std::mutex mutex_;
+  std::vector<std::string> names_;
+};
+
+// In place of the SDK's achievement toast: hands each unlock to the inbox,
+// and draws nothing itself
+class AchievementNoticeDialog : public rex::ui::AchievementNotificationDialog {
+ public:
+  AchievementNoticeDialog(rex::ui::ImGuiDrawer* drawer, std::shared_ptr<AchievementInbox> inbox)
+      : rex::ui::AchievementNotificationDialog(drawer), inbox_(std::move(inbox)) {}
+
+  void Push(const rex::system::AchievementEvent& event) override {
+    inbox_->Add(event.achievement.label.empty() ? std::format("Achievement {}", event.achievement.id)
+                                                : event.achievement.label);
+  }
+
+ protected:
+  void OnDraw(ImGuiIO&) override {}
+
+ private:
+  std::shared_ptr<AchievementInbox> inbox_;
+};
+
 namespace band3 {
 
 // settings::kStartupDefaults for those still at their default. A setting
@@ -164,8 +196,9 @@ inline void ApplyStartupDefaults() {
 class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
-  std::unique_ptr<DebugOverlayDialog> debug_overlay_;
-  std::unique_ptr<MusicVideoNudgeDialog> music_video_nudge_;
+  std::unique_ptr<FpsCounterDialog> fps_counter_;
+  // RB3's achievements as they unlock, for the in-game banners
+  std::shared_ptr<AchievementInbox> achievement_inbox_ = std::make_shared<AchievementInbox>();
   // the web page's QR code on the song list, see src/Net/song_pick_qr.h
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
@@ -381,7 +414,7 @@ class Band3App : public rex::ReXApp {
             .quit = [this] { QuitFromLauncher(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
         });
-    if (debug_overlay_) debug_overlay_->set_hidden(true);
+    if (fps_counter_) fps_counter_->set_hidden(true);
     if (song_pick_qr_) song_pick_qr_->set_hidden(true);
     return std::nullopt;
   }
@@ -429,7 +462,7 @@ class Band3App : public rex::ReXApp {
     // native renderer on the same drawer
     app_context().CallInUIThreadDeferred([this, paths = std::move(paths)] {
       launcher_.reset();
-      if (debug_overlay_) debug_overlay_->set_hidden(false);
+      if (fps_counter_) fps_counter_->set_hidden(false);
       if (song_pick_qr_) song_pick_qr_->set_hidden(false);
       StartFrameCap();
       band3::settings::SnapshotStartupValues();
@@ -639,12 +672,12 @@ class Band3App : public rex::ReXApp {
   // the SDK applies the fullscreen cvar to the window itself
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     if (drawer) {
-      debug_overlay_ = std::make_unique<DebugOverlayDialog>(drawer);
-      // [ and ]: the playing music video earlier (when the singer's lips come
-      // after the sound) or later, 50 ms a press, saved to its .ini
-      music_video_nudge_ = std::make_unique<MusicVideoNudgeDialog>(drawer);
+      fps_counter_ = std::make_unique<FpsCounterDialog>(drawer);
       song_pick_qr_ = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
           drawer, [this] { return immediate_drawer(); });
+      // [ and ]: the playing music video earlier (when the singer's lips come
+      // after the sound) or later, 50 ms a press, saved to its .ini; the
+      // in-game banners say so (InGameHost::notices)
       rex::ui::RegisterBind("bind_music_video_earlier", "LBracket",
                             "Show the playing music video 50 ms earlier",
                             [] { band3::video::NudgeMusicVideo(0.05); });
@@ -658,7 +691,7 @@ class Band3App : public rex::ReXApp {
       });
       native_view_ = std::make_unique<band3::render::NativeViewDialog>(
           drawer, [this] { return immediate_drawer(); });
-      // F9: the SDK's achievements overlay has F7
+      // F9: the native view (F7 was the SDK's achievements overlay, which goes: CreateSettings)
       rex::ui::RegisterBind("bind_native_view", "F9", "Toggle the native view (experimental)", [this] {
         if (native_view_ && !launcher_) native_view_->Toggle();
       });
@@ -686,13 +719,31 @@ class Band3App : public rex::ReXApp {
     } else {
       all_settings_.reset();
       ingame_settings_.reset();
-      debug_overlay_.reset();
-      music_video_nudge_.reset();
+      fps_counter_.reset();
       song_pick_qr_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();
       native_view_.reset();
     }
+  }
+
+  // the SDK's achievement toast's place: unlocks go to the in-game banners
+  std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog() override {
+    if (!imgui_drawer()) return nullptr;
+    return std::make_unique<AchievementNoticeDialog>(imgui_drawer(), achievement_inbox_);
+  }
+
+  // what the in-game banners show besides online play's, once each
+  std::vector<band3::launcher::ui::Banner> TakeNotices() {
+    std::vector<band3::launcher::ui::Banner> notices;
+    // the same key each press, so the next press changes the banner showing
+    if (std::optional<std::string> nudge = band3::video::TakeNudgeMessage()) {
+      notices.push_back({.key = "music_video_offset", .title = "Music video", .line = std::move(*nudge)});
+    }
+    for (std::string& name : achievement_inbox_->Take()) {
+      notices.push_back({.key = "achievement " + name, .title = "Achievement unlocked", .line = std::move(name)});
+    }
+    return notices;
   }
 
   // Escape (bind_pause_menu) opens band3's pause menu, whose Settings are
@@ -728,6 +779,7 @@ class Band3App : public rex::ReXApp {
             .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
             .signin_closed = [] { band3::profile_xam::SigninClosed(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
+            .notices = [this] { return TakeNotices(); },
             // online play's menu, request box and banners (the Rooms menu,
             // Discord's Ask to Join)
             .online =
@@ -747,9 +799,16 @@ class Band3App : public rex::ReXApp {
                     .liveless_port = [] { return band3::settings::Startup().liveless_port; },
                 },
         });
-    // UnregisterBind leaves the bind's cvar registered, so it goes too
-    rex::ui::UnregisterBind("bind_settings");
-    rex::cvar::UnregisterFlag("bind_settings");
+    // The SDK's other overlays go too, so nothing of its UI shows outside
+    // "All settings...": its debug overlay (F3; band3's FPS counter has its
+    // place), its log console (the backtick, which opens Rock Band 3
+    // Deluxe's console) and its achievements list (F7). Its achievement toast
+    // is band3's banners instead (CreateAchievementNotificationDialog).
+    // UnregisterBind leaves each bind's cvar registered, so it goes too.
+    for (const char* bind : {"bind_settings", "bind_debug_overlay", "bind_console", "bind_achievements"}) {
+      rex::ui::UnregisterBind(bind);
+      rex::cvar::UnregisterFlag(bind);
+    }
     rex::ui::RegisterBind("bind_pause_menu", "Escape",
                           "Open band3's pause menu: resume, settings, the Instrument Lab, quit",
                           [this] {

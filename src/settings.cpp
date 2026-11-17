@@ -246,9 +246,22 @@ REXCVAR_DEFINE_STRING(frame_cap, "display", "Band3/Graphics",
     "follows the cap. Without a display whose rate can be told, display and auto are off")
     .validator([](std::string_view v) { return band3::pacing::ParseFrameCap(v).has_value(); });
 
-REXCVAR_DEFINE_BOOL(debug_overlay, true, "Band3/Graphics",
-    "Show band3's FPS counter: the game's frame rate (what frame_cap paces, and hit timing "
-    "follows) and the window's, which the display's refresh rate holds back");
+REXCVAR_DEFINE_BOOL(debug_overlay, false, "Band3/Graphics",
+    "Show band3's FPS counter in a corner of the window: the game's frame rate (what "
+    "frame_cap paces, and hit timing follows), coloured amber or red when it falls short of "
+    "the cap's");
+
+// src/Launcher/ui/fps_counter.h
+REXCVAR_DEFINE_STRING(fps_counter_style, "simple", "Band3/Graphics",
+    "The FPS counter's look: simple, the game's frame rate alone; detailed, also its frame "
+    "time, the rate it should hold, the window's rate (which the display's refresh rate holds "
+    "back) and, with the native renderer, how long a frame waits before it's shown")
+    .allowed({"simple", "detailed"});
+
+REXCVAR_DEFINE_STRING(fps_counter_corner, "top_left", "Band3/Graphics",
+    "Which corner of the window the FPS counter sits in: top_left, top_right, bottom_left or "
+    "bottom_right")
+    .allowed({"top_left", "top_right", "bottom_left", "bottom_right"});
 
 // Band3/Graphics/Native: the native renderer, with renderer native or both
 

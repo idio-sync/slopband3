@@ -143,6 +143,7 @@ add_executable(band3_tests
     settings_rows_test.cpp
     onscreen_keyboard_test.cpp
     online_overlay_test.cpp
+    fps_counter_test.cpp
     hub_model_test.cpp
     game_search_test.cpp
     generated_rows_test.cpp
@@ -234,6 +235,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/ui/settings_rows.cpp
     ${BAND3_ROOT}/src/Launcher/ui/onscreen_keyboard.cpp
     ${BAND3_ROOT}/src/Launcher/ui/online_model.cpp
+    ${BAND3_ROOT}/src/Launcher/ui/fps_counter_model.cpp
     ${BAND3_ROOT}/src/Launcher/ui/box.cpp
     ${BAND3_ROOT}/src/Launcher/ui/hub_model.cpp
     ${BAND3_ROOT}/src/Launcher/ui/skin_images.cpp

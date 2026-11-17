@@ -1038,7 +1038,7 @@ sync-only GPU (`src/Render/sync_gpu/`) reads them and does only what the game wa
 fences, the swap's interrupt, the vertical blanks, the occlusion queries' results (which
 band3 then replaces with its own counts, `native_query_sample_count`), the read pointer and
 the display gamma ramp. It draws nothing; the native renderer is the only picture, on the
-SDK's presenter with its overlays (F3, band3's menus and the rest).
+SDK's presenter with its overlays (band3's menus, the FPS counter and the rest).
 
 The log's `sync gpu:` lines show the ring the game set up, a summary every 10 s (packets
 by opcode, waits, interrupts, swaps, vblanks, fences, anything unknown) and a warning when

@@ -8,7 +8,7 @@ does without an emulated GPU. The player's page is [Native renderer](../native-r
 ## Renderer native: no emulated GPU
 
 With `renderer` native band3 doesn't load the emulated GPU at all. The native renderer is the
-only picture, on the SDK's presenter with its overlays (F3, band3's menus and the rest).
+only picture, on the SDK's presenter with its overlays (band3's menus, the FPS counter and the rest).
 band3's sync-only GPU ([`src/Render/sync_gpu/`](../../src/Render/sync_gpu/)) answers what the game waits on, such as fences
 and vertical blanks, and draws nothing.
 

@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/Video/auto_sync.h"
@@ -393,8 +394,7 @@ std::optional<VideoFile> CurrentMusicVideo(uint64_t& song) { return ThePlayer().
 
 namespace {
 std::mutex g_nudge_mutex;
-std::string g_nudge_message;
-std::chrono::steady_clock::time_point g_nudge_at;
+std::optional<std::string> g_nudge_message;
 }
 
 void NudgeMusicVideo(double delta) {
@@ -403,20 +403,16 @@ void NudgeMusicVideo(double delta) {
     std::string message;
     // nothing without a video playing: [ may be typed in the song list's search
     if (!ThePlayer().Nudge(delta, now, part, parts)) return;
-    message = parts > 1 ? std::format("Video offset {:+.3f} s, part {} of {} (saved)", now, part + 1, parts)
-                        : std::format("Video offset {:+.3f} s (saved)", now);
+    message = parts > 1 ? std::format("Offset {:+.3f} s for part {} of {}, saved", now, part + 1, parts)
+                        : std::format("Offset {:+.3f} s, saved", now);
     REXLOG_INFO("Music video: {}", message);
     std::lock_guard lock(g_nudge_mutex);
     g_nudge_message = std::move(message);
-    g_nudge_at = std::chrono::steady_clock::now();
 }
 
-std::string RecentNudgeMessage() {
+std::optional<std::string> TakeNudgeMessage() {
     std::lock_guard lock(g_nudge_mutex);
-    if (g_nudge_message.empty() ||
-        std::chrono::steady_clock::now() - g_nudge_at > std::chrono::seconds(2))
-        return {};
-    return g_nudge_message;
+    return std::exchange(g_nudge_message, std::nullopt);
 }
 
 void SetMusicVideoStartTime(uint64_t song, double seconds) {

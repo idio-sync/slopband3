@@ -53,10 +53,10 @@ std::vector<std::filesystem::path> MusicVideoFolders();
 
 // [ and ] while a video plays (band3_app.h's binds): the offset of the part
 // playing (its start time, or one of its segments') moved by
-// `delta` seconds and saved to its .ini; RecentNudgeMessage says so on
-// screen for a couple of seconds after (empty after that)
+// `delta` seconds and saved to its .ini. TakeNudgeMessage hands what it did
+// to the in-game banners, once (nullopt when there's nothing new)
 void NudgeMusicVideo(double delta);
-std::string RecentNudgeMessage();
+std::optional<std::string> TakeNudgeMessage();
 
 // whether a music video is on screen: MusicVideoFrame gave a venue movie a
 // frame of one in the last half second (so a video venue is drawing it), for

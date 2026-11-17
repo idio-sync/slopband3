@@ -60,6 +60,8 @@ REXCVAR_DECLARE(bool, compress_character_textures);
 REXCVAR_DECLARE(int32_t, background_fps);
 REXCVAR_DECLARE(std::string, frame_cap);
 REXCVAR_DECLARE(bool, debug_overlay);
+REXCVAR_DECLARE(std::string, fps_counter_style);
+REXCVAR_DECLARE(std::string, fps_counter_corner);
 
 // Band3/Graphics/Native
 REXCVAR_DECLARE(int32_t, native_max_height);

@@ -83,10 +83,16 @@ Settings > Display > **Smoothness** has the settings that trade lag:
   on a 60 or 120 Hz display, 144 on a 144 Hz one), and over 160 Hz turns smooth frame pacing
   off too; Y (R) then undoes it. If the game can't hold that rate, lower the cap.
 
-The **FPS counter** (`debug_overlay`) shows the game's frame rate (**Game**), the window's
-(**Window**, held back by the display's refresh rate), and with the native renderer **Frame to
-window**, how long a frame waits before it's shown. On a 60 Hz display that wait was 12.6 ms at
-a 120 cap with smooth frame pacing, 9.0 ms without, and 7 to 8 ms at 240.
+The **FPS counter** (`debug_overlay`, off by default) sits in a corner of the window
+(**FPS counter position**). It shows the game's frame rate, the one hit timing follows, and turns
+amber when the game falls more than 5% short of its frame rate cap, red past 20%. **FPS counter
+style** picks what it shows:
+
+- **Simple:** the game's frame rate alone.
+- **Detailed:** also the frame time, the rate the game should hold (**Target**), the window's
+  rate (held back by the display's refresh rate) and, with the native renderer, **To screen**:
+  how long a frame waits before it's shown. On a 60 Hz display that wait was 12.6 ms at a 120
+  cap with smooth frame pacing, 9.0 ms without, and 7 to 8 ms at 240.
 
 After changing any of these, run the game's calibration again (in its Options).
 
@@ -303,7 +309,7 @@ far into the song.
 - **A video at another speed** than its song (NTSC's 29.97 fps runs 0.1% slow) gets
   `video_rate`: the video's seconds a second of the song (`video_rate = 0.998855`).
 - **By hand:** while a video plays, `[` shows it 50 ms earlier and `]` 50 ms later; each press is
-  saved to the `.ini`.
+  saved to the `.ini`, and a note at the top of the screen shows the new offset.
 - **On the [Music Videos screen](#music-videos-screen):** left and right move a song's offset
   10 ms, Y syncs it again.
 

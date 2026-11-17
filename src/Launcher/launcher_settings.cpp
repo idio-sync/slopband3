@@ -80,6 +80,13 @@ constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
+// the FPS counter's (src/Launcher/ui/fps_counter_model.h)
+constexpr Choice kFpsCounterStyles[] = {{"simple", "Simple"}, {"detailed", "Detailed"}};
+constexpr Choice kScreenCorners[] = {{"top_left", "Top left"},
+                                     {"top_right", "Top right"},
+                                     {"bottom_left", "Bottom left"},
+                                     {"bottom_right", "Bottom right"}};
+
 // update_check's
 constexpr Choice kUpdateChecks[] = {{"ask", "Ask me"}, {"on", "On"}, {"off", "Off"}};
 
@@ -190,6 +197,7 @@ constexpr Condition kWithGoCentral{"gocentral", "true"};
 constexpr Condition kWithLiveless{"liveless", "true"};
 constexpr Condition kWithHotspot{"wifi_hotspot", "true"};
 constexpr Condition kWithCrt{"crt_output", "true"};
+constexpr Condition kWithFpsCounter{"debug_overlay", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
 constexpr Condition kWithRequests{"requests_enabled", "true"};
 // a broker's host turns Home Assistant's MQTT on
@@ -335,8 +343,17 @@ constexpr Setting kSettings[] = {
               "under 1.5 times the display's rate."},
     {.cvar = "debug_overlay", .category = kDisplay, .section = "Smoothness",
      .label = "FPS counter", .widget = kCheckbox,
-     .about = "Shows band3's frame rate counter: the game's rate, which hit timing follows, "
-              "and the window's."},
+     .about = "Shows the game's frame rate in a corner of the window. It turns amber or red "
+              "when the game falls short of its frame rate cap, which hit timing follows."},
+    {.cvar = "fps_counter_style", .category = kDisplay, .section = "Smoothness",
+     .label = "FPS counter style", .widget = kCombo, .choices = kFpsCounterStyles,
+     .shown_when = kWithFpsCounter,
+     .about = "Simple shows the game's frame rate alone. Detailed adds the frame time, the rate "
+              "the game should hold, the window's rate and how long a frame waits to be shown."},
+    {.cvar = "fps_counter_corner", .category = kDisplay, .section = "Smoothness",
+     .label = "FPS counter position", .widget = kCombo, .choices = kScreenCorners,
+     .shown_when = kWithFpsCounter,
+     .about = "Which corner of the window the FPS counter sits in."},
     {.cvar = "launcher_style", .category = kDisplay, .section = "Menus", .label = "Menu style",
      .widget = kCombo, .choices = kMenuStyles,
      .about = "How these menus look. Rock Band 3 uses the game's own textures; Simple is solid "

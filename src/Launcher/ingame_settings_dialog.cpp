@@ -566,6 +566,9 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
 void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     const ui::OnlineClock::time_point now = ui::OnlineClock::now();
     PollOnline(now);
+    if (host_.notices) {
+        for (ui::Banner& notice : host_.notices()) banners_.Show(std::move(notice), now);
+    }
     const bool all_settings = host_.all_settings_open && host_.all_settings_open();
     // the overshell's PC Menu: the pause menu, unless something of band3's is
     // open already (the request's taken either way)
