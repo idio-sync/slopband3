@@ -765,8 +765,9 @@ constexpr Setting kSettings[] = {
               "lets a second band3 on this PC join the first."},
     {.cvar = "liveless_port_mapping", .category = kOnline, .section = "Online play",
      .label = "Open the port on the router", .widget = kCheckbox, .shown_when = kWithLiveless,
-     .about = "Asks the router to forward the port to this PC, so players over the internet "
-              "reach you without setting it up by hand."},
+     .about = "Asks the router to forward the port to this PC while you're online, so players "
+              "over the internet reach you without setting it up by hand. It closes again when "
+              "you leave online."},
     {.cvar = "liveless_rooms", .category = kOnline, .section = "Online play", .label = "Rooms",
      .widget = kCheckbox, .shown_when = kWithLiveless,
      .about = "Join friends by a room code through a Liveless Rooms server, instead of "

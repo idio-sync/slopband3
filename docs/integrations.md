@@ -341,7 +341,7 @@ approved apps get join events, so a friend's click may not reach their band3 yet
 **Hosting.** While your game can be joined, your Discord profile shows **Ask to Join** on
 band3's activity. That's while you're in the menus (not during a song) with room in the
 band, and band3 knows your public address: `liveless_external_ip`, the address the
-router gave when band3 [mapped the port](#port-mapping), or the one a
+router told band3 as it started (see [Port mapping](#port-mapping)), or the one a
 [Rooms server](#liveless-rooms-joining-by-code) saw. Players over the internet reach you on
 UDP `liveless_port` (9103), so that port has to be reachable, as for any Liveless host.
 
@@ -719,28 +719,50 @@ does.
 ### Port mapping
 
 With `liveless` on, band3 asks the router to forward `liveless_port` to this PC (PCP, then
-NAT-PMP, then UPnP), as RB3Enhanced does, and tells joining players the public address the
-router reports. The mapping lasts an hour, is renewed every half hour, and is deleted when
-band3 closes. Turn `liveless_port_mapping` off (**Open the port on the router**, Settings >
-Online, then restart) to leave the router alone.
+NAT-PMP, then UPnP), as RB3Enhanced does, but only while the game is online: while the port
+is open, anyone on the internet can send packets to the game's 2010 network code, so band3
+keeps it closed the rest of the time.
 
-The log's `port mapping:` lines show how it went, e.g. `port mapping: UDP 9103 mapped by
-PCP, public address 203.0.113.5, for 3600 s` or `not mapped:` and why.
+- **At start** band3 only asks the router its public address, which maps nothing (NAT-PMP's
+  external address request, or UPnP's GetExternalIPAddress), so Discord's Ask to Join can
+  hand it out from the menus. PCP has no such question; a router that speaks only PCP says
+  its address when the game goes online and the port is mapped, and band3 keeps it from then on.
+- **Going online** (Play on Xbox Live, or a join taking the game online) maps the port. The
+  mapping lasts an hour and is renewed every half hour while the game stays online.
+- **Leaving online** (Xbox Live Options > Play Locally, or every player dropping out) deletes
+  the mapping a few seconds after the game closes its online socket. Joining a game closes it
+  and opens it again at once, which keeps the mapping. Going online again maps it again.
+- **Closing band3** deletes it too.
+
+Turn `liveless_port_mapping` off (**Open the port on the router**, Settings > Online, then
+restart) to leave the router alone.
+
+The log's `port mapping:` lines show how it went, e.g. `port mapping: the router's public
+address is 203.0.113.5 (asked by NAT-PMP); UDP 9103 stays closed until the game goes online`,
+then `port mapping: UDP 9103 mapped by PCP, public address 203.0.113.5, for 3600 s` or
+`not mapped:` and why, and `port mapping: UDP 9103 unmapped (PCP)` once the game leaves online.
+With [Liveless Rooms](#liveless-rooms-joining-by-code), the port check waits for the mapping
+(up to 10 s) before asking whether friends can reach you, so it doesn't find the port closed
+before the router has opened it; the Rooms menu says "opening it on the router..." meanwhile.
 
 **If it doesn't work:**
 
-- band3 asks only as it starts. If the router or network came up later, restart band3.
+- band3 asks the router its address as it starts, and to map the port each time the game
+  goes online. If the router or network came up after band3 started, leave online and go
+  online again, or restart band3.
 - Not mapped: forward the port by hand and set `liveless_external_ip` to your public IP.
 - A router can forward a port to only one PC, so two PCs behind one router can't both use 9103.
 - A router behind another router (a private address such as 192.168.x or 100.64-127.x) still
   forwards, but band3 doesn't hand out that address.
 - The forward doesn't open Windows Firewall: if you declined its prompt, allow band3.exe for
   UDP in Windows Security → Firewall & network protection → Allow an app through firewall.
-- After a crash, a mapping can linger until it lapses or band3's next start clears it. band3
-  leaves alone a mapping of the port to another PC or program, and logs whose it is.
+- After a crash, a mapping can linger until it lapses (an hour at most), or, on a router that
+  only maps for good, until band3 next goes online and maps it. band3 leaves alone a mapping
+  of the port to another PC or program, and logs whose it is.
 
 The public address band3 hands out comes from, in order: `liveless_external_ip`, the Rooms
-server, the router, then this PC's local address.
+server, the router (asked at start, or told as the port was mapped), then this PC's local
+address.
 
 ### Liveless Rooms (joining by code)
 
@@ -808,13 +830,15 @@ To join someone:
 #### Checking your port
 
 A friend's join fails on the friend's side when the host's UDP port is closed, so band3-rooms
-checks it: each time your game goes online, band3 asks the server to send one test datagram
+checks it: each time your game goes online, once the router has been asked to open the port
+([Port mapping](#port-mapping), up to 10 s), band3 asks the server to send one test datagram
 to your public address on `liveless_port`, and the Rooms menu's bottom line says what came of
 it:
 
 | Line | |
 |---|---|
 | `Port 9103: checked once you're online` | not checked yet: it is when you go online |
+| `Port 9103: opening it on the router...` | just online: band3 is asking the router to forward the port, and checks once it has (or 10 s on) |
 | `Port 9103: checking...` | the server was asked; the datagram has 3 s to arrive |
 | `Port 9103: open` | it arrived: friends elsewhere can reach your game |
 | `Port 9103: closed` | it didn't. A banner says so too: "Friends can't reach you: UDP 9103 is closed. Forward it on your router." See [Port mapping](#port-mapping) |

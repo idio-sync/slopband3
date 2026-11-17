@@ -591,9 +591,10 @@ REXCVAR_DEFINE_INT32(liveless_port, 9103, "Band3/Online",
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(liveless_port_mapping, true, "Band3/Online",
-    "Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP), as "
-    "RB3Enhanced does, so players over the internet reach you without a port forward made "
-    "by hand. Deleted again when band3 closes")
+    "Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP) while the game "
+    "is online, as RB3Enhanced does, so players over the internet reach you without a port "
+    "forward made by hand. At start band3 only asks the router its public address; the port "
+    "opens when the game goes online, and closes when it leaves online or band3 closes")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(liveless_rooms, false, "Band3/Online",
