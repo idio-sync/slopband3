@@ -1384,6 +1384,7 @@ StatusFields RoomsFields(const rooms::Status& s) {
         {"port_check", std::string(rooms::PortCheckName(s.port_check))},
         {"port_check_port", std::to_string(s.port_check_port)},
         {"port_check_supported", s.port_check_supported ? "true" : "false"},
+        {"port_opening", s.port_opening ? "true" : "false"},
     };
 }
 
@@ -1397,7 +1398,8 @@ std::string RoomsJson(const rooms::Status& s) {
         out += ':';
         // a boolean and numbers, bare
         if (name == "game_socket" || name == "join_waiting" || name == "retry_in" ||
-            name == "attempt" || name == "port_check_port" || name == "port_check_supported") {
+            name == "attempt" || name == "port_check_port" || name == "port_check_supported" ||
+            name == "port_opening") {
             out += value;
         } else {
             AppendJsonString(out, value);
@@ -1736,11 +1738,12 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         c.kind = Condition::Kind::kPortMapping;
         c.text = text.substr(13);
         bool known = false;
-        for (auto state : {port_mapping::State::kOff, port_mapping::State::kSearching,
-                           port_mapping::State::kMapped, port_mapping::State::kFailed}) {
+        std::string names;
+        for (auto state : port_mapping::kStates) {
             known |= c.text == port_mapping::StateName(state);
+            names += (names.empty() ? "" : ", ") + std::string(port_mapping::StateName(state));
         }
-        if (!known) return "port_mapping= takes off, searching, mapped or failed";
+        if (!known) return "port_mapping= takes " + names;
     } else {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, frames=, score>=, mic=, rooms=, "

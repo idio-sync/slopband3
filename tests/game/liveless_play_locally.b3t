@@ -1,0 +1,28 @@
+# Takes the game offline again from the overshell, as a player leaving online
+# play does: Xbox Live Options, then Play Locally. The game closes its online
+# socket, so band3 deletes the router's port mapping (port_mapping_status
+# goes removed). From the main hub, online, with the overshell closed, as
+# liveless_online.b3t leaves it:
+#   python tools/band3ctl.py --port 21181 run tests/game/liveless_online.b3t
+#   python tools/band3ctl.py --port 21181 run tests/game/liveless_play_locally.b3t
+# Presses are the default 100 ms: the overshell's list moves on by itself
+# under one held much longer.
+
+expect screen=main_hub_screen
+rooms_status game_socket=true
+press start
+sleep 3s
+# Xbox Live Options, below Return
+press down
+sleep 2s
+press green
+sleep 3s
+# past Invite Friends and an item it doesn't draw (Invite Xbox Live Party is
+# greyed out and skipped) to Play Locally
+press down
+sleep 1s
+press down
+sleep 1s
+press green
+sleep 2s
+rooms_status game_socket=false

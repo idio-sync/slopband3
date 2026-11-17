@@ -1334,7 +1334,7 @@ TEST_CASE("rooms_status reports Liveless Rooms' status, addresses dotted") {
           "\"advertised_ip\":\"\",\"error\":\"\",\"last_join_user\":\"\",\"last_join_ip\":\"\","
           "\"game_socket\":false,\"join_waiting\":false,\"join_error\":\"\",\"retry_in\":0,"
           "\"attempt\":0,\"port_check\":\"not_checked\",\"port_check_port\":0,"
-          "\"port_check_supported\":false}}");
+          "\"port_check_supported\":false,\"port_opening\":false}}");
     game.rooms = LoggedInRooms();
     game.rooms.error = "no game with code \"NOPE0000\"";
     CHECK(RunCommand("rooms_status", game) ==
@@ -1343,7 +1343,7 @@ TEST_CASE("rooms_status reports Liveless Rooms' status, addresses dotted") {
           "\"error\":\"no game with code \\\"NOPE0000\\\"\",\"last_join_user\":\"host\","
           "\"last_join_ip\":\"192.168.1.2\",\"game_socket\":true,\"join_waiting\":false,"
           "\"join_error\":\"\",\"retry_in\":0,\"attempt\":1,\"port_check\":\"not_checked\","
-          "\"port_check_port\":0,\"port_check_supported\":false}}");
+          "\"port_check_port\":0,\"port_check_supported\":false,\"port_opening\":false}}");
     CHECK_FALSE(Ok(RunCommand("p2 rooms_status", game)));
 }
 
@@ -1354,8 +1354,12 @@ TEST_CASE("rooms_status has the port check, and rooms_check_port asks for one") 
     game.rooms.port_check_port = 9103;
     game.rooms.port_check_supported = true;
     CHECK(Has(RunCommand("rooms_status", game),
-              "\"port_check\":\"open\",\"port_check_port\":9103,\"port_check_supported\":true}"));
+              "\"port_check\":\"open\",\"port_check_port\":9103,\"port_check_supported\":true,"
+              "\"port_opening\":false}"));
     CHECK(Ok(RunCommand("rooms_status port_check=open port_check_port=9103", game)));
+    game.rooms.port_opening = true;
+    CHECK(Ok(RunCommand("rooms_status port_opening=true", game)));
+    game.rooms.port_opening = false;
     game.rooms.port_check = band3::rooms::PortCheck::kUnsupported;
     CHECK(Ok(RunCommand("rooms_status port_check=unsupported", game)));
     CHECK(Ok(RunCommand("rooms_check_port", game)));
@@ -1608,7 +1612,29 @@ TEST_CASE("wait port_mapping= waits for the router's mapping to reach a state") 
     CHECK(game.slept >= 2s);
     CHECK(Has(reply, "\"port_mapping\":\"mapped\""));
     CHECK_FALSE(Ok(RunCommand("expect port_mapping=failed timeout=1s", game)));
-    CHECK(Has(RunCommand("wait port_mapping=open", game), "port_mapping= takes off, searching"));
+    CHECK(Has(RunCommand("wait port_mapping=open", game),
+              "port_mapping= takes off, looking, waiting, searching, mapped, failed, removed"));
+    // the states the port goes through as the game goes online and leaves
+    game.state.port_mapping_state = "waiting";
+    CHECK(Ok(RunCommand("expect port_mapping=waiting", game)));
+    game.state.port_mapping_state = "removed";
+    CHECK(Ok(RunCommand("expect port_mapping=removed", game)));
+}
+
+TEST_CASE("port_mapping_status says the port waits, closed, until the game goes online") {
+    FakeGame game;
+    game.port_mapping.state = band3::port_mapping::State::kWaiting;
+    game.port_mapping.method = band3::port_mapping::Method::kNatPmp;
+    game.port_mapping.external_ipv4 = 0x057100CB;  // 203.0.113.5
+    game.port_mapping.port = 9103;
+    CHECK(RunCommand("port_mapping_status", game) ==
+          "{\"ok\":true,\"port_mapping\":{\"state\":\"waiting\",\"method\":\"natpmp\","
+          "\"external_ip\":\"203.0.113.5\",\"port\":9103,\"lease_s\":0,\"error\":\"\"}}");
+    CHECK(Ok(RunCommand("port_mapping_status state=waiting external_ip=203.0.113.5 lease_s=0", game)));
+    game.port_mapping.state = band3::port_mapping::State::kRemoved;
+    CHECK(Ok(RunCommand("port_mapping_status state=removed", game)));
+    game.port_mapping.state = band3::port_mapping::State::kLooking;
+    CHECK(Ok(RunCommand("port_mapping_status state=looking", game)));
 }
 
 TEST_CASE("wait joined waits for an online band to form with the game in it") {

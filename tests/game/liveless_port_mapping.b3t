@@ -1,43 +1,61 @@
-# Liveless asks the router to forward liveless_port by PCP, and then tells
-# players joining it the router's public address: against the mock router on
-# this PC, never the real one (the harness only maps with both overrides). The
-# mock, then the game:
+# Liveless opens liveless_port on the router only while the game is online,
+# against the mock router on this PC, never the real one (the harness only
+# maps with the overrides). At start band3 only asks the router its public
+# address; going online maps the port, by PCP; Play Locally deletes the
+# mapping. The mock, then the game:
 #   python tools/port_mapping_mock.py --udp-port 5451 --http-port 8089 --mode pcp
-#   python tools/band3ctl.py --port 21181 launch --fresh -- --liveless=true --username=host --liveless_gateway=127.0.0.1:5451 --liveless_upnp_url=http://127.0.0.1:8089/desc.xml
+#   python tools/band3ctl.py --port 21181 launch --fresh -- --liveless=true --username=host --discord_enabled=false --liveless_gateway=127.0.0.1:5451 --liveless_upnp_url=http://127.0.0.1:8089/desc.xml
 #   python tools/band3ctl.py --port 21181 run tests/game/liveless_port_mapping.b3t
-# Quitting the game deletes the mapping: the mock logs "pcp: delete UDP 9103".
+# The mock logs "upnp: GetExternalIPAddress" at start, "pcp: map UDP 9103"
+# once online and "pcp: delete UDP 9103" after Play Locally.
 # tools/port_mapping_check.py runs this way and the others (NAT-PMP, UPnP).
 
-wait port_mapping=mapped timeout=30s
-port_mapping_status state=mapped method=pcp external_ip=203.0.113.5 port=9103 lease_s=3600
-# online from the overshell, as liveless_online.b3t, each press held 600 ms
-# so a game drawing a few frames a second still sees it
+# at start: the address (by UPnP: PCP can't say it without mapping), nothing mapped
+wait port_mapping=waiting timeout=30s
+port_mapping_status state=waiting method=upnp external_ip=203.0.113.5 port=9103 lease_s=0
+# online from the overshell, as liveless_online.b3t
 wait screen=splash_screen timeout=120s
-press start 600
+press start
 wait screen=first_time_calibration timeout=30s
 sleep 2s
-press down 600
-press green 600
+press down
+press green
 wait screen=dx_welcome_screen timeout=30s
 sleep 2s
-press green 600
+press green
 wait screen=hint_rb3_welcome_screen timeout=30s
 sleep 2s
-press green 600
+press green
 wait screen=manage_band_screen timeout=30s
 sleep 2s
-press red 600
+press red
 wait screen=main_hub_screen timeout=30s
 sleep 2s
-press start 600
+press start
 sleep 3s
-press down 600
+press down
 sleep 2s
-press green 600
+press green
 sleep 6s
-press up 600
+press up
 sleep 2s
-press green 600
+press green
 sleep 3s
+wait port_mapping=mapped timeout=30s
+port_mapping_status state=mapped method=pcp external_ip=203.0.113.5 port=9103 lease_s=3600
 # what the game told players it's reached at: the router's public address
 rooms_status advertised_ip=203.0.113.5
+# Play Locally, as liveless_play_locally.b3t: the mapping goes
+press start
+sleep 3s
+press down
+sleep 2s
+press green
+sleep 3s
+press down
+sleep 1s
+press down
+sleep 1s
+press green
+wait port_mapping=removed timeout=30s
+port_mapping_status state=removed external_ip=203.0.113.5 lease_s=0
