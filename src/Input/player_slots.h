@@ -60,8 +60,14 @@ inline constexpr PlayerRoute kSameRoute{0, 1, 2, 3};
 // the rest as they are. Nullopt unless `remap` names each player once.
 std::optional<PlayerRoute> RemapRoute(const PlayerRoute& route, const PlayerRoute& remap);
 
-// For each of AssignPlayers' players, the player (0-3) the game sees it as.
-PlayerRoute RouteFeeds(const PlayerRoute& route);
+// The indices into `devices` that the game's `player` (0-3) reads, given
+// AssignPlayers' `players`: the controllers of its player through `route`.
+// The keyboard and other synthetic devices stay on player 1 wherever its
+// controller moved (they're player 1's, and keep it connected), after the
+// controller, unless that is a virtual instrument, which has the slot to itself.
+std::vector<size_t> RoutedDevices(const std::array<std::vector<size_t>, kPlayers>& players,
+                                  const std::vector<SlotDevice>& devices, const PlayerRoute& route,
+                                  uint32_t player);
 
 // Controllers left out of the band (left_out_controllers): a pad there feeds no
 // player, as if it weren't connected, though it still moves the launcher. A

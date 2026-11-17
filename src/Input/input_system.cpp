@@ -108,7 +108,8 @@ DeviceKind KindOf(const DeviceInfo& device) {
 //   only reads a pad's type when its slot connects).
 //
 // - the game can move controllers between its players (Remap, for Swap to
-//   User): the players above are then handed to the game's through a route.
+//   User): the players above are then handed to the game's through a route,
+//   but for the keyboard and the like, which stay on the game's player 1.
 //
 // For the launcher it can also hand one player a single device to read (Probe),
 // or hand no player anything (Hide), and assign the players again for devices
@@ -226,16 +227,18 @@ private:
             seen[i].deck_aside = deck[i];
             seen[i].steam_copy = steam_copy[i];
         }
-        // seats are AssignPlayers' players; the game sees each through route_
-        const PlayerRoute feeds = RouteFeeds(route_);
+        // seats are AssignPlayers' players; the game's read them through route_
         seats_.clear();
+        for (uint32_t seat = 0; seat < kMaxGuestUsers; seat++) {
+            for (size_t i : players[seat]) {
+                if (slots[i].kind == SlotDevice::Kind::kPad) seats_.emplace(devices[i].id, static_cast<int>(seat) + 1);
+            }
+        }
         for (uint32_t user = 0; user < kMaxGuestUsers; user++) {
             users_[user].clear();
-            for (size_t i : players[user]) {
+            for (size_t i : RoutedDevices(players, slots, route_, user)) {
                 users_[user].push_back(devices[i].id);
-                if (seen[i].player != 0) continue;
-                seen[i].player = static_cast<int>(feeds[user]) + 1;
-                if (slots[i].kind == SlotDevice::Kind::kPad) seats_[devices[i].id] = static_cast<int>(user) + 1;
+                if (seen[i].player == 0) seen[i].player = static_cast<int>(user) + 1;
             }
         }
 
@@ -249,11 +252,11 @@ private:
     }
 
     // the devices the game's player `user` reads
-    const std::vector<DeviceId>& Feeding(uint32_t user) const { return users_[route_[user]]; }
+    const std::vector<DeviceId>& Feeding(uint32_t user) const { return users_[user]; }
 
     // the SDK's last list, for Reassign
     std::vector<DeviceInfo> devices_;
-    // which of users_ each of the game's players reads (Remap)
+    // which of AssignPlayers' players each of the game's reads (Remap)
     PlayerRoute route_ = kSameRoute;
     // the player (1-4) each pad had at the last assignment
     std::map<DeviceId, int> seats_;

@@ -74,12 +74,25 @@ std::optional<PlayerRoute> RemapRoute(const PlayerRoute& route, const PlayerRout
     return next;
 }
 
-PlayerRoute RouteFeeds(const PlayerRoute& route) {
-    PlayerRoute feeds = kSameRoute;
-    for (uint32_t player = 0; player < kPlayers; player++) {
-        if (route[player] < kPlayers) feeds[route[player]] = player;
+std::vector<size_t> RoutedDevices(const std::array<std::vector<size_t>, kPlayers>& players,
+                                  const std::vector<SlotDevice>& devices, const PlayerRoute& route,
+                                  uint32_t player) {
+    std::vector<size_t> out;
+    if (player >= kPlayers || route[player] >= kPlayers) return out;
+    const auto synthetic = [&](size_t i) { return devices[i].kind == SlotDevice::Kind::kSynthetic; };
+    bool virtual_instrument = false;
+    for (size_t i : players[route[player]]) {
+        if (synthetic(i)) continue;
+        out.push_back(i);
+        virtual_instrument |= devices[i].kind == SlotDevice::Kind::kVirtual;
     }
-    return feeds;
+    // AssignPlayers puts them on its player 1, after its controller
+    if (player == 0 && !virtual_instrument) {
+        for (size_t i : players[0]) {
+            if (synthetic(i)) out.push_back(i);
+        }
+    }
+    return out;
 }
 
 namespace {

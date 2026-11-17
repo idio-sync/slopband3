@@ -191,13 +191,10 @@ TEST_CASE("Swap to User moves two players' controllers, and a second swap builds
     const auto once = RemapRoute(kSameRoute, {2, 1, 0, 3});
     REQUIRE(once);
     CHECK(*once == PlayerRoute{2, 1, 0, 3});
-    CHECK(RouteFeeds(*once) == PlayerRoute{2, 1, 0, 3});
     // then player 2 swaps with player 1: player 2 has the drums now
     const auto twice = RemapRoute(*once, {1, 0, 2, 3});
     REQUIRE(twice);
     CHECK(*twice == PlayerRoute{1, 2, 0, 3});
-    // the drums (AssignPlayers' player 3) feed player 2, the guitar player 3
-    CHECK(RouteFeeds(*twice) == PlayerRoute{2, 0, 1, 3});
     // swapping back undoes it
     CHECK(RemapRoute(*once, {2, 1, 0, 3}) == kSameRoute);
 }
@@ -206,4 +203,28 @@ TEST_CASE("a remap that doesn't name each player once is refused") {
     CHECK_FALSE(RemapRoute(kSameRoute, {0, 0, 2, 3}));
     CHECK_FALSE(RemapRoute(kSameRoute, {0, 1, 2, 4}));
     CHECK(RemapRoute(kSameRoute, kSameRoute) == kSameRoute);
+}
+
+TEST_CASE("after a swap the controllers move, and the keyboard stays on player 1") {
+    // the keyboard, a guitar (player 1), a drum kit (player 2)
+    const std::vector<SlotDevice> devices{Synthetic(), Pad(), Pad()};
+    const Players players = AssignPlayers(devices, kNoneReserved);
+    // as AssignPlayers has it until the game remaps
+    for (uint32_t p = 0; p < kPlayers; p++) CHECK(RoutedDevices(players, devices, kSameRoute, p) == players[p]);
+    const PlayerRoute swapped{1, 0, 2, 3};
+    // player 1 plays the drums, the keyboard after them; player 2 the guitar alone
+    CHECK(RoutedDevices(players, devices, swapped, 0) == std::vector<size_t>{2, 0});
+    CHECK(RoutedDevices(players, devices, swapped, 1) == std::vector<size_t>{1});
+    // the drum kit gone, player 1 still has the keyboard, so it stays connected
+    const std::vector<SlotDevice> left{Synthetic(), Pad(1)};
+    CHECK(RoutedDevices(AssignPlayers(left, kNoneReserved), left, swapped, 0) == std::vector<size_t>{0});
+}
+
+TEST_CASE("a virtual instrument swapped onto player 1 has the slot to itself") {
+    // a pad on player 1, the virtual drums on player 3, swapped
+    const std::vector<SlotDevice> devices{Synthetic(), Pad(), Virtual(3)};
+    const Players players = AssignPlayers(devices, {false, false, true, false});
+    const PlayerRoute swapped{2, 1, 0, 3};
+    CHECK(RoutedDevices(players, devices, swapped, 0) == std::vector<size_t>{2});
+    CHECK(RoutedDevices(players, devices, swapped, 2) == std::vector<size_t>{1});
 }
