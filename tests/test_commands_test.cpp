@@ -219,6 +219,12 @@ public:
         rooms_connects++;
         return {};
     }
+    std::vector<bool> rooms_checks;  // each check's drop
+    std::string RoomsCheckPort(bool drop) override {
+        if (!rooms.game_socket_seen) return "go online first: the check is of the port the game plays on";
+        rooms_checks.push_back(drop);
+        return {};
+    }
     // Discord's Ask to Join: none while Discord isn't running
     std::optional<band3::discord_join::Status> discord;
     std::vector<std::pair<std::string, bool>> discord_answers;
@@ -1327,7 +1333,8 @@ TEST_CASE("rooms_status reports Liveless Rooms' status, addresses dotted") {
           "{\"ok\":true,\"rooms\":{\"state\":\"off\",\"server\":\"\",\"code\":\"\",\"public_ip\":\"\","
           "\"advertised_ip\":\"\",\"error\":\"\",\"last_join_user\":\"\",\"last_join_ip\":\"\","
           "\"game_socket\":false,\"join_waiting\":false,\"join_error\":\"\",\"retry_in\":0,"
-          "\"attempt\":0}}");
+          "\"attempt\":0,\"port_check\":\"not_checked\",\"port_check_port\":0,"
+          "\"port_check_supported\":false}}");
     game.rooms = LoggedInRooms();
     game.rooms.error = "no game with code \"NOPE0000\"";
     CHECK(RunCommand("rooms_status", game) ==
@@ -1335,8 +1342,29 @@ TEST_CASE("rooms_status reports Liveless Rooms' status, addresses dotted") {
           "\"public_ip\":\"127.0.0.1\",\"advertised_ip\":\"127.0.0.1\","
           "\"error\":\"no game with code \\\"NOPE0000\\\"\",\"last_join_user\":\"host\","
           "\"last_join_ip\":\"192.168.1.2\",\"game_socket\":true,\"join_waiting\":false,"
-          "\"join_error\":\"\",\"retry_in\":0,\"attempt\":1}}");
+          "\"join_error\":\"\",\"retry_in\":0,\"attempt\":1,\"port_check\":\"not_checked\","
+          "\"port_check_port\":0,\"port_check_supported\":false}}");
     CHECK_FALSE(Ok(RunCommand("p2 rooms_status", game)));
+}
+
+TEST_CASE("rooms_status has the port check, and rooms_check_port asks for one") {
+    FakeGame game;
+    game.rooms = LoggedInRooms();
+    game.rooms.port_check = band3::rooms::PortCheck::kOpen;
+    game.rooms.port_check_port = 9103;
+    game.rooms.port_check_supported = true;
+    CHECK(Has(RunCommand("rooms_status", game),
+              "\"port_check\":\"open\",\"port_check_port\":9103,\"port_check_supported\":true}"));
+    CHECK(Ok(RunCommand("rooms_status port_check=open port_check_port=9103", game)));
+    game.rooms.port_check = band3::rooms::PortCheck::kUnsupported;
+    CHECK(Ok(RunCommand("rooms_status port_check=unsupported", game)));
+    CHECK(Ok(RunCommand("rooms_check_port", game)));
+    CHECK(Ok(RunCommand("rooms_check_port drop", game)));
+    CHECK(game.rooms_checks == std::vector<bool>{false, true});
+    CHECK(Has(RunCommand("rooms_check_port keep", game), "usage: rooms_check_port [drop]"));
+    CHECK(Has(RunCommand("rooms_check_port drop drop", game), "usage: rooms_check_port [drop]"));
+    game.rooms.game_socket_seen = false;
+    CHECK(Has(RunCommand("rooms_check_port", game), "go online first"));
 }
 
 TEST_CASE("rooms_status says when the client connects again, and which connection it's on") {
@@ -1345,7 +1373,7 @@ TEST_CASE("rooms_status says when the client connects again, and which connectio
     game.rooms.state = band3::rooms::State::kDisconnected;
     game.rooms.error = "the server closed the connection";
     game.rooms.retry_in_s = 5;
-    CHECK(Has(RunCommand("rooms_status", game), "\"retry_in\":5,\"attempt\":1}"));
+    CHECK(Has(RunCommand("rooms_status", game), "\"retry_in\":5,\"attempt\":1,"));
     CHECK(Ok(RunCommand("rooms_status state=disconnected retry_in!=0 attempt=1", game)));
     CHECK(Ok(RunCommand("rooms_status retry_in=5 code!=HOST0002", game)));
     const std::string waiting = RunCommand("rooms_status retry_in=0", game);

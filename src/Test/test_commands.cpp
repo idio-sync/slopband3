@@ -1381,6 +1381,9 @@ StatusFields RoomsFields(const rooms::Status& s) {
         {"join_error", s.join_error},
         {"retry_in", std::to_string(s.retry_in_s)},
         {"attempt", std::to_string(s.attempt)},
+        {"port_check", std::string(rooms::PortCheckName(s.port_check))},
+        {"port_check_port", std::to_string(s.port_check_port)},
+        {"port_check_supported", s.port_check_supported ? "true" : "false"},
     };
 }
 
@@ -1394,7 +1397,7 @@ std::string RoomsJson(const rooms::Status& s) {
         out += ':';
         // a boolean and numbers, bare
         if (name == "game_socket" || name == "join_waiting" || name == "retry_in" ||
-            name == "attempt") {
+            name == "attempt" || name == "port_check_port" || name == "port_check_supported") {
             out += value;
         } else {
             AppendJsonString(out, value);
@@ -1460,6 +1463,17 @@ std::string RoomsJoin(TestTarget& target, const std::vector<std::string_view>& a
 std::string RoomsConnect(TestTarget& target, const std::vector<std::string_view>& args) {
     if (args.size() != 1) return Error(target, "usage: rooms_connect");
     if (std::string error = target.RoomsConnect(); !error.empty()) return Error(target, error);
+    return Ok();
+}
+
+// rooms_check_port [drop]: has the Rooms server check the game's port again,
+// as the Rooms menu's Check Port does, without waiting for the result
+// (rooms_status port_check); `drop` throws the server's datagram away as it
+// arrives, so the check finds the port closed
+std::string RoomsCheckPort(TestTarget& target, const std::vector<std::string_view>& args) {
+    const bool drop = args.size() == 2 && args[1] == "drop";
+    if (args.size() > 2 || (args.size() == 2 && !drop)) return Error(target, "usage: rooms_check_port [drop]");
+    if (std::string error = target.RoomsCheckPort(drop); !error.empty()) return Error(target, error);
     return Ok();
 }
 
@@ -1863,6 +1877,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "rooms_status") return RoomsStatus(target, args);
     if (verb == "rooms_join") return RoomsJoin(target, args);
     if (verb == "rooms_connect") return RoomsConnect(target, args);
+    if (verb == "rooms_check_port") return RoomsCheckPort(target, args);
     if (verb == "discord_status") return DiscordStatus(target, args);
     if (verb == "discord_answer") return DiscordAnswer(target, args);
     if (verb == "requests") return RequestsStatus(target, args);

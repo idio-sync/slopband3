@@ -1850,6 +1850,7 @@ public:
     std::string RoomsJoin(const std::string& code) override { return rooms::Join(code); }
 
     std::string RoomsConnect() override { return rooms::Connect(); }
+    std::string RoomsCheckPort(bool drop) override { return rooms::CheckPort(drop); }
 
     std::optional<discord_join::Status> DiscordStatus() override {
         if (!discord::Enabled()) return std::nullopt;

@@ -442,6 +442,9 @@ public:
     virtual rooms::Status RoomsStatus() = 0;
     virtual std::string RoomsJoin(const std::string& code) = 0;
     virtual std::string RoomsConnect() = 0;
+    // has the server check the game's port again (rooms::CheckPort), its
+    // datagram thrown away on arrival with `drop`; an error, or empty
+    virtual std::string RoomsCheckPort(bool /*drop*/) { return "port checks aren't in this build"; }
     // Discord song requests (src/Net/song_requests.h): the status as a JSON
     // object (without the token; "" where there are none), pairing with a bot
     // found (by its ID; the first found for none) and unpairing; errors, or empty
