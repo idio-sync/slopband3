@@ -113,7 +113,7 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     overshell_pc_menu_test.cpp
-    online_text_test.cpp
+    pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
     liveless_rooms_protocol_test.cpp

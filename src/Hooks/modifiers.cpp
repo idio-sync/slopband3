@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <utility>
 #include "src/Game/Modifiers.h"
-#include "src/Game/online_text.h"
+#include "src/Game/pc_text.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
 
@@ -131,8 +131,9 @@ uint32_t GuestText(uint8_t* base, const char* text) {
 }  // namespace
 
 // Locale::Localize(Locale*, Symbol, bool fail) -> const char*, null for none.
-// Online play's text says "online" rather than Xbox LIVE, over the game's
-// (src/Game/online_text.h). Otherwise the game's own strings win, as in RB3E's
+// Text that speaks of the Xbox 360 (Xbox LIVE, gamer profiles, turning off
+// the console) is reworded for the PC, over the game's (src/Game/pc_text.h).
+// Otherwise the game's own strings win, as in RB3E's
 // LocalizeHook, and an RB3E modifier the locale has no name for gets RB3E's:
 // Rock Band 3 Deluxe names only four, so the overshell showed gem shuffle and
 // double bass blank.
@@ -141,7 +142,7 @@ extern "C" REX_FUNC(Locale__Localize)
     const uint32_t token = ctx.r4.u32;
     const char* name = token ? rex::memory::GuestPtr<const char*>(base, token) : nullptr;
     if (name) {
-        if (const char* text = band3::online_text::Text(name)) {
+        if (const char* text = band3::pc_text::Text(name)) {
             ctx.r3.u64 = GuestText(base, text);
             return;
         }
