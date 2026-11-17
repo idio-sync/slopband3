@@ -363,7 +363,8 @@ place. What's set aside is listed at the end, with **Cancel** and **Put back**.
 
 The page's **RhythmVerse** tab searches [RhythmVerse](https://rhythmverse.co)'s custom songs
 for Rock Band 3 on Xbox, with sorting and **Filters** (parts, difficulty, genre, decade, and
-**Downloadable only**, on at first). Each song says whether you have it, however you got it:
+**Downloadable only**, on at first). **By <author>** in a song's details lists that author's
+other songs. Each song says whether you have it, however you got it:
 
 | Status | Means |
 |---|---|

@@ -5,6 +5,10 @@ Controllers are read through SDL by default, or through XInput on Windows with
 keyboard play as `controller_type` (a guitar by default); real Xbox 360 instruments keep
 their own type.
 
+On Linux, the system's driver reads everything on an Xbox 360 wireless receiver as a gamepad.
+band3 reads the receiver itself while it runs (`xbox360_wireless_adapter`, on), so a guitar
+plays as a guitar and drums as drums, and hands it back to the system when it closes.
+
 A Rock Band guitar's pickup switch picks the overdrive effect. A Guitar Hero guitar has no
 such switch: its tilt sensor sends on the same input, so if the game takes it for a Rock
 Band guitar, turning it face up changes the effect mid-song. As on the Xbox 360, band3

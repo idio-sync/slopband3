@@ -1,5 +1,21 @@
 # Settings, folders and songs
 
+## If band3 doesn't start
+
+- **Says the processor isn't supported:** band3 needs AVX2 (an Intel Core from 2013 or newer,
+  an AMD Ryzen or a 2015 or newer AMD).
+- **Windows says a DLL is missing** (`MSVCP140.dll`, `VCRUNTIME140.dll`): install the
+  [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+- **The launcher can't find the game, or says it's the disc's:** band3 needs Title Update 5's
+  or Rock Band 3 Deluxe's `default.xex`, with the `gen` folder holding the `main` and `patch`
+  ARKs. **Find Rock Band 3** in the launcher searches for it, and the launcher says what's
+  wrong with a folder it's pointed at.
+- **It crashes:** the next start says so and offers **Report on GitHub**. The `logs` folder
+  beside band3 has the log and the crash report; attach them. If it happened with a frozen or
+  wrong picture, try **Renderer** Emulated ([native renderer](native-renderer.md)).
+- **Anything else:** **Report a Bug** in the launcher or the [pause
+  menu](#pause-menu-and-in-game-settings) opens a GitHub issue with your build filled in.
+
 ## The launcher
 
 The launcher is band3's setup screen, laid out like Rock Band 3's own menus. It opens in the

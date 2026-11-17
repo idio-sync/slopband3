@@ -25,7 +25,9 @@ It builds on the countless hours the Rock Band and Harmonix community has put in
    folder.
 
 band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation) or newer, or an
-AMD Ryzen or a 2015 or newer AMD. To build it yourself, see [Building](docs/building.md).
+AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
+[If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it yourself, see
+[Building](docs/building.md).
 
 ## Features
 

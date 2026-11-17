@@ -175,12 +175,82 @@ The log says `Target readback:` each time. Outfits compressed with `compress_cha
 still need `readback_resolve`. `tests/game/art_library.b3t`, `art_library_color.b3t` and
 `character_portrait.b3t` go through them.
 
-## Presenting and `both`
+## Renderer modes
 
-- **Measuring.** The test harness's `present_stats` measures the window's pacing under either
-  renderer.
+- A change to or from `native` applies at the next start; between `emulated` and `both` it
+  applies at once. A build that can present with neither Direct3D 12 nor Vulkan runs `native`
+  as `emulated`.
+- F8 (`bind_renderer`) switches the picture only under `both`; under the others it logs why not.
+- The log names each run's renderer (`renderer native: ...`, `renderer emulated: ...`,
+  `renderer both (debug): ...`).
+
+### Which settings apply
+
+| Group (Settings > Display and Graphics) | `native` | `emulated` | `both` |
+|---|---|---|---|
+| Display: monitor, window mode, resolution, aspect (`present_letterbox`), frame rate cap (`frame_cap`) | yes | yes | yes |
+| Native renderer (Band3 → Graphics → Native): `native_fill_window`, `native_view_msaa`, `native_anisotropic`, `native_max_height`, `native_post_effects` | yes | no | yes |
+| Emulated GPU, the plugin's own (Every SDK setting: GPU): `resolution_scale`, `swap_post_effect` (FXAA), `anisotropic_override`, `vsync` (shown with the frame cap off, which turns it off otherwise) | no | yes | yes (the emulated picture) |
+| Emulated GPU, band3's (Band3 → Graphics → Emulated): `emulated_gpu_while_native` | no | no | yes |
+| Game (Band3 → Graphics): `rnd_sync`, `background_fps`, `disable_hair_shader`, `disable_approximate_lights` | yes | yes | yes |
+| `compress_character_textures` | no: ignored ([above](#renderer-native-no-emulated-gpu)) | yes | yes |
+
+### `both`
+
+`emulated_gpu_while_native` sets what the emulated GPU still does while the native picture
+shows:
+
+| Mode | |
+|---|---|
+| `skip_draws` (default) | skips the draws nobody sees; after F8 back to emulated its picture is the game's within a few frames |
+| `full` | draws everything; without a frame cap its frames stall now and then |
+| `swap_only` | test and performance mode: only what the game waits on. After F8 back, outfits and portraits RB3 drew once may be black until it draws them again |
+
 - RB3 composes a band's outfits once, in the main menu, so switching to the native picture
   after that (`emulated` to `both` in game) shows them wrong until RB3 composes them again.
   `tests/game/soak_native.b3t` soaks `both`: three songs, menu round trips and F8 both ways.
-- `emulated_gpu_while_native` `swap_only` is the test and performance mode: after F8 back to
-  emulated, outfits and portraits RB3 drew once may be black until it draws them again.
+- After F8 back to emulated, a texture pass RB3 stops drawing while the native renderer is on
+  shows what the emulated GPU last drew in it.
+- Under `both` the native renderer draws on while the window is minimized.
+
+## Presenting
+
+- **Zero-copy.** On Windows frames reach the window without leaving the GPU. Elsewhere, or with
+  `native_view_backend` cpu, each frame is read back and uploaded. The log says which
+  (`native present: zero-copy` or `uploading each frame`).
+- **Phase lock** (`native_phase_lock`). With `frame_cap` at the display's rate, the cap's beat
+  is moved so each frame reaches the window a set time before the refresh that shows it.
+- **Pacing** (`native_present_pacing`). Each frame is handed to the window a steady delay after
+  it's drawn, never more than a frame, where the phase lock can't help: at 60 Hz, to a cap the
+  lock can't steer (such as 100 on a 120 Hz display), and with `native_phase_lock` off. It's
+  skipped on variable refresh displays, with `frame_cap` `auto`, and where frames already
+  arrive ahead of their refresh.
+- **Stalls.** If the GPU hasn't finished a frame in 2 s, the window keeps its last frame until
+  it does.
+- **Frame pacing without the cap:** with `frame_cap` off, the vertical blank paces the game at
+  `video_mode_refresh_rate`, unless `native_vblank_free_running` is on.
+- **Sound effects** (`audio_xapo_nonblocking`). Not the renderer's, but it sets the slowest game
+  frames: band3 answers RB3's per-frame "is this voice still playing?" with the newest result
+  the audio thread set, without waiting for its next pass.
+- **Measuring.** The test harness's `present_stats` measures the window's pacing under either
+  renderer. `native_slow_frame_ms` and `game_stall_log_ms` log native frames slower than 12 ms
+  and game frames slower than 100 ms, with where the time went.
+
+## Native settings in detail
+
+- `native_anisotropic`: counted as `anisotropic_override` counts it: 0 off, 1 to 5 for 1x to
+  16x. -1 (the default) follows `anisotropic_override` where the emulated GPU runs, so the two
+  pictures match, and keeps the game's own samplers under `native`.
+- `native_view_msaa`: the samples a pixel of the overlay (the track, the HUD, menus drawn after
+  the world), the only part RB3 multisamples: 2 (the default) as RB3 does, 4 smoother, 1 none.
+- `native_post_effects` off leaves out bloom (and glare), depth of field and camera motion
+  blur. The composite still runs for the rest of RB3's picture (the venue's colour matrix, the
+  spotlights' haze, soft particles, film grain, trails).
+- `native_world_ahead`: `native_world_ahead = true` turns it on for any GPU;
+  `native_world_ahead_auto = false` leaves it to that alone. The log says which applied. On
+  Linux it does nothing unless `native_upload_pipeline` is off too.
+  ([Numbers](native-renderer-internals.md#native_world_ahead-measurements).)
+- `native_present_pipeline` hangs AMD GPUs and grows video memory: keep it off.
+- Fill the window: the test harness's 1280x720 windows keep the render checks at 16:9. All 32
+  venues were checked at 32:9; one orthographic camera that draws to the screen isn't widened,
+  and what it draws hasn't been identified.
