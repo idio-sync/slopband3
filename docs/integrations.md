@@ -763,11 +763,13 @@ Everyone then sets **Rooms server** to that name exactly as `ROOMS_ADDRESS` has 
 `:port` if the server isn't on 19532): each game signs its login with the name it was
 given, and the server turns away a login signed for another (`login refused`, below). The
 server only tells games where to find each other: whoever hosts still needs UDP 9103
-reachable, as without Rooms ([Port mapping](#port-mapping)). Its README has every setting.
+reachable, as without Rooms ([Port mapping](#port-mapping)), and band3-rooms checks that for
+you ([Checking your port](#checking-your-port)). Its README has every setting.
 
 **The Rooms menu** is drawn as band3's pause menu is: **YOUR CODE** and your code, large,
-then **JOIN A FRIEND** and **CLOSE**, and a small line with the server and the connection's
-state. Open it with **F10** (`bind_liveless_rooms`), with **Rooms** in the pause menu
+then **JOIN A FRIEND**, **CHECK PORT** (once online, with a server that checks ports) and
+**CLOSE**, and small lines with the server and the connection's state, and whether friends
+can reach your game (`Port 9103: open`). Open it with **F10** (`bind_liveless_rooms`), with **Rooms** in the pause menu
 (Escape), or once online with **Xbox Live Options** → **Invite Friends** in the overshell.
 Give your code to the players who'll join you. Codes are 1-8 letters and digits in either
 case. While there's no code the menu says what the connection is doing (**CONNECTING...**,
@@ -803,6 +805,33 @@ To join someone:
   supplies the public address. Players behind the same public address join over the local
   network.
 
+#### Checking your port
+
+A friend's join fails on the friend's side when the host's UDP port is closed, so band3-rooms
+checks it: each time your game goes online, band3 asks the server to send one test datagram
+to your public address on `liveless_port`, and the Rooms menu's bottom line says what came of
+it:
+
+| Line | |
+|---|---|
+| `Port 9103: checked once you're online` | not checked yet: it is when you go online |
+| `Port 9103: checking...` | the server was asked; the datagram has 3 s to arrive |
+| `Port 9103: open` | it arrived: friends elsewhere can reach your game |
+| `Port 9103: closed` | it didn't. A banner says so too: "Friends can't reach you: UDP 9103 is closed. Forward it on your router." See [Port mapping](#port-mapping) |
+| `Port 9103: this server can't check it` | the server isn't band3-rooms, or is an older one (RBEnhanced's has no check): band3 doesn't ask |
+
+**CHECK PORT** in the menu checks again, after fixing the router say. The server takes one
+check a game every 30 s, so a second one that soon waits (the menu says how long). The
+check only goes to the address your game connected to the server from, never anywhere else,
+and band3 keeps the datagram from the game. Through the server's own network (a band3-rooms
+at home, played at home) the check reaches your game over the local network, so it says
+open whatever the router does: it means something only for a server elsewhere.
+
+The log's `rooms:` lines say each check and its result (`rooms: UDP port 9103 is open: the
+server's datagram came in 41 ms`).
+
+#### Errors
+
 What the Rooms errors (in the menu, or a banner) mean (✓: band3 connects again by itself,
 as above):
 
@@ -822,9 +851,11 @@ as above):
 | `no game with code <code>` | no one is logged in with that code: check it with the host, whose game must be running with Rooms on |
 | `join denied (reason <n>)` | the server turned the join away for a reason band3 doesn't know |
 | `the server gave no address for <user>` | the server found the host but gave no address to reach them at |
+| `go online first: the check is of the port the game plays on` | **CHECK PORT** before going online, or after leaving it |
+| `checked a moment ago: try again in <n> s` | **CHECK PORT** within 30 s of the last check, which the server would ignore |
 
 The log's `rooms:` lines follow the connection: logging in, with the code and public
-address, and what each join did.
+address, what each join did, and each port check.
 
 ## RB3Enhanced compatibility
 
