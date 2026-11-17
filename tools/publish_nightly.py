@@ -3,13 +3,15 @@
   python tools/publish_nightly.py --dispatch <commit>
   python tools/publish_nightly.py --published <commit>
   python tools/publish_nightly.py --release <commit> slopband3-<commit>-*.zip ...
+  python tools/publish_nightly.py --notes <commit>
 
 .github/workflows/nightly.yml builds a commit's zip for every platform, then
 calls --release, which makes a release of them, tagged nightly-<date>-<commit>
 and marked the latest (github.com/<repo>/releases/latest), and deletes all
 but the newest KEEP nightly releases and their tags, so a broken build can be
 rolled back from. The release is a draft until its zips are up, so it never
-shows without them, and its date is the build's. The workflow runs every
+shows without them, and its date is the build's. Its notes list the commits
+since the previous nightly (--notes prints them, making nothing). The workflow runs every
 evening (skipping a commit --published says is out already) and from
 --dispatch, which starts it for a pushed commit. A full build there takes
 hours; one whose generated code sccache already has, much less.
@@ -44,6 +46,8 @@ ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
 NOTES = ("A nightly build of main, one zip per platform, all from the commit this release's "
          "tag points at (each zip's name has it). Older nightlies are kept below, the last "
          f"{KEEP}. No game files: see README.txt in the zip.")
+# commits listed in the notes; past this, "...and N more" and the compare link
+CHANGES_MAX = 50
 
 
 def git(*args, stdin=None):
@@ -135,6 +139,54 @@ def published(gh, commit):
     return False
 
 
+def today():
+    """The date the nightly ran (9 pm New York time is the next day in UTC)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def tag_commit(gh, tag):
+    """The commit a tag on GitHub points at, or None."""
+    ref = gh.api("GET", f"/git/ref/tags/{urllib.parse.quote(tag)}")
+    obj = ref and ref.get("object")
+    if obj and obj["type"] == "tag":  # annotated
+        obj = (gh.api("GET", f"/git/tags/{obj['sha']}") or {}).get("object")
+    return obj["sha"] if obj and obj["type"] == "commit" else None
+
+
+def changes(gh, full, tag):
+    """The release notes' commits since the newest other published nightly, or ""."""
+    prev = next((r for r in gh.nightlies()
+                 if not r["draft"] and r["tag_name"] != tag), None)
+    if not prev:
+        return ""
+    since = prev["tag_name"]
+    head = f"### Changes since {since}\n\n"
+    link = (f"[All changes: {since}...{full[:7]}]"
+            f"(https://github.com/{gh.repo}/compare/{since}...{full})\n\n")
+    old = tag_commit(gh, since)
+    # needs the history between them (fetch-depth: 0 on Actions)
+    try:
+        if not old:
+            raise subprocess.CalledProcessError(1, "tag")
+        git("merge-base", "--is-ancestor", old, full)
+    except subprocess.CalledProcessError:
+        return f"{head}This commit doesn't follow {since}, so there's no list.\n\n{link}"
+    lines = git("log", "--no-merges", "--format=- %s (%h)", f"{old}..{full}").splitlines()
+    if not lines:
+        return f"{head}No commits since {since}.\n\n"
+    if len(lines) > CHANGES_MAX:
+        lines = lines[:CHANGES_MAX] + [f"- ...and {len(lines) - CHANGES_MAX} more"]
+    return head + "\n".join(lines) + "\n\n" + link
+
+
+def notes(gh, full, tag):
+    return f"{NOTES}\n\n{changes(gh, full, tag)}Built from {full}."
+
+
 def release(gh, commit, zips):
     """A new nightly release at commit holding zips, then the oldest pruned."""
     full = full_commit(commit)
@@ -150,21 +202,18 @@ def release(gh, commit, zips):
     if missing:
         sys.exit(f"no {', '.join(missing)} zip: the release has one for every build")
 
-    # the date the nightly ran (9 pm New York time is the next day in UTC)
-    try:
-        from zoneinfo import ZoneInfo
-        today = datetime.datetime.now(ZoneInfo("America/New_York")).date()
-    except Exception:
-        today = datetime.datetime.now(datetime.timezone.utc).date()
-    tag = f"{TAG}-{today:%Y%m%d}-{full[:7]}"
+    day = today()
+    tag = f"{TAG}-{day:%Y%m%d}-{full[:7]}"
+    # before the delete below, which would otherwise be the one it lists since
+    body = notes(gh, full, tag)
     # the same commit rebuilt the same day, or a draft a failed upload left
     for r in gh.nightlies():
         if r["tag_name"] == tag:
             gh.delete(r)
             print(f"removed the earlier {tag}")
     new = gh.api("POST", "/releases", {
-        "tag_name": tag, "target_commitish": full, "name": f"Nightly {today} · {full[:7]}",
-        "body": f"{NOTES}\n\nBuilt from {full}.", "draft": True, "prerelease": False})
+        "tag_name": tag, "target_commitish": full, "name": f"Nightly {day} · {full[:7]}",
+        "body": body, "draft": True, "prerelease": False})
     for path in zips:
         with open(path, "rb") as f:
             data = f.read()
@@ -195,6 +244,8 @@ def main(argv):
                       help="exit 0 if a nightly release has COMMIT's zips, else 1")
     mode.add_argument("--release", metavar="COMMIT",
                       help="make a nightly release at COMMIT of the zips, pruning old ones")
+    mode.add_argument("--notes", metavar="COMMIT",
+                      help="print the notes a release at COMMIT would have, making nothing")
     p.add_argument("zips", nargs="*", help="--release: a zip from tools/package.py per build")
     args = p.parse_args(argv)
     if bool(args.zips) != bool(args.release):
@@ -204,6 +255,9 @@ def main(argv):
         dispatch(gh, args.dispatch)
     elif args.published:
         return 0 if published(gh, args.published) else 1
+    elif args.notes:
+        full = full_commit(args.notes)
+        print(notes(gh, full, f"{TAG}-{today():%Y%m%d}-{full[:7]}"))
     else:
         release(gh, args.release, args.zips)
     return 0
