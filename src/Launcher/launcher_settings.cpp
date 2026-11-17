@@ -772,7 +772,9 @@ constexpr Setting kSettings[] = {
               "typing an address."},
     {.cvar = "liveless_rooms_server", .category = kOnline, .section = "Online play",
      .label = "Rooms server", .widget = kText, .shown_when = kWithRooms,
-     .about = "The Liveless Rooms server. Logging in registers your profile name there."},
+     .about = "The Liveless Rooms server: band3's own, rockband.idiosynchronic.com, unless you "
+              "run one. Friends joining you need the same one. Logging in registers your "
+              "profile name there."},
     {.cvar = "discord_join", .category = kOnline, .section = "Online play",
      .label = "Let Discord friends ask to join", .widget = kCheckbox, .shown_when = kWithLiveless,
      .about = "Friends see Ask to Join on your Discord profile; you say yes or no in band3, "

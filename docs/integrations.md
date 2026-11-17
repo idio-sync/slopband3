@@ -771,11 +771,11 @@ logs in to a Rooms server and gets a code, and the server tells joining players 
 host's game is.
 
 **Setup:** turn on `liveless` and `liveless_rooms` (**Play online** and **Rooms**, Settings >
-Online), name player 1's [profile](settings.md#profiles), set `liveless_rooms_server` (**Rooms server**) to
-the server you'll use, then restart. band3 doesn't come with a server set: as with
-[GoCentral](#gocentral-rock-central), use one you run or one whose operator lets band3 in,
-and ask RBEnhanced before using theirs. The server knows you by your name alone, so band3
-won't log in while it's blank or "User".
+Online), name player 1's [profile](settings.md#profiles), then restart. `liveless_rooms_server`
+(**Rooms server**) is band3's own server, `rockband.idiosynchronic.com` (a band3-rooms, below),
+unless you change it to one you run; everyone joining each other needs the same server. As with
+[GoCentral](#gocentral-rock-central), ask RBEnhanced before using theirs. The server knows you
+by your name alone, so band3 won't log in while it's blank or "User".
 
 **Running a server:** [band3-rooms](https://github.com/idio-sync/band3-rooms) is a Rooms
 server for band3 (and RB3Enhanced) small enough to run at home: a Docker image

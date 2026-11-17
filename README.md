@@ -63,8 +63,9 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
   in band3, and your game goes online and joins their band by itself. Needs Discord, **Play
   online** and the host's UDP 9103 reachable (experimental, off by default;
   [how](docs/integrations.md#ask-to-join))
-- Join by room code through a Liveless Rooms server, such as
-  [band3-rooms](https://github.com/idio-sync/band3-rooms) run at home or on a small VPS: the
+- Join by room code through a Liveless Rooms server: band3's own,
+  `rockband.idiosynchronic.com`, by default, or a
+  [band3-rooms](https://github.com/idio-sync/band3-rooms) you run at home or on a small VPS. The
   Rooms menu (F10, or Escape > Rooms) shows your code, joins a friend's, and with band3-rooms
   tells you if friends can't reach your game
 - Or join by address, with no server at all ([Liveless](docs/integrations.md#liveless-online-play))

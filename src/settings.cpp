@@ -605,9 +605,10 @@ REXCVAR_DEFINE_BOOL(liveless_rooms, false, "Band3/Online",
     "(RB3Enhanced's), instead of typing an address. Needs liveless")
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_STRING(liveless_rooms_server, "", "Band3/Online",
+REXCVAR_DEFINE_STRING(liveless_rooms_server, "rockband.idiosynchronic.com", "Band3/Online",
     "The Liveless Rooms server's host name, as the server knows itself (host[:port], port "
-    "19532 by default). None is set by default. Logging in registers your username there")
+    "19532 by default). By default band3's own, rockband.idiosynchronic.com; everyone joining "
+    "each other needs the same one. Logging in registers your username there")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(events_enabled, false, "Band3/Online",
