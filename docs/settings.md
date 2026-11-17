@@ -78,7 +78,10 @@ After changing any of these, run the game's calibration again (in its Options).
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
 player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
-3's: **Resume**, **Settings**, **Instrument Lab**, **Report a Bug** and **Quit Game**.
+3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Instrument Lab**,
+**Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on), **RhythmVerse**
+or **Song Browser** (with the [web page](integrations.md#web-server) on: opens it in the browser,
+at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
 
 - **PC Menu** is the way in from a guitar, drums or keys. It's in the overshell's options in the
   menus, above **Leave**, and in a song's pause options.
@@ -285,11 +288,8 @@ far into the song.
   `video_rate`: the video's seconds a second of the song (`video_rate = 0.998855`).
 - **By hand:** while a video plays, `[` shows it 50 ms earlier and `]` 50 ms later; each press is
   saved to the `.ini`.
-- **On the Music Videos screen** (the launcher's menu, or Settings > Music Videos, in game too):
-  every song with its video's state (synced, set by hand, not sure, not synced, no video).
-  Left and right move a song's offset 10 ms, Y syncs it again and X finds its video. A opens
-  its options: **Play it**, **Sync it again**, **Search for another**, **Choose a result**,
-  **Paste a link**, **Choose a file** and **Delete it**.
+- **On the [Music Videos screen](#music-videos-screen):** left and right move a song's offset
+  10 ms, Y syncs it again.
 
 ### Finding videos
 
@@ -305,16 +305,39 @@ finding videos.
 
 - **Search for its video** looks on YouTube for "<artist> <title> official music video", checks
   the likeliest results by their sound against the song's, and saves the first sure match as
-  `<shortname>.<ext>`, synced. Lyric videos, live ones, covers and "audio" uploads aren't taken
-  without asking.
-- **Choosing:** when nothing's sure, **Choose a result** lists the likeliest. Or **Paste a link**
-  to any video yt-dlp fetches, or **Choose a file**. A video you choose is kept: searches for
-  many songs never replace it.
+  `<shortname>.<ext>`, synced. Of equally likely uploads, the sharpest is tried first.
+- **Only official videos are taken without asking:** the upload YouTube Music lists as the
+  song's official video, or the artist's own "official video". Otherwise the song is marked
+  **No official video**, with its candidates and why each was passed over: **Use this one** or
+  **Search again**.
+- **Choosing:** **Choose a result** lists the likeliest, with each one's length against the
+  song's (Y opens its page). Or **Paste a link** to any video yt-dlp fetches, or **Choose a
+  file**. A video you choose is kept: searches for many songs never replace it.
 - **Many at once:** **Find videos for every song** finds them for the songs without a video, one
   at a time in the background, after saying how much it will download (about 90 MB a song at
-  1080p). `music_video_ytdlp_args` adds yt-dlp options, such as `--cookies-from-browser firefox`
-  for videos YouTube asks to sign in for. Each song's outcome is kept in
-  `band3_music_videos.json` in the user data folder.
+  1080p). It pauses while a song's drive (an SD card) isn't there. `music_video_ytdlp_args` adds
+  yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to sign in
+  for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
+- **Videos downloaded earlier** are checked against YouTube Music in the background while the
+  launcher is open. One that isn't the official video is marked **Flagged: not official**, with
+  **Find the official video** (replaces it once one is found and synced) or **Keep it**.
+
+### Music Videos screen
+
+Open it from the launcher's menu, or Settings > Music Videos (in game too). Each song shows its
+video's state and resolution, and the panel shows the picked song's thumbnail and offset. LB and
+RB jump by letter, **Sort by** orders by title or artist, X finds a song's video and A opens its
+options (**Play it**, **Sync it again**, **Search for another**, **Choose a result**, **Paste a
+link**, **Choose a file**, **Delete it**).
+
+**Show** filters the list: without or with a video, not synced, not sure, under 720p, to review,
+no official video, flagged, failed, and files named for no song (misnamed videos). Two of the
+filters add a row that works on the whole list:
+
+- **Not synced:** **Sync every video not synced** matches each against its song's sound, nothing
+  downloaded again.
+- **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
+  keeping the old video until the new one's in. Videos you chose are left alone.
 
 ## Loose files (mods)
 
