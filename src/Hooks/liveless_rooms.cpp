@@ -3,6 +3,7 @@
 #include <rex/types.h>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include "generated/band3_init.h"
@@ -19,7 +20,9 @@
 // liveless_rooms.h's client, wired to the game: a code the server finds a
 // game for becomes an invite to it (FakeInvite, as the harness's
 // liveless_invite), a player joining this game gets a NAT punch from the
-// game's own socket, and the overshell's Friends button opens the Rooms menu.
+// game's own socket, the port check asks about liveless_port while the game is
+// online (its datagram taken off the game's socket by net_calls.cpp), and the
+// overshell's Friends button opens the Rooms menu.
 
 extern "C" void __imp__PlatformMgr__ShowFriendsUI(PPCContext& ctx, uint8_t* base);
 
@@ -71,6 +74,10 @@ band3::rooms::Callbacks MakeCallbacks() {
     callbacks.on_join = JoinGame;
     callbacks.on_nat_punch = PunchTo;
     callbacks.log = [](const std::string& line) { REXLOG_INFO("{}", line); };
+    // the port players dial, liveless_port, while the game's online socket is open
+    callbacks.game_port = []() -> uint16_t {
+        return band3::liveless_join::GameOnline() ? band3::online::LivelessPort() : 0;
+    };
     return callbacks;
 }
 
@@ -93,6 +100,9 @@ Status GetStatus() {
         status.attempt = client.attempt;
         status.last_join_user = client.last_join_user;
         status.last_join_ipv4 = client.last_join_ipv4;
+        status.port_check = client.port_check;
+        status.port_check_port = client.port_check_port;
+        status.port_check_supported = client.port_check_supported;
         std::lock_guard<std::mutex> lock(g_mutex);
         if (!g_start_error.empty()) {
             status.state = State::kFailed;
@@ -128,6 +138,23 @@ std::string Connect() {
     }
     g_client.Start(std::move(config), MakeCallbacks());
     return {};
+}
+
+std::string CheckPort(bool drop_probe) {
+    if (!g_enabled) return "Liveless Rooms isn't running";
+    if (!liveless_join::GameOnline()) return "go online first: the check is of the port the game plays on";
+    std::string error = g_client.CheckPort(drop_probe);
+    REXLOG_INFO("rooms: checking the port again{}", error.empty() ? "" : ": " + error);
+    return error;
+}
+
+bool TakeProbe(const uint8_t* data, size_t size) {
+    // most datagrams are the game's: a compare, no lock
+    if (!g_enabled || size != kProbeSize || std::memcmp(data, kProbeMagic, sizeof(kProbeMagic)) != 0) return false;
+    const bool ours = g_client.TakeProbe(data, size);
+    REXLOG_INFO("rooms: {}", ours ? "the port check's datagram arrived, kept from the game"
+                                  : "a port check datagram with no check waiting for it, passed to the game");
+    return ours;
 }
 
 uint32_t PublicAddress() { return g_client.PublicAddress(); }

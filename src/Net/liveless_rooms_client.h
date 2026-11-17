@@ -61,6 +61,18 @@ struct ClientStatus {
     int retry_in_s = 0;
     // which connection this is since Start, from 1
     int attempt = 0;
+    // the port check (liveless_rooms.h's PortCheck), the port it was of, and
+    // whether the server said it does them; while one waits for its
+    // datagram, the token that comes with it, and whether the datagram is to
+    // be thrown away (the harness's closed port)
+    PortCheck port_check = PortCheck::kNotChecked;
+    uint16_t port_check_port = 0;
+    bool port_check_supported = false;
+    Token port_check_token{};
+    bool port_check_drop = false;
+    // when the last check was asked for, which the server allows one of a
+    // half-minute
+    std::chrono::steady_clock::time_point port_check_at{};
 };
 
 // What the server asks of the game, on the connection's thread.
@@ -71,6 +83,9 @@ struct Callbacks {
     std::function<void(uint32_t ipv4)> on_nat_punch;
     // a line for the log
     std::function<void(const std::string& line)> log;
+    // the port to have the server check while the game is online (its
+    // online socket open), 0 while it isn't; asked every Tick
+    std::function<uint16_t()> game_port;
 };
 
 // The protocol's side of a connection, without the socket: it's told what
@@ -81,6 +96,15 @@ public:
     using Clock = std::chrono::steady_clock;
     // RB3Enhanced's: the server pings well within it
     static constexpr std::chrono::seconds kSilence{30};
+    // A port check's datagram arriving later than this after asking is a
+    // closed port.
+    static constexpr std::chrono::seconds kProbeWait{3};
+    // band3-rooms says it checks ports right after LoggedIn; a server that
+    // hasn't by this long after doesn't.
+    static constexpr std::chrono::seconds kFeaturesWait{2};
+    // The server takes one check a connection per 30 s and ignores more,
+    // which would look like a closed port; a second over, for the way there.
+    static constexpr std::chrono::seconds kCheckEvery{31};
 
     Session(Config config, Callbacks callbacks);
 
@@ -95,8 +119,16 @@ public:
     void Closed();
     // the connection was never made: looking up or connecting failed
     void Failed(std::string error);
-    // time passing without a word from the server
-    void Tick(Clock::time_point now);
+    // Time passing: a server silent too long, a port check whose datagram
+    // didn't come. And the port checks to ask for, to send: one when the game
+    // goes online (Callbacks::game_port), and RequestPortCheck's, once logged
+    // in to a server that does them and kCheckEvery after the last.
+    Bytes Tick(Clock::time_point now);
+    // a check of the game's port, as soon as Tick can; `drop`: its datagram
+    // is to be thrown away
+    void RequestPortCheck(bool drop = false);
+    // the datagram with `token` came in at `at`
+    void ProbeArrived(const Token& token, Clock::time_point at);
     // whether the connection is done with, failed or disconnected, and should close
     bool Over() const { return status_.state == State::kFailed || status_.state == State::kDisconnected; }
     // Whether it's worth connecting again, once Over: a connection that was
@@ -124,6 +156,13 @@ private:
     std::string joining_;
     // the server sent something: its hello, or bytes that aren't Rooms
     bool server_spoke_ = false;
+    Clock::time_point logged_in_at_{};
+    // the port checks: the game online at the last Tick; a check to ask for
+    // (and whether its datagram goes unheard); when the one asked waits until
+    bool online_ = false;
+    bool want_check_ = false;
+    bool want_drop_ = false;
+    Clock::time_point check_deadline_{};
 };
 
 // A Session on a thread of its own, over TCP. Start connects and logs in, and
@@ -145,6 +184,12 @@ public:
     void Stop();
     // asks for the game with `code`: an error, or empty once it's on its way
     std::string Join(std::string code);
+    // checks the game's port again (Session::RequestPortCheck): an error, or
+    // empty once it's on its way. The caller knows the game is online.
+    std::string CheckPort(bool drop_probe = false);
+    // whether `data` is the datagram the check waiting for one wants, which
+    // the connection's thread then hears of (unless it's to be dropped)
+    bool TakeProbe(const uint8_t* data, size_t size);
     ClientStatus GetStatus() const;
     // the server's view of this PC's address, 0 until logged in; kept through
     // the thread's own reconnects and Stop, 0 again at Start; never locks
@@ -159,6 +204,14 @@ private:
     void Publish(const Session& session, int retry_in_s = 0);
     // the joins asked for since the thread last looked
     std::vector<std::string> TakeJoins();
+    // whether CheckPort asked for a check since then (and its `drop_probe`),
+    // and the port check datagrams TakeProbe found
+    struct Probe {
+        Token token;
+        std::chrono::steady_clock::time_point at;
+    };
+    bool TakeCheckRequest(bool& drop);
+    std::vector<Probe> TakeProbes();
 
     // Start and Stop, one at a time
     std::mutex control_mutex_;
@@ -169,6 +222,10 @@ private:
     mutable std::mutex mutex_;
     ClientStatus status_;
     std::vector<std::string> joins_;
+    // CheckPort's, and the port check datagrams TakeProbe found, for the thread
+    bool check_requested_ = false;
+    bool check_drop_ = false;
+    std::vector<Probe> probes_;
     std::atomic<uint32_t> public_ipv4_{0};
 };
 

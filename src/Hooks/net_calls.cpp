@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 #include "generated/band3_init.h"
+#include "src/Net/liveless_rooms.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/net_stats.h"
 #include "src/Net/online.h"
@@ -32,7 +33,9 @@
 //     The SDK reports each receive done at once with nothing in it, so
 //     Quazal never hears back.
 // The rest go on to the SDK's. With log_net_calls on, each is logged; the
-// datagrams sent and received are counted too (net_stats.h).
+// datagrams sent and received are counted too (net_stats.h). A Liveless Rooms
+// port check's datagram (liveless_rooms.h's TakeProbe) is taken out before
+// the game or the counts see it.
 
 namespace {
 
@@ -174,9 +177,15 @@ int TakeDatagram(uint8_t* base, const Receive& receive, uint64_t native, int wai
     static thread_local std::vector<uint8_t> datagram(65536);
     uint32_t address = 0;
     uint16_t port = 0;
-    const int length =
-        band3::net::ReceiveFrom(native, datagram.data(), datagram.size(), address, port, wait_ms);
-    if (length < 0) return length;
+    int length;
+    while (true) {
+        length = band3::net::ReceiveFrom(native, datagram.data(), datagram.size(), address, port, wait_ms);
+        if (length < 0) return length;
+        // the Rooms port check's datagram is band3's, not the game's or its
+        // traffic: the next one, if there's one waiting
+        if (!band3::rooms::TakeProbe(datagram.data(), static_cast<size_t>(length))) break;
+        wait_ms = 0;
+    }
     // WSABUF: length, then the buffer
     uint32_t copied = 0;
     for (uint32_t i = 0; i < receive.buffer_count && copied < static_cast<uint32_t>(length); i++) {

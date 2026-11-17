@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <random>
 #include <utility>
 #include <variant>
 #include "native_socket.h"
@@ -181,7 +182,15 @@ void Session::Handle(const Frame& frame, Bytes& out) {
         status_.code = logged_in->code;
         status_.public_ipv4 = logged_in->public_ipv4;
         status_.error.clear();
+        logged_in_at_ = last_heard_;
         Log("rooms: logged in as " + status_.code + ", public IP " + Ipv4Text(status_.public_ipv4));
+    } else if (const auto* features = std::get_if<ServerFeatures>(&*message)) {
+        if (features->features & kFeaturePortCheck) {
+            status_.port_check_supported = true;
+            // said late, but said
+            if (status_.port_check == PortCheck::kUnsupported) status_.port_check = PortCheck::kNotChecked;
+            Log("rooms: the server checks ports");
+        }
     } else if (std::holds_alternative<Ping>(*message)) {
         const Bytes pong = Encode(Pong{});
         out.insert(out.end(), pong.begin(), pong.end());
@@ -246,9 +255,59 @@ void Session::Failed(std::string error) {
     Log("rooms: " + status_.error);
 }
 
-void Session::Tick(Clock::time_point now) {
+Bytes Session::Tick(Clock::time_point now) {
     const bool connected = status_.state == State::kConnected || status_.state == State::kLoggedIn;
     if (connected && now - last_heard_ > kSilence) Lose("the server stopped answering");
+
+    // the game going online is a check to ask for
+    const uint16_t port = callbacks_.game_port ? callbacks_.game_port() : 0;
+    if (port && !online_) want_check_ = true;
+    online_ = port != 0;
+    if (status_.state != State::kLoggedIn) return {};
+    if (status_.port_check == PortCheck::kChecking && now >= check_deadline_) {
+        status_.port_check = PortCheck::kClosed;
+        status_.port_check_token = {};
+        Log("rooms: UDP port " + std::to_string(status_.port_check_port) +
+            " is closed: the server's datagram didn't come within " + std::to_string(kProbeWait.count()) +
+            " s, so players elsewhere can't reach this game");
+    }
+    if (!status_.port_check_supported) {
+        if (status_.port_check == PortCheck::kNotChecked && now - logged_in_at_ >= kFeaturesWait) {
+            status_.port_check = PortCheck::kUnsupported;
+            Log("rooms: the server doesn't check ports");
+        }
+        return {};
+    }
+    // the server takes one a half-minute; a check asked for sooner waits
+    const bool due = status_.port_check == PortCheck::kNotChecked || now - status_.port_check_at >= kCheckEvery;
+    if (!want_check_ || !online_ || status_.port_check == PortCheck::kChecking || !due) return {};
+    want_check_ = false;
+    std::random_device random;
+    for (uint8_t& b : status_.port_check_token) b = static_cast<uint8_t>(random());
+    status_.port_check = PortCheck::kChecking;
+    status_.port_check_port = port;
+    status_.port_check_drop = std::exchange(want_drop_, false);
+    status_.port_check_at = now;
+    check_deadline_ = now + kProbeWait;
+    Log("rooms: asking the server to check UDP port " + std::to_string(port) +
+        (status_.port_check_drop ? " (its datagram to be dropped, as the harness asked)" : ""));
+    return Encode(PortCheckRequest{port, status_.port_check_token});
+}
+
+void Session::RequestPortCheck(bool drop) {
+    want_check_ = true;
+    want_drop_ = drop;
+}
+
+void Session::ProbeArrived(const Token& token, Clock::time_point at) {
+    if (status_.port_check != PortCheck::kChecking || token != status_.port_check_token || at > check_deadline_) {
+        return;
+    }
+    status_.port_check = PortCheck::kOpen;
+    status_.port_check_token = {};
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(at - status_.port_check_at).count();
+    Log("rooms: UDP port " + std::to_string(status_.port_check_port) + " is open: the server's datagram came in " +
+        std::to_string(std::max<long long>(ms, 0)) + " ms");
 }
 
 void Session::Lose(const std::string& error) {
@@ -272,6 +331,8 @@ void Client::Start(Config config, Callbacks callbacks) {
         status_.state = State::kConnecting;
         status_.attempt = 1;
         joins_.clear();
+        check_requested_ = false;
+        probes_.clear();
     }
     public_ipv4_ = 0;
     // the thread isn't running yet, and starting it publishes this to it
@@ -295,6 +356,33 @@ std::string Client::Join(std::string code) {
     if (status_.state != State::kLoggedIn) return "not logged in to the Rooms server";
     joins_.push_back(std::move(code));
     return {};
+}
+
+std::string Client::CheckPort(bool drop_probe) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (status_.state != State::kLoggedIn) return "not logged in to the Rooms server";
+    if (!status_.port_check_supported) return "this Rooms server doesn't check ports";
+    if (check_requested_ || status_.port_check == PortCheck::kChecking) return "the port is being checked";
+    if (status_.port_check != PortCheck::kNotChecked) {
+        const auto left = Session::kCheckEvery - (Session::Clock::now() - status_.port_check_at);
+        if (left > Session::Clock::duration::zero()) {
+            const auto seconds = std::chrono::ceil<std::chrono::seconds>(left).count();
+            return "checked a moment ago: try again in " + std::to_string(seconds) + " s";
+        }
+    }
+    check_requested_ = true;
+    check_drop_ = drop_probe;
+    return {};
+}
+
+bool Client::TakeProbe(const uint8_t* data, size_t size) {
+    const auto token = DecodePortProbe(data, size);
+    if (!token) return false;
+    const auto now = Session::Clock::now();
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (status_.port_check != PortCheck::kChecking || *token != status_.port_check_token) return false;
+    if (!status_.port_check_drop) probes_.push_back({*token, now});
+    return true;
 }
 
 ClientStatus Client::GetStatus() const {
@@ -339,12 +427,14 @@ void Client::Run(Config config, Callbacks callbacks) {
         attempt_++;
         Session session(config, callbacks);
         if (attempt_ > 1) {
-            // what the last connection had, its code and joins, went with it
+            // what the last connection had, its code, joins and port check, went with it
             std::lock_guard<std::mutex> lock(mutex_);
             status_ = {};
             status_.state = State::kConnecting;
             status_.attempt = attempt_;
             joins_.clear();
+            check_requested_ = false;
+            probes_.clear();
         }
         Attempt(session, config, callbacks);
         if (stop_ || !session.Retry() || config.retry_delays.empty()) return;
@@ -469,10 +559,29 @@ void Client::Attempt(Session& session, const Config& config, const Callbacks& ca
             if (session.Over()) break;
             if (!SendAll(s, session.Join(code))) session.Closed();
         }
-        session.Tick(now);
+        // the port check's datagrams first, so one that came in time isn't
+        // taken for late
+        bool drop = false;
+        if (TakeCheckRequest(drop)) session.RequestPortCheck(drop);
+        for (const Probe& probe : TakeProbes()) session.ProbeArrived(probe.token, probe.at);
+        const Bytes out = session.Tick(now);
+        // a port check's token is published before it goes, for its datagram to find
+        Publish(session);
+        if (!out.empty() && !session.Over() && !SendAll(s, out)) session.Closed();
         Publish(session);
     }
     CloseSocket(s);
+}
+
+bool Client::TakeCheckRequest(bool& drop) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    drop = check_drop_;
+    return std::exchange(check_requested_, false);
+}
+
+std::vector<Client::Probe> Client::TakeProbes() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::exchange(probes_, {});
 }
 
 }  // namespace band3::rooms

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -92,6 +93,8 @@ struct Harness {
     std::vector<uint32_t> punches;
     std::vector<std::string> log;
     std::string join_error;
+    // the game's port while it's online, 0 while it isn't
+    uint16_t game_port = 0;
     Clock::time_point now{};
     Session session;
 
@@ -103,6 +106,7 @@ struct Harness {
                                          },
                                          [this](uint32_t ip) { punches.push_back(ip); },
                                          [this](const std::string& line) { log.push_back(line); },
+                                         [this] { return game_port; },
                                      }) {}
 
     Bytes Feed(const Bytes& bytes) { return session.Received(bytes.data(), bytes.size(), now); }
@@ -402,6 +406,159 @@ TEST_CASE("a code accepts one to eight letters and digits, in upper case") {
     }
 }
 
+namespace {
+
+// a session logged in to a server that checks ports
+struct PortHarness : Harness {
+    PortHarness() {
+        LogIn();
+        CHECK(Feed("server_features").empty());
+        REQUIRE(session.status().port_check_supported);
+    }
+
+    // the next Tick's port check request, if it sends one
+    std::optional<PortCheckRequest> Asked() {
+        const Bytes out = session.Tick(now);
+        if (out.empty()) return std::nullopt;
+        FrameReader reader;
+        reader.Feed(out.data(), out.size());
+        const auto frame = reader.Next();
+        REQUIRE(frame);
+        CHECK_FALSE(reader.Next());
+        const auto message = DecodeClient(*frame);
+        REQUIRE(message);
+        REQUIRE(std::holds_alternative<PortCheckRequest>(*message));
+        return std::get<PortCheckRequest>(*message);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("going online asks the server to check the game's port, open when its datagram comes") {
+    PortHarness h;
+    CHECK(h.Logged("rooms: the server checks ports"));
+    // offline: nothing to check yet
+    CHECK_FALSE(h.Asked());
+    CHECK(h.session.status().port_check == PortCheck::kNotChecked);
+    h.game_port = 9203;
+    const auto request = h.Asked();
+    REQUIRE(request);
+    CHECK(request->port == 9203);
+    CHECK(request->token != Token{});
+    CHECK(h.session.status().port_check == PortCheck::kChecking);
+    CHECK(h.session.status().port_check_port == 9203);
+    CHECK(h.session.status().port_check_token == request->token);
+    CHECK(h.Logged("rooms: asking the server to check UDP port 9203"));
+    // asked once, not every Tick
+    CHECK_FALSE(h.Asked());
+    // another check's datagram is no answer
+    Token other = request->token;
+    other[0] ^= 1;
+    h.session.ProbeArrived(other, h.now + 1s);
+    CHECK(h.session.status().port_check == PortCheck::kChecking);
+    h.session.ProbeArrived(request->token, h.now + 1s);
+    CHECK(h.session.status().port_check == PortCheck::kOpen);
+    CHECK(h.Logged("rooms: UDP port 9203 is open: the server's datagram came in 1000 ms"));
+    // the result stands
+    h.now += 10s;
+    CHECK_FALSE(h.Asked());
+    CHECK(h.session.status().port_check == PortCheck::kOpen);
+}
+
+TEST_CASE("a port check whose datagram doesn't come in 3 s finds the port closed") {
+    PortHarness h;
+    h.game_port = 9103;
+    const auto request = h.Asked();
+    REQUIRE(request);
+    h.now += 2900ms;
+    h.session.Tick(h.now);
+    CHECK(h.session.status().port_check == PortCheck::kChecking);
+    h.now += 100ms;
+    h.session.Tick(h.now);
+    CHECK(h.session.status().port_check == PortCheck::kClosed);
+    CHECK(h.Logged("rooms: UDP port 9103 is closed"));
+    // too late now
+    h.session.ProbeArrived(request->token, h.now);
+    CHECK(h.session.status().port_check == PortCheck::kClosed);
+}
+
+TEST_CASE("a datagram after the deadline is a closed port, even taken before the next Tick") {
+    PortHarness h;
+    h.game_port = 9103;
+    const auto request = h.Asked();
+    REQUIRE(request);
+    h.session.ProbeArrived(request->token, h.now + 3001ms);
+    h.now += 3100ms;
+    h.session.Tick(h.now);
+    CHECK(h.session.status().port_check == PortCheck::kClosed);
+}
+
+TEST_CASE("a server that doesn't say it checks ports is never asked to") {
+    Harness h;
+    h.LogIn();
+    h.game_port = 9103;
+    CHECK(h.session.Tick(h.now).empty());
+    CHECK(h.session.status().port_check == PortCheck::kNotChecked);
+    h.now += 2s;
+    CHECK(h.session.Tick(h.now).empty());
+    CHECK(h.session.status().port_check == PortCheck::kUnsupported);
+    CHECK(h.Logged("rooms: the server doesn't check ports"));
+    h.session.RequestPortCheck();
+    h.now += 1min;
+    h.Feed("ping");
+    CHECK(h.session.Tick(h.now).empty());
+    CHECK(h.session.status().state == State::kLoggedIn);
+    // a feature band3 doesn't know is no port check either
+    Harness other;
+    other.LogIn();
+    CHECK(other.Feed(Encode(ServerFeatures{2})).empty());
+    CHECK_FALSE(other.session.status().port_check_supported);
+}
+
+TEST_CASE("a server's features after going online start the check") {
+    Harness h;
+    h.LogIn();
+    h.game_port = 9103;
+    h.session.Tick(h.now);
+    h.now += 500ms;
+    h.Feed("server_features");
+    CHECK_FALSE(h.session.Tick(h.now).empty());
+    CHECK(h.session.status().port_check == PortCheck::kChecking);
+}
+
+TEST_CASE("going online again, or asking, checks again, a half-minute after the last") {
+    PortHarness h;
+    h.game_port = 9103;
+    auto first = h.Asked();
+    REQUIRE(first);
+    h.session.ProbeArrived(first->token, h.now);
+    // offline and online again within the half-minute: the check waits for it
+    h.game_port = 0;
+    h.session.Tick(h.now);
+    h.game_port = 9103;
+    h.now += 10s;
+    CHECK_FALSE(h.Asked());
+    h.now += Session::kCheckEvery - 10s;
+    // the server's pings keep the connection
+    h.Feed("ping");
+    auto second = h.Asked();
+    REQUIRE(second);
+    CHECK(second->token != first->token);
+    h.session.ProbeArrived(second->token, h.now);
+    // asked for, with its datagram to be dropped (the harness's)
+    h.now += Session::kCheckEvery;
+    h.Feed("ping");
+    h.session.RequestPortCheck(true);
+    REQUIRE(h.Asked());
+    CHECK(h.session.status().port_check_drop);
+    CHECK(h.Logged("as the harness asked"));
+    h.now += Session::kCheckEvery;
+    h.Feed("ping");
+    h.session.RequestPortCheck();
+    REQUIRE(h.Asked());
+    CHECK_FALSE(h.session.status().port_check_drop);
+}
+
 TEST_CASE("an address prints as its dotted quad") {
     CHECK(Ipv4Text(kLoopback) == "127.0.0.1");
     CHECK(Ipv4Text(kLan) == "192.168.1.2");
@@ -520,7 +677,7 @@ TEST_CASE("the client logs in, joins and hears the server hang up, over TCP") {
                                                       joins.push_back(ip);
                                                       return std::string();
                                                   },
-                                                  nullptr, nullptr});
+                                                  nullptr, nullptr, nullptr});
     CHECK(client.Join("ABCD2345") == "not logged in to the Rooms server");
     ClientStatus status = WaitFor(client, [](const ClientStatus& s) { return s.state == State::kLoggedIn; });
     CHECK(status.state == State::kLoggedIn);
@@ -684,4 +841,74 @@ TEST_CASE("Stop ends the wait to connect again at once") {
     status = client.GetStatus();
     CHECK(status.state == State::kFailed);
     CHECK(status.retry_in_s == 0);
+}
+
+TEST_CASE("the client checks the port over TCP and takes the server's datagram") {
+    uint16_t port = 0;
+    const Handle listener = Listen(port);
+    Bytes request;
+    std::thread server([&] {
+        const Handle s = accept(listener, nullptr, nullptr);
+        if (s == kNone) return;
+        ServeLogin(s);
+        Send(s, GoldenBytes("server_features"));
+        request = ReadExactly(s, GoldenBytes("port_check_request").size());
+        ReadExactly(s, 1);
+        Close(s);
+    });
+    Client client;
+    Callbacks callbacks;
+    callbacks.game_port = [] { return uint16_t{9103}; };
+    client.Start(LoopbackConfig(port), callbacks);
+    ClientStatus status =
+        WaitFor(client, [](const ClientStatus& s) { return s.port_check == PortCheck::kChecking; });
+    REQUIRE(status.port_check == PortCheck::kChecking);
+    CHECK(client.CheckPort() == "the port is being checked");
+    // another token's datagram, or anything else, is the game's
+    Token other = status.port_check_token;
+    other[3] ^= 0x80;
+    const Bytes wrong = PortProbe(other);
+    CHECK_FALSE(client.TakeProbe(wrong.data(), wrong.size()));
+    const Bytes probe = PortProbe(status.port_check_token);
+    CHECK_FALSE(client.TakeProbe(probe.data(), probe.size() - 1));
+    CHECK(client.TakeProbe(probe.data(), probe.size()));
+    status = WaitFor(client, [](const ClientStatus& s) { return s.port_check == PortCheck::kOpen; });
+    CHECK(status.port_check == PortCheck::kOpen);
+    CHECK(status.port_check_port == 9103);
+    // its token went with it
+    CHECK_FALSE(client.TakeProbe(probe.data(), probe.size()));
+    CHECK(client.CheckPort().starts_with("checked a moment ago: try again in "));
+    client.Stop();
+    server.join();
+    Close(listener);
+    REQUIRE(request.size() == GoldenBytes("port_check_request").size());
+    // the port, then the token the datagram came back with
+    CHECK(Hex(Bytes(request.begin(), request.begin() + kHeaderSize + 2)) == "4C4C00B10012238F");
+    CHECK(Bytes(request.begin() + kHeaderSize + 2, request.end()) == Bytes(probe.begin() + 4, probe.end()));
+}
+
+TEST_CASE("the client asks no port check of a server without them") {
+    uint16_t port = 0;
+    const Handle listener = Listen(port);
+    Bytes after;
+    std::thread server([&] {
+        const Handle s = accept(listener, nullptr, nullptr);
+        if (s == kNone) return;
+        ServeLogin(s);
+        // anything the client sends from here on, until it hangs up
+        after = ReadExactly(s, 1);
+        Close(s);
+    });
+    Client client;
+    Callbacks callbacks;
+    callbacks.game_port = [] { return uint16_t{9103}; };
+    client.Start(LoopbackConfig(port), callbacks);
+    const ClientStatus status =
+        WaitFor(client, [](const ClientStatus& s) { return s.port_check == PortCheck::kUnsupported; });
+    CHECK(status.port_check == PortCheck::kUnsupported);
+    CHECK(client.CheckPort() == "this Rooms server doesn't check ports");
+    client.Stop();
+    server.join();
+    Close(listener);
+    CHECK(after.empty());
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -37,6 +38,31 @@ inline std::string_view StateName(State state) {
     return "off";
 }
 
+// Whether players elsewhere reach this game: band3-rooms sends a datagram to
+// the game's port at the address the connection comes from, and the port is
+// open if it arrives within Session::kProbeWait. Checked each time the game
+// goes online, and when asked (CheckPort). A server without the check
+// (RBEnhanced's, the mock) never gets asked.
+enum class PortCheck {
+    kNotChecked,   // not yet: the game isn't online, or the server hasn't said it checks
+    kChecking,     // asked; waiting for the datagram
+    kOpen,         // it arrived
+    kClosed,       // it didn't
+    kUnsupported,  // logged in, and the server doesn't check ports
+};
+
+// As the test server's rooms_status says it.
+inline std::string_view PortCheckName(PortCheck check) {
+    switch (check) {
+        case PortCheck::kNotChecked: return "not_checked";
+        case PortCheck::kChecking: return "checking";
+        case PortCheck::kOpen: return "open";
+        case PortCheck::kClosed: return "closed";
+        case PortCheck::kUnsupported: return "unsupported";
+    }
+    return "not_checked";
+}
+
 // IPv4 addresses in network order, 0 for none.
 struct Status {
     State state = State::kOff;
@@ -62,6 +88,11 @@ struct Status {
     // online (Join takes it there); and why the last such join didn't happen
     bool join_waiting_online = false;
     std::string join_error;
+    // the port check: where it got, the port it was of (0 before the first),
+    // and whether this connection's server does them
+    PortCheck port_check = PortCheck::kNotChecked;
+    uint16_t port_check_port = 0;
+    bool port_check_supported = false;
 };
 
 // Whether liveless_rooms is on and Start ran. Any thread; the game thread's
@@ -82,6 +113,20 @@ std::string Join(std::string code);
 // client would by itself. Returns an error, or empty. The Rooms menu's or the test
 // server's thread; waits for the old connection's thread to end.
 std::string Connect();
+
+// Checks the game's port again now (the Rooms menu's CHECK PORT): an error
+// (not online, a server without the check, one asked for in the last
+// half-minute), or empty once it's on its way; the result comes in GetStatus.
+// `drop_probe` is the test harness's: the datagram is thrown away as it
+// arrives, so the check finds the port closed. Any thread; doesn't wait.
+std::string CheckPort(bool drop_probe = false);
+
+// The game's socket hooks (net_calls.cpp), for each datagram the game would
+// receive: whether it's the port check's (kProbeMagic and the token of the
+// check waiting for it), which is taken and noted, and goes no further. Any
+// other datagram, a wrong token's included, is the game's. Any thread; a
+// datagram that doesn't start "B3PC" costs a compare.
+bool TakeProbe(const uint8_t* data, size_t size);
 
 // This PC's public address as the server last saw it: 0 until logged in, kept
 // while the client reconnects by itself (so the game goes on telling players
