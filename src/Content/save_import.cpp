@@ -7,6 +7,7 @@
 #include <functional>
 #include <system_error>
 #include "package_scan.h"
+#include "profiles.h"
 #include "stfs_reader.h"
 
 namespace band3::save_import {
@@ -24,6 +25,8 @@ constexpr std::string_view kSaveFile = "save.dat";
 // staged import without it is one cut short
 constexpr std::string_view kSourceFile = "source.txt";
 constexpr std::string_view kNoteFile = "note.txt";
+// in a staged import and a backup: the profile's XUID (profiles.h)
+constexpr std::string_view kXuidFile = "xuid.txt";
 
 fs::path ImportFolder(const fs::path& user_data) { return user_data / "save_import"; }
 fs::path PendingFolder(const fs::path& user_data) { return ImportFolder(user_data) / "pending"; }
@@ -183,14 +186,17 @@ Inspection Inspect(const fs::path& file) {
     return out;
 }
 
-std::string Stage(const fs::path& user_data, std::span<const uint8_t> save, std::string_view source) {
+std::string Stage(const fs::path& user_data, std::span<const uint8_t> save, std::string_view source,
+                  uint64_t xuid) {
     if (std::string why = CheckSave(save); !why.empty()) return why;
     std::error_code ec;
     const fs::path staging = ImportFolder(user_data) / "staging";
     fs::remove_all(staging, ec);
     fs::create_directories(staging, ec);
     if (ec) return "Couldn't make the import folder: " + ec.message();
-    if (!WriteFile(staging / kSaveFile, save) || !WriteText(staging / kSourceFile, source)) {
+    if (!WriteFile(staging / kSaveFile, save) ||
+        (xuid && !WriteText(staging / kXuidFile, profiles::XuidText(xuid))) ||
+        !WriteText(staging / kSourceFile, source)) {
         fs::remove_all(staging, ec);
         return "Couldn't write the import to the user data folder.";
     }
@@ -211,7 +217,8 @@ std::optional<Pending> FindPending(const fs::path& user_data) {
     if (!fs::is_regular_file(pending / kSaveFile, ec) || !fs::is_regular_file(pending / kSourceFile, ec)) {
         return std::nullopt;
     }
-    return Pending{ReadText(pending / kSourceFile)};
+    return Pending{ReadText(pending / kSourceFile),
+                   profiles::ParseXuid(ReadText(pending / kXuidFile)).value_or(0)};
 }
 
 bool CancelPending(const fs::path& user_data) {
@@ -272,7 +279,9 @@ ApplyResult ApplyPending(const fs::path& user_data, std::string_view stamp) {
     if (!save) return fail("The staged save couldn't be read.");
     if (std::string why = CheckSave(*save); !why.empty()) return fail(why);
 
-    const fs::path package = SavePackageFolder(user_data);
+    const fs::path package = pending->xuid ? user_data / profiles::XuidText(pending->xuid) / kTitle /
+                                                 kSaveType / kPackageName
+                                           : SavePackageFolder(user_data);
     const fs::path header = HeaderFile(package);
     const fs::path current = package / kSaveFile;
 
@@ -293,6 +302,10 @@ ApplyResult ApplyPending(const fs::path& user_data, std::string_view stamp) {
         }
         if (fs::is_regular_file(header, ec)) fs::copy_file(header, backup / (std::string(kPackageName) + ".header"), ec);
         WriteText(backup / kNoteFile, "before importing " + pending->source);
+        // <XUID>/<title>/<type>/<package>: whose save it was
+        if (const auto xuid = profiles::ParseXuid(Name(package.parent_path().parent_path().parent_path()))) {
+            WriteText(backup / kXuidFile, profiles::XuidText(*xuid));
+        }
         result.backup = backup;
     }
 
@@ -344,16 +357,17 @@ std::vector<Backup> Backups(const fs::path& user_data) {
         b.stamp = Name(entry.path());
         b.size = fs::file_size(save, ec);
         b.note = ReadText(entry.path() / kNoteFile);
+        b.xuid = profiles::ParseXuid(ReadText(entry.path() / kXuidFile)).value_or(0);
         out.push_back(std::move(b));
     }
     std::ranges::sort(out, std::greater{}, &Backup::stamp);
     return out;
 }
 
-std::string StageRestore(const fs::path& user_data, const Backup& backup) {
+std::string StageRestore(const fs::path& user_data, const Backup& backup, uint64_t xuid) {
     const auto save = ReadFile(backup.folder / kPackageName / kSaveFile, kMaxSaveBytes);
     if (!save) return "The backup's save couldn't be read.";
-    return Stage(user_data, *save, "the backup from " + backup.stamp);
+    return Stage(user_data, *save, "the backup from " + backup.stamp, xuid ? xuid : backup.xuid);
 }
 
 }

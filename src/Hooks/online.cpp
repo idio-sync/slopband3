@@ -18,7 +18,6 @@
 #include "src/Render/native_view.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
-#include "src/sdk_export.h"
 #include "src/settings.h"
 
 // RB3 online without Xbox Live, as RB3Enhanced's xbox360_liveless.c has it on
@@ -35,17 +34,6 @@ extern "C" void __imp__Quazal__StepSequenceJob__SetStep(PPCContext& ctx, uint8_t
 
 namespace {
 
-using band3::SdkFunction;
-
-// set before the game runs: OnPostSetup aborts if any is missing
-SdkFunction* g_sdk_get_signin_state = nullptr;
-SdkFunction* g_sdk_get_signin_info = nullptr;
-
-// XUSER_SIGNIN_STATE
-constexpr uint32_t kSignedInLocally = 1;
-constexpr uint32_t kSignedInToLive = 2;
-// XUSER_SIGNIN_INFO's UserSigninState
-constexpr uint32_t kSigninInfoState = 0x0C;
 // StepSequenceJobStep's name, on the Xbox 360
 constexpr uint32_t kStepName = 0x08;
 
@@ -197,12 +185,6 @@ void StartPortMapping() {
 
 namespace band3::online {
 
-bool ResolveSdkExports() {
-    g_sdk_get_signin_state = band3::SdkExport("__imp__XamUserGetSigninState");
-    g_sdk_get_signin_info = band3::SdkExport("__imp__XamUserGetSigninInfo");
-    return g_sdk_get_signin_state && g_sdk_get_signin_info;
-}
-
 void Start() {
     g_gocentral = StartGoCentral();
     g_liveless = StartLiveless();
@@ -312,21 +294,9 @@ void GoCentralRockCentralLogin(PPCRegister& r11) {
     if (g_gocentral) r11.u64 = 1;
 }
 
-// Players signed in to the console count as signed in to Live, which RB3
-// wants before it goes online. These hand on to the SDK's exports.
-extern "C" REX_FUNC(__imp__XamUserGetSigninState) {
-    (*g_sdk_get_signin_state)(ctx, base);
-    if (g_live && ctx.r3.u32 == kSignedInLocally) ctx.r3.u64 = kSignedInToLive;
-}
-
-extern "C" REX_FUNC(__imp__XamUserGetSigninInfo) {
-    const uint32_t info = ctx.r5.u32;
-    (*g_sdk_get_signin_info)(ctx, base);
-    if (g_live && ctx.r3.u32 == 0 && info &&
-        REX_LOAD_U32(info + kSigninInfoState) == kSignedInLocally) {
-        REX_STORE_U32(info + kSigninInfoState, kSignedInToLive);
-    }
-}
+// Players signed in count as signed in to Live while this is on, which RB3
+// wants before it goes online: src/Hooks/profile_xam.cpp answers the sign-in
+// calls, through LiveSpoofed.
 
 // XUserCheckPrivilege(user, privilege, BOOL* result): online play, voice,
 // content from others all allowed, as RB3Enhanced has it (it calls XAM's

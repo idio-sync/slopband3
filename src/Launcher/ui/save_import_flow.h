@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "box.h"
+#include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
 
 // The settings' Import Xbox 360 save and Restore a backup rows
@@ -24,6 +25,8 @@ struct SaveImportHost {
     std::function<void()> pick_file;
     // in game: restarts band3 now (none in the launcher, where Play applies it)
     std::function<void()> restart;
+    // the profiles an import or restore can go to (src/Content/profiles.h)
+    std::function<profiles::Store()> profiles;
 };
 
 class SaveImportFlow {
@@ -51,6 +54,11 @@ private:
     void ConfirmRestore(const save_import::Backup& backup);
     // stages save, then says when it applies
     void StageAndTell(std::string error, const std::string& what);
+    // the profiles to choose from; one (the SDK's) when there's no list
+    std::vector<profiles::Profile> Profiles() const;
+    // "Import" (one profile) or "Into <name>" for each, then Cancel, the
+    // profile `selected` picked first
+    void AddProfileOptions(Box& box, const std::string& verb, uint64_t selected) const;
 
     SaveImportHost host_;
     std::filesystem::path folder_;

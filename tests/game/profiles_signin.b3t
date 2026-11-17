@@ -1,0 +1,57 @@
+# Player 2 signs in with a profile of their own (docs/settings.md#profiles), then
+# player 1 switches to a new profile from the pause menu.
+# Starts on the main menu (main_hub_screen) with player 1 joined, on a user data
+# folder whose profiles.toml has a second profile, Sam:
+#   mkdir out/test_profiles, with out/test_profiles/profiles.toml holding
+#     last_used = "B13EBABEBABEBABE"
+#     [[profile]] xuid = "B13EBABEBABEBABE", name = "Jake"
+#     [[profile]] xuid = "E000000000000002", name = "Sam"
+#   python tools/band3ctl.py launch --user-data out/test_profiles
+#   python tools/band3ctl.py run tests/game/boot.b3t, then press green to the main menu
+# The overlay only draws in a restored window, hence `window offscreen` first.
+# Afterwards out/test_profiles/E000000000000002/45410914/00000001/band3/save.dat
+# is Sam's save, and profiles.toml's last_used is the new profile.
+
+# player 2 joins: with Sam free, RB3 asks No Profile, Sign In, Swap to User
+p2 instrument guitar
+sleep 1s
+p2 press start
+sleep 2500ms
+# Sign In: band3's sign-in screen, its first choice Sam (Jake is player 1's)
+p2 press down
+sleep 500ms
+p2 press green
+sleep 2s
+# its controller picks: player 2 is Sam
+p2 press green
+sleep 3s
+# RB3 has no save for Sam yet: Create Data
+p2 press green
+sleep 4s
+screenshot profiles-signed-in
+
+# the pause menu's Profiles, Player 1, Switch Profile, New Profile, a name
+# typed in; the keyboard, as a strum can move two items in band3's menus
+bind pause_menu
+sleep 1s
+type {down} {down} {enter}
+sleep 1s
+type {enter}
+sleep 800ms
+type {enter}
+sleep 800ms
+type {enter}
+sleep 1s
+type Alex
+sleep 500ms
+type {enter}
+sleep 1s
+# back to the game: RB3 offers to make Alex's save, on controller 1
+press red
+sleep 800ms
+press red
+sleep 3s
+press green
+sleep 5s
+expect screen=main_hub_screen
+screenshot profiles-switched

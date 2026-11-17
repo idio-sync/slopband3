@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include "src/Content/profiles.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -37,6 +38,13 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
         *skin_, ui::PauseHost{
                     .resume = [this] { Resume(); },
                     .settings = [this] { OpenSettings(); },
+                    .profiles =
+                        [this] {
+                            profiles_from_game_ = false;
+                            profiles_->ShowPlayers();
+                            SetView(View::kProfiles);
+                            REXLOG_INFO("Profiles: opened from the pause menu");
+                        },
                     .instrument_lab =
                         [this] {
                             // the lab shows what the game reads, which it reads
@@ -84,6 +92,46 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                         },
                     .in_song = [] { return render::InSong(); },
                     .unsaved_settings = [this] { return model_ && model_->HasUnsavedChanges(); },
+                });
+    profiles_ = std::make_unique<ui::ProfilesScreen>(
+        *skin_, ui::ProfilesHost{
+                    .store = [] { return profiles::Live().Snapshot(); },
+                    .on_pad = [](int pad) { return profiles::Live().OnPad(pad); },
+                    .sign_in =
+                        [](int pad, uint64_t xuid) {
+                            std::string error = profiles::Live().SignIn(pad, xuid);
+                            if (error.empty()) {
+                                const auto on = profiles::Live().OnPad(pad);
+                                REXLOG_INFO("profiles: player {} signed in as {}", pad + 1, on ? on->name : "?");
+                            } else {
+                                REXLOG_INFO("profiles: player {} can't sign in: {}", pad + 1, error);
+                            }
+                            return error;
+                        },
+                    .sign_out =
+                        [](int pad) {
+                            std::string error = profiles::Live().SignOut(pad);
+                            if (error.empty()) REXLOG_INFO("profiles: player {} signed out", pad + 1);
+                            return error;
+                        },
+                    .create =
+                        [](const std::string& name, uint64_t* xuid) {
+                            std::string error = profiles::Live().Create(name, xuid);
+                            if (error.empty()) REXLOG_INFO("profiles: made {} ({})", name, profiles::XuidText(*xuid));
+                            return error;
+                        },
+                    .in_song = [] { return render::InSong(); },
+                    .closed =
+                        [this](bool changed) {
+                            REXLOG_INFO("Profiles: closed{}", changed ? ", a sign-in changed" : "");
+                            if (profiles_from_game_) {
+                                if (host_.signin_closed) host_.signin_closed();
+                                SetView(View::kClosed);
+                            } else {
+                                SetView(View::kPause);
+                                pause_->Show();
+                            }
+                        },
                 });
     rooms_ = std::make_unique<ui::RoomsScreen>(
         *skin_, ui::RoomsHost{
@@ -143,6 +191,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kVideos:
     case View::kCharacters:
     case View::kRooms:
+    case View::kProfiles:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
         back_requested_ = true;
         break;
@@ -508,6 +557,7 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
         if (system->GetStateForUI(user, &state) != X_ERROR_SUCCESS) continue;
         const input::Gamepad360 pad = input::LoadGamepad(state.gamepad);
         out.nav.push_back(NavFromReading(*caps_[user], pad));
+        out.users.push_back(int(user));
         if (!input::IsRb3InstrumentSubtype(caps_[user]->sub_type)) out.chord_buttons |= pad.buttons;
     }
     return out;
@@ -521,6 +571,14 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     // open already (the request's taken either way)
     const bool pc_menu = host_.pc_menu_requested && host_.pc_menu_requested();
     if (pc_menu && view_ == View::kClosed && !all_settings && !request_box_) OpenPause();
+    // the game's Sign In: band3's sign-in screen, once nothing else of band3's is open
+    if (view_ == View::kClosed && !all_settings && !request_box_ && host_.signin_requested &&
+        host_.signin_requested()) {
+        profiles_from_game_ = true;
+        profiles_->ShowSignIn();
+        SetView(View::kProfiles);
+        REXLOG_INFO("Profiles: sign-in screen opened");
+    }
     // the SDK's menu opens a moment after it's asked for; once it has, its
     // own close goes back to the pause menu too, as does its not opening
     if (view_ == View::kAllSettings) {
@@ -596,6 +654,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 rooms_->Back();
             }
             if (view_ == View::kRooms) rooms_->Draw(io, pads.nav);
+        } else if (view_ == View::kProfiles) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                profiles_->Back();
+            }
+            if (view_ == View::kProfiles) profiles_->Draw(io, pads.nav, pads.users);
         }
         if (request_box_) {
             // the box's own mouse, which the screens under it didn't get

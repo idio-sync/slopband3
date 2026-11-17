@@ -431,6 +431,17 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             }
         }
         if (category == Category::kGame && name == "Profile") {
+            // the profiles first, then New profile
+            if (options.profiles_shown) {
+                std::vector<Row> rows;
+                for (size_t i = 0; i < options.profiles.size(); i++) {
+                    Row row = ControlRow(Control::kProfile, options.profiles[i]);
+                    row.index = int(i);
+                    rows.push_back(std::move(row));
+                }
+                rows.push_back(ControlRow(Control::kNewProfile, "New profile"));
+                section.rows.insert(section.rows.begin(), rows.begin(), rows.end());
+            }
             section.rows.push_back(ControlRow(Control::kCharactersList, "Characters screen"));
             if (options.save_import) {
                 section.rows.push_back(ControlRow(Control::kImportSave, "Import Xbox 360 save"));

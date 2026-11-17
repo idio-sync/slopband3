@@ -40,8 +40,9 @@ void PauseScreen::Show(bool from_game) {
 void PauseScreen::Back() { Handle(Action::kBack); }
 
 std::vector<PauseScreen::Entry> PauseScreen::Entries() const {
-    std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"},
-                           {Item::kInstrumentLab, "Instrument Lab"}};
+    std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"}};
+    if (host_.profiles) out.push_back({Item::kProfiles, "Profiles"});
+    out.push_back({Item::kInstrumentLab, "Instrument Lab"});
     if (host_.rooms_on && host_.rooms_on()) out.push_back({Item::kRooms, "Rooms"});
     if (host_.web_page_label) {
         if (std::string label = host_.web_page_label(); !label.empty()) {
@@ -86,6 +87,9 @@ void PauseScreen::Pick(Item item) {
         break;
     case Item::kSettings:
         if (host_.settings) host_.settings();
+        break;
+    case Item::kProfiles:
+        if (host_.profiles) host_.profiles();
         break;
     case Item::kInstrumentLab:
         if (host_.instrument_lab) host_.instrument_lab();

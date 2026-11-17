@@ -49,13 +49,41 @@ std::string SaveImportFlow::RestoreValue() const {
     return backups_.size() == 1 ? "1 backup" : std::to_string(backups_.size()) + " backups";
 }
 
+std::vector<profiles::Profile> SaveImportFlow::Profiles() const {
+    std::vector<profiles::Profile> out = host_.profiles ? host_.profiles().profiles : std::vector<profiles::Profile>();
+    if (out.empty()) out.push_back(profiles::Profile{profiles::kSdkXuid, "your profile"});
+    return out;
+}
+
+void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64_t selected) const {
+    const std::vector<profiles::Profile> list = Profiles();
+    if (list.size() == 1) {
+        box.options = {verb, "Cancel"};
+    } else {
+        box.lines.push_back("Which profile's save does it replace?");
+        for (size_t i = 0; i < list.size(); i++) {
+            box.options.push_back("Into " + list[i].name);
+            if (list[i].xuid == selected) box.selected = int(i);
+        }
+        box.options.push_back("Cancel");
+    }
+    box.cancel = int(box.options.size()) - 1;
+}
+
 std::string SaveImportFlow::ImportAbout() const {
     std::string about =
         "Brings your Rock Band 3 progress over from an Xbox 360. Copy the save to a USB stick on the "
         "360 (Settings > System > Storage), copy it to this PC with Horizon, Velocity or FATXplorer, "
         "then pick the package named band3, or the save.dat inside it. It replaces your save at the "
         "next start, and your current save is backed up first.";
-    if (pending_) about += "\n\nWaiting: " + pending_->source + ".";
+    if (pending_) {
+        about += "\n\nWaiting: " + pending_->source;
+        if (pending_->xuid && host_.profiles) {
+            const profiles::Store store = host_.profiles();
+            if (const profiles::Profile* p = profiles::Find(store, pending_->xuid)) about += ", for " + p->name;
+        }
+        about += ".";
+    }
     if (pending_ && !problem_.empty()) about += " The last start couldn't apply it: " + problem_;
     return about;
 }
@@ -120,14 +148,15 @@ void SaveImportFlow::Confirm(const si::Inspection& inspection, const std::filesy
     // the box's choice runs later, and a std::function copies what it holds
     auto save = std::make_shared<std::vector<uint8_t>>(inspection.save);
     Box box{.title = "Import Xbox 360 save",
-            .lines = {what, "It replaces your save the next time the game starts. Your current save "
-                            "is backed up first."},
-            .options = {"Import", "Cancel"},
-            .cancel = 1};
+            .lines = {what, "It replaces a save the next time the game starts. The save it replaces "
+                            "is backed up first."}};
     if (pending_) box.lines.push_back("It takes the place of the import already waiting.");
-    box.chosen = [this, save, source](int choice) {
-        if (choice != 0) return;
-        StageAndTell(si::Stage(folder_, *save, source), source);
+    AddProfileOptions(box, "Import", profiles::kSdkXuid);
+    const std::vector<profiles::Profile> list = Profiles();
+    box.chosen = [this, save, source, list](int choice) {
+        if (choice < 0 || size_t(choice) >= list.size()) return;
+        StageAndTell(si::Stage(folder_, *save, source, list[size_t(choice)].xuid),
+                     source + " for " + list[size_t(choice)].name);
     };
     if (host_.show_box) host_.show_box(std::move(box));
 }
@@ -153,14 +182,15 @@ void SaveImportFlow::Restore() {
 void SaveImportFlow::ConfirmRestore(const si::Backup& backup) {
     Box box{.title = "Restore this save?",
             .lines = {"The save from " + When(backup.stamp) +
-                          " replaces your save the next time the game starts. Your current save is "
-                          "backed up first."},
-            .options = {"Restore", "Cancel"},
-            .cancel = 1};
+                      " replaces a save the next time the game starts. The save it replaces is "
+                      "backed up first."}};
     if (pending_) box.lines.push_back("It takes the place of the import waiting.");
-    box.chosen = [this, backup](int choice) {
-        if (choice != 0) return;
-        StageAndTell(si::StageRestore(folder_, backup), "the backup from " + backup.stamp);
+    AddProfileOptions(box, "Restore", backup.xuid ? backup.xuid : profiles::kSdkXuid);
+    const std::vector<profiles::Profile> list = Profiles();
+    box.chosen = [this, backup, list](int choice) {
+        if (choice < 0 || size_t(choice) >= list.size()) return;
+        StageAndTell(si::StageRestore(folder_, backup, list[size_t(choice)].xuid),
+                     "the backup from " + backup.stamp + " for " + list[size_t(choice)].name);
     };
     if (host_.show_box) host_.show_box(std::move(box));
 }

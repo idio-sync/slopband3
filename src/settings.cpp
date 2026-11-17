@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "src/Content/profiles.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
 #include "Hooks/frame_pacing.h"
@@ -115,9 +116,10 @@ REXCVAR_DEFINE_STRING(music_video_fit, "fit", "Band3/Videos",
     "How a music video whose shape isn't the screen's is shown: fit (all of it, with black "
     "bars), fill (the whole screen, its edges cut off) or stretch");
 
-REXCVAR_DEFINE_STRING(username, "", "Band3/Game",
-    "Override the username (up to 15 characters): the profile's gamertag wherever the game "
-    "asks for it, online included. Empty keeps the profile's");
+REXCVAR_DEFINE_STRING(username, "", "Band3/Advanced/Retired",
+    "Retired: profiles have their own names now (Settings > Game > Profile). Given on the "
+    "command line (the test harness's --username), player 1's name for that session; in "
+    "band3.toml, only the first profile's name when band3 first makes its profiles");
 
 REXCVAR_DEFINE_BOOL(steam_deck_defaults, true, "Band3/Game",
     "On a Steam Deck, start fullscreen and letterboxed at the console's 60 Hz with vsync on "
@@ -134,8 +136,9 @@ REXCVAR_DEFINE_BOOL(score_history, true, "Band3/Game",
     "played and stars filters. Songs played on autoplay aren't kept");
 
 REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
-    "Players who join without a profile join as guests, without the game asking them to "
-    "choose one (No Profile, Sign In, Swap to User). Off, it asks, as on a console");
+    "Players who join while every profile is signed in join as guests, without the game "
+    "asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or "
+    "off, it asks, as on a console");
 
 REXCVAR_DEFINE_BOOL(duplicate_parts, false, "Band3/Game",
     "Let more than one player pick the same part, two guitarists or two drummers, in "
@@ -560,7 +563,7 @@ REXCVAR_DEFINE_BOOL(midi_guitar_invert_pedal, false, "Band3/Controllers/MIDI gui
 
 REXCVAR_DEFINE_BOOL(gocentral, false, "Band3/Online",
     "Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, "
-    "battles and setlist sharing. Needs gocentral_address and username set: the name is your "
+    "battles and setlist sharing. Needs gocentral_address, and player 1's profile named: the name is your "
     "account there, with no password, so pick one nobody else uses")
     .lifecycle(Lifecycle::kRequiresRestart);
 
@@ -1833,6 +1836,11 @@ double SongSpeed() { return g_song_speed; }
 double TrackSpeed() { return g_track_speed; }
 void SetSessionSongSpeed(double speed) { g_song_speed = speed; }
 void SetSessionTrackSpeed(double speed) { g_track_speed = speed; }
-std::string Username() { return g_username.Get(); }
+// pad 0's profile's name as the game started (src/Content/profiles.h), or the
+// setting before the profiles are open (the launcher)
+std::string Username() {
+    auto& profiles = band3::profiles::Live();
+    return profiles.IsStarted() ? profiles.StartupName() : g_username.Get();
+}
 
 }

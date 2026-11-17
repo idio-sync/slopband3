@@ -22,9 +22,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `username`<br>Profile name | *(empty)* | text | Override the username (up to 15 characters): the profile's gamertag wherever the game asks for it, online included. Empty keeps the profile's |
 | `lang`<br>Language | *(empty)* | *(empty)* Default, `eng` English, `esl` Spanish, `fre` French, `ita` Italian, `deu` German | Force a language: eng, esl (Spanish), fre, ita or deu. Empty uses the default *Applies at the next start.* |
-| `skip_profile_prompt`<br>Guests without a profile | `true` | `true`, `false` | Players who join without a profile join as guests, without the game asking them to choose one (No Profile, Sign In, Swap to User). Off, it asks, as on a console |
+| `skip_profile_prompt`<br>Guests without a profile | `true` | `true`, `false` | Players who join while every profile is signed in join as guests, without the game asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or off, it asks, as on a console |
 | `score_history`<br>Score history | `true` | `true`, `false` | Keep every finished song's results (score, stars, notes hit, streak, overdrive) in score_history.jsonl in the user data folder, for the web page's History tab and its played and stars filters. Songs played on autoplay aren't kept |
 
 ### Startup
@@ -340,7 +339,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, battles and setlist sharing. Needs gocentral_address and username set: the name is your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
+| `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, battles and setlist sharing. Needs gocentral_address, and player 1's profile named: the name is your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
 | `gocentral_address`<br>Server | *(empty)* | text | The GoCentral server to connect to: one you run, or one whose operator lets band3 connect. None is set by default *Applies at the next start.* |
 
 ## Other Apps
@@ -563,6 +562,7 @@ The SDK's settings band3_config.ini sets that the launcher's and the in-game set
 | `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
 | `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
 | `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
+| `username` | *(empty)* | text | Retired: profiles have their own names now (Settings &gt; Game &gt; Profile). Given on the command line (the test harness's --username), player 1's name for that session; in band3.toml, only the first profile's name when band3 first makes its profiles |
 | `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
 
 ## band3_config.ini

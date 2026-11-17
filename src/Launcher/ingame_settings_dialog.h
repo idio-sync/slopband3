@@ -19,6 +19,7 @@
 #include "launcher_settings.h"
 #include "ui/online_model.h"
 #include "ui/pause_screen.h"
+#include "ui/profiles_screen.h"
 #include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
@@ -83,6 +84,10 @@ struct InGameHost {
     // the overshell's PC Menu was picked (on the game thread) since last asked:
     // the pause menu opens
     std::function<bool()> pc_menu_requested;
+    // the game asked for the sign-in screen (on the game thread) since last
+    // asked, and the screen closed again (src/Hooks/profile_xam.h)
+    std::function<bool()> signin_requested;
+    std::function<void()> signin_closed;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
     OnlineHost online;
@@ -143,6 +148,8 @@ private:
         kCharacters,
         // the Liveless Rooms menu
         kRooms,
+        // the sign-in screen the game asked for, or the pause menu's Profiles
+        kProfiles,
         // the SDK's settings menu, which band3 opened: only the note over it
         kAllSettings,
     };
@@ -180,6 +187,8 @@ private:
     // (controllers only: an instrument's solo frets are stick clicks)
     struct PadReading {
         std::vector<NavPad> nav;
+        // the player (0-3) each of nav's readings is
+        std::vector<int> users;
         uint16_t chord_buttons = 0;
     };
     PadReading ReadPads();
@@ -209,6 +218,9 @@ private:
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
     std::unique_ptr<ui::RoomsScreen> rooms_;
+    std::unique_ptr<ui::ProfilesScreen> profiles_;
+    // the profiles were opened by the game's Sign In, not the pause menu
+    bool profiles_from_game_ = false;
     bool rooms_from_pause_ = false;
 
     // the banners, and what makes them

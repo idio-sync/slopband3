@@ -140,6 +140,28 @@ TEST_CASE("the save import's rows sit under Profile, Restore once there's a back
     CHECK(labels.back() == "Restore a backup");
 }
 
+TEST_CASE("the profiles come first under Profile, a row each, then New profile") {
+    Screen s;
+    const auto game = [&](RowOptions options) { return CategoryRows(*s.model, Category::kGame, options); };
+    const auto plain = game({});
+    const Section* profile = Named(plain, "Profile");
+    REQUIRE(profile);
+    for (const Row& r : profile->rows) CHECK(r.control != Control::kProfile);
+    // no Profile name row: the profiles have their names
+    const std::vector<std::string> labels = Labels(*profile);
+    CHECK(std::ranges::find(labels, "Profile name") == labels.end());
+    const auto sections = game({.profiles_shown = true, .profiles = {"Jake", "Sam"}});
+    profile = Named(sections, "Profile");
+    REQUIRE(profile);
+    REQUIRE(profile->rows.size() >= 3);
+    CHECK(profile->rows[0].control == Control::kProfile);
+    CHECK(profile->rows[0].label == "Jake");
+    CHECK(profile->rows[0].index == 0);
+    CHECK(profile->rows[1].label == "Sam");
+    CHECK(profile->rows[1].index == 1);
+    CHECK(profile->rows[2].control == Control::kNewProfile);
+}
+
 TEST_CASE("Lowest delay sits under the rows it sets") {
     Screen s;
     const auto display = s.Rows(Category::kDisplay);
@@ -207,7 +229,7 @@ TEST_CASE("each kind of row shows its value as the screen words it") {
     s.store.values["fullscreen"] = "true";
     CHECK(s.Value("fullscreen") == "Borderless");
     // empty text, folders at their default, a password
-    CHECK(s.Value("username") == "Not set");
+    CHECK(s.Value("music_video_ytdlp_path") == "Not set");
     CHECK(s.Value("user_data_root") == "Default");
     // a folder left at its default shows the folder that is
     s.env.cvars["user_data_root"].path_default = std::filesystem::path("C:/band3/user");
@@ -295,7 +317,7 @@ TEST_CASE("left and right change a value, and stop at its ends") {
     CHECK(Stepped(*s.model, s.Of("left_stick_deadzone_percentage"), -1, s.lists) == "0.14");
     CHECK(Stepped(*s.model, s.Of("background_fps"), 1, s.lists) == "5");
     // text has no steps: A types it
-    CHECK_FALSE(Stepped(*s.model, s.Of("username"), 1, s.lists));
+    CHECK_FALSE(Stepped(*s.model, s.Of("music_video_ytdlp_path"), 1, s.lists));
     // the window's mode goes through both its settings
     const Row mode = s.Of("fullscreen");
     const auto next = Stepped(*s.model, mode, 1, s.lists);
