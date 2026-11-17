@@ -127,6 +127,11 @@ std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
     if (status.state != rooms::State::kLoggedIn) return {};
     const int port = status.port_check_port ? status.port_check_port : liveless_port;
     const std::string label = "Port " + std::to_string(port) + ": ";
+    // just online: the check waits for the router to open the port
+    if (status.port_opening && status.port_check != rooms::PortCheck::kChecking &&
+        status.port_check != rooms::PortCheck::kUnsupported) {
+        return label + "opening it on the router...";
+    }
     switch (status.port_check) {
         case rooms::PortCheck::kNotChecked:
             // a server that checks says so as it logs the game in

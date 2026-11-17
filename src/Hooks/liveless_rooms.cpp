@@ -15,14 +15,16 @@
 #include "src/Net/native_socket.h"
 #include "src/Net/online.h"
 #include "src/Net/online_hooks.h"
+#include "src/Net/port_mapping.h"
 #include "src/settings.h"
 
 // liveless_rooms.h's client, wired to the game: a code the server finds a
 // game for becomes an invite to it (FakeInvite, as the harness's
 // liveless_invite), a player joining this game gets a NAT punch from the
 // game's own socket, the port check asks about liveless_port while the game is
-// online (its datagram taken off the game's socket by net_calls.cpp), and the
-// overshell's Friends button opens the Rooms menu.
+// online, once the router's port mapping is done with (its datagram taken off
+// the game's socket by net_calls.cpp), and the overshell's Friends button
+// opens the Rooms menu.
 
 extern "C" void __imp__PlatformMgr__ShowFriendsUI(PPCContext& ctx, uint8_t* base);
 
@@ -74,9 +76,12 @@ band3::rooms::Callbacks MakeCallbacks() {
     callbacks.on_join = JoinGame;
     callbacks.on_nat_punch = PunchTo;
     callbacks.log = [](const std::string& line) { REXLOG_INFO("{}", line); };
-    // the port players dial, liveless_port, while the game's online socket is open
+    // the port players dial, liveless_port, while the game's online socket is
+    // open; not before the router has been asked to open it (or 10 s on), or
+    // the check could come before the mapping and read the port closed
     callbacks.game_port = []() -> uint16_t {
-        return band3::liveless_join::GameOnline() ? band3::online::LivelessPort() : 0;
+        if (!band3::liveless_join::GameOnline() || !band3::port_mapping::Settled()) return 0;
+        return band3::online::LivelessPort();
     };
     return callbacks;
 }
@@ -111,6 +116,7 @@ Status GetStatus() {
     }
     status.advertised_ipv4 = g_advertised;
     status.game_socket_seen = liveless_join::GameOnline();
+    status.port_opening = status.game_socket_seen && !port_mapping::Settled();
     const liveless_join::Status join = liveless_join::GetStatus();
     status.join_waiting_online = join.waiting;
     status.join_error = join.error;

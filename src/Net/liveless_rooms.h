@@ -41,7 +41,8 @@ inline std::string_view StateName(State state) {
 // Whether players elsewhere reach this game: band3-rooms sends a datagram to
 // the game's port at the address the connection comes from, and the port is
 // open if it arrives within Session::kProbeWait. Checked each time the game
-// goes online, and when asked (CheckPort). A server without the check
+// goes online, once the router's port mapping is done with (port_mapping.h's
+// Settled: mapped, failed, or 10 s on), and when asked (CheckPort). A server without the check
 // (RBEnhanced's, the mock) never gets asked.
 enum class PortCheck {
     kNotChecked,   // not yet: the game isn't online, or the server hasn't said it checks
@@ -93,6 +94,9 @@ struct Status {
     PortCheck port_check = PortCheck::kNotChecked;
     uint16_t port_check_port = 0;
     bool port_check_supported = false;
+    // the game is online and the router is still being asked to open the
+    // port: the check waits for it
+    bool port_opening = false;
 };
 
 // Whether liveless_rooms is on and Start ran. Any thread; the game thread's

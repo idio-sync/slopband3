@@ -84,7 +84,8 @@ struct Callbacks {
     // a line for the log
     std::function<void(const std::string& line)> log;
     // the port to have the server check while the game is online (its
-    // online socket open), 0 while it isn't; asked every Tick
+    // online socket open) and the port can be checked (the router's been
+    // asked to open it), 0 until then; asked every Tick
     std::function<uint16_t()> game_port;
 };
 

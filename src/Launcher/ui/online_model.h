@@ -82,8 +82,8 @@ RoomsHeading RoomsHeadingFor(const rooms::Status& status);
 std::string RoomsFooter(const rooms::Status& status, int liveless_port);
 
 // The line under it while logged in: whether players reach this game on its
-// port ("Port 9103: open"), or when that'll be known. Empty when there's
-// nothing to say.
+// port ("Port 9103: open"), or when that'll be known (once online, once the
+// router has opened it). Empty when there's nothing to say.
 std::string RoomsPortLine(const rooms::Status& status, int liveless_port);
 
 // Discord's status as banners: the worker's notices (going online, a friend

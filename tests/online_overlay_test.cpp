@@ -122,6 +122,26 @@ TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     CHECK(RoomsPortLine(Rooms(State::kConnecting), 9103).empty());
 }
 
+TEST_CASE("the Rooms menu's port line says the check waits for the router to open the port") {
+    using band3::rooms::PortCheck;
+    using band3::rooms::State;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.game_socket_seen = true;
+    s.port_opening = true;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    // an earlier check's answer is old news until the port's open again
+    s.port_check = PortCheck::kClosed;
+    s.port_check_port = 9103;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    s.port_check = PortCheck::kChecking;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: checking...");
+    s.port_check = PortCheck::kUnsupported;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: this server can't check it");
+    s.port_check = PortCheck::kNotChecked;
+    s.port_opening = false;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
+}
+
 TEST_CASE("each port check that finds the port closed is a banner") {
     using band3::rooms::PortCheck;
     using band3::rooms::State;
