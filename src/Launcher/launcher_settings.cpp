@@ -429,7 +429,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",
-     .about = "How often the venue behind the track is drawn. Most venues' own is 30."},
+     .about = "How often the venue behind the track is drawn. Venue's own follows Rock Band 3 "
+              "Deluxe's Venue FPS (30 or 60); a number here overrides it."},
     {.cvar = "vsync", .category = kGraphics, .section = "Timing", .label = "VSync",
      .widget = kCheckbox, .shown_when = kWithoutFrameCap, .renderers = kWithEmulatedGpu,
      .about = "The emulated GPU waits for the display's refresh. Only with the frame rate cap "
@@ -586,7 +587,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "joypad_lag", .category = kControllers, .section = "Delay",
      .label = "Delay per controller type", .widget = kJoypadLag, .unit = "ms",
      .about = "The delay the game allows each kind of controller, for one that lags behind "
-              "the rest. Empty keeps the game's own."},
+              "the rest. Empty keeps the game's own. Wins over Rock Band 3 Deluxe's Controller "
+              "Input Offsets."},
     {.cvar = "left_out_controllers", .category = kControllers, .section = "Players",
      .label = "Left out of the band", .widget = kLeftOut,
      .about = "Controllers that play no part in the game, so the others take the players. Pick "

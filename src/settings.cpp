@@ -228,10 +228,10 @@ REXCVAR_DEFINE_BOOL(compress_character_textures, false, "Band3/Graphics",
     "characters loaded afterwards");
 
 REXCVAR_DEFINE_INT32(background_fps, 0, "Band3/Graphics",
-    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), "
-    "whatever the game's refresh rate, or that many fps (at most the refresh rate). RB3 "
-    "counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 "
-    "drew at 60")
+    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most, or "
+    "Rock Band 3 Deluxe's Venue FPS), whatever the game's refresh rate, or that many fps (at "
+    "most the refresh rate), over Deluxe's Venue FPS. RB3 counts it as if the game ran at 60, "
+    "so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60")
     .range(0, 240);
 
 // src/Hooks/frame_pacing.h says what the cap does in place of the vblank
@@ -490,7 +490,8 @@ REXCVAR_DEFINE_BOOL(xbox360_wireless_adapter, true, "Band3/Controllers",
 REXCVAR_DEFINE_STRING(joypad_lag, "", "Band3/Controllers",
     "Change the extra lag the game builds in per controller type, as type=ms, comma "
     "separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; "
-    "a blank part keeps the game's. The Instrument Lab's Lag tab shows each player's type")
+    "a blank part keeps the game's. The numbers it sets win over Rock Band 3 Deluxe's "
+    "Controller Input Offsets. The Instrument Lab's Lag tab shows each player's type")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 // Band3/Controllers/MIDI drums

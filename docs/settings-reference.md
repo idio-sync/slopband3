@@ -142,7 +142,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `rnd_sync`<br>Game frame sync | `1` | `-1` Game's pick, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
-| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue's own | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), whatever the game's refresh rate, or that many fps (at most the refresh rate). RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
+| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue's own | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most, or Rock Band 3 Deluxe's Venue FPS), whatever the game's refresh rate, or that many fps (at most the refresh rate), over Deluxe's Venue FPS. RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
 | `vsync`<br>VSync | `true` | `true`, `false` | Enable vertical sync |
 
 ### Performance
@@ -220,7 +220,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `joypad_lag`<br>Delay per controller type | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
+| `joypad_lag`<br>Delay per controller type | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. The numbers it sets win over Rock Band 3 Deluxe's Controller Input Offsets. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
 
 ### Players
 
