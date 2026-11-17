@@ -23,7 +23,7 @@ void NoteGameSocket(uint32_t guest_handle);
 void NoteSocketClosed(uint32_t guest_handle);
 
 // The game's online socket while it's open, null before the game goes online
-// and again once it leaves Play on Xbox Live and closes it. The kernel's
+// and again once it leaves Play Online and closes it. The kernel's
 // object table locks, so any thread asks.
 rex::system::object_ref<rex::system::XSocket> GameSocket();
 bool GameOnline();

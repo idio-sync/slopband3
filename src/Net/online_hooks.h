@@ -51,7 +51,7 @@ bool SetLivelessJoin(const std::string& host, uint16_t port);
 // first. Returns an error, or empty.
 std::string FakeInvite(const std::string& host, uint16_t port, bool force_flag);
 
-// Liveless: takes the game online as Play on Xbox Live in player 1's overshell
+// Liveless: takes the game online as Play Online in player 1's overshell
 // does (with Rock Band 3 Deluxe, refused with its warning when slots aren't
 // the standard four), for a join made before the player went online. Returns
 // an error, or empty once the game was asked; going online then takes a

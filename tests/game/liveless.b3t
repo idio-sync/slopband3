@@ -1,4 +1,4 @@
-# Takes a fresh profile online with Liveless and finds Xbox Live players, for
+# Takes a fresh profile online with Liveless and finds online players, for
 # two band3s on this PC to play together: run it on the host first, then on the
 # joiner, and the joiner joins the host's band. The host's game needs no
 # address to join (it searches, finds itself, and waits for players); the
@@ -21,7 +21,7 @@ press green until screen=manage_band_screen timeout=30s
 sleep 2s
 press red until screen=main_hub_screen timeout=30s
 sleep 2s
-# the overshell: Play on Xbox Live
+# the overshell: Play Online
 press start
 sleep 2s
 press down
@@ -33,7 +33,7 @@ press up
 sleep 1s
 press green
 sleep 2s
-# Play Now, Quickplay, Find Xbox Live Players
+# Play Now, Quickplay, Find Online Players
 press green
 sleep 3s
 press green

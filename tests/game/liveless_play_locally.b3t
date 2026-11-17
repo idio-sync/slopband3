@@ -1,5 +1,5 @@
 # Takes the game offline again from the overshell, as a player leaving online
-# play does: Xbox Live Options, then Play Locally. The game closes its online
+# play does: Online Options, then Play Locally. The game closes its online
 # socket, so band3 deletes the router's port mapping (port_mapping_status
 # goes removed). From the main hub, online, with the overshell closed, as
 # liveless_online.b3t leaves it:
@@ -12,7 +12,7 @@ expect screen=main_hub_screen
 rooms_status game_socket=true
 press start
 sleep 3s
-# Xbox Live Options, below Return
+# Online Options, below Return
 press down
 sleep 2s
 press green

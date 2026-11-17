@@ -82,7 +82,7 @@ struct Status {
     std::string last_join_user;
     uint32_t last_join_ipv4 = 0;
     // whether the game's online socket (NetDll_bind's) is open: it's gone
-    // online, and not left Play on Xbox Live since. A join and a NAT punch
+    // online, and not left Play Online since. A join and a NAT punch
     // both need it.
     bool game_socket_seen = false;
     // a join found while the game wasn't online yet, waiting for it to go

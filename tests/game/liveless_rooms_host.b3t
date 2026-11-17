@@ -21,7 +21,7 @@
 # The host stays at the main hub, not searching: a join by code is an invite,
 # which a host there lets in. It waits for the join (`joined`: its
 # NetSession::CheckJoinable let a player in), picks Choose Songs and waits
-# ("Waiting for Xbox LIVE Players...") until the joiner picks it too, then
+# ("Waiting for online players...") until the joiner picks it too, then
 # makes the setlist both see: 20th Century Boy, Finish Setlist.
 
 rooms_status state=logged_in code=HOST0001 game_socket=true

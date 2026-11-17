@@ -30,7 +30,7 @@ sleep 2s
 press red
 wait screen=main_hub_screen timeout=30s
 sleep 2s
-# the overshell: Play on Xbox Live
+# the overshell: Play Online
 press start
 sleep 2s
 press down

@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <utility>
 #include "src/Game/Modifiers.h"
+#include "src/Game/online_text.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
 
@@ -111,32 +112,46 @@ extern "C" REX_FUNC(ModifierManager____ct)
     __imp__ModifierManager____ct(ctx, base);
 }
 
-// Locale::Localize(Locale*, Symbol, bool fail) -> const char*, null for none:
-// an RB3E modifier the locale has no name for gets RB3E's. Rock Band 3 Deluxe
-// names only four, so the overshell showed gem shuffle and double bass blank.
-// The game's own strings win, as in RB3E's LocalizeHook.
-extern "C" REX_FUNC(Locale__Localize)
-{
-    const uint32_t token = ctx.r4.u32;
-    __imp__Locale__Localize(ctx, base);
-    if (ctx.r3.u32 || !token) return;
-    const char* name = rex::memory::GuestPtr<const char*>(base, token);
-    const char* label = band3::modifiers::FallbackName(name);
-    // the overshell's PC Menu (src/Hooks/overshell_pc_menu.cpp)
-    if (!label) label = band3::overshell::FallbackName(name);
-    if (!label) return;
+namespace {
 
-    // each name copied into guest memory once; the game keeps the pointer
+// band3's text in guest memory, copied there once; the game keeps the pointer
+uint32_t GuestText(uint8_t* base, const char* text) {
     static std::mutex mutex;
     static std::unordered_map<const char*, uint32_t> copies;
     std::lock_guard lock(mutex);
-    uint32_t& copy = copies[label];
+    uint32_t& copy = copies[text];
     if (!copy) {
-        const uint32_t size = static_cast<uint32_t>(std::strlen(label) + 1);
+        const uint32_t size = static_cast<uint32_t>(std::strlen(text) + 1);
         copy = rex::system::kernel_memory()->SystemHeapAlloc(size, 1);
-        std::memcpy(base + copy, label, size);
+        std::memcpy(base + copy, text, size);
     }
-    ctx.r3.u64 = copy;
+    return copy;
+}
+
+}  // namespace
+
+// Locale::Localize(Locale*, Symbol, bool fail) -> const char*, null for none.
+// Online play's text says "online" rather than Xbox LIVE, over the game's
+// (src/Game/online_text.h). Otherwise the game's own strings win, as in RB3E's
+// LocalizeHook, and an RB3E modifier the locale has no name for gets RB3E's:
+// Rock Band 3 Deluxe names only four, so the overshell showed gem shuffle and
+// double bass blank.
+extern "C" REX_FUNC(Locale__Localize)
+{
+    const uint32_t token = ctx.r4.u32;
+    const char* name = token ? rex::memory::GuestPtr<const char*>(base, token) : nullptr;
+    if (name) {
+        if (const char* text = band3::online_text::Text(name)) {
+            ctx.r3.u64 = GuestText(base, text);
+            return;
+        }
+    }
+    __imp__Locale__Localize(ctx, base);
+    if (ctx.r3.u32 || !name) return;
+    const char* label = band3::modifiers::FallbackName(name);
+    // the overshell's PC Menu (src/Hooks/overshell_pc_menu.cpp)
+    if (!label) label = band3::overshell::FallbackName(name);
+    if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
 // GameGemList::WillBeNoStrum(GameGemList*, const GameGem&): force HOPOs makes

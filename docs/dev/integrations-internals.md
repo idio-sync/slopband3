@@ -246,9 +246,9 @@ RB3Enhanced does, but only while the game is online.
   external address request, or UPnP's GetExternalIPAddress), so Discord's Ask to Join can hand
   it out from the menus. PCP has no such question; a router that speaks only PCP says its
   address when the game goes online and the port is mapped, and band3 keeps it from then on.
-- **Going online** (Play on Xbox Live, or a join taking the game online) maps the port. The
+- **Going online** (Play Online, or a join taking the game online) maps the port. The
   mapping lasts an hour and is renewed every half hour while the game stays online.
-- **Leaving online** (Xbox Live Options > Play Locally, or every player dropping out) deletes
+- **Leaving online** (Online Options > Play Locally, or every player dropping out) deletes
   the mapping a few seconds after the game closes its online socket. Joining a game closes it
   and opens it again at once, which keeps the mapping. Going online again maps it again.
 - **Closing band3** deletes it too.
@@ -286,8 +286,8 @@ Two band3s on one PC can play each other with a second `liveless_port`, as
   **RECONNECTING IN 10 S**) or what went wrong. **CHECK PORT** only shows once online, with a
   server that checks ports.
 - The join banner reads "Asking for HOST0001...", then "Joining host...", or "Going online to
-  join..." first when band3 takes the game online. The host's game shows "Waiting for Xbox
-  LIVE Players..." until the player who joined picks Choose Songs too. B in the menu goes back
+  join..." first when band3 takes the game online. The host's game shows "Waiting for
+  online players..." until the player who joined picks Choose Songs too. B in the menu goes back
   to the pause menu if you came from it; the game reads no buttons while the menu is open.
 
 #### Rooms port check
@@ -327,7 +327,7 @@ public address, and what each join did.
 | `the server stopped answering` | the server sent nothing for 30 s | ✓ |
 | `bad data from the server` | the server sent something band3 can't read. Before logging in, the address isn't a Rooms server | ✓ after logging in |
 | `not logged in to the Rooms server` | a join before the code came, or after the connection went | |
-| `the game isn't online yet: Play on Xbox Live first` | a join while the game is offline: before Play on Xbox Live, or after leaving it | |
+| `the game isn't online yet: Play Online first` | a join while the game is offline: before Play Online, or after leaving it | |
 | `a code is 1-8 letters and digits` | the code is empty, longer than eight characters, or contains something other than ASCII letters and digits | |
 | `no game with code <code>` | no one is logged in with that code: check it with the host, whose game must be running with Rooms on | |
 | `join denied (reason <n>)` | the server turned the join away for a reason band3 doesn't know | |
@@ -344,7 +344,7 @@ public address, and what each join did.
   settings if they're open. One request shows at a time; each goes after 30 s unanswered, as
   Discord's do. A song starting turns down any request waiting. The d-pad moves between the
   choices, and the game reads no buttons while a request is showing.
-- **Accept** goes online as **Play on Xbox Live** in the overshell does (a "Going online..."
+- **Accept** goes online as **Play Online** in the overshell does (a "Going online..."
   banner), then tells Discord yes, and the friend's band3 joins ("Stagehand is joining"). With
   Rock Band 3 Deluxe its rule for going online applies (the standard four slots); if the game
   doesn't go online within 30 s, the request is turned down and a banner says why.

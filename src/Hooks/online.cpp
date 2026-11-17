@@ -37,7 +37,7 @@ namespace {
 // StepSequenceJobStep's name, on the Xbox 360
 constexpr uint32_t kStepName = 0x08;
 
-// Play on Xbox Live from player 1's overshell, for a join made while offline:
+// Play Online from player 1's overshell, for a join made while offline:
 // the first local player in a slot asks to register online, the flow the menu
 // option starts (OvershellSlot::AttemptRegisterOnline). With Rock Band 3
 // Deluxe its option first refuses slots other than the standard four, "as it
@@ -242,7 +242,7 @@ std::string GoOnline() {
         })) {
         return "the game didn't answer: try again from the menus";
     }
-    REXLOG_INFO("liveless: taking the game online, as Play on Xbox Live in player 1's overshell");
+    REXLOG_INFO("liveless: taking the game online, as Play Online in player 1's overshell");
     return {};
 }
 

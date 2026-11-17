@@ -8,7 +8,7 @@ mapping through the game's life:
                 (port_mapping_status waiting, with external_ip where the router says it)
   online        going online from the overshell, as tests/game/liveless_online.b3t does,
                 maps the port (mapped, or failed)
-  left online   Xbox Live Options > Play Locally (tests/game/liveless_play_locally.b3t)
+  left online   Online Options > Play Locally (tests/game/liveless_play_locally.b3t)
                 deletes the mapping (removed; waiting after a failed one)
   online again  (pcp only) maps it again
   quit          deletes a mapping still there, and nothing else
@@ -132,7 +132,7 @@ SCENARIOS = {
 # Locally: the committed scripts, run as they are
 ONLINE = ["run tests/game/liveless_online.b3t"]
 LEAVE = ["run tests/game/liveless_play_locally.b3t"]
-# online again: the overshell opens on Play on Xbox Live once the game has left
+# online again: the overshell opens on Play Online once the game has left
 AGAIN = ["press start", "sleep 2s", "press green", "sleep 4s", "press up", "sleep 1s",
          "press green", "sleep 2s"]
 

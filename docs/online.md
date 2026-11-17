@@ -13,6 +13,10 @@ band3 players can play together (and probably with RB3Enhanced players, untested
 or Linux. So far it's been tested on one PC and on a local network, and two games on a Steam
 Deck have played a song together through [Liveless Rooms](#liveless-rooms-joining-by-code).
 
+band3's menus say "online" where Rock Band 3's said Xbox LIVE, so older guides' **Play on
+Xbox LIVE**, **Xbox LIVE Options** and **Find Xbox LIVE Players** are **Play Online**,
+**Online Options** and **Find Online Players** here.
+
 **Setup:** turn on **Play online** (`liveless`), name the profile player 1 starts with
 ([Profiles](settings.md#profiles)) as others should see you, then restart, or press Play on the
 [launcher](settings.md#the-launcher).
@@ -22,8 +26,8 @@ Deck have played a song together through [Liveless Rooms](#liveless-rooms-joinin
 1. The host leaves **Game to join** (`liveless_connect`) at `127.0.0.1`. Each joining player
    sets it to the host's address: the local one on the same network, the public one over the
    internet. To join by code instead, use [Liveless Rooms](#liveless-rooms-joining-by-code).
-2. Everyone presses Start for the overshell, picks **Play on Xbox Live**, backs out, then
-   picks Play Now → Quickplay → **Find Xbox Live Players**. The host has to search too, or
+2. Everyone presses Start for the overshell, picks **Play Online**, backs out, then
+   picks Play Now → Quickplay → **Find Online Players**. The host has to search too, or
    joining players are turned away.
 3. Once the others show in the host's band, the host picks **Play With Current Lineup**.
 
@@ -36,7 +40,7 @@ two band3s on one PC can play each other.
 
 With **Open the port on the router** (`liveless_port_mapping`, on by default), band3 asks the
 router to forward UDP 9103 to this PC, as RB3Enhanced does, but only while the game is online
-(from **Play on Xbox Live** until you leave online or close band3). While the port is open,
+(from **Play Online** until you leave online or close band3). While the port is open,
 anyone on the internet can send packets to the game's 2010 network code, so band3 keeps it
 closed the rest of the time. Turn it off (then restart) to leave the router alone. How it
 works: [internals](dev/integrations-internals.md#port-mapping).
@@ -80,7 +84,7 @@ port](#checking-your-port)). Its README has every setting.
 **The Rooms menu** shows your code, large, to give to players joining you, then **JOIN A
 FRIEND**, **CHECK PORT** and **CLOSE**, and small lines with the server, the connection's
 state and whether friends can reach your game. Open it with **F10** (`bind_liveless_rooms`),
-with **Rooms** in the pause menu (Escape), or once online with **Xbox Live Options** →
+with **Rooms** in the pause menu (Escape), or once online with **Online Options** →
 **Invite Friends** in the overshell.
 
 <img src="images/rooms-menu.png" alt="Over the darkened main menu, Rock Band 3's pause container: YOUR CODE, HOST0001 in large yellow letters, JOIN A FRIEND selected, CLOSE, and 127.0.0.1, logged in" width="400"> <img src="images/rooms-code-entry.png" alt="Join a Friend in the same container: HOST00 typed so far over a 6 by 6 grid of letters and digits, then Delete and Done" width="400">
@@ -94,7 +98,7 @@ doesn't retry when the server refused the login: that needs a fix on your side.
    type it) and pick **Done** (Start, or Enter). Codes are 1-8 letters and digits, in either
    case.
 2. A banner at the top of the screen follows the join. If your game isn't online yet, band3
-   takes it online first, as **Play on Xbox Live** does. With Rock Band 3 Deluxe that needs
+   takes it online first, as **Play Online** does. With Rock Band 3 Deluxe that needs
    its standard four slots (guitar or keys, drums, vocals, guitar or keys), or it shows its
    warning in your overshell and the join stops: fix the slots and join again.
 3. Your game joins the host's band. Then you both pick Play Now → Quickplay → **Choose
