@@ -56,6 +56,22 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 - Per-type controller lag
 - The **Instrument Lab** (F6): a virtual instrument and a view of what the game reads from each one
 
+**Playing online** (no Xbox Live)
+- Join friends from Discord: press **Ask to Join** on a friend's Discord activity, they accept
+  in band3, and your game goes online and joins their band by itself. Needs Discord, **Play
+  online** and the host's UDP 9103 reachable (experimental, off by default;
+  [how](docs/integrations.md#ask-to-join))
+- Join by room code through a Liveless Rooms server, such as
+  [band3-rooms](https://github.com/idio-sync/band3-rooms) run at home or on a small VPS: the
+  Rooms menu (F10, or Escape > Rooms) shows your code and joins a friend's
+- Or join by address, with no server at all ([Liveless](docs/integrations.md#liveless-online-play))
+- Rock Central's online features (leaderboards, Battles) through a
+  [GoCentral](https://github.com/ihatecompvir/GoCentral) server you run or are allowed to use
+  (none is set; RBEnhanced's servers are for RB3Enhanced, so
+  [ask them first](docs/integrations.md#gocentral-rock-central))
+
+<img src="docs/images/discord-join-request.png" alt="A friend's request over the main menu, in the pause menu's style: JOIN REQUEST, Stagehand wants to join your band, with ACCEPT and DECLINE" width="400"> <img src="docs/images/rooms-menu.png" alt="The Rooms menu: YOUR CODE HOST0001 in large type, then JOIN A FRIEND and CLOSE" width="400">
+
 **Integrations** (RB3Enhanced-compatible)
 - Network events over UDP: Stage Kit lighting, song, band and venue info
 - Stage Kits lit directly: Santroller and Xbox 360 Stage Kits plugged in by USB, and the Pico W wireless kits from [rb3e-stagekit-networked](https://github.com/idio-sync/rb3e-stagekit-networked) found and tested from Settings > Lights, with a Wi-Fi hotspot of band3's own for them to join
@@ -66,9 +82,7 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
 - A karaoke page for a screen facing the room: the lyrics as they're sung, in the game's own font and art
 - Script functions, modifiers and unlock options, so Deluxe's RB3E features work
 - Song source icons in the song list, from Deluxe's icons
-- Rock Central's online features (leaderboards, Battles) through a [GoCentral](https://github.com/ihatecompvir/GoCentral) server you run or are allowed to use (none is set; RBEnhanced's servers are for RB3Enhanced, so [ask them first](docs/integrations.md#gocentral-rock-central))
-- Online play without Xbox Live (Liveless): by address, or by room code through a Liveless Rooms server (F10), such as [band3-rooms](https://github.com/idio-sync/band3-rooms) run at home
-- Discord Rich Presence, and Ask to Join: Discord friends join your game once you accept in band3 ([off by default for now](docs/integrations.md#ask-to-join))
+- Discord Rich Presence: the song you're playing on your Discord profile
 - Scrobbling to Last.fm and ListenBrainz
 - Home Assistant: what the game is doing, and the Stage Kit lights, over MQTT or a webhook
 
