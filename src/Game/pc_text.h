@@ -190,4 +190,4 @@ inline const char* Text(std::string_view token) {
     return nullptr;
 }
 
-}  // namespace band3::online_text
+}  // namespace band3::pc_text
