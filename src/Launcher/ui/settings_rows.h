@@ -72,6 +72,9 @@ enum class Control {
     // the Discord song request bot (song_requests.h): A pairs with one found,
     // or unpairs
     kRequestsBot,
+    // tests the Rooms server typed in (liveless_rooms_check.h): its ping, and
+    // band3-rooms' version
+    kRoomsCheck,
     // stages a save from an Xbox 360 for the next start (save_import.h)
     kImportSave,
     // stages a save an import or restore backed up

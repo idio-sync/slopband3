@@ -60,11 +60,13 @@ CLIENT_HELLO, CLIENT_LOGIN, PONG, JOIN_REQUEST = 0, 1, 2, 3
 # server -> client; the numbers overlap the other direction's
 SERVER_HELLO, LOGGED_IN, PING, JOIN_RESPONSE, JOIN_DENIED, NAT_PUNCH = 0, 1, 2, 3, 4, 5
 # band3's own packets, clear of both directions' numbers: band3-rooms sends
-# SERVER_FEATURES (server -> client) to band3 alone, and band3 sends PORT_CHECK_REQUEST
-# (client -> server) only to a server that did. The mock has neither feature, as
-# RBEnhanced's server hasn't; the codec is here for the golden vectors.
+# SERVER_FEATURES and SERVER_INFO (server -> client) to band3 alone, and band3 sends
+# PORT_CHECK_REQUEST and ECHO_REQUEST (client -> server) only to a server that said it
+# takes them. The mock has none of them, as RBEnhanced's server hasn't; the codec is
+# here for the golden vectors.
 SERVER_FEATURES, PORT_CHECK_REQUEST = 0xB0, 0xB1
-FEATURE_PORT_CHECK = 1
+SERVER_INFO, ECHO_REQUEST, ECHO_REPLY = 0xB2, 0xB3, 0xB4
+FEATURE_PORT_CHECK, FEATURE_ECHO = 1, 2
 TOKEN_SIZE = 16
 # a port check's UDP datagram: this, then the token
 PROBE_MAGIC = b"B3PC"
@@ -88,6 +90,8 @@ _JOIN_DENIED = struct.Struct(">B")
 _NAT_PUNCH = struct.Struct(">4s")
 _SERVER_FEATURES = struct.Struct(">I")
 _PORT_CHECK_REQUEST = struct.Struct(">H16s")
+_SERVER_INFO = struct.Struct(">I32s")
+_ECHO = struct.Struct(">I")
 
 ClientHello = collections.namedtuple(
     "ClientHello", "emulator language version protocol", defaults=(PROTOCOL_VERSION,))
@@ -101,6 +105,9 @@ JoinDenied = collections.namedtuple("JoinDenied", "reason")
 NatPunchRequest = collections.namedtuple("NatPunchRequest", "public_ipv4")
 ServerFeatures = collections.namedtuple("ServerFeatures", "features")
 PortCheckRequest = collections.namedtuple("PortCheckRequest", "port token")
+ServerInfo = collections.namedtuple("ServerInfo", "features version")
+EchoRequest = collections.namedtuple("EchoRequest", "sequence")
+EchoReply = collections.namedtuple("EchoReply", "sequence")
 
 
 def frame(type_, body=b""):
@@ -297,6 +304,33 @@ def encode_port_check_request(request):
 def decode_port_check_request(body):
     fields = _unpack(_PORT_CHECK_REQUEST, body)
     return None if fields is None else PortCheckRequest(*fields)
+
+
+def encode_server_info(info):
+    return frame(SERVER_INFO, _SERVER_INFO.pack(info.features, _cstr(info.version, 0x20)))
+
+
+def decode_server_info(body):
+    fields = _unpack(_SERVER_INFO, body)
+    return None if fields is None else ServerInfo(fields[0], _text(fields[1]))
+
+
+def encode_echo_request(request):
+    return frame(ECHO_REQUEST, _ECHO.pack(request.sequence))
+
+
+def decode_echo_request(body):
+    fields = _unpack(_ECHO, body)
+    return None if fields is None else EchoRequest(fields[0])
+
+
+def encode_echo_reply(reply):
+    return frame(ECHO_REPLY, _ECHO.pack(reply.sequence))
+
+
+def decode_echo_reply(body):
+    fields = _unpack(_ECHO, body)
+    return None if fields is None else EchoReply(fields[0])
 
 
 def port_probe(token):

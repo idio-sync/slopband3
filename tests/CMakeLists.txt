@@ -119,6 +119,7 @@ add_executable(band3_tests
     liveless_rooms_protocol_test.cpp
     song_requests_test.cpp
     liveless_rooms_client_test.cpp
+    liveless_rooms_check_test.cpp
     mqtt_protocol_test.cpp
     mqtt_client_test.cpp
     ha_entities_test.cpp
@@ -270,6 +271,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/local_address.cpp
     ${BAND3_ROOT}/src/Net/ha_entities.cpp
     ${BAND3_ROOT}/src/Net/ha_commands.cpp
+    ${BAND3_ROOT}/src/Net/liveless_rooms_check.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_client.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_protocol.cpp
     ${BAND3_ROOT}/src/Net/mqtt_client.cpp

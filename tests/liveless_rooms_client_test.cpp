@@ -273,6 +273,17 @@ TEST_CASE("unknown and short packets are ignored") {
     CHECK(h.session.status().code == "ABCD2345");
 }
 
+TEST_CASE("band3-rooms' info after its hello is logged, and the login goes on") {
+    Harness h;
+    h.session.Connected(h.now);
+    CHECK(Hex(h.Feed("server_hello")) == Hex(GoldenBytes("client_login")));
+    CHECK(h.Feed("server_info").empty());
+    CHECK(h.Logged("the server is band3-rooms 0.3.0"));
+    h.Feed("server_logged_in");
+    CHECK(h.session.status().state == State::kLoggedIn);
+    CHECK(h.session.status().code == "ABCD2345");
+}
+
 TEST_CASE("a server that turns the connection away fails it") {
     Harness h;
     h.session.Connected(h.now);

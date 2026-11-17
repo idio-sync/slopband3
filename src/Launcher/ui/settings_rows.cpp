@@ -420,6 +420,15 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 section.rows.insert(token + 1, ControlRow(Control::kListenBrainzCheck, "Check token"));
             }
         }
+        // under the Rooms server, while it shows
+        if (category == Category::kOnline && name == "Online play") {
+            const auto server = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "liveless_rooms_server";
+            });
+            if (server != section.rows.end()) {
+                section.rows.insert(server + 1, ControlRow(Control::kRoomsCheck, "Test connection"));
+            }
+        }
         // under Song requests, while it's on
         if (category == Category::kOnline && name == "Discord song requests" &&
             AsBool(model.Value("requests_enabled"))) {

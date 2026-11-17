@@ -244,6 +244,29 @@ TEST_CASE("each kind of row shows its value as the screen words it") {
     CHECK(s.Value("content_folders") == "2 folders");
 }
 
+TEST_CASE("online play: Test connection sits under the Rooms server, while it shows") {
+    Screen s;
+    s.store.values["liveless"] = "true";
+    const auto without = s.Rows(Category::kOnline);
+    const Section* online = Named(without, "Online play");
+    REQUIRE(online);
+    CHECK(std::ranges::none_of(online->rows, [](const Row& r) {
+        return r.kind == RowKind::kControl && r.control == Control::kRoomsCheck;
+    }));
+    s.store.values["liveless_rooms"] = "true";
+    const auto rows = s.Rows(Category::kOnline);
+    online = Named(rows, "Online play");
+    REQUIRE(online);
+    const auto server = std::ranges::find_if(online->rows, [](const Row& r) {
+        return r.setting && r.setting->cvar == "liveless_rooms_server";
+    });
+    REQUIRE(server != online->rows.end());
+    REQUIRE(server + 1 != online->rows.end());
+    CHECK((server + 1)->kind == RowKind::kControl);
+    CHECK((server + 1)->control == Control::kRoomsCheck);
+    CHECK((server + 1)->label == "Test connection");
+}
+
 TEST_CASE("scrobbling: the Last.fm account says whose it is, and Check token sits under the token") {
     Screen s;
     s.store.values["lastfm_enabled"] = "true";

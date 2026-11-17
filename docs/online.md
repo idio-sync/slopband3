@@ -72,6 +72,13 @@ joining each other needs the same server. As with [GoCentral](#gocentral-rock-ce
 RBEnhanced before using theirs. The server knows you by your name alone, so band3 won't log
 in while it's blank or "User".
 
+**Test connection**, under **Rooms server** in Settings > Online, connects to the server as
+it's typed (saved or not, and without logging in or restarting) and shows your ping to it,
+then, for a band3-rooms 0.3.0 or later, its version: `34 ms, v0.3.0`. Select the row for the
+details: the round trips it timed, or why it couldn't connect. Another Rooms server (RBEnhanced's,
+or an older band3-rooms) shows the ping alone. The ping is to the server, not to the friends
+you play with: your game connects to theirs directly.
+
 **Running a server:** [band3-rooms](https://github.com/idio-sync/band3-rooms) is a Rooms
 server small enough to run at home: a Docker image (`ghcr.io/idio-sync/band3-rooms`), an
 Unraid template, or one program to build with Go. Set its `ROOMS_ADDRESS` to the name players

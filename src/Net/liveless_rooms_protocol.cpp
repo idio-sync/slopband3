@@ -21,6 +21,8 @@ constexpr size_t kNatPunchRequestSize = 4;
 // and band3's own
 constexpr size_t kServerFeaturesSize = 4;
 constexpr size_t kPortCheckRequestSize = 2 + kTokenSize;
+constexpr size_t kServerInfoSize = 4 + kServerVersionField;
+constexpr size_t kEchoSize = 4;
 
 constexpr size_t kGamertagField = 16, kVersionField = 0x30, kLanguageField = 3,
                  kCodeField = kMaxCodeLength;
@@ -183,6 +185,25 @@ Bytes Encode(const PortCheckRequest& request) {
     return w.Done();
 }
 
+Bytes Encode(const ServerInfo& info) {
+    Writer w(static_cast<uint8_t>(ServerType::Info), kServerInfoSize);
+    w.Be(info.features, 4);
+    w.Text(info.version, kServerVersionField, kServerVersionField - 1);
+    return w.Done();
+}
+
+Bytes Encode(const EchoRequest& request) {
+    Writer w(static_cast<uint8_t>(ClientType::EchoRequest), kEchoSize);
+    w.Be(request.sequence, 4);
+    return w.Done();
+}
+
+Bytes Encode(const EchoReply& reply) {
+    Writer w(static_cast<uint8_t>(ServerType::EchoReply), kEchoSize);
+    w.Be(reply.sequence, 4);
+    return w.Done();
+}
+
 Bytes PortProbe(const Token& token) {
     Bytes probe(kProbeMagic, kProbeMagic + sizeof(kProbeMagic));
     probe.insert(probe.end(), token.begin(), token.end());
@@ -257,6 +278,16 @@ std::optional<ServerMessage> DecodeServer(const Frame& frame) {
     case ServerType::Features:
         if (size < kServerFeaturesSize) return std::nullopt;
         return ServerFeatures{static_cast<uint32_t>(r.Be(4))};
+    case ServerType::Info: {
+        if (size < kServerInfoSize) return std::nullopt;
+        ServerInfo info;
+        info.features = static_cast<uint32_t>(r.Be(4));
+        info.version = r.Text(kServerVersionField);
+        return info;
+    }
+    case ServerType::EchoReply:
+        if (size < kEchoSize) return std::nullopt;
+        return EchoReply{static_cast<uint32_t>(r.Be(4))};
     }
     return Unknown{frame.type};
 }
@@ -299,6 +330,9 @@ std::optional<ClientMessage> DecodeClient(const Frame& frame) {
         request.token = r.Array<kTokenSize>();
         return request;
     }
+    case ClientType::EchoRequest:
+        if (size < kEchoSize) return std::nullopt;
+        return EchoRequest{static_cast<uint32_t>(r.Be(4))};
     }
     return Unknown{frame.type};
 }

@@ -18,7 +18,10 @@
 #include "src/Launcher/launcher_style.h"
 #include "src/Lights/hotspot.h"
 #include "src/Lights/lights.h"
+#include "src/Net/liveless_rooms_check.h"
+#include "src/Net/liveless_rooms_client.h"
 #include "src/Net/scrobble_account.h"
+#include "src/build_tag.h"
 #include "src/Net/song_requests.h"
 #include "src/paths.h"
 #include "widgets.h"
@@ -266,6 +269,12 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kPattern: return kPatterns[lights_pattern_].first;
         case Control::kLightsOff: return "Send";
         case Control::kRequestsBot: return RequestsBotValue();
+        case Control::kRoomsCheck: {
+            const rooms::ServerCheck check = rooms::CurrentServerCheck();
+            // a test of another server says nothing of this one
+            if (check.server != model_.Value("liveless_rooms_server")) return "Test";
+            return rooms::ServerCheckValue(check);
+        }
         case Control::kListenBrainzCheck: {
             using State = scrobble::TokenCheck::State;
             const scrobble::TokenCheck check = scrobble::CurrentTokenCheck();
@@ -644,6 +653,17 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     case Control::kRequestsBot:
         if (delta == 0) RequestsBot();
         break;
+    case Control::kRoomsCheck: {
+        if (delta != 0) break;
+        const std::string server = model_.Value("liveless_rooms_server");
+        if (server.empty()) {
+            Note("Type the Rooms server in first", color::kWarn);
+            break;
+        }
+        REXLOG_INFO("Settings: testing the connection to the Rooms server {}", server);
+        rooms::StartServerCheck(server, rooms::HelloVersion(BuildTag()));
+        break;
+    }
     case Control::kListenBrainzCheck: {
         if (delta != 0) break;
         const std::string token = model_.Value("listenbrainz_token");
@@ -1685,6 +1705,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kListenBrainzCheck:
             about = "Asks ListenBrainz whether the token above is right, and whose account it's for.";
             break;
+        case Control::kRoomsCheck:
+            about = "Connects to the Rooms server above and times a few round trips to it, without logging in: "
+                    "your ping to it, and band3-rooms' version. Friends joining you each have their own ping to it.";
+            break;
         case Control::kRequestsBot:
             about = "The band3-bot this game takes song requests from. Select it to pair with one "
                     "found on your network: it shows a code to type in Discord as /pair <code>. "
@@ -1706,6 +1730,21 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         Paragraph(dl, text, x + 14, y, width - 14, color);
         dl->AddRectFilled(At(x, start + 4), At(x + 4, y - 4), color);
     };
+    if (row.kind == RowKind::kControl && row.control == Control::kRoomsCheck) {
+        const rooms::ServerCheck check = rooms::CurrentServerCheck();
+        if (check.server == model_.Value("liveless_rooms_server")) {
+            switch (check.state) {
+            case rooms::ServerCheck::State::kChecking:
+                chip(rooms::ServerCheckDetail(check), ChipKind::kInfo);
+                break;
+            case rooms::ServerCheck::State::kReachable:
+                note(rooms::ServerCheckDetail(check), color::kGood);
+                break;
+            case rooms::ServerCheck::State::kFailed: note(rooms::ServerCheckDetail(check), color::kBad); break;
+            case rooms::ServerCheck::State::kIdle: break;
+            }
+        }
+    }
     if (row.kind == RowKind::kControl && row.control == Control::kRequestsBot) {
         using Pairing = requests::Status::Pairing;
         const requests::Status s = requests::Current();

@@ -233,6 +233,25 @@ TEST_CASE("band3's own packets encode and decode as band3-rooms has them") {
     CHECK_FALSE(DecodeClient(MakeFrame(static_cast<uint8_t>(ClientType::PortCheckRequest), 17)));
 }
 
+TEST_CASE("the server's info and the echoes encode and decode as band3-rooms has them") {
+    CHECK(Hex(Encode(ServerInfo{kFeaturePortCheck | kFeatureEcho, "0.3.0"})) == GoldenHex("server_info"));
+    const auto info = As<ServerInfo>(DecodeServer(GoldenFrame("server_info")));
+    CHECK(info.features == (kFeaturePortCheck | kFeatureEcho));
+    CHECK(info.version == "0.3.0");
+    CHECK(Hex(Encode(EchoRequest{0x01020304})) == GoldenHex("echo_request"));
+    CHECK(Hex(Encode(EchoReply{0x01020304})) == GoldenHex("echo_reply"));
+    CHECK(As<EchoRequest>(DecodeClient(GoldenFrame("echo_request"))).sequence == 0x01020304);
+    CHECK(As<EchoReply>(DecodeServer(GoldenFrame("echo_reply"))).sequence == 0x01020304);
+    CHECK_FALSE(DecodeServer(MakeFrame(static_cast<uint8_t>(ServerType::Info), 35)));
+    CHECK_FALSE(DecodeServer(MakeFrame(static_cast<uint8_t>(ServerType::EchoReply), 3)));
+    CHECK_FALSE(DecodeClient(MakeFrame(static_cast<uint8_t>(ClientType::EchoRequest), 3)));
+    // a version too long for its field keeps room for the NUL
+    const Bytes long_info = Encode(ServerInfo{0, std::string(40, 'v')});
+    CHECK(long_info.size() == kHeaderSize + 4 + kServerVersionField);
+    CHECK(As<ServerInfo>(DecodeServer(Frame{long_info[3], Bytes(long_info.begin() + kHeaderSize, long_info.end())}))
+              .version == std::string(kServerVersionField - 1, 'v'));
+}
+
 TEST_CASE("a port check's datagram is the magic and the token, and nothing else is") {
     const Bytes probe = GoldenBytes("port_check_probe");
     CHECK(Hex(PortProbe(GoldenToken())) == GoldenHex("port_check_probe"));

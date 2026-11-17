@@ -5,6 +5,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #include "liveless_rooms.h"
@@ -22,6 +23,13 @@ namespace band3::rooms {
 inline std::string Ipv4Text(uint32_t address) {
     return std::to_string(address & 0xFF) + "." + std::to_string((address >> 8) & 0xFF) + "." +
            std::to_string((address >> 16) & 0xFF) + "." + std::to_string(address >> 24);
+}
+
+// The version band3's hello sends, as RB3Enhanced sends its own build: the
+// project's GitHub name first, so a server's operator can tell band3 apart (and
+// allow or refuse it) even when the hello's 47 characters cut the tag.
+inline std::string HelloVersion(std::string_view build_tag) {
+    return (std::string("idio-sync/band3 ") + std::string(build_tag)).substr(0, 47);
 }
 
 // A join code as the server keeps them, in upper case. Returns why `code`

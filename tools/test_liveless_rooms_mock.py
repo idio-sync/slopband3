@@ -136,6 +136,21 @@ class GoldenTest(unittest.TestCase):
                                  rooms.decode_port_check_request, rooms.encode_port_check_request)
         self.assertEqual(request, rooms.PortCheckRequest(9103, KEY))
 
+    def test_server_info(self):
+        info = self.roundtrip("server_info", rooms.SERVER_INFO,
+                              rooms.decode_server_info, rooms.encode_server_info)
+        self.assertEqual(info, rooms.ServerInfo(rooms.FEATURE_PORT_CHECK | rooms.FEATURE_ECHO, "0.3.0"))
+
+    def test_echo_request(self):
+        request = self.roundtrip("echo_request", rooms.ECHO_REQUEST,
+                                 rooms.decode_echo_request, rooms.encode_echo_request)
+        self.assertEqual(request, rooms.EchoRequest(0x01020304))
+
+    def test_echo_reply(self):
+        reply = self.roundtrip("echo_reply", rooms.ECHO_REPLY,
+                               rooms.decode_echo_reply, rooms.encode_echo_reply)
+        self.assertEqual(reply, rooms.EchoReply(0x01020304))
+
     def test_port_check_probe(self):
         probe = self.golden["port_check_probe"]
         self.assertEqual(rooms.port_probe(KEY), probe)
@@ -147,7 +162,8 @@ class GoldenTest(unittest.TestCase):
         theirs = {rooms.CLIENT_HELLO, rooms.CLIENT_LOGIN, rooms.PONG, rooms.JOIN_REQUEST,
                   rooms.SERVER_HELLO, rooms.LOGGED_IN, rooms.PING, rooms.JOIN_RESPONSE,
                   rooms.JOIN_DENIED, rooms.NAT_PUNCH}
-        self.assertFalse({rooms.SERVER_FEATURES, rooms.PORT_CHECK_REQUEST} & theirs)
+        self.assertFalse({rooms.SERVER_FEATURES, rooms.PORT_CHECK_REQUEST, rooms.SERVER_INFO,
+                          rooms.ECHO_REQUEST, rooms.ECHO_REPLY} & theirs)
 
     def test_every_vector_has_a_test(self):
         tested = {name[len("test_"):] for name in dir(self) if name.startswith("test_")}

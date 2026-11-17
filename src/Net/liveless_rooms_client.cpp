@@ -1,28 +1,11 @@
 #include "liveless_rooms_client.h"
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#include <cerrno>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
-
 #include <algorithm>
 #include <cstdio>
 #include <random>
 #include <utility>
 #include <variant>
+#include "liveless_rooms_socket.h"
 #include "native_socket.h"
 
 namespace band3::rooms {
@@ -37,74 +20,7 @@ constexpr auto kConnectTimeout = 4s;
 // whether to stop
 constexpr auto kWake = 250ms;
 
-#ifdef _WIN32
-using socket_t = SOCKET;
-constexpr socket_t kNoSocket = INVALID_SOCKET;
-void CloseSocket(socket_t s) { closesocket(s); }
-int LastError() { return WSAGetLastError(); }
-bool InProgress(int error) { return error == WSAEWOULDBLOCK || error == WSAEINPROGRESS; }
-bool Refused(int error) { return error == WSAECONNREFUSED; }
-bool SetNonBlocking(socket_t s) {
-    u_long on = 1;
-    return ioctlsocket(s, FIONBIO, &on) == 0;
-}
-constexpr int kSendFlags = 0;
-#else
-using socket_t = int;
-constexpr socket_t kNoSocket = -1;
-void CloseSocket(socket_t s) { close(s); }
-int LastError() { return errno; }
-bool InProgress(int error) { return error == EINPROGRESS || error == EWOULDBLOCK || error == EAGAIN; }
-bool Refused(int error) { return error == ECONNREFUSED; }
-bool SetNonBlocking(socket_t s) {
-    const int flags = fcntl(s, F_GETFL, 0);
-    return flags >= 0 && fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0;
-}
-// a server that went away is an error to send to, not a SIGPIPE
-#ifdef MSG_NOSIGNAL
-constexpr int kSendFlags = MSG_NOSIGNAL;
-#else
-constexpr int kSendFlags = 0;
-#endif
-#endif
-
-// what select found on one socket within `wait`
-enum class Ready { kNone, kYes, kError };
-Ready Wait(socket_t s, bool write, std::chrono::milliseconds wait) {
-    fd_set set, errors;
-    FD_ZERO(&set);
-    FD_ZERO(&errors);
-    FD_SET(s, &set);
-    FD_SET(s, &errors);
-    timeval timeout{static_cast<long>(wait.count() / 1000), static_cast<long>((wait.count() % 1000) * 1000)};
-#ifdef _WIN32
-    const int nfds = 0;  // ignored on Windows
-#else
-    const int nfds = s + 1;
-#endif
-    // Windows reports a failed connect in the error set, not as writable
-    const int n = select(nfds, write ? nullptr : &set, write ? &set : nullptr, &errors, &timeout);
-    if (n < 0) return Ready::kError;
-    return n == 0 ? Ready::kNone : Ready::kYes;
-}
-
-// all of `bytes`, waiting a little for room if the socket has none; false if
-// the connection is gone
-bool SendAll(socket_t s, const Bytes& bytes) {
-    size_t sent = 0;
-    while (sent < bytes.size()) {
-        const int n = static_cast<int>(send(s, reinterpret_cast<const char*>(bytes.data() + sent),
-                                            static_cast<int>(bytes.size() - sent), kSendFlags));
-        if (n > 0) {
-            sent += static_cast<size_t>(n);
-        } else if (n < 0 && InProgress(LastError())) {
-            if (Wait(s, true, 1000ms) != Ready::kYes) return false;
-        } else {
-            return false;
-        }
-    }
-    return true;
-}
+using namespace sockets;
 
 }  // namespace
 
@@ -191,6 +107,10 @@ void Session::Handle(const Frame& frame, Bytes& out) {
             if (status_.port_check == PortCheck::kUnsupported) status_.port_check = PortCheck::kNotChecked;
             Log("rooms: the server checks ports");
         }
+    } else if (const auto* info = std::get_if<ServerInfo>(&*message)) {
+        // band3-rooms says what it is after its hello, for Settings' Test
+        // connection; here it's only for the log
+        Log("rooms: the server is band3-rooms " + (info->version.empty() ? std::string("(no version)") : info->version));
     } else if (std::holds_alternative<Ping>(*message)) {
         const Bytes pong = Encode(Pong{});
         out.insert(out.end(), pong.begin(), pong.end());
@@ -406,13 +326,7 @@ std::vector<std::string> Client::TakeJoins() {
 // Stop waits for this: every wait in it is cut into kWake slices that check
 // stop_, except the name lookup, which is the system's
 void Client::Run(Config config, Callbacks callbacks) {
-#ifdef _WIN32
-    // Winsock counts startups, so this one is harmless beside the SDK's
-    static const bool started = [] {
-        WSADATA data;
-        return WSAStartup(MAKEWORD(2, 2), &data) == 0;
-    }();
-    if (!started) {
+    if (!StartWinsock()) {
         // nothing a retry would change
         Session session(config, callbacks);
         attempt_ = 1;
@@ -420,7 +334,6 @@ void Client::Run(Config config, Callbacks callbacks) {
         Publish(session);
         return;
     }
-#endif
     // which of retry_delays the next wait is
     size_t backoff = 0;
     while (true) {
@@ -477,60 +390,11 @@ void Client::Attempt(Session& session, const Config& config, const Callbacks& ca
         callbacks.log("rooms: connecting to " + config.server + " (" + Ipv4Text(found.front()) + ":" +
                       std::to_string(config.port) + ")");
     }
-    const socket_t s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == kNoSocket || !SetNonBlocking(s)) {
-        if (s != kNoSocket) CloseSocket(s);
-        session.Failed("couldn't make a socket for " + config.server);
-        Publish(session);
-        return;
-    }
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(config.port);
-    address.sin_addr.s_addr = found.front();
-
     // connecting: non-blocking, so it can time out and be stopped
-    bool connected = false;
     std::string failure;
-    const int result = connect(s, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
-    const int error = result == 0 ? 0 : LastError();
-    if (result == 0) {
-        connected = true;
-    } else if (!InProgress(error)) {
-        failure = Refused(error) ? config.server + " refused the connection"
-                                 : "couldn't connect to " + config.server;
-    } else {
-        const auto deadline = Session::Clock::now() + kConnectTimeout;
-        while (!stop_) {
-            const Ready ready = Wait(s, true, kWake);
-            if (ready == Ready::kError) {
-                failure = "couldn't connect to " + config.server;
-                break;
-            }
-            if (ready == Ready::kYes) {
-                int outcome = 0;
-#ifdef _WIN32
-                int length = sizeof(outcome);
-#else
-                socklen_t length = sizeof(outcome);
-#endif
-                getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&outcome), &length);
-                if (outcome == 0) {
-                    connected = true;
-                } else {
-                    failure = Refused(outcome) ? config.server + " refused the connection"
-                                               : "no answer from " + config.server;
-                }
-                break;
-            }
-            if (Session::Clock::now() >= deadline) {
-                failure = "no answer from " + config.server;
-                break;
-            }
-        }
-    }
-    if (!connected) {
-        CloseSocket(s);
+    const socket_t s = Connect(found.front(), config.port, config.server, kConnectTimeout, kWake,
+                               [this] { return stop_.load(); }, failure);
+    if (s == kNoSocket) {
         if (!stop_) {
             session.Failed(failure);
             Publish(session);

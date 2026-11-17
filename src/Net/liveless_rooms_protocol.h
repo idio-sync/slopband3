@@ -23,11 +23,18 @@ inline constexpr size_t kHeaderSize = 6, kMaxBody = 0x300, kProofSize = 0x228;
 inline constexpr size_t kMaxCodeLength = 8;
 
 // Each direction numbers its packets from 0, so a type means nothing without one.
-// band3's own two (0xB0 and 0xB1) are well clear of both directions' numbers:
-// RB3Enhanced has neither, and closes its connection on a type it doesn't know,
-// so band3-rooms sends Features to band3 alone, and band3 asks for a port check
-// only of a server that sent it.
-enum class ClientType : uint8_t { Hello = 0, Login = 1, Pong = 2, JoinRequest = 3, PortCheckRequest = 0xB1 };
+// band3's own (0xB0 to 0xB4) are well clear of both directions' numbers:
+// RB3Enhanced has none of them, and closes its connection on a type it doesn't
+// know, so band3-rooms sends Features and ServerInfo to band3 alone, and band3
+// asks for a port check or an echo only of a server that said it takes them.
+enum class ClientType : uint8_t {
+    Hello = 0,
+    Login = 1,
+    Pong = 2,
+    JoinRequest = 3,
+    PortCheckRequest = 0xB1,
+    EchoRequest = 0xB3
+};
 enum class ServerType : uint8_t {
     Hello = 0,
     LoggedIn = 1,
@@ -35,11 +42,17 @@ enum class ServerType : uint8_t {
     JoinResponse = 3,
     JoinDenied = 4,
     NatPunchRequest = 5,
-    Features = 0xB0
+    Features = 0xB0,
+    Info = 0xB2,
+    EchoReply = 0xB4
 };
 
-// ServerFeatures' bits
+// ServerFeatures' and ServerInfo's bits
 inline constexpr uint32_t kFeaturePortCheck = 1;
+// answers EchoRequest, logged in or not
+inline constexpr uint32_t kFeatureEcho = 2;
+// ServerInfo's version field: up to 31 characters and a NUL
+inline constexpr size_t kServerVersionField = 0x20;
 // A port check's token, and the UDP datagram the server sends with it: "B3PC",
 // then the token. Not a frame.
 inline constexpr size_t kTokenSize = 16;
@@ -115,6 +128,22 @@ struct PortCheckRequest {
     uint16_t port;
     Token token;
 };
+// band3-rooms (0.3.0 on), right after ServerHello, to band3 alone: its own
+// version ("v0.3.0", or a build's "dev-1a2b3c4") and its features, so a game
+// that only says hello learns them without logging in. Older band3 builds log
+// it as an unknown type and go on.
+struct ServerInfo {
+    uint32_t features;
+    std::string version;  // up to 31 characters
+};
+// Asks the server to send `sequence` straight back in an EchoReply: a round
+// trip to time, for Settings' Test connection.
+struct EchoRequest {
+    uint32_t sequence;
+};
+struct EchoReply {
+    uint32_t sequence;
+};
 // A packet type this codec doesn't know, which RB3Enhanced logs and ignores.
 struct Unknown {
     uint8_t type;
@@ -133,6 +162,9 @@ Bytes Encode(const JoinDenied& denied);
 Bytes Encode(const NatPunchRequest& request);
 Bytes Encode(const ServerFeatures& features);
 Bytes Encode(const PortCheckRequest& request);
+Bytes Encode(const ServerInfo& info);
+Bytes Encode(const EchoRequest& request);
+Bytes Encode(const EchoReply& reply);
 
 // A port check's datagram, and the token in one (nothing for any other datagram).
 Bytes PortProbe(const Token& token);
@@ -161,8 +193,9 @@ private:
 };
 
 using ServerMessage = std::variant<ServerHello, ServerLoggedIn, Ping, JoinResponse, JoinDenied, NatPunchRequest,
-                                   ServerFeatures, Unknown>;
-using ClientMessage = std::variant<ClientHello, ClientLogin, Pong, JoinRequest, PortCheckRequest, Unknown>;
+                                   ServerFeatures, ServerInfo, EchoReply, Unknown>;
+using ClientMessage =
+    std::variant<ClientHello, ClientLogin, Pong, JoinRequest, PortCheckRequest, EchoRequest, Unknown>;
 
 // A frame's packet; nothing if its body is shorter than the packet's (a longer
 // one is read as far as the packet goes). Strings end at their first NUL.

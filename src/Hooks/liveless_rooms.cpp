@@ -188,10 +188,8 @@ void Start() {
     config.xuid = RoomsXuid(username);
     const auto local = net::ResolveIPv4(net::LocalAddress());
     config.local_ipv4 = local.empty() ? 0 : local.front();
-    // which program and build logged in, as RB3Enhanced sends its own build: the
-    // project's GitHub name first, so a server's operator can tell band3 apart
-    // (and allow or refuse it) even when the hello's 47 characters cut the tag
-    config.version = (std::string("idio-sync/band3 ") + BuildTag()).substr(0, 47);
+    // which program and build logged in
+    config.version = HelloVersion(BuildTag());
     const std::string lang = REXCVAR_GET(lang);
     config.language = lang.empty() ? "eng" : lang;
     {
