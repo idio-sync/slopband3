@@ -1,7 +1,11 @@
 #include "heap_report.h"
 #include "heap_track.h"
+#include <fmt/format.h>
 #include <rex/hook.h>
+#include <rex/kernel/crt/heap.h>
 #include <rex/logging.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <algorithm>
 #include <cstdint>
@@ -31,6 +35,10 @@ constexpr int32_t kMaxHeaps = 16;
 // %8d\n   Biggest Block=%8d\n   Free Bytes=   %8d\n"
 constexpr uint32_t kAllocFailureFormat = 0x82117460;
 
+// RB3's count of the bytes XMemAlloc (physical or allocator 140), PhysicalAlloc
+// and PhysicalAllocTracked hold outside its heaps; their frees take it back
+constexpr uint32_t kXMemBytes = 0x82CBC63C;
+
 uint32_t Load32(uint8_t* base, uint32_t addr) {
     return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
 }
@@ -58,6 +66,8 @@ int32_t NumHeaps(uint8_t* base) {
 
 namespace band3::heap_report {
 
+void LogSystem(uint8_t* base, const char* when);
+
 void LogHeaps(PPCContext& ctx, uint8_t* base, const char* when) {
     std::vector<HeapStats> heaps;
     // MemFreeBlockStats(int heap, int& largest_index, int& after, int& free,
@@ -82,7 +92,41 @@ void LogHeaps(PPCContext& ctx, uint8_t* base, const char* when) {
         });
     }
     REXLOG_INFO("Memory ({}): {}", when, Describe(heaps));
+    LogSystem(base, when);
     band3::heap_track::Dump(base, when);
+}
+
+// Memory outside RB3's heaps, which a console has 512 MB of in all: what RB3
+// itself counts at XMemAlloc/PhysicalAlloc (bytes it took past its heaps), the
+// SDK's CRT heap (RtlAllocateHeap; the MemHeaps' own blocks are in it too) and
+// the guest's pages by address range, physical ones (textures, vertex and
+// audio buffers) last. Growth here over a long session is what a bigger
+// main/char heap leaves less room for.
+void LogSystem(uint8_t* base, const char* when) {
+    auto* memory = rex::system::kernel_memory();
+    std::string pages;
+    struct Range {
+        const char* name;
+        uint32_t address;
+    };
+    static constexpr Range kRanges[] = {
+        {"v0", 0x00010000}, {"v4", 0x40000000}, {"v8", 0x80000000}, {"v9", 0x90000000},
+        {"pA", 0xA0000000}, {"pC", 0xC0000000}, {"pE", 0xE0000000},
+    };
+    for (const auto& range : kRanges) {
+        const rex::memory::BaseHeap* heap = memory->LookupHeap(range.address);
+        if (!heap) continue;
+        pages += fmt::format(" {} {}", range.name,
+                             Bytes(uint64_t(heap->reserved_page_count()) * heap->page_size()));
+    }
+    if (auto* physical = memory->GetPhysicalHeap())
+        pages += fmt::format(", physical {}",
+                             Bytes(uint64_t(physical->reserved_page_count()) * physical->page_size()));
+    const auto crt = rex::kernel::crt::GetHeap().GetDiagnostics();
+    REXLOG_INFO("System memory ({}): RB3's XMem/physical {}; CRT heap {} (peak {}, {} failed); "
+                "pages{}",
+                when, Bytes(Load32(base, kXMemBytes)), Bytes(crt.allocated),
+                Bytes(crt.peak_allocated), crt.oom_count, pages);
 }
 
 }

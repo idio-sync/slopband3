@@ -31,6 +31,8 @@ extern "C" void __imp__MemHeap__Alloc(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MemHeap__Free(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__PoolAlloc(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__PoolFree(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__XPhysicalAlloc(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__XPhysicalFree(PPCContext& ctx, uint8_t* base);
 
 namespace {
 
@@ -46,6 +48,9 @@ constexpr uint32_t kPoolRawEnd = 0x82E069A0;
 constexpr uint32_t kPoolRawNext = 0x82E069A4;
 // a heap column for pool nodes in the dumps
 constexpr uint32_t kPoolHeap = 99;
+// and for physical memory (XPhysicalAlloc: RB3's PhysicalAlloc and XMemAlloc's
+// physical blocks, outside every heap: textures, vertex and audio buffers)
+constexpr uint32_t kPhysicalHeap = 98;
 // DataNode::Load's PoolAllocs of a loaded array's DataArray (an array,
 // command or property node) and of a string or glob's, by return address
 constexpr uint32_t kLoadArrayAt = 0x8274BA88;
@@ -69,7 +74,34 @@ struct Block {
     uint32_t seq = 0;
     // the innermost script command running when it was allocated, if any
     ScriptAt script;
+    // a MemHeap block's bytes, from its header
+    uint32_t bytes = 0;
+    // the file a DirLoader was loading when it was allocated (g_files), 0 none
+    uint32_t file = 0;
 };
+
+// the files DirLoaders load, by the number Block::file holds; under g_mutex
+std::vector<std::string> g_files{""};
+std::unordered_map<std::string, uint32_t> g_file_ids;
+// the file this thread's DirLoader is loading
+thread_local uint32_t t_file = 0;
+
+// bytes live and the most live since the last dump, per MemHeap (0-15), the
+// pool (16) and physical memory (17): the high-water marks song loads reach,
+// which the dumps at a song's start and end miss
+constexpr int kPoolSlot = 16;
+constexpr int kPhysicalSlot = 17;
+constexpr int kSlots = 18;
+std::array<int64_t, kSlots> g_slot_live{};
+std::array<int64_t, kSlots> g_slot_peak{};
+std::array<int64_t, kSlots> g_slot_peak_ever{};
+
+void SlotAdd(int slot, int64_t bytes) {
+    if (slot < 0 || slot >= kSlots) return;
+    g_slot_live[slot] += bytes;
+    g_slot_peak[slot] = std::max(g_slot_peak[slot], g_slot_live[slot]);
+    g_slot_peak_ever[slot] = std::max(g_slot_peak_ever[slot], g_slot_live[slot]);
+}
 
 // the script command each thread is running, innermost
 thread_local ScriptAt t_script;
@@ -78,10 +110,16 @@ const bool g_enabled = [] {
     const char* v = std::getenv("BAND3_HEAP_TRACK");
     return v && *v && *v != '0';
 }();
+const bool g_layout_main = [] {
+    const char* v = std::getenv("BAND3_HEAP_TRACK_LAYOUT");
+    return v && *v && *v != '0';
+}();
 std::mutex g_mutex;
 std::unordered_map<uint32_t, Block> g_live;
 // pool nodes, with their size class's bytes in Block::heap's place
 std::unordered_map<uint32_t, Block> g_pool_live;
+// physical blocks, with their bytes in Block::heap's place
+std::unordered_map<uint32_t, Block> g_physical_live;
 uint32_t g_seq = 0;
 int g_dumps = 0;
 
@@ -126,8 +164,11 @@ extern "C" REX_FUNC(MemHeap__Alloc)
     const auto frames = Callers(ctx, base);
     __imp__MemHeap__Alloc(ctx, base);
     if (ctx.r3.u32) {
+        // the block's header word, before it: its size in words from bit 8
+        const uint32_t bytes = ((Load32(base, ctx.r3.u32 - 4) >> 8) & 0xFFFFFF) * 4;
         std::lock_guard lock(g_mutex);
-        g_live[ctx.r3.u32] = Block{frames, heap, g_seq++, t_script};
+        g_live.insert_or_assign(ctx.r3.u32, Block{frames, heap, g_seq++, t_script, bytes, t_file});
+        SlotAdd(int(heap), bytes);
     }
 }
 
@@ -135,7 +176,10 @@ extern "C" REX_FUNC(MemHeap__Free)
 {
     if (g_enabled) {
         std::lock_guard lock(g_mutex);
-        g_live.erase(ctx.r4.u32);
+        if (auto it = g_live.find(ctx.r4.u32); it != g_live.end()) {
+            SlotAdd(int(it->second.heap), -int64_t(it->second.bytes));
+            g_live.erase(it);
+        }
     }
     __imp__MemHeap__Free(ctx, base);
 }
@@ -152,7 +196,8 @@ extern "C" REX_FUNC(PoolAlloc)
     __imp__PoolAlloc(ctx, base);
     if (ctx.r3.u32) {
         std::lock_guard lock(g_mutex);
-        g_pool_live[ctx.r3.u32] = Block{frames, bytes, g_seq++, t_script};
+        g_pool_live[ctx.r3.u32] = Block{frames, bytes, g_seq++, t_script, 0, t_file};
+        SlotAdd(kPoolSlot, bytes);
     }
 }
 
@@ -160,9 +205,76 @@ extern "C" REX_FUNC(PoolFree)
 {
     if (g_enabled) {
         std::lock_guard lock(g_mutex);
-        g_pool_live.erase(ctx.r4.u32);
+        if (auto it = g_pool_live.find(ctx.r4.u32); it != g_pool_live.end()) {
+            SlotAdd(kPoolSlot, -int64_t(it->second.heap));
+            g_pool_live.erase(it);
+        }
     }
     __imp__PoolFree(ctx, base);
+}
+
+// XPhysicalAlloc(size, highest address, alignment, protect)
+extern "C" REX_FUNC(XPhysicalAlloc)
+{
+    if (!g_enabled) {
+        __imp__XPhysicalAlloc(ctx, base);
+        return;
+    }
+    const uint32_t bytes = ctx.r3.u32;
+    const auto frames = Callers(ctx, base);
+    __imp__XPhysicalAlloc(ctx, base);
+    if (ctx.r3.u32) {
+        std::lock_guard lock(g_mutex);
+        g_physical_live[ctx.r3.u32] = Block{frames, bytes, g_seq++, t_script, 0, t_file};
+        SlotAdd(kPhysicalSlot, bytes);
+    }
+}
+
+extern "C" REX_FUNC(XPhysicalFree)
+{
+    if (g_enabled) {
+        std::lock_guard lock(g_mutex);
+        if (auto it = g_physical_live.find(ctx.r3.u32); it != g_physical_live.end()) {
+            SlotAdd(kPhysicalSlot, -int64_t(it->second.heap));
+            g_physical_live.erase(it);
+        }
+    }
+    __imp__XPhysicalFree(ctx, base);
+}
+
+// DirLoader::PollLoading(this): every step of a milo's load (header, objects,
+// resources, PostLoad's textures) runs under it, so what's allocated meanwhile
+// is tagged with the file, its path's chars at this+0x14 (GetFilePath's)
+extern "C" void __imp__DirLoader__PollLoading(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(DirLoader__PollLoading)
+{
+    if (!g_enabled || !ctx.r3.u32) {
+        __imp__DirLoader__PollLoading(ctx, base);
+        return;
+    }
+    thread_local std::string last_name;
+    thread_local uint32_t last_id = 0;
+    const uint32_t chars = Load32(base, ctx.r3.u32 + 0x14);
+    uint32_t id = 0;
+    if (chars >= 0x10000 && chars < 0xA0000000) {
+        const char* text = rex::memory::GuestPtr<const char*>(base, chars);
+        const size_t len = strnlen(text, 260);
+        if (last_id && last_name.size() == len && last_name.compare(0, len, text, len) == 0) {
+            id = last_id;
+        } else {
+            std::string name(text, len);
+            std::lock_guard lock(g_mutex);
+            auto [it, fresh] = g_file_ids.try_emplace(name, uint32_t(g_files.size()));
+            if (fresh) g_files.push_back(name);
+            id = it->second;
+            last_name = std::move(name);
+            last_id = id;
+        }
+    }
+    const uint32_t outer = t_file;
+    t_file = id;
+    __imp__DirLoader__PollLoading(ctx, base);
+    t_file = outer;
 }
 
 namespace band3::heap_track {
@@ -214,6 +326,20 @@ std::string Dump(uint8_t* base, const char* when) {
     std::vector<std::pair<uint32_t, uint32_t>> main_blocks;
     uint64_t total = 0;
     size_t live = 0;
+    uint64_t physical_bytes = 0;
+    size_t physical_blocks = 0;
+    std::array<int64_t, kSlots> peaks{}, peaks_ever{}, lives{};
+    // the char heap's live blocks (and main's with BAND3_HEAP_TRACK_LAYOUT=1)
+    // in address order, for what splits its free space
+    struct Placed {
+        uint32_t start;
+        uint32_t bytes;
+        const Block* block;
+    };
+    std::vector<Placed> layout;
+    std::vector<std::string> layout_rows;
+    std::map<std::pair<uint32_t, uint32_t>, std::pair<uint64_t, uint64_t>> by_file;
+    std::vector<std::string> file_names;
     int n = 0;
     {
         std::lock_guard lock(g_mutex);
@@ -225,6 +351,8 @@ std::string Dump(uint8_t* base, const char* when) {
             if (b.script.file) add(scripts[{b.heap, b.script.file, b.script.line}], ptr, b, bytes);
             total += bytes;
             if (b.heap == 0) main_blocks.push_back({ptr - 4, uint32_t(ptr - 4 + bytes)});
+            if (b.heap == 1 || (b.heap == 0 && g_layout_main))
+                layout.push_back({ptr - 4, uint32_t(bytes), &b});
         }
         for (const auto& [ptr, b] : g_pool_live) {
             add(groups[{kPoolHeap, b.frames}], ptr, b, b.heap);
@@ -234,7 +362,46 @@ std::string Dump(uint8_t* base, const char* when) {
                 (b.frames[0] == kLoadArrayAt || b.frames[0] == kLoadGlobAt))
                 loaded_arrays.push_back({ptr, b.script});
         }
+        for (const auto& [ptr, b] : g_physical_live) {
+            add(groups[{kPhysicalHeap, b.frames}], ptr, b, b.heap);
+            if (b.script.file)
+                add(scripts[{kPhysicalHeap, b.script.file, b.script.line}], ptr, b, b.heap);
+            physical_bytes += b.heap;
+        }
+        physical_blocks = g_physical_live.size();
+        // the blocks by the file a DirLoader was loading: heap column, file
+        for (const auto& [ptr, b] : g_live) {
+            auto& f = by_file[{b.heap, b.file}];
+            f.first++;
+            f.second += b.bytes;
+        }
+        for (const auto& [ptr, b] : g_pool_live) {
+            auto& f = by_file[{kPoolHeap, b.file}];
+            f.first++;
+            f.second += b.heap;
+        }
+        for (const auto& [ptr, b] : g_physical_live) {
+            auto& f = by_file[{kPhysicalHeap, b.file}];
+            f.first++;
+            f.second += b.heap;
+        }
+        file_names = g_files;
+        // the rows now, while the blocks they point at are still held
+        std::sort(layout.begin(), layout.end(),
+                  [](const Placed& a, const Placed& b) { return a.start < b.start; });
+        layout_rows.reserve(layout.size());
+        char row[160];
+        for (const auto& p : layout) {
+            const auto& f = p.block->frames;
+            std::snprintf(row, sizeof(row), "%u,%08X,%u,%u,%08X,%08X,%08X,%08X\n", p.block->heap,
+                          p.start, p.bytes, p.block->seq, f[0], f[1], f[2], f[3]);
+            layout_rows.emplace_back(row);
+        }
         n = ++g_dumps;
+        peaks = g_slot_peak;
+        peaks_ever = g_slot_peak_ever;
+        lives = g_slot_live;
+        g_slot_peak = g_slot_live;
     }
     // main's free space as the gaps between its live blocks: Heap's start
     // address at +4, its size in words at +0xC
@@ -355,6 +522,38 @@ std::string Dump(uint8_t* base, const char* when) {
                 "in {} gaps, the largest {} -> {}",
                 n, when, live, total, groups.size(), gap_bytes, gaps, gap_largest,
                 path.string());
+    REXLOG_INFO("Heap track #{} ({}): physical {} bytes in {} blocks", n, when, physical_bytes,
+                physical_blocks);
+    {
+        std::ofstream out(dir / ("heap_track-" + std::to_string(n) + "-" + name + "-files.csv"),
+                          std::ios::binary);
+        out << "heap,file,count,bytes\n";
+        for (const auto& [key, v] : by_file)
+            out << key.first << "," << (key.second < file_names.size() ? file_names[key.second] : "?")
+                << "," << v.first << "," << v.second << "\n";
+    }
+    {
+        std::ofstream out(dir / ("heap_track-" + std::to_string(n) + "-" + name + "-layout.csv"),
+                          std::ios::binary);
+        out << "heap,start,bytes,seq,f0,f1,f2,f3\n";
+        for (const auto& r : layout_rows) out << r;
+        // each heap's bounds: Heap's start address at +4, its size in words at +0xC
+        for (uint32_t h = 0; h < 2; h++) {
+            const uint32_t start = Load32(base, kHeaps + h * kHeapStride + 4);
+            const uint32_t end = start + Load32(base, kHeaps + h * kHeapStride + 0xC) * 4;
+            std::snprintf(hex, sizeof(hex), "%08X", start);
+            out << "# heap " << h << " start " << hex;
+            std::snprintf(hex, sizeof(hex), "%08X", end);
+            out << " end " << hex << "\n";
+        }
+    }
+    // the most each held since the last dump, and since the start; only what
+    // was allocated while tracking (from boot) counts
+    REXLOG_INFO("Heap track #{} ({}): peak since last dump / ever / now, bytes: main {} / {} / {}; "
+                "char {} / {} / {}; pool {} / {} / {}; physical {} / {} / {}",
+                n, when, peaks[0], peaks_ever[0], lives[0], peaks[1], peaks_ever[1], lives[1],
+                peaks[kPoolSlot], peaks_ever[kPoolSlot], lives[kPoolSlot], peaks[kPhysicalSlot],
+                peaks_ever[kPhysicalSlot], lives[kPhysicalSlot]);
 
     // the pool by size class, from its FixedSizeAllocs: node size in words
     // at +4, live nodes +8, the most ever live +12, refills +16 of +24 nodes
