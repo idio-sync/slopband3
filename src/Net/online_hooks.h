@@ -4,10 +4,6 @@
 
 namespace band3::online {
 
-// Finds the SDK's XAM user exports that band3's sign-in overrides hand on to;
-// false if any is missing. Call before the game runs.
-bool ResolveSdkExports();
-
 // Reads the gocentral and liveless settings and turns on what they need, as
 // RB3Enhanced does on a console with Xbox Live blocked. Call before the game
 // runs.

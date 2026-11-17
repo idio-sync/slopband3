@@ -271,6 +271,11 @@ bool Manager::IsOpen() const {
     return open_;
 }
 
+bool Manager::IsStarted() const {
+    std::lock_guard lock(mutex_);
+    return started_;
+}
+
 fs::path Manager::UserData() const {
     std::lock_guard lock(mutex_);
     return user_data_;
@@ -394,10 +399,15 @@ std::string Manager::Delete(uint64_t xuid, std::string_view stamp) {
     if (std::find(pads_.begin(), pads_.end(), xuid) != pads_.end()) {
         return it->name + " is signed in; sign it out first";
     }
-    if (std::string problem = BackUpFolder(user_data_, xuid, stamp); !problem.empty()) return problem;
+    // off the list first: a list that can't be saved leaves everything as it was
+    const Store before = store_;
     store_.profiles.erase(it);
     if (store_.last_used == xuid) store_.last_used = kSdkXuid;
-    return SaveLocked();
+    if (std::string problem = SaveLocked(); !problem.empty()) {
+        store_ = before;
+        return problem;
+    }
+    return BackUpFolder(user_data_, xuid, stamp);
 }
 
 void Manager::SetPad0NameOverride(std::string name) {

@@ -63,6 +63,7 @@
 #include "Lights/lights.h"
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
+#include "Hooks/profile_xam.h"
 #include "Net/http_server.h"
 #include "Net/song_pick_qr.h"
 #include "Render/gpu_view.h"
@@ -545,11 +546,13 @@ class Band3App : public rex::ReXApp {
       REXLOG_ERROR("content: the SDK's content exports are missing, can't continue");
       std::abort();
     }
-    // band3's sign-in overrides hand every call on to the SDK's
-    if (!band3::online::ResolveSdkExports()) {
-      REXLOG_ERROR("online: the SDK's user exports are missing, can't continue");
+    // band3's sign-in overrides hand calls on to the SDK's
+    if (!band3::profile_xam::ResolveSdkExports()) {
+      REXLOG_ERROR("profiles: the SDK's user exports are missing, can't continue");
       std::abort();
     }
+    // the profiles, before online play takes pad 0's name
+    band3::profile_xam::Start(runtime()->user_data_root());
     band3::online::Start();
     band3::content::StartLiveContent(runtime()->file_system());
     band3::content::StartGameSongSnapshot();
@@ -722,6 +725,8 @@ class Band3App : public rex::ReXApp {
                 },
             .quit = [this] { QuitFromPauseMenu(); },
             .pc_menu_requested = [] { return band3::overshell::PcMenuRequested(); },
+            .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
+            .signin_closed = [] { band3::profile_xam::SigninClosed(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
             // online play's menu, request box and banners (the Rooms menu,
             // Discord's Ask to Join)

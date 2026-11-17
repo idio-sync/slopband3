@@ -102,6 +102,8 @@ public:
     LoadResult Open(const std::filesystem::path& user_data, std::string_view first_name,
                     std::string_view stamp, bool started);
     bool IsOpen() const;
+    // opened for the running game
+    bool IsStarted() const;
     std::filesystem::path UserData() const;
 
     Store Snapshot() const;
