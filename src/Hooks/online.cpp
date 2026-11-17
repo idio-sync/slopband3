@@ -179,8 +179,9 @@ void StartLivelessRooms() {
 }
 
 // Liveless players reach this game on liveless_port, so the router is asked
-// to forward it here, as RB3Enhanced does. Under the test harness only the
-// overrides' mock is asked, never the real router (port_mapping.h).
+// to forward it here while the game is online, as RB3Enhanced does; at start
+// it's only asked its public address (port_mapping.h). Under the test harness
+// only the overrides' mock is asked, never the real router.
 void StartPortMapping() {
     const auto& startup = band3::settings::Startup();
     if (!g_liveless || !startup.liveless_port_mapping) return;

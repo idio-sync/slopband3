@@ -13,8 +13,14 @@
 namespace band3::liveless_join {
 
 // The game thread's NetDll_bind hook: the guest socket handle the game bound
-// its online port with.
+// its online port with. The router's port mapping (port_mapping.h) hears of
+// it: the port is mapped while the game is online.
 void NoteGameSocket(uint32_t guest_handle);
+// The NetDll_closesocket hook, any thread: a socket the game closed. The
+// online one closing is the game leaving online (Play Locally, its players
+// dropping out), or joining a game, which opens it again at once; the port
+// mapping hears of that too.
+void NoteSocketClosed(uint32_t guest_handle);
 
 // The game's online socket while it's open, null before the game goes online
 // and again once it leaves Play on Xbox Live and closes it. The kernel's

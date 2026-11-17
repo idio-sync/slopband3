@@ -36,8 +36,8 @@ uint32_t LivelessExternalAddress();
 
 // Liveless: this PC's public address as band3 knows it, IPv4 in network
 // order: liveless_external_ip when it's set, else the address the Liveless
-// Rooms server saw this PC at, else the router's from mapping liveless_port;
-// 0 when there's none. Never this PC's address on the local network, which
+// Rooms server saw this PC at, else the router's (asked at start, before the
+// game is online, or told with the mapping); 0 when there's none. Never this PC's address on the local network, which
 // players elsewhere can't reach. `source`, when given, is set to where it came
 // from ("setting", "rooms server", "port mapping"). Any thread; never locks
 // (the game thread's XNetGetTitleXnAddr asks it).

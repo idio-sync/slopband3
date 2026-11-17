@@ -8,6 +8,7 @@
 #include <thread>
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/online_hooks.h"
+#include "src/Net/port_mapping.h"
 
 namespace band3::liveless_join {
 
@@ -66,7 +67,18 @@ void WaitThenJoin() {
 
 }  // namespace
 
-void NoteGameSocket(uint32_t guest_handle) { g_game_socket = guest_handle; }
+void NoteGameSocket(uint32_t guest_handle) {
+    g_game_socket = guest_handle;
+    port_mapping::SetGameOnline(true);
+}
+
+void NoteSocketClosed(uint32_t guest_handle) {
+    uint32_t open = guest_handle;
+    // a handle the game closes is free for its next socket: forgotten, so a
+    // socket that isn't the online one isn't taken for it
+    if (guest_handle == 0 || !g_game_socket.compare_exchange_strong(open, 0)) return;
+    port_mapping::SetGameOnline(false);
+}
 
 rex::system::object_ref<rex::system::XSocket> GameSocket() {
     const uint32_t handle = g_game_socket;

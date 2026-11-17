@@ -125,6 +125,7 @@ add_executable(band3_tests
     scrobble_test.cpp
     update_release_test.cpp
     port_mapping_protocol_test.cpp
+    port_mapping_lifecycle_test.cpp
     native_socket_test.cpp
     frame_pacing_test.cpp
     world_poll_test.cpp
@@ -273,6 +274,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/discord_format.cpp
     ${BAND3_ROOT}/src/Net/discord_join.cpp
     ${BAND3_ROOT}/src/Net/port_mapping_protocol.cpp
+    ${BAND3_ROOT}/src/Net/port_mapping_lifecycle.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp
     ${BAND3_ROOT}/src/History/score_history.cpp

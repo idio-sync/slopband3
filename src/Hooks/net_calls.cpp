@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 #include "generated/band3_init.h"
+#include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/net_stats.h"
@@ -459,7 +460,8 @@ extern "C" REX_FUNC(__imp__NetDll_WSASendTo) {
     ctx.r3.u64 = 0;
 }
 
-// receives still waiting on a socket go with it, cancelled
+// receives still waiting on a socket go with it, cancelled; the game's online
+// socket closing is the game leaving online (liveless_join.h)
 extern "C" REX_FUNC(__imp__NetDll_closesocket) {
     static Export* const sdk = SdkExport("__imp__NetDll_closesocket");
     static std::atomic<uint64_t> calls{0};
@@ -473,4 +475,5 @@ extern "C" REX_FUNC(__imp__NetDll_closesocket) {
         });
     }
     Forward(sdk, "NetDll_closesocket", calls, ctx, base);
+    band3::liveless_join::NoteSocketClosed(socket);
 }

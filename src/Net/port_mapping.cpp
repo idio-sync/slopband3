@@ -1,20 +1,16 @@
 #include "port_mapping.h"
 #include <rex/logging.h>
-#include <algorithm>
 #include <array>
-#include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstring>
 #include <functional>
 #include <iterator>
 #include <memory>
-#include <mutex>
 #include <random>
-#include <thread>
 #include "gateway_address.h"
 #include "native_socket.h"
 #include "online.h"
+#include "port_mapping_lifecycle.h"
 #include "port_mapping_protocol.h"
 
 #ifdef _WIN32
@@ -53,11 +49,8 @@ constexpr uint32_t kLifetime = 3600;
 // silent for kGiveUp doesn't speak it
 constexpr std::chrono::milliseconds kResends[] = {250ms, 500ms, 1000ms, 2000ms};
 constexpr auto kGiveUp = 3500ms;
-// deleting the mapping at Stop
+// deleting the mapping
 constexpr auto kDeleteBudget = 1000ms;
-// how long Stop waits for the thread: the delete, and a UPnP call already
-// under way, which miniupnpc doesn't let band3 cut short
-constexpr auto kStopWait = 3000ms;
 // how often a wait on the router's answer looks at Stop
 constexpr auto kSlice = 50ms;
 // how long SSDP discovery waits for routers to answer
@@ -67,8 +60,6 @@ constexpr int kUpnpPermanentOnly = 725;
 constexpr int kUpnpConflict = 718;
 // what band3 calls its UPnP mappings, to know one again
 constexpr char kUpnpDescription[] = "band3";
-// the shortest wait before renewing, whatever lease a router grants
-constexpr uint32_t kMinRenew = 30;
 
 #ifdef _WIN32
 using socket_t = SOCKET;
@@ -87,143 +78,161 @@ std::string Ipv4Text(uint32_t address) {
            std::to_string(b[3]);
 }
 
-// What the thread and everyone else share. The thread holds it too, so a
-// thread Stop stopped waiting for still has it.
-struct Shared {
-    std::mutex mutex;
-    std::condition_variable wake;
-    bool stop = false;
-    bool finished = false;
-    Status status;
-    // Stop gave up waiting: the process is on its way out, and the log may go
-    // before the thread does
-    std::atomic<bool> abandoned{false};
-};
-
-std::mutex g_control;  // Start and Stop, one at a time
-std::thread g_thread;
-std::shared_ptr<Shared> g_shared;
-// ExternalAddress's, for the game thread
-std::atomic<uint32_t> g_external{0};
-
-// One run of the thread: map the port, renew it, delete it at Stop.
-class Worker {
+// The router itself, by PCP, NAT-PMP and UPnP, on the Mapper's thread.
+class RealRouter final : public Router {
 public:
-    Worker(Config config, std::shared_ptr<Shared> shared)
-        : config_(std::move(config)), shared_(std::move(shared)) {
+    explicit RealRouter(Config config) : config_(std::move(config)) {
+#ifdef _WIN32
+        // miniupnpc leaves Winsock to its caller; the count keeps the SDK's
+        WSADATA wsa;
+        started_ = WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+#endif
         // PCP knows the mapping by this, to renew and delete it
         std::random_device random;
         for (uint8_t& b : nonce_) b = static_cast<uint8_t>(random());
     }
 
-    ~Worker() { Reset(); }
-
-    void Run() {
-#ifdef _WIN32
-        // miniupnpc leaves Winsock to its caller; the count keeps the SDK's
-        WSADATA wsa;
-        const bool started = WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
-#endif
-        bool mapped = Map();
-        while (mapped) {
-            // a permanent mapping (UPnP's lease 0) needs no renewing
-            const auto renew = std::chrono::seconds(std::max(lease_ / 2, kMinRenew));
-            if (lease_ == 0 ? WaitForStop() : WaitUntil(Clock::now() + renew)) break;
-            std::string error;
-            if (Renew(error)) continue;
-            Log("port mapping: renewing UDP " + std::to_string(config_.port) + " failed (" + error +
-                "); asking again");
-            mapped = Map();
-        }
-        if (mapped) {
-            Delete();
-        } else {
-            WaitForStop();
-        }
+    ~RealRouter() override {
         Reset();
 #ifdef _WIN32
-        if (started) WSACleanup();
+        if (started_) WSACleanup();
 #endif
-        std::lock_guard<std::mutex> lock(shared_->mutex);
-        shared_->finished = true;
-        shared_->wake.notify_all();
+    }
+
+    // NAT-PMP's external address request, then UPnP's GetExternalIPAddress:
+    // both only ask, mapping nothing. PCP has no such question (its ANNOUNCE
+    // answer carries no address; only a MAP's does), so a router speaking
+    // PCP alone tells the address when the game goes online and it's mapped.
+    uint32_t LearnAddress(const Context& context, Method& method, std::string& error) override {
+        context_ = &context;
+        Reset();
+        std::string errors;
+        auto add = [&](const std::string& e) { errors += (errors.empty() ? "" : "; ") + e; };
+        uint32_t address = 0;
+        if (GatewayAllowed()) {
+            method = Method::kNatPmp;
+            context.trying(method);
+            std::string e;
+            address = AskNatPmpAddress(e);
+            if (!address) add(e);
+        }
+        if (!address && UpnpAllowed() && !context.stopping()) {
+            method = Method::kUpnp;
+            context.trying(method);
+            std::string e;
+            if (OpenUpnp(e)) {
+                address = UpnpExternalAddress();
+                if (!address) e = "the UPnP router didn't say its public address";
+            }
+            if (!address) add(e);
+        }
+        Reset();
+        error = errors;
+        return address;
+    }
+
+    // Each way the harness guard allows, until one maps the port.
+    bool Map(const Context& context, Mapping& mapping, std::string& error) override {
+        context_ = &context;
+        Reset();
+        if (GatewayAllowed() && MapWithGateway(mapping, error)) return true;
+        if (context.stopping()) return false;
+        if (UpnpAllowed()) {
+            std::string upnp_error;
+            if (MapWithUpnp(mapping, upnp_error)) return true;
+            if (context.stopping()) return false;
+            error += (error.empty() ? "" : "; ") + upnp_error;
+        }
+        Reset();
+        return false;
+    }
+
+    bool Renew(const Context& context, Mapping& mapping, std::string& error) override {
+        context_ = &context;
+        Reply reply;
+        Answer answer = Answer::kSilent;
+        switch (mapping.method) {
+            case Method::kUpnp: {
+                uint32_t lease = 0;
+                if (!AddUpnp(lease, error)) return false;
+                mapping.lease_s = lease;
+                return true;
+            }
+            case Method::kPcp: answer = AskPcp(kLifetime, reply, kGiveUp); break;
+            case Method::kNatPmp: answer = AskNatPmpMap(kLifetime, reply, kGiveUp); break;
+            case Method::kNone: return false;
+        }
+        if (answer == Answer::kStopped) {
+            error = "stopping";
+            return false;
+        }
+        const bool pcp = mapping.method == Method::kPcp;
+        if (answer == Answer::kSilent || reply.kind != (pcp ? Reply::Kind::kPcpMap : Reply::Kind::kNatPmpMap)) {
+            error = "no answer from the router at " + where_;
+            return false;
+        }
+        if (reply.result != 0) {
+            error = pcp ? PcpResultText(reply.result) : NatPmpResultText(reply.result);
+            return false;
+        }
+        if (reply.external_port != config_.port) {
+            error = "the router moved it to port " + std::to_string(reply.external_port);
+            return false;
+        }
+        mapping.lease_s = reply.lifetime_s;
+        if (pcp && reply.external_ipv4) mapping.external_ipv4 = reply.external_ipv4;
+        return true;
+    }
+
+    // the router lets go of the mapping now, not when it lapses
+    bool Delete(const Context& context, const Mapping& mapping) override {
+        context_ = &context;
+        bool deleted = false;
+        Reply reply;
+        switch (mapping.method) {
+            case Method::kPcp:
+                deleted = AskPcp(0, reply, kDeleteBudget, false) == Answer::kReply &&
+                          reply.kind == Reply::Kind::kPcpMap && reply.result == 0;
+                break;
+            case Method::kNatPmp:
+                deleted = AskNatPmpMap(0, reply, kDeleteBudget, false) == Answer::kReply &&
+                          reply.kind == Reply::Kind::kNatPmpMap && reply.result == 0;
+                break;
+            case Method::kUpnp: {
+                const std::string port = std::to_string(config_.port);
+                deleted = UPNP_DeletePortMapping(urls_.controlURL, data_.first.servicetype, port.c_str(), "UDP",
+                                                 nullptr) == UPNPCOMMAND_SUCCESS;
+                break;
+            }
+            case Method::kNone: break;
+        }
+        Reset();
+        return deleted;
     }
 
 private:
     enum class Answer { kReply, kSilent, kStopped };
 
-    void Log(const std::string& line) {
-        if (!shared_->abandoned) REXLOG_INFO("{}", line);
-    }
+    void Log(const std::string& line) { context_->log(line); }
+    bool Stopping() { return context_->stopping(); }
 
-    void Warn(const std::string& line) {
-        if (!shared_->abandoned) REXLOG_WARN("{}", line);
-    }
-
-    bool Stopping() {
-        std::lock_guard<std::mutex> lock(shared_->mutex);
-        return shared_->stop;
-    }
-
-    // true if Stop came first
-    bool WaitUntil(Clock::time_point until) {
-        std::unique_lock<std::mutex> lock(shared_->mutex);
-        return shared_->wake.wait_until(lock, until, [&] { return shared_->stop; });
-    }
-
-    bool WaitForStop() {
-        std::unique_lock<std::mutex> lock(shared_->mutex);
-        shared_->wake.wait(lock, [&] { return shared_->stop; });
-        return true;
-    }
-
-    void Publish(State state, std::string error = {}) {
-        std::lock_guard<std::mutex> lock(shared_->mutex);
-        Status& status = shared_->status;
-        status.state = state;
-        status.method = method_;
-        status.external_ipv4 = external_;
-        status.port = config_.port;
-        status.lease_s = state == State::kMapped ? lease_ : 0;
-        status.error = std::move(error);
-    }
+    // under the test harness, each way only with its override
+    bool GatewayAllowed() const { return !config_.harness || !config_.gateway.empty(); }
+    bool UpnpAllowed() const { return !config_.harness || !config_.upnp_url.empty(); }
 
     std::string Port() const { return "UDP " + std::to_string(config_.port); }
-
-    // Each way the harness guard allows, until one maps the port. True when
-    // it's mapped; false when none did, or Stop came.
-    bool Map() {
-        Reset();
-        const bool gateway = !config_.harness || !config_.gateway.empty();
-        const bool upnp = !config_.harness || !config_.upnp_url.empty();
-        std::string error;
-        if (gateway && MapWithGateway(error)) return true;
-        if (Stopping()) return false;
-        if (upnp) {
-            std::string upnp_error;
-            if (MapWithUpnp(upnp_error)) return true;
-            if (Stopping()) return false;
-            error += (error.empty() ? "" : "; ") + upnp_error;
-        }
-        Publish(State::kFailed, error);
-        Log("port mapping: " + Port() + " not mapped: " + error);
-        return false;
-    }
 
     void Reset() {
         if (socket_ != kNoSocket) CloseSocket(socket_);
         socket_ = kNoSocket;
         if (have_igd_) FreeUPNPUrls(&urls_);
         have_igd_ = false;
-        method_ = Method::kNone;
-        lease_ = 0;
-        external_ = 0;
-        g_external = 0;
     }
 
     // PCP and NAT-PMP: a UDP socket connected to the router, so only it
     // answers, and its own address as the router sees it, which PCP sends
     bool OpenGatewaySocket(std::string& error) {
+        if (socket_ != kNoSocket) return true;
         uint16_t port = kGatewayPort;
         if (!config_.gateway.empty()) {
             const auto endpoint = online::ParseEndpoint(config_.gateway, kGatewayPort);
@@ -253,11 +262,11 @@ private:
         to.sin_addr.s_addr = gateway_;
         sockaddr_in local{};
         socklen_t length = sizeof(local);
-        if (socket_ == kNoSocket ||
-            connect(socket_, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0 ||
+        if (socket_ == kNoSocket || connect(socket_, reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0 ||
             getsockname(socket_, reinterpret_cast<sockaddr*>(&local), &length) != 0) {
-            error = "can't reach the router at " + where_ + " (error " +
-                    std::to_string(net::LastSocketError()) + ")";
+            error = "can't reach the router at " + where_ + " (error " + std::to_string(net::LastSocketError()) +
+                    ")";
+            Reset();
             return false;
         }
         client_ipv4_ = local.sin_addr.s_addr;
@@ -282,8 +291,8 @@ private:
         const int ready = select(socket_ + 1, &readable, nullptr, nullptr, &timeout);
 #endif
         if (ready <= 0) return 0;
-        const int received = static_cast<int>(
-            recv(socket_, reinterpret_cast<char*>(buffer), static_cast<int>(size), 0));
+        const int received =
+            static_cast<int>(recv(socket_, reinterpret_cast<char*>(buffer), static_cast<int>(size), 0));
         if (received >= 0) return received;
 #ifdef _WIN32
         // longer than any reply band3 reads: cut short, and read as one
@@ -295,8 +304,8 @@ private:
     // Sends `request` until a reply `wanted` takes comes, resending on
     // kResends' schedule. kStopped only when `stoppable`: the delete runs
     // after Stop.
-    Answer Ask(const uint8_t* request, size_t size, const std::function<bool(const Reply&)>& wanted,
-               Reply& reply, Clock::duration give_up, bool stoppable = true) {
+    Answer Ask(const uint8_t* request, size_t size, const std::function<bool(const Reply&)>& wanted, Reply& reply,
+               Clock::duration give_up, bool stoppable = true) {
         const auto start = Clock::now();
         size_t resent = 0;
         Send(request, size);
@@ -326,8 +335,7 @@ private:
         }, reply, give_up, stoppable);
     }
 
-    Answer AskNatPmpMap(uint32_t lifetime, Reply& reply, Clock::duration give_up,
-                        bool stoppable = true) {
+    Answer AskNatPmpMap(uint32_t lifetime, Reply& reply, Clock::duration give_up, bool stoppable = true) {
         // RFC 6886: a delete asks for external port 0
         const auto request = EncodeNatPmpMap(config_.port, lifetime ? config_.port : 0, lifetime);
         return Ask(request.data(), request.size(), [](const Reply& r) {
@@ -335,11 +343,43 @@ private:
         }, reply, give_up, stoppable);
     }
 
+    // NAT-PMP's external address (opcode 0): the router's public address,
+    // nothing mapped. The socket stays open for a mapping to follow.
+    Answer AskNatPmpExternal(Reply& reply) {
+        const auto request = EncodeNatPmpExternalAddress();
+        return Ask(request.data(), request.size(), [](const Reply& r) {
+            return r.kind == Reply::Kind::kUnsupportedVersion || r.kind == Reply::Kind::kNatPmpExternalAddress;
+        }, reply, kGiveUp);
+    }
+
+    // At start: the router's address by NAT-PMP, or 0 and why not.
+    uint32_t AskNatPmpAddress(std::string& error) {
+        if (!OpenGatewaySocket(error)) return 0;
+        Log("port mapping: asking the router at " + where_ + " its public address by NAT-PMP (nothing mapped)");
+        Reply reply;
+        const Answer answer = AskNatPmpExternal(reply);
+        if (answer == Answer::kStopped) return 0;
+        if (answer == Answer::kSilent) {
+            error = "no answer to NAT-PMP from the router at " + where_;
+            return 0;
+        }
+        if (reply.kind == Reply::Kind::kUnsupportedVersion) {
+            error = "the router at " + where_ +
+                    " doesn't speak NAT-PMP, and PCP can't say the address without opening the port";
+            return 0;
+        }
+        if (reply.result != 0) {
+            error = "the router at " + where_ + " said " + NatPmpResultText(reply.result);
+            return 0;
+        }
+        return reply.external_ipv4;
+    }
+
     // PCP, then NAT-PMP if the router says it doesn't speak PCP
-    bool MapWithGateway(std::string& error) {
+    bool MapWithGateway(Mapping& mapping, std::string& error) {
         if (!OpenGatewaySocket(error)) return false;
-        method_ = Method::kPcp;
-        Publish(State::kSearching);
+        context_->trying(Method::kPcp);
+        mapping.method = Method::kPcp;
         Log("port mapping: asking the router at " + where_ + " for " + Port() + " by PCP");
         Reply reply;
         Answer answer = AskPcp(kLifetime, reply, kGiveUp);
@@ -353,18 +393,14 @@ private:
                 error = "the router at " + where_ + " said " + PcpResultText(reply.result);
                 return false;
             }
-            return Granted(Method::kPcp, reply.external_port, reply.external_ipv4,
-                           reply.lifetime_s, error);
+            return Granted(Method::kPcp, reply.external_port, reply.external_ipv4, reply.lifetime_s, mapping,
+                           error);
         }
 
-        method_ = Method::kNatPmp;
-        Publish(State::kSearching);
+        context_->trying(Method::kNatPmp);
+        mapping.method = Method::kNatPmp;
         Log("port mapping: the router at " + where_ + " doesn't speak PCP; asking by NAT-PMP");
-        const auto ask_address = EncodeNatPmpExternalAddress();
-        answer = Ask(ask_address.data(), ask_address.size(), [](const Reply& r) {
-            return r.kind == Reply::Kind::kUnsupportedVersion ||
-                   r.kind == Reply::Kind::kNatPmpExternalAddress;
-        }, reply, kGiveUp);
+        answer = AskNatPmpExternal(reply);
         if (answer == Answer::kStopped) return false;
         if (answer == Answer::kSilent) {
             error = "no answer to NAT-PMP from the router at " + where_;
@@ -389,32 +425,32 @@ private:
             error = "the router at " + where_ + " said " + NatPmpResultText(reply.result);
             return false;
         }
-        return Granted(Method::kNatPmp, reply.external_port, external, reply.lifetime_s, error);
+        return Granted(Method::kNatPmp, reply.external_port, external, reply.lifetime_s, mapping, error);
     }
 
-    bool MapWithUpnp(std::string& error) {
-        method_ = Method::kUpnp;
-        Publish(State::kSearching);
+    // The UPnP router's control URL: straight from liveless_upnp_url's
+    // description, or found by SSDP discovery on the local network.
+    bool OpenUpnp(std::string& error) {
+        if (have_igd_) return true;
         if (!config_.upnp_url.empty()) {
             // straight to the description, as a router's SSDP answer would point
-            Log("port mapping: asking the UPnP router at " + config_.upnp_url + " for " + Port());
+            Log("port mapping: asking the UPnP router at " + config_.upnp_url);
             if (UPNP_GetIGDFromUrl(config_.upnp_url.c_str(), &urls_, &data_, lan_, sizeof(lan_)) != 1) {
                 error = "no UPnP router description at " + config_.upnp_url;
                 return false;
             }
             have_igd_ = true;
         } else {
-            Log("port mapping: looking for a UPnP router for " + Port());
+            Log("port mapping: looking for a UPnP router");
             int discover_error = 0;
-            UPNPDev* devices = upnpDiscover(kDiscoverMs, nullptr, nullptr, UPNP_LOCAL_PORT_ANY, 0, 2,
-                                            &discover_error);
+            UPNPDev* devices =
+                upnpDiscover(kDiscoverMs, nullptr, nullptr, UPNP_LOCAL_PORT_ANY, 0, 2, &discover_error);
             if (!devices) {
                 error = "no UPnP router answered";
                 return false;
             }
             char wan[64] = {};
-            const int found = UPNP_GetValidIGD(devices, &urls_, &data_, lan_, sizeof(lan_), wan,
-                                               sizeof(wan));
+            const int found = UPNP_GetValidIGD(devices, &urls_, &data_, lan_, sizeof(lan_), wan, sizeof(wan));
             freeUPNPDevlist(devices);
             if (found == UPNP_NO_IGD) {
                 error = "no UPnP internet gateway answered";
@@ -430,21 +466,35 @@ private:
                 return false;
             }
         }
-        if (Stopping()) return false;
         if (!urls_.controlURL || !urls_.controlURL[0] || !data_.first.servicetype[0]) {
             error = "the UPnP router has no WANIPConnection to map ports with";
             return false;
         }
+        return true;
+    }
+
+    // UPnP's GetExternalIPAddress, which maps nothing; 0 if it didn't say
+    uint32_t UpnpExternalAddress() {
         char external_text[40] = {};
         uint32_t external = 0;
-        if (UPNP_GetExternalIPAddress(urls_.controlURL, data_.first.servicetype, external_text) ==
-                UPNPCOMMAND_SUCCESS &&
+        if (UPNP_GetExternalIPAddress(urls_.controlURL, data_.first.servicetype, external_text) !=
+                UPNPCOMMAND_SUCCESS ||
             inet_pton(AF_INET, external_text, &external) != 1) {
-            external = 0;
+            return 0;
         }
+        return external;
+    }
+
+    bool MapWithUpnp(Mapping& mapping, std::string& error) {
+        context_->trying(Method::kUpnp);
+        mapping.method = Method::kUpnp;
+        Log("port mapping: asking UPnP for " + Port());
+        if (!OpenUpnp(error)) return false;
+        if (Stopping()) return false;
+        const uint32_t external = UpnpExternalAddress();
         uint32_t lease = 0;
         if (!AddUpnp(lease, error)) return false;
-        return Granted(Method::kUpnp, config_.port, external, lease, error);
+        return Granted(Method::kUpnp, config_.port, external, lease, mapping, error);
     }
 
     bool AddUpnp(uint32_t& lease, std::string& error) {
@@ -453,17 +503,16 @@ private:
         int result = AddUpnpMapping(lifetime.c_str(), holder);
         lease = kLifetime;
         if (result == kUpnpPermanentOnly) {
-            Log("port mapping: the UPnP router only maps for good; asking for that, and band3 "
-                "deletes it when it closes");
+            Log("port mapping: the UPnP router only maps for good; asking for that, and band3 deletes it when "
+                "the game leaves online or band3 closes");
             result = AddUpnpMapping("0", holder);
             lease = 0;
         }
         if (result != UPNPCOMMAND_SUCCESS) {
             const char* text = strupnperror(result);
-            error = !holder.empty()
-                        ? "the UPnP router forwards " + Port() + " to " + holder + " already"
-                        : "the UPnP router refused the mapping: " + std::to_string(result) +
-                              (text ? std::string(" ") + text : std::string());
+            error = !holder.empty() ? "the UPnP router forwards " + Port() + " to " + holder + " already"
+                                    : "the UPnP router refused the mapping: " + std::to_string(result) +
+                                          (text ? std::string(" ") + text : std::string());
             return false;
         }
         return true;
@@ -477,16 +526,15 @@ private:
     int AddUpnpMapping(const char* lifetime, std::string& holder) {
         const std::string port = std::to_string(config_.port);
         auto add = [&] {
-            return UPNP_AddPortMapping(urls_.controlURL, data_.first.servicetype, port.c_str(),
-                                       port.c_str(), lan_, kUpnpDescription, "UDP", nullptr, lifetime);
+            return UPNP_AddPortMapping(urls_.controlURL, data_.first.servicetype, port.c_str(), port.c_str(), lan_,
+                                       kUpnpDescription, "UDP", nullptr, lifetime);
         };
         const int result = add();
         if (result != kUpnpConflict) return result;
-        char client[16] = {}, internal_port[6] = {}, description[80] = {}, enabled[4] = {},
-             lease[16] = {};
-        if (UPNP_GetSpecificPortMappingEntry(urls_.controlURL, data_.first.servicetype, port.c_str(),
-                                             "UDP", nullptr, client, internal_port, description,
-                                             enabled, lease) != UPNPCOMMAND_SUCCESS) {
+        char client[16] = {}, internal_port[6] = {}, description[80] = {}, enabled[4] = {}, lease[16] = {};
+        if (UPNP_GetSpecificPortMappingEntry(urls_.controlURL, data_.first.servicetype, port.c_str(), "UDP",
+                                             nullptr, client, internal_port, description, enabled,
+                                             lease) != UPNPCOMMAND_SUCCESS) {
             return result;
         }
         if (std::strcmp(client, lan_) != 0 || std::strcmp(description, kUpnpDescription) != 0) {
@@ -496,24 +544,23 @@ private:
         }
         Log("port mapping: the UPnP router has an old band3 mapping of " + Port() +
             " to this PC that it won't replace (error 718); deleting it and asking again");
-        const int deleted = UPNP_DeletePortMapping(urls_.controlURL, data_.first.servicetype,
-                                                   port.c_str(), "UDP", nullptr);
+        const int deleted =
+            UPNP_DeletePortMapping(urls_.controlURL, data_.first.servicetype, port.c_str(), "UDP", nullptr);
         if (deleted != UPNPCOMMAND_SUCCESS) {
-            Log("port mapping: deleting the old mapping failed (" + std::to_string(deleted) +
-                "); asking again anyway");
+            Log("port mapping: deleting the old mapping failed (" + std::to_string(deleted) + "); asking again anyway");
         }
         return add();
     }
 
     // The router's answer to a mapping: only the port asked for will do, as
     // RB3Enhanced has it, since players reach the game at liveless_port
-    bool Granted(Method method, uint16_t external_port, uint32_t external, uint32_t lifetime,
+    bool Granted(Method method, uint16_t external_port, uint32_t external, uint32_t lifetime, Mapping& mapping,
                  std::string& error) {
-        method_ = method;
-        external_ = external;
+        mapping.method = method;
+        mapping.external_ipv4 = external;
         if (external_port != config_.port) {
-            error = std::string(MethodLabel(method)) + " mapped it to port " +
-                    std::to_string(external_port) + " outside, not " + std::to_string(config_.port);
+            error = std::string(MethodLabel(method)) + " mapped it to port " + std::to_string(external_port) +
+                    " outside, not " + std::to_string(config_.port);
             // let go of the mapping that's no use, without waiting to hear
             if (method == Method::kPcp) {
                 const auto request = EncodePcpMap(nonce_, client_ipv4_, config_.port, 0);
@@ -524,93 +571,15 @@ private:
             }
             return false;
         }
-        lease_ = lifetime;
-        Publish(State::kMapped);
-        Log("port mapping: " + Port() + " mapped by " + std::string(MethodLabel(method)) +
-            ", public address " + (external ? Ipv4Text(external) : std::string("unknown")) +
-            (lifetime ? ", for " + std::to_string(lifetime) + " s" : ", until band3 closes"));
-        if (external && IsPrivateAddress(external)) {
-            Warn("port mapping: the router's public address " + Ipv4Text(external) +
-                 " is a private one (is it behind another router?); not telling players it");
-        } else {
-            g_external = external;
-        }
+        mapping.lease_s = lifetime;
         return true;
-    }
-
-    bool Renew(std::string& error) {
-        Reply reply;
-        Answer answer = Answer::kSilent;
-        switch (method_) {
-            case Method::kUpnp: {
-                uint32_t lease = 0;
-                if (!AddUpnp(lease, error)) return false;
-                lease_ = lease;
-                Publish(State::kMapped);
-                return true;
-            }
-            case Method::kPcp: answer = AskPcp(kLifetime, reply, kGiveUp); break;
-            case Method::kNatPmp: answer = AskNatPmpMap(kLifetime, reply, kGiveUp); break;
-            case Method::kNone: return false;
-        }
-        if (answer == Answer::kStopped) {
-            error = "stopping";
-            return false;
-        }
-        const bool pcp = method_ == Method::kPcp;
-        if (answer == Answer::kSilent ||
-            reply.kind != (pcp ? Reply::Kind::kPcpMap : Reply::Kind::kNatPmpMap)) {
-            error = "no answer from the router at " + where_;
-            return false;
-        }
-        if (reply.result != 0) {
-            error = pcp ? PcpResultText(reply.result) : NatPmpResultText(reply.result);
-            return false;
-        }
-        if (reply.external_port != config_.port) {
-            error = "the router moved it to port " + std::to_string(reply.external_port);
-            return false;
-        }
-        lease_ = reply.lifetime_s;
-        Publish(State::kMapped);
-        Log("port mapping: " + Port() + " renewed by " + std::string(MethodLabel(method_)) +
-            " for " + std::to_string(lease_) + " s");
-        return true;
-    }
-
-    // Stop came: the router lets go of the mapping now, not when it lapses
-    void Delete() {
-        g_external = 0;
-        bool deleted = false;
-        Reply reply;
-        switch (method_) {
-            case Method::kPcp:
-                deleted = AskPcp(0, reply, kDeleteBudget, false) == Answer::kReply &&
-                          reply.kind == Reply::Kind::kPcpMap && reply.result == 0;
-                break;
-            case Method::kNatPmp:
-                deleted = AskNatPmpMap(0, reply, kDeleteBudget, false) == Answer::kReply &&
-                          reply.kind == Reply::Kind::kNatPmpMap && reply.result == 0;
-                break;
-            case Method::kUpnp: {
-                const std::string port = std::to_string(config_.port);
-                deleted = UPNP_DeletePortMapping(urls_.controlURL, data_.first.servicetype,
-                                                 port.c_str(), "UDP", nullptr) == UPNPCOMMAND_SUCCESS;
-                break;
-            }
-            case Method::kNone: return;
-        }
-        if (deleted) {
-            Log("port mapping: " + Port() + " unmapped (" + std::string(MethodLabel(method_)) + ")");
-        } else {
-            Warn("port mapping: the router didn't confirm deleting " + Port() +
-                 (lease_ ? "; it lapses within " + std::to_string(lease_) + " s" : std::string()));
-        }
-        Publish(State::kOff);
     }
 
     Config config_;
-    std::shared_ptr<Shared> shared_;
+    const Context* context_ = nullptr;
+#ifdef _WIN32
+    bool started_ = false;
+#endif
     // PCP and NAT-PMP
     socket_t socket_ = kNoSocket;
     uint32_t gateway_ = 0;
@@ -622,71 +591,44 @@ private:
     IGDdatas data_{};
     char lan_[64] = {};
     bool have_igd_ = false;
-    // what mapped the port, and what the router said
-    Method method_ = Method::kNone;
-    uint32_t lease_ = 0;
-    uint32_t external_ = 0;
 };
+
+Mapper g_mapper;
 
 }  // namespace
 
 void Start(const Config& config) {
-    std::lock_guard<std::mutex> lock(g_control);
-    if (g_shared) return;
-    auto shared = std::make_shared<Shared>();
-    shared->status.port = config.port;
-    g_shared = shared;
-    const bool gateway = !config.harness || !config.gateway.empty();
-    const bool upnp = !config.harness || !config.upnp_url.empty();
-    if (!gateway && !upnp) {
+    if (config.harness && config.gateway.empty() && config.upnp_url.empty()) {
         // a test run never asks the real router: only the overrides' mock
-        shared->status.error = "skipped under the test harness";
+        g_mapper.Skip(config.port, "skipped under the test harness");
         REXLOG_INFO("port mapping: skipped under the test harness");
         return;
     }
-    if (!gateway) REXLOG_INFO("port mapping: PCP and NAT-PMP skipped under the test harness (no liveless_gateway)");
-    if (!upnp) REXLOG_INFO("port mapping: UPnP skipped under the test harness (no liveless_upnp_url)");
-    shared->status.state = State::kSearching;
-    g_thread = std::thread([config, shared] { Worker(config, shared).Run(); });
+    if (config.harness && config.gateway.empty()) {
+        REXLOG_INFO("port mapping: PCP and NAT-PMP skipped under the test harness (no liveless_gateway)");
+    }
+    if (config.harness && config.upnp_url.empty()) {
+        REXLOG_INFO("port mapping: UPnP skipped under the test harness (no liveless_upnp_url)");
+    }
+    g_mapper.Start(config.port, std::make_unique<RealRouter>(config), [](bool warn, const std::string& line) {
+        if (warn) {
+            REXLOG_WARN("{}", line);
+        } else {
+            REXLOG_INFO("{}", line);
+        }
+    });
 }
 
 void Stop() {
-    std::thread thread;
-    std::shared_ptr<Shared> shared;
-    {
-        std::lock_guard<std::mutex> lock(g_control);
-        thread = std::move(g_thread);
-        shared = g_shared;
-    }
-    if (!thread.joinable()) return;
-    bool finished = false;
-    {
-        std::unique_lock<std::mutex> lock(shared->mutex);
-        shared->stop = true;
-        shared->wake.notify_all();
-        finished = shared->wake.wait_for(lock, kStopWait, [&] { return shared->finished; });
-    }
-    if (finished) {
-        thread.join();
-    } else {
-        shared->abandoned = true;
-        thread.detach();
-        REXLOG_WARN("port mapping: the router is slow to answer; leaving the mapping to lapse");
-    }
-    g_external = 0;
+    if (!g_mapper.Stop()) REXLOG_WARN("port mapping: the router is slow to answer; leaving the mapping to lapse");
 }
 
-Status GetStatus() {
-    std::shared_ptr<Shared> shared;
-    {
-        std::lock_guard<std::mutex> lock(g_control);
-        shared = g_shared;
-    }
-    if (!shared) return {};
-    std::lock_guard<std::mutex> lock(shared->mutex);
-    return shared->status;
-}
+void SetGameOnline(bool online) { g_mapper.SetGameOnline(online); }
 
-uint32_t ExternalAddress() { return g_external; }
+Status GetStatus() { return g_mapper.GetStatus(); }
+
+uint32_t ExternalAddress() { return g_mapper.PublicAddress(); }
+
+bool Settled() { return g_mapper.Settled(); }
 
 }  // namespace band3::port_mapping
