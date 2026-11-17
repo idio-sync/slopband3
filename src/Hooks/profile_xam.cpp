@@ -11,6 +11,7 @@
 #include "generated/band3_init.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
+#include "src/Input/input_system.h"
 #include "src/Net/online_hooks.h"
 #include "src/sdk_export.h"
 #include "src/settings.h"
@@ -248,6 +249,26 @@ extern "C" REX_FUNC(__imp__XamUserReadProfileSettings) {
             REX_STORE_U32(owner, pad);
         }
     }
+}
+
+// XamDeviceRemap(remap): Swap to User. PlatformMgr::SwapUserPads hands it four
+// dwords, for each player the player whose controller it is to take (the two
+// swapped, the others their own), and only on 0 swaps its own pad data
+// (JoypadSwapPads) and tells the players' slots. The SDK stubs it, failing, so
+// the swap did nothing (bug report band3_026). band3's player assignment takes
+// it: the profile stays on its player, and the controller that asked comes to
+// it, as on a 360.
+extern "C" REX_FUNC(__imp__XamDeviceRemap) {
+    constexpr uint32_t kErrorInvalidParameter = 0x57;
+    const uint32_t list = ctx.r3.u32;
+    band3::input::PlayerRoute remap{};
+    for (uint32_t i = 0; list && i < remap.size(); i++) remap[i] = REX_LOAD_U32(list + i * 4);
+    const bool moved = list && band3::input::RemapPlayers(remap);
+    if (!moved) {
+        REXLOG_WARN("profiles: the game's controller swap ({}, {}, {}, {}) was refused", remap[0], remap[1],
+                    remap[2], remap[3]);
+    }
+    ctx.r3.u64 = moved ? 0 : kErrorInvalidParameter;
 }
 
 // XamShowSigninUI(panes, flags): the SDK shows nothing and says at once that

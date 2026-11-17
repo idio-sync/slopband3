@@ -184,3 +184,26 @@ TEST_CASE("player 1's pad comes before the keyboard, seated or new") {
     CHECK(AssignPlayers({Pad(1), Synthetic()}, kNoneReserved)[0] == std::vector<size_t>{0, 1});
     CHECK(AssignPlayers({Synthetic()}, kNoneReserved)[0] == std::vector<size_t>{0});
 }
+
+TEST_CASE("Swap to User moves two players' controllers, and a second swap builds on it") {
+    // player 3's drums swap onto player 1's profile: player 1 reads the drums
+    // (AssignPlayers' player 3) and player 3 the guitar
+    const auto once = RemapRoute(kSameRoute, {2, 1, 0, 3});
+    REQUIRE(once);
+    CHECK(*once == PlayerRoute{2, 1, 0, 3});
+    CHECK(RouteFeeds(*once) == PlayerRoute{2, 1, 0, 3});
+    // then player 2 swaps with player 1: player 2 has the drums now
+    const auto twice = RemapRoute(*once, {1, 0, 2, 3});
+    REQUIRE(twice);
+    CHECK(*twice == PlayerRoute{1, 2, 0, 3});
+    // the drums (AssignPlayers' player 3) feed player 2, the guitar player 3
+    CHECK(RouteFeeds(*twice) == PlayerRoute{2, 0, 1, 3});
+    // swapping back undoes it
+    CHECK(RemapRoute(*once, {2, 1, 0, 3}) == kSameRoute);
+}
+
+TEST_CASE("a remap that doesn't name each player once is refused") {
+    CHECK_FALSE(RemapRoute(kSameRoute, {0, 0, 2, 3}));
+    CHECK_FALSE(RemapRoute(kSameRoute, {0, 1, 2, 4}));
+    CHECK(RemapRoute(kSameRoute, kSameRoute) == kSameRoute);
+}

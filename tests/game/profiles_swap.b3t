@@ -1,0 +1,37 @@
+# Swap to User (docs/settings.md#profiles): a drum kit joins as player 3 and
+# swaps onto player 1's profile, so player 1 plays drums (XamDeviceRemap).
+# Starts on the main menu (main_hub_screen) with player 1 joined on the virtual
+# guitar, on a user data folder whose profiles.toml has a second profile, Sam,
+# so a join asks No Profile, Sign In, Swap to User:
+#   mkdir out/test_profiles, with out/test_profiles/profiles.toml holding
+#     last_used = "B13EBABEBABEBABE"
+#     [[profile]] xuid = "B13EBABEBABEBABE", name = "Jake"
+#     [[profile]] xuid = "E000000000000002", name = "Sam"
+#   python tools/band3ctl.py launch --user-data out/test_profiles
+#   python tools/band3ctl.py run tests/game/boot.b3t, then press green to the main menu
+# The log then says "Input: the game moved controllers between players", and
+# Jake's slot shows the drum kit.
+
+p3 instrument drums
+sleep 1s
+p3 press start
+sleep 2500ms
+# No Profile, Sign In, Swap to Jake
+p3 press down
+sleep 400ms
+p3 press down
+sleep 500ms
+p3 press green_pad
+sleep 2s
+# "Choosing this gamer profile will drop its controller's current progress
+# from the session. Are you sure?" Yes
+p3 press green_pad
+sleep 4s
+screenshot profiles-swapped
+# the drum kit is player 1 now: its Start opens Jake's overshell menu
+p3 press start
+sleep 1500ms
+screenshot profiles-swapped-menu
+p3 press red_pad
+sleep 1s
+expect screen=main_hub_screen

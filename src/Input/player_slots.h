@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,6 +46,22 @@ std::array<std::vector<size_t>, kPlayers> AssignPlayers(
 // player's devices, so a read on a player the device doesn't feed can't change
 // which of player 1's devices the game first reads.
 int ProbePlayer(const std::array<bool, kPlayers>& feeds);
+
+// Which of AssignPlayers' players each player the game sees reads: route[p] is
+// the one whose devices player p (0-3) gets. The same until the game moves
+// controllers between players, as Swap to User does (XamDeviceRemap, in
+// src/Hooks/profile_xam.cpp): a profile stays on its player, and the
+// controller that picked it comes to it.
+using PlayerRoute = std::array<uint32_t, kPlayers>;
+inline constexpr PlayerRoute kSameRoute{0, 1, 2, 3};
+
+// `route` after the game's remap, which says for each player (0-3) the player
+// whose controller it takes: Swap to User hands the two players swapped and
+// the rest as they are. Nullopt unless `remap` names each player once.
+std::optional<PlayerRoute> RemapRoute(const PlayerRoute& route, const PlayerRoute& remap);
+
+// For each of AssignPlayers' players, the player (0-3) the game sees it as.
+PlayerRoute RouteFeeds(const PlayerRoute& route);
 
 // Controllers left out of the band (left_out_controllers): a pad there feeds no
 // player, as if it weren't connected, though it still moves the launcher. A

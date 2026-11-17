@@ -63,6 +63,25 @@ int ProbePlayer(const std::array<bool, kPlayers>& feeds) {
     return kPlayers - 1;
 }
 
+std::optional<PlayerRoute> RemapRoute(const PlayerRoute& route, const PlayerRoute& remap) {
+    std::array<bool, kPlayers> named{};
+    for (const uint32_t from : remap) {
+        if (from >= kPlayers || named[from]) return std::nullopt;
+        named[from] = true;
+    }
+    PlayerRoute next{};
+    for (size_t player = 0; player < kPlayers; player++) next[player] = route[remap[player]];
+    return next;
+}
+
+PlayerRoute RouteFeeds(const PlayerRoute& route) {
+    PlayerRoute feeds = kSameRoute;
+    for (uint32_t player = 0; player < kPlayers; player++) {
+        if (route[player] < kPlayers) feeds[route[player]] = player;
+    }
+    return feeds;
+}
+
 namespace {
 
 std::string_view Trim(std::string_view s) {

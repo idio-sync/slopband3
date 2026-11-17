@@ -107,6 +107,9 @@ DeviceKind KindOf(const DeviceInfo& device) {
 //   change empties the slot and RB3 reads the new type when it comes back (RB3
 //   only reads a pad's type when its slot connects).
 //
+// - the game can move controllers between its players (Remap, for Swap to
+//   User): the players above are then handed to the game's through a route.
+//
 // For the launcher it can also hand one player a single device to read (Probe),
 // or hand no player anything (Hide), and assign the players again for devices
 // that stay but read differently (Reassign). The input system's callers hold
@@ -141,7 +144,19 @@ public:
             if (user_index == probe_user_) out.push_back(*probe_);
             return;
         }
-        out = users_[user_index];
+        out = Feeding(user_index);
+    }
+
+    // The game moved controllers between players (XamDeviceRemap): each
+    // player takes the controller of the player `remap` names for it, from
+    // here on, wherever the controllers go later. False, changing nothing,
+    // unless `remap` names each player once.
+    bool Remap(const PlayerRoute& remap) {
+        const auto next = RemapRoute(route_, remap);
+        if (!next) return false;
+        route_ = *next;
+        Assign();
+        return true;
     }
 
     // hands `id` alone to a player it doesn't feed (ProbePlayer), and returns
@@ -149,7 +164,8 @@ public:
     uint32_t Probe(DeviceId id) {
         std::array<bool, kPlayers> feeds{};
         for (uint32_t user = 0; user < kMaxGuestUsers; user++) {
-            feeds[user] = std::find(users_[user].begin(), users_[user].end(), id) != users_[user].end();
+            const auto& devices = Feeding(user);
+            feeds[user] = std::find(devices.begin(), devices.end(), id) != devices.end();
         }
         probe_ = id;
         probe_user_ = static_cast<uint32_t>(ProbePlayer(feeds));
@@ -210,13 +226,16 @@ private:
             seen[i].deck_aside = deck[i];
             seen[i].steam_copy = steam_copy[i];
         }
+        // seats are AssignPlayers' players; the game sees each through route_
+        const PlayerRoute feeds = RouteFeeds(route_);
         seats_.clear();
         for (uint32_t user = 0; user < kMaxGuestUsers; user++) {
             users_[user].clear();
             for (size_t i : players[user]) {
                 users_[user].push_back(devices[i].id);
-                if (seen[i].player == 0) seen[i].player = static_cast<int>(user) + 1;
-                if (slots[i].kind == SlotDevice::Kind::kPad) seats_[devices[i].id] = seen[i].player;
+                if (seen[i].player != 0) continue;
+                seen[i].player = static_cast<int>(feeds[user]) + 1;
+                if (slots[i].kind == SlotDevice::Kind::kPad) seats_[devices[i].id] = static_cast<int>(user) + 1;
             }
         }
 
@@ -229,8 +248,13 @@ private:
         g_devices = std::move(seen);
     }
 
+    // the devices the game's player `user` reads
+    const std::vector<DeviceId>& Feeding(uint32_t user) const { return users_[route_[user]]; }
+
     // the SDK's last list, for Reassign
     std::vector<DeviceInfo> devices_;
+    // which of users_ each of the game's players reads (Remap)
+    PlayerRoute route_ = kSameRoute;
     // the player (1-4) each pad had at the last assignment
     std::map<DeviceId, int> seats_;
     std::vector<std::vector<DeviceId>> users_ = std::vector<std::vector<DeviceId>>(kMaxGuestUsers);
@@ -610,6 +634,15 @@ void FollowPlayerSettings() {
         g_assignment->Reassign();
     }
     REXLOG_INFO("Input: assigned the players again for the controllers left out");
+}
+
+bool RemapPlayers(const PlayerRoute& remap) {
+    if (!g_assignment) return false;
+    std::lock_guard<std::recursive_mutex> lock(InputLock());
+    if (!g_assignment->Remap(remap)) return false;
+    REXLOG_INFO("Input: the game moved controllers between players: each takes player {}, {}, {}, {}'s",
+                remap[0] + 1, remap[1] + 1, remap[2] + 1, remap[3] + 1);
+    return true;
 }
 
 void ReadyInputForGame() {

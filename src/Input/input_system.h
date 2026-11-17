@@ -7,6 +7,7 @@
 #include <rex/system/interfaces/input.h>
 #include "device_kind.h"
 #include "instruments.h"
+#include "player_slots.h"
 
 namespace rex::input {
 class InputSystem;
@@ -81,6 +82,12 @@ bool InputBackendChanged();
 // out; in game they keep their players, and the game sees the one left out
 // disconnect. Cheap when nothing changed, so call it every frame (UI thread).
 void FollowPlayerSettings();
+
+// The game moves controllers between its players (XamDeviceRemap, which Swap to
+// User calls): each player (0-3) takes the controller of the player `remap`
+// names for it, for the rest of the run. False, changing nothing, unless
+// `remap` names each player once (or before there's an input system).
+bool RemapPlayers(const PlayerRoute& remap);
 
 // Play: applies the settings a last time and forgets which players the
 // launcher saw connected, so the game's first reads announce them as at a
