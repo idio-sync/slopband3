@@ -106,6 +106,8 @@ private:
         Row row;
         // what's typed is shown as dots, and starts empty
         bool secret = false;
+        // a profile's name: the one renamed, or 0 for a new profile
+        std::optional<uint64_t> profile;
     };
     // a list open beside its row
     struct DropList {
@@ -152,6 +154,12 @@ private:
     void OpenDrop(const Row& row, float top);
     void PickDrop(int index);
     void OpenTyping(const Row& row);
+    // the profiles (src/Content/profiles.h): opened for the user data folder
+    // where the game isn't running them; A on a profile's row; a name typed
+    void EnsureProfiles();
+    void ProfileBox(int index);
+    void OpenProfileTyping(const Row& row, std::optional<uint64_t> profile, std::string text);
+    void ProfileTyped(uint64_t profile, const std::string& name);
     void OpenSearch();
     void CloseSearch();
     void SetCategory(Category category);

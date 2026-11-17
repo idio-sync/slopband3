@@ -147,8 +147,13 @@ Each player can have a virtual instrument: start a controller command with `p2`,
 `p3` or `p4` for that player's (`p2 instrument drums`, `p2 hit red_pad`, `pad 2`);
 without one it's player 1's. `tests/game/multiplayer.b3t` plays a two-player song, and the
 render checks `render_multiplayer.b3t` and `render_multiplayer4.b3t` two- and four-part
-ones. Players 2-4 aren't signed in, so they join as guests (`skip_profile_prompt`, on by
-default).
+ones. Players 2-4 aren't signed in, so on a fresh profile, with only player 1's profile,
+they join as guests (`skip_profile_prompt`, on by default). With a free
+[profile](settings.md#profiles) RB3 asks them instead: `tests/game/profiles_signin.b3t` signs
+player 2 in from band3's sign-in screen and switches player 1's profile from the pause menu
+(its header says how to set up the user data). band3's menus only draw in a restored window,
+so `window offscreen` first. `--username` on the command line still names player 1 for that
+run, whatever their profile's name.
 
 Online tests never touch real services. Every launch with `liveless_rooms` on passes
 `--liveless_rooms_server=127.0.0.1`, under the harness the game looks up no host names

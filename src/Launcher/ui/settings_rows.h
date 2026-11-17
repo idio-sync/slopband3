@@ -76,6 +76,11 @@ enum class Control {
     kImportSave,
     // stages a save an import or restore backed up
     kRestoreSave,
+    // one of the profiles (src/Content/profiles.h), its index in Row::index:
+    // A renames or deletes it
+    kProfile,
+    // makes a profile
+    kNewProfile,
 };
 
 struct Row {
@@ -102,6 +107,9 @@ struct RowOptions {
     // a backup only once there's a backup
     bool save_import = false;
     bool save_backups = false;
+    // the profiles' names, a row each, where the host knows the user data folder
+    bool profiles_shown = false;
+    std::vector<std::string> profiles;
 };
 
 // the category's sections with the rows visible now; sections without any

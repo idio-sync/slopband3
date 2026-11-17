@@ -1,4 +1,6 @@
 #include "settings_screen.h"
+#include "src/Content/profiles.h"
+#include "src/Content/save_import.h"
 #include <SDL3/SDL_misc.h>
 #include <imgui_internal.h>
 #include <rex/filesystem.h>
@@ -144,6 +146,7 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
                                host_.restart();
                            })
                          : std::function<void()>(),
+          .profiles = [] { return profiles::Live().Snapshot(); },
       }) {}
 
 SettingsScreen::~SettingsScreen() = default;
@@ -230,6 +233,18 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kLowestDelay: return "Apply";
         case Control::kImportSave: return save_import_.ImportValue();
         case Control::kRestoreSave: return save_import_.RestoreValue();
+        case Control::kProfile: {
+            auto& live = profiles::Live();
+            const profiles::Store store = live.Snapshot();
+            if (row.index < 0 || size_t(row.index) >= store.profiles.size()) return "";
+            const uint64_t xuid = store.profiles[size_t(row.index)].xuid;
+            if (live.IsStarted()) {
+                const int pad = live.PadOf(xuid);
+                return pad >= 0 ? "Player " + std::to_string(pad + 1) : "";
+            }
+            return xuid == store.last_used ? "Player 1" : "";
+        }
+        case Control::kNewProfile: return "Add";
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
@@ -417,6 +432,10 @@ void SettingsScreen::HandleTyping(OnScreenKeyboard::Result result) {
     const Typing typing = *typing_;
     typing_.reset();
     if (result != OnScreenKeyboard::Result::kDone) return;
+    if (typing.profile) {
+        ProfileTyped(*typing.profile, keyboard_.Text());
+        return;
+    }
     std::string value = keyboard_.Text();
     // a percent typed as one (15, not 0.15)
     if (typing.row.setting && typing.row.setting->widget == Widget::kPercentSlider) {
@@ -565,6 +584,12 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kRestoreSave:
         if (delta == 0) save_import_.Restore();
+        break;
+    case Control::kProfile:
+        if (delta == 0) ProfileBox(row.index);
+        break;
+    case Control::kNewProfile:
+        if (delta == 0) OpenProfileTyping(row, 0, "");
         break;
     case Control::kLightsDevice: {
         const std::vector<DeviceRow> devices = Devices();
@@ -877,6 +902,104 @@ void SettingsScreen::OpenTyping(const Row& row) {
     opened_frame_ = ImGui::GetFrameCount();
 }
 
+void SettingsScreen::EnsureProfiles() {
+    if (!host_.user_data_root) {
+        options_.profiles_shown = false;
+        return;
+    }
+    auto& live = profiles::Live();
+    if (!live.IsStarted()) {
+        // the launcher: the list in the user data folder Play would start with
+        const std::filesystem::path root = host_.user_data_root();
+        if (!root.empty() && (!live.IsOpen() || live.UserData() != root)) {
+            live.Open(root, model_.Value("username"), save_import::NowStamp(), false);
+        }
+    }
+    options_.profiles_shown = live.IsOpen();
+    options_.profiles.clear();
+    for (const profiles::Profile& p : live.Snapshot().profiles) options_.profiles.push_back(p.name);
+}
+
+void SettingsScreen::ProfileBox(int index) {
+    auto& live = profiles::Live();
+    const profiles::Store store = live.Snapshot();
+    if (index < 0 || size_t(index) >= store.profiles.size()) return;
+    const profiles::Profile profile = store.profiles[size_t(index)];
+    const int pad = live.PadOf(profile.xuid);
+    Box box{.title = profile.name};
+    if (pad >= 0) box.lines.push_back("Signed in as Player " + std::to_string(pad + 1) + ".");
+    box.options.push_back("Rename");
+    // the first profile always stays; one signed in signs out first
+    const bool deletable = profile.xuid != profiles::kSdkXuid && pad < 0;
+    if (deletable) box.options.push_back("Delete");
+    box.options.push_back("Cancel");
+    box.cancel = int(box.options.size()) - 1;
+    Row row{.kind = RowKind::kControl, .index = index, .control = Control::kProfile, .label = profile.name};
+    box.chosen = [this, profile, deletable, row](int choice) {
+        if (choice == 0) {
+            OpenProfileTyping(row, profile.xuid, profile.name);
+            return;
+        }
+        if (!deletable || choice != 1) return;
+        ShowBox(Box{.title = "Delete " + profile.name + "?",
+                    .lines = {"Its save goes to save_backups in the user data folder, so it isn't lost."},
+                    .options = {"Delete", "Cancel"},
+                    .selected = 1,
+                    .cancel = 1,
+                    .chosen = [this, profile](int answer) {
+                        if (answer != 0) return;
+                        const std::string error =
+                            profiles::Live().Delete(profile.xuid, save_import::NowStamp());
+                        if (!error.empty()) {
+                            ShowBox(Box{.title = "Couldn't delete it",
+                                        .lines = {error + "."},
+                                        .options = {"OK"},
+                                        .cancel = 0});
+                            return;
+                        }
+                        REXLOG_INFO("profiles: deleted {} ({})", profile.name, profiles::XuidText(profile.xuid));
+                        // an import waiting for it would make its folder again
+                        const auto root = profiles::Live().UserData();
+                        if (const auto pending = save_import::FindPending(root);
+                            pending && pending->xuid == profile.xuid) {
+                            save_import::CancelPending(root);
+                            REXLOG_INFO("Save import: cancelled, as its profile was deleted");
+                        }
+                        Note("Deleted " + profile.name + ": its save is in save_backups", color::kGood);
+                    }});
+    };
+    ShowBox(std::move(box));
+}
+
+void SettingsScreen::OpenProfileTyping(const Row& row, std::optional<uint64_t> profile, std::string text) {
+    drop_.reset();
+    keyboard_.Open(std::move(text), profiles::kMaxNameLength);
+    ShowSteamKeyboard();
+    typing_ = Typing{.row = row, .profile = profile};
+    opened_frame_ = ImGui::GetFrameCount();
+}
+
+void SettingsScreen::ProfileTyped(uint64_t profile, const std::string& name) {
+    auto& live = profiles::Live();
+    std::string error;
+    if (profile) {
+        error = live.Rename(profile, name);
+        if (error.empty()) REXLOG_INFO("profiles: renamed {} to {}", profiles::XuidText(profile), name);
+    } else {
+        uint64_t xuid = 0;
+        error = live.Create(name, &xuid);
+        if (error.empty()) REXLOG_INFO("profiles: made {} ({})", name, profiles::XuidText(xuid));
+    }
+    if (!error.empty()) {
+        ShowBox(Box{.title = profile ? "Couldn't rename it" : "Couldn't make it",
+                    .lines = {error + "."},
+                    .options = {"OK"},
+                    .cancel = 0});
+        return;
+    }
+    Note(profile ? "Renamed to " + name : "Made " + name, color::kGood);
+}
+
 void SettingsScreen::OpenSearch() {
     drop_.reset();
     if (!search_) search_ = "";
@@ -1024,6 +1147,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
         save_import_.Refresh();
         options_.save_backups = save_import_.HasBackups();
     }
+    EnsureProfiles();
     devices_.Refresh(model_, category_);
 
     // the rows showing, before the input moves over them
@@ -1529,6 +1653,15 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kCharactersList:
             about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
                     "want appearing in the game.";
+            break;
+        case Control::kProfile:
+            about = row.label + "'s band, career and characters are in a save of its own. A renames "
+                    "it or deletes it. Players pick a profile with Sign In when they join, and "
+                    "change it from the pause menu's Profiles.";
+            break;
+        case Control::kNewProfile:
+            about = "Adds a profile with a save of its own, for another player's band and career. "
+                    "Players can also make one as they sign in.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;

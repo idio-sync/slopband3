@@ -1,4 +1,5 @@
 #include "launcher_settings.h"
+#include "src/Content/profiles.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -228,17 +229,14 @@ constexpr Setting kSettings[] = {
      .label = "Allow writes to the game folder", .widget = kCheckbox,
      .about = "Lets the game and its mods write files to paths relative to the game data "
               "folder. Off, those writes are refused."},
-    {.cvar = "username", .category = kGame, .section = "Profile", .label = "Profile name",
-     .widget = kText,
-     .about = "The name your profile goes by wherever the game asks for one, online too, up "
-              "to 15 characters. Empty keeps the profile's own."},
     {.cvar = "lang", .category = kGame, .section = "Profile", .label = "Language",
      .widget = kCombo, .choices = kLanguages,
      .about = "The game's language. Default follows the game data."},
     {.cvar = "skip_profile_prompt", .category = kGame, .section = "Profile",
      .label = "Guests without a profile", .widget = kCheckbox,
-     .about = "Players who join without a profile join as guests, without the game asking "
-              "them to pick one. Off, it asks, as on a console."},
+     .about = "Players who join when there's no profile left to sign in with join as "
+              "guests, without the game asking. With a profile free, or off, the game asks: "
+              "No Profile, Sign In or Swap to User, as on a console."},
     {.cvar = "score_history", .category = kGame, .section = "Profile", .label = "Score history",
      .widget = kCheckbox,
      .about = "Keeps every finished song's results (score, stars, notes hit) for the web "
@@ -1499,9 +1497,18 @@ std::optional<std::string> SettingsModel::Warning(std::string_view cvar) const {
         }
     }
     // what online::Start refuses, said before Play
-    if (cvar == "gocentral" && AsBool(Value(cvar)) && !online::IsOwnAccountName(Value("username"))) {
-        return "Set the profile name (Settings > Game) to a name of your own first: it's your "
-               "GoCentral account, and band3 won't connect as \"User\" or a blank one";
+    if (cvar == "gocentral" && AsBool(Value(cvar))) {
+        // the name online goes by: the profile player 1 starts with
+        std::string name = Value("username");
+        if (profiles::Live().IsOpen()) {
+            const profiles::Store store = profiles::Live().Snapshot();
+            if (const profiles::Profile* p = profiles::Find(store, store.last_used)) name = p->name;
+        }
+        if (!online::IsOwnAccountName(name)) {
+            return "Rename the profile player 1 starts with (Settings > Game > Profile) to a name "
+                   "of your own first: it's your GoCentral account, and band3 won't connect as "
+                   "\"User\"";
+        }
     }
     if (cvar == "gocentral_address" && AsBool(Value("gocentral")) && Value(cvar).find_first_not_of(" 	") == std::string::npos) {
         return "Enter a GoCentral server: one you run, or one whose operator lets band3 connect";

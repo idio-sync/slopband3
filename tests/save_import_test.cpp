@@ -224,3 +224,41 @@ TEST_CASE("Stage turns down a save the game can't read") {
     CHECK_FALSE(Stage(root.path, SaveBytes(0x99), "x").empty());
     CHECK_FALSE(FindPending(root.path));
 }
+
+TEST_CASE("An import into another profile goes to its folder, and its backup remembers whose it was") {
+    TempRoot root("band3_save_import_profile");
+    const uint64_t sam = 0xE000000000000002ull;
+    const fs::path sam_package = fs::path("E000000000000002") / "45410914" / "00000001" / "band3";
+    // Sam's own save, and the SDK profile's, which stays as it is
+    Write(root.path / sam_package / "save.dat", SaveBytes(0x98, 5000, 0x11));
+    Write(root.path / kSdkPackage / "save.dat", SaveBytes(0x98, 5000, 0x22));
+    REQUIRE(Stage(root.path, SaveBytes(0x98, 6000, 0x33), "my 360 save", sam).empty());
+    const auto pending = FindPending(root.path);
+    REQUIRE(pending.has_value());
+    CHECK(pending->xuid == sam);
+    const ApplyResult result = ApplyPending(root.path, "2026-11-12_100000");
+    REQUIRE(result.applied);
+    CHECK(Read(root.path / sam_package / "save.dat") == SaveBytes(0x98, 6000, 0x33));
+    CHECK(Read(root.path / kSdkPackage / "save.dat") == SaveBytes(0x98, 5000, 0x22));
+    // a new profile's folder gets the header the SDK lists saves by
+    CHECK(fs::exists(root.path / "E000000000000002" / "45410914" / "Headers" / "00000001" / "band3.header"));
+
+    const auto backups = Backups(root.path);
+    REQUIRE(backups.size() == 1);
+    CHECK(backups[0].xuid == sam);
+    // restored into the profile it came from unless told otherwise
+    REQUIRE(StageRestore(root.path, backups[0]).empty());
+    CHECK(FindPending(root.path)->xuid == sam);
+    REQUIRE(StageRestore(root.path, backups[0], 0xB13EBABEBABEBABEull).empty());
+    CHECK(FindPending(root.path)->xuid == 0xB13EBABEBABEBABEull);
+    REQUIRE(ApplyPending(root.path, "2026-11-12_100001").applied);
+    CHECK(Read(root.path / kSdkPackage / "save.dat") == SaveBytes(0x98, 5000, 0x11));
+}
+
+TEST_CASE("An import staged before profiles goes to the profile folder with the game's content") {
+    TempRoot root("band3_save_import_legacy");
+    REQUIRE(Stage(root.path, SaveBytes(0x98), "old").empty());
+    CHECK(FindPending(root.path)->xuid == 0);
+    REQUIRE(ApplyPending(root.path, "2026-11-12_100000").applied);
+    CHECK(fs::exists(root.path / kSdkPackage / "save.dat"));
+}

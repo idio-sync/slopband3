@@ -249,10 +249,37 @@ Files the game writes to its own folder (`game:\`) go to `game` in the user data
 3 Deluxe keeps its settings, modifiers and playlists there (`dx_settings.dta` and so on), so
 deleting that folder resets them. Test runs have their own user data.
 
+## Profiles
+
+Each player can have a profile of their own, as on a 360: their own band, career, characters and
+progress, in a save of its own. A player without one plays as a guest, whose progress isn't kept.
+
+- **Player 1** starts with the profile used last.
+- **Players 2-4** sign in when they join. When a profile is free, joining asks No Profile, Sign
+  In or Swap to User, as on a console. **Sign In** opens band3's sign-in screen over the game;
+  pick a profile with the controller you're signing in, or make a new one there. **Swap to User**
+  swaps controllers with another signed-in player, to change instruments.
+- **The pause menu's Profiles** lists who's signed in on each controller. Pick a player to switch
+  their profile, sign them out, or sign them in. Profiles don't change during a song.
+- **Settings > Game > Profile** lists the profiles: pick one to rename or delete it, or add one
+  with **New profile**. A name is up to 15 letters, digits and spaces. Deleting moves the
+  profile's save to `save_backups` in the user data folder; the first profile always stays.
+
+When every profile is signed in, a player who joins plays as a guest without being asked
+(`skip_profile_prompt`, **Guests without a profile**; turn it off to be asked anyway).
+
+The profiles are listed in `profiles.toml` in the user data folder, and each one's save is in
+the folder named after its ID (`<user data>/<ID>/45410914/`). The first profile is the one
+band3 had before it had profiles, so its save stays where it was. The song cache and the game's
+global options are shared by every profile. Online play (GoCentral, Liveless Rooms, Discord)
+goes by the name of the profile player 1 starts with; switching player 1's profile changes it
+at the next start.
+
 ## Xbox 360 saves
 
 Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 progress over from a
-360. The save isn't tied to the console, so the game reads it as it is.
+360. The save isn't tied to the console, so the game reads it as it is. With more than one
+[profile](#profiles), you pick which one's save it replaces, so each player can bring their own.
 
 1. On the 360, copy the Rock Band 3 save to a USB stick (Settings > System > Storage). The 360
    formats the stick its own way (FATX), which Windows can't read, so copy the save off it with
@@ -265,9 +292,9 @@ Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 pro
    it over an import made while it runs.
 
 The save it replaces is kept in `save_backups` in the user data folder, a folder per import.
-**Restore a backup** puts one back the same way, and backs up the save it replaces too. Only
-the profile is imported: the song cache and the game's global options stay this PC's. band3 has
-one profile, so a second player's 360 save can only be imported in place of the first's.
+**Restore a backup** puts one back the same way, in the profile it came from unless you pick
+another, and backs up the save it replaces too. Only
+the profile is imported: the song cache and the game's global options stay this PC's.
 
 ## DLC and custom songs
 

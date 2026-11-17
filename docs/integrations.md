@@ -670,7 +670,7 @@ of it.
 Rock Band 3's online features (leaderboards, Battles, setlists shared with friends,
 Rock Central's goals) talked to Harmonix's Rock Central, which closed.
 [GoCentral](https://github.com/ihatecompvir/GoCentral) is a fan-run, open source replacement.
-Set `username` (**Profile name**, Settings > Game) to a name of your own, turn on `gocentral`
+Name the profile player 1 starts with after yourself ([Profiles](settings.md#profiles)), turn on `gocentral`
 (**Leaderboards and battles**, Settings > Online), set `gocentral_address` (**Server**) to the
 server you'll use, then restart; or do it in the [launcher](settings.md#the-launcher)'s
 Settings and press Play. band3 then sends the game's Rock Central traffic to that server, as
@@ -682,8 +682,8 @@ Rooms) are for RB3Enhanced on real consoles and the emulators they approve, and 
 neither: ask them before connecting to one.
 
 GoCentral knows Xbox players by their name alone, with no password: anyone using
-your name logs in as you. band3 won't connect while `username` is blank or "User",
-every profile's name until you change it.
+your name logs in as you. band3 won't connect while player 1's profile is named "User",
+the first profile's name until you change it.
 
 To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Logging): the log then
 has each of the game's network calls and each step of its Rock Central login.
@@ -696,8 +696,8 @@ together (and probably with RB3Enhanced players, untested), on Windows or Linux:
 Steam Deck have played a song together through Liveless Rooms. Only play on one PC and on a
 local network has been tested so far.
 
-**Setup:** turn on `liveless` (**Play online**, Settings > Online), set `username` (**Profile
-name**, Settings > Game) to the name others will see, then restart, or press Play on the
+**Setup:** turn on `liveless` (**Play online**, Settings > Online), name the profile player 1
+starts with ([Profiles](settings.md#profiles)) as others should see you, then restart, or press Play on the
 [launcher](settings.md#the-launcher).
 
 **Playing:**
@@ -749,7 +749,7 @@ logs in to a Rooms server and gets a code, and the server tells joining players 
 host's game is.
 
 **Setup:** turn on `liveless` and `liveless_rooms` (**Play online** and **Rooms**, Settings >
-Online), set `username` (Settings > Game) and `liveless_rooms_server` (**Rooms server**) to
+Online), name player 1's [profile](settings.md#profiles), set `liveless_rooms_server` (**Rooms server**) to
 the server you'll use, then restart. band3 doesn't come with a server set: as with
 [GoCentral](#gocentral-rock-central), use one you run or one whose operator lets band3 in,
 and ask RBEnhanced before using theirs. The server knows you by your name alone, so band3

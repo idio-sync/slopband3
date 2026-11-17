@@ -51,13 +51,17 @@ std::string CheckSave(std::span<const uint8_t> save, uint32_t* revision = nullpt
 
 // Staging. "" or why not, for each that can fail.
 
-// stages `save` to replace the current save at the next start; `source` says
-// where it came from (a file's name, a backup), for the log and the backups
+// stages `save` to replace the current save of the profile `xuid` at the
+// next start (0: the profile folder with Rock Band 3's content, as before
+// there were profiles); `source` says where it came from (a file's name, a
+// backup), for the log and the backups
 std::string Stage(const std::filesystem::path& user_data, std::span<const uint8_t> save,
-                  std::string_view source);
+                  std::string_view source, uint64_t xuid = 0);
 
 struct Pending {
     std::string source;
+    // the profile it's for; 0 as Stage's
+    uint64_t xuid = 0;
 };
 // the import staged, if there is a whole one
 std::optional<Pending> FindPending(const std::filesystem::path& user_data);
@@ -92,11 +96,14 @@ struct Backup {
     uint64_t size = 0;
     // what replaced it ("before importing <source>")
     std::string note;
+    // the profile it was; 0 for a backup from before there were profiles
+    uint64_t xuid = 0;
 };
 // every backup with a save.dat in it, newest first
 std::vector<Backup> Backups(const std::filesystem::path& user_data);
-// stages a backup's save.dat, which ApplyPending then puts back
-std::string StageRestore(const std::filesystem::path& user_data, const Backup& backup);
+// stages a backup's save.dat, which ApplyPending then puts back, for the
+// profile `xuid` (0: the one it was)
+std::string StageRestore(const std::filesystem::path& user_data, const Backup& backup, uint64_t xuid = 0);
 
 // the folder the SDK keeps the save package in: the profile folder with Rock
 // Band 3's content (B13EBABEBABEBABE, the SDK's, if there are several or none)
