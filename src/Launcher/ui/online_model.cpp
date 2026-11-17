@@ -8,8 +8,9 @@ namespace {
 constexpr int kRoomsPort = 9103;
 
 OnlineClock::duration Lasts(const Banner& banner) {
-    return banner.error ? OnlineClock::duration(BannerQueue::kErrorFor)
-                        : OnlineClock::duration(BannerQueue::kShowFor);
+    if (banner.error) return BannerQueue::kErrorFor;
+    if (banner.highlight) return BannerQueue::kHighlightFor;
+    return BannerQueue::kShowFor;
 }
 
 // how the menu's footer names the connection's state

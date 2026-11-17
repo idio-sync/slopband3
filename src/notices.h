@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,8 +17,14 @@ struct Notice {
     std::string key;
     std::string title;
     std::string line;
+    // a smaller line under it (what an achievement was for)
+    std::string detail;
     // the title in RB3's yellow: something to celebrate (an achievement)
     bool highlight = false;
+    // an achievement of the game's, by its ID: the banner shows its picture,
+    // and its name and description where `line` is empty (band3_app.h's
+    // TakeNotices looks them up: the harness's `banner achievement <id>`)
+    std::optional<uint32_t> achievement;
 };
 
 void Post(Notice notice);

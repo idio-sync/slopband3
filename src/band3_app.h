@@ -11,10 +11,12 @@
 #include <rex/logging.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
+#include <rex/ui/overlay/achievement_icon_cache.h>
 #include <rex/ui/overlay/achievement_notification.h>
 #include <rex/ui/overlay/settings_overlay.h>
 #include <imgui.h>
 
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -157,9 +159,12 @@ class AchievementNoticeDialog : public rex::ui::AchievementNotificationDialog {
 
   void Push(const rex::system::AchievementEvent& event) override {
     const auto& a = event.achievement;
-    std::string name = a.label.empty() ? std::format("Achievement {}", a.id) : a.label;
-    band3::notices::Post({.key = "achievement " + name, .title = "Achievement unlocked", .line = name,
-                           .highlight = true});
+    band3::notices::Post({.key = std::format("achievement {}", a.id),
+                          .title = "Achievement unlocked",
+                          .line = a.label.empty() ? std::format("Achievement {}", a.id) : a.label,
+                          .detail = a.description,
+                          .highlight = true,
+                          .achievement = a.id});
   }
 
  protected:
@@ -186,6 +191,8 @@ class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
   std::unique_ptr<FpsCounterDialog> fps_counter_;
+  // achievements' pictures for their banners (BannerIcon), made on first use
+  std::unique_ptr<rex::ui::AchievementIconCache> achievement_icons_;
   // the web page's QR code on the song list, see src/Net/song_pick_qr.h
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
@@ -645,6 +652,7 @@ class Band3App : public rex::ReXApp {
     native_view_.reset();
     // its caption's textures, before the GPU device goes
     song_pick_qr_.reset();
+    achievement_icons_.reset();
     band3::render::GpuRenderer::Get().Shutdown();
     band3::discord::Stop();
     band3::scrobble::Stop();
@@ -707,6 +715,7 @@ class Band3App : public rex::ReXApp {
       all_settings_.reset();
       ingame_settings_.reset();
       fps_counter_.reset();
+      achievement_icons_.reset();
       song_pick_qr_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();
@@ -721,14 +730,41 @@ class Band3App : public rex::ReXApp {
   }
 
   // src/notices.h's notes, as the in-game banners show them
-  static std::vector<band3::launcher::ui::Banner> TakeNotices() {
+  // An achievement's picture, its name and description where a notice
+  // names it by ID alone (the harness's), from the game's own data
+  std::vector<band3::launcher::ui::Banner> TakeNotices() {
     std::vector<band3::launcher::ui::Banner> banners;
     for (band3::notices::Notice& n : band3::notices::Take()) {
-      banners.push_back(
-          {.key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line), .highlight = n.highlight});
+      band3::launcher::ui::Banner& b = banners.emplace_back(band3::launcher::ui::Banner{
+          .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line),
+          .highlight = n.highlight, .detail = std::move(n.detail)});
+      if (!n.achievement) continue;
+      b.icon = std::format("achievement:{}", *n.achievement);
+      if (b.line.empty() && runtime()) {
+        const auto info = achievements().FindAchievement(*n.achievement);
+        b.line = info && !info->label.empty() ? info->label : std::format("Achievement {}", *n.achievement);
+        if (info && b.detail.empty()) b.detail = info->description;
+      }
     }
     return banners;
   }
+
+  // an achievement's picture, for its banner (on the UI thread): loaded once
+  // by the SDK's cache, from the game's data (its XDBF images)
+  rex::ui::ImmediateTexture* BannerIcon(std::string_view key) {
+    constexpr std::string_view kPrefix = "achievement:";
+    if (!key.starts_with(kPrefix) || !runtime() || !immediate_drawer()) return nullptr;
+    uint32_t id = 0;
+    const std::string_view digits = key.substr(kPrefix.size());
+    if (std::from_chars(digits.data(), digits.data() + digits.size(), id).ec != std::errc()) return nullptr;
+    const auto info = achievements().FindAchievement(id);
+    if (!info) return nullptr;
+    if (!achievement_icons_) {
+      achievement_icons_ = std::make_unique<rex::ui::AchievementIconCache>(immediate_drawer(), runtime());
+    }
+    return achievement_icons_->GetIcon(*info);
+  }
+
 
   // Escape (bind_pause_menu) opens band3's pause menu, whose Settings are
   // band3's own settings in game, in place of the SDK's settings menu on F4,
@@ -763,7 +799,8 @@ class Band3App : public rex::ReXApp {
             .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
             .signin_closed = [] { band3::profile_xam::SigninClosed(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
-            .notices = [] { return TakeNotices(); },
+            .notices = [this] { return TakeNotices(); },
+            .banner_icon = [this](std::string_view key) { return BannerIcon(key); },
             // online play's menu, request box and banners (the Rooms menu,
             // Discord's Ask to Join)
             .online =

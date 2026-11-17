@@ -18,6 +18,7 @@
 #include "launcher_cvars.h"
 #include "launcher_settings.h"
 #include "ui/online_model.h"
+#include "ui/online_overlay.h"
 #include "ui/pause_screen.h"
 #include "ui/profiles_screen.h"
 #include "ui/rooms_screen.h"
@@ -93,6 +94,8 @@ struct InGameHost {
     // notes for the banners since last asked, once a frame: a music video's
     // offset moved with [ and ], an achievement unlocked
     std::function<std::vector<ui::Banner>()> notices;
+    // a banner's picture by its icon key (an achievement's), as they draw
+    ui::BannerIcon banner_icon;
     OnlineHost online;
 };
 

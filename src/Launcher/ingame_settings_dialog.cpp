@@ -368,7 +368,7 @@ void InGameSettingsDialog::DrawBanners(ImGuiIO& io, std::span<const ui::Banner> 
                                    ImGuiWindowFlags_NoFocusOnAppearing;
     if (ImGui::Begin("band3##banners", nullptr, flags)) {
         ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName("band3##banners"));
-        ui::DrawBanners(ImGui::GetWindowDrawList(), io, banners, *skin_);
+        ui::DrawBanners(ImGui::GetWindowDrawList(), io, banners, *skin_, host_.banner_icon);
     }
     ImGui::End();
 }

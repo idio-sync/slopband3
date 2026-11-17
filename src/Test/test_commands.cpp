@@ -1823,8 +1823,18 @@ bool TypeableCharacter(char c) {
 
 // banner [highlight] <title> | <line>: a banner at the top of the screen, as
 // a music video's nudge or (highlighted) an achievement unlocked shows one
-// (src/notices.h)
+// (src/notices.h). banner achievement <id>: the game's achievement's own
+// banner, its picture, name and description, without unlocking it.
 std::string PostBanner(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() == 3 && args[1] == "achievement") {
+        const auto id = ParseNumber<uint32_t>(args[2]);
+        if (!id) return Error(target, "usage: banner achievement <id>");
+        notices::Post({.key = "achievement " + std::string(args[2]),
+                       .title = "Achievement unlocked",
+                       .highlight = true,
+                       .achievement = *id});
+        return Ok();
+    }
     std::string title, text;
     bool in_line = false;
     const bool highlight = args.size() > 1 && args[1] == "highlight";
@@ -1837,7 +1847,9 @@ std::string PostBanner(TestTarget& target, const std::vector<std::string_view>& 
         if (!to.empty()) to += ' ';
         to += args[i];
     }
-    if (title.empty() || text.empty()) return Error(target, "usage: banner [highlight] <title> | <line>");
+    if (title.empty() || text.empty()) {
+        return Error(target, "usage: banner [highlight] <title> | <line>, or banner achievement <id>");
+    }
     notices::Post({.title = std::move(title), .line = std::move(text), .highlight = highlight});
     return Ok();
 }

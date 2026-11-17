@@ -43,6 +43,13 @@ TEST_CASE("a banner shows for about 4 s, an error for about 8") {
     CHECK(q.Empty());
 }
 
+TEST_CASE("a highlighted banner (an achievement) stays up for about 6 s") {
+    BannerQueue q;
+    q.Show({.key = "achievement 25", .title = "Achievement unlocked", .line = "Rock Out Loud", .highlight = true}, t0);
+    CHECK(Lines(q, t0 + 5900ms).size() == 1);
+    CHECK(Lines(q, t0 + 6s).empty());
+}
+
 TEST_CASE("at most two banners show; a third waits, its time starting when it shows") {
     BannerQueue q;
     q.Show({.key = "a", .title = "T", .line = "one"}, t0);

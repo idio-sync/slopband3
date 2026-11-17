@@ -27,8 +27,14 @@ struct Banner {
     std::string line;
     // drawn in the warning colour, and up for longer
     bool error = false;
-    // the title in RB3's yellow: something to celebrate (an achievement)
+    // the title in RB3's yellow: something to celebrate (an achievement),
+    // which arrives with a shine and stays up longer
     bool highlight = false;
+    // a picture beside the text, by a key the drawing's caller knows
+    // ("achievement:25"); with one the text sits left of centre. Empty for none.
+    std::string icon;
+    // a smaller line under `line`, in the muted colour (what the achievement was for)
+    std::string detail;
     // Set by BannerQueue::Showing, for its entrance and exit: seconds since it
     // first showed (a new step's text doesn't start it again), and until it goes
     float age = 0;
@@ -36,11 +42,13 @@ struct Banner {
 };
 
 // The banners: at most two showing at once, oldest first; one more waits for
-// a place, its time starting when it shows. Each goes after kShowFor (an
-// error after kErrorFor) or when its step ends.
+// a place, its time starting when it shows. Each goes after kShowFor (a
+// highlight after kHighlightFor, an error after kErrorFor) or when its step
+// ends.
 class BannerQueue {
 public:
     static constexpr auto kShowFor = std::chrono::seconds(4);
+    static constexpr auto kHighlightFor = std::chrono::seconds(6);
     static constexpr auto kErrorFor = std::chrono::seconds(8);
     static constexpr size_t kMaxShown = 2;
 
