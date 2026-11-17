@@ -200,6 +200,7 @@ REXCVAR_DECLARE(bool, fast_heap_search_check);
 REXCVAR_DECLARE(bool, preload_song_start_resources);
 REXCVAR_DECLARE(bool, fix_array_leak);
 REXCVAR_DECLARE(bool, fix_ifdef_leak);
+REXCVAR_DECLARE(bool, fix_gold_star_leak);
 
 // Band3/Advanced/Graphics
 REXCVAR_DECLARE(bool, fullbright);

@@ -11,6 +11,7 @@
 #include "src/app_quit.h"
 #include "src/Net/events.h"
 #include "src/Game/SongCache.h"
+#include "src/Hooks/gold_star_guard.h"
 #include "src/Hooks/heap_track.h"
 #include "src/Net/local_address.h"
 #include "src/relaunch.h"
@@ -53,6 +54,7 @@ extern "C" REX_FUNC(DataArray__Execute) {
             it->second(ctx, base);
             return;
         }
+        if (band3::gold_star_guard::Skip(ctx, base, first_value)) return;
     }
 
     __imp__DataArray__Execute(ctx, base);

@@ -931,6 +931,13 @@ REXCVAR_DEFINE_BOOL(fix_ifdef_leak, true, "Band3/Advanced/Game code",
     "songs.dta at every song's start for its music videos, about 450 arrays (7 KB of the "
     "small-object pool) a song. Off keeps them, as the game does on a console");
 
+REXCVAR_DEFINE_BOOL(fix_gold_star_leak, true, "Band3/Advanced/Game code",
+    "Make Rock Band 3 Deluxe's gold star flash once for the track panel instead of again every "
+    "song. Deluxe makes its objects (a group, two materials, an animation and two meshes for "
+    "each star) the first time each song reaches five stars, and the old ones stay in the "
+    "track panel for good: about 10 blocks of the main heap a song that never go away, "
+    "splitting up its free space. Off makes them every song, as Deluxe does on a console");
+
 REXCVAR_DEFINE_BOOL(native_vorbis_check, false, "Band3/Advanced/Game code",
     "Run both the game's and native_vorbis's inverse MDCT and codebook decoding on every block "
     "of the songs' audio, play the game's, and log every 5 seconds how many samples and decoded "
