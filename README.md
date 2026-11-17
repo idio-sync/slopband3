@@ -63,7 +63,8 @@ AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons from before about 
   [how](docs/integrations.md#ask-to-join))
 - Join by room code through a Liveless Rooms server, such as
   [band3-rooms](https://github.com/idio-sync/band3-rooms) run at home or on a small VPS: the
-  Rooms menu (F10, or Escape > Rooms) shows your code and joins a friend's
+  Rooms menu (F10, or Escape > Rooms) shows your code, joins a friend's, and with band3-rooms
+  tells you if friends can't reach your game
 - Or join by address, with no server at all ([Liveless](docs/integrations.md#liveless-online-play))
 - Rock Central's online features (leaderboards, Battles) through a
   [GoCentral](https://github.com/ihatecompvir/GoCentral) server you run or are allowed to use
