@@ -13,9 +13,10 @@
 
 // The Liveless Rooms menu, as the pause menu is drawn (pause_screen.h): the
 // pause container over the darkened game, YOUR CODE and the code large at its
-// top (or what the connection is doing), then JOIN A FRIEND, RECONNECT while
-// disconnected or failed, and CLOSE, and one small line with the server and
-// its state. JOIN A FRIEND opens the on-screen keyboard in its code mode;
+// top (or what the connection is doing), then JOIN A FRIEND, CHECK PORT while
+// online with a server that checks ports, RECONNECT while disconnected or
+// failed, and CLOSE, and small lines with the server and its state and
+// whether players reach this game's port. JOIN A FRIEND opens the on-screen keyboard in its code mode;
 // Done asks for the code. Driven by controllers, the keyboard and the mouse.
 // What it shows comes from the host; it holds no networking of its own.
 
@@ -30,6 +31,8 @@ struct RoomsHost {
     std::function<void(const std::string& code)> join;
     // RECONNECT: connects again now; an error, or empty
     std::function<std::string()> reconnect;
+    // CHECK PORT: has the server check the game's port again; an error, or empty
+    std::function<std::string()> check_port;
     // B and CLOSE: back where the menu was opened from
     std::function<void()> back;
 };
@@ -68,8 +71,9 @@ private:
     Glide glide_;
     bool typing_ = false;
     OnScreenKeyboard keyboard_;
-    // why RECONNECT didn't go
+    // why RECONNECT or CHECK PORT didn't go, until the port check changes
     std::string note_;
+    rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;
     double fade_start_ = -1;
 };
 

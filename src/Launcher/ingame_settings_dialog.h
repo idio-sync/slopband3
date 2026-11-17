@@ -37,11 +37,13 @@ struct OnlineHost {
     std::function<std::optional<discord_join::Status>()> discord_status;
     std::function<std::string(const std::string& user_id, bool accept)> discord_answer;
     // Liveless Rooms: whether it's on (the Esc menu's ROOMS), its status, a
-    // join by code and connecting again (each an error, or empty)
+    // join by code, connecting again and checking the port again (each an
+    // error, or empty)
     std::function<bool()> rooms_on;
     std::function<rooms::Status()> rooms_status;
     std::function<std::string(const std::string& code)> rooms_join;
     std::function<std::string()> rooms_reconnect;
+    std::function<std::string()> rooms_check_port;
     // the overshell's Invite Friends asked for the Rooms menu; true once a request
     std::function<bool()> rooms_requested;
     // the port this game plays online on (liveless_port)

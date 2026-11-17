@@ -72,6 +72,9 @@ void RoomsScreen::Pick(RoomsItem item) {
         Restart();
         ShowSteamKeyboard();
         break;
+    case RoomsItem::kCheckPort:
+        note_ = host_.check_port ? host_.check_port() : std::string();
+        break;
     case RoomsItem::kReconnect:
         note_ = host_.reconnect ? host_.reconnect() : std::string();
         break;
@@ -95,7 +98,10 @@ void RoomsScreen::HandleTyping(OnScreenKeyboard::Result result) {
 
 void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const rooms::Status status = host_.status ? host_.status() : rooms::Status{};
-    items_ = RoomsItems(status.state);
+    items_ = RoomsItems(status);
+    // a check that started or finished: what the last pick said is old news
+    if (status.port_check != port_check_) note_.clear();
+    port_check_ = status.port_check;
     if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
 
     // input: the controllers, then the keyboard; whichever was used last picks the hints
@@ -177,7 +183,11 @@ void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, 
     const TextStyle footer_style = kPlain(text::kChip);
     const TextStyle item_style = kCaps(34);
     const std::vector<std::string> detail = WrapText(detail_style, heading.detail, inner);
-    std::vector<std::string> footer = WrapText(footer_style, RoomsFooter(status, host_.liveless_port ? host_.liveless_port() : 9103), inner);
+    const int liveless_port = host_.liveless_port ? host_.liveless_port() : 9103;
+    std::vector<std::string> footer = WrapText(footer_style, RoomsFooter(status, liveless_port), inner);
+    if (const std::string port = RoomsPortLine(status, liveless_port); !port.empty()) {
+        for (std::string& line : WrapText(footer_style, port, inner)) footer.push_back(std::move(line));
+    }
     if (!note_.empty()) {
         for (std::string& line : WrapText(footer_style, note_, inner)) footer.push_back(std::move(line));
     }

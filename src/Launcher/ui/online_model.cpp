@@ -66,11 +66,16 @@ std::vector<Banner> BannerQueue::Showing(OnlineClock::time_point now) {
     return out;
 }
 
-std::vector<RoomsItem> RoomsItems(rooms::State state) {
-    switch (state) {
+std::vector<RoomsItem> RoomsItems(const rooms::Status& status) {
+    switch (status.state) {
         case rooms::State::kOff: return {RoomsItem::kClose};
         case rooms::State::kDisconnected:
         case rooms::State::kFailed: return {RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
+        case rooms::State::kLoggedIn:
+            if (status.port_check_supported && status.game_socket_seen) {
+                return {RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose};
+            }
+            return {RoomsItem::kJoin, RoomsItem::kClose};
         default: return {RoomsItem::kJoin, RoomsItem::kClose};
     }
 }
@@ -78,6 +83,7 @@ std::vector<RoomsItem> RoomsItems(rooms::State state) {
 std::string_view RoomsItemLabel(RoomsItem item) {
     switch (item) {
         case RoomsItem::kJoin: return "Join a Friend";
+        case RoomsItem::kCheckPort: return "Check Port";
         case RoomsItem::kReconnect: return "Reconnect";
         case RoomsItem::kClose: return "Close";
     }
@@ -117,6 +123,23 @@ std::string RoomsFooter(const rooms::Status& status, int liveless_port) {
     return footer;
 }
 
+std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
+    if (status.state != rooms::State::kLoggedIn) return {};
+    const int port = status.port_check_port ? status.port_check_port : liveless_port;
+    const std::string label = "Port " + std::to_string(port) + ": ";
+    switch (status.port_check) {
+        case rooms::PortCheck::kNotChecked:
+            // a server that checks says so as it logs the game in
+            if (!status.game_socket_seen) return label + "checked once you're online";
+            return label + "not checked yet";
+        case rooms::PortCheck::kChecking: return label + "checking...";
+        case rooms::PortCheck::kOpen: return label + "open";
+        case rooms::PortCheck::kClosed: return label + "closed";
+        case rooms::PortCheck::kUnsupported: return label + "this server can't check it";
+    }
+    return {};
+}
+
 void DiscordBanners::Update(const discord_join::Status& status, BannerQueue& banners,
                             OnlineClock::time_point now) {
     // the notices said before the overlay first looked are old news
@@ -154,6 +177,7 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         join_ipv4_ = status.last_join_ipv4;
         error_ = status.error;
         join_error_ = status.join_error;
+        port_check_ = status.port_check;
         return;
     }
     if (status.join_waiting_online && !waiting_) {
@@ -174,6 +198,16 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         banners.Show({.key = "rooms", .title = "Rooms", .line = status.join_error, .error = true}, now);
     }
     join_error_ = status.join_error;
+    // each check that finds it closed: a router to see to
+    if (status.port_check == rooms::PortCheck::kClosed && port_check_ != rooms::PortCheck::kClosed) {
+        banners.Show({.key = "rooms_port",
+                      .title = "Rooms",
+                      .line = "Friends can't reach you: UDP " + std::to_string(status.port_check_port) +
+                              " is closed. Forward it on your router.",
+                      .error = true},
+                     now);
+    }
+    port_check_ = status.port_check;
 }
 
 }

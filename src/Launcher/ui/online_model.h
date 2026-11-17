@@ -58,9 +58,11 @@ private:
     std::deque<Entry> entries_;
 };
 
-// The Rooms menu (rooms_screen.h): its items for the connection's state
-enum class RoomsItem { kJoin, kReconnect, kClose };
-std::vector<RoomsItem> RoomsItems(rooms::State state);
+// The Rooms menu (rooms_screen.h): its items for the connection's state.
+// CHECK PORT is there while logged in to a server that checks ports, with the
+// game online.
+enum class RoomsItem { kJoin, kCheckPort, kReconnect, kClose };
+std::vector<RoomsItem> RoomsItems(const rooms::Status& status);
 std::string_view RoomsItemLabel(RoomsItem item);
 
 // What tops the Rooms menu: YOUR CODE and the code while logged in;
@@ -79,6 +81,11 @@ RoomsHeading RoomsHeadingFor(const rooms::Status& status);
 // warning when `liveless_port` isn't the 9103 joins by code go to.
 std::string RoomsFooter(const rooms::Status& status, int liveless_port);
 
+// The line under it while logged in: whether players reach this game on its
+// port ("Port 9103: open"), or when that'll be known. Empty when there's
+// nothing to say.
+std::string RoomsPortLine(const rooms::Status& status, int liveless_port);
+
 // Discord's status as banners: the worker's notices (going online, a friend
 // joining, joining a friend's game, why one couldn't go), each a step of one
 // banner. "Going online..." ends when the accept it's for does.
@@ -92,7 +99,8 @@ private:
 };
 
 // Rooms' status as banners, after a join this game asked for (Asked): going
-// online for it, the game found, and the client's errors as they come.
+// online for it, the game found, and the client's errors as they come. And
+// each port check that finds the port closed.
 class RoomsBanners {
 public:
     // a join by `code` asked for; `error` when it couldn't even be asked
@@ -107,6 +115,7 @@ private:
     uint32_t join_ipv4_ = 0;
     std::string error_;
     std::string join_error_;
+    rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;
 };
 
 }

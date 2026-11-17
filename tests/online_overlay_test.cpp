@@ -77,15 +77,84 @@ TEST_CASE("the Rooms menu offers Reconnect only while disconnected or failed") {
     using band3::rooms::State;
     const std::vector<RoomsItem> usual{RoomsItem::kJoin, RoomsItem::kClose};
     const std::vector<RoomsItem> broken{RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
-    CHECK(RoomsItems(State::kLoggedIn) == usual);
-    CHECK(RoomsItems(State::kConnecting) == usual);
-    CHECK(RoomsItems(State::kConnected) == usual);
-    CHECK(RoomsItems(State::kDisconnected) == broken);
-    CHECK(RoomsItems(State::kFailed) == broken);
+    CHECK(RoomsItems(Rooms(State::kLoggedIn)) == usual);
+    CHECK(RoomsItems(Rooms(State::kConnecting)) == usual);
+    CHECK(RoomsItems(Rooms(State::kConnected)) == usual);
+    CHECK(RoomsItems(Rooms(State::kDisconnected)) == broken);
+    CHECK(RoomsItems(Rooms(State::kFailed)) == broken);
     // Rooms off: nothing to join with
-    CHECK(RoomsItems(State::kOff) == std::vector<RoomsItem>{RoomsItem::kClose});
+    CHECK(RoomsItems(Rooms(State::kOff)) == std::vector<RoomsItem>{RoomsItem::kClose});
     CHECK(RoomsItemLabel(RoomsItem::kJoin) == "Join a Friend");
     CHECK(RoomsItemLabel(RoomsItem::kReconnect) == "Reconnect");
+}
+
+TEST_CASE("the Rooms menu offers Check Port online, with a server that checks ports") {
+    using band3::rooms::State;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.port_check_supported = true;
+    // offline: the check is of the port the game plays online on
+    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
+    s.game_socket_seen = true;
+    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose});
+    CHECK(RoomsItemLabel(RoomsItem::kCheckPort) == "Check Port");
+    s.port_check_supported = false;
+    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
+}
+
+TEST_CASE("the Rooms menu's port line says whether players reach the game") {
+    using band3::rooms::PortCheck;
+    using band3::rooms::State;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: checked once you're online");
+    s.game_socket_seen = true;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
+    s.port_check = PortCheck::kChecking;
+    s.port_check_port = 9203;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9203: checking...");
+    s.port_check = PortCheck::kOpen;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9203: open");
+    s.port_check = PortCheck::kClosed;
+    CHECK(RoomsPortLine(s, 9103) == "Port 9203: closed");
+    s = Rooms(State::kLoggedIn);
+    s.port_check = PortCheck::kUnsupported;
+    CHECK(RoomsPortLine(s, 9203) == "Port 9203: this server can't check it");
+    // not logged in: nothing to say
+    CHECK(RoomsPortLine(Rooms(State::kConnecting), 9103).empty());
+}
+
+TEST_CASE("each port check that finds the port closed is a banner") {
+    using band3::rooms::PortCheck;
+    using band3::rooms::State;
+    BannerQueue q;
+    RoomsBanners r;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.port_check_port = 9103;
+    r.Update(s, q, t0);
+    s.port_check = PortCheck::kChecking;
+    r.Update(s, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s).empty());
+    s.port_check = PortCheck::kClosed;
+    r.Update(s, q, t0 + 4s);
+    const auto shown = q.Showing(t0 + 4s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].line == "Friends can't reach you: UDP 9103 is closed. Forward it on your router.");
+    CHECK(shown[0].error);
+    // the same result again is no news; another check's is
+    r.Update(s, q, t0 + 5s);
+    CHECK(Lines(q, t0 + 20s).empty());
+    s.port_check = PortCheck::kChecking;
+    r.Update(s, q, t0 + 40s);
+    s.port_check = PortCheck::kClosed;
+    r.Update(s, q, t0 + 43s);
+    CHECK(Lines(q, t0 + 43s).size() == 1);
+    // open isn't a banner, nor a result from before the overlay looked
+    s.port_check = PortCheck::kOpen;
+    r.Update(s, q, t0 + 80s);
+    CHECK(Lines(q, t0 + 80s).empty());
+    RoomsBanners fresh;
+    s.port_check = PortCheck::kClosed;
+    fresh.Update(s, q, t0 + 90s);
+    CHECK(Lines(q, t0 + 90s).empty());
 }
 
 TEST_CASE("the Rooms menu's heading follows the connection") {

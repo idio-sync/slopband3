@@ -737,6 +737,7 @@ class Band3App : public rex::ReXApp {
                     .rooms_status = [] { return band3::rooms::GetStatus(); },
                     .rooms_join = [](const std::string& code) { return band3::rooms::Join(code); },
                     .rooms_reconnect = [] { return band3::rooms::Connect(); },
+                    .rooms_check_port = [] { return band3::rooms::CheckPort(); },
                     .rooms_requested = [] { return band3::rooms::PanelRequested(); },
                     .liveless_port = [] { return band3::settings::Startup().liveless_port; },
                 },

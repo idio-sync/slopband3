@@ -109,6 +109,9 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                     .reconnect = [this] {
                         return host_.online.rooms_reconnect ? host_.online.rooms_reconnect() : std::string();
                     },
+                    .check_port = [this] {
+                        return host_.online.rooms_check_port ? host_.online.rooms_check_port() : std::string();
+                    },
                     .back = [this] { CloseRooms(); },
                 });
 }
