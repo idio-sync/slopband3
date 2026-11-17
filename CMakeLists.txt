@@ -147,6 +147,12 @@ if(WIN32)
     target_link_libraries(band3 PRIVATE mfplat mfreadwrite mfuuid)
 endif()
 
+# the GPU performance counters and the process's memory, for the FPS
+# counter's computer lines (src/resource_stats.cpp)
+if(WIN32)
+    target_link_libraries(band3 PRIVATE pdh psapi)
+endif()
+
 # definitions, third-party and generated headers src/ compiles against,
 # shared with the CI compile check (tools/compile_check)
 include(cmake/band3_compile_setup.cmake)

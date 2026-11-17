@@ -49,6 +49,16 @@ std::vector<FpsLine> DetailedFpsLines(const FpsReading& r) {
     lines.push_back({"Target", target});
     lines.push_back({"Window", rate(r.window_fps)});
     if (r.latency_ms > 0) lines.push_back({"To screen", std::format("{:.1f} ms", r.latency_ms)});
+    if (!r.resources) return lines;
+    const auto percent = [](double p) { return p >= 0 ? std::format("{:.0f}%", p) : std::string("--"); };
+    // in GB as Task Manager has them (2^30 bytes)
+    const auto size = [](uint64_t bytes) {
+        return bytes > 0 ? std::format("{:.2f} GB", double(bytes) / double(1ull << 30)) : std::string("--");
+    };
+    lines.push_back({"CPU", percent(r.cpu_percent), true});
+    lines.push_back({"RAM", size(r.ram_bytes)});
+    if (r.gpu_percent >= 0) lines.push_back({"GPU", percent(r.gpu_percent)});
+    if (r.gpu_memory_bytes > 0) lines.push_back({"GPU memory", size(r.gpu_memory_bytes)});
     return lines;
 }
 

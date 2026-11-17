@@ -349,7 +349,8 @@ constexpr Setting kSettings[] = {
      .label = "FPS counter style", .widget = kCombo, .choices = kFpsCounterStyles,
      .shown_when = kWithFpsCounter,
      .about = "Simple shows the game's frame rate alone. Detailed adds the frame time, the rate "
-              "the game should hold, the window's rate and how long a frame waits to be shown."},
+              "the game should hold, the window's rate, how long a frame waits to be shown, and "
+              "how much CPU, memory and GPU the game is using."},
     {.cvar = "fps_counter_corner", .category = kDisplay, .section = "Smoothness",
      .label = "FPS counter position", .widget = kCombo, .choices = kScreenCorners,
      .shown_when = kWithFpsCounter,

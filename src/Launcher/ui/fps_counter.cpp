@@ -24,6 +24,8 @@ constexpr float kRowHeight = 23;
 constexpr float kDetailPadX = 14;
 constexpr float kDetailPadY = 9;
 constexpr float kColumnGap = 18;
+// before a group of lines (the computer's): room, with a hairline in it
+constexpr float kGroupGap = 9;
 
 ImU32 HealthColor(FpsHealth health) {
     switch (health) {
@@ -77,8 +79,10 @@ void DrawDetailed(ImDrawList* dl, const ImGuiIO& io, const FpsReading& reading, 
     // as wide as the widest a value gets, so the box keeps its size
     float value_w = std::max(TextWidth(value, "000.0 fps"), TextWidth(value, "000.00 ms"));
     for (const FpsLine& line : lines) value_w = std::max(value_w, TextWidth(value, line.value));
+    const auto groups = std::count_if(lines.begin(), lines.end(), [](const FpsLine& l) { return l.group_start; });
     const ImVec2 size(std::round(Px(kDetailPadX) * 2 + label_w + Px(kColumnGap) + value_w),
-                      std::round(Px(kDetailPadY) * 2 + Px(kRowHeight) * float(lines.size())));
+                      std::round(Px(kDetailPadY) * 2 + Px(kRowHeight) * float(lines.size()) +
+                                 Px(kGroupGap) * float(groups)));
     const ImVec2 min = Place(io, corner, size);
     DrawBox(dl, min, ImVec2(min.x + size.x, min.y + size.y));
     const float label_x = min.x + Px(kDetailPadX);
@@ -86,6 +90,12 @@ void DrawDetailed(ImDrawList* dl, const ImGuiIO& io, const FpsReading& reading, 
     float y = min.y + Px(kDetailPadY);
     for (size_t i = 0; i < lines.size(); ++i) {
         const FpsLine& line = lines[i];
+        if (line.group_start) {
+            const float rule_y = std::round(y + Px(kGroupGap) * 0.5f - Px(3));
+            dl->AddLine(ImVec2(label_x, rule_y), ImVec2(value_right, rule_y),
+                        SimpleLook() ? color::kFlatRule : color::kHairline, std::max(1.0f, std::round(Px(1))));
+            y += Px(kGroupGap);
+        }
         // the label's caps sit on the value's line
         PaintText(dl, ImVec2(std::round(label_x), std::round(y + Px(kValueSize - kLabelSize) - Px(1))), label,
                   color::kMuted, line.label);

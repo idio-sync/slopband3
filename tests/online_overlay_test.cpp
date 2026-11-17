@@ -73,6 +73,22 @@ TEST_CASE("a banner's next step takes its place, and ending the step takes it do
     CHECK(Lines(q, t0 + 19s).empty());
 }
 
+TEST_CASE("a banner says how long it's shown and how long it has left; a next step doesn't start it again") {
+    BannerQueue q;
+    q.Show({.key = "nudge", .title = "Music video", .line = "Offset +0.050 s, saved"}, t0);
+    auto shown = q.Showing(t0 + 1s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].age == doctest::Approx(1.0));
+    CHECK(shown[0].left == doctest::Approx(3.0));
+    // the next press: its text and time are new, its entrance isn't
+    q.Show({.key = "nudge", .title = "Music video", .line = "Offset +0.100 s, saved"}, t0 + 2s);
+    shown = q.Showing(t0 + 2500ms);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].line == "Offset +0.100 s, saved");
+    CHECK(shown[0].age == doctest::Approx(2.5));
+    CHECK(shown[0].left == doctest::Approx(3.5));
+}
+
 TEST_CASE("the Rooms menu offers Reconnect only while disconnected or failed") {
     using band3::rooms::State;
     const std::vector<RoomsItem> usual{RoomsItem::kJoin, RoomsItem::kClose};

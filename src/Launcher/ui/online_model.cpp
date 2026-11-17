@@ -50,7 +50,7 @@ void BannerQueue::Promote(OnlineClock::time_point now) {
             shown++;
         } else if (shown < kMaxShown) {
             e.shown = true;
-            e.since = now;
+            e.since = e.appeared = now;
             shown++;
         }
     }
@@ -61,7 +61,10 @@ std::vector<Banner> BannerQueue::Showing(OnlineClock::time_point now) {
     Promote(now);
     std::vector<Banner> out;
     for (const Entry& e : entries_) {
-        if (e.shown) out.push_back(e.banner);
+        if (!e.shown) continue;
+        Banner& b = out.emplace_back(e.banner);
+        b.age = std::chrono::duration<float>(now - e.appeared).count();
+        b.left = std::chrono::duration<float>(e.since + Lasts(e.banner) - now).count();
     }
     return out;
 }

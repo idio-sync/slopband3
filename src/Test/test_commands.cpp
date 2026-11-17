@@ -10,6 +10,7 @@
 #include "src/Launcher/launcher_settings.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/online.h"
+#include "src/notices.h"
 #include "test_inputs.h"
 
 namespace band3::test {
@@ -1820,6 +1821,27 @@ bool TypeableCharacter(char c) {
            std::string_view("-.,'/`").find(c) != std::string_view::npos;
 }
 
+// banner [highlight] <title> | <line>: a banner at the top of the screen, as
+// a music video's nudge or (highlighted) an achievement unlocked shows one
+// (src/notices.h)
+std::string PostBanner(TestTarget& target, const std::vector<std::string_view>& args) {
+    std::string title, text;
+    bool in_line = false;
+    const bool highlight = args.size() > 1 && args[1] == "highlight";
+    for (size_t i = highlight ? 2 : 1; i < args.size(); i++) {
+        if (args[i] == "|" && !in_line) {
+            in_line = true;
+            continue;
+        }
+        std::string& to = in_line ? text : title;
+        if (!to.empty()) to += ' ';
+        to += args[i];
+    }
+    if (title.empty() || text.empty()) return Error(target, "usage: banner [highlight] <title> | <line>");
+    notices::Post({.title = std::move(title), .line = std::move(text), .highlight = highlight});
+    return Ok();
+}
+
 std::string RunCommand(std::string_view line, TestTarget& target) {
     std::vector<std::string_view> args = Words(line);
     if (args.empty()) return Error(target, "empty command");
@@ -1874,6 +1896,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "video_find") return VideoFind(target, args);
     if (verb == "bind") return Bind(target, args);
     if (verb == "type") return Type(target, args);
+    if (verb == "banner") return PostBanner(target, args);
     if (verb == "mouse") return Mouse(target, args);
     if (verb == "midi" || verb == "midi_guitar") return Midi(target, args);
     if (verb == "liveless_invite") return LivelessInvite(target, args);

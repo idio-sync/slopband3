@@ -71,3 +71,31 @@ TEST_CASE("Detailed lists the game's rate first, and the wait to the screen only
     CHECK(emulated[1].value == "--");
     CHECK(emulated[2].value == "119.88 fps");
 }
+
+TEST_CASE("Detailed's computer lines follow the game's, CPU and RAM first and the GPU's once known") {
+    FpsReading r{.game_fps = 120, .target_fps = 120, .window_fps = 120};
+    CHECK(DetailedFpsLines(r).size() == 4);  // no computer lines unless asked
+
+    r.resources = true;
+    std::vector<FpsLine> lines = DetailedFpsLines(r);
+    REQUIRE(lines.size() == 6);
+    CHECK(lines[4].label == "CPU");
+    CHECK(lines[4].value == "--");
+    CHECK(lines[4].group_start);
+    CHECK(lines[5].label == "RAM");
+    CHECK(lines[5].value == "--");
+    CHECK_FALSE(lines[5].group_start);
+
+    r.cpu_percent = 23.4;
+    r.ram_bytes = 3ull << 29;  // 1.5 GB
+    r.gpu_percent = 45.6;
+    r.gpu_memory_bytes = 1ull << 31;  // 2 GB
+    lines = DetailedFpsLines(r);
+    REQUIRE(lines.size() == 8);
+    CHECK(lines[4].value == "23%");
+    CHECK(lines[5].value == "1.50 GB");
+    CHECK(lines[6].label == "GPU");
+    CHECK(lines[6].value == "46%");
+    CHECK(lines[7].label == "GPU memory");
+    CHECK(lines[7].value == "2.00 GB");
+}

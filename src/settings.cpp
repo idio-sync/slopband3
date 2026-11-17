@@ -255,7 +255,9 @@ REXCVAR_DEFINE_BOOL(debug_overlay, false, "Band3/Graphics",
 REXCVAR_DEFINE_STRING(fps_counter_style, "simple", "Band3/Graphics",
     "The FPS counter's look: simple, the game's frame rate alone; detailed, also its frame "
     "time, the rate it should hold, the window's rate (which the display's refresh rate holds "
-    "back) and, with the native renderer, how long a frame waits before it's shown")
+    "back), with the native renderer how long a frame waits before it's shown, and the "
+    "computer's: band3's CPU (of every core) and memory, and the GPU's load and memory "
+    "(band3's on Windows, the whole GPU's on Linux)")
     .allowed({"simple", "detailed"});
 
 REXCVAR_DEFINE_STRING(fps_counter_corner, "top_left", "Band3/Graphics",

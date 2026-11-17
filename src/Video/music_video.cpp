@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include "src/Video/auto_sync.h"
@@ -21,6 +20,7 @@
 #include "src/Video/video_decoder.h"
 #include "src/Video/video_files.h"
 #include "src/config.h"
+#include "src/notices.h"
 #include "src/paths.h"
 #include "src/settings.h"
 
@@ -392,11 +392,6 @@ double MusicVideoFrameRate() {
 
 std::optional<VideoFile> CurrentMusicVideo(uint64_t& song) { return ThePlayer().Current(song); }
 
-namespace {
-std::mutex g_nudge_mutex;
-std::optional<std::string> g_nudge_message;
-}
-
 void NudgeMusicVideo(double delta) {
     double now = 0.0;
     size_t part = 0, parts = 1;
@@ -406,13 +401,8 @@ void NudgeMusicVideo(double delta) {
     message = parts > 1 ? std::format("Offset {:+.3f} s for part {} of {}, saved", now, part + 1, parts)
                         : std::format("Offset {:+.3f} s, saved", now);
     REXLOG_INFO("Music video: {}", message);
-    std::lock_guard lock(g_nudge_mutex);
-    g_nudge_message = std::move(message);
-}
-
-std::optional<std::string> TakeNudgeMessage() {
-    std::lock_guard lock(g_nudge_mutex);
-    return std::exchange(g_nudge_message, std::nullopt);
+    // the same key each press, so the next press changes the banner showing
+    notices::Post({.key = "music_video_offset", .title = "Music video", .line = std::move(message)});
 }
 
 void SetMusicVideoStartTime(uint64_t song, double seconds) {

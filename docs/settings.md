@@ -92,7 +92,12 @@ style** picks what it shows:
 - **Detailed:** also the frame time, the rate the game should hold (**Target**), the window's
   rate (held back by the display's refresh rate) and, with the native renderer, **To screen**:
   how long a frame waits before it's shown. On a 60 Hz display that wait was 12.6 ms at a 120
-  cap with smooth frame pacing, 9.0 ms without, and 7 to 8 ms at 240.
+  cap with smooth frame pacing, 9.0 ms without, and 7 to 8 ms at 240. Under those, the
+  computer's: band3's **CPU** (as a share of every core, as Task Manager shows it) and **RAM**,
+  the **GPU**'s load and **GPU memory** (dedicated and shared together, since a laptop's or the
+  Steam Deck's GPU keeps almost all of it in shared memory). On Windows the GPU lines are
+  band3's own, from the counters Task Manager reads; on Linux they're the whole GPU's, and
+  only with an AMD GPU. They're read once a second, and only while Detailed shows.
 
 After changing any of these, run the game's calibration again (in its Options).
 

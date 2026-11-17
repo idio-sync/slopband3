@@ -308,6 +308,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Render/sync_gpu/sync_monitor.cpp
     ${BAND3_ROOT}/src/Test/game_state.cpp
     ${BAND3_ROOT}/src/Test/test_commands.cpp
+    ${BAND3_ROOT}/src/notices.cpp
     ${BAND3_ROOT}/src/Test/test_inputs.cpp
 )
 # instrument captures replayed by hid_capture_test.cpp, and the Liveless Rooms

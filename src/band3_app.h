@@ -20,10 +20,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "build_tag.h"
@@ -32,8 +29,10 @@
 #include "app_quit.h"
 #include "game_writes.h"
 #include "guest_memory_file.h"
+#include "notices.h"
 #include "paths.h"
 #include "relaunch.h"
+#include "resource_stats.h"
 #include "perf_log.h"
 #include "settings.h"
 #include "stall_watch.h"
@@ -102,12 +101,22 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
     ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
     // the rate the cap paces, else the emulated console's refresh (60 unless set)
     const double target = band3::pacing::GameHz();
-    const ui::FpsReading reading{
+    const ui::FpsCounterStyle style = ui::FpsCounterStyleFrom(REXCVAR_GET(fps_counter_style));
+    ui::FpsReading reading{
         .game_fps = game_fps_,
         .target_fps = target > 0 ? target : 60.0,
         .window_fps = io.Framerate,
         .latency_ms = band3::render::RecentPaintLatencyMs(),
     };
+    // the computer's, sampled only while Detailed shows (resource_stats.h)
+    if (style == ui::FpsCounterStyle::kDetailed) {
+      const band3::resources::Stats stats = band3::resources::Latest();
+      reading.resources = true;
+      reading.cpu_percent = stats.cpu_percent;
+      reading.ram_bytes = stats.ram_bytes;
+      reading.gpu_percent = stats.gpu_percent;
+      reading.gpu_memory_bytes = stats.gpu_memory_bytes;
+    }
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(io.DisplaySize);
     const ImGuiWindowFlags flags =
@@ -115,8 +124,7 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
     if (ImGui::Begin("band3##fps_counter", nullptr, flags)) {
-      ui::DrawFpsCounter(ImGui::GetWindowDrawList(), io, reading,
-                         ui::FpsCounterStyleFrom(REXCVAR_GET(fps_counter_style)),
+      ui::DrawFpsCounter(ImGui::GetWindowDrawList(), io, reading, style,
                          ui::ScreenCornerFrom(REXCVAR_GET(fps_counter_corner)));
     }
     ImGui::End();
@@ -140,41 +148,22 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
   std::chrono::steady_clock::time_point rate_since_ = std::chrono::steady_clock::now();
 };
 
-// The achievements RB3 unlocks, as the SDK reports them (on a guest thread),
-// waiting for the in-game banners (InGameHost::notices) to take them
-class AchievementInbox {
- public:
-  void Add(std::string name) {
-    std::lock_guard lock(mutex_);
-    names_.push_back(std::move(name));
-  }
-  std::vector<std::string> Take() {
-    std::lock_guard lock(mutex_);
-    return std::exchange(names_, {});
-  }
-
- private:
-  std::mutex mutex_;
-  std::vector<std::string> names_;
-};
-
-// In place of the SDK's achievement toast: hands each unlock to the inbox,
-// and draws nothing itself
+// In place of the SDK's achievement toast: each unlock RB3 makes (reported
+// on a guest thread) is a banner (src/notices.h); it draws nothing itself
 class AchievementNoticeDialog : public rex::ui::AchievementNotificationDialog {
  public:
-  AchievementNoticeDialog(rex::ui::ImGuiDrawer* drawer, std::shared_ptr<AchievementInbox> inbox)
-      : rex::ui::AchievementNotificationDialog(drawer), inbox_(std::move(inbox)) {}
+  explicit AchievementNoticeDialog(rex::ui::ImGuiDrawer* drawer)
+      : rex::ui::AchievementNotificationDialog(drawer) {}
 
   void Push(const rex::system::AchievementEvent& event) override {
-    inbox_->Add(event.achievement.label.empty() ? std::format("Achievement {}", event.achievement.id)
-                                                : event.achievement.label);
+    const auto& a = event.achievement;
+    std::string name = a.label.empty() ? std::format("Achievement {}", a.id) : a.label;
+    band3::notices::Post({.key = "achievement " + name, .title = "Achievement unlocked", .line = name,
+                           .highlight = true});
   }
 
  protected:
   void OnDraw(ImGuiIO&) override {}
-
- private:
-  std::shared_ptr<AchievementInbox> inbox_;
 };
 
 namespace band3 {
@@ -197,8 +186,6 @@ class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
   std::unique_ptr<FpsCounterDialog> fps_counter_;
-  // RB3's achievements as they unlock, for the in-game banners
-  std::shared_ptr<AchievementInbox> achievement_inbox_ = std::make_shared<AchievementInbox>();
   // the web page's QR code on the song list, see src/Net/song_pick_qr.h
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
@@ -730,20 +717,17 @@ class Band3App : public rex::ReXApp {
   // the SDK's achievement toast's place: unlocks go to the in-game banners
   std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog() override {
     if (!imgui_drawer()) return nullptr;
-    return std::make_unique<AchievementNoticeDialog>(imgui_drawer(), achievement_inbox_);
+    return std::make_unique<AchievementNoticeDialog>(imgui_drawer());
   }
 
-  // what the in-game banners show besides online play's, once each
-  std::vector<band3::launcher::ui::Banner> TakeNotices() {
-    std::vector<band3::launcher::ui::Banner> notices;
-    // the same key each press, so the next press changes the banner showing
-    if (std::optional<std::string> nudge = band3::video::TakeNudgeMessage()) {
-      notices.push_back({.key = "music_video_offset", .title = "Music video", .line = std::move(*nudge)});
+  // src/notices.h's notes, as the in-game banners show them
+  static std::vector<band3::launcher::ui::Banner> TakeNotices() {
+    std::vector<band3::launcher::ui::Banner> banners;
+    for (band3::notices::Notice& n : band3::notices::Take()) {
+      banners.push_back(
+          {.key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line), .highlight = n.highlight});
     }
-    for (std::string& name : achievement_inbox_->Take()) {
-      notices.push_back({.key = "achievement " + name, .title = "Achievement unlocked", .line = std::move(name)});
-    }
-    return notices;
+    return banners;
   }
 
   // Escape (bind_pause_menu) opens band3's pause menu, whose Settings are
@@ -779,7 +763,7 @@ class Band3App : public rex::ReXApp {
             .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
             .signin_closed = [] { band3::profile_xam::SigninClosed(); },
             .immediate_drawer = [this] { return immediate_drawer(); },
-            .notices = [this] { return TakeNotices(); },
+            .notices = [] { return TakeNotices(); },
             // online play's menu, request box and banners (the Rooms menu,
             // Discord's Ask to Join)
             .online =

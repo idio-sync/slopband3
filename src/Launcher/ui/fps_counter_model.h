@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +39,14 @@ struct FpsReading {
     double window_fps = 0;
     // how long a frame waits to be shown (native renderer), 0 while unknown
     double latency_ms = 0;
+    // Detailed's computer lines (src/resource_stats.h): band3's CPU (a
+    // percentage of every core's) and memory, the GPU's load and
+    // memory. -1 or 0 unknown; with `resources` false there's no such group.
+    bool resources = false;
+    double cpu_percent = -1;
+    uint64_t ram_bytes = 0;
+    double gpu_percent = -1;
+    uint64_t gpu_memory_bytes = 0;
 };
 
 // How the game's rate stands against its target: holding it (at least 95%),
@@ -50,10 +59,14 @@ std::string SimpleFpsText(double fps);
 
 // Detailed's lines, top to bottom: a caps label and its value. The game's
 // line comes first, and is the one coloured by HealthFor; TO SCREEN only
-// while the latency is known.
+// while the latency is known. Then, with `resources`, the computer's: CPU
+// and RAM ("--" until the first sample), GPU and GPU memory only once known (a GPU
+// the platform can't read has neither), the first of them starting a group.
 struct FpsLine {
     std::string label;
     std::string value;
+    // a gap and a rule above it
+    bool group_start = false;
 };
 std::vector<FpsLine> DetailedFpsLines(const FpsReading& reading);
 

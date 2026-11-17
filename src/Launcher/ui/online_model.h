@@ -27,6 +27,12 @@ struct Banner {
     std::string line;
     // drawn in the warning colour, and up for longer
     bool error = false;
+    // the title in RB3's yellow: something to celebrate (an achievement)
+    bool highlight = false;
+    // Set by BannerQueue::Showing, for its entrance and exit: seconds since it
+    // first showed (a new step's text doesn't start it again), and until it goes
+    float age = 0;
+    float left = 0;
 };
 
 // The banners: at most two showing at once, oldest first; one more waits for
@@ -52,7 +58,9 @@ private:
     struct Entry {
         Banner banner;
         bool shown = false;
+        // when it last changed (its time runs from here), and first showed
         OnlineClock::time_point since{};
+        OnlineClock::time_point appeared{};
     };
     void Promote(OnlineClock::time_point now);
     std::deque<Entry> entries_;
