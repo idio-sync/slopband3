@@ -18,6 +18,9 @@ constexpr size_t kServerLoggedInSize = 12;
 constexpr size_t kJoinResponseSize = 33;
 constexpr size_t kJoinDeniedSize = 1;
 constexpr size_t kNatPunchRequestSize = 4;
+// and band3's own
+constexpr size_t kServerFeaturesSize = 4;
+constexpr size_t kPortCheckRequestSize = 2 + kTokenSize;
 
 constexpr size_t kGamertagField = 16, kVersionField = 0x30, kLanguageField = 3,
                  kCodeField = kMaxCodeLength;
@@ -167,6 +170,32 @@ Bytes Encode(const NatPunchRequest& request) {
     return w.Done();
 }
 
+Bytes Encode(const ServerFeatures& features) {
+    Writer w(static_cast<uint8_t>(ServerType::Features), kServerFeaturesSize);
+    w.Be(features.features, 4);
+    return w.Done();
+}
+
+Bytes Encode(const PortCheckRequest& request) {
+    Writer w(static_cast<uint8_t>(ClientType::PortCheckRequest), kPortCheckRequestSize);
+    w.Be(request.port, 2);
+    w.Raw(request.token.data(), request.token.size());
+    return w.Done();
+}
+
+Bytes PortProbe(const Token& token) {
+    Bytes probe(kProbeMagic, kProbeMagic + sizeof(kProbeMagic));
+    probe.insert(probe.end(), token.begin(), token.end());
+    return probe;
+}
+
+std::optional<Token> DecodePortProbe(const uint8_t* data, size_t size) {
+    if (size != kProbeSize || std::memcmp(data, kProbeMagic, sizeof(kProbeMagic)) != 0) return std::nullopt;
+    Token token;
+    std::memcpy(token.data(), data + sizeof(kProbeMagic), token.size());
+    return token;
+}
+
 void FrameReader::Feed(const uint8_t* data, size_t size) {
     if (broken_) return;
     buffer_.insert(buffer_.end(), data, data + size);
@@ -225,6 +254,9 @@ std::optional<ServerMessage> DecodeServer(const Frame& frame) {
     case ServerType::NatPunchRequest:
         if (size < kNatPunchRequestSize) return std::nullopt;
         return NatPunchRequest{r.Ipv4()};
+    case ServerType::Features:
+        if (size < kServerFeaturesSize) return std::nullopt;
+        return ServerFeatures{static_cast<uint32_t>(r.Be(4))};
     }
     return Unknown{frame.type};
 }
@@ -260,6 +292,13 @@ std::optional<ClientMessage> DecodeClient(const Frame& frame) {
     case ClientType::JoinRequest:
         if (size < kJoinRequestSize) return std::nullopt;
         return JoinRequest{r.Text(kCodeField)};
+    case ClientType::PortCheckRequest: {
+        if (size < kPortCheckRequestSize) return std::nullopt;
+        PortCheckRequest request;
+        request.port = static_cast<uint16_t>(r.Be(2));
+        request.token = r.Array<kTokenSize>();
+        return request;
+    }
     }
     return Unknown{frame.type};
 }

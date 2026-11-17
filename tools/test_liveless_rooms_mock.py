@@ -126,6 +126,36 @@ class GoldenTest(unittest.TestCase):
                                rooms.decode_nat_punch, rooms.encode_nat_punch)
         self.assertEqual(punch, rooms.NatPunchRequest("127.0.0.1"))
 
+    def test_server_features(self):
+        features = self.roundtrip("server_features", rooms.SERVER_FEATURES,
+                                  rooms.decode_server_features, rooms.encode_server_features)
+        self.assertEqual(features, rooms.ServerFeatures(rooms.FEATURE_PORT_CHECK))
+
+    def test_port_check_request(self):
+        request = self.roundtrip("port_check_request", rooms.PORT_CHECK_REQUEST,
+                                 rooms.decode_port_check_request, rooms.encode_port_check_request)
+        self.assertEqual(request, rooms.PortCheckRequest(9103, KEY))
+
+    def test_port_check_probe(self):
+        probe = self.golden["port_check_probe"]
+        self.assertEqual(rooms.port_probe(KEY), probe)
+        self.assertEqual(rooms.decode_port_probe(probe), KEY)
+        for bad in (probe[:-1], probe + b"\0", b"B3PX" + probe[4:]):
+            self.assertIsNone(rooms.decode_port_probe(bad))
+
+    def test_band3s_types_are_clear_of_rb3enhanceds(self):
+        theirs = {rooms.CLIENT_HELLO, rooms.CLIENT_LOGIN, rooms.PONG, rooms.JOIN_REQUEST,
+                  rooms.SERVER_HELLO, rooms.LOGGED_IN, rooms.PING, rooms.JOIN_RESPONSE,
+                  rooms.JOIN_DENIED, rooms.NAT_PUNCH}
+        self.assertFalse({rooms.SERVER_FEATURES, rooms.PORT_CHECK_REQUEST} & theirs)
+
+    def test_every_vector_has_a_test(self):
+        tested = {name[len("test_"):] for name in dir(self) if name.startswith("test_")}
+        # named in tests of other names
+        tested |= {"ping", "pong", "proof", "xuid_host", "xuid_joiner", "xuid_User", "sha1_abc",
+                   "hmac_rfc2202_1", "hmac_rfc2202_2"}
+        self.assertEqual(set(self.golden) - tested, set())
+
     def test_ping_and_pong_are_the_same_bytes(self):
         self.assertEqual(rooms.PING_FRAME, self.golden["ping"])
         self.assertEqual(rooms.PONG_FRAME, self.golden["pong"])

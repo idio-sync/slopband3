@@ -23,15 +23,29 @@ inline constexpr size_t kHeaderSize = 6, kMaxBody = 0x300, kProofSize = 0x228;
 inline constexpr size_t kMaxCodeLength = 8;
 
 // Each direction numbers its packets from 0, so a type means nothing without one.
-enum class ClientType : uint8_t { Hello = 0, Login = 1, Pong = 2, JoinRequest = 3 };
+// band3's own two (0xB0 and 0xB1) are well clear of both directions' numbers:
+// RB3Enhanced has neither, and closes its connection on a type it doesn't know,
+// so band3-rooms sends Features to band3 alone, and band3 asks for a port check
+// only of a server that sent it.
+enum class ClientType : uint8_t { Hello = 0, Login = 1, Pong = 2, JoinRequest = 3, PortCheckRequest = 0xB1 };
 enum class ServerType : uint8_t {
     Hello = 0,
     LoggedIn = 1,
     Ping = 2,
     JoinResponse = 3,
     JoinDenied = 4,
-    NatPunchRequest = 5
+    NatPunchRequest = 5,
+    Features = 0xB0
 };
+
+// ServerFeatures' bits
+inline constexpr uint32_t kFeaturePortCheck = 1;
+// A port check's token, and the UDP datagram the server sends with it: "B3PC",
+// then the token. Not a frame.
+inline constexpr size_t kTokenSize = 16;
+inline constexpr char kProbeMagic[4] = {'B', '3', 'P', 'C'};
+inline constexpr size_t kProbeSize = sizeof(kProbeMagic) + kTokenSize;
+using Token = std::array<uint8_t, kTokenSize>;
 
 using Bytes = std::vector<uint8_t>;
 
@@ -89,6 +103,18 @@ struct NatPunchRequest {
 // The server's keepalive and the client's answer, the same bytes both ways.
 struct Ping {};
 struct Pong {};
+// band3-rooms, after LoggedIn, to band3 alone: what it does beyond
+// RB3Enhanced's protocol (kFeaturePortCheck).
+struct ServerFeatures {
+    uint32_t features;
+};
+// Asks the server to send kProbeMagic and the token in one UDP datagram to
+// `port` (host order) at the address this connection comes from, so the game
+// learns whether players elsewhere reach it there.
+struct PortCheckRequest {
+    uint16_t port;
+    Token token;
+};
 // A packet type this codec doesn't know, which RB3Enhanced logs and ignores.
 struct Unknown {
     uint8_t type;
@@ -105,6 +131,12 @@ Bytes Encode(const Ping& ping);
 Bytes Encode(const JoinResponse& response);
 Bytes Encode(const JoinDenied& denied);
 Bytes Encode(const NatPunchRequest& request);
+Bytes Encode(const ServerFeatures& features);
+Bytes Encode(const PortCheckRequest& request);
+
+// A port check's datagram, and the token in one (nothing for any other datagram).
+Bytes PortProbe(const Token& token);
+std::optional<Token> DecodePortProbe(const uint8_t* data, size_t size);
 
 struct Frame {
     uint8_t type;
@@ -128,9 +160,9 @@ private:
     bool broken_ = false;
 };
 
-using ServerMessage =
-    std::variant<ServerHello, ServerLoggedIn, Ping, JoinResponse, JoinDenied, NatPunchRequest, Unknown>;
-using ClientMessage = std::variant<ClientHello, ClientLogin, Pong, JoinRequest, Unknown>;
+using ServerMessage = std::variant<ServerHello, ServerLoggedIn, Ping, JoinResponse, JoinDenied, NatPunchRequest,
+                                   ServerFeatures, Unknown>;
+using ClientMessage = std::variant<ClientHello, ClientLogin, Pong, JoinRequest, PortCheckRequest, Unknown>;
 
 // A frame's packet; nothing if its body is shorter than the packet's (a longer
 // one is read as far as the packet goes). Strings end at their first NUL.

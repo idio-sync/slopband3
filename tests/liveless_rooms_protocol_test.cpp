@@ -219,6 +219,43 @@ TEST_CASE("client packets decode") {
     As<Pong>(DecodeClient(GoldenFrame("pong")));
 }
 
+// the golden file's port check token: 00..0F, as its proof key
+Token GoldenToken() { return GoldenKey(); }
+
+TEST_CASE("band3's own packets encode and decode as band3-rooms has them") {
+    CHECK(Hex(Encode(ServerFeatures{kFeaturePortCheck})) == GoldenHex("server_features"));
+    CHECK(Hex(Encode(PortCheckRequest{9103, GoldenToken()})) == GoldenHex("port_check_request"));
+    CHECK(As<ServerFeatures>(DecodeServer(GoldenFrame("server_features"))).features == kFeaturePortCheck);
+    const auto request = As<PortCheckRequest>(DecodeClient(GoldenFrame("port_check_request")));
+    CHECK(request.port == 9103);
+    CHECK(request.token == GoldenToken());
+    CHECK_FALSE(DecodeServer(MakeFrame(static_cast<uint8_t>(ServerType::Features), 3)));
+    CHECK_FALSE(DecodeClient(MakeFrame(static_cast<uint8_t>(ClientType::PortCheckRequest), 17)));
+}
+
+TEST_CASE("a port check's datagram is the magic and the token, and nothing else is") {
+    const Bytes probe = GoldenBytes("port_check_probe");
+    CHECK(Hex(PortProbe(GoldenToken())) == GoldenHex("port_check_probe"));
+    const auto token = DecodePortProbe(probe.data(), probe.size());
+    REQUIRE(token);
+    CHECK(*token == GoldenToken());
+    CHECK_FALSE(DecodePortProbe(probe.data(), probe.size() - 1));
+    Bytes longer = probe;
+    longer.push_back(0);
+    CHECK_FALSE(DecodePortProbe(longer.data(), longer.size()));
+    Bytes other = probe;
+    other[3] = 'X';
+    CHECK_FALSE(DecodePortProbe(other.data(), other.size()));
+}
+
+TEST_CASE("band3's packet types are clear of RB3Enhanced's, both ways") {
+    for (const uint8_t type : {static_cast<uint8_t>(ServerType::Features), static_cast<uint8_t>(ClientType::PortCheckRequest)}) {
+        CHECK(type > static_cast<uint8_t>(ServerType::NatPunchRequest));
+        CHECK(type > static_cast<uint8_t>(ClientType::JoinRequest));
+    }
+    CHECK(static_cast<uint8_t>(ServerType::Features) != static_cast<uint8_t>(ClientType::PortCheckRequest));
+}
+
 TEST_CASE("a login without a proof sends zeros, and decodes as none") {
     const Bytes frame = Encode(ClientLogin{kXuid, "host", kLocal, std::nullopt});
     REQUIRE(frame.size() == kHeaderSize + 580);

@@ -59,6 +59,15 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CLIENT_HELLO, CLIENT_LOGIN, PONG, JOIN_REQUEST = 0, 1, 2, 3
 # server -> client; the numbers overlap the other direction's
 SERVER_HELLO, LOGGED_IN, PING, JOIN_RESPONSE, JOIN_DENIED, NAT_PUNCH = 0, 1, 2, 3, 4, 5
+# band3's own packets, clear of both directions' numbers: band3-rooms sends
+# SERVER_FEATURES (server -> client) to band3 alone, and band3 sends PORT_CHECK_REQUEST
+# (client -> server) only to a server that did. The mock has neither feature, as
+# RBEnhanced's server hasn't; the codec is here for the golden vectors.
+SERVER_FEATURES, PORT_CHECK_REQUEST = 0xB0, 0xB1
+FEATURE_PORT_CHECK = 1
+TOKEN_SIZE = 16
+# a port check's UDP datagram: this, then the token
+PROBE_MAGIC = b"B3PC"
 
 JOIN_BY_CODE = 0
 DENIED_CODE_NOT_FOUND = 0
@@ -77,6 +86,8 @@ _JOIN_REQUEST = struct.Struct(">8s")
 _JOIN_RESPONSE = struct.Struct(">B16sQ4s4s")
 _JOIN_DENIED = struct.Struct(">B")
 _NAT_PUNCH = struct.Struct(">4s")
+_SERVER_FEATURES = struct.Struct(">I")
+_PORT_CHECK_REQUEST = struct.Struct(">H16s")
 
 ClientHello = collections.namedtuple(
     "ClientHello", "emulator language version protocol", defaults=(PROTOCOL_VERSION,))
@@ -88,6 +99,8 @@ JoinResponse = collections.namedtuple(
     "JoinResponse", "join_type user xuid public_ipv4 private_ipv4")
 JoinDenied = collections.namedtuple("JoinDenied", "reason")
 NatPunchRequest = collections.namedtuple("NatPunchRequest", "public_ipv4")
+ServerFeatures = collections.namedtuple("ServerFeatures", "features")
+PortCheckRequest = collections.namedtuple("PortCheckRequest", "port token")
 
 
 def frame(type_, body=b""):
@@ -266,6 +279,36 @@ def encode_nat_punch(punch):
 def decode_nat_punch(body):
     fields = _unpack(_NAT_PUNCH, body)
     return None if fields is None else NatPunchRequest(_ip_text(fields[0]))
+
+
+def encode_server_features(features):
+    return frame(SERVER_FEATURES, _SERVER_FEATURES.pack(features.features))
+
+
+def decode_server_features(body):
+    fields = _unpack(_SERVER_FEATURES, body)
+    return None if fields is None else ServerFeatures(fields[0])
+
+
+def encode_port_check_request(request):
+    return frame(PORT_CHECK_REQUEST, _PORT_CHECK_REQUEST.pack(request.port, bytes(request.token)))
+
+
+def decode_port_check_request(body):
+    fields = _unpack(_PORT_CHECK_REQUEST, body)
+    return None if fields is None else PortCheckRequest(*fields)
+
+
+def port_probe(token):
+    """A port check's UDP datagram (no frame): the magic and the token."""
+    return PROBE_MAGIC + bytes(token)
+
+
+def decode_port_probe(data):
+    """The token in a port check's datagram, or None for anything else."""
+    if len(data) != len(PROBE_MAGIC) + TOKEN_SIZE or not data.startswith(PROBE_MAGIC):
+        return None
+    return bytes(data[len(PROBE_MAGIC):])
 
 
 def login_proof(key, address, xuid):
