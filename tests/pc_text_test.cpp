@@ -20,6 +20,14 @@ TEST_CASE("the overshell's online entries say Play Online, whichever Deluxe pick
     }
 }
 
+TEST_CASE("Deluxe's platform line says PC, with RB3E mode on or off") {
+    CHECK(std::string_view(Text("platform_xbox_rb3e")) == "Platform: PC (band3)");
+    CHECK(std::string_view(Text("platform_xbox")) == "Platform: PC (band3)");
+    // other platforms' lines, which Deluxe never picks on band3
+    CHECK(Text("platform_xenia_rb3e") == nullptr);
+    CHECK(Text("platform_rpcs3") == nullptr);
+}
+
 TEST_CASE("other text is the game's") {
     CHECK(Text("overshell_leave") == nullptr);
     CHECK(Text("overshell_invite_xbox_party") == nullptr);

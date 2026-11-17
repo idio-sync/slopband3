@@ -5,7 +5,8 @@
 // online play says "online" rather than Xbox LIVE (band3 goes online through
 // Liveless or Rooms), band3's profiles are "profiles" rather than gamer
 // profiles, saving asks you not to close the game rather than turn off the
-// console, and Rock Band 3 Deluxe's soundbar tip leaves the console out.
+// console, and Rock Band 3 Deluxe's tips, platform line and settings speak of
+// the PC.
 // src/Hooks/modifiers.cpp's Locale::Localize hook gives these in place of the
 // game's text, in every language.
 //
@@ -173,13 +174,39 @@ inline constexpr Replacement kReplacements[] = {
     {"song_info_cache_saving_long", "Saving Rock Band 3 Song Cache.  Please don't close the game."},
     {"mc_save_long", "Saving content.  Please don't close the game."},
 
-    // the PC's microphones and sound
+    // the PC's microphones
     {"mics_changed_desc",
      "A microphone has been disconnected! Please test to check that your microphone works before "
      "continuing."},
-    // Rock Band 3 Deluxe's loading tip
+
+    // Rock Band 3 Deluxe's own text, as of r1772 (_ark/dx/locale/dx_locale_updates.dta,
+    // dx_locale_tips.dta). Deluxe takes band3 for an Xbox 360 with RB3E (RB3E without
+    // RB3E_EMULATOR; _ark/dx/ui/dx_ui_init.dta), so its platform line says so and Play a Show
+    // warns the console may freeze.
     {"dx_loading_tip_27",
      "Got a soundbar? Try disabling \"Dolby Digital\" on it to eliminate audio lag."},
+    {"platform_xbox_rb3e", "Platform: PC (band3)"},
+    {"platform_xbox", "Platform: PC (band3)"},  // rb3e_mode off
+    // Deluxe's own text for an emulator
+    {"play_a_show_loading_hw", "Loading... This will take some time."},
+    // band3's web song browser (http_enabled) is RB3E's song selection page
+    {"os_party_ip_on_desc", "Shows this PC's IP in song select for RB3E HTML song selection"},
+    {"os_party_ip_off_desc", "Shows this PC's IP in song select for RB3E HTML song selection"},
+    {"os_songdelay_on_desc",
+     "Adds an extra 2 seconds of loading time before the song starts, fixes a major bug on RPCS3 "
+     "but this may not be necessary on PC"},
+    {"os_songdelay_off_desc",
+     "Adds an extra 2 seconds of loading time before the song starts, fixes a major bug on RPCS3 "
+     "but this may not be necessary on PC"},
+    // what was too much for the console's GPU can be for a PC's. Rotate Venues and Random
+    // Backup Band keep "not recommended on console": band3 has the console's memory, which
+    // may be why.
+    {"os_venuefps_on_desc", "Increases the venue FPS to 60 (can be slow on less powerful PCs)"},
+    {"60fps_warning", "WARNING 60FPS venues can be slow on less powerful PCs!"},
+    {"highlod_warning", "WARNING High Detail Level can be slow on less powerful PCs!"},
+    {"search_cache_generate_desc",
+     "Your search cache is missing or outdated. Would you like to (re)generate it? This may take a "
+     "while."},
 };
 
 // band3's text for a locale token, in place of the game's, or null
