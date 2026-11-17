@@ -111,34 +111,9 @@ commit's source. No game files. `band3.map` and `band3.pdb` go beside the zip, n
 it: keep them to read crash reports from that build. With uncommitted changes to tracked
 files it stops unless `--allow-dirty`.
 
-The repository's nightly releases are built on GitHub by `.github/workflows/nightly.yml`,
-every evening at 9 pm New York time when main has moved, with Rock Band 3 Deluxe's
-published `default.xex`. It builds the Linux and Windows zips of one commit and, if both
-build, makes a release of them tagged `nightly-<date>-<commit>` and marked the latest
-(`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build
-with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
-`BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
-builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightly.py
---dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
-right away.
-
-The nightlies check for newer ones (the `update_check` setting, which the launcher asks
-about once): as the launcher opens, band3 asks GitHub for the repository's latest release,
-and when it's a nightly with a zip for this build whose commit is ahead of this build's
-(GitHub's comparison of the two; a commit GitHub doesn't have, as a local build's may be,
-is never offered one), the hub offers Get update, which opens the release's page. Nothing
-is downloaded or installed. Only a build
-configured with `-DBAND3_UPDATE_BUILD=<preset>` checks, as the workflow configures the
-nightlies; the repository is `GITHUB_REPOSITORY` in Actions, else origin's
-(`-DBAND3_UPDATE_REPO=owner/name` sets it). A build whose tag says `-dirty`, or names no
-commit, never checks.
-
-`docs/settings-reference.md` is generated: band3 writes it from its settings registry
-(`band3 --settings_reference=<file>` quits without starting the game). After changing a
-setting (its description in `src/settings.cpp`, or its row in
-`src/Launcher/launcher_settings.cpp`), build and run `python tools/settings_reference.py`
-to update it, from the Windows build, whose defaults it lists. `--check` only compares,
-and `tools/package.py` stops on a Windows build whose reference differs.
+The repository's nightly releases, and the check that tells a nightly build about a newer
+one, are described in [Releases and the update check](dev/releases.md), which also covers
+regenerating `settings-reference.md` after a setting changes.
 
 ## Crash reports
 
@@ -191,7 +166,15 @@ cmake -S tools/compile_check -B out/compile_check -G Ninja -DCMAKE_BUILD_TYPE=Re
 cmake --build out/compile_check
 ```
 
-For checks that run the game itself, see the [test harness](test-harness.md).
+For checks that run the game itself, see the [test harness](dev/test-harness.md).
+
+### Development
+
+- The [test harness](dev/test-harness.md) launches the game and drives it with scripts
+  (`tools/band3ctl.py`, `tests/game/*.b3t`).
+- [Render checks](dev/render-checks.md) set the native renderer's picture against the game's.
+- [Profiling](#profiling) below uses Tracy.
+- [Native renderer internals](dev/native-renderer-internals.md) has how the renderer works.
 
 ## Updating the SDK
 

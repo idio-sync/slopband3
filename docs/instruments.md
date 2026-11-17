@@ -41,10 +41,6 @@ to `logs/` (next to the executable) with the report.
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
 
-The report layouts come from [PlasticBand](https://github.com/TheNathannator/PlasticBand)'s
-documentation, cross-checked against
-[PlasticBand-Unity](https://github.com/TheNathannator/PlasticBand-Unity).
-
 ## Xbox One instruments (experimental)
 
 On Windows, the same `hid_instruments` setting also plays Rock Band 4's Xbox One instruments:
@@ -69,10 +65,6 @@ you have one, send a **Save a 5 second capture** of each fret, strum, the whammy
 pickup switch (or each pad, cymbal and pedal), with what went wrong. Drum velocity is the least
 certain part.
 
-The report layouts come from PlasticBand's documentation, cross-checked against
-[RB4InstrumentMapper](https://github.com/TheNathannator/RB4InstrumentMapper) and SDL's
-GameInput driver.
-
 ## MIDI drum kits
 
 Turn on `midi_drums` (**MIDI drum kit** in Settings > MIDI, then restart) to play an electronic drum kit
@@ -80,8 +72,7 @@ over MIDI as a Rock Band pro drum kit, without a MIDI Pro Adapter. It uses the f
 input unless `midi_drums_device` names one (or part of one's name), and picks up a kit
 plugged in after the game starts.
 
-This is adapted from [RPCS3](https://github.com/RPCS3/rpcs3)'s emulated MIDI Pro Adapter.
-Notes follow the adapter's layout: snare 38, toms 48/45/41, hi-hat 42/46, ride 51, crash
+Notes follow [RPCS3](https://github.com/RPCS3/rpcs3)'s emulated MIDI Pro Adapter: snare 38, toms 48/45/41, hi-hat 42/46, ride 51, crash
 49, kick 36, hi-hat pedal 44 (the second pedal). Change any of them with
 `midi_drums_notes`, e.g. `44=Kick,40=Snare`, the same format as RPCS3's overrides. The
 Instrument Lab's **MIDI drums** tab shows what each note you hit played.
@@ -114,10 +105,6 @@ alike. Outside a song, and while one is paused, the lowest octave is the menu bu
 
 The white keys are the d-pad, A, B and Start, and the black keys the rarer Y, X and Back;
 G# and A# do nothing. To join a song, press Start: the octave's B, or the sustain pedal.
-
-A key keeps the meaning it had when it went down until it's let go: a key held as the song
-pauses stays a key, and one held as the song starts stays a button, so holding the pause
-chord doesn't leave Left held in the pause menu.
 
 - **Pause:** in a song, hold the lowest and highest C together for a second. That presses
   Start once; let go of one of them before it can pause again. Both still play while held;
@@ -191,10 +178,7 @@ there.
 | High E | A (select) |
 | Four or more open strings strummed together | Start |
 
-- A picked open string waits 40 ms before it presses its button, to tell it from a strum. A
-  button is a short tap, however long the string rings.
-- A note keeps the meaning it had when it was picked: a string still ringing as a song starts
-  doesn't play into it.
+- A picked open string waits 40 ms before it presses its button, to tell it from a strum.
 - **Overdrive:** a MIDI pedal or footswitch, MIDI controller 64 (sustain) by default
   (`midi_guitar_overdrive_cc`). Pressed in a song, it deploys overdrive; in menus it does
   nothing. If your pickup has no pedal input, plug the pedal into another MIDI device, such as a
@@ -206,11 +190,9 @@ there.
 
 ### Not supported yet
 
-- Muted strums (the X notes): a muted string sends no clear note, so these can't be hit.
-- Playing 5-lane Guitar or Bass parts on the Pro Guitar: the guitar doesn't report the five
-  colours.
+- Muted strums (the X notes) and 5-lane Guitar or Bass parts.
 - Tracking glitches pass straight through: a ghost note or an octave jump reaches the game as
-  a wrong note. The pickup's own sensitivity settings are the place to tune them out.
+  a wrong note. Tune them out in the pickup's own sensitivity settings.
 
 ### Trying a MIDI guitar
 
@@ -250,11 +232,8 @@ The game plays your voice back about 80 ms late. **Hear yourself sooner**
 about 30 ms, through its own copy of the game's mic EQ and compressor. The game still adds its
 reverb and overdrive echo; the song, calibration and scoring don't change.
 
-- Not copied: the gentle pitch correction the game gives a single singer in Solo vocals.
 - If the speakers won't open, the game plays the mics back as usual. Nothing plays under
   `audio_mute`.
-- Windows' "Listen to this device" does much the same, without the effects; turn the game's
-  mic volume down if you use that instead.
 
 ## Pro Keys and Pro Guitar
 
@@ -280,12 +259,12 @@ overdrive and streak.
 - Only in Quickplay songs and setlists. Career, tour, battles, training and practice keep
   one player to a part, and so does a band that's online (or can be joined online), since
   every console or PC in it has to agree on the parts.
-- Vocals stay one singer to a part; harmonies give singers parts of their own.
+- Vocals stay one singer to a part.
 - With the setting off, a part someone has can be highlighted but not picked, as in Rock
   Band 3.
 
-- The part's audio keeps playing while any of its players is hitting notes, and cuts out
-  only when they're all missing. Whammy and the overdrive reverb follow its first player.
+- The part's audio keeps playing while any of its players is hitting notes. Whammy and the
+  overdrive reverb follow its first player.
 - A song where players shared a part saves nothing: no scores or stars in the profile, no
   career goals, nothing online. The results screen still shows it, and the
   [score history](integrations.md#score-history) keeps its runs, marked, out of the bests.
@@ -310,41 +289,5 @@ separated. It's per type, so a real Xbox instrument of the same type changes too
 refresh behind (16.7 ms at 60 Hz; about 30 ms over Remote Desktop), since the SDK reads SDL
 only on the window's thread. On Windows, `input_backend = xinput` reads Xbox 360 instruments
 and other XInput controllers every 4 ms or so instead. The `hid_instruments` ones, MIDI and the
-Instrument Lab don't go through SDL and aren't affected. The [test harness](test-harness.md)'s
+Instrument Lab don't go through SDL and aren't affected. The [test harness](dev/test-harness.md)'s
 `present_stats` `ui_round_trip` measures that thread's delay.
-
-## Mouse in menus
-
-In the game's menus, pointing at a button or a list's row highlights it, a left click presses
-A (select), a right click B (back), and the wheel presses the d-pad up or down. The presses
-join player 1's controller, so the mouse works with nothing plugged in. `mouse_menus` (**Mouse in
-menus**, Settings > Controllers > Menus) turns it off.
-
-Limits:
-
-- It stops while a song is played, where A and B would be frets. Its loading screen, pause
-  menu and results take it.
-- Pointing highlights only what a controller could move to: the focused menu's buttons and
-  lists. Music library headers can't be pointed at.
-- A list's rows highlight only where the list doesn't scroll; the wheel scrolls to the others.
-  A carousel only scrolls with the wheel.
-- Buttons are found by their text, so pointing beside it, or at the music library's columns
-  right of a song's title, misses.
-- While a player's overshell menu is open, pointing changes nothing and clicks go to that menu.
-- Clicks on band3's or the SDK's windows (the pause menu, F6, F10) stay with them.
-
-## Typing to search songs
-
-On the song list, start typing and Rock Band 3 Deluxe's search opens with what you typed, as
-RB3Enhanced does on the Xbox 360 and RPCS3. It needs a Deluxe with keyboard search (one with
-`dx_keyboard.dta`). `keyboard_search` (**Type to search**, Settings > Controllers > Menus) turns it
-off.
-
-- On the song list, letters, digits, space and punctuation type instead of pressing their
-  bound buttons. The arrows, Enter, Backspace and the function keys keep their binds;
-  `` ` `` opens Deluxe's console.
-- The first key of a search is read as on a US keyboard; the rest follow your layout.
-- While typing in the search: left and right move the caret, up and down go through earlier
-  searches, Enter searches, Tab stops typing, and ctrl+a, c, x and v work.
-- Escape always opens band3's pause menu. Nothing changes during a song or while the pause
-  menu or the Rooms menu has the controller.

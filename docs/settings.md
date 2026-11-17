@@ -3,120 +3,52 @@
 ## The launcher
 
 The launcher is band3's setup screen, laid out like Rock Band 3's own menus. It opens in the
-game window before the game starts, on a menu of **Play**, **Settings**, **Music Videos**,
-**Test Controllers**, **Report a Bug** and **Quit**. A card beside it says whether Rock Band 3 was found and
-where, which Rock Band 3 Deluxe it has, how many songs there are, the controllers connected
-and the last song played. While the game data folder doesn't hold the game, [Find Rock Band
-3](#find-rock-band-3) comes first and Play is greyed out; Play then asks first.
+game window before the game starts, with **Play**, **Settings**, **Music Videos**, **Test
+Controllers**, **Report a Bug** and **Quit**. A card beside the menu says whether Rock Band 3
+was found, which Rock Band 3 Deluxe it has, how many songs there are and which controllers are
+connected. If the game data folder doesn't hold the game, **Find Rock Band 3** comes first: it
+searches the PC's drives for it, and Play stays greyed out until it's found.
 
-**Controls:** the d-pad, left stick or arrow keys move, A (Enter) picks, B (Esc) goes back,
-and Start (F5) plays from any screen. A guitar's frets and a kit's pads act as the face
-buttons (green is A, red is B), and strumming moves up and down. The mouse works too: a click
-picks, a right click goes back. The bar along the bottom says what each button does, and its
-items can be clicked.
+**Controls:** the d-pad, left stick or arrow keys move, A (Enter) picks, B (Esc) goes back and
+Start (F5) plays. A guitar's frets and a kit's pads work as the face buttons. The mouse works
+too: a click picks, a right click goes back. The bar along the bottom says what each button does.
 
-### Settings
+- **Settings** has a category per topic. LB and RB (Shift+Tab and Tab) switch category, X (/)
+  searches every setting, and Y (R) puts the picked one back to its default. A panel on the
+  right says what it does. Changes apply as you make them, and leaving Settings saves them.
+  [Every setting](settings-reference.md) is listed with its default.
+- **Test Controllers** draws every controller and instrument band3 sees, live, as the game will
+  read it.
+- **Music Videos** opens the [music videos](#music-videos) screen.
 
-**Settings** has twelve categories: Game, Gameplay, Display, Graphics, Audio, Controllers,
-MIDI, Music Videos, Lights, Online, Other Apps and Advanced. LB and RB (Shift+Tab and Tab)
-switch category, and the panel on the right says what the setting picked does.
+**When it opens:** the first time band3 starts, when the game data folder doesn't look like Rock
+Band 3's, when Shift is held as band3 starts (Windows) or with `--launcher`, and after that only
+if **Open the launcher at startup** (Settings > Game) is on. It's off by default, so after the
+first Play band3 goes straight into the game. To get it back, do one of those. On a Steam Deck in
+Game Mode, add `--launcher` to band3's launch options in Steam for one start.
 
-- Changes apply as you make them, and leaving Settings saves them ([What it
-  saves](#what-it-saves)).
-- Each category counts its settings that differ from their defaults, and a changed setting
-  has an orange dot. Y (R) puts it back to its default.
-- X (/) searches every category for a setting, by its name or what it does.
-- Text (a name, an address) is typed on an on-screen keyboard in the panel; a keyboard
-  plugged in types too.
-- Devices (mics, MIDI ports, monitors) are picked from lists of what's connected. A saved
-  device that isn't plugged in shows as "(not connected)" and stays chosen; **Type one...**
-  takes a typed name or part of one.
-- A setting given on the command line or by a `REX_*` environment variable is shown locked,
-  since a saved value wouldn't win over it.
+**What it saves:** leaving Settings, or Play, writes `band3.toml` beside the executable with
+only the settings that differ from their defaults. Saving over a file that has comments keeps
+the old one as `band3.toml.bak`. A setting given on the command line or by a `REX_*` environment
+variable is shown locked.
 
-Some of the categories:
+A few settings worth knowing about:
 
-- **Game** has the folders (**Game data folder** opens Find Rock Band 3), the profile, and
-  **Startup**, with **Open the launcher at startup** ([When it opens](#when-it-opens)) and,
-  for the nightly builds, **Check for updates**: the launcher asks once, and when it's on,
-  the menu shows **Get update** while a newer nightly is out, which opens its page on
-  GitHub. Nothing is downloaded or installed.
-- **Display** has the window's settings, and **Smoothness** the ones that trade lag ([Playing
-  with the least lag](#playing-with-the-least-lag)).
-  - **Fill the window** (on by default) draws the game at the window's shape with the native
-    renderer, with no black bars ([details](native-renderer.md#filling-the-window)).
-  - **Picture shape** (keep 16:9 or stretch) applies to the game's 16:9 picture: the emulated
-    GPU's, or the native renderer's with Fill the window off.
-  - On a Steam Deck, **Steam Deck settings** turns `steam_deck_defaults` on and off: on, the
-    [Deck's settings](#steam-deck) are the defaults and what you change wins over them.
-- **Graphics** starts with **Renderer**: Native (the default on Windows and on a Steam Deck),
-  Emulated (the default on other Linux machines) or Both (debug). A change to or from Native
-  restarts band3 at Play. The category shows only the rows the chosen renderer uses ([which
-  settings apply](native-renderer.md#which-settings-apply)).
-  - **Render size cap** caps the lines the native renderer draws, for a GPU that can't keep up
-    at the window's size.
-  - **VSync** shows only with the frame rate cap off, since the cap turns it off.
-- **Audio** lists the PC's microphones for each mic slot, with a level meter beside each.
-- **Controllers** has what gamepads and guitars play as, the menus (the mouse, typing to
-  search, the stick-click shortcut), the sticks and the delay per controller type; **MIDI** has
-  MIDI drum kits and keyboards. Settings apply at once, except **Controller reading**
-  (`input_backend`, SDL or XInput), which restarts band3 at Play (not under the [test
-  harness](test-harness.md)). **Test controllers** opens the [Test
-  Controllers](#test-controllers) screen.
-- **Music Videos** has the [music videos](#music-videos)' settings; **Music Videos screen**
-  opens the Music Videos screen.
-- **Lights** has the [Stage Kits](integrations.md#stage-kit-lights)' settings, and **Try the
-  lights** tests them.
-- **Online** and **Other Apps** turn on online play, GoCentral, the web song browser,
-  scrobbling, RB3Enhanced's events, Home Assistant and Discord ([Integrations](integrations.md)).
-  They're read as the game starts, so Play applies them without a restart. Online's **Request
-  bot** pairs with a [Discord song request bot](integrations.md#song-requests-discord).
-- **Advanced** lists band3's technical settings by group (Game code, Graphics, Logging,
-  Memory (the heap sizes), Native renderer, Scrobbling, Startup and Test harness), named as in
-  `band3.toml`. The ones only the command line sets are shown, but can't be changed there.
+- **Settings > Game** has the [folders](#folders), the [profile](#profiles) and, for nightly
+  builds, **Check for updates**: when it's on, the menu shows **Get update** while a newer
+  nightly is out, which opens its page on GitHub. Nothing is installed for you.
+- **Settings > Graphics > Renderer** is Native (the default on Windows and on a Steam Deck) or
+  Emulated (the default on other Linux machines). Changing to or from Native restarts band3 at
+  Play. See [which settings apply](native-renderer.md#which-settings-apply).
+- **Settings > Display > Fill the window** (on by default) draws the game at the window's shape
+  with no black bars ([details](native-renderer.md#filling-the-window)).
+- **Settings > Display > Smoothness** has the settings that trade lag ([Playing with the least
+  lag](#playing-with-the-least-lag)).
+- **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).
+- **Settings > Advanced** lists band3's technical settings, named as in `band3.toml`.
 
-### Test Controllers
-
-**Test Controllers** lists every controller and instrument band3 sees, with Rock Band 3's
-instrument icons and which player each one is, and draws the one picked live: frets, strum,
-whammy and tilt; pads and cymbals flashing as hard as they're hit; a keytar's keys; buttons and
-sticks, and what "Gamepads play as" makes it. A tests one on its own: its buttons only light the
-drawing and don't move the menu, until Back is pressed on it (or B on another controller, or
-Esc). It reads devices through band3's own drivers, so what it shows is what the game will read.
-
-### Find Rock Band 3
-
-**Find Rock Band 3** searches this PC's drives for the game's folder (one holding
-`gen/main_xbox.hdr`) and lists the copies it finds, then the drives, to browse folder by folder
-with a controller. A uses the folder picked, B goes up a level, and Y searches again; **Choose a
-folder in a window...** opens the system's folder window instead.
-
-### When it opens
-
-- the first time band3 starts, including after updating to a version that has it;
-- when the game data folder doesn't look like Rock Band 3's (the menu's card says where it
-  looked);
-- when Shift is held as band3 starts (Windows only), or with `--launcher`;
-- otherwise only if **Open the launcher at startup** (Settings > Game) was on when the settings
-  were last saved. It starts off, so after the first Play band3 goes straight into the game.
-
-It never opens when RB3E's `rb3e_relaunch_game` restarts the game, nor for a [test
-harness](test-harness.md) run unless started with `--launcher`. To get it back, hold Shift,
-start with `--launcher`, or turn on **Open the launcher at startup** in the in-game settings. On
-a Steam Deck in Game Mode, add `--launcher` to band3's launch options in Steam for one start.
-
-### What it saves
-
-Leaving Settings, or Play, saves to `band3.toml` beside the executable: only the settings that
-differ from their default, plus **Open the launcher at startup**, keeping the file's other lines.
-Folders inside the install are saved as relative paths, so the install still moves as one
-folder.
-
-- It doesn't keep comments: saving over a `band3.toml` with comments, or one it couldn't read,
-  keeps the old file as `band3.toml.bak`.
-- If `band3.toml` can't be written, a box says why and offers to try again or to keep the
-  settings as they are for that session only.
-- **Quit** asks first if something isn't saved.
+A device (a mic, a MIDI port, a monitor) is picked from a list of what's connected. A saved
+device that isn't plugged in shows as "(not connected)" and stays chosen.
 
 ## Playing with the least lag
 
@@ -145,57 +77,70 @@ After changing any of these, run the game's calibration again (in its Options).
 ## Pause menu and in-game settings
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
-player's overshell menu (Start), to open band3's pause menu, a box over the game like Rock Band
+player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
 3's: **Resume**, **Settings**, **Instrument Lab**, **Report a Bug** and **Quit Game**.
 
 - **PC Menu** is the way in from a guitar, drums or keys. It's in the overshell's options in the
-  menus, above **Leave**, and in a song's pause options; with Rock Band 3 Deluxe as without it.
-  Picked during a song, the song stays paused under band3's menu, and **Resume** goes back to
-  the song's pause options.
-
-- During a song it pauses the song too, with the song's own pause menu underneath; **Resume**
-  (or Escape, B or Start) resumes it. In the first couple of seconds of a song, before the game
-  takes a pause, the menu opens over the song as it plays.
-- In the game's menus nothing is paused, but the game reads no input while the menu is open.
-- **Instrument Lab** opens the [Instrument Lab](instruments.md#instrument-lab), leaving a song
-  paused. **Quit Game** asks, then closes band3.
+  menus, above **Leave**, and in a song's pause options.
+- During a song it pauses the song too; **Resume** (or Escape, B or Start) resumes it. In the
+  game's menus nothing is paused, but the game reads no input while the menu is open.
+- **Instrument Lab** opens the [Instrument Lab](instruments.md#instrument-lab) (also both stick
+  clicks and LB, held a second, or F6).
 - **Report a Bug**, here and in the launcher, opens a new GitHub issue in the browser with the
-  build, renderer and (in game) graphics card filled in, and opens the `logs` folder beside it
-  for the log. Nothing is sent until you submit the issue. The menu stays open, and a song
-  stays paused.
+  build, renderer and graphics card filled in, and opens the `logs` folder beside it. Nothing
+  is sent until you submit the issue.
 
-| Shortcut | Opens |
-|---|---|
-| Escape (`bind_pause_menu`) | the pause menu; not while the launcher shows |
-| both stick clicks, held a second | the pause menu |
-| **PC Menu**, in a player's overshell menu | the pause menu, from any controller or instrument |
-| both stick clicks and LB, held a second | the [Instrument Lab](instruments.md#instrument-lab) |
+`bind_pause_menu` changes the Escape key. The stick-click chords need a controller connected as
+a player (instruments don't count, since their solo frets and pads send stick clicks too).
+`menu_shortcut` (**Stick-click shortcut**, Settings > Controllers > Menus) turns them off.
 
-The same chords close them. They work with either input backend once the game is running, from
-a controller connected as a player; instruments don't count, since their solo frets and pads
-send stick clicks too. `menu_shortcut` (**Stick-click shortcut**, Settings > Controllers >
-Menus) turns them off.
+**Settings** opens the launcher's Settings screen over the dimmed game, with the same
+categories and controls. B or Escape goes back to the pause menu, and Start straight back to the
+game.
 
-### Settings in game
-
-**Settings** opens the launcher's [Settings](#settings) screen over the dimmed game, with the
-same categories and controls. While it's open the game gets no input; B or Escape goes back to
-the pause menu, and Start straight back to the game.
-
-- Changes apply as you make them, or from the next time the game loads what they affect. A row
-  that needs a restart says **Applies when band3 restarts**: most of Online and Other Apps,
-  the instrument drivers, the input backend, the microphones, the emulated GPU's
-  anti-aliasing, and the renderer to or from Native. Leaving Settings with such changes opens a
-  box listing them.
+- Changes apply as you make them, or the next time the game loads what they affect. A row that
+  needs a restart says **Applies when band3 restarts**, and leaving Settings with such changes
+  lists them.
 - The folders the game took as it started are locked: **Change this from the launcher**.
-- Leaving Settings saves `band3.toml` as the launcher does. If it can't, a box offers to try
-  again or to keep the changes until band3 closes.
-- Not here, since the game is using the devices: Test Controllers (use the Instrument Lab, F6)
-  and the mic level meters. **Music Videos screen** (Music Videos) opens the Music Videos screen
-  over the game.
-- **Every SDK setting** (Advanced) opens the SDK's own menu, with every setting by category
-  (band3's under **Band3**) and the key binds. Its **Save to config** writes `band3.toml`
-  differently from band3's settings ([below](#config-files)).
+- Test Controllers and the mic level meters aren't here, since the game is using the devices.
+  Use the Instrument Lab (F6).
+- **Every SDK setting** (Advanced) opens the SDK's own menu, whose **Save to config** works
+  differently from band3's saving ([Config files](#config-files)).
+
+## Mouse and keyboard in menus
+
+### Mouse in menus
+
+In the game's menus, pointing at a button or a list's row highlights it, a left click presses
+A (select), a right click B (back), and the wheel presses the d-pad up or down. The presses
+join player 1's controller, so the mouse works with nothing plugged in. `mouse_menus` (**Mouse in
+menus**, Settings > Controllers > Menus) turns it off.
+
+Limits:
+
+- It stops while a song is played, where A and B would be frets. The loading screen, pause
+  menu and results take it.
+- Pointing highlights only what a controller could move to. Music library headers can't be
+  pointed at, and buttons are found by their text, so pointing beside it misses.
+- A list's rows highlight only where the list doesn't scroll; the wheel scrolls to the others.
+  A carousel only scrolls with the wheel.
+- While a player's overshell menu is open, clicks go to that menu. Clicks on band3's or the
+  SDK's windows (the pause menu, F6, F10) stay with them.
+
+### Typing to search songs
+
+On the song list, start typing and Rock Band 3 Deluxe's search opens with what you typed, as
+RB3Enhanced does on the Xbox 360 and RPCS3. It needs a Deluxe with keyboard search (one with
+`dx_keyboard.dta`). `keyboard_search` (**Type to search**, Settings > Controllers > Menus) turns it
+off.
+
+- On the song list, letters, digits, space and punctuation type instead of pressing their
+  bound buttons. The arrows, Enter, Backspace and the function keys keep their binds;
+  `` ` `` opens Deluxe's console.
+- The first key of a search is read as on a US keyboard; the rest follow your layout.
+- While typing: left and right move the caret, up and down go through earlier searches, Enter
+  searches, Tab stops typing, and ctrl+a, c, x and v work.
+- Escape always opens band3's pause menu. Nothing changes during a song.
 
 ## Config files
 
@@ -222,17 +167,6 @@ place, the first of these wins:
 5. `band3_config.ini`
 6. the defaults
 
-Settings worth knowing about:
-
-- `frame_cap` ([Display](settings-reference.md#display)), `background_fps`
-  ([Graphics](settings-reference.md#graphics)) and `video_mode_refresh_rate` ([the
-  SDK's](settings-reference.md#more-of-the-sdks-settings)): pace the game and its venues.
-- `forced_venue`, `song_speed`, `track_speed` ([Gameplay](settings-reference.md#gameplay)).
-- `controller_type`, `input_backend` ([Controllers](settings-reference.md#controllers)).
-- RB3Enhanced's `unlock_clothing` and `gold_on_all_difficulties`
-  ([Integrations](integrations.md#rb3enhanced-compatibility)), and `game_origin_icons` ([Song
-  source icons](integrations.md#song-source-icons)).
-
 ## Folders
 
 | Setting | Default | Holds |
@@ -247,7 +181,7 @@ user_data` makes a portable install.
 
 Files the game writes to its own folder (`game:\`) go to `game` in the user data root. Rock Band
 3 Deluxe keeps its settings, modifiers and playlists there (`dx_settings.dta` and so on), so
-deleting that folder resets them. Test runs have their own user data.
+deleting that folder resets them.
 
 ## Profiles
 
@@ -271,15 +205,14 @@ When every profile is signed in, a player who joins plays as a guest without bei
 The profiles are listed in `profiles.toml` in the user data folder, and each one's save is in
 the folder named after its ID (`<user data>/<ID>/45410914/`). The first profile is the one
 band3 had before it had profiles, so its save stays where it was. The song cache and the game's
-global options are shared by every profile. Online play (GoCentral, Liveless Rooms, Discord)
-goes by the name of the profile player 1 starts with; switching player 1's profile changes it
-at the next start.
+global options are shared by every profile. Online play goes by the name of the profile player 1
+starts with; switching player 1's profile changes it at the next start.
 
 ## Xbox 360 saves
 
 Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 progress over from a
 360. The save isn't tied to the console, so the game reads it as it is. With more than one
-[profile](#profiles), you pick which one's save it replaces, so each player can bring their own.
+[profile](#profiles), you pick which one's save it replaces.
 
 1. On the 360, copy the Rock Band 3 save to a USB stick (Settings > System > Storage). The 360
    formats the stick its own way (FATX), which Windows can't read, so copy the save off it with
@@ -288,13 +221,12 @@ Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 pro
 2. Pick that package, or the `save.dat` taken out of it. band3 checks it's Rock Band 3's save and
    one the game reads (save revisions 0x8F to 0x98), and says why if not.
 3. The import replaces your save the next time the game starts: press Play on the launcher, or,
-   in game, restart band3 when it asks. Rock Band 3 keeps the save it loaded and would save
-   it over an import made while it runs.
+   in game, restart band3 when it asks.
 
 The save it replaces is kept in `save_backups` in the user data folder, a folder per import.
 **Restore a backup** puts one back the same way, in the profile it came from unless you pick
-another, and backs up the save it replaces too. Only
-the profile is imported: the song cache and the game's global options stay this PC's.
+another. Only the profile is imported: the song cache and the game's global options stay this
+PC's.
 
 ## DLC and custom songs
 
@@ -309,8 +241,6 @@ there.
   it runs. A song taken out stays listed until the next launch.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
-- A custom song whose `song_id` is text gets the number RB3Enhanced gives it (the text's CRC-32
-  mod 9999999, plus 2130000000), so IDs agree with RB3Enhanced's.
 
 ## Music videos
 
@@ -322,116 +252,69 @@ sections. Put the video in the `videos` folder beside the ini (or `music_videos_
 after the song's shortname: `20thcenturyboy.mp4` for 20th Century Boy. The log names the
 shortname as a song starts (`No music video for 20thcenturyboy in music_videos_folder`).
 
-| Setting (Settings > Music Videos) | Default | |
+FFmpeg decodes `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi` and `.wmv` in H.264, HEVC, VP9,
+AV1 and most other codecs, so YouTube downloads play as they are. A video's sound isn't played.
+A video that can't be decoded is logged (`Music video ...`), and the venue keeps its clips.
+
+The settings are in Settings > Music Videos, and [the settings reference](settings-reference.md)
+describes each. The ones most worth knowing:
+
+| Setting | Default | |
 |---|---|---|
-| `music_video_venue_chance` | `100` | how often, in percent, a song with a video goes to one of the seven video venues: 100 (always), 75, 50, 25, or 0 to leave the venue to the game. A forced venue and the Black Background modifier win. `forced_venue = video` puts every song in a video venue |
-| `music_video_hide_band` | on | the band isn't drawn while a video plays; cameras, lights and [Stage Kits](integrations.md#stage-kit-lights) go on as before |
-| `music_video_song_marks` | on | the Music Library marks each song that has a video with a video icon at the right of its row, before its score; one added while the game runs is marked within a few seconds |
-| `music_video_as_is` | on | the venue's colour filter, film grain, glow and trails are left off, so the video looks as it does in a player |
-| `music_video_full_rate` | on | the venue is drawn every frame while a music video plays (past 60 Hz, the slowest rate of 60 or more the video's divides), so 24, 25, 30, 50 and 60 fps videos show every frame, held evenly. Costs about twice the venue's drawing |
+| `music_video_venue_chance` | `100` | how often, in percent, a song with a video goes to one of the video venues. A forced venue and the Black Background modifier win. `forced_venue = video` puts every song in one |
+| `music_video_hide_band` | on | the band isn't drawn while a video plays |
 | `music_video_fit` | `fit` | a video that isn't 16:9: `fit` with black bars, `fill` cutting its edges, or `stretch` |
-
-Turning `music_videos` off stops the video at once; on starts videos from the next song. A
-video's sound isn't played. The screen is black before the video starts, and its last frame
-stays after it ends. As a song ends, the log says how the video played; "draws over two frames
-behind" means the decoder didn't keep up.
-
-**Formats:** FFmpeg decodes `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi` and `.wmv` in H.264,
-HEVC, VP9, AV1 and most other codecs, so YouTube downloads play as they are.
-
-- FFmpeg's libraries come with band3. Without them, Windows decodes the videos itself
-  (H.264; HEVC, VP9 and AV1 only with their Microsoft Store extensions), and Linux uses the
-  system's FFmpeg libraries, if they're the version band3 was built with.
-- A video that can't be decoded is logged (`Music video ...`), and the venue keeps its clips.
-- A 1080p video costs about a fifth of a CPU core besides decoding.
+| `music_video_full_rate` | on | draws the venue every frame while a video plays, so 24, 25, 30, 50 and 60 fps videos show every frame. Costs about twice the venue's drawing |
 
 ### Syncing a video
 
 A video's start is set by `video_start_time = <milliseconds>` in `<shortname>.ini` beside it
-(Clone Hero's key, as in a chart's `song.ini`). A positive value starts the video that far in;
-a negative one starts it that far into the song.
+(Clone Hero's key). A positive value starts the video that far in; a negative one starts it that
+far into the song.
 
 - **Automatically** (`music_video_auto_sync`, on): when a song with its video is picked, band3
-  reads the song's audio from its package (or, for the disc's songs, the game's archive under
-  `game_data_root`) and matches its rhythm against the video's soundtrack, a part at a time,
-  before the song starts. Encrypted audio (official DLC, Rock Band Network songs, the disc's)
-  is decrypted for this, so nothing has to be played first. A song band3 can't find or
-  decrypt is synced as it plays: its first 45 seconds give an offset at once, and the whole
-  song, as it ends, a map (below), which takes the place of that offset but never of one set
-  by hand. When a match isn't clear
-  nothing is written and the log gives the best guess (`Music video auto-sync: ...`). An
-  offset already in the `.ini` is never replaced. Its working files are in a `.sync` folder
+  matches the song's audio against the video's soundtrack before the song starts. When a match
+  isn't clear nothing is written and the log gives the best guess (`Music video auto-sync: ...`).
+  An offset already in the `.ini` is never replaced. Its working files are in a `.sync` folder
   beside the videos, safe to delete.
-- **A video cut otherwise than its song** (a skit between verses, a radio edit, an extended
-  intro, an early ending) gets a map of its parts: `video_start_time` is the first part's
-  offset, and `video_segments` the rest, each part's start in the song and its offset in
-  milliseconds, or `gap` for a part the video hasn't, shown black
-  (`video_segments = 61500:4100, 143000:gap`). At each change the video jumps to the next
-  part. A stretch the soundtracks match poorly (a quiet part mixed otherwise) is played
-  through, and a riff heard again elsewhere in the video doesn't move the song there.
-- **A video at another speed** than its song (a film or tape transfer: NTSC's 29.97 fps runs
-  0.1% slow), whose offset slides on through the song, gets `video_rate`: the video's seconds
-  a second of the song (`video_rate = 0.998855`). Each part's offset is then the video's time
-  at the song's start on that part's line. Without it, 0.1% is 0.2 s out by a three-minute
-  song's end.
-- **By hand:** while a video plays, `[` shows it 50 ms earlier and `]` 50 ms later
-  (`bind_music_video_earlier`, `bind_music_video_later`); each press is saved to the `.ini`.
-  Earlier is for a singer whose lips move after the sound. In a video with parts it moves only
-  the part playing ("part 2 of 3").
-- **On the Music Videos screen** (the launcher's menu, or **Music Videos screen** in Settings >
-  Music Videos, in game too): the songs in band3's packages and the game's own under letter
-  bands, each with its video's state (synced, set by hand, not sure, not synced, no video), and
-  on the right the song picked with its offset. LB and RB jump by letter, and **Show** filters
-  the list; its last choice, **Files named for no song**, lists videos named after no song
-  (misnamed ones). **Sort by** lists them by title or by artist, and the scroll bar can be
-  dragged with the mouse. On a song, left and right move its offset 10 ms, Y syncs it again (matching
-  its video with its song again) and X finds its video (below). A opens its options: **Play
-  it**, **Sync it again**, **Use the guess** when auto-sync wasn't sure, **Use one offset
-  throughout** for a video with parts, **Search for another**, **Choose a result**, **Paste a
-  link**, **Choose a file** and **Delete it**. Along the top: **Find videos for every song**,
-  **Video settings** (Settings > Music Videos) and **Open the videos folder**.
+- **A video cut otherwise than its song** (a skit, a radio edit, an extended intro) gets a map
+  of its parts: `video_start_time` is the first part's offset, and `video_segments` the rest,
+  each part's start in the song and its offset in milliseconds, or `gap` for a part the video
+  hasn't (`video_segments = 61500:4100, 143000:gap`).
+- **A video at another speed** than its song (NTSC's 29.97 fps runs 0.1% slow) gets
+  `video_rate`: the video's seconds a second of the song (`video_rate = 0.998855`).
+- **By hand:** while a video plays, `[` shows it 50 ms earlier and `]` 50 ms later; each press is
+  saved to the `.ini`.
+- **On the Music Videos screen** (the launcher's menu, or Settings > Music Videos, in game too):
+  every song with its video's state (synced, set by hand, not sure, not synced, no video).
+  Left and right move a song's offset 10 ms, Y syncs it again and X finds its video. A opens
+  its options: **Play it**, **Sync it again**, **Search for another**, **Choose a result**,
+  **Paste a link**, **Choose a file** and **Delete it**.
 
 ### Finding videos
 
 band3 finds and downloads songs' videos with [yt-dlp](https://github.com/yt-dlp/yt-dlp), which
-it doesn't come with: set `music_video_ytdlp_path` (**yt-dlp program**, in Settings > Music
-Videos > Finding videos) to `yt-dlp.exe`, or put it on PATH. For YouTube, yt-dlp also needs a
-JavaScript runtime: [Deno](https://deno.com) or Node.js (Bun and QuickJS work too), on PATH
-or, for a game started from Steam on Linux, whose PATH has none of these, beside yt-dlp,
-beside band3, in `~/.deno/bin` or `~/.bun/bin` (where their installers put them) or in
-`~/.local/bin`. band3 tells yt-dlp to use whichever there is, and the Music Videos screen warns
-when there's none; without one, YouTube refuses some videos (HTTP Error 403). Y on **Find
-videos for every song** (**Update yt-dlp**) runs `yt-dlp -U`, worth doing now and then, as an
-old yt-dlp stops finding videos.
+it doesn't come with: set `music_video_ytdlp_path` (**yt-dlp program**) to `yt-dlp.exe`, or put
+it on PATH. For YouTube, yt-dlp also needs a JavaScript runtime: [Deno](https://deno.com) or
+Node.js (Bun and QuickJS work too), on PATH or beside yt-dlp or band3. A game started from
+Steam on Linux (a Steam Deck) has none of these on its PATH, so band3 also looks in
+`~/.deno/bin`, `~/.bun/bin` and `~/.local/bin`, where their installers put them. The Music Videos screen
+warns when there's none; without one, YouTube refuses some videos (HTTP Error 403). Y on **Find
+videos for every song** runs `yt-dlp -U`, worth doing now and then, as an old yt-dlp stops
+finding videos.
 
-- **Search for its video:** searches YouTube for "<artist> <title> official music video" and
-  goes down the likeliest results: the song's title and artist in its title, the artist's own
-  channel (or VEVO), "official video", about the song's length. A lyric video, a live one, a
-  cover, a visualizer, an "audio" upload or an auto-generated art track isn't taken without
-  asking. For the rest, the sound alone is fetched first (a few MB) and matched against the
-  song's; the first that surely matches has its picture fetched (up to
-  `music_video_max_height` lines, 60 fps when there is with `music_video_prefer_60fps`),
-  checked for one that moves (an "audio" upload's still picture matches the song perfectly),
-  saved as `<shortname>.<ext>` and synced. yt-dlp's FFmpeg isn't needed: the sound and the
-  picture are never merged (`music_video_keep_audio` keeps the sound, for aligning again).
-- **Choosing:** when nothing's sure, the results wait for you: **Choose a result**, in the
-  song's options, lists the likeliest. Or **Paste a link** to any video yt-dlp fetches, or
-  **Choose a file** (copied in, not moved). A video you choose is taken whatever its sound
-  says ("Synced by guess" means check it) and marked `video_pinned = 1`, with `video_source`
-  its link: searches for many songs never replace it. Replacing a song's video asks first, and
-  the old one stays until the new one's in.
-- **Many at once:** **Find videos for every song** finds them for the songs without a video,
-  leaving out those a search found nothing for, or left for review. It says how much it will
-  download first (about 90 MB a song at 1080p), runs a song at a time in the background (A on
-  it pauses or goes on, left stops it), waits while a song is being played, and pauses by itself when the network's down or the
-  disk's full. With `music_video_auto_accept` off it only proposes. `music_video_ytdlp_args`
-  adds yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to
-  sign in for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
-- **Songs whose audio band3 can't read** (in neither a package nor the game's archive, or
-  encrypted in a way band3 doesn't know) still get a likely video, chosen by its title, channel
-  and length alone, which syncs the first time the song plays. The game's own songs are listed
-  with the game they came from once the game has run and listed them
-  (`band3_game_songs.json`).
+- **Search for its video** looks on YouTube for "<artist> <title> official music video", checks
+  the likeliest results by their sound against the song's, and saves the first sure match as
+  `<shortname>.<ext>`, synced. Lyric videos, live ones, covers and "audio" uploads aren't taken
+  without asking.
+- **Choosing:** when nothing's sure, **Choose a result** lists the likeliest. Or **Paste a link**
+  to any video yt-dlp fetches, or **Choose a file**. A video you choose is kept: searches for
+  many songs never replace it.
+- **Many at once:** **Find videos for every song** finds them for the songs without a video, one
+  at a time in the background, after saying how much it will download (about 90 MB a song at
+  1080p). `music_video_ytdlp_args` adds yt-dlp options, such as `--cookies-from-browser firefox`
+  for videos YouTube asks to sign in for. Each song's outcome is kept in
+  `band3_music_videos.json` in the user data folder.
 
 ## Loose files (mods)
 
@@ -446,8 +329,8 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 - A path over 250 characters is left out, with a warning, since the game can't open it.
 - Each replaced file is logged as `NewFile: <path>`. If a mod doesn't show up, set `log_level =
   debug` to also list every file read from the ARK, marked `(ARK)`.
-- As with RB3Enhanced, a loose file can also replace one object inside a scene, and add custom
-  characters and heads: see [Integrations](integrations.md#scene-objects-old-meshes-and-custom-characters).
+- A loose file can also replace one object inside a scene, and add custom characters and heads:
+  see [Integrations](integrations.md#scene-objects-old-meshes-and-custom-characters).
 
 ## Laptops and other low-powered systems
 
@@ -455,19 +338,16 @@ An integrated GPU shares the system's memory, and its power, with the CPU. band3
 can there by itself, the picture the same:
 
 - The [native renderer](native-renderer.md#settings) draws each world frame's venue ahead
-  (`native_world_ahead`) by itself on an integrated GPU and on a Steam Deck
-  (`native_world_ahead_auto`; on Linux only with `native_upload_pipeline` off). On a laptop's
+  (`native_world_ahead`) by itself on an integrated GPU and on a Steam Deck. On a laptop's
   Radeon 680M at 1920x1200, 60 Hz, latency fell from 22.5 to 17.5 ms and repeated frames by a
   sixth.
 - It draws the common venue materials with smaller versions of its shader
   (`native_view_shader_variants`, on by default): on that laptop repeated frames went from 83
-  to 52 a minute, on a Steam Deck at 1080p from 54 to 23 per 28 s.
-- band3 also saves the CPU some work. The game's audio effects are skipped while all they do
-  is process silence (`audio_idle_bypass`, on by default): about 1.5 to 1.8 ms of CPU a frame
-  on that laptop. The songs' Vorbis inverse MDCT and codebook decoding run natively, bit for
-  bit the game's result (`native_vorbis`, on by default): about 0.35 ms a frame for the
-  inverse MDCT and 0.25 ms more for the codebook decoding. The
-  [settings reference](settings-reference.md#game-code) has the details.
+  to 52 a minute.
+- band3 also saves the CPU some work: the game's audio effects are skipped while all they do
+  is process silence (`audio_idle_bypass`), and the songs' Vorbis decoding runs natively
+  (`native_vorbis`), both on by default. The [settings reference](settings-reference.md#game-code)
+  has the details.
 
 The rest is the system's. On that laptop, with Windows' processor performance boost mode set to
 Disabled, the processor package drew 11-12 W instead of sitting at its 22-24 W limit, repeated
@@ -496,10 +376,9 @@ On a Steam Deck, band3 defaults to:
   GPU managed 48.
 
 These fill in only what `band3.toml` and the command line leave unset, but win over
-`band3_config.ini`. Turn `steam_deck_defaults` off (**Steam Deck settings** in Settings > Display, then restart) to go
-back to the ini's. band3 recognises a Deck from Steam's `SteamDeck=1`, or on Linux from its
-hardware ids. Keep `resolution_scale` at 1: the screen can't show more than 720p, and scaling
-costs a lot of GPU time.
+`band3_config.ini`. Turn `steam_deck_defaults` off (**Steam Deck settings** in Settings >
+Display, then restart) to go back to the ini's. Keep `resolution_scale` at 1: the screen can't
+show more than 720p, and scaling costs a lot of GPU time.
 
 Instruments on a Deck:
 

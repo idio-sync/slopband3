@@ -1049,9 +1049,40 @@ ms between polls) and `long_sleep` (0x1000 and up).
 
 ## native_view stats fields in full
 
-The harness's [`native_view stats`](../test-harness.md#native_view-stats) `capture` and `by_kind`, every field.
+The harness's [`native_view stats`](test-harness.md#native_view-stats) `capture` and `by_kind`, every field.
 
 | Field | |
 |---|---|
 | `capture` | what capturing cost the game's thread per game frame: `ms_per_frame` by hook (`mesh`, `multimesh`, `particles`, `rect`, `pass`, `present`, `other`), `us_per_draw`, counts `per_frame`, the caches' `sizes`, and with `native_view_capture_profile` on `steps_ms_per_frame`. Of the counts, `geom_copy_bytes` and `tex_copy_bytes` are the meshes' buffers and the textures' levels the game's thread copied out of guest memory where it saw them first or changed, to be decoded off it (`src/Render/deferred_decode.h`), `tex_decode_bytes` the RGBA it decoded itself (a render target's guest pixels, the noise map), and `deferred_decodes`, `deferred_decode_us` and `deferred_decode_bytes` (decoded Vertex, index and RGBA bytes) what the copies cost whoever took a capture with them first, the native renderer's worker or a `capture`: not the game's thread; of those, `deferred_bc_blocks` the block-compressed textures kept as blocks for the GPU (`native_bc_textures`; their bytes the blocks'), `deferred_bc_swizzled` those decoded to RGBA for a swizzle, and `deferred_bc_rgba` those kept as blocks whose RGBA something asked for after; `deferred_r8` the k_8 textures (movie planes) kept as their bytes for the GPU's R8 (`native_r8_textures`) and `deferred_r8_rgba` those whose RGBA something asked for after. `by_kind`'s `capture` has the game thread's three by kind of frame |
 | `by_kind` | the same frames by what they drew under even/odd rendering ([native renderer](../native-renderer.md)); `{}` while it's off. Each kind's `parts_ms_per_frame` has `decode` (the worker decoding what capture left it to, at first sight of a song's or a shot's content; in `ms` too) and planning's parts too (`plan_setup`, `plan_walk`, `plan_targets`, `premake` (render targets and texture arrays made ahead between frames, `native_view_premake_targets` and `native_view_premake_arrays`: not in the total), `plan_arrays`, `plan_arena`, `plan_reserve`, and record's `post_plan`, `acquire` (getting its command buffers from SDL_gpu), `first_draw` (their first draws, where SDL takes their descriptor heaps), `draw_slow` (later draws over 0.05 ms: another heap pair) and `uniform_slow` (pipeline binds and uniform pushes over 0.05 ms: SDL making a uniform buffer)), which don't add up to the total, the world passes' before the frame (in `pre`: `pre_plan`, `pre_walk`, `pre_targets`, `pre_arrays`, `pre_upload`, `pre_record`, `pre_acquire`, `pre_first_draw`, `pre_draw_slow`, `pre_uniform_slow`, `pre_submit`, `pre_wait`), and `submit`, every submission of the frame's command buffers (those before its end are in `record` too); `per_frame` has the command buffers submitted (`submits`: one, and one more at each texture pass with mips and, with `native_view_submit_points`, at the resolve), `acquires`, `uniform_slow` and `draw_slow` (those slow calls), the world passes' `pre_submits`, `pre_targets_made` and `pre_arrays_grown`, the render targets made (`targets_made`, `targets_returning`), found made ahead (`premade_used`), made ahead between frames (`targets_premade`), made ahead and not yet used (`premade_unused`) and the depth textures targets without depth share (`shared_depths`), texture arrays made ahead between frames (`arrays_premade`, `native_view_premake_arrays`) and those given their first texture (`arrays_premade_used`), forgotten (`evicted_rts`) and released (`rts_released`), the textures and meshes drawn for the first time, the filtered texture reads (a texture a draw) the device's samplers can do (`samples_hw`; they do with `native_view_hardware_sampling`) and why the rest can't: padded into a larger array layer, as not a power of two (`samples_npot`), under 64 (`samples_small`) or past 2:1 (`samples_aspect`), or a sampler mode they lack (`samples_mode`), the arrays grown, an arena rebuild's meshes copied on the GPU (`arena_copied`), what was let go early for room (`textures_pressured`, `meshes_pressured`) and kept by the 30 s alone (`meshes_by_time`, `textures_by_time`, in a song), and `rts_mb`; `plan_max_ms` the most each part took; `plan_spikes` the frames whose planning took over 8 ms, every one, and `plan_spikes_at_cut` those at a camera cut or up to 2 game frames after; with `native_gpu_timestamps` (Direct3D 12) also `gpu_timed` (the frames with GPU timings), `gpu_ms` (the GPU's milliseconds by part, per frame timed; `idle` is the GPU waiting for the CPU between command buffers), `gpu_total_ms` (each frame's busy total, all but `idle`) and `gpu_marks_dropped`/`gpu_bad_spans` (0 when all went well) |
+
+## Presenting details moved from the native renderer page
+
+- **Phase lock** (`native_phase_lock_slack`): the cap's beat is moved so each frame reaches the
+  window a set time before the refresh that shows it: 65% of a refresh at 100 Hz or more, 50%
+  below.
+- **Pacing** (`native_present_pacing`) is skipped while the phase lock steers on a display of
+  100 Hz or more (frames already arrive ahead of their refresh, and holding them only adds
+  lag), when the game runs at 1.5 times the display's refresh rate or more, with `frame_cap`
+  `auto`, or on a variable refresh display. So it applies at 60 Hz, to a cap the lock can't
+  steer, such as 100 on a 120 Hz display, and with `native_phase_lock` off. At 60 Hz on an
+  integrated GPU (Radeon 680M, 1920x1200) the lock without it showed 83% of frames distinct,
+  against 97% with it, for 7 ms less latency.
+- **Sound effects** (`audio_xapo_nonblocking`): RB3 asks every sound effect's voice each frame
+  whether it's still playing, and for one that's starting or fading out, XAudio2's code has
+  the game wait for the audio thread's next pass (up to 5 ms on a console, about 10 ms here,
+  where audio frames are asked for two at a time). band3 answers with the newest result the
+  audio thread set, without the wait.
+
+## native_world_ahead measurements
+
+`native_world_ahead` draws each world frame's venue right after that frame, so the frame after
+it only post-processes it and draws the track and HUD. On a Radeon 680M at 1920x1200, 60 Hz, a
+song's post frames went from 11.1 to 6.2 ms (median), latency from 22.5 to 17.5 ms, and
+repeated frames fell by a sixth, the picture the same. On a Radeon AI PRO R9700 at 120 Hz it
+made things worse, so only integrated GPUs and the Steam Deck get it by themselves
+(`native_world_ahead_auto`). The log says which applied, for example
+`native_world_ahead: on by itself (integrated GPU: AMD Radeon(TM) Graphics)`. On Linux it does
+nothing unless `native_upload_pipeline` is off too, which the window's frames otherwise go
+through: on the Steam Deck at 1080p the two together cut latency from 25 to 21 ms, but
+repeated frames went from 23 to 32 per 28 s.

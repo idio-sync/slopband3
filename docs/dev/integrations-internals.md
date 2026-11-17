@@ -1,0 +1,455 @@
+# Integrations internals
+
+How band3's integrations and online play work, moved out of the user docs
+([Integrations](../integrations.md) and [Playing online](../online.md)): timings, log lines,
+the web API, and the tools that stand in for hardware and services in tests
+([test harness](test-harness.md)).
+
+## Stage Kits
+
+- **USB:** Santroller Stage Kits in HID mode are VID 1209, PID 2882; Xbox 360 Stage Kits are
+  XInput subtype 9. band3 looks for kits every 2 seconds, and turns them off when a song ends
+  and when it closes.
+- **Pico W:** found as the RB3E Dashboard finds them, on UDP 21071. Settings > Lights lists each
+  Pico's signal and whether a kit is plugged in; a quiet one shows offline after 10 seconds and
+  leaves the list after 30. Under the test harness nothing is broadcast, so the network's Picos
+  are left alone.
+- `python tools/fake_pico.py` stands in for a Pico on this PC and prints what band3 sends it.
+
+**Wi-Fi hotspot:**
+
+- **Windows:** through Wi-Fi Direct. Windows picks the band and hands out addresses
+  (192.168.137.x), and where the card can, the PC stays on the network it's on.
+- **Steam Deck (Linux):** through NetworkManager (nmcli), on 2.4 GHz. SteamOS has no dnsmasq,
+  so nothing hands out addresses: kits pick link-local ones (169.254.x.x) themselves, which is
+  why the QR code can't show phones how to join.
+- Not under the test harness.
+
+## CRT TV
+
+The Groovy_MiSTer client is ported from
+[MiSTer_GroovyRelay](https://github.com/idio-sync/MiSTer_GroovyRelay).
+
+- Until the MiSTer answers, band3 asks again every 2 seconds, and the game runs on its own
+  frame cap meanwhile.
+- While connected, the game is locked to the MiSTer's raster, at 59.94 fields a second (50
+  with PAL), in place of `frame_cap`: each frame becomes one field, as on a 360. A frame is
+  sent one field after it's drawn, a fixed delay, which is why the calibration has to be run
+  again for the CRT.
+- **Rearranged for 4:3:** the songs' pieces go inside the CRT's safe area (`crt_safe_area`), the
+  menus' inside its default. The song lists, the main menu and others like it are laid out for
+  4:3 by hand; any other screen's pieces are scaled together to fit.
+- The harness's `crt_status` and `crt_shot` show what the CRT gets, and `tools/fake_groovy.py`
+  stands in for a MiSTer.
+
+## Home Assistant
+
+### Home Assistant entities
+
+Each entity's state is on `band3/<id>/<entity>`, where `<id>` is the PC's name in lower case
+with everything but letters and digits made `_` (so two PCs can share one broker).
+
+| Entity | Kind | State |
+|---|---|---|
+| Song | sensor | the song's title; attributes `shortname`, `artist` and `length_ms` |
+| Artist | sensor | the song's artist |
+| Venue | sensor | the venue's name as the game has it |
+| Score | sensor | the band's score |
+| Playing | binary sensor (running) | on during a song, until you leave its results |
+| Paused | binary sensor | on while the song is paused |
+| Screen | sensor | the game's name for the screen that's up, e.g. `main_hub_screen` |
+| Song progress | sensor | how far into the song, 0-100 %, at most once a second; attributes `position_ms` and `length_ms` |
+| Band | sensor | each player's part and difficulty, e.g. `Guitar (Expert) · Drums (Hard)` |
+
+The song, artist and score keep the last song's after it ends, and progress the point the song
+ended at.
+
+With `ha_stagekit` on:
+
+| Entity | Kind | State |
+|---|---|---|
+| Stage Kit red, yellow, green, blue | sensor | how many of the colour's 8 LEDs are lit; attribute `mask`, which ones (0-255) |
+| Stage Kit strobe | sensor | `off`, or its speed, `1` to `4` |
+| Stage Kit fog | binary sensor | on while the fog machine is |
+
+band3 sends each Stage Kit entity at most every 50 ms.
+
+The entities are unavailable while band3 isn't running, even after a crash, through the
+connection's last will. Their states are retained on the broker, so a Home Assistant restart
+gets them back at once. The MQTT password is never written to the log or to `/status`.
+
+### Home Assistant commands
+
+| Entity | Kind | What it does |
+|---|---|---|
+| Pause | button | pauses the song, as Start does: Rock Band 3's own pause menu comes up, and you resume with Start on your instrument, as always |
+| Resume | button | resumes the song, whoever paused it. Not while band3's own pause menu (Escape) is open: that menu's pause is its own |
+| Pick song | text | highlights a song in the Music Library, by its shortname (`everlong`) or its exact title (`Everlong`, any case; only if one song has it). It doesn't start it. The Music Library has to be open |
+| Force venue | select | the venue for every song from the next one: Game's pick, Arena, Big club, Small club, Festival, Video venue, None (black). It lasts until band3 closes and isn't saved, like RB3E's `rb3e_set_venue`; changing the venue in Settings replaces it. It shows **Custom** when Settings forces a venue of its own (`arena_04`, a list) |
+| Volume | number (slider, %) | band3's volume over everything it plays: the game, the mic monitor and the CRT output. Back to 100 % at every start |
+| Mute | switch | silences band3 without losing the volume. Off again at every start |
+| Quit band3 | button | closes band3 as its window's close button does, even mid-song. Only with `ha_commands_quit` |
+| Last command | sensor (diagnostic) | how the last command went: `pause: done`, `pause: no song playing`, `song_select: open the Music Library first`... Attributes `command`, `payload`, `ok` and `result` |
+
+- A command that can't run now does nothing; Last command says why, and the log says it once
+  rather than at every press.
+- Pause and Resume say `pausing` and `resuming` first, then `done`, or `nothing paused it` if
+  no player's Start paused the song within 3 s. Sending one again does nothing more: ten Pauses
+  are one pause.
+- Commands go to `band3/<id>/<entity>/set` (Home Assistant's own buttons and controls send
+  them there), and band3 only takes them while it's connected: one sent while band3 is closed
+  or reconnecting is gone, not run later.
+- band3 ignores a **retained** command: the broker would replay it at every connection, so a
+  retained `pause` would otherwise pause every song from then on. The log says where to clear
+  it.
+- If the broker refuses band3's subscription (an ACL), Last command says `commands: refused by
+  the broker` and the sensors carry on.
+- With `ha_commands` off, band3 subscribes to nothing.
+- Two band3s on one PC (a test copy beside the usual one) share the device, so both take each
+  command.
+
+### Home Assistant connection
+
+| `ha_state` | |
+|---|---|
+| `off` | no MQTT broker set |
+| `connecting` | connecting to the broker |
+| `connected` | connected; the entities are up to date |
+| `retrying in N s` | the broker couldn't be reached or the connection dropped; band3 tries again at once, then 5, 10, 20 and 40 s apart, then every 60 s. Only a connection that lasted a minute starts these over, so a broker that keeps taking band3 and dropping it (another client with its id, an ACL) is retried ever more slowly too |
+| `refused: <reason>` | the broker turned band3 away for a reason only a settings change mends (`bad user name or password`, `not authorized`); band3 doesn't try again until it restarts |
+
+The [test harness](test-harness.md)'s `state` has `ha_state` too, unless it's `off`. The log's
+`ha:` lines give each distinct error once, not on every retry.
+
+**Webhook:** each POST has 2 s and isn't retried (a late "playing" is worse than none). A
+failure (no answer, or a status other than 2xx) is logged once per distinct error
+(`ha: webhook: HTTP 404`).
+
+## Scrobbling
+
+- band3 keeps the Last.fm session it's given in `band3.toml` (`lastfm_session`, with
+  `lastfm_user`). Signing in or out in game takes effect at once. With Last.fm on and no
+  session at all (`band3.toml` edited by hand), band3 opens the browser by itself at the next
+  start.
+- A song counts from its start to its end, so one quit early doesn't.
+- Listens that couldn't be sent are tried again a minute later, then at longer intervals,
+  only while band3 runs. The log's lines read like `Scrobbling: scrobbled 1 song to Last.fm`.
+- Builds get band3's Last.fm API key at configure time (`-DBAND3_LASTFM_API_KEY=...
+  -DBAND3_LASTFM_API_SECRET=...`, see [Building](../building.md#lastfm-api-key)). A session
+  belongs to the API account it was made with, which is why changing `lastfm_api_key` means
+  signing in again.
+
+## Web server
+
+- The log says where to open the page: `Web server: listening on 0.0.0.0:21070, open
+  http://192.168.1.20:21070/`. `http_qr_code` is `[http] qr_code` in `band3_config.ini`.
+- Requests wait for the game's next frame, and get a 503 if it doesn't come within 5 s.
+- Files at `game:\` are found as the game finds them: the user data root's `game` folder
+  ([Folders](../settings.md#folders)) first, then the game data root.
+- `http_allow_cors` adds `Access-Control-Allow-Origin: *`.
+
+### Web API
+
+RB3Enhanced's endpoints:
+
+| Endpoint | |
+|---|---|
+| `/` | the page; an `rb3e_index.html` at `game:\` replaces band3's |
+| `/list_songs` | every song, as `[shortname]` sections of `shortname=`, `title=`, `artist=`, `album=` and `origin=` lines |
+| `/song_<id>` | one song's lines, by song ID |
+| `/jump?shortname=<name>` | selects the song in the Music Library: 409 when it isn't open, 404 for a shortname no song has |
+| `/execute?script=<dta>` | runs a DTA script, only with `http_allow_scripts` on (anyone on the network could run any script, so it's off by default), e.g. `{print_debug {rb3e_get_song_name 1009}}` |
+| `/jsonrpc` | `discordrp.json` at `game:\`, which Rock Band 3 Deluxe writes for Discord presence tools |
+
+band3's own, which RB3E doesn't have:
+
+| Endpoint | |
+|---|---|
+| `/song_details` | every listed song's `genre` (as the Music Library names it), `year`, `length_ms`, `vocal_parts`, `origin` (the game it came from, as `/list_songs` gives it) and `tiers`, the difficulty of each part it has (`band`, `guitar`, `bass`, `drum`, `vocals`, `keys`, `real_guitar`, `real_bass`, `real_keys`) from 0 (Warmup) to 6 (Impossible), as JSON by shortname |
+| `/library/duplicates` | the [duplicate songs](../integrations.md#duplicate-songs) as JSON: `reading` (the packages are being read; ask again), `read` and `total` packages, `unreadable` (packages whose songs.dta couldn't be read), `game` (the game's own songs were compared; false while it's busy, and just after it starts, until it has loaded them) and `groups`, each a `kind` (`same_file`, `song_id`, `shortname` or `similar`), its `key` and its `copies`: `shortname`, `song_id`, `title`, `artist`, `file` (the package; empty for the game's own songs), `songs_in_file`, `size`, `in_use` and `differs` (a copy band3 left out that isn't the size of the one it loads); and `set_aside`, each a `file` and `next_launch` (not done yet) |
+| `POST /library/set_aside` | sets a package aside at the next launch: `{"file": "<path>"}`, one of the report's with one song or a copy band3 left out, or `{"left_out": true}` for every such copy left out (but those of another size); 409 for anything else |
+| `POST /library/put_back` | `{"file": "<path>"}`, one of the report's `set_aside`: cancels it if it's waiting for the next launch, or renames it back |
+| `/status` | what the game is doing, as JSON: `screen`, `in_library` (the Music Library is open, so `/jump` can select), `ha_state` (the [Home Assistant](#home-assistant-connection) connection) and `playing`, during a song its `shortname`, `title`, `artist`, `score`, `position_ms` (null until the song starts) and `length_ms`, else null |
+| `/album_art?shortname=<name>` | the song's album art as a JPEG, read as the game reads it for the Music Library (from the ARK, or a loose file that replaces it); 404 when the song has none, or no song has that shortname |
+| `/rv/search?text=<text>&page=<n>` | a page of 25 of [RhythmVerse](https://rhythmverse.co)'s Rock Band 3 (Xbox) songs matching the text, or its newest without, as JSON (`total`, `page`, `page_size`, `songs`). Each song has its `file_id`, details, `tiers` (as `/song_details`), `song_id`, `download` (band3 can download it), `downloaded` (its file is in the content folders), `in_library` (null while the game is busy) and `update` (`available`, `pending` or empty). Optional: `sort=` `newest`, `updated`, `downloads`, `title`, `artist` or `length`; `downloadable=1`; `has=` parts (`keys`, `real_guitar`...); `harmonies=1`; `genre=metal,rock`; `decade=1990,2000`; `cap=<part>:<tier>` for a part's difficulty at most |
+| `POST /rv/download` | downloads `{"file_id": "<id>"}` from a search into the songs folder, or with `"update": true` the newer version of one band3 downloaded: 404 for a song no search has found, 409 for one RhythmVerse doesn't host, or has nothing newer of |
+| `/rv/downloads` | this session's downloads as JSON: the `folder` they go to, and each one's `state` (`queued`, `downloading`, `done`, `failed`), `received`, `total`, `error`, `song_id`, `update` and `in_library` |
+| `/rv/updates` | newer versions on RhythmVerse of the songs band3 downloaded, as JSON: `checking` (a check is running), `checked` (when the last one finished, in seconds since 1970; 0 for never), `error` (why the last one failed), `downloads` (how many songs band3 has downloaded) and `updates`, songs as `/rv/search` gives them, with `update` `available`, or `pending` once downloaded |
+| `POST /rv/check` | checks RhythmVerse for those updates now (send `{}` as JSON); `/rv/updates` says when it's done |
+| `/history/summary` | [score history](../integrations.md#score-history)'s played songs as JSON: `songs` by shortname, each with `plays`, `last` (seconds since 1970) and `parts` by `<part>:<difficulty>` (`real_drum:3`), each with `plays`, `last`, `best_score`, `best_stars` (6 is gold) and `best_pct`, the bests from runs that count (0 when none does). `{"enabled": false}` with `score_history` off, as for all three |
+| `/history/runs?shortname=<name>` | that song's runs, newest first, as JSON (`runs`): each with `t`, `shortname`, `song_id`, `title`, `artist`, `part`, `diff` (0 easy to 3 expert), `score`, `stars`, `pct`, `streak`, `od_deploys`, `solo_pct` and `unison` (when the part has them), `band_size`, `speed` (percent), `modifiers`, `autoplay` (harness runs only), `shared_part` (players shared a part) and `counts` (toward bests). Optional: `part=`, `diff=` |
+| `/history/recent?limit=<n>` | the last runs across all songs, newest first, as `/history/runs` gives them (50 by default, 500 at most) |
+
+### Karaoke and live endpoints
+
+Served only on your network, for `/karaoke` and other pages:
+
+| Endpoint | |
+|---|---|
+| `/game_asset/texture?path=` | a texture the game keeps as a file of its own (a `.png_xbox` or `.bmp_xbox` under `ui/` or `dx/`, such as `ui/image/gen/dx_blank_album_art_keep.png_xbox`) as a PNG; 404 for any other path or a format band3 doesn't decode |
+| `/game_asset/font?name=` | a font in `ui/resource/fonts/gen/` (`pentatonic`, `pentatonic_bold`, `gangly`...): `{"cell": [w, h], "texture": [w, h], "base_kerning", "monospace", "glyphs": {"<character code>": [u, v, width, advance]}, "kerning": [[left, right, kerning]]}`; a glyph is at (u × texture width, v × texture height), width × cell width across and the cell's height down; widths, advances and kerning are in cell widths |
+| `/game_asset/font.png?name=` | that font's texture: white, the glyphs in its alpha |
+| `/game_asset/milo_texture?milo=&name=` | a texture inside one of the game's UI milos (`milo` a `.milo_xbox` under `ui/`, such as `ui/track/gen/track_shared.milo_xbox`; `name` the file its Tex records, such as `lyrics_bg_blue.png`) as a PNG; 404 for any other milo or name, a texture that isn't there, or a format band3 doesn't decode (the menus' BC5 normal maps); 503 while the game is busy |
+| `/lyrics?shortname=` | the song's lyrics from its MIDI file: `{"shortname", "parts": [{"part": "lead" \| "harm1" \| "harm2" \| "harm3", "lines": [{"start_ms", "end_ms", "overdrive", "syllables": [{"start_ms", "end_ms", "text", "join", "spoken"}]}]}]}` (`overdrive`: an overdrive phrase covers the line, PART VOCALS' for the lead, HARM1's for the harmonies); 404 for a song without vocals, 503 while the game is busy |
+| `/live/events` | server-sent events: `state` (`screen`, `in_game`, `paused`, `song` {`shortname`, `title`, `artist`, `length_ms`} or null, `vocals` `none` \| `lead` \| `harmonies`, `band`: four slots, each null or {`part` (as `/song_details` names parts), `difficulty` as the game gives it, 0 easy to 3 expert}) whenever it changes, and `clock` (`song_ms`, the game's song clock; `score`, the band's) four times a second during a song. Four streams at once: a fifth takes the place of the one open longest (a device asleep can keep its connection open), which gets `evicted` and stops; its page offers a tap to follow the game again |
+
+### Working on the page
+
+The page is `web/library.html`, which band3 builds in. `python tools/web_preview.py` serves it
+without the game at http://127.0.0.1:21080/, with songs read from the game data, and reads it on
+every request, so edits show on a refresh.
+
+- **Select** can't work there, and `--status` (`menu`, `library` or `playing`) sets what
+  `/status` says.
+- RhythmVerse downloads and updates are made up, as is the score history.
+- `--bot` answers as band3-bot does, to see the page as a song-request bot serves it.
+- It serves `/karaoke` over a made-up show (`--karaoke-song <shortname>` for a song's own
+  lyrics, `--vocals harmonies`).
+
+### Score history, duplicates and RhythmVerse
+
+- `score_history.jsonl` holds one run a line. The test harness never writes to it: a harness
+  session keeps its runs, autoplay ones included, in `test_score_history`'s file if one is set
+  (`tools/score_history_check.py`).
+- **Duplicates** reads each package's `songs.dta`, and keeps what it read in
+  `band3_package_songs.json` in the user data root, so later reads cover only new and changed
+  packages. A package's content ID hashes its header and, through it, its contents, which is
+  why band3 loads only the first copy of a **Same file** group. **Same artist and title**
+  compares letters and digits only. Until the next start, a file to be set aside is marked by a
+  `<name>.setaside-next` beside it.
+- RhythmVerse's update check runs half a minute after band3 starts (at most every 12 hours). An
+  update downloads beside the old file as `<name>.pending` and replaces it at band3's next
+  start, keeping the old one as `<name>.replaced`. `http_rhythmverse` is `[http] rhythmverse`
+  in `band3_config.ini`.
+
+## Song requests
+
+- Unpaired, band3 looks for bots with a UDP broadcast on port 21072 at launch, every 5 minutes,
+  and while the settings show the **Request bot** row.
+- Paired, band3 asks the bot for new requests when it starts and then every minute while the
+  game runs. If the paired address stops answering, it broadcasts for the bot and takes its new
+  address if it answers from one.
+- With `requests_share_library` on, the song list goes to the bot when it changes, at most
+  every 5 minutes and never during a song.
+- Pairing sets `requests_server`, `requests_token` and `requests_bot_id` in `band3.toml`; the
+  token is never shown or logged. `requests_game_id` is this PC's ID for the bot, made once.
+- `tools/requests_bot_mock.py` stands in for band3-bot.
+
+## Online play
+
+### Port mapping
+
+band3 asks the router to forward `liveless_port` with PCP, then NAT-PMP, then UPnP, as
+RB3Enhanced does, but only while the game is online.
+
+- **At start** band3 only asks the router its public address, which maps nothing (NAT-PMP's
+  external address request, or UPnP's GetExternalIPAddress), so Discord's Ask to Join can hand
+  it out from the menus. PCP has no such question; a router that speaks only PCP says its
+  address when the game goes online and the port is mapped, and band3 keeps it from then on.
+- **Going online** (Play on Xbox Live, or a join taking the game online) maps the port. The
+  mapping lasts an hour and is renewed every half hour while the game stays online.
+- **Leaving online** (Xbox Live Options > Play Locally, or every player dropping out) deletes
+  the mapping a few seconds after the game closes its online socket. Joining a game closes it
+  and opens it again at once, which keeps the mapping. Going online again maps it again.
+- **Closing band3** deletes it too.
+- After a crash, a mapping can linger until it lapses (an hour at most), or, on a router that
+  only maps for good, until band3 next goes online and maps it. band3 leaves alone a mapping of
+  the port to another PC or program, and logs whose it is.
+- A router that reports a private public address (192.168.x, 100.64-127.x: it's behind
+  another router) still gets the mapping, but band3 doesn't hand out that address.
+
+The public address band3 hands out comes from, in order: `liveless_external_ip`, the Rooms
+server, the router (asked at start, or told as the port was mapped), then this PC's local
+address.
+
+The log's `port mapping:` lines, e.g.:
+
+```
+port mapping: the router's public address is 203.0.113.5 (asked by NAT-PMP); UDP 9103 stays closed until the game goes online
+port mapping: UDP 9103 mapped by PCP, public address 203.0.113.5, for 3600 s
+port mapping: UDP 9103 unmapped (PCP)
+```
+
+or `not mapped:` and why.
+
+Two band3s on one PC can play each other with a second `liveless_port`, as
+[`tests/game/liveless.b3t`](../../tests/game/liveless.b3t) does.
+
+### Rooms
+
+- If the connection drops, band3 reconnects 5 s later, then 10, 30 and 60 s apart. It doesn't
+  retry a refused login.
+- band3-rooms checks each login against its own name (`ROOMS_ADDRESS`): each game signs its
+  login with the server name it was given, and the server turns away a login signed for
+  another.
+- While there's no code, the menu says what the connection is doing (**CONNECTING...**,
+  **RECONNECTING IN 10 S**) or what went wrong. **CHECK PORT** only shows once online, with a
+  server that checks ports.
+- The join banner reads "Asking for HOST0001...", then "Joining host...", or "Going online to
+  join..." first when band3 takes the game online. The host's game shows "Waiting for Xbox
+  LIVE Players..." until the player who joined picks Choose Songs too. B in the menu goes back
+  to the pause menu if you came from it; the game reads no buttons while the menu is open.
+
+#### Rooms port check
+
+Each time the game goes online, once the router has been asked to open the port (up to 10 s,
+so the check doesn't find it closed before the router has opened it), band3 asks the server to
+send one test datagram to the public address on `liveless_port`. The datagram has 3 s to
+arrive. The server takes one check a game every 30 s, so **CHECK PORT** sooner waits (the menu
+says how long). The check only goes to the address the game connected to the server from,
+never anywhere else, and band3 keeps the datagram from the game.
+
+| Line | |
+|---|---|
+| `Port 9103: checked once you're online` | not checked yet: it is when you go online |
+| `Port 9103: opening it on the router...` | just online: band3 is asking the router to forward the port, and checks once it has (or 10 s on) |
+| `Port 9103: checking...` | the server was asked; the datagram has 3 s to arrive |
+| `Port 9103: open` | it arrived: friends elsewhere can reach your game |
+| `Port 9103: closed` | it didn't. A banner says so too: "Friends can't reach you: UDP 9103 is closed. Forward it on your router." |
+| `Port 9103: this server can't check it` | the server isn't band3-rooms, or is an older one (RBEnhanced's has no check): band3 doesn't ask |
+
+The log's `rooms:` lines say each check and its result (`rooms: UDP port 9103 is open: the
+server's datagram came in 41 ms`), and follow the connection: logging in, with the code and
+public address, and what each join did.
+
+#### Rooms errors
+
+✓: band3 connects again by itself.
+
+| Error | | |
+|---|---|---|
+| `no liveless_rooms_server set` | no server is entered: set **Rooms server** and restart | |
+| `no IPv4 address for <server>` | `liveless_rooms_server` didn't resolve: check it and the PC's connection | ✓ |
+| `no answer from <server>`, `<server> refused the connection` | nothing is taking connections at that address (port 19532 unless it has `:port`), or a firewall is in the way | ✓ |
+| `the server turned the connection away` | the server isn't taking this client | |
+| `login refused: check that liveless_rooms_server matches the server's address, and username` | the server closed the connection before giving a code. It checks the login against its own name, so `liveless_rooms_server` must be that name as the server knows it (not, say, its IP address): fix the setting and restart | |
+| `the server closed the connection` | the connection went after logging in; the code may change | ✓ |
+| `the server stopped answering` | the server sent nothing for 30 s | ✓ |
+| `bad data from the server` | the server sent something band3 can't read. Before logging in, the address isn't a Rooms server | ✓ after logging in |
+| `not logged in to the Rooms server` | a join before the code came, or after the connection went | |
+| `the game isn't online yet: Play on Xbox Live first` | a join while the game is offline: before Play on Xbox Live, or after leaving it | |
+| `a code is 1-8 letters and digits` | the code is empty, longer than eight characters, or contains something other than ASCII letters and digits | |
+| `no game with code <code>` | no one is logged in with that code: check it with the host, whose game must be running with Rooms on | |
+| `join denied (reason <n>)` | the server turned the join away for a reason band3 doesn't know | |
+| `the server gave no address for <user>` | the server found the host but gave no address to reach them at | |
+| `go online first: the check is of the port the game plays on` | **CHECK PORT** before going online, or after leaving it | |
+| `checked a moment ago: try again in <n> s` | **CHECK PORT** within 30 s of the last check, which the server would ignore | |
+
+### Ask to Join
+
+- Ask to Join shows while the game is in the menus (not during a song), with room in the band,
+  and band3 knows a public address: `liveless_external_ip`, the address the router told band3
+  as it started, or the one a Rooms server saw.
+- The **Join Request** box is drawn in the pause menu's look, over the pause menu or the
+  settings if they're open. One request shows at a time; each goes after 30 s unanswered, as
+  Discord's do. A song starting turns down any request waiting. The d-pad moves between the
+  choices, and the game reads no buttons while a request is showing.
+- **Accept** goes online as **Play on Xbox Live** in the overshell does (a "Going online..."
+  banner), then tells Discord yes, and the friend's band3 joins ("Stagehand is joining"). With
+  Rock Band 3 Deluxe its rule for going online applies (the standard four slots); if the game
+  doesn't go online within 30 s, the request is turned down and a banner says why.
+- The banners need no answer: they sit at the top of the screen without darkening the game or
+  taking the controller, two at most, for a few seconds (errors, in orange, for longer).
+- The joining game shows "Joining a Discord friend's game...". It joins over the local network
+  when both share a public address, else over the internet.
+- The log's `Discord:` lines follow each request and join.
+- `discord_join` stays off by default until a join between two real Discord accounts has been
+  seen to work; so far it has only been run against a stand-in for Discord on one PC.
+
+## RB3Enhanced compatibility
+
+### Script functions
+
+band3 gives the game's scripts these RB3Enhanced functions:
+
+- `rb3e_get_song_name`, `rb3e_get_artist`, `rb3e_get_album`, `rb3e_get_genre` and
+  `rb3e_get_origin`, each taking a song ID; `rb3e_get_song_count`.
+- `rb3e_set_venue`, for this session (`forced_venue` keeps its value).
+- `rb3e_local_ip`; `rb3e_api_version` (1, the RB3E API band3 follows); `rb3e_build_tag`
+  (`built into band3 (API 1)`, which Deluxe's main menu shows after "RB3Enhanced");
+  `rb3e_commit`; `rb3e_is_emulator` (1).
+- `rb3e_send_event_string`.
+- `rb3e_change_music_speed`, `rb3e_change_track_speed` and their `rb3e_get_` pairs (the
+  `song_speed` and `track_speed` settings, for this session).
+- `print_debug`, which logs its argument.
+- API 1's queries, which read the song being played: `rb3e_get_track_count`,
+  `rb3e_get_track_type` (takes a track index) and `rb3e_has_track_type` (a track type), and,
+  for a track type and difficulty, `rb3e_get_game_gem_count`, then for a gem of that list
+  `rb3e_get_game_gem_time_ms`, `rb3e_get_game_gem_time_tick` (a 5th argument of 1 gives when
+  the gem's sustain ends) and `rb3e_get_game_gem_slots`. 22-fret pro guitar and bass find the
+  17-fret track, as on RB3E. Outside a song they give -1, and `rb3e_has_track_type` 0.
+- `rb3e_relaunch_game` starts band3 again with the same command line (a minimized test run
+  stays minimized; the new one waits for this one to close) and closes this one.
+- `rb3e_delete_songcache` deletes the song cache the game mounted (`songcache`, or Deluxe's
+  `rbdxcache`, in the user data root) the next time band3 starts, since the game has it open.
+
+With `http_allow_scripts` on, the web server's `/execute` runs them, e.g.
+`{print_debug {rb3e_get_song_name 1009}}`.
+
+Deluxe checks `rb3e_api_version` first and, if it isn't the version it expects, says at every
+start that RB3Enhanced needs updating and leaves those features off.
+
+### RB3E fixes
+
+RB3E's fixes for the game's own bugs are always on
+([src/Hooks/rb3e_fixes.cpp](../../src/Hooks/rb3e_fixes.cpp)):
+
+- a 22-fret pro guitar no longer overruns a debug count of the frets hit, which RB3E blames
+  for the old random 22-fret crashes;
+- talkies (spoken vocal phrases) can't get stuck unhittable for a whole song from vocal energy
+  values the game leaves unset;
+- the venue's lighting cues from a song restarted or quit partway are dropped when the next
+  song starts, instead of holding up its lights (and the Stage Kits');
+- the venue's fog reaches Stage Kits the game doesn't see as a controller, such as Picos;
+- the pause menu shows when a controller plays a part it isn't made for.
+
+So are RB3E's script checks: `{set}` of something that isn't a variable or property, and
+`{elem}` or `{set_elem}` of something that isn't an array or at an index outside it, give 0 and
+log a warning once for the script line, where the game would read or write memory it
+shouldn't.
+
+Keys on guitar is always unlocked, as with RB3E: the overshell's part list offers keys to a
+guitar without the career unlock. RB3E's other always-on patches are already in: the
+8000-song limit, and the song blacklist, whose check TU5 itself no longer makes.
+
+**Sort by Source:** the game only knows its own sources (Rock Band 3, 2 and 1, the Green Day
+and LEGO games) and puts any other `game_origin` among them, under Newly or Previously
+Acquired. With band3, each sorts under its own heading, in the order songs with it were first
+sorted. `rb3_dlc` and `ugc_plus` songs stay where the game puts them. The Song Source filter
+needs none of this: it lists every source either way.
+
+### Scene objects and custom characters
+
+[src/Hooks/milo_scene.cpp](../../src/Hooks/milo_scene.cpp) and
+[custom_characters.cpp](../../src/Hooks/custom_characters.cpp).
+
+- With `log_level = debug`, the log names each scene's folder once (`Scene objects: ...`), and
+  each replaced object is logged as `Scene object: ...`. Objects saved little-endian (Guitar
+  Hero 2 and older) are read too.
+- Old meshes are those saved at revision 34.
+- A custom character is named in the Characters list as its file is, after the other prefabs.
+  The `char_hook.dta` script glTFMilo ships hides the parts of a character's outfit that a
+  glTFMilo character replaces.
+- A custom character's name must start with `prefab_`, as the game's prefabs do, and have only
+  letters, digits, `_` and `-`, up to 63 of them. A name the game's prefabs already have is
+  skipped, with a warning. Each one added is logged as `Custom character: <name>`.
+- Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
+  copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
+- Each character's scene is loaded whole when it's on stage, into the game's memory.
+
+### Hiding characters
+
+- The game writes `band3_characters.json` to the user data folder as it starts, which is what
+  the Characters screen lists. Hidden characters are kept in `hidden_characters`, names
+  separated by `;`.
+- A hidden character is out of the game's character lists from the next time one opens. If
+  the session musicians' slots hold one when it's hidden, they're picked again; a character
+  already on stage stays until the game next updates its characters.
+- A stand-in shown in its place is logged: `Hidden characters: <name> shows as <replacement>`.
+- Manage Band's list of stand-ins still names it, as that text is the save's.
+
+### Song source icons
+
+The song list needs a mesh slot named `game_origin_icon` in its rows. With `log_level = debug`,
+the log lists the slots the loaded song list has. Turning `game_origin_icons` off takes the
+icons away the next time the list redraws.

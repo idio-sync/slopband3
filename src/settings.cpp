@@ -630,7 +630,7 @@ REXCVAR_DEFINE_BOOL(discord_enabled, false, "Band3/Online",
     .lifecycle(Lifecycle::kRequiresRestart);
 
 // off until a join between two real Discord accounts has been seen to work
-// (docs/integrations.md, Discord)
+// (docs/online.md, Ask to Join)
 REXCVAR_DEFINE_BOOL(discord_join, false, "Band3/Online",
     "Let Discord friends ask to join your game from your Discord profile, and join theirs: "
     "you say yes or no to each in band3. Needs discord_enabled and liveless, a public "
