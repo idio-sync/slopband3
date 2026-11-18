@@ -16,10 +16,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # the nightly docs/building.md asks for; the v0.10.0 release lacks its XInput
-  # changes (InputSystem::GetStateForUI)
-  REXGLUE_SDK_TAG: v0.10.1
-  REXGLUE_SDK_VERSION: 0.10.1
+  # the release the rexglue 0.11 port builds against (docs/port/rexglue-0.11.md)
+  REXGLUE_SDK_TAG: v0.11.0
+  REXGLUE_SDK_VERSION: 0.11.0
 
 jobs:
   unit-tests:

@@ -22,9 +22,11 @@ get_filename_component(BAND3_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
 find_package(rexglue CONFIG REQUIRED)
 
-# the same sources as the band3 target
+# the same sources as the band3 target, less what the rexglue 0.11 port leaves
+# out (CMakeLists.txt's BAND3_PORT_STUBS, src/port_stubs/README.md)
 file(GLOB_RECURSE BAND3_SOURCES CONFIGURE_DEPENDS
     "${BAND3_ROOT}/src/*.cpp" "${BAND3_ROOT}/src/*.c")
+list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
 
 # every recompiled function the sources call as name(ctx, base), leaving out
 # member calls and the functions src/ declares or defines itself (hooks, their
@@ -44,6 +46,12 @@ foreach(source ${BAND3_SOURCES} ${BAND3_HEADERS})
     string(REGEX MATCHALL "REX_[A-Z_]*\\( *[A-Za-z_][A-Za-z0-9_]* *\\)" hooked "${contents}")
     foreach(match ${declared} ${hooked})
         string(REGEX REPLACE "^(REX_[A-Z_]*\\( *)?([A-Za-z0-9_]+).*" "\\2" name "${match}")
+        list(APPEND own_functions "${name}")
+    endforeach()
+    # pointers to the SDK's exports that src/ calls the same way (sdk_export.h)
+    string(REGEX MATCHALL "SdkFunction *\\* *(const +)?[A-Za-z_][A-Za-z0-9_]*" pointers "${contents}")
+    foreach(match ${pointers})
+        string(REGEX REPLACE ".*[* ]([A-Za-z_][A-Za-z0-9_]*)$" "\\1" name "${match}")
         list(APPEND own_functions "${name}")
     endforeach()
 endforeach()
@@ -70,7 +78,7 @@ target_include_directories(band3_compile_check PRIVATE
     "${BAND3_ROOT}"
     "${BAND3_ROOT}/src"
 )
-target_link_libraries(band3_compile_check PRIVATE rex::runtime)
+target_link_libraries(band3_compile_check PRIVATE rex::sdk)
 # everything else the band3 target compiles with: definitions, third-party
 # and generated headers (cmake/band3_compile_setup.cmake)
 include("${BAND3_ROOT}/cmake/band3_compile_setup.cmake")
