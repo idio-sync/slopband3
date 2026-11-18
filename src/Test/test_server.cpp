@@ -41,6 +41,8 @@
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
+#include "src/config.h"
+#include <rex/app/app.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/window.h>
@@ -300,7 +302,7 @@ int32_t g_port = 0;
 // the game, as the commands see it
 class GameTarget final : public TestTarget {
 public:
-    GameTarget(rex::Runtime* runtime, rex::ui::WindowedAppContext* app_context,
+    GameTarget(rex::kernel::TitleRuntime* runtime, rex::ui::WindowedAppContext* app_context,
                rex::ui::Window* window, const std::atomic<bool>& stopping)
         : runtime_(runtime), app_context_(app_context), window_(window), stopping_(stopping) {}
 
@@ -403,9 +405,10 @@ public:
 
     // the emulated GPU's picture, at the guest's size
     std::string EmulatedPicture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height) {
-        auto* graphics = runtime_ ? runtime_->graphics_system() : nullptr;
-        rex::ui::Presenter* presenter = graphics ? graphics->presenter() : nullptr;
-        if (!presenter) return "there is no picture to capture (no presenter)";
+        // rexglue 0.11 port: v0.11 keeps the emulated GPU's presenter to itself;
+        // band3's own capture comes with Milestone C
+        rex::ui::Presenter* presenter = nullptr;
+        if (!presenter) return "there is no picture to capture yet (rexglue 0.11 port)";
         rex::ui::RawImage image;
         if (!presenter->CaptureGuestOutput(image) || !image.width || !image.height) {
             return "the game hasn't drawn a frame yet";
@@ -1599,9 +1602,9 @@ public:
     }
 
     GameFolders Folders() override {
-        GameFolders out{rex::string::PathToUTF8(runtime_->game_data_root()),
-                        rex::string::PathToUTF8(runtime_->user_data_root()),
-                        rex::string::PathToUTF8(runtime_->cache_root()),
+        GameFolders out{rex::string::PathToUTF8(band3::GameDataRoot()),
+                        rex::string::PathToUTF8(band3::sdk::UserRoot()),
+                        rex::string::PathToUTF8(REX_PATHS().cache_root.Get()),
                         {}};
         std::string setting;
         OnUIThread([&] { setting = REXCVAR_GET(content_folders); });
@@ -1894,11 +1897,10 @@ public:
     // lets go of the router's port mapping and the Rooms server here first,
     // and the Stage Kits go dark
     void Quit() override {
-        rex::ui::Window* window = window_;
-        app_context_->CallInUIThreadDeferred([window] {
+        app_context_->CallInUIThreadDeferred([] {
             online::Stop();
             lights::Stop();
-            window->RequestClose();
+            rex::app::RequestShutdown(0);
         });
     }
 
@@ -2251,7 +2253,7 @@ private:
         return out;
     }
 
-    rex::Runtime* runtime_;
+    rex::kernel::TitleRuntime* runtime_;
     rex::ui::WindowedAppContext* app_context_;
     rex::ui::Window* window_;
     // where `mouse move` last put the pointer, in the window's pixels, and
@@ -2317,7 +2319,7 @@ public:
         return server;
     }
 
-    void Start(rex::Runtime* runtime, rex::ui::WindowedAppContext* app_context,
+    void Start(rex::kernel::TitleRuntime* runtime, rex::ui::WindowedAppContext* app_context,
                rex::ui::Window* window) {
         if (thread_.joinable()) return;
 #ifdef _WIN32
@@ -2443,7 +2445,7 @@ void Init() {
     rex::cvar::SetFlagByName("virtual_instrument_player", "1");
 }
 
-void StartServer(rex::Runtime* runtime, rex::ui::WindowedAppContext* app_context,
+void StartServer(rex::kernel::TitleRuntime* runtime, rex::ui::WindowedAppContext* app_context,
                  rex::ui::Window* window) {
     if (Enabled()) Server::Get().Start(runtime, app_context, window);
 }

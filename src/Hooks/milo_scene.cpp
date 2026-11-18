@@ -177,7 +177,10 @@ extern "C" REX_FUNC(BinStream__ReadVector3) {
 // objects read part of their data there. The scene's own copy of the object is
 // then skipped by the ReadDead after PostLoad, which reads on to the ADDEADDE
 // that ends it. True when the object was read here.
-bool MiloScenePreLoadHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
+bool MiloScenePreLoadHook(PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
+    // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
+    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
+    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
     uint8_t* base = GuestBase();
     const uint32_t object = r29.u32;
     const uint32_t loader = r30.u32;
@@ -240,7 +243,10 @@ bool MiloScenePreLoadHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r29, P
 // DirLoader::LoadObjs, about to call object->PostLoad(*scene_stream): an
 // object read from a loose file finishes reading from it, and the file is
 // closed. True when the object was read here.
-bool MiloScenePostLoadHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
+bool MiloScenePostLoadHook(PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
+    // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
+    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
+    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
     uint8_t* base = GuestBase();
     LooseObject loose;
     {

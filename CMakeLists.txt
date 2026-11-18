@@ -65,6 +65,11 @@ endif()
 
 target_link_libraries(band3 PRIVATE ${CMAKE_DL_LIBS})
 
+# SDL3, which the SDK ships as a shared library and no longer links through its
+# own targets (band3 uses it for audio capture, the native renderer and input)
+find_package(SDL3 CONFIG REQUIRED)
+target_link_libraries(band3 PRIVATE SDL3::SDL3-shared)
+
 # band3's Last.fm API account (last.fm/api/account/create), for scrobbling
 # (src/Net/scrobble.cpp); kept out of the repository and given at configure
 # time, as -D or as environment variables of the same names (the nightly's come

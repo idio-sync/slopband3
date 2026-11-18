@@ -1,8 +1,8 @@
 #pragma once
 #include <functional>
 
-namespace rex {
-class Runtime;
+namespace rex::kernel {
+class TitleRuntime;
 }
 namespace rex::ui {
 class Window;
@@ -25,7 +25,7 @@ void Init();
 
 // Starts listening, once the runtime and window exist. Settings changes and quit
 // run on the UI thread through the app context.
-void StartServer(rex::Runtime* runtime, rex::ui::WindowedAppContext* app_context,
+void StartServer(rex::kernel::TitleRuntime* runtime, rex::ui::WindowedAppContext* app_context,
                  rex::ui::Window* window);
 void StopServer();
 

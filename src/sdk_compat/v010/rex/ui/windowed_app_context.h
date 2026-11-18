@@ -1,18 +1,51 @@
-// Port stub (rexglue 0.11 port, removed by Milestone D): rexglue v0.10's UI
-// thread context. Nothing runs on it in Milestone A; band3's app posts to the
-// UI thread through rex::ui::IUISystem::PostTask instead.
-// See src/sdk_compat/v010/README.md.
+// rexglue v0.10's UI thread context, kept for band3 code that posts to the UI
+// thread through it (the harness, the UI round-trip probe), over v0.11's
+// IUISystem::PostTask. Removed by Milestone D, once that code asks the UI
+// system itself. See src/sdk_compat/v010/README.md.
 #pragma once
 
 #include <functional>
+#include <future>
+
+#include <rex/ui/ui_system.h>
 
 namespace rex::ui {
 
 class WindowedAppContext {
  public:
+  // null ui: every call does nothing (and a synchronous one returns at once)
+  explicit WindowedAppContext(IUISystem* ui = nullptr) : ui_(ui) {}
   virtual ~WindowedAppContext() = default;
-  void CallInUIThreadDeferred(std::function<void()>) {}
-  bool CallInUIThread(std::function<void()>) { return false; }
+
+  void CallInUIThreadDeferred(std::function<void()> fn) {
+    if (ui_) ui_->PostTask([fn = std::move(fn)] { fn(); });
+  }
+
+  // posts fn and returns whether it was posted (v0.10: whether it ran)
+  bool CallInUIThread(std::function<void()> fn) {
+    if (!ui_) return false;
+    CallInUIThreadDeferred(std::move(fn));
+    return true;
+  }
+
+  // runs fn on the UI thread and waits for it; at once when already there
+  void CallInUIThreadSynchronous(const std::function<void()>& fn) {
+    if (!ui_) return;
+    if (ui_->IsUIThread()) {
+      fn();
+      return;
+    }
+    std::promise<void> done;
+    auto finished = done.get_future();
+    ui_->PostTask([&fn, &done] {
+      fn();
+      done.set_value();
+    });
+    finished.wait();
+  }
+
+ private:
+  IUISystem* ui_;
 };
 
 }  // namespace rex::ui

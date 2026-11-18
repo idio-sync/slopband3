@@ -143,7 +143,10 @@ constexpr uint32_t kBandUserTrackType = 16;
 // the call with r3 false (not the same part), leaving the part on the list.
 // Vocals stay one singer to a part: harmonies already give singers parts of
 // their own. IsActive's other RepresentSamePart, career's required part, stays.
-bool DuplicatePartsPartTakenHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3) {
+bool DuplicatePartsPartTakenHook(PPCRegister& r13, PPCRegister& r3) {
+    // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
+    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
+    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
     if (r3.u32 == kTrackVocals || !ShareAllowed(GuestBase(), r1.u32, r13)) return false;
     r3.u64 = 0;
     return true;
@@ -154,8 +157,11 @@ bool DuplicatePartsPartTakenHook(PPCRegister& r1, PPCRegister& r13, PPCRegister&
 // settle (11), where two players on one part would be told to pick again. r31
 // is the player. Singers wait as before: that's where solo and harmony vocals
 // are sorted out.
-void DuplicatePartsChooseDiffHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r4,
+void DuplicatePartsChooseDiffHook(PPCRegister& r13, PPCRegister& r4,
                                   PPCRegister& r31) {
+    // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
+    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
+    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
     uint8_t* base = GuestBase();
     if (Load32(base, r31.u32 + kBandUserTrackType) == kTrackVocals) return;
     if (ShareAllowed(base, r1.u32, r13)) r4.s64 = 12;
@@ -558,8 +564,11 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 // track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
 // first's notes. Those copies aren't freed: the watchers holding them may
 // outlive the SongData.
-void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3,
+void DuplicatePartsNewWatcherHook(PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
+    // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
+    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
+    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
     if (!REXCVAR_GET(duplicate_parts) || !r3.u32) return;
     uint8_t* base = GuestBase();
     const uint32_t song_data = r29.u32;
