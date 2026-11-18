@@ -13,10 +13,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/build_tag.cmake)
 
 # Call from the directory that adds the target's sources.
 function(band3_setup_compile target root)
-    # the SDK's runtime library by file name (rexruntime[d|rd].dll,
-    # librexruntime[d|rd].so), for src/sdk_export.cpp
+    # the SDK's kernel library by file name (rexkernel[d|rd].dll,
+    # librexkernel[d|rd].so), for src/sdk_export.cpp
+    # TODO(rexglue 0.11 port): the exports src/ looks up now live in several
+    # module libraries (kernel, xam, apu); map each to its own
     target_compile_definitions(${target} PRIVATE
-        BAND3_REXRUNTIME_DLL="$<TARGET_FILE_NAME:rex::runtime>")
+        BAND3_REXRUNTIME_DLL="$<TARGET_FILE_NAME:rex::kernel>")
 
     # renderdoc_app.h, which the SDK's Vulkan headers include
     # (rex/ui/renderdoc_api.h) but rex::runtime doesn't bring along: for the

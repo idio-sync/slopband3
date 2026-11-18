@@ -1,7 +1,6 @@
 # band3 - ReXGlue Recompiled Project
 #
-# This file is yours to edit. 'rexglue migrate' will NOT overwrite it.
-# SDK boilerplate lives in generated/rexglue.cmake.
+# The SDK package provides rexglue_project and the rexglue_setup_* functions.
 
 cmake_minimum_required(VERSION 3.25)
 project(band3 LANGUAGES C CXX)
@@ -9,9 +8,10 @@ project(band3 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-include(generated/rexglue.cmake)
+find_package(rexglue 0.11.0 REQUIRED CONFIG)
+rexglue_project(band3)
 
-# rexglue.cmake compiles the generated code with asynchronous EH for guest SEH
+# The SDK compiles the generated code with asynchronous EH for guest SEH
 # scopes, which band3's codegen doesn't emit (generateExceptionHandlers is off:
 # no SEH_TRY in generated/); guest faults resume through the SDK's exception
 # handler, not by unwinding. Asynchronous EH makes every memory access a
@@ -32,7 +32,7 @@ else()
     add_executable(band3 ${BAND3_SOURCES})
 endif()
 
-rexglue_setup_target(band3 GPU_PLUGINS xenos)
+rexglue_setup_target(band3)
 
 # the CPU check (src/cpu_check.h) runs on processors without the presets'
 # x86-64-v3, so it's compiled for plain x86-64: the last -march wins, and
@@ -47,8 +47,8 @@ set_source_files_properties(src/cpu_check.cpp src/cpu_check_startup.cpp
 # instructions, pays for throughout; the small model calls directly.
 if(UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     target_compile_options(band3 PRIVATE -mcmodel=small)
-    if(TARGET band3_recomp)
-        target_compile_options(band3_recomp PRIVATE -mcmodel=small)
+    if(TARGET band3_recompiled)
+        target_compile_options(band3_recompiled PRIVATE -mcmodel=small)
     endif()
 endif()
 
@@ -109,12 +109,7 @@ if(NOT BAND3_UPDATE_BUILD STREQUAL "" AND NOT band3_update_repo STREQUAL "")
     set_source_files_properties(src/Net/update_check.cpp PROPERTIES COMPILE_DEFINITIONS
         "BAND3_UPDATE_BUILD=\"${BAND3_UPDATE_BUILD}\";BAND3_UPDATE_REPO=\"${band3_update_repo}\"")
 endif()
-# the SDK stages its runtime beside band3 on Windows and macOS only; Linux
-# looks for it there too ($ORIGIN)
 if(UNIX AND NOT APPLE)
-    add_custom_command(TARGET band3 POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:rex::runtime>
-                $<TARGET_FILE_DIR:band3>)
     # only the SDK's overrides and C++ names exported: not the guest functions
     # named as a C library's (cmake/linux_exports.map)
     set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)

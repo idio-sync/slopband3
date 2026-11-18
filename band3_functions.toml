@@ -1,4 +1,4 @@
-[rexcrt]
+[shim]
 # File I/O
 #CreateFileA             = 0x
 #ReadFile                = 0x
@@ -67623,8 +67623,6 @@ strcpy_s                = 0x8282B0B8
 0x82B75340 = { name = "soundtouch__FIFOSampleBuffer__ptrBegin", size = 0x1C }
 0x82B908D8 = { name = "rex_sub_82B908D8", size = 0xC }
 0x82B92BE0 = { name = "TrackPanel__vdtor", size = 0xC }
-0x82BBBD20 = { name = "rex_sub_82BBBD20", size = 0x94 }
-0x82BBBFB8 = { name = "rex_sub_82BBBFB8", size = 0x94 }
 0x82BD1530 = { name = "rex_sub_82BD1530", size = 0x10 }
 0x82BE3718 = { name = "LEAPCORE__CLeapSystem__ExecuteCommand", size = 0x10 }
 0x82C38818 = { name = "rex_sub_82C38818", size = 0x54 }
