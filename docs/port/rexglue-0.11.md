@@ -4,8 +4,11 @@
 
 State: Milestones A, B and F done (A: boots on the emulated GPU; B: band3's instruments as
 v0.11 hid drivers, songs play; F: game:\ writes, content hooks, online sockets). Next: D, then
-C. D's plan goes to `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md`; done tasks
-are the ones with a "Milestone D ledger" line below and a commit in git log. D's starting point
+C. D's plan: `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md`; done tasks
+are the ones with a "Milestone D ledger" line below and a commit in git log. D so far (2026-11-18
+02:10): Tasks 1 (dialog host, textures), 3 (in-game UI, binds), 4 (harness input) done; Task 2's
+launcher is wired but switched off (nothing draws pre-title on v0.11.0 — see its ledger line);
+next Task 5 (player assignment, mouse in menus, keyboard search), then Task 6 (review). D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
