@@ -215,8 +215,16 @@ If the guest is too far off to trim (over about 50 ms, e.g. a stall), it jumps a
 which is audible on a guest playing its own audio, and logs it.
 
 **Settings (stage 2).** A guest setting for whether a LAN guest plays the song's audio
-(default: no, listen to the host). With it on, stage 2's sync still runs. Exact names are
-left to the builder, following `docs/settings-reference.md`'s conventions.
+(default: no, listen to the host). With it on, the guest plays as in stage 1: its own
+audio, its own clock, no following (designer's call, 2026-11-18). Following the host
+while playing its own audio would put a headphone player's audio and judging up to the
+drift apart, until stage 3 moves the audio too. Exact names are left to the builder,
+following `docs/settings-reference.md`'s conventions.
+
+**Applying the correction (designer's call).** Since a following guest is muted, the
+correction can shift the song time the guest's tracks and judging use, without moving
+its (silent) audio. Stage 0's first question finds where that time is set. The mix
+resampling above is stage 3's, when a guest's audio has to move too.
 
 **Seeing it work.** The harness's state reports each guest's offset from its target,
 round trip and trim ratio, and the log has a line per song with the worst offset.
