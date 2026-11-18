@@ -94,6 +94,7 @@
 #include "game_state.h"
 #include "test_commands.h"
 #include "harness_input.h"
+#include "src/Launcher/binds.h"
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_scancode.h>
 
@@ -1647,23 +1648,11 @@ public:
         return {};
     }
 
-    // as band3_app's PressBind does for the menu shortcut: the bind's key goes
-    // straight to the binds, so it works on a window that never has focus
+    // as the menu shortcut does: the bind runs as its key would (binds.h), so
+    // it works on a window that never has focus
     std::string PressBind(std::string_view bind) override {
-        std::string error;
-        rex::ui::Window* window = window_;
-        OnUIThread([&] {
-            // empty for a name no bind has
-            const std::string key = rex::cvar::GetFlagByName(bind);
-            const rex::ui::VirtualKey vk = rex::ui::ParseVirtualKey(key);
-            if (vk == rex::ui::VirtualKey::kNone) {
-                error = "no key bind " + std::string(bind) + " (or it has no key)";
-                return;
-            }
-            rex::ui::KeyEvent e(window, vk, 0, false, false, false, false, false);
-            rex::ui::ProcessKeyEvent(e);
-        });
-        return error;
+        if (!binds::Press(bind)) return "no key bind " + std::string(bind);
+        return {};
     }
 
     // As the window gets keys with focus: SDL's events for the window, pushed

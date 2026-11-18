@@ -1,0 +1,139 @@
+#include "binds.h"
+
+#include <mutex>
+#include <string>
+
+#include <imgui.h>
+
+#include <rex/hid/input_system.h>
+#include <rex/logging/logger.h>
+#include <rex/module.h>
+#include <rex/ui/ui_event.h>
+#include <rex/ui/imgui_dialog.h>
+#include <rex/ui/ui_system.h>
+
+#include <memory>
+#include <vector>
+
+#include "bind_table.h"
+#include "src/sdk_compat/cvar.h"
+
+// the keys, as v0.10's binds named them (rex::ui::RegisterBind's defaults)
+REXCVAR_DEFINE_STRING(bind_pause_menu, "Escape", "Band3/Keys",
+                      "Key that opens band3's pause menu (Settings, Instrument Lab, Quit)");
+REXCVAR_DEFINE_STRING(bind_instrument_lab, "F6", "Band3/Keys", "Key that toggles the Instrument Lab");
+REXCVAR_DEFINE_STRING(bind_native_view, "F9", "Band3/Keys", "Key that toggles the native view (experimental)");
+REXCVAR_DEFINE_STRING(bind_renderer, "F8", "Band3/Keys",
+                      "Key that switches between the native and the emulated GPU's picture (renderer both only)");
+REXCVAR_DEFINE_STRING(bind_liveless_rooms, "F10", "Band3/Keys", "Key that opens or closes the Liveless Rooms menu");
+REXCVAR_DEFINE_STRING(bind_music_video_earlier, "LBracket", "Band3/Keys",
+                      "Key that shows the playing music video 50 ms earlier");
+REXCVAR_DEFINE_STRING(bind_music_video_later, "RBracket", "Band3/Keys",
+                      "Key that shows the playing music video 50 ms later");
+
+namespace band3::binds {
+
+namespace {
+
+BindTable g_table;
+rex::ui::IUISystem* g_ui = nullptr;
+rex::ScopeGuard g_listening;
+
+// Presses waiting for the dialogs' draw: band3's dialogs draw and change their
+// views with ImGui's frame current (v0.10 ran binds there too), which key
+// events and the harness don't have
+std::mutex g_pending_mutex;
+std::vector<std::string> g_pending_names;
+std::vector<rex::VirtualKey> g_pending_keys;
+
+class BindRunner final : public rex::ui::ImGuiDialog {
+ public:
+  BindRunner() : rex::ui::ImGuiDialog(nullptr) {}
+
+ protected:
+  void OnDraw(ImGuiIO&) override {
+    std::vector<std::string> names;
+    std::vector<rex::VirtualKey> keys;
+    {
+      std::lock_guard lock(g_pending_mutex);
+      names.swap(g_pending_names);
+      keys.swap(g_pending_keys);
+    }
+    for (const rex::VirtualKey key : keys) g_table.OnKeyDown(key, false);
+    for (const std::string& name : names) g_table.Press(name);
+  }
+};
+
+std::unique_ptr<BindRunner> g_runner;
+
+// a key's name as v0.10 wrote it, or as v0.11 does
+rex::VirtualKey ParseKey(std::string_view name) {
+  if (name.empty()) return rex::VirtualKey::kNone;
+  rex::hid::IInputSystem* input = REX_INTERFACE(rex::hid::IInputSystem);
+  if (input) {
+    const rex::VirtualKey key = input->ParseVirtualKey(name);
+    if (key != rex::VirtualKey::kNone) return key;
+  }
+  // v0.10's names v0.11 may spell otherwise
+  if (name == "LBracket") return rex::VirtualKey(0xDB);  // VK_OEM_4
+  if (name == "RBracket") return rex::VirtualKey(0xDD);  // VK_OEM_6
+  if (name == "Escape") return rex::VirtualKey::kEscape;
+  REXLOG_WARN("binds: no key is named \"{}\"", name);
+  return rex::VirtualKey::kNone;
+}
+
+rex::VirtualKey KeyOf(std::string_view setting) {
+  return ParseKey(rex::cvar::GetFlagByName(std::string(setting)));
+}
+
+class KeyListener final : public rex::ui::IUIEventListener {
+ public:
+  void OnUIEvent(const rex::ui::UIEvent&) override {}
+  void OnInputEvent(rex::InputEvent& event) override {
+    if (event.type != rex::InputEvent::Type::kKeyDown) return;
+    // keys typed into a text field are the field's
+    if (ImGuiWantsText() || event.repeat || event.key == rex::VirtualKey::kNone) return;
+    std::lock_guard lock(g_pending_mutex);
+    g_pending_keys.push_back(event.key);
+  }
+
+ private:
+  bool ImGuiWantsText() const { return g_ui && g_ui->GetImGuiIO().WantTextInput; }
+};
+
+KeyListener g_listener;
+
+}  // namespace
+
+void Start(rex::ui::IUISystem& ui) {
+  g_ui = &ui;
+  g_runner = std::make_unique<BindRunner>();
+  g_listening = ui.AddEventListener(g_listener);
+}
+
+void Stop() {
+  g_listening.Reset();
+  g_runner.reset();
+  g_ui = nullptr;
+}
+
+void Register(std::string_view setting, std::function<void()> action) {
+  const rex::VirtualKey key = KeyOf(setting);
+  g_table.Set(setting, key, std::move(action));
+  REXLOG_DEBUG("binds: {} on key {}", setting, int(key));
+}
+
+void Unregister(std::string_view setting) { g_table.Remove(setting); }
+
+bool Press(std::string_view setting) {
+  bool known = false;
+  const std::string name(setting);
+  // registered at startup, on the UI thread, before anyone presses
+  for (const std::string& bind : g_table.Settings()) known |= bind == name;
+  if (!known) return false;
+  std::lock_guard lock(g_pending_mutex);
+  g_pending_names.push_back(name);
+  return true;
+}
+
+}  // namespace band3::binds

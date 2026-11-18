@@ -66,6 +66,8 @@ std::vector<std::chrono::steady_clock::time_point> GamePresentTimes(std::chrono:
     return {};
 }
 uint64_t GamePresentCount() { return 0; }
+// the native view's (Milestone C)
+double RecentPaintLatencyMs() { return 0.0; }
 
 MeshOwnerScope::MeshOwnerScope(uint8_t, uint32_t) {}
 MeshOwnerScope::~MeshOwnerScope() {}

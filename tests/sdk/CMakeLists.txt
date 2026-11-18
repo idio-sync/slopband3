@@ -11,7 +11,9 @@ add_executable(band3_sdk_tests
     legacy_adapter_test.cpp
     merged_directory_test.cpp
     imgui_dialog_test.cpp
+    bind_table_test.cpp
     ${BAND3_ROOT}/src/sdk_compat/cvar.cpp
+    ${BAND3_ROOT}/src/Launcher/bind_table.cpp
     ${BAND3_ROOT}/src/sdk_compat/ui_host.cpp
     ${BAND3_ROOT}/src/Content/merged_directory.cpp
     ${BAND3_ROOT}/src/Input/v011/pad_convert.cpp

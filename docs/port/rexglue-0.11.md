@@ -419,6 +419,22 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
   open question: the advisor's capture path or window capture) — cost if wrong: render_* and
   other screenshot scripts can't run until C; the *_noshot copies cover gameplay meanwhile.
 - Task 4: input part done (band3 builds; checked in game with Task 3's dialogs).
+- Task 3: Ruling: v0.11 has no RegisterBind, so band3 keeps its own binds (src/Launcher/
+  binds.h over bind_table.h) and defines the bind_* settings itself with v0.10's names and
+  keys; a bind's press, from a key event or the harness, is queued and run at the start of a
+  band3 dialog's draw — found in game: run outside ImGui's frame, the pause menu's SetView
+  (ImGui::GetFrameCount) faulted on the UI thread and the harness hung — cost if wrong: a press
+  waits up to one frame.
+- Task 3: Ruling: "Every SDK setting" in the pause menu opens nothing on v0.11 (the SDK's
+  settings are its own overlays on their own keys; their names aren't public); achievement
+  banners are off (v0.11 gives no public achievement registry to hear unlocks from, and has no
+  icon cache) — cost if wrong: those two features are missing until revisited.
+- Task 3: complete — BindKeysRunTheirActions, BindKeyChangesAndRemoval, BindActionRemovingBinds
+  RED→GREEN (sdk 30/30). In game (fresh profile, a song on autoplay): `bind bind_pause_menu`
+  opens band3's pause menu (log "Pause menu: opened", the song pauses), a typed Escape (Task 4's
+  SDL events) closes it and the song resumes, score rising; bind_instrument_lab toggles twice and
+  debug_overlay (the FPS counter) on, with no errors.
+- Task 4: complete (input) — verified by the typed Escape above.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

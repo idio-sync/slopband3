@@ -35,6 +35,8 @@
 #include "config.h"
 #include "crash_trace.h"
 #include "game_writes.h"
+#include "ingame_ui.h"
+#include "Launcher/binds.h"
 #include "guest_memory_file.h"
 #include "paths.h"
 #include "perf_log.h"
@@ -144,6 +146,21 @@ class Band3App : public rex::app::TitleApp {
     // band3's dialogs (src/sdk_compat/ui_host.h) go on the UI system from here
     dialog_host_ = band3::ui::MakeUISystemHost(GetUI());
     band3::ui::SetDialogHost(dialog_host_.get());
+    // band3's key binds and its UI over the game (src/ingame_ui.h)
+    band3::binds::Start(GetUI());
+    ingame_ui_ = std::make_unique<band3::InGameUI>(band3::InGameUI::Host{
+        .ui = &GetUI(),
+        .config_path = [] { return std::filesystem::path(REX_PATHS().config_file.Get()); },
+        .restart =
+            [this] {
+              if (!band3::relaunch::StartAgain()) {
+                REXLOG_WARN("Settings: couldn't restart band3; the change applies at the next start");
+                return;
+              }
+              Quit();
+            },
+        .quit = [this] { Quit(); },
+    });
     band3::settings::SnapshotStartupValues();
     rex::cvar::FinalizeInit();
     return rex::Ok();
@@ -194,13 +211,7 @@ class Band3App : public rex::app::TitleApp {
     band3::history::OpenForGame();
     band3::http::StartServer();
     // the game's own Quit (its exit DTA function) ends band3
-    band3::app::SetQuit([this] {
-      app_context_->CallInUIThreadDeferred([] {
-        band3::online::Stop();
-        band3::lights::Stop();
-        rex::app::RequestShutdown(0);
-      });
-    });
+    band3::app::SetQuit([this] { Quit(); });
     return rex::Ok();
   }
 
@@ -217,10 +228,22 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Stop();
     band3::lights::Stop();
     band3::audio::StopUsbMics();
+    ingame_ui_.reset();
+    band3::binds::Stop();
     band3::ui::SetDialogHost(nullptr);
   }
 
  private:
+  // closes band3 as the window's close button would: online play lets go of
+  // the router's port mapping and the Rooms server first
+  void Quit() {
+    app_context_->CallInUIThreadDeferred([] {
+      band3::online::Stop();
+      band3::lights::Stop();
+      rex::app::RequestShutdown(0);
+    });
+  }
+
   // a save the settings staged (save_import.h) in place of the current one
   static void ApplyImportedSave(const std::filesystem::path& user_data) {
     const auto result = band3::save_import::ApplyPending(user_data, band3::save_import::NowStamp());
@@ -240,4 +263,5 @@ class Band3App : public rex::app::TitleApp {
 
   std::unique_ptr<rex::ui::WindowedAppContext> app_context_;
   std::unique_ptr<band3::ui::DialogHost> dialog_host_;
+  std::unique_ptr<band3::InGameUI> ingame_ui_;
 };
