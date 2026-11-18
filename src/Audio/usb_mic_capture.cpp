@@ -155,6 +155,17 @@ public:
         return running_;
     }
 
+    // closes what records `slot` and opens it again (see ReopenUsbMic)
+    void Reopen(int slot) {
+        if (slot < 0 || slot >= kSlots) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!running_ || tone_ || !slots_[slot].stream) return;
+            Close(slots_[slot]);
+        }
+        Scan();
+    }
+
     bool Ready(int slot) {
         if (slot < 0 || slot >= kSlots) return false;
         std::lock_guard<std::mutex> lock(mutex_);
@@ -419,7 +430,8 @@ private:
             slot.device = device->id;
             slot.name = device->name;
             slot.reported_missing = false;
-            REXLOG_INFO("USB mics: mic slot {} is {}", i + 1, slot.name);
+            REXLOG_INFO("USB mics: mic slot {} is {} (SDL device {})", i + 1, slot.name,
+                        slot.device);
         }
     }
 
@@ -485,6 +497,8 @@ void StopUsbMics() {
 bool UsbMicsRunning() { return GetCapture().Running(); }
 
 bool UsbMicReady(int slot) { return GetCapture().Ready(slot); }
+
+void ReopenUsbMic(int slot) { GetCapture().Reopen(slot); }
 
 size_t ReadUsbMic(int slot, std::span<uint8_t> out) { return GetCapture().Read(slot, out); }
 

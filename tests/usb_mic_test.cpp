@@ -1,6 +1,6 @@
 // Checks USB microphones' host side (src/Audio/usb_mic.cpp): the device list
-// setting, the test tone's format and rate, and when a slot connects, feeds and
-// disconnects.
+// setting, the test tone's format and rate, when a slot connects, feeds and
+// disconnects, and when a stopped microphone is reopened.
 
 #include <doctest/doctest.h>
 #include <array>
@@ -205,4 +205,56 @@ TEST_CASE("monitoring starts over rather than fall behind the singer") {
     CHECK(MonitorFallenBehind(kMaxMonitorQueuedBytes + 2));
     // a few ms of queue is normal between the microphone's and speakers' clocks
     CHECK_FALSE(MonitorFallenBehind(kTenMsBytes));
+}
+
+TEST_CASE("a microphone that keeps sending sound is left alone") {
+    Watchdog dog;
+    dog.Reset(t0);
+    for (auto t = t0; t < t0 + 10s; t += 5ms) {
+        dog.Fed(kTenMsBytes, true, t);
+        CHECK(dog.Due(t) == Watchdog::Fault::kNone);
+    }
+}
+
+TEST_CASE("a microphone that sends nothing is reopened, quickly at first, then rarely") {
+    Watchdog dog;
+    dog.Reset(t0);
+    CHECK(dog.Due(t0 + Watchdog::kNoAudio - 1ms) == Watchdog::Fault::kNone);
+    auto t = t0 + Watchdog::kNoAudio;
+    CHECK(dog.Due(t) == Watchdog::Fault::kNoAudio);
+    for (int i = 1; i < Watchdog::kQuickRetries; i++) {
+        dog.Reopened(t);
+        CHECK(dog.Due(t + Watchdog::kQuickRetry - 1ms) == Watchdog::Fault::kNone);
+        t += Watchdog::kQuickRetry;
+        CHECK(dog.Due(t) == Watchdog::Fault::kNoAudio);
+    }
+    dog.Reopened(t);
+    CHECK(dog.reopens() == Watchdog::kQuickRetries);
+    CHECK(dog.Due(t + Watchdog::kSlowRetry - 1ms) == Watchdog::Fault::kNone);
+    CHECK(dog.Due(t + Watchdog::kSlowRetry) == Watchdog::Fault::kNoAudio);
+}
+
+TEST_CASE("a microphone sending only exact zeros is reopened") {
+    Watchdog dog;
+    dog.Reset(t0);
+    dog.Fed(kTenMsBytes, true, t0 + 1s);
+    auto t = t0 + 1s;
+    for (; t < t0 + 1s + Watchdog::kOnlyZeros; t += 10ms) {
+        dog.Fed(kTenMsBytes, false, t);
+        CHECK(dog.Due(t) == Watchdog::Fault::kNone);
+    }
+    dog.Fed(kTenMsBytes, false, t);
+    CHECK(dog.Due(t) == Watchdog::Fault::kOnlyZeros);
+}
+
+TEST_CASE("sound after a reopen says so once and starts the retries over") {
+    Watchdog dog;
+    dog.Reset(t0);
+    dog.Reopened(t0 + 3s);
+    dog.Reopened(t0 + 6s);
+    CHECK_FALSE(dog.Fed(kTenMsBytes, false, t0 + 7s));
+    CHECK(dog.Fed(kTenMsBytes, true, t0 + 7s));
+    CHECK_FALSE(dog.Fed(kTenMsBytes, true, t0 + 7s + 10ms));
+    CHECK(dog.reopens() == 0);
+    CHECK(dog.Due(t0 + 7s + 10ms + Watchdog::kNoAudio) == Watchdog::Fault::kNoAudio);
 }

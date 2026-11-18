@@ -35,6 +35,11 @@ bool UsbMicsRunning();
 // whether a microphone (or the test tone) feeds mic slot `slot` (0-3)
 bool UsbMicReady(int slot);
 
+// Closes the microphone recording mic slot `slot` and opens it again at once,
+// for one that has stopped (usb_mic::Watchdog). Nothing happens for the test
+// tone or a slot nothing records.
+void ReopenUsbMic(int slot);
+
 // the PCM ready for `slot`, up to out.size() bytes; returns the bytes written
 size_t ReadUsbMic(int slot, std::span<uint8_t> out);
 

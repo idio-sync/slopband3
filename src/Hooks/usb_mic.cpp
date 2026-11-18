@@ -1,6 +1,8 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/types.h>
+#include <fmt/format.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -9,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <string>
 #include <thread>
 #include "generated/band3_init.h"
 #include "src/Audio/mic_health.h"
@@ -139,13 +142,26 @@ float RequiredGain(PPCContext& ctx, uint8_t* base, uint32_t dev) {
     return static_cast<float>(call.f1.f64);
 }
 
+// what Feed read from the microphone
+struct Fed {
+    size_t bytes = 0;
+    // a sample that wasn't zero, before the gain
+    bool sound = false;
+};
+
 // ExternalMicClientMgr::AddAudio(dev, buffer, length), for all the audio ready
-void Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
+Fed Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
     const uint32_t buffer = ctx.r1.u32 - kAudioBuffer;
     std::array<uint8_t, kMaxChunk> pcm;
+    Fed fed;
     while (true) {
         const size_t length = ReadUsbMic(slot, pcm);
-        if (length == 0) return;
+        if (length == 0) return fed;
+        fed.bytes += length;
+        if (!fed.sound) {
+            fed.sound = std::any_of(pcm.begin(), pcm.begin() + length,
+                                    [](uint8_t b) { return b != 0; });
+        }
         ApplyGain(std::span(pcm).first(length), ratio);
         NoteMicHealthFed(slot, std::span(pcm).first(length));
         MonitorUsbMic(slot, std::span(pcm).first(length));
@@ -158,8 +174,12 @@ void Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
         ExternalMicClientMgr__AddAudio(call, base);
         t_feeding_slot = -1;
         NoteUsbMicFed(slot, length);
-        if (length < pcm.size()) return;
+        if (length < pcm.size()) return fed;
     }
+}
+
+const char* FaultText(Watchdog::Fault fault) {
+    return fault == Watchdog::Fault::kNoAudio ? "sent no audio" : "sent only silence (exact zeros)";
 }
 
 }
@@ -190,6 +210,7 @@ extern "C" REX_FUNC(ExternalMicThreadEntry)
     NoteUsbMicThread(slot);
 
     Slot state;
+    Watchdog watchdog;
     bool reported_refusal = false;
     // processGain's mLastGain, so a change is logged once
     float last_gain = -1.0f;
@@ -203,6 +224,7 @@ extern "C" REX_FUNC(ExternalMicThreadEntry)
             if (accepted) {
                 REX_STORE_U8(mic + kExternalMic_Connected, 1);
                 REXLOG_INFO("USB mics: the game connected mic slot {}", slot + 1);
+                watchdog.Reset(now);
                 reported_refusal = false;
             } else if (!reported_refusal) {
                 REXLOG_DEBUG("USB mics: the game hasn't set up mic slot {} yet; retrying",
@@ -215,12 +237,31 @@ extern "C" REX_FUNC(ExternalMicThreadEntry)
             const float gain = RequiredGain(ctx, base, dev);
             const float ratio = GainRatio(gain);
             if (gain != last_gain) {
-                REXLOG_DEBUG("USB mics: the game set mic slot {}'s gain to {:.3f} ({:+.1f} dB)",
-                             slot + 1, gain, 20.0 * std::log10(ratio));
+                REXLOG_INFO("USB mics: the game set mic slot {}'s gain to {:.3f} ({:+.1f} dB)",
+                            slot + 1, gain, 20.0 * std::log10(ratio));
                 NoteUsbMicGain(slot, ratio);
                 last_gain = gain;
             }
-            Feed(ctx, base, dev, slot, ratio);
+            const Fed fed = Feed(ctx, base, dev, slot, ratio);
+            if (watchdog.Fed(fed.bytes, fed.sound, now)) {
+                REXLOG_INFO("USB mics: mic slot {} has sound again", slot + 1);
+            }
+            // a stopped microphone (usb_mic::Watchdog): record it again
+            if (const auto fault = watchdog.Due(now); fault != Watchdog::Fault::kNone) {
+                const bool zeros = fault == Watchdog::Fault::kOnlyZeros;
+                REXLOG_WARN("USB mics: mic slot {} has {} for {} s; reopening it{}{}", slot + 1,
+                            FaultText(fault),
+                            (zeros ? Watchdog::kOnlyZeros : Watchdog::kNoAudio).count() / 1000.0,
+                            watchdog.reopens() > 0
+                                ? fmt::format(" (attempt {})", watchdog.reopens() + 1)
+                                : std::string(),
+                            zeros ? ". Exact zeros come from a microphone muted in Steam's menu, "
+                                    "or from SteamOS's loopback of it having lost its link to "
+                                    "the microphone, which reopening can't mend"
+                                  : "");
+                ReopenUsbMic(slot);
+                watchdog.Reopened(Clock::now());
+            }
             break;
         }
         case Action::kDisconnect:
