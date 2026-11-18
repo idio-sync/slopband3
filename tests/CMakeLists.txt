@@ -119,6 +119,7 @@ add_executable(band3_tests
     discord_test.cpp
     liveless_rooms_protocol_test.cpp
     lan_play_protocol_test.cpp
+    lan_clock_test.cpp
     song_requests_test.cpp
     liveless_rooms_client_test.cpp
     liveless_rooms_check_test.cpp
@@ -279,6 +280,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/ha_entities.cpp
     ${BAND3_ROOT}/src/Net/ha_commands.cpp
     ${BAND3_ROOT}/src/Net/lan_play_protocol.cpp
+    ${BAND3_ROOT}/src/Net/lan_clock.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_check.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_client.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_protocol.cpp
