@@ -356,6 +356,79 @@ public address, and what each join did.
 - `discord_join` stays off by default until a join between two real Discord accounts has been
   seen to work; so far it has only been run against a stand-in for Discord on one PC.
 
+### LAN Play
+
+Stage 1 of LAN Play (the design: `docs/superpowers/specs/2026-11-18-lan-play-design.md`):
+finding a band3 game on the network and joining it. The join is Liveless' own
+(`liveless_join::Join(address, liveless_port, "lan")`, the path Rooms and Discord use), so
+a host needs nothing but to be online. The protocol is `src/Net/lan_play_protocol.*` (pure,
+unit-tested in `tests/lan_play_protocol_test.cpp`), the sockets and the thread
+`src/Net/lan_play.*`, and the game's side `src/Hooks/lan_play.cpp`. It starts and stops
+with Liveless (`online::Start`/`Stop`).
+
+**The announcement**, UDP to port 9110 (`kDiscoveryPort`, shared with `SO_REUSEADDR`, so
+every band3 on a PC hears each broadcast; the same everywhere, whatever `liveless_port`
+is). Integers big-endian, strings a length byte then the bytes, no NUL:
+
+| Field | Size | |
+|---|---|---|
+| magic | 4 | `B3LN` (0x42334C4E) |
+| version | 1 | 1; a higher one is refused, as its fields may mean something else |
+| session | 8 | random per band3 run, so two games on one PC (one address) are told apart and a game drops its own announcement heard back |
+| liveless_port | 2 | where a join goes |
+| clock_port | 2 | the host's clock socket, an ephemeral port (carried for stage 2) |
+| players, max_players | 1, 1 | the band's count and size |
+| name | 1 + up to 15 | player 1's profile |
+| build | 1 + up to 47 | the band3 build tag |
+
+Bytes after `build` are ignored, so a later version can append fields. Encoding cuts a long
+name on a UTF-8 boundary; decoding refuses a longer one. The list shows names with control
+characters dropped and each byte of broken UTF-8 as `?`.
+
+**Who announces**, once a second, only when all of these hold (`WhyNotAnnouncing`; the log's
+`lan: not announcing this game:` says which doesn't):
+
+- `lan_play_announce` is on, and the game is online (its Liveless socket is open);
+- no song is playing, and the band has room;
+- the game hasn't joined another's band: from a join band3 saw it make (the LAN list, a Rooms
+  code, Discord, the search's `liveless_connect`) until the game leaves online (3 s with
+  its socket closed; joining closes it and opens it at once). A join waiting for the game
+  to go online is forgotten after 40 s, and one the host turned away
+  (`JoinResultMsg` with an error) at once;
+- some network has a private address (below).
+
+**The private-address rule.** Announcements go only to private networks: 10/8, 172.16/12,
+192.168/16, 100.64/10 (carrier-grade NAT, which Tailscale and the like use), and 127/8 for
+games on one PC. Where `net::LocalInterfaces` lists interfaces (Linux), each up interface
+with a private address gets its broadcast address, plus 255.255.255.255 when the default
+route's address is private; a network with a public address gets nothing, so a name isn't
+broadcast there. Windows lists no interfaces, so there it's 255.255.255.255 by the default
+route, again only when that address is private.
+
+**Listening and the list.** The thread keeps a `HostList`: one entry per session (a later
+announcement replaces the earlier, address included), at most 32, sorted by name, and an
+entry is gone 3 s after its last announcement. Datagrams on 9110 that aren't announcements
+are logged at most once a minute per sender. If another program holds the port without
+sharing it, LAN Play is off for that run (`lan::Status::error`, the log's `lan: LAN Play is
+off:`, and the LAN list says so).
+
+**In the game.** The Rooms menu's **LAN GAMES** (`Launcher/ui/rooms_screen.*`) lists
+`lan::Status::hosts` and calls `lan::Join(session)`; it's in the menu whenever `liveless`
+is on, with `liveless_rooms` off the menu has only LAN items. Its banners are titled "LAN
+Play". A game that joined from the list is a LAN guest (`lan::IsLanGuest`) until it leaves
+that band; stage 2 uses that (`lan_guest_audio`, so far with no effect).
+
+**Harness.** [`lan_hosts` and `lan_join <name>`](test-harness.md), and the
+`lan` object in `state` (`announcing`, `hosts` (a count), `lan_guest`, `joined_other`),
+which is there only while LAN Play runs.
+`python tools/lan_play_song.py` is the end-to-end check, with no server: two games on
+harness ports 21291 and 21292 (the second with `--liveless_port=9203`) go online, the guest
+hears the host through `lan_hosts`, `lan_join`s it, and both play a song on autoplay with
+`tests/game/lan_play_host.b3t` and `lan_play_join.b3t`; it fails unless the band's score is
+the same on both and `state.lan.lan_guest` is true on the guest. Logs are
+`out/lan_play_song_{host,guest}.log`. It needs this PC to have a private address on its
+default route.
+
 ## RB3Enhanced compatibility
 
 ### Script functions

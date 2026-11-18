@@ -1,0 +1,50 @@
+# Hosts a LAN Play game that another band3 on this PC joins from its LAN list,
+# and plays a song with it on autoplay to the results: the host's half of the
+# pair, lan_play_join.b3t the guest's. No server: the games find each other by
+# the host's UDP broadcast on 9110. python tools/lan_play_song.py does all of it
+# (its header has the launch lines), or by hand:
+#   python tools/band3ctl.py --port 21291 launch --fresh -- --liveless=true --liveless_rooms=false --discord_enabled=false --username=host --log_net_calls=true --log_file=<abs path>/host.log
+#   python tools/band3ctl.py --port 21292 launch --fresh --user-data out/test_user_data_b -- --liveless=true --liveless_rooms=false --discord_enabled=false --username=guest --liveless_port=9203 --log_net_calls=true --log_file=<abs path>/guest.log
+# Take both online (liveless_online.b3t on each), then this one in the background;
+# once `lan_hosts` on the guest lists "host", `lan_join host` on the guest, then
+# its script in front, as the two wait on each other:
+#   python tools/band3ctl.py --port 21291 run tests/game/lan_play_host.b3t   (background)
+#   python tools/band3ctl.py --port 21292 lan_join host
+#   python tools/band3ctl.py --port 21292 run tests/game/lan_play_join.b3t
+#
+# The host stays at the main hub, not searching: a join from the LAN list is an
+# invite, which a host there lets in. It waits for the join (`joined`), picks
+# Choose Songs and waits ("Waiting for online players...") until the guest picks
+# it too, then makes the setlist both see: 20th Century Boy, Finish Setlist.
+
+set autoplay true
+wait joined timeout=180s
+sleep 3s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 3s
+press green
+sleep 3s
+press green
+wait screen=song_select_screen timeout=180s
+wait frames=60
+# past the 123 heading to 20th Century Boy; adding it puts Finish Setlist
+# above the songs, one up
+press down
+press down
+wait frames=30
+press green
+wait frames=60
+press up
+wait frames=30
+press green
+wait screen=part_difficulty_screen timeout=30s
+wait frames=90
+# Guitar, Expert; the song starts once the guest has picked too
+press green
+wait frames=30
+press green
+wait in_game timeout=120s
+expect song=20thcenturyboy
+wait score>=1 timeout=60s
+wait screen=coop_endgame_screen timeout=300s

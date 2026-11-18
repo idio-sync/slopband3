@@ -1,0 +1,32 @@
+# Plays a song on autoplay in the band of a LAN Play game this one joined with
+# `lan_join`: the guest's half of the pair. lan_play_host.b3t's header has the
+# launches and the order; this one runs last, in front, after `lan_join host`
+# (python tools/lan_play_song.py runs it all).
+#
+# The join is Liveless's own (the host sees an invite and lets it in), so
+# `joined` is the host's JoinResultMsg saying yes. The host picks the song; each
+# player picks their own part.
+
+set autoplay true
+wait joined timeout=60s
+# the join's own screen (join_invite_screen) goes first: a press during it is lost
+wait screen=main_hub_screen timeout=30s
+sleep 3s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 3s
+press green
+sleep 3s
+press green
+wait screen=song_select_screen timeout=60s
+# the host makes the setlist
+wait screen=part_difficulty_screen timeout=120s
+wait frames=90
+# Bass (offered first, as the host has guitar), its default difficulty
+press green
+wait frames=30
+press green
+wait in_game timeout=120s
+expect song=20thcenturyboy
+wait score>=1 timeout=60s
+wait screen=coop_endgame_screen timeout=300s

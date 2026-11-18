@@ -148,6 +148,61 @@ The Rooms errors that need something from you (in the menu, or a banner):
 Every error and whether band3 retries it: [internals](dev/integrations-internals.md#rooms-errors).
 The log's `rooms:` lines follow the connection, each join and each port check.
 
+## LAN Play (joining on the local network)
+
+band3s on the same network find each other by themselves: no code, no server, no router
+setup. A game that's hosting shows up in everyone else's **LAN GAMES** list, and picking it
+joins its band, through [Liveless](#liveless-online-play) as any other join does.
+
+**Setup:** turn on **Play online** (`liveless`) on every PC, name player 1's
+[profile](settings.md#profiles) (the name others see in the list), then restart. **Rooms**
+can stay off. **Show this game on the LAN** (`lan_play_announce`) is on by default.
+
+**Hosting:** take your game online (**Play Online** in the overshell, then back out) and
+stay in the menus. While you're online with room in your band, band3 tells the network about
+your game once a second, under player 1's name. You don't have to pick Find Online Players.
+It stops while a song plays, once your band is full, and while your game is in someone
+else's band. It's only sent from a private address (10.x, 172.16-31.x, 192.168.x or
+100.64-127.x), so a PC on a public address never puts its name on the network. To keep your
+game off the list, turn **Show this game on the LAN** off and restart.
+
+**To join a game:**
+
+1. Be online (or let the join take you online) and in the menus, not in a song.
+2. Open the Rooms menu with **F10**, with **Rooms** in the pause menu (Escape), or with
+   **Online Options** → **Invite Friends**, and pick **LAN GAMES**. Each game shows its
+   player's name, how many are in the band and its address. With Rooms off, the menu is
+   only the LAN's.
+3. Pick the game. A banner at the top of the screen follows the join ("Going online to
+   join...", "Joining host..."). With Rock Band 3 Deluxe the join needs its standard four
+   slots, as [Rooms](#liveless-rooms-joining-by-code) does.
+4. Then you both pick Play Now → Quickplay → **Choose Songs**; the host waits until
+   the player who joined picks it too.
+
+**For now each PC plays its own audio.** Everyone plays on headphones: band3 doesn't yet
+have guests hear the song from the host's speakers, which needs each guest's song to keep
+step with the host's (the next stage of LAN Play). **LAN guests play the song too**
+(`lan_guest_audio`) is already in the settings, but does nothing until then.
+
+**Windows Firewall:** the first time band3 listens, Windows asks whether to let it through.
+Allow it on private networks: LAN Play's announcements use UDP 9110, and the join itself
+Liveless' UDP 9103 (9203 and so on if you changed `liveless_port`). If you declined,
+allow band3.exe in Windows Security → Firewall & network protection → Allow an app through
+firewall.
+
+**If a game doesn't show:**
+
+- Both PCs need **Play online** on and a restart since. The host has to be online, in the
+  menus, with room in its band.
+- A Wi-Fi network's guest mode or "client isolation", a VPN, or a network that blocks
+  broadcasts hides other PCs. Two PCs on the same wired or Wi-Fi network see each other.
+- A PC joined to someone else's band isn't listed until it leaves online.
+- A game drops off the list 3 s after its last announcement.
+- With several networks, Windows announces on the one it uses to reach the internet.
+- band3 can't listen if another program already holds UDP 9110 (the list says so).
+
+How it works, and how to test it: [internals](dev/integrations-internals.md#lan-play).
+
 ## Ask to Join
 
 With **Let Discord friends ask to join** (`discord_join`) on, Discord friends join each
