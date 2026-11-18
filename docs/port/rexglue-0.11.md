@@ -502,6 +502,25 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
   - Final: minor (deferred): a texture freed outside a dialog draw has its status written while
     the present thread may upload it; at worst it leaks.
 - Milestone D: done (launcher wired but off; player assignment a decision for the user).
+
+## Milestone C ledger
+
+Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-c.md (untracked), from the
+renderer-advisor's outline (2026-11-18), summarized:
+- band3's GPU is a v0.11 graphics driver "band3" (IXenosGraphicsDriver via an IDriverModule,
+  picked by gpu.driver; renderer native → gpu.driver=band3), driven by the SDK's present thread
+  (WaitForFrame 100 ms, BeginPresent, RenderOverlays, EndPresent); band3 owns its D3D12 swap
+  chain (imgui_impl_dx12 for the overlays). Emulated stays the default until Task 7.
+- Tasks: 1 harness screenshots from in-process window capture (S); 2 stub driver, selectable
+  (S); 3 sync_cp on the driver, headless (M); 4 band3's D3D12 present + overlays (M); 5 the
+  native picture (L); 6 renderer both, F9, capture under emulated (M); 7 pacing, native default,
+  ring-buffer ruling (M-L). 1-4 fit one session; 5 one; 6-7 a third.
+- Needs upstream (rulings when met): the ring-buffer fix (InitializeRingBuffer doesn't reset
+  write_ptr_index_; not seen on v0.11 so far — keep the log watch), a guest-output readback for
+  emulated screenshots (window capture meanwhile), register/gamma reads, live renderer switch
+  (gpu.driver is startup-only), and the pre-title present if Task 4 shows it's the SDK's.
+- Risks: presentation threading (pacing logic re-expressed in WaitForFrame; 120 Hz numbers will
+  move), same-D3D12-device for SDL_GPU zero-copy, device loss now band3's to detect (DRED).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
