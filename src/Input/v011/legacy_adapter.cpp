@@ -2,6 +2,8 @@
 
 #include "pad_convert.h"
 
+#include <rex/logging/logger.h>
+
 namespace band3::input {
 
 namespace {

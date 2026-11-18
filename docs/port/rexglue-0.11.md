@@ -241,6 +241,17 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
   48-bit id layout cut off, so no state was found; now an id table (TaggedIdsRoute RED→GREEN).
   Ruling: no live driver restarts on settings changes and no band3 player assignment (v0.11
   assigns users) until D — cost if wrong: settings changes need a restart; player order is v0.11's.
+- Task 4: complete — devices: the boot log lists band3's driver beside SDL's; the virtual
+  instrument's tagged id routes (TaggedIdsRoute); the harness's presses move every screen.
+- Task 5: complete (2026-11-18 00:20) — on a fresh profile boot_noshot.b3t passes (19.4 s), then
+  song_noshot.b3t (25 commands, 49.6 s): Quickplay → 20th Century Boy, Guitar Expert, arena_04,
+  autoplay; in game, score 6966 and rising; quit clean. Log: only the known boot Winsock AVs, the
+  PS3 `gd:` path, and the shutdown "indirect buffer failed" line.
+  Ruling: between boot and the song, Deluxe shows dx_settings_error_screen because game:\ is the
+  SDK's read-only mount (dx_settings.dta etc. → 0xc0000022); one green press dismisses it and the
+  script was run from there. The overlay is Milestone F's (game_writes.cpp) — cost if wrong: none
+  for B; F's check must show the screen gone and Deluxe's settings saved.
+  The temporary "input DEBUG" log is removed.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
@@ -267,56 +278,56 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
 
 ## Milestone A ledger (copied from the plan workspace before it was removed)
 
-- # SDD ledger â€” plan: docs/superpowers/plans/2026-11-17-rexglue-0-11-milestone-a.md
+- # SDD ledger — plan: docs/superpowers/plans/2026-11-17-rexglue-0-11-milestone-a.md
 - Spec: out/rexglue_0_11_port.md (git-ignored, in this worktree)
 - Pre-flight: Task 3 produces sdk_compat::RegisterSettings / cvar surface -> Task 7 consumes RegisterSettings in OnConfigure: consistent.
 - Pre-flight: Task 2 creates a declarations-only src/sdk_compat/cvar.h -> Task 3 implements it: consistent (Task 3 replaces the header body, same API).
 - Pre-flight: Task 6 Step 1 "until band3.exe links" needs Task 7's rewritten band3_app.h.
-- Ruling: Task 6 compiles out and stubs, but its link check is done at the end of Task 7 â€” the exe can't link while band3_app.h is on the v0.10 API â€” cost if wrong: none, only the check moves.
+- Ruling: Task 6 compiles out and stubs, but its link check is done at the end of Task 7 — the exe can't link while band3_app.h is on the v0.10 API — cost if wrong: none, only the check moves.
 - Setup: user asked to pull main into the worktree first; done after Task 1's commit so the merge sees a clean tree.
-- Ruling: ledger lines are written by hand, not by task-done â€” the isolation guard refuses the scripts' cmd/loop forms over Git paths â€” cost if wrong: none, same line format.
-- Ruling: the plan file stays untracked on the branch â€” main keeps docs/superpowers/plans/ untracked â€” cost if wrong: the plan isn't in git history (it's in the worktree).
-- Task 1: complete (commits d43a072..8fe5c5b, tests: rexglue codegen â†’ exit 0, "0 written, 334 unchanged"; out\port\configure.cmd â†’ exit 0, "Build files have been written")
+- Ruling: ledger lines are written by hand, not by task-done — the isolation guard refuses the scripts' cmd/loop forms over Git paths — cost if wrong: none, same line format.
+- Ruling: the plan file stays untracked on the branch — main keeps docs/superpowers/plans/ untracked — cost if wrong: the plan isn't in git history (it's in the worktree).
+- Task 1: complete (commits d43a072..8fe5c5b, tests: rexglue codegen → exit 0, "0 written, 334 unchanged"; out\port\configure.cmd → exit 0, "Build files have been written")
 - Merge: main e60bed8 merged into the branch (3 commits, clean).
-- Task 2: Ruling: added a second rename pass (mapped_* â†’ Mapped*, FPSCR Disable/EnableFlushMode, crN.Compare, HostToGuestFunction â†’ GuestToHostThunk) â€” same mechanical class as the plan's map, found by the Step 2 build â€” cost if wrong: none, compile-checked.
-- Task 3: Ruling: RED was a compile failure (band3::sdk_compat undeclared), not an assertion failure â€” the API didn't exist; the 8 cases then passed on first full build â€” cost if wrong: a test that can't fail; each asserts a value only the implementation produces.
-- Task 3: Ruling: REXCVAR_GET returns T by value (v0.10 returned T&) â€” rex::Setting stores atomically, no reference to hand out; no band3 code writes through REXCVAR_GET â€” cost if wrong: a compile error at such a site.
-- Task 3: Ruling: old flat names in band3.toml/CLI resolve through registry aliases, which add one notice per use â€” cost if wrong: log noise only.
-- Task 3: complete (commits 09f9d76..HEAD, tests: band3_sdk_tests â†’ 8/8 cases, 40/40 assertions; ctest out/tests â†’ band3_tests passed)
-- Task 4: Ruling: the kernel API map lives in src/sdk_compat/kernel.h's header comment plus a "Kernel API map" section in the port notes, not a separate table â€” same content, next to the code â€” cost if wrong: none.
-- Task 4: Ruling: GuestMemory::GetAddressSpace is private in v0.11; band3::sdk::AddressSpace() goes through the bound guest thread's ThreadState and is null elsewhere (heap_report guards it; scene_capture is renderer code for Milestone C) â€” cost if wrong: heap report loses its page tally off guest threads.
-- Task 4: Ruling: v0.11 has no public socket objects; band3::sdk::NativeSocket returns ~0, so Liveless native-socket receives and the Rooms NAT punch are off; a content/online milestone (call it F) restores them â€” cost if wrong: online play degraded on this branch until F (not part of A's boot check).
-- Task 4: Ruling: SdkExport stays single-DLL (rexkernel) instead of the plan's kernel/xam/apu search â€” every name band3 uses is exported by rexkernel.dll (checked against the binaries) â€” cost if wrong: a later name missing from rexkernel logs "has no" at startup.
-- Task 4: Ruling: heap_report can't read the shim heap's stats (internal in v0.11); it logs heap_size_mb instead â€” cost if wrong: less detail in OOM reports.
-- Task 4: Ruling: rex/dbg.h's SCOPE_profile_cpu_f â†’ REX_PROFILE_SCOPE folded into Task 4 (not in any task's list) â€” cost if wrong: none.
-- Task 4: complete (commits 54375d0..2d21e00, tests: out/port/compile_band3_objs.ps1 â†’ 74 failed files, all fatal "file not found" for filesystem/ui/input/graphics/app headers (Tasks 5-7); no other errors)
-- Task 5: Ruling: v0.11 mounts only its own providers, so band3's StfsReader-backed VFS device goes; live content mounts through the SDK's kSTFS provider (the slower path band3's reader replaced: 43 s â†’ 13 s on big packs over a share, rare-case regression) and host-side package reads use the new PackageFiles over StfsReader â€” cost if wrong: slower live-content mounts until a band3 file-system decorator (content milestone F) restores the fast reader.
-- Task 5: Ruling: game_writes.cpp (game:\ copy-on-write overlay device) and content_hooks.cpp (XAM content enumerators over SDK objects) can't be expressed in v0.11's public API without a file-system/XAM decorator; both move to milestone F and are compiled out in Task 6 â€” cost if wrong: in A, game:\ is the SDK's read-only game mount (Deluxe's writes fail) and band3's live content isn't offered to the game.
-- Task 5: complete (commits 2d21e00..HEAD, tests: ctest out/tests â†’ band3_tests passed incl. 4 new PackageFiles cases; compile_band3_objs â†’ 57 failed files, all fatal ui/input/graphics/app headers + game_writes/content_hooks)
-- Task 6: Ruling: stubs are mostly at the type level (src/sdk_compat/v010: compile-only stand-ins for removed v0.10 headers) rather than per-symbol .cpp stubs â€” the failures came from a few shared headers that Hooks and others include, so leaving .cpp files out couldn't fix them â€” cost if wrong: stand-in types could mask a real use; each is documented and removed by its milestone.
-- Task 6: Ruling: added milestone F (content & online on v0.11) for game_writes, content_hooks and native sockets â€” not in the plan's B-E list â€” cost if wrong: none, bookkeeping.
-- Task 6: Ruling: test_server.cpp (harness) is ported in Task 7, not stubbed â€” Task 8's boot check runs through the harness â€” cost if wrong: Task 8 can't run.
-- Task 6: complete (commits 8ec841c..27a80c8, tests: compile_band3_objs â†’ 2 failed files, both Task 7's (band3_app.h via main.cpp, Test/test_server.cpp); link check moved to Task 7 per pre-flight ruling)
-- Task 7: Ruling: band3_app.h for A is a new, smaller TitleApp (launcher, dialogs, binds, achievement banners, frame cap, CRT output, native present omitted until B-D); old app in git history â€” cost if wrong: those features off on the branch until their milestone.
-- Task 7: Ruling: renderer locked (SettingLayer::kLock) to emulated in OnConfigure â€” native GPU not built â€” cost if wrong: a user's renderer=native is ignored on this branch.
-- Task 7: Ruling: harness keys/mouse/screenshots unavailable in A (no window object/presenter on v0.11); Task 8 Step 4 (play a song via harness presses) can't run in A â€” presses go through band3's input (Milestone B) â€” so Task 8 checks boot to menu, settings and log only; the song check moves to B â€” cost if wrong: gameplay under v0.11 unverified until B.
-- Task 7: Ruling: midasm hooks read r1 from rex::ppc::GetBoundThread().ctx (lowered under the red zone); every use is scratch below r1, so the lower value is safe â€” cost if wrong: a hook writing guest scratch into live stack (checked: none reads caller frames).
-- Task 7: Ruling: band3 links SDL3::SDL3-shared from the SDK package (SDK stopped propagating SDL) â€” cost if wrong: none.
-- Task 7: complete (commits 27a80c8..HEAD, tests: ninja band3 â†’ exit 0, band3.exe 52 MB linked, SDK DLLs staged; band3_sdk_tests 8/8; ctest out/tests passed)
-- Task 8: Ruling: boot check stops at splash_screen ("press start") â€” passing it needs a Start press through band3's input (Milestone B); song play moved to B â€” cost if wrong: menu/gameplay under v0.11 unverified until B.
-- Task 8: Ruling: by-name reads of SDK settings v0.11 renamed get a band3 rename table (5 entries seen in v0.11's notices), not a general resolver â€” the registry has no public alias lookup â€” cost if wrong: other renamed SDK names band3 reads return "" until audited (follow-up listed in port notes).
-- Task 8: Ruling: tests/sdk links rexglue_link_host_allocator â€” the SDK allocates through its own operator new; freeing SDK-made vectors via the default delete corrupted the heap â€” cost if wrong: none (band3.exe already links it via rexglue_setup_target).
-- Task 8: complete (commits ed06cc6..HEAD, tests: band3ctl boot â†’ harness up in 1 s, intro â†’ splash_screen, frames advancing, cvar checks (renderer emulated, test_port command_line, vsync found), quit clean; band3_sdk_tests 9/9 incl. RenamedSdkSetting REDâ†’GREEN; ctest out/tests passed)
+- Task 2: Ruling: added a second rename pass (mapped_* → Mapped*, FPSCR Disable/EnableFlushMode, crN.Compare, HostToGuestFunction → GuestToHostThunk) — same mechanical class as the plan's map, found by the Step 2 build — cost if wrong: none, compile-checked.
+- Task 3: Ruling: RED was a compile failure (band3::sdk_compat undeclared), not an assertion failure — the API didn't exist; the 8 cases then passed on first full build — cost if wrong: a test that can't fail; each asserts a value only the implementation produces.
+- Task 3: Ruling: REXCVAR_GET returns T by value (v0.10 returned T&) — rex::Setting stores atomically, no reference to hand out; no band3 code writes through REXCVAR_GET — cost if wrong: a compile error at such a site.
+- Task 3: Ruling: old flat names in band3.toml/CLI resolve through registry aliases, which add one notice per use — cost if wrong: log noise only.
+- Task 3: complete (commits 09f9d76..HEAD, tests: band3_sdk_tests → 8/8 cases, 40/40 assertions; ctest out/tests → band3_tests passed)
+- Task 4: Ruling: the kernel API map lives in src/sdk_compat/kernel.h's header comment plus a "Kernel API map" section in the port notes, not a separate table — same content, next to the code — cost if wrong: none.
+- Task 4: Ruling: GuestMemory::GetAddressSpace is private in v0.11; band3::sdk::AddressSpace() goes through the bound guest thread's ThreadState and is null elsewhere (heap_report guards it; scene_capture is renderer code for Milestone C) — cost if wrong: heap report loses its page tally off guest threads.
+- Task 4: Ruling: v0.11 has no public socket objects; band3::sdk::NativeSocket returns ~0, so Liveless native-socket receives and the Rooms NAT punch are off; a content/online milestone (call it F) restores them — cost if wrong: online play degraded on this branch until F (not part of A's boot check).
+- Task 4: Ruling: SdkExport stays single-DLL (rexkernel) instead of the plan's kernel/xam/apu search — every name band3 uses is exported by rexkernel.dll (checked against the binaries) — cost if wrong: a later name missing from rexkernel logs "has no" at startup.
+- Task 4: Ruling: heap_report can't read the shim heap's stats (internal in v0.11); it logs heap_size_mb instead — cost if wrong: less detail in OOM reports.
+- Task 4: Ruling: rex/dbg.h's SCOPE_profile_cpu_f → REX_PROFILE_SCOPE folded into Task 4 (not in any task's list) — cost if wrong: none.
+- Task 4: complete (commits 54375d0..2d21e00, tests: out/port/compile_band3_objs.ps1 → 74 failed files, all fatal "file not found" for filesystem/ui/input/graphics/app headers (Tasks 5-7); no other errors)
+- Task 5: Ruling: v0.11 mounts only its own providers, so band3's StfsReader-backed VFS device goes; live content mounts through the SDK's kSTFS provider (the slower path band3's reader replaced: 43 s → 13 s on big packs over a share, rare-case regression) and host-side package reads use the new PackageFiles over StfsReader — cost if wrong: slower live-content mounts until a band3 file-system decorator (content milestone F) restores the fast reader.
+- Task 5: Ruling: game_writes.cpp (game:\ copy-on-write overlay device) and content_hooks.cpp (XAM content enumerators over SDK objects) can't be expressed in v0.11's public API without a file-system/XAM decorator; both move to milestone F and are compiled out in Task 6 — cost if wrong: in A, game:\ is the SDK's read-only game mount (Deluxe's writes fail) and band3's live content isn't offered to the game.
+- Task 5: complete (commits 2d21e00..HEAD, tests: ctest out/tests → band3_tests passed incl. 4 new PackageFiles cases; compile_band3_objs → 57 failed files, all fatal ui/input/graphics/app headers + game_writes/content_hooks)
+- Task 6: Ruling: stubs are mostly at the type level (src/sdk_compat/v010: compile-only stand-ins for removed v0.10 headers) rather than per-symbol .cpp stubs — the failures came from a few shared headers that Hooks and others include, so leaving .cpp files out couldn't fix them — cost if wrong: stand-in types could mask a real use; each is documented and removed by its milestone.
+- Task 6: Ruling: added milestone F (content & online on v0.11) for game_writes, content_hooks and native sockets — not in the plan's B-E list — cost if wrong: none, bookkeeping.
+- Task 6: Ruling: test_server.cpp (harness) is ported in Task 7, not stubbed — Task 8's boot check runs through the harness — cost if wrong: Task 8 can't run.
+- Task 6: complete (commits 8ec841c..27a80c8, tests: compile_band3_objs → 2 failed files, both Task 7's (band3_app.h via main.cpp, Test/test_server.cpp); link check moved to Task 7 per pre-flight ruling)
+- Task 7: Ruling: band3_app.h for A is a new, smaller TitleApp (launcher, dialogs, binds, achievement banners, frame cap, CRT output, native present omitted until B-D); old app in git history — cost if wrong: those features off on the branch until their milestone.
+- Task 7: Ruling: renderer locked (SettingLayer::kLock) to emulated in OnConfigure — native GPU not built — cost if wrong: a user's renderer=native is ignored on this branch.
+- Task 7: Ruling: harness keys/mouse/screenshots unavailable in A (no window object/presenter on v0.11); Task 8 Step 4 (play a song via harness presses) can't run in A — presses go through band3's input (Milestone B) — so Task 8 checks boot to menu, settings and log only; the song check moves to B — cost if wrong: gameplay under v0.11 unverified until B.
+- Task 7: Ruling: midasm hooks read r1 from rex::ppc::GetBoundThread().ctx (lowered under the red zone); every use is scratch below r1, so the lower value is safe — cost if wrong: a hook writing guest scratch into live stack (checked: none reads caller frames).
+- Task 7: Ruling: band3 links SDL3::SDL3-shared from the SDK package (SDK stopped propagating SDL) — cost if wrong: none.
+- Task 7: complete (commits 27a80c8..HEAD, tests: ninja band3 → exit 0, band3.exe 52 MB linked, SDK DLLs staged; band3_sdk_tests 8/8; ctest out/tests passed)
+- Task 8: Ruling: boot check stops at splash_screen ("press start") — passing it needs a Start press through band3's input (Milestone B); song play moved to B — cost if wrong: menu/gameplay under v0.11 unverified until B.
+- Task 8: Ruling: by-name reads of SDK settings v0.11 renamed get a band3 rename table (5 entries seen in v0.11's notices), not a general resolver — the registry has no public alias lookup — cost if wrong: other renamed SDK names band3 reads return "" until audited (follow-up listed in port notes).
+- Task 8: Ruling: tests/sdk links rexglue_link_host_allocator — the SDK allocates through its own operator new; freeing SDK-made vectors via the default delete corrupted the heap — cost if wrong: none (band3.exe already links it via rexglue_setup_target).
+- Task 8: complete (commits ed06cc6..HEAD, tests: band3ctl boot → harness up in 1 s, intro → splash_screen, frames advancing, cvar checks (renderer emulated, test_port command_line, vsync found), quit clean; band3_sdk_tests 9/9 incl. RenamedSdkSetting RED→GREEN; ctest out/tests passed)
 - Final review: fresh reviewer (opus), 7 Important + 3 Minor. Fix pass:
-- Final: fixed #2 title-layer source blocks ini/Steam Deck â€” TitleLayerIsDefaultSource REDâ†’GREEN, suite 13/13
-- Final: fixed #5 constraints skipped for file/env/CLI â€” ConstraintsEnforcedAfterLoad REDâ†’GREEN, suite 13/13
-- Final: fixed #6 unknown-name writes parked as Ok â€” UnknownNameWriteFails REDâ†’GREEN, suite 13/13
-- Final: fixed #3 hook r1 from the bound (possibly band3's) context â€” ContextOfRegister (RED by compile) â†’ GREEN; hooks use ContextOf(r13).r1
-- Final: Ruling: #1 socket overrides forward to the SDK export when band3 has no native socket â€” verified by build only (hook needs a running game) â€” cost if wrong: online UDP still broken until a socket test in F; the Task 4 NativeSocket ruling is revised accordingly.
-- Final: Ruling: #4 CallInUIThreadSynchronous uses IUISystem::RunSynchronous â€” verified by build only (needs a shutdown race) â€” cost if wrong: a harness command during shutdown could still hang.
-- Final: Ruling: #7 readback restored via title-layer gpu.xenos.readback_resolve=fast and the window switch on the same setting â€” verified by build only â€” cost if wrong: Art Library noise on emulated until checked in game.
-- Final: Ruling: (reviewer declined) old REX_<NAME> environment variables likely don't resolve in v0.11 (it reads REX_<SCOPE>_<NAME>) â€” not tested â€” cost if wrong: env overrides of band3 settings silently ignored; check in B.
+- Final: fixed #2 title-layer source blocks ini/Steam Deck — TitleLayerIsDefaultSource RED→GREEN, suite 13/13
+- Final: fixed #5 constraints skipped for file/env/CLI — ConstraintsEnforcedAfterLoad RED→GREEN, suite 13/13
+- Final: fixed #6 unknown-name writes parked as Ok — UnknownNameWriteFails RED→GREEN, suite 13/13
+- Final: fixed #3 hook r1 from the bound (possibly band3's) context — ContextOfRegister (RED by compile) → GREEN; hooks use ContextOf(r13).r1
+- Final: Ruling: #1 socket overrides forward to the SDK export when band3 has no native socket — verified by build only (hook needs a running game) — cost if wrong: online UDP still broken until a socket test in F; the Task 4 NativeSocket ruling is revised accordingly.
+- Final: Ruling: #4 CallInUIThreadSynchronous uses IUISystem::RunSynchronous — verified by build only (needs a shutdown race) — cost if wrong: a harness command during shutdown could still hang.
+- Final: Ruling: #7 readback restored via title-layer gpu.xenos.readback_resolve=fast and the window switch on the same setting — verified by build only — cost if wrong: Art Library noise on emulated until checked in game.
+- Final: Ruling: (reviewer declined) old REX_<NAME> environment variables likely don't resolve in v0.11 (it reads REX_<SCOPE>_<NAME>) — not tested — cost if wrong: env overrides of band3 settings silently ignored; check in B.
 - Final: minor (deferred): live-content mount paths lost their trailing separator; check prefix matching with 10+ packages in F.
 - Final: minor (deferred): FindSdk misses aren't cached (registry enumerated per miss, per frame for some names), ambiguous names WARN every call, and user_data_root/game_data_root/cache_root aren't in the rename table (harness cvar and tools/test_config_file.py).
 - Final: minor (deferred): GetFlagInfo rewrites the shared SDK FlagEntry while callers read it unlocked.
-- Task 2: complete (commits <merge>..09f9d76, tests: out/port/compile_band3_objs.ps1 â†’ 114 failed files, all fatal "file not found" for headers in the plan's expected subset; no other errors)
+- Task 2: complete (commits <merge>..09f9d76, tests: out/port/compile_band3_objs.ps1 → 114 failed files, all fatal "file not found" for headers in the plan's expected subset; no other errors)
