@@ -175,7 +175,8 @@ public:
         if (slot < 0 || slot >= kSlots) return;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!running_ || tone_ || !slots_[slot].stream) return;
+            // SDL's stream or PipeWire's (pipewire_audio)
+            if (!running_ || tone_ || !Recording(slots_[slot])) return;
             Close(slots_[slot]);
         }
         Scan();
