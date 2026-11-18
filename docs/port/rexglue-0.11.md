@@ -919,7 +919,35 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   library. Not fixed: v0.11's file system takes only its own provider types (mount.h: host folder,
   STFS, disc image, null), so band3's StfsReader can't be plugged in without an SDK change
   (upstream, or a patched SDK) or another way round (e.g. band3 serving the package's files some
-  other way). Decision for the user.
+  other way). The user chose a patched SDK (2026-11-18).
+  - Why it's slow: ParseSTFS (src/filesystem/stfs.cpp) follows every file's block chain at
+    mount, reading each hash table on the way, ~5,600 scattered 4 KB reads for a 3.7 GB pack;
+    a probe (scratch stfs_prefetch_probe.py) read those tables in 17.8-24.3 s cold per pack
+    whether one at a time or 32 in flight, so it's the share's disk seeking, and prefetching
+    can't help. Most packages don't set the directory entry's contiguous flag (0 of 1,184 files
+    in a DLC pack; most customs), so main's StfsReader won by being lazy, not by that flag.
+  - Fix: tools/sdk/patches/rexglue-sdk-0.11.0-lazy-stfs.patch (PR text for upstream beside it):
+    ParseSTFS records each file's first block in an STFSChains, which follows the chain on the
+    file's first Read or View (once, under a mutex; a broken chain stays an error for that file
+    only); the public ContainerNode is unchanged, so the patched rexfilesystem.dll is a drop-in
+    (same three C exports, same imports). SDK test "Container follows an STFS file's block chain
+    when the file is read" RED (Open fails on a damaged chain) → GREEN; [container],
+    [filesystem], [content], [files], [xcontent] pass as on the unpatched build ([xam] has 2-3
+    failures on this machine either way, as has the whole suite, which also crashes, unpatched
+    too: clang 23 here against the SDK CI's).
+  - tools/sdk/build_patched_sdk.py clones v0.11.0 into out/sdk-src, applies the patch,
+    configures with the SDK's preset (fetching vk_mem_alloc.h into out/sdk-deps when the Vulkan
+    SDK lacks it; -Wno-error=unused-but-set-global for clang 23), builds rexfilesystem (Release)
+    and copies it into .rexglue-sdk/bin, keeping rexfilesystem.dll.v0.11.0-release; the patch
+    applies to a fresh v0.11.0 clone. docs/building.md says so.
+  - In game after: all 37 big packs opened in 10.1-10.2 s (main 7.5-9.3 s; before 7-10 packs in
+    75 s), the song list came up both boots; with them the library shows 3,533 songs and a DLC
+    song (¡Olé!, from a 3.7 GB pack) plays; time from picking the difficulty to the first score
+    29.4/31.1 s against main's 27.0/27.0 s (the song's intro included).
+  - Open: the nightly and packages ship whatever .rexglue-sdk holds, so CI needs the patched
+    module too (a full SDK configure there needs a Vulkan SDK 1.4.313+, newer than Ubuntu
+    24.04's packages); Linux's librexfilesystem.so isn't patched or built yet; the upstream PR
+    is the user's to send.
 - Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
   option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
   v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK

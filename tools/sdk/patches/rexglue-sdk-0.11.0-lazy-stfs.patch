@@ -1,0 +1,338 @@
+diff --git a/src/filesystem/container.cpp b/src/filesystem/container.cpp
+index f32cf4c..ceb7921 100644
+--- a/src/filesystem/container.cpp
++++ b/src/filesystem/container.cpp
+@@ -103,7 +103,10 @@ Result<Container> Container::Open(const std::filesystem::path& path) {
+     if (volume_type == XContentVolumeType::kSTFS) {
+       container.type_ = ContainerType::kSTFS;
+       container.files_.push_back(std::move(map));
+-      REX_TRY_VOID(detail::ParseSTFS(stored, BytesOf(*container.files_[0]), container.nodes_));
++      container.stfs_chains_ =
++          std::make_unique<detail::STFSChains>(stored, BytesOf(*container.files_[0]));
++      REX_TRY_VOID(detail::ParseSTFS(stored, BytesOf(*container.files_[0]), container.nodes_,
++                                     container.stfs_chains_.get()));
+     } else if (volume_type == XContentVolumeType::kSVOD) {
+       container.type_ = ContainerType::kSVOD;
+       if (data_file_count <= 1) {
+@@ -200,11 +203,23 @@ std::string Container::GetNodePath(const ContainerNode& node) const {
+   return result;
+ }
+ 
++Result<void> Container::ResolveExtents(const ContainerNode& node) const {
++  if (!stfs_chains_ || nodes_.empty() || &node < nodes_.data() ||
++      &node >= nodes_.data() + nodes_.size()) {
++    return Ok();
++  }
++  const auto index = static_cast<u32>(&node - nodes_.data());
++  // nodes_ is the container's own; only the chains change a node's extents, once, under their
++  // lock, before any read of them
++  return stfs_chains_->Resolve(index, const_cast<ContainerNode&>(nodes_[index]));
++}
++
+ Result<size_t> Container::Read(const ContainerNode& node, u64 offset, std::span<u8> buffer) const {
+   if (offset >= node.info.size) {
+     return Err<size_t>(
+         BuildError(FileSystemError::kEndOfFile, "read starts at or past the end of the file"));
+   }
++  REX_TRY_VOID(ResolveExtents(node));
+   u64 remaining = std::min<u64>(buffer.size(), node.info.size - offset);
+   u64 source = 0;
+   size_t copied = 0;
+@@ -233,6 +248,9 @@ Result<size_t> Container::Read(const ContainerNode& node, u64 offset, std::span<
+ }
+ 
+ std::span<const u8> Container::View(const ContainerNode& node) const {
++  if (!ResolveExtents(node)) {
++    return {};
++  }
+   if (node.extents.size() != 1 || node.extents.front().length < node.info.size) {
+     return {};
+   }
+diff --git a/src/filesystem/container.h b/src/filesystem/container.h
+index d87b477..1d71521 100644
+--- a/src/filesystem/container.h
++++ b/src/filesystem/container.h
+@@ -29,6 +29,10 @@ class MappedMemory;
+ 
+ namespace rex::filesystem {
+ 
++namespace detail {
++class STFSChains;
++}  // namespace detail
++
+ /**
+  * Reads the package header from the first bytes of a package.
+  *
+@@ -78,11 +82,15 @@ class Container final : public IContainerImage, public MoveOnly {
+  private:
+   Container();
+ 
++  /** Fills an STFS file node's extents from its chain on its first read (STFSChains). */
++  [[nodiscard]] Result<void> ResolveExtents(const ContainerNode& node) const;
++
+   ContainerType type_ = ContainerType::kSTFS;
+   std::filesystem::path path_;
+   std::unique_ptr<XContentPackageHeader> header_;
+   std::vector<std::unique_ptr<memory::MappedMemory>> files_;
+   std::vector<ContainerNode> nodes_;
++  std::unique_ptr<detail::STFSChains> stfs_chains_;
+   u64 total_size_ = 0;
+ };
+ 
+diff --git a/src/filesystem/container_parse.h b/src/filesystem/container_parse.h
+index 52e9deb..f4a0e82 100644
+--- a/src/filesystem/container_parse.h
++++ b/src/filesystem/container_parse.h
+@@ -12,9 +12,12 @@
+ #pragma once
+ 
+ #include <cstring>
++#include <memory>
++#include <mutex>
+ #include <optional>
+ #include <span>
+ #include <string>
++#include <unordered_map>
+ #include <vector>
+ 
+ #include <rex/filesystem/stfs.h>
+@@ -48,16 +51,61 @@ inline rex::Error Corrupt(std::string message) {
+   return BuildError(FileSystemError::kCorrupt, std::move(message));
+ }
+ 
++class STFSReader;
++
++/**
++ * The block chains of an STFS package's files, followed when a file is first read rather than
++ * when the package opens. Each step of a chain can read a hash table, and a large package holds
++ * thousands of them: on a network share or a hard disk, walking every chain at open took tens of
++ * seconds a package. Any thread.
++ */
++class STFSChains {
++ public:
++  /**
++   * @param header The package header, which must outlive the chains.
++   * @param file The whole package file, which must outlive the chains.
++   */
++  STFSChains(const XContentPackageHeader& header, std::span<const u8> file);
++  ~STFSChains();
++  STFSChains(const STFSChains&) = delete;
++  STFSChains& operator=(const STFSChains&) = delete;
++
++  /** Records a file node's chain, for Resolve. */
++  void Add(u32 node_index, u32 start_block, u32 allocated_blocks);
++
++  /**
++   * Fills the extents of a node Add recorded from its chain, the first time; a later call returns
++   * the first call's result. A node Add never saw is left alone.
++   *
++   * @return kCorrupt when a hash table of the chain is outside the package.
++   */
++  [[nodiscard]] Result<void> Resolve(u32 node_index, ContainerNode& node);
++
++ private:
++  struct Pending {
++    u32 start_block;
++    u32 allocated_blocks;
++  };
++
++  std::unique_ptr<STFSReader> reader_;
++  std::unordered_map<u32, Pending> pending_;
++  std::unordered_map<u32, std::string> failed_;
++  std::mutex mutex_;
++};
++
+ /**
+  * Parses an STFS package into nodes. nodes holds the root on entry.
+  *
+  * @param header The package header.
+  * @param file The whole package file.
+  * @param nodes The node list to fill.
++ * @param chains When given, file chains are recorded there to follow on first read instead of
++ *        being followed now.
+  * @return kCorrupt when a table, a chain or an index is out of range.
+  */
+ [[nodiscard]] Result<void> ParseSTFS(const XContentPackageHeader& header, std::span<const u8> file,
+-                                     std::vector<ContainerNode>& nodes);
++                                     std::vector<ContainerNode>& nodes,
++                                     STFSChains* chains = nullptr);
+ 
+ /**
+  * Parses an SVOD package into nodes. nodes holds the root on entry.
+diff --git a/src/filesystem/stfs.cpp b/src/filesystem/stfs.cpp
+index cf526cb..e4502f5 100644
+--- a/src/filesystem/stfs.cpp
++++ b/src/filesystem/stfs.cpp
+@@ -31,6 +31,8 @@ constexpr u32 kEndOfChain = 0xFFFFFF;
+ constexpr u32 kEntriesPerDirectoryBlock = kSTFSBlockSize / sizeof(STFSDirectoryEntry);
+ constexpr u16 kRootDirectoryIndex = 0xFFFF;
+ 
++}  // namespace
++
+ class STFSReader {
+  public:
+   STFSReader(const XContentPackageHeader& header, std::span<const u8> file)
+@@ -139,6 +141,8 @@ class STFSReader {
+   std::unordered_map<u64, STFSHashTable> cache_;
+ };
+ 
++namespace {
++
+ void AppendExtent(ContainerNode& node, u64 offset, u64 length) {
+   if (!node.extents.empty()) {
+     ContainerExtent& last = node.extents.back();
+@@ -150,10 +154,68 @@ void AppendExtent(ContainerNode& node, u64 offset, u64 length) {
+   node.extents.push_back({.file = 0, .offset = offset, .length = length});
+ }
+ 
++/** Fills a file node's extents from its block chain, reading hash tables as the chain needs. */
++Result<void> WalkChain(STFSReader& reader, u32 start_block, u32 allocated_blocks,
++                       ContainerNode& node) {
++  u32 block = start_block;
++  u64 remaining = node.info.size;
++  u32 blocks = 0;
++  while (remaining && block != kEndOfChain) {
++    const u64 length = std::min(static_cast<u64>(kSTFSBlockSize), remaining);
++    AppendExtent(node, reader.BlockToOffset(block), length);
++    ++blocks;
++    remaining -= length;
++    const STFSHashEntry* hash = reader.GetBlockHash(block);
++    if (!hash) {
++      return Err(
++          Corrupt(std::format("STFS hash of block {} of '{}' is missing", block, node.info.name)));
++    }
++    block = hash->GetLevel0NextBlock();
++  }
++  if (remaining) {
++    REXFS_WARN("STFS file {} holds {} of {} bytes", node.info.name, node.info.size - remaining,
++               node.info.size);
++  }
++  if (blocks != allocated_blocks) {
++    REXFS_WARN("STFS file {} chains {} blocks, the entry lists {}", node.info.name, blocks,
++               allocated_blocks);
++  }
++  return Ok();
++}
++
+ }  // namespace
+ 
++STFSChains::STFSChains(const XContentPackageHeader& header, std::span<const u8> file)
++    : reader_(std::make_unique<STFSReader>(header, file)) {}
++
++STFSChains::~STFSChains() = default;
++
++void STFSChains::Add(u32 node_index, u32 start_block, u32 allocated_blocks) {
++  std::lock_guard lock(mutex_);
++  pending_[node_index] = {start_block, allocated_blocks};
++}
++
++Result<void> STFSChains::Resolve(u32 node_index, ContainerNode& node) {
++  std::lock_guard lock(mutex_);
++  if (const auto failed = failed_.find(node_index); failed != failed_.end()) {
++    return Err(Corrupt(failed->second));
++  }
++  const auto pending = pending_.find(node_index);
++  if (pending == pending_.end()) {
++    return Ok();
++  }
++  const Pending chain = pending->second;
++  pending_.erase(pending);
++  auto walked = WalkChain(*reader_, chain.start_block, chain.allocated_blocks, node);
++  if (!walked) {
++    node.extents.clear();
++    failed_[node_index] = walked.error().message;
++  }
++  return walked;
++}
++
+ [[nodiscard]] Result<void> ParseSTFS(const XContentPackageHeader& header, std::span<const u8> file,
+-                                     std::vector<ContainerNode>& nodes) {
++                                     std::vector<ContainerNode>& nodes, STFSChains* chains) {
+   STFSReader reader(header, file);
+   const auto& descriptor = header.metadata.volume_descriptor.stfs;
+   const u32 table_blocks = descriptor.file_table_block_count;
+@@ -195,28 +257,12 @@ void AppendExtent(ContainerNode& node, u64 offset, u64 length) {
+         node.info.attributes = FileAttributes::kDirectory;
+       } else {
+         node.info.attributes = FileAttributes::kNormal | FileAttributes::kReadOnly;
+-        u32 block = entry.GetStartBlockNumber();
+-        u64 remaining = entry.length;
+-        u32 blocks = 0;
+-        while (remaining && block != kEndOfChain) {
+-          const u64 length = std::min(static_cast<u64>(kSTFSBlockSize), remaining);
+-          AppendExtent(node, reader.BlockToOffset(block), length);
+-          ++blocks;
+-          remaining -= length;
+-          const STFSHashEntry* hash = reader.GetBlockHash(block);
+-          if (!hash) {
+-            return Err(Corrupt(
+-                std::format("STFS hash of block {} of '{}' is missing", block, node.info.name)));
+-          }
+-          block = hash->GetLevel0NextBlock();
+-        }
+-        if (remaining) {
+-          REXFS_WARN("STFS file {} holds {} of {} bytes", node.info.name,
+-                     static_cast<u64>(entry.length) - remaining, static_cast<u32>(entry.length));
+-        }
+-        if (blocks != entry.GetAllocatedDataBlocks()) {
+-          REXFS_WARN("STFS file {} chains {} blocks, the entry lists {}", node.info.name, blocks,
+-                     entry.GetAllocatedDataBlocks());
++        if (chains) {
++          chains->Add(static_cast<u32>(nodes.size()), entry.GetStartBlockNumber(),
++                      entry.GetAllocatedDataBlocks());
++        } else {
++          REX_TRY_VOID(
++              WalkChain(reader, entry.GetStartBlockNumber(), entry.GetAllocatedDataBlocks(), node));
+         }
+       }
+       const auto index = static_cast<u32>(nodes.size());
+diff --git a/tests/unit/base/container_test.cpp b/tests/unit/base/container_test.cpp
+index 1a8341b..b6d209c 100644
+--- a/tests/unit/base/container_test.cpp
++++ b/tests/unit/base/container_test.cpp
+@@ -258,6 +258,45 @@ REX_TEST_CASE("Container reports truncated and out of range images as corrupt",
+   CHECK(fs::CodeOf(garbage.error()) == fs::FileSystemError::kCorrupt);
+ }
+ 
++REX_TEST_CASE("Container follows an STFS file's block chain when the file is read",
++              "[base][container]") {
++  // The fixture's level 0 hash table sits at 0xA000 (the header rounded up to a block); big.bin
++  // starts at block 2. Pointing block 2's next block far outside the package breaks big.bin's
++  // chain only: the package still opens and its other files read, and big.bin's read reports
++  // the damage. Opening a package reads its file table, not every chain, which on a network
++  // share or a hard disk is thousands of scattered hash table reads for a large package.
++  constexpr size_t kHashTable = 0xA000;
++  constexpr size_t kBigBinFirstEntry = kHashTable + (2 * sizeof(fs::STFSHashEntry));
++  TempFolder temp;
++  auto bytes = Fixture("stfs_con.bin");
++  fs::STFSHashEntry entry;
++  std::memcpy(&entry, &bytes[kBigBinFirstEntry], sizeof(entry));
++  REQUIRE(entry.GetLevel0NextBlock() == 3);
++  entry.SetLevel0NextBlock(0x7FFFFE);
++  std::memcpy(&bytes[kBigBinFirstEntry], &entry, sizeof(entry));
++
++  auto container = fs::Container::Open(WriteVariant(temp, "chain.bin", bytes));
++  REQUIRE(container);
++  const fs::ContainerNode* a = container->Find("a.txt");
++  const fs::ContainerNode* big = container->Find("big.bin");
++  const fs::ContainerNode* c = container->Find("folder\\c.txt");
++  REQUIRE(a);
++  REQUIRE(big);
++  REQUIRE(c);
++  CHECK(ReadNode(*container, *a) == Bytes(kAText));
++  CHECK(ReadNode(*container, *c) == Bytes(kCText));
++
++  std::vector<rex::u8> buffer(big->info.size);
++  auto read = container->Read(*big, 0, buffer);
++  REQUIRE_FALSE(read);
++  CHECK(fs::CodeOf(read.error()) == fs::FileSystemError::kCorrupt);
++  // the damage is kept, not looked for again
++  auto again = container->Read(*big, 0, buffer);
++  REQUIRE_FALSE(again);
++  CHECK(fs::CodeOf(again.error()) == fs::FileSystemError::kCorrupt);
++  CHECK(container->View(*big).empty());
++}
++
+ REX_TEST_CASE("Container finds the SVOD data folder without regard to case",
+               "[base][container][case]") {
+   TempFolder temp;
