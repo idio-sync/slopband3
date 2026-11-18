@@ -192,28 +192,41 @@ bool GamesDatagram(uint8_t* base, const Receive& receive, uint32_t length) {
     return true;
 }
 
+// band3's own byte count and flags for a re-post, in the lowered frame past
+// the 10th argument
+constexpr uint32_t kOwnBytesSlot = 0x60;
+constexpr uint32_t kOwnFlagsSlot = 0x64;
+
 // Posts `receive` again through the SDK's WSARecvFrom, from below the
 // caller's frame (its 9th and 10th arguments go on a stack of their own, not
-// on the caller's locals). Returns the SDK's result: 0 when a datagram came at
-// once, with its length in `length`.
+// on the caller's locals). From the game's own WSARecvFrom (`in_game_call`)
+// the game's byte count and flags are live and take the answer; from a poll
+// they may be locals of a frame long gone (Quazal's are), so the re-post
+// writes slots of band3's instead. The buffers and the sender's address stay
+// the game's: a pending receive writes those when it completes anyway.
+// Returns the SDK's result: 0 when a datagram came at once, with its length
+// in `length`.
 uint32_t PostAgain(PPCContext& ctx, uint8_t* base, const Receive& receive, uint32_t overlapped,
-                   uint32_t& length) {
+                   bool in_game_call, uint32_t& length) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSARecvFrom");
     if (!sdk) return ~0u;
     PPCContext call = ctx;
     call.r1.u64 = ctx.r1.u32 - 0x100;
+    const uint32_t bytes = in_game_call ? receive.bytes : call.r1.u32 + kOwnBytesSlot;
+    const uint32_t flags = in_game_call ? receive.flags : call.r1.u32 + kOwnFlagsSlot;
+    if (bytes) REX_STORE_U32(bytes, 0);
     call.r3.u64 = receive.caller;
     call.r4.u64 = receive.socket;
     call.r5.u64 = receive.buffers;
     call.r6.u64 = receive.buffer_count;
-    call.r7.u64 = receive.bytes;
-    call.r8.u64 = receive.flags;
+    call.r7.u64 = bytes;
+    call.r8.u64 = flags;
     call.r9.u64 = receive.from;
     call.r10.u64 = receive.from_length;
     REX_STORE_U32(call.r1.u32 + kNinthArgument, overlapped);
     REX_STORE_U32(call.r1.u32 + kTenthArgument, 0);
     sdk(call, base);
-    if (call.r3.u32 == 0 && receive.bytes) length = REX_LOAD_U32(receive.bytes);
+    if (call.r3.u32 == 0 && bytes) length = REX_LOAD_U32(bytes);
     return call.r3.u32;
 }
 
@@ -418,7 +431,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
             length = result == 0 && receive.bytes ? REX_LOAD_U32(receive.bytes) : 0;
             continue;
         }
-        result = PostAgain(ctx, base, receive, overlapped, length);
+        result = PostAgain(ctx, base, receive, overlapped, true, length);
         if (result != 0) {
             // pending again, as the game's call now is
             ctx.r3.u64 = result;
@@ -454,7 +467,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSAGetOverlappedResult) {
     uint32_t length = bytes ? REX_LOAD_U32(bytes) : 0;
     while (!GamesDatagram(base, receive, length)) {
         // a port check's: the receive goes on waiting for the game's
-        const uint32_t result = PostAgain(ctx, base, receive, overlapped, length);
+        const uint32_t result = PostAgain(ctx, base, receive, overlapped, false, length);
         if (result != 0) {
             {
                 std::lock_guard lock(g_mutex);

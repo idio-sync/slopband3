@@ -8,6 +8,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace band3::content {
@@ -35,6 +38,29 @@ private:
     size_t count_ = 0;
     size_t next_ = 0;
     std::vector<uint8_t> bytes_;
+};
+
+// The enumerators band3 serves, by handle. v0.11 gives a closed handle out
+// again, often with the new object's guest block where the old one's was, so
+// an entry goes when the game closes the handle (Close); the block is checked
+// too, for a close band3 didn't see. Any thread.
+class ServedEnumerators {
+public:
+    void Add(uint32_t handle, uint32_t guest_block, std::shared_ptr<EnumeratedItems> items);
+    // the items for `handle`, if band3 serves it and its object's block is still
+    // `guest_block`; an entry whose block changed is forgotten
+    std::shared_ptr<EnumeratedItems> Find(uint32_t handle, uint32_t guest_block);
+    void Close(uint32_t handle);
+    // for Take on a served list, which callers share
+    std::mutex& mutex() { return mutex_; }
+
+private:
+    struct Entry {
+        uint32_t guest_block;
+        std::shared_ptr<EnumeratedItems> items;
+    };
+    std::mutex mutex_;
+    std::unordered_map<uint32_t, Entry> entries_;
 };
 
 }  // namespace band3::content

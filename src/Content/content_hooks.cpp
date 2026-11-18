@@ -67,13 +67,8 @@ constexpr u32 kItemsPerEnumerateOffset = 0x10;
 
 // --- enumerators band3 serves -----------------------------------------------
 
-struct Served {
-    u32 guest_block = 0;  // the object's, to tell a handle reused for another object
-    std::shared_ptr<band3::content::EnumeratedItems> items;
-};
-
-std::mutex g_served_mutex;
-std::unordered_map<u32, Served> g_served;
+// forgotten when the game closes the handle (the NtClose hook below)
+band3::content::ServedEnumerators g_served;
 
 u32 GuestBlockOf(u32 handle) {
     rex::kernel::IObjectTable* objects = band3::sdk::Objects();
@@ -84,15 +79,7 @@ u32 GuestBlockOf(u32 handle) {
 
 // the items band3 serves for `handle`, if it took that enumerator over
 std::shared_ptr<band3::content::EnumeratedItems> ServedItems(u32 handle) {
-    std::lock_guard lock(g_served_mutex);
-    const auto it = g_served.find(handle);
-    if (it == g_served.end()) return nullptr;
-    if (GuestBlockOf(handle) != it->second.guest_block) {
-        // the game closed it and the handle now names something else
-        g_served.erase(it);
-        return nullptr;
-    }
-    return it->second.items;
+    return g_served.Find(handle, GuestBlockOf(handle));
 }
 
 // Takes the SDK enumerator `handle` over: its items, if `keep_sdk_items`, read
@@ -127,8 +114,7 @@ bool Adopt(PPCContext& ctx, uint8_t* base, u32 handle, size_t item_size, bool ke
         heap->SystemHeapFree(buffer);
     }
     for (const auto& item : extra) items->Append(item.data());
-    std::lock_guard lock(g_served_mutex);
-    g_served[handle] = Served{block, std::move(items)};
+    g_served.Add(handle, block, std::move(items));
     return true;
 }
 
@@ -426,7 +412,7 @@ extern "C" REX_FUNC(__imp__XamEnumerate) {
         u32 count = 0;
         u32 result;
         {
-            std::lock_guard lock(g_served_mutex);
+            std::lock_guard lock(g_served.mutex());
             result = items->Take(base + buffer, &count);
         }
         if (returned) REX_STORE_U32(returned, result == 0 ? count : 0);
@@ -437,7 +423,7 @@ extern "C" REX_FUNC(__imp__XamEnumerate) {
         u32 count = 0;
         u32 result;
         {
-            std::lock_guard lock(g_served_mutex);
+            std::lock_guard lock(g_served.mutex());
             result = items->Take(base + buffer, &count);
         }
         return kx::CompletionOptions{.result = result == 0 ? kx::X_ERROR_SUCCESS : kx::X_ERROR_FUNCTION_FAILED,
@@ -562,6 +548,14 @@ extern "C" REX_FUNC(__imp__XamContentGetCreator) {
         return;
     }
     (*g_sdk_get_creator)(ctx, base);
+}
+
+// NtClose(handle): an enumerator band3 served is forgotten as it closes, since
+// v0.11 gives its handle (and likely its guest block) to the next object
+extern "C" REX_FUNC(__imp__NtClose) {
+    static SdkFunction* const sdk = band3::SdkExport("__imp__NtClose");
+    g_served.Close(ctx.r3.u32);
+    if (sdk) sdk(ctx, base);
 }
 
 extern "C" REX_FUNC(__imp__XamContentDelete) {

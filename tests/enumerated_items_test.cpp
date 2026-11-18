@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 
 #include "src/Content/enumerated_items.h"
 
@@ -32,6 +33,21 @@ TEST_CASE("enumerated items come out a call's worth at a time, then no more file
     written = 99;
     CHECK(items.Take(out.data(), &written) == EnumeratedItems::kNoMoreFiles);
     CHECK(written == 99);
+}
+
+// v0.11 hands a closed handle out again, often with its guest block at the
+// same address, so only a close tells a new enumerator from the one served
+TEST_CASE("a served enumerator's handle closed and made again isn't served") {
+    band3::content::ServedEnumerators served;
+    auto items = std::make_shared<EnumeratedItems>(4, 1);
+    served.Add(0xF8000010, 0x40001000, items);
+    CHECK(served.Find(0xF8000010, 0x40001000).get() == items.get());
+    CHECK(served.Find(0xF8000010, 0x40002000).get() == nullptr);  // another object's block
+    CHECK(served.Find(0xF8000010, 0x40001000).get() == nullptr);  // and forgotten since
+    served.Add(0xF8000010, 0x40001000, items);
+    served.Close(0xF8000010);
+    CHECK(served.Find(0xF8000010, 0x40001000).get() == nullptr);
+    served.Close(0xF8000014);  // never served: nothing happens
 }
 
 TEST_CASE("an enumerator with nothing in it says no more files at once") {

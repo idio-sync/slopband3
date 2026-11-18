@@ -2,10 +2,14 @@
 
 ## Resume here (any session, after compaction or a restart)
 
-State: Milestones A and B done (A: boots on the emulated GPU; B: band3's instruments as v0.11
-hid drivers, songs play). Next: F, then D, C. F's plan goes to
-`docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md`; done tasks are the ones with a
-"Milestone F ledger" line below and a commit in git log. Port-only harness scripts (no
+State: Milestones A, B and F done (A: boots on the emulated GPU; B: band3's instruments as
+v0.11 hid drivers, songs play; F: game:\ writes, content hooks, online sockets). Next: D, then
+C. D's plan goes to `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md`; done tasks
+are the ones with a "Milestone D ledger" line below and a commit in git log. D's starting point
+(read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
+its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
+launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
+(src/sdk_compat/v010/rex/ui/imgui_dialog.h), which can sit on IUISystem::AddDialog. Port-only harness scripts (no
 screenshots, Deluxe's settings error dismissed while game:\ is read-only):
 `out/port/{boot,song,multi,midikeys}_noshot.b3t` (git-ignored; copies of tests/game ones).
 Read, in order: this section, "Milestone A result", the Milestone A ledger at the end,
@@ -352,6 +356,38 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md (untracked, 
     rooms_status game_socket=true (GameSocket/GameOnline are the guest handle again), bad
     code denied. This mock doesn't check ports and nobody joins, so the probe filter's
     re-post (PostAgain) and the NAT punch aren't exercised.
+- Task 5: final review by a fresh opus reviewer (5b26969..85d05ac, checked against v0.11.0's
+  object_table.cpp, xam_net.cpp, xboxkrnl_io.cpp, enumerator_object.cpp, xam_content*.cpp).
+  - Final: fixed (Important) a served enumerator's handle, closed and given to the next
+    enumerator (v0.11's slot allocator hands the last slot out again, likely with the same
+    guest block), was served the old list: player 1's saves listed as empty after player 2's,
+    or player 2's — band3 now forgets a served handle in an NtClose hook (ServedEnumerators) —
+    "a served enumerator's handle closed and made again isn't served" RED→GREEN, unit
+    1915/1915.
+  - Final: fixed (Important) a probe re-post from WSAGetOverlappedResult passed the original
+    WSARecvFrom's bytes/flags pointers, likely locals of a frame long gone; a datagram waiting
+    at the re-post would have the SDK write 8 bytes into live stack — a poll's re-post now
+    writes slots of its own in band3's lowered frame. Ruling: no unit test (guest-call glue
+    around the SDK's export; the path needs a port-checking server) — verified by build and
+    the Liveless host run (sends and receives as before) — cost if wrong: the fix is unproven
+    until a port check runs.
+  - Regression after the fixes: fresh boot + song (score rising), Liveless host finds itself.
+  - Final: minor (deferred): ResultOf passes any SDK error's code as an X_RESULT; the SDK uses
+    the code only for TitleRuntime errors (a filesystem errno could reach the game).
+  - Final: minor (deferred): OpenMerged doesn't initialize the guest file object's event header
+    and ignores FILE_CREATE / FILE_NON_DIRECTORY_FILE on a directory both folders have.
+  - Final: minor (deferred): copy-up copies in place; a concurrent read could see a half-copied
+    file (copy to a temp name, then rename).
+  - Final: minor (deferred): deleting a copied-up file brings the shipped game data file back
+    at the next open (v0.10 hid it until the next launch).
+  - Final: minor (deferred): Linux only — PresenceIn is case-sensitive (v0.10 matched any case).
+  - Final: minor (deferred): net stats record ephemeral sockets under port 0 (v0.10 asked the OS).
+  - Final: minor (deferred): a probe re-post that fails with a real error is reported as
+    incomplete; the next poll recovers.
+  - Final: Ruling (reviewer declined to judge): "\??\game:\" names, opens relative to a real
+    directory handle, and a rename target on \Device\Band3Writes weren't seen in game; left as
+    they are — cost if wrong: such an open sees the game data alone.
+- Milestone F: done.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

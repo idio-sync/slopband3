@@ -23,4 +23,25 @@ uint32_t EnumeratedItems::Take(uint8_t* out, uint32_t* written) {
     return 0;
 }
 
+void ServedEnumerators::Add(uint32_t handle, uint32_t guest_block, std::shared_ptr<EnumeratedItems> items) {
+    std::lock_guard lock(mutex_);
+    entries_[handle] = Entry{guest_block, std::move(items)};
+}
+
+std::shared_ptr<EnumeratedItems> ServedEnumerators::Find(uint32_t handle, uint32_t guest_block) {
+    std::lock_guard lock(mutex_);
+    const auto it = entries_.find(handle);
+    if (it == entries_.end()) return nullptr;
+    if (it->second.guest_block != guest_block) {
+        entries_.erase(it);
+        return nullptr;
+    }
+    return it->second.items;
+}
+
+void ServedEnumerators::Close(uint32_t handle) {
+    std::lock_guard lock(mutex_);
+    entries_.erase(handle);
+}
+
 }  // namespace band3::content
