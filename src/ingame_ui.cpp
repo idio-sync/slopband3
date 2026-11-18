@@ -28,6 +28,7 @@
 #include "Launcher/ingame_settings_dialog.h"
 #include "Launcher/launcher_cvars.h"
 #include "Launcher/launcher_style.h"
+#include "Launcher/overlay_watch.h"
 #include "Launcher/ui/fps_counter.h"
 #include "Launcher/ui/theme.h"
 #include "Net/discord.h"
@@ -123,6 +124,10 @@ std::vector<band3::launcher::ui::Banner> TakeNotices() {
   return banners;
 }
 
+// the SDK's settings menu: one of v0.11's standard overlays, by the name its
+// hotkey setting (ui.bind.settings) carries
+constexpr std::string_view kSdkSettingsOverlay = "settings";
+
 }  // namespace
 
 struct InGameUI::Dialogs {
@@ -134,6 +139,8 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
   std::unique_ptr<band3::render::NativeViewDialog> native_view;
   bool hidden = false;
+  // "Every SDK setting": the SDK's overlay band3 asked for (UI thread)
+  band3::launcher::OverlayWatch all_settings;
 };
 
 InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
@@ -182,10 +189,24 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
                 const auto window = ui->GetNativeWindow();
                 return window ? window->window : nullptr;
               },
-          // v0.11's own settings are its overlays, on their own keys
-          .open_all_settings = [] { REXLOG_INFO("Settings: the SDK's settings are its own overlays on v0.11"); },
-          .close_all_settings = [] {},
-          .all_settings_open = [] { return false; },
+          // "Every SDK setting": the SDK's own "settings" overlay (its F4,
+          // ui.bind.settings), shown and hidden by name; posted, since the
+          // dialog asks while the dialogs draw and showing one adds a dialog
+          .open_all_settings =
+              [ui, &d] {
+                if (!ui) return;
+                d.all_settings.Asked();
+                ui->PostTask([ui] { ui->ShowOverlay(kSdkSettingsOverlay, true); });
+              },
+          .close_all_settings =
+              [ui, &d] {
+                if (!ui) return;
+                d.all_settings.Closed();
+                ui->PostTask([ui] { ui->ShowOverlay(kSdkSettingsOverlay, false); });
+              },
+          // v0.11 tells only whether any of the SDK's overlays shows
+          // (overlay_watch.h)
+          .all_settings_open = [ui, &d] { return ui && d.all_settings.Open(ui->IsAnyOverlayVisible()); },
           .open_instrument_lab = [ui] { if (ui) ui->PostTask([] { binds::Press("bind_instrument_lab"); }); },
           .quit = [&d] { if (d.host.quit) d.host.quit(); },
           .pc_menu_requested = [] { return band3::overshell::PcMenuRequested(); },

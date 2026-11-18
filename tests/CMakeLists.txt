@@ -108,6 +108,7 @@ add_executable(band3_tests
     game_overlay_paths_test.cpp
     enumerated_items_test.cpp
     legacy_options_test.cpp
+    overlay_watch_test.cpp
     window_capture_test.cpp
     save_import_test.cpp
     profiles_test.cpp

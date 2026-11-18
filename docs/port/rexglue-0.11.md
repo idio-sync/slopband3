@@ -448,7 +448,8 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
 - Task 3: Ruling: "Every SDK setting" in the pause menu opens nothing on v0.11 (the SDK's
   settings are its own overlays on their own keys; their names aren't public); achievement
   banners are off (v0.11 gives no public achievement registry to hear unlocks from, and has no
-  icon cache) — cost if wrong: those two features are missing until revisited.
+  icon cache) — cost if wrong: those two features are missing until revisited. (Every SDK
+  setting is back since: see "After E", plan item 2.)
 - Task 3: complete — BindKeysRunTheirActions, BindKeyChangesAndRemoval, BindActionRemovingBinds
   RED→GREEN (sdk 30/30). In game (fresh profile, a song on autoplay): `bind bind_pause_menu`
   opens band3's pause menu (log "Pause menu: opened", the song pauses), a typed Escape (Task 4's
@@ -1062,6 +1063,20 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   `type` dropping characters in keyboard search, GetFlagInfo's shared entry, the allocator/list
   HRESULTs on the present path, the renderer→gpu.driver watch, the destructor's callbacks, DRED
   order, the hid.drivers layer, ShownChanged's type.
+- "Every SDK setting" is back (plan item 2), reversing D's Task 3 ruling: the SDK's settings menu
+  is its standard "settings" overlay (its F4), and IUISystem::ShowOverlay/IsAnyOverlayVisible are
+  public; the name isn't in a header but is fixed by the overlay's hotkey setting,
+  ui.bind.settings. band3's pause menu shows and hides it by name (posted, as the dialog asks
+  mid-draw), and since v0.11 only says whether any overlay shows, OverlayWatch
+  (src/Launcher/overlay_watch.h) counts the one band3 asked for from the ask until it has shown
+  and gone, so F3's debug overlay opened later isn't taken for it. Coming back to the pause menu
+  from it (Escape, Close, F4, never opening) now Shows the pause screen again: without that, the
+  Escape that came back also closed the pause menu (seen in game). Its "Save to config" still
+  writes every non-default setting and drops the rest of band3.toml (v0.11's
+  SettingsRegistry::Save, as v0.10's did), which band3's note under it says. Unit tests (4,
+  overlay_watch_test.cpp) RED → GREEN; band3_tests 2012/2012. In game: Settings > search "sdk set"
+  > Every SDK setting opens the SDK's menu (every scope, band3's settings included) with band3's
+  note under it.
 
 ## Milestone E result
 

@@ -175,7 +175,9 @@ void InGameSettingsDialog::TogglePause() {
     }
     if (host_.all_settings_open && host_.all_settings_open()) {
         if (host_.close_all_settings) host_.close_all_settings();
+        // shown again, so the Escape that came back doesn't also close it
         SetView(View::kPause);
+        pause_->Show();
         return;
     }
     switch (view_) {
@@ -184,7 +186,9 @@ void InGameSettingsDialog::TogglePause() {
         break;
     // asked for and not open (yet): the song is paused already
     case View::kAllSettings:
+        if (host_.close_all_settings) host_.close_all_settings();
         SetView(View::kPause);
+        pause_->Show();
         break;
     case View::kPause:
     case View::kSettings:
@@ -588,7 +592,11 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
         if (all_settings) {
             all_settings_seen_ = true;
         } else if (all_settings_seen_ || ImGui::GetFrameCount() > view_frame_ + 30) {
+            // closed its own way (F4), or never opened: an ask still posted
+            // mustn't open it over the pause menu
+            if (!all_settings_seen_ && host_.close_all_settings) host_.close_all_settings();
             SetView(View::kPause);
+            pause_->Show();
         }
     }
     const bool box = request_box_.has_value();
@@ -705,6 +713,7 @@ void InGameSettingsDialog::DrawAllSettingsNote(ImGuiIO& io) {
         if (ImGui::Button("Close")) {
             if (host_.close_all_settings) host_.close_all_settings();
             SetView(View::kPause);
+            pause_->Show();
         }
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
