@@ -13,6 +13,7 @@
 #include "src/Game/SongCache.h"
 #include "src/Hooks/gold_star_guard.h"
 #include "src/Hooks/heap_track.h"
+#include "src/Hooks/overshell_power_off.h"
 #include "src/Net/local_address.h"
 #include "src/relaunch.h"
 #include "src/settings.h"
@@ -570,6 +571,12 @@ extern "C" REX_FUNC(DataInitFuncs) {
 	RegisterDTAFunc(ctx, base, "rb3e_get_track_count", GetTrackCountHandler);
 	RegisterDTAFunc(ctx, base, "rb3e_get_track_type", GetTrackTypeHandler);
 	RegisterDTAFunc(ctx, base, "rb3e_has_track_type", HasTrackTypeHandler);
+
+	// band3's own: the overshell's Turn Off Controller (overshell_power_off.h)
+	RegisterDTAFunc(ctx, base, "band3_can_power_off",
+	                band3::overshell_power_off::CanPowerOffHandler);
+	RegisterDTAFunc(ctx, base, "band3_power_off_controller",
+	                band3::overshell_power_off::PowerOffHandler);
 
 	// custom functions should go here
 }

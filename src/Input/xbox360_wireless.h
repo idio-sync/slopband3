@@ -47,6 +47,9 @@ Command Inquiry();
 // the ring light: quadrant 1-4 flashes, then stays lit (xpad's choice)
 Command Light(int quadrant);
 Command Rumble(uint8_t strong, uint8_t weak);
+// turns the controller off, as the guide button's menu does (xpad's
+// xpad360w_poweroff_controller); the channel then says it went away
+Command PowerOff();
 
 // the capabilities band3 reports for a controller with this subtype: band3's
 // own for each instrument (instruments.h), with the subtype kept

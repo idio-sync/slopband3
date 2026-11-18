@@ -13,6 +13,7 @@
 #include "src/Game/pc_text.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/overshell_power_off.h"
 
 // RB3Enhanced's six modifiers: added to the game's list when ModifierMgr is
 // made, named where the game's locale doesn't, and applied where RB3E applies
@@ -152,6 +153,8 @@ extern "C" REX_FUNC(Locale__Localize)
     const char* label = band3::modifiers::FallbackName(name);
     // the overshell's PC Menu (src/Hooks/overshell_pc_menu.cpp)
     if (!label) label = band3::overshell::FallbackName(name);
+    // the overshell's Turn Off Controller (overshell_power_off.h)
+    if (!label) label = band3::overshell_power_off::FallbackName(name);
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
