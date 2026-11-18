@@ -25,6 +25,10 @@ endif()
 
 # Sources
 file(GLOB_RECURSE BAND3_SOURCES src/*.cpp src/*.c)
+# Dear ImGui's DX12 backend, for band3's graphics driver's present (Windows only)
+if(NOT WIN32)
+    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/ThirdParty/imgui_backends/")
+endif()
 
 # The rexglue 0.11 port: what its later milestones rebuild on v0.11 (the native
 # GPU, band3's input system, the game:\ overlay and live content's XAM side)
@@ -162,6 +166,12 @@ endif()
 # counter's computer lines (src/resource_stats.cpp)
 if(WIN32)
     target_link_libraries(band3 PRIVATE pdh psapi)
+endif()
+
+# band3's own presentation with its graphics driver (src/Render/v011/present_d3d12.cpp)
+# and Dear ImGui's DX12 backend for the overlays (src/ThirdParty/imgui_backends)
+if(WIN32)
+    target_link_libraries(band3 PRIVATE d3d12 dxgi d3dcompiler)
 endif()
 
 # definitions, third-party and generated headers src/ compiles against,

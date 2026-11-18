@@ -1,5 +1,6 @@
 #include "band3_gpu_driver.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -14,8 +15,10 @@
 #include <rex/driver_registration.h>
 #include <rex/gpu/xenos_graphics_driver.h>
 #include <rex/logging/logger.h>
+#include <rex/platform/native_window.h>
 
 #include "src/Render/sync_gpu/sync_graphics_system.h"
+#include "src/Render/v011/present_d3d12.h"
 
 namespace band3::render {
 
@@ -28,7 +31,8 @@ void First(std::atomic<bool>& seen, std::string_view what) {
               std::hash<std::thread::id>{}(std::this_thread::get_id()) & 0xFFFF);
 }
 
-// the guest's GPU (sync_gpu); no picture yet (Milestone C, Task 4)
+// the guest's GPU (sync_gpu) and band3's own presentation (present_d3d12.h);
+// the native picture joins it in Task 5
 class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
  public:
   std::string_view GetName() const override { return kGpuDriverName; }
@@ -42,8 +46,11 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     gpu_.Detach();
   }
 
-  rex::Result<void> SetSurface(const rex::NativeWindow&) override {
+  rex::Result<void> SetSurface(const rex::NativeWindow& window) override {
     First(seen_[2], "SetSurface");
+    if (window.type != rex::NativeWindow::Type::kWin32 || !present_.Create(window.window)) {
+      return rex::Err(rex::ErrorCategory::kNotFound, "band3's driver can't present to this window");
+    }
     return rex::Ok();
   }
 
@@ -57,18 +64,28 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     gpu_.Detach();
   }
 
+  // a present a frame (Task 5 waits for the native picture's frames)
   rex::gpu::FrameStatus WaitForFrame(rex::u32 timeout_ms) override {
     First(seen_[5], "WaitForFrame");
-    std::this_thread::sleep_for(std::chrono::milliseconds(timeout_ms));
+    std::this_thread::sleep_for(std::chrono::milliseconds(std::min<rex::u32>(timeout_ms, 16)));
     return {};
   }
-  void ResizeSurface(rex::u32, rex::u32) override { First(seen_[6], "ResizeSurface"); }
+  void ResizeSurface(rex::u32 width, rex::u32 height) override {
+    First(seen_[6], "ResizeSurface");
+    present_.Resize(width, height);
+  }
   bool BeginPresent() override {
     First(seen_[7], "BeginPresent");
-    return false;
+    return present_.Begin();
   }
-  void EndPresent() override { First(seen_[8], "EndPresent"); }
-  void RenderOverlays(ImDrawData&) override { First(seen_[9], "RenderOverlays"); }
+  void EndPresent() override {
+    First(seen_[8], "EndPresent");
+    present_.End();
+  }
+  void RenderOverlays(ImDrawData& draw_data) override {
+    First(seen_[9], "RenderOverlays");
+    present_.Overlays(draw_data);
+  }
 
   void InitializeRingBuffer(rex::u32 address, rex::u32 size_log2) override {
     First(seen_[10], "InitializeRingBuffer");
@@ -90,6 +107,7 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
  private:
   std::array<std::atomic<bool>, 16> seen_{};
   sync_gpu::Band3GraphicsSystem gpu_;
+  PresentD3D12 present_;
 };
 
 std::unique_ptr<rex::IDriver> CreateBand3GpuDriver() { return std::make_unique<Band3GpuDriver>(); }

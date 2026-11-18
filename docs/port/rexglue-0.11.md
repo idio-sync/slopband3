@@ -552,6 +552,27 @@ renderer-advisor's outline (2026-11-18), summarized:
   boot_noshot + song_noshot pass, 20th Century Boy on autoplay with the score rising; log:
   3435 known registers, CP and vblank threads at 60 Hz, ring 32768 bytes, first XE_SWAP; quit
   clean.
+- Task 4: fixed on the way (a D gap) — band3's fonts were never loaded on v0.11 (v0.10's
+  OnConfigureFonts is gone), so every band3 dialog drew without text under either GPU; OnInit now
+  adds them to IUISystem::GetFonts().
+- Task 4: Ruling: Dear ImGui's DX12 backend is vendored at v1.92.5 (src/ThirdParty/
+  imgui_backends, MIT) with one marked band3 change (Alpha8 textures uploaded as RGBA); it runs
+  under the SDK's ImGui context, made current on the present thread only while it draws (the SDK
+  builds the frame on the UI thread and waits), started at SetSurface (before any frame, so the
+  fonts are textures it uploads) with CreateDeviceObjects (the SDK's frames never call its
+  NewFrame); the draw data's FramebufferScale is set to the back buffer over ImGui's logical size
+  (1024x576 at 125%) — cost if wrong: a race on ImGui's current context if the SDK ever builds a
+  frame while the present thread draws.
+- Task 4: Ruling: the swap chain follows the window's client size itself each Begin (a window
+  made minimized, as the harness's, is restored without a resize reaching the driver) — cost if
+  wrong: none seen.
+- Task 4: Ruling: the launcher stays off under band3's driver too: before a title BeginPresent
+  succeeds but the SDK's overlay hook (UISystem::DrawOverlays) never returns, so the pre-title
+  block is the SDK's frame build, not the driver's — needs upstream — cost if wrong: no launcher.
+- Task 4: complete — src/Render/v011/present_d3d12.* (flip-model swap chain, 3 buffers, fence per
+  buffer, DRED abort on device loss). In game with --gpu.driver=band3, window off-screen: band3's
+  pause menu (RB3 skin, fonts) and FPS counter draw on band3's own present, full window; the
+  harness's screenshot (window capture) shows it. Default boot passes.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

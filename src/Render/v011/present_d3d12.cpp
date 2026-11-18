@@ -1,0 +1,356 @@
+#include "present_d3d12.h"
+
+#ifdef _WIN32
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
+
+#include <array>
+#include <atomic>
+#include <cstdlib>
+#include <mutex>
+#include <vector>
+
+#include <imgui.h>
+
+#include <rex/logging/logger.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+
+#include "src/ThirdParty/imgui_backends/imgui_impl_dx12.h"
+
+namespace band3::render {
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+constexpr UINT kBuffers = 3;
+constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+constexpr UINT kSrvDescriptors = 256;
+
+// the device is gone: nothing here makes it again, so band3 stops with the
+// crash trace's DRED (crash_trace.h), as v0.10's sync GPU did
+[[noreturn]] void DeviceLost(HRESULT hr, const char* where) {
+  REXLOG_ERROR("gpu band3: the Direct3D 12 device was lost ({:#010x}, {}); band3 stops so the crash "
+               "report has the device's DRED (with dred on)",
+               uint32_t(hr), where);
+  std::abort();
+}
+
+bool Lost(HRESULT hr) {
+  return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG;
+}
+
+}  // namespace
+
+struct PresentD3D12::Impl {
+  ComPtr<IDXGIFactory4> factory;
+  ComPtr<ID3D12Device> device;
+  ComPtr<ID3D12CommandQueue> queue;
+  ComPtr<IDXGISwapChain3> swap_chain;
+  ComPtr<ID3D12DescriptorHeap> rtv_heap;
+  ComPtr<ID3D12DescriptorHeap> srv_heap;
+  UINT rtv_size = 0, srv_size = 0;
+  std::array<ComPtr<ID3D12Resource>, kBuffers> buffers;
+  std::array<ComPtr<ID3D12CommandAllocator>, kBuffers> allocators;
+  std::array<UINT64, kBuffers> fence_values{};
+  ComPtr<ID3D12GraphicsCommandList> list;
+  ComPtr<ID3D12Fence> fence;
+  HANDLE fence_event = nullptr;
+  UINT64 next_fence = 1;
+  UINT frame = 0;
+  HWND hwnd = nullptr;
+
+  std::atomic<uint32_t> want_width{0}, want_height{0};
+  uint32_t width = 0, height = 0;
+  bool imgui_ready = false;
+  bool in_present = false;
+
+  // the SRV descriptors ImGui's textures take
+  std::mutex srv_mutex;
+  std::vector<UINT> free_srvs;
+
+  ~Impl() {
+    if (queue) WaitIdle();
+    if (imgui_ready) ImGui_ImplDX12_Shutdown();
+    if (fence_event) CloseHandle(fence_event);
+  }
+
+  void WaitIdle() {
+    const UINT64 value = next_fence++;
+    if (FAILED(queue->Signal(fence.Get(), value))) return;
+    if (fence->GetCompletedValue() < value) {
+      fence->SetEventOnCompletion(value, fence_event);
+      WaitForSingleObject(fence_event, 5000);
+    }
+  }
+
+  void MakeTargets() {
+    const D3D12_CPU_DESCRIPTOR_HANDLE start = rtv_heap->GetCPUDescriptorHandleForHeapStart();
+    for (UINT i = 0; i < kBuffers; i++) {
+      swap_chain->GetBuffer(i, IID_PPV_ARGS(&buffers[i]));
+      D3D12_CPU_DESCRIPTOR_HANDLE rtv{start.ptr + SIZE_T(i) * rtv_size};
+      device->CreateRenderTargetView(buffers[i].Get(), nullptr, rtv);
+    }
+  }
+
+  static void AllocSrv(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE* cpu,
+                       D3D12_GPU_DESCRIPTOR_HANDLE* gpu) {
+    auto* self = static_cast<Impl*>(info->UserData);
+    std::lock_guard lock(self->srv_mutex);
+    if (self->free_srvs.empty()) {
+      REXLOG_ERROR("gpu band3: out of texture descriptors for the overlays");
+      cpu->ptr = 0;
+      gpu->ptr = 0;
+      return;
+    }
+    const UINT index = self->free_srvs.back();
+    self->free_srvs.pop_back();
+    cpu->ptr = self->srv_heap->GetCPUDescriptorHandleForHeapStart().ptr + SIZE_T(index) * self->srv_size;
+    gpu->ptr = self->srv_heap->GetGPUDescriptorHandleForHeapStart().ptr + UINT64(index) * self->srv_size;
+  }
+
+  static void FreeSrv(ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D12_GPU_DESCRIPTOR_HANDLE) {
+    auto* self = static_cast<Impl*>(info->UserData);
+    if (!cpu.ptr) return;
+    std::lock_guard lock(self->srv_mutex);
+    self->free_srvs.push_back(
+        UINT((cpu.ptr - self->srv_heap->GetCPUDescriptorHandleForHeapStart().ptr) / self->srv_size));
+  }
+
+  // ImGui's renderer, on the first overlays (ImGui's context is the SDK's)
+  bool EnsureImGui() {
+    if (imgui_ready) return true;
+    if (!ImGui::GetCurrentContext()) return false;
+    ImGui_ImplDX12_InitInfo info;
+    info.Device = device.Get();
+    info.CommandQueue = queue.Get();
+    info.NumFramesInFlight = int(kBuffers);
+    info.RTVFormat = kFormat;
+    info.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    info.UserData = this;
+    info.SrvDescriptorHeap = srv_heap.Get();
+    info.SrvDescriptorAllocFn = &AllocSrv;
+    info.SrvDescriptorFreeFn = &FreeSrv;
+    // its pipeline is made in its NewFrame, which the SDK's frames don't call
+    imgui_ready = ImGui_ImplDX12_Init(&info) && ImGui_ImplDX12_CreateDeviceObjects();
+    if (!imgui_ready) {
+      REXLOG_ERROR("gpu band3: Dear ImGui's DX12 renderer didn't start; no overlays");
+      return false;
+    }
+    // textures made before this renderer (the fonts) carry another's ids:
+    // made again, here
+    int remade = 0;
+    for (ImTextureData* texture : ImGui::GetPlatformIO().Textures) {
+      if (texture->BackendUserData || texture->Status == ImTextureStatus_Destroyed) continue;
+      texture->SetTexID(ImTextureID_Invalid);
+      texture->SetStatus(ImTextureStatus_WantCreate);
+      remade++;
+    }
+    REXLOG_INFO("gpu band3: Dear ImGui's DX12 renderer up; {} texture(s) to upload again", remade);
+    return imgui_ready;
+  }
+};
+
+PresentD3D12::PresentD3D12() : impl_(std::make_unique<Impl>()) {}
+PresentD3D12::~PresentD3D12() = default;
+
+bool PresentD3D12::Create(void* hwnd_ptr) {
+  Impl& s = *impl_;
+  s.hwnd = static_cast<HWND>(hwnd_ptr);
+  if (!s.hwnd) return false;
+  if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&s.factory))) ||
+      FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device)))) {
+    REXLOG_ERROR("gpu band3: couldn't make a Direct3D 12 device");
+    return false;
+  }
+  D3D12_COMMAND_QUEUE_DESC queue_desc{};
+  queue_desc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+  if (FAILED(s.device->CreateCommandQueue(&queue_desc, IID_PPV_ARGS(&s.queue)))) return false;
+
+  RECT client{};
+  GetClientRect(s.hwnd, &client);
+  s.width = std::max<LONG>(client.right, 1);
+  s.height = std::max<LONG>(client.bottom, 1);
+  DXGI_SWAP_CHAIN_DESC1 desc{};
+  desc.Width = s.width;
+  desc.Height = s.height;
+  desc.Format = kFormat;
+  desc.SampleDesc.Count = 1;
+  desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  desc.BufferCount = kBuffers;
+  desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  ComPtr<IDXGISwapChain1> swap_chain1;
+  if (FAILED(s.factory->CreateSwapChainForHwnd(s.queue.Get(), s.hwnd, &desc, nullptr, nullptr, &swap_chain1)) ||
+      FAILED(swap_chain1.As(&s.swap_chain))) {
+    REXLOG_ERROR("gpu band3: couldn't make the swap chain");
+    return false;
+  }
+  s.factory->MakeWindowAssociation(s.hwnd, DXGI_MWA_NO_ALT_ENTER);
+
+  D3D12_DESCRIPTOR_HEAP_DESC rtv_desc{};
+  rtv_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+  rtv_desc.NumDescriptors = kBuffers;
+  D3D12_DESCRIPTOR_HEAP_DESC srv_desc{};
+  srv_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+  srv_desc.NumDescriptors = kSrvDescriptors;
+  srv_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+  if (FAILED(s.device->CreateDescriptorHeap(&rtv_desc, IID_PPV_ARGS(&s.rtv_heap))) ||
+      FAILED(s.device->CreateDescriptorHeap(&srv_desc, IID_PPV_ARGS(&s.srv_heap)))) {
+    return false;
+  }
+  s.rtv_size = s.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+  s.srv_size = s.device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+  for (UINT i = kSrvDescriptors; i > 0; i--) s.free_srvs.push_back(i - 1);
+  for (auto& allocator : s.allocators) {
+    if (FAILED(s.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)))) {
+      return false;
+    }
+  }
+  if (FAILED(s.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.allocators[0].Get(), nullptr,
+                                         IID_PPV_ARGS(&s.list))) ||
+      FAILED(s.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s.fence)))) {
+    return false;
+  }
+  s.list->Close();
+  s.fence_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  s.MakeTargets();
+  // ImGui's renderer now, before the SDK's first overlay frame, so its fonts
+  // are built for a renderer that takes textures (SetSurface runs on the UI
+  // thread, before any frame)
+  if (rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem)) {
+    if (ImGuiContext* context = ui->GetImGuiIO().Ctx) {
+      ImGuiContext* previous = ImGui::GetCurrentContext();
+      ImGui::SetCurrentContext(context);
+      s.EnsureImGui();
+      ImGui::SetCurrentContext(previous);
+    }
+  }
+  REXLOG_INFO("gpu band3: presenting with its own Direct3D 12 swap chain ({}x{})", s.width, s.height);
+  return true;
+}
+
+void PresentD3D12::Resize(uint32_t width, uint32_t height) {
+  impl_->want_width.store(width);
+  impl_->want_height.store(height);
+}
+
+bool PresentD3D12::Begin() {
+  Impl& s = *impl_;
+  if (!s.swap_chain) return false;
+  if (IsIconic(s.hwnd)) return false;
+  uint32_t want_w = s.want_width.exchange(0), want_h = s.want_height.exchange(0);
+  // the window's own size too: a window made minimized (the harness's) is
+  // restored without a resize reaching the driver
+  RECT client{};
+  if (GetClientRect(s.hwnd, &client) && client.right > 0 && client.bottom > 0) {
+    want_w = uint32_t(client.right);
+    want_h = uint32_t(client.bottom);
+  }
+  if (want_w && want_h && (want_w != s.width || want_h != s.height)) {
+    s.WaitIdle();
+    for (auto& buffer : s.buffers) buffer.Reset();
+    const HRESULT hr = s.swap_chain->ResizeBuffers(kBuffers, want_w, want_h, kFormat, 0);
+    if (Lost(hr)) DeviceLost(hr, "ResizeBuffers");
+    if (SUCCEEDED(hr)) {
+      s.width = want_w;
+      s.height = want_h;
+      REXLOG_INFO("gpu band3: swap chain now {}x{}", want_w, want_h);
+    }
+    s.MakeTargets();
+  }
+  s.frame = s.swap_chain->GetCurrentBackBufferIndex();
+  // the buffer's last use is done
+  const UINT64 wait = s.fence_values[s.frame];
+  if (wait && s.fence->GetCompletedValue() < wait) {
+    s.fence->SetEventOnCompletion(wait, s.fence_event);
+    WaitForSingleObject(s.fence_event, 5000);
+  }
+  ID3D12CommandAllocator* allocator = s.allocators[s.frame].Get();
+  allocator->Reset();
+  s.list->Reset(allocator, nullptr);
+  D3D12_RESOURCE_BARRIER barrier{};
+  barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+  barrier.Transition.pResource = s.buffers[s.frame].Get();
+  barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+  barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+  barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+  s.list->ResourceBarrier(1, &barrier);
+  D3D12_CPU_DESCRIPTOR_HANDLE rtv{s.rtv_heap->GetCPUDescriptorHandleForHeapStart().ptr + SIZE_T(s.frame) * s.rtv_size};
+  const float black[4] = {0, 0, 0, 1};
+  s.list->ClearRenderTargetView(rtv, black, 0, nullptr);
+  s.list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+  s.in_present = true;
+  return true;
+}
+
+void PresentD3D12::Overlays(ImDrawData& draw_data) {
+  Impl& s = *impl_;
+  if (!s.in_present) return;
+  // The SDK's ImGui context is current on the UI thread only; it built this
+  // frame there and waits while the renderer draws it, so the backend (whose
+  // state is the context's) runs under it here, and the context goes back
+  rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem);
+  ImGuiContext* context = ui ? ui->GetImGuiIO().Ctx : nullptr;
+  if (!context) return;
+  ImGuiContext* previous = ImGui::GetCurrentContext();
+  ImGui::SetCurrentContext(context);
+  if (s.EnsureImGui()) {
+    // ImGui works in the window's logical size (1024x576 at 125%); the back
+    // buffer is its pixels
+    if (draw_data.DisplaySize.x > 0 && draw_data.DisplaySize.y > 0) {
+      draw_data.FramebufferScale =
+          ImVec2(float(s.width) / draw_data.DisplaySize.x, float(s.height) / draw_data.DisplaySize.y);
+    }
+    ID3D12DescriptorHeap* heaps[] = {s.srv_heap.Get()};
+    s.list->SetDescriptorHeaps(1, heaps);
+    ImGui_ImplDX12_RenderDrawData(&draw_data, s.list.Get());
+  }
+  ImGui::SetCurrentContext(previous);
+}
+
+void PresentD3D12::End() {
+  Impl& s = *impl_;
+  if (!s.in_present) return;
+  s.in_present = false;
+  D3D12_RESOURCE_BARRIER barrier{};
+  barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+  barrier.Transition.pResource = s.buffers[s.frame].Get();
+  barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+  barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+  barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+  s.list->ResourceBarrier(1, &barrier);
+  s.list->Close();
+  ID3D12CommandList* lists[] = {s.list.Get()};
+  s.queue->ExecuteCommandLists(1, lists);
+  const HRESULT hr = s.swap_chain->Present(1, 0);
+  if (Lost(hr)) DeviceLost(hr, "Present");
+  const UINT64 value = s.next_fence++;
+  s.queue->Signal(s.fence.Get(), value);
+  s.fence_values[s.frame] = value;
+}
+
+}  // namespace band3::render
+
+#else
+
+namespace band3::render {
+
+struct PresentD3D12::Impl {};
+PresentD3D12::PresentD3D12() = default;
+PresentD3D12::~PresentD3D12() = default;
+bool PresentD3D12::Create(void*) { return false; }
+void PresentD3D12::Resize(uint32_t, uint32_t) {}
+bool PresentD3D12::Begin() { return false; }
+void PresentD3D12::Overlays(ImDrawData&) {}
+void PresentD3D12::End() {}
+
+}  // namespace band3::render
+
+#endif

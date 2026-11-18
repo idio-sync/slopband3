@@ -62,6 +62,7 @@
 #include "Launcher/launcher_dialog.h"
 #include "Launcher/launcher_platform.h"
 #include "Launcher/launcher_start.h"
+#include "Launcher/launcher_style.h"
 #include "Launcher/mic_meter.h"
 #include "Lights/lights.h"
 #include "Net/discord.h"
@@ -153,6 +154,9 @@ class Band3App : public rex::app::TitleApp {
                 rex::cvar::GetFlagByName("app.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
     app_context_ = std::make_unique<rex::ui::WindowedAppContext>(&GetUI());
+    // band3's fonts (the launcher's and its RB3 theme's), as v0.10's
+    // OnConfigureFonts added them; v0.11 takes fonts here
+    band3::launcher::AddLauncherFonts(&GetUI().GetFonts());
     // band3's dialogs (src/sdk_compat/ui_host.h) go on the UI system from here
     dialog_host_ = band3::ui::MakeUISystemHost(GetUI());
     band3::ui::SetDialogHost(dialog_host_.get());
