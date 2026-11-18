@@ -65,7 +65,8 @@ constexpr UINT kSrvDescriptors = 1024;
 }
 
 bool Lost(HRESULT hr) {
-  return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG;
+  return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG ||
+         hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
 }
 
 }  // namespace
@@ -393,6 +394,14 @@ bool PresentD3D12::Begin() {
       s.width = want_w;
       s.height = want_h;
       REXLOG_INFO("gpu band3: swap chain now {}x{}", want_w, want_h);
+    } else {
+      // tried again each frame at the old size; told once for each size
+      static std::pair<uint32_t, uint32_t> told{};
+      if (told != std::pair<uint32_t, uint32_t>(want_w, want_h)) {
+        told = {want_w, want_h};
+        REXLOG_ERROR("gpu band3: couldn't resize the swap chain to {}x{} ({:#010x}); staying at {}x{}",
+                     want_w, want_h, uint32_t(hr), s.width, s.height);
+      }
     }
     s.MakeTargets();
   }

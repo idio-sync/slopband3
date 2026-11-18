@@ -3,7 +3,7 @@
 // a Direct3D 12 flip-model swap chain on the game's window, cleared each
 // present, with the UI system's overlays (band3's dialogs, the SDK's) drawn on
 // it by Dear ImGui's DX12 backend, textures included (ImGui 1.92's
-// RendererHasTextures). The native picture joins it in Task 5. Driven by the
+// RendererHasTextures), over the native renderer's picture. Driven by the
 // SDK's present thread (Begin, Overlays, End), set up from SetSurface. A lost
 // device aborts so the crash trace has DRED, as on v0.10. Windows only.
 

@@ -56,6 +56,12 @@ void BlockGameRead(rex::xam::X_INPUT_STATE& state);
 // rest of the run. hid_instruments, midi_drums*, midi_keys* and midi_guitar* restart band3's
 // own drivers inside it; an input_backend change applies only when band3
 // starts again, which the launcher's Play does for it (InputBackendChanged).
+//
+// rexglue 0.11 port: this block, CreateInputSystem and PrepareInputSystem are
+// v0.10's (input_system.cpp, left out of the Windows build). On v0.11 band3's
+// "band3" hid driver owns every pad (Input/v011/seat_driver.h), the launcher
+// is a dialog on the game's own window, and the functions below come from
+// Input/v011/seat_players.cpp, as their notes say.
 
 // Builds the input system for the settings as they are and shows it the
 // window, so the SDL driver opens the gamepads (it starts SDL's gamepad
@@ -73,11 +79,14 @@ void PrepareInputSystem(rex::ui::Window* window);
 // and reads its base note as it plays; the MIDI guitar's for its ports or
 // midi_guitar, and reads its channels, tuning and pedal as it plays. Cheap
 // when nothing changed, so call it every frame.
+// rexglue 0.11: follows the player settings alone (FollowPlayerSettings); the
+// HID and MIDI drivers start only as band3 does.
 void ApplyInputSettings();
 
 // input_backend names another backend than the launcher's input system uses
 // (as the SDK reads it: anything but "xinput" on Windows is SDL), so it
 // applies only once band3 restarts. False once the game has the system.
+// rexglue 0.11: always false; the seat driver's SDL driver is the only backend.
 bool InputBackendChanged();
 
 // Follows left_out_controllers and leave_out_deck_controls, which the
@@ -127,6 +136,8 @@ std::optional<Caps360> GameDrumCaps(uint32_t user, const Caps360& reported);
 // player's devices the game reads first. Every read makes the SDK look for
 // devices again, so read the capabilities when the device list is taken, and
 // only the state every frame.
+// rexglue 0.11: the seat driver reads a device's own state, in game too (the
+// Instrument Lab), without touching any player's.
 std::optional<Caps360> ReadInputCaps(uint64_t id);
 std::optional<Gamepad360> ReadInputState(uint64_t id);
 

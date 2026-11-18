@@ -42,6 +42,41 @@ TEST_CASE("BindKeyChangesAndRemoval") {
   CHECK_FALSE(table.Press("bind_instrument_lab"));
 }
 
+// band3's key listener marks a bound key handled, so the game's keyboard and
+// the SDK's own binds don't also take it (v0.10's binds consumed their keys)
+TEST_CASE("BindTableTellsItsKeys") {
+  BindTable table;
+  table.Set("bind_pause_menu", VirtualKey::kEscape, [] {});
+  CHECK(table.HasKey(VirtualKey::kEscape));
+  CHECK_FALSE(table.HasKey(VirtualKey::kF6));
+  CHECK_FALSE(table.HasKey(VirtualKey::kNone));
+  table.SetKey("bind_pause_menu", VirtualKey::kNone);
+  CHECK_FALSE(table.HasKey(VirtualKey::kEscape));
+}
+
+// a bind rebound in the settings takes its new key at once (v0.10 read it each
+// key): the key's name is parsed again only when the setting's text changes
+TEST_CASE("BindKeyFollowsItsSetting") {
+  BindTable table;
+  int lab = 0, parses = 0;
+  table.Set("bind_instrument_lab", VirtualKey::kF6, [&] { lab++; });
+  const auto parse = [&](std::string_view name) {
+    parses++;
+    return name == "F5" ? VirtualKey::kF5 : VirtualKey::kF6;
+  };
+  table.FollowKeyName("bind_instrument_lab", "F6", parse);
+  table.FollowKeyName("bind_instrument_lab", "F6", parse);
+  CHECK(parses == 1);
+  table.FollowKeyName("bind_instrument_lab", "F5", parse);
+  CHECK(parses == 2);
+  CHECK_FALSE(table.OnKeyDown(VirtualKey::kF6, false));
+  CHECK(table.OnKeyDown(VirtualKey::kF5, false));
+  CHECK(lab == 1);
+  // a bind that isn't in the table: nothing
+  table.FollowKeyName("bind_nothing", "F7", parse);
+  CHECK(parses == 2);
+}
+
 // an action may remove binds (a dialog going) while the table runs it
 TEST_CASE("BindActionRemovingBinds") {
   BindTable table;

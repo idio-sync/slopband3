@@ -100,7 +100,13 @@ class MouseMenusListener final : public rex::ui::IUIEventListener {
 public:
     explicit MouseMenusListener(rex::ui::IUISystem& ui) : ui_(ui) {}
 
-    void OnUIEvent(const rex::ui::UIEvent&) override {}
+    // v0.11 tells focus changes here (UIEvent::kFocus), not as an input event:
+    // a button let go in another window never comes up, so what's held goes
+    void OnUIEvent(const rex::ui::UIEvent& e) override {
+        if (e.GetType() != rex::ui::UIEvent::Type::kFocus) return;
+        std::lock_guard<std::mutex> lock(State().mutex);
+        State().mouse.Clear();
+    }
 
     void OnInputEvent(rex::InputEvent& e) override {
         switch (e.type) {

@@ -31,11 +31,23 @@ class BindTable {
   // the settings of every bind, for following their keys
   std::vector<std::string> Settings() const;
 
+  // whether a bind is on `key` (band3's listener marks such a key handled, so
+  // the game's keyboard doesn't also take it)
+  bool HasKey(rex::VirtualKey key) const;
+
+  // the bind named `setting` takes the key its setting now names: `name` is
+  // the setting's text, parsed with `parse` only when it differs from the last
+  // text this saw for the bind
+  void FollowKeyName(std::string_view setting, std::string_view name,
+                     const std::function<rex::VirtualKey(std::string_view)>& parse);
+
  private:
   struct Bind {
     std::string setting;
     rex::VirtualKey key;
     std::function<void()> action;
+    std::string key_name;  // FollowKeyName's last text; empty before the first
+    bool followed = false;
   };
   std::vector<Bind> binds_;
 };

@@ -47,6 +47,8 @@ std::vector<std::string> g_pending_names;
 std::vector<rex::VirtualKey> g_pending_keys;
 std::vector<std::function<void()>> g_pending_work;
 
+rex::VirtualKey ParseKey(std::string_view name);
+
 class BindRunner final : public rex::ui::ImGuiDialog {
  public:
   BindRunner() : rex::ui::ImGuiDialog(nullptr) {}
@@ -61,6 +63,11 @@ class BindRunner final : public rex::ui::ImGuiDialog {
       names.swap(g_pending_names);
       keys.swap(g_pending_keys);
       work.swap(g_pending_work);
+    }
+    // a bind rebound in the settings takes its new key now (parsed again only
+    // when its setting's text changed)
+    for (const std::string& setting : g_table.Settings()) {
+      g_table.FollowKeyName(setting, rex::cvar::GetFlagByName(setting), ParseKey);
     }
     for (const rex::VirtualKey key : keys) g_table.OnKeyDown(key, false);
     for (const std::string& name : names) g_table.Press(name);
@@ -97,7 +104,11 @@ class KeyListener final : public rex::ui::IUIEventListener {
     // a key keyboard search took (typing in the song list) isn't a bind's
     if (event.type != rex::InputEvent::Type::kKeyDown || event.handled) return;
     // keys typed into a text field are the field's
-    if (ImGuiWantsText() || event.repeat || event.key == rex::VirtualKey::kNone) return;
+    if (ImGuiWantsText() || event.key == rex::VirtualKey::kNone) return;
+    // a bound key is band3's, its repeats too: the game's keyboard and the
+    // SDK's own binds don't also take it (as v0.10's binds consumed theirs)
+    if (g_table.HasKey(event.key)) event.handled = true;
+    if (event.repeat) return;
     std::lock_guard lock(g_pending_mutex);
     g_pending_keys.push_back(event.key);
   }

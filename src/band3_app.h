@@ -94,9 +94,9 @@ class Band3App : public rex::app::TitleApp {
   Band3App() : TitleApp("band3", kPPCImageConfig) {}
 
  protected:
-  // band3's modules compiled into the program: its input driver
-  // the SDK's SDL input module, which band3's input driver starts itself (it
-  // owns every pad, so hid.drivers names only it)
+  // the SDK's SDL input module, loaded for band3's input driver to start
+  // itself (band3's owns every pad, so hid.drivers names only it, and the app
+  // would otherwise open no SDL module)
   void OnModules(std::vector<std::string>& modules) override {
     modules.push_back(band3::input::kSdlModule);
   }
@@ -126,7 +126,7 @@ class Band3App : public rex::app::TitleApp {
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
     }
-    // band3's input driver (src/Input/v011) ahead of the SDK's
+    // band3's input driver (src/Input/v011) alone: it owns every pad
     (void)settings.SetText(rex::SettingLayer::kTitle, "hid.drivers", band3::input::kHidDrivers);
     // renderer picks the graphics driver (gpu.driver, read once as the drivers
     // start): band3's for native, the SDK's emulated GPU otherwise

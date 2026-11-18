@@ -3,6 +3,7 @@
 #include "src/sdk_compat/cvar.h"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -65,6 +66,21 @@ std::map<std::string, std::string, std::less<>>& SdkNames() {
   return names;
 }
 
+// FindSdk's names searched for and not found, when, and the ambiguous ones it
+// has warned about; callers come from any thread, some without Mutex() held
+std::mutex& SdkCacheMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+std::map<std::string, std::chrono::steady_clock::time_point, std::less<>>& SdkMisses() {
+  static std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> misses;
+  return misses;
+}
+std::set<std::string, std::less<>>& SdkWarned() {
+  static std::set<std::string, std::less<>> warned;
+  return warned;
+}
+
 // entries made for SDK settings (GetFlagInfo), kept so the pointers stay good
 std::map<std::string, std::unique_ptr<FlagEntry>, std::less<>>& SdkEntries() {
   static std::map<std::string, std::unique_ptr<FlagEntry>, std::less<>> entries;
@@ -115,10 +131,17 @@ SettingBase* FindSdk(std::string_view name) {
       if (auto found = registry.Find(new_name)) return *found;
     }
   }
+  // a miss is looked for again a while later (an SDK owner may register after
+  // startup), so a frame's lookups don't each walk the registry
+  constexpr auto kMissRetry = std::chrono::seconds(1);
+  std::lock_guard cache_lock(SdkCacheMutex());
+  auto& misses = SdkMisses();
   auto& names = SdkNames();
   if (auto it = names.find(name); it != names.end()) {
     if (auto found = registry.Find(it->second)) return *found;
   }
+  const auto now = std::chrono::steady_clock::now();
+  if (auto it = misses.find(name); it != misses.end() && now - it->second < kMissRetry) return nullptr;
   const std::string suffix = "." + std::string(name);
   SettingBase* match = nullptr;
   int matches = 0;
@@ -129,10 +152,12 @@ SettingBase* FindSdk(std::string_view name) {
     }
   }
   if (matches == 1) {
+    misses.erase(std::string(name));
     names.emplace(std::string(name), match->GetName());
     return match;
   }
-  if (matches > 1) {
+  misses.insert_or_assign(std::string(name), now);
+  if (matches > 1 && SdkWarned().emplace(name).second) {
     REXLOG_WARN("settings: '{}' names {} SDK settings; give the full name", name, matches);
   }
   return nullptr;
@@ -474,7 +499,12 @@ void ResetAllForTesting() {
     Watches().clear();
     for (FlagEntry& e : Entries()) (void)e.setting().Reset();
     Pending().clear();
-    SdkNames().clear();
+    {
+      std::lock_guard cache_lock(SdkCacheMutex());
+      SdkNames().clear();
+      SdkMisses().clear();
+      SdkWarned().clear();
+    }
     g_finalized = false;
     if (band3::sdk_compat::g_registered) {
       GetSettingsRegistry().Unregister(band3::sdk_compat::Owner());

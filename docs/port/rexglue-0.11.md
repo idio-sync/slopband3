@@ -1033,6 +1033,35 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   investigated yet: likely band3's own v0.11 present (C) stalling the queue the renderer waits
   on, and the game thread's extra CPU is its own question; seen at 1280x720 too (the fullscreen
   check). Needs a run on the console session to rule out an RDP-only effect.
+- Deferred minors triaged (2026-11-18, plan item 5). Closed:
+  - D's "bind keys aren't marked handled": band3's key listener marks a bound key handled, its
+    repeats too (BindTable::HasKey), so Escape/F6/F10/[ ] no longer also reach the game's keyboard
+    or the SDK's binds.
+  - D's "a bind's key is read once at Register": the bind runner follows each bind's setting every
+    frame and parses it again only when its text changes (BindTable::FollowKeyName).
+  - D's "mouse menus' focus-lost Clear never runs": the listener clears on UIEvent::kFocus.
+  - F's "copy-up copies in place": CopyUp copies to `<name>.band3-copying` and renames, so a copy
+    cut short (crash, full disk) is never taken as the copied file; the mutex already kept
+    band3's own threads apart.
+  - Task-list "FindSdk misses aren't cached": a miss is searched for again at most once a second
+    (an SDK owner may still register after startup), the ambiguous-name WARN is once per name,
+    the caches have their own mutex (SetAt reaches FindSdk without Mutex() held). The rename
+    table already had user_data_root/game_data_root/cache_root.
+  - C's ResizeBuffers failure is logged once per size wanted; Lost() counts
+    DXGI_ERROR_DRIVER_INTERNAL_ERROR as device loss.
+  - Stale comments: renderer_mode.h (OnPreSetup), present_d3d12.h ("joins it in Task 5"),
+    band3_app.h (OnModules, hid.drivers), input_system.h (v0.10 block, ApplyInputSettings,
+    InputBackendChanged, ReadInputCaps notes). "renderer locked to emulated" was already gone.
+  - E's "SeatTable::Forget isn't called": closed by 5fea04d above.
+  - The "mount trailing separator" check with 10+ packages: 37 packs (50 with DLC) list and a DLC
+    song plays (the big-packages run above).
+  Tests: BindTableTellsItsKeys and BindKeyFollowsItsSetting RED → GREEN, band3_sdk_tests 38/38,
+  ctest 1/1. In game: Escape opens and closes the pause menu; `set bind_pause_menu Tab` then
+  Escape opens nothing and Tab opens it (window shots), bind set back. Still open: the copy-up's
+  delete-brings-back-shipped-file, Linux PresenceIn case, the net-stats/probe minors, D's harness
+  `type` dropping characters in keyboard search, GetFlagInfo's shared entry, the allocator/list
+  HRESULTs on the present path, the renderer→gpu.driver watch, the destructor's callbacks, DRED
+  order, the hid.drivers layer, ShownChanged's type.
 
 ## Milestone E result
 

@@ -12,7 +12,8 @@
 //   Default on Windows.
 // - emulated: the emulated GPU (the SDK's xenos plugin) alone.
 // - both: side by side, native picture shown, F8 toggles (A/B).
-// Whether the emulated GPU runs is fixed at Band3App::OnPreSetup, so switching
+// Whether the emulated GPU runs is fixed as the graphics driver starts
+// (rexglue 0.11: Band3App::OnConfigure maps renderer to gpu.driver), so switching
 // to or from native needs a restart; emulated <-> both applies at once.
 // Pure rules for the unit tests; renderer_switch.h runs them.
 // MigrateEmulatedGpu handles the retired emulated_gpu setting.

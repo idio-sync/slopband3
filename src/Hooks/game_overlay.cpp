@@ -148,8 +148,15 @@ bool CopyUp(const GameOverlay& overlay, const std::string& relative) {
   const auto to = band3::content::HostPathIn(overlay.writes, relative);
   std::error_code ec;
   std::filesystem::create_directories(to.parent_path(), ec);
-  std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
+  // under a temporary name first: a copy cut short (a crash, a full disk)
+  // would otherwise be taken as the copied file from then on
+  auto partial = to;
+  partial += L".band3-copying";
+  std::filesystem::copy_file(from, partial, std::filesystem::copy_options::overwrite_existing, ec);
+  if (!ec) std::filesystem::rename(partial, to, ec);
   if (ec) {
+    std::error_code ignored;
+    std::filesystem::remove(partial, ignored);
     REXLOG_ERROR("game:\\{} stays read-only: can't copy it to {} ({})", relative,
                  rex::string::PathToUTF8(to), ec.message());
     return false;
