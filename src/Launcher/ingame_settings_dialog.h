@@ -54,6 +54,9 @@ struct OnlineHost {
     std::function<bool()> lan_on;
     std::function<lan::Status()> lan_status;
     std::function<std::string(uint64_t session)> lan_join;
+    // Liveless' join from outside the game's menus (liveless_join::GetStatus):
+    // a LAN join's banners follow its wait for the game to go online
+    std::function<ui::JoinWait()> join_wait;
     // the port this game plays online on (liveless_port)
     std::function<int()> liveless_port;
 };
@@ -239,6 +242,7 @@ private:
     ui::BannerQueue banners_;
     ui::DiscordBanners discord_banners_;
     ui::RoomsBanners rooms_banners_;
+    ui::LanBanners lan_banners_;
     // a Discord friend's join request, one at a time: its box, whose it is,
     // and the request answered and not yet off the worker's queue
     std::optional<ui::Box> request_box_;

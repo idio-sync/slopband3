@@ -199,7 +199,8 @@ void RoomsBanners::Asked(const std::string& code, const std::string& error, Bann
     banners.Show({.key = "rooms", .title = "Rooms", .line = "Asking for " + code + "..."}, now);
 }
 
-void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now) {
+void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now,
+                          bool lan_join) {
     // the state before the overlay first looked is no news
     if (!seen_) {
         seen_ = true;
@@ -211,7 +212,7 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         port_check_ = status.port_check;
         return;
     }
-    if (status.join_waiting_online && !waiting_) {
+    if (status.join_waiting_online && !waiting_ && !lan_join) {
         banners.Show({.key = "rooms", .title = "Rooms", .line = "Going online to join..."}, now);
     }
     waiting_ = status.join_waiting_online;
@@ -225,7 +226,7 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         banners.Show({.key = "rooms", .title = "Rooms", .line = status.error, .error = true}, now);
     }
     error_ = status.error;
-    if (status.join_error != join_error_ && !status.join_error.empty()) {
+    if (status.join_error != join_error_ && !status.join_error.empty() && !lan_join) {
         banners.Show({.key = "rooms", .title = "Rooms", .line = status.join_error, .error = true}, now);
     }
     join_error_ = status.join_error;
@@ -239,6 +240,47 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
                      now);
     }
     port_check_ = status.port_check;
+}
+
+void LanBanners::Show(std::string line, bool error, BannerQueue& banners, OnlineClock::time_point now) {
+    banners.Show({.key = "lan", .title = "LAN Play", .line = std::move(line), .error = error}, now);
+}
+
+void LanBanners::Asked(const std::string& name, const std::string& error, const JoinWait& after,
+                       BannerQueue& banners, OnlineClock::time_point now) {
+    if (!error.empty()) {
+        active_ = false;
+        Show(error, true, banners, now);
+        return;
+    }
+    active_ = true;
+    name_ = name;
+    waiting_ = after.waiting;
+    // lan::Join cleared it: anything from here on is this join's
+    error_ = after.error;
+    until_ = now + kWatchFor;
+    Show(waiting_ ? "Going online to join..." : "Joining " + name_ + "...", false, banners, now);
+}
+
+void LanBanners::Update(const JoinWait& join, BannerQueue& banners, OnlineClock::time_point now) {
+    if (active_) {
+        if (!join.error.empty() && join.error != error_) {
+            active_ = false;
+            Show(join.error, true, banners, now);
+        } else if (waiting_ && !join.waiting) {
+            // online: the invite goes, and an error it brings may follow
+            waiting_ = false;
+            until_ = now + kWatchFor;
+            Show("Joining " + name_ + "...", false, banners, now);
+        } else if (!waiting_ && join.waiting) {
+            // the wait began after lan::Join returned
+            waiting_ = true;
+            Show("Going online to join...", false, banners, now);
+        } else if (!waiting_ && now >= until_) {
+            active_ = false;
+        }
+    }
+    error_ = join.error;
 }
 
 }

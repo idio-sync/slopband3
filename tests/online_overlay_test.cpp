@@ -399,6 +399,107 @@ TEST_CASE("a Rooms join's steps and errors become banners") {
     CHECK(q.Showing(t0 + 20s)[0].error);
 }
 
+namespace {
+
+std::vector<std::string> Titles(BannerQueue& q, OnlineClock::time_point now) {
+    std::vector<std::string> out;
+    for (const Banner& b : q.Showing(now)) out.push_back(b.title);
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("a LAN join that goes online first says so, then that it's joining") {
+    BannerQueue q;
+    LanBanners lan;
+    lan.Update({}, q, t0);
+    // offline: lan::Join took the game online, and the join waits for it
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s) == std::vector<std::string>{"Going online to join..."});
+    CHECK(Titles(q, t0 + 1s) == std::vector<std::string>{"LAN Play"});
+    CHECK(lan.Active());
+    lan.Update(JoinWait{.waiting = true}, q, t0 + 3s);
+    CHECK(Lines(q, t0 + 3s) == std::vector<std::string>{"Going online to join..."});
+    // online: the invite goes
+    lan.Update(JoinWait{}, q, t0 + 4s);
+    CHECK(Lines(q, t0 + 4s) == std::vector<std::string>{"Joining host..."});
+    CHECK(Titles(q, t0 + 4s) == std::vector<std::string>{"LAN Play"});
+    // and it's over: a later wait's error is another join's
+    lan.Update(JoinWait{}, q, t0 + 4s + LanBanners::kWatchFor);
+    CHECK_FALSE(lan.Active());
+    lan.Update(JoinWait{.error = "the game didn't go online"}, q, t0 + 30s);
+    CHECK(Lines(q, t0 + 30s).empty());
+}
+
+TEST_CASE("a LAN join while online is joining at once") {
+    BannerQueue q;
+    LanBanners lan;
+    lan.Asked("Zed", "", JoinWait{}, q, t0);
+    CHECK(Lines(q, t0) == std::vector<std::string>{"Joining Zed..."});
+    CHECK(Titles(q, t0) == std::vector<std::string>{"LAN Play"});
+    // a wait that only shows once the menu has looked again
+    LanBanners late;
+    BannerQueue q2;
+    late.Asked("Zed", "", JoinWait{}, q2, t0);
+    late.Update(JoinWait{.waiting = true}, q2, t0 + 100ms);
+    CHECK(Lines(q2, t0 + 100ms) == std::vector<std::string>{"Going online to join..."});
+}
+
+TEST_CASE("a LAN join's errors are banners, whenever they come") {
+    BannerQueue q;
+    LanBanners lan;
+    // one that couldn't be asked for
+    lan.Asked("host", "that game isn't on the LAN any more", JoinWait{}, q, t0);
+    auto shown = q.Showing(t0);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].title == "LAN Play");
+    CHECK(shown[0].line == "that game isn't on the LAN any more");
+    CHECK(shown[0].error);
+    CHECK_FALSE(lan.Active());
+    // one whose wait for the game to go online ran out
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 20s);
+    lan.Update(JoinWait{.error = "the game didn't go online: check player 1's overshell"}, q, t0 + 50s);
+    shown = q.Showing(t0 + 50s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].line == "the game didn't go online: check player 1's overshell");
+    CHECK(shown[0].error);
+    CHECK_FALSE(lan.Active());
+    // one whose invite failed just after the wait ended: the wait ends, then the error comes
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 80s);
+    lan.Update(JoinWait{}, q, t0 + 81s);
+    CHECK(Lines(q, t0 + 81s) == std::vector<std::string>{"Joining host..."});
+    lan.Update(JoinWait{.error = "the invite didn't go"}, q, t0 + 81500ms);
+    CHECK(Lines(q, t0 + 81500ms) == std::vector<std::string>{"the invite didn't go"});
+}
+
+TEST_CASE("a LAN join shows no Rooms banner, and Rooms' banners leave its steps to it") {
+    // Rooms off: LAN Play's banners alone, none titled Rooms
+    BannerQueue q;
+    LanBanners lan;
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0);
+    lan.Update(JoinWait{}, q, t0 + 2s);
+    lan.Update(JoinWait{.error = "the invite didn't go"}, q, t0 + 3s);
+    for (const std::string& title : Titles(q, t0 + 3s)) CHECK(title == "LAN Play");
+    // Rooms on as well: its banners see the LAN's wait and error and say nothing of them
+    using band3::rooms::State;
+    BannerQueue rq;
+    RoomsBanners r;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    r.Update(s, rq, t0, false);
+    s.join_waiting_online = true;
+    r.Update(s, rq, t0 + 1s, true);
+    s.join_waiting_online = false;
+    s.join_error = "the invite didn't go";
+    r.Update(s, rq, t0 + 2s, true);
+    // the LAN join over, the same error is no news to Rooms
+    r.Update(s, rq, t0 + 20s, false);
+    CHECK(Lines(rq, t0 + 20s).empty());
+    // a join that isn't the LAN's (Discord's, with Rooms on) still has Rooms' banner, as before
+    s.join_waiting_online = true;
+    r.Update(s, rq, t0 + 30s, false);
+    CHECK(Lines(rq, t0 + 30s) == std::vector<std::string>{"Going online to join..."});
+}
+
 TEST_CASE("the keyboard's code mode has letters and digits, upper case, then Delete and Done") {
     OnScreenKeyboard k;
     k.Open("", 8, OnScreenKeyboard::Mode::kCode);

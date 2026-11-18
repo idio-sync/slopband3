@@ -135,7 +135,10 @@ public:
     // a join by `code` asked for; `error` when it couldn't even be asked
     void Asked(const std::string& code, const std::string& error, BannerQueue& banners,
                OnlineClock::time_point now);
-    void Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now);
+    // `lan_join`: the join waiting or failing is LAN Play's (LanBanners::Active),
+    // whose banners say so: its wait and error are taken in without a banner
+    void Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now,
+                bool lan_join = false);
 
 private:
     bool seen_ = false;
@@ -145,6 +148,42 @@ private:
     std::string error_;
     std::string join_error_;
     rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;
+};
+
+// Liveless' join from outside the game's menus (liveless_join::GetStatus), as
+// the banners need it: waiting for the game to go online, and why the last
+// join that waited didn't happen.
+struct JoinWait {
+    bool waiting = false;
+    std::string error;
+};
+
+// A join picked from LAN GAMES as banners titled LAN Play, whether or not
+// Rooms is on: "Going online to join..." while it waits for the game to go
+// online, "Joining <host>..." as the invite goes, and the error if it fails.
+// An invite can fail just after the wait ends, so an error up to kWatchFor
+// later is still this join's; after that it's another's (Discord's, Rooms').
+class LanBanners {
+public:
+    static constexpr auto kWatchFor = std::chrono::seconds(10);
+
+    // the host `name` picked; `error` when the join couldn't even be asked
+    // for, else `after` is the join's state as lan::Join returned
+    void Asked(const std::string& name, const std::string& error, const JoinWait& after, BannerQueue& banners,
+               OnlineClock::time_point now);
+    void Update(const JoinWait& join, BannerQueue& banners, OnlineClock::time_point now);
+    // a LAN join's steps are showing: the wait and its error are the LAN's
+    bool Active() const { return active_; }
+
+private:
+    void Show(std::string line, bool error, BannerQueue& banners, OnlineClock::time_point now);
+
+    bool active_ = false;
+    bool waiting_ = false;
+    std::string name_;
+    // the error before this join's (liveless_join keeps the last until a new join)
+    std::string error_;
+    OnlineClock::time_point until_{};
 };
 
 }

@@ -176,7 +176,9 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                                 host_.online.lan_join ? host_.online.lan_join(session) : "LAN Play isn't running";
                             REXLOG_INFO("Rooms menu: joining {} on the LAN{}", name,
                                         error.empty() ? "" : ": " + error);
-                            rooms_banners_.Asked(name, error, banners_, ui::OnlineClock::now());
+                            lan_banners_.Asked(name, error,
+                                               host_.online.join_wait ? host_.online.join_wait() : ui::JoinWait{},
+                                               banners_, ui::OnlineClock::now());
                             // as a code's join: the banner takes over, the game is where it goes
                             if (rooms_from_pause_) {
                                 Resume();
@@ -266,8 +268,12 @@ void InGameSettingsDialog::PollOnline(ui::OnlineClock::time_point now) {
         request_box_.reset();
         request_user_.clear();
     }
+    // a LAN join's wait and error are its own banners' (asked before its
+    // update, which may end it, so Rooms' don't show the error again)
+    const bool lan_join = lan_banners_.Active();
+    if (online.lan_on && online.lan_on() && online.join_wait) lan_banners_.Update(online.join_wait(), banners_, now);
     if (online.rooms_on && online.rooms_on() && online.rooms_status) {
-        rooms_banners_.Update(online.rooms_status(), banners_, now);
+        rooms_banners_.Update(online.rooms_status(), banners_, now, lan_join);
     }
     // the overshell's Invite Friends, pressed on the game thread
     if (online.rooms_requested && online.rooms_requested() && view_ != View::kRooms) OpenRooms(false);
