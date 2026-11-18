@@ -7,12 +7,18 @@
 add_executable(band3_sdk_tests
     main.cpp
     cvar_compat_test.cpp
+    pad_convert_test.cpp
+    legacy_adapter_test.cpp
     ${BAND3_ROOT}/src/sdk_compat/cvar.cpp
+    ${BAND3_ROOT}/src/Input/v011/pad_convert.cpp
+    ${BAND3_ROOT}/src/Input/v011/legacy_adapter.cpp
 )
 target_include_directories(band3_sdk_tests PRIVATE
     ${BAND3_ROOT}
     ${BAND3_ROOT}/tests/ThirdParty
 )
+# the v0.10 stand-ins band3's drivers are written against
+target_include_directories(band3_sdk_tests AFTER PRIVATE ${BAND3_ROOT}/src/sdk_compat/v010)
 target_link_libraries(band3_sdk_tests PRIVATE rex::base)
 # the SDK's compile and link settings, and its host allocator: strings and
 # vectors cross into the SDK's DLLs, which allocate through it, so the test's
