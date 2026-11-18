@@ -909,6 +909,17 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   "... buffer too small ..." RED→GREEN (band3_tests pass). In game after: 50 packages opened, 133
   songs as on main, a custom (UD_AintNoSunshine) played on autoplay with art, chart, lyrics and
   score. Debug-level content lines added for enumerators and the aggregate read.
+- Big packages (the same share's DLC Combo packs, 38 files, 87 GB; 2 boots each, alternating,
+  main first; scratch script dlc_timing.py): main opens all 37 packages in 9.3 s cold and 7.5 s
+  warm, and boot + song list passes; **v0.11 opened only 7 and 10 of them in about 75 s** (each open
+  1 s for the first, growing to ~21 s each for the larger packs), and the song list didn't come up
+  within the script's 60 s, both runs. This is A's Task 5 ruling's cost ("live content mounts
+  through the SDK's kSTFS provider ... rare-case regression") come due, and much worse than the
+  43 s → 13 s measured on v0.10: with a folder of big packs the game sits for minutes before the
+  library. Not fixed: v0.11's file system takes only its own provider types (mount.h: host folder,
+  STFS, disc image, null), so band3's StfsReader can't be plugged in without an SDK change
+  (upstream, or a patched SDK) or another way round (e.g. band3 serving the package's files some
+  other way). Decision for the user.
 - Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
   option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
   v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK
