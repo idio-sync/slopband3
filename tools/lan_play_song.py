@@ -31,10 +31,18 @@ test_port, so neither game asks the router for port mapping either.
         follows nobody, adds no correction and its mix isn't silent
   python tools/lan_play_song.py --check-csv out/lan_clock_run1.csv [--guest-audio]
         checks a CSV --clock saved again, without a game
+  python tools/lan_play_song.py --host-quits --name run1
+        the host leaving mid-song: once the guest has followed the host's song for
+        20 s, quits the host's game, and fails unless the guest's state.lan shows it
+        not following (clock.following) and unmuted (muted) within 6.5 s and, if its
+        song still plays, its mix peak is above 0 after; then quits the guest. No
+        band score check.
 
-The harness takes one client at a time, so with --clock the guest's script stops at
-`wait in_game` (a copy without the rest, out/lan_clock_<name>_join.b3t) and the
-samples are the wait for the results.
+The harness takes one client at a time, so with --clock or --host-quits the guest's
+script stops at `wait in_game` (a copy without the rest, out/lan_clock_<name>_join.b3t)
+and the samples are the wait for the results; --host-quits stops the host's script
+before quitting its game. Every wait has a timeout: a script or command that runs
+past it is killed and the run fails.
 
 Needs a private address on this PC's default route (any LAN, a VM's host-only network):
 announcements aren't made from a public one.
@@ -64,10 +72,37 @@ def ctl(port, *args):
     return CTL + ["--port", str(port), *args]
 
 
-def check(port, *args, env=None):
-    """Runs a band3ctl command to the end; its output is shown as it goes."""
-    if subprocess.run(ctl(port, *args), cwd=REPO, env=env).returncode:
+def run_ctl(port, *args, timeout_s, env=None):
+    """Runs a band3ctl command to the end, its output shown as it goes; its exit code.
+    Fails if it takes over timeout_s (the command is killed)."""
+    try:
+        return subprocess.run(ctl(port, *args), cwd=REPO, env=env, timeout=timeout_s).returncode
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"timed out on {port} after {timeout_s} s: {' '.join(args)}")
+
+
+def check(port, *args, env=None, timeout_s=300):
+    """Runs a band3ctl command to the end; fails unless it passes in timeout_s."""
+    if run_ctl(port, *args, timeout_s=timeout_s, env=env):
         raise SystemExit(f"failed on {port}: {' '.join(args)}")
+
+
+def finish(process, timeout_s, what):
+    """Waits for a background band3ctl; its exit code. Killed and failed after timeout_s."""
+    try:
+        return process.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise SystemExit(f"{what} didn't finish in {timeout_s} s")
+
+
+# Bounds on the scripts' wall-clock time, over their own waits' timeouts: the
+# host's waits for the join and the song (lan_play_host.b3t's add up to ~15 min),
+# the guest's to the song alone, or to the results
+HOST_SCRIPT_S = 1000
+GUEST_TO_SONG_S = 450
+GUEST_SCRIPT_S = 850
 
 
 DRIFT_ENV = "BAND3_TEST_LAN_DRIFT_PPM"
@@ -82,17 +117,25 @@ def game_env(drift_ppm=None):
     return env
 
 
-def run_both(host_args, guest_args):
-    """The host's and the guest's commands at once; fails unless both pass."""
+def run_both(host_args, guest_args, timeout_s=300):
+    """The host's and the guest's commands at once; fails unless both pass in timeout_s."""
     host = subprocess.Popen(ctl(HOST, *host_args), cwd=REPO)
-    guest = subprocess.run(ctl(GUEST, *guest_args), cwd=REPO).returncode
-    if host.wait() or guest:
+    try:
+        guest = run_ctl(GUEST, *guest_args, timeout_s=timeout_s)
+    except SystemExit:
+        host.kill()
+        raise
+    if finish(host, timeout_s, f"the host's {' '.join(host_args)}") or guest:
         raise SystemExit(f"failed: host {host.returncode}, guest {guest}")
 
 
-def reply(port, command):
-    """The JSON reply to one harness command, or None if it failed."""
-    out = subprocess.run(ctl(port, command), cwd=REPO, capture_output=True, text=True).stdout
+def reply(port, command, timeout_s=30):
+    """The JSON reply to one harness command, or None if it failed or took too long."""
+    try:
+        out = subprocess.run(ctl(port, command), cwd=REPO, capture_output=True, text=True,
+                             timeout=timeout_s).stdout
+    except subprocess.TimeoutExpired:
+        return None
     for line in reversed(out.splitlines()):
         try:
             return json.loads(line)
@@ -102,7 +145,12 @@ def reply(port, command):
 
 
 def state(port):
-    return reply(port, "state")["state"]
+    """The game's `state`; fails, saying so, if the game didn't answer with one."""
+    r = reply(port, "state")
+    if not isinstance(r, dict) or not isinstance(r.get("state"), dict):
+        raise SystemExit(f"no state from the game on {port} (it quit, or its harness is busy): "
+                         f"{r}")
+    return r["state"]
 
 
 def wait_for_host(timeout_s=30):
@@ -270,7 +318,75 @@ def check_guest_audio(rows):
         raise SystemExit("guest audio: " + "; ".join(problems))
 
 
-def play(name, clock, drift_ppm=None, guest_audio=False):
+# --host-quits: how long the guest follows the host's song before the host's game is
+# quit, and the most it then takes to stop listening: band3's 5 s without a clock
+# reply (kHostQuietUs), its service's 100 ms, and a state command's own time
+FOLLOW_BEFORE_QUIT_S = 20
+STOP_LISTENING_S = 6.5
+
+
+def listening(s):
+    """A state's LAN guest listening to its host: (following its clock, muted)."""
+    lan = s.get("lan") or {}
+    return bool((lan.get("clock") or {}).get("following")), bool(lan.get("muted"))
+
+
+def host_quits(host_script):
+    """Quits the host's game mid-song, once the guest has followed it a while; fails
+    unless the guest then stops listening (not following, unmuted) within
+    STOP_LISTENING_S and, if its song still plays, its own mix is heard."""
+    deadline = time.monotonic() + 120
+    while True:
+        s = state(GUEST)
+        # the song's audio started on both, and the follower followed a frame
+        if ((s.get("lan") or {}).get("clock") or {}).get("playing"):
+            break
+        if time.monotonic() > deadline:
+            raise SystemExit(f"the guest never followed the host's song: lan {s.get('lan')}")
+        time.sleep(0.5)
+    time.sleep(FOLLOW_BEFORE_QUIT_S)
+    s = state(GUEST)
+    if listening(s) != (True, True):
+        raise SystemExit(f"the guest wasn't listening before the host quit: lan {s.get('lan')}")
+    # the harness takes one client at a time: the host's script lets go first
+    host_script.kill()
+    host_script.wait()
+    code = run_ctl(HOST, "quit", timeout_s=60)
+    quit_at = time.monotonic()
+    print(f"quit the host's game {FOLLOW_BEFORE_QUIT_S} s into the followed song "
+          f"(band3ctl quit: {code})")
+    while True:
+        s = state(GUEST)
+        took = time.monotonic() - quit_at
+        if listening(s) == (False, False):
+            break
+        if took > STOP_LISTENING_S:
+            raise SystemExit(f"the guest still listened {took:.1f} s after the host quit: "
+                             f"lan {s.get('lan')}")
+        time.sleep(0.25)
+    why = ((s.get("lan") or {}).get("clock") or {}).get("why_not")
+    print(f"the guest stopped listening {took:.1f} s after the host quit ({why}), "
+          f"on {s['screen']}")
+    # its own sound back, while its song still plays (the game may leave it, its band gone)
+    song_peaks = []
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        s = state(GUEST)
+        if s["screen"] != "game_screen" or s["paused"]:
+            break
+        peak = (s.get("audio") or {}).get("peak")
+        if peak is not None:
+            song_peaks.append(peak)
+        time.sleep(0.25)
+    if not song_peaks:
+        print(f"the guest's song isn't playing now ({s['screen']}): no mix to check")
+    elif max(song_peaks) <= 0:
+        raise SystemExit("the guest's mix stayed silent after the host quit")
+    else:
+        print(f"the guest's mix peak after: up to {max(song_peaks):.4f}")
+
+
+def play(name, clock, drift_ppm=None, guest_audio=False, quit_host=False):
     log = lambda what: os.path.join(OUT, f"{name}_{what}.log")
     check(HOST, "launch", "--fresh", "--", *GAME, f"--username={HOST_NAME}",
           f"--log_file={log('host')}", env=game_env())
@@ -286,19 +402,27 @@ def play(name, clock, drift_ppm=None, guest_audio=False):
           f"{entry['players']} player(s), session {entry['session']}")
     # the host's script waits for the join; the guest's joins first, then plays
     host_script = subprocess.Popen(ctl(HOST, "run", "tests/game/lan_play_host.b3t"), cwd=REPO)
+    started = time.monotonic()
     rows = None
     try:
-        check(GUEST, f"lan_join {HOST_NAME}")
-        script = join_script_to_song(name) if clock else "tests/game/lan_play_join.b3t"
-        if subprocess.run(ctl(GUEST, "run", script), cwd=REPO).returncode:
+        check(GUEST, f"lan_join {HOST_NAME}", timeout_s=60)
+        to_song = clock or quit_host
+        script = join_script_to_song(name) if to_song else "tests/game/lan_play_join.b3t"
+        if run_ctl(GUEST, "run", script,
+                   timeout_s=GUEST_TO_SONG_S if to_song else GUEST_SCRIPT_S):
             raise SystemExit(f"failed on the guest: {script}")
+        if quit_host:
+            host_quits(host_script)
+            print("PASS: the guest stopped listening when the host quit")
+            return
         if clock:
             rows = sample_clock(name)
     finally:
         # the host's script has its own timeouts, but don't wait on it after a failure
         if sys.exc_info()[0] is not None:
             host_script.terminate()
-    if host_script.wait():
+    left = max(60, HOST_SCRIPT_S - (time.monotonic() - started))
+    if finish(host_script, left, "the host's lan_play_host.b3t"):
         raise SystemExit(f"failed on the host: lan_play_host.b3t ({host_script.returncode})")
     host, guest = state(HOST), state(GUEST)
     for who, s in (("host", host), ("guest", guest)):
@@ -330,9 +454,15 @@ def main():
     parser.add_argument("--guest-audio", action="store_true",
                         help="the guest plays its own audio (--lan_guest_audio=true): with "
                              "--clock, checks it follows nobody and isn't muted")
+    parser.add_argument("--host-quits", action="store_true",
+                        help=f"quit the host's game {FOLLOW_BEFORE_QUIT_S} s into the song the "
+                             "guest follows; checks the guest stops following and is unmuted "
+                             f"within {STOP_LISTENING_S} s")
     parser.add_argument("--check-csv", metavar="CSV",
                         help="only check a CSV --clock saved, without a game")
     args = parser.parse_args()
+    if args.host_quits and (args.clock or args.guest_audio or args.check_csv):
+        parser.error("--host-quits goes alone (with --name and --drift-ppm at most)")
     if args.check_csv:
         rows = load_clock(args.check_csv)
         if args.guest_audio:
@@ -343,7 +473,7 @@ def main():
         return
     os.makedirs(OUT, exist_ok=True)
     try:
-        play(args.name, args.clock, args.drift_ppm, args.guest_audio)
+        play(args.name, args.clock, args.drift_ppm, args.guest_audio, args.host_quits)
     finally:
         for port in (HOST, GUEST):
             subprocess.run(ctl(port, "quit"), cwd=REPO, capture_output=True)

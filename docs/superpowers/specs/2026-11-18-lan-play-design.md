@@ -375,9 +375,10 @@ its (silent) audio. Stage 0's first question finds where that time is set. The m
 resampling above is stage 3's, when a guest's audio has to move too.
 
 **Seeing it work.** The harness's state reports each guest's offset from its target,
-round trip and trim ratio, and the log has a line per song with the worst offset.
+round trip and `correction_ms` (what's added to its song time), and the log has a line per
+song with the worst offset.
 
-**Built (2026-11-18, one-PC runs pending).** A LAN guest with `lan_guest_audio` off is muted (its mix scaled by 0 after band3's volume) and adds the Follower's correction (1% slew, a jump only after 150 ms over 50 ms) to `DeJitter::NewMs`'s output; a test-only `BAND3_TEST_LAN_DRIFT_PPM` simulates drift. The one-PC runs (`lan_play_song.py --clock` with `--drift-ppm 1000`, plain, and `--guest-audio`) wait for the Remote Desktop session to be connected.
+**Built (2026-11-18, one-PC runs pending).** A LAN guest with `lan_guest_audio` off is muted (its mix scaled by 0 after band3's volume) and adds the Follower's correction (1% slew, a jump only after 150 ms over 50 ms) to `DeJitter::NewMs`'s output; a test-only `BAND3_TEST_LAN_DRIFT_PPM` simulates drift. The one-PC runs (`lan_play_song.py --clock` with `--drift-ppm 1000`, plain, and `--guest-audio`) wait for the Remote Desktop session to be connected. After the branch review, the guest is muted and follows only while the host answers its clock requests (a reply in the last 5 s), a song's first jump over 2 s is refused (another song's clock: not followed that song), both sockets take datagrams from private addresses only, and clock replies with impossible values are dropped; `lan_play_song.py --host-quits` checks the host leaving.
 
 **Done check (designer's call).** The reported offset is measured against the target
 formula, so it can't see a constant error in that formula: song time not matching what

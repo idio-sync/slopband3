@@ -179,16 +179,28 @@ game off the list, turn **Show this game on the LAN** off and restart.
 4. Then you both pick Play Now → Quickplay → **Choose Songs**; the host waits until
    the player who joined picks it too.
 
-**For now each PC plays its own audio.** Everyone plays on headphones: band3 doesn't yet
-have guests hear the song from the host's speakers, which needs each guest's song to keep
-step with the host's (the next stage of LAN Play). **LAN guests play the song too**
-(`lan_guest_audio`) is already in the settings, but does nothing until then.
+**Everyone listens to the host's speakers.** A PC that joined from the LAN list is muted:
+its players hear the song from the host's PC, and band3 keeps the guest's notes, and its
+judging, in step with the host's song as it comes out of those speakers. Each PC's own
+audio calibration still counts, so calibrate each one as usual. Players on headphones turn
+on **LAN guests play the song too** (`lan_guest_audio`) on their PC and restart: that PC
+then plays the song itself and keeps its own time, as any online game does.
+
+**If the host leaves** (quits, drops out of the network, or its PC can't be reached), the
+guest's sound comes back within about 5 seconds and its notes run on its own time again.
+The same goes while the host's answers don't get through: until the first one arrives a
+guest isn't muted. A guest that finds the host playing a song seconds away from its own
+(another song, say, after it was dropped from the band) doesn't follow it for that song
+and plays its own sound.
 
 **Windows Firewall:** the first time band3 listens, Windows asks whether to let it through.
-Allow it on private networks: LAN Play's announcements use UDP 9110, and the join itself
-Liveless' UDP 9103 (9203 and so on if you changed `liveless_port`). If you declined,
-allow band3.exe in Windows Security → Firewall & network protection → Allow an app through
-firewall.
+Allow it on private networks. If you declined, allow **band3.exe as an app** in Windows
+Security → Firewall & network protection → Allow an app through firewall. Opening ports
+isn't enough: besides the announcements on UDP 9110 and the join on Liveless' UDP 9103
+(9203 and so on if you changed `liveless_port`), the host keeps its guests' notes in time
+on a UDP port Windows picks each time band3 starts. A guest whose host is blocked there
+plays its own sound, as above. LAN Play only answers PCs on a private address (see
+Hosting).
 
 **If a game doesn't show:**
 
@@ -199,7 +211,26 @@ firewall.
 - A PC joined to someone else's band isn't listed until it leaves online.
 - A game drops off the list 3 s after its last announcement.
 - With several networks, Windows announces on the one it uses to reach the internet.
+- On Windows, a network with no router (two PCs on a cable or a bare switch, each with a
+  169.254.x.x address) gets no announcement: Windows announces by its way to the
+  internet, and such a network has none. Plug the PCs into a router, or give them
+  private addresses by hand (192.168.x.x, with a default gateway) in the network
+  adapter's settings.
 - band3 can't listen if another program already holds UDP 9110 (the list says so).
+
+**Testing on two PCs.** LAN Play's shared speakers have so far run only with two games on
+one PC. On two PCs, worth checking:
+
+- The guest's players hear the song from the host's speakers, and the guest's own speakers
+  stay quiet during it.
+- How the notes feel against the sound, on drums in particular: play the same part on the
+  host and then on the guest. Hits should land the same on both; a guest that feels early
+  or late throughout means something is off.
+- The guest's log has a `lan: song clock worst <ms> ms, <n> jumps, ...` line at the end of
+  each song. A worst of a few ms is what's expected; tens of ms or several jumps a song are
+  worth reporting, with both PCs' logs.
+- Quit the host's game mid-song: the guest's sound should come back within about 5 s, and
+  its log say `lan: no clock reply from the host for 5 s: not following the host`.
 
 How it works, and how to test it: [internals](dev/integrations-internals.md#lan-play).
 
