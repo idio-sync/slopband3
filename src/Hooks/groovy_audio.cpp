@@ -34,7 +34,7 @@ extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
     if (g_lan_muted.exchange(lan_mute) != lan_mute) {
         REXLOG_INFO("lan: {} this game's sound: {}", lan_mute ? "muting" : "unmuting",
                     lan_mute ? "a LAN guest hears its host's speakers"
-                             : "no longer a LAN guest listening to its host");
+                             : "not listening to a LAN host now");
     }
     if (samples) {
         // the mute as a gain of 0 on top of band3's volume, so the CRT copy below

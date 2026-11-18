@@ -2149,7 +2149,8 @@ TEST_CASE("state has LAN Play's while it runs") {
     game.state.lan_hosts = 2;
     game.state.lan_joined_other = true;
     CHECK(Has(RunCommand("state", game),
-              "\"lan\":{\"announcing\":true,\"hosts\":2,\"lan_guest\":false,\"joined_other\":true}"));
+              "\"lan\":{\"announcing\":true,\"hosts\":2,\"lan_guest\":false,\"joined_other\":true,"
+              "\"muted\":false}"));
 }
 
 TEST_CASE("state has a LAN guest's clock") {
@@ -2157,10 +2158,15 @@ TEST_CASE("state has a LAN guest's clock") {
     game.state.lan_running = true;
     game.state.lan_guest = true;
     // lan_guest_audio: it plays its own audio and follows nobody
-    CHECK(Has(RunCommand("state", game), "\"joined_other\":false,\"clock\":{\"following\":false}}"));
+    game.state.lan_clock.why_not = "lan_guest_audio is on";
+    CHECK(Has(RunCommand("state", game),
+              "\"joined_other\":false,\"muted\":false,\"clock\":{\"following\":false,"
+              "\"why_not\":\"lan_guest_audio is on\"}}"));
 
-    // following, before any reply
+    // listening to its host, before the song
+    game.state.lan_muted = true;
     game.state.lan_clock.following = true;
+    CHECK(Has(RunCommand("state", game), "\"muted\":true,\"clock\":{\"following\":true,"));
     CHECK(Has(RunCommand("state", game),
               "\"clock\":{\"following\":true,\"offset_us\":null,\"rtt_us\":null,\"error_ms\":0.00,"
               "\"worst_ms\":0.00,\"jumps\":0,\"stale\":true,\"playing\":false,"

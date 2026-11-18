@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <utility>
 
@@ -165,7 +167,20 @@ std::optional<ClockReply> DecodeClockReply(std::span<const uint8_t> bytes) {
     r.host.audio_lag_ms = std::bit_cast<double>(in.Be(8));
     r.host.playing = in.Be(1) != 0;
     if (!in.ok()) return std::nullopt;
+    // a NaN fails both comparisons, so isfinite is for the infinities' sake alone
+    if (!std::isfinite(r.host.song_ms) || !(std::abs(r.host.song_ms) <= kMaxSongMs)) {
+        return std::nullopt;
+    }
+    if (!std::isfinite(r.host.audio_lag_ms) || !(std::abs(r.host.audio_lag_ms) <= kMaxAudioLagMs)) {
+        return std::nullopt;
+    }
     return r;
+}
+
+bool ReplyInTime(int64_t t0, int64_t received_us) {
+    // received_us is this PC's own clock, far from either end, so only t0 can be
+    // anything: compared, never subtracted
+    return t0 <= received_us && t0 > received_us - kReplyWithinUs;
 }
 
 bool PrivateAddress(uint32_t address_network_order) {
@@ -176,6 +191,10 @@ bool PrivateAddress(uint32_t address_network_order) {
            (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
            (b[0] == 192 && b[1] == 168) ||
            (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+}
+
+bool AcceptDatagram(uint32_t address_network_order, uint16_t port) {
+    return port != 0 && PrivateAddress(address_network_order);
 }
 
 std::vector<uint32_t> AnnounceTargets(std::span<const net::Interface> interfaces,
@@ -285,6 +304,25 @@ std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_oth
     if (game.players >= game.max_players) return "the band is full";
     // so a player's name isn't broadcast on a public network
     if (!private_network) return "this PC is on no network with a private address";
+    return {};
+}
+
+std::string WhyNotListening(bool lan_guest, bool guest_audio, uint16_t host_clock_port,
+                            std::optional<int64_t> last_reply_us, int64_t now_us,
+                            std::optional<double> refused_jump_ms) {
+    if (!lan_guest) return "this game isn't a LAN guest";
+    if (guest_audio) return "lan_guest_audio is on";
+    // an older host, or one whose clock socket didn't open: it can't be asked
+    if (host_clock_port == 0) return "the host announced no clock port";
+    // muted with nobody answering, its players would hear nothing at all
+    if (!last_reply_us) return "no clock reply from the host yet";
+    if (now_us - *last_reply_us > kHostQuietUs) return "no clock reply from the host for 5 s";
+    if (refused_jump_ms) {
+        char text[64];
+        std::snprintf(text, sizeof text, "the host's song is %.1f s away",
+                      std::abs(*refused_jump_ms) / 1000.0);
+        return text;
+    }
     return {};
 }
 

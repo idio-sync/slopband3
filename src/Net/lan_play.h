@@ -62,19 +62,25 @@ std::optional<HostEntry> FindHost(uint64_t session);
 void NoteLanJoin(uint32_t address, uint16_t clock_port);
 
 // The clock channel (stage 2). A LAN guest that doesn't play its own audio
-// (lan_guest_audio off) is muted and asks its host's clock socket the time 10
-// times a second; every game answers with its own song time, so any game can be
-// a host. The guest's ClockEstimate and Follower (lan_clock.h) run each frame of
-// its song, with Follower::kLanGuestSlew and kLanGuestJumpHoldMs, and the hook
-// adds the follower's correction to the song time the game's tracks and judging
-// read, so the guest's song runs at the host's as its speakers play it.
+// (lan_guest_audio off) asks its host's clock socket the time 10 times a second;
+// every game answers a private address's requests with its own song time, so any
+// game can be a host. While the host answers (a reply in the last kHostQuietUs:
+// WhyNotListening) the guest listens to it: it's muted, and its ClockEstimate and
+// Follower (lan_clock.h) run each frame of its song, with Follower::kLanGuestSlew,
+// kLanGuestJumpHoldMs and kLanGuestMaxFirstJumpMs, and the hook adds the
+// follower's correction to the song time the game's tracks and judging read, so
+// the guest's song runs at the host's as its speakers play it. Before the first
+// reply, 5 s after the last, and for a song whose first jump was refused (the
+// host's song seconds away), it plays as in stage 1: its own sound and clock.
 //
 // Song times are in the audio's domain (Game::Poll's de-jitter input less
 // GetSongToTaskMgrMs: src/Hooks/lan_play.cpp), so neither game's de-jitter
 // offset gets into the comparison.
 struct ClockStatus {
-    // a LAN guest following its host (not lan_guest_audio)
+    // a LAN guest listening to its host: muted, following its clock
     bool following = false;
+    // while it isn't, why (WhyNotListening)
+    std::string why_not;
     // ClockEstimate's: the host's clock minus this one's, and the round trip
     std::optional<int64_t> offset_us, rtt_us;
     // the follower's error, as the last whole second's mean (WindowMean), and
@@ -92,12 +98,12 @@ struct ClockStatus {
 };
 ClockStatus GetClockStatus();
 // What the hook adds to the game's song time now, ms: the follower's correction
-// on a following LAN guest once its song's first jump is made (held through a
-// pause or a quiet host), else 0
+// on a LAN guest listening to its host once its song's first jump is made (held
+// through a pause or a host quiet for under kHostQuietUs), else 0
 double Correction();
-// A LAN guest not playing its own audio (IsLanGuest and not lan_guest_audio),
-// while LAN Play runs: its mix is silenced (src/Hooks/groovy_audio.cpp) so its
-// players hear the host's speakers. Any thread, without a lock (the audio thread's).
+// A LAN guest listening to its host (ClockStatus::following), while LAN Play runs:
+// its mix is silenced (src/Hooks/groovy_audio.cpp) so its players hear the host's
+// speakers. Any thread, without a lock (the audio thread's).
 bool MuteGuest();
 // The clock channel's time: this PC's monotonic clock, µs
 int64_t NowUs();

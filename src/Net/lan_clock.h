@@ -28,8 +28,13 @@ public:
     static constexpr size_t kKept = 32;
     static constexpr size_t kMinSamples = 4;
 
+    // A round trip longer than this isn't a LAN's
+    static constexpr int64_t kMaxRoundTripUs = 1000000;
+
     // Keeps the last kKept; one whose reply came back before its request left, or
-    // was sent before it was received, can't be real and is ignored
+    // was sent before it was received, or with a round trip under 0 or over
+    // kMaxRoundTripUs, can't be real and is ignored, as is one whose sums don't fit
+    // in 64 bits (the host's times are whatever its packet says)
     void Add(const ClockSample&);
     // Host minus guest, µs: the median of the shortest-round-trip quarter.
     // nullopt under kMinSamples.
@@ -65,7 +70,7 @@ struct HostSongTime {
 // max_slew of the time passed, and an error over 50 ms (a stall) jumps again once
 // it has lasted jump_hold_ms of the guest's time, the slew working on it meanwhile.
 // 0.2% by default (crt_audio.h's kMaxDrift), no hold; a muted LAN guest uses
-// kLanGuestSlew and kLanGuestJumpHoldMs.
+// kLanGuestSlew, kLanGuestJumpHoldMs and kLanGuestMaxFirstJumpMs.
 class Follower {
 public:
     static constexpr double kMaxSlew = 0.002;  // ms of correction per ms passed
@@ -81,12 +86,21 @@ public:
     static constexpr double kLanGuestJumpHoldMs = 150.0;
     static constexpr double kJumpMs = 50.0;
 
-    explicit Follower(double max_slew = kMaxSlew, double jump_hold_ms = 0)
-        : max_slew_(max_slew), jump_hold_ms_(jump_hold_ms) {}
+    // The song's first jump is how far apart the two songs started, tens of ms;
+    // seconds is another song (the guest was kicked, or the host left), whose
+    // clock a muted guest mustn't take
+    static constexpr double kLanGuestMaxFirstJumpMs = 2000.0;
+
+    // max_first_jump_ms 0: any first jump is made
+    explicit Follower(double max_slew = kMaxSlew, double jump_hold_ms = 0,
+                      double max_first_jump_ms = 0)
+        : max_slew_(max_slew), jump_hold_ms_(jump_hold_ms), max_first_jump_ms_(max_first_jump_ms) {}
 
     // guest_now_us is the guest's monotonic clock; offset_us, ClockEstimate's.
     // The host's song time is carried from host.host_us to now at rate 1 while it's
-    // playing. While either side isn't playing, the correction holds.
+    // playing. While either side isn't playing, or any of the times isn't finite,
+    // the correction holds. A first jump over max_first_jump_ms isn't made, nor is
+    // anything after it until Reset: the correction stays 0 for the song.
     // Returns the correction in ms to add to the guest's song time.
     double Update(int64_t guest_now_us, double guest_song_ms, bool guest_playing,
                   const HostSongTime& host, int64_t offset_us, double own_audio_lag_ms);
@@ -97,11 +111,15 @@ public:
     // right (the start's skew, before the first jump, left out), in ms
     double WorstErrorMs() const { return worst_ms_; }
     int Jumps() const { return jumps_; }
-    // A new song; the slew and the hold stay
-    void Reset() { *this = Follower{max_slew_, jump_hold_ms_}; }
+    // The first jump this song wouldn't make (target minus own song time, ms), or
+    // nullopt
+    std::optional<double> RefusedMs() const { return refused_ms_; }
+    // A new song; the slew, the hold and the first jump's limit stay
+    void Reset() { *this = Follower{max_slew_, jump_hold_ms_, max_first_jump_ms_}; }
 
 private:
-    double max_slew_, jump_hold_ms_;
+    double max_slew_, jump_hold_ms_, max_first_jump_ms_;
+    std::optional<double> refused_ms_;
     double correction_ms_ = 0, error_ms_ = 0, worst_ms_ = 0;
     int jumps_ = 0;
     bool following_ = false;  // a jump has been made

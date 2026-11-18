@@ -83,10 +83,13 @@ struct GameStateSnapshot {
     int lan_hosts = 0;
     bool lan_guest = false;
     bool lan_joined_other = false;
+    // a LAN guest's mix silenced, listening to its host (lan::MuteGuest)
+    bool lan_muted = false;
     // a LAN guest's clock channel (lan::GetClockStatus), while it's one; the
     // test server adds it too
     struct LanClock {
         bool following = false;
+        std::string why_not;
         std::optional<int64_t> offset_us, rtt_us;
         double error_ms = 0, worst_ms = 0, correction_ms = 0;
         std::optional<double> start_skew_ms;

@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include "src/Net/lan_clock.h"
 
 using namespace band3::lan;
@@ -83,6 +84,33 @@ TEST_CASE("lan clock: an impossible sample is ignored") {
     // the reply arriving before the request left: a broken or forged packet
     for (int i = 0; i < 8; ++i) estimate.Add({i * 1000, 500, 400, i * 1000 - 5000});
     CHECK_FALSE(estimate.OffsetUs().has_value());
+}
+
+TEST_CASE("lan clock: a sample whose sums would overflow is ignored") {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    ClockEstimate estimate;
+    for (int i = 0; i < 8; ++i) {
+        // the host's times at either end of the clock: t1 - t0 and t2 - t3 overflow
+        estimate.Add({i * 1000, kMax - 10, kMax - 5, i * 1000 + 2000});
+        estimate.Add({i * 1000, kMin + 5, kMin + 10, i * 1000 + 2000});
+        // the guest's wait itself overflowing
+        estimate.Add({kMin + i, 0, 10, kMax - i});
+        // a host taking longer than the clock can count
+        estimate.Add({i * 1000, kMin, kMax, i * 1000 + 2000});
+    }
+    CHECK_FALSE(estimate.OffsetUs().has_value());
+    CHECK_FALSE(estimate.RoundTripUs().has_value());
+}
+
+TEST_CASE("lan clock: a round trip over a second is ignored") {
+    ClockEstimate estimate;
+    for (int i = 0; i < 8; ++i) estimate.Add(Exchange(i * 3000000, 600000, 500000));
+    CHECK_FALSE(estimate.OffsetUs().has_value());
+    // exactly a second still counts
+    for (int i = 0; i < 4; ++i) estimate.Add(Exchange(30000000 + i * 3000000, 500000, 500000));
+    REQUIRE(estimate.OffsetUs().has_value());
+    CHECK(*estimate.OffsetUs() == kOffset);
 }
 
 namespace {
@@ -288,6 +316,68 @@ TEST_CASE("lan follower: the first followed update jumps at once, hold or not") 
     // the hold is still there: a 60 ms step waits it out
     follower.Update(2010000, 1850.0, true, Host(kOffset + 2010000, 2010.0), kOffset, 0);
     CHECK(follower.Jumps() == 1);
+}
+
+TEST_CASE("lan follower: a first jump over the limit isn't made, for the rest of the song") {
+    Follower follower(0.01, 150.0, 2000.0);
+    CHECK_FALSE(follower.RefusedMs().has_value());
+    // the host's song 5 s ahead of the guest's: another song, or one restarted
+    CHECK(follower.Update(1000000, 1000.0, true, Host(kOffset + 1000000, 6000.0), kOffset, 0) ==
+          0.0);
+    CHECK(follower.Jumps() == 0);
+    REQUIRE(follower.RefusedMs().has_value());
+    CHECK(*follower.RefusedMs() == doctest::Approx(5000.0));
+    // then near the host's: still not followed, until the next song
+    CHECK(follower.Update(1100000, 6100.0, true, Host(kOffset + 1100000, 6110.0), kOffset, 0) ==
+          0.0);
+    CHECK(follower.Jumps() == 0);
+    follower.Reset();
+    CHECK_FALSE(follower.RefusedMs().has_value());
+    CHECK(follower.Update(2000000, 1000.0, true, Host(kOffset + 2000000, 2999.0), kOffset, 0) ==
+          doctest::Approx(1999.0));
+    CHECK(follower.Jumps() == 1);
+    // the limit is the first jump's alone: a later one over it is made
+    follower.Update(2100000, 1100.0 - 2500.0, true, Host(kOffset + 2100000, 3099.0), kOffset, 0);
+    follower.Update(2300000, 1300.0 - 2500.0, true, Host(kOffset + 2300000, 3299.0), kOffset, 0);
+    CHECK(follower.Jumps() == 2);
+    CHECK(std::abs(follower.ErrorMs()) <= 1.0);
+}
+
+TEST_CASE("lan follower: a host song behind the guest's by over the limit is refused too") {
+    Follower follower(0.01, 150.0, 2000.0);
+    CHECK(follower.Update(1000000, 9000.0, true, Host(kOffset + 1000000, 4000.0), kOffset, 0) ==
+          0.0);
+    REQUIRE(follower.RefusedMs().has_value());
+    CHECK(*follower.RefusedMs() == doctest::Approx(-5000.0));
+}
+
+TEST_CASE("lan follower: a non-finite input holds the correction") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    Follower follower(0.01, 150.0);
+    CHECK(follower.Update(0, 990.0, true, Host(kOffset, 1000.0), kOffset, 0) ==
+          doctest::Approx(10.0));
+    REQUIRE(follower.Jumps() == 1);
+    int64_t t = 0;
+    for (const HostSongTime host :
+         {Host(kOffset, nan), Host(kOffset, inf), Host(kOffset, 1000.0, true, nan)}) {
+        t += 10000;
+        CHECK(follower.Update(t, 990.0, true, host, kOffset, 0) == doctest::Approx(10.0));
+    }
+    t += 10000;
+    CHECK(follower.Update(t, nan, true, Host(kOffset + t, 1000.0), kOffset, 0) ==
+          doctest::Approx(10.0));
+    t += 10000;
+    CHECK(follower.Update(t, 990.0, true, Host(kOffset + t, 1000.0), kOffset, -inf) ==
+          doctest::Approx(10.0));
+    CHECK(follower.Jumps() == 1);
+    CHECK(std::isfinite(follower.ErrorMs()));
+    CHECK(std::isfinite(follower.WorstErrorMs()));
+    // and nothing is refused or jumped on a fresh one either
+    Follower fresh(0.01, 150.0, 2000.0);
+    CHECK(fresh.Update(0, nan, true, Host(kOffset, 1000.0), kOffset, 0) == 0.0);
+    CHECK(fresh.Jumps() == 0);
+    CHECK_FALSE(fresh.RefusedMs().has_value());
 }
 
 TEST_CASE("lan follower: the hold counts only time followed, not a pause") {

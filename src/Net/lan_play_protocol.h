@@ -70,16 +70,35 @@ struct ClockReply {
     HostSongTime host{};  // the host's latest song time
 };
 
+// The most a reply's song time (10^7 ms, 2.8 hours, either side of 0) and audio
+// lag (a second) can be and still be a game's: past them it's refused, as a NaN or
+// an infinity is, so nothing made up reaches the game's song time
+inline constexpr double kMaxSongMs = 1.0e7, kMaxAudioLagMs = 1000.0;
+// A reply counts only for a request sent this long ago at most
+inline constexpr int64_t kReplyWithinUs = 1000000;
+
 std::vector<uint8_t> EncodeClockRequest(const ClockRequest&);
 std::vector<uint8_t> EncodeClockReply(const ClockReply&);
-// nullopt: not that packet, or malformed
+// nullopt: not that packet, or malformed; a reply also with a song time or audio
+// lag past kMaxSongMs or kMaxAudioLagMs, or not finite
 std::optional<ClockRequest> DecodeClockRequest(std::span<const uint8_t>);
 std::optional<ClockReply> DecodeClockReply(std::span<const uint8_t>);
+// Whether a reply carrying `t0` back answers a request this game sent under
+// kReplyWithinUs before `received_us` (both its own clock): the guest keeps nothing
+// per request, so a forged or long-delayed reply is told by its t0 alone
+bool ReplyInTime(int64_t t0, int64_t received_us);
 
 // 10/8, 172.16/12, 192.168/16, 100.64/10 (carrier-grade NAT, which Tailscale and
 // the like also use), and 127/8 for a game on the same machine. Announcements only
 // leave by interfaces with one of these, so a name isn't broadcast on a public one.
 bool PrivateAddress(uint32_t address_network_order);
+
+// Whether a datagram from `address_network_order`:`port` is taken at all, on the
+// discovery socket or the clock socket, both bound to every interface: only from
+// a private address (PrivateAddress), so an internet host can't put itself on the
+// LAN list nor use the clock socket's replies, 4.5 times its requests' size, to
+// flood a third party. Port 0 has nobody to answer.
+bool AcceptDatagram(uint32_t address_network_order, uint16_t port);
 
 // Where announcements go: 255.255.255.255, which leaves by the default route,
 // when the default route's address (`default_route`, network order; 0 for none)
@@ -163,6 +182,22 @@ private:
     std::chrono::steady_clock::time_point noted_;
     std::optional<std::chrono::steady_clock::time_point> offline_since_;
 };
+
+// A LAN guest without a clock reply this long is as in stage 1: the host quit, or
+// is unreachable, or its clock port is blocked, and the guest's players have their
+// sound back within it
+inline constexpr int64_t kHostQuietUs = 5000000;
+
+// Why a LAN guest isn't listening to its host now, or empty when it is: muted, its
+// song following the host's clock (lan_play.h). Not listening, it plays as in stage
+// 1, its own sound and its own song clock. `lan_guest` is JoinState::LanGuest;
+// `guest_audio`, lan_guest_audio; `host_clock_port`, from the host's announcement;
+// `last_reply_us`, when its last clock reply came (nullopt before one), on the same
+// clock as `now_us`; `refused_jump_ms`, this song's first jump the Follower wouldn't
+// make (Follower::RefusedMs).
+std::string WhyNotListening(bool lan_guest, bool guest_audio, uint16_t host_clock_port,
+                            std::optional<int64_t> last_reply_us, int64_t now_us,
+                            std::optional<double> refused_jump_ms);
 
 // One log line a minute per sender, for datagrams on the discovery port that aren't
 // announcements (another program's, a newer band3's). A flood of senders past

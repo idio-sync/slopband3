@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 #include <chrono>
 #include <cstring>
+#include <limits>
 #include "src/Net/lan_play_protocol.h"
 
 using namespace band3::lan;
@@ -550,4 +551,84 @@ TEST_CASE("a newer clock packet is refused; bytes after one are ignored") {
     request = EncodeClockRequest({77});
     request.push_back(0xAB);
     CHECK(DecodeClockRequest(request).has_value());
+}
+
+TEST_CASE("LAN Play takes datagrams only from private addresses") {
+    CHECK(AcceptDatagram(Ip(192, 168, 1, 5), 9110));
+    CHECK(AcceptDatagram(Ip(10, 1, 2, 3), 50000));
+    CHECK(AcceptDatagram(Ip(100, 64, 0, 9), 1));
+    // two games on one PC
+    CHECK(AcceptDatagram(Ip(127, 0, 0, 1), 9110));
+    CHECK(AcceptDatagram(Ip(127, 8, 0, 1), 9110));
+    // the internet, a spoofed broadcast or nothing at all, and no port to answer
+    CHECK_FALSE(AcceptDatagram(Ip(8, 8, 8, 8), 9110));
+    CHECK_FALSE(AcceptDatagram(Ip(203, 0, 113, 7), 41234));
+    CHECK_FALSE(AcceptDatagram(Ip(255, 255, 255, 255), 9110));
+    CHECK_FALSE(AcceptDatagram(0, 9110));
+    CHECK_FALSE(AcceptDatagram(Ip(192, 168, 1, 5), 0));
+}
+
+namespace {
+
+std::optional<ClockReply> RoundTrip(double song_ms, double audio_lag_ms) {
+    ClockReply r = SampleReply();
+    r.host.song_ms = song_ms;
+    r.host.audio_lag_ms = audio_lag_ms;
+    return DecodeClockReply(EncodeClockReply(r));
+}
+
+}  // namespace
+
+TEST_CASE("a clock reply with a song time or audio lag no game has is refused") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK_FALSE(RoundTrip(nan, 0));
+    CHECK_FALSE(RoundTrip(inf, 0));
+    CHECK_FALSE(RoundTrip(-inf, 0));
+    CHECK_FALSE(RoundTrip(1000.0, nan));
+    CHECK_FALSE(RoundTrip(1000.0, inf));
+    // past 10^7 ms (2.8 hours) of song, or a second of audio lag
+    CHECK_FALSE(RoundTrip(1.0e7 + 1, 0));
+    CHECK_FALSE(RoundTrip(-1.0e7 - 1, 0));
+    CHECK_FALSE(RoundTrip(0, 1000.5));
+    CHECK_FALSE(RoundTrip(0, -1000.5));
+    // the edges are kept
+    CHECK(RoundTrip(1.0e7, 1000.0));
+    CHECK(RoundTrip(-1.0e7, -1000.0));
+    CHECK(RoundTrip(-2500.0, 0));
+}
+
+TEST_CASE("a clock reply counts only if it answers a request sent in the last second") {
+    const int64_t now = 50000000;
+    CHECK(ReplyInTime(now - 1500, now));
+    CHECK(ReplyInTime(now, now));
+    CHECK(ReplyInTime(now - 999999, now));
+    // a second or more old, or sent from the future
+    CHECK_FALSE(ReplyInTime(now - 1000000, now));
+    CHECK_FALSE(ReplyInTime(now + 1, now));
+    // a forged t0 at either end of the clock, which a subtraction would overflow on
+    CHECK_FALSE(ReplyInTime(std::numeric_limits<int64_t>::min(), now));
+    CHECK_FALSE(ReplyInTime(std::numeric_limits<int64_t>::max(), now));
+    CHECK_FALSE(ReplyInTime(std::numeric_limits<int64_t>::min(), -now));
+}
+
+TEST_CASE("a LAN guest listens to its host only while the host answers") {
+    const int64_t now = 100000000;
+    // listening: a LAN guest without lan_guest_audio, whose host answered lately
+    CHECK(WhyNotListening(true, false, 41234, now - 100000, now, std::nullopt).empty());
+    CHECK(WhyNotListening(true, false, 41234, now - 5000000, now, std::nullopt).empty());
+    // each reason, as stage 1 plays: its own sound and clock
+    CHECK(WhyNotListening(false, false, 41234, now, now, std::nullopt) ==
+          "this game isn't a LAN guest");
+    CHECK(WhyNotListening(true, true, 41234, now, now, std::nullopt) == "lan_guest_audio is on");
+    CHECK(WhyNotListening(true, false, 0, now, now, std::nullopt) ==
+          "the host announced no clock port");
+    CHECK(WhyNotListening(true, false, 41234, std::nullopt, now, std::nullopt) ==
+          "no clock reply from the host yet");
+    CHECK(WhyNotListening(true, false, 41234, now - 5000001, now, std::nullopt) ==
+          "no clock reply from the host for 5 s");
+    CHECK(WhyNotListening(true, false, 41234, now, now, 12345.0) ==
+          "the host's song is 12.3 s away");
+    CHECK(WhyNotListening(true, false, 41234, now, now, -3000.0) ==
+          "the host's song is 3.0 s away");
 }

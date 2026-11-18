@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <optional>
 #include <random>
@@ -96,7 +97,12 @@ struct State {
     std::optional<HostSongTime> host_time;
     std::optional<int64_t> last_reply_us;
     // the follower, whose correction the hook adds to the game's song time
-    Follower follower{Follower::kLanGuestSlew, Follower::kLanGuestJumpHoldMs};
+    Follower follower{Follower::kLanGuestSlew, Follower::kLanGuestJumpHoldMs,
+                      Follower::kLanGuestMaxFirstJumpMs};
+    // a LAN guest listening to its host now (WhyNotListening): muted, its song
+    // following the host's clock; and why not, as last logged
+    bool listening = false;
+    std::string listen_reason = "this game isn't a LAN guest";
     WindowMean error_mean;
     double correction_ms = 0;
     std::optional<double> start_skew_ms;
@@ -110,8 +116,8 @@ struct State {
     // the song's log line is out
     bool song_logged = false;
 
-    // MuteGuest, for the audio thread without the lock: a LAN guest not playing
-    // its own audio (UpdateMute keeps it, under the mutex)
+    // MuteGuest, for the audio thread without the lock: `listening`, as
+    // UpdateListening keeps it
     std::atomic<bool> mute_guest{false};
 };
 
@@ -198,6 +204,16 @@ void Hear(State& state, socket_t s, int wait_ms) {
         if (size < 0) return;
         wait_ms = 0;
         const auto now = Clock::now();
+        // the socket takes any address; a game listed from the internet isn't the LAN's
+        if (!AcceptDatagram(address, port)) {
+            std::lock_guard lock(state.mutex);
+            if (state.bad_datagrams.Allow(address, now)) {
+                REXLOG_INFO("lan: ignoring a datagram on port {} from {}, which isn't a private "
+                            "address",
+                            kDiscoveryPort, rooms::Ipv4Text(address));
+            }
+            continue;
+        }
         const auto a = Decode(std::span<const uint8_t>(buffer.data(), static_cast<size_t>(size)));
         std::lock_guard lock(state.mutex);
         if (a) {
@@ -210,14 +226,29 @@ void Hear(State& state, socket_t s, int wait_ms) {
     }
 }
 
-// a LAN guest following its host (under the mutex)
-bool Following(const State& state) {
+// a LAN guest asking its host the time, and running its follower on the answers
+// (under the mutex); it listens to the host only while they come (`listening`)
+bool Asking(const State& state) {
     return state.join.LanGuest() && !state.guest_audio && state.host_clock_port != 0;
 }
 
-// after anything that changes the join or the guest_audio setting (under the mutex)
-void UpdateMute(State& state) {
-    state.mute_guest = state.running && state.join.LanGuest() && !state.guest_audio;
+// After anything that changes the join, a reply, the follower's refusal, and in
+// time's passing, at least each kWaitMs (under the mutex): whether this game is
+// listening to its host, each change of why logged once
+void UpdateListening(State& state, int64_t now_us) {
+    std::string reason = WhyNotListening(state.running && state.join.LanGuest(), state.guest_audio,
+                                         state.host_clock_port, state.last_reply_us, now_us,
+                                         state.follower.RefusedMs());
+    state.listening = reason.empty();
+    state.mute_guest = state.listening;
+    if (reason == state.listen_reason) return;
+    if (reason.empty()) {
+        REXLOG_INFO("lan: listening to the host: this game's sound muted, its song following the "
+                    "host's clock");
+    } else {
+        REXLOG_INFO("lan: {}: not following the host, playing this game's own sound", reason);
+    }
+    state.listen_reason = std::move(reason);
 }
 
 bool Stale(const State& state, int64_t now_us) {
@@ -230,7 +261,7 @@ bool AskTime(State& state, socket_t s) {
     uint16_t port = 0;
     {
         std::lock_guard lock(state.mutex);
-        if (!Following(state)) return false;
+        if (!Asking(state)) return false;
         address = state.join.Address();
         port = state.host_clock_port;
         if (address != state.asked_address || port != state.asked_port) {
@@ -249,8 +280,10 @@ bool AskTime(State& state, socket_t s) {
     return true;
 }
 
-// Answers every request with this game's song time, and takes the replies to
-// this game's own requests from its host. Anything else is dropped.
+// Answers every request from a private address with this game's song time, and
+// takes the replies to this game's own requests from its host, sent in the last
+// second. Anything else is dropped, unlogged: a reply is 4.5 times a request, so
+// answering the internet would make this a flood's amplifier.
 void ServeClock(State& state, socket_t s) {
     std::array<uint8_t, 128> buffer{};
     for (int i = 0; i < 64; i++) {
@@ -259,6 +292,7 @@ void ServeClock(State& state, socket_t s) {
         const int size = net::ReceiveFrom(static_cast<uint64_t>(s), buffer.data(), buffer.size(),
                                           address, port, 0);
         if (size < 0) return;
+        if (!AcceptDatagram(address, port)) continue;
         const int64_t received = NowUs();
         const std::span<const uint8_t> packet(buffer.data(), static_cast<size_t>(size));
         if (const std::optional<ClockRequest> request = DecodeClockRequest(packet)) {
@@ -275,24 +309,31 @@ void ServeClock(State& state, socket_t s) {
             net::SendTo(static_cast<uint64_t>(s), out.data(), out.size(), address, port);
             continue;
         }
+        // DecodeClockReply refuses a song time or audio lag no game has
         const std::optional<ClockReply> reply = DecodeClockReply(packet);
-        if (!reply) continue;
+        if (!reply || !ReplyInTime(reply->t0, received)) continue;
         std::lock_guard lock(state.mutex);
         // only the host this game asks
         if (address != state.asked_address || port != NetworkPort(state.asked_port)) continue;
         state.estimate.Add({reply->t0, reply->t1, reply->t2, received});
         state.host_time = reply->host;
         state.last_reply_us = received;
+        UpdateListening(state, received);
     }
 }
 
 // the song's line in the log, once, at its end (under the mutex)
 void LogSong(State& state) {
-    if (!Following(state) || state.song_logged) return;
+    if (!Asking(state) || state.song_logged) return;
     state.song_logged = true;
     if (state.follower.Jumps() == 0) {
-        REXLOG_INFO("lan: song clock never followed the host ({})",
-                    state.last_reply_us ? "the host's song wasn't playing" : "no reply from it");
+        if (const std::optional<double> refused = state.follower.RefusedMs()) {
+            REXLOG_INFO("lan: song clock never followed the host (its song was {:.1f} s away)",
+                        std::abs(*refused) / 1000.0);
+        } else {
+            REXLOG_INFO("lan: song clock never followed the host ({})",
+                        state.last_reply_us ? "the host's song wasn't playing" : "no reply from it");
+        }
         return;
     }
     REXLOG_INFO("lan: song clock worst {:.1f} ms, {} jumps, rtt {} us, start skew {:.1f} ms",
@@ -366,7 +407,7 @@ void Run() {
             {
                 std::lock_guard lock(state.mutex);
                 state.join.Update(game.online, now);
-                UpdateMute(state);
+                UpdateListening(state, NowUs());
                 reason = WhyNotAnnouncing(game, setting, state.join.Joined(),
                                           !targets.empty());
                 state.announcing = reason.empty();
@@ -390,6 +431,9 @@ void Run() {
         net::WaitReadable(sockets, state.clock != kNoSocket ? 2 : 1, wait_ms);
         if (state.clock != kNoSocket) ServeClock(state, state.clock);
         Hear(state, state.discovery, 0);
+        // a host gone quiet: no reply ends the listening, only time does
+        std::lock_guard lock(state.mutex);
+        UpdateListening(state, NowUs());
     }
 }
 
@@ -421,7 +465,7 @@ void Start(std::function<GameInfo()> game_info) {
     state.guest_audio = settings::Startup().lan_guest_audio;
     state.game_info = std::move(game_info);
     state.running = true;
-    UpdateMute(state);
+    UpdateListening(state, NowUs());
     state.stopping = false;
     state.thread = std::thread(Run);
     REXLOG_INFO("lan: listening for band3 games on UDP {}, clock on {}", kDiscoveryPort,
@@ -444,7 +488,7 @@ void Stop() {
     state.clock_port = 0;
     state.running = false;
     state.announcing = false;
-    UpdateMute(state);
+    UpdateListening(state, NowUs());
 }
 
 bool Running() { return TheState().running; }
@@ -476,7 +520,7 @@ void NoteJoinedOther(uint32_t address) {
     std::lock_guard lock(state.mutex);
     const bool was = state.join.Joined() && state.join.Address() == address;
     state.join.Note(address, false, Clock::now());
-    UpdateMute(state);
+    UpdateListening(state, NowUs());
     if (!was) REXLOG_INFO("lan: this game joined {}'s band, so it isn't announced", rooms::Ipv4Text(address));
 }
 
@@ -486,7 +530,7 @@ void NoteJoinFailed() {
     if (!state.join.Joined()) return;
     REXLOG_INFO("lan: the join to {} was turned away", rooms::Ipv4Text(state.join.Address()));
     state.join.Failed();
-    UpdateMute(state);
+    UpdateListening(state, NowUs());
 }
 
 std::optional<HostEntry> FindHost(uint64_t session) {
@@ -504,7 +548,7 @@ void NoteLanJoin(uint32_t address, uint16_t clock_port) {
     std::lock_guard lock(state.mutex);
     state.join.Note(address, true, Clock::now());
     state.host_clock_port = clock_port;
-    UpdateMute(state);
+    UpdateListening(state, NowUs());
 }
 
 int64_t NowUs() {
@@ -516,8 +560,9 @@ int64_t NowUs() {
 double Correction() {
     State& state = TheState();
     std::lock_guard lock(state.mutex);
-    // held through a pause or a quiet host, so the picture doesn't move and come back
-    return Following(state) && state.follower.Jumps() > 0 ? state.correction_ms : 0.0;
+    // held through a pause or a host quiet under kHostQuietUs, so the picture doesn't
+    // move and come back; a guest not listening runs on its own clock
+    return state.listening && state.follower.Jumps() > 0 ? state.correction_ms : 0.0;
 }
 
 bool MuteGuest() { return TheState().mute_guest; }
@@ -535,8 +580,9 @@ void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms
     state.last_song_ms = song_ms;
     state.last_frame_us = now_us;
     state.last_playing = playing;
-    if (!Following(state)) {
+    if (!Asking(state)) {
         state.frame_playing = false;
+        UpdateListening(state, now_us);
         return;
     }
     const std::optional<int64_t> offset = state.estimate.OffsetUs();
@@ -557,7 +603,10 @@ void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms
                     state.correction_ms - before, song_ms, Follower::kJumpMs,
                     Follower::kLanGuestJumpHoldMs);
     }
-    state.frame_playing = playing && host.playing && state.follower.Jumps() > 0;
+    // a first jump refused (another song's clock) ends the listening at once
+    UpdateListening(state, now_us);
+    state.frame_playing =
+        state.listening && playing && host.playing && state.follower.Jumps() > 0;
     if (state.frame_playing) state.error_mean.Add(now_us, state.follower.ErrorMs());
 }
 
@@ -566,6 +615,8 @@ void SongStarted() {
     std::lock_guard lock(state.mutex);
     ResetSong(state);
     state.own.playing = false;
+    // a new song: a refused first jump is the last song's
+    UpdateListening(state, NowUs());
 }
 
 void SongCompleted() {
@@ -587,8 +638,11 @@ ClockStatus GetClockStatus() {
     State& state = TheState();
     std::lock_guard lock(state.mutex);
     ClockStatus status;
-    status.following = Following(state);
-    if (!status.following) return status;
+    status.following = state.listening;
+    if (!status.following) {
+        status.why_not = state.listen_reason;
+        return status;
+    }
     const int64_t now_us = NowUs();
     status.offset_us = state.estimate.OffsetUs();
     status.rtt_us = state.estimate.RoundTripUs();

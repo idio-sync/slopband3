@@ -2,16 +2,43 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace band3::lan {
 
+namespace {
+
+// a - b and a + b, or nullopt where the result doesn't fit (signed overflow being
+// undefined, it's checked before, not after)
+std::optional<int64_t> Minus(int64_t a, int64_t b) {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    if (b < 0 ? a > kMax + b : a < kMin + b) return std::nullopt;
+    return a - b;
+}
+
+std::optional<int64_t> Plus(int64_t a, int64_t b) {
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    if (b > 0 ? a > kMax - b : a < kMin - b) return std::nullopt;
+    return a + b;
+}
+
+}  // namespace
+
 void ClockEstimate::Add(const ClockSample& s) {
     if (s.t3 < s.t0 || s.t2 < s.t1) return;
+    const std::optional<int64_t> wait = Minus(s.t3, s.t0), answering = Minus(s.t2, s.t1);
+    if (!wait || !answering) return;
     // the guest's wait minus the host's time answering: the two legs' delays together
-    const int64_t round_trip = (s.t3 - s.t0) - (s.t2 - s.t1);
-    if (round_trip < 0) return;
+    const int64_t round_trip = *wait - *answering;
+    if (round_trip < 0 || round_trip > kMaxRoundTripUs) return;
     // each leg's delay taken as half the round trip
-    const Kept kept{((s.t1 - s.t0) + (s.t2 - s.t3)) / 2, round_trip};
+    const std::optional<int64_t> out = Minus(s.t1, s.t0), back = Minus(s.t2, s.t3);
+    if (!out || !back) return;
+    const std::optional<int64_t> legs = Plus(*out, *back);
+    if (!legs) return;
+    const Kept kept{*legs / 2, round_trip};
     if (samples_.size() < kKept) {
         samples_.push_back(kept);
     } else {
@@ -52,16 +79,26 @@ double Follower::Update(int64_t guest_now_us, double guest_song_ms, bool guest_p
         last_us_ ? static_cast<double>(std::max<int64_t>(guest_now_us - *last_us_, 0)) / 1000.0
                  : 0.0;
     last_us_ = guest_now_us;
-    if (!guest_playing || !host.playing) {
+    if (refused_ms_) return correction_ms_;
+    // in doubles, so a host's clock at either end of int64 can't overflow it
+    const double host_song_ms =
+        host.song_ms + (static_cast<double>(guest_now_us) + static_cast<double>(offset_us) -
+                        static_cast<double>(host.host_us)) /
+                           1000.0;
+    const double target = host_song_ms - host.audio_lag_ms + own_audio_lag_ms;
+    // a NaN or an infinity (the clock channel refuses them; this is the backstop)
+    // would be written into the game's song time: held as a pause is
+    if (!guest_playing || !host.playing || !std::isfinite(guest_song_ms) ||
+        !std::isfinite(target)) {
         // the hold counts time followed: an error from before a pause is measured again
         over_since_us_.reset();
         return correction_ms_;
     }
-
-    const double host_song_ms =
-        host.song_ms + static_cast<double>(guest_now_us + offset_us - host.host_us) / 1000.0;
-    const double target = host_song_ms - host.audio_lag_ms + own_audio_lag_ms;
     const double error = guest_song_ms + correction_ms_ - target;
+    if (!following_ && max_first_jump_ms_ > 0 && std::abs(error) > max_first_jump_ms_) {
+        refused_ms_ = target - guest_song_ms;
+        return correction_ms_;
+    }
 
     if (following_) worst_ms_ = std::max(worst_ms_, std::abs(error));
     // over kJumpMs since when, in guest time; an update back under it starts over

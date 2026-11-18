@@ -358,9 +358,11 @@ public:
             state.lan_hosts = static_cast<int>(lan.hosts.size());
             state.lan_guest = lan::IsLanGuest();
             state.lan_joined_other = lan.joined_other;
+            state.lan_muted = lan::MuteGuest();
             if (state.lan_guest) {
                 const lan::ClockStatus clock = lan::GetClockStatus();
                 state.lan_clock = {.following = clock.following,
+                                   .why_not = clock.why_not,
                                    .offset_us = clock.offset_us,
                                    .rtt_us = clock.rtt_us,
                                    .error_ms = clock.error_ms,

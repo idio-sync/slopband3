@@ -91,11 +91,13 @@ void AppendJsonString(std::string& out, std::string_view text) {
     out += '"';
 }
 
-// state's lan.clock: a LAN guest's clock channel; only `following` while it
-// plays its own audio (lan_guest_audio)
+// state's lan.clock: a LAN guest's clock channel; only `following` and why not
+// while it isn't listening to its host (lan_guest_audio, a quiet host)
 void AppendLanClock(std::string& out, const GameStateSnapshot::LanClock& c) {
     if (!c.following) {
-        out += ",\"clock\":{\"following\":false}";
+        out += ",\"clock\":{\"following\":false,\"why_not\":";
+        AppendJsonString(out, c.why_not);
+        out += '}';
         return;
     }
     const auto optional_int = [](const std::optional<int64_t>& v) {
@@ -188,6 +190,8 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += s.lan_guest ? "true" : "false";
         out += ",\"joined_other\":";
         out += s.lan_joined_other ? "true" : "false";
+        out += ",\"muted\":";
+        out += s.lan_muted ? "true" : "false";
         if (s.lan_guest) AppendLanClock(out, s.lan_clock);
         out += '}';
     }
