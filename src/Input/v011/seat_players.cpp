@@ -1,9 +1,9 @@
 // input_system.h's player functions over band3's seat driver (seat_driver.h),
 // rexglue 0.11 port Milestone E: Swap to User's remap, the controllers left
 // out, the device list the settings show, and one device's reads for the
-// Instrument Lab. band3's HID and MIDI drivers still start only with band3
-// (ApplyInputSettings follows the player settings alone). Each call holds the
-// seat driver up while it runs (WithSeatDriver).
+// Instrument Lab. ApplyInputSettings also restarts band3's HID and MIDI
+// drivers for the launcher's settings (SeatDriver::FollowDriverSettings). Each
+// call holds the seat driver up while it runs (WithSeatDriver).
 
 #include <optional>
 #include <vector>
@@ -27,7 +27,12 @@ void FollowPlayerSettings() {
     WithSeatDriver([](SeatDriver& seats) { seats.FollowSettings(); });
 }
 
-void ApplyInputSettings() { FollowPlayerSettings(); }
+void ApplyInputSettings() {
+    WithSeatDriver([](SeatDriver& seats) {
+        seats.FollowDriverSettings();
+        seats.FollowSettings();
+    });
+}
 
 void GameStarted() {
     WithSeatDriver([](SeatDriver& seats) { seats.GameStarted(); });

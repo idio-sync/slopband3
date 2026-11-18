@@ -55,6 +55,11 @@ std::optional<HidInstrumentType> IdentifyInstrument(uint16_t vendor, uint16_t pr
 // already, kept first) and each of `known`'s USB ids once, as 0xVVVV/0xPPPP
 std::string SdlIgnoreList(std::span<const KnownHidInstrument> known, std::string_view existing);
 
+// whether band3's HID driver reads the device with these USB ids itself, when
+// it reads the HID dongles (`reading_hid`) and Xbox One instruments through
+// GameInput (`reading_gip`): SDL's copy of it is then no player of its own
+bool ReadByBand3(uint16_t vendor, uint16_t product, bool reading_hid, bool reading_gip);
+
 // whether the device needs Ps3ProEnableReports before it sends its keys or
 // frets: the PS3 keyboards, Pro Guitars and MIDI Pro Adapters in those modes
 bool NeedsPs3ProEnable(uint16_t vendor, HidInstrumentType type);

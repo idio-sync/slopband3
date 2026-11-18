@@ -84,6 +84,15 @@ std::string SdlIgnoreList(std::span<const KnownHidInstrument> known, std::string
     return list;
 }
 
+bool ReadByBand3(uint16_t vendor, uint16_t product, bool reading_hid, bool reading_gip) {
+    const auto in = [&](std::span<const KnownHidInstrument> known) {
+        return std::any_of(known.begin(), known.end(), [&](const KnownHidInstrument& k) {
+            return k.vendor == vendor && k.product == product;
+        });
+    };
+    return (reading_hid && in(kKnown)) || (reading_gip && in(kKnownGip));
+}
+
 std::optional<HidInstrumentType> IdentifyGipInstrument(uint16_t vendor, uint16_t product) {
     for (const auto& known : kKnownGip) {
         if (known.vendor == vendor && known.product == product) return known.type;

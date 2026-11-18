@@ -79,8 +79,8 @@ void PrepareInputSystem(rex::ui::Window* window);
 // and reads its base note as it plays; the MIDI guitar's for its ports or
 // midi_guitar, and reads its channels, tuning and pedal as it plays. Cheap
 // when nothing changed, so call it every frame.
-// rexglue 0.11: follows the player settings alone (FollowPlayerSettings); the
-// HID and MIDI drivers start only as band3 does.
+// rexglue 0.11: the seat driver does it (SeatDriver::FollowDriverSettings),
+// until the title launches, and follows the player settings too.
 void ApplyInputSettings();
 
 // input_backend names another backend than the launcher's input system uses

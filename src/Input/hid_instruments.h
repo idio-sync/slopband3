@@ -29,12 +29,20 @@ bool IsHidInstrument(const rex::input::DeviceInfo& device);
 // driver is reading, going by the USB ids in its SDL GUID, so the player
 // assignment can leave it out instead of it also showing up as a controller
 bool IsSdlCopyOfHidInstrument(const rex::input::DeviceInfo& device);
+// the same by the gamepad's USB ids (rexglue 0.11's seat driver, for an SDL pad
+// opened before the HID driver started)
+bool IsSdlCopyOfHidInstrument(uint16_t vendor, uint16_t product);
 
 // On v0.11, where the SDK's SDL driver lists its own gamepads: tells SDL to
 // leave alone the instruments the running HID driver reads, so none is a second
 // player (SDL_GAMECONTROLLER_IGNORE_DEVICES, added to). Call once the driver is
-// set up and before the SDL driver opens its gamepads.
+// set up and before the SDL driver opens its gamepads; one SDL opened already
+// stays open (IsSdlCopyOfHidInstrument keeps it from a player).
 void HideHidInstrumentsFromSdl();
+// The HID driver stopped (the launcher turned hid_instruments off): the hint as
+// it was before HideHidInstrumentsFromSdl, so SDL takes the instruments as
+// gamepads again from their next plug-in.
+void ShowHidInstrumentsToSdl();
 
 // the bytes of RB3's pro data past the XInput state (instruments.h's
 // ProExtra) that one of the HID driver's instruments sends, by its device id;

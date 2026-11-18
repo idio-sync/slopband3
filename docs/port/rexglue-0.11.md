@@ -782,7 +782,8 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   pass; multiplayer.b3t passes (player 2's instrument plugged mid-run lands on user 1); quit clean.
 - Task 3: Ruling: ApplyInputSettings follows the player settings only (band3's HID/MIDI drivers
   still start once, with band3); InputBackendChanged is false (SDL is the only backend) — cost if
-  wrong: an instrument setting change needs a restart, as since B.
+  wrong: an instrument setting change needs a restart, as since B. (Reversed for the drivers after
+  E: the launcher restarts them again, see "Instrument drivers follow the launcher".)
 - Task 3: Ruling: ReadInputCaps/ReadInputState read one controller straight from its source (no
   v0.10 probe player needed) and work in game too (the Instrument Lab) — cost if wrong: none.
 - Task 3: Ruling: left_out_controllers can't change a player on this machine (its only devices are
@@ -1098,6 +1099,29 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   of that real unlock on screen (it had gone by the end of the script; the harness banner draws
   the same way), and the SDK's toast's absence on screen (it can't fire: no callback runs for a
   kSuppress unlock, nor for one already unlocked).
+- Instrument drivers follow the launcher again (2026-11-18, the user's "proceed" after the parity
+  list): on v0.10 the launcher's hid_instruments, midi_drums*, midi_keys* and midi_guitar*
+  restarted band3's drivers as they changed (input_system.cpp's DriverSlot and Follow); on v0.11
+  they started only with band3. The seat driver now puts the HID and MIDI drivers in DriverSlots
+  (src/Input/driver_slot.h, moved out of input_system.cpp) inside its LegacyAdapter, and
+  ApplyInputSettings (the launcher, every frame) runs SeatDriver::FollowDriverSettings: the
+  pure DriverFollower (src/Input/driver_follow.h) restarts the HID driver at once and a MIDI one
+  once its settings have settled 300 ms, hands a running drums driver its live settings
+  (UpdateMidiDrumsSettings, also not wired on v0.11 before), and the players are assigned again
+  after a restart. GameStarted takes the settings a last time without the settle (v0.10's
+  ApplySettings(false) at Play), then nothing follows, as on v0.10 (in game they apply at the next
+  start). SDL's copies: turning HID on adds the instruments to SDL's ignore hint, and the seat
+  driver leaves out an SDL pad already open with a known instrument's ids
+  (IsSdlCopyOfHidInstrument(vendor, product), over the pure ReadByBand3); turning it off puts
+  the hint back, so SDL takes them as gamepads again only from their next plug-in (v0.10 never
+  hid them, so there they reappeared at once). Unit tests: driver_follow_test (6) and
+  "an SDL pad is a copy of an instrument only for the sources band3 reads" RED (stubs) → GREEN;
+  band3_tests 2022/2022, band3_sdk_tests 38/38. In game (--launcher, clicks): Controllers >
+  Other consoles' instruments on logs "band3's HID instruments is on" and "SDL leaves the
+  instruments ...", off logs "is off" and "SDL takes the instruments as gamepads again ...";
+  MIDI > MIDI drum kit on/off logs "MIDI drums: looking for a MIDI input", "is on", "is off";
+  Play then boot_noshot passes, quit clean, band3.toml left as it was. Hardware-untested: a real
+  dongle or kit through a live restart.
 
 ## Milestone E result
 

@@ -14,6 +14,8 @@
 #include <rex/driver_module.h>
 #include <rex/logging/logger.h>
 
+#include "src/Input/driver_follow.h"
+#include "src/Input/driver_slot.h"
 #include "src/Input/hid_instruments.h"
 #include "src/Input/steam_input.h"
 #include "src/Input/midi_drums_driver.h"
@@ -25,12 +27,6 @@
 #include "src/Input/xinput_caps.h"
 #include "src/sdk_compat/cvar.h"
 #include "src/settings.h"
-
-REXCVAR_DECLARE(bool, xbox360_wireless_adapter);
-REXCVAR_DECLARE(bool, hid_instruments);
-REXCVAR_DECLARE(bool, midi_drums);
-REXCVAR_DECLARE(bool, midi_keys);
-REXCVAR_DECLARE(bool, midi_guitar);
 
 namespace band3::input {
 
@@ -55,6 +51,44 @@ void AddIfSetUp(LegacyAdapter& adapter, std::unique_ptr<rex::input::InputDriver>
     }
     REXLOG_INFO("input: band3's {} is on", what);
     adapter.Add(std::move(driver));
+}
+
+// an empty slot for one of band3's drivers the launcher starts and stops
+DriverSlot* AddSlot(LegacyAdapter& adapter) {
+    auto slot = std::make_unique<DriverSlot>();
+    DriverSlot* at = slot.get();
+    adapter.Add(std::move(slot));
+    return at;
+}
+
+// starts `create`'s driver in `slot` when `on`, else leaves it empty, saying so
+void StartIn(DriverSlot& slot, bool on, std::unique_ptr<rex::input::InputDriver> (*create)(),
+             const char* what) {
+    if (!on) {
+        if (slot.running()) {
+            slot.Restart(nullptr);
+            REXLOG_INFO("input: band3's {} is off", what);
+        }
+        return;
+    }
+    if (slot.Restart(create)) {
+        REXLOG_INFO("input: band3's {} is on", what);
+    } else {
+        REXLOG_WARN("input: band3's {} didn't set up; it's left out", what);
+    }
+}
+
+// the instrument drivers' settings as they are now
+InstrumentDriverSettings DriverSettingsNow() {
+    InstrumentDriverSettings s;
+    s.hid = REXCVAR_GET(hid_instruments);
+    s.midi = {REXCVAR_GET(midi_drums), REXCVAR_GET(midi_drums_device), REXCVAR_GET(midi_drums_notes)};
+    s.live = {REXCVAR_GET(midi_drums_pulse_ms), REXCVAR_GET(midi_drums_min_velocity),
+              REXCVAR_GET(midi_drums_combos)};
+    s.keys = {REXCVAR_GET(midi_keys), REXCVAR_GET(midi_keys_device)};
+    s.guitar = {REXCVAR_GET(midi_guitar), REXCVAR_GET(midi_guitar_device),
+                REXCVAR_GET(midi_guitar_overdrive_device)};
+    return s;
 }
 
 DeviceKind KindOf(const rex::input::DeviceInfo& device) {
@@ -138,6 +172,16 @@ rex::hid::PadState MergePadStates(const std::vector<rex::hid::PadState>& states)
 struct SeatDriver::Impl {
     rex::IInterfaceFactory* factory = nullptr;
     mutable LegacyAdapter band3;
+    // the drivers the launcher's settings start and stop, in band3's adapter
+    DriverSlot* hid_slot = nullptr;
+    DriverSlot* midi_slot = nullptr;
+    DriverSlot* keys_slot = nullptr;
+    DriverSlot* guitar_slot = nullptr;
+    // what they run with; set up by Initialize
+    std::optional<DriverFollower> follower;
+    // the title launched: they follow no more changes (as v0.10's once the
+    // game had the input system)
+    bool game_started = false;
     std::unique_ptr<rex::IDriver> sdl_owner;
     rex::hid::IInputDriver* sdl = nullptr;
 
@@ -223,6 +267,12 @@ struct SeatDriver::Impl {
         const std::vector<SdlGamepadInfo> sdl_gamepads = sdl ? ListSdlGamepads() : std::vector<SdlGamepadInfo>{};
         for (const auto& [order, key] : by_order) {
             const Source& src = sources.at(key);
+            // an instrument the HID driver reads, which SDL opened before that
+            // driver started (the launcher turned hid_instruments on): no
+            // second player, as v0.10 left it out
+            if (src.from_sdl && IsSdlCopyOfHidInstrument(src.device.info.vendor, src.device.info.product)) {
+                continue;
+            }
             SeatSource s;
             s.key = key;
             s.name = src.device.name;
@@ -265,6 +315,33 @@ struct SeatDriver::Impl {
             revision++;
             LogPlayers();
         }
+    }
+
+    // Before the game: restarts the HID and MIDI drivers whose settings
+    // changed (`settle`: a MIDI one once they've settled), hands a running
+    // MIDI drums driver its live settings, and assigns the players again after
+    // any restart, as v0.10's input_system did. mutex held.
+    void FollowDriversLocked(bool settle) {
+        if (shut_down || game_started || !follower) return;
+        const InstrumentDriverSettings wanted = DriverSettingsNow();
+        const DriverRestarts due = settle ? follower->Due(wanted, Clock::now()) : follower->DueNow(wanted);
+        if (due.live) UpdateMidiDrumsSettings();
+        if (!due.hid && !due.midi && !due.keys && !due.guitar) return;
+        if (due.hid) {
+            StartIn(*hid_slot, wanted.hid, &CreateHidInstrumentDriver, "HID instruments");
+            if (hid_slot->running()) {
+                HideHidInstrumentsFromSdl();
+            } else {
+                ShowHidInstrumentsToSdl();
+            }
+        }
+        if (due.midi) StartIn(*midi_slot, wanted.midi.enabled, &CreateMidiDrumsDriver, "MIDI drums");
+        if (due.keys) StartIn(*keys_slot, wanted.keys.enabled, &CreateMidiKeysDriver, "MIDI keys");
+        if (due.guitar) StartIn(*guitar_slot, wanted.guitar.enabled, &CreateMidiGuitarDriver, "MIDI guitar");
+        // a device may read differently now; before the game the others close
+        // up over one gone (SeatTable::Assign)
+        stale = true;
+        RefreshLocked();
     }
 
     // whether a seat's first controller is another device than it showed
@@ -327,15 +404,20 @@ rex::Result<void> SeatDriver::Initialize(rex::IDriverContext& context) {
     if (REXCVAR_GET(xbox360_wireless_adapter)) {
         AddIfSetUp(s.band3, CreateXbox360WirelessDriver(), "Xbox 360 wireless adapter");
     }
-    if (REXCVAR_GET(hid_instruments)) {
-        AddIfSetUp(s.band3, CreateHidInstrumentDriver(), "HID instruments");
-        // SDL's copies of them stay out of SDL's list (v0.10 skipped them as
-        // IsSdlCopyOfHidInstrument); before SDL's driver starts
-        HideHidInstrumentsFromSdl();
-    }
-    if (REXCVAR_GET(midi_drums)) AddIfSetUp(s.band3, CreateMidiDrumsDriver(), "MIDI drums");
-    if (REXCVAR_GET(midi_keys)) AddIfSetUp(s.band3, CreateMidiKeysDriver(), "MIDI keys");
-    if (REXCVAR_GET(midi_guitar)) AddIfSetUp(s.band3, CreateMidiGuitarDriver(), "MIDI guitar");
+    // the HID and MIDI drivers in slots, which the launcher's settings restart
+    // (FollowDriverSettings)
+    s.hid_slot = AddSlot(s.band3);
+    s.midi_slot = AddSlot(s.band3);
+    s.keys_slot = AddSlot(s.band3);
+    s.guitar_slot = AddSlot(s.band3);
+    const InstrumentDriverSettings started = DriverSettingsNow();
+    StartIn(*s.hid_slot, started.hid, &CreateHidInstrumentDriver, "HID instruments");
+    // SDL's copies of them stay out of SDL's list; before SDL's driver starts
+    if (s.hid_slot->running()) HideHidInstrumentsFromSdl();
+    StartIn(*s.midi_slot, started.midi.enabled, &CreateMidiDrumsDriver, "MIDI drums");
+    StartIn(*s.keys_slot, started.keys.enabled, &CreateMidiKeysDriver, "MIDI keys");
+    StartIn(*s.guitar_slot, started.guitar.enabled, &CreateMidiGuitarDriver, "MIDI guitar");
+    s.follower.emplace(started);
     if (auto r = s.band3.Initialize(context); !r) return r;
 
     // the SDK's SDL driver, as band3's source for every other pad; before it
@@ -413,9 +495,18 @@ void SeatDriver::FollowSettings() {
     s.RefreshLocked();
 }
 
+void SeatDriver::FollowDriverSettings() {
+    Impl& s = *impl_;
+    std::lock_guard lock(s.mutex);
+    s.FollowDriversLocked(true);
+}
+
 void SeatDriver::GameStarted() {
     Impl& s = *impl_;
     std::lock_guard lock(s.mutex);
+    // Play's last look: a MIDI change made just before it doesn't wait to settle
+    s.FollowDriversLocked(false);
+    s.game_started = true;
     s.table.GameStarted();
 }
 

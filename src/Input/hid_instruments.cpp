@@ -623,13 +623,31 @@ std::string LastHidCaptureMessage() {
     return g_capture_message;
 }
 
+namespace {
+// the ignore list before band3 added the instruments to it, while they're added
+std::mutex g_sdl_hint_mutex;
+std::optional<std::string> g_hint_before;
+}
+
 void HideHidInstrumentsFromSdl() {
-    std::string list(SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES) ? SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES) : "");
+    std::lock_guard<std::mutex> lock(g_sdl_hint_mutex);
+    const char* hint = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
+    const std::string before = g_hint_before ? *g_hint_before : std::string(hint ? hint : "");
+    std::string list = before;
     if (g_reading_hid) list = SdlIgnoreList(KnownHidInstruments(), list);
     if (g_reading_gip) list = SdlIgnoreList(KnownGipInstruments(), list);
-    if (list.empty()) return;
+    if (list == before) return;
+    g_hint_before = before;
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, list.c_str());
     REXLOG_INFO("HID instruments: SDL leaves the instruments band3 reads itself alone");
+}
+
+void ShowHidInstrumentsToSdl() {
+    std::lock_guard<std::mutex> lock(g_sdl_hint_mutex);
+    if (!g_hint_before) return;
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, g_hint_before->c_str());
+    g_hint_before.reset();
+    REXLOG_INFO("HID instruments: SDL takes the instruments as gamepads again from their next plug-in");
 }
 
 bool IsSdlCopyOfHidInstrument(const DeviceInfo& device) {
@@ -640,15 +658,13 @@ bool IsSdlCopyOfHidInstrument(const DeviceInfo& device) {
     Uint16 vendor = 0, product = 0, version = 0, crc = 0;
     SDL_GetJoystickGUIDInfo(SDL_StringToGUID(device.guid.c_str()), &vendor, &product, &version,
                             &crc);
-    const auto read = [&](std::span<const KnownHidInstrument> known) {
-        return std::ranges::any_of(known, [&](const KnownHidInstrument& k) {
-            return k.vendor == vendor && k.product == product;
-        });
-    };
+    return IsSdlCopyOfHidInstrument(vendor, product);
+}
+
+bool IsSdlCopyOfHidInstrument(uint16_t vendor, uint16_t product) {
     // an Xbox One instrument too, in case SDL lists one (Windows.Gaming.Input
     // may offer it as a plain controller)
-    return (g_reading_hid && read(KnownHidInstruments())) ||
-           (g_reading_gip && read(KnownGipInstruments()));
+    return g_active && ReadByBand3(vendor, product, g_reading_hid, g_reading_gip);
 }
 
 }

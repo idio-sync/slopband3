@@ -39,8 +39,16 @@ public:
     // players again now (before the game the others close up over one left
     // out, in game they keep theirs: GameStarted)
     void FollowSettings();
-    // the title launched: changes to the controllers left out keep the others'
-    // players from now on (SeatTable::GameStarted)
+    // Before the game (the launcher, every frame): restarts band3's HID and
+    // MIDI drivers for hid_instruments, midi_drums*, midi_keys* and
+    // midi_guitar* as they change, a MIDI one once its settings have settled
+    // (driver_follow.h), and hands the running MIDI drums driver the settings
+    // it follows as it plays. Nothing once the game has started.
+    void FollowDriverSettings();
+    // the title launched: the drivers take the settings a last time, then
+    // follow no more changes (they apply when band3 restarts, as on v0.10),
+    // and changes to the controllers left out keep the others' players from
+    // now on (SeatTable::GameStarted)
     void GameStarted();
     // what's known of the sources changed outside their drivers' revisions (a
     // Steam pad found to copy a controller): looked at again now

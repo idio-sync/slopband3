@@ -110,6 +110,19 @@ TEST_CASE("SDL ignore list names each instrument once, in SDL's format") {
     CHECK(SdlIgnoreList({}, "0x045E/0x028E") == "0x045E/0x028E");
 }
 
+// an SDL pad turned up before the HID driver started (the launcher turned
+// hid_instruments on): band3 already reads it, so it's no player of its own
+TEST_CASE("an SDL pad is a copy of an instrument only for the sources band3 reads") {
+    const KnownHidInstrument& hid = KnownHidInstruments().front();
+    const KnownHidInstrument& gip = KnownGipInstruments().front();
+    CHECK(ReadByBand3(hid.vendor, hid.product, true, false));
+    CHECK_FALSE(ReadByBand3(hid.vendor, hid.product, false, true));
+    CHECK(ReadByBand3(gip.vendor, gip.product, false, true));
+    CHECK_FALSE(ReadByBand3(gip.vendor, gip.product, true, false));
+    // an Xbox 360 controller
+    CHECK_FALSE(ReadByBand3(0x045E, 0x028E, true, true));
+}
+
 TEST_CASE("Xbox One guitar frets land on RB3's slots") {
     for (int fret = 0; fret < kFretCount; fret++) {
         const Gamepad360 g = GuitarState(Guitar().Byte(kFrets, static_cast<uint8_t>(1 << fret)));
