@@ -15,6 +15,14 @@
 
 namespace band3::audio {
 
+// With usb_mics and usb_mic_monitor on, asks SDL for short audio buffers
+// (usb_mic::kMonitorBufferFrames) for every device it opens, the game's sound
+// included, which shares the speakers' buffer with the monitored mics. Call
+// before anything opens an SDL audio device: SDL sizes a device's buffer when
+// it opens it. The SDL_AUDIO_DEVICE_SAMPLE_FRAMES environment variable still
+// wins. Linux only, where it was measured.
+void ConfigureUsbMicAudioBuffers();
+
 // Reads the settings and starts recording when usb_mics is on. Call once at
 // startup, before the game creates its mic threads.
 void StartUsbMics();
@@ -64,6 +72,12 @@ struct UsbMicSlotStatus {
     // band3 plays the slot to the speakers itself, at monitor_gain
     bool monitored = false;
     float monitor_gain = 0.0f;
+    // band3's own queue in front of the speakers, in ms: what waited ahead of
+    // the newest audio, the most since the game last started playing the mic
+    // back, and the backlogs dropped for falling behind
+    float monitor_queued_ms = 0.0f;
+    float monitor_queued_peak_ms = 0.0f;
+    uint64_t monitor_drops = 0;
 };
 
 struct UsbMicStatus {

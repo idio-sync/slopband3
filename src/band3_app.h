@@ -547,6 +547,8 @@ class Band3App : public rex::ReXApp {
     // drivers were set up as they were added), then AttachWindow, which the
     // drivers take a second time without harm (input_system.h).
     config.input_factory = band3::input::CreateInputSystem;
+    // before the runtime makes its audio system and the mics start
+    band3::audio::ConfigureUsbMicAudioBuffers();
   }
 
   // before the game starts, so its mic threads find the microphones running

@@ -239,6 +239,20 @@ reverb and overdrive echo; the song, calibration and scoring don't change.
 - If the speakers won't open, the game plays the mics back as usual. Nothing plays under
   `audio_mute`.
 
+On Linux, PipeWire buffers the mic and the speakers by the size of buffer band3 asks for, so
+with monitoring on band3 asks for 512 frames (10.7 ms) instead of 1024, for its mics and for the
+game's sound alike. On a Steam Deck with a USB mic and HDMI output that takes what PipeWire
+holds from about 117 ms to 67-75 ms; smaller buffers clicked in songs. band3 picks the size at
+startup: switching monitoring on mid-game keeps the long buffers until the next start. The
+song's sound also comes out about 20 ms sooner with monitoring on, so check the audio
+calibration after switching it. Set `SDL_AUDIO_DEVICE_SAMPLE_FRAMES` in the environment to try
+another size.
+
+Of those 67-75 ms, 21 are headroom SteamOS keeps on every Deck output (`api.alsa.headroom`
+1024), headphones and speakers included. A TV over HDMI then adds its own delay, often 30-100 ms
+outside its game mode: headphones on the Deck, or the TV's game mode, are the quickest way to
+hear yourself.
+
 ## Pro Keys and Pro Guitar
 
 band3 hands the game a keytar's keys and a pro guitar's frets and strings itself, since RB3

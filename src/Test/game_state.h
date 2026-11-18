@@ -28,6 +28,11 @@ struct MicSlot {
     // band3 plays it to the speakers itself (usb_mic_monitor), at this volume
     bool monitored = false;
     float monitor_gain = 0.0f;
+    // band3's queue in front of the speakers: the last and most audio waiting
+    // ahead of the newest, in ms, and the backlogs it dropped
+    float monitor_queued_ms = 0.0f;
+    float monitor_queued_peak_ms = 0.0f;
+    uint64_t monitor_drops = 0;
 };
 
 struct GameStateSnapshot {

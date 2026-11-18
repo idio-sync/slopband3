@@ -128,8 +128,12 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
             out += mic.connected ? "true" : "false";
             out += ",\"fed\":" + std::to_string(mic.bytes_fed);
             if (mic.monitored) {
-                char gain[32];
-                std::snprintf(gain, sizeof gain, ",\"monitor\":%.2f", mic.monitor_gain);
+                char gain[160];
+                std::snprintf(gain, sizeof gain,
+                              ",\"monitor\":%.2f,\"monitor_queued_ms\":%.1f,"
+                              "\"monitor_queued_peak_ms\":%.1f,\"monitor_drops\":%llu",
+                              mic.monitor_gain, mic.monitor_queued_ms, mic.monitor_queued_peak_ms,
+                              static_cast<unsigned long long>(mic.monitor_drops));
                 out += gain;
             }
             out += '}';
