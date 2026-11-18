@@ -92,6 +92,12 @@ class Band3App : public rex::app::TitleApp {
 
  protected:
   // band3's modules compiled into the program: its input driver
+  // the SDK's SDL input module, which band3's input driver starts itself (it
+  // owns every pad, so hid.drivers names only it)
+  void OnModules(std::vector<std::string>& modules) override {
+    modules.push_back(band3::input::kSdlModule);
+  }
+
   void OnRegisterModules(std::vector<rex::IModule*>& modules) override {
     modules.push_back(&band3::input::Band3InputModule());
     // band3's GPU, run when gpu.driver is band3 (Milestone C)

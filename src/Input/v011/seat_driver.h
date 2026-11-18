@@ -1,0 +1,70 @@
+#pragma once
+// band3's input driver on rexglue v0.11 ("band3", alone in hid.drivers), which
+// owns every pad (Milestone E): its sources are band3's own devices (the
+// LegacyAdapter: virtual instrument, HID and MIDI instruments, the 360 wireless
+// adapter) and the SDK's SDL driver, which it creates itself; it lists one
+// device per player, a *seat*, backed by the controllers band3's rules give
+// that player (seat_table.h). v0.11's input system gives a new device the user
+// its PadIdentity::xinput_slot names and keeps a device's user while its id
+// stays (rexglue-sdk v0.11.0 src/hid/assignment.cpp), so seat p, id
+// kSeatIdBase | (p + 1) with xinput_slot p, is the game's player p, and moving
+// controllers between seats (Swap to User) needs no disconnect.
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include <rex/hid/input_driver.h>
+#include <rex/module.h>
+
+#include "src/Input/input_device.h"
+#include "src/Input/player_slots.h"
+#include "src/Input/v011/legacy_adapter.h"
+
+namespace band3::input {
+
+class SeatDriver final : public rex::hid::IInputDriver {
+public:
+    // seat p's device id: kSeatIdBase | (p + 1)
+    static constexpr rex::u64 kSeatIdBase = 0xB3B35EA700000000ull;
+
+    // `factory` finds the SDK's SDL driver module; null runs band3's devices alone
+    explicit SeatDriver(rex::IInterfaceFactory* factory);
+    ~SeatDriver() override;
+
+    // Swap to User (XamDeviceRemap): see SeatTable::Remap
+    bool Remap(const PlayerRoute& remap);
+    // left_out_controllers or leave_out_deck_controls may have changed: the
+    // players again now (the others keep theirs)
+    void FollowSettings();
+    // every controller, with the player it feeds (PlayerDevices)
+    std::vector<InputDevice> Devices() const;
+    // one controller by its key (InputDevice::id), as its driver reads it
+    std::optional<rex::hid::PadState> ReadSource(uint64_t key);
+    std::optional<rex::hid::PadCapabilities> SourceCaps(uint64_t key);
+    // band3's own devices, for FindBand3Device
+    std::optional<LegacyAdapter::Found> FindBand3(const rex::hid::PadInfo& info) const;
+
+    std::string_view GetName() const override { return "band3"; }
+    rex::Result<void> Initialize(rex::IDriverContext& context) override;
+    void Shutdown() override;
+    rex::u64 GetDeviceRevision() const override;
+    void EnumerateDevices(std::vector<rex::hid::PadDevice>& out) override;
+    rex::Result<rex::hid::PadState> GetDeviceState(rex::hid::PadDeviceID id) override;
+    rex::Result<rex::hid::PadCapabilities> GetDeviceCapabilities(rex::hid::PadDeviceID id) override;
+    rex::Result<void> SetDeviceVibration(rex::hid::PadDeviceID id,
+                                         const rex::hid::PadVibration& vibration) override;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// the running seat driver, null while there's none
+SeatDriver* RunningSeatDriver();
+
+// buttons OR'd, the higher of each trigger, each stick from the first state
+// holding it off centre: a player whose seat two controllers back
+rex::hid::PadState MergePadStates(const std::vector<rex::hid::PadState>& states);
+
+}  // namespace band3::input

@@ -759,6 +759,24 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   seat table and its tests build without the SDK — cost if wrong: none, same struct.
 - Task 1: complete — src/Input/v011/seat_table.{h,cpp}; tests/seat_table_test.cpp 8 cases RED
   (no seat_table.cpp) → GREEN 35 assertions; ctest 1/1.
+- Task 2: Ruling: the app opens a driver module only for drivers hid.drivers names
+  (driver_module.h), so band3 adds "rexhid-sdl3" in App::OnModules and its seat driver starts the
+  SDK's SDL driver with SelectDrivers itself — cost if wrong: no SDL pads (logged), band3's own
+  devices still play.
+- Task 2: Ruling: SDL's pads are classified from what v0.11 gives (name, PadInfo vendor/product,
+  caps subtype): Stage Kit by subtype, Deck by name/ids; a Steam Input pad that copies another
+  controller can't be told (no SDL GUID on v0.11), so v0.10's steam_copy rule is gone — cost if
+  wrong: under Steam Input a controller and its Steam copy both take players.
+- Task 2: Ruling: a seat backed by several controllers merges them (buttons OR, higher trigger,
+  first off-centre stick; MergePadStates); caps are the first controller's — cost if wrong: an
+  odd mix when two pads share a player (v0.10 let the SDK merge them the same way).
+- Task 2: Ruling: out/port/multi_noshot.b3t predates F (waits for a settings error that's gone);
+  the multiplayer check is tests/game/multiplayer.b3t after out/port/hub_from_boot.b3t (welcome
+  hint → main menu) — cost if wrong: none.
+- Task 2: complete — src/Input/v011/seat_driver.{h,cpp} registered as "band3", hid.drivers =
+  "band3". In game: "band3 reads every other pad through the SDK's SDL driver", "band3 virtual
+  Guitar is player 1" + v0.11's "New controller connected to user 0"; boot_noshot, song_noshot
+  pass; multiplayer.b3t passes (player 2's instrument plugged mid-run lands on user 1); quit clean.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
