@@ -6,9 +6,11 @@
 // open, whether the game data's file, the writes folder's, or both are meant.
 // No SDK here, so the unit tests check it.
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace band3::content {
 
@@ -40,5 +42,20 @@ enum class Route {
 };
 
 Route RouteOpen(const OpenIntent& intent, Presence writes, Presence data);
+
+// `relative` (`\` or `/` between folders, UTF-8 or Latin-1) as a host path under `folder`
+std::filesystem::path HostPathIn(const std::filesystem::path& folder, std::string_view relative);
+
+// What a host folder has at `relative` (`\` or `/` between folders)
+Presence PresenceIn(const std::filesystem::path& folder, std::string_view relative);
+
+// game:\ as the game sees it, read on the host: whether it has a file at
+// `relative`, and the names of the files (not folders) in its folder at
+// `relative`, the writes folder's and the game data's each once
+bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem::path& data,
+                      std::string_view relative);
+std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
+                                           const std::filesystem::path& data,
+                                           std::string_view relative);
 
 }  // namespace band3::content

@@ -4,8 +4,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "src/Content/game_overlay_paths.h"
 
@@ -33,6 +37,38 @@ TEST_CASE("game:\\ paths below game:\\, as the writes folder names them") {
     CHECK_FALSE(Rel("gamer:\\x").has_value());
     // a custom song's Latin-1 "é" (0xE9), as UTF-8
     CHECK(Rel("game:\\caf\xE9.dta") == "caf\xC3\xA9.dta");
+}
+
+TEST_CASE("game:\\'s files on the host: the writes folder's and the game data's together") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "band3_overlay_paths_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path writes = root / "writes", data = root / "data";
+    fs::create_directories(writes / "themes");
+    fs::create_directories(data / "themes");
+    fs::create_directories(data / "ui");
+    for (const fs::path& file : {writes / "dx_settings.dta", writes / "themes" / "mine.dta",
+                                 data / "dx_values.dta", data / "dx_settings.dta",
+                                 data / "themes" / "stock.dta"}) {
+        std::ofstream(file) << "x";
+    }
+
+    CHECK(GameFileExistsIn(writes, data, "dx_settings.dta"));
+    CHECK(GameFileExistsIn(writes, data, "dx_values.dta"));
+    CHECK(GameFileExistsIn(writes, data, "themes/mine.dta"));
+    CHECK(GameFileExistsIn(writes, data, "themes\\stock.dta"));
+    CHECK_FALSE(GameFileExistsIn(writes, data, "themes"));
+    CHECK_FALSE(GameFileExistsIn(writes, data, "nothing.dta"));
+
+    auto root_files = GameFolderFilesIn(writes, data, "");
+    std::sort(root_files.begin(), root_files.end());
+    CHECK(root_files == std::vector<std::string>{"dx_settings.dta", "dx_values.dta"});
+    auto themes = GameFolderFilesIn(writes, data, "themes");
+    std::sort(themes.begin(), themes.end());
+    CHECK(themes == std::vector<std::string>{"mine.dta", "stock.dta"});
+    CHECK(GameFolderFilesIn(writes, data, "missing").empty());
+    fs::remove_all(root, ec);
 }
 
 TEST_CASE("an open goes where the file is, or to the writes folder when it changes") {

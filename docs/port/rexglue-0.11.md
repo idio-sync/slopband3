@@ -291,6 +291,35 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
   - Final: minor (deferred): xam_alloc.cpp leaves r3 and *out untouched if the SDK's
     XamAlloc/XamFree export didn't resolve (logged at startup).
 - Milestone B: done.
+
+## Milestone F ledger
+
+Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md (untracked, as the others).
+- Pre-flight: Task 1 produces GameRelativePath/RouteOpen/PresenceIn/HostPathIn → Task 2 consumes them
+  in the hooks and game_writes.cpp: consistent. Tasks 3 and 4 share nothing with 1-2.
+- Ruling (design): v0.11 has no custom file-system providers and the first matching mount owns a
+  path, so game:\ is routed per open at the kernel exports (NtCreateFile, NtOpenFile,
+  NtQueryFullAttributesFile, NtSetInformationFile's rename) into a writable mount of the writes
+  folder (\Device\Band3Writes); a directory both folders have is band3's own IFile listing both,
+  added with IObjectTable::AddFile — cost if wrong: a game file call band3 doesn't hook sees the
+  game data alone.
+- Ruling (sockets, from the online-advisor, who read v0.11.0's src/xam/xam_net.cpp): keep the
+  SDK's sockets; v0.11 now does Quazal's overlapped UDP and getsockname itself, so band3's own
+  receive path goes and band3 filters around the SDK's exports (GuestPort on getsockname, Rooms
+  probe filter and stats on completed receives, NAT punch through the SDK's sendto from a guest
+  thread, XNetDnsLookup kept) — cost if wrong: Liveless/Rooms extras degrade, not plain online.
+- Task 1: complete (c2c9a40, tests: band3_tests → 1910/1910; two new cases RED→GREEN).
+- Task 2: Ruling: the console's CreateFile passes the DOS-devices root (-3) with game:\ names; the
+  first game run saw no redirects until RootDirectory -3 was taken as "no root" — cost if wrong:
+  none, seen in game.
+- Task 2: Ruling: deleting a game data file through game:\ fails (read-only mount); v0.10 hid it
+  until the next launch — cost if wrong: a Deluxe "delete" of a shipped file reports failure.
+- Task 2: complete — MergedDirectoryListsWritesThenData RED→GREEN (sdk 24/24); "game:\'s files on
+  the host" RED→GREEN (unit 1911/1911). In game, fresh profile: boot_noshot + song_noshot pass
+  with no settings-error dismissal; Deluxe's dx_settings/dx_modifiers/dx_values/dx_track_theme/
+  dx_version/dx_playlist land in <user_data>/game (dx_values copied up from the game data); a
+  relaunch on that profile reads them (no dx_settings failures, file unchanged, main menu).
+  The merged-directory path wasn't seen in those runs (one-time log line added to catch it).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

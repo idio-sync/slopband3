@@ -152,6 +152,11 @@ class Band3App : public rex::app::TitleApp {
     band3::guest_memory_file::Release();
     band3::crash_trace::WatchGuestFaults();
     band3::crash_trace::RunCrashTest();
+    // game:\ writes to the user data folder, before the game opens anything there
+    if (!band3::MountGameWrites(title.GetFileSystem(), band3::GameDataRoot(),
+                                band3::GameWritesFolder(user_data))) {
+      REXLOG_WARN("game:\\ is the game data alone: what the game writes there is lost");
+    }
     // a song cache rb3e_delete_songcache marked, before the game mounts it
     band3::song_cache::DeletePending(user_data);
     // a save imported or restored in the settings, before the game loads its saves

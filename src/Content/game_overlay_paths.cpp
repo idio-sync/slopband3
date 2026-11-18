@@ -1,5 +1,6 @@
 #include "game_overlay_paths.h"
 
+#include <algorithm>
 #include <cctype>
 
 #include "src/text_encoding.h"
@@ -67,6 +68,79 @@ Route RouteOpen(const OpenIntent& intent, Presence writes, Presence data) {
             return intent.create ? Route::kParentsThenWrites : Route::kData;
     }
     return Route::kData;
+}
+
+namespace {
+
+// `relative` under `folder`, '\' and '/' both separators, read as UTF-8
+std::filesystem::path Under(const std::filesystem::path& folder, std::string_view relative) {
+    std::filesystem::path path = folder;
+    size_t start = 0;
+    while (start <= relative.size()) {
+        size_t end = start;
+        while (end < relative.size() && !IsSeparator(relative[end])) end++;
+        const std::string_view part = relative.substr(start, end - start);
+        if (!part.empty() && part != ".") {
+            const std::string utf8 = text::AsUtf8(part);
+            path /= std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+        }
+        start = end + 1;
+    }
+    return path;
+}
+
+std::string Folded(std::string_view name) {
+    std::string folded(name);
+    for (char& c : folded) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return folded;
+}
+
+std::string Utf8Name(const std::filesystem::path& path) {
+    const std::u8string name = path.filename().u8string();
+    return std::string(name.begin(), name.end());
+}
+
+}  // namespace
+
+std::filesystem::path HostPathIn(const std::filesystem::path& folder, std::string_view relative) {
+    return Under(folder, relative);
+}
+
+Presence PresenceIn(const std::filesystem::path& folder, std::string_view relative) {
+    if (folder.empty()) return Presence::kNone;
+    std::error_code ec;
+    const auto status = std::filesystem::status(Under(folder, relative), ec);
+    if (ec) return Presence::kNone;
+    if (std::filesystem::is_directory(status)) return Presence::kDirectory;
+    if (std::filesystem::exists(status)) return Presence::kFile;
+    return Presence::kNone;
+}
+
+bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem::path& data,
+                      std::string_view relative) {
+    const Presence in_writes = PresenceIn(writes, relative);
+    if (in_writes != Presence::kNone) return in_writes == Presence::kFile;
+    return PresenceIn(data, relative) == Presence::kFile;
+}
+
+std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
+                                           const std::filesystem::path& data,
+                                           std::string_view relative) {
+    std::vector<std::string> names;
+    std::vector<std::string> folded;
+    for (const std::filesystem::path* folder : {&writes, &data}) {
+        if (folder->empty()) continue;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(Under(*folder, relative), ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            std::string name = Utf8Name(entry.path());
+            std::string key = Folded(name);
+            if (std::find(folded.begin(), folded.end(), key) != folded.end()) continue;
+            folded.push_back(std::move(key));
+            names.push_back(std::move(name));
+        }
+    }
+    return names;
 }
 
 }  // namespace band3::content
