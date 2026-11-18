@@ -579,6 +579,20 @@ renderer-advisor's outline (2026-11-18), summarized:
   buffer, DRED abort on device loss). In game with --gpu.driver=band3, window off-screen: band3's
   pause menu (RB3 skin, fonts) and FPS counter draw on band3's own present, full window; the
   harness's screenshot (window capture) shows it. Default boot passes.
+- Task 5 (in progress): scene_capture.cpp now compiles on v0.11 (emulated gamma read gone:
+  under renderer emulated/both captures have no ramp — the advisor's identity ruling; protect
+  flag from rex::kernel), but stays excluded with native_view.cpp until both come back together
+  (render_stubs.cpp stands in for both; bringing one alone duplicates symbols). native_view.cpp's
+  v0.10-only part is its present (about lines 2870-3440): `D3D12Present` (Init on the SDK
+  provider's device, Draw into a D3D12UIDrawContext's command list and target, swap-chain
+  format), `NativePresentDrawer` (a v0.10 UIDrawer the SDK presenter painted, with
+  WindowedAppContext calls and an upload fallback through ImmediateDrawer batches) and
+  `StartNativePresent`. Plan: PresentD3D12 exposes its device, queue, command list, back-buffer
+  RTV/size and fence to a "picture" hook run in Begin before the overlays; D3D12Present draws
+  there; the upload fallback becomes a full-window quad drawn the same way (or an ImGui
+  background image); WaitForFrame waits on the native renderer's new-frame signal;
+  NativeViewDialog already sits on D's textures. gpu_view's SDL_GPU device must be the same
+  adapter as PresentD3D12's (zero-copy identity check).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
