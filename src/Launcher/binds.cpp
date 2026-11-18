@@ -90,7 +90,8 @@ class KeyListener final : public rex::ui::IUIEventListener {
  public:
   void OnUIEvent(const rex::ui::UIEvent&) override {}
   void OnInputEvent(rex::InputEvent& event) override {
-    if (event.type != rex::InputEvent::Type::kKeyDown) return;
+    // a key keyboard search took (typing in the song list) isn't a bind's
+    if (event.type != rex::InputEvent::Type::kKeyDown || event.handled) return;
     // keys typed into a text field are the field's
     if (ImGuiWantsText() || event.repeat || event.key == rex::VirtualKey::kNone) return;
     std::lock_guard lock(g_pending_mutex);

@@ -459,6 +459,20 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
   starts, harness answers; plain boot passes — cost if wrong: no launcher on v0.11 until the
   pre-title draw is understood (next: debug the SDK's present path pre-title — GraphicsModule::
   Init's SetSurface may run before the window exists — or ask upstream).
+- Task 5: Ruling: mouse in menus and keyboard search are listeners on v0.11's UI events
+  (IUIEventListener), started in OnInit (keyboard search before the binds, which skip a key it
+  handled); the harness's "as focused" now lasts 2 s past its last event, since its events reach
+  the window a frame later through SDL's queue — found in game: the first run's clicks did
+  nothing — cost if wrong: for 2 s after harness input an unfocused window takes the mouse.
+- Task 5: Ruling: band3's player assignment (left_out_controllers, leave_out_deck_controls,
+  Swap to User's XamDeviceRemap, Stage Kits kept off players) stays off: v0.11 assigns users to
+  pads itself and has no public way to reorder them; band3 would have to own every pad (SDL's
+  too) in its own driver and drop sdl3 from hid.drivers — a design choice for the user — cost if
+  wrong: those settings do nothing on the port until decided.
+- Task 5: complete — band3 builds with mouse_menus_driver.cpp and keyboard_search_driver.cpp back
+  in (out of the stubs regex). In game: mouse_menus.b3t (no screenshots) passes — hover, click,
+  wheel and right-click through the main menu, Training and the music library. Keyboard search
+  has no harness script and isn't run in game.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

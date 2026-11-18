@@ -1,18 +1,22 @@
 #pragma once
-#include <memory>
 #include <optional>
-#include <rex/input/input_driver.h>
 #include "src/Input/keyboard_search.h"
 
-// Typing to search the song list (keyboard_search.h): a listener on the game's
-// window that takes the keys that type there before the keyboard's controller
-// binds see them, and queues what they send for the game thread
-// (Hooks/keyboard_search.cpp). It's a driver with no devices, as the mouse
-// menus' is, for the window it's handed.
+// Typing to search the song list (keyboard_search.h): a listener on the
+// window's keys (rexglue v0.11's UI events) that takes the keys that type
+// there before band3's binds see them, and queues what they send for the game
+// thread (Hooks/keyboard_search.cpp).
+
+namespace rex::ui {
+class IUISystem;
+}
 
 namespace band3::input {
 
-std::unique_ptr<rex::input::InputDriver> CreateKeyboardSearchDriver();
+// UI thread: start before band3's binds (so this sees keys first); stop before
+// the UI system goes
+void StartKeyboardSearch(rex::ui::IUISystem& ui);
+void StopKeyboardSearch();
 
 // Game thread, each frame: what the keyboard does now, and the next key to
 // send the game, if any. The window reads the mode as each key goes down.

@@ -11,8 +11,8 @@ band3 still compiles against are in `src/sdk_compat/v010/`.
 | `Render/native_view.cpp` | the native renderer's picture, F9 native view, present pacing | C |
 | `Render/scene_capture.cpp` | scene capture for the native renderer, gamma reads | C |
 | `Hooks/ring_buffer.cpp` | the Deluxe ring-buffer write-index fix (emulated GPU) | C (or upstream) |
-| `Input/input_system.cpp`, `mouse_menus_driver.cpp`, `keyboard_search_driver.cpp` | Since B, band3's instruments are v0.11's "band3" hid driver (`src/Input/v011/`) and the player reads (pro instruments, guitar type, drum caps, the overshell) go through v0.11's input system (`game_input.cpp`). Still off: band3's player assignment (left-out controllers, Deck controls, Swap to User's remap), live driver restarts on settings changes, mouse in menus, keyboard search | D: launcher and in-game UI |
-| (no file; dialogs not made) | launcher, pause menu, in-game settings, Instrument Lab, song-list QR, FPS counter, banners, key binds | D: launcher and in-game UI |
+| `Input/input_system.cpp` | Since B, band3's instruments are v0.11's "band3" hid driver (`src/Input/v011/`) and the player reads go through v0.11's input system (`game_input.cpp`); since D the mouse in menus and keyboard search are back. Still off: band3's player assignment (left-out controllers, Deck controls, Swap to User's remap) and live driver restarts on settings changes | a decision: band3 owning every pad |
+| (launcher) | Since D the in-game UI, binds and harness input are back; the launcher is wired but off, since nothing of band3's draws before the title on v0.11.0. Also off: "Every SDK setting", achievement banners | the pre-title draw |
 
 Back since Milestone F, no longer stubbed: `game_writes.cpp` with the game:\
 routing hooks (`Hooks/game_overlay.cpp`), `Content/content_hooks.cpp` (band3's

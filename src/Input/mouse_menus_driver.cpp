@@ -1,13 +1,15 @@
 #include "mouse_menus_driver.h"
 #include <imgui.h>
 #include "src/sdk_compat/cvar.h"
-#include <rex/input/device.h>
 #include <rex/input/input.h>
-#include <rex/input/input_driver.h>
 #include <rex/ui/ui_event.h>
-#include <rex/ui/window.h>
-#include <rex/ui/window_listener.h>
+#include <rex/ui/ui_system.h>
+#include <SDL3/SDL_video.h>
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <memory>
+#include <utility>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -21,12 +23,8 @@ namespace band3::input {
 
 namespace {
 
-using rex::X_RESULT;
-using rex::X_STATUS;
-using rex::input::DeviceId;
-using rex::input::DeviceInfo;
-using rex::input::kMaxGuestUsers;
-using rex::ui::MouseEvent;
+// the game's players
+constexpr uint32_t kMaxGuestUsers = 4;
 
 // the window's events arrive on the UI thread, the game reads on its joypad
 // thread
@@ -59,18 +57,20 @@ constexpr auto kClickWait = std::chrono::milliseconds(100);
 
 // UI thread: the test harness's `mouse` hands the window events while it
 // doesn't have focus; they count as a focused window's while this is on
-bool g_mouse_as_focused = false;
+std::atomic<std::chrono::steady_clock::time_point> g_mouse_as_focused_until{};
+
+bool MouseAsFocusedNow() { return std::chrono::steady_clock::now() < g_mouse_as_focused_until.load(); }
 
 Shared& State() {
     static Shared shared;
     return shared;
 }
 
-std::optional<MouseMenus::Button> ButtonFor(MouseEvent::Button button) {
+std::optional<MouseMenus::Button> ButtonFor(rex::MouseButton button) {
     switch (button) {
-    case MouseEvent::Button::kLeft:
+    case rex::MouseButton::kLeft:
         return MouseMenus::Button::kLeft;
-    case MouseEvent::Button::kRight:
+    case rex::MouseButton::kRight:
         return MouseMenus::Button::kRight;
     default:
         return std::nullopt;
@@ -84,43 +84,43 @@ bool GameTakesPresses() {
     return REXCVAR_GET(mouse_menus) && !SongBeingPlayed() && !GameInputBlocked();
 }
 
-class MouseMenusDriver final : public rex::input::InputDriver,
-                               public rex::ui::WindowInputListener,
-                               public rex::ui::WindowListener {
+// the window's size in pixels: band3's only SDL window
+std::pair<uint32_t, uint32_t> WindowPixels() {
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    int w = 0, h = 0;
+    if (windows && count > 0) SDL_GetWindowSizeInPixels(windows[0], &w, &h);
+    SDL_free(windows);
+    return {uint32_t(std::max(w, 0)), uint32_t(std::max(h, 0))};
+}
+
+// rexglue 0.11 port: the window's mouse events through the UI system's event
+// listener (v0.10's window listeners are gone). UI thread.
+class MouseMenusListener final : public rex::ui::IUIEventListener {
 public:
-    MouseMenusDriver() : InputDriver(nullptr, 0) {}
-    ~MouseMenusDriver() override {
-        if (!window_) return;
-        window_->app_context().CallInUIThreadSynchronous([this] { Detach(); });
+    explicit MouseMenusListener(rex::ui::IUISystem& ui) : ui_(ui) {}
+
+    void OnUIEvent(const rex::ui::UIEvent&) override {}
+
+    void OnInputEvent(rex::InputEvent& e) override {
+        switch (e.type) {
+        case rex::InputEvent::Type::kButtonDown: OnMouseDown(e); break;
+        case rex::InputEvent::Type::kMotion: OnMouseMove(e); break;
+        case rex::InputEvent::Type::kButtonUp: OnMouseUp(e); break;
+        case rex::InputEvent::Type::kWheel: OnMouseWheel(e); break;
+        // a button let go in another window never comes up here
+        case rex::InputEvent::Type::kFocusLost: {
+            std::lock_guard<std::mutex> lock(State().mutex);
+            State().mouse.Clear();
+            break;
+        }
+        default: break;
+        }
     }
 
-    X_STATUS Setup() override { return X_STATUS_SUCCESS; }
-
-    void EnumerateDevices(std::vector<DeviceInfo>&) override {}
-    X_RESULT GetDeviceState(DeviceId, rex::input::X_INPUT_STATE*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-    X_RESULT GetDeviceCapabilities(DeviceId, uint32_t, rex::input::X_INPUT_CAPABILITIES*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-    X_RESULT SetDeviceVibration(DeviceId, rex::input::X_INPUT_VIBRATION*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-    X_RESULT GetDeviceKeystroke(DeviceId, uint32_t, rex::input::X_INPUT_KEYSTROKE*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-
-    // the launcher's window, then the runtime's: the same one
-    void OnWindowAvailable(rex::ui::Window* window) override {
-        if (!window || window == window_) return;
-        Detach();
-        window_ = window;
-        window->AddInputListener(this, 0);
-        window->AddListener(this);
-    }
-
-    void OnMouseDown(MouseEvent& e) override {
-        const auto button = ButtonFor(e.button());
+private:
+    void OnMouseDown(const rex::InputEvent& e) {
+        const auto button = ButtonFor(e.button);
         if (!button || !TakesClicks()) return;
         Shared& shared = State();
         std::lock_guard<std::mutex> lock(shared.mutex);
@@ -136,77 +136,71 @@ public:
         shared.mouse.Press(*button);
     }
 
-    void OnMouseMove(MouseEvent& e) override {
+    void OnMouseMove(const rex::InputEvent& e) {
         if (!TakesClicks()) return;
         std::lock_guard<std::mutex> lock(State().mutex);
         MoveLocked(e);
     }
 
     // always: a press taken must end, wherever the button comes up
-    void OnMouseUp(MouseEvent& e) override {
-        const auto button = ButtonFor(e.button());
+    void OnMouseUp(const rex::InputEvent& e) {
+        const auto button = ButtonFor(e.button);
         if (!button) return;
         std::lock_guard<std::mutex> lock(State().mutex);
         State().mouse.Release(*button);
     }
 
-    void OnMouseWheel(MouseEvent& e) override {
+    void OnMouseWheel(const rex::InputEvent& e) {
         if (!TakesClicks()) return;
         Shared& shared = State();
         std::lock_guard<std::mutex> lock(shared.mutex);
-        shared.mouse.Scroll(e.scroll_y(), static_cast<int32_t>(MouseEvent::kScrollPerDetent));
+        // detents, as v0.10's 120 a notch
+        constexpr int32_t kPerDetent = 120;
+        shared.mouse.Scroll(static_cast<int32_t>(std::lround(e.scroll_y * kPerDetent)), kPerDetent);
         shared.parked = true;
     }
 
-    void OnClosing(rex::ui::UIEvent&) override { Detach(); }
-
-    // a button let go in another window never comes up here
-    void OnLostFocus(rex::ui::UISetupEvent&) override {
-        std::lock_guard<std::mutex> lock(State().mutex);
-        State().mouse.Clear();
-    }
-
-private:
-    // UI thread. is_active: the window has focus, and none of the SDK's
-    // overlays wants the mouse. ImGui wants it over any window band3 or the
-    // SDK draws, and whenever a modal dialog is up (the SDK's message boxes
-    // and keyboard).
+    // The window has focus, and ImGui doesn't want the mouse: it wants it over
+    // any window band3 or the SDK draws, and whenever a modal dialog is up.
     bool TakesClicks() const {
-        if (!GameTakesPresses() || !(is_active() || g_mouse_as_focused)) return false;
-        return !(ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse);
+        if (!GameTakesPresses() || !(ui_.IsFocused() || MouseAsFocusedNow())) return false;
+        return !ui_.GetImGuiIO().WantCaptureMouse;
     }
 
     // with State().mutex held
-    void MoveLocked(const MouseEvent& e) {
+    void MoveLocked(const rex::InputEvent& e) {
         Shared& shared = State();
         HoverPointer& pointer = shared.pointer;
-        if (pointer.moves && pointer.x == e.x() && pointer.y == e.y()) return;
+        const int32_t x = static_cast<int32_t>(e.x), y = static_cast<int32_t>(e.y);
+        if (pointer.moves && pointer.x == x && pointer.y == y) return;
         if (shared.parked) {
-            if (!MovedOnFromWheel(e.x() - pointer.x, e.y() - pointer.y, pointer.height)) return;
+            if (!MovedOnFromWheel(x - pointer.x, y - pointer.y, pointer.height)) return;
             shared.parked = false;
         }
-        pointer.x = e.x();
-        pointer.y = e.y();
-        pointer.width = window_ ? window_->GetActualPhysicalWidth() : 0;
-        pointer.height = window_ ? window_->GetActualPhysicalHeight() : 0;
+        pointer.x = x;
+        pointer.y = y;
+        const auto [width, height] = WindowPixels();
+        pointer.width = width;
+        pointer.height = height;
         pointer.moves++;
     }
 
-    void Detach() {
-        if (!window_) return;
-        window_->RemoveInputListener(this);
-        window_->RemoveListener(this);
-        window_ = nullptr;
-    }
-
-    // UI thread only
-    rex::ui::Window* window_ = nullptr;
+    rex::ui::IUISystem& ui_;
 };
+
+std::unique_ptr<MouseMenusListener> g_listener;
+rex::ScopeGuard g_listening;
 
 }
 
-std::unique_ptr<rex::input::InputDriver> CreateMouseMenusDriver() {
-    return std::make_unique<MouseMenusDriver>();
+void StartMouseMenus(rex::ui::IUISystem& ui) {
+    g_listener = std::make_unique<MouseMenusListener>(ui);
+    g_listening = ui.AddEventListener(*g_listener);
+}
+
+void StopMouseMenus() {
+    g_listening.Reset();
+    g_listener.reset();
 }
 
 void AddMouseMenuPresses(uint32_t user, rex::input::X_INPUT_STATE* state) {
@@ -272,6 +266,11 @@ uint32_t MouseMenuPlayer() {
     return 0;
 }
 
-void MouseAsFocused(bool on) { g_mouse_as_focused = on; }
+// rexglue 0.11 port: the harness's events are pushed onto SDL's queue and
+// arrive a frame or so later, so "as focused" lasts a moment past its last
+// event rather than ending as the harness returns
+void MouseAsFocused(bool on) {
+    if (on) g_mouse_as_focused_until.store(std::chrono::steady_clock::now() + std::chrono::seconds(2));
+}
 
 }

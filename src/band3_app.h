@@ -52,6 +52,8 @@
 #include "Game/SongCache.h"
 #include "History/score_history.h"
 #include "Hooks/profile_xam.h"
+#include "Input/keyboard_search_driver.h"
+#include "Input/mouse_menus_driver.h"
 #include "Input/v011/band3_input_driver.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/game_data_check.h"
@@ -151,8 +153,11 @@ class Band3App : public rex::app::TitleApp {
     // band3's dialogs (src/sdk_compat/ui_host.h) go on the UI system from here
     dialog_host_ = band3::ui::MakeUISystemHost(GetUI());
     band3::ui::SetDialogHost(dialog_host_.get());
-    // band3's key binds and its UI over the game (src/ingame_ui.h)
+    // typing to search the song list sees keys before band3's binds, then the
+    // binds and band3's UI over the game (src/ingame_ui.h), and the mouse in menus
+    band3::input::StartKeyboardSearch(GetUI());
     band3::binds::Start(GetUI());
+    band3::input::StartMouseMenus(GetUI());
     ingame_ui_ = std::make_unique<band3::InGameUI>(band3::InGameUI::Host{
         .ui = &GetUI(),
         .config_path = [] { return std::filesystem::path(REX_PATHS().config_file.Get()); },
@@ -242,7 +247,9 @@ class Band3App : public rex::app::TitleApp {
     band3::lights::Stop();
     band3::audio::StopUsbMics();
     ingame_ui_.reset();
+    band3::input::StopMouseMenus();
     band3::binds::Stop();
+    band3::input::StopKeyboardSearch();
     band3::ui::SetDialogHost(nullptr);
   }
 

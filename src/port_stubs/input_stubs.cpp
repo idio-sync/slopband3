@@ -19,24 +19,6 @@ bool GameInputBlocked() { return false; }
 
 bool RemapPlayers(const PlayerRoute&) { return false; }
 
-void SetKeyboardSearchMode(keyboard_search::Mode) {}
-
-std::optional<keyboard_search::Key> TakeKeyboardSearchKey() { return std::nullopt; }
-
-void AddMouseMenuPresses(uint32_t, rex::input::X_INPUT_STATE*) {}
-
-std::optional<HoverPointer> TakeHoverPointer(uint64_t) { return std::nullopt; }
-
-void HoverApplied(uint64_t, bool) {}
-
-uint32_t MouseMenuPlayer() { return 0; }
-
-HoverPointer LastHoverPointer() { return {}; }
-
-void TypeAsFocused(bool) {}
-
-void MouseAsFocused(bool) {}
-
 void AddGameInputBlocker(rex::input::InputSystem&) {}
 void RemoveGameInputBlocker(rex::input::InputSystem&) {}
 void ApplyInputSettings() {}

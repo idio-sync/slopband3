@@ -1,13 +1,16 @@
 #include "keyboard_search_driver.h"
 #include <imgui.h>
-#include <rex/input/device.h>
-#include <rex/input/input.h>
+#include <rex/hid/input_system.h>
+#include <rex/input_keys.h>
+#include <rex/module.h>
 #include <rex/ui/ui_event.h>
-#include <rex/ui/window.h>
-#include <rex/ui/window_listener.h>
-#include <rex/ui/windowed_app_context.h>
+#include <rex/ui/ui_system.h>
+#include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_video.h>
 #include <atomic>
+#include <chrono>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include "src/Input/input_system.h"
 
@@ -17,16 +20,6 @@ namespace {
 
 using keyboard_search::Key;
 using keyboard_search::Mode;
-using rex::X_RESULT;
-using rex::X_STATUS;
-using rex::input::DeviceId;
-using rex::input::DeviceInfo;
-using rex::ui::KeyEvent;
-
-// Above every other listener on the window, the SDK's keyboard driver (whose
-// binds would press buttons) and ImGui among them, whatever their order: it
-// yields to ImGui itself (Current).
-constexpr size_t kZOrder = 1000;
 
 // the most keys waiting for the game, which takes one a frame as RB3Enhanced
 // does; a paste-sized burst fits
@@ -38,9 +31,8 @@ struct Shared {
     std::atomic<Mode> mode{Mode::kOff};
     std::mutex mutex;
     std::deque<Key> keys;
-    // the window's, while the driver has one: for the game thread to reach the
-    // driver on the UI thread
-    std::atomic<rex::ui::WindowedAppContext*> app_context{nullptr};
+    // the UI system, while the listener runs: for the game thread to reach it
+    std::atomic<rex::ui::IUISystem*> ui{nullptr};
 };
 
 Shared& State() {
@@ -54,129 +46,119 @@ void Queue(const Key& key) {
     if (shared.keys.size() < kMaxQueued) shared.keys.push_back(key);
 }
 
-class KeyboardSearchDriver;
-// UI thread only
-KeyboardSearchDriver* g_driver = nullptr;
-bool g_type_as_focused = false;
+// the harness's keys arrive a frame or so after it hands them over (SDL's
+// queue), so "as focused" lasts a moment past its last key
+std::atomic<std::chrono::steady_clock::time_point> g_type_as_focused_until{};
 
+// band3's only SDL window
+SDL_Window* GameWindow() {
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    SDL_Window* window = windows && count > 0 ? windows[0] : nullptr;
+    SDL_free(windows);
+    return window;
+}
+
+bool Has(rex::KeyModifiers modifiers, rex::KeyModifiers flag) {
+    return (static_cast<uint8_t>(modifiers) & static_cast<uint8_t>(flag)) != 0;
+}
+
+// rexglue 0.11 port: the window's keys through the UI system's event listener
+// (v0.10's window listeners are gone), added before band3's binds so the keys
+// that type here are taken (handled) before a bind sees them.
+//
 // The window sends characters only while it's taking text (SDL's text input),
 // and the SDK leaves that off: on, it brings up the input method's windows and
 // on some systems an on-screen keyboard (Steam's, on the Deck). So it goes on
 // at the first key that types where typing searches, whose own character comes
 // from UsCharacter, and off when typing stops searching.
-class KeyboardSearchDriver final : public rex::input::InputDriver,
-                                   public rex::ui::WindowInputListener,
-                                   public rex::ui::WindowListener {
+class KeyboardSearchListener final : public rex::ui::IUIEventListener {
 public:
-    KeyboardSearchDriver() : InputDriver(nullptr, 0) {}
-    ~KeyboardSearchDriver() override {
-        if (!window_) return;
-        window_->app_context().CallInUIThreadSynchronous([this] { Detach(); });
-    }
+    explicit KeyboardSearchListener(rex::ui::IUISystem& ui) : ui_(ui) {}
 
-    X_STATUS Setup() override { return X_STATUS_SUCCESS; }
+    void OnUIEvent(const rex::ui::UIEvent&) override {}
 
-    void EnumerateDevices(std::vector<DeviceInfo>&) override {}
-    X_RESULT GetDeviceState(DeviceId, rex::input::X_INPUT_STATE*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
+    void OnInputEvent(rex::InputEvent& e) override {
+        if (e.handled) return;
+        if (e.type == rex::InputEvent::Type::kKeyDown) OnKeyDown(e);
+        if (e.type == rex::InputEvent::Type::kKeyChar) OnKeyChar(e);
+        // key ups are never taken, so a bind held as the mode changed comes up
     }
-    X_RESULT GetDeviceCapabilities(DeviceId, uint32_t, rex::input::X_INPUT_CAPABILITIES*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-    X_RESULT SetDeviceVibration(DeviceId, rex::input::X_INPUT_VIBRATION*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-    X_RESULT GetDeviceKeystroke(DeviceId, uint32_t, rex::input::X_INPUT_KEYSTROKE*) override {
-        return X_ERROR_DEVICE_NOT_CONNECTED;
-    }
-
-    // the launcher's window, then the runtime's: the same one
-    void OnWindowAvailable(rex::ui::Window* window) override {
-        if (!window || window == window_) return;
-        Detach();
-        window_ = window;
-        window->AddInputListener(this, kZOrder);
-        window->AddListener(this);
-        g_driver = this;
-        State().app_context.store(&window->app_context());
-    }
-
-    void OnKeyDown(KeyEvent& e) override {
-        const Mode mode = Current();
-        const auto vk = static_cast<uint16_t>(e.virtual_key());
-        const keyboard_search::DownAction action = keyboard_search::OnKeyDown(
-            mode, vk, e.is_shift_pressed(), e.is_ctrl_pressed(), e.is_alt_pressed());
-        if (action.send) Queue(*action.send);
-        if (action.types && window_ && !window_->IsTextInputActive()) {
-            window_->SetTextInputActive(true);
-            typing_ = true;
-            // this key's character has gone by
-            const std::optional<uint32_t> ch = keyboard_search::UsCharacter(vk, e.is_shift_pressed());
-            if (ch && !e.is_ctrl_pressed() && !e.is_alt_pressed()) {
-                if (const auto key = keyboard_search::OnChar(mode, *ch, e.is_shift_pressed(), false, false)) {
-                    Queue(*key);
-                }
-            }
-        }
-        if (action.consume) e.set_handled(true);
-    }
-
-    // a character the window took as text; the virtual key is the character
-    void OnKeyChar(KeyEvent& e) override {
-        const std::optional<Key> key = keyboard_search::OnChar(
-            Current(), static_cast<uint32_t>(e.virtual_key()), e.is_shift_pressed(),
-            e.is_ctrl_pressed(), e.is_alt_pressed());
-        if (!key) return;
-        Queue(*key);
-        e.set_handled(true);
-    }
-
-    // OnKeyUp: never taken, so a bind held as the mode changed comes up
-
-    void OnClosing(rex::ui::UIEvent&) override { Detach(); }
 
     // UI thread: typing doesn't search any more. Text input stays on if ImGui
     // is typing into one of its windows, which turns it off itself.
     void StopTyping() {
-        if (!typing_ || !window_) return;
+        if (!typing_) return;
         typing_ = false;
-        if (ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput) return;
-        window_->SetTextInputActive(false);
+        if (ui_.GetImGuiIO().WantTextInput) return;
+        if (SDL_Window* window = GameWindow()) SDL_StopTextInput(window);
     }
 
 private:
+    void OnKeyDown(rex::InputEvent& e) {
+        const Mode mode = Current();
+        const auto vk = static_cast<uint16_t>(e.key);
+        const bool shift = Has(e.modifiers, rex::KeyModifiers::kShift);
+        const bool ctrl = Has(e.modifiers, rex::KeyModifiers::kCtrl);
+        const bool alt = Has(e.modifiers, rex::KeyModifiers::kAlt);
+        const keyboard_search::DownAction action = keyboard_search::OnKeyDown(mode, vk, shift, ctrl, alt);
+        if (action.send) Queue(*action.send);
+        SDL_Window* window = GameWindow();
+        if (action.types && window && !SDL_TextInputActive(window)) {
+            SDL_StartTextInput(window);
+            typing_ = true;
+            // this key's character has gone by
+            const std::optional<uint32_t> ch = keyboard_search::UsCharacter(vk, shift);
+            if (ch && !ctrl && !alt) {
+                if (const auto key = keyboard_search::OnChar(mode, *ch, shift, false, false)) Queue(*key);
+            }
+        }
+        if (action.consume) e.handled = true;
+    }
+
+    // a character the window took as text
+    void OnKeyChar(rex::InputEvent& e) {
+        rex::hid::IInputSystem* input = REX_INTERFACE(rex::hid::IInputSystem);
+        const rex::KeyModifiers modifiers = input ? input->GetModifiers() : rex::KeyModifiers::kNone;
+        const std::optional<Key> key =
+            keyboard_search::OnChar(Current(), e.character, Has(modifiers, rex::KeyModifiers::kShift),
+                                    Has(modifiers, rex::KeyModifiers::kCtrl),
+                                    Has(modifiers, rex::KeyModifiers::kAlt));
+        if (!key) return;
+        Queue(*key);
+        e.handled = true;
+    }
+
     // UI thread. The game's mode, while the keys are the game's: no band3
-    // dialog holding the controller, the window active (none of the SDK's
-    // overlays wants the input), and ImGui not taking the keyboard for one of
-    // its windows.
+    // dialog holding the controller, the window in focus, and ImGui not taking
+    // the keyboard for one of its windows.
     Mode Current() const {
-        if (GameInputBlocked() || !(is_active() || g_type_as_focused)) return Mode::kOff;
-        if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard) return Mode::kOff;
+        if (GameInputBlocked() || !(ui_.IsFocused() || std::chrono::steady_clock::now() < g_type_as_focused_until.load())) return Mode::kOff;
+        if (ui_.GetImGuiIO().WantCaptureKeyboard) return Mode::kOff;
         return State().mode.load(std::memory_order_relaxed);
     }
 
-    void Detach() {
-        if (!window_) return;
-        StopTyping();
-        window_->RemoveInputListener(this);
-        window_->RemoveListener(this);
-        window_ = nullptr;
-        if (g_driver == this) {
-            g_driver = nullptr;
-            State().app_context.store(nullptr);
-        }
-    }
-
-    // UI thread only
-    rex::ui::Window* window_ = nullptr;
+    rex::ui::IUISystem& ui_;
     // text input was turned on here, for typing to search
     bool typing_ = false;
 };
 
+std::unique_ptr<KeyboardSearchListener> g_listener;
+rex::ScopeGuard g_listening;
+
 }
 
-std::unique_ptr<rex::input::InputDriver> CreateKeyboardSearchDriver() {
-    return std::make_unique<KeyboardSearchDriver>();
+void StartKeyboardSearch(rex::ui::IUISystem& ui) {
+    g_listener = std::make_unique<KeyboardSearchListener>(ui);
+    g_listening = ui.AddEventListener(*g_listener);
+    State().ui.store(&ui);
+}
+
+void StopKeyboardSearch() {
+    State().ui.store(nullptr);
+    if (g_listener) g_listener->StopTyping();
+    g_listening.Reset();
+    g_listener.reset();
 }
 
 void SetKeyboardSearchMode(Mode mode) {
@@ -187,14 +169,16 @@ void SetKeyboardSearchMode(Mode mode) {
         std::lock_guard<std::mutex> lock(shared.mutex);
         shared.keys.clear();
     }
-    if (auto* context = shared.app_context.load()) {
-        context->CallInUIThread([] {
-            if (g_driver) g_driver->StopTyping();
+    if (auto* ui = shared.ui.load()) {
+        ui->PostTask([] {
+            if (g_listener) g_listener->StopTyping();
         });
     }
 }
 
-void TypeAsFocused(bool on) { g_type_as_focused = on; }
+void TypeAsFocused(bool on) {
+    if (on) g_type_as_focused_until.store(std::chrono::steady_clock::now() + std::chrono::seconds(2));
+}
 
 std::optional<Key> TakeKeyboardSearchKey() {
     Shared& shared = State();

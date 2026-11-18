@@ -4,21 +4,21 @@
 #include <optional>
 #include <rex/input/input.h>
 
-namespace rex::input {
-class InputDriver;
+namespace rex::ui {
+class IUISystem;
 }
 
 namespace band3::input {
 
-// The mouse in the game's menus (mouse_menus.h), for the input system: a
-// driver with no device of its own, so it never takes a player or changes the
-// type the game reads for one (the SDK hands a player's type from the device
-// last used, and band3's pro instruments read it every poll). It watches the
-// window's mouse buttons and wheel, and takes a click only when it lands on
-// the game: not over one of band3's or the SDK's windows or under a dialog
-// they show, not while a song is on or a band3 dialog has the controller
-// (GameInputBlocked), and only with the window in focus.
-std::unique_ptr<rex::input::InputDriver> CreateMouseMenusDriver();
+// The mouse in the game's menus (mouse_menus.h): a listener on the window's
+// mouse buttons and wheel (rexglue v0.11's UI events), with no device of its
+// own, so it never takes a player or changes the type the game reads for one.
+// It takes a click only when it lands on the game: not over one of band3's or
+// the SDK's windows or under a dialog they show, not while a song is on or a
+// band3 dialog has the controller (GameInputBlocked), and only with the window
+// in focus. UI thread; stop before the UI system goes.
+void StartMouseMenus(rex::ui::IUISystem& ui);
+void StopMouseMenus();
 
 // From the game's XInputGetState (src/Hooks/input_lock.cpp), after each read:
 // `state` is what the game read for `user`, or null when the player has no
