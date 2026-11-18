@@ -156,20 +156,20 @@ void StopLiveView();
 bool LiveViewOn();
 LiveViewStats GetLiveViewStats();
 
-// The native renderer on the window. Start on the UI thread at OnPostSetup
-// (no presenter at OnCreateDialogs); it then follows the renderer setting,
-// starting and releasing the worker. `immediate_drawer` is for the upload
-// path. Stop before GpuRenderer::Shutdown: it waits for the GPU to finish with
-// the outputs its paints sampled.
-void StartNativePresent(rex::ui::Presenter* presenter, rex::ui::GraphicsProvider* provider,
-                        rex::ui::Window* window,
-                        std::function<rex::ui::ImmediateDrawer*()> immediate_drawer);
+// The native renderer on the window: band3's own present's picture hook
+// (present_d3d12.h, band3's graphics driver). Start on the UI thread once the
+// present has its device (the driver's SetSurface); it then follows the
+// renderer setting, starting and releasing the worker. `on_frame` is called
+// on the worker with each published frame (the driver's WaitForFrame). Stop
+// before GpuRenderer::Shutdown: it waits for the GPU to finish with the
+// outputs its presents sampled.
+class PresentD3D12;
+void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame);
 void StopNativePresent();
-// From Band3App's OnWindowMinimized/OnWindowRestored, UI thread. With renderer
+// From the driver when the window is minimized or restored. With renderer
 // native the worker draws nothing while minimized (except for a screenshot);
 // once restored the window shows the last frame until one from a newer
-// capture. Off Windows, where visibility can't be queried, minimized also
-// holds paints back.
+// capture.
 void NativePresentMinimized(bool minimized);
 // whether the native renderer is drawing the window
 bool NativePresenting();

@@ -30,11 +30,18 @@
 #include <imgui.h>
 #include "src/sdk_compat/cvar.h"
 #include <rex/logging/logger.h>
-#include <rex/ui/presenter.h>
-#include <rex/ui/ui_drawer.h>
-#include <rex/ui/window.h>
+#include <rex/module.h>
+#include <rex/ui/ui_system.h>
+
+#include "src/Render/v011/present_d3d12.h"
 #ifdef _WIN32
-#include <rex/ui/d3d12/d3d12_presenter.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
 
 #include "src/Render/shaders/present_shaders.gen.h"
 #endif
@@ -53,6 +60,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -2831,9 +2839,8 @@ bool PresentLetterbox() {
 using Microsoft::WRL::ComPtr;
 
 // Whether the GPU finished every paint so far: band3's own fence signalled on
-// the SDK's direct queue. Only signals, never waits on that queue (the
-// emulated GPU submits to it). Shared because the worker (SetSettle) may still
-// call it while the drawer stops.
+// the present's queue (present_d3d12.h). Shared because the worker
+// (SetSettle) may still call it while the drawer stops.
 class PaintFence {
  public:
     static std::shared_ptr<PaintFence> Create(ID3D12Device* device, ID3D12CommandQueue* queue) {
@@ -2869,15 +2876,20 @@ class PaintFence {
     UINT64 value_ = 0;
 };
 
-// Zero-copy drawing: present.hlsl's triangle over the presenter's back buffer
-// on its own command list, sampling gpu_view's outputs through band3's own
-// shader-visible heap (a descriptor per output). The presenter binds the back
-// buffer; the SDK's immediate drawer (ImGui, z 64) resets its own state after
-// (verified by the N2 kill test).
+// present_d3d12's swap chain format
+constexpr DXGI_FORMAT kPresentFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+// The picture on band3's back buffer: present.hlsl's triangle on the
+// present's command list (its picture hook, before the overlays), sampling
+// gpu_view's outputs zero-copy, or on the upload path one of its own
+// textures, through band3's own shader-visible heap (a descriptor per output,
+// then one per upload texture). The overlays set their own state after.
 class D3D12Present {
  public:
-    bool Init(const rex::ui::d3d12::D3D12Provider& provider) {
-        device_ = provider.GetDevice();
+    static constexpr int kUploads = 3;
+
+    bool Init(ID3D12Device* device) {
+        device_ = device;
         HRESULT hr;
         {
             // b0: PresentConstants (8); t0: the frame via the heap; s0: linear
@@ -2906,8 +2918,7 @@ class D3D12Present {
             rsd.NumStaticSamplers = 1;
             rsd.pStaticSamplers = &sampler;
             ComPtr<ID3DBlob> blob, errors;
-            hr = provider.SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &blob,
-                                                 &errors);
+            hr = D3D12SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors);
             if (SUCCEEDED(hr))
                 hr = device_->CreateRootSignature(0, blob->GetBufferPointer(),
                                                   blob->GetBufferSize(), IID_PPV_ARGS(&root_));
@@ -2929,7 +2940,7 @@ class D3D12Present {
         pd.RasterizerState.DepthClipEnable = TRUE;
         pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
         pd.NumRenderTargets = 1;
-        pd.RTVFormats[0] = rex::ui::d3d12::D3D12Presenter::kSwapChainFormat;
+        pd.RTVFormats[0] = kPresentFormat;
         pd.SampleDesc.Count = 1;
         hr = device_->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&pipeline_));
         if (FAILED(hr)) {
@@ -2938,39 +2949,144 @@ class D3D12Present {
         }
         D3D12_DESCRIPTOR_HEAP_DESC hd{};
         hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        hd.NumDescriptors = GpuRenderer::kOutputs;
+        hd.NumDescriptors = GpuRenderer::kOutputs + kUploads;
         hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         hr = device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_));
         if (FAILED(hr)) {
             REXLOG_WARN("native present: no descriptor heap ({:#x})", uint32_t(hr));
             return false;
         }
-        descriptor_size_ = provider.GetViewDescriptorSize();
+        descriptor_size_ =
+            device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         return true;
     }
 
-    void Draw(rex::ui::d3d12::D3D12UIDrawContext& ctx, const ImageRect& rect, int slot,
-              const GpuOutput& out) {
-        ID3D12GraphicsCommandList* cl = ctx.command_list();
-        const uint32_t w = ctx.render_target_width(), h = ctx.render_target_height();
-        if (!cl || !w || !h || !rect.w || !rect.h) return;
+    // zero-copy: output `slot` as the picture
+    void Draw(const PresentFrame& frame, const ImageRect& rect, int slot, const GpuOutput& out) {
         // A new texture in the slot: overwrite the view. Safe because the
         // worker only reuses slots no unfinished paint sampled (PresentSlots).
         View& view = views_[slot];
         if (view.generation != out.generation || !view.resource) {
             view.resource = static_cast<ID3D12Resource*>(out.d3d12_resource);
             view.generation = out.generation;
-            D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
-            sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-            sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-            sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-            sd.Texture2D.MipLevels = 1;
-            D3D12_CPU_DESCRIPTOR_HANDLE cpu = heap_->GetCPUDescriptorHandleForHeapStart();
-            cpu.ptr += SIZE_T(slot) * descriptor_size_;
-            device_->CreateShaderResourceView(view.resource.Get(), &sd, cpu);
+            View2D(view.resource.Get(), slot);
         }
+        DrawDescriptor(frame, rect, slot, out.width, out.height);
+    }
+
+    // the upload path: `rgba` (w x h) into a texture the GPU is done with,
+    // copied on the frame's command list; false if none is free (the newest
+    // upload stays the picture)
+    bool Upload(const PresentFrame& frame, const uint32_t* rgba, uint32_t w, uint32_t h) {
+        if (!w || !h) return false;
+        auto* cl = static_cast<ID3D12GraphicsCommandList*>(frame.list);
+        int pick = -1;
+        for (int i = 1; i <= kUploads && pick < 0; i++) {
+            const int c = (current_ + i + kUploads) % kUploads;
+            if (c != current_ && uploads_[c].used <= frame.submission_completed) pick = c;
+        }
+        if (pick < 0) return false;
+        UploadTexture& u = uploads_[pick];
+        if (!u.texture || u.w != w || u.h != h) {
+            u = UploadTexture{};
+            D3D12_RESOURCE_DESC td{};
+            td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            td.Width = w;
+            td.Height = h;
+            td.DepthOrArraySize = 1;
+            td.MipLevels = 1;
+            td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            td.SampleDesc.Count = 1;
+            D3D12_HEAP_PROPERTIES gpu_heap{};
+            gpu_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            UINT64 total = 0;
+            device_->GetCopyableFootprints(&td, 0, 1, 0, &u.footprint, nullptr, nullptr, &total);
+            D3D12_RESOURCE_DESC bd{};
+            bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            bd.Width = total;
+            bd.Height = 1;
+            bd.DepthOrArraySize = 1;
+            bd.MipLevels = 1;
+            bd.SampleDesc.Count = 1;
+            bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            D3D12_HEAP_PROPERTIES cpu_heap{};
+            cpu_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+            if (FAILED(device_->CreateCommittedResource(&gpu_heap, D3D12_HEAP_FLAG_NONE, &td,
+                                                        D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                        IID_PPV_ARGS(&u.texture))) ||
+                FAILED(device_->CreateCommittedResource(&cpu_heap, D3D12_HEAP_FLAG_NONE, &bd,
+                                                        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                        IID_PPV_ARGS(&u.buffer))) ||
+                FAILED(u.buffer->Map(0, nullptr, reinterpret_cast<void**>(&u.mapped)))) {
+                REXLOG_WARN("native present: no {}x{} upload texture", w, h);
+                u = UploadTexture{};
+                return false;
+            }
+            u.w = w;
+            u.h = h;
+            View2D(u.texture.Get(), GpuRenderer::kOutputs + pick);
+        } else {
+            Barrier(cl, u.texture.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                    D3D12_RESOURCE_STATE_COPY_DEST);
+        }
+        const uint32_t pitch = u.footprint.Footprint.RowPitch;
+        for (uint32_t y = 0; y < h; y++)
+            std::memcpy(u.mapped + u.footprint.Offset + size_t(y) * pitch, rgba + size_t(y) * w,
+                        size_t(w) * 4);
+        D3D12_TEXTURE_COPY_LOCATION dst{};
+        dst.pResource = u.texture.Get();
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        D3D12_TEXTURE_COPY_LOCATION src{};
+        src.pResource = u.buffer.Get();
+        src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        src.PlacedFootprint = u.footprint;
+        cl->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+        Barrier(cl, u.texture.Get(), D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        u.used = frame.submission_current;
+        current_ = pick;
+        return true;
+    }
+
+    // the newest upload as the picture; false if there is none
+    bool DrawUploaded(const PresentFrame& frame, const ImageRect& rect) {
+        if (current_ < 0 || !uploads_[current_].texture) return false;
+        UploadTexture& u = uploads_[current_];
+        u.used = frame.submission_current;
+        DrawDescriptor(frame, rect, GpuRenderer::kOutputs + current_, u.w, u.h);
+        return true;
+    }
+
+ private:
+    static void Barrier(ID3D12GraphicsCommandList* cl, ID3D12Resource* resource,
+                        D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = resource;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        b.Transition.StateBefore = before;
+        b.Transition.StateAfter = after;
+        cl->ResourceBarrier(1, &b);
+    }
+
+    void View2D(ID3D12Resource* resource, int descriptor) {
+        D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
+        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        sd.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        sd.Texture2D.MipLevels = 1;
+        D3D12_CPU_DESCRIPTOR_HANDLE cpu = heap_->GetCPUDescriptorHandleForHeapStart();
+        cpu.ptr += SIZE_T(descriptor) * descriptor_size_;
+        device_->CreateShaderResourceView(resource, &sd, cpu);
+    }
+
+    void DrawDescriptor(const PresentFrame& frame, const ImageRect& rect, int descriptor,
+                        uint32_t source_w, uint32_t source_h) {
+        auto* cl = static_cast<ID3D12GraphicsCommandList*>(frame.list);
+        const uint32_t w = frame.width, h = frame.height;
+        if (!cl || !w || !h || !rect.w || !rect.h) return;
         D3D12_GPU_DESCRIPTOR_HANDLE gpu = heap_->GetGPUDescriptorHandleForHeapStart();
-        gpu.ptr += UINT64(slot) * descriptor_size_;
+        gpu.ptr += UINT64(descriptor) * descriptor_size_;
         ID3D12DescriptorHeap* heaps[] = {heap_.Get()};
         cl->SetDescriptorHeaps(1, heaps);
         cl->SetGraphicsRootSignature(root_.Get());
@@ -2985,16 +3101,15 @@ class D3D12Present {
                                     float(rect.y),
                                     float(rect.w),
                                     float(rect.h),
-                                    float(out.width),
-                                    float(out.height),
-                                    out.width == rect.w && out.height == rect.h ? 1.0f : 0.0f,
+                                    float(source_w),
+                                    float(source_h),
+                                    source_w == rect.w && source_h == rect.h ? 1.0f : 0.0f,
                                     0.0f};
         cl->SetGraphicsRoot32BitConstants(0, 8, constants, 0);
         cl->SetGraphicsRootDescriptorTable(1, gpu);
         cl->DrawInstanced(3, 1, 0, 0);
     }
 
- private:
     ID3D12Device* device_ = nullptr;
     ComPtr<ID3D12RootSignature> root_;
     ComPtr<ID3D12PipelineState> pipeline_;
@@ -3007,30 +3122,41 @@ class D3D12Present {
         uint64_t generation = 0;
     };
     View views_[GpuRenderer::kOutputs];
+    // the upload path's textures; `used`: the last present that read it
+    struct UploadTexture {
+        ComPtr<ID3D12Resource> texture, buffer;
+        uint8_t* mapped = nullptr;
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+        uint32_t w = 0, h = 0;
+        uint64_t used = 0;
+    };
+    UploadTexture uploads_[kUploads];
+    int current_ = -1;
 };
 
-// The SDK's device's GPU, for native_world_ahead_auto (GpuRenderer::Kind):
+// The present's GPU, for native_world_ahead_auto (GpuRenderer::Kind):
 // integrated if Direct3D 12 says its memory is the system's (UMA), named as
-// DXGI names its adapter (as crash_trace.cpp's AdapterName does)
-GpuKind SdkGpuKind(const rex::ui::d3d12::D3D12Provider& d3d12) {
+// DXGI names its adapter (as crash_trace.cpp's AdapterName does). `warp`:
+// Microsoft's software rasterizer.
+GpuKind PresentGpuKind(ID3D12Device* device, IDXGIFactory4* factory, bool& warp) {
     GpuKind kind;
-    ID3D12Device* device = d3d12.GetDevice();
+    warp = false;
     if (!device) return kind;
     D3D12_FEATURE_DATA_ARCHITECTURE architecture{};  // node 0
     if (SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &architecture,
                                               sizeof(architecture))))
         kind.integrated = architecture.UMA != FALSE;
-    ComPtr<IDXGIFactory4> factory;
     ComPtr<IDXGIAdapter1> adapter;
     DXGI_ADAPTER_DESC1 desc{};
     char name[512];
-    if (d3d12.GetDXGIFactory() &&
-        SUCCEEDED(d3d12.GetDXGIFactory()->QueryInterface(IID_PPV_ARGS(&factory))) &&
+    if (factory &&
         SUCCEEDED(factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter))) &&
-        SUCCEEDED(adapter->GetDesc1(&desc)) &&
-        WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name), nullptr,
-                            nullptr) > 0)
-        kind.name = name;
+        SUCCEEDED(adapter->GetDesc1(&desc))) {
+        warp = desc.VendorId == 0x1414;  // Microsoft
+        if (WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name), nullptr,
+                                nullptr) > 0)
+            kind.name = name;
+    }
     return kind;
 }
 #endif
@@ -3039,120 +3165,108 @@ GpuKind SdkGpuKind(const rex::ui::d3d12::D3D12Provider& d3d12) {
 // still exists
 void FollowRendererLater();
 
-// The UI drawer at z 0, under ImGui (64); draws nothing while emulated. While
-// native it sets the worker's size (LetterboxRect) and draws the newest frame
-// each paint: zero-copy on D3D12, else uploaded via the immediate drawer.
-class NativePresentDrawer : public rex::ui::UIDrawer {
+// The game's picture on band3's own present (present_d3d12.h): its picture
+// hook, run each present on the SDK's present thread under the overlays.
+// Draws nothing while emulated. While native it sets the worker's size
+// (LetterboxRect) and draws the newest frame: zero-copy on Direct3D 12, else
+// uploaded into its own texture. mutex_ covers Follow and Draw: the picture
+// listener follows on the UI thread, Draw runs on the present thread.
+class NativePresentDrawer {
  public:
-    using ImmediateGetter = std::function<rex::ui::ImmediateDrawer*()>;
-    NativePresentDrawer(rex::ui::Presenter* presenter, rex::ui::GraphicsProvider* provider,
-                        rex::ui::Window* window, ImmediateGetter immediate)
-        : presenter_(presenter), provider_(provider), window_(window),
-          immediate_(std::move(immediate)) {}
+    explicit NativePresentDrawer(PresentD3D12* present) : present_(present) {}
 
-    void Start() {
+    // UI thread (the driver's SetSurface): the GPU device starts here, as
+    // SDL's video subsystem wants
+    void Start(std::function<void()> on_frame) {
 #ifdef _WIN32
-        // On Windows the SDK's only provider is D3D12 (rexruntime.dll exports
-        // no Vulkan).
-        if (provider_) {
-            const auto& d3d12 = static_cast<const rex::ui::d3d12::D3D12Provider&>(*provider_);
-            // WARP (and the Basic Render Driver): sharing the SDK's device
-            // with the emulated GPU faults inside WARP and kills band3.
-            // Hardware sharing is fine.
-            if (d3d12.GetAdapterVendorID() == rex::ui::GraphicsProvider::GpuVendorID::kMicrosoft)
+        auto* device = static_cast<ID3D12Device*>(present_->device());
+        auto* queue = static_cast<ID3D12CommandQueue*>(present_->queue());
+        if (device && queue) {
+            bool warp = false;
+            GpuKind kind =
+                PresentGpuKind(device, static_cast<IDXGIFactory4*>(present_->factory()), warp);
+            // WARP (and the Basic Render Driver): sharing a device with SDL's
+            // GPU drawing faulted inside WARP on v0.10; hardware is fine
+            if (warp)
                 GpuRenderer::Get().RefuseDevice(
-                    "the SDK's GPU is Microsoft's software rasterizer (WARP), whose Direct3D 12 "
-                    "device band3's GPU drawing would share with the emulated GPU, and that "
-                    "crashes there");
+                    "the present's GPU is Microsoft's software rasterizer (WARP), whose Direct3D "
+                    "12 device band3's GPU drawing would share, and that crashes there");
             // timestamp ticks per second, for native_gpu_timestamps
             UINT64 frequency = 0;
-            ID3D12CommandQueue* queue = d3d12.GetDirectQueue();
-            if (!queue || FAILED(queue->GetTimestampFrequency(&frequency))) frequency = 0;
-            GpuRenderer::Get().SetPresentDevice(d3d12.GetDevice(), frequency, SdkGpuKind(d3d12));
-            // DRED on device removal, either renderer; the only place band3
-            // has the SDK's device from the start
-            crash_trace::WatchD3D12Device(d3d12.GetDevice(), d3d12.GetDirectQueue());
+            if (FAILED(queue->GetTimestampFrequency(&frequency))) frequency = 0;
+            GpuRenderer::Get().SetPresentDevice(device, frequency, std::move(kind));
+            // DRED on device removal
+            crash_trace::WatchD3D12Device(device, queue);
             // the `vr` setting's OpenXR session binds to them (xr_present.h)
-            xr::SetDevice(d3d12.GetDevice(), d3d12.GetDirectQueue());
+            xr::SetDevice(device, queue);
             // RasterOptions::gpu_labels
             crash_trace::SetIndexedDrawNamer([](uint32_t before, uint32_t total) {
                 return GpuRenderer::Get().DescribeIndexedDraw(before, total);
             });
-            auto present = std::make_unique<D3D12Present>();
-            if (present->Init(d3d12)) d3d12_ = std::move(present);
+            auto d3d12 = std::make_unique<D3D12Present>();
+            if (d3d12->Init(device)) d3d12_ = std::move(d3d12);
             else d3d12_why_ = "its Direct3D 12 pipeline couldn't be made (see the log)";
-            fence_ = PaintFence::Create(d3d12.GetDevice(), d3d12.GetDirectQueue());
+            fence_ = PaintFence::Create(device, queue);
         } else {
-            d3d12_why_ = "the SDK has no graphics provider";
+            d3d12_why_ = "band3's present has no Direct3D 12 device";
         }
-#else
-        (void)provider_;  // the immediate drawer is the provider's already
 #endif
-        presenter_->AddUIDrawerFromUIThread(this, 0);
+        if (REXCVAR_GET(native_view_backend) == "gpu") GpuRenderer::Get().Init();
+        gpu_init_asked_ = true;
         // F8 back to emulated waits for a fresh emulated picture; signalled
         // on the game's thread, handled on the UI thread
-        if (window_) {
-            rex::ui::WindowedAppContext* app = &window_->app_context();
-            SetEmulatedFreshCallback(
-                [app] { app->CallInUIThreadDeferred([] { FollowRendererLater(); }); });
+        SetEmulatedFreshCallback([] {
+            if (rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem))
+                ui->PostTask([] { FollowRendererLater(); });
+        });
+        // F8, the pause menu and the harness's `set` change the picture on the
+        // UI thread
+        picture_listener_ = AddShownPictureListener([this](bool native) {
+            std::lock_guard lock(mutex_);
+            Follow(native);
+        });
+        {
+            std::lock_guard lock(mutex_);
+            Follow(ShowsNativePicture());
         }
-        // F8, F4 and the harness's `set` change the picture on the UI thread
-        picture_listener_ = AddShownPictureListener([this](bool native) { Follow(native); });
-        Follow(ShowsNativePicture());
-        // With renderer native no emulated swap requests paints, so each
-        // published frame does; one pending request covers frames published
-        // before it runs. None while the window can't be seen
-        // (PaintTarget::Seen), or it kept painting minimized.
-        if (sync_gpu::NativeOnly() && REXCVAR_GET(native_present_request_paint) && window_) {
-            paint_target_ = std::make_shared<PaintTarget>();
-            paint_target_->window = window_;
-            rex::ui::WindowedAppContext* app = &window_->app_context();
-            std::shared_ptr<PaintTarget> target = paint_target_;
-            Renderer::Get().SetPublished([app, target] {
-                if (target->pending.exchange(true)) return;
-                app->CallInUIThread([target] {
-                    target->pending.store(false);
-                    if (target->window && target->Seen())
-                        target->window->RequestPresenterUIPaintFromUIThread();
-                });
-            });
-            REXLOG_INFO("native present: asking for a paint with each frame (renderer native)");
-        }
+        // each published frame wakes the present (the driver's WaitForFrame)
+        if (on_frame) Renderer::Get().SetPublished(std::move(on_frame));
+        present_->SetPictureHook([this](const PresentFrame& frame) { Draw(frame); });
     }
 
     void Stop() {
-        if (paint_target_) {
-            Renderer::Get().SetPublished(nullptr);
-            // a request still queued finds no window (both on the UI thread)
-            paint_target_->window = nullptr;
-            paint_target_.reset();
-        }
+        Renderer::Get().SetPublished(nullptr);
+        // waits out a Draw in progress
+        present_->SetPictureHook(nullptr);
         SetEmulatedFreshCallback(nullptr);
         RemoveShownPictureListener(picture_listener_);
-        presenter_->RemoveUIDrawerFromUIThread(this);
-        Follow(false, true);
+        {
+            std::lock_guard lock(mutex_);
+            Follow(false, true);
+        }
+        // the GPU finishes the presents that sampled outputs and uploads
+        // (recorded ones too) before they're released
+        present_->Idle();
 #ifdef _WIN32
-        // let the GPU finish paints that sampled outputs before releasing
-        // them (no paint runs concurrently: this is the UI thread)
-        if (fence_ && drew_) fence_->Settle(2000);
         d3d12_.reset();
         crash_trace::WatchD3D12Device(nullptr, nullptr);
         crash_trace::SetIndexedDrawNamer(nullptr);
 #endif
-        for (auto& t : textures_) t.reset();
     }
 
-    // UI thread. Renderer native pauses the worker while minimized; on
-    // restore, request a paint at once rather than wait a frame.
+    // Renderer native pauses the worker while minimized; the driver calls it
+    // when that changes
     void SetMinimized(bool minimized) {
         if (sync_gpu::NativeOnly()) Renderer::Get().SetPaused(minimized);
-        if (!paint_target_) return;
-        paint_target_->minimized = minimized;
-        if (!minimized && paint_target_->window && paint_target_->Seen())
-            paint_target_->window->RequestPresenterUIPaintFromUIThread();
     }
 
-    // Tracks the shown picture (renderer_switch.h), UI thread. Turning
+    void FollowShown() {
+        std::lock_guard lock(mutex_);
+        Follow(ShowsNativePicture());
+    }
+
+ private:
+    // Tracks the shown picture (renderer_switch.h); mutex_ held. Turning
     // native starts the worker. Turning emulated keeps drawing until the
     // emulated GPU, which skipped draws (gpu_skip.h), has whole frames again
     // (SkipLatch::Fresh; gpu_skip.cpp calls back) or kMaxDrain passes.
@@ -3201,9 +3315,9 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         if (UpdateGpu())
             GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr));
         const bool zero_copy = ChoosePath();
-        // size from the window, as a paint may be long in coming (minimized)
-        const uint32_t w = window_ ? window_->GetActualPhysicalWidth() : 0;
-        const uint32_t h = window_ ? window_->GetActualPhysicalHeight() : 0;
+        // size from the window, as a present may be long in coming (minimized)
+        uint32_t w = 0, h = 0;
+        if (!present_->ClientSize(w, h)) w = h = 0;
         band3::aspect::SetWindow(w, h, REXCVAR_GET(native_fill_window));
         ImageRect rect = rect_;
         if (!rect.w || !rect.h)
@@ -3220,7 +3334,9 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         REXLOG_INFO("native present: on, drawing at {}x{}", rect.w, rect.h);
     }
 
-    void Draw(rex::ui::UIDrawContext& context) override {
+    // present thread, each present
+    void Draw(const PresentFrame& frame) {
+        std::lock_guard lock(mutex_);
         // every paint is timed, either renderer (present_stats)
         const auto now = std::chrono::steady_clock::now();
         // also polled each paint, besides the listener
@@ -3229,44 +3345,48 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
             NotePaint(now, false);
             return;
         }
-        const uint32_t tw = context.render_target_width(), th = context.render_target_height();
-        if (!tw || !th) {
+        if (!frame.width || !frame.height) {
             NotePaint(now, true);
             return;
         }
-        band3::aspect::SetWindow(tw, th, REXCVAR_GET(native_fill_window));
-        rect_ = LetterboxRect(tw, th, PresentLetterbox());
+        band3::aspect::SetWindow(frame.width, frame.height, REXCVAR_GET(native_fill_window));
+        rect_ = LetterboxRect(frame.width, frame.height, PresentLetterbox());
         Renderer::Get().SetPresentSize(rect_.w, rect_.h);
         UpdateGpu();
 #ifdef _WIN32
         if (ChoosePath()) {
-            auto& ctx = static_cast<rex::ui::d3d12::D3D12UIDrawContext&>(context);
             int slot = -1;
             GpuOutput out;
             uint64_t serial = 0;
             std::chrono::steady_clock::time_point presented;
-            if (Renderer::Get().ShowNewest(ctx.submission_index_current(),
-                                           ctx.submission_index_completed(), slot, out, serial,
-                                           presented) &&
+            if (Renderer::Get().ShowNewest(frame.submission_current, frame.submission_completed,
+                                           slot, out, serial, presented) &&
                 out.d3d12_resource) {
-                d3d12_->Draw(ctx, rect_, slot, out);
-                drew_ = true;
+                d3d12_->Draw(frame, rect_, slot, out);
                 NotePaint(now, true, kZeroCopyFrames, serial, presented);
             } else {
                 NotePaint(now, true);
             }
             return;
         }
+        DrawUploaded(frame, now);
 #else
         ChoosePath();
+        NotePaint(now, true);
 #endif
-        DrawUploaded(context, now);
     }
 
- private:
-    // native_view_backend; the device starts here, on the UI thread
+    // native_view_backend; the device starts on the UI thread (Start, or
+    // asked for there once the setting turns gpu)
     bool UpdateGpu() {
-        const bool gpu = REXCVAR_GET(native_view_backend) == "gpu" && GpuRenderer::Get().Init();
+        const bool want = REXCVAR_GET(native_view_backend) == "gpu";
+        if (want && !GpuRenderer::Get().Ready() && !gpu_init_asked_) {
+            gpu_init_asked_ = true;
+            if (rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem))
+                ui->PostTask([] { GpuRenderer::Get().Init(); });
+        }
+        if (!want) gpu_init_asked_ = false;
+        const bool gpu = want && GpuRenderer::Get().Ready();
         Renderer::Get().SetGpu(gpu);
         return gpu;
     }
@@ -3281,7 +3401,7 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         else if (REXCVAR_GET(native_view_backend) != "gpu") why = "native_view_backend is cpu";
         else zero_copy = GpuRenderer::Get().CheckZeroCopy(why);
 #else
-        why = "zero-copy presentation is Direct3D 12 only";
+        why = "band3's present is Direct3D 12 only";
 #endif
         if (!path_logged_ || zero_copy != zero_copy_ || why != why_) {
             if (zero_copy) REXLOG_INFO("native present: zero-copy");
@@ -3298,64 +3418,27 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         return zero_copy;
     }
 
-    // Two textures alternate so the one a paint in flight reads isn't freed.
-    void DrawUploaded(rex::ui::UIDrawContext& context, std::chrono::steady_clock::time_point now) {
-        rex::ui::ImmediateDrawer* drawer = immediate_ ? immediate_() : nullptr;
-        if (!drawer) {
+#ifdef _WIN32
+    // made straight from the renderer's picture into an upload texture
+    void DrawUploaded(const PresentFrame& frame, std::chrono::steady_clock::time_point now) {
+        if (!d3d12_) {
             NotePaint(now, true);
             return;
         }
-        // made straight from the renderer's picture, which CreateTexture
-        // copies into its upload buffer, rather than copied out first
         Renderer::Get().UseForWindow(
             upload_frame_, upload_presented_, [&](const uint32_t* rgba, uint32_t w, uint32_t h) {
-                upload_shown_ = true;
-                current_ ^= 1;
-                // immediate textures can't be updated, only created
-                textures_[current_] =
-                    drawer->CreateTexture(w, h, rex::ui::ImmediateTextureFilter::kLinear, false,
-                                          reinterpret_cast<const uint8_t*>(rgba));
+                if (d3d12_->Upload(frame, rgba, w, h)) upload_shown_ = true;
             });
-        rex::ui::ImmediateTexture* texture = upload_shown_ ? textures_[current_].get() : nullptr;
-        if (!texture) {
+        if (!upload_shown_ || !d3d12_->DrawUploaded(frame, rect_)) {
             NotePaint(now, true);
             return;
         }
         NotePaint(now, true, kUploadedFrames, upload_frame_, upload_presented_);
-        const float tw = float(context.render_target_width());
-        const float th = float(context.render_target_height());
-        const float x0 = float(rect_.x), y0 = float(rect_.y);
-        const float x1 = x0 + float(rect_.w), y1 = y0 + float(rect_.h);
-        // ImGui's colours: ABGR
-        constexpr uint32_t kBlack = 0xff000000u, kWhite = 0xffffffffu;
-        const rex::ui::ImmediateVertex v[12] = {
-            // black bars
-            {0, 0, 0, 0, kBlack}, {tw, 0, 0, 0, kBlack}, {tw, th, 0, 0, kBlack},
-            {0, 0, 0, 0, kBlack}, {tw, th, 0, 0, kBlack}, {0, th, 0, 0, kBlack},
-            // the picture
-            {x0, y0, 0, 0, kWhite}, {x1, y0, 1, 0, kWhite}, {x1, y1, 1, 1, kWhite},
-            {x0, y0, 0, 0, kWhite}, {x1, y1, 1, 1, kWhite}, {x0, y1, 0, 1, kWhite},
-        };
-        drawer->Begin(context, tw, th);
-        rex::ui::ImmediateDrawBatch batch;
-        batch.vertices = v;
-        batch.vertex_count = 12;
-        drawer->BeginDrawBatch(batch);
-        rex::ui::ImmediateDraw draw;
-        draw.primitive_type = rex::ui::ImmediatePrimitiveType::kTriangles;
-        draw.count = 6;
-        drawer->Draw(draw);
-        draw.base_vertex = 6;
-        draw.texture = texture;
-        drawer->Draw(draw);
-        drawer->EndDrawBatch();
-        drawer->End();
     }
+#endif
 
-    rex::ui::Presenter* presenter_;
-    rex::ui::GraphicsProvider* provider_;
-    rex::ui::Window* window_;
-    ImmediateGetter immediate_;
+    PresentD3D12* present_;
+    std::mutex mutex_;
     bool active_ = false;
     // turned emulated; drawing on until the emulated picture is fresh (Follow)
     bool draining_ = false;
@@ -3368,79 +3451,51 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
     bool path_logged_ = false;
     bool zero_copy_ = false;
     std::string why_;
+    // GpuRenderer::Init was called or posted for native_view_backend gpu
+    bool gpu_init_asked_ = false;
     // upload path
-    std::unique_ptr<rex::ui::ImmediateTexture> textures_[2];
-    int current_ = 0;
     uint64_t upload_frame_ = 0;
     // a picture taken since native last started
     bool upload_shown_ = false;
     std::chrono::steady_clock::time_point upload_presented_{};
     int picture_listener_ = 0;
-    // renderer native: the window to request paints from (window is read and
-    // cleared on the UI thread) and whether a request is pending
-    struct PaintTarget {
-        rex::ui::Window* window = nullptr;
-        std::atomic<bool> pending{false};
-        // UI thread only; `held` logs changes
-        bool minimized = false;
-        bool held = false;
-
-        // PaintWanted from the OS where it can be asked (Windows), else the
-        // SDK's minimized flag
-        bool Seen() {
-            launcher::WindowShown shown;
-            if (!launcher::NativeWindowShown(window->GetNativeWindowHandle(), shown)) {
-                shown.minimized = minimized;
-                shown.client_w = window->GetActualPhysicalWidth();
-                shown.client_h = window->GetActualPhysicalHeight();
-            }
-            const bool seen =
-                PaintWanted(shown.minimized, shown.visible, shown.client_w, shown.client_h);
-            if (seen == held) {
-                held = !seen;
-                REXLOG_INFO("native present: {} (minimized {}, visible {}, client {}x{})",
-                            seen ? "the window can be seen again, asking for paints"
-                                 : "the window can't be seen, asking for no paints",
-                            shown.minimized, shown.visible, shown.client_w, shown.client_h);
-            }
-            return seen;
-        }
-    };
-    std::shared_ptr<PaintTarget> paint_target_;
 #ifdef _WIN32
     std::unique_ptr<D3D12Present> d3d12_;
     std::string d3d12_why_;
     std::shared_ptr<PaintFence> fence_;
-    bool drew_ = false;  // a paint sampled an output
 #endif
 };
 
+std::mutex g_present_mutex;
 std::unique_ptr<NativePresentDrawer> g_present;
 
 void FollowRendererLater() {
-    if (g_present) g_present->Follow(ShowsNativePicture());
+    std::lock_guard lock(g_present_mutex);
+    if (g_present) g_present->FollowShown();
 }
 
 }  // namespace
 
-void StartNativePresent(rex::ui::Presenter* presenter, rex::ui::GraphicsProvider* provider,
-                        rex::ui::Window* window,
-                        std::function<rex::ui::ImmediateDrawer*()> immediate_drawer) {
-    if (g_present || !presenter) return;
-    g_present = std::make_unique<NativePresentDrawer>(presenter, provider, window,
-                                                      std::move(immediate_drawer));
-    g_present->Start();
+void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame) {
+    std::lock_guard lock(g_present_mutex);
+    if (g_present || !present) return;
+    g_present = std::make_unique<NativePresentDrawer>(present);
+    g_present->Start(std::move(on_frame));
 }
 
 void StopNativePresent() {
     // its pictures' reads, before the GPU device goes
     CrtReadback::Get().Stop();
-    if (!g_present) return;
-    g_present->Stop();
-    g_present.reset();
+    std::unique_ptr<NativePresentDrawer> present;
+    {
+        std::lock_guard lock(g_present_mutex);
+        present = std::move(g_present);
+    }
+    if (present) present->Stop();
 }
 
 void NativePresentMinimized(bool minimized) {
+    std::lock_guard lock(g_present_mutex);
     if (g_present) g_present->SetMinimized(minimized);
 }
 

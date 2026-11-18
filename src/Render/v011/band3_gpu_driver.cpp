@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -17,6 +18,8 @@
 #include <rex/logging/logger.h>
 #include <rex/platform/native_window.h>
 
+#include "src/Render/native_view.h"
+#include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 #include "src/Render/v011/present_d3d12.h"
 
@@ -31,18 +34,23 @@ void First(std::atomic<bool>& seen, std::string_view what) {
               std::hash<std::thread::id>{}(std::this_thread::get_id()) & 0xFFFF);
 }
 
-// the guest's GPU (sync_gpu) and band3's own presentation (present_d3d12.h);
-// the native picture joins it in Task 5
+// the guest's GPU (sync_gpu), band3's own presentation (present_d3d12.h) and
+// the native renderer's picture on it (native_view.h): renderer native, the
+// sync-only GPU (sync_gpu/native_only.h)
 class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
  public:
   std::string_view GetName() const override { return kGpuDriverName; }
 
   rex::Result<void> Initialize(rex::IDriverContext&) override {
     First(seen_[0], "Initialize");
+    // no emulated GPU under band3's driver: the native renderer's picture only
+    sync_gpu::SetNativeOnly(true);
     return rex::Ok();
   }
   void Shutdown() override {
     First(seen_[1], "Shutdown");
+    StopNativePresent();
+    present_.Shutdown();
     gpu_.Detach();
   }
 
@@ -51,6 +59,15 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     if (window.type != rex::NativeWindow::Type::kWin32 || !present_.Create(window.window)) {
       return rex::Err(rex::ErrorCategory::kNotFound, "band3's driver can't present to this window");
     }
+    // UI thread, before any title: the native picture follows the renderer
+    // from here; each published frame wakes WaitForFrame
+    StartNativePresent(&present_, [this] {
+      {
+        std::lock_guard lock(frame_mutex_);
+        frame_published_ = true;
+      }
+      frame_cv_.notify_one();
+    });
     return rex::Ok();
   }
 
@@ -64,11 +81,18 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     gpu_.Detach();
   }
 
-  // a present a frame (Task 5 waits for the native picture's frames)
+  // a present for each frame the native renderer publishes; without one
+  // (before a title, minimized, a hold) every kIdlePresent, so the overlays
+  // still draw
   rex::gpu::FrameStatus WaitForFrame(rex::u32 timeout_ms) override {
     First(seen_[5], "WaitForFrame");
-    std::this_thread::sleep_for(std::chrono::milliseconds(std::min<rex::u32>(timeout_ms, 16)));
-    return {};
+    std::unique_lock lock(frame_mutex_);
+    frame_cv_.wait_for(lock, std::chrono::milliseconds(std::min<rex::u32>(timeout_ms, kIdlePresentMs)),
+                       [this] { return frame_published_; });
+    rex::gpu::FrameStatus status;
+    status.new_frame = frame_published_;
+    frame_published_ = false;
+    return status;
   }
   void ResizeSurface(rex::u32 width, rex::u32 height) override {
     First(seen_[6], "ResizeSurface");
@@ -76,6 +100,12 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
   }
   bool BeginPresent() override {
     First(seen_[7], "BeginPresent");
+    // renderer native pauses the worker while minimized (NativePresentMinimized)
+    const bool minimized = present_.Minimized();
+    if (minimized != minimized_) {
+      minimized_ = minimized;
+      NativePresentMinimized(minimized);
+    }
     return present_.Begin();
   }
   void EndPresent() override {
@@ -105,9 +135,16 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
   }
 
  private:
+  static constexpr rex::u32 kIdlePresentMs = 50;
+
   std::array<std::atomic<bool>, 16> seen_{};
   sync_gpu::Band3GraphicsSystem gpu_;
   PresentD3D12 present_;
+  std::mutex frame_mutex_;
+  std::condition_variable frame_cv_;
+  bool frame_published_ = false;
+  // present thread
+  bool minimized_ = false;
 };
 
 std::unique_ptr<rex::IDriver> CreateBand3GpuDriver() { return std::make_unique<Band3GpuDriver>(); }

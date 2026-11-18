@@ -8,14 +8,51 @@
 // device aborts so the crash trace has DRED, as on v0.10. Windows only.
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 struct ImDrawData;
 
 namespace band3::render {
 
+// What the game's picture is drawn with each present, between Begin's clear
+// and the overlays (the native view's present, native_view.cpp): Direct3D 12
+// objects as void* so this header needs none of its headers
+struct PresentFrame {
+  void* device = nullptr;  // ID3D12Device*
+  void* queue = nullptr;   // ID3D12CommandQueue*
+  void* list = nullptr;    // ID3D12GraphicsCommandList*, the back buffer bound
+  uint32_t width = 0, height = 0;
+  // fence values: this present's, and the last the GPU finished; a value
+  // finished means everything submitted with it has been drawn
+  uint64_t submission_current = 0, submission_completed = 0;
+};
+
 class PresentD3D12 {
  public:
+  using PictureHook = std::function<void(const PresentFrame&)>;
+
+  // the device and queue Create made (ID3D12Device*, ID3D12CommandQueue*,
+  // IDXGIFactory4*); null before
+  void* device() const;
+  void* queue() const;
+  void* factory() const;
+
+  // draws the picture each present (present thread); empty for none. Any thread.
+  void SetPictureHook(PictureHook hook);
+
+  // the window's client area now (false before Create); any thread
+  bool ClientSize(uint32_t& width, uint32_t& height) const;
+  // whether the window is minimized now; any thread
+  bool Minimized() const;
+  // waits for a present being recorded to be submitted, then for the GPU to
+  // finish everything submitted; not from inside Begin..End. Any thread.
+  void Idle();
+  // the driver's Shutdown, while the UI system is still up: Idle, then the
+  // overlays' renderer goes (under the SDK's ImGui context). Presents after
+  // draw no overlays.
+  void Shutdown();
+
   PresentD3D12();
   ~PresentD3D12();
   PresentD3D12(const PresentD3D12&) = delete;

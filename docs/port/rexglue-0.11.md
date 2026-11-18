@@ -14,10 +14,9 @@ consult first (its design note is below); C's plan goes to
 (`band3ctl window shot`), an answer to C's screenshot question.
 C so far (2026-11-18 03:00): Tasks 1-4 done — harness screenshots by window capture; band3's
 graphics driver "band3" (--gpu.driver=band3) runs the game's GPU (sync CP) and presents with its
-own D3D12 swap chain plus the overlays (no game picture yet: black behind the UI). Next: Task 5,
-the native picture (native_view.cpp's present onto PresentD3D12's back buffer; scene_capture back
-in; WaitForFrame on native frames), then 6 (renderer both, F9), 7 (pacing, native default), 8
-(review). Emulated stays the default until Task 7. D's starting point
+own D3D12 swap chain plus the overlays. Task 5 done (03:20): the native picture draws on it
+(zero-copy, upload fallback), native_view + scene_capture back in. Next: 6 (renderer both, F9),
+7 (pacing, native default), 8 (review). Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
@@ -593,6 +592,34 @@ renderer-advisor's outline (2026-11-18), summarized:
   background image); WaitForFrame waits on the native renderer's new-frame signal;
   NativeViewDialog already sits on D's textures. gpu_view's SDL_GPU device must be the same
   adapter as PresentD3D12's (zero-copy identity check).
+- Task 5: Ruling: the native present starts at the driver's SetSurface (UI thread, before any
+  title: GpuRenderer::Init needs SDL's main thread) and draws from PresentD3D12's picture hook on
+  the SDK's present thread; a mutex covers Follow/Draw (the picture listener is the UI thread's);
+  native_view_backend turned gpu later posts Init to the UI thread — cost if wrong: a backend
+  switch cpu→gpu takes a present or two longer.
+- Task 5: Ruling: band3's driver sets sync_gpu::SetNativeOnly(true) (there's no emulated GPU
+  under it), so the picture is always native there and the renderer setting's emulated/both
+  don't apply until Task 6/7 — cost if wrong: none, renderer native is what it runs.
+- Task 5: Ruling: the upload path (native_view_backend cpu, native_present_zero_copy off) uploads
+  into three textures of its own on the present's command list, each reused once the GPU has
+  finished the last present that read it (submission fence values), in place of v0.10's
+  ImmediateDrawer batch; the clear gives the black bars — cost if wrong: an upload skipped when the
+  GPU is 3 presents behind (the newest stays shown).
+- Task 5: Ruling: WaitForFrame returns on a published native frame (Renderer::SetPublished) or
+  after 50 ms, so overlays still draw before a title, while minimized and in holds; minimized is
+  IsIconic at BeginPresent (NativePresentMinimized on changes) — cost if wrong: pacing to be
+  re-measured in Task 7.
+- Task 5: Ruling: PresentD3D12 holds a timed mutex from Begin to End so Idle (StopNativePresent)
+  waits for a recorded present to be submitted before releasing what it sampled; ImGui's DX12
+  renderer shuts down in the driver's Shutdown under the SDK's context (its destructor crashed
+  with no context current) — cost if wrong: a 2 s wait at quit if a present never ends.
+- Task 5: complete — native_view.cpp and scene_capture.cpp back in the build, render_stubs.cpp
+  gone (BAND3_PORT_STUBS now leaves out only ring_buffer.cpp and input_system.cpp). In game with
+  --gpu.driver=band3, window off-screen: boot_noshot + song_noshot pass, the window shows 20th
+  Century Boy zero-copy (present_stats: path zero-copy, paints p50 16.6 ms, 2 repeats in 3920);
+  `screenshot native` works; native_present_zero_copy off switches to the upload path, drawn
+  with band3's pause menu over it; quit clean. Default driver: boot + song pass, quit clean.
+  ctest 1/1, band3_sdk_tests 33/33.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

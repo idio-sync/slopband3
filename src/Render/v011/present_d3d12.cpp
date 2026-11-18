@@ -12,6 +12,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <mutex>
 #include <vector>
@@ -70,7 +71,14 @@ struct PresentD3D12::Impl {
   std::atomic<uint32_t> want_width{0}, want_height{0};
   uint32_t width = 0, height = 0;
   bool imgui_ready = false;
+  // shut down (Shutdown): no overlays from then on
+  bool imgui_done = false;
   bool in_present = false;
+
+  std::mutex hook_mutex;
+  PictureHook picture;
+  // held from a successful Begin to its End (Idle)
+  std::timed_mutex present_mutex;
 
   // the SRV descriptors ImGui's textures take
   std::mutex srv_mutex;
@@ -78,8 +86,24 @@ struct PresentD3D12::Impl {
 
   ~Impl() {
     if (queue) WaitIdle();
-    if (imgui_ready) ImGui_ImplDX12_Shutdown();
+    // ImGui's renderer went in Shutdown, under the SDK's context; with no
+    // context left there's nothing to shut down it with (exit frees it)
     if (fence_event) CloseHandle(fence_event);
+  }
+
+  // ImGui's renderer, under the SDK's context (none current outside a
+  // present)
+  void ShutdownImGui() {
+    if (!imgui_ready) return;
+    rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem);
+    ImGuiContext* context = ui ? ui->GetImGuiIO().Ctx : nullptr;
+    if (!context) return;
+    ImGuiContext* previous = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(context);
+    ImGui_ImplDX12_Shutdown();
+    ImGui::SetCurrentContext(previous);
+    imgui_ready = false;
+    imgui_done = true;
   }
 
   void WaitIdle() {
@@ -127,6 +151,7 @@ struct PresentD3D12::Impl {
   // ImGui's renderer, on the first overlays (ImGui's context is the SDK's)
   bool EnsureImGui() {
     if (imgui_ready) return true;
+    if (imgui_done) return false;
     if (!ImGui::GetCurrentContext()) return false;
     ImGui_ImplDX12_InitInfo info;
     info.Device = device.Get();
@@ -160,6 +185,42 @@ struct PresentD3D12::Impl {
 
 PresentD3D12::PresentD3D12() : impl_(std::make_unique<Impl>()) {}
 PresentD3D12::~PresentD3D12() = default;
+
+void* PresentD3D12::device() const { return impl_->device.Get(); }
+void* PresentD3D12::queue() const { return impl_->queue.Get(); }
+void* PresentD3D12::factory() const { return impl_->factory.Get(); }
+
+void PresentD3D12::SetPictureHook(PictureHook hook) {
+  std::lock_guard lock(impl_->hook_mutex);
+  impl_->picture = std::move(hook);
+}
+
+bool PresentD3D12::ClientSize(uint32_t& width, uint32_t& height) const {
+  RECT client{};
+  if (!impl_->hwnd || !GetClientRect(impl_->hwnd, &client)) return false;
+  width = uint32_t(std::max<LONG>(client.right, 0));
+  height = uint32_t(std::max<LONG>(client.bottom, 0));
+  return true;
+}
+
+bool PresentD3D12::Minimized() const { return impl_->hwnd && IsIconic(impl_->hwnd); }
+
+void PresentD3D12::Idle() {
+  Impl& s = *impl_;
+  std::unique_lock lock(s.present_mutex, std::chrono::seconds(2));
+  if (!lock.owns_lock()) {
+    REXLOG_WARN("gpu band3: a present didn't finish in 2 s; not waiting for the GPU");
+    return;
+  }
+  if (s.queue && s.fence) s.WaitIdle();
+}
+
+void PresentD3D12::Shutdown() {
+  Idle();
+  std::unique_lock lock(impl_->present_mutex, std::chrono::seconds(2));
+  if (!lock.owns_lock()) return;
+  impl_->ShutdownImGui();
+}
 
 bool PresentD3D12::Create(void* hwnd_ptr) {
   Impl& s = *impl_;
@@ -286,7 +347,25 @@ bool PresentD3D12::Begin() {
   const float black[4] = {0, 0, 0, 1};
   s.list->ClearRenderTargetView(rtv, black, 0, nullptr);
   s.list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+  s.present_mutex.lock();
   s.in_present = true;
+  // the game's picture, under the overlays
+  {
+    std::lock_guard lock(s.hook_mutex);
+    if (s.picture) {
+      PresentFrame frame;
+      frame.device = s.device.Get();
+      frame.queue = s.queue.Get();
+      frame.list = s.list.Get();
+      frame.width = s.width;
+      frame.height = s.height;
+      frame.submission_current = s.next_fence;
+      frame.submission_completed = s.fence->GetCompletedValue();
+      s.picture(frame);
+      // the hook may have bound its own state: the back buffer again
+      s.list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    }
+  }
   return true;
 }
 
@@ -334,6 +413,7 @@ void PresentD3D12::End() {
   const UINT64 value = s.next_fence++;
   s.queue->Signal(s.fence.Get(), value);
   s.fence_values[s.frame] = value;
+  s.present_mutex.unlock();
 }
 
 }  // namespace band3::render
@@ -345,6 +425,14 @@ namespace band3::render {
 struct PresentD3D12::Impl {};
 PresentD3D12::PresentD3D12() = default;
 PresentD3D12::~PresentD3D12() = default;
+void* PresentD3D12::device() const { return nullptr; }
+void* PresentD3D12::queue() const { return nullptr; }
+void* PresentD3D12::factory() const { return nullptr; }
+void PresentD3D12::SetPictureHook(PictureHook) {}
+bool PresentD3D12::ClientSize(uint32_t&, uint32_t&) const { return false; }
+bool PresentD3D12::Minimized() const { return false; }
+void PresentD3D12::Idle() {}
+void PresentD3D12::Shutdown() {}
 bool PresentD3D12::Create(void*) { return false; }
 void PresentD3D12::Resize(uint32_t, uint32_t) {}
 bool PresentD3D12::Begin() { return false; }

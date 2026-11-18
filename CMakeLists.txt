@@ -36,7 +36,7 @@ endif()
 option(BAND3_PORT_STUBS "Leave out what the rexglue 0.11 port hasn't rebuilt yet" ON)
 if(BAND3_PORT_STUBS)
     list(FILTER BAND3_SOURCES EXCLUDE REGEX
-        "/src/(Render/native_view\\.cpp$|Render/scene_capture\\.cpp$|Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
+        "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
 else()
     list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/port_stubs/")
 endif()
