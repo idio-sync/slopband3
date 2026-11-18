@@ -1,12 +1,15 @@
 // band3's v0.10-style input drivers (rex::input::InputDriver, from
-// src/sdk_compat/v010) as one v0.11 input driver. Each device's v0.11 id is its
-// driver's place in the adapter (from 1) in the top 16 bits and the driver's own
-// id below, so ids stay put while a device stays connected.
+// src/sdk_compat/v010) as one v0.11 input driver. A device's v0.11 id is its
+// driver's own id (band3's drivers tag theirs, "B3VI" and so on, so they don't
+// meet), or a made-up one when two drivers use the same id; a device keeps its
+// id for as long as the adapter lives.
 #pragma once
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <rex/hid/input_driver.h>
@@ -33,7 +36,14 @@ class LegacyAdapter : public rex::hid::IInputDriver {
                                        const rex::hid::PadVibration& vibration) override;
 
  private:
+  // the v0.11 id of (driver, its own id), made the first time it's seen
+  rex::u64 IdFor(size_t driver, rex::u64 legacy);
+  // the driver and its own id behind a v0.11 id; false for one the adapter never gave
+  bool Owner(rex::hid::PadDeviceID id, size_t& driver, rex::input::DeviceId& legacy) const;
+
   std::vector<std::unique_ptr<rex::input::InputDriver>> drivers_;
+  std::map<std::pair<size_t, rex::u64>, rex::u64> ids_;
+  std::map<rex::u64, std::pair<size_t, rex::u64>> owners_;
   mutable std::mutex mutex_;
   std::vector<rex::u64> last_ids_;
   rex::u64 revision_ = 0;

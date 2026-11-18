@@ -108,6 +108,23 @@ TEST_CASE("StableIdsAndRouting") {
   CHECK(uint16_t(b->last_vibration.right_motor_speed) == 0x20);
 }
 
+// band3's drivers tag their ids in the top 32 bits ("B3VI" for the virtual instrument)
+TEST_CASE("TaggedIdsRoute") {
+  LegacyAdapter adapter;
+  auto driver = std::make_unique<FakeDriver>();
+  FakeDriver* d = driver.get();
+  const uint64_t id = 0x4233564900000000ull + (uint64_t(1) << 24) + 3;
+  d->devices = {Device(id, "virtual guitar")};
+  d->buttons[id] = 0x0010;  // start
+  adapter.Add(std::move(driver));
+  std::vector<rex::hid::PadDevice> devices;
+  adapter.EnumerateDevices(devices);
+  REQUIRE(devices.size() == 1);
+  auto state = adapter.GetDeviceState(devices[0].id);
+  REQUIRE(state.has_value());
+  CHECK(state->buttons == 0x0010);
+}
+
 TEST_CASE("RevisionChangesWithDevices") {
   LegacyAdapter adapter;
   auto driver = std::make_unique<FakeDriver>();
