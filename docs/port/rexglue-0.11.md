@@ -1008,7 +1008,8 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   pipewire_audio does nothing on v0.11 and mics record through SDL; main's nightly asks for
   PipeWire with BAND3_REQUIRE_PIPEWIRE, which on v0.11 guards nothing until a v0.11 audio
   driver exists), and main's "don't close the window while an update installs"
-  (OnWindowCloseRequested; v0.11's TitleApp has no close hook — an update cut off is undone at
+  (OnWindowCloseRequested; v0.11's TitleApp has no close hook — since closed: "The window's close
+  is band3's to answer again" below — an update cut off is undone at
   the next start by RecoverAtStart). Checked: band3 builds, band3_tests 2001/2001, boot + song
   pass, a song with casual_timing on logs "casual timing: on for this song" and plays, the
   launcher draws.
@@ -1122,6 +1123,25 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   MIDI > MIDI drum kit on/off logs "MIDI drums: looking for a MIDI input", "is on", "is off";
   Play then boot_noshot passes, quit clean, band3.toml left as it was. Hardware-untested: a real
   dongle or kit through a live restart.
+- The window's close is band3's to answer again (2026-11-18, "proceed"): main's
+  OnWindowCloseRequested refused the close while an update installs and had the launcher ask
+  first about unsaved settings; v0.11's app turns the close into RequestShutdown after telling
+  the UI listeners, who can't refuse (src/ui/ui_event.cpp: kClose → RequestClose →
+  the app's close handler, internal ui_control.h). Neither guard was on the port. band3 now
+  answers in SDL's event filter, which nothing else sets (the SDK uses an event watch, not the
+  filter): src/close_guard.cpp drops SDL_EVENT_WINDOW_CLOSE_REQUESTED, and the SDL_EVENT_QUIT SDL
+  sends after it for the last window, when launcher::AnswerClose (pure, launcher_start.h) says
+  kRefuse (installing) or kAsk (the launcher editing with unsaved settings: it posts
+  LauncherDialog::RequestQuit, once per close). band3's own quits (RequestShutdown) push no SDL
+  event, so they never come here. Online/lights/CRT stop in OnShutdown already. Unit test "the
+  window closes unless an update installs or the launcher has unsaved settings" RED (stub) →
+  GREEN; band3_tests 2023/2023. In game: WM_CLOSE on the launcher with nothing unsaved closes;
+  WM_CLOSE in game closes; with the answer forced to refuse (a temporary local switch, not
+  committed) WM_CLOSE leaves the window open and logs "not closing while an update installs" once;
+  boot_noshot and the harness's quit pass; band3.toml unchanged. Not seen: the "Quit without
+  saving?" box from a close (window-message clicks and keys stopped reaching the launcher in this
+  session, with the guard switched off as well, so no setting could be changed; it's the
+  launcher's own RequestQuit, as on main).
 
 ## Milestone E result
 

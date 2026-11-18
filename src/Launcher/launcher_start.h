@@ -60,4 +60,25 @@ struct RestartInputs {
 // Otherwise the change applies at the next start.
 bool RestartsForInput(const RestartInputs& in);
 
+struct CloseInputs {
+    // the launcher is installing an update (LauncherDialog::IsInstalling)
+    bool installing = false;
+    // the launcher is up and Play hasn't been pressed (LauncherDialog::IsEditing)
+    bool editing = false;
+    // the launcher has settings it hasn't saved (LauncherDialog::HasUnsavedChanges)
+    bool unsaved = false;
+};
+
+enum class CloseAnswer {
+    kClose,   // the window closes and band3 quits
+    kRefuse,  // it stays open, nothing asked
+    kAsk,     // it stays open and the launcher asks (LauncherDialog::RequestQuit)
+};
+
+// The window's close button, Alt+F4 or the system's close: refused while an
+// update installs (band3's files are moving, and it restarts itself once
+// they're in place), asked about while the launcher has unsaved settings,
+// otherwise closed. band3's own Quit doesn't come here.
+CloseAnswer AnswerClose(const CloseInputs& in);
+
 }

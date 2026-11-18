@@ -32,6 +32,7 @@
 
 #include "app_quit.h"
 #include "build_tag.h"
+#include "close_guard.h"
 #include "config.h"
 #include "crash_trace.h"
 #include "game_writes.h"
@@ -239,6 +240,24 @@ class Band3App : public rex::app::TitleApp {
         .quit = [this] { Quit(); },
     });
     rex::cvar::FinalizeInit();
+    // the window's close (its button, Alt+F4) as v0.10's OnWindowCloseRequested
+    // answered it: not while an update installs, and the launcher asks first
+    // about unsaved settings (close_guard.h)
+    band3::close_guard::Start(
+        [this] {
+          return band3::launcher::AnswerClose({
+              .installing = launcher_ && launcher_->IsInstalling(),
+              .editing = launcher_ && launcher_->IsEditing(),
+              .unsaved = launcher_ && launcher_->HasUnsavedChanges(),
+          });
+        },
+        [this] {
+          GetUI().PostTask([this] {
+            if (!launcher_) return;
+            band3::ui::ImGuiContextScope imgui(GetUI().GetImGuiIO().Ctx);
+            launcher_->RequestQuit();
+          });
+        });
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
     // while it's open and launches the title after its Play
     if (!ShowLauncher()) {
@@ -313,6 +332,8 @@ class Band3App : public rex::app::TitleApp {
   }
 
   void OnShutdown() override {
+    // no more answers from the launcher, which goes below
+    band3::close_guard::Stop();
     band3::achievements::Attach(nullptr, nullptr);
     band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();

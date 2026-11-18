@@ -268,3 +268,18 @@ TEST_CASE("Play restarts band3 for a renderer needing the other GPU as for a new
     CHECK_FALSE(RestartsForInput({.saved = false, .gpu_changed = true}));
     CHECK_FALSE(RestartsForInput({.saved = true, .test_port = true, .gpu_changed = true}));
 }
+
+
+// the window's close button (main's OnWindowCloseRequested; on rexglue 0.11
+// band3's SDL event filter asks it)
+TEST_CASE("the window closes unless an update installs or the launcher has unsaved settings") {
+    CHECK(AnswerClose({}) == CloseAnswer::kClose);
+    // band3's files are moving: it restarts itself once they're in place
+    CHECK(AnswerClose({.installing = true}) == CloseAnswer::kRefuse);
+    CHECK(AnswerClose({.installing = true, .editing = true, .unsaved = true}) == CloseAnswer::kRefuse);
+    // the launcher asks first
+    CHECK(AnswerClose({.editing = true, .unsaved = true}) == CloseAnswer::kAsk);
+    CHECK(AnswerClose({.editing = true}) == CloseAnswer::kClose);
+    // past Play (or in game) the launcher's settings are saved or gone
+    CHECK(AnswerClose({.unsaved = true}) == CloseAnswer::kClose);
+}

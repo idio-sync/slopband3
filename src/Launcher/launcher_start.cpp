@@ -22,4 +22,10 @@ bool RestartsForInput(const RestartInputs& in) {
     return (in.backend_changed || in.gpu_changed) && in.saved && !in.test_port;
 }
 
+CloseAnswer AnswerClose(const CloseInputs& in) {
+    if (in.installing) return CloseAnswer::kRefuse;
+    if (in.editing && in.unsaved) return CloseAnswer::kAsk;
+    return CloseAnswer::kClose;
+}
+
 }
