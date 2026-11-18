@@ -20,4 +20,11 @@ std::unique_ptr<rex::input::InputDriver> CreateXbox360WirelessDriver();
 // controllers SDL can't see, so a Steam pad copying one is left out
 std::vector<PadSample> Xbox360WirelessSamples();
 
+// whether the device (InputDevice::id) is a controller on an adapter band3 reads
+bool IsXbox360Wireless(uint64_t id);
+
+// Turns that controller off, as holding its guide button does; it then
+// disconnects as any controller does. False when it isn't one band3 reads.
+bool PowerOffXbox360Wireless(uint64_t id);
+
 }

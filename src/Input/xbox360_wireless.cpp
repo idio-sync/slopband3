@@ -52,6 +52,8 @@ Command Rumble(uint8_t strong, uint8_t weak) {
     return {0x00, 0x01, 0x0f, 0xc0, 0x00, strong, weak};
 }
 
+Command PowerOff() { return {0x00, 0x00, 0x08, 0xc0}; }
+
 Caps360 CapsFor(uint8_t subtype) {
     Caps360 caps;
     switch (subtype) {

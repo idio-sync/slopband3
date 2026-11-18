@@ -11,6 +11,7 @@
 #include <span>
 #include <thread>
 #include "generated/band3_init.h"
+#include "src/Audio/mic_health.h"
 #include "src/Audio/usb_mic.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Game/Symbol.h"
@@ -146,6 +147,7 @@ void Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
         const size_t length = ReadUsbMic(slot, pcm);
         if (length == 0) return;
         ApplyGain(std::span(pcm).first(length), ratio);
+        NoteMicHealthFed(slot, std::span(pcm).first(length));
         MonitorUsbMic(slot, std::span(pcm).first(length));
         std::memcpy(REX_RAW_ADDR(buffer), pcm.data(), length);
         PPCContext call = CallContext(ctx);
@@ -160,6 +162,11 @@ void Feed(PPCContext& ctx, uint8_t* base, uint32_t dev, int slot, float ratio) {
     }
 }
 
+}
+
+uint32_t band3::audio::UsbMicGameMic(int slot) {
+    if (slot < 0 || slot >= kSlots) return 0;
+    return g_slot_mic[slot].load(std::memory_order_relaxed);
 }
 
 // ExternalMicThreadEntry(ExternalMic*), which the ExternalMic constructor

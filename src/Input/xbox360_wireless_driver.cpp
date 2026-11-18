@@ -41,6 +41,8 @@ namespace band3::input {
 
 std::unique_ptr<rex::input::InputDriver> CreateXbox360WirelessDriver() { return nullptr; }
 std::vector<PadSample> Xbox360WirelessSamples() { return {}; }
+bool IsXbox360Wireless(uint64_t) { return false; }
+bool PowerOffXbox360Wireless(uint64_t) { return false; }
 
 #else
 
@@ -274,6 +276,13 @@ public:
         Flush(channel);
     }
 
+    // the controller goes away once it's off, as when its own guide button
+    // turns it off: the channel says so (kPresence)
+    void PowerOff(Channel& channel) {
+        channel.rumble.reset();
+        Send(channel, w360::PowerOff());
+    }
+
     // gives the channels back to xpad
     void Close() {
         if (fd_ < 0) return;
@@ -489,6 +498,24 @@ public:
         return Find(id) ? X_ERROR_EMPTY : X_ERROR_DEVICE_NOT_CONNECTED;
     }
 
+    bool Has(DeviceId id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return Find(id) != nullptr;
+    }
+
+    bool PowerOff(DeviceId id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto& adapter : adapters_) {
+            Channel* channel = adapter->Find(id);
+            if (!channel) continue;
+            REXLOG_INFO("Xbox 360 wireless: turning off the {} on channel {}",
+                        w360::NameFor(channel->controller->subtype), channel->number + 1);
+            adapter->PowerOff(*channel);
+            return true;
+        }
+        return false;
+    }
+
     std::vector<PadSample> Samples() {
         std::vector<PadSample> out;
         std::lock_guard<std::mutex> lock(mutex_);
@@ -616,6 +643,16 @@ std::unique_ptr<rex::input::InputDriver> CreateXbox360WirelessDriver() {
 std::vector<PadSample> Xbox360WirelessSamples() {
     std::lock_guard<std::mutex> lock(g_running_mutex);
     return g_running ? g_running->Samples() : std::vector<PadSample>{};
+}
+
+bool IsXbox360Wireless(uint64_t id) {
+    std::lock_guard<std::mutex> lock(g_running_mutex);
+    return g_running && g_running->Has(static_cast<DeviceId>(id));
+}
+
+bool PowerOffXbox360Wireless(uint64_t id) {
+    std::lock_guard<std::mutex> lock(g_running_mutex);
+    return g_running && g_running->PowerOff(static_cast<DeviceId>(id));
 }
 
 #endif

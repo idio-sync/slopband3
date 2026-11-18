@@ -67,6 +67,16 @@ void ApplyGain(std::span<uint8_t> pcm, float ratio);
 //
 // Voice::SetVolume's highest volume
 constexpr float kMaxMonitorGain = 4.0f;
+// The audio buffer band3 asks the system for while it monitors the mics, in
+// frames (10.7 ms), instead of SDL's 1024 at 48 kHz. On Linux SDL asks PipeWire
+// for that much latency, and PipeWire runs the mic's and the speakers' graphs
+// at it: each side holds two buffers plus the device's own headroom. Measured
+// 2026-11-17 on a Steam Deck, Logitech USB mic to HDMI, as PipeWire reports
+// it: 1024 frames gave 53 ms from the mic to band3 and 64 ms from band3 to the
+// HDMI output; 512 gave 24-32 and 43. 256 (21 and 32) missed PipeWire's
+// deadline about every 5 s in a song, even with SDL's threads raised
+// (RaiseAudioThread), each miss a click in the song; 512 missed none.
+constexpr int kMonitorBufferFrames = 512;
 // the most audio left waiting to be played; more and the speakers' clock has
 // fallen behind the microphone's, so the backlog is dropped
 constexpr std::chrono::milliseconds kMaxMonitorQueued{30};

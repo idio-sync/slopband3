@@ -339,7 +339,8 @@ public:
         if (audio::UsbMicsRunning()) {
             for (const audio::UsbMicSlotStatus& slot : audio::GetUsbMicStatus().slots) {
                 state.mics.push_back({slot.device, slot.connected, slot.bytes_fed, slot.monitored,
-                                      slot.monitor_gain});
+                                      slot.monitor_gain, slot.monitor_queued_ms,
+                                      slot.monitor_queued_peak_ms, slot.monitor_drops});
             }
         }
         state.rooms_state = rooms::StateName(rooms::GetStatus().state);

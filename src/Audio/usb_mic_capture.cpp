@@ -11,8 +11,10 @@
 #include <vector>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_thread.h>
 #include <rex/audio/flags.h>
 #include <rex/logging.h>
 #include "master_volume.h"
@@ -33,6 +35,23 @@ constexpr std::chrono::milliseconds kScanInterval{2000};
 constexpr SDL_AudioSpec kGameSpec{SDL_AUDIO_S16BE, 1, kSampleRate};
 // what band3 plays a mic to the speakers as, after the game's mic effects
 constexpr SDL_AudioSpec kMonitorSpec{SDL_AUDIO_F32, 2, kSampleRate};
+
+// SDL's PipeWire backend runs each device's stream on a thread of its own at
+// normal priority, so on a busy Steam Deck it misses PipeWire's deadline now
+// and then; with the short buffers monitoring asks for (10.7 ms) a missed
+// deadline is a dropped buffer, a click in the song. The first callback
+// on each of those threads raises it as SDL raises its own audio threads
+// (a nice level through RealtimeKit, not realtime). The playback thread also
+// plays the game's sound, which shares the device.
+template <SDL_ThreadPriority kPriority>
+void SDLCALL RaiseAudioThread(void*, SDL_AudioStream*, int, int) {
+    thread_local bool raised = false;
+    if (raised) return;
+    raised = true;
+    if (!SDL_SetCurrentThreadPriority(kPriority)) {
+        REXLOG_WARN("USB mics: couldn't raise SDL's audio thread ({})", SDL_GetError());
+    }
+}
 
 struct Device {
     SDL_AudioDeviceID id;
@@ -55,6 +74,12 @@ struct MicSlot {
     SDL_AudioStream* monitor = nullptr;
     float monitor_gain = 0.0f;
     mic_fx::Chain monitor_fx;
+    // the audio waiting to be played ahead of each new chunk, in ms: the last,
+    // the most since the game started playing the mic back, and the backlogs
+    // dropped (MonitorFallenBehind)
+    float monitor_queued_ms = 0.0f;
+    float monitor_queued_peak_ms = 0.0f;
+    uint64_t monitor_drops = 0;
 };
 
 class Capture {
@@ -161,6 +186,9 @@ public:
             }
             status.slots[i].monitored = slots_[i].monitor != nullptr;
             status.slots[i].monitor_gain = slots_[i].monitor_gain;
+            status.slots[i].monitor_queued_ms = slots_[i].monitor_queued_ms;
+            status.slots[i].monitor_queued_peak_ms = slots_[i].monitor_queued_peak_ms;
+            status.slots[i].monitor_drops = slots_[i].monitor_drops;
         }
         return status;
     }
@@ -199,7 +227,12 @@ public:
         if (!s.monitor || s.monitor_gain <= 0.0f) return;
         // stereo floats queued, in mono 16-bit bytes as MonitorFallenBehind counts
         const auto queued = static_cast<size_t>(SDL_GetAudioStreamQueued(s.monitor)) / 4;
-        if (MonitorFallenBehind(queued)) SDL_ClearAudioStream(s.monitor);
+        s.monitor_queued_ms = static_cast<float>(queued) * 1000.0f / (kSampleRate * 2);
+        s.monitor_queued_peak_ms = std::max(s.monitor_queued_peak_ms, s.monitor_queued_ms);
+        if (MonitorFallenBehind(queued)) {
+            SDL_ClearAudioStream(s.monitor);
+            s.monitor_drops++;
+        }
         std::array<float, kMaxChunk / 2> samples;
         const size_t count = std::min(pcm.size() / 2, samples.size());
         for (size_t i = 0; i < count; i++) {
@@ -228,6 +261,7 @@ public:
         } else if (s.monitor_gain <= 0.0f) {
             // the game starts playing it back, its effects fresh
             s.monitor_fx.Reset();
+            s.monitor_queued_peak_ms = 0.0f;
         }
         s.monitor_gain = gain;
     }
@@ -282,6 +316,8 @@ private:
             }
             // audio_mute silences band3's playback as it does the game's
             SDL_SetAudioStreamGain(slot.monitor, REXCVAR_GET(audio_mute) ? 0.0f : 1.0f);
+            SDL_SetAudioStreamGetCallback(
+                slot.monitor, RaiseAudioThread<SDL_THREAD_PRIORITY_TIME_CRITICAL>, nullptr);
             slot.monitor_gain = 0.0f;
             slot.monitor_fx.Reset();
             SDL_ResumeAudioStreamDevice(slot.monitor);
@@ -377,6 +413,8 @@ private:
                 slot.reported_missing = true;
                 continue;
             }
+            SDL_SetAudioStreamPutCallback(slot.stream, RaiseAudioThread<SDL_THREAD_PRIORITY_HIGH>,
+                                          nullptr);
             SDL_ResumeAudioStreamDevice(slot.stream);
             slot.device = device->id;
             slot.name = device->name;
@@ -422,6 +460,17 @@ Capture& GetCapture() {
     return *capture;
 }
 
+}
+
+void ConfigureUsbMicAudioBuffers() {
+#ifdef __linux__
+    if (!REXCVAR_GET(usb_mics) || !REXCVAR_GET(usb_mic_monitor)) return;
+    const std::string frames = std::to_string(kMonitorBufferFrames);
+    // normal priority: the environment variable of the same name wins
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, frames.c_str());
+    const char* used = SDL_GetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+    REXLOG_INFO("USB mics: audio buffers of {} frames, for monitoring", used ? used : frames.c_str());
+#endif
 }
 
 void StartUsbMics() {
