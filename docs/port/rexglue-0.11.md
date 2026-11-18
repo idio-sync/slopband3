@@ -965,8 +965,10 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   v0.11, so Attach reads pacing::CapOn() and starts the vblank free-running ("vblank at 120 Hz,
   free-running (1 ms) while the frame cap paces the game", as main), and SetVsyncForCap gives back
   a vsync it held once the cap goes off. After: game thread 2.1 ms a frame, 0.47 cores, the cap
-  waiting 6.2 ms a frame as main (that run contended by another session's build; a clean rerun is
-  still to do). From the launcher's Play the cap, the free-running vblank and a boot all pass.
+  waiting 6.2 ms a frame as main (that run contended by another session's build). Clean rerun on
+  the merged build (cd61a17, b1440final_r1, not contended): game thread 1.62 ms a frame (main
+  1.63), cap wait 6.32 (6.23), process 0.43 cores (0.37), render 1.53 ms (1.38; one run), latency
+  p50 1.5 ms, no hang signs. From the launcher's Play the cap, the free-running vblank and a boot all pass.
   Note: frame_cap's default follows the display, which over RDP reads 32 Hz, so a launcher start
   over Remote Desktop runs the game at 32 fps, as main does.
 - Left-out controllers close up again before the game: E's deferred minor ("SeatTable::Forget
