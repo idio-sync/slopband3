@@ -129,6 +129,152 @@ device, so drift needs two PCs or two different devices). Find out:
 Write the numbers into this doc. If start skew is already a few ms, stage 2 is mostly
 drift correction. If it's tens of ms or varies, look at how RB3 starts an online song.
 
+### Stage 0 findings (2026-11-18, one PC)
+
+From rb3-xenon (`src/band3/game/Game.cpp`, `system/obj/Task.cpp`,
+`system/synth/StandardStream.cpp`, `system/utl/DeJitter.cpp`,
+`band3/meta_band/ProfileMgr.cpp`), checked against band3's recompiled TU5 code in
+`generated/`, and a probe (a scratch patch, not committed) that logged every
+`DeJitter::NewMs` and song-stream `StandardStream::UpdateTime` with the QPC time, in
+two games playing 20th Century Boy together by `tools/lan_play_song.py`, three runs.
+The games ran at 32 fps (the rate of this PC's Remote Desktop display); the mechanism
+doesn't depend on it. The probe and its scripts are kept in `out/lan_stage0/`.
+
+**1. The song clock: a CPU timer slaved to the audio played, then smoothed per frame.**
+Each frame `Game::Poll` (0x8267C9B8) does:
+
+    audioMs = mMaster->GetAudio()->GetTime()            // MasterAudio::GetTime, virtual
+    in      = Game::GetSongToTaskMgrMs() + audioMs      // 0x82676DA8
+    songMs  = TheGamePanel->mDeJitter.NewMs(in, raw)    // DeJitter::NewMs 0x827D0A10
+    TheTaskMgr.SetSeconds(songMs / 1000, false)         // the timeline frame_counter reads
+    ... mMaster->Poll(songMs); mBand->Poll(songMs, pos); mTrackerManager->Poll(songMs)
+
+(During the intro before the audio starts, `Game` is "realtime" and `audioMs` is its
+own CPU timer instead; `Game::Go` switches it to the audio.) `MasterAudio::GetTime` is
+the song stream's `StandardStream::GetTime`, `mLastStreamTime` (+0x3C), plus
+`MasterAudio::mTimeOffset`. `mLastStreamTime` is a CPU timer (`mTimer`, +0x40) that
+`StandardStream::UpdateTime` (0x827028A8, virtual, from `PollStream` every synth poll;
+`UpdateTimeByFiltering` is never called) pulls toward the audio played: `GetRawTime` =
+channel 0's bytes played / rate. Raw time moves in 5.333 ms blocks (256 frames at
+48 kHz: the probe saw steps of 26.64/26.69, 31.97/32.04, 37.37 ms, i.e. 5, 6, 7 blocks),
+and whenever the two disagree by a block the timer is moved 10% of the way. So: a
+system clock synced to the audio played. A sound device running fast or slow carries
+the song time with it (drift), and audio blocks lost in a hitch do too (see 4).
+
+**Steps (Task 5's question): smooth, not in audio blocks.** Song 20-60 s, per frame:
+
+| | host | guest |
+|---|---|---|
+| frame interval (wall), p5/p50/p95 | 29.6 / 31.2 / 33.0 ms | 29.8 / 31.3 / 32.7 ms |
+| stream time step − wall step, p5/p95 | −0.33 / +0.29 ms | −0.30 / +0.31 ms |
+| `in` (pre-de-jitter) step − wall step, p5/p95 | −0.38 / +0.38 ms | −0.39 / +0.42 ms |
+| `in` vs a straight line in wall time, p5/p95 | −2.8 / +2.1 ms | −3.6 / +2.1 ms |
+| TaskMgr step − wall step, p5/p95 | −1.8 / +1.7 ms | −1.4 / +1.4 ms |
+| TaskMgr vs a straight line in wall time, p5/p95 | −8.5 / +8.6 ms | −2.6 / +2.4 ms |
+
+The audio played steps in 5.333 ms blocks, the stream timer and `in` don't. TaskMgr's
+time (what frame_counter reads and the tracks and judging use) is `in` de-jittered:
+`DeJitter::NewMs` advances it by the average step of the last 30 frames, clamped to
+±16 ms of `in` and never backwards. That is smooth per frame, but its offset from `in`
+is never pulled back: it sits wherever it was pushed, anywhere in ±16 ms. In run 1 the
+host's sat at −8.6 ms for 45 s, a hitch moved it to +7.8 ms for the rest of the song;
+the guest's sat near −1 ms. That's RB3's own behaviour (the host's players have it
+too), but it means **song time read from TaskMgr is not a precise function of the
+audio**: compare `in`, not TaskMgr, between games.
+
+**2. The hook: `DeJitter__NewMs`, the call from `Game::Poll` only.** Everything that
+moves with the song reads what `Game::Poll` sets: TaskMgr's seconds (tracks, the
+vocal HUD, lyrics, TaskTimeline tasks) and the `songMs` it polls the players and
+watchers (`TrackWatcherImpl` judging), the MIDI parsers and the trackers with. The
+audio stream never reads it (`BeatMaster::Poll`/`MasterAudio::Poll` only mute tracks
+and mash-mode faders; the stream moves only on `MasterAudio::Jump`, which a rollback
+calls). `DeJitter::NewMs` is also called by `GameTimePanel::Poll`, `DeJitterPanel::Poll`
+and `DeJitterSetter`'s constructor, each with its own `DeJitter`; Game's is the one whose `this` is
+`TheGamePanel->mDeJitter`: `*(uint32_t*)0x82E02604 + 0x124` (`GamePanel::mDeJitter`,
+0x124 in rb3-xenon; the probe's `this` test matched exactly the calls returning to
+0x8267CB40 in Game::Poll, 3,233 of 5,157 calls on the host; the rest come from 0x827B3100
+and 0x827B320C).
+
+    extern "C" void __imp__DeJitter__NewMs(PPCContext& ctx, uint8_t* base);
+    // float DeJitter::NewMs(this, float ms, float& raw_delta)
+    extern "C" REX_FUNC(DeJitter__NewMs) {
+        const uint32_t panel = REX_LOAD_U32(0x82E02604);           // TheGamePanel
+        const bool game = panel && ctx.r3.u32 == panel + 0x124;    // its mDeJitter
+        const float in = float(ctx.f1.f64);  // uncorrected: GetSongToTaskMgrMs + audio ms
+        // if (game): hand `in` and the QPC time now to the Follower / clock channel
+        __imp__DeJitter__NewMs(ctx, base);
+        if (game) ctx.f1.f64 = float(ctx.f1.f64) + correction_ms;
+    }
+
+- **The uncorrected time** is `in`, read on entry with the QPC time; the Follower takes
+  that. The host publishes its own `in` too, not TaskMgr's seconds, so neither side's
+  de-jitter offset (above) gets into the measurement.
+- **The correction goes on the output**, not the input: the de-jitter's state stays
+  the game's own, a jump takes effect at once (put on the input, the clamp would hold
+  it 16 ms short, or never let it go back, and leave the de-jitter stuck at its edge),
+  and a slew of at most 0.2% is far below what anyone sees. The guest keeps its own
+  de-jitter offset (±16 ms, as any RB3 player has against their own audio).
+- To use the Follower's formula as written (`host - host lag + own lag`), give it
+  audio-domain times: `song_ms = in − GetSongToTaskMgrMs` on each side, where
+  `GetSongToTaskMgrMs = ProfileMgr+0x5C − ProfileMgr+0x24` (no practice speeds online;
+  −5 ms by default). The correction is the same in either domain.
+- Only a backward jump moves the song time backwards. The first jump comes as the
+  audio starts (see 4), before any notes; arm the Follower when `in − GetSongToTaskMgrMs`
+  passes 0 rather than during the intro, whose clock is a different one.
+
+**3. The lags: ProfileMgr, a static object at 0x82DFD818** (`TheProfileMgr`; the
+address `Game::GetSongToTaskMgrMs` passes; the same object `joypad_lag.cpp` catches).
+Floats: +0x1C platform audio latency (5), +0x20 platform video latency (22), +0x24
+in-game extra video latency (22), +0x28 in-game sync offset adjustment (50), +0x58
+`mSyncOffset` (−22 by default), +0x5C `mSongToTaskMgrMs` (17). Calibration stores them
+as `mSyncOffset = −(excess video lag + platform video)` and `mSongToTaskMgrMs =
+−(excess audio lag + mSyncOffset + platform audio)`, so the session's
+- audio lag (what the player's ear is behind the audio played) = excess audio lag +
+  platform audio = **−(PM+0x5C + PM+0x58)**, 5 ms by default;
+- video lag = −PM+0x58, 22 ms by default.
+
+Read them from any hook with `REX_LOAD_U32` (they're big-endian floats), as
+`frame_counter.cpp` reads TaskMgr. The per-controller table at +0x2C (joypad_lag) is the
+instrument's lag: it goes into the watchers' sync offset (`GetSyncOffset`, +0x58 + 0x28 −
+pad lag) and stays the guest's own. Both games in the probe had the defaults.
+
+**4. Start skew on one PC** (host minus guest at the same QPC instant, in ms, median;
+p5 to p95 in brackets; two games sharing one sound device, so no drift). "Audio
+played" is each song stream's `GetRawTime`, interpolated between its updates:
+
+| run | intro (CPU timers) | audio played, first 7 s | audio played, 20-230 s | `in`, 20-230 s | TaskMgr, 20-230 s |
+|---|---|---|---|---|---|
+| 1 | 11.8 | 26.2 (24.0 to 32.7) | 15.1 (12.5 to 24.1) | 16.7 (12.8 to 20.0) | 23.7 (8.5 to 28.1) |
+| 2 | 46.5 | 22.5 (14.5 to 25.0) | −18.1 (−26.2 to 6.0) | −19.3 (−23.2 to 4.3) | −18.1 (−22.9 to 3.5) |
+| 3 | 57.9 | −9.2 (−18.4 to −3.3) | 2.9 (−9.6 to 12.4) | 1.2 (−9.7 to 11.8) | 1.0 (−8.7 to 12.6) |
+
+- **At the start** the skew is −9 to +26 ms and unrelated to the intro's (12 to 58 ms):
+  the intro runs on each game's own CPU timer, and when the audio starts each game
+  switches to its own audio clock. RB3 lines neither up between the games.
+- **It moves during the song, in steps.** Run 1: the host's audio played fell about
+  11 ms (two 5.33 ms blocks) behind wall time 7.5 s in, during the heavy first seconds,
+  and the guest's didn't. Runs 2 and 3: the audio device held both games' audio still
+  for 1.3 to 2 s at once (5 times in run 2, twice in run 3; the song clock stood still
+  with it, as it follows the audio), and most such stalls moved the skew by 7 to 9 ms,
+  so run 2 went from +22 to −20 over 100 s. These runs played to RDP's "Remote Audio"
+  endpoint (the PC is used over Remote Desktop), whose stalls a local sound card
+  probably doesn't have, but a hitch on either PC that loses audio blocks does the same.
+- The de-jitter adds its own sticky ±16 ms per game on top of `in`, so TaskMgr's skew
+  moved between 8 and 28 ms in run 1 while `in`'s held at about 16.5.
+- Every run's games ran at 32 fps (the RDP display's rate; one game in a restored
+  window ran at 32 too, its de-jitter offset sitting at −10.7 ms for 50 s).
+
+**What this means for stage 2.** The skew is tens of ms and moves, so stage 2 is a start
+jump and then correction, as designed. Steps of 7 to 11 ms (lost blocks, device stalls)
+are what the 0.2% slew takes 3.5 to 5.5 s to work off, so the 5 ms target is missed for
+a few seconds after each; a faster slew (say 1%, still invisible on a muted guest) or a
+second, lower jump threshold (10 ms) would hold it. A whole-PC audio stall on the host
+stops the host's song clock while the guest's runs on: the Follower sees it as an error
+over 50 ms and jumps, as designed. The de-jitter's sticky offset (up to ±16 ms
+against the game's own audio, on any PC) is larger than the 5 ms target and is RB3's,
+not LAN Play's; anchoring it (pulling TaskMgr's offset from `in` slowly back to 0) would
+help every band3 player and is worth considering on its own.
+
 ### Stage 1: find and join on the LAN (headphones)
 
 **Who announces (designer's call).** Only a game that started its own band is listed: a
