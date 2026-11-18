@@ -637,6 +637,29 @@ renderer-advisor's outline (2026-11-18), summarized:
 - Task 5: Ruling: ctest's one failure on a rerun (package_scan "folders that overlap…") was a
   collision in a shared temp folder (passes alone and on the next full run); not this change —
   cost if wrong: none for C.
+- Task 6: Ruling: on v0.11 the window's picture is the startup driver's (gpu.driver is
+  startup-only): band3's driver is renderer native whatever `renderer` says; under the SDK's
+  emulated GPU, renderer both shows the emulated picture and the native renderer is the native
+  view's (F9), captures' and `screenshot native`'s; F8 says so instead of switching
+  (renderer_mode.h PlanRunningGpu / can_show_native, renderer_mode_test RED→GREEN) — cost if
+  wrong: v0.10's F8 A/B on one window is gone until band3 can draw on the SDK's present.
+- Task 6: fixed on the way (D gaps) — (1) the native view and the settings' Videos box drew D's
+  textures as a raw ImTextureID (v0.10's way), which the SDK's overlay renderer dereferenced
+  and crashed on (first F9 under emulated); both use rex::ui::TextureRef now; (2) D's texture
+  graveyard never freed: ImGui 1.92's SetStatus(Destroyed) turns into WantCreate without
+  WantDestroyNextFrame, so each released texture was made again (F9's one a frame ran band3's
+  overlay heap out in ~18 s); ~ImGuiTexture sets it (sdk test
+  ImGuiTexturesLetGoStayDestroyedWhenARendererDestroysThem RED→GREEN). band3's present also
+  ages released user textures itself (UnusedFrames after 3 presents) and its DX12 backend
+  skips a texture with no descriptor rather than crash; the heap is 1024.
+- Task 6: Ruling: StartRendererSwitch runs in OnInit from the driver actually started; the dump
+  (BAND3_NATIVE_VIEW_DUMP) and the CRT output start in OnTitleLaunch, as main's OnPostSetup did
+  — cost if wrong: none seen.
+- Task 6: complete — F9 (NativeViewDialog in the in-game UI on D's textures) and F8 bound; in
+  game, default driver: song, F9 live view on the GPU 45 s beside the emulated picture, F8's
+  message, quit clean; band3's driver: song, F9 60 s with the overlay textures steady (6 listed,
+  1019 descriptors free), quit clean. Capture under emulated was Task 5's R run. ctest 1/1,
+  band3_sdk_tests 34/34.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

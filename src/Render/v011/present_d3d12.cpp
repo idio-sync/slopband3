@@ -14,7 +14,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <algorithm>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 #include <imgui.h>
@@ -33,7 +35,9 @@ namespace {
 
 constexpr UINT kBuffers = 3;
 constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
-constexpr UINT kSrvDescriptors = 256;
+// the overlays' textures: the native view (F9) makes one a frame, freed a few
+// presents later (Overlays), so a burst needs room
+constexpr UINT kSrvDescriptors = 1024;
 
 // the device is gone: nothing here makes it again, so band3 stops with the
 // crash trace's DRED (crash_trace.h), as v0.10's sync GPU did
@@ -83,6 +87,12 @@ struct PresentD3D12::Impl {
   // the SRV descriptors ImGui's textures take
   std::mutex srv_mutex;
   std::vector<UINT> free_srvs;
+  bool warned_srvs = false;
+
+  // user textures band3 let go (WantDestroy), with the overlay present they
+  // were first seen at (Overlays ages them)
+  std::unordered_map<ImTextureData*, uint64_t> dying;
+  uint64_t overlay_presents = 0;
 
   ~Impl() {
     if (queue) WaitIdle();
@@ -129,7 +139,11 @@ struct PresentD3D12::Impl {
     auto* self = static_cast<Impl*>(info->UserData);
     std::lock_guard lock(self->srv_mutex);
     if (self->free_srvs.empty()) {
-      REXLOG_ERROR("gpu band3: out of texture descriptors for the overlays");
+      if (!self->warned_srvs) {
+        self->warned_srvs = true;
+        REXLOG_ERROR("gpu band3: out of texture descriptors for the overlays; new ones wait for some "
+                     "to be freed");
+      }
       cpu->ptr = 0;
       gpu->ptr = 0;
       return;
@@ -387,9 +401,38 @@ void PresentD3D12::Overlays(ImDrawData& draw_data) {
       draw_data.FramebufferScale =
           ImVec2(float(s.width) / draw_data.DisplaySize.x, float(s.height) / draw_data.DisplaySize.y);
     }
+    // ImGui's core ages (UnusedFrames) only the textures it owns: a user
+    // texture band3 let go (sdk_compat/ui_host.cpp) is old enough for the
+    // backend to destroy once kBuffers presents have passed, when none in
+    // flight can still read it
+    s.overlay_presents++;
+    if (draw_data.Textures) {
+      for (ImTextureData* tex : *draw_data.Textures) {
+        if (tex->Status != ImTextureStatus_WantDestroy) continue;
+        const uint64_t since = s.dying.try_emplace(tex, s.overlay_presents).first->second;
+        if (s.overlay_presents - since >= kBuffers) tex->UnusedFrames = std::max(tex->UnusedFrames, int(kBuffers));
+      }
+    }
     ID3D12DescriptorHeap* heaps[] = {s.srv_heap.Get()};
     s.list->SetDescriptorHeaps(1, heaps);
     ImGui_ImplDX12_RenderDrawData(&draw_data, s.list.Get());
+    // destroyed now: forgotten before the UI thread frees them (it waits
+    // while this draws)
+    std::erase_if(s.dying, [](const auto& e) { return e.first->Status != ImTextureStatus_WantDestroy; });
+    if (s.overlay_presents % 600 == 0) {
+      size_t listed = draw_data.Textures ? size_t(draw_data.Textures->Size) : 0, free_srvs = 0;
+      int by_status[8] = {};
+      if (draw_data.Textures)
+        for (ImTextureData* tex : *draw_data.Textures) by_status[std::clamp(int(tex->Status), 0, 7)]++;
+      {
+        std::lock_guard lock(s.srv_mutex);
+        free_srvs = s.free_srvs.size();
+      }
+      REXLOG_DEBUG("gpu band3: overlay textures: {} listed (status 0..4: {} {} {} {} {}), {} dying, {} free "
+                  "descriptors",
+                  listed, by_status[0], by_status[1], by_status[2], by_status[3], by_status[4], s.dying.size(),
+                  free_srvs);
+    }
   }
   ImGui::SetCurrentContext(previous);
 }

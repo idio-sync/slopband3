@@ -1574,8 +1574,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
 std::optional<BoxPicture> VideosScreen::AsPicture(const Thumbnail& thumb) {
     switch (thumb.state) {
     case Thumbnail::State::kReady:
-        // as Skin::Ref makes its ImTextureID
-        return BoxPicture{.texture = uint64_t(reinterpret_cast<uintptr_t>(thumb.texture)), .aspect = thumb.aspect};
+        return BoxPicture{.texture = thumb.texture, .aspect = thumb.aspect};
     case Thumbnail::State::kLoading: return BoxPicture{.note = "Loading..."};
     case Thumbnail::State::kNone: break;
     }

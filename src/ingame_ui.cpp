@@ -34,6 +34,7 @@
 #include "Net/liveless_rooms.h"
 #include "Net/song_pick_qr.h"
 #include "Render/native_view.h"
+#include "Render/renderer_switch.h"
 #include "Render/scene_capture.h"
 #include "Video/music_video.h"
 #include "sdk_compat/cvar.h"
@@ -131,6 +132,7 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
+  std::unique_ptr<band3::render::NativeViewDialog> native_view;
   bool hidden = false;
 };
 
@@ -213,11 +215,20 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   binds::Register("bind_pause_menu", [&d] {
     if (d.ingame_settings && !d.hidden) d.ingame_settings->TogglePause();
   });
+  // F9: the native view, its pictures as D's textures
+  d.native_view = std::make_unique<band3::render::NativeViewDialog>(
+      nullptr, [] { return band3::ui::TextureDrawer(); });
+  binds::Register("bind_native_view", [&d] {
+    if (d.native_view && !d.hidden) d.native_view->Toggle();
+  });
+  // F8: the picture, not the renderer setting (renderer_switch.h)
+  binds::Register("bind_renderer", [] { band3::render::PressRendererSwitch(); });
 }
 
 InGameUI::~InGameUI() {
   for (const char* bind : {"bind_pause_menu", "bind_instrument_lab", "bind_liveless_rooms",
-                           "bind_music_video_earlier", "bind_music_video_later"}) {
+                           "bind_music_video_earlier", "bind_music_video_later", "bind_native_view",
+                           "bind_renderer"}) {
     binds::Unregister(bind);
   }
 }

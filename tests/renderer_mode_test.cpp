@@ -167,6 +167,57 @@ TEST_CASE("startup: a build with nothing to present with on its own runs native 
     CHECK(PlanStartupGpu("both", "", false).mode == RendererMode::kBoth);
 }
 
+TEST_CASE("rexglue 0.11: band3's graphics driver runs native, whatever renderer says") {
+    for (const char* renderer : {"native", "emulated", "both", "nonsense"}) {
+        INFO(renderer);
+        const StartupGpuPlan plan = PlanRunningGpu(renderer, true);
+        CHECK(plan.mode == RendererMode::kNative);
+        CHECK(plan.native_only);
+        CHECK(plan.can_show_native);
+    }
+    REQUIRE(PlanRunningGpu("native", true).log.size() == 1);
+    // another value: the driver wins, and the log says so
+    const StartupGpuPlan other = PlanRunningGpu("emulated", true);
+    REQUIRE(other.log.size() == 2);
+    CHECK(Has(other.log[1], "gpu.driver"));
+}
+
+TEST_CASE("rexglue 0.11: under the SDK's GPU the window shows the emulated picture") {
+    for (const char* renderer : {"native", "emulated", "both"}) {
+        INFO(renderer);
+        const StartupGpuPlan plan = PlanRunningGpu(renderer, false);
+        CHECK(plan.mode == RendererMode::kEmulated);
+        CHECK_FALSE(plan.native_only);
+        CHECK_FALSE(plan.can_show_native);
+        CHECK_FALSE(StartState(plan, true).show_native);
+    }
+    // both: the native renderer is the native view's, not the window's
+    const StartupGpuPlan both = PlanRunningGpu("both", false);
+    REQUIRE(both.log.size() == 1);
+    CHECK(Has(both.log[0], "native view (F9)"));
+    // native: needs band3's driver
+    const StartupGpuPlan native = PlanRunningGpu("native", false);
+    REQUIRE(native.log.size() == 1);
+    CHECK(Has(native.log[0], "gpu.driver"));
+}
+
+TEST_CASE("rexglue 0.11: a run that can't show the native picture never switches to it") {
+    const RendererState run = StartState(PlanRunningGpu("emulated", false), true);
+    // renderer both at run time keeps the emulated picture, saying where the native one is
+    const RendererStep both = OnRendererSetting(run, "both");
+    CHECK_FALSE(both.next.show_native);
+    REQUIRE(both.log.has_value());
+    CHECK(Has(*both.log, "native view (F9)"));
+    // F8 has nothing to switch to
+    const RendererStep f8 = OnSwitchKey(both.next);
+    CHECK_FALSE(f8.next.show_native);
+    REQUIRE(f8.log.has_value());
+    CHECK(Has(*f8.log, "F8"));
+    // renderer native still needs a restart (onto band3's driver)
+    CHECK(RendererRestartNeeded(run, "native"));
+    CHECK_FALSE(RendererRestartNeeded(run, "both"));
+}
+
 TEST_CASE("startup: a value the setting wouldn't take runs as the build's default") {
     const StartupGpuPlan plan = PlanStartupGpu("nonsense", "", true);
     CHECK(plan.mode == *ParseRenderer(band3::settings::kDefaultRenderer));

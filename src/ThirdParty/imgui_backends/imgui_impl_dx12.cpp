@@ -336,6 +336,10 @@ void ImGui_ImplDX12_RenderDrawData(ImDrawData* draw_data, ID3D12GraphicsCommandL
 
                 // Bind texture, Draw
                 D3D12_GPU_DESCRIPTOR_HANDLE texture_handle = {};
+                // band3 (rexglue 0.11 port): a texture not made yet (no
+                // descriptor) is left out rather than bound as null
+                if (pcmd->TexRef._TexData != nullptr && pcmd->TexRef._TexData->TexID == ImTextureID_Invalid)
+                    continue;
                 texture_handle.ptr = (UINT64)pcmd->GetTexID();
                 command_list->SetGraphicsRootDescriptorTable(1, texture_handle);
                 command_list->DrawIndexedInstanced(pcmd->ElemCount, 1, pcmd->IdxOffset + global_idx_offset, pcmd->VtxOffset + global_vtx_offset, 0);
@@ -379,6 +383,14 @@ void ImGui_ImplDX12_UpdateTexture(ImTextureData* tex)
         // band3 (rexglue 0.11 port): Alpha8 too, uploaded as RGBA below
         ImGui_ImplDX12_Texture* backend_tex = IM_NEW(ImGui_ImplDX12_Texture)();
         bd->InitInfo.SrvDescriptorAllocFn(&bd->InitInfo, &backend_tex->hFontSrvCpuDescHandle, &backend_tex->hFontSrvGpuDescHandle); // Allocate a desctriptor handle
+        // band3 (rexglue 0.11 port): no descriptor left: try again next frame
+        // (the texture stays WantCreate, so it isn't drawn) rather than write
+        // through a null handle
+        if (backend_tex->hFontSrvCpuDescHandle.ptr == 0)
+        {
+            IM_DELETE(backend_tex);
+            return;
+        }
 
         D3D12_HEAP_PROPERTIES props = {};
         props.Type = D3D12_HEAP_TYPE_DEFAULT;

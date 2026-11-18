@@ -1,6 +1,7 @@
 #include "widgets.h"
 #include <algorithm>
 #include <cmath>
+#include <rex/ui/immediate_drawer.h>
 #include "src/Launcher/launcher_style.h"
 
 namespace band3::launcher::ui {
@@ -578,7 +579,7 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
         const ImVec2 pmin(col_right + pic_gap, y), pmax(col_right + pic_gap + pic_w, y + pic_h);
         if (const std::optional<BoxPicture> picture = box.picture(box.selected)) {
             dl->AddRectFilled(pmin, pmax, IM_COL32(0, 0, 0, 160), Px(3));
-            if (picture->texture != 0) {
+            if (picture->texture) {
                 // whole, in the room there is
                 const float aspect = std::max(picture->aspect, 0.1f);
                 float iw = pic_w, ih = pic_w / aspect;
@@ -587,8 +588,7 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
                     iw = pic_h * aspect;
                 }
                 const ImVec2 imin(std::round(pmin.x + (pic_w - iw) * 0.5f), std::round(pmin.y + (pic_h - ih) * 0.5f));
-                dl->AddImage(ImTextureRef(static_cast<ImTextureID>(picture->texture)), imin,
-                             ImVec2(imin.x + iw, imin.y + ih));
+                dl->AddImage(rex::ui::TextureRef(picture->texture), imin, ImVec2(imin.x + iw, imin.y + ih));
             } else if (!picture->note.empty()) {
                 const float tw = std::min(TextWidth(body, picture->note), pic_w - Px(20));
                 PaintText(dl, ImVec2(pmin.x + (pic_w - tw) * 0.5f, pmin.y + (pic_h - Px(text::kBody)) * 0.5f), body,

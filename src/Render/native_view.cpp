@@ -2677,9 +2677,8 @@ void NativeViewDialog::OnDraw(ImGuiIO& io) {
             const float aspect = float(texture_->height) / float(texture_->width);
             ImVec2 size_px(avail.x, avail.x * aspect);
             if (size_px.y > avail.y && avail.y > 0) size_px = ImVec2(avail.y / aspect, avail.y);
-            ImGui::Image(ImTextureRef(static_cast<ImTextureID>(
-                             reinterpret_cast<uintptr_t>(texture_.get()))),
-                         size_px);
+            // D's ImGui user texture (ImGui 1.92): the renderer looks it up
+            ImGui::Image(rex::ui::TextureRef(texture_.get()), size_px);
         }
     }
     ImGui::End();

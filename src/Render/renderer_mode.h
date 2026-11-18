@@ -110,6 +110,9 @@ struct StartupGpuPlan {
     RendererMode mode = RendererMode::kEmulated;
     // band3's sync-only GPU instead of the plugin
     bool native_only = false;
+    // whether the window can show the native renderer's picture this run
+    // (rexglue 0.11: only under band3's graphics driver)
+    bool can_show_native = true;
     std::vector<std::string> log;
 };
 
@@ -154,12 +157,55 @@ inline StartupGpuPlan PlanStartupGpu(std::string_view renderer, std::string_view
     return plan;
 }
 
+inline constexpr char kNativeInTheView[] =
+    "the window shows the emulated GPU's picture this run (the SDK's graphics driver presents "
+    "it); the native renderer's is in the native view (F9), captures and `screenshot native`";
+
+// rexglue 0.11: the window's GPU is the graphics driver the SDK started
+// (gpu.driver, read once at startup), so the run follows it. `band3_driver`:
+// band3's own driver ("band3"), which is renderer native; any other is the
+// SDK's emulated GPU, under which band3 can't draw on the window.
+inline StartupGpuPlan PlanRunningGpu(std::string_view renderer, bool band3_driver) {
+    StartupGpuPlan plan;
+    const std::optional<RendererMode> asked = ParseRenderer(renderer);
+    if (band3_driver) {
+        plan.mode = RendererMode::kNative;
+        plan.native_only = true;
+        plan.log.push_back(
+            "renderer native: band3's graphics driver (gpu.driver = band3) answers the game's "
+            "command ring and the native renderer draws the window; F8 does nothing");
+        if (asked && *asked != RendererMode::kNative) {
+            plan.log.push_back(std::string("renderer ") + RendererName(*asked) +
+                               " doesn't apply: gpu.driver = band3 runs renderer native");
+        }
+        return plan;
+    }
+    plan.mode = RendererMode::kEmulated;
+    plan.can_show_native = false;
+    switch (asked.value_or(RendererMode::kEmulated)) {
+    case RendererMode::kNative:
+        plan.log.push_back(
+            "renderer native needs band3's graphics driver (gpu.driver = band3), which this run "
+            "didn't start; running with the emulated GPU");
+        break;
+    case RendererMode::kBoth:
+        plan.log.push_back(std::string("renderer both: ") + kNativeInTheView);
+        break;
+    case RendererMode::kEmulated:
+        plan.log.push_back("renderer emulated: the emulated GPU draws the window");
+        break;
+    }
+    return plan;
+}
+
 // While band3 runs
 
 struct RendererState {
     // fixed at startup
     bool native_only = false;
     bool presentable = true;
+    // StartupGpuPlan::can_show_native
+    bool can_show_native = true;
     RendererMode live = RendererMode::kEmulated;
     bool show_native = false;
 };
@@ -168,8 +214,9 @@ inline RendererState StartState(const StartupGpuPlan& plan, bool presentable) {
     RendererState s;
     s.native_only = plan.native_only;
     s.presentable = presentable;
+    s.can_show_native = plan.can_show_native;
     s.live = plan.mode;
-    s.show_native = plan.mode != RendererMode::kEmulated;
+    s.show_native = plan.can_show_native && plan.mode != RendererMode::kEmulated;
     return s;
 }
 
@@ -201,7 +248,7 @@ inline RendererStep OnRendererSetting(const RendererState& run, std::string_view
                              std::string(RendererName(run.live))
                        : "renderer native isn't available on this platform yet; this run keeps "
                          "the emulated GPU";
-        if (run.live == RendererMode::kBoth) step.next.show_native = true;
+        if (run.live == RendererMode::kBoth && run.can_show_native) step.next.show_native = true;
         break;
     case RendererMode::kEmulated:
         step.next.live = RendererMode::kEmulated;
@@ -209,6 +256,10 @@ inline RendererStep OnRendererSetting(const RendererState& run, std::string_view
         break;
     case RendererMode::kBoth:
         step.next.live = RendererMode::kBoth;
+        if (!run.can_show_native) {
+            step.log = std::string("renderer both: ") + kNativeInTheView;
+            break;
+        }
         if (run.live != RendererMode::kBoth) step.next.show_native = true;
         break;
     }
@@ -218,6 +269,10 @@ inline RendererStep OnRendererSetting(const RendererState& run, std::string_view
 // F8 (bind_renderer): the other picture in both; nothing otherwise
 inline RendererStep OnSwitchKey(const RendererState& run) {
     RendererStep step{run, std::nullopt};
+    if (!run.can_show_native) {
+        step.log = std::string("F8: nothing to switch to: ") + kNativeInTheView;
+        return step;
+    }
     if (run.live != RendererMode::kBoth) {
         step.log = std::string("F8: nothing to switch to with renderer = ") +
                    RendererName(run.live) +

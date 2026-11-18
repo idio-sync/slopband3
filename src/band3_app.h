@@ -54,6 +54,9 @@
 #include "Hooks/frame_pacing.h"
 #include "Render/gpu_view.h"
 #include "Render/native_view.h"
+#include "Render/renderer_mode.h"
+#include "Render/renderer_switch.h"
+#include "Render/sync_gpu/native_only.h"
 #include "History/score_history.h"
 #include "Hooks/profile_xam.h"
 #include "Input/keyboard_search_driver.h"
@@ -157,6 +160,20 @@ class Band3App : public rex::app::TitleApp {
                 rex::string::PathToUTF8(band3::sdk::UserRoot()),
                 rex::cvar::GetFlagByName("app.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
+    // the window's picture follows the graphics driver the SDK started (band3's
+    // sets native-only in its Initialize, before this); F8 and the renderer
+    // setting follow from here (renderer_switch.h)
+    {
+      const band3::render::StartupGpuPlan gpu = band3::render::PlanRunningGpu(
+          REXCVAR_GET(renderer), band3::render::sync_gpu::NativeOnly());
+#ifdef _WIN32
+      constexpr bool kPresentable = true;
+#else
+      constexpr bool kPresentable = false;
+#endif
+      band3::render::StartRendererSwitch(gpu, kPresentable);
+      for (const std::string& line : gpu.log) REXLOG_INFO("{}", line);
+    }
     app_context_ = std::make_unique<rex::ui::WindowedAppContext>(&GetUI());
     // band3's fonts (the launcher's and its RB3 theme's), as v0.10's
     // OnConfigureFonts added them; v0.11 takes fonts here
@@ -234,6 +251,10 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Start();
     band3::lights::Start();
     band3::audio::StartUsbMics();
+    // BAND3_NATIVE_VIEW_DUMP's captures, and the MiSTer's stream (crt_output)
+    // the native renderer's worker draws
+    band3::render::StartDumpIfRequested();
+    band3::groovy::StartCrtOutput();
     // no window object on v0.11: the harness's keys, mouse and pictures wait for D
     band3::test::StartServer(&title, app_context_.get(), nullptr);
     band3::perf_log::Start();

@@ -121,3 +121,19 @@ TEST_CASE("ImGuiTexturesCarryTheirPixels") {
   data->Status = ImTextureStatus_Destroyed;
   CHECK(band3::ui::CollectTextures() == 1);
 }
+
+TEST_CASE("ImGuiTexturesLetGoStayDestroyedWhenARendererDestroysThem") {
+  ImGuiScope imgui;
+  const uint8_t pixels[] = {1, 2, 3, 4};
+  auto texture = band3::ui::TextureDrawer()->CreateTexture(1, 1, rex::ui::ImmediateTextureFilter::kNearest,
+                                                           false, pixels);
+  REQUIRE(texture != nullptr);
+  ImTextureData* data = rex::ui::TextureRef(texture.get())._TexData;
+  REQUIRE(data != nullptr);
+  texture.reset();
+  // a backend marks it as ImGui 1.92's do (imgui_impl_dx12's DestroyTexture):
+  // without WantDestroyNextFrame, SetStatus(Destroyed) means "make it again"
+  data->SetStatus(ImTextureStatus_Destroyed);
+  CHECK(data->Status == ImTextureStatus_Destroyed);
+  CHECK(band3::ui::CollectTextures() == 1);
+}

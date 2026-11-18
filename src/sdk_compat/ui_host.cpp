@@ -40,6 +40,10 @@ class ImGuiTexture final : public rex::ui::ImmediateTexture {
  public:
   ImGuiTexture(uint32_t w, uint32_t h, ImTextureData* data) : ImmediateTexture(w, h), data_(data) {}
   ~ImGuiTexture() override {
+    // WantDestroyNextFrame: ImGui 1.92's SetStatus(Destroyed), which renderers
+    // call once they've freed it, otherwise turns into WantCreate (made again,
+    // a descriptor leaked each time)
+    data_->WantDestroyNextFrame = true;
     data_->Status = ImTextureStatus_WantDestroy;
     g_dying.push_back(data_);
   }

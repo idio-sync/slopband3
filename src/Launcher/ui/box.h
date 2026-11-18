@@ -11,12 +11,17 @@
 // in caps, a few lines, then its choices in a centred menu. It has the input
 // until a choice is picked (widgets.h's DrawBox draws it).
 
+namespace rex::ui {
+class ImmediateTexture;
+}
+
 namespace band3::launcher::ui {
 
 // a picture beside a box's choices
 struct BoxPicture {
-    // its texture, as ImGui's ImTextureID; none (0): an empty frame, with `note` in it
-    uint64_t texture = 0;
+    // its texture (drawn through rex::ui::TextureRef); none: an empty frame,
+    // with `note` in it
+    const rex::ui::ImmediateTexture* texture = nullptr;
     // its width over its height
     float aspect = 16.0f / 9.0f;
     std::string note;
