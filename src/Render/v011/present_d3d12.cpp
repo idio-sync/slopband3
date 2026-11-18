@@ -39,6 +39,18 @@ namespace {
 
 constexpr UINT kBuffers = 3;
 constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+// One present queued at a time, waited for on the CPU before a frame is
+// drawn (Begin), as the SDK's v0.10 presenter did (Xenia's). With DXGI's
+// default of three, Present itself blocked whenever three were queued, and
+// the native renderer's submits on its own queue blocked with it (~30 ms a
+// frame at the window's ~32 presents a second over Remote Desktop), paints ran
+// three behind and the renderer drew one frame per paint: its pictures were
+// ~46 ms old where v0.10's were ~6 ms (the 1440p bench, docs/port/rexglue-0.11.md).
+constexpr UINT kSwapChainFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+constexpr UINT kFrameLatency = 1;
+// a present that never completes (a hung GPU, a lost display) doesn't stop
+// the next frame for longer than this
+constexpr DWORD kLatencyWaitMs = 1000;
 // the overlays' textures: the native view (F9) makes one a frame, freed a few
 // presents later (Overlays), so a burst needs room
 constexpr UINT kSrvDescriptors = 1024;
@@ -72,6 +84,9 @@ struct PresentD3D12::Impl {
   ComPtr<ID3D12GraphicsCommandList> list;
   ComPtr<ID3D12Fence> fence;
   HANDLE fence_event = nullptr;
+  // signalled as a queued present completes (kFrameLatency); Begin waits on it
+  HANDLE latency_waitable = nullptr;
+  bool warned_latency = false;
   UINT64 next_fence = 1;
   UINT frame = 0;
   HWND hwnd = nullptr;
@@ -106,6 +121,7 @@ struct PresentD3D12::Impl {
     // ImGui's renderer went in Shutdown, under the SDK's context; with no
     // context left there's nothing to shut down it with (exit frees it)
     if (fence_event) CloseHandle(fence_event);
+    if (latency_waitable) CloseHandle(latency_waitable);
   }
 
   // ImGui's renderer, under the SDK's context (none current outside a
@@ -284,12 +300,17 @@ bool PresentD3D12::Create(void* hwnd_ptr) {
   desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
   desc.BufferCount = kBuffers;
   desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  desc.Flags = kSwapChainFlags;
   ComPtr<IDXGISwapChain1> swap_chain1;
   if (FAILED(s.factory->CreateSwapChainForHwnd(s.queue.Get(), s.hwnd, &desc, nullptr, nullptr, &swap_chain1)) ||
       FAILED(swap_chain1.As(&s.swap_chain))) {
     REXLOG_ERROR("gpu band3: couldn't make the swap chain");
     return false;
   }
+  if (FAILED(s.swap_chain->SetMaximumFrameLatency(kFrameLatency))) {
+    REXLOG_WARN("gpu band3: couldn't set the swap chain's frame latency");
+  }
+  s.latency_waitable = s.swap_chain->GetFrameLatencyWaitableObject();
   s.factory->MakeWindowAssociation(s.hwnd, DXGI_MWA_NO_ALT_ENTER);
 
   D3D12_DESCRIPTOR_HEAP_DESC rtv_desc{};
@@ -343,6 +364,15 @@ bool PresentD3D12::Begin() {
   Impl& s = *impl_;
   if (!s.swap_chain) return false;
   if (IsIconic(s.hwnd)) return false;
+  // the queued present done (kFrameLatency), before the mutex: Idle needn't
+  // wait for it. Every Begin from here presents in End, keeping the waitable's
+  // count with the presents.
+  if (s.latency_waitable &&
+      WaitForSingleObjectEx(s.latency_waitable, kLatencyWaitMs, TRUE) == WAIT_TIMEOUT &&
+      !s.warned_latency) {
+    s.warned_latency = true;
+    REXLOG_WARN("gpu band3: a present didn't complete in {} ms; drawing the next anyway", kLatencyWaitMs);
+  }
   // held to End: every fence signal and wait happens under it (Idle)
   s.present_mutex.lock();
   uint32_t want_w = s.want_width.exchange(0), want_h = s.want_height.exchange(0);
@@ -356,7 +386,8 @@ bool PresentD3D12::Begin() {
   if (want_w && want_h && (want_w != s.width || want_h != s.height)) {
     s.WaitIdle();
     for (auto& buffer : s.buffers) buffer.Reset();
-    const HRESULT hr = s.swap_chain->ResizeBuffers(kBuffers, want_w, want_h, kFormat, 0);
+    // the creation's flags again: ResizeBuffers refuses others
+    const HRESULT hr = s.swap_chain->ResizeBuffers(kBuffers, want_w, want_h, kFormat, kSwapChainFlags);
     if (Lost(hr)) DeviceLost(hr, "ResizeBuffers");
     if (SUCCEEDED(hr)) {
       s.width = want_w;

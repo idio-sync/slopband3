@@ -364,6 +364,10 @@ rex::Result<void> Band3GraphicsSystem::Attach(const rex::TitleInfo& info, rex::I
     s.cp.SetKnownRegisters(kKnownRegisters);
     REXLOG_INFO("sync gpu: {} known registers (register_table.inc)", std::size(kKnownRegisters));
 #endif
+    // a frame cap that started before this attached (StartFrameCap runs in
+    // OnInit, the title's GPU at launch) paces the game: the vblank runs free
+    s.cap_free_running.store(pacing::CapOn());
+    s.ApplyFreeRunning();
     s.running.store(true, std::memory_order_release);
     if (!s.StartThread("band3 GPU sync", s.cp_thread, [&s] { return s.CpMain(); }) ||
         !s.StartThread("band3 GPU vblank", s.vblank_thread, [&s] { return s.VblankMain(); })) {

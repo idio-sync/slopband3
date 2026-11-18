@@ -413,6 +413,11 @@ void PaceFrame();
 inline constexpr int64_t kNudgePerFrameNs = 250'000;
 void NudgeBeat(int64_t ns);
 
+// Whether a cap paces the game now: band3's sync GPU, attached after the cap
+// started (on v0.11 the title's GPU comes up at launch, after StartFrameCap),
+// starts its vblank free-running then. Any thread.
+bool CapOn();
+
 // The rate the game runs at: the cap's (or VR's) while it's on, else refresh_rate
 // (video_mode_refresh_rate, 0 for the console's 60)
 double GameHz();

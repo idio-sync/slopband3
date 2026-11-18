@@ -223,7 +223,10 @@ class Band3App : public rex::app::TitleApp {
     rex::cvar::FinalizeInit();
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
     // while it's open and launches the title after its Play
-    if (!ShowLauncher()) band3::settings::SnapshotStartupValues();
+    if (!ShowLauncher()) {
+      StartFrameCap();
+      band3::settings::SnapshotStartupValues();
+    }
     return rex::Ok();
   }
 
@@ -389,6 +392,18 @@ class Band3App : public rex::app::TitleApp {
     return window ? window->window : nullptr;
   }
 
+  // The frame cap (src/Hooks/frame_pacing.h), with the settings the game
+  // starts with, as main's OnFinalizePaths and launcher Play started it: once
+  // the window and band3's GPU driver (whose vblank it lets run free) exist, and
+  // before the title's GPU reads the guest's refresh rate (LaunchTitle). The
+  // port left it out in Milestone A and never put it back, so frame_cap did
+  // nothing on v0.11 and the vblank paced the game, a core busy waiting.
+  void StartFrameCap() {
+    band3::pacing::StartFrameCap(NativeWindowHandle(), [this](std::function<void()> task) {
+      app_context_->CallInUIThreadDeferred(std::move(task));
+    });
+  }
+
   // The launcher's Play: the settings read at startup are taken again from
   // what the launcher left, then the title starts (main.cpp leaves its loop
   // once the launcher is gone). The game data folder applies now (v0.11 reads
@@ -416,6 +431,7 @@ class Band3App : public rex::app::TitleApp {
     auto close = [this] {
       launcher_.reset();
       ingame_ui_->SetHidden(false);
+      StartFrameCap();
       band3::settings::SnapshotStartupValues();
       REXLOG_INFO("Launcher: Play, starting the game from {}", rex::string::PathToUTF8(band3::GameDataRoot()));
     };

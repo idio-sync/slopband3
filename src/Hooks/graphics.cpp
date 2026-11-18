@@ -264,7 +264,9 @@ std::optional<bool> g_user_vsync;
 void SetVsyncForCap(bool on) {
     if (auto* sync = render::sync_gpu::Active()) {
         sync->SetVblankFreeRunning(on);
-        return;
+        // the cap going off still gives back a vsync it turned off before the
+        // sync GPU attached (StartFrameCap runs first on v0.11)
+        if (on) return;
     }
     std::lock_guard lock(g_vsync_mutex);
     if (on == g_user_vsync.has_value()) return;
@@ -373,6 +375,8 @@ void FollowCapWithGuestRate(double cap_hz) {
 }
 
 }
+
+bool CapOn() { return g_period_ns.load(std::memory_order_acquire) > 0; }
 
 std::optional<bool> VsyncBeforeCap() {
     std::lock_guard lock(g_vsync_mutex);
