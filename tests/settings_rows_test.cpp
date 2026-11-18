@@ -140,6 +140,33 @@ TEST_CASE("the save import's rows sit under Profile, Restore once there's a back
     CHECK(labels.back() == "Restore a backup");
 }
 
+TEST_CASE("Go back sits under Check for updates in the launcher only, while there's a build to go back to") {
+    Screen s;
+    auto startup = [&](RowOptions options) {
+        const auto game = CategoryRows(*s.model, Category::kGame, options);
+        const Section* section = Named(game, "Startup");
+        REQUIRE(section);
+        return section->rows;
+    };
+    auto go_back = [](const std::vector<Row>& rows) {
+        return std::ranges::find_if(rows, [](const Row& r) {
+            return r.kind == RowKind::kControl && r.control == Control::kGoBack;
+        });
+    };
+    auto rows = startup({});
+    CHECK(go_back(rows) == rows.end());
+    rows = startup({.go_back = "abc1234"});
+    const auto row = go_back(rows);
+    REQUIRE(row != rows.end());
+    CHECK(row->label == "Go back to abc1234");
+    REQUIRE(row != rows.begin());
+    REQUIRE((row - 1)->setting);
+    CHECK((row - 1)->setting->cvar == "update_check");
+    // never in game
+    rows = startup({.where = Where::kInGame, .go_back = "abc1234"});
+    CHECK(go_back(rows) == rows.end());
+}
+
 TEST_CASE("the profiles come first under Profile, a row each, then New profile") {
     Screen s;
     const auto game = [&](RowOptions options) { return CategoryRows(*s.model, Category::kGame, options); };

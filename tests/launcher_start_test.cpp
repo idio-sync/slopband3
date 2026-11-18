@@ -204,7 +204,7 @@ TEST_CASE("--launcher, Shift and missing game data show it whatever show_launche
     CHECK(DecideLauncher(in).show);
 }
 
-TEST_CASE("a test run shows it only with --launcher, and a relaunch never") {
+TEST_CASE("a test run shows it only with --launcher, and a relaunch only with --launcher") {
     StartInputs in;
     in.shift_held = true;
     in.game_data_ok = false;
@@ -219,7 +219,29 @@ TEST_CASE("a test run shows it only with --launcher, and a relaunch never") {
     CHECK(DecideLauncher(in).show);
     in.test_port = false;
     in.relaunched = true;
+    in.launcher_flag = false;
+    in.shift_held = true;
+    in.show_launcher = true;
     CHECK_FALSE(DecideLauncher(in).show);
+    in.test_port = true;
+    CHECK_FALSE(DecideLauncher(in).show);
+    // an update's restart adds --launcher back (StartAgain drops it), and
+    // opens on the hub
+    in.launcher_flag = true;
+    CHECK(DecideLauncher(in).show);
+    in.test_port = false;
+    CHECK(DecideLauncher(in).show);
+}
+
+TEST_CASE("an update band3 couldn't undo shows the launcher, whatever else says, outside the harness") {
+    StartInputs in;
+    in.show_launcher = false;
+    in.update_unfinished = true;
+    CHECK(DecideLauncher(in).show);
+    // a relaunch too: the player has to see why Play is refused
+    in.relaunched = true;
+    CHECK(DecideLauncher(in).show);
+    // a harness run has no one to read it
     in.test_port = true;
     CHECK_FALSE(DecideLauncher(in).show);
 }

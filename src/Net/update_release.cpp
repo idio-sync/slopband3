@@ -60,13 +60,19 @@ std::string ShownVersion(std::string_view tag) {
     return commit->substr(0, 7) + (dirty ? std::string(kDirty) : "");
 }
 
+std::optional<std::string> ZipName(std::string_view tag, std::string_view build) {
+    const auto nightly = SplitNightly(tag);
+    if (!nightly) return std::nullopt;
+    return "slopband3-" + std::string(nightly->commit) + "-" + std::string(build) + ".zip";
+}
+
 std::optional<Release> ParseLatest(std::string_view json, std::string_view build) {
     const auto reply = json::Parse(json);
     if (!reply || !reply->IsObject() || (*reply)["draft"].Bool()) return std::nullopt;
     const std::string tag = (*reply)["tag_name"].Text();
     const auto nightly = SplitNightly(tag);
     if (!nightly) return std::nullopt;
-    const std::string zip = "slopband3-" + std::string(nightly->commit) + "-" + std::string(build) + ".zip";
+    const std::string zip = *ZipName(tag, build);
     const auto& assets = (*reply)["assets"].Items();
     if (std::ranges::none_of(assets, [&](const json::Value& a) { return a["name"].Text() == zip; })) {
         return std::nullopt;
@@ -80,6 +86,7 @@ std::optional<Release> ParseLatest(std::string_view json, std::string_view build
         .date = std::string(d.substr(0, 4)) + "-" + std::string(d.substr(4, 2)) + "-" + std::string(d.substr(6, 2)),
         .commit = std::string(nightly->commit),
         .page = page,
+        .asset = PickAsset(json, build),
     };
 }
 

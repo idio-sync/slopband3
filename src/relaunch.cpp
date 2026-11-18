@@ -47,7 +47,7 @@ std::wstring Widen(const std::string& utf8) {
 
 }
 
-bool StartAgain(const std::vector<std::string>& extra_args) {
+bool StartAgain(const std::vector<std::string>& extra_args, const std::filesystem::path& executable) {
 #ifdef _WIN32
     // this run's own command line: GetArgs() also has the game arguments band3
     // adds itself (-lang, -define)
@@ -73,9 +73,12 @@ bool StartAgain(const std::vector<std::string>& extra_args) {
     startup.cbReserved2 = 0;
     startup.dwFlags &= ~STARTF_USESTDHANDLES;
 
+    // the command line's first argument stays as it was: it only names the
+    // program when no executable is given
+    const std::wstring application = executable.wstring();
     PROCESS_INFORMATION process{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
-                        &startup, &process)) {
+    if (!CreateProcessW(application.empty() ? nullptr : application.c_str(), command.data(), nullptr,
+                        nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) {
         REXLOG_ERROR("Relaunch: couldn't start band3 again (error {})", GetLastError());
         return false;
     }
@@ -106,8 +109,9 @@ bool StartAgain(const std::vector<std::string>& extra_args) {
 
     // posix_spawn, not fork, which the kernel refuses late in a long session
     // (see child_process.cpp); /proc/self is the child's own, still band3
+    const std::string program = executable.empty() ? std::string("/proc/self/exe") : executable.string();
     pid_t child = 0;
-    if (const int e = posix_spawn(&child, "/proc/self/exe", nullptr, nullptr, argv.data(), environ);
+    if (const int e = posix_spawn(&child, program.c_str(), nullptr, nullptr, argv.data(), environ);
         e != 0) {
         REXLOG_ERROR("Relaunch: couldn't start band3 again (errno {})", e);
         return false;

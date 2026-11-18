@@ -188,9 +188,10 @@ REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
 
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
-    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Get update "
-    "(which opens the release's page) when there is one: on, off, or ask, which the launcher "
-    "asks once. Only the nightly builds check; nothing is downloaded or installed")
+    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "
+    "(which downloads it, installs it over this build and restarts band3) when there is one: "
+    "on, off, or ask, which the launcher asks once. Only the nightly builds check; nothing is "
+    "downloaded until Update now is picked")
     .allowed({"ask", "on", "off"});
 
 // Band3/Graphics

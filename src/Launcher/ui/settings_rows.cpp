@@ -459,6 +459,16 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 }
             }
         }
+        // under Check for updates; never in game, where band3 can't restart
+        // into the launcher's hub mid-song
+        if (category == Category::kGame && name == "Startup" && options.where == Where::kLauncher &&
+            !options.go_back.empty()) {
+            const auto check = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "update_check";
+            });
+            section.rows.insert(check == section.rows.end() ? check : check + 1,
+                                ControlRow(Control::kGoBack, "Go back to " + options.go_back));
+        }
         if (category == Category::kVideos && name == "Playback") {
             section.rows.insert(section.rows.begin(),
                                 ControlRow(Control::kVideosList, "Music Videos screen"));

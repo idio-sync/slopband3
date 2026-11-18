@@ -256,8 +256,10 @@ constexpr Setting kSettings[] = {
     {.cvar = "update_check", .category = kGame, .section = "Startup",
      .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
      .about = "As the launcher opens, asks GitHub whether a newer nightly is out, and if so "
-              "offers Get update, which opens its page. Nothing is downloaded or installed. "
-              "Only the nightly builds check."},
+              "offers Update now, which downloads it, installs it over this build and restarts "
+              "band3. Nothing is downloaded until you pick it. Where it can't install itself "
+              "(a folder band3 can't write to), Get update opens its page instead. Only the "
+              "nightly builds check."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip the splash screens", .widget = kCheckbox,
      .about = "Goes straight to the title screen, past the logos, once the game has loaded."},

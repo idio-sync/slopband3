@@ -31,6 +31,14 @@ struct HubController {
     bool midi_keys = false;
 };
 
+// a newer nightly, for the menu and the card
+struct HubUpdate {
+    std::string date;  // "2026-10-25"
+    UpdateOffer offer = UpdateOffer::kPage;
+    // why Get update only opens its page (WhyNoInstall), under the menu
+    std::string why_not;
+};
+
 struct HubHost {
     std::function<void(HubItem)> pick;
     // the game data folder the game would start with, and whether it holds the game
@@ -38,12 +46,14 @@ struct HubHost {
     std::function<bool()> game_found;
     // what's wrong with it when it doesn't: a wrong default.xex gets its own card
     std::function<GameDataProblem()> game_problem;
+    // false greys Play: an update was cut off and couldn't be undone
+    std::function<bool()> play_ok;
     // what's plugged in, for the card
     std::function<std::vector<HubController>()> controllers;
     // where the score history is
     std::function<std::filesystem::path()> user_data_root;
-    // the newer nightly, for Get update and the card ("2026-10-25"); nullopt for none
-    std::function<std::optional<std::string>()> update;
+    // the newer nightly, for its items and the card; nullopt for none
+    std::function<std::optional<HubUpdate>()> update;
 };
 
 class HubScreen {
@@ -55,6 +65,9 @@ public:
     void Show();
     void Draw(ImGuiIO& io, std::span<const NavPad> pads);
     void ShowBox(Box box);
+    // the box up now, to change as it's shown (an update's progress); null for none
+    Box* CurrentBox() { return box_ ? &*box_ : nullptr; }
+    void CloseBox() { box_.reset(); }
 
     // what the card reads off the disk, on a thread of its own
     struct Facts;
@@ -79,7 +92,7 @@ private:
     bool facts_started_ = false;
     std::vector<HubEntry> menu_;
     // this frame's host_.update
-    std::optional<std::string> update_;
+    std::optional<HubUpdate> update_;
 };
 
 }

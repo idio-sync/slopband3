@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,7 +14,12 @@ namespace band3::relaunch {
 // shown the same way (a minimized test run stays minimized). The new one waits
 // for this process to exit before it starts, so the caller ends this one next.
 // False when it couldn't be started.
-bool StartAgain(const std::vector<std::string>& extra_args = {});
+// `executable`, when given, is what starts instead of this process's own
+// executable: after an update has moved the running one aside (into
+// update/previous/), the one at band3's own path is the new build. On Linux
+// that matters: /proc/self/exe follows the running file to where it went.
+bool StartAgain(const std::vector<std::string>& extra_args = {},
+                const std::filesystem::path& executable = {});
 
 // With relaunch_wait_pid set (StartAgain sets it), waits up to 30 s for that
 // process to exit, then clears the setting so "Save to config" can't keep it.

@@ -75,6 +75,8 @@
 #include "Hooks/profile_xam.h"
 #include "Net/http_server.h"
 #include "Net/song_pick_qr.h"
+#include "Net/update_notice.h"
+#include "Net/update_startup.h"
 #include "Render/gpu_view.h"
 #include "Render/native_view.h"
 #include "Render/renderer_switch.h"
@@ -257,6 +259,11 @@ class Band3App : public rex::ReXApp {
     }
     // a relaunch (rb3e_relaunch_game) starts before the last run has closed
     band3::relaunch::WaitForPrevious();
+    // an update cut off partway is undone before anything opens band3's
+    // files (this may start the build it puts back, and end here), and an
+    // update that finished has its leftovers cleared, now that the build
+    // before it has exited
+    band3::update::RecoverAtStart();
     LogFolders(game_data_root(), user_data_root(), cache_root());
     // before the ini, so a desktop ini's window settings don't undo them
     band3::steam_deck::ApplyDefaults();
@@ -365,6 +372,7 @@ class Band3App : public rex::ReXApp {
         .launcher_flag = LauncherFlag(),
         .shift_held = band3::launcher::ShiftHeld(),
         .show_launcher = REXCVAR_GET(show_launcher),
+        .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
     });
     // cleared, so a later "Save to config" doesn't keep it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
@@ -492,6 +500,9 @@ class Band3App : public rex::ReXApp {
   // The harness's quit closes without asking and stops online play itself
   // (src/Test/test_server.cpp).
   bool OnWindowCloseRequested() override {
+    // an update's files are moving: band3 restarts itself once they're in
+    // place (a download, though, just stops; the next start clears it)
+    if (launcher_ && !quit_confirmed_ && launcher_->IsInstalling()) return false;
     if (launcher_ && !quit_confirmed_ && launcher_->IsEditing() &&
         launcher_->HasUnsavedChanges()) {
       launcher_->RequestQuit();

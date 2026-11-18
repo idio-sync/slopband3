@@ -3,6 +3,8 @@
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -11,7 +13,11 @@
 #include "src/config.h"
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
+#include "src/Net/update_apply.h"
 #include "src/Net/update_check.h"
+#include "src/Net/update_download.h"
+#include "src/Net/update_notice.h"
+#include "src/Net/update_startup.h"
 #include "src/Video/video_jobs.h"
 #include "src/build_tag.h"
 #include "src/crash_trace.h"
@@ -33,6 +39,76 @@ std::unique_ptr<GeneratedRows> MakeGenerated() {
     return std::make_unique<GeneratedRows>(ReadRegistry(), SettingTable());
 }
 
+// this build's commit, as update/state.toml names the build it replaces; ""
+// when the build tag names none (Checks is then false, so nothing updates)
+std::string OwnCommit() { return update::CommitOfBuildTag(BuildTag()).value_or(""); }
+
+std::string Today() { return update::DateOf(std::chrono::system_clock::now()); }
+
+// a swap that failed and couldn't undo itself either keeps its journal, for
+// the next start to try again; its error lists every file, too long for a
+// box, so the log has it
+bool SwapLeftHalfDone(const std::filesystem::path& root) {
+    std::error_code ec;
+    return std::filesystem::exists(update::PathIn(root, "update/swap.toml"), ec);
+}
+
+// the box's lines for that
+std::vector<std::string> HalfDoneLines(std::string_view what) {
+    return {std::string(what) + " failed partway, and band3 couldn't put every file back. It tries again as it "
+                                "next starts; if that fails too, unpack a nightly's zip over band3's folder by hand.",
+            "The log lists every file and where it is now."};
+}
+
+}
+
+struct LauncherDialog::UpdateJob {
+    update::Release release;
+    std::atomic<bool> cancel{false};
+    std::atomic<int64_t> received{0};
+    std::atomic<int64_t> total{0};
+    // downloaded: it's unpacking and moving files, which isn't cancelled
+    std::atomic<bool> installing{false};
+    std::atomic<bool> done{false};
+    // once done: "" when it's installed, otherwise why not
+    std::string error;
+    // the box showing installing, once it does
+    bool installing_shown = false;
+};
+
+namespace {
+
+// the thread an update runs on: the download, then, unless it was cancelled,
+// the unpacking and the swap. `job` is shared, so the launcher may go first.
+void RunUpdate(std::shared_ptr<LauncherDialog::UpdateJob> job, std::filesystem::path root, std::string own) {
+    const update::Release& release = job->release;
+    std::string error = update::Download(
+        *release.asset, root,
+        [&job](int64_t received, int64_t total) {
+            job->received = received;
+            job->total = total;
+            return true;
+        },
+        &job->cancel);
+    // the last checks before files move: Cancel isn't offered once they do,
+    // and another band3 may have started from this folder since the hub looked
+    if (error.empty() && job->cancel) error = "the download was cancelled";
+    if (error.empty() && !update::OnlyBand3Here()) error = "another band3 is running from this folder";
+    if (error.empty()) {
+        job->installing = true;
+        const update::Unpacked unpacked = update::UnpackDownload(root, release.commit);
+        error = unpacked.error;
+        if (error.empty()) {
+            const update::SwapPlan plan = update::PlanInstall(root, unpacked.files);
+            error = update::Swap(root, plan,
+                                 update::State{.previous = own, .current = release.commit, .date = Today(),
+                                               .complete = true});
+        }
+    }
+    job->error = std::move(error);
+    job->done.store(true, std::memory_order_release);
+}
+
 }
 
 LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost host)
@@ -48,6 +124,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .game_data_root = host_.game_data_root,
                     .game_found = [this] { return screen_->GameData(false).ok; },
                     .game_problem = [this] { return screen_->GameData(false).problem; },
+                    .play_ok = [this] { return !install_broken_; },
                     .controllers =
                         [this] {
                             std::vector<ui::HubController> out;
@@ -61,11 +138,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                             return out;
                         },
                     .user_data_root = [] { return UserDataRoot(); },
-                    .update = []() -> std::optional<std::string> {
-                        const auto newer = update::Newer();
-                        if (!newer) return std::nullopt;
-                        return newer->date;
-                    },
+                    .update = [this] { return UpdateForHub(); },
                 });
     screen_ = std::make_unique<ui::SettingsScreen>(
         model_, *skin_,
@@ -83,6 +156,8 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .videos_list = [this] { Pick(ui::HubItem::kMusicVideos); },
             .characters_list = [this] { Open(View::kCharacters); },
             .find_game = [this] { Pick(ui::HubItem::kFindGame); },
+            .go_back_commit = [this] { return go_back_commit_; },
+            .go_back = [this] { AskGoBack(); },
         });
     find_ = std::make_unique<ui::FindGameScreen>(
         *skin_, ui::FindGameHost{
@@ -160,8 +235,25 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                               .options = {"OK"},
                               .cancel = 0});
     }
+    // a start that couldn't undo an update leaves its notice too, and every
+    // start tries again, so it holds until one manages (RecoverAtStart)
+    install_broken_ = update::SwapUnfinished(update::InstallFolder());
+    // what the last update (or a start that undid one) has to say, once: not
+    // over the problem's box, so it waits for the next start then
+    std::optional<std::string> notice;
+    if (!problem) notice = update::TakeNotice(update::InstallFolder());
+    if (notice) {
+        REXLOG_INFO("Launcher: {}", *notice);
+        hub_->ShowBox(ui::Box{.title = "band3 update", .lines = {*notice}, .options = {"OK"}, .cancel = 0});
+    }
+    // Settings' Go back, while there's a build to go back to, and band3 is
+    // under its own name (a renamed one isn't in either build's files)
+    if (update::Checks() && update::NamedRight() && !install_broken_) {
+        const auto state = update::ReadInstalledState(update::InstallFolder());
+        if (update::CanGoBack(state)) go_back_commit_ = update::ShortCommit(state->previous);
+    }
     // asked about only with no box up already
-    StartUpdateCheck(!problem);
+    StartUpdateCheck(!problem && !notice);
     REXLOG_INFO("Launcher: {} rows, {} of them from the registry", table_.size(), generated_->Rows().size());
     // the music videos' check of old downloads runs only now, never in game
     video::SetLauncherShown(true);
@@ -170,6 +262,230 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
 LauncherDialog::~LauncherDialog() {
     video::SetLauncherShown(false);
     screen_->CloseMeters();
+}
+
+std::optional<ui::HubUpdate> LauncherDialog::UpdateForHub() {
+    const auto newer = update::Newer();
+    if (!newer) return std::nullopt;
+    if (!hub_update_ || hub_update_tag_ != newer->tag) {
+        // Writable only once the rest holds: it makes update/ to try it
+        std::string folder_error;
+        ui::InstallFacts facts{.confirmed = newer->confirmed,
+                               .asset = newer->asset.has_value(),
+                               .may_install = update::MayInstallHere(),
+                               .named_right = update::NamedRight(),
+                               .only_instance = update::OnlyBand3Here()};
+        facts.writable = facts.confirmed && facts.asset && facts.may_install && facts.named_right &&
+                         facts.only_instance && update::Writable(update::InstallFolder(), &folder_error);
+        const std::string why = ui::WhyNoInstall(facts);
+        hub_update_ = ui::HubUpdate{.date = newer->date,
+                                    .offer = why.empty() ? ui::UpdateOffer::kInstall : ui::UpdateOffer::kPage,
+                                    .why_not = why};
+        hub_update_tag_ = newer->tag;
+        if (why.empty()) {
+            REXLOG_INFO("Launcher: {} can be installed in place", newer->tag);
+        } else {
+            REXLOG_INFO("Launcher: {} can't be installed in place: {}{}", newer->tag, why,
+                        folder_error.empty() ? "" : " (" + folder_error + ")");
+        }
+    }
+    return hub_update_;
+}
+
+void LauncherDialog::UpdateNow() {
+    if (update_job_) return;
+    if (install_broken_) {
+        ShowInstallBroken();
+        return;
+    }
+    const auto release = update::Newer();
+    const auto offer = UpdateForHub();
+    if (!release || !release->asset || !offer || offer->offer != ui::UpdateOffer::kInstall) {
+        update::OpenPage();
+        return;
+    }
+    // the restart reads band3.toml, so what isn't saved yet is saved first
+    if (model_.HasUnsavedChanges()) {
+        const SaveResult saved = Save();
+        if (!saved.ok) {
+            hub_->ShowBox(ui::Box{.title = "Settings not saved",
+                                  .lines = {"band3.toml couldn't be saved: " + saved.error,
+                                            "Updating restarts band3, and your changes would be lost."},
+                                  .options = {"Update anyway", "Cancel"},
+                                  .selected = 1,
+                                  .cancel = 1,
+                                  .chosen = [this, release = *release](int choice) {
+                                      if (choice == 0) BeginUpdate(release);
+                                  }});
+            return;
+        }
+    }
+    BeginUpdate(*release);
+}
+
+void LauncherDialog::BeginUpdate(const update::Release& release) {
+    if (update_job_ || !release.asset) return;
+    auto job = std::make_shared<UpdateJob>();
+    job->release = release;
+    job->total = release.asset->size;
+    update_job_ = job;
+    REXLOG_INFO("Launcher: updating to {}: downloading {} ({} bytes)", release.tag, release.asset->name,
+                release.asset->size);
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Updating band3",
+                          .lines = {ui::DownloadingLine(release.date, 0, release.asset->size),
+                                    "band3 restarts on this menu once it's installed."},
+                          .options = {"Cancel"},
+                          .cancel = 0,
+                          .chosen = [this, job](int) {
+                              job->cancel = true;
+                              // until the thread stops: then PollUpdate closes it
+                              hub_->ShowBox(ui::Box{.title = "Updating band3",
+                                                    .lines = {"Cancelling\xE2\x80\xA6"}});
+                          }});
+    std::thread(RunUpdate, job, update::InstallFolder(), OwnCommit()).detach();
+}
+
+bool LauncherDialog::IsInstalling() const {
+    return update_job_ && update_job_->installing && !update_job_->done.load(std::memory_order_acquire);
+}
+
+void LauncherDialog::PollUpdate() {
+    if (!update_job_) return;
+    UpdateJob& job = *update_job_;
+    if (!job.done.load(std::memory_order_acquire)) {
+        // installing first: a Cancel that came too late doesn't stop it, and
+        // the box says so once files move
+        if (job.installing && !job.installing_shown) {
+            job.installing_shown = true;
+            REXLOG_INFO("Launcher: downloaded {}; installing it", job.release.tag);
+            // no choices: it can't be stopped once files move
+            ShowHub();
+            hub_->ShowBox(ui::Box{.title = "Updating band3",
+                                  .lines = {"Installing the " + job.release.date + " nightly",
+                                            "band3 restarts on this menu once it's done."}});
+        } else if (!job.installing && !job.cancel) {
+            if (ui::Box* box = hub_->CurrentBox(); box && !box->lines.empty()) {
+                box->lines[0] = ui::DownloadingLine(job.release.date, job.received, job.total);
+            }
+        }
+        return;
+    }
+    const std::shared_ptr<UpdateJob> done = std::move(update_job_);
+    const std::filesystem::path& root = update::InstallFolder();
+    if (done->error.empty()) {
+        REXLOG_INFO("Launcher: installed {}; restarting into it", done->release.tag);
+        if (!update::WriteNotice(root, update::UpdatedNotice(done->release.commit))) {
+            REXLOG_WARN("Launcher: couldn't write the update's notice");
+        }
+        RestartInstalled(false);
+        return;
+    }
+    // what was downloaded isn't kept for the next start to clear
+    update::DeleteDownload(root);
+    // cancelled while it downloaded: the Cancelling box goes
+    if (done->cancel && !done->installing) {
+        REXLOG_INFO("Launcher: the update to {} was cancelled", done->release.tag);
+        hub_->CloseBox();
+        return;
+    }
+    REXLOG_ERROR("Launcher: couldn't update to {}: {}", done->release.tag, done->error);
+    ShowHub();
+    const bool half_done = SwapLeftHalfDone(root);
+    hub_->ShowBox(ui::Box{.title = "Couldn't update",
+                          .lines = half_done ? HalfDoneLines("The update")
+                                             : std::vector<std::string>{ui::AsSentence(done->error),
+                                                                        done->installing ? "band3 is as it was."
+                                                                                         : "Nothing was installed."},
+                          .options = {"Open release page", "Close"},
+                          .cancel = 1,
+                          .chosen = [](int choice) {
+                              if (choice == 0) update::OpenPage();
+                          }});
+}
+
+void LauncherDialog::ShowInstallBroken() {
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Can't play yet",
+                          .lines = {update::UnrecoveredNotice(),
+                                    "The log lists every file of the update and where it is now."},
+                          .options = {"OK"},
+                          .cancel = 0});
+}
+
+void LauncherDialog::AskGoBack() {
+    if (go_back_commit_.empty() || update_job_) return;
+    std::vector<std::string> lines = {
+        "band3 puts back the build it had before its last update, then restarts on it. The build you "
+        "have now is kept, so you can switch back to it from here."};
+    if (model_.HasUnsavedChanges()) lines.push_back("Your settings are saved first.");
+    screen_->ShowBox(ui::Box{.title = "Go back to " + go_back_commit_ + "?",
+                             .lines = std::move(lines),
+                             .options = {"Go back", "Cancel"},
+                             .selected = 1,
+                             .cancel = 1,
+                             .chosen = [this](int choice) {
+                                 if (choice == 0) GoBackNow();
+                             }});
+}
+
+void LauncherDialog::GoBackNow() {
+    const std::filesystem::path& root = update::InstallFolder();
+    if (model_.HasUnsavedChanges()) {
+        const SaveResult saved = Save();
+        if (!saved.ok) {
+            screen_->ShowBox(ui::Box{.title = "Settings not saved",
+                                     .lines = {"band3.toml couldn't be saved: " + saved.error,
+                                               "Going back restarts band3, and your changes would be lost."},
+                                     .options = {"OK"},
+                                     .cancel = 0});
+            return;
+        }
+    }
+    if (!update::OnlyBand3Here()) {
+        REXLOG_WARN("Launcher: not going back: another band3 is running from this folder");
+        screen_->ShowBox(ui::Box{.title = "Couldn't go back",
+                                 .lines = {"Another band3 is running from this folder. Close it, then try again."},
+                                 .options = {"OK"},
+                                 .cancel = 0});
+        return;
+    }
+    const auto before = update::ReadInstalledState(root);
+    REXLOG_INFO("Launcher: going back to {}", before ? before->previous : std::string("(none)"));
+    const std::string error = update::GoBack(root, Today());
+    if (!error.empty()) {
+        REXLOG_ERROR("Launcher: couldn't go back: {}", error);
+        screen_->ShowBox(ui::Box{.title = "Couldn't go back",
+                                 .lines = SwapLeftHalfDone(root)
+                                              ? HalfDoneLines("Going back")
+                                              : std::vector<std::string>{ui::AsSentence(error), "band3 is as it was."},
+                                 .options = {"OK"},
+                                 .cancel = 0});
+        return;
+    }
+    if (!update::WriteNotice(root, update::BackNotice(before ? before->previous : ""))) {
+        REXLOG_WARN("Launcher: couldn't write the notice for going back");
+    }
+    RestartInstalled(true);
+}
+
+void LauncherDialog::RestartInstalled(bool from_settings) {
+    if (update::StartInstalled()) {
+        // no unsaved-changes question: they were saved before anything moved
+        if (host_.quit) host_.quit();
+        return;
+    }
+    REXLOG_ERROR("Launcher: couldn't restart band3 into the build installed");
+    ui::Box box{.title = "Start band3 again",
+                .lines = {"The build is installed, but band3 couldn't restart itself. Quit, then start "
+                          "band3 again."},
+                .options = {"Quit"},
+                .cancel = 0,
+                .chosen = [this](int) {
+                    if (host_.quit) host_.quit();
+                }};
+    if (from_settings) screen_->ShowBox(std::move(box));
+    else hub_->ShowBox(std::move(box));
 }
 
 void LauncherDialog::StartUpdateCheck(bool may_ask) {
@@ -181,7 +497,7 @@ void LauncherDialog::StartUpdateCheck(bool may_ask) {
     hub_->ShowBox(ui::Box{
         .title = "Check for updates?",
         .lines = {"band3 can ask GitHub for a newer nightly each time the launcher opens, and "
-                  "offer Get update here when there is one. Nothing is downloaded or installed.",
+                  "offer Update now here when there is one. Nothing is downloaded until you pick it.",
                   "You can change this in Settings > Game."},
         .options = {"Check for updates", "Don't check"},
         .cancel = 1,
@@ -240,13 +556,17 @@ std::string LauncherDialog::BackLabel(View from) const {
 }
 
 void LauncherDialog::Pick(ui::HubItem item) {
+    // only the update box's own choices while an update runs
+    if (update_job_) return;
     switch (item) {
     case ui::HubItem::kFindGame: Open(View::kFindGame); break;
     case ui::HubItem::kPlay: Play(); break;
     case ui::HubItem::kSettings: Open(View::kSettings); break;
     case ui::HubItem::kMusicVideos: Open(View::kVideos); break;
     case ui::HubItem::kTestControllers: Open(View::kTestControllers); break;
-    case ui::HubItem::kGetUpdate: update::OpenPage(); break;
+    case ui::HubItem::kGetUpdate:
+    case ui::HubItem::kOpenReleasePage: update::OpenPage(); break;
+    case ui::HubItem::kUpdateNow: UpdateNow(); break;
     case ui::HubItem::kReportBug:
         // no GPU yet: the game makes its device
         crash_trace::OpenIssue(issue_report::BugUrl(
@@ -258,6 +578,8 @@ void LauncherDialog::Pick(ui::HubItem item) {
 }
 
 void LauncherDialog::Quit() {
+    // band3's files are moving: it quits (restarting) once they're in place
+    if (IsInstalling()) return;
     if (!HasUnsavedChanges()) {
         if (host_.quit) host_.quit();
         return;
@@ -326,6 +648,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             input::ApplyInputSettings();
             // the devices are read only until Play: then they're the game's
             device_panel_.Poll(view_ == View::kTestControllers);
+            PollUpdate();
             const std::vector<NavPad>& pads = device_panel_.NavPads();
             switch (view_) {
             case View::kHub: hub_->Draw(io, pads); break;
@@ -372,6 +695,11 @@ void LauncherDialog::DrawStarting(ImGuiIO& io) {
 }
 
 void LauncherDialog::Play() {
+    if (update_job_) return;
+    if (install_broken_) {
+        ShowInstallBroken();
+        return;
+    }
     // the folder may have changed since the last check
     const GameDataCheck& check = screen_->GameData(true);
     if (check.ok) {
@@ -393,7 +721,7 @@ void LauncherDialog::Play() {
 }
 
 void LauncherDialog::Begin() {
-    if (stage_ != Stage::kEditing) return;
+    if (stage_ != Stage::kEditing || update_job_ || install_broken_) return;
     // what wasn't saved yet (a game folder found, the startup box) is saved
     // now; a restart reads band3.toml, so a failed save keeps band3 from one
     if (model_.HasUnsavedChanges() && !Save().ok) save_failed_ = true;

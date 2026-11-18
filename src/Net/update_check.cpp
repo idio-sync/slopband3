@@ -101,4 +101,17 @@ void OpenPage() {
 
 std::string_view Repo() { return kRepo; }
 
+std::string_view Build() { return kBuild; }
+
+bool MayInstallHere() {
+#ifdef __AVX2__
+    constexpr bool kForX86_64V2 = false;
+#else
+    // the presets build for x86-64-v3; a build without AVX2 is the older
+    // processors' (docs/building.md)
+    constexpr bool kForX86_64V2 = true;
+#endif
+    return MayInstall(kBuild, kForX86_64V2);
+}
+
 }

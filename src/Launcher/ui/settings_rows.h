@@ -84,6 +84,9 @@ enum class Control {
     kProfile,
     // makes a profile
     kNewProfile,
+    // goes back to the build before the last in-place update (the
+    // launcher's only: update_apply.h's GoBack), then restarts band3
+    kGoBack,
 };
 
 struct Row {
@@ -110,6 +113,10 @@ struct RowOptions {
     // a backup only once there's a backup
     bool save_import = false;
     bool save_backups = false;
+    // the commit update/previous/ holds while going back to it is offered
+    // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
+    // "" for none
+    std::string go_back;
     // the profiles' names, a row each, where the host knows the user data folder
     bool profiles_shown = false;
     std::vector<std::string> profiles;

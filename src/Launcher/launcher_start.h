@@ -8,7 +8,7 @@ namespace band3::launcher {
 struct StartInputs {
     // test_port is set: a test harness run
     bool test_port = false;
-    // started again by rb3e_relaunch_game (relaunch::WasRelaunched)
+    // started again by relaunch::StartAgain (relaunch::WasRelaunched)
     bool relaunched = false;
     // CheckGameData passed on the folder the game would start with
     bool game_data_ok = true;
@@ -18,6 +18,10 @@ struct StartInputs {
     bool shift_held = false;
     // the show_launcher setting
     bool show_launcher = true;
+    // update/swap.toml is still there after this start tried to undo the
+    // update it records (update::SwapUnfinished): band3's files may be half
+    // swapped, so the hub says what to do and Play is refused
+    bool update_unfinished = false;
 };
 
 struct StartDecision {
@@ -26,10 +30,12 @@ struct StartDecision {
     const char* reason = "";
 };
 
-// Never for a relaunch, nor for a test run unless --launcher asks for it (a
-// harness that drives the launcher itself); always when the game data is
-// missing or the launcher is asked for (--launcher, Shift); otherwise as
-// show_launcher says.
+// Never for a relaunch unless it asks for it with --launcher (an update's
+// restart, which StartAgain gives --launcher=true), nor for a test run unless
+// --launcher asks for it (a harness that drives the launcher itself); always
+// when the game data is missing or the launcher is asked for (--launcher,
+// Shift) or an update was cut off and couldn't be undone (the hub says what
+// to do), a relaunch too; otherwise as show_launcher says.
 StartDecision DecideLauncher(const StartInputs& in);
 
 struct RestartInputs {
