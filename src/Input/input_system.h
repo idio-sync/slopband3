@@ -6,6 +6,7 @@
 #include <vector>
 #include <rex/system/interfaces/input.h>
 #include "device_kind.h"
+#include "input_device.h"
 #include "instruments.h"
 #include "player_slots.h"
 
@@ -98,23 +99,6 @@ bool RemapPlayers(const PlayerRoute& remap);
 // which it can't do before the runtime exists). The devices stay open for the
 // game; ReadInputCaps and ReadInputState refuse from here on.
 void ReadyInputForGame();
-
-struct InputDevice {
-    uint64_t id = 0;
-    std::string name;
-    std::string guid;
-    DeviceKind kind = DeviceKind::kPad;
-    // 1-4, or 0 when it feeds no player
-    int player = 0;
-    // the player left it out of the band (left_out_controllers)
-    bool left_out = false;
-    // a Steam Deck's own controls, left out while another controller is
-    // connected (leave_out_deck_controls)
-    bool deck_aside = false;
-    // a Steam Input pad left out as the copy of a controller band3 reads
-    // itself (steam_input.h)
-    bool steam_copy = false;
-};
 
 // Every device the input system has, in connection order, with the player
 // each feeds: the player assignment's last view, taken whenever the devices

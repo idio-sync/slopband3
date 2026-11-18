@@ -59,6 +59,7 @@ add_executable(band3_tests
     mic_fx_test.cpp
     game_status_test.cpp
     player_slots_test.cpp
+    seat_table_test.cpp
     steam_pads_test.cpp
     xbox360_wireless_test.cpp
     character_list_test.cpp
@@ -221,6 +222,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Input/midi_keys.cpp
     ${BAND3_ROOT}/src/Input/midi_port_select.cpp
     ${BAND3_ROOT}/src/Input/player_slots.cpp
+    ${BAND3_ROOT}/src/Input/v011/seat_table.cpp
     ${BAND3_ROOT}/src/Input/steam_pads.cpp
     ${BAND3_ROOT}/src/Input/xbox360_wireless.cpp
     ${BAND3_ROOT}/src/Input/mouse_hover.cpp

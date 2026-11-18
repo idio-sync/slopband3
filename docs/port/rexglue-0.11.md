@@ -744,6 +744,21 @@ native picture zero-copy (upload fallback), F9 and captures; renderer emulated/b
 SDK's emulated GPU with the native renderer in F9, captures and `screenshot native`. Not on
 v0.11: F8's one-window A/B (the window shows the startup driver's picture), the launcher
 (nothing draws pre-title), gamma reads of the emulated GPU, the 1440p bench (not run).
+
+## Milestone E ledger
+
+Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-e.md (untracked). The user chose
+option 1 of D's player-assignment ruling on 2026-11-18 ("band3 owns every pad") and asked for the
+plan to be implemented in the worktree directly. Design: v0.11 gives a new device the user its
+PadIdentity::xinput_slot names and keeps a device's user while its id stays (rexglue-sdk v0.11.0
+src/hid/assignment.cpp, AssignOrdinals); band3's driver, alone in hid.drivers, lists one seat
+device per player over band3's devices and the SDK's own SDL driver (SelectDrivers "sdl3").
+- Pre-flight: Task 2 consumes Task 1's SeatTable (Assign/Remap/Forget/Player/Devices) and Task 3
+  Task 2's SeatDriver (Remap/FollowSettings/Devices/ReadSource/SourceCaps); no conflicts.
+- Task 1: Ruling: InputDevice moved to src/Input/input_device.h (input_system.h includes it) so the
+  seat table and its tests build without the SDK — cost if wrong: none, same struct.
+- Task 1: complete — src/Input/v011/seat_table.{h,cpp}; tests/seat_table_test.cpp 8 cases RED
+  (no seat_table.cpp) → GREEN 35 assertions; ctest 1/1.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

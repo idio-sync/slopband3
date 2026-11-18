@@ -1,0 +1,68 @@
+#pragma once
+// band3's player rules on rexglue 0.11 (Milestone E): which controllers each of
+// the game's four players reads, as v0.10's player assignment had them
+// (src/Input/player_slots.h): a pad keeps its player while connected and a new
+// one takes the lowest free player; a virtual instrument has its own player;
+// SDL's copy of a HID instrument, a Stage Kit, a controller left out
+// (left_out_controllers) and, beside another controller, a Steam Deck's own
+// controls (leave_out_deck_controls) feed none; Swap to User moves controllers
+// between players (Remap). The seat driver (seat_driver.h) lists a device per
+// player from it. The keyboard isn't a source: v0.11's input system feeds it
+// to player 1 itself. Not thread-safe: the seat driver holds its lock.
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "src/Input/input_device.h"
+#include "src/Input/player_slots.h"
+
+namespace band3::input {
+
+// one device a seat driver's source lists
+struct SeatSource {
+    uint64_t key = 0;  // unique across the seat driver's sources
+    std::string name;
+    std::string guid;  // empty for SDL's pads (v0.11 gives none)
+    DeviceKind kind = DeviceKind::kPad;
+    int virtual_player = 0;  // 1-4 for a virtual instrument
+    bool skipped = false;    // SDL's copy of a HID instrument, a Stage Kit
+    bool deck = false;       // a Steam Deck's own controls (IsSteamDeckControls)
+};
+
+struct SeatOptions {
+    std::string left_out;        // left_out_controllers
+    bool leave_out_deck = true;  // leave_out_deck_controls
+    std::array<bool, kPlayers> reserved{};  // the virtual instruments' players
+};
+
+class SeatTable {
+public:
+    // assigns the players for `sources` (in the order they connected); true if
+    // any player's controllers changed
+    bool Assign(std::vector<SeatSource> sources, const SeatOptions& options);
+    // the game moved controllers between players (XamDeviceRemap): each player
+    // takes the controller of the player `remap` names for it, from now on.
+    // False, changing nothing, unless `remap` names each player once.
+    bool Remap(const PlayerRoute& remap);
+    // pads take players afresh at the next Assign (before the game: the others
+    // close up over one left out)
+    void Forget();
+    // the keys of the controllers the game's `player` (0-3) reads
+    const std::vector<uint64_t>& Player(uint32_t player) const;
+    // every source, with the player it feeds (1-4, 0 for none) and why not
+    std::vector<InputDevice> Devices() const;
+
+private:
+    std::vector<SeatSource> sources_;
+    SeatOptions options_;
+    PlayerRoute route_ = kSameRoute;
+    // the player (1-4) each pad had at the last assignment
+    std::map<uint64_t, int> seats_;
+    std::array<std::vector<uint64_t>, kPlayers> players_;
+    std::vector<InputDevice> devices_;
+};
+
+}  // namespace band3::input
