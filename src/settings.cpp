@@ -1239,10 +1239,9 @@ REXCVAR_DEFINE_BOOL(vr, false, "Band3/Advanced/Native renderer",
     "Experimental: show the native renderer's picture in a VR headset through OpenXR "
     "(Windows), each eye drawn from where it is in the venue (vr_viewpoint), the track, the HUD "
     "and the menus on a panel in front of you (vr_hud). "
-    "Needs the native renderer and an OpenXR runtime, such as SteamVR, which starting it "
-    "opens; the window shows the left eye")
-    .lifecycle(Lifecycle::kRequiresRestart)
-    .debug_only();
+    "Needs the native renderer and an OpenXR runtime such as SteamVR: start it, with the "
+    "headset connected, before band3. The window shows the left eye")
+    .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(vr_viewpoint, "game_camera", "Band3/Advanced/Native renderer",
     "With vr: where you are in the venue during songs. game_camera: where the game's camera "
@@ -1253,8 +1252,7 @@ REXCVAR_DEFINE_STRING(vr_viewpoint, "game_camera", "Band3/Advanced/Native render
     "where the band and the crowd are, stay put whatever the game's camera does, and draw "
     "the whole band and every crowd in every shot (as vr_show_all). Menus are always seen "
     "through the game camera's window. Takes effect at once")
-    .allowed({"game_camera", "front_row", "on_stage", "venue"})
-    .debug_only();
+    .allowed({"game_camera", "front_row", "on_stage", "venue"});
 
 REXCVAR_DEFINE_STRING(vr_viewpoint_offset, "", "Band3/Advanced/Native renderer",
     "With vr and vr_viewpoint front_row, on_stage or venue: moves that place, as right,ahead,up "
@@ -1282,8 +1280,7 @@ REXCVAR_DEFINE_DOUBLE(vr_eye_scale, 0.8, "Band3/Advanced/Native renderer",
     "this times the headset's size for it and stretched to fit, for less GPU time where the "
     "whole band and every crowd are drawn (0.8: two thirds of the pixels, a little softer). "
     "1 draws it at the headset's size. Takes effect at once")
-    .range(0.5, 1.5)
-    .debug_only();
+    .range(0.5, 1.5);
 
 REXCVAR_DEFINE_DOUBLE(vr_window_eye_scale, 1.0, "Band3/Advanced/Native renderer",
     "With vr: as vr_eye_scale, while the eyes see the venue through the game camera's window "
@@ -1312,8 +1309,7 @@ REXCVAR_DEFINE_DOUBLE(vr_window_width, 100.0, "Band3/Advanced/Native renderer",
     "at the last recenter, its height following at 16:9. It stays this size at every cut: "
     "the game's picture fills it, so a narrow shot is magnified and its depth flattened, as "
     "a long lens does. Takes effect at once")
-    .range(20.0, 150.0)
-    .debug_only();
+    .range(20.0, 150.0);
 
 REXCVAR_DEFINE_DOUBLE(vr_window_max_squeeze, 2.0, "Band3/Advanced/Native renderer",
     "With vr, during songs: how much the game camera's window may flatten a narrow shot's "
