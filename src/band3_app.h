@@ -50,6 +50,10 @@
 #include "Content/live_content.h"
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
+#include "Groovy/groovy_sender.h"
+#include "Hooks/frame_pacing.h"
+#include "Render/gpu_view.h"
+#include "Render/native_view.h"
 #include "History/score_history.h"
 #include "Hooks/profile_xam.h"
 #include "Input/keyboard_search_driver.h"
@@ -241,6 +245,7 @@ class Band3App : public rex::app::TitleApp {
   }
 
   void OnShutdown() override {
+    band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();
     band3::perf_log::Stop();
     // the Rooms client's thread reaches into the game, so it ends first
@@ -260,6 +265,14 @@ class Band3App : public rex::app::TitleApp {
     band3::binds::Stop();
     band3::input::StopKeyboardSearch();
     band3::ui::SetDialogHost(nullptr);
+    // the MiSTer told the stream's over, before the worker that feeds it goes
+    band3::groovy::StopCrtOutput();
+    // OnShutdown comes before the drivers' Shutdown: the native picture off
+    // band3's present (the driver's own stop is then a no-op) and the GPU done
+    // with what it sampled, then the native view, before the GPU device goes
+    band3::render::StopNativePresent();
+    band3::render::StopNativeView();
+    band3::render::GpuRenderer::Get().Shutdown();
   }
 
  private:

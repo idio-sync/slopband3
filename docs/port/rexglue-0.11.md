@@ -620,6 +620,23 @@ renderer-advisor's outline (2026-11-18), summarized:
   `screenshot native` works; native_present_zero_copy off switches to the upload path, drawn
   with band3's pause menu over it; quit clean. Default driver: boot + song pass, quit clean.
   ctest 1/1, band3_sdk_tests 33/33.
+- Task 5: fixed on the way — two exit crashes: (1) cvar.cpp's watch map ran its OnChange guards
+  in static destruction, after the SDK's settings were gone (seen after `capture`); the map is
+  never destroyed now; (2) OnShutdown (which v0.11 runs before the drivers' Shutdown) now stops
+  the frame cap, the CRT output, the native present, the native view and GpuRenderer, as main's
+  did. render_song on native then quits clean.
+- Task 5: Ruling: the plan's render check ran as render_song on native (N, band3's driver) and on
+  the emulated reference (R, SDK driver, --native_view_record_targets): `pairs.py --cross` fails
+  3 of 4, but on moment, not renderer — R's own shot and its -again shot differ in 97% of blocks
+  (camera cuts and venue lights differ run to run at the same song time); within R, the native
+  renderer's drawing of each capture against the emulated picture (`rel`) is Tier A/A/B/A,
+  means 1.3-3.0, and N's pictures look right. --async_shader_compilation is no v0.11 setting (an
+  unknown flag stops band3 before it logs). native_view_replay isn't a target in this build; the
+  in-game `capture` drew every capture with the GPU renderer in both runs — cost if wrong: a
+  native-only rendering difference that only a same-moment pair would show.
+- Task 5: Ruling: ctest's one failure on a rerun (package_scan "folders that overlap…") was a
+  collision in a shared temp folder (passes alone and on the next full run); not this change —
+  cost if wrong: none for C.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

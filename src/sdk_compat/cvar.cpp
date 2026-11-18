@@ -52,9 +52,11 @@ std::set<std::string>& Pending() {
   return pending;
 }
 
+// Never destroyed: at exit its guards would run against SDK settings already
+// gone (a static of the SDK's DLLs), which crashed band3's exit
 std::map<std::string, std::vector<ScopeGuard>, std::less<>>& Watches() {
-  static std::map<std::string, std::vector<ScopeGuard>, std::less<>> watches;
-  return watches;
+  static auto* watches = new std::map<std::string, std::vector<ScopeGuard>, std::less<>>;
+  return *watches;
 }
 
 // an SDK name's full name, found once
