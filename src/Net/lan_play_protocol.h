@@ -4,11 +4,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // LAN Play's discovery protocol: a band3 that is hosting broadcasts one small UDP
 // announcement a second, and the others on the LAN list who they hear. Encoding,
-// decoding and the list of hosts only; the sockets are the caller's.
+// decoding, the list of hosts and the service's decisions (whether to announce,
+// whether this game is in another's band); the sockets are lan_play.h's.
 //
 // The packet, integers big-endian, strings as a length byte then that many bytes
 // (no NUL):
@@ -24,8 +27,11 @@ namespace band3::lan {
 inline constexpr uint16_t kDiscoveryPort = 9110;
 inline constexpr uint32_t kMagic = 0x42334C4E;  // "B3LN"
 inline constexpr uint8_t kVersion = 1;
-// Longest name and build the packet carries; Encode cuts, Decode refuses a longer one
+// Longest name and build the packet carries; Encode cuts (on a UTF-8 character's
+// boundary), Decode refuses a longer one
 inline constexpr size_t kMaxName = 15, kMaxBuild = 47;
+// Hosts listed at once: a LAN has a few, and anything on it can make up sessions
+inline constexpr size_t kMaxHosts = 32;
 
 struct Announcement {
     uint64_t session = 0;        // random per band3 run
@@ -45,6 +51,10 @@ std::optional<Announcement> Decode(std::span<const uint8_t>);
 // leave by interfaces with one of these, so a name isn't broadcast on a public one.
 bool PrivateAddress(uint32_t address_network_order);
 
+// Text from the network made fit to show: control characters (C0, DEL, C1) dropped,
+// each byte of broken UTF-8 a '?' (the game's fonts may have no U+FFFD).
+std::string CleanText(std::string_view text);
+
 struct HostEntry {
     Announcement announcement;
     uint32_t address = 0;
@@ -58,13 +68,73 @@ public:
     explicit HostList(uint64_t own_session);
 
     // One entry per session: a later announcement replaces the earlier, address included.
+    // Its name and build are cleaned (CleanText), as players see them. With kMaxHosts
+    // listed, a new session is ignored until one expires.
     void Heard(const Announcement&, uint32_t address, std::chrono::steady_clock::time_point now);
     // Drops the expired; sorted by name (then session, so equal names keep their order)
     std::vector<HostEntry> Current(std::chrono::steady_clock::time_point now);
 
 private:
+    void DropExpired(std::chrono::steady_clock::time_point now);
+
     uint64_t own_session_;
     std::vector<HostEntry> hosts_;
+};
+
+// What the game says of itself, asked once a second while LAN Play runs.
+struct GameInfo {
+    bool online = false;   // the game's online socket is open (Play Online)
+    bool in_song = false;
+    uint8_t players = 0, max_players = 4;
+    std::string name;      // player 1's profile
+    uint16_t liveless_port = 9103;
+};
+
+// Why this game isn't announced now, or empty when it is. `setting` is
+// lan_play_announce; `joined_other`, that it's in another game's band (JoinState);
+// `private_address`, that this PC's address on the network is PrivateAddress.
+std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
+                             bool private_address);
+
+// Whether this game is in another game's band, which keeps it off the LAN list:
+// from a join band3 saw it make (the LAN list, a Rooms code, Discord, the search's
+// liveless_connect) until the game leaves online. Joining closes the game's online
+// socket and opens it again at once, so only 3 s offline counts as leaving; a join
+// made offline waits up to 30 s for the game to go online (liveless_join.h), so one
+// never online after 40 s is forgotten.
+class JoinState {
+public:
+    // A join to `address` (network order); `lan`, from the LAN list. Another note
+    // of the same game (the search's stand-in resolving to it) keeps it a LAN guest.
+    void Note(uint32_t address, bool lan, std::chrono::steady_clock::time_point now);
+    // Each second, with whether the game's online socket is open
+    void Update(bool online, std::chrono::steady_clock::time_point now);
+    // The host turned the join away (the joiner's JoinResultMsg with an error):
+    // no band was joined
+    void Failed() { *this = JoinState{}; }
+
+    bool Joined() const { return joined_; }
+    // joined from the LAN list, and still in that band
+    bool LanGuest() const { return joined_ && lan_; }
+    uint32_t Address() const { return joined_ ? address_ : 0; }
+
+private:
+    bool joined_ = false, lan_ = false, seen_online_ = false;
+    uint32_t address_ = 0;
+    std::chrono::steady_clock::time_point noted_;
+    std::optional<std::chrono::steady_clock::time_point> offline_since_;
+};
+
+// One log line a minute per sender, for datagrams on the discovery port that aren't
+// announcements (another program's, a newer band3's). A flood of senders past
+// kMaxSenders in a minute goes unlogged rather than growing the table.
+class LogLimiter {
+public:
+    static constexpr size_t kMaxSenders = 64;
+    bool Allow(uint32_t address, std::chrono::steady_clock::time_point now);
+
+private:
+    std::vector<std::pair<uint32_t, std::chrono::steady_clock::time_point>> logged_;
 };
 
 }  // namespace band3::lan

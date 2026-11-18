@@ -78,6 +78,53 @@ TEST_CASE("Encode cuts a string that is too long") {
     CHECK(got->build == std::string(47, 'b'));
 }
 
+TEST_CASE("Encode cuts a name on a UTF-8 character's boundary") {
+    Announcement a = Sample();
+    // nine two-byte characters, 18 bytes: the 8th would be split at 15
+    a.name = "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9";
+    auto got = Decode(Encode(a));
+    REQUIRE(got.has_value());
+    CHECK(got->name == a.name.substr(0, 14));
+
+    // 13 letters and a three-byte euro sign, 16 bytes: the sign goes whole
+    a.name = "abcdefghijklm\xE2\x82\xAC";
+    got = Decode(Encode(a));
+    REQUIRE(got.has_value());
+    CHECK(got->name == "abcdefghijklm");
+
+    // exactly 15 bytes ending in a whole character stays as it is
+    a.name = "abcdefghijklm\xC3\xA9";
+    got = Decode(Encode(a));
+    REQUIRE(got.has_value());
+    CHECK(got->name == a.name);
+}
+
+TEST_CASE("CleanText drops control characters and replaces broken UTF-8") {
+    CHECK(CleanText("Player One") == "Player One");
+    CHECK(CleanText("Zo\xC3\xAB") == "Zo\xC3\xAB");
+    CHECK(CleanText("\x01" "Bad\x7Fname\n") == "Badname");
+    // C1 controls (U+0080-U+009F) are control characters too
+    CHECK(CleanText("a\xC2\x85" "b") == "ab");
+    CHECK(CleanText("\xFFok") == "?ok");
+    // a sequence cut short, an overlong one, a surrogate
+    CHECK(CleanText("ab\xC3") == "ab?");
+    CHECK(CleanText("\xC0\xAF") == "??");
+    CHECK(CleanText("\xED\xA0\x80x") == "???x");
+    CHECK(CleanText("\xF0\x9F\x8E\xB8") == "\xF0\x9F\x8E\xB8");
+}
+
+TEST_CASE("the host list cleans a name before keeping it") {
+    HostList list(1);
+    const auto t0 = steady_clock::now();
+    Announcement a = Named(2, "\x1B[31mRed\xFF");
+    a.build = "b\x07uild";
+    list.Heard(a, Ip(10, 0, 0, 2), t0);
+    const auto hosts = list.Current(t0);
+    REQUIRE(hosts.size() == 1);
+    CHECK(hosts[0].announcement.name == "[31mRed?");
+    CHECK(hosts[0].announcement.build == "build");
+}
+
 TEST_CASE("the packet starts with the magic") {
     const auto bytes = Encode(Sample());
     REQUIRE(bytes.size() > 5);
@@ -196,6 +243,46 @@ TEST_CASE("a fresh announcement keeps a host from expiring") {
     CHECK(list.Current(t0 + milliseconds(5000)).empty());
 }
 
+TEST_CASE("two games at one address are two hosts") {
+    // two band3s on one PC share its address; each has its own session
+    HostList list(1);
+    const auto t0 = steady_clock::now();
+    list.Heard(Named(2, "First"), Ip(192, 168, 1, 20), t0);
+    list.Heard(Named(3, "Second"), Ip(192, 168, 1, 20), t0);
+    CHECK(list.Current(t0).size() == 2);
+}
+
+TEST_CASE("the host list keeps at most 32 hosts") {
+    HostList list(1);
+    const auto t0 = steady_clock::now();
+    for (uint64_t session = 100; session < 140; ++session) {
+        list.Heard(Named(session, "Host"), Ip(10, 0, 0, 2), t0);
+    }
+    const auto hosts = list.Current(t0);
+    CHECK(hosts.size() == kMaxHosts);
+    // the ones already listed stay: a flood of new sessions doesn't push them out
+    CHECK(hosts.front().announcement.session == 100);
+    // and a host already listed is still heard
+    list.Heard(Named(100, "Renamed"), Ip(10, 0, 0, 2), t0 + milliseconds(500));
+    bool renamed = false;
+    for (const HostEntry& h : list.Current(t0 + milliseconds(500)))
+        renamed |= h.announcement.name == "Renamed";
+    CHECK(renamed);
+}
+
+TEST_CASE("the host list drops the expired as it hears, so a full list makes room") {
+    HostList list(1);
+    const auto t0 = steady_clock::now();
+    for (uint64_t session = 100; session < 100 + kMaxHosts; ++session) {
+        list.Heard(Named(session, "Old"), Ip(10, 0, 0, 2), t0);
+    }
+    // Current isn't asked in between: Heard itself drops the 32 gone quiet
+    list.Heard(Named(500, "New"), Ip(10, 0, 0, 3), t0 + milliseconds(3000));
+    const auto hosts = list.Current(t0 + milliseconds(3000));
+    REQUIRE(hosts.size() == 1);
+    CHECK(hosts[0].announcement.session == 500);
+}
+
 TEST_CASE("the host list is sorted by name") {
     HostList list(1);
     const auto t0 = steady_clock::now();
@@ -208,4 +295,134 @@ TEST_CASE("the host list is sorted by name") {
     CHECK(hosts[0].announcement.name == "Alice");
     CHECK(hosts[1].announcement.name == "Bob");
     CHECK(hosts[2].announcement.name == "Charlie");
+}
+
+namespace {
+
+GameInfo Hosting() {
+    GameInfo game;
+    game.online = true;
+    game.players = 1;
+    game.max_players = 4;
+    game.name = "Host";
+    return game;
+}
+
+}  // namespace
+
+TEST_CASE("a game online with room in its band is announced") {
+    CHECK(WhyNotAnnouncing(Hosting(), true, false, true).empty());
+}
+
+TEST_CASE("each reason not to announce is told") {
+    GameInfo game = Hosting();
+    CHECK(WhyNotAnnouncing(game, false, false, true) == "lan_play_announce is off");
+    CHECK(WhyNotAnnouncing(game, true, true, true) == "this game joined another's band");
+    CHECK(WhyNotAnnouncing(game, true, false, false) ==
+          "this PC's address on the network isn't a private one");
+    game.in_song = true;
+    CHECK(WhyNotAnnouncing(game, true, false, true) == "a song is playing");
+    game = Hosting();
+    game.players = 4;
+    CHECK(WhyNotAnnouncing(game, true, false, true) == "the band is full");
+    game = Hosting();
+    game.online = false;
+    CHECK(WhyNotAnnouncing(game, true, false, true) == "the game isn't online");
+}
+
+TEST_CASE("a join keeps the game from announcing until it leaves online") {
+    JoinState join;
+    const auto t0 = steady_clock::now();
+    CHECK_FALSE(join.Joined());
+    join.Note(Ip(192, 168, 1, 7), true, t0);
+    CHECK(join.Joined());
+    CHECK(join.LanGuest());
+    CHECK(join.Address() == Ip(192, 168, 1, 7));
+
+    join.Update(true, t0 + milliseconds(1000));
+    // joining closes the game's online socket and opens it again at once: a
+    // moment offline isn't leaving
+    join.Update(false, t0 + milliseconds(2000));
+    join.Update(true, t0 + milliseconds(3000));
+    join.Update(false, t0 + milliseconds(10000));
+    join.Update(false, t0 + milliseconds(12000));
+    CHECK(join.Joined());
+    join.Update(false, t0 + milliseconds(13000));
+    CHECK_FALSE(join.Joined());
+    CHECK_FALSE(join.LanGuest());
+    CHECK(join.Address() == 0);
+}
+
+TEST_CASE("a join made offline waits for the game to go online") {
+    JoinState join;
+    const auto t0 = steady_clock::now();
+    join.Note(Ip(10, 0, 0, 9), false, t0);
+    // still offline, as the join waits up to 30 s for the game's online socket
+    join.Update(false, t0 + milliseconds(20000));
+    CHECK(join.Joined());
+    join.Update(true, t0 + milliseconds(25000));
+    join.Update(false, t0 + milliseconds(60000));
+    CHECK(join.Joined());
+    join.Update(false, t0 + milliseconds(63000));
+    CHECK_FALSE(join.Joined());
+}
+
+TEST_CASE("a join whose game never went online is forgotten") {
+    JoinState join;
+    const auto t0 = steady_clock::now();
+    join.Note(Ip(10, 0, 0, 9), false, t0);
+    join.Update(false, t0 + milliseconds(39000));
+    CHECK(join.Joined());
+    join.Update(false, t0 + milliseconds(40000));
+    CHECK_FALSE(join.Joined());
+}
+
+TEST_CASE("only a join from the LAN list makes a LAN guest") {
+    JoinState join;
+    const auto t0 = steady_clock::now();
+    join.Note(Ip(10, 0, 0, 9), false, t0);
+    CHECK(join.Joined());
+    CHECK_FALSE(join.LanGuest());
+
+    // the LAN join, then the same game seen again (the search's stand-in
+    // resolving to it): still a LAN guest
+    join.Note(Ip(10, 0, 0, 5), true, t0);
+    join.Note(Ip(10, 0, 0, 5), false, t0);
+    CHECK(join.LanGuest());
+    // a join to another game by code or Discord isn't
+    join.Note(Ip(10, 0, 0, 6), false, t0);
+    CHECK_FALSE(join.LanGuest());
+    CHECK(join.Address() == Ip(10, 0, 0, 6));
+}
+
+TEST_CASE("a bad datagram is logged once a minute per sender") {
+    LogLimiter limit;
+    const auto t0 = steady_clock::now();
+    CHECK(limit.Allow(Ip(10, 0, 0, 1), t0));
+    CHECK_FALSE(limit.Allow(Ip(10, 0, 0, 1), t0 + milliseconds(59000)));
+    CHECK(limit.Allow(Ip(10, 0, 0, 2), t0 + milliseconds(1000)));
+    CHECK(limit.Allow(Ip(10, 0, 0, 1), t0 + milliseconds(60000)));
+}
+
+TEST_CASE("a flood of senders doesn't grow the log limiter without bound") {
+    LogLimiter limit;
+    const auto t0 = steady_clock::now();
+    int allowed = 0;
+    for (uint32_t i = 0; i < 1000; ++i) allowed += limit.Allow(i + 1, t0) ? 1 : 0;
+    CHECK(allowed == static_cast<int>(LogLimiter::kMaxSenders));
+    // a minute on, there's room again
+    CHECK(limit.Allow(5000, t0 + milliseconds(60000)));
+}
+
+TEST_CASE("a join turned away isn't a band joined") {
+    JoinState join;
+    const auto t0 = steady_clock::now();
+    join.Note(Ip(10, 0, 0, 5), true, t0);
+    join.Update(true, t0 + milliseconds(1000));
+    join.Failed();
+    CHECK_FALSE(join.Joined());
+    CHECK_FALSE(join.LanGuest());
+    // and with no join, nothing to forget
+    join.Failed();
+    CHECK_FALSE(join.Joined());
 }

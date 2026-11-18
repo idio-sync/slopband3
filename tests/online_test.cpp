@@ -64,6 +64,35 @@ TEST_CASE("a host joins their own game, on their own port") {
     CHECK_FALSE(ParseJoinAddress("", 9203));
 }
 
+TEST_CASE("ParseIpv4 reads a dotted address into network order") {
+    using band3::online::ParseIpv4;
+    const auto a = ParseIpv4("192.168.1.2");
+    REQUIRE(a);
+    CHECK(*a == 0x0201A8C0u);
+    CHECK(ParseIpv4("0.0.0.0") == 0u);
+    CHECK_FALSE(ParseIpv4("localhost"));
+    CHECK_FALSE(ParseIpv4("192.168.1"));
+    CHECK_FALSE(ParseIpv4("192.168.1.256"));
+    CHECK_FALSE(ParseIpv4("192.168.1.2.3"));
+    CHECK_FALSE(ParseIpv4("192..1.2"));
+    CHECK_FALSE(ParseIpv4("1.2.3.0004"));
+}
+
+TEST_CASE("the search's game is this one only on this game's own port and address") {
+    using band3::online::IsThisGame;
+    constexpr uint32_t kOwn = 0x0201A8C0;  // 192.168.1.2
+    // liveless_connect's default, hosting
+    CHECK(IsThisGame("127.0.0.1", 9203, 9203, kOwn));
+    CHECK(IsThisGame("localhost", 9103, 9103, kOwn));
+    CHECK(IsThisGame("192.168.1.2", 9103, 9103, kOwn));
+    // another band3 on this PC, on its own port
+    CHECK_FALSE(IsThisGame("127.0.0.1", 9103, 9203, kOwn));
+    CHECK_FALSE(IsThisGame("192.168.1.2", 9103, 9203, kOwn));
+    // another PC's, or one by name
+    CHECK_FALSE(IsThisGame("192.168.1.3", 9103, 9103, kOwn));
+    CHECK_FALSE(IsThisGame("friend.example", 9103, 9103, kOwn));
+}
+
 TEST_CASE("a blank address or a bad port isn't one") {
     CHECK_FALSE(ParseEndpoint("", 9103));
     CHECK_FALSE(ParseEndpoint("   ", 9103));

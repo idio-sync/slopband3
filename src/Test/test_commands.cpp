@@ -152,6 +152,16 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += ",\"ha_state\":";
         AppendJsonString(out, s.ha_state);
     }
+    if (s.lan_running) {
+        out += ",\"lan\":{\"announcing\":";
+        out += s.lan_announcing ? "true" : "false";
+        out += ",\"hosts\":" + std::to_string(s.lan_hosts);
+        out += ",\"lan_guest\":";
+        out += s.lan_guest ? "true" : "false";
+        out += ",\"joined_other\":";
+        out += s.lan_joined_other ? "true" : "false";
+        out += '}';
+    }
     if (s.mix_peak >= 0.0f) {
         char peak[32];
         std::snprintf(peak, sizeof(peak), "%.4f", s.mix_peak);
@@ -1426,6 +1436,58 @@ std::string RoomsStatus(TestTarget& target, const std::vector<std::string_view>&
     return Ok(json);
 }
 
+// LAN Play's sessions are 64-bit, too big for a JSON number to hold exactly
+std::string SessionText(uint64_t session) {
+    char text[17];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(session));
+    return text;
+}
+
+// lan_hosts: the band3 games heard on the LAN, as the LAN list has them
+std::string LanHosts(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 1) return Error(target, "usage: lan_hosts");
+    const lan::Status status = target.LanStatus();
+    if (!status.running) {
+        return Error(target, "LAN Play isn't running (it needs liveless)" +
+                                 (status.error.empty() ? std::string() : ": " + status.error));
+    }
+    std::string out = "\"hosts\":[";
+    bool first = true;
+    for (const lan::HostEntry& host : status.hosts) {
+        if (!first) out += ',';
+        first = false;
+        out += "{\"session\":";
+        AppendJsonString(out, SessionText(host.announcement.session));
+        out += ",\"name\":";
+        AppendJsonString(out, host.announcement.name);
+        out += ",\"address\":";
+        AppendJsonString(out, rooms::Ipv4Text(host.address));
+        out += ",\"liveless_port\":" + std::to_string(host.announcement.liveless_port);
+        out += ",\"players\":" + std::to_string(host.announcement.players) + "}";
+    }
+    out += ']';
+    return Ok(out);
+}
+
+// lan_join <name>: joins the first host on the LAN list with that name (names
+// may have spaces), as picking it from the list does
+std::string LanJoin(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() < 2) return Error(target, "usage: lan_join <name>");
+    std::string name(args[1]);
+    for (size_t i = 2; i < args.size(); i++) name += " " + std::string(args[i]);
+    const lan::Status status = target.LanStatus();
+    if (!status.running) return Error(target, "LAN Play isn't running (it needs liveless)");
+    const auto host = std::find_if(status.hosts.begin(), status.hosts.end(),
+                                   [&](const lan::HostEntry& h) { return h.announcement.name == name; });
+    if (host == status.hosts.end()) return Error(target, "no game named " + name + " on the LAN");
+    if (std::string error = target.LanJoin(host->announcement.session); !error.empty()) {
+        return Error(target, error);
+    }
+    std::string fields = "\"session\":";
+    AppendJsonString(fields, SessionText(host->announcement.session));
+    return Ok(fields);
+}
+
 // net_stats: the game's own UDP traffic since its first datagram, in total
 // and by local port and other end, payload bytes (no UDP/IP headers); a
 // runner samples it and takes differences for rates
@@ -1922,6 +1984,8 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "rooms_check_port") return RoomsCheckPort(target, args);
     if (verb == "discord_status") return DiscordStatus(target, args);
     if (verb == "discord_answer") return DiscordAnswer(target, args);
+    if (verb == "lan_hosts") return LanHosts(target, args);
+    if (verb == "lan_join") return LanJoin(target, args);
     if (verb == "requests") return RequestsStatus(target, args);
     if (verb == "requests_pair") return RequestsPair(target, args);
     if (verb == "requests_unpair") return RequestsUnpair(target, args);

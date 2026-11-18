@@ -9,6 +9,10 @@ namespace band3::lan {
 namespace {
 
 constexpr auto kExpiry = std::chrono::seconds(3);
+// JoinState's: offline this long is leaving the band; a join never online this long is gone
+constexpr auto kLeftOnline = std::chrono::seconds(3);
+constexpr auto kJoinNeverOnline = std::chrono::seconds(40);
+constexpr auto kLogEvery = std::chrono::minutes(1);
 // magic, version, session, two ports and two player counts: everything before the strings
 constexpr size_t kFixedSize = 4 + 1 + 8 + 2 + 2 + 1 + 1;
 
@@ -16,8 +20,14 @@ void PutBe(std::vector<uint8_t>& out, uint64_t value, size_t bytes) {
     for (size_t i = bytes; i-- > 0;) out.push_back(static_cast<uint8_t>(value >> (8 * i)));
 }
 
+bool Continuation(uint8_t byte) { return (byte & 0xC0) == 0x80; }
+
 void PutString(std::vector<uint8_t>& out, const std::string& text, size_t limit) {
-    const size_t length = std::min(text.size(), limit);
+    size_t length = std::min(text.size(), limit);
+    // a cut through a character would leave half of it, which CleanText shows as '?'
+    if (length < text.size()) {
+        while (length > 0 && Continuation(static_cast<uint8_t>(text[length]))) --length;
+    }
     out.push_back(static_cast<uint8_t>(length));
     out.insert(out.end(), text.begin(), text.begin() + length);
 }
@@ -99,23 +109,77 @@ bool PrivateAddress(uint32_t address_network_order) {
            (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
 }
 
+std::string CleanText(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    size_t i = 0;
+    while (i < text.size()) {
+        const auto lead = static_cast<uint8_t>(text[i]);
+        if (lead < 0x80) {
+            if (lead >= 0x20 && lead != 0x7F) out += static_cast<char>(lead);
+            ++i;
+            continue;
+        }
+        // the sequence's length, and the range its second byte must be in to be the
+        // shortest form of a code point below U+110000 that isn't a surrogate
+        size_t length = 0;
+        uint8_t low = 0x80, high = 0xBF;
+        if (lead >= 0xC2 && lead <= 0xDF) {
+            length = 2;
+        } else if (lead >= 0xE0 && lead <= 0xEF) {
+            length = 3;
+            if (lead == 0xE0) low = 0xA0;
+            if (lead == 0xED) high = 0x9F;
+        } else if (lead >= 0xF0 && lead <= 0xF4) {
+            length = 4;
+            if (lead == 0xF0) low = 0x90;
+            if (lead == 0xF4) high = 0x8F;
+        }
+        bool valid = length > 0 && i + length <= text.size();
+        for (size_t k = 1; valid && k < length; ++k) {
+            const auto byte = static_cast<uint8_t>(text[i + k]);
+            valid = k == 1 ? byte >= low && byte <= high : Continuation(byte);
+        }
+        if (!valid) {
+            // one '?' for this byte; the next is read afresh
+            out += '?';
+            ++i;
+            continue;
+        }
+        // U+0080-U+009F, the C1 controls, are C2 80-C2 9F
+        const bool c1 = lead == 0xC2 && static_cast<uint8_t>(text[i + 1]) <= 0x9F;
+        if (!c1) out.append(text.substr(i, length));
+        i += length;
+    }
+    return out;
+}
+
 HostList::HostList(uint64_t own_session) : own_session_(own_session) {}
+
+void HostList::DropExpired(std::chrono::steady_clock::time_point now) {
+    std::erase_if(hosts_, [now](const HostEntry& h) { return now - h.heard >= kExpiry; });
+}
 
 void HostList::Heard(const Announcement& a, uint32_t address,
                      std::chrono::steady_clock::time_point now) {
     if (a.session == own_session_) return;
+    // here as well as in Current, so a list nobody looks at still makes room
+    DropExpired(now);
     HostEntry entry{a, address, now};
+    entry.announcement.name = CleanText(a.name);
+    entry.announcement.build = CleanText(a.build);
     for (HostEntry& existing : hosts_) {
         if (existing.announcement.session == a.session) {
             existing = std::move(entry);
             return;
         }
     }
+    if (hosts_.size() >= kMaxHosts) return;
     hosts_.push_back(std::move(entry));
 }
 
 std::vector<HostEntry> HostList::Current(std::chrono::steady_clock::time_point now) {
-    std::erase_if(hosts_, [now](const HostEntry& h) { return now - h.heard >= kExpiry; });
+    DropExpired(now);
     std::vector<HostEntry> sorted = hosts_;
     std::sort(sorted.begin(), sorted.end(), [](const HostEntry& x, const HostEntry& y) {
         if (x.announcement.name != y.announcement.name)
@@ -123,6 +187,61 @@ std::vector<HostEntry> HostList::Current(std::chrono::steady_clock::time_point n
         return x.announcement.session < y.announcement.session;
     });
     return sorted;
+}
+
+std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
+                             bool private_address) {
+    if (!setting) return "lan_play_announce is off";
+    if (!game.online) return "the game isn't online";
+    if (joined_other) return "this game joined another's band";
+    // nobody can join during a song, nor a full band
+    if (game.in_song) return "a song is playing";
+    if (game.players >= game.max_players) return "the band is full";
+    // so a player's name isn't broadcast on a public network
+    if (!private_address) return "this PC's address on the network isn't a private one";
+    return {};
+}
+
+void JoinState::Note(uint32_t address, bool lan, std::chrono::steady_clock::time_point now) {
+    const bool same = joined_ && address == address_;
+    if (lan) {
+        lan_ = true;
+    } else if (!same) {
+        lan_ = false;
+    }
+    if (same) return;
+    joined_ = true;
+    address_ = address;
+    noted_ = now;
+    seen_online_ = false;
+    offline_since_.reset();
+}
+
+void JoinState::Update(bool online, std::chrono::steady_clock::time_point now) {
+    if (!joined_) return;
+    if (online) {
+        seen_online_ = true;
+        offline_since_.reset();
+        return;
+    }
+    bool left = false;
+    if (seen_online_) {
+        if (!offline_since_) offline_since_ = now;
+        left = now - *offline_since_ >= kLeftOnline;
+    } else {
+        left = now - noted_ >= kJoinNeverOnline;
+    }
+    if (left) *this = JoinState{};
+}
+
+bool LogLimiter::Allow(uint32_t address, std::chrono::steady_clock::time_point now) {
+    std::erase_if(logged_, [now](const auto& entry) { return now - entry.second >= kLogEvery; });
+    for (const auto& entry : logged_) {
+        if (entry.first == address) return false;
+    }
+    if (logged_.size() >= kMaxSenders) return false;
+    logged_.emplace_back(address, now);
+    return true;
 }
 
 }  // namespace band3::lan

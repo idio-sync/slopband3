@@ -10,6 +10,7 @@
 #include <mutex>
 #include <unordered_set>
 #include "generated/band3_init.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/liveless_rooms_client.h"
@@ -547,9 +548,14 @@ extern "C" REX_FUNC(NetSession__CheckJoinable) {
 }
 
 // JoinResultMsg(error, extra): what the joiner hears of its join, error 0 on
-// success, which is the harness's `joined`
+// success, which is the harness's `joined`; turned away, it joined no band, so
+// LAN Play announces it again
 extern "C" REX_FUNC(JoinResultMsg_ct) {
-    if (ctx.r4.s32 == 0) band3::test::GameState::Get().SetJoined();
+    if (ctx.r4.s32 == 0) {
+        band3::test::GameState::Get().SetJoined();
+    } else {
+        band3::lan::NoteJoinFailed();
+    }
     if (LogJoins()) {
         REXLOG_INFO("liveless: JoinResultMsg(error {}, extra {})", ctx.r4.s32, ctx.r5.s32);
     }

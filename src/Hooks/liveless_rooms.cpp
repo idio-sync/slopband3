@@ -8,6 +8,7 @@
 #include <string>
 #include "generated/band3_init.h"
 #include "src/build_tag.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms_client.h"
@@ -44,9 +45,12 @@ std::atomic<bool> g_panel_requested{false};
 
 // a join: the game accepts an invite to the host's game, on RB3Enhanced's
 // port (a Rooms server knows nothing of liveless_port); offline, once it's
-// online (Join has asked it to go)
+// online (Join has asked it to go). In another's band, this game isn't
+// announced on the LAN.
 std::string JoinGame(uint32_t address) {
-    return band3::liveless_join::Join(address, band3::online::kGamePort, "rooms");
+    std::string error = band3::liveless_join::Join(address, band3::online::kGamePort, "rooms");
+    if (error.empty()) band3::lan::NoteJoinedOther(address);
+    return error;
 }
 
 // The host's side of a join, as RB3Enhanced's: four bytes from the game's

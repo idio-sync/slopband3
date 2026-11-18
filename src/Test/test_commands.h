@@ -12,6 +12,7 @@
 #include "src/Input/instrument_kind.h"
 #include "src/Lights/lights_view.h"
 #include "src/Net/discord_join.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/net_stats.h"
 #include "src/Net/port_mapping.h"
@@ -456,6 +457,10 @@ public:
     // as the overlay's Accept and Decline do (an error, or empty)
     virtual std::optional<discord_join::Status> DiscordStatus() { return std::nullopt; }
     virtual std::string DiscordAnswer(const std::string&, bool) { return "Discord isn't running"; }
+    // LAN Play (src/Net/lan_play.h): its status (running false when it isn't),
+    // and joining the host heard with `session` (an error, or empty)
+    virtual lan::Status LanStatus() { return {}; }
+    virtual std::string LanJoin(uint64_t /*session*/) { return "LAN Play isn't running"; }
     // Liveless' port mapping on the router (src/Net/port_mapping.h)
     virtual port_mapping::Status PortMappingStatus() = 0;
     // the game's own UDP traffic so far (src/Net/net_stats.h)

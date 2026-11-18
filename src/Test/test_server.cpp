@@ -72,6 +72,7 @@
 #include "src/Lights/lights.h"
 #include "src/Net/home_assistant.h"
 #include "src/Net/discord.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
@@ -350,6 +351,13 @@ public:
             const discord_join::Status discord = discord::JoinStatus();
             state.discord_requests = static_cast<int>(discord.requests.size());
             state.discord_joinable = discord.joinable;
+        }
+        if (const lan::Status lan = lan::GetStatus(); lan.running) {
+            state.lan_running = true;
+            state.lan_announcing = lan.announcing;
+            state.lan_hosts = static_cast<int>(lan.hosts.size());
+            state.lan_guest = lan::IsLanGuest();
+            state.lan_joined_other = lan.joined_other;
         }
         state.volume = audio::Volume();
         state.muted = audio::Muted();
@@ -1861,6 +1869,9 @@ public:
     std::string DiscordAnswer(const std::string& user_id, bool accept) override {
         return discord::Answer(user_id, accept);
     }
+
+    lan::Status LanStatus() override { return lan::GetStatus(); }
+    std::string LanJoin(uint64_t session) override { return lan::Join(session); }
 
     std::string RequestsStatus() override { return requests::StatusJson(); }
 

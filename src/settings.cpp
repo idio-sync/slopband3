@@ -639,6 +639,17 @@ REXCVAR_DEFINE_STRING(liveless_rooms_server, "rockband.idiosynchronic.com", "Ban
     "each other needs the same one. Logging in registers your username there")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(lan_play_announce, true, "Band3/Online",
+    "Show this game on the LAN: while it's online with room in its band, band3s on the same "
+    "network list it (with player 1's name) and can join it without a code. Only sent from a "
+    "private address (10.x, 172.16-31.x, 192.168.x, 100.64-127.x). Needs liveless")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_BOOL(lan_guest_audio, false, "Band3/Online",
+    "LAN guests play the song too: a game that joined from the LAN list plays the song's audio "
+    "itself instead of listening to the host's speakers. Needs liveless")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_BOOL(events_enabled, false, "Band3/Online",
     "Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue "
     "and screen info, and RB3 Deluxe's rb3e_send_event_string data");
@@ -1775,6 +1786,8 @@ void SnapshotStartupSettings() {
         .liveless_rooms_server = REXCVAR_GET(liveless_rooms_server),
         .liveless_gateway = REXCVAR_GET(liveless_gateway),
         .liveless_upnp_url = REXCVAR_GET(liveless_upnp_url),
+        .lan_play_announce = REXCVAR_GET(lan_play_announce),
+        .lan_guest_audio = REXCVAR_GET(lan_guest_audio),
         .discord_test_ipc = REXCVAR_GET(discord_test_ipc),
         .native_camera_shake = REXCVAR_GET(native_camera_shake),
     };
@@ -1807,7 +1820,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
         "liveless_connect", "liveless_external_ip", "liveless_port", "liveless_port_mapping",
         "liveless_rooms", "liveless_rooms_server", "liveless_gateway", "liveless_upnp_url",
-        "discord_test_ipc",
+        "lan_play_announce", "lan_guest_audio", "discord_test_ipc",
         "native_camera_shake",
         // the emulated GPU reads FXAA once, as it's set up (GraphicsSystem::SetupGuestGpu;
         // see Band3App::StartFromLauncher)

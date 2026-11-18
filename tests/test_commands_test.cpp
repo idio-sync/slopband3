@@ -234,6 +234,16 @@ public:
         discord_answers.emplace_back(user_id, accept);
         return {};
     }
+    // LAN Play: not running until a test sets it; each join asked for, by session
+    band3::lan::Status lan;
+    std::vector<uint64_t> lan_joins;
+    std::string lan_join_refusal;
+    band3::lan::Status LanStatus() override { return lan; }
+    std::string LanJoin(uint64_t session) override {
+        if (!lan_join_refusal.empty()) return lan_join_refusal;
+        lan_joins.push_back(session);
+        return {};
+    }
     band3::port_mapping::Status port_mapping;
     band3::port_mapping::Status PortMappingStatus() override { return port_mapping; }
     band3::net_stats::Snapshot net;
@@ -2071,6 +2081,76 @@ band3::discord_join::Status HostWithRequest() {
 }
 
 }  // namespace
+
+namespace {
+
+band3::lan::HostEntry LanHost(uint64_t session, const char* name, uint32_t address,
+                              uint16_t liveless_port, uint8_t players) {
+    band3::lan::HostEntry host;
+    host.announcement.session = session;
+    host.announcement.name = name;
+    host.announcement.liveless_port = liveless_port;
+    host.announcement.players = players;
+    host.address = address;
+    return host;
+}
+
+}  // namespace
+
+TEST_CASE("lan_hosts lists the games heard on the LAN") {
+    FakeGame game;
+    const std::string off = RunCommand("lan_hosts", game);
+    CHECK_FALSE(Ok(off));
+    CHECK(Has(off, "LAN Play isn't running"));
+
+    game.lan.running = true;
+    CHECK(RunCommand("lan_hosts", game) == "{\"ok\":true,\"hosts\":[]}");
+    // 192.168.1.2 and .3, network order
+    game.lan.hosts = {LanHost(0x0123456789ABCDEFull, "Host", 0x0201A8C0, 9103, 1),
+                      LanHost(0x2A, "Two \"Q\"", 0x0301A8C0, 9203, 3)};
+    CHECK(RunCommand("lan_hosts", game) ==
+          "{\"ok\":true,\"hosts\":["
+          "{\"session\":\"0123456789abcdef\",\"name\":\"Host\",\"address\":\"192.168.1.2\","
+          "\"liveless_port\":9103,\"players\":1},"
+          "{\"session\":\"000000000000002a\",\"name\":\"Two \\\"Q\\\"\",\"address\":\"192.168.1.3\","
+          "\"liveless_port\":9203,\"players\":3}]}");
+    CHECK_FALSE(Ok(RunCommand("lan_hosts extra", game)));
+}
+
+TEST_CASE("lan_join joins the first host with that name") {
+    FakeGame game;
+    CHECK(Has(RunCommand("lan_join Host", game), "LAN Play isn't running"));
+
+    game.lan.running = true;
+    game.lan.hosts = {LanHost(1, "Host", 0x0201A8C0, 9103, 1),
+                      LanHost(2, "My Band", 0x0301A8C0, 9103, 1),
+                      LanHost(3, "My Band", 0x0401A8C0, 9103, 2)};
+    const std::string joined = RunCommand("lan_join My Band", game);
+    CHECK(Ok(joined));
+    CHECK(Has(joined, "\"session\":\"0000000000000002\""));
+    REQUIRE(game.lan_joins.size() == 1);
+    CHECK(game.lan_joins[0] == 2);
+
+    const std::string unknown = RunCommand("lan_join Nobody", game);
+    CHECK_FALSE(Ok(unknown));
+    CHECK(Has(unknown, "no game named Nobody on the LAN"));
+    CHECK(Has(RunCommand("lan_join", game), "usage: lan_join <name>"));
+
+    game.lan_join_refusal = "finish the song first: joins work from the menus";
+    CHECK(Has(RunCommand("lan_join Host", game), "finish the song first"));
+    CHECK(game.lan_joins.size() == 1);
+}
+
+TEST_CASE("state has LAN Play's while it runs") {
+    FakeGame game;
+    CHECK_FALSE(Has(RunCommand("state", game), "\"lan\""));
+    game.state.lan_running = true;
+    game.state.lan_announcing = true;
+    game.state.lan_hosts = 2;
+    game.state.lan_joined_other = true;
+    CHECK(Has(RunCommand("state", game),
+              "\"lan\":{\"announcing\":true,\"hosts\":2,\"lan_guest\":false,\"joined_other\":true}"));
+}
 
 TEST_CASE("discord_status reports Ask to Join, and fails while Discord isn't running") {
     FakeGame game;

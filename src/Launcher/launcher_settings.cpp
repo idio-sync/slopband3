@@ -838,6 +838,14 @@ constexpr Setting kSettings[] = {
      .about = "The Liveless Rooms server: band3's own, rockband.idiosynchronic.com, unless you "
               "run one. Friends joining you need the same one. Logging in registers your "
               "profile name there."},
+    {.cvar = "lan_play_announce", .category = kOnline, .section = "Online play",
+     .label = "Show this game on the LAN", .widget = kCheckbox, .shown_when = kWithLiveless,
+     .about = "While you're online with room in your band, band3s on your network list your "
+              "game, with your profile name, and can join it without a code."},
+    {.cvar = "lan_guest_audio", .category = kOnline, .section = "Online play",
+     .label = "LAN guests play the song too", .widget = kCheckbox, .shown_when = kWithLiveless,
+     .about = "When you join a game from the LAN list, play the song's audio yourself instead "
+              "of listening to the host's speakers."},
     {.cvar = "discord_join", .category = kOnline, .section = "Online play",
      .label = "Let Discord friends ask to join", .widget = kCheckbox, .shown_when = kWithLiveless,
      .about = "Friends see Ask to Join on your Discord profile; you say yes or no in band3, "

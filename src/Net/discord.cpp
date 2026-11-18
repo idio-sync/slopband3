@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 #include <rex/logging.h>
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
@@ -566,6 +567,8 @@ void Worker::HandleJoin(const dj::Event& event) {
         Notice("Couldn't join: " + error, true);
         return;
     }
+    // in another's band, this game isn't announced on the LAN
+    lan::NoteJoinedOther(address);
     status_.last_join = where;
     joined_at_ = Clock::now();
     join_error_shown_.clear();

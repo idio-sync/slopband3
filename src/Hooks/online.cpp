@@ -10,6 +10,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
 #include "src/Net/http_server.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
 #include "src/Net/local_address.h"
@@ -94,6 +95,15 @@ uint32_t GuestCopy(const std::string& text) {
     const uint32_t address = memory->SystemHeapAlloc(size, 4);
     if (address) std::memcpy(memory->virtual_membase() + address, text.c_str(), size);
     return address;
+}
+
+// The search's game, liveless_connect's (or the last invite's): unless it's
+// this game, as a host searching finds itself, this game is joining another's
+// band, so LAN Play stops announcing it
+void NoteSearchJoin(std::string_view host) {
+    const uint16_t port = g_liveless_join_port;
+    if (band3::online::IsThisGame(host, port, g_liveless_port, g_liveless_external)) return;
+    band3::lan::NoteJoinedOther(band3::online::ParseIpv4(host).value_or(0));
 }
 
 std::string Ipv4(uint32_t address) {
@@ -191,9 +201,13 @@ void Start() {
     g_live = g_gocentral || g_liveless;
     StartPortMapping();
     StartLivelessRooms();
+    // LAN Play needs no server: Liveless alone
+    if (g_liveless) lan::Start(lan::CurrentGameInfo);
 }
 
 void Stop() {
+    // first: its thread asks whether the game is online, which needs the kernel
+    lan::Stop();
     rooms::Stop();
     // after Rooms, whose thread starts joins
     liveless_join::Stop();
@@ -257,7 +271,9 @@ extern "C" REX_FUNC(Quazal__InetAddress__SetAddress) {
         ctx.r4.u64 = g_gocentral_server;
     } else if (g_liveless && host == band3::online::kJoinStandInName) {
         const uint32_t join = g_liveless_join;
-        REXLOG_INFO("liveless: joining {}", GuestString(base, join));
+        const auto name = GuestString(base, join);
+        REXLOG_INFO("liveless: joining {}", name);
+        NoteSearchJoin(name);
         ctx.r4.u64 = join;
     }
     __imp__Quazal__InetAddress__SetAddress(ctx, base);
