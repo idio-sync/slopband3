@@ -21,6 +21,8 @@ test_port, so neither game asks the router for port mapping either.
         through the song into out/lan_clock_run1.csv, and fails unless, while the
         follower follows, the host's replies are fresh, the round trip is under
         2 ms and the clocks' offset under 1 ms (one PC, one clock)
+  python tools/lan_play_song.py --check-csv out/lan_clock_run1.csv
+        checks a CSV --clock saved again, without a game
 
 The harness takes one client at a time, so with --clock the guest's script stops at
 `wait in_game` (a copy without the rest, out/lan_clock_<name>_join.b3t) and the
@@ -143,6 +145,26 @@ def sample_clock(name, timeout_s=330):
     return rows
 
 
+def load_clock(path):
+    """A CSV sample_clock wrote, as the rows it returned."""
+    def value(text):
+        if text in ("", "None"):
+            return None
+        if text in ("True", "False"):
+            return text == "True"
+        try:
+            return int(text)
+        except ValueError:
+            try:
+                return float(text)
+            except ValueError:
+                return text
+    # utf-8-sig: a CSV saved again by a spreadsheet or PowerShell starts with a BOM
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return [{k: (v if k == "screen" or k == "song" else value(v)) for k, v in row.items()}
+                for row in csv.DictReader(f)]
+
+
 def check_clock(rows):
     """Prints the clock channel's numbers for the song; fails on what one PC can't excuse."""
     playing = [r for r in rows if r["playing"]]
@@ -151,14 +173,20 @@ def check_clock(rows):
     first, last = playing[0], playing[-1]
     rtts = [r["rtt_us"] for r in playing if r["rtt_us"] is not None]
     offsets = [r["offset_us"] for r in playing if r["offset_us"] is not None]
-    stale = [r["t_s"] for r in playing if r["stale"]]
+    # Stale over the song, not the playing samples: a stale host isn't followed, so
+    # its samples aren't `playing`. The song is every unpaused game_screen sample from
+    # the first followed one on (the end-of-song pause and the results left out).
+    song = [r for r in rows[rows.index(first):]
+            if r["screen"] == "game_screen" and not r["paused"]]
+    stale = [r["t_s"] for r in song if r["stale"]]
     print(f"clock: start skew {first['start_skew_ms']} ms, first playing sample's error "
           f"{first['error_ms']} ms (t {first['t_s']} s), song's worst {last['worst_ms']} ms, "
           f"{last['jumps']} jumps; offset {min(offsets)}..{max(offsets)} us, "
-          f"rtt {min(rtts)}..{max(rtts)} us; {len(playing)} playing samples, {len(stale)} stale")
+          f"rtt {min(rtts)}..{max(rtts)} us; {len(playing)} playing of {len(song)} song "
+          f"samples, {len(stale)} stale")
     problems = []
     if stale:
-        problems.append(f"stale while playing at {stale[:5]} s")
+        problems.append(f"stale during the song at {stale[:5]} s")
     if max(rtts) >= 2000:
         problems.append(f"round trip up to {max(rtts)} us")
     if max(abs(o) for o in offsets) >= 1000:
@@ -216,7 +244,13 @@ def main():
     parser.add_argument("--name", default="lan_play_song", help="the logs' prefix, under out/")
     parser.add_argument("--clock", action="store_true",
                         help="sample the guest's clock channel into out/lan_clock_<name>.csv")
+    parser.add_argument("--check-csv", metavar="CSV",
+                        help="only check a CSV --clock saved, without a game")
     args = parser.parse_args()
+    if args.check_csv:
+        check_clock(load_clock(args.check_csv))
+        print("PASS: clock")
+        return
     os.makedirs(OUT, exist_ok=True)
     try:
         play(args.name, args.clock)
