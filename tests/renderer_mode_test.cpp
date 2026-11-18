@@ -5,7 +5,9 @@
 
 #include <doctest/doctest.h>
 #include <optional>
+#include <ostream>
 #include <string>
+#include <string_view>
 #include "src/Render/renderer_mode.h"
 #include "src/renderer_default.h"
 
@@ -216,6 +218,18 @@ TEST_CASE("rexglue 0.11: a run that can't show the native picture never switches
     // renderer native still needs a restart (onto band3's driver)
     CHECK(RendererRestartNeeded(run, "native"));
     CHECK_FALSE(RendererRestartNeeded(run, "both"));
+}
+
+TEST_CASE("rexglue 0.11: renderer picks the graphics driver") {
+    // native: band3's own driver, where it presents (Windows)
+    CHECK(GpuDriverFor("native", true) == "band3");
+    // emulated and both: the SDK's emulated GPU (gpu.driver's own default)
+    CHECK(GpuDriverFor("emulated", true) == "any");
+    CHECK(GpuDriverFor("both", true) == "any");
+    // where band3's driver can't present, native runs emulated (PlanStartupGpu's rule)
+    CHECK(GpuDriverFor("native", false) == "any");
+    // a value the setting wouldn't take: the build's default renderer's driver
+    CHECK(GpuDriverFor("nonsense", true) == GpuDriverFor(band3::settings::kDefaultRenderer, true));
 }
 
 TEST_CASE("startup: a value the setting wouldn't take runs as the build's default") {

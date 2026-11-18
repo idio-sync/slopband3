@@ -204,7 +204,9 @@ REXCVAR_DEFINE_STRING(renderer, band3::settings::kDefaultRenderer, "Band3/Graphi
     "What draws the picture. native: band3's own renderer alone, no emulated Xbox 360 GPU "
     "(the default on Windows, and on a Steam Deck through its presets). emulated: the "
     "emulated GPU alone (the default elsewhere). "
-    "both, Native + emulated (debug): the two, F8 switching between their pictures. "
+    "both, Native + emulated (debug): the emulated GPU's picture with the native renderer "
+    "beside it in the native view (F9), captures and screenshots (rexglue 0.11: the window "
+    "shows the picture of the graphics driver started, so F8 has nothing to switch). "
     "Native to or from the others applies at the next start. Band3/Graphics/Native applies "
     "to native and both; Band3/Graphics/Emulated and the emulated GPU's own (under GPU, "
     "there only in a run with it) to emulated and both")

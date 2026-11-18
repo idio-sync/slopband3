@@ -364,8 +364,9 @@ constexpr Setting kSettings[] = {
     {.cvar = "renderer", .category = kGraphics, .section = "Renderer", .label = "Renderer",
      .widget = kCombo, .choices = kRenderers,
      .about = "What draws the picture. Native: band3's own renderer, the default on Windows. "
-              "Emulated: the emulated Xbox 360 GPU. Both: the two at once, F8 switching "
-              "between their pictures, to compare them."},
+              "Emulated: the emulated Xbox 360 GPU. Both: the emulated GPU's picture, with "
+              "band3's beside it in the native view (F9), to compare them. Native to or from "
+              "the others applies when band3 starts again."},
     {.cvar = "emulated_gpu_while_native", .category = kGraphics, .section = "Renderer",
      .label = "Emulated GPU's work", .widget = kCombo, .choices = kEmulatedWhileNative,
      .renderers = kForBoth,

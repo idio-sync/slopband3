@@ -57,6 +57,7 @@
 #include "Render/renderer_mode.h"
 #include "Render/renderer_switch.h"
 #include "Render/sync_gpu/native_only.h"
+#include "Render/sync_gpu/sync_graphics_system.h"
 #include "History/score_history.h"
 #include "Hooks/profile_xam.h"
 #include "Input/keyboard_search_driver.h"
@@ -118,8 +119,22 @@ class Band3App : public rex::app::TitleApp {
     }
     // band3's input driver (src/Input/v011) ahead of the SDK's
     (void)settings.SetText(rex::SettingLayer::kTitle, "hid.drivers", band3::input::kHidDrivers);
-    // the native GPU isn't on v0.11 yet (Milestone C)
-    (void)settings.SetText(rex::SettingLayer::kLock, "band3.renderer", "emulated");
+    // renderer picks the graphics driver (gpu.driver, read once as the drivers
+    // start): band3's for native, the SDK's emulated GPU otherwise
+    // (renderer_mode.h GpuDriverFor). Set at the title layer now for the
+    // default, then again as band3.toml, the environment and the command line
+    // set renderer; a gpu.driver set in one of those wins. After startup
+    // gpu.driver refuses changes: renderer then applies at the next start
+    // (RendererRestartNeeded).
+    {
+      const bool presents = band3::render::sync_gpu::CanPresentNativeOnly();
+      auto map = [presents](std::string_view renderer) {
+        (void)rex::GetSettingsRegistry().SetText(rex::SettingLayer::kTitle, "gpu.driver",
+                                                 band3::render::GpuDriverFor(renderer, presents));
+      };
+      map(REXCVAR_GET(renderer));
+      rex::cvar::RegisterChangeCallback("renderer", [map](std::string_view, std::string_view value) { map(value); });
+    }
     // the emulated GPU reads its resolves back (v0.10's d3d12_readback_resolve in
     // the manifest), for LockBitmap's reads in the Art Library and elsewhere
     (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.readback_resolve", "fast");
@@ -129,8 +144,8 @@ class Band3App : public rex::app::TitleApp {
   // the systems run and every settings layer has applied
   rex::Result<void> OnInit() override {
     // band3's first line, so any log says which build wrote it
-    REXLOG_INFO("band3 build {} (rexglue 0.11 port, milestone A: emulated GPU, no launcher)",
-                band3::BuildTag());
+    REXLOG_INFO("band3 build {} (rexglue 0.11 port; graphics driver {})", band3::BuildTag(),
+                rex::cvar::GetFlagByName("gpu.driver"));
     // --settings_reference=<file>: write it and quit, before anything else starts
     if (const std::string out = REXCVAR_GET(settings_reference); !out.empty()) {
       std::quick_exit(band3::launcher::WriteSettingsReference(rex::string::to_path(out)) ? 0 : 1);

@@ -15,8 +15,11 @@ consult first (its design note is below); C's plan goes to
 C so far (2026-11-18 03:00): Tasks 1-4 done — harness screenshots by window capture; band3's
 graphics driver "band3" (--gpu.driver=band3) runs the game's GPU (sync CP) and presents with its
 own D3D12 swap chain plus the overlays. Task 5 done (03:20): the native picture draws on it
-(zero-copy, upload fallback), native_view + scene_capture back in. Next: 6 (renderer both, F9),
-7 (pacing, native default), 8 (review). Emulated stays the default until Task 7. D's starting point
+(zero-copy, upload fallback), native_view + scene_capture back in. Task 6 done (03:58): F9 and
+F8 bound, the picture follows the started driver (renderer_mode.h PlanRunningGpu), D's texture
+leak fixed. Task 7 done (04:20): renderer picks gpu.driver, native is the default again, soak
+passes. Next: 8 (fresh opus review of c15a29b..HEAD, fix pass), then stop the loop: all four
+milestones done. Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
@@ -660,6 +663,29 @@ renderer-advisor's outline (2026-11-18), summarized:
   message, quit clean; band3's driver: song, F9 60 s with the overlay textures steady (6 listed,
   1019 descriptors free), quit clean. Capture under emulated was Task 5's R run. ctest 1/1,
   band3_sdk_tests 34/34.
+- Task 7: Ruling: renderer picks gpu.driver at the title layer (renderer_mode.h GpuDriverFor:
+  native → "band3" where it presents, else the SDK's "any"), set in OnConfigure for the default
+  and again by a change watch as band3.toml/env/CLI set renderer; an explicit gpu.driver in a
+  higher layer wins; Milestone A's lock on band3.renderer is gone, so native is the Windows
+  default again. renderer set later (in-game settings) applies at the next start; the setting's
+  and the launcher's descriptions say so (docs/settings-reference.md's row edited by hand: its
+  tool runs band3.exe directly) — cost if wrong: the retired emulated_gpu alias (migrated in
+  OnInit) no longer picks the driver for that start.
+- Task 7: Ruling: gpu.vsync maps to band3's Present sync interval (1/0, flip model, no tearing
+  flag); gpu.frame_limit doesn't apply under band3's driver — presents follow the native
+  renderer's published frames and band3's frame_cap paces the game — cost if wrong: a player's
+  frame_limit is ignored on native.
+- Task 7: Ruling: Hooks/ring_buffer.cpp stays out (emulated-only, v0.10 CommandProcessor
+  internals; every emulated run on this port boots Deluxe without it) — README says so — cost
+  if wrong: the stale-ring hang on the emulated GPU, for upstream.
+- Task 7: Ruling: the 1440p bench kit isn't run: it needs an idle machine and a main baseline to
+  compare against (other sessions share this one); the soak's present_stats stand for pacing —
+  cost if wrong: an unmeasured perf difference vs main at 1440p.
+- Task 7: complete — default launch is band3's driver (log "graphics driver band3"),
+  --renderer=emulated the SDK's ("any"), --renderer=native band3's. Native default, 60 Hz/cap
+  60: boot + soak_native_only_setup + one soak_native_only round pass (689 s); present_stats
+  paints 59.9 fps p50 16.6 ms, 3 repeats in 12961, worker p95 2.6 ms, skipped_busy 0; quit
+  clean. ctest 1/1, band3_sdk_tests 34/34.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

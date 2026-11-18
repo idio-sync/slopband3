@@ -23,6 +23,7 @@
 
 #include <rex/logging/logger.h>
 #include <rex/module.h>
+#include <rex/settings_registry.h>
 #include <rex/ui/ui_system.h>
 
 #include "src/ThirdParty/imgui_backends/imgui_impl_dx12.h"
@@ -78,6 +79,9 @@ struct PresentD3D12::Impl {
   // shut down (Shutdown): no overlays from then on
   bool imgui_done = false;
   bool in_present = false;
+  // gpu.vsync (End)
+  bool vsync = true;
+  uint32_t vsync_checks = 0;
 
   std::mutex hook_mutex;
   PictureHook picture;
@@ -451,7 +455,13 @@ void PresentD3D12::End() {
   s.list->Close();
   ID3D12CommandList* lists[] = {s.list.Get()};
   s.queue->ExecuteCommandLists(1, lists);
-  const HRESULT hr = s.swap_chain->Present(1, 0);
+  // gpu.vsync, looked up about once a second: off presents without waiting
+  // for the vertical blank (the flip model still doesn't tear)
+  if (s.vsync_checks++ % 64 == 0) {
+    if (auto setting = REX_SETTINGS().Find("gpu.vsync"); setting && *setting)
+      s.vsync = (*setting)->GetText() != "false";
+  }
+  const HRESULT hr = s.swap_chain->Present(s.vsync ? 1 : 0, 0);
   if (Lost(hr)) DeviceLost(hr, "Present");
   const UINT64 value = s.next_fence++;
   s.queue->Signal(s.fence.Get(), value);

@@ -157,6 +157,14 @@ inline StartupGpuPlan PlanStartupGpu(std::string_view renderer, std::string_view
     return plan;
 }
 
+// rexglue 0.11: the graphics driver (gpu.driver) for `renderer`: band3's own
+// ("band3", src/Render/v011) for native where it can present
+// (`band3_presents`, CanPresentNativeOnly's answer), else the SDK's emulated
+// GPU (gpu.driver's own default). An invalid value is the build's default.
+inline std::string_view GpuDriverFor(std::string_view renderer, bool band3_presents) {
+    return PlanStartupGpu(renderer, "", band3_presents).native_only ? "band3" : "any";
+}
+
 inline constexpr char kNativeInTheView[] =
     "the window shows the emulated GPU's picture this run (the SDK's graphics driver presents "
     "it); the native renderer's is in the native view (F9), captures and `screenshot native`";
