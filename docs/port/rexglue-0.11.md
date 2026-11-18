@@ -11,7 +11,13 @@ launcher is wired but off (nothing draws pre-title on v0.11.0) and band3's playe
 waits on a decision (both in D's ledger). Next: C, the native renderer, with a renderer-advisor
 consult first (its design note is below); C's plan goes to
 `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-c.md`. Window capture works on v0.11
-(`band3ctl window shot`), an answer to C's screenshot question. D's starting point
+(`band3ctl window shot`), an answer to C's screenshot question.
+C so far (2026-11-18 03:00): Tasks 1-4 done — harness screenshots by window capture; band3's
+graphics driver "band3" (--gpu.driver=band3) runs the game's GPU (sync CP) and presents with its
+own D3D12 swap chain plus the overlays (no game picture yet: black behind the UI). Next: Task 5,
+the native picture (native_view.cpp's present onto PresentD3D12's back buffer; scene_capture back
+in; WaitForFrame on native frames), then 6 (renderer both, F9), 7 (pacing, native default), 8
+(review). Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
