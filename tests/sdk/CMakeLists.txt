@@ -14,6 +14,11 @@ target_include_directories(band3_sdk_tests PRIVATE
     ${BAND3_ROOT}/tests/ThirdParty
 )
 target_link_libraries(band3_sdk_tests PRIVATE rex::base)
+# the SDK's compile and link settings, and its host allocator: strings and
+# vectors cross into the SDK's DLLs, which allocate through it, so the test's
+# operator new and delete must be the same ones band3.exe gets
+rexglue_apply_target_settings(band3_sdk_tests)
+rexglue_link_host_allocator(band3_sdk_tests)
 # the SDK's DLLs beside the test, which finds them at start
 if(WIN32)
     add_custom_command(TARGET band3_sdk_tests POST_BUILD

@@ -111,6 +111,20 @@ TEST_CASE("ChangeCallbacks") {
   CHECK(calls == 1);
 }
 
+// an SDK setting v0.11 renamed (audio_mute is apu.mute) found by its old name
+TEST_CASE("RenamedSdkSetting") {
+  Fresh fresh;
+  // as an SDK module's owner: registered once, for the life of the process
+  static rex::SettingOwner* const apu = new rex::SettingOwner("apu");
+  static rex::Setting<bool>* const mute = new rex::Setting<bool>(apu, "mute", false, "Mute audio");
+  static const bool registered = static_cast<bool>(rex::GetSettingsRegistry().Register(*apu));
+  REQUIRE(registered);
+  CHECK(rex::cvar::GetFlagByName("audio_mute") == "false");
+  CHECK(rex::cvar::SetFlagByName("audio_mute", "true"));
+  CHECK(mute->Get() == true);
+  CHECK(rex::cvar::Query<bool>("audio_mute") == true);
+}
+
 TEST_CASE("PendingRestart") {
   Fresh fresh;
   rex::cvar::FinalizeInit();

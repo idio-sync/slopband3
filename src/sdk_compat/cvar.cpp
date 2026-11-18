@@ -87,10 +87,27 @@ Source SourceOf(SettingLayer layer) {
   return Source::kDefault;
 }
 
-// An SDK setting by name: its full name, or the one whose name ends in "." + name.
+// v0.10 SDK names v0.11 renamed past what the suffix search finds. The registry
+// resolves its own old names on writes but has no lookup for reads, so band3
+// keeps the ones it reads by name (seen in v0.11's "X is now Y" notices).
+constexpr std::pair<std::string_view, std::string_view> kSdkRenames[] = {
+    {"audio_mute", "apu.mute"},
+    {"audio_maxqframes", "apu.max_queued_frames"},
+    {"fullscreen", "ui.fullscreen"},
+    {"window_width", "ui.window_width"},
+    {"window_height", "ui.window_height"},
+};
+
+// An SDK setting by name: its full name, a v0.10 name v0.11 renamed, or the one
+// whose name ends in "." + name.
 SettingBase* FindSdk(std::string_view name) {
   auto& registry = GetSettingsRegistry();
   if (auto found = registry.Find(name)) return *found;
+  for (const auto& [old_name, new_name] : kSdkRenames) {
+    if (old_name == name) {
+      if (auto found = registry.Find(new_name)) return *found;
+    }
+  }
   auto& names = SdkNames();
   if (auto it = names.find(name); it != names.end()) {
     if (auto found = registry.Find(it->second)) return *found;
