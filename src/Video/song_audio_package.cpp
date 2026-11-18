@@ -8,7 +8,7 @@
 #include <rex/filesystem.h>
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/file.h>
-#include <rex/system/xtypes.h>
+#include "src/sdk_compat/kernel.h"
 
 #include <algorithm>
 #include <filesystem>

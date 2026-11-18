@@ -1,6 +1,6 @@
 #include "src/Net/liveless_join.h"
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -80,11 +80,12 @@ void NoteSocketClosed(uint32_t guest_handle) {
     port_mapping::SetGameOnline(false);
 }
 
-rex::system::object_ref<rex::system::XSocket> GameSocket() {
+std::optional<uint64_t> GameSocket() {
     const uint32_t handle = g_game_socket;
-    rex::system::KernelState* kernel = REX_KERNEL_STATE();
-    if (handle == 0 || !kernel) return {};
-    return kernel->object_table()->LookupObject<rex::system::XSocket>(handle);
+    if (handle == 0 || !band3::sdk::Runtime()) return std::nullopt;
+    const uint64_t native = band3::sdk::NativeSocket(handle);
+    if (native == ~uint64_t{0}) return std::nullopt;
+    return native;
 }
 
 bool GameOnline() { return static_cast<bool>(GameSocket()); }

@@ -10,7 +10,7 @@
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/file.h>
 #include <rex/logging/logger.h>
-#include <rex/system/xtypes.h>
+#include "src/sdk_compat/kernel.h"
 #include "stfs_reader.h"
 
 namespace band3::content {

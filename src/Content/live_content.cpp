@@ -15,7 +15,7 @@
 #include <rex/filesystem.h>
 #include <rex/filesystem/vfs.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/xam/content_manager.h>
 #include "src/config.h"
 #include "src/paths.h"
@@ -60,7 +60,7 @@ std::atomic<bool> g_stopping{false};
 // a kernel call.
 void Announce() {
     if (g_stopping) return;
-    if (auto* kernel = REX_KERNEL_STATE()) kernel->BroadcastNotification(kXnLiveContentInstalled, 0);
+    if (auto* kernel = band3::sdk::Runtime()) kernel->BroadcastNotification(kXnLiveContentInstalled, 0);
 }
 
 std::mutex g_mutex;
@@ -147,7 +147,7 @@ bool UnmountLocked(std::string_view root_name) {
     // files the game still has open on the package go first, as the SDK's own
     // close does: one left open points into the device about to be freed, and the
     // SDK's next close walks every open file (std::bad_alloc from a freed path)
-    REX_KERNEL_STATE()->content_manager()->CloseOpenedFilesFromContent(root_name);
+    band3::sdk::Runtime()->content_manager()->CloseOpenedFilesFromContent(root_name);
     g_vfs->UnregisterSymbolicLink(std::string(root_name) + ":");
     g_vfs->UnregisterDevice(it->second);
     g_mounts.erase(it);
@@ -252,7 +252,7 @@ void StopLiveContent() {
 }
 bool MountLivePackage(const Package& package, std::string_view root_name) {
     // a package the SDK has open on this root goes first, as it does for CREATE_ALWAYS
-    REX_KERNEL_STATE()->content_manager()->CloseContent(root_name);
+    band3::sdk::Runtime()->content_manager()->CloseContent(root_name);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
     // the trailing separator keeps \Device\Band3Content\1\ from matching ...\10\ (the VFS

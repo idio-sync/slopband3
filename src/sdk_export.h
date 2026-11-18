@@ -5,8 +5,8 @@
 
 namespace band3 {
 
-// One of the SDK's own exports, from its runtime library (rexruntime.dll,
-// librexruntime.so), for an override of band3's to hand the call on to: the
+// One of the SDK's own guest exports, from its kernel library (rexkernel.dll,
+// librexkernel.so), for an override of band3's to hand the call on to: the
 // process's own lookup of the name finds band3's. Null, logged, if missing.
 // Called as (*fn)(ctx, base), which tools/compile_check doesn't take for a
 // guest call.

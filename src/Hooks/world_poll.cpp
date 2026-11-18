@@ -1,6 +1,6 @@
 #include "src/Hooks/world_poll.h"
 
-#include <rex/dbg.h>
+#include <rex/platform/perf.h>
 #include <rex/ppc/hook.h>
 #include <algorithm>
 #include <bit>
@@ -53,7 +53,7 @@ extern "C" void __imp__WorldDir__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(WorldDir__Poll)
 {
 #ifdef REXGLUE_ENABLE_PROFILING
-    SCOPE_profile_cpu_f("RB3 WorldDir::Poll");
+    REX_PROFILE_SCOPE("RB3 WorldDir::Poll");
 #endif
     if (t_depth > 0) {
         t_depth++;

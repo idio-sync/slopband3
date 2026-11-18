@@ -1,8 +1,7 @@
 #include "gold_star_guard.h"
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstring>
 #include "src/Game/DataArray.h"
@@ -68,7 +67,7 @@ void Prepare(PPCContext& ctx, uint8_t* base) {
     static constexpr char kCheck[] =
         "{{{coop_track_panel find scoreboard} find star_display} find gold_star_flash.grp FALSE}";
     const uint32_t text =
-        rex::system::kernel_memory()->SystemHeapAlloc(sizeof(kCheck), 4);
+        band3::sdk::SystemHeap()->SystemHeapAlloc(sizeof(kCheck), 4);
     if (!text) return;
     std::memcpy(base + text, kCheck, sizeof(kCheck));
     PPCContext call = CallContext(ctx, 0x400);

@@ -40,7 +40,7 @@
 #include <format>
 #include <rex/filesystem.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
+#include "src/sdk_compat/kernel.h"
 #include "src/config.h"
 #include "src/Content/package_songs.h"
 #include "src/History/score_history.h"

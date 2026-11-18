@@ -1,4 +1,4 @@
-// rex::memory::BaseHeap::AllocRange, in front of the SDK's on Linux
+// rex::kernel::BaseHeap::AllocRange, in front of the SDK's on Linux
 // (fast_heap_search).
 //
 // The SDK's (librexruntime.so, 0.10.0.15; Xenia's) finds a top-down range by
@@ -38,7 +38,7 @@
 #include <dlfcn.h>
 
 #include <rex/logging/logger.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 
 #include <algorithm>
 #include <atomic>

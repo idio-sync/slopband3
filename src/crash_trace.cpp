@@ -42,8 +42,7 @@
 #include <rex/platform/exception_handler.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 
 #include "src/build_tag.h"
 #include "src/crash_report.h"
@@ -325,7 +324,7 @@ bool DumpStack(const char* why) {
     const bool removed = AppendDred(text);
     REXLOG_CRITICAL("{}", text);
     if (WriteReport(text)) REXLOG_CRITICAL("Crash report: {}", Utf8(g_report.path.wstring()));
-    if (auto logger = rex::GetLogger()) logger->flush();
+    rex::GetLogger().Flush();
     return removed;
 }
 
@@ -467,7 +466,7 @@ std::string CallChain(CONTEXT c, int max_frames) {
 }
 
 // the frames from the fault outward, unwound from the faulting context
-std::string GuestCallChain(const rex::arch::HostThreadContext& host) {
+std::string GuestCallChain(const rex::platform::HostThreadContext& host) {
     CONTEXT c{};
     c.ContextFlags = CONTEXT_FULL;
     c.Rip = host.rip;
@@ -478,29 +477,29 @@ std::string GuestCallChain(const rex::arch::HostThreadContext& host) {
     return CallChain(c, 24);
 }
 
-bool OnGuestFault(rex::arch::Exception* ex, void*) {
-    using rex::arch::Exception;
-    if (ex->code() != Exception::Code::kAccessViolation) return false;
-    auto* memory = rex::system::kernel_memory();
+bool OnGuestFault(rex::platform::Exception* ex, void*) {
+    using rex::platform::Exception;
+    if (ex->GetCode() != Exception::Code::kAccessViolation) return false;
+    auto* memory = band3::sdk::Membase();
     if (!memory) return false;
-    const uint64_t membase = reinterpret_cast<uint64_t>(memory->virtual_membase());
-    const uint64_t fault = ex->fault_address();
+    const uint64_t membase = reinterpret_cast<uint64_t>(band3::sdk::Membase());
+    const uint64_t fault = ex->GetFaultAddress();
     // the guest's address space and the physical memory mapped after it
     if (fault < membase || fault - membase >= (uint64_t(2) << 32)) return false;
     // the first few: one the game catches itself comes on every boot
     static std::atomic<int> reports{0};
     if (reports++ >= 8) return false;
-    const char* op = ex->access_violation_operation() == Exception::AccessViolationOperation::kWrite
+    const char* op = ex->GetAccessViolationOperation() == Exception::AccessViolationOperation::kWrite
                          ? "write"
-                         : ex->access_violation_operation() ==
+                         : ex->GetAccessViolationOperation() ==
                                    Exception::AccessViolationOperation::kRead
                                ? "read"
                                : "access";
     REXLOG_ERROR("Guest fault: {} of guest 0x{:08X} on thread {}; the guest functions it was in, "
                  "innermost first (addresses as in band3_functions.toml):{}",
                  op, static_cast<uint32_t>(fault - membase), GetCurrentThreadId(),
-                 GuestCallChain(*ex->thread_context()));
-    if (auto logger = rex::GetLogger()) logger->flush();
+                 GuestCallChain(*ex->GetThreadContext()));
+    rex::GetLogger().Flush();
     return false;  // not handled: the game's own handler, if any, or the crash
 }
 
@@ -590,7 +589,7 @@ void WriteDump(const CrashRequest& r) {
     }
     REXLOG_CRITICAL("{}", line);
     WriteReport(line);
-    if (auto logger = rex::GetLogger()) logger->flush();
+    rex::GetLogger().Flush();
 }
 
 DWORD WINAPI CrashThread(void*) {
@@ -690,10 +689,10 @@ void SetIndexedDrawNamer(std::string (*namer)(uint32_t before, uint32_t total)) 
 
 void WatchGuestFaults() {
     g_exe = GetModuleHandleW(nullptr);
-    for (const PPCFuncMapping* m = PPCFuncMappings; m->host; m++) {
-        g_guest_functions.emplace(reinterpret_cast<uintptr_t>(m->host), static_cast<uint32_t>(m->guest));
+    for (const PPCFuncMapping* m = kPPCFuncMappings; m->host; m++) {
+        g_guest_functions.emplace(reinterpret_cast<uintptr_t>(m->host), static_cast<uint32_t>(m->address));
     }
-    rex::arch::ExceptionHandler::Install(OnGuestFault, nullptr);
+    rex::platform::ExceptionHandler::Install(OnGuestFault, nullptr);
     // again, ahead of any filter the SDK set up meanwhile, which it hands on to
     InstallUnhandledFilter();
 }

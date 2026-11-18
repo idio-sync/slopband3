@@ -3,10 +3,9 @@
 #include <string_view>
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/system/xam/content_device.h>
 #include <rex/xam/content_manager.h>
-#include <rex/system/xenumerator.h>
 #include <rex/types.h>
 #include "generated/band3_init.h"
 #include "live_content.h"
@@ -66,7 +65,7 @@ extern "C" REX_FUNC(XContentCreateCrossTitleEnumerator) {
     if (ctx.r3.u32 != 0 || user != 0xFF || handle_out == 0) return;
     if (device != 0 && device != static_cast<uint32_t>(DummyDeviceId::HDD)) return;
     using Enumerator = rex::system::XStaticEnumerator<XCONTENT_AGGREGATE_DATA>;
-    auto e = REX_KERNEL_OBJECTS()->LookupObject<Enumerator>(REX_LOAD_U32(handle_out));
+    auto e = band3::sdk::Objects()->LookupObject<Enumerator>(REX_LOAD_U32(handle_out));
     if (!e || e->item_size() != sizeof(XCONTENT_AGGREGATE_DATA)) return;
     size_t n = 0;
     for (const auto& package : band3::content::LivePackages()) {
@@ -109,7 +108,7 @@ const band3::content::Package* LivePackage(const XCONTENT_DATA* data) {
 // completes a call as the SDK does: through the overlapped if there is one
 u32 Complete(MappedVoid overlapped_ptr, X_RESULT result) {
     if (!overlapped_ptr) return result;
-    REX_KERNEL_STATE()->CompleteOverlappedImmediateEx(overlapped_ptr.guest_address(), result,
+    band3::sdk::Runtime()->CompleteOverlappedImmediateEx(overlapped_ptr.guest_address(), result,
                                                       X_HRESULT_FROM_WIN32(result), 0);
     return X_ERROR_IO_PENDING;
 }
@@ -150,7 +149,7 @@ u32 CreateLive(u32 user_index, MappedString root_name, MappedVoid content_data_p
     // mount it saw pending first, and without that a song's files are looked
     // for in the game's own archive instead of the package
     if (disposition_ptr) *disposition_ptr = 0;
-    REX_KERNEL_STATE()->CompleteOverlappedDeferredEx(run, overlapped_ptr.guest_address());
+    band3::sdk::Runtime()->CompleteOverlappedDeferredEx(run, overlapped_ptr.guest_address());
     return X_ERROR_IO_PENDING;
 }
 
@@ -206,7 +205,7 @@ u32 CreateForProfile(u32 user_index, MappedString root_name, MappedVoid content_
     const uint64_t xuid = ContentXuid(user_index, content_data_ptr.as<const XCONTENT_DATA*>());
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
-    auto* content_manager = REX_KERNEL_STATE()->content_manager();
+    auto* content_manager = band3::sdk::Runtime()->content_manager();
     if (overlapped_ptr && disposition_ptr) *disposition_ptr = 0;
     auto run = [content_manager, xuid, root = std::string(root_name.value()), flags, content_data,
                 disposition_ptr, license_mask_ptr](uint32_t& extended_error, uint32_t& length) -> X_RESULT {
@@ -274,7 +273,7 @@ u32 CreateForProfile(u32 user_index, MappedString root_name, MappedVoid content_
         uint32_t extended_error, length;
         return run(extended_error, length);
     }
-    REX_KERNEL_STATE()->CompleteOverlappedDeferredEx(run, overlapped_ptr.guest_address());
+    band3::sdk::Runtime()->CompleteOverlappedDeferredEx(run, overlapped_ptr.guest_address());
     return X_ERROR_IO_PENDING;
 }
 
@@ -291,12 +290,12 @@ u32 EnumerateForProfile(u32 user_index, u32 device_id, u32 content_type, u32 con
         return X_E_INVALIDARG;
     }
     if (buffer_size_ptr) *buffer_size_ptr = sizeof(XCONTENT_DATA) * items_per_enumerate;
-    auto e = rex::system::make_object<rex::system::XStaticEnumerator<XCONTENT_DATA>>(REX_KERNEL_STATE(),
+    auto e = rex::system::make_object<rex::system::XStaticEnumerator<XCONTENT_DATA>>(band3::sdk::Runtime(),
                                                                                      items_per_enumerate);
     const auto init = e->Initialize(0xFF, 0xFE, 0x20005, 0x20007, 0);
     if (XFAILED(init)) return init;
     if (!device_info || device_info->device_id == DummyDeviceId::HDD) {
-        auto* content_manager = REX_KERNEL_STATE()->content_manager();
+        auto* content_manager = band3::sdk::Runtime()->content_manager();
         const auto hdd = static_cast<uint32_t>(DummyDeviceId::HDD);
         const auto type = XContentType(content_type);
         for (const auto& item : content_manager->ListContent(hdd, xuid, type)) {
@@ -320,7 +319,7 @@ u32 GetCreatorForProfile(u32 user_index, MappedVoid content_data_ptr, MappedU32 
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
     X_RESULT result = X_ERROR_SUCCESS;
-    if (REX_KERNEL_STATE()->content_manager()->ContentExists(xuid, content_data)) {
+    if (band3::sdk::Runtime()->content_manager()->ContentExists(xuid, content_data)) {
         const bool save = content_data.content_type == XContentType::kSavedGame;
         if (is_creator_ptr) *is_creator_ptr = save ? 1 : 0;
         if (creator_xuid_ptr) *creator_xuid_ptr = save ? xuid : 0;
@@ -335,7 +334,7 @@ u32 DeleteForProfile(u32 user_index, MappedVoid content_data_ptr, MappedVoid ove
     const uint64_t xuid = ContentXuid(user_index, content_data_ptr.as<const XCONTENT_DATA*>());
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
-    return Complete(overlapped_ptr, REX_KERNEL_STATE()->content_manager()->DeleteContent(xuid, content_data));
+    return Complete(overlapped_ptr, band3::sdk::Runtime()->content_manager()->DeleteContent(xuid, content_data));
 }
 
 }  // namespace

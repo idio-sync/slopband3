@@ -1,6 +1,6 @@
-#include <rex/dbg.h>
+#include <rex/platform/perf.h>
 #include <rex/ppc/hook.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <bit>
 #include <cstdint>
@@ -56,7 +56,7 @@ extern "C" void __imp__App__DrawRegular(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(App__DrawRegular)
 {
 #ifdef REXGLUE_ENABLE_PROFILING
-    SCOPE_profile_cpu_f("RB3 App::DrawRegular");
+    REX_PROFILE_SCOPE("RB3 App::DrawRegular");
 #endif
     band3::test::GameState::Get().CountFrame();
     if (band3::test::Enabled() || band3::http::Enabled() || band3::ha::Configured()) {

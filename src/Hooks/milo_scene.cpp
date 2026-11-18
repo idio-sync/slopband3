@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
 #include <cstring>
@@ -78,11 +77,11 @@ PPCContext CallContext(const PPCContext& ctx, uint32_t reserve) {
 void CallVirtual(PPCContext& call, uint8_t* base, uint32_t object, uint32_t slot) {
     const uint32_t method = Load32(base, Load32(base, object) + slot * 4);
     call.r3.u64 = object;
-    rex::runtime::ResolveIndirectFunction(method)(call, base);
+    rex::ppc::ResolveFunction(method)(call, base);
 }
 
 uint8_t* GuestBase() {
-    return rex::system::kernel_memory()->virtual_membase();
+    return band3::sdk::Membase();
 }
 
 // A scene object being read from a loose file: its PreLoad has read from the

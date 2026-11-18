@@ -1,7 +1,6 @@
 #include "Script.h"
 #include <rex/ppc/hook.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstring>
 
@@ -16,7 +15,7 @@ constexpr uint32_t kRockCentralGateway = 0x82CC8F60;  // RockCentralGateway obje
 }
 
 void RunScript(PPCContext& ctx, uint8_t* base, const std::string& script) {
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::SystemHeap();
     const auto size = static_cast<uint32_t>(script.size() + 1);
     const uint32_t text = memory->SystemHeapAlloc(size, 4);
     if (!text) return;

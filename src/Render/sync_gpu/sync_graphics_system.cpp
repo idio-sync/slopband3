@@ -5,8 +5,7 @@
 #include <rex/logging/logger.h>
 #include <rex/memory.h>
 #include <rex/kernel/function_dispatcher.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xthread.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/ui/graphics_provider.h>
 #include <rex/ui/presenter.h>
 // the provider the SDK's runtime was built with (public defines on

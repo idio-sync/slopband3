@@ -4,7 +4,7 @@
 #include "ThirdParty/inih/INIReader.h"
 #include <rex/filesystem.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
+#include "src/sdk_compat/kernel.h"
 #include <mutex>
 #include <fstream>
 #include <optional>

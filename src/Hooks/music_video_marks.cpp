@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/runtime.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <chrono>
 #include <cstdint>
@@ -178,7 +177,7 @@ const char* RowShortName(PPCContext& ctx, uint8_t* base, uint32_t library, int32
     const uint32_t get_type = Load32(base, Load32(base, node) + kSortNode_GetType * 4);
     call = CallContext(ctx, kCallBelow);
     call.r3.u64 = node;
-    rex::runtime::ResolveIndirectFunction(get_type)(call, base);
+    rex::ppc::ResolveFunction(get_type)(call, base);
     if (call.r3.s32 != kNodeSong) return nullptr;
 
     const uint32_t record = Load32(base, node + kSortNode_Record);

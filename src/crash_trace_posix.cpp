@@ -37,8 +37,7 @@
 
 #include <rex/platform/exception_handler.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 
 #include "src/Net/update_check.h"
 #include "src/build_tag.h"
@@ -218,7 +217,7 @@ void DumpStack(const std::string& why, uintptr_t from = 0) {
                        Frames(2, from);
     REXLOG_CRITICAL("{}", text);
     if (WriteReport(text)) REXLOG_CRITICAL("Crash report: {}", g_report.path.string());
-    if (auto logger = rex::GetLogger()) logger->flush();
+    rex::GetLogger().Flush();
 }
 
 // whether a fault at `address` is this thread running off the end of its
@@ -313,17 +312,17 @@ void OnTerminate() {
 // logged with the host frames it happened in, which tools/symbolize.py names
 // (the recompiled functions are named as in band3_functions.toml): the game may
 // handle it. Any other is band3's crash.
-bool OnSdkException(rex::arch::Exception* ex, void*) {
-    using rex::arch::Exception;
-    const bool access = ex->code() == Exception::Code::kAccessViolation;
-    const uint64_t fault = access ? ex->fault_address() : 0;
-    const auto operation = access ? ex->access_violation_operation()
+bool OnSdkException(rex::platform::Exception* ex, void*) {
+    using rex::platform::Exception;
+    const bool access = ex->GetCode() == Exception::Code::kAccessViolation;
+    const uint64_t fault = access ? ex->GetFaultAddress() : 0;
+    const auto operation = access ? ex->GetAccessViolationOperation()
                                   : Exception::AccessViolationOperation::kUnknown;
     const char* op = operation == Exception::AccessViolationOperation::kWrite  ? "write of"
                      : operation == Exception::AccessViolationOperation::kRead ? "read of"
                                                                                : "access to";
-    if (auto* memory = access ? rex::system::kernel_memory() : nullptr) {
-        const uint64_t membase = reinterpret_cast<uint64_t>(memory->virtual_membase());
+    if (auto* memory = access ? band3::sdk::Membase() : nullptr) {
+        const uint64_t membase = reinterpret_cast<uint64_t>(band3::sdk::Membase());
         // the guest's address space and the physical memory mapped after it
         if (fault >= membase && fault - membase < (uint64_t(2) << 32)) {
             // the first few: one the game catches itself comes on every boot
@@ -332,8 +331,8 @@ bool OnSdkException(rex::arch::Exception* ex, void*) {
             REXLOG_ERROR("Guest fault: {} guest 0x{:08X} on thread {}; the host frames it was "
                          "in, innermost first (tools/symbolize.py names them):\n{}",
                          op, static_cast<uint32_t>(fault - membase), ThreadId(),
-                         Frames(1, ex->pc()));
-            if (auto logger = rex::GetLogger()) logger->flush();
+                         Frames(1, ex->GetPC()));
+            rex::GetLogger().Flush();
             return false;  // not handled: the game's own handler, if any, or the crash
         }
     }
@@ -345,7 +344,7 @@ bool OnSdkException(rex::arch::Exception* ex, void*) {
     } else {
         std::snprintf(why, sizeof(why), "illegal instruction (SIGILL)");
     }
-    ReportCrash(why, ex->pc(), band3::crash_report::Kind::kException);
+    ReportCrash(why, ex->GetPC(), band3::crash_report::Kind::kException);
     // the default action, a core dump where the system keeps them, when it
     // happens again: in place of the SDK's handler
     signal(access ? SIGSEGV : SIGILL, SIG_DFL);
@@ -398,7 +397,7 @@ struct Install {
 namespace band3::crash_trace {
 
 void WatchGuestFaults() {
-    rex::arch::ExceptionHandler::Install(OnSdkException, nullptr);
+    rex::platform::ExceptionHandler::Install(OnSdkException, nullptr);
     SdkHandlersOnAlternateStack();
 }
 

@@ -63,7 +63,7 @@ void PunchTo(uint32_t address) {
     constexpr uint16_t kPort = band3::online::kGamePort;
     // SendTo takes the port in network order
     const uint16_t port = static_cast<uint16_t>((kPort >> 8) | (kPort << 8));
-    if (band3::net::SendTo(socket->native_handle(), kPunch, sizeof(kPunch), address, port) < 0) {
+    if (band3::net::SendTo(*socket, kPunch, sizeof(kPunch), address, port) < 0) {
         REXLOG_WARN("rooms: NAT punch to {}:{} failed, error {}", Ipv4Text(address), kPort,
                     band3::net::LastSocketError());
         return;

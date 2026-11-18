@@ -1,8 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <rex/system/xsocket.h>
 
 // Joining another player's Liveless game from outside the game's own menus:
 // Liveless Rooms (a code the server found a game for) and Discord (a friend's
@@ -22,10 +22,11 @@ void NoteGameSocket(uint32_t guest_handle);
 // mapping hears of that too.
 void NoteSocketClosed(uint32_t guest_handle);
 
-// The game's online socket while it's open, null before the game goes online
-// and again once it leaves Play Online and closes it. The kernel's
-// object table locks, so any thread asks.
-rex::system::object_ref<rex::system::XSocket> GameSocket();
+// The host socket of the game's online socket while it's open, none before the
+// game goes online and again once it leaves Play Online and closes it. Any
+// thread asks. (rexglue v0.11 port: none until band3 can reach the SDK's
+// sockets again, see band3::sdk::NativeSocket.)
+std::optional<uint64_t> GameSocket();
 bool GameOnline();
 
 // Joins the game at `address` (IPv4, network order) on `port`, as player 1

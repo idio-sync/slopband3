@@ -40,15 +40,13 @@
 #include "src/sdk_compat/cvar.h"
 #include <rex/filesystem.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/ui/keybinds.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/window.h>
 #include <rex/ui/window_sdl.h>
 #include <rex/ui/windowed_app_context.h>
 #include <rex/input/input_system.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
 #include "src/Audio/master_volume.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Groovy/groovy_sender.h"
@@ -1463,7 +1461,7 @@ public:
 
     std::string HeapTrack(const std::string& name, std::string& path) override {
         if (!heap_track::Enabled()) return "heap tracking is off (BAND3_HEAP_TRACK=1)";
-        path = heap_track::Dump(rex::system::kernel_memory()->virtual_membase(), name.c_str());
+        path = heap_track::Dump(band3::sdk::Membase(), name.c_str());
         return {};
     }
 

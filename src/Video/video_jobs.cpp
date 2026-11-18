@@ -2,7 +2,7 @@
 
 #include <rex/filesystem.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
+#include "src/sdk_compat/kernel.h"
 
 #include <algorithm>
 #include <atomic>

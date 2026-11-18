@@ -10,7 +10,7 @@
 #include <rex/filesystem/file.h>
 #include <rex/filesystem/vfs.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/string.h>
 #include "src/config.h"
 #include "src/text_encoding.h"

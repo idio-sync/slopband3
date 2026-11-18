@@ -1,7 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xobject.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstring>
 #include "generated/band3_init.h"
@@ -17,22 +16,16 @@
 // with songs and loose files in the game folder, a character file the main
 // menu was reading was closed under it (its next read failed with
 // STATUS_INVALID_HANDLE and the game read on in stale buffers).
-// band3 hands the SDK only a dereference whose header names the object the
-// pointer is the guest copy of, and drops any other.
+// band3 hands the SDK only a dereference whose pointer is an object's guest
+// block, and drops any other. (rexglue v0.11 keeps its objects by guest
+// address, so that's the object table's own lookup.)
 
 namespace {
 
-using rex::system::XObject;
-
-// whether the SDK's dereference of pointer would find the object it is the
-// guest copy of: a handle after the SDK's signature ("XER\0") in its header
-bool HeaderNamesItsObject(uint8_t* base, uint32_t pointer) {
-    static constexpr uint8_t kSignature[4] = {'R', 'E', 'X', 0};  // 0x584552 as the SDK reads it
-    if (!pointer || std::memcmp(base + pointer + 8, kSignature, sizeof(kSignature)) != 0) {
-        return false;
-    }
-    auto object = REX_KERNEL_OBJECTS()->LookupObject<XObject>(REX_LOAD_U32(pointer + 12));
-    return object && object->guest_object() == pointer;
+// whether pointer is the guest block of an object the SDK keeps
+bool HeaderNamesItsObject(uint8_t*, uint32_t pointer) {
+    rex::kernel::IObjectTable* objects = band3::sdk::Objects();
+    return pointer && objects && static_cast<bool>(objects->GetByAddress(pointer));
 }
 
 }  // namespace

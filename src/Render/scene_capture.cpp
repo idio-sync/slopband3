@@ -1,12 +1,11 @@
 #include "src/Render/scene_capture.h"
 
 #include "src/sdk_compat/cvar.h"
-#include <rex/dbg.h>
+#include <rex/platform/perf.h>
 #include <rex/graphics/command_processor.h>
 #include <rex/graphics/graphics_system.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 
 #include <algorithm>
 #include <atomic>
@@ -340,7 +339,7 @@ inline void SwapWords(const uint8_t* from, uint32_t* to, int n) {
 // sits 0x1000 further in host memory than TranslatePhysical puts it.
 const uint8_t* GpuHost(const Guest& g, uint32_t address) {
     if (address >= 0xA0000000u) return g.Raw(address);
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::AddressSpace();
     if (!memory) return nullptr;
     return memory->TranslatePhysical(address);
 }
@@ -2542,7 +2541,7 @@ GammaRamp ReadDisplayGamma() {
     if (sync_gpu::Band3GraphicsSystem* sync = sync_gpu::Active())
         return CheckDisplayGamma(sync->DisplayGamma(), warn);
     GammaRamp g;
-    rex::system::KernelState* kernel = rex::system::kernel_state();
+    rex::system::KernelState* kernel = band3::sdk::Runtime();
     rex::Runtime* runtime = kernel ? kernel->emulator() : nullptr;
     // not dynamic_cast: the Linux SDK hides GraphicsSystem's typeinfo in the
     // plugin, so band3 can't link one
@@ -2709,15 +2708,15 @@ std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
 }  // namespace
 
 std::string GuestObjectName(uint32_t obj) {
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::AddressSpace();
     if (!memory || obj < 0x10000u || obj >= 0xF0000000u) return {};
-    const Guest g{static_cast<uint8_t*>(memory->virtual_membase())};
+    const Guest g{static_cast<uint8_t*>(memory->GetVirtualMembase())};
     // The object can be long gone (native_gpu_draw_profile names its draws up
     // to 10 s on), its words garbage: read only pages that are there
     auto readable = [&](uint32_t at, uint32_t bytes) {
         if (at < 0x10000u || at >= 0xF0000000u || bytes > 0xF0000000u - at) return false;
         for (uint32_t page = at & ~0xFFFu; page < at + bytes; page += 0x1000) {
-            rex::memory::BaseHeap* heap = memory->LookupHeap(page);
+            rex::kernel::BaseHeap* heap = memory->LookupHeap(page);
             uint32_t protect = 0;
             if (!heap || !heap->QueryProtect(page, &protect) ||
                 !(protect & rex::memory::kMemoryProtectRead))
@@ -3284,7 +3283,7 @@ std::atomic<int32_t> g_frame_proc{-1};
 // DxRnd::DoPostProcess, at its start: post_boundary, ProcCommands and
 // PostParams
 extern "C" REX_FUNC(DxRnd__DoPostProcess) {
-    SCOPE_profile_cpu_f("RB3 DxRnd::DoPostProcess");
+    REX_PROFILE_SCOPE("RB3 DxRnd::DoPostProcess");
     g_frame_proc.store(int32_t(REX_LOAD_U32(ctx.r3.u32 + kRnd_ProcCmds)),
                        std::memory_order_relaxed);
     if (g_enabled.load(std::memory_order_relaxed)) {
@@ -3415,7 +3414,7 @@ extern "C" REX_FUNC(RndSoftParticleBuffer__DoPost) {
 }
 
 extern "C" REX_FUNC(DxRnd__Present) {
-    SCOPE_profile_cpu_f("RB3 DxRnd::Present");
+    REX_PROFILE_SCOPE("RB3 DxRnd::Present");
     band3::stall_watch::PresentBegin();
     __imp__DxRnd__Present(ctx, base);
     band3::stall_watch::PresentDone();

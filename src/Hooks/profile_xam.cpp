@@ -2,7 +2,7 @@
 #include "src/sdk_compat/cvar.h"
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
@@ -104,7 +104,7 @@ void Start(const std::filesystem::path& user_data) {
         live.SetPad0NameOverride(username);
     }
     live.SetNotifier([](uint32_t id, uint32_t data) {
-        if (auto* kernel = rex::system::kernel_state()) kernel->BroadcastNotification(id, data);
+        if (auto* kernel = band3::sdk::Runtime()) kernel->BroadcastNotification(id, data);
     });
     const auto result = live.Open(user_data, username, band3::save_import::NowStamp(), true);
     if (result.rebuilt) {
@@ -124,7 +124,7 @@ void Start(const std::filesystem::path& user_data) {
 bool TakeSigninRequest() { return g_signin_requested.exchange(false); }
 
 void SigninClosed() {
-    if (auto* kernel = rex::system::kernel_state()) {
+    if (auto* kernel = band3::sdk::Runtime()) {
         kernel->BroadcastNotification(band3::profiles::kXnSysUi, 0);
     }
     REXLOG_INFO("profiles: the sign-in screen closed");
@@ -280,6 +280,6 @@ extern "C" REX_FUNC(__imp__XamShowSigninUI) {
     REXLOG_INFO("profiles: the game asked for the sign-in screen (panes {}, flags {:#x})", ctx.r3.u32,
                 ctx.r4.u32);
     g_signin_requested = true;
-    if (auto* kernel = rex::system::kernel_state()) kernel->BroadcastNotification(band3::profiles::kXnSysUi, 1);
+    if (auto* kernel = band3::sdk::Runtime()) kernel->BroadcastNotification(band3::profiles::kXnSysUi, 1);
     ctx.r3.u64 = 0;
 }

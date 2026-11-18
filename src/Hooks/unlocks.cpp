@@ -1,6 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
 #include <string>

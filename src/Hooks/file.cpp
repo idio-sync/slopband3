@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <atomic>
 #include <cstring>
 #include <string>
@@ -28,7 +27,7 @@ static_assert(kMaxLooseName < kNameSlotBytes);
 // a guest copy of name, for NewFile to open; 0 if there's no room for one
 uint32_t GuestName(uint8_t* base, const std::string& name) {
     static const uint32_t slots =
-        rex::system::kernel_memory()->SystemHeapAlloc(kNameSlots * kNameSlotBytes, 4);
+        band3::sdk::SystemHeap()->SystemHeapAlloc(kNameSlots * kNameSlotBytes, 4);
     static std::atomic<uint32_t> next{0};
     if (!slots) return 0;
     const uint32_t slot = slots + (next++ % kNameSlots) * kNameSlotBytes;

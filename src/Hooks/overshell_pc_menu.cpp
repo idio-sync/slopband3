@@ -1,7 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
 #include <cstring>
@@ -102,7 +101,7 @@ std::vector<std::string_view> Entries(uint8_t* base, uint32_t array) {
 // 16 bytes of guest memory for a node to insert and a symbol to read back; the
 // hooks run on the game thread only
 uint32_t Scratch() {
-    static const uint32_t scratch = rex::system::kernel_memory()->SystemHeapAlloc(16, 8);
+    static const uint32_t scratch = band3::sdk::SystemHeap()->SystemHeapAlloc(16, 8);
     return scratch;
 }
 

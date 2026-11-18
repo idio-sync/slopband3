@@ -2,7 +2,7 @@
 #include "src/sdk_compat/cvar.h"
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <bit>
 #include <condition_variable>

@@ -21,8 +21,7 @@
 
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 
 #include <cstdint>
@@ -71,7 +70,7 @@ std::string_view GuestText(const uint8_t* base, uint32_t str, size_t max = 256) 
 // as it was before, `path` its FilePath): the same call for each resource.
 void Preload(PPCContext& ctx, uint8_t* base, const uint8_t (&self)[kObjDirPtrSize],
              uint32_t path, const PPCContext& game) {
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::SystemHeap();
     for (const char* resource : kResources) {
         const uint32_t len = uint32_t(std::strlen(resource));
         const uint32_t ptr = memory->SystemHeapAlloc(kObjDirPtrSize, 4);

@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
@@ -96,7 +95,7 @@ PPCContext CallContext(const PPCContext& ctx, uint32_t reserve) {
 void CallVirtual(PPCContext& call, uint8_t* base, uint32_t object, uint32_t slot) {
     const uint32_t method = Load32(base, Load32(base, object) + slot * 4);
     call.r3.u64 = object;
-    rex::runtime::ResolveIndirectFunction(method)(call, base);
+    rex::ppc::ResolveFunction(method)(call, base);
 }
 
 // a guest copy of text below the caller's frame, at `below` under it, for a
@@ -347,7 +346,7 @@ extern "C" REX_FUNC(GetPrefabPortraitPath) {
     uint32_t& portrait = g_portraits[*found];
     if (!portrait) {
         const std::string text = std::string(kCustomFolder) + *found + ".bmp";
-        portrait = rex::system::kernel_memory()->SystemHeapAlloc(static_cast<uint32_t>(text.size() + 1), 4);
+        portrait = band3::sdk::SystemHeap()->SystemHeapAlloc(static_cast<uint32_t>(text.size() + 1), 4);
         if (!portrait) return;
         std::memcpy(base + portrait, text.c_str(), text.size() + 1);
     }

@@ -1,9 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xevent.h>
-#include <rex/system/xmemory.h>
-#include <rex/system/xsocket.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
@@ -130,14 +127,13 @@ uint16_t GuestPort(uint16_t port) {
 void SetLastError(PPCContext& ctx, uint8_t* base, uint32_t error) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSASetLastError");
     if (!sdk) return;
-    rex::CallFrame frame(ctx);
-    frame.ctx.r3.u64 = error;
-    sdk(frame, base);
+    PPCContext call = ctx;
+    call.r3.u64 = error;
+    sdk(call, base);
 }
 
 uint64_t NativeSocket(uint32_t handle) {
-    auto socket = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XSocket>(handle);
-    return socket ? socket->native_handle() : ~uint64_t{0};
+    return band3::sdk::NativeSocket(handle);
 }
 
 void WriteSockaddr(uint8_t* base, uint32_t sockaddr, uint32_t address, uint16_t port) {
@@ -151,7 +147,7 @@ void WriteSockaddr(uint8_t* base, uint32_t sockaddr, uint32_t address, uint16_t 
 
 void SetEvent(uint32_t event) {
     if (!event) return;
-    if (auto e = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XEvent>(event)) e->Set(0, false);
+    band3::sdk::SetGuestEvent(event);
 }
 
 void Complete(uint8_t* base, uint32_t overlapped, uint32_t bytes) {
@@ -275,7 +271,7 @@ extern "C" REX_FUNC(__imp__NetDll_XNetDnsLookup) {
     const bool allowed = HarnessAllowsLookup(host);
     if (!allowed) REXLOG_INFO("net: DNS {} not looked up under the test harness", host);
     const auto addresses = allowed ? band3::net::ResolveIPv4(host) : std::vector<uint32_t>{};
-    const uint32_t dns = rex::system::kernel_memory()->SystemHeapAlloc(kSize, 4);
+    const uint32_t dns = band3::sdk::SystemHeap()->SystemHeapAlloc(kSize, 4);
     if (!dns) {
         ctx.r3.u64 = kNoBuffers;
         return;
@@ -299,7 +295,7 @@ extern "C" REX_FUNC(__imp__NetDll_XNetDnsLookup) {
 
 // NetDll_XNetDnsRelease(caller, XNDNS*): frees what band3's lookup gave
 extern "C" REX_FUNC(__imp__NetDll_XNetDnsRelease) {
-    if (ctx.r4.u32) rex::system::kernel_memory()->SystemHeapFree(ctx.r4.u32);
+    if (ctx.r4.u32) band3::sdk::SystemHeap()->SystemHeapFree(ctx.r4.u32);
     ctx.r3.u64 = 0;
 }
 

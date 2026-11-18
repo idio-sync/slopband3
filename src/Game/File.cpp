@@ -2,8 +2,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstring>
 
@@ -44,7 +43,7 @@ PPCContext CallContext(const PPCContext& ctx, uint32_t reserve) {
 void CallVirtual(PPCContext& call, uint8_t* base, uint32_t file, uint32_t slot) {
     const uint32_t method = Load32(base, Load32(base, file) + slot * 4);
     call.r3.u64 = file;
-    rex::runtime::ResolveIndirectFunction(method)(call, base);
+    rex::ppc::ResolveFunction(method)(call, base);
 }
 
 }
@@ -72,7 +71,7 @@ std::optional<std::string> ReadAll(PPCContext& ctx, uint8_t* base, const std::st
         const int32_t size = call.r3.s32;
         uint32_t buffer = 0;
         if (size > 0 && static_cast<size_t>(size) <= max_size) {
-            buffer = rex::system::kernel_memory()->SystemHeapAlloc(static_cast<uint32_t>(size), 16);
+            buffer = band3::sdk::SystemHeap()->SystemHeapAlloc(static_cast<uint32_t>(size), 16);
         }
         if (buffer) {
             call = CallContext(ctx, 0x400);
@@ -83,7 +82,7 @@ std::optional<std::string> ReadAll(PPCContext& ctx, uint8_t* base, const std::st
                 contents.emplace(reinterpret_cast<const char*>(base + buffer),
                                  static_cast<size_t>(size));
             }
-            rex::system::kernel_memory()->SystemHeapFree(buffer);
+            band3::sdk::SystemHeap()->SystemHeapFree(buffer);
         }
     }
 

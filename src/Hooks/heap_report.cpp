@@ -4,11 +4,12 @@
 #include <rex/ppc/hook.h>
 #include <rex/kernel/heap.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/cvar.h"
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 #include "src/Game/heap_report.h"
@@ -103,7 +104,7 @@ void LogHeaps(PPCContext& ctx, uint8_t* base, const char* when) {
 // audio buffers) last. Growth here over a long session is what a bigger
 // main/char heap leaves less room for.
 void LogSystem(uint8_t* base, const char* when) {
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::AddressSpace();
     std::string pages;
     struct Range {
         const char* name;
@@ -113,20 +114,20 @@ void LogSystem(uint8_t* base, const char* when) {
         {"v0", 0x00010000}, {"v4", 0x40000000}, {"v8", 0x80000000}, {"v9", 0x90000000},
         {"pA", 0xA0000000}, {"pC", 0xC0000000}, {"pE", 0xE0000000},
     };
-    for (const auto& range : kRanges) {
-        const rex::memory::BaseHeap* heap = memory->LookupHeap(range.address);
+    // the heaps are reachable only from a guest thread (sdk_compat/kernel.h)
+    for (const auto& range : memory ? std::span(kRanges) : std::span<const Range>()) {
+        const rex::kernel::BaseHeap* heap = memory->LookupHeap(range.address);
         if (!heap) continue;
         pages += std::format(" {} {}", range.name,
-                             Bytes(uint64_t(heap->reserved_page_count()) * heap->page_size()));
+                             Bytes(uint64_t(heap->GetReservedPageCount()) * heap->GetPageSize()));
     }
-    if (auto* physical = memory->GetPhysicalHeap())
+    if (auto* physical = memory ? memory->GetPhysicalHeap() : nullptr)
         pages += std::format(", physical {}",
-                             Bytes(uint64_t(physical->reserved_page_count()) * physical->page_size()));
-    const auto crt = rex::kernel::crt::GetHeap().GetDiagnostics();
-    REXLOG_INFO("System memory ({}): RB3's XMem/physical {}; CRT heap {} (peak {}, {} failed); "
-                "pages{}",
-                when, Bytes(Load32(base, kXMemBytes)), Bytes(crt.allocated),
-                Bytes(crt.peak_allocated), crt.oom_count, pages);
+                             Bytes(uint64_t(physical->GetReservedPageCount()) * physical->GetPageSize()));
+    // rexglue v0.11 keeps the shim heap's (RtlAllocateHeap's) use to itself; its
+    // size is a setting
+    REXLOG_INFO("System memory ({}): RB3's XMem/physical {}; shim heap {} MB; pages{}", when,
+                Bytes(Load32(base, kXMemBytes)), rex::cvar::GetFlagByName("heap_size_mb"), pages);
 }
 
 }

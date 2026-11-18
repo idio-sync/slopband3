@@ -1,7 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
 #include <cstring>
@@ -123,7 +122,7 @@ uint32_t GuestText(uint8_t* base, const char* text) {
     uint32_t& copy = copies[text];
     if (!copy) {
         const uint32_t size = static_cast<uint32_t>(std::strlen(text) + 1);
-        copy = rex::system::kernel_memory()->SystemHeapAlloc(size, 1);
+        copy = band3::sdk::SystemHeap()->SystemHeapAlloc(size, 1);
         std::memcpy(base + copy, text, size);
     }
     return copy;

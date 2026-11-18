@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/runtime.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
 #include "src/Game/DataNode.h"
@@ -132,7 +131,7 @@ extern "C" REX_FUNC(ScriptTask__Poll) {
             PPCContext call = CallContext(ctx, 0x400);
             call.r3.u64 = task;
             call.r4.u64 = 1;
-            rex::runtime::ResolveIndirectFunction(Load32(base, Load32(base, task)))(call, base);
+            rex::ppc::ResolveFunction(Load32(base, Load32(base, task)))(call, base);
             return;
         }
     }

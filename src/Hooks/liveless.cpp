@@ -1,8 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xevent.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
@@ -82,7 +80,7 @@ constexpr uint32_t kOverlappedExtendedError = 0x18;
 
 void SetEvent(uint32_t event) {
     if (!event) return;
-    if (auto e = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XEvent>(event)) e->Set(0, false);
+    band3::sdk::SetGuestEvent(event);
 }
 
 void CompleteOverlapped(uint32_t overlapped, uint8_t* base) {
@@ -350,7 +348,7 @@ extern "C" REX_FUNC(XNetQosLookup) {
         ctx.r3.u64 = 10022;  // WSAEINVAL
         return;
     }
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::SystemHeap();
     const uint32_t size = 8 + kInfoSize * std::max(count, 1u);
     const uint32_t qos = memory->SystemHeapAlloc(size, 4);
     if (!qos) {
@@ -393,7 +391,7 @@ extern "C" REX_FUNC(XNetQosRelease) {
         ours = g_qos.erase(qos) > 0;
     }
     if (!ours) return __imp__XNetQosRelease(ctx, base);
-    rex::system::kernel_memory()->SystemHeapFree(qos);
+    band3::sdk::SystemHeap()->SystemHeapFree(qos);
     ctx.r3.u64 = kErrorSuccess;
 }
 
@@ -561,7 +559,7 @@ extern "C" REX_FUNC(JoinResultMsg_ct) {
 extern "C" REX_FUNC(rex_sub_82651248) {
     if (LogJoins()) {
         REXLOG_INFO("liveless: join data, joined by invite {}, r5 {:#x}",
-                    REX_LOAD_U8(kJoinedByInvite), ctx.r5.u32);
+                    static_cast<uint32_t>(REX_LOAD_U8(kJoinedByInvite)), ctx.r5.u32);
     }
     __imp__rex_sub_82651248(ctx, base);
 }
@@ -620,7 +618,7 @@ namespace band3::online {
 
 std::string FakeInvite(const std::string& host, uint16_t port, bool force_flag) {
     if (!Liveless()) return "liveless is off";
-    auto* kernel = REX_KERNEL_STATE();
+    auto* kernel = band3::sdk::Runtime();
     if (!kernel) return "the game isn't running yet";
     const auto found = band3::net::ResolveIPv4(host);
     if (found.empty()) return "no IPv4 address for " + host;
@@ -630,10 +628,10 @@ std::string FakeInvite(const std::string& host, uint16_t port, bool force_flag) 
         g_invite = {true, found.front(), port};
     }
     if (force_flag) {
-        rex::system::kernel_memory()->virtual_membase()[kJoinedByInvite] = 1;
+        band3::sdk::Membase()[kJoinedByInvite] = 1;
         REXLOG_INFO("liveless: the BandUI's joined-by-invite flag set");
     }
-    kernel->BroadcastNotification(kXnLiveInviteAccepted, 0);
+    kernel->GetNotificationBroadcaster().BroadcastNotification(kXnLiveInviteAccepted, 0);
     REXLOG_INFO("liveless: invite notification sent, for player 1 to join {}:{}", host, port);
     return {};
 }

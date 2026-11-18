@@ -1,7 +1,6 @@
 #include "SongMgr.h"
 #include <rex/ppc/hook.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <cstring>
@@ -111,7 +110,7 @@ std::optional<Song> Get(PPCContext& ctx, uint8_t* base, int32_t id) {
 
 std::vector<int32_t> RankedIds(PPCContext& ctx, uint8_t* base) {
     if (!g_ranked_songs) {
-        g_ranked_songs = rex::system::kernel_memory()->SystemHeapAlloc(12, 4);
+        g_ranked_songs = band3::sdk::SystemHeap()->SystemHeapAlloc(12, 4);
         if (!g_ranked_songs) return {};
         std::memset(base + g_ranked_songs, 0, 12);
     }

@@ -1,6 +1,6 @@
 #include "DataArray.h"
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <bit>
 #include <optional>
 #include <string>
@@ -65,7 +65,7 @@ static void ExitHandler(PPCContext& ctx, uint8_t* base) {
     REXLOG_INFO("Game requested exit, closing band3 as its window's close button does");
     // as the window's close button (app_quit.h); the title alone before the
     // window exists
-    if (!band3::app::Quit()) rex::system::kernel_state()->TerminateTitle();
+    if (!band3::app::Quit()) band3::sdk::Runtime()->GetTitleExit().TerminateTitle();
 }
 
 // evaluates argument `index` of a DTA call and returns it as a string if it is a
@@ -196,7 +196,7 @@ static void RelaunchGameHandler(PPCContext& ctx, uint8_t* base) {
     ReturnInt(ctx, base, 0);
     if (band3::relaunch::StartAgain()) {
         // doesn't return on a guest thread
-        rex::system::kernel_state()->TerminateTitle();
+        band3::sdk::Runtime()->GetTitleExit().TerminateTitle();
     }
 }
 

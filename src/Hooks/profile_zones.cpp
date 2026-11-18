@@ -1,4 +1,4 @@
-#include <rex/dbg.h>
+#include <rex/platform/perf.h>
 #include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <cstdint>
@@ -17,7 +17,7 @@
     extern "C" void __imp__##function(PPCContext& ctx, uint8_t* base);         \
     extern "C" REX_FUNC(function)                                              \
     {                                                                          \
-        SCOPE_profile_cpu_f(label);                                            \
+        REX_PROFILE_SCOPE(label);                                            \
         __imp__##function(ctx, base);                                          \
     }
 

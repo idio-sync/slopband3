@@ -14,8 +14,7 @@
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/file.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
-#include <rex/system/xtypes.h>
+#include "src/sdk_compat/kernel.h"
 #include "src/config.h"
 #include "src/settings.h"
 #include "live_content.h"

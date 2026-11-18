@@ -1,4 +1,4 @@
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/logging/logger.h>
 #include <atomic>
 #include <cstring>
@@ -127,7 +127,7 @@ extern "C" REX_FUNC(OptionStr)
 		if (g_consumed_args.count(i)) continue;
 		if (args[i] == dashOption && i + 1 < args.size()) {
 			const std::string& value = args[i + 1];
-			auto* mem = rex::system::kernel_memory();
+			auto* mem = band3::sdk::SystemHeap();
 			uint32_t len = static_cast<uint32_t>(value.size() + 1);
 			uint32_t str_guest = mem->SystemHeapAlloc(len, 1);
 			std::memcpy(base + str_guest, value.c_str(), len);
@@ -151,7 +151,7 @@ extern "C" REX_FUNC(OptionStr)
 	    rb3e_defines_given < std::size(kRb3eDefines)) {
 		const char* define = kRb3eDefines[rb3e_defines_given++];
 		const uint32_t len = static_cast<uint32_t>(std::strlen(define) + 1);
-		const uint32_t str_guest = rex::system::kernel_memory()->SystemHeapAlloc(len, 1);
+		const uint32_t str_guest = band3::sdk::SystemHeap()->SystemHeapAlloc(len, 1);
 		std::memcpy(base + str_guest, define, len);
 		REXLOG_INFO("OptionStr(\"define\") = \"{}\" (rb3e_mode)", define);
 		ctx.r3.u64 = str_guest;

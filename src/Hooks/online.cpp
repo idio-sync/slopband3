@@ -1,7 +1,6 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <atomic>
 #include <cstring>
@@ -89,10 +88,10 @@ std::string_view GuestString(uint8_t* base, uint32_t address, size_t max = 256) 
 }
 
 uint32_t GuestCopy(const std::string& text) {
-    auto* memory = rex::system::kernel_memory();
+    auto* memory = band3::sdk::SystemHeap();
     const auto size = static_cast<uint32_t>(text.size() + 1);
     const uint32_t address = memory->SystemHeapAlloc(size, 4);
-    if (address) std::memcpy(memory->virtual_membase() + address, text.c_str(), size);
+    if (address) std::memcpy(band3::sdk::Membase() + address, text.c_str(), size);
     return address;
 }
 

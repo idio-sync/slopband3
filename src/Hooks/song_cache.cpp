@@ -1,9 +1,7 @@
 #include <rex/filesystem.h>
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdio>
 #include <cstring>
@@ -60,7 +58,7 @@ bool RequestDelete() {
         return false;
     }
     auto* runtime = rex::Runtime::instance();
-    auto* kernel = rex::system::kernel_state();
+    auto* kernel = band3::sdk::Runtime();
     if (!runtime || !kernel) return false;
 
     // <user data root>/<profile XUID>/<title ID>/<content type>/<file name>, and
@@ -142,7 +140,7 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
     // game reads, then writes the full one once it has scanned.
     if (IsSongCache(file_name)) {
         auto* runtime = rex::Runtime::instance();
-        auto* kernel = rex::system::kernel_state();
+        auto* kernel = band3::sdk::Runtime();
         if (runtime && kernel) {
             for (const auto& path : RestoreMissingCaches(runtime->user_data_root(),
                                                           Hex(kernel->title_id()),

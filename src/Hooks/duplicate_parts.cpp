@@ -1,8 +1,7 @@
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/ppc/recompiled_code.h>
-#include <rex/system/kernel_state.h>
-#include <rex/system/xmemory.h>
+#include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
@@ -40,7 +39,7 @@ constexpr uint32_t kGameModeMode = 28;
 constexpr uint32_t kNetSessionState = 104;
 constexpr uint32_t kNetSessionOnlineEnabled = 108;
 
-uint8_t* GuestBase() { return rex::system::kernel_memory()->virtual_membase(); }
+uint8_t* GuestBase() { return band3::sdk::Membase(); }
 
 uint32_t Load32(uint8_t* base, uint32_t addr) { return REX_LOAD_U32(addr); }
 

@@ -14,11 +14,10 @@ include(${CMAKE_CURRENT_LIST_DIR}/build_tag.cmake)
 # Call from the directory that adds the target's sources.
 function(band3_setup_compile target root)
     # the SDK's kernel library by file name (rexkernel[d|rd].dll,
-    # librexkernel[d|rd].so), for src/sdk_export.cpp
-    # TODO(rexglue 0.11 port): the exports src/ looks up now live in several
-    # module libraries (kernel, xam, apu); map each to its own
+    # librexkernel[d|rd].so), which exports every guest export band3 hands calls
+    # on to (XAM's too), for src/sdk_export.cpp
     target_compile_definitions(${target} PRIVATE
-        BAND3_REXRUNTIME_DLL="$<TARGET_FILE_NAME:rex::kernel>")
+        BAND3_SDK_KERNEL_DLL="$<TARGET_FILE_NAME:rex::kernel>")
 
     # toml++ 3.4.0 (src/ThirdParty/tomlplusplus), which the SDK no longer ships:
     # the launcher's config file and the profiles

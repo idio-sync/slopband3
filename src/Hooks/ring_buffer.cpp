@@ -2,8 +2,7 @@
 #include <rex/graphics/graphics_system.h>
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
-#include <rex/runtime.h>
-#include <rex/system/kernel_state.h>
+#include "src/sdk_compat/kernel.h"
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -41,7 +40,7 @@ constexpr auto kDrainWait = std::chrono::milliseconds(100);
 rex::graphics::CommandProcessor* EmulatedCommandProcessor() {
     // band3's own GPU resets its ring itself
     if (band3::render::sync_gpu::Active()) return nullptr;
-    rex::system::KernelState* kernel = rex::system::kernel_state();
+    rex::system::KernelState* kernel = band3::sdk::Runtime();
     rex::Runtime* runtime = kernel ? kernel->emulator() : nullptr;
     // not dynamic_cast: the Linux SDK hides GraphicsSystem's typeinfo in the
     // plugin, so band3 can't link one
