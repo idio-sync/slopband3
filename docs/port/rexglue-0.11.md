@@ -241,7 +241,16 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
   48-bit id layout cut off, so no state was found; now an id table (TaggedIdsRoute RED→GREEN).
   Ruling: no live driver restarts on settings changes and no band3 player assignment (v0.11
   assigns users) until D — cost if wrong: settings changes need a restart; player order is v0.11's.
-- Task 4/5 IN PROGRESS — BLOCKER: the harness's Start press now works (splash →
+- UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
+  workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
+  overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
+  system heap, as v0.10 did. tests/game/boot.b3t (without screenshots: out/port/boot_noshot.b3t)
+  passes on a fresh profile. Next: play a song on autoplay with out/port/song_noshot.b3t
+  (pacing_song.b3t minus native_view/present_stats; the run was interrupted when the user
+  paused the loop), then Task 6 (review). A band3 may still be running from that run: its
+  pid is in out/port/b4_pid.txt (quit with `band3ctl.py --port 21093 quit`). Worth an
+  upstream report: XamAlloc's workspace crash on RB3.
+- (earlier) Task 4/5 BLOCKER: the harness's Start press now works (splash →
   first_time_calibration; the adapter sees buttons 0x0010), but ~30 s after Start the game
   thread crashes: AV read of 0x8 in rexxam.dll+0x6989A / +0x6B353, called from guest
   InitAsyncMessage 0x8283F040 ← ScheduleSystemRequest 0x8283F0C0 ← rex_sub_8283F340 ←
