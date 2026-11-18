@@ -96,7 +96,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Real guitars with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), played as a Pro
   Guitar
 - Joining a friend from Discord with **Ask to Join**
-- VR through OpenXR (Windows)
+- [VR](docs/vr.md) through OpenXR (Windows)
 - Playing on a CRT TV through a [MiSTer](https://github.com/MiSTer-devel) running
   [Groovy_MiSTer](https://github.com/psakhis/Groovy_MiSTer)
 
@@ -110,6 +110,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 | [Playing online](docs/online.md) | room codes, joining by address, port forwarding, Discord's Ask to Join, GoCentral |
 | [Integrations](docs/integrations.md) | Stage Kits, the web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
+| [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |
 | [Building](docs/building.md) | building on Windows and Linux, tests, profiling |
 | [band3 and milo-native-engine](docs/milo-native-engine.md) | how band3 compares to the other native Rock Band 3 project |
 

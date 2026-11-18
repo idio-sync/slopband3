@@ -14,6 +14,7 @@
 #include "instrument_view.h"
 #include "launcher_cvars.h"
 #include "launcher_settings.h"
+#include "src/Net/update_release.h"
 #include "ui/controllers_screen.h"
 #include "ui/find_game_screen.h"
 #include "ui/hub_screen.h"
@@ -82,6 +83,13 @@ public:
     // otherwise quits
     void RequestQuit();
 
+    // an update is being installed: band3's files are moving, so the window
+    // doesn't close until it's done (and band3 restarts)
+    bool IsInstalling() const;
+
+    // an update under way (launcher_dialog.cpp), shared with the thread it runs on
+    struct UpdateJob;
+
 protected:
     void OnDraw(ImGuiIO& io) override;
 
@@ -118,6 +126,26 @@ private:
     // asked about
     void StartUpdateCheck(bool may_ask);
 
+    // the newer nightly as the hub offers it: Update now, or Get update and
+    // why not, worked out once per release
+    std::optional<ui::HubUpdate> UpdateForHub();
+    // Update now: saves the settings, then BeginUpdate
+    void UpdateNow();
+    // downloads and installs `release` on a thread of its own, behind a box
+    // with its progress and Cancel
+    void BeginUpdate(const update::Release& release);
+    // each frame while an update runs: its progress into the box, and once
+    // it's done, band3 restarted into it or a box saying why not
+    void PollUpdate();
+    // Settings > Game's Go back: asks, saves the settings, then GoBackNow
+    void AskGoBack();
+    void GoBackNow();
+    // after an update or going back has installed another build: restarts
+    // band3 into it on the hub, or says to start it again
+    void RestartInstalled(bool from_settings);
+    // the box saying why Play and updating are refused while install_broken_
+    void ShowInstallBroken();
+
     // sleeps until the display's next refresh is due
     void Pace();
 
@@ -147,6 +175,17 @@ private:
     bool restart_ = false;
     // the last save failed
     bool save_failed_ = false;
+
+    // an update under way, until it's done
+    std::shared_ptr<UpdateJob> update_job_;
+    // UpdateForHub's, for the release named
+    std::optional<ui::HubUpdate> hub_update_;
+    std::string hub_update_tag_;
+    // the commit Settings' Go back goes back to; "" for none
+    std::string go_back_commit_;
+    // update/swap.toml was there as the launcher opened: this start couldn't
+    // undo an update that was cut off, so Play and updating are refused
+    bool install_broken_ = false;
 
     // the controller tester; its readings also drive the navigation
     DevicePanel device_panel_;

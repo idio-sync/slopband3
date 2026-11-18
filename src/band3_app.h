@@ -79,6 +79,8 @@
 #include "Net/online_hooks.h"
 #include "Net/scrobble.h"
 #include "Net/song_requests.h"
+#include "Net/update_notice.h"
+#include "Net/update_startup.h"
 #include "Test/test_server.h"
 #include "Video/music_video_icon.h"
 #include "sdk_compat/cvar.h"
@@ -158,6 +160,11 @@ class Band3App : public rex::app::TitleApp {
     }
     // a relaunch (rb3e_relaunch_game) starts before the last run has closed
     band3::relaunch::WaitForPrevious();
+    // an update cut off partway is undone before anything opens band3's
+    // files (this may start the build it puts back, and end here), and an
+    // update that finished has its leftovers cleared, now that the build
+    // before it has exited
+    band3::update::RecoverAtStart();
     band3::steam_deck::ApplyDefaults();
     band3::ApplyLegacyIni();
     band3::settings::MigrateRendererSettings();
@@ -358,6 +365,7 @@ class Band3App : public rex::app::TitleApp {
         .launcher_flag = LauncherFlag(),
         .shift_held = band3::launcher::ShiftHeld(),
         .show_launcher = REXCVAR_GET(show_launcher),
+        .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
     });
     // cleared, so a later "Save to config" doesn't keep it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {

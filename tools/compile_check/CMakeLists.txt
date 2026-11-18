@@ -26,7 +26,7 @@ find_package(rexglue CONFIG REQUIRED)
 # out (CMakeLists.txt's BAND3_PORT_STUBS, src/port_stubs/README.md)
 file(GLOB_RECURSE BAND3_SOURCES CONFIGURE_DEPENDS
     "${BAND3_ROOT}/src/*.cpp" "${BAND3_ROOT}/src/*.c")
-list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
+list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$|Audio/pw_audio_driver\\.cpp$)")
 
 # every recompiled function the sources call as name(ctx, base), leaving out
 # member calls and the functions src/ declares or defines itself (hooks, their

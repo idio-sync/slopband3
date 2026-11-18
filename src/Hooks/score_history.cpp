@@ -12,6 +12,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/Modifiers.h"
 #include "src/History/score_history.h"
+#include "src/Hooks/casual_timing.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/speed.h"
 #include "src/Test/test_server.h"
@@ -284,6 +285,8 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
 // MetaPerformer::TriggerSongCompletion(MetaPerformer*)
 extern "C" REX_FUNC(MetaPerformer__TriggerSongCompletion)
 {
+    // a song played with casual timing: cheating, so ReadRuns treats it as autoplay
+    const band3::casual_timing::SongEndGuard casual(base, ctx.r3.u32);
     if (!Recording()) return __imp__MetaPerformer__TriggerSongCompletion(ctx, base);
     g_pending = ReadRuns(ctx, base, ctx.r3.u32);
     g_completing = true;

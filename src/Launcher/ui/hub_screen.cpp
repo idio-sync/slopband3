@@ -115,7 +115,7 @@ void HubScreen::Pick(int index) {
 void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const bool found = host_.game_found ? host_.game_found() : true;
     update_ = host_.update ? host_.update() : std::nullopt;
-    menu_ = HubMenu(found, update_.has_value());
+    menu_ = HubMenu(found, update_ ? update_->offer : UpdateOffer::kNone, host_.play_ok ? host_.play_ok() : true);
     selected_ = std::clamp(selected_, 0, int(menu_.size()) - 1);
 
     // the card's facts, again when the game data folder changes
@@ -137,13 +137,15 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     DrawStrip(dl, page.At(0, 132), page.At(770, 166), skin_);
     PaintText(dl, page.At(96, 138), kCaps(text::kStrip), color::kStripText, "Rock Band 3 for PC");
 
-    // the menu
+    // the menu, its items closer together when there are too many to fit
+    // above the help bar (Find Rock Band 3 and an update's two)
     const TextStyle item_style = kCaps(text::kHubMenu);
     const float top = found ? 212 : 200;
+    const float step = std::min(54.0f, (656.0f - top) / float(std::max<size_t>(menu_.size(), 1)));
     const auto item_rect = [&](int i) {
-        const float y = top + 54.0f * i;
+        const float y = top + step * i;
         const float w = TextWidth(item_style, HubItemName(menu_[size_t(i)].item)) / page.scale;
-        return ToRect(page.At(62, y), page.At(76 + w + 14, y + 52));
+        return ToRect(page.At(62, y), page.At(76 + w + 14, y + step - 2));
     };
     Rect bar;
     if (box_ || menu_.empty()) {
@@ -155,7 +157,7 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     for (int i = 0; i < int(menu_.size()); i++) {
         const HubEntry& e = menu_[size_t(i)];
         const std::string_view name = HubItemName(e.item);
-        const float y = top + 54.0f * i;
+        const float y = top + step * i;
         const Rect r = item_rect(i);
         const ImVec2 min = RectMin(r), max = RectMax(r);
         const ImU32 col = e.enabled ? color::kText : IM_COL32(242, 242, 242, 130);
@@ -168,9 +170,22 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         }
     }
 
-    // a tip under the menu, where Get update would run into it
+    // why Get update only opens the page, under the menu, where it fits above
+    // the help bar (with Find Rock Band 3 too it doesn't; the log says why)
+    if (update_ && update_->offer == UpdateOffer::kPage && !update_->why_not.empty()) {
+        float ty = top + step * float(menu_.size()) + 10;
+        const auto lines = WrapText(kPlain(text::kBody), update_->why_not, Px(600));
+        if (ty + text::kBodyLine * float(lines.size()) <= 660) {
+            for (const std::string& line : lines) {
+                PaintText(dl, page.At(76, ty), kPlain(text::kBody), IM_COL32(195, 199, 210, 255), line);
+                ty += text::kBodyLine;
+            }
+        }
+    }
+
+    // a tip under the menu, where the update's items would run into it
     if (found && !update_) {
-        const float y = top + 54.0f * float(menu_.size()) + 23;
+        const float y = top + step * float(menu_.size()) + 23;
         dl->AddRectFilled(page.At(76, y + 5), page.At(98, y + 13), IM_COL32(185, 184, 29, 255));
         PaintText(dl, page.At(108, y), kCaps(22), color::kText, "Tip");
         float ty = y + 28;
@@ -306,7 +321,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         if (songs > 0) line("Songs", Thousands(size_t(songs)), color::kText);
     }
     line("band3", update::ShownVersion(BuildTag()), color::kText);
-    if (update_) line("Newer nightly", *update_, color::kGood);
+    if (update_) line("Newer nightly", update_->date, color::kGood);
 
     // the controllers plugged in: how many, and RB3's icons for them
     std::vector<IconCell> icons;

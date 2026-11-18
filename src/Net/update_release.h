@@ -2,6 +2,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "update_install.h"
 
 // Reading GitHub's latest release of band3's nightlies (update_check.h), apart
 // from asking for it. Pure.
@@ -20,6 +21,9 @@ struct Release {
     // GitHub said it's ahead of this build (Order::kNewer), not just another
     // commit: false when the comparison couldn't be had
     bool confirmed = false;
+    // its zip for this build, when GitHub lists a SHA-256 for it (PickAsset):
+    // without one it can only be downloaded from its page
+    std::optional<Asset> asset;
 };
 
 // where a release's commit is from this build's, by GitHub's comparison of
@@ -50,6 +54,11 @@ std::optional<std::string> CommitOfBuildTag(std::string_view tag);
 // as the nightlies' zips and tags name it, with -dirty for uncommitted
 // changes; the tag as it is when it names no commit ("unknown")
 std::string ShownVersion(std::string_view tag);
+
+// the zip a nightly's tag names for `build`, as tools/publish_nightly.py
+// names it: slopband3-<commit>-<build>.zip. nullopt for a tag that isn't a
+// nightly's.
+std::optional<std::string> ZipName(std::string_view tag, std::string_view build);
 
 // the release in GitHub's reply for releases/latest, when it's a nightly with
 // a zip for `build` and a page on github.com; nullopt for anything else (a

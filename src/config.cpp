@@ -93,6 +93,8 @@ constexpr IniSetting kIniSettings[] = {
     {"game", "rb3e_mode", "rb3e_mode"},
     {"game", "song_speed", "song_speed"},
     {"game", "track_speed", "track_speed"},
+    {"game", "casual_timing", "casual_timing"},
+    {"game", "casual_timing_window", "casual_timing_window"},
     {"game", "unlock_clothing", "unlock_clothing"},
     {"game", "gold_on_all_difficulties", "gold_on_all_difficulties"},
     {"game", "game_origin_icons", "game_origin_icons"},

@@ -153,4 +153,44 @@ private:
     Clock::time_point retry_{};
 };
 
+// Notices a connected slot whose microphone has stopped: band3 reads nothing
+// from it, or only exact zeros, which a real microphone's noise floor never is.
+// The slot's loop then reopens the microphone, quickly at first, then rarely.
+//
+// Reopening restarts a recording that stalled. It can't mend SteamOS's
+// loopback: applications record each microphone only through WirePlumber's
+// alsa_loopback_device.* of it (the ALSA node itself is hidden from them), and
+// with the loopback's link to the microphone gone it goes on giving zeros,
+// which WirePlumber doesn't link again (tried 2026-11-17 by unlinking it: a new
+// recording got zeros too). A microphone muted from Steam's menu gives zeros
+// as well; the warnings say which it might be.
+class Watchdog {
+public:
+    static constexpr std::chrono::milliseconds kNoAudio{2000};
+    static constexpr std::chrono::milliseconds kOnlyZeros{3000};
+    static constexpr std::chrono::milliseconds kQuickRetry{3000};
+    static constexpr std::chrono::milliseconds kSlowRetry{30000};
+    static constexpr int kQuickRetries = 3;
+
+    enum class Fault { kNone, kNoAudio, kOnlyZeros };
+
+    // the slot connected: its microphone gets the full time before a fault
+    void Reset(Clock::time_point now);
+    // after each read: `bytes` read, `sound` whether any sample wasn't zero.
+    // True when sound came back after reopening, once.
+    bool Fed(size_t bytes, bool sound, Clock::time_point now);
+    // what to reopen the microphone for now, kNone for nothing
+    Fault Due(Clock::time_point now) const;
+    // it was reopened: the new recording gets the full time again
+    void Reopened(Clock::time_point now);
+
+    int reopens() const { return reopens_; }
+
+private:
+    Clock::time_point last_audio_{};
+    Clock::time_point last_sound_{};
+    Clock::time_point next_try_{};
+    int reopens_ = 0;
+};
+
 }

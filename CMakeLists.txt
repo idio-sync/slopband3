@@ -35,8 +35,10 @@ endif()
 # stays out, with stand-ins in src/port_stubs (README.md there says what's off)
 option(BAND3_PORT_STUBS "Leave out what the rexglue 0.11 port hasn't rebuilt yet" ON)
 if(BAND3_PORT_STUBS)
+    # Audio/pw_audio_driver.cpp: PipeWire playback (pipewire_audio) is a v0.10
+    # audio system; v0.11's audio is driver modules, so it waits for a v0.11 one
     list(FILTER BAND3_SOURCES EXCLUDE REGEX
-        "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
+        "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$|Audio/pw_audio_driver\\.cpp$)")
 else()
     list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/port_stubs/")
 endif()
@@ -135,6 +137,12 @@ if(UNIX AND NOT APPLE)
     set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)
     target_link_options(band3 PRIVATE "LINKER:--version-script=${BAND3_EXPORTS}")
     set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS ${BAND3_EXPORTS})
+endif()
+
+# dlopen, for libpipewire (src/Audio/pw_audio.cpp; its headers come from
+# cmake/pipewire.cmake)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(band3 PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 # UDP sockets for the RB3E network events (src/Net/events.cpp)

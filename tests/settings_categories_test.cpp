@@ -78,10 +78,12 @@ TEST_CASE("each category says in a line what it's for") {
 
 TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGame) == Names{"Folders", "Profile", "Startup"});
-    CHECK(Sections(Category::kGameplay) == Names{"Speed", "Unlocks", "Song list", "Venue", "Band"});
+    CHECK(Sections(Category::kGameplay) ==
+          Names{"Speed", "Timing", "Unlocks", "Song list", "Venue", "Band"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness", "Menus"});
     CHECK(Sections(Category::kGraphics) ==
-          Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "CRT TV (MiSTer)"});
+          Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "VR (experimental)",
+                "CRT TV (MiSTer)"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Microphones"});
     CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
@@ -156,7 +158,7 @@ TEST_CASE("no two rows a category shows share a label, whichever renderer runs")
         // what turns rows on, on
         for (const char* on : {"midi_drums", "midi_keys", "midi_guitar", "usb_mics", "http_enabled",
                                "events_enabled", "gocentral", "liveless", "liveless_rooms",
-                               "lastfm_enabled", "listenbrainz_enabled"}) {
+                               "lastfm_enabled", "listenbrainz_enabled", "vr"}) {
             t.store.values[on] = "true";
         }
         t.store.values["ha_mqtt_host"] = "broker";

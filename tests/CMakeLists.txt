@@ -117,6 +117,7 @@ add_executable(band3_tests
     song_inventory_test.cpp
     song_id_test.cpp
     modifiers_test.cpp
+    casual_timing_test.cpp
     overshell_pc_menu_test.cpp
     pc_text_test.cpp
     online_test.cpp
@@ -132,6 +133,11 @@ add_executable(band3_tests
     master_volume_test.cpp
     scrobble_test.cpp
     update_release_test.cpp
+    update_install_test.cpp
+    sha256_test.cpp
+    zip_reader_test.cpp
+    update_apply_test.cpp
+    update_notice_test.cpp
     port_mapping_protocol_test.cpp
     port_mapping_lifecycle_test.cpp
     native_socket_test.cpp
@@ -308,6 +314,11 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/scrobble_protocol.cpp
     ${BAND3_ROOT}/src/Net/song_requests_protocol.cpp
     ${BAND3_ROOT}/src/Net/update_release.cpp
+    ${BAND3_ROOT}/src/Net/update_install.cpp
+    ${BAND3_ROOT}/src/Net/sha256.cpp
+    ${BAND3_ROOT}/src/Net/zip_reader.cpp
+    ${BAND3_ROOT}/src/Net/update_apply.cpp
+    ${BAND3_ROOT}/src/Net/update_notice.cpp
     ${BAND3_ROOT}/src/paths.cpp
     ${BAND3_ROOT}/src/Render/capture_file.cpp
     ${BAND3_ROOT}/src/Render/frame_compose.cpp

@@ -15,6 +15,10 @@ out/package/slopband3-<commit>-<build folder>.zip, everything under a band3 fold
     SDK's licenses folder (SDL3), and FFmpeg's (its libraries, from deps/), which the
     build writes beside them (cmake/ffmpeg.cmake)
   README.txt: what to install, where the game files go, and where the source is
+  files.txt: every other file in the zip, one per line, relative to band3/ with
+    forward slashes. Written last. An installed band3 reads it to install a
+    newer nightly over itself (src/Net/update_apply.h): which files are its own
+    to move aside, and which the new build brings.
 
 No game files: the player brings their own. band3.map goes beside the zip
 (slopband3-<commit>-<build folder>.map), not in it: it resolves the frames a crash
@@ -258,6 +262,10 @@ def main(argv):
         write_text(z, "band3/README.txt", readme(commit, full_commit, windows, dirty,
                                                  any(f.startswith("libavcodec.so.") for f in files),
                                                  older_cpu_build(build_dir)))
+        # last, so it lists every other entry
+        listed = [n.removeprefix("band3/") for n in z.namelist()
+                  if n.startswith("band3/") and not n.endswith("/")]
+        write_text(z, "band3/files.txt", "".join(n + "\n" for n in listed))
         packed = z.namelist()
 
     print(zip_path)

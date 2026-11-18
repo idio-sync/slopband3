@@ -51,8 +51,13 @@ variable is shown locked.
 A few settings worth knowing about:
 
 - **Settings > Game** has the [folders](#folders), the [profile](#profiles) and, for nightly
-  builds, **Check for updates**: when it's on, the menu shows **Get update** while a newer
-  nightly is out, which opens its page on GitHub. Nothing is installed for you.
+  builds, **Check for updates**: when it's on, the menu shows **Update now** while a newer
+  nightly is out. It downloads the nightly, installs it over the build you have and restarts
+  band3 on the menu; your settings, saves and game files aren't touched. Where band3 can't do
+  that (for example, its folder can't be written to), the menu shows **Get update** instead,
+  which opens the nightly's page on GitHub, and says why. After an update, **Go back to
+  `<commit>`** under Check for updates puts back the build you had before, and you can switch
+  between the two that way.
 - **Settings > Graphics > Renderer** is Native (the default on Windows and on a Steam Deck) or
   Emulated (the default on other Linux machines). Changing to or from Native restarts band3 at
   Play. See [which settings apply](native-renderer.md#which-settings-apply).

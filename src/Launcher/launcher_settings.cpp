@@ -91,6 +91,12 @@ constexpr Choice kScreenCorners[] = {{"top_left", "Top left"},
 constexpr Choice kUpdateChecks[] = {{"ask", "Ask me"}, {"on", "On"}, {"off", "Off"}};
 
 // renderer_mode.h's RendererLabel
+// vr_viewpoint's (src/Render/vr_venue.h)
+constexpr Choice kVrViewpoints[] = {{"game_camera", "Game camera"},
+                                    {"front_row", "Front row"},
+                                    {"on_stage", "On stage"},
+                                    {"venue", "Behind the crowd"}};
+
 constexpr Choice kRenderers[] = {
     {"native", "Native"},
     {"emulated", "Emulated"},
@@ -186,6 +192,7 @@ constexpr Choice kHttpAddresses[] = {
 };
 
 constexpr Condition kWithMidiDrums{"midi_drums", "true"};
+constexpr Condition kWithCasualTiming{"casual_timing", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
@@ -198,6 +205,7 @@ constexpr Condition kWithLiveless{"liveless", "true"};
 constexpr Condition kWithHotspot{"wifi_hotspot", "true"};
 constexpr Condition kWithCrt{"crt_output", "true"};
 constexpr Condition kWithFpsCounter{"debug_overlay", "true"};
+constexpr Condition kWithVr{"vr", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
 constexpr Condition kWithRequests{"requests_enabled", "true"};
 // a broker's host turns Home Assistant's MQTT on
@@ -256,8 +264,10 @@ constexpr Setting kSettings[] = {
     {.cvar = "update_check", .category = kGame, .section = "Startup",
      .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
      .about = "As the launcher opens, asks GitHub whether a newer nightly is out, and if so "
-              "offers Get update, which opens its page. Nothing is downloaded or installed. "
-              "Only the nightly builds check."},
+              "offers Update now, which downloads it, installs it over this build and restarts "
+              "band3. Nothing is downloaded until you pick it. Where it can't install itself "
+              "(a folder band3 can't write to), Get update opens its page instead. Only the "
+              "nightly builds check."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip the splash screens", .widget = kCheckbox,
      .about = "Goes straight to the title screen, past the logos, once the game has loaded."},
@@ -277,6 +287,16 @@ constexpr Setting kSettings[] = {
      .widget = kFloatSlider, .range = kSpeeds, .unit = "x",
      .about = "How fast the notes come down the track: faster spaces them out. From the next "
               "song."},
+    {.cvar = "casual_timing", .category = kGameplay, .section = "Timing",
+     .label = "Casual timing", .widget = kCheckbox,
+     .about = "Keeps the timing windows from shrinking on fast runs of notes. Songs played "
+              "with it save no score, as with autoplay. Not while the band is online."},
+    {.cvar = "casual_timing_window", .category = kGameplay, .section = "Timing",
+     .label = "Smallest window", .widget = kIntSlider, .range = Range{0, 150, 5}, .unit = "ms",
+     .shown_when = kWithCasualTiming,
+     .about = "How small a note's window can get, each side. At 150, windows never shrink, "
+              "as in Guitar Hero: Van Halen; at 0 it's the game's own timing. A window is "
+              "never wider than the track's: 100 ms, 125 on Pro Guitar."},
     {.cvar = "unlock_clothing", .category = kGameplay, .section = "Unlocks",
      .label = "Unlock all clothing", .widget = kCheckbox,
      .about = "Every piece of clothing, tattoo and face paint, and the video venues, without "
@@ -462,6 +482,29 @@ constexpr Setting kSettings[] = {
      .about = "Threads that unpack a song's or a camera cut's new textures and meshes, so the "
               "picture holds for less time. On a processor with four threads or fewer, 1 or "
               "Off leaves more of it to the game."},
+    // VR (src/Render/xr_present.h); the rest of vr_* stay in Advanced
+    {.cvar = "vr", .category = kGraphics, .section = "VR (experimental)",
+     .label = "VR headset", .widget = kCheckbox, .renderers = kWithNative, .windows_only = true,
+     .about = "Shows the game in a VR headset through OpenXR: the venue in 3D, the track in "
+              "front of you, the HUD and menus on panels. Start SteamVR, with the headset "
+              "connected, before band3. More VR settings are in Advanced > Native renderer."},
+    {.cvar = "vr_viewpoint", .category = kGraphics, .section = "VR (experimental)",
+     .label = "Where you stand", .widget = kCombo, .choices = kVrViewpoints,
+     .shown_when = kWithVr, .renderers = kWithNative, .windows_only = true,
+     .about = "Where you are in the venue during songs. Game camera: where the game's camera is, "
+              "the venue in 3D through a window that follows its cuts. Front row, On stage and "
+              "Behind the crowd stay put and draw the whole band and crowd, which asks much "
+              "more of the graphics card."},
+    {.cvar = "vr_window_width", .category = kGraphics, .section = "VR (experimental)",
+     .label = "Window width", .widget = kFloatSlider, .range = Range{60, 150, 5},
+     .unit = "degrees", .shown_when = kWithVr, .renderers = kWithNative, .windows_only = true,
+     .about = "How wide the game camera's window looks. Each camera shot fills it, so a close-up "
+              "is magnified. Past about 100 a headset's edges may cut it off."},
+    {.cvar = "vr_eye_scale", .category = kGraphics, .section = "VR (experimental)",
+     .label = "Eye resolution", .widget = kFloatSlider, .range = Range{0.5, 1.5, 0.05},
+     .unit = "x", .shown_when = kWithVr, .renderers = kWithNative, .windows_only = true,
+     .about = "From Front row, On stage or Behind the crowd: each eye's resolution, times the "
+              "headset's own. Lower is quicker and a little softer."},
     // the CRT output (src/Groovy/groovy_sender.h)
     {.cvar = "crt_output", .category = kGraphics, .section = "CRT TV (MiSTer)",
      .label = "Play on a CRT TV", .widget = kCheckbox, .renderers = kWithNative,

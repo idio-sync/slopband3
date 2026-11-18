@@ -1,5 +1,6 @@
 #include "hub_model.h"
 #include <algorithm>
+#include <cctype>
 #include "src/History/score_history.h"
 #include "src/Input/instruments.h"
 
@@ -14,14 +15,21 @@ uint32_t U32(std::span<const uint8_t> bytes, size_t at) {
 
 }
 
-std::vector<HubEntry> HubMenu(bool game_found, bool update) {
+std::vector<HubEntry> HubMenu(bool game_found, UpdateOffer update, bool play_ok) {
     std::vector<HubEntry> out;
     if (!game_found) out.push_back({HubItem::kFindGame});
-    out.push_back({HubItem::kPlay, game_found});
+    out.push_back({HubItem::kPlay, game_found && play_ok});
     for (const HubItem item : {HubItem::kSettings, HubItem::kMusicVideos, HubItem::kTestControllers}) {
         out.push_back({item});
     }
-    if (update) out.push_back({HubItem::kGetUpdate});
+    switch (update) {
+    case UpdateOffer::kNone: break;
+    case UpdateOffer::kPage: out.push_back({HubItem::kGetUpdate}); break;
+    case UpdateOffer::kInstall:
+        out.push_back({HubItem::kUpdateNow});
+        out.push_back({HubItem::kOpenReleasePage});
+        break;
+    }
     out.push_back({HubItem::kReportBug});
     out.push_back({HubItem::kQuit});
     return out;
@@ -35,10 +43,44 @@ std::string_view HubItemName(HubItem item) {
     case HubItem::kMusicVideos: return "Music Videos";
     case HubItem::kTestControllers: return "Test Controllers";
     case HubItem::kGetUpdate: return "Get update";
+    case HubItem::kUpdateNow: return "Update now";
+    case HubItem::kOpenReleasePage: return "Open release page";
     case HubItem::kReportBug: return "Report a Bug";
     case HubItem::kQuit: return "Quit";
     }
     return "";
+}
+
+std::string WhyNoInstall(const InstallFacts& facts) {
+    // the first that fails: what's out of the player's hands, then what they
+    // can fix, the folder last (Writable makes update/ to try it)
+    if (!facts.confirmed) return "GitHub couldn't confirm it's newer than this build, so it isn't installed from here.";
+    if (!facts.asset) return "GitHub lists no checksum for its download, so it isn't installed from here.";
+    if (!facts.may_install) return "This build is for processors without AVX2, and that one needs AVX2.";
+    if (!facts.named_right) return "band3 was renamed, so it can't update itself.";
+    if (!facts.only_instance) return "Another band3 is running from this folder.";
+    if (!facts.writable) return "band3's folder can't be written to, so it can't update itself.";
+    return "";
+}
+
+std::string DownloadingLine(std::string_view date, int64_t received, int64_t total) {
+    // rounded down, so it never says it's all there before it is
+    const auto mb = [](int64_t bytes) {
+        const int64_t tenths = std::max<int64_t>(0, bytes) / 100000;
+        return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10);
+    };
+    const std::string what = "Downloading the " + std::string(date) + " nightly: ";
+    if (received <= 0) return what + mb(total) + " MB";
+    return what + mb(received) + " of " + mb(std::max(total, received)) + " MB";
+}
+
+std::string AsSentence(std::string_view reason) {
+    std::string out(reason);
+    while (!out.empty() && (out.back() == ' ' || out.back() == '\n')) out.pop_back();
+    if (out.empty()) return out;
+    out[0] = char(std::toupper(static_cast<unsigned char>(out[0])));
+    if (out.back() != '.' && out.back() != '!' && out.back() != '?') out += '.';
+    return out;
 }
 
 std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb) {

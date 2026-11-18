@@ -977,6 +977,22 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   and "in game, the others keep their players ..." (the older "a controller left out feeds no
   player" now says GameStarted for its in-game half); band3_tests 1935/1935. In game: boot + song
   pass; no controllers here to leave out (E's ruling), so the close-up itself is unit-checked only.
+- Main merged in (2026-11-18, the user's "proceed" to the suggested order): main's 8 commits
+  since the fork (b127f1c: casual timing, Deluxe counts per shared-part player, PipeWire audio
+  and mic watchdog, USB mic reopen, VR settings in Graphics, nightly updates in place from the
+  launcher). Only src/band3_app.h conflicted: the branch's v0.11 app kept, main's changes put
+  in by hand (update::RecoverAtStart in OnInit, the launcher decision's update_unfinished).
+  Ported to v0.11 headers: casual_timing.cpp (rex/ppc/hook.h, rex/logging/logger.h),
+  usb_mic.cpp (std::format), update_startup.cpp (rex::platform::GetExecutableFolder,
+  rex::string::PathToUTF8, rex::log::Flush). Not ported, gaps: PipeWire playback
+  (pw_audio_driver.cpp is a v0.10 IAudioSystem; left out like the port stubs, so
+  pipewire_audio does nothing on v0.11 and mics record through SDL; main's nightly asks for
+  PipeWire with BAND3_REQUIRE_PIPEWIRE, which on v0.11 guards nothing until a v0.11 audio
+  driver exists), and main's "don't close the window while an update installs"
+  (OnWindowCloseRequested; v0.11's TitleApp has no close hook — an update cut off is undone at
+  the next start by RecoverAtStart). Checked: band3 builds, band3_tests 2001/2001, boot + song
+  pass, a song with casual_timing on logs "casual timing: on for this song" and plays, the
+  launcher draws.
 - Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
   option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
   v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK

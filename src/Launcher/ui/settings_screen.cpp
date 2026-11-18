@@ -248,6 +248,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
             return xuid == store.last_used ? "Player 1" : "";
         }
         case Control::kNewProfile: return "Add";
+        case Control::kGoBack: return "Restart";
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
@@ -599,6 +600,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kNewProfile:
         if (delta == 0) OpenProfileTyping(row, 0, "");
+        break;
+    case Control::kGoBack:
+        if (delta == 0 && host_.go_back) host_.go_back();
         break;
     case Control::kLightsDevice: {
         const std::vector<DeviceRow> devices = Devices();
@@ -1168,6 +1172,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
         options_.save_backups = save_import_.HasBackups();
     }
     EnsureProfiles();
+    options_.go_back = host_.go_back && host_.go_back_commit ? host_.go_back_commit() : "";
     devices_.Refresh(model_, category_);
 
     // the rows showing, before the input moves over them
@@ -1457,7 +1462,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         const bool action = r.kind == RowKind::kControl &&
                             (r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
-                             r.control == Control::kSdkSettings ||
+                             r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
         look.value_caps = toggle || action;
@@ -1682,6 +1687,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kNewProfile:
             about = "Adds a profile with a save of its own, for another player's band and career. "
                     "Players can also make one as they sign in.";
+            break;
+        case Control::kGoBack:
+            about = "Puts back the build band3 had before its last update, and restarts band3 on it. "
+                    "The build you have now is kept, so you can switch back to it here.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;

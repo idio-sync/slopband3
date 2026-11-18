@@ -103,4 +103,33 @@ void Slot::Disconnected() {
     retry_ = {};
 }
 
+void Watchdog::Reset(Clock::time_point now) {
+    last_audio_ = last_sound_ = now;
+    next_try_ = {};
+    reopens_ = 0;
+}
+
+bool Watchdog::Fed(size_t bytes, bool sound, Clock::time_point now) {
+    if (bytes > 0) last_audio_ = now;
+    if (!sound) return false;
+    last_sound_ = now;
+    if (reopens_ == 0) return false;
+    reopens_ = 0;
+    next_try_ = {};
+    return true;
+}
+
+Watchdog::Fault Watchdog::Due(Clock::time_point now) const {
+    if (now < next_try_) return Fault::kNone;
+    if (now - last_audio_ >= kNoAudio) return Fault::kNoAudio;
+    if (now - last_sound_ >= kOnlyZeros) return Fault::kOnlyZeros;
+    return Fault::kNone;
+}
+
+void Watchdog::Reopened(Clock::time_point now) {
+    reopens_++;
+    last_audio_ = last_sound_ = now;
+    next_try_ = now + (reopens_ < kQuickRetries ? kQuickRetry : kSlowRetry);
+}
+
 }

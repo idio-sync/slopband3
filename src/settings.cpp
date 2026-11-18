@@ -156,6 +156,17 @@ REXCVAR_DEFINE_DOUBLE(track_speed, 1.0, "Band3/Game",
     "twice as far apart. Applies from the next song")
     .range(0.1, 10.0);
 
+REXCVAR_DEFINE_BOOL(casual_timing, false, "Band3/Game",
+    "Keeps the timing windows from shrinking on fast runs of notes, down to "
+    "casual_timing_window. A song played with it on saves no score, as with autoplay. Not "
+    "while the band is online");
+
+REXCVAR_DEFINE_INT32(casual_timing_window, 150, "Band3/Game",
+    "With casual_timing on: the smallest a note's timing window gets, each side, in ms. A "
+    "window is never wider than the track's own (100 ms, 125 on Pro Guitar), so 150 means "
+    "windows never shrink, as in Guitar Hero: Van Halen. 0 is the game's own timing")
+    .range(0, 150);
+
 REXCVAR_DEFINE_BOOL(unlock_clothing, false, "Band3/Game",
     "Unlock every piece of clothing, tattoo and face paint for your characters, and the "
     "video venues, without earning them (RB3Enhanced's UnlockClothing)");
@@ -188,9 +199,10 @@ REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
 
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
-    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Get update "
-    "(which opens the release's page) when there is one: on, off, or ask, which the launcher "
-    "asks once. Only the nightly builds check; nothing is downloaded or installed")
+    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "
+    "(which downloads it, installs it over this build and restarts band3) when there is one: "
+    "on, off, or ask, which the launcher asks once. Only the nightly builds check; nothing is "
+    "downloaded until Update now is picked")
     .allowed({"ask", "on", "off"});
 
 // Band3/Graphics
@@ -1240,10 +1252,9 @@ REXCVAR_DEFINE_BOOL(vr, false, "Band3/Advanced/Native renderer",
     "Experimental: show the native renderer's picture in a VR headset through OpenXR "
     "(Windows), each eye drawn from where it is in the venue (vr_viewpoint), the track, the HUD "
     "and the menus on a panel in front of you (vr_hud). "
-    "Needs the native renderer and an OpenXR runtime, such as SteamVR, which starting it "
-    "opens; the window shows the left eye")
-    .lifecycle(Lifecycle::kRequiresRestart)
-    .debug_only();
+    "Needs the native renderer and an OpenXR runtime such as SteamVR: start it, with the "
+    "headset connected, before band3. The window shows the left eye")
+    .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(vr_viewpoint, "game_camera", "Band3/Advanced/Native renderer",
     "With vr: where you are in the venue during songs. game_camera: where the game's camera "
@@ -1254,8 +1265,7 @@ REXCVAR_DEFINE_STRING(vr_viewpoint, "game_camera", "Band3/Advanced/Native render
     "where the band and the crowd are, stay put whatever the game's camera does, and draw "
     "the whole band and every crowd in every shot (as vr_show_all). Menus are always seen "
     "through the game camera's window. Takes effect at once")
-    .allowed({"game_camera", "front_row", "on_stage", "venue"})
-    .debug_only();
+    .allowed({"game_camera", "front_row", "on_stage", "venue"});
 
 REXCVAR_DEFINE_STRING(vr_viewpoint_offset, "", "Band3/Advanced/Native renderer",
     "With vr and vr_viewpoint front_row, on_stage or venue: moves that place, as right,ahead,up "
@@ -1283,8 +1293,7 @@ REXCVAR_DEFINE_DOUBLE(vr_eye_scale, 0.8, "Band3/Advanced/Native renderer",
     "this times the headset's size for it and stretched to fit, for less GPU time where the "
     "whole band and every crowd are drawn (0.8: two thirds of the pixels, a little softer). "
     "1 draws it at the headset's size. Takes effect at once")
-    .range(0.5, 1.5)
-    .debug_only();
+    .range(0.5, 1.5);
 
 REXCVAR_DEFINE_DOUBLE(vr_window_eye_scale, 1.0, "Band3/Advanced/Native renderer",
     "With vr: as vr_eye_scale, while the eyes see the venue through the game camera's window "
@@ -1313,8 +1322,7 @@ REXCVAR_DEFINE_DOUBLE(vr_window_width, 100.0, "Band3/Advanced/Native renderer",
     "at the last recenter, its height following at 16:9. It stays this size at every cut: "
     "the game's picture fills it, so a narrow shot is magnified and its depth flattened, as "
     "a long lens does. Takes effect at once")
-    .range(20.0, 150.0)
-    .debug_only();
+    .range(20.0, 150.0);
 
 REXCVAR_DEFINE_DOUBLE(vr_window_max_squeeze, 2.0, "Band3/Advanced/Native renderer",
     "With vr, during songs: how much the game camera's window may flatten a narrow shot's "
@@ -1648,6 +1656,19 @@ REXCVAR_DEFINE_BOOL(launcher, false, "Band3/Advanced/Startup",
     "line (--launcher), e.g. in Steam's launch options, or the environment; a value in "
     "band3.toml is ignored, and it's cleared once read, so \"Save to config\" can't keep it")
     .lifecycle(Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(pipewire_audio, false, "Band3/Advanced/Startup",
+    "Linux, experimental: play the game's sound and record the USB mics through PipeWire "
+    "itself, in its realtime thread, instead of through SDL, with short buffers "
+    "(pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about "
+    "one buffer a side after it's recorded. Without PipeWire, SDL plays as before")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_INT32(pipewire_audio_frames, 256, "Band3/Advanced/Startup",
+    "With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is "
+    "5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS)")
+    .range(32, 4096)
+    .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_INT32(relaunch_wait_pid, 0, "Band3/Advanced/Startup",
     "Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for "

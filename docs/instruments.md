@@ -271,7 +271,8 @@ xinput`, and both score in game.
 With `duplicate_parts` (**Players can share a part**, Settings > Gameplay), more than one
 player can pick the same part, such as two guitarists or two drummers, up to the game's four
 players. Each gets a track of their own, at their own difficulty, and plays their own notes,
-overdrive and streak.
+overdrive and streak. On Rock Band 3 Deluxe, each also gets their own end-of-song count of
+missed notes and their own full-combo ring.
 
 - Any instrument joins any player slot, and more than two guitars can join.
 - Only in Quickplay songs and setlists. Career, tour, battles, training and practice keep

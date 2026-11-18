@@ -67,6 +67,11 @@ struct SettingsScreenHost {
     std::function<void()> sdk_settings;
     // in game: restarts band3 now, for changes that wait for the next start
     std::function<void()> restart;
+    // the launcher's Go back row: the commit it goes back to ("" while there's
+    // none to go back to), and what selecting it does (asks, then goes back
+    // and restarts band3). Without them the row isn't shown.
+    std::function<std::string()> go_back_commit;
+    std::function<void()> go_back;
 };
 
 class SettingsScreen {
