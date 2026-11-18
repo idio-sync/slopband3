@@ -10,10 +10,14 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "generated/band3_init.h"
+#include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/settings.h"
@@ -872,3 +876,352 @@ extern "C" REX_FUNC(Player__GetScoreForStars) {
 extern "C" REX_FUNC(GemPlayer__GetNumStars) {
     WithPlayerDifficulty<__imp__GemPlayer__GetNumStars>(ctx, base);
 }
+
+// Rock Band 3 Deluxe's note counts ----------------------------------------------
+//
+// Deluxe counts each player's hits, misses and notes let by in a callback object
+// per instrument (dx/track/callbacks: fc_<instrument>_callback, made by
+// dx_create_instrument_callback from dx_add_player_sinks, then added to the
+// player), and keeps the counts and full-combo flags in script variables named
+// for the instrument (num_gems_pass_guitar, guitar_combo_broken). Two guitarists
+// shared them all: the second's callback replaced the first's, so both tracks'
+// end-of-song count of missed notes (and full-combo ring, and results FC mark)
+// were the second player's.
+//
+// So a later player of an instrument gets a key of its own,
+// <instrument>_slot<slot> (guitar_slot1). Its callback is made with that key, so the variables the callback
+// sets are its own, and it's the callback added to that player. Where Deluxe
+// reads or sets one of those variables by a player's instrument for a later
+// player (its callback's $this, or $player in a loop over the players), it's the
+// key's. One set for no player (Deluxe's reset each song) is set for every key
+// too. Deluxe's scripts stay as they are, and with no part shared nothing
+// changes. A later player's callback object stays after its song, as the first
+// player's does, until a song with that key makes another.
+
+extern "C" void __imp__DataArray__Execute(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__DataVar(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__DataSetVar(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(DataNode__Evaluate);
+REX_EXTERN(DataNode__GetObj);
+REX_EXTERN(DataNode__op_assign);
+REX_EXTERN(DataVariable);
+
+namespace {
+// DataArray: nodes +0, size (short) +8; a DataNode is 8 bytes, value +0, type +4
+constexpr uint32_t kArraySize = 8;
+constexpr uint32_t kNodeSize = 8;
+// gDataThis, the script's $this (DataThis)
+constexpr uint32_t kDataThis = 0x82E05DB4;
+// a DataNode below the hooked frame, above the calls' frames (CallContext)
+constexpr uint32_t kTempNode = 0x300;
+
+// the variables Deluxe keeps a player's counts in: prefix + instrument, or
+// instrument + suffix
+constexpr std::string_view kKeyedPrefixes[] = {"num_gems_hit_", "num_gems_pass_", "num_gems_miss_",
+                                               "solo_box_up_"};
+constexpr std::string_view kKeyedSuffixes[] = {"_firstnote", "_finalnote", "_missed_once",
+                                               "_combo_broken"};
+
+struct DeluxeKey {
+    std::string instrument;
+    std::string key;  // <instrument>_slot<slot>
+};
+
+// Scripts run on the game's thread alone, so none of this is locked.
+// the symbols (their text's guest address) of the commands looked for
+struct DeluxeSymbols {
+    bool ready = false;
+    uint32_t add_player_sinks = 0;
+    uint32_t create_callback = 0;
+    uint32_t add_sink = 0;
+    uint32_t player = 0;
+    uint32_t vocals = 0;
+} g_dx;
+// since the last dx_add_player_sinks: each instrument's first player, each later
+// player's key, and each callback object's player (guest addresses)
+std::map<std::string, uint32_t, std::less<>> g_dx_first;
+std::map<uint32_t, DeluxeKey> g_dx_later;
+std::map<uint32_t, uint32_t> g_dx_callbacks;
+// symbols made for keyed names: a symbol lasts for good
+std::unordered_map<std::string, uint32_t> g_dx_symbols;
+
+struct Node {
+    uint32_t value = 0;
+    uint32_t type = 0;
+};
+
+std::string_view GuestText(uint8_t* base, uint32_t addr) {
+    if (!addr) return {};
+    const char* s = reinterpret_cast<const char*>(base + addr);
+    return {s, strnlen(s, 256)};
+}
+
+uint32_t SymbolOf(uint32_t r1, const PPCRegister& r13, uint8_t* base, const std::string& text) {
+    if (const auto it = g_dx_symbols.find(text); it != g_dx_symbols.end()) return it->second;
+    PPCContext call = CallContext(r1, r13);
+    const uint32_t value = band3::Symbol(call, base, text.c_str()).value(base);
+    if (value) g_dx_symbols.emplace(text, value);
+    return value;
+}
+
+int ArraySize(uint8_t* base, uint32_t array) {
+    return static_cast<int16_t>(REX_LOAD_U16(array + kArraySize));
+}
+
+// node `index` of `array`, evaluated (copied: evaluation reuses its nodes)
+Node Evaluate(uint32_t r1, const PPCRegister& r13, uint8_t* base, uint32_t array, int index) {
+    PPCContext call = CallContext(r1, r13);
+    call.r3.u64 = Load32(base, array) + index * kNodeSize;
+    DataNode__Evaluate(call, base);
+    return {Load32(base, call.r3.u32), Load32(base, call.r3.u32 + 4)};
+}
+
+// a symbol's or string's text
+std::string NodeText(uint8_t* base, const Node& n) {
+    if (n.type == band3::kDataSymbol) return std::string(GuestText(base, n.value));
+    if (n.type == band3::kDataString) return std::string(GuestText(base, Load32(base, n.value)));
+    return {};
+}
+
+// runs the command with a symbol in place of its node `index`
+template <void (*Original)(PPCContext&, uint8_t*)>
+void RunWithSymbol(PPCContext& ctx, uint8_t* base, uint32_t array, int index, uint32_t symbol) {
+    const uint32_t node = Load32(base, array) + index * kNodeSize;
+    const uint32_t value = Load32(base, node);
+    const uint32_t type = Load32(base, node + 4);
+    REX_STORE_U32(node, symbol);
+    REX_STORE_U32(node + 4, band3::kDataSymbol);
+    Original(ctx, base);
+    REX_STORE_U32(node, value);
+    REX_STORE_U32(node + 4, type);
+}
+
+// `name` with `key` for `instrument`, when it's a variable Deluxe keeps a
+// player's counts in
+std::optional<std::string> KeyedName(std::string_view name, std::string_view instrument,
+                                     std::string_view key) {
+    for (const std::string_view prefix : kKeyedPrefixes) {
+        if (name.size() == prefix.size() + instrument.size() && name.starts_with(prefix) &&
+            name.ends_with(instrument)) {
+            return std::string(prefix) + std::string(key);
+        }
+    }
+    for (const std::string_view suffix : kKeyedSuffixes) {
+        if (name.size() == instrument.size() + suffix.size() && name.starts_with(instrument) &&
+            name.ends_with(suffix)) {
+            return std::string(key) + std::string(suffix);
+        }
+    }
+    return std::nullopt;
+}
+
+// the object the scripts call `name`, or 0
+uint32_t FindObject(uint32_t r1, const PPCRegister& r13, uint8_t* base, const std::string& name) {
+    const uint32_t symbol = SymbolOf(r1, r13, base, name);
+    if (!symbol) return 0;
+    const uint32_t node = r1 - kTempNode;
+    REX_STORE_U32(node, symbol);
+    REX_STORE_U32(node + 4, band3::kDataSymbol);
+    PPCContext call = CallContext(r1, r13);
+    call.r3.u64 = node;
+    call.r4.u64 = 0;
+    DataNode__GetObj(call, base);
+    return call.r3.u32;
+}
+
+// the script variable a symbol names
+uint32_t Variable(uint32_t r1, const PPCRegister& r13, uint8_t* base, uint32_t symbol) {
+    PPCContext call = CallContext(r1, r13);
+    call.r3.u64 = symbol;
+    DataVariable(call, base);
+    return call.r3.u32;
+}
+
+void Assign(uint32_t r1, const PPCRegister& r13, uint8_t* base, uint32_t to, uint32_t from) {
+    PPCContext call = CallContext(r1, r13);
+    call.r3.u64 = to;
+    call.r4.u64 = from;
+    DataNode__op_assign(call, base);
+}
+
+// sets variable `name` to 0, as Deluxe's reset each song leaves its own
+void ClearVariable(uint32_t r1, const PPCRegister& r13, uint8_t* base, const std::string& name) {
+    const uint32_t symbol = SymbolOf(r1, r13, base, name);
+    if (!symbol) return;
+    const uint32_t zero = r1 - kTempNode;
+    REX_STORE_U32(zero, 0);
+    REX_STORE_U32(zero + 4, band3::kDataInt);
+    Assign(r1, r13, base, Variable(r1, r13, base, symbol), zero);
+}
+
+// sets variable `to` to variable `from`'s value
+void CopyVariable(uint32_t r1, const PPCRegister& r13, uint8_t* base, const std::string& from,
+                  const std::string& to) {
+    const uint32_t from_symbol = SymbolOf(r1, r13, base, from);
+    const uint32_t to_symbol = SymbolOf(r1, r13, base, to);
+    if (!from_symbol || !to_symbol) return;
+    Assign(r1, r13, base, Variable(r1, r13, base, to_symbol), Variable(r1, r13, base, from_symbol));
+}
+
+// the player a script is counting for: its callback's when $this is one, or
+// $player's
+uint32_t ScriptPlayer(uint32_t r1, const PPCRegister& r13, uint8_t* base) {
+    if (const auto it = g_dx_callbacks.find(Load32(base, kDataThis)); it != g_dx_callbacks.end()) {
+        return it->second;
+    }
+    const uint32_t player = Variable(r1, r13, base, g_dx.player);
+    return Load32(base, player + 4) == band3::kDataObject ? Load32(base, player) : 0;
+}
+
+bool IsFirstPlayer(uint32_t player) {
+    for (const auto& [instrument, first] : g_dx_first) {
+        if (first == player) return true;
+    }
+    return false;
+}
+
+void PrepareDeluxeSymbols(PPCContext& ctx, uint8_t* base) {
+    g_dx.ready = true;
+    g_dx.add_player_sinks = SymbolOf(ctx.r1.u32, ctx.r13, base, "dx_add_player_sinks");
+    g_dx.create_callback = SymbolOf(ctx.r1.u32, ctx.r13, base, "dx_create_instrument_callback");
+    g_dx.add_sink = SymbolOf(ctx.r1.u32, ctx.r13, base, "add_sink");
+    g_dx.player = SymbolOf(ctx.r1.u32, ctx.r13, base, "player");
+    g_dx.vocals = SymbolOf(ctx.r1.u32, ctx.r13, base, "vocals");
+}
+
+// {dx_create_instrument_callback instrument player slot}: a later player of the
+// instrument gets a callback by its key
+void CreateCallback(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    const uint32_t r1 = ctx.r1.u32;
+    const Node instrument = Evaluate(r1, ctx.r13, base, array, 1);
+    const Node player = Evaluate(r1, ctx.r13, base, array, 2);
+    const Node slot = Evaluate(r1, ctx.r13, base, array, 3);
+    const std::string name = NodeText(base, instrument);
+    if (instrument.type != band3::kDataSymbol || name.empty() || instrument.value == g_dx.vocals ||
+        player.type != band3::kDataObject || !player.value) {
+        __imp__DataArray__Execute(ctx, base);
+        return;
+    }
+
+    const auto first = g_dx_first.find(name);
+    if (first == g_dx_first.end() || first->second == player.value) {
+        g_dx_first[name] = player.value;
+        g_dx_later.erase(player.value);
+        __imp__DataArray__Execute(ctx, base);
+        if (const uint32_t callback = FindObject(r1, ctx.r13, base, "fc_" + name + "_callback")) {
+            g_dx_callbacks[callback] = player.value;
+        }
+        return;
+    }
+
+    const int32_t slot_num = slot.type == band3::kDataInt
+                                 ? static_cast<int32_t>(slot.value)
+                                 : static_cast<int32_t>(g_dx_later.size()) + 1;
+    const std::string key = name + "_slot" + std::to_string(slot_num);
+    const uint32_t key_symbol = SymbolOf(r1, ctx.r13, base, key);
+    if (!key_symbol) {
+        __imp__DataArray__Execute(ctx, base);
+        return;
+    }
+    g_dx_later[player.value] = {name, key};
+    // its counts start afresh, as its callback's do
+    for (const std::string_view prefix : kKeyedPrefixes) {
+        ClearVariable(r1, ctx.r13, base, std::string(prefix) + key);
+    }
+    for (const std::string_view suffix : kKeyedSuffixes) {
+        ClearVariable(r1, ctx.r13, base, key + std::string(suffix));
+    }
+    RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 1, key_symbol);
+    if (const uint32_t callback = FindObject(r1, ctx.r13, base, "fc_" + key + "_callback")) {
+        g_dx_callbacks[callback] = player.value;
+    }
+    REXLOG_INFO("duplicate_parts: Deluxe counts player slot {}'s {} notes as {}", slot_num, name,
+                key);
+}
+
+// {$player add_sink fc_<instrument>_callback ...}: a later player's own callback
+bool AddSink(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    const uint32_t nodes = Load32(base, array);
+    if (Load32(base, nodes + 4) != band3::kDataVar ||
+        Load32(base, nodes + 2 * kNodeSize + 4) != band3::kDataSymbol) {
+        return false;
+    }
+    const Node who = Evaluate(ctx.r1.u32, ctx.r13, base, array, 0);
+    if (who.type != band3::kDataObject) return false;
+    const auto it = g_dx_later.find(who.value);
+    if (it == g_dx_later.end()) return false;
+    if (GuestText(base, Load32(base, nodes + 2 * kNodeSize)) !=
+        "fc_" + it->second.instrument + "_callback") {
+        return false;
+    }
+    const uint32_t own = SymbolOf(ctx.r1.u32, ctx.r13, base, "fc_" + it->second.key + "_callback");
+    if (!own) return false;
+    RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 2, own);
+    return true;
+}
+
+// {var name} and {set_var name value}: a later player's variable by its key
+template <void (*Original)(PPCContext&, uint8_t*)>
+void KeyedVariable(PPCContext& ctx, uint8_t* base, bool sets) {
+    const uint32_t array = ctx.r4.u32;
+    if (g_dx_later.empty() || ArraySize(base, array) < 2) {
+        Original(ctx, base);
+        return;
+    }
+    const uint32_t r1 = ctx.r1.u32;
+    const std::string name = NodeText(base, Evaluate(r1, ctx.r13, base, array, 1));
+    const uint32_t player = ScriptPlayer(r1, ctx.r13, base);
+    if (const auto it = g_dx_later.find(player); it != g_dx_later.end()) {
+        if (const auto keyed = KeyedName(name, it->second.instrument, it->second.key)) {
+            if (const uint32_t symbol = SymbolOf(r1, ctx.r13, base, *keyed)) {
+                RunWithSymbol<Original>(ctx, base, array, 1, symbol);
+                return;
+            }
+        }
+        Original(ctx, base);
+        return;
+    }
+    Original(ctx, base);
+    // set for no player in particular: for every key too
+    if (!sets || IsFirstPlayer(player)) return;
+    for (const auto& [later, k] : g_dx_later) {
+        if (const auto keyed = KeyedName(name, k.instrument, k.key)) {
+            CopyVariable(r1, ctx.r13, base, name, *keyed);
+        }
+    }
+}
+}  // namespace
+
+bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
+    if (!REXCVAR_GET(duplicate_parts)) return false;
+    const uint32_t array = ctx.r4.u32;
+    const int size = ArraySize(base, array);
+    if (size < 1) return false;
+    const uint32_t nodes = Load32(base, array);
+    if (Load32(base, nodes + 4) == band3::kDataSymbol) {
+        if (!g_dx.ready) PrepareDeluxeSymbols(ctx, base);
+        const uint32_t first = Load32(base, nodes);
+        if (first == g_dx.add_player_sinks) {
+            // a song's players (or the song's again, after someone joins)
+            g_dx_first.clear();
+            g_dx_later.clear();
+            g_dx_callbacks.clear();
+            return false;
+        }
+        if (first == g_dx.create_callback && size >= 4) {
+            CreateCallback(ctx, base, array);
+            return true;
+        }
+        return false;
+    }
+    if (size >= 3 && !g_dx_later.empty() &&
+        Load32(base, nodes + kNodeSize + 4) == band3::kDataSymbol &&
+        Load32(base, nodes + kNodeSize) == g_dx.add_sink) {
+        return AddSink(ctx, base, array);
+    }
+    return false;
+}
+
+extern "C" REX_FUNC(DataVar) { KeyedVariable<__imp__DataVar>(ctx, base, false); }
+
+extern "C" REX_FUNC(DataSetVar) { KeyedVariable<__imp__DataSetVar>(ctx, base, true); }
