@@ -122,18 +122,10 @@ if(UNIX AND NOT APPLE)
     set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS ${BAND3_EXPORTS})
 endif()
 
-# PipeWire, for pipewire_audio (src/Audio/pw_audio.cpp). Optional: without it
-# the setting does nothing and SDL plays the sound.
+# dlopen, for libpipewire (src/Audio/pw_audio.cpp; its headers come from
+# cmake/pipewire.cmake)
 if(UNIX AND NOT APPLE)
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(BAND3_PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
-    endif()
-    if(BAND3_PIPEWIRE_FOUND)
-        target_link_libraries(band3 PRIVATE PkgConfig::BAND3_PIPEWIRE)
-        target_compile_definitions(band3 PRIVATE BAND3_HAVE_PIPEWIRE=1)
-        message(STATUS "band3: PipeWire ${BAND3_PIPEWIRE_VERSION}, for pipewire_audio")
-    endif()
+    target_link_libraries(band3 PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 # UDP sockets for the RB3E network events (src/Net/events.cpp)

@@ -14,6 +14,7 @@
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/pod/builder.h>
+#include <dlfcn.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include <rex/audio/flags.h>
@@ -28,6 +29,47 @@ namespace band3::audio::pw {
 namespace {
 
 using namespace usb_mic;
+
+// libpipewire, opened when pipewire_audio is on rather than linked, so band3
+// starts where PipeWire isn't installed. The rest of the API it uses (the core,
+// the registry, the SPA pods) is inline in the headers.
+#define BAND3_PW_FUNCTIONS(X)                                                                \
+    X(pw_init) X(pw_context_new) X(pw_context_connect) X(pw_properties_new)                  \
+    X(pw_properties_set) X(pw_properties_setf) X(pw_properties_free) X(pw_stream_new)        \
+    X(pw_stream_add_listener) X(pw_stream_connect) X(pw_stream_destroy)                      \
+    X(pw_stream_dequeue_buffer) X(pw_stream_queue_buffer) X(pw_stream_state_as_string)       \
+    X(pw_thread_loop_new) X(pw_thread_loop_get_loop) X(pw_thread_loop_start)                 \
+    X(pw_thread_loop_stop) X(pw_thread_loop_lock) X(pw_thread_loop_unlock)                   \
+    X(pw_thread_loop_timed_wait) X(pw_thread_loop_signal)
+
+struct Api {
+#define BAND3_PW_POINTER(name) decltype(&::name) name = nullptr;
+    BAND3_PW_FUNCTIONS(BAND3_PW_POINTER)
+#undef BAND3_PW_POINTER
+};
+Api g_api;
+
+constexpr const char* kLibrary = "libpipewire-0.3.so.0";
+
+// fills g_api; the library stays open for the rest of the run
+bool LoadApi() {
+    void* lib = dlopen(kLibrary, RTLD_NOW | RTLD_LOCAL);
+    if (!lib) {
+        const char* error = dlerror();
+        REXLOG_WARN("PipeWire audio: can't open {} ({}); SDL plays the sound", kLibrary,
+                    error ? error : "?");
+        return false;
+    }
+#define BAND3_PW_LOAD(name)                                                              \
+    g_api.name = reinterpret_cast<decltype(g_api.name)>(dlsym(lib, #name));             \
+    if (!g_api.name) {                                                                   \
+        REXLOG_WARN("PipeWire audio: {} has no {}; SDL plays the sound", kLibrary, #name); \
+        return false;                                                                    \
+    }
+    BAND3_PW_FUNCTIONS(BAND3_PW_LOAD)
+#undef BAND3_PW_LOAD
+    return true;
+}
 
 constexpr int kGameStreams = 8;
 // the most frames a realtime callback works on at once, on the stack
@@ -142,12 +184,12 @@ float MsFor(size_t samples) { return static_cast<float>(samples) * 1000.0f / kSa
 
 void OnOutputProcess(void* data) {
     auto& e = *static_cast<Engine*>(data);
-    pw_buffer* b = pw_stream_dequeue_buffer(e.output);
+    pw_buffer* b = g_api.pw_stream_dequeue_buffer(e.output);
     if (!b) return;
     spa_data& d = b->buffer->datas[0];
     auto* dst = static_cast<float*>(d.data);
     if (!dst) {
-        pw_stream_queue_buffer(e.output, b);
+        g_api.pw_stream_queue_buffer(e.output, b);
         return;
     }
     constexpr uint32_t kStride = 2 * sizeof(float);
@@ -208,19 +250,19 @@ void OnOutputProcess(void* data) {
     d.chunk->offset = 0;
     d.chunk->stride = kStride;
     d.chunk->size = n * kStride;
-    pw_stream_queue_buffer(e.output, b);
+    g_api.pw_stream_queue_buffer(e.output, b);
 }
 
 // --- a mic: the game's feed, and its monitoring ---
 
 void OnMicProcess(void* data) {
     auto& m = *static_cast<Mic*>(data);
-    pw_buffer* b = pw_stream_dequeue_buffer(m.stream);
+    pw_buffer* b = g_api.pw_stream_dequeue_buffer(m.stream);
     if (!b) return;
     const spa_data& d = b->buffer->datas[0];
     const auto* src = static_cast<const float*>(d.data);
     if (!src || !d.chunk) {
-        pw_stream_queue_buffer(m.stream, b);
+        g_api.pw_stream_queue_buffer(m.stream, b);
         return;
     }
     src = reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(src) +
@@ -256,7 +298,7 @@ void OnMicProcess(void* data) {
         }
     }
     m.last_gain = gain;
-    pw_stream_queue_buffer(m.stream, b);
+    g_api.pw_stream_queue_buffer(m.stream, b);
 }
 
 void OnStreamState(void* data, pw_stream_state old, pw_stream_state state, const char* error) {
@@ -265,7 +307,7 @@ void OnStreamState(void* data, pw_stream_state old, pw_stream_state state, const
     if (state == PW_STREAM_STATE_ERROR) {
         REXLOG_WARN("PipeWire audio: {} failed ({})", what, error ? error : "?");
     } else {
-        REXLOG_DEBUG("PipeWire audio: {} is {}", what, pw_stream_state_as_string(state));
+        REXLOG_DEBUG("PipeWire audio: {} is {}", what, g_api.pw_stream_state_as_string(state));
     }
 }
 
@@ -315,7 +357,7 @@ void OnCoreDone(void* data, uint32_t id, int seq) {
     auto& e = *static_cast<Engine*>(data);
     if (id == PW_ID_CORE && seq == e.sync_seq) {
         e.synced = true;
-        pw_thread_loop_signal(e.loop, false);
+        g_api.pw_thread_loop_signal(e.loop, false);
     }
 }
 
@@ -358,12 +400,12 @@ const spa_pod* AudioFormat(spa_pod_builder& builder, uint32_t channels) {
 // clock, at pipewire_audio_frames
 pw_properties* StreamProps(const Engine& e, const char* category) {
     pw_properties* props =
-        pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, category,
+        g_api.pw_properties_new(PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, category,
                           PW_KEY_MEDIA_ROLE, "Game", PW_KEY_APP_NAME, "band3", PW_KEY_NODE_NAME,
                           "band3", PW_KEY_NODE_DESCRIPTION, "band3", PW_KEY_NODE_GROUP,
                           "band3-audio", nullptr);
-    pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%d/%d", e.frames, kSampleRate);
-    pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", kSampleRate);
+    g_api.pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%d/%d", e.frames, kSampleRate);
+    g_api.pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%d", kSampleRate);
     return props;
 }
 
@@ -371,17 +413,17 @@ pw_properties* StreamProps(const Engine& e, const char* category) {
 bool OpenOutputLocked(Engine& e) {
     if (e.output) return true;
     pw_properties* props = StreamProps(e, "Playback");
-    pw_properties_set(props, PW_KEY_NODE_ALWAYS_PROCESS, "true");
-    e.output = pw_stream_new(e.core, "band3", props);
+    g_api.pw_properties_set(props, PW_KEY_NODE_ALWAYS_PROCESS, "true");
+    e.output = g_api.pw_stream_new(e.core, "band3", props);
     if (!e.output) return false;
-    pw_stream_add_listener(e.output, &e.output_listener, &kOutputEvents, &e);
+    g_api.pw_stream_add_listener(e.output, &e.output_listener, &kOutputEvents, &e);
     uint8_t pod[1024];
     spa_pod_builder builder = SPA_POD_BUILDER_INIT(pod, sizeof pod);
     const spa_pod* params[] = {AudioFormat(builder, 2)};
     const auto flags = static_cast<pw_stream_flags>(
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS);
-    if (pw_stream_connect(e.output, PW_DIRECTION_OUTPUT, PW_ID_ANY, flags, params, 1) < 0) {
-        pw_stream_destroy(e.output);
+    if (g_api.pw_stream_connect(e.output, PW_DIRECTION_OUTPUT, PW_ID_ANY, flags, params, 1) < 0) {
+        g_api.pw_stream_destroy(e.output);
         e.output = nullptr;
         return false;
     }
@@ -389,8 +431,8 @@ bool OpenOutputLocked(Engine& e) {
 }
 
 struct LoopLock {
-    explicit LoopLock(pw_thread_loop* loop) : loop_(loop) { pw_thread_loop_lock(loop_); }
-    ~LoopLock() { pw_thread_loop_unlock(loop_); }
+    explicit LoopLock(pw_thread_loop* loop) : loop_(loop) { g_api.pw_thread_loop_lock(loop_); }
+    ~LoopLock() { g_api.pw_thread_loop_unlock(loop_); }
     pw_thread_loop* loop_;
 };
 
@@ -399,7 +441,8 @@ struct LoopLock {
 bool Start() {
     if (g_engine) return true;
     if (!REXCVAR_GET(pipewire_audio)) return false;
-    pw_init(nullptr, nullptr);
+    if (!LoadApi()) return false;
+    g_api.pw_init(nullptr, nullptr);
     auto e = std::make_unique<Engine>();
     e->frames = std::clamp(REXCVAR_GET(pipewire_audio_frames), 32, 4096);
     for (int i = 0; i < kSlots; i++) e->mics[i].slot = i;
@@ -408,20 +451,20 @@ bool Start() {
         if (g.efd < 0) return false;
     }
 
-    e->loop = pw_thread_loop_new("band3-pw", nullptr);
+    e->loop = g_api.pw_thread_loop_new("band3-pw", nullptr);
     if (!e->loop) {
         REXLOG_WARN("PipeWire audio: no thread loop; SDL plays the sound");
         return false;
     }
-    e->context = pw_context_new(pw_thread_loop_get_loop(e->loop), nullptr, 0);
+    e->context = g_api.pw_context_new(g_api.pw_thread_loop_get_loop(e->loop), nullptr, 0);
     if (!e->context) {
         REXLOG_WARN("PipeWire audio: no context; SDL plays the sound");
         return false;
     }
-    if (pw_thread_loop_start(e->loop) < 0) return false;
+    if (g_api.pw_thread_loop_start(e->loop) < 0) return false;
     {
         LoopLock lock(e->loop);
-        e->core = pw_context_connect(e->context, nullptr, 0);
+        e->core = g_api.pw_context_connect(e->context, nullptr, 0);
         if (e->core) {
             pw_core_add_listener(e->core, &e->core_listener, &kCoreEvents, e.get());
             e->registry = pw_core_get_registry(e->core, PW_VERSION_REGISTRY, 0);
@@ -430,7 +473,7 @@ bool Start() {
             // the sources, before the mics are looked for
             e->sync_seq = pw_core_sync(e->core, PW_ID_CORE, 0);
             while (!e->synced) {
-                if (pw_thread_loop_timed_wait(e->loop, 2) != 0) break;
+                if (g_api.pw_thread_loop_timed_wait(e->loop, 2) != 0) break;
             }
         }
     }
@@ -439,7 +482,7 @@ bool Start() {
                     e->core ? "no reply" : std::strerror(errno));
         // the loop's thread may still call into the engine: stop it, and keep
         // the engine rather than free it under that thread
-        pw_thread_loop_stop(e->loop);
+        g_api.pw_thread_loop_stop(e->loop);
         e.release();
         return false;
     }
@@ -502,22 +545,22 @@ bool OpenMic(int slot, const std::string& description) {
         const std::string target = FindSource(e, description);
         if (target.empty()) {
             REXLOG_WARN("PipeWire audio: no source named {}", description);
-            pw_properties_free(props);
+            g_api.pw_properties_free(props);
             return false;
         }
-        pw_properties_set(props, PW_KEY_TARGET_OBJECT, target.c_str());
+        g_api.pw_properties_set(props, PW_KEY_TARGET_OBJECT, target.c_str());
         REXLOG_INFO("PipeWire audio: mic slot {} records {}", slot + 1, target);
     }
-    m.stream = pw_stream_new(e.core, "band3", props);
+    m.stream = g_api.pw_stream_new(e.core, "band3", props);
     if (!m.stream) return false;
-    pw_stream_add_listener(m.stream, &m.listener, &kMicEvents, &m);
+    g_api.pw_stream_add_listener(m.stream, &m.listener, &kMicEvents, &m);
     uint8_t pod[1024];
     spa_pod_builder builder = SPA_POD_BUILDER_INIT(pod, sizeof pod);
     const spa_pod* params[] = {AudioFormat(builder, 1)};
     const auto flags = static_cast<pw_stream_flags>(
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS);
-    if (pw_stream_connect(m.stream, PW_DIRECTION_INPUT, PW_ID_ANY, flags, params, 1) < 0) {
-        pw_stream_destroy(m.stream);
+    if (g_api.pw_stream_connect(m.stream, PW_DIRECTION_INPUT, PW_ID_ANY, flags, params, 1) < 0) {
+        g_api.pw_stream_destroy(m.stream);
         m.stream = nullptr;
         return false;
     }
@@ -531,7 +574,7 @@ void CloseMic(int slot) {
     Mic& m = e.mics[slot];
     if (!m.stream) return;
     // pw_stream_destroy waits out the realtime thread
-    pw_stream_destroy(m.stream);
+    g_api.pw_stream_destroy(m.stream);
     m.stream = nullptr;
 }
 

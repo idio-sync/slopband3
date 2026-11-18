@@ -136,7 +136,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+          sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
       # The release's runtime leaks every XAM task's thread on Linux (see
       # tools/linux/rexglue-sdk-thread-release.patch). Its library is built
@@ -206,10 +206,13 @@ jobs:
           BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
         run: |
           # BAND3_UPDATE_BUILD: the zip's build name, which the update check
-          # looks for on later nightlies (src/Net/update_check.h)
+          # looks for on later nightlies (src/Net/update_check.h);
+          # BAND3_REQUIRE_PIPEWIRE: stop rather than build a Linux band3 whose
+          # pipewire_audio quietly does nothing (Windows ignores it)
           args=(--preset=${{ matrix.preset }}
                 -DBAND3_UPDATE_BUILD=${{ matrix.preset }}
-                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+                -DBAND3_REQUIRE_PIPEWIRE=ON)
           if [ "$RUNNER_OS" = Windows ]; then
             libs="-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames"
             args+=("-DCMAKE_CXX_STANDARD_LIBRARIES=$libs" "-DCMAKE_C_STANDARD_LIBRARIES=$libs")

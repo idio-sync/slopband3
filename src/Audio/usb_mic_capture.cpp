@@ -426,7 +426,8 @@ private:
         LogPipeWireMonitoring();
     }
 
-    // every 10 s (5 scans), how much PipeWire played of each monitored mic
+    // every 10 s (5 scans), how much PipeWire played of each monitored mic, while
+    // the game plays it back
     void LogPipeWireMonitoring() {
         if (++scans_since_log_ < 5) return;
         scans_since_log_ = 0;
@@ -435,6 +436,8 @@ private:
             uint64_t samples = 0;
             float peak = 0.0f;
             pw::TakeMonitorPlayed(i, samples, peak);
+            // quiet while the game doesn't play the mic back (menus)
+            if (samples == 0 && slots_[i].monitor_gain <= 0.0f) continue;
             REXLOG_INFO("USB mics: PipeWire played {:.1f} s of mic slot {} in 10 s, at most {:.1f} "
                         "dBFS (volume {:.2f})",
                         static_cast<double>(samples) / kSampleRate, i + 1,

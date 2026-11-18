@@ -8,6 +8,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/rtmidi.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/gameinput.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/web_client.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/miniupnpc.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/pipewire.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/embed.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/build_tag.cmake)
 
@@ -39,6 +40,9 @@ function(band3_setup_compile target root)
 
     # UPnP port mapping for Liveless (src/Net/port_mapping.cpp)
     band3_setup_miniupnpc(${target} ${root}/src/ThirdParty/miniupnpc)
+
+    # PipeWire's headers, for pipewire_audio (src/Audio/pw_audio.cpp)
+    band3_setup_pipewire(${target})
 
     # the launcher's type, Montserrat (src/Launcher/ui/theme.cpp), compiled in
     band3_embed_file(${target} ${root}/src/ThirdParty/montserrat/Montserrat-SemiBold.ttf
