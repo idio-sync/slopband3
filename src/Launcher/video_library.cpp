@@ -1,7 +1,7 @@
 #include "video_library.h"
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -61,7 +61,7 @@ std::string Lower(std::string_view s) {
 }
 
 bool IsVideo(const fs::path& p) {
-    const std::string ext = Lower(rex::path_to_utf8(p.extension()));
+    const std::string ext = Lower(rex::string::PathToUTF8(p.extension()));
     return std::any_of(std::begin(video::kVideoExtensions), std::end(video::kVideoExtensions),
                        [&](std::string_view v) { return v == ext; });
 }
@@ -177,7 +177,7 @@ void VideoLibrary::ReadVideos() {
             if (!item.is_regular_file(ec) || !IsVideo(item.path())) continue;
             Video v;
             v.path = item.path();
-            v.stem = rex::path_to_utf8(item.path().stem());
+            v.stem = rex::string::PathToUTF8(item.path().stem());
             // as FindVideo looks: the first folder's first
             if (!stems.insert(Lower(v.stem)).second) continue;
             const std::string ini = ReadText(video::IniFor(v.path));
@@ -320,7 +320,7 @@ void VideoLibrary::SyncAll() {
                 job->progress.current = video;
             }
             // its song's drive gone: none after it on that drive could be synced either
-            if (const auto missing = video::MissingSongDrive(rex::path_to_utf8(video.stem()))) {
+            if (const auto missing = video::MissingSongDrive(rex::string::PathToUTF8(video.stem()))) {
                 std::lock_guard lock(job->mutex);
                 job->progress.stopped_why = "the songs' drive isn't there (" + *missing + "): is the SD card in?";
                 break;
@@ -332,7 +332,7 @@ void VideoLibrary::SyncAll() {
             job->progress.done++;
             if (!m) {
                 job->progress.failed++;
-                job->progress.last_error = rex::path_to_utf8(video.stem()) + ": " + error;
+                job->progress.last_error = rex::string::PathToUTF8(video.stem()) + ": " + error;
             } else if (m->result.confident) {
                 job->progress.synced++;
             } else {
@@ -577,7 +577,7 @@ void VideoLibrary::TakeFilePick() {
     if (!file) return;
     video::VideoJob job;
     job.kind = video::VideoJob::Kind::kFile;
-    job.file = rex::to_path(*file);
+    job.file = rex::string::to_path(*file);
     Find(song, std::move(job));
 }
 

@@ -1,4 +1,4 @@
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
@@ -316,7 +316,7 @@ namespace band3::history {
 void OpenForGame() {
     if (band3::test::Enabled()) {
         const std::string path = REXCVAR_GET(test_score_history);
-        if (!path.empty()) Open(rex::to_path(path));
+        if (!path.empty()) Open(rex::string::to_path(path));
         return;
     }
     const auto root = band3::UserDataRoot();

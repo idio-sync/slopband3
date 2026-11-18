@@ -1,6 +1,6 @@
 #include "src/Video/auto_sync.h"
 
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 
 #include <atomic>
@@ -89,7 +89,7 @@ void Align(uint64_t song, VideoFile video, std::vector<float> song_env) {
 // The whole song's sound as it played, at its end: matched as a segment map,
 // which takes the place of an offset auto-sync wrote (not of one set by hand)
 void AlignWhole(VideoFile video, std::vector<float> song_env) {
-    const std::string name = rex::path_to_utf8(video.path.filename());
+    const std::string name = rex::string::PathToUTF8(video.path.filename());
     // what's there now, before this match's result is saved over the last
     const std::string ini = ReadIni(video.path);
     const std::optional<double> set = FindStartTime(ini);
@@ -118,13 +118,13 @@ void AlignWhole(VideoFile video, std::vector<float> song_env) {
     }
     if (!WriteMatch(video.path, *match)) {
         REXLOG_WARN("Music video auto-sync: {}: {} couldn't be written", name,
-                    rex::path_to_utf8(IniFor(video.path)));
+                    rex::string::PathToUTF8(IniFor(video.path)));
         return;
     }
     REXLOG_INFO("Music video auto-sync: {}: over the whole song as it played, {:+.3f} s{} (score "
                 "{:.2f}, covering {:.0f}%), saved to {}",
                 name, r.offset, Parts(r), r.score, r.coverage * 100,
-                rex::path_to_utf8(IniFor(video.path).filename()));
+                rex::string::PathToUTF8(IniFor(video.path).filename()));
 }
 
 }
@@ -136,7 +136,7 @@ namespace {
 bool SongFromPackage(const std::filesystem::path& video, std::vector<float>& song,
                      std::string& error) {
     std::string why;
-    switch (PackageSongEnvelope(rex::path_to_utf8(video.stem()), song, why)) {
+    switch (PackageSongEnvelope(rex::string::PathToUTF8(video.stem()), song, why)) {
         case SongAudioResult::kOk:
             SaveEnvelope(SongEnvelopePath(video), song, 0);
             return true;
@@ -213,7 +213,7 @@ namespace {
 // before), matched now; unsure or without it, the capture goes on as the
 // song plays
 void AlignAhead(uint64_t song, VideoFile video) {
-    const std::string name = rex::path_to_utf8(video.path.filename());
+    const std::string name = rex::string::PathToUTF8(video.path.filename());
     std::string error;
     const std::optional<Match> match = AlignVideo(video.path, {}, false, error);
     if (!match) {
@@ -229,13 +229,13 @@ void AlignAhead(uint64_t song, VideoFile video) {
     }
     if (!WriteMatch(video.path, *match)) {
         REXLOG_WARN("Music video auto-sync: {}: {:+.3f} s, but {} couldn't be written", name,
-                    r.offset, rex::path_to_utf8(IniFor(video.path)));
+                    r.offset, rex::string::PathToUTF8(IniFor(video.path)));
         return;
     }
     REXLOG_INFO("Music video auto-sync: {}: {:+.3f} s{} (score {:.2f}, covering {:.0f}%) before it "
                 "plays, saved to {}",
                 name, r.offset, Parts(r), r.score, r.coverage * 100,
-                rex::path_to_utf8(IniFor(video.path).filename()));
+                rex::string::PathToUTF8(IniFor(video.path).filename()));
     // the capture then has nothing to do: the start time's set, the song's sound kept
     Apply(song, *match);
 }

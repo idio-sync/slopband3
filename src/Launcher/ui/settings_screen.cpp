@@ -3,7 +3,7 @@
 #include "src/Content/save_import.h"
 #include <SDL3/SDL_misc.h>
 #include <imgui_internal.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <algorithm>
 #include <cmath>
@@ -124,7 +124,7 @@ constexpr std::string_view kSaveImportPick = "save_import";
 int Wrap(int value, int delta, int count) { return ((value + delta) % count + count) % count; }
 
 void OpenFolder(const std::filesystem::path& folder) {
-    SDL_OpenURL(("file:///" + rex::path_to_utf8(folder.generic_wstring())).c_str());
+    SDL_OpenURL(("file:///" + rex::string::PathToUTF8(folder.generic_wstring())).c_str());
 }
 
 }
@@ -231,7 +231,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         switch (row.control) {
         case Control::kSettingsFile: {
             const auto path = host_.config_path ? host_.config_path() : std::filesystem::path();
-            return path.empty() ? "band3.toml" : rex::path_to_utf8(path.filename());
+            return path.empty() ? "band3.toml" : rex::string::PathToUTF8(path.filename());
         }
         case Control::kLowestDelay: return "Apply";
         case Control::kImportSave: return save_import_.ImportValue();
@@ -489,7 +489,7 @@ void SettingsScreen::Activate(const Row& row) {
     if (row.kind == RowKind::kSetting && s.widget == Widget::kPath) {
         std::string from = model_.Value(s.cvar);
         from = from.empty() ? model_.EffectiveDefault(s.cvar)
-                            : rex::path_to_utf8(paths::Resolve(from, model_.Env().anchor));
+                            : rex::string::PathToUTF8(paths::Resolve(from, model_.Env().anchor));
         picker_.Start(std::string(s.cvar), from);
         Note("Pick the folder in the window that opened", color::kInfo);
         return;
@@ -884,7 +884,7 @@ void SettingsScreen::PickDrop(int index) {
     }
     const Setting& s = *drop.row.setting;
     if (value == kAddFolder) {
-        picker_.Start(std::string(s.cvar), rex::path_to_utf8(model_.Env().anchor));
+        picker_.Start(std::string(s.cvar), rex::string::PathToUTF8(model_.Env().anchor));
         Note("Pick the folder in the window that opened", color::kInfo);
         return;
     }
@@ -1127,7 +1127,7 @@ void SettingsScreen::TakeFolderPick() {
             REXLOG_WARN("Launcher: the file dialog failed: {}", answer->error);
             Note("The file window didn't open: " + answer->error, color::kBad);
         } else if (answer->folder) {
-            save_import_.Picked(rex::to_path(*answer->folder));
+            save_import_.Picked(rex::string::to_path(*answer->folder));
         }
         return;
     }
@@ -1651,7 +1651,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         switch (row.control) {
         case Control::kSettingsFile:
             about = "Every setting here is saved to " +
-                    (host_.config_path ? rex::path_to_utf8(host_.config_path()) : std::string("band3.toml")) +
+                    (host_.config_path ? rex::string::PathToUTF8(host_.config_path()) : std::string("band3.toml")) +
                     ". Select it to open its folder.";
             break;
         case Control::kLowestDelay: {
@@ -1864,7 +1864,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         if ((s.widget == Widget::kPath || s.widget == Widget::kFolderList) && row.kind == RowKind::kSetting) {
             const std::string value = model_.Value(cvar);
             const std::string shown = value.empty()
-                                          ? rex::path_to_utf8(std::filesystem::path(model_.EffectiveDefault(cvar)).make_preferred())
+                                          ? rex::string::PathToUTF8(std::filesystem::path(model_.EffectiveDefault(cvar)).make_preferred())
                                           : value;
             if (!shown.empty() && s.widget == Widget::kPath) {
                 y += 8;

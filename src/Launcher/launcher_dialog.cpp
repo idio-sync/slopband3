@@ -1,6 +1,6 @@
 #include "launcher_dialog.h"
 #include <imgui.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <algorithm>
 #include <cmath>
@@ -88,9 +88,9 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
         *skin_, ui::FindGameHost{
                     .use =
                         [this](const std::filesystem::path& folder) {
-                            model_.Set("game_data_root", rex::path_to_utf8(folder));
+                            model_.Set("game_data_root", rex::string::PathToUTF8(folder));
                             Save();
-                            REXLOG_INFO("Launcher: the game data folder is now {}", rex::path_to_utf8(folder));
+                            REXLOG_INFO("Launcher: the game data folder is now {}", rex::string::PathToUTF8(folder));
                             ShowHub();
                         },
                     .back = [this] { Back(View::kFindGame); },
@@ -153,7 +153,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
     hub_->Show();
     const auto problem = ConfigFileProblem(host_.config_path);
     if (problem) {
-        REXLOG_WARN("Launcher: {} couldn't be read: {}", rex::path_to_utf8(host_.config_path), *problem);
+        REXLOG_WARN("Launcher: {} couldn't be read: {}", rex::string::PathToUTF8(host_.config_path), *problem);
         hub_->ShowBox(ui::Box{.title = "band3.toml couldn't be read",
                               .lines = {*problem,
                                         "Saving replaces it, and the old file is kept as band3.toml.bak."},
@@ -382,7 +382,7 @@ void LauncherDialog::Play() {
     ShowHub();
     hub_->ShowBox(ui::Box{
         .title = ProblemTitle(check.problem),
-        .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::path_to_utf8(root)),
+        .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::string::PathToUTF8(root)),
                   std::string(DescribeProblem(check.problem))},
         // no Play anyway: without the game it can't run
         .options = {"Find Rock Band 3", "Cancel"},
@@ -419,10 +419,10 @@ SaveResult LauncherDialog::Save() {
     const SaveResult result = model_.Save(host_.config_path);
     save_failed_ = !result.ok;
     if (!result.ok) {
-        REXLOG_ERROR("Launcher: couldn't save {}: {}", rex::path_to_utf8(host_.config_path), result.error);
+        REXLOG_ERROR("Launcher: couldn't save {}: {}", rex::string::PathToUTF8(host_.config_path), result.error);
         return result;
     }
-    REXLOG_INFO("Launcher: saved {}{}", rex::path_to_utf8(host_.config_path),
+    REXLOG_INFO("Launcher: saved {}{}", rex::string::PathToUTF8(host_.config_path),
                 result.backed_up ? " (the old file is kept as .bak)" : "");
     return result;
 }

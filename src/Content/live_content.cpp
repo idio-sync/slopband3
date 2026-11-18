@@ -12,15 +12,14 @@
 #include <thread>
 #include <unordered_map>
 #include <format>
-#include <rex/filesystem.h>
-#include <rex/filesystem/vfs.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include <rex/xam/content_manager.h>
 #include "src/config.h"
 #include "src/paths.h"
 #include "src/settings.h"
-#include "stfs_device.h"
+#include <rex/filesystem/mount.h>
 
 namespace band3::content {
 
@@ -60,11 +59,11 @@ std::atomic<bool> g_stopping{false};
 // a kernel call.
 void Announce() {
     if (g_stopping) return;
-    if (auto* kernel = band3::sdk::Runtime()) kernel->BroadcastNotification(kXnLiveContentInstalled, 0);
+    if (auto* kernel = band3::sdk::Runtime()) kernel->GetNotificationBroadcaster().BroadcastNotification(kXnLiveContentInstalled, 0);
 }
 
 std::mutex g_mutex;
-rex::filesystem::VirtualFileSystem* g_vfs = nullptr;
+rex::filesystem::IFileSystem* g_fs = nullptr;
 // band3's mounts: lower-cased root name -> device mount path
 std::map<std::string, std::string> g_mounts;
 int g_next_mount = 0;
@@ -110,7 +109,7 @@ std::vector<std::filesystem::path> Folders(const std::string& setting, std::stri
     auto folders = ContentFolders(setting);
     for (const auto& folder : folders) {
         if (!names.empty()) names += " | ";
-        names += rex::path_to_utf8(folder);
+        names += rex::string::PathToUTF8(folder);
     }
     return folders;
 }
@@ -147,9 +146,9 @@ bool UnmountLocked(std::string_view root_name) {
     // files the game still has open on the package go first, as the SDK's own
     // close does: one left open points into the device about to be freed, and the
     // SDK's next close walks every open file (std::bad_alloc from a freed path)
-    band3::sdk::Runtime()->content_manager()->CloseOpenedFilesFromContent(root_name);
-    g_vfs->UnregisterSymbolicLink(std::string(root_name) + ":");
-    g_vfs->UnregisterDevice(it->second);
+    band3::sdk::Runtime()->GetContentManager().CloseOpenedFilesFromContent(root_name);
+    (void)g_fs->Unlink(std::string(root_name) + ":");
+    (void)g_fs->Unmount(it->second);
     g_mounts.erase(it);
     return true;
 }
@@ -165,8 +164,8 @@ std::vector<std::filesystem::path> ContentFolders(std::string_view setting) {
     return folders;
 }
 
-void StartLiveContent(rex::filesystem::VirtualFileSystem* vfs) {
-    g_vfs = vfs;
+void StartLiveContent(rex::filesystem::IFileSystem* fs) {
+    g_fs = fs;
     // an unreachable network share can take tens of seconds to give up on
     std::thread(RunScan, REXCVAR_GET(content_folders)).detach();
 }
@@ -235,7 +234,7 @@ size_t AddLivePackages(const std::vector<std::filesystem::path>& files) {
                 scan.dropped.push_back({package.path, it->second->path});
                 continue;
             }
-            REXLOG_INFO("content: found {} ({})", rex::path_to_utf8(package.path),
+            REXLOG_INFO("content: found {} ({})", rex::string::PathToUTF8(package.path),
                         package.header.content_id);
             scan.packages.push_back(std::move(package));
             scan.by_id[scan.packages.back().header.content_id] = &scan.packages.back();
@@ -252,21 +251,28 @@ void StopLiveContent() {
 }
 bool MountLivePackage(const Package& package, std::string_view root_name) {
     // a package the SDK has open on this root goes first, as it does for CREATE_ALWAYS
-    band3::sdk::Runtime()->content_manager()->CloseContent(root_name);
+    (void)band3::sdk::Runtime()->GetContentManager().CloseContent(root_name);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
-    // the trailing separator keeps \Device\Band3Content\1\ from matching ...\10\ (the VFS
-    // takes the first device whose mount path is a prefix)
-    const std::string mount = std::format("\\Device\\Band3Content\\{}\\", ++g_next_mount);
-    auto device = OpenPackageDevice(mount, package.path);
-    if (!device) {
-        REXLOG_WARN("content: can't read {}", rex::path_to_utf8(package.path));
+    // the package through the SDK's STFS/SVOD reader (rexglue v0.11 mounts only
+    // its own providers)
+    const std::string mount = std::format("\\Device\\Band3Content\\{}", ++g_next_mount);
+    rex::filesystem::MountEntry entry;
+    entry.path = mount;
+    entry.type = rex::filesystem::ProviderType::kSTFS;
+    entry.source = package.path;
+    if (auto mounted = g_fs->Mount(entry); !mounted) {
+        REXLOG_WARN("content: can't read {}: {}", rex::string::PathToUTF8(package.path),
+                    mounted.error().GetDescription());
         return false;
     }
     const std::string link = std::string(root_name) + ":";
-    g_vfs->UnregisterSymbolicLink(link);
-    g_vfs->RegisterDevice(std::move(device));
-    g_vfs->RegisterSymbolicLink(link, mount);
+    (void)g_fs->Unlink(link);
+    if (auto linked = g_fs->Link(link, mount); !linked) {
+        REXLOG_WARN("content: can't link {} to {}: {}", link, mount, linked.error().GetDescription());
+        (void)g_fs->Unmount(mount);
+        return false;
+    }
     g_mounts[Lower(root_name)] = mount;
     return true;
 }

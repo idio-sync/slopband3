@@ -38,7 +38,7 @@
 #include <unordered_map>
 #include <vector>
 #include <format>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include "src/config.h"
@@ -154,8 +154,8 @@ bool RunOnGameThread(GameJob run) {
 // root) first, then the game data
 std::optional<std::string> ReadGameFile(const char* name) {
     std::vector<std::filesystem::path> roots;
-    if (auto* runtime = rex::Runtime::instance()) {
-        roots.push_back(band3::GameWritesFolder(runtime->user_data_root()));
+    if (band3::sdk::Runtime()) {
+        roots.push_back(band3::GameWritesFolder(band3::sdk::UserRoot()));
     }
     roots.push_back(band3::GameDataRoot());
     for (const auto& root : roots) {
@@ -700,7 +700,7 @@ std::string Handle(const Request& request) {
             });
             return Response(200, "application/json",
                             rhythmverse::FormatDownloads(
-                                downloads, rex::path_to_utf8(rhythmverse::DownloadFolder()),
+                                downloads, rex::string::PathToUTF8(rhythmverse::DownloadFolder()),
                                 done ? GameSongIds() : std::nullopt),
                             cors);
         }

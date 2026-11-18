@@ -1,7 +1,7 @@
 // The characters' snapshot file (character_list.h), apart from the list so the
 // tests don't need the user data root.
 
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 
 #include <filesystem>
@@ -43,13 +43,13 @@ void KeepCharacters(const std::vector<ListedCharacter>& characters) {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << FormatCharacterList(characters);
         if (!out) {
-            REXLOG_WARN("Characters: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("Characters: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("Characters: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("Characters: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 }

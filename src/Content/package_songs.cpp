@@ -10,16 +10,14 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <rex/filesystem.h>
-#include <rex/filesystem/entry.h>
-#include <rex/filesystem/file.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include "src/config.h"
 #include "src/settings.h"
 #include "live_content.h"
 #include "package_scan.h"
-#include "stfs_device.h"
+#include "package_files.h"
 
 namespace band3::content {
 
@@ -54,24 +52,17 @@ fs::path CachePath() {
     return root.empty() ? fs::path() : root / kCacheFile;
 }
 
-// the package's songs/songs.dta, opened as the game opens packages; nullopt
-// when there's none, or it can't be read
+// the package's songs/songs.dta; nullopt when there's none, or it can't be read
 std::optional<std::string> ReadSongsDta(const fs::path& path) {
-    const auto device = OpenPackageDevice("\\Device\\Band3PackageSongs\\", path);
-    if (!device) return std::nullopt;
-    rex::filesystem::Entry* entry = device->ResolvePath("songs\\songs.dta");
-    if (!entry || entry->size() > kMaxDta) return std::nullopt;
-    rex::filesystem::File* file = nullptr;
-    if (!XSUCCEEDED(entry->Open(rex::filesystem::FileAccess::kGenericRead, &file)) || !file) {
+    const auto files = PackageFiles::Open(path);
+    if (!files) return std::nullopt;
+    const std::optional<uint64_t> size = files->Size("songs\\songs.dta");
+    if (!size || *size > kMaxDta) return std::nullopt;
+    std::string text(*size, '\0');
+    if (!files->Read("songs\\songs.dta", 0,
+                     std::span(reinterpret_cast<uint8_t*>(text.data()), text.size()))) {
         return std::nullopt;
     }
-    std::string text(entry->size(), '\0');
-    size_t got = 0;
-    const rex::X_STATUS status =
-        file->ReadSync(std::span(reinterpret_cast<uint8_t*>(text.data()), text.size()), 0, &got);
-    file->Destroy();
-    if (!XSUCCEEDED(status)) return std::nullopt;
-    text.resize(got);
     return text;
 }
 
@@ -84,13 +75,13 @@ void WriteCache(const std::vector<PackageSongs>& packages) {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         file << FormatInventoryCache(packages);
         if (!file) {
-            REXLOG_WARN("Package songs: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("Package songs: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("Package songs: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("Package songs: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 void ReadAll(std::vector<fs::path> paths, std::vector<DroppedPackage> dropped) {
@@ -108,7 +99,7 @@ void ReadAll(std::vector<fs::path> paths, std::vector<DroppedPackage> dropped) {
     size_t opened = 0;
     for (const fs::path& path : paths) {
         PackageSongs package;
-        package.path = rex::path_to_utf8(path);
+        package.path = rex::string::PathToUTF8(path);
         std::error_code size_ec, time_ec;
         package.size = static_cast<int64_t>(fs::file_size(path, size_ec));
         package.modified = fs::last_write_time(path, time_ec).time_since_epoch().count();
@@ -137,7 +128,7 @@ void ReadAll(std::vector<fs::path> paths, std::vector<DroppedPackage> dropped) {
         std::error_code ec;
         const auto size = fs::file_size(copy.path, ec);
         if (ec) continue;  // gone since the scan
-        left_out.push_back({rex::path_to_utf8(copy.path), static_cast<int64_t>(size), rex::path_to_utf8(copy.kept)});
+        left_out.push_back({rex::string::PathToUTF8(copy.path), static_cast<int64_t>(size), rex::string::PathToUTF8(copy.kept)});
     }
     std::vector<SetAsideFile> set_aside = FindSetAside(ContentFolders(REXCVAR_GET(content_folders)));
     std::lock_guard lock(state.mutex);
@@ -195,7 +186,7 @@ namespace {
 
 // the state's mutex held
 std::string RequestLocked(State& state, const std::string& path) {
-    const fs::path file = rex::to_path(path);
+    const fs::path file = rex::string::to_path(path);
     const bool asked = std::ranges::any_of(state.set_aside, [&](const SetAsideFile& s) { return s.file == file; });
     if (asked) return {};
     if (std::string problem = RequestSetAside(file); !problem.empty()) return problem;
@@ -249,11 +240,11 @@ std::string PutBackPackage(std::string_view file) {
     auto& state = TheState();
     std::lock_guard lock(state.mutex);
     const auto it = std::ranges::find_if(state.set_aside, [&](const SetAsideFile& s) {
-        return rex::path_to_utf8(s.file) == file;
+        return rex::string::PathToUTF8(s.file) == file;
     });
     if (it == state.set_aside.end()) return "it isn't one band3 has set aside";
     if (std::string problem = PutBack(*it); !problem.empty()) return problem;
-    REXLOG_INFO("Package songs: {} is put back{}", rex::path_to_utf8(it->file),
+    REXLOG_INFO("Package songs: {} is put back{}", rex::string::PathToUTF8(it->file),
                 it->next_launch ? "" : ", for the next launch");
     state.set_aside.erase(it);
     return {};

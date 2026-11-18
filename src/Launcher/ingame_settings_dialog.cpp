@@ -2,7 +2,7 @@
 #include <SDL3/SDL_misc.h>
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/input/input_system.h>
 #include <rex/logging/logger.h>
 #include <algorithm>
@@ -716,10 +716,10 @@ void InGameSettingsDialog::DrawAllSettingsNote(ImGuiIO& io) {
 SaveResult InGameSettingsDialog::Save() {
     const SaveResult result = model_->Save(config_path_);
     if (!result.ok) {
-        REXLOG_ERROR("Settings: couldn't save {}: {}", rex::path_to_utf8(config_path_), result.error);
+        REXLOG_ERROR("Settings: couldn't save {}: {}", rex::string::PathToUTF8(config_path_), result.error);
         return result;
     }
-    REXLOG_INFO("Settings: saved {}{}", rex::path_to_utf8(config_path_),
+    REXLOG_INFO("Settings: saved {}{}", rex::string::PathToUTF8(config_path_),
                 result.backed_up ? " (the old file is kept as .bak)" : "");
     return result;
 }

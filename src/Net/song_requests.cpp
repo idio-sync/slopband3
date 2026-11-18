@@ -12,7 +12,7 @@
 #include <sstream>
 #include <thread>
 #include "src/sdk_compat/cvar.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "album_art.h"
 #include "broadcast_addresses.h"
@@ -172,7 +172,7 @@ void SaveSettings(std::initializer_list<std::pair<const char*, std::string>> val
     if (!config_path.empty()) {
         const launcher::SaveResult result = launcher::SaveConfigFile(config_path, edits);
         if (!result.ok) {
-            REXLOG_WARN("Song requests: couldn't save the pairing to {}: {}", rex::path_to_utf8(config_path),
+            REXLOG_WARN("Song requests: couldn't save the pairing to {}: {}", rex::string::PathToUTF8(config_path),
                         result.error);
         }
     }
@@ -220,13 +220,13 @@ void SaveCursor(State_& state) {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         file << FormatCursor(state.cursor);
         if (!file) {
-            REXLOG_WARN("Song requests: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("Song requests: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("Song requests: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("Song requests: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 // the cursor is for one bot: another starts again from its first request.

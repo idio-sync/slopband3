@@ -1,6 +1,6 @@
 #include "launcher_cvars.h"
 #include "src/sdk_compat/cvar.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <rex/system/gpu_plugin.h>
 #include <algorithm>
@@ -148,11 +148,11 @@ bool WriteSettingsReference(const std::filesystem::path& path) {
     out << text;
     out.close();
     if (!out) {
-        REXLOG_ERROR("Couldn't write the settings reference to {}", rex::path_to_utf8(path));
+        REXLOG_ERROR("Couldn't write the settings reference to {}", rex::string::PathToUTF8(path));
         return false;
     }
     REXLOG_INFO("Wrote the settings reference ({} settings) to {}", cvars.size(),
-                rex::path_to_utf8(path));
+                rex::string::PathToUTF8(path));
     return true;
 }
 

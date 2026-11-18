@@ -5,9 +5,7 @@
 
 #include "src/Video/song_audio.h"
 
-#include <rex/filesystem.h>
-#include <rex/filesystem/entry.h>
-#include <rex/filesystem/file.h>
+#include "src/sdk_compat/filesystem.h"
 #include "src/sdk_compat/kernel.h"
 
 #include <algorithm>
@@ -21,7 +19,7 @@
 #include "src/Content/ark_archive.h"
 #include "src/Content/live_content.h"
 #include "src/Content/package_songs.h"
-#include "src/Content/stfs_device.h"
+#include "src/Content/package_files.h"
 #include "src/Video/mogg.h"
 #include "src/Video/mogg_crypt.h"
 #include "src/Video/video_decoder.h"
@@ -34,16 +32,6 @@ namespace {
 
 // bigger than any song's audio
 constexpr size_t kMaxMogg = size_t{1} << 30;
-
-bool ReadAll(rex::filesystem::Entry* entry, size_t offset, std::span<uint8_t> out) {
-    rex::filesystem::File* file = nullptr;
-    if (!XSUCCEEDED(entry->Open(rex::filesystem::FileAccess::kGenericRead, &file)) || !file)
-        return false;
-    size_t got = 0;
-    const rex::X_STATUS status = file->ReadSync(out, offset, &got);
-    file->Destroy();
-    return XSUCCEEDED(status) && got == out.size();
-}
 
 uint32_t Version(std::span<const uint8_t> head) {
     return uint32_t(head[0]) | uint32_t(head[1]) << 8 | uint32_t(head[2]) << 16 |
@@ -73,31 +61,30 @@ SongAudioResult MoggEnvelope(std::vector<uint8_t>& mogg, const std::string& name
 
 SongAudioResult FromPackage(const SongMogg& where, std::vector<float>& envelope,
                             std::string& error) {
-    const auto device =
-        content::OpenPackageDevice("\\Device\\Band3SongAudio\\", rex::to_path(where.package));
-    if (!device) {
+    const auto files = content::PackageFiles::Open(rex::string::to_path(where.package));
+    if (!files) {
         error = "its package couldn't be opened";
         return SongAudioResult::kFailed;
     }
-    rex::filesystem::Entry* entry = device->ResolvePath(where.mogg);
-    if (!entry) {
+    const std::optional<uint64_t> size = files->Size(where.mogg);
+    if (!size) {
         error = "its package has no " + where.mogg;
         return SongAudioResult::kFailed;
     }
-    if (entry->size() < 8 || entry->size() > kMaxMogg) {
+    if (*size < 8 || *size > kMaxMogg) {
         error = where.mogg + " isn't a song's audio";
         return SongAudioResult::kFailed;
     }
     // the header first: one band3 can't decrypt isn't read further
     uint8_t head[8];
-    if (!ReadAll(entry, 0, head)) {
+    if (!files->Read(where.mogg, 0, head)) {
         error = "its audio couldn't be read";
         return SongAudioResult::kFailed;
     }
     const uint32_t version = Version(head);
     if (version != kMoggUnencrypted && !MoggDecryptable(version)) return SongAudioResult::kEncrypted;
-    std::vector<uint8_t> mogg(entry->size());
-    if (!ReadAll(entry, 0, mogg)) {
+    std::vector<uint8_t> mogg(*size);
+    if (!files->Read(where.mogg, 0, mogg)) {
         error = "its audio couldn't be read";
         return SongAudioResult::kFailed;
     }
@@ -156,20 +143,20 @@ std::optional<std::string> MissingSongDrive(std::string_view shortname) {
     const std::optional<SongMogg> where =
         FindSongMogg(content::PackageSongsNow(std::chrono::seconds(20)), shortname);
     if (where) {
-        const fs::path package = rex::to_path(where->package);
+        const fs::path package = rex::string::to_path(where->package);
         if (fs::exists(package, ec)) return std::nullopt;
         // the nearest folder that's gone: the drive's, or the songs folder on it
         fs::path gone = package.parent_path();
         while (gone.has_parent_path() && gone.parent_path() != gone && !fs::exists(gone.parent_path(), ec))
             gone = gone.parent_path();
-        return fs::exists(gone, ec) ? "its package " + rex::path_to_utf8(package) + " isn't there"
-                                    : "the folder " + rex::path_to_utf8(gone) + " isn't there";
+        return fs::exists(gone, ec) ? "its package " + rex::string::PathToUTF8(package) + " isn't there"
+                                    : "the folder " + rex::string::PathToUTF8(gone) + " isn't there";
     }
     const std::string name = std::format("songs/{0}/{0}.mogg", shortname);
     for (const auto& ark : Archives())
         if (ark->Has(name)) return std::nullopt;
     for (const fs::path& folder : content::ContentFolders(REXCVAR_GET(content_folders)))
-        if (!fs::exists(folder, ec)) return "the folder " + rex::path_to_utf8(folder) + " isn't there";
+        if (!fs::exists(folder, ec)) return "the folder " + rex::string::PathToUTF8(folder) + " isn't there";
     return std::nullopt;
 }
 

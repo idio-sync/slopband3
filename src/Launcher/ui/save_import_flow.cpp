@@ -1,7 +1,7 @@
 #include "save_import_flow.h"
 #include <cstdio>
 #include <memory>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 
 namespace band3::launcher::ui {
@@ -90,7 +90,7 @@ std::string SaveImportFlow::ImportAbout() const {
 
 std::string SaveImportFlow::RestoreAbout() const {
     return "Every save an import or restore replaced, kept in " +
-           rex::path_to_utf8(folder_ / "save_backups") +
+           rex::string::PathToUTF8(folder_ / "save_backups") +
            ". Pick one to put it back at the next start; the save it replaces is backed up too.";
 }
 
@@ -126,7 +126,7 @@ void SaveImportFlow::Picked(const std::filesystem::path& file) {
     Refresh();
     const si::Inspection inspection = si::Inspect(file);
     if (!inspection.ok) {
-        REXLOG_INFO("Save import: {} can't be imported: {}", rex::path_to_utf8(file), inspection.problem);
+        REXLOG_INFO("Save import: {} can't be imported: {}", rex::string::PathToUTF8(file), inspection.problem);
         if (host_.show_box) {
             host_.show_box(Box{.title = "Can't import this",
                                .lines = {inspection.problem},
@@ -139,7 +139,7 @@ void SaveImportFlow::Picked(const std::filesystem::path& file) {
 }
 
 void SaveImportFlow::Confirm(const si::Inspection& inspection, const std::filesystem::path& file) {
-    const std::string name = rex::path_to_utf8(file.filename());
+    const std::string name = rex::string::PathToUTF8(file.filename());
     const std::string what = inspection.package
                                  ? "A Rock Band 3 save from the package " + name + ", " +
                                        Megabytes(inspection.save.size()) + "."

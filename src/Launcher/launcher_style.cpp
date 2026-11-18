@@ -1,6 +1,6 @@
 #include "launcher_style.h"
 #include "ui/theme.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <algorithm>
 #include <array>
@@ -215,7 +215,7 @@ void AddUiFonts(ImFontAtlas* atlas) {
         if (!g_fonts[i]) break;
     }
     REXLOG_INFO("Launcher: font {}",
-                data.empty() ? std::string("the SDK's own") : rex::path_to_utf8(file));
+                data.empty() ? std::string("the SDK's own") : rex::string::PathToUTF8(file));
 }
 
 }

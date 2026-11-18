@@ -1,6 +1,6 @@
 #include "videos_screen.h"
 #include <SDL3/SDL_misc.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -97,7 +97,7 @@ ImU32 StateColor(State state) {
 
 
 void OpenFile(const fs::path& file) {
-    SDL_OpenURL(("file:///" + rex::path_to_utf8(file.generic_wstring())).c_str());
+    SDL_OpenURL(("file:///" + rex::string::PathToUTF8(file.generic_wstring())).c_str());
 }
 
 }
@@ -201,7 +201,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
         out.push_back({Item::kLetter, "Files named for no song", -1,
                        std::to_string(library_.Unmatched().size())});
         for (const int i : library_.Unmatched()) {
-            out.push_back({Item::kUnmatched, rex::path_to_utf8(videos[size_t(i)].path.filename()), i});
+            out.push_back({Item::kUnmatched, rex::string::PathToUTF8(videos[size_t(i)].path.filename()), i});
         }
         if (library_.Unmatched().empty()) out.push_back({Item::kEmpty, "Every video is named for a song band3 knows"});
         return out;
@@ -300,7 +300,7 @@ void VideosScreen::FindFor(int song, video::VideoJob job) {
         return;
     }
     // a song with a video asks first: the old one stays until the new one's in
-    const std::string file = rex::path_to_utf8(library_.Videos()[size_t(s.video)].path.filename());
+    const std::string file = rex::string::PathToUTF8(library_.Videos()[size_t(s.video)].path.filename());
     ShowBox(Box{.title = "Replace its video?",
                 .lines = {file + " stays until the new one's in."},
                 .options = {"Replace it", "Keep the old one"},
@@ -404,7 +404,7 @@ void VideosScreen::Options(int song) {
         add("Delete it", [this, song] {
             const auto& sg = library_.Songs()[size_t(song)];
             if (sg.video < 0) return;
-            const std::string file = rex::path_to_utf8(library_.Videos()[size_t(sg.video)].path.filename());
+            const std::string file = rex::string::PathToUTF8(library_.Videos()[size_t(sg.video)].path.filename());
             ShowBox(Box{.title = "Delete its video?",
                         .lines = {file + " and its offset go.",
                                   "With no video for this song, finding many videos at once passes it by."},
@@ -1395,7 +1395,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                                   color::kYellow, Px(3));
                 y += 18;
             }
-            if (p.running) kv("Now", rex::path_to_utf8(p.current.stem()), color::kInfo);
+            if (p.running) kv("Now", rex::string::PathToUTF8(p.current.stem()), color::kInfo);
             kv("Synced", std::to_string(p.synced), color::kGood);
             kv("Not sure", std::to_string(p.not_sure), color::kWarn);
             kv("Failed", std::to_string(p.failed), color::kBad);
@@ -1459,7 +1459,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
     case Item::kLetter: break;
     case Item::kUnmatched: {
         const VideoLibrary::Video& v = library_.Videos()[size_t(item->index)];
-        heading(rex::path_to_utf8(v.path.filename()), false);
+        heading(rex::string::PathToUTF8(v.path.filename()), false);
         rule();
         para("No song band3 knows has the shortname " + v.stem +
                  ". A video is named after its song's shortname, which the log gives as the song starts: rename this "
@@ -1485,7 +1485,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         }
         if (s.video >= 0) {
             const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
-            kv("Video", rex::path_to_utf8(v.path.filename()), color::kText);
+            kv("Video", rex::string::PathToUTF8(v.path.filename()), color::kText);
             if (const auto known = thumbs_.SizeOf(v.path, v.written)) {
                 kv("Size", std::format("{} x {} ({})", known->width, known->height, SizeLabel(*known)), color::kText);
             }

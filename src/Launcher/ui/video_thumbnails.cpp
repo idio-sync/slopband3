@@ -1,6 +1,6 @@
 #include "video_thumbnails.h"
 #include <imgui.h>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
@@ -276,13 +276,13 @@ void Work(std::shared_ptr<VideoThumbnails::Shared> shared) {
             from.pop_back();
         }
         if (job.kind == Job::Kind::kSize) {
-            std::optional<VideoSize> size = ReadSize(rex::to_path(job.where), can_decode);
+            std::optional<VideoSize> size = ReadSize(rex::string::to_path(job.where), can_decode);
             std::lock_guard lock(shared->mutex);
             shared->sizes_done.push_back({std::move(job.key), size});
             continue;
         }
         std::optional<http::Image> image =
-            job.kind == Job::Kind::kFile ? FromFile(rex::to_path(job.where), can_decode) : FromSite(job.where);
+            job.kind == Job::Kind::kFile ? FromFile(rex::string::to_path(job.where), can_decode) : FromSite(job.where);
         std::lock_guard lock(shared->mutex);
         shared->done.push_back({std::move(job.key), std::move(image)});
     }
@@ -347,8 +347,8 @@ void VideoThumbnails::Poll() {
 }
 
 Thumbnail VideoThumbnails::OfFile(const fs::path& video, int64_t written) {
-    return Ask("file:" + std::to_string(written) + ":" + rex::path_to_utf8(video), int(Job::Kind::kFile),
-               rex::path_to_utf8(video));
+    return Ask("file:" + std::to_string(written) + ":" + rex::string::PathToUTF8(video), int(Job::Kind::kFile),
+               rex::string::PathToUTF8(video));
 }
 
 Thumbnail VideoThumbnails::OfResult(const video::YtCandidate& candidate) {
@@ -358,12 +358,12 @@ Thumbnail VideoThumbnails::OfResult(const video::YtCandidate& candidate) {
 }
 
 std::optional<VideoSize> VideoThumbnails::SizeOf(const fs::path& video, int64_t written) {
-    std::string key = std::to_string(written) + ":" + rex::path_to_utf8(video);
+    std::string key = std::to_string(written) + ":" + rex::string::PathToUTF8(video);
     const auto it = sizes_.find(key);
     if (it != sizes_.end()) return it->second;
     sizes_.emplace(key, std::nullopt);
     std::lock_guard lock(shared_->mutex);
-    shared_->sizes_waiting.push_back({std::move(key), Job::Kind::kSize, rex::path_to_utf8(video)});
+    shared_->sizes_waiting.push_back({std::move(key), Job::Kind::kSize, rex::string::PathToUTF8(video)});
     while (shared_->sizes_waiting.size() > kMaxSizesWaiting) {
         shared_->sizes_dropped.push_back(std::move(shared_->sizes_waiting.front().key));
         shared_->sizes_waiting.pop_front();

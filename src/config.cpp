@@ -2,7 +2,7 @@
 #include "settings.h"
 #include "paths.h"
 #include "ThirdParty/inih/INIReader.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include <mutex>
@@ -144,7 +144,7 @@ const std::filesystem::path& LegacyIniPath() {
     static const std::filesystem::path path = [] {
         std::error_code ec;
         auto found = paths::FindFile(
-            {std::filesystem::current_path(ec), rex::filesystem::GetExecutableFolder()},
+            {std::filesystem::current_path(ec), rex::platform::GetExecutableFolder()},
             kLegacyIniPath);
         return found.empty() ? std::filesystem::path(kLegacyIniPath) : found;
     }();
@@ -152,7 +152,7 @@ const std::filesystem::path& LegacyIniPath() {
 }
 
 std::filesystem::path IniAnchor() {
-    return paths::Anchor(LegacyIniPath(), rex::filesystem::GetExecutableFolder());
+    return paths::Anchor(LegacyIniPath(), rex::platform::GetExecutableFolder());
 }
 
 std::string ReadIniString(const char* key) {
@@ -189,7 +189,7 @@ std::optional<std::string> LegacyIniValue(std::string_view cvar) {
 }
 
 void ApplyLegacyIni() {
-    const std::string path = rex::path_to_utf8(LegacyIniPath());
+    const std::string path = rex::string::PathToUTF8(LegacyIniPath());
     std::error_code ec;
     if (!std::filesystem::is_regular_file(LegacyIniPath(), ec)) {
         REXLOG_DEBUG("No {}, using band3.toml and defaults", path);
@@ -278,7 +278,7 @@ std::filesystem::path g_user_data_root;
 }
 
 std::filesystem::path UserDataRoot() {
-    if (auto* runtime = rex::Runtime::instance()) return runtime->user_data_root();
+    if (band3::sdk::Runtime()) return band3::sdk::UserRoot();
     std::lock_guard lock(g_user_data_mutex);
     return g_user_data_root;
 }

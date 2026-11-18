@@ -4,7 +4,7 @@
 #include <memory>
 #include <system_error>
 #include <vector>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/filesystem/devices/host_path_device.h>
 #include <rex/filesystem/devices/host_path_entry.h>
 #include <rex/filesystem/file.h>
@@ -125,7 +125,7 @@ public:
 
         if (std::filesystem::is_directory(writes_path_, ec)) {
             for (const auto& info : fs::ListFiles(writes_path_)) {
-                const auto name = rex::path_to_utf8(info.name);
+                const auto name = rex::string::PathToUTF8(info.name);
                 const auto full_path = writes_path_ / info.name;
                 if (info.type != fs::FileInfo::Type::kDirectory) {
                     children_.emplace_back(fs::HostPathEntry::Create(device_, this, full_path, info));
@@ -135,7 +135,7 @@ public:
                 std::filesystem::path data_dir;
                 for (const auto& data_info : data_infos) {
                     if (data_info.type == fs::FileInfo::Type::kDirectory &&
-                        rex::string::utf8_equal_case(rex::path_to_utf8(data_info.name), name)) {
+                        rex::string::utf8_equal_case(rex::string::PathToUTF8(data_info.name), name)) {
                         data_dir = data_path_ / data_info.name;
                         break;
                     }
@@ -145,7 +145,7 @@ public:
         }
 
         for (const auto& info : data_infos) {
-            const auto name = rex::path_to_utf8(info.name);
+            const auto name = rex::string::PathToUTF8(info.name);
             if (GetChild(name)) continue;
             const auto full_path = data_path_ / info.name;
             if (info.type == fs::FileInfo::Type::kDirectory) {
@@ -175,7 +175,7 @@ public:
 
         std::error_code ec;
         std::filesystem::create_directories(writes_path_, ec);
-        const auto full_path = writes_path_ / rex::to_path(file->name());
+        const auto full_path = writes_path_ / rex::string::to_path(file->name());
         if (keep_contents) {
             std::filesystem::copy_file(file->data_path(), full_path,
                                        std::filesystem::copy_options::overwrite_existing, ec);
@@ -187,7 +187,7 @@ public:
         fs::FileInfo info;
         if (ec || !fs::GetInfo(full_path, &info)) {
             REXLOG_ERROR("game:\\{} stays read-only: can't copy it to {} ({})", file->path(),
-                         rex::path_to_utf8(full_path), ec.message());
+                         rex::string::PathToUTF8(full_path), ec.message());
             return nullptr;
         }
 
@@ -195,7 +195,7 @@ public:
         retired_.push_back(std::move(*it));
         it->reset(copy);
         REXLOG_INFO("game:\\{}: the game changes it, so it's copied from the game data to {}",
-                    file->path(), rex::path_to_utf8(full_path));
+                    file->path(), rex::string::PathToUTF8(full_path));
         return copy;
     }
 
@@ -215,7 +215,7 @@ private:
                                                    uint32_t attributes) override {
         std::error_code ec;
         std::filesystem::create_directories(writes_path_, ec);
-        const auto full_path = writes_path_ / rex::to_path(name);
+        const auto full_path = writes_path_ / rex::string::to_path(name);
         if (attributes & fs::kFileAttributeDirectory) {
             std::filesystem::create_directory(full_path, ec);
             if (!std::filesystem::is_directory(full_path, ec)) return nullptr;
@@ -379,7 +379,7 @@ bool GameFileExists(std::string_view path) {
     const std::filesystem::path& root = GameDataRoot();
     if (root.empty()) return false;
     std::error_code ec;
-    return std::filesystem::is_regular_file(root / rex::to_path(native), ec);
+    return std::filesystem::is_regular_file(root / rex::string::to_path(native), ec);
 }
 
 std::vector<std::string> GameFolderFiles(std::string_view path) {
@@ -397,8 +397,8 @@ std::vector<std::string> GameFolderFiles(std::string_view path) {
     const std::filesystem::path& root = GameDataRoot();
     if (root.empty()) return names;
     std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(root / rex::to_path(native), ec)) {
-        if (entry.is_regular_file(ec)) names.push_back(rex::path_to_utf8(entry.path().filename()));
+    for (const auto& entry : std::filesystem::directory_iterator(root / rex::string::to_path(native), ec)) {
+        if (entry.is_regular_file(ec)) names.push_back(rex::string::PathToUTF8(entry.path().filename()));
     }
     return names;
 }
@@ -422,7 +422,7 @@ bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
 
     auto device = std::make_unique<GameDevice>(game_data, writes);
     if (!device->Initialize()) {
-        REXLOG_ERROR("game:\\ stays read-only: can't create {}", rex::path_to_utf8(writes));
+        REXLOG_ERROR("game:\\ stays read-only: can't create {}", rex::string::PathToUTF8(writes));
         return false;
     }
     g_game_device = device.get();
@@ -431,7 +431,7 @@ bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
         vfs.UnregisterSymbolicLink(link);
         vfs.RegisterSymbolicLink(link, kMountPath);
     }
-    REXLOG_INFO("game:\\ writes go to {}", rex::path_to_utf8(writes));
+    REXLOG_INFO("game:\\ writes go to {}", rex::string::PathToUTF8(writes));
     return true;
 }
 

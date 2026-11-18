@@ -5,7 +5,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include "src/Content/ark_archive.h"
 #include "src/Content/game_song_list.h"
 #include "src/Content/package_songs.h"
@@ -235,7 +235,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         dl->AddLine(at(x, y + height), at(x + width, y + height), color::kHairline);
         y += height;
     };
-    const std::string full_root = rex::path_to_utf8(facts_root_.empty() ? std::filesystem::path("(not set)")
+    const std::string full_root = rex::string::PathToUTF8(facts_root_.empty() ? std::filesystem::path("(not set)")
                                                                           : facts_root_);
     const auto fit_root = [&](const TextStyle& style) {
         return ShortPath(full_root, Px(width), [&](std::string_view s) { return TextWidth(style, s); });

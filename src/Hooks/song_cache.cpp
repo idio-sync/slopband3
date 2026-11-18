@@ -1,4 +1,4 @@
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
@@ -57,15 +57,14 @@ bool RequestDelete() {
         REXLOG_WARN("Song cache: the game hasn't mounted one, so there's none to delete");
         return false;
     }
-    auto* runtime = rex::Runtime::instance();
     auto* kernel = band3::sdk::Runtime();
-    if (!runtime || !kernel) return false;
+    if (!kernel) return false;
 
     // <user data root>/<profile XUID>/<title ID>/<content type>/<file name>, and
     // its header in .../<title ID>/Headers/<content type>/<file name>.header,
     // as the SDK keeps content; whichever profile folders have it
-    const std::filesystem::path& root = runtime->user_data_root();
-    const std::string title = Hex(kernel->title_id());
+    const std::filesystem::path root = band3::sdk::UserRoot();
+    const std::string title = Hex(kernel->GetTitleID());
     const std::string type = Hex(content_type);
     std::vector<std::filesystem::path> found;
     std::error_code ec;
@@ -139,14 +138,13 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
     // library. It gets the empty cache a new profile starts with, which the
     // game reads, then writes the full one once it has scanned.
     if (IsSongCache(file_name)) {
-        auto* runtime = rex::Runtime::instance();
         auto* kernel = band3::sdk::Runtime();
-        if (runtime && kernel) {
-            for (const auto& path : RestoreMissingCaches(runtime->user_data_root(),
-                                                          Hex(kernel->title_id()),
+        if (kernel) {
+            for (const auto& path : RestoreMissingCaches(band3::sdk::UserRoot(),
+                                                          Hex(kernel->GetTitleID()),
                                                           Hex(content_type), file_name)) {
                 REXLOG_INFO("Song cache: {} was missing; wrote an empty one, so the game "
-                            "writes it again after this scan", rex::path_to_utf8(path));
+                            "writes it again after this scan", rex::string::PathToUTF8(path));
             }
         }
     }

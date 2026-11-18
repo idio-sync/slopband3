@@ -38,7 +38,7 @@
 #include <utility>
 #include <vector>
 #include "src/sdk_compat/cvar.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include <rex/ui/keybinds.h>
@@ -387,7 +387,7 @@ public:
             native ? NativePicture(rgba, width, height) : EmulatedPicture(rgba, width, height);
         if (!error.empty()) return error;
 
-        const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path = dir / ((name.empty() ? TimestampName() : name) + ".png");
@@ -496,7 +496,7 @@ public:
         if (!shot_error.empty()) return shot_error;
         out.emulated_passes_dropped = render::GetGpuSkipStats().passes_dropped;
         const std::filesystem::path path =
-            rex::filesystem::GetExecutableFolder() / "screenshots" / (file + ".cap");
+            rex::platform::GetExecutableFolder() / "screenshots" / (file + ".cap");
         if (!render::SaveCapture(path.string(), *frame)) return "couldn't write " + path.string();
         out.capture_path = path.string();
         out.frame = frame->frame;
@@ -707,7 +707,7 @@ public:
                                        : (again ? ".gpu.L.kept.png" : ".gpu.L.png");
                 if (render::GpuRenderer::Get().DownloadOutput(render::GpuRenderer::EyeSlot(e),
                                                               eye_rgba, w, h))
-                    render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                    render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                       (file + suffix))
                                          .string(),
                                      eye_rgba, w, h);
@@ -745,7 +745,7 @@ public:
             const char* suffix = e ? (again ? ".gpu.R.kept.png" : ".gpu.R.png")
                                    : (again ? ".gpu.L.kept.png" : ".gpu.L.png");
             if (drew)
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + suffix))
                                      .string(),
                                  eye_rgba, eo.width, eo.height);
@@ -1059,7 +1059,7 @@ public:
             vr.insert(vr.size() - 1, extra);
         }
         // and beside the pictures, for tools/vr_window_check.py
-        std::ofstream(rex::filesystem::GetExecutableFolder() / "screenshots" /
+        std::ofstream(rex::platform::GetExecutableFolder() / "screenshots" /
                       (file + ".vr.json"))
             << vr;
         if (with_centre) {
@@ -1077,7 +1077,7 @@ public:
             render::GpuStats centre_stats;
             if (render::GpuRenderer::Get().RenderFrame(eye_frame, co, centre_rgba,
                                                        centre_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.C.png"))
                                      .string(),
                                  centre_rgba, kCentreSize, kCentreSize);
@@ -1091,7 +1091,7 @@ public:
             std::vector<uint32_t> world_rgba;
             render::GpuStats world_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, wo, world_rgba, world_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.eyes.png"))
                                      .string(),
                                  world_rgba, wo.width, wo.height);
@@ -1117,7 +1117,7 @@ public:
             render::GpuStats hud_stats;
             if (render::GpuRenderer::Get().RenderFrame(shift ? moved : frame, ho, hud_rgba,
                                                        hud_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.hud.png"))
                                      .string(),
                                  hud_rgba, eye_w, eye_h);
@@ -1169,7 +1169,7 @@ public:
         OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
         if (!ready) return "no GPU device for the native view (see the log)";
         const std::filesystem::path path =
-            rex::filesystem::GetExecutableFolder() / "screenshots" / (name + ".cap");
+            rex::platform::GetExecutableFolder() / "screenshots" / (name + ".cap");
         auto frame = render::LoadCapture(path.string());
         if (!frame) return "couldn't read " + path.string();
         render::vr::Anchor at;
@@ -1199,7 +1199,7 @@ public:
         bool ready = false;
         OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
         if (!ready) return "no GPU device for the native view (see the log)";
-        const std::filesystem::path folder = rex::filesystem::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path folder = rex::platform::GetExecutableFolder() / "screenshots";
         auto frame = render::LoadCapture((folder / (name + ".cap")).string());
         if (!frame) return "couldn't read " + (folder / (name + ".cap")).string();
         const render::RasterOptions options = CaptureOptions(1280, 720);
@@ -1258,7 +1258,7 @@ public:
                         render::RasterOptions options, std::vector<uint32_t>& rgba,
                         const render::GpuStats& stats, CaptureInfo& out) {
         const std::filesystem::path path =
-            rex::filesystem::GetExecutableFolder() / "screenshots" / (file + ".gpu.png");
+            rex::platform::GetExecutableFolder() / "screenshots" / (file + ".gpu.png");
         if (!render::WritePng(path.string(), rgba, options.width, options.height)) {
             out.gpu_error = "couldn't write " + path.string();
             return;
@@ -1275,7 +1275,7 @@ public:
                 std::vector<uint32_t> px;
                 render::GpuStats ks;
                 if (render::GpuRenderer::Get().RenderFrame(frame, ko, px, ks))
-                    render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                    render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                       (file + (keep ? ".gpu.kept.png" : ".gpu.unkept.png")))
                                          .string(),
                                      px, options.width, options.height);
@@ -1289,7 +1289,7 @@ public:
             std::vector<uint32_t> px;
             render::GpuStats vs;
             if (render::GpuRenderer::Get().RenderFrame(frame, vo, px, vs))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.novariants.png"))
                                      .string(),
                                  px, options.width, options.height);
@@ -1326,7 +1326,7 @@ public:
             render::ScaleForPicture(presented);
             std::vector<uint32_t> big;
             render::GpuStats presented_stats;
-            const std::filesystem::path big_path = rex::filesystem::GetExecutableFolder() /
+            const std::filesystem::path big_path = rex::platform::GetExecutableFolder() /
                                                    "screenshots" / (file + ".gpu.presented.png");
             if (render::GpuRenderer::Get().RenderFrame(frame, presented, big, presented_stats) &&
                 render::WritePng(big_path.string(), big, pw, ph))
@@ -1341,7 +1341,7 @@ public:
             render::GpuStats view_stats;
             if (!render::GpuRenderer::Get().RenderFrame(frame, options, rgba, view_stats)) break;
             render::WritePng(
-                (rex::filesystem::GetExecutableFolder() / "screenshots" / (file + suffix)).string(),
+                (rex::platform::GetExecutableFolder() / "screenshots" / (file + suffix)).string(),
                 rgba, options.width, options.height);
         }
         // and, sampling the textures as it did before the game's samplers,
@@ -1352,7 +1352,7 @@ public:
             options.filtering = false;
             render::GpuStats nearest_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, nearest_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.nearest.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1365,7 +1365,7 @@ public:
             options.instancing = false;
             render::GpuStats uninstanced_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, uninstanced_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.uninstanced.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1377,7 +1377,7 @@ public:
             options.hoist_passes = false;
             render::GpuStats unhoisted_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, unhoisted_stats))
-                render::WritePng((rex::filesystem::GetExecutableFolder() / "screenshots" /
+                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
                                   (file + ".gpu.unhoisted.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1470,7 +1470,7 @@ public:
         render::xr::Session& xs = render::xr::Session::Get();
         out.state = xs.GetStats().state;
         const std::string csv = xs.FramesCsv(out.frames);
-        const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "logs";
+        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "logs";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path =
@@ -1512,7 +1512,7 @@ public:
         uint32_t height = 0;
         if (!groovy::CrtShot(woven, picture, height)) return "no CRT fields sent yet";
         const std::string name = args.size() > 1 ? std::string(args[1]) : TimestampName();
-        const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path = dir / (name + ".png");
@@ -1599,14 +1599,14 @@ public:
     }
 
     GameFolders Folders() override {
-        GameFolders out{rex::path_to_utf8(runtime_->game_data_root()),
-                        rex::path_to_utf8(runtime_->user_data_root()),
-                        rex::path_to_utf8(runtime_->cache_root()),
+        GameFolders out{rex::string::PathToUTF8(runtime_->game_data_root()),
+                        rex::string::PathToUTF8(runtime_->user_data_root()),
+                        rex::string::PathToUTF8(runtime_->cache_root()),
                         {}};
         std::string setting;
         OnUIThread([&] { setting = REXCVAR_GET(content_folders); });
         for (const auto& folder : content::ContentFolders(setting)) {
-            out.content.push_back(rex::path_to_utf8(folder));
+            out.content.push_back(rex::string::PathToUTF8(folder));
         }
         return out;
     }

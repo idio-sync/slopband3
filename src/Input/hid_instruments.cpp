@@ -17,7 +17,7 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "gameinput_instruments.h"
 #include "hid_capture.h"
@@ -91,7 +91,7 @@ void SaveCapture(const HidCapture& capture) {
                   capture.product, stamp);
 
     std::error_code ec;
-    const auto dir = rex::filesystem::GetExecutableFolder() / "logs";
+    const auto dir = rex::platform::GetExecutableFolder() / "logs";
     std::filesystem::create_directories(dir, ec);
     const auto path = dir / name;
     std::ofstream file(path, std::ios::binary);

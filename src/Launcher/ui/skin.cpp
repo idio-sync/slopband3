@@ -1,5 +1,5 @@
 #include "skin.h"
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <cmath>
 #include <utility>
@@ -65,7 +65,7 @@ void Skin::Load(const std::filesystem::path& game_data_root) {
         size_t found = 0;
         for (const auto& image : images) found += image.has_value();
         REXLOG_INFO("Launcher: {} of {} RB3 textures from {}", found, kSkinPartCount,
-                    rex::path_to_utf8(root));
+                    rex::string::PathToUTF8(root));
         std::lock_guard lock(mutex_);
         loaded_ = std::move(images);
     });

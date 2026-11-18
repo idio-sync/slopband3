@@ -8,7 +8,7 @@
 #include "package_scan.h"
 
 namespace rex::filesystem {
-class VirtualFileSystem;
+class IFileSystem;
 }
 
 namespace band3::content {
@@ -19,7 +19,7 @@ std::vector<std::filesystem::path> ContentFolders(std::string_view setting);
 
 // scans the content_folders setting's folders on a worker thread; call once,
 // before the game starts
-void StartLiveContent(rex::filesystem::VirtualFileSystem* vfs);
+void StartLiveContent(rex::filesystem::IFileSystem* fs);
 
 // band3's packages, for RB3's listings: calls wait for the scan until a minute after the first call;
 // after that none waits, and one made while the scan is still running gets

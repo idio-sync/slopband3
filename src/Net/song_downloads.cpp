@@ -11,7 +11,7 @@
 #include <span>
 #include <thread>
 #include <unordered_map>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/Content/live_content.h"
 #include "src/Content/package_scan.h"
@@ -117,13 +117,13 @@ void WriteRecords(const std::string& text) {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         file << text;
         if (!file) {
-            REXLOG_WARN("RhythmVerse: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("RhythmVerse: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("RhythmVerse: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("RhythmVerse: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 // The records, read from rhythmverse.json the first time; the state's mutex
@@ -151,7 +151,7 @@ DownloadRecords CurrentRecords() {
         for (auto& [file_id, record] : read) {
             if (record.downloaded) continue;
             std::error_code ec;
-            const auto time = fs::last_write_time(folder / rex::to_path(record.file_name), ec);
+            const auto time = fs::last_write_time(folder / rex::string::to_path(record.file_name), ec);
             if (ec) continue;
             record.downloaded = std::chrono::duration_cast<std::chrono::seconds>(
                                     std::chrono::clock_cast<std::chrono::system_clock>(time)
@@ -182,7 +182,7 @@ DownloadRecords CurrentRecords() {
     for (const auto& [file_id, record] : records) {
         if (record.pending_hash.empty()) continue;
         std::error_code ec;
-        const fs::path file = folder / rex::to_path(record.file_name);
+        const fs::path file = folder / rex::string::to_path(record.file_name);
         fs::path pending = file;
         pending += content::kPendingSuffix;
         if (!fs::exists(pending, ec) && fs::exists(file, ec)) in_place.push_back(file_id);
@@ -221,7 +221,7 @@ std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path
     if (std::string error = file_hosts::Resolve(song.download_url, url); !error.empty()) return error;
     std::error_code ec;
     fs::create_directories(folder, ec);
-    if (ec) return "couldn't make the folder " + rex::path_to_utf8(folder) + ": " + ec.message();
+    if (ec) return "couldn't make the folder " + rex::string::PathToUTF8(folder) + ": " + ec.message();
     path = folder / name;
     fs::path partial = path;
     partial += content::kPartialSuffix;
@@ -275,7 +275,7 @@ void Work() {
             }
             name = DownloadFileName(song);
             const auto record = records.find(file_id);
-            if (update && record != records.end()) name = rex::to_path(record->second.file_name);
+            if (update && record != records.end()) name = rex::string::to_path(record->second.file_name);
             if (update) name += content::kPendingSuffix;
         }
         REXLOG_INFO("RhythmVerse: {} {} - {} ({})", update ? "updating" : "downloading", song.artist,
@@ -302,7 +302,7 @@ void Work() {
                     record.latest = song;
                 } else {
                     state.records[song.file_id] = {
-                        .file_name = rex::path_to_utf8(path.filename()),
+                        .file_name = rex::string::PathToUTF8(path.filename()),
                         .hash = VersionOf(song),
                         .pending_hash = {},
                         .downloaded = NowSeconds(),
@@ -604,7 +604,7 @@ std::set<std::pair<std::string, int64_t>> LocalFiles() {
             if (content::IsSetAside(it->path())) continue;
             const uintmax_t size = it->file_size(file_ec);
             if (file_ec) continue;
-            files.emplace(LowerAscii(rex::path_to_utf8(it->path().filename())),
+            files.emplace(LowerAscii(rex::string::PathToUTF8(it->path().filename())),
                           static_cast<int64_t>(size));
             paths.insert(it->path());
         }

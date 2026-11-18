@@ -5,7 +5,7 @@
 
 #include "game_song_list.h"
 
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 
 #include <chrono>
@@ -45,13 +45,13 @@ void Write(const std::vector<ListedSong>& songs) {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << FormatGameSongList(songs);
         if (!out) {
-            REXLOG_WARN("Game songs: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("Game songs: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("Game songs: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("Game songs: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 // the songs of these IDs, or none if the game was busy

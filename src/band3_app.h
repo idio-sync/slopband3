@@ -253,7 +253,7 @@ class Band3App : public rex::ReXApp {
     // --settings_reference=<file>: write it and quit, before anything else
     // starts (no window, no game, nothing for a crash notice to report)
     if (const std::string& out = REXCVAR_GET(settings_reference); !out.empty()) {
-      std::quick_exit(band3::launcher::WriteSettingsReference(rex::to_path(out)) ? 0 : 1);
+      std::quick_exit(band3::launcher::WriteSettingsReference(rex::string::to_path(out)) ? 0 : 1);
     }
     // a relaunch (rb3e_relaunch_game) starts before the last run has closed
     band3::relaunch::WaitForPrevious();
@@ -293,8 +293,8 @@ class Band3App : public rex::ReXApp {
                          const std::filesystem::path& user_data,
                          const std::filesystem::path& cache) {
     REXLOG_INFO("Folders: game data {}, user data {}, cache {} (ini: {})",
-                rex::path_to_utf8(game_data), rex::path_to_utf8(user_data),
-                rex::path_to_utf8(cache), rex::path_to_utf8(band3::LegacyIniPath()));
+                rex::string::PathToUTF8(game_data), rex::string::PathToUTF8(user_data),
+                rex::string::PathToUTF8(cache), rex::string::PathToUTF8(band3::LegacyIniPath()));
   }
 
   // The folders the game would start with: OnFinalizePaths' defaults with the
@@ -355,7 +355,7 @@ class Band3App : public rex::ReXApp {
                   xex->title_id, xex->version, xex->pe_timestamp);
     }
     if (!check.ok) {
-      REXLOG_WARN("Game data {}: {}", rex::path_to_utf8(paths.game_data_root),
+      REXLOG_WARN("Game data {}: {}", rex::string::PathToUTF8(paths.game_data_root),
                   band3::launcher::DescribeProblem(check.problem));
     }
     const auto decision = band3::launcher::DecideLauncher({
@@ -855,7 +855,7 @@ class Band3App : public rex::ReXApp {
       REXLOG_INFO("Save import: applied {}; there was no save before it", result.source);
     } else {
       REXLOG_INFO("Save import: applied {}; the save it replaced is in {}", result.source,
-                  rex::path_to_utf8(result.backup));
+                  rex::string::PathToUTF8(result.backup));
     }
   }
 

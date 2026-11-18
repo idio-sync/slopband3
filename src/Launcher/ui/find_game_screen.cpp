@@ -3,7 +3,7 @@
 #include <format>
 #include <mutex>
 #include <thread>
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include "src/Launcher/game_data_check.h"
 #include "src/Launcher/game_search.h"
 #include "src/Launcher/launcher_style.h"
@@ -30,7 +30,7 @@ namespace {
 constexpr float kLeft = 40, kRight = 890, kTop = 140, kBottom = 652;
 constexpr float kBandHeight = 34, kRowPitch = 41, kRowHeight = 40, kGap = 6;
 
-std::string Shown(const fs::path& path) { return rex::path_to_utf8(fs::path(path).make_preferred()); }
+std::string Shown(const fs::path& path) { return rex::string::PathToUTF8(fs::path(path).make_preferred()); }
 
 }
 
@@ -91,10 +91,10 @@ std::vector<FindGameScreen::Item> FindGameScreen::Items() const {
         out.push_back({Item::kBand, Shown(*folder_)});
         out.push_back({Item::kUp, "Up a level"});
         for (const auto& [path, game] : listing_) {
-            out.push_back({Item::kFolder, rex::path_to_utf8(path.filename()), path, game});
+            out.push_back({Item::kFolder, rex::string::PathToUTF8(path.filename()), path, game});
         }
         for (const fs::path& path : disc_images_) {
-            out.push_back({Item::kDiscImage, rex::path_to_utf8(path.filename()), path});
+            out.push_back({Item::kDiscImage, rex::string::PathToUTF8(path.filename()), path});
         }
         if (listing_.empty() && disc_images_.empty()) out.push_back({Item::kNote, "No folders in here"});
         return out;
@@ -147,7 +147,7 @@ void FindGameScreen::Activate(const Item& item) {
         }
         break;
     }
-    case Item::kChoose: picker_.Start("game_data_root", folder_ ? rex::path_to_utf8(*folder_) : std::string()); break;
+    case Item::kChoose: picker_.Start("game_data_root", folder_ ? rex::string::PathToUTF8(*folder_) : std::string()); break;
     case Item::kBand:
     case Item::kNote: break;
     }

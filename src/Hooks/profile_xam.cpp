@@ -110,7 +110,7 @@ void Start(const std::filesystem::path& user_data) {
     if (result.rebuilt) {
         REXLOG_WARN("profiles: profiles.toml couldn't be read ({}); kept as {} and made again from the "
                     "profile folders",
-                    result.problem, rex::path_to_utf8(result.broken));
+                    result.problem, rex::string::PathToUTF8(result.broken));
     } else if (!result.problem.empty()) {
         REXLOG_WARN("profiles: {}", result.problem);
     }

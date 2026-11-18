@@ -1,6 +1,6 @@
 #include "src/Video/video_jobs.h"
 
-#include <rex/filesystem.h>
+#include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 
@@ -89,13 +89,13 @@ void Save(const std::string& text) {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         out << text;
         if (!out) {
-            REXLOG_WARN("Music videos: couldn't write {}", rex::path_to_utf8(temp));
+            REXLOG_WARN("Music videos: couldn't write {}", rex::string::PathToUTF8(temp));
             return;
         }
     }
     std::error_code ec;
     fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("Music videos: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
+    if (ec) REXLOG_WARN("Music videos: couldn't write {}: {}", rex::string::PathToUTF8(path), ec.message());
 }
 
 // whether the yt-dlp at a path takes --js-runtimes, asked once per path
@@ -111,14 +111,14 @@ bool PathHasJsRuntime() {
 // by band3, where Deno's and Bun's installers put them, and ~/.local/bin. A
 // game started from Steam on Linux gets a PATH with none of those.
 std::optional<JsRuntime> JsRuntimeOffPath(const fs::path& ytdlp) {
-    std::vector<fs::path> folders = {ytdlp.parent_path(), rex::filesystem::GetExecutableFolder()};
+    std::vector<fs::path> folders = {ytdlp.parent_path(), rex::platform::GetExecutableFolder()};
 #ifdef _WIN32
     const char* home = std::getenv("USERPROFILE");
 #else
     const char* home = std::getenv("HOME");
 #endif
     if (home && *home) {
-        const fs::path h = rex::to_path(std::string(home));
+        const fs::path h = rex::string::to_path(std::string(home));
         folders.push_back(h / ".deno" / "bin");
         folders.push_back(h / ".bun" / "bin");
         folders.push_back(h / ".local" / "bin");
@@ -132,7 +132,7 @@ std::optional<JsRuntime> JsRuntimeOffPath(const fs::path& ytdlp) {
 // first call per path asks yt-dlp.
 YtDlp MakeYtDlp() {
     const std::string path = REXCVAR_GET(music_video_ytdlp_path);
-    const fs::path exe = path.empty() ? fs::path() : rex::to_path(path);
+    const fs::path exe = path.empty() ? fs::path() : rex::string::to_path(path);
     std::vector<std::string> extra = SplitArgs(REXCVAR_GET(music_video_ytdlp_args));
     std::optional<bool> supported;
     {
@@ -156,7 +156,7 @@ YtDlp MakeYtDlp() {
 // a runtime band3 finds, or one the player's options name
 bool JsRuntimeFound() {
     const std::string path = REXCVAR_GET(music_video_ytdlp_path);
-    if (PathHasJsRuntime() || JsRuntimeOffPath(path.empty() ? fs::path() : rex::to_path(path))) return true;
+    if (PathHasJsRuntime() || JsRuntimeOffPath(path.empty() ? fs::path() : rex::string::to_path(path))) return true;
     const std::vector<std::string> extra = SplitArgs(REXCVAR_GET(music_video_ytdlp_args));
     return std::find(extra.begin(), extra.end(), "--js-runtimes") != extra.end();
 }
