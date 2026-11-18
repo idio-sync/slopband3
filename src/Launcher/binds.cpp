@@ -45,6 +45,7 @@ rex::ScopeGuard g_listening;
 std::mutex g_pending_mutex;
 std::vector<std::string> g_pending_names;
 std::vector<rex::VirtualKey> g_pending_keys;
+std::vector<std::function<void()>> g_pending_work;
 
 class BindRunner final : public rex::ui::ImGuiDialog {
  public:
@@ -54,13 +55,16 @@ class BindRunner final : public rex::ui::ImGuiDialog {
   void OnDraw(ImGuiIO&) override {
     std::vector<std::string> names;
     std::vector<rex::VirtualKey> keys;
+    std::vector<std::function<void()>> work;
     {
       std::lock_guard lock(g_pending_mutex);
       names.swap(g_pending_names);
       keys.swap(g_pending_keys);
+      work.swap(g_pending_work);
     }
     for (const rex::VirtualKey key : keys) g_table.OnKeyDown(key, false);
     for (const std::string& name : names) g_table.Press(name);
+    for (const auto& fn : work) fn();
   }
 };
 
@@ -125,6 +129,13 @@ void Register(std::string_view setting, std::function<void()> action) {
 }
 
 void Unregister(std::string_view setting) { g_table.Remove(setting); }
+
+bool RunInFrame(std::function<void()> fn) {
+  if (!g_runner) return false;
+  std::lock_guard lock(g_pending_mutex);
+  g_pending_work.push_back(std::move(fn));
+  return true;
+}
 
 bool Press(std::string_view setting) {
   bool known = false;

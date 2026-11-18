@@ -1,16 +1,16 @@
 // band3's app on rexglue v0.11 (rex::app::TitleApp).
 //
-// rexglue 0.11 port, Milestone A: the game on the SDK's emulated GPU and its
-// own input, with no launcher. The dialogs, launcher, key binds, band3's input
-// system and GPU come back with milestones B-D, the game:\ overlay and live
-// content's XAM side with F (src/port_stubs/README.md). The v0.10 app this
+// rexglue 0.11 port (docs/port/rexglue-0.11.md): band3's input as v0.11's
+// "band3" hid driver owning every pad (B, E), the game:\ overlay and live
+// content's XAM side (F), the launcher and in-game UI over IUISystem (D), and
+// band3's GPU as v0.11's "band3" graphics driver (C). The v0.10 app this
 // replaces is in git history (src/band3_app.h before the port).
 //
 // v0.10 ReXApp hook          here
 // OnConfigurePaths           OnConfigure (title-layer paths from band3_config.ini)
 // OnPostInitLogging          OnConfigure (startup defaults) + OnInit (the rest)
-// OnFinalizePaths (launcher) Milestone D
-// OnPreSetup (GPU, input)    OnConfigure: renderer locked to emulated; B and C
+// OnFinalizePaths (launcher) OnInit's ShowLauncher; main.cpp runs frames until Play
+// OnPreSetup (GPU, input)    OnConfigure: renderer → gpu.driver, hid.drivers; OnModules
 // OnPostSetup                OnTitleLaunch
 // OnShutdown                 OnShutdown
 // CallInUIThreadDeferred     app_context_ (over IUISystem::PostTask)
@@ -300,9 +300,13 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Stop();
     band3::lights::Stop();
     band3::audio::StopUsbMics();
-    // band3's dialogs go before the UI system does (their guards reach into it)
-    launcher_.reset();
-    ingame_ui_.reset();
+    // band3's dialogs go before the UI system does (their guards reach into it),
+    // with ImGui's context current: their textures and screens let go through it
+    {
+      band3::ui::ImGuiContextScope imgui(GetUI().GetImGuiIO().Ctx);
+      launcher_.reset();
+      ingame_ui_.reset();
+    }
     band3::input::StopMouseMenus();
     band3::binds::Stop();
     band3::input::StopKeyboardSearch();
@@ -322,9 +326,6 @@ class Band3App : public rex::app::TitleApp {
   }
 
  private:
-  // whether band3's dialogs draw before the title (see ShowLauncher)
-  static constexpr bool kLauncherDraws = false;
-
   // --launcher, for this start only: a value saved in band3.toml doesn't count
   static bool LauncherFlag() {
     return REXCVAR_GET(launcher) && rex::cvar::GetFlagSource("launcher") != rex::cvar::Source::kConfig;
@@ -358,25 +359,12 @@ class Band3App : public rex::app::TitleApp {
     }
     REXLOG_INFO("Launcher: {}", decision.reason);
     if (!decision.show) return false;
-    // rexglue 0.11 port: before a title runs, v0.11 draws none of band3's
-    // dialogs (seen 2026-11-18: no dialog draw and a black window until
-    // LaunchTitle; the cause is in the SDK's present path and not pinned yet),
-    // so the launcher would be an empty window waiting for a Play no one can
-    // see. The game starts instead; band3_config.ini and band3.toml set what
-    // the launcher would.
-    if (!kLauncherDraws) {
-      REXLOG_WARN("Launcher: can't be shown on rexglue v0.11 yet (nothing draws before the game); "
-                  "starting the game");
-      if (!check.ok) {
-        GetUI().ShowMessage(rex::MessageType::kError, "band3 can't find Rock Band 3",
-                            band3::launcher::DescribeProblem(check.problem));
-      }
-      return false;
-    }
     startup_user_root_ = band3::sdk::UserRoot();
     startup_cache_root_ = rex::cvar::GetFlagByName("app.cache_root");
     // for Settings > Lights: the kits it lists and tests (it also starts with the game)
     band3::lights::Start();
+    // the launcher touches ImGui as it's built (its screens' input), outside a frame
+    band3::ui::ImGuiContextScope imgui(GetUI().GetImGuiIO().Ctx);
     launcher_ = std::make_unique<band3::launcher::LauncherDialog>(
         nullptr,
         band3::launcher::LauncherHost{
@@ -422,13 +410,16 @@ class Band3App : public rex::app::TitleApp {
     band3::settings::SnapshotStartupSettings();
     band3::AddSettingArgs();
     band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
-    // not inside the launcher's draw, which this runs in
-    GetUI().PostTask([this] {
+    // not inside the launcher's draw, which this runs in, but in the next
+    // frame's (another dialog's): its textures go where no overlay render
+    // overlaps, whichever GPU draws the overlays
+    auto close = [this] {
       launcher_.reset();
       ingame_ui_->SetHidden(false);
       band3::settings::SnapshotStartupValues();
       REXLOG_INFO("Launcher: Play, starting the game from {}", rex::string::PathToUTF8(band3::GameDataRoot()));
-    });
+    };
+    if (!band3::binds::RunInFrame(close)) GetUI().PostTask(std::move(close));
   }
 
   // closes band3 as the window's close button would: online play lets go of

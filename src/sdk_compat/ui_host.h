@@ -8,10 +8,13 @@
 
 #include <cstddef>
 #include <memory>
+#include <mutex>
 #include <string_view>
 
 #include <rex/ui/ui_system.h>
 #include <rex/utility.h>
+
+struct ImGuiContext;
 
 namespace rex::ui {
 class ImmediateDrawer;
@@ -37,6 +40,33 @@ DialogHost* CurrentDialogHost();
 
 // a host over the UI system
 std::unique_ptr<DialogHost> MakeUISystemHost(rex::ui::IUISystem& ui);
+
+// Held by a renderer of the overlays (band3's present, src/Render/v011) while
+// it renders a frame's draw data and textures. v0.11 builds a frame on the UI
+// thread and then lets the UI thread go while the present thread renders it,
+// so ImGui work the UI thread does outside a frame (ImGuiContextScope) could
+// otherwise free or register textures under the render.
+std::mutex& OverlayRenderMutex();
+
+// The UI system's ImGui context made current for band3 code that touches ImGui
+// outside a frame (building or closing a dialog in OnInit or a posted task):
+// v0.11 makes it current only while it builds a frame, and ImGui's calls with
+// none read through null (the launcher crashed at startup so, and the window
+// stayed black while the present thread waited for its frame). Holds
+// OverlayRenderMutex meanwhile. The previous context comes back at the end;
+// null leaves it as it is (and takes no lock). UI thread, outside a frame.
+class ImGuiContextScope {
+ public:
+  explicit ImGuiContextScope(ImGuiContext* context);
+  ~ImGuiContextScope();
+  ImGuiContextScope(const ImGuiContextScope&) = delete;
+  ImGuiContextScope& operator=(const ImGuiContextScope&) = delete;
+
+ private:
+  std::unique_lock<std::mutex> render_lock_;
+  ImGuiContext* previous_ = nullptr;
+  bool set_ = false;
+};
 
 // The drawer whose CreateTexture makes ImGui textures (rex::ui::TextureRef
 // draws them). UI thread, with ImGui's context current.

@@ -74,6 +74,23 @@ class TextureMaker final : public rex::ui::ImmediateDrawer {
 
 }  // namespace
 
+std::mutex& OverlayRenderMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+ImGuiContextScope::ImGuiContextScope(ImGuiContext* context) {
+  if (!context) return;
+  render_lock_ = std::unique_lock(OverlayRenderMutex());
+  previous_ = ImGui::GetCurrentContext();
+  ImGui::SetCurrentContext(context);
+  set_ = true;
+}
+
+ImGuiContextScope::~ImGuiContextScope() {
+  if (set_) ImGui::SetCurrentContext(previous_);
+}
+
 void SetDialogHost(DialogHost* host) { g_host = host; }
 DialogHost* CurrentDialogHost() { return g_host; }
 

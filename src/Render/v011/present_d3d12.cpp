@@ -28,6 +28,7 @@
 
 #include "src/ThirdParty/imgui_backends/imgui_impl_dx12.h"
 #include "src/crash_trace.h"
+#include "src/sdk_compat/ui_host.h"
 #include "src/settings.h"
 
 namespace band3::render {
@@ -412,6 +413,9 @@ void PresentD3D12::Overlays(ImDrawData& draw_data) {
   rex::ui::IUISystem* ui = REX_INTERFACE(rex::ui::IUISystem);
   ImGuiContext* context = ui ? ui->GetImGuiIO().Ctx : nullptr;
   if (!context) return;
+  // the UI thread is free while this renders: its out-of-frame ImGui work
+  // (band3::ui::ImGuiContextScope) waits for the render to end
+  std::lock_guard render_lock(band3::ui::OverlayRenderMutex());
   ImGuiContext* previous = ImGui::GetCurrentContext();
   ImGui::SetCurrentContext(context);
   if (s.EnsureImGui()) {

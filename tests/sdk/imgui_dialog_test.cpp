@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include <imgui.h>
@@ -120,6 +122,48 @@ TEST_CASE("ImGuiTexturesCarryTheirPixels") {
   CHECK(data->Status == ImTextureStatus_WantDestroy);
   data->Status = ImTextureStatus_Destroyed;
   CHECK(band3::ui::CollectTextures() == 1);
+}
+
+TEST_CASE("ImGuiContextScopeMakesTheContextCurrentAndPutsThePreviousBack") {
+  ImGuiContext* context = ImGui::CreateContext();
+  ImGuiContext* before = ImGui::GetCurrentContext();
+  ImGui::SetCurrentContext(nullptr);
+  {
+    band3::ui::ImGuiContextScope scope(context);
+    CHECK(ImGui::GetCurrentContext() == context);
+    // what crashed the launcher outside a frame: a read needing a context
+    CHECK(ImGui::GetFrameCount() >= 0);
+  }
+  CHECK(ImGui::GetCurrentContext() == nullptr);
+  {
+    // none given: whatever was current stays
+    band3::ui::ImGuiContextScope scope(nullptr);
+    CHECK(ImGui::GetCurrentContext() == nullptr);
+  }
+  ImGui::DestroyContext(context);
+  ImGui::SetCurrentContext(before);
+}
+
+TEST_CASE("ImGuiContextScopeHoldsOffTheOverlayRender") {
+  ImGuiContext* context = ImGui::CreateContext();
+  ImGuiContext* before = ImGui::GetCurrentContext();
+  auto render_could_start = [] {
+    bool locked = false;
+    std::thread([&] {
+      locked = band3::ui::OverlayRenderMutex().try_lock();
+      if (locked) band3::ui::OverlayRenderMutex().unlock();
+    }).join();
+    return locked;
+  };
+  {
+    // out-of-frame ImGui work (a dialog closed in a posted task) and the
+    // present thread's render of the textures it frees don't overlap
+    band3::ui::ImGuiContextScope scope(context);
+    CHECK_FALSE(render_could_start());
+  }
+  CHECK(render_could_start());
+  ImGui::DestroyContext(context);
+  ImGui::SetCurrentContext(before);
 }
 
 TEST_CASE("ImGuiTexturesLetGoStayDestroyedWhenARendererDestroysThem") {

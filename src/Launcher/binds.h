@@ -28,4 +28,10 @@ void Unregister(std::string_view setting);
 // its key does); false for no such bind. Any thread.
 bool Press(std::string_view setting);
 
+// Runs `fn` in the dialogs' next draw, inside a frame's build: ImGui's context
+// is current and no overlay render can overlap it (whichever GPU renders them),
+// and a dialog may be closed there (not its own). False before Start or after
+// Stop. Any thread.
+bool RunInFrame(std::function<void()> fn);
+
 }  // namespace band3::binds

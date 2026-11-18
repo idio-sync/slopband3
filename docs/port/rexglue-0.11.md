@@ -22,7 +22,8 @@ passes. Task 8 done (04:45): fresh review, fix pass committed.
 **ALL FOUR MILESTONES (B, F, D, C) ARE DONE (2026-11-18 ~04:45); the overnight loop stopped
 here.** Then Milestone E (2026-11-18, the user's choice "band3 owns every pad"): band3's player
 assignment is back (seat driver; see "Milestone E result"). Nothing is merged or pushed: the
-branch waits for the user. Open items for them: the launcher's pre-title draw (needs upstream), F8 A/B on one
+branch waits for the user. After E the launcher works and CI targets v0.11 (see "After E").
+Open items for them: a Linux build (CI, needs the branch pushed), F8 A/B on one
 window, the deferred minors in each milestone's ledger, and the untested items (live packages,
 two-instance online, NAT punch, fullscreen toggle under band3's driver, 1440p bench). Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
@@ -837,6 +838,37 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   user 0, so player 1 never shows a disconnect and a virtual instrument's type change on player
   1 isn't re-read by RB3 (v0.10 gave that VI the slot alone) — cost if wrong: the Instrument
   Lab's type switch on player 1 needs the player to rejoin.
+
+## After E: CI and the launcher (2026-11-18, user-requested)
+
+- CI: ci.yml and nightly.yml download v0.11.0; the nightly's patched Linux runtime steps are gone
+  (v0.11 has no single runtime library; its PosixCondition joins or detaches). tools/compile_check
+  links rex::sdk, leaves out the port's two files, and its stand-in header is v0.11's codegen
+  macros (band3_pch.h); it passes locally on Windows. Ruling: Linux wasn't built — no WSL here and
+  the user chose not to push the branch for CI — cost if wrong: a Linux compile error found only
+  when the branch reaches CI.
+- Launcher: fixed. The "nothing draws pre-title" of D and C was band3's own crash: the launcher
+  touched ImGui as it was built in OnInit (ScreenInput::Show → ImGui::GetFrameCount) with no
+  context current (v0.11 makes it current only while it builds a frame), so the main thread sat in
+  the crash handler's message box and the present thread waited forever for its overlay frame.
+  band3::ui::ImGuiContextScope makes the UI system's context current for out-of-frame work (the
+  launcher's creation, OnShutdown's dialog resets) — sdk test
+  ImGuiContextScopeMakesTheContextCurrentAndPutsThePreviousBack RED→GREEN.
+- Launcher: fixed a race at Play: v0.11 builds a frame on the UI thread and lets it go while the
+  present thread renders it (C's ruling "the UI thread waits while this draws" was wrong past the
+  build), so closing the launcher in a posted task freed textures under the render (crash in
+  ImGui_ImplDX12_UpdateTexture). The launcher now closes inside the next frame's build
+  (binds::RunInFrame, another dialog's draw; v0.11 allows removing a dialog during its loop), and
+  band3's present holds OverlayRenderMutex while it renders, which ImGuiContextScope takes —
+  sdk test ImGuiContextScopeHoldsOffTheOverlayRender RED→GREEN (band3_sdk_tests 190).
+  This also closes D's deferred "texture freed outside a dialog draw" minor for band3's present.
+- In game: --launcher under band3's driver: the launcher draws (main menu, Settings, Controllers
+  by mouse), Play starts the game, boot + song pass, quit clean; under the emulated GPU the launcher
+  draws and Play starts the game, boot passes, quit clean; Quit from the launcher exits clean.
+- minor (deferred): the harness's first window click on the launcher is taken as the cursor's
+  arrival (a second one presses); real mice move first.
+- minor (deferred): "settings: launcher can't change after startup" — ShowLauncher's clearing of
+  --launcher is refused on v0.11 (startup-only); a CLI value isn't saved to band3.toml anyway.
 
 ## Milestone E result
 
