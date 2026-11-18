@@ -527,6 +527,19 @@ renderer-advisor's outline (2026-11-18), summarized:
   off-screen: tests/game/boot.b3t passes with its screenshots, real game frames (1280x720).
   Ruling: the capture is the window's (overlays included, window-sized, minimized refused) —
   cost if wrong: emulated pictures differ in size from v0.10's guest-sized ones for pairs.py.
+- Task 2: Ruling: `renderer native` can't pick gpu.driver from OnConfigure (gpu.driver is read
+  as the modules start, after the config layers apply, which OnConfigure precedes), so the
+  driver is chosen with `--gpu.driver=band3` until Task 7 maps the renderer setting — cost if
+  wrong: none yet, emulated is the default anyway.
+- Task 2: Ruling: no sdk unit test for the registration (it needs the SDK's module/driver
+  selection to run, which only the app has) — verified in game instead — cost if wrong: none.
+- Task 2: complete — src/Render/v011/band3_gpu_driver.* (IXenosGraphicsDriver stub "band3" in
+  its own driver module, registered in OnRegisterModules). In game with --gpu.driver=band3, v0.11's
+  order: Initialize and SetSurface on the UI thread before any title, then the present thread's
+  WaitForFrame / ResizeSurface / BeginPresent, then AttachTitle, then the guest's
+  InitializeRingBuffer (2^12 bytes) / EnableReadPointerWriteBack / WriteRegister; the game stalls
+  at frame 0 (no GPU behind the stub), as expected. SetSurface before the title means the
+  launcher's pre-title draw will be band3's own under its driver (Task 4). Default boot passes.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

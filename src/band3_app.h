@@ -55,6 +55,7 @@
 #include "Input/keyboard_search_driver.h"
 #include "Input/mouse_menus_driver.h"
 #include "Input/v011/band3_input_driver.h"
+#include "Render/v011/band3_gpu_driver.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/game_data_check.h"
 #include "Launcher/launcher_cvars.h"
@@ -84,6 +85,8 @@ class Band3App : public rex::app::TitleApp {
   // band3's modules compiled into the program: its input driver
   void OnRegisterModules(std::vector<rex::IModule*>& modules) override {
     modules.push_back(&band3::input::Band3InputModule());
+    // band3's GPU, run when gpu.driver is band3 (Milestone C)
+    modules.push_back(&band3::render::Band3GpuModule());
   }
 
   // Before band3.toml, the environment and the command line apply: band3's
