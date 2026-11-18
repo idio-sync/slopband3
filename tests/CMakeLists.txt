@@ -112,6 +112,7 @@ add_executable(band3_tests
     song_inventory_test.cpp
     song_id_test.cpp
     modifiers_test.cpp
+    casual_timing_test.cpp
     overshell_pc_menu_test.cpp
     pc_text_test.cpp
     online_test.cpp

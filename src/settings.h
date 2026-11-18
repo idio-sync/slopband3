@@ -43,6 +43,8 @@ REXCVAR_DECLARE(bool, skip_profile_prompt);
 REXCVAR_DECLARE(bool, duplicate_parts);
 REXCVAR_DECLARE(double, song_speed);
 REXCVAR_DECLARE(double, track_speed);
+REXCVAR_DECLARE(bool, casual_timing);
+REXCVAR_DECLARE(int32_t, casual_timing_window);
 REXCVAR_DECLARE(bool, unlock_clothing);
 REXCVAR_DECLARE(bool, gold_on_all_difficulties);
 REXCVAR_DECLARE(bool, game_origin_icons);

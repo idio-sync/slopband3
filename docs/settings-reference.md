@@ -51,6 +51,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `song_speed`<br>Song speed | `1` | `0.1` to `10` (x) | Plays songs faster or slower: 1.5 is half again as fast, 0.75 three quarters. Applies from the next song. A speed other than 1 that practice mode or Rock Band 3 Deluxe's song speed sets is left as it is |
 | `track_speed`<br>Note speed | `1` | `0.1` to `10` (x) | Scrolls the note highway faster or slower: 2 is twice as fast, with the notes twice as far apart. Applies from the next song |
 
+### Timing
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `casual_timing`<br>Casual timing | `false` | `true`, `false` | Keeps the timing windows from shrinking on fast runs of notes, down to casual_timing_window. A song played with it on saves no score, as with autoplay. Not while the band is online |
+| `casual_timing_window`<br>Smallest window | `150` | `0` to `150` (ms) | With casual_timing on: the smallest a note's timing window gets, each side, in ms. A window is never wider than the track's own (100 ms, 125 on Pro Guitar), so 150 means windows never shrink, as in Guitar Hero: Van Halen. 0 is the game's own timing |
+
 ### Unlocks
 
 | Setting | Default | Takes | What it does |
@@ -639,6 +646,8 @@ band3 still reads a `band3_config.ini` from the folder it starts in, or the one 
 | `[game]` | `rb3e_mode` | `rb3e_mode` |
 | `[game]` | `song_speed` | `song_speed` |
 | `[game]` | `track_speed` | `track_speed` |
+| `[game]` | `casual_timing` | `casual_timing` |
+| `[game]` | `casual_timing_window` | `casual_timing_window` |
 | `[game]` | `unlock_clothing` | `unlock_clothing` |
 | `[game]` | `gold_on_all_difficulties` | `gold_on_all_difficulties` |
 | `[game]` | `game_origin_icons` | `game_origin_icons` |

@@ -192,6 +192,7 @@ constexpr Choice kHttpAddresses[] = {
 };
 
 constexpr Condition kWithMidiDrums{"midi_drums", "true"};
+constexpr Condition kWithCasualTiming{"casual_timing", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
@@ -286,6 +287,16 @@ constexpr Setting kSettings[] = {
      .widget = kFloatSlider, .range = kSpeeds, .unit = "x",
      .about = "How fast the notes come down the track: faster spaces them out. From the next "
               "song."},
+    {.cvar = "casual_timing", .category = kGameplay, .section = "Timing",
+     .label = "Casual timing", .widget = kCheckbox,
+     .about = "Keeps the timing windows from shrinking on fast runs of notes. Songs played "
+              "with it save no score, as with autoplay. Not while the band is online."},
+    {.cvar = "casual_timing_window", .category = kGameplay, .section = "Timing",
+     .label = "Smallest window", .widget = kIntSlider, .range = Range{0, 150, 5}, .unit = "ms",
+     .shown_when = kWithCasualTiming,
+     .about = "How small a note's window can get, each side. At 150, windows never shrink, "
+              "as in Guitar Hero: Van Halen; at 0 it's the game's own timing. A window is "
+              "never wider than the track's: 100 ms, 125 on Pro Guitar."},
     {.cvar = "unlock_clothing", .category = kGameplay, .section = "Unlocks",
      .label = "Unlock all clothing", .widget = kCheckbox,
      .about = "Every piece of clothing, tattoo and face paint, and the video venues, without "

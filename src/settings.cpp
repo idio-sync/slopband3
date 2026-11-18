@@ -156,6 +156,17 @@ REXCVAR_DEFINE_DOUBLE(track_speed, 1.0, "Band3/Game",
     "twice as far apart. Applies from the next song")
     .range(0.1, 10.0);
 
+REXCVAR_DEFINE_BOOL(casual_timing, false, "Band3/Game",
+    "Keeps the timing windows from shrinking on fast runs of notes, down to "
+    "casual_timing_window. A song played with it on saves no score, as with autoplay. Not "
+    "while the band is online");
+
+REXCVAR_DEFINE_INT32(casual_timing_window, 150, "Band3/Game",
+    "With casual_timing on: the smallest a note's timing window gets, each side, in ms. A "
+    "window is never wider than the track's own (100 ms, 125 on Pro Guitar), so 150 means "
+    "windows never shrink, as in Guitar Hero: Van Halen. 0 is the game's own timing")
+    .range(0, 150);
+
 REXCVAR_DEFINE_BOOL(unlock_clothing, false, "Band3/Game",
     "Unlock every piece of clothing, tattoo and face paint for your characters, and the "
     "video venues, without earning them (RB3Enhanced's UnlockClothing)");

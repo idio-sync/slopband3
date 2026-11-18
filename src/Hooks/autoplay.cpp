@@ -2,6 +2,7 @@
 #include <rex/types.h>
 #include <cstdint>
 #include "generated/band3_init.h"
+#include "src/Hooks/casual_timing.h"
 #include "src/settings.h"
 
 // The autoplay setting. When a song starts, GemPlayer::Start (guitar, bass,
@@ -9,7 +10,8 @@
 // from its BandUser, which only the game's debug menus change. With the setting
 // on, every player is switched to autoplay right after, through the same
 // SetAutoplay the debug menus use (rb3-xenon, src/band3/game/GemPlayer.cpp and
-// VocalPlayer.cpp).
+// VocalPlayer.cpp). GemPlayer::Start also tells casual timing a song is
+// starting (src/Hooks/casual_timing.h).
 
 extern "C" void __imp__GemPlayer__Start(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__VocalPlayer__Start(PPCContext& ctx, uint8_t* base);
@@ -32,6 +34,7 @@ extern "C" REX_FUNC(GemPlayer__Start)
 {
     const uint32_t player = ctx.r3.u32;
     __imp__GemPlayer__Start(ctx, base);
+    band3::casual_timing::OnSongStart();
     if (!REXCVAR_GET(autoplay)) return;
     PPCContext call = CallContext(ctx);
     call.r3.u64 = player;
