@@ -179,8 +179,8 @@ extern "C" REX_FUNC(BinStream__ReadVector3) {
 // that ends it. True when the object was read here.
 bool MiloScenePreLoadHook(PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
-    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
-    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
+    // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
+    const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
     uint8_t* base = GuestBase();
     const uint32_t object = r29.u32;
     const uint32_t loader = r30.u32;
@@ -245,8 +245,8 @@ bool MiloScenePreLoadHook(PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) 
 // closed. True when the object was read here.
 bool MiloScenePostLoadHook(PPCRegister& r13, PPCRegister& r29, PPCRegister& r30) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
-    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
-    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
+    // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
+    const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
     uint8_t* base = GuestBase();
     LooseObject loose;
     {

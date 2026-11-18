@@ -12,6 +12,7 @@
 #include <rex/settings_registry.h>
 
 #include "src/sdk_compat/cvar.h"
+#include "src/sdk_compat/kernel.h"
 
 REXCVAR_DEFINE_BOOL(t_flag, true, "Test", "A test flag");
 REXCVAR_DEFINE_INT32(t_int, 1, "Test", "A test int").range(1, 8);
@@ -123,6 +124,46 @@ TEST_CASE("RenamedSdkSetting") {
   CHECK(rex::cvar::SetFlagByName("audio_mute", "true"));
   CHECK(mute->Get() == true);
   CHECK(rex::cvar::Query<bool>("audio_mute") == true);
+}
+
+// a value band3 itself set before the config applied (OnConfigure's defaults) is
+// still a default to band3_config.ini and the Steam Deck preset
+TEST_CASE("TitleLayerIsDefaultSource") {
+  Fresh fresh;
+  REQUIRE(rex::GetSettingsRegistry().SetText(rex::SettingLayer::kTitle, "band3.t_flag", "false"));
+  CHECK(REXCVAR_GET(t_flag) == false);
+  CHECK(rex::cvar::GetFlagSource("t_flag") == Source::kDefault);
+}
+
+// a value from the config file that band3's range refuses goes back to its default
+TEST_CASE("ConstraintsEnforcedAfterLoad") {
+  Fresh fresh;
+  const auto path = std::filesystem::temp_directory_path() / "band3_cvar_constraints_test.toml";
+  {
+    std::ofstream out(path, std::ios::trunc);
+    out << "t_int = 9\nt_str = \"c\"\n";
+  }
+  auto loaded = rex::GetSettingsRegistry().Load(path, rex::SettingLayer::kFile);
+  std::filesystem::remove(path);
+  REQUIRE(loaded);
+  rex::cvar::EnforceConstraints();
+  CHECK(REXCVAR_GET(t_int) == 1);
+  CHECK(REXCVAR_GET(t_str) == "d");
+}
+
+// a name no setting has is refused, not parked
+TEST_CASE("UnknownNameWriteFails") {
+  Fresh fresh;
+  CHECK_FALSE(rex::cvar::SetFlagByName("no_such_setting_anywhere", "1"));
+}
+
+// a mid-function hook's register reference leads back to the running context
+TEST_CASE("ContextOfRegister") {
+  PPCContext ctx{};
+  ctx.r1.u64 = 0x7000F000;
+  PPCContext& found = band3::sdk::ContextOf(ctx.r13);
+  CHECK(&found == &ctx);
+  CHECK(found.r1.u32 == 0x7000F000u);
 }
 
 TEST_CASE("PendingRestart") {

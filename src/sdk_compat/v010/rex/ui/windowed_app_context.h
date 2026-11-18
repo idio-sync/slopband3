@@ -5,7 +5,6 @@
 #pragma once
 
 #include <functional>
-#include <future>
 
 #include <rex/ui/ui_system.h>
 
@@ -28,20 +27,16 @@ class WindowedAppContext {
     return true;
   }
 
-  // runs fn on the UI thread and waits for it; at once when already there
-  void CallInUIThreadSynchronous(const std::function<void()>& fn) {
-    if (!ui_) return;
+  // runs fn on the UI thread and waits for it, through the UI system's own
+  // synchronous call, which gives up (false) once the UI system has stopped,
+  // so a caller during shutdown isn't left waiting on a loop that's gone
+  bool CallInUIThreadSynchronous(const std::function<void()>& fn) {
+    if (!ui_) return false;
     if (ui_->IsUIThread()) {
       fn();
-      return;
+      return true;
     }
-    std::promise<void> done;
-    auto finished = done.get_future();
-    ui_->PostTask([&fn, &done] {
-      fn();
-      done.set_value();
-    });
-    finished.wait();
+    return ui_->RunSynchronous([&fn] { fn(); });
   }
 
  private:

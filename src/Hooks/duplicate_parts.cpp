@@ -145,8 +145,8 @@ constexpr uint32_t kBandUserTrackType = 16;
 // their own. IsActive's other RepresentSamePart, career's required part, stays.
 bool DuplicatePartsPartTakenHook(PPCRegister& r13, PPCRegister& r3) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
-    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
-    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
+    // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
+    const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
     if (r3.u32 == kTrackVocals || !ShareAllowed(GuestBase(), r1.u32, r13)) return false;
     r3.u64 = 0;
     return true;
@@ -160,8 +160,8 @@ bool DuplicatePartsPartTakenHook(PPCRegister& r13, PPCRegister& r3) {
 void DuplicatePartsChooseDiffHook(PPCRegister& r13, PPCRegister& r4,
                                   PPCRegister& r31) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
-    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
-    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
+    // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
+    const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
     uint8_t* base = GuestBase();
     if (Load32(base, r31.u32 + kBandUserTrackType) == kTrackVocals) return;
     if (ShareAllowed(base, r1.u32, r13)) r4.s64 = 12;
@@ -567,8 +567,8 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 void DuplicatePartsNewWatcherHook(PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
-    // hook, and lowers it under the red zone while the hook runs (scratch below it is free)
-    const PPCRegister& r1 = rex::ppc::GetBoundThread().ctx->r1;
+    // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
+    const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
     if (!REXCVAR_GET(duplicate_parts) || !r3.u32) return;
     uint8_t* base = GuestBase();
     const uint32_t song_data = r29.u32;

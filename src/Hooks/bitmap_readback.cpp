@@ -55,8 +55,9 @@ constexpr uint32_t kLockRead = 1;
 constexpr uint32_t kObj_Name = 0x18;
 constexpr uint32_t kMaxName = 64;
 // the SDK's settings the readback window reads and sets
-constexpr std::string_view kReadbackMode = "readback_resolve";
-constexpr std::string_view kReadbackSwitch = "d3d12_readback_resolve";
+constexpr std::string_view kReadbackMode = "gpu.xenos.readback_resolve";
+// rexglue v0.11: the switch is the mode itself, set to fast while the window shows
+constexpr std::string_view kReadbackSwitch = kReadbackMode;
 
 std::mutex g_warned_mutex;
 std::unordered_set<uint32_t> g_warned;  // textures already said to fail
@@ -94,11 +95,11 @@ std::atomic<bool> g_window_open{false};
 
 // whether the SDK reads resolves back as its settings stand; no settings
 // (no emulated GPU) is no
+// (rexglue v0.11 has only the mode, gpu.xenos.readback_resolve; its
+// d3d12_readback_resolve switch is gone, so the switch is the mode set to fast)
 bool SdkReadsBack() {
-    if (!rex::cvar::GetFlagInfo(kReadbackSwitch)) return false;
-    return SdkReadsBackResolves(rex::cvar::GetFlagByName(kReadbackMode),
-                                !rex::cvar::HasNonDefaultValue(kReadbackMode),
-                                rex::cvar::Query<bool>(kReadbackSwitch));
+    if (!rex::cvar::GetFlagInfo(kReadbackMode)) return false;
+    return SdkReadsBackResolves(rex::cvar::GetFlagByName(kReadbackMode), false, false);
 }
 
 // Under g_window_mutex, with the window open: has the emulated GPU read back
@@ -113,7 +114,7 @@ void TurnReadbackOnIfNeeded(std::string_view name) {
     static const bool user_set =
         rex::cvar::GetFlagSource(kReadbackSwitch) != rex::cvar::Source::kDefault;
     if (user_set || SdkReadsBack()) return;
-    if (!rex::cvar::SetFlagByName(kReadbackSwitch, "true")) return;
+    if (!rex::cvar::SetFlagByName(kReadbackSwitch, "fast")) return;
     g_window_set = true;
     REXLOG_INFO("Target readback: the emulated GPU reads its resolves back while '{}' is drawn "
                 "({} on)",

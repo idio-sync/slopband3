@@ -91,6 +91,9 @@ class Band3App : public rex::app::TitleApp {
     }
     // the native GPU isn't on v0.11 yet (Milestone C)
     (void)settings.SetText(rex::SettingLayer::kLock, "band3.renderer", "emulated");
+    // the emulated GPU reads its resolves back (v0.10's d3d12_readback_resolve in
+    // the manifest), for LockBitmap's reads in the Art Library and elsewhere
+    (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.readback_resolve", "fast");
     return rex::Ok();
   }
 
@@ -108,6 +111,9 @@ class Band3App : public rex::app::TitleApp {
     band3::steam_deck::ApplyDefaults();
     band3::ApplyLegacyIni();
     band3::settings::MigrateRendererSettings();
+    // what band3.toml, the environment and the command line set past band3's
+    // ranges (v0.11's registry doesn't know them) goes back to its default
+    rex::cvar::EnforceConstraints();
     band3::AddSettingArgs();
     band3::settings::Init();
     band3::settings::SnapshotStartupSettings();

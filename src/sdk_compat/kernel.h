@@ -34,6 +34,14 @@ inline rex::kernel::TitleRuntime* Runtime() {
   return rex::kernel::GetProcessRuntime();
 }
 
+// The running context a mid-function hook's register belongs to. The generated
+// code passes the hook its context's own registers by reference (ctx.r13), so
+// the hook can reach r1 and the rest, which v0.11 doesn't pass a hook (and the
+// thread's bound context may be another one, inside a call band3 made).
+inline PPCContext& ContextOf(PPCRegister& r13) {
+  return *reinterpret_cast<PPCContext*>(reinterpret_cast<uint8_t*>(&r13) - offsetof(PPCContext, r13));
+}
+
 // the title's system heap (SystemHeapAlloc, SystemHeapFree), null without a title
 inline rex::kernel::ISystemHeap* SystemHeap() {
   rex::kernel::TitleRuntime* runtime = Runtime();

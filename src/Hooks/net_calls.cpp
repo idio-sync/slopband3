@@ -136,6 +136,16 @@ uint64_t NativeSocket(uint32_t handle) {
     return band3::sdk::NativeSocket(handle);
 }
 
+// rexglue 0.11 port: band3 can't reach the SDK's host sockets yet
+// (band3::sdk::NativeSocket), so a socket it can't read is the SDK's own to
+// serve: the call goes to its export as if band3 had no override
+bool HandToSdk(uint32_t socket, const char* name, PPCContext& ctx, uint8_t* base) {
+    if (NativeSocket(socket) != ~uint64_t{0}) return false;
+    static std::atomic<uint64_t> calls{0};
+    Forward(SdkExport(name), name, calls, ctx, base);
+    return true;
+}
+
 void WriteSockaddr(uint8_t* base, uint32_t sockaddr, uint32_t address, uint16_t port) {
     uint8_t* out = base + sockaddr;
     out[0] = 0;
@@ -301,6 +311,7 @@ extern "C" REX_FUNC(__imp__NetDll_XNetDnsRelease) {
 
 // NetDll_getsockname(caller, socket, sockaddr* name, int* name_length)
 extern "C" REX_FUNC(__imp__NetDll_getsockname) {
+    if (HandToSdk(ctx.r4.u32, "__imp__NetDll_getsockname", ctx, base)) return;
     const uint32_t socket = ctx.r4.u32, name = ctx.r5.u32, name_length = ctx.r6.u32;
     const uint64_t native = NativeSocket(socket);
     uint16_t port = 0;
@@ -326,6 +337,7 @@ extern "C" REX_FUNC(__imp__NetDll_getsockname) {
 // NetDll_WSARecvFrom(caller, socket, WSABUF* buffers, count, DWORD* bytes,
 // DWORD* flags, sockaddr* from, int* from_length, WSAOVERLAPPED*, routine)
 extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
+    if (HandToSdk(ctx.r4.u32, "__imp__NetDll_WSARecvFrom", ctx, base)) return;
     const Receive receive{ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
                           ctx.r8.u32, ctx.r9.u32, ctx.r10.u32};
     const uint32_t overlapped = REX_LOAD_U32(ctx.r1.u32 + kNinthArgument);
@@ -360,6 +372,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
 // NetDll_WSAGetOverlappedResult(caller, socket, WSAOVERLAPPED*, DWORD* bytes,
 // BOOL wait, DWORD* flags)
 extern "C" REX_FUNC(__imp__NetDll_WSAGetOverlappedResult) {
+    if (HandToSdk(ctx.r4.u32, "__imp__NetDll_WSAGetOverlappedResult", ctx, base)) return;
     const uint32_t overlapped = ctx.r5.u32, bytes = ctx.r6.u32, flags = ctx.r8.u32;
     const bool wait = ctx.r7.u32 != 0;
     ctx.r3.u64 = 0;
@@ -422,6 +435,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSAGetOverlappedResult) {
 // NetDll_WSASendTo(caller, socket, WSABUF* buffers, count, DWORD* bytes, flags,
 // const sockaddr* to, to_length, WSAOVERLAPPED*, routine)
 extern "C" REX_FUNC(__imp__NetDll_WSASendTo) {
+    if (HandToSdk(ctx.r4.u32, "__imp__NetDll_WSASendTo", ctx, base)) return;
     const uint32_t socket = ctx.r4.u32, buffers = ctx.r5.u32, count = ctx.r6.u32,
                    bytes = ctx.r7.u32, to = ctx.r9.u32, to_length = ctx.r10.u32;
     const uint32_t overlapped = REX_LOAD_U32(ctx.r1.u32 + kNinthArgument);

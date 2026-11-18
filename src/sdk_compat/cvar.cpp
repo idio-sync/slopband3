@@ -72,6 +72,8 @@ std::map<std::string, std::unique_ptr<FlagEntry>, std::less<>>& SdkEntries() {
 Source SourceOf(SettingLayer layer) {
   switch (layer) {
     case SettingLayer::kDefault:
+    // band3's own startup defaults (OnConfigure) are defaults to everything after
+    case SettingLayer::kTitle:
       return Source::kDefault;
     case SettingLayer::kFile:
       return Source::kConfig;
@@ -79,7 +81,6 @@ Source SourceOf(SettingLayer layer) {
       return Source::kEnvironment;
     case SettingLayer::kCommandLine:
       return Source::kCommandLine;
-    case SettingLayer::kTitle:
     case SettingLayer::kRuntime:
     case SettingLayer::kLock:
       return Source::kRuntime;
@@ -181,9 +182,11 @@ bool SetAt(SettingLayer layer, std::string_view name, std::string_view value) {
     return true;
   }
   auto& registry = GetSettingsRegistry();
-  // the registry's own lookup takes the SDK's old names
-  if (auto result = registry.SetText(layer, name, value)) return true;
-  if (SettingBase* s = FindSdk(name)) {
+  // a full name or one of the SDK's own old names goes through the registry; it
+  // would park any other name for an owner yet to come and call that success
+  if (static_cast<bool>(registry.Find(name)) || registry.IsAlias(name)) {
+    if (auto result = registry.SetText(layer, name, value)) return true;
+  } else if (SettingBase* s = FindSdk(name)) {
     if (auto result = s->SetText(layer, value)) return true;
     if (s->GetLayer() > layer && static_cast<bool>(s->Check(value))) return true;
   }
@@ -427,6 +430,22 @@ void UnregisterChangeCallbacks(std::string_view name) {
     }
   }
   // the guards run here, outside the lock
+}
+
+void EnforceConstraints() {
+  std::lock_guard lock(Mutex());
+  for (FlagEntry& e : Entries()) {
+    SettingBase& s = e.setting();
+    const std::string value = s.GetText();
+    if (PassesConstraints(e, value)) continue;
+    if (auto reset = s.Reset(); !reset) {
+      REXLOG_WARN("settings: {} = '{}' is out of its range and can't go back to its default: {}",
+                  e.name, value, reset.error().GetDescription());
+      continue;
+    }
+    REXLOG_WARN("settings: {} = '{}' is out of its range; using the default, '{}'", e.name, value,
+                s.GetText());
+  }
 }
 
 void FinalizeInit() {

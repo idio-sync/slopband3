@@ -111,6 +111,12 @@ using ChangeCallback = std::function<void(std::string_view name, std::string_vie
 void RegisterChangeCallback(std::string_view name, ChangeCallback callback);
 void UnregisterChangeCallbacks(std::string_view name);
 
+// Puts every band3 setting whose value its range, allowed values or validator
+// refuses back to its default, with a warning. The config file, the
+// environment and the command line set values through v0.11's registry, which
+// doesn't know band3's constraints; the app calls this once they've applied.
+void EnforceConstraints();
+
 // startup is over: kInitOnly settings are fixed and kRequiresRestart changes are pending
 void FinalizeInit();
 bool IsFinalized();
