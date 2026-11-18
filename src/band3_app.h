@@ -54,7 +54,12 @@
 #include "Hooks/profile_xam.h"
 #include "Input/v011/band3_input_driver.h"
 #include "Input/virtual_instrument.h"
+#include "Launcher/game_data_check.h"
 #include "Launcher/launcher_cvars.h"
+#include "Launcher/launcher_dialog.h"
+#include "Launcher/launcher_platform.h"
+#include "Launcher/launcher_start.h"
+#include "Launcher/mic_meter.h"
 #include "Lights/lights.h"
 #include "Net/discord.h"
 #include "Net/home_assistant.h"
@@ -93,8 +98,8 @@ class Band3App : public rex::app::TitleApp {
       (void)settings.SetText(rex::SettingLayer::kTitle, setting, rex::string::PathToUTF8(path));
     };
     from_ini("title.game_root", band3::ReadIniGameDataRoot());
-    from_ini("paths.user_root", band3::ReadIniString("user_data_root"));
-    from_ini("paths.cache_root", band3::ReadIniString("cache_root"));
+    from_ini("app.user_root", band3::ReadIniString("user_data_root"));
+    from_ini("app.cache_root", band3::ReadIniString("cache_root"));
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
     }
@@ -140,7 +145,7 @@ class Band3App : public rex::app::TitleApp {
     REXLOG_INFO("Folders: game data {}, user data {}, cache {} (ini: {})",
                 rex::string::PathToUTF8(band3::GameDataRoot()),
                 rex::string::PathToUTF8(band3::sdk::UserRoot()),
-                rex::cvar::GetFlagByName("paths.cache_root"),
+                rex::cvar::GetFlagByName("app.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
     app_context_ = std::make_unique<rex::ui::WindowedAppContext>(&GetUI());
     // band3's dialogs (src/sdk_compat/ui_host.h) go on the UI system from here
@@ -161,10 +166,18 @@ class Band3App : public rex::app::TitleApp {
             },
         .quit = [this] { Quit(); },
     });
-    band3::settings::SnapshotStartupValues();
     rex::cvar::FinalizeInit();
+    // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
+    // while it's open and launches the title after its Play
+    if (!ShowLauncher()) band3::settings::SnapshotStartupValues();
     return rex::Ok();
   }
+
+ public:
+  // band3's launcher is up, holding the title back (main.cpp)
+  bool LauncherOpen() const { return launcher_ != nullptr; }
+
+ protected:
 
   // the title is loaded and its main thread not started yet
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
@@ -234,6 +247,115 @@ class Band3App : public rex::app::TitleApp {
   }
 
  private:
+  // whether band3's dialogs draw before the title (see ShowLauncher)
+  static constexpr bool kLauncherDraws = false;
+
+  // --launcher, for this start only: a value saved in band3.toml doesn't count
+  static bool LauncherFlag() {
+    return REXCVAR_GET(launcher) && rex::cvar::GetFlagSource("launcher") != rex::cvar::Source::kConfig;
+  }
+
+  // Shows the launcher when it's wanted, as v0.10's OnFinalizePaths did; true
+  // when it shows. The title waits for its Play (main.cpp).
+  bool ShowLauncher() {
+    const std::filesystem::path game_data = band3::GameDataRoot();
+    const auto check = band3::launcher::CheckGameData(game_data);
+    // which game, version and build the player's xex is, for crash reports
+    if (const auto xex = band3::launcher::ReadXexIdentity(game_data / "default.xex")) {
+      REXLOG_INFO("default.xex: title {:08X}, version {:08X}, executable linked {:08X}", xex->title_id,
+                  xex->version, xex->pe_timestamp);
+    }
+    if (!check.ok) {
+      REXLOG_WARN("Game data {}: {}", rex::string::PathToUTF8(game_data),
+                  band3::launcher::DescribeProblem(check.problem));
+    }
+    const auto decision = band3::launcher::DecideLauncher({
+        .test_port = REXCVAR_GET(test_port) != 0,
+        .relaunched = band3::relaunch::WasRelaunched(),
+        .game_data_ok = check.ok,
+        .launcher_flag = LauncherFlag(),
+        .shift_held = band3::launcher::ShiftHeld(),
+        .show_launcher = REXCVAR_GET(show_launcher),
+    });
+    // cleared, so a later "Save to config" doesn't keep it
+    if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
+      REXLOG_WARN("Launcher: couldn't clear the launcher setting");
+    }
+    REXLOG_INFO("Launcher: {}", decision.reason);
+    if (!decision.show) return false;
+    // rexglue 0.11 port: before a title runs, v0.11 draws none of band3's
+    // dialogs (seen 2026-11-18: no dialog draw and a black window until
+    // LaunchTitle; the cause is in the SDK's present path and not pinned yet),
+    // so the launcher would be an empty window waiting for a Play no one can
+    // see. The game starts instead; band3_config.ini and band3.toml set what
+    // the launcher would.
+    if (!kLauncherDraws) {
+      REXLOG_WARN("Launcher: can't be shown on rexglue v0.11 yet (nothing draws before the game); "
+                  "starting the game");
+      if (!check.ok) {
+        GetUI().ShowMessage(rex::MessageType::kError, "band3 can't find Rock Band 3",
+                            band3::launcher::DescribeProblem(check.problem));
+      }
+      return false;
+    }
+    startup_user_root_ = band3::sdk::UserRoot();
+    startup_cache_root_ = rex::cvar::GetFlagByName("app.cache_root");
+    // for Settings > Lights: the kits it lists and tests (it also starts with the game)
+    band3::lights::Start();
+    launcher_ = std::make_unique<band3::launcher::LauncherDialog>(
+        nullptr,
+        band3::launcher::LauncherHost{
+            .config_path = REX_PATHS().config_file.Get(),
+            .path_defaults = {game_data, startup_user_root_},
+            .anchor = band3::IniAnchor(),
+            .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")); },
+            .user_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("app.user_root")); },
+            .refresh_rate =
+                [this] { return band3::launcher::DisplayRefreshRate(NativeWindowHandle()); },
+            .native_window = [this] { return NativeWindowHandle(); },
+            .start_game = [this](bool restart) { StartFromLauncher(restart); },
+            .quit = [] { rex::app::RequestShutdown(0); },
+            .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
+        });
+    ingame_ui_->SetHidden(true);
+    return true;
+  }
+
+  void* NativeWindowHandle() {
+    const auto window = GetUI().GetNativeWindow();
+    return window ? window->window : nullptr;
+  }
+
+  // The launcher's Play: the settings read at startup are taken again from
+  // what the launcher left, then the title starts (main.cpp leaves its loop
+  // once the launcher is gone). The game data folder applies now (v0.11 reads
+  // title.game_root at LaunchTitle); a new user data or cache folder, or a new
+  // input setting the drivers can't follow (`restart`), needs band3 to start
+  // again, which it does.
+  void StartFromLauncher(bool restart) {
+    const bool folders_moved = band3::sdk::UserRoot() != startup_user_root_ ||
+                               rex::cvar::GetFlagByName("app.cache_root") != startup_cache_root_;
+    if (restart || folders_moved) {
+      if (band3::relaunch::StartAgain()) {
+        REXLOG_INFO("Launcher: starting band3 again for the {}", folders_moved ? "new folders" : "new input setting");
+        rex::app::RequestShutdown(0);
+        return;
+      }
+      REXLOG_WARN("Launcher: couldn't restart band3; the change applies at the next start");
+    }
+    band3::launcher::CloseMicMeters();
+    band3::settings::SnapshotStartupSettings();
+    band3::AddSettingArgs();
+    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
+    // not inside the launcher's draw, which this runs in
+    GetUI().PostTask([this] {
+      launcher_.reset();
+      ingame_ui_->SetHidden(false);
+      band3::settings::SnapshotStartupValues();
+      REXLOG_INFO("Launcher: Play, starting the game from {}", rex::string::PathToUTF8(band3::GameDataRoot()));
+    });
+  }
+
   // closes band3 as the window's close button would: online play lets go of
   // the router's port mapping and the Rooms server first
   void Quit() {
@@ -264,4 +386,8 @@ class Band3App : public rex::app::TitleApp {
   std::unique_ptr<rex::ui::WindowedAppContext> app_context_;
   std::unique_ptr<band3::ui::DialogHost> dialog_host_;
   std::unique_ptr<band3::InGameUI> ingame_ui_;
+  // the launcher while it's up, before the title starts (src/Launcher/)
+  std::unique_ptr<band3::launcher::LauncherDialog> launcher_;
+  std::filesystem::path startup_user_root_;
+  std::string startup_cache_root_;
 };

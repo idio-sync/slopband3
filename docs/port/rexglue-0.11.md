@@ -435,6 +435,27 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
   SDL events) closes it and the song resumes, score rising; bind_instrument_lab toggles twice and
   debug_overlay (the FPS counter) on, with no errors.
 - Task 4: complete (input) — verified by the typed Escape above.
+- Task 4: Ruling (found during Task 2): `band3ctl window shot` (window capture of the client area,
+  restored off-screen) captures the game's picture on v0.11 (a real frame of the main menu,
+  2026-11-18) — so harness screenshots can come from window capture; wiring the harness's
+  `screenshot` command to it is left to C's open question.
+- Task 2: fixed on the way — OnConfigure wrote band3_config.ini's user_data_root/cache_root to
+  `paths.user_root`/`paths.cache_root`, which don't exist (v0.11's are `app.user_root`/
+  `app.cache_root`), so those ini folders were ignored (SetText's result was dropped); now the
+  `app.*` names. The folder settings' v0.10 names (game_data_root, user_data_root, cache_root,
+  which the launcher and settings use) map to title.game_root/app.user_root/app.cache_root —
+  RenamedFolderSettings RED→GREEN (sdk 31/31).
+- Task 2: Ruling: main.cpp is REX_TITLE_APP_MAIN (Init, frames while the launcher is open,
+  LaunchTitle) and band3_app.h has the launcher phase (DecideLauncher, LauncherDialog, Play →
+  title.game_root then LaunchTitle; a new user data/cache folder or input setting restarts
+  band3). BUT on v0.11.0 nothing of band3's draws before a title: with --launcher the window
+  stays black (pure black capture) and no dialog's Draw is ever called, though the SDK source
+  says the present thread runs pre-title and BeginPresent needs only a window size. So the
+  launcher is switched off (kLauncherDraws = false): a launch that would show it logs why and
+  starts the game; a missing game folder gets a message box. Verified: `--launcher` → game
+  starts, harness answers; plain boot passes — cost if wrong: no launcher on v0.11 until the
+  pre-title draw is understood (next: debug the SDK's present path pre-title — GraphicsModule::
+  Init's SetSurface may run before the window exists — or ask upstream).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

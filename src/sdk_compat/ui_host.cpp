@@ -1,6 +1,7 @@
 #include "ui_host.h"
 
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 

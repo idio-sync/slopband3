@@ -9,6 +9,7 @@
 #include <fstream>
 #include <string>
 
+#include <rex/path_settings.h>
 #include <rex/settings_registry.h>
 
 #include "src/sdk_compat/cvar.h"
@@ -124,6 +125,30 @@ TEST_CASE("RenamedSdkSetting") {
   CHECK(rex::cvar::SetFlagByName("audio_mute", "true"));
   CHECK(mute->Get() == true);
   CHECK(rex::cvar::Query<bool>("audio_mute") == true);
+}
+
+// the folder settings keep their v0.10 names in band3's launcher and settings
+TEST_CASE("RenamedFolderSettings") {
+  Fresh fresh;
+  // the SDK's own, where the test process has them; made here where it doesn't
+  auto& registry = rex::GetSettingsRegistry();
+  if (!registry.Find("title.game_root")) {
+    static rex::SettingOwner* const title = new rex::SettingOwner("title");
+    static rex::Setting<std::string>* const game_root =
+        new rex::Setting<std::string>(title, "game_root", "", "Game folder");
+    (void)game_root;
+    REQUIRE(static_cast<bool>(registry.Register(*title)));
+  }
+  // app.user_root and app.cache_root, registered on first use
+  (void)REX_PATHS();
+  REQUIRE(static_cast<bool>(registry.Find("app.user_root")));
+  CHECK(rex::cvar::SetFlagByName("game_data_root", "D:/rb3"));
+  CHECK(rex::cvar::GetFlagByName("title.game_root") == "D:/rb3");
+  CHECK(rex::cvar::GetFlagByName("game_data_root") == "D:/rb3");
+  CHECK(rex::cvar::SetFlagByName("user_data_root", "D:/user"));
+  CHECK(rex::cvar::GetFlagByName("app.user_root") == "D:/user");
+  CHECK(rex::cvar::SetFlagByName("cache_root", "D:/cache"));
+  CHECK(rex::cvar::GetFlagByName("app.cache_root") == "D:/cache");
 }
 
 // a value band3 itself set before the config applied (OnConfigure's defaults) is

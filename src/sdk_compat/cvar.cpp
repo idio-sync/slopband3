@@ -97,6 +97,10 @@ constexpr std::pair<std::string_view, std::string_view> kSdkRenames[] = {
     {"fullscreen", "ui.fullscreen"},
     {"window_width", "ui.window_width"},
     {"window_height", "ui.window_height"},
+    // the folders, as band3's launcher and settings name them
+    {"game_data_root", "title.game_root"},
+    {"user_data_root", "app.user_root"},
+    {"cache_root", "app.cache_root"},
 };
 
 // An SDK setting by name: its full name, a v0.10 name v0.11 renamed, or the one
