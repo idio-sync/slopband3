@@ -231,6 +231,30 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
 - Task 1: complete — band3's input module registers driver "band3" through
   App::OnRegisterModules; hid.drivers = "band3,sdl3" at the title layer; boot log shows
   "band3's driver is up" next to "SDL input driver initialized" (boot 2026-11-17 23:41).
+- Task 2: complete (ad7ad8e) — pad_convert + LegacyAdapter; tests/sdk 19/19 (5 new cases RED→GREEN;
+  EmptyDriver passed against the placeholder, as an empty adapter must).
+  Ruling: PadDevice.info/identity left default (band3's DeviceInfo has no vendor/product) —
+  cost if wrong: v0.11 can't tell band3's pads apart from SDL's by USB ids (duplicates check in Task 4).
+- Task 3: complete (0d9cd37) — the band3 driver is the adapter filled with band3's drivers
+  (virtual instrument, 360 wireless, HID, MIDI drums/keys/guitar) under their settings.
+  Bug found in boot: band3's driver ids carry a tag in the top 32 bits ("B3VI"...), which the
+  48-bit id layout cut off, so no state was found; now an id table (TaggedIdsRoute RED→GREEN).
+  Ruling: no live driver restarts on settings changes and no band3 player assignment (v0.11
+  assigns users) until D — cost if wrong: settings changes need a restart; player order is v0.11's.
+- Task 4/5 IN PROGRESS — BLOCKER: the harness's Start press now works (splash →
+  first_time_calibration; the adapter sees buttons 0x0010), but ~30 s after Start the game
+  thread crashes: AV read of 0x8 in rexxam.dll+0x6989A / +0x6B353, called from guest
+  InitAsyncMessage 0x8283F040 ← ScheduleSystemRequest 0x8283F0C0 ← rex_sub_8283F340 ←
+  XboxContentMgr::StartRefresh 0x82520FD0 ← ContentMgr::Handle (the game's content refresh,
+  never reached in Milestone A). Same crash with profile_xam::Start skipped, so not band3's
+  profile overrides. Crash dumps in out/build/win-amd64-release/logs/crash-*.{txt,dmp}.
+  Next steps: (1) read v0.11's XAM system-request / content-enumerator code in the public
+  rexglue-sdk source (tag v0.11.0, src/xam) for a null at +8; (2) or build against the SDK's
+  RelWithDebInfo DLLs (rexxamrd.dll has a PDB) to symbolize the crash; (3) check whether
+  band3's live_content mounts or the fresh test profile (--user_data_root) matter. Also: with
+  the press Down/Green on first_time_calibration not moving before the crash, recheck after.
+  A temporary "input DEBUG" log in legacy_adapter.cpp prints button changes (remove before
+  the milestone's review).
 
 ## Milestone A ledger (copied from the plan workspace before it was removed)
 
