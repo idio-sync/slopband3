@@ -50,6 +50,7 @@
 #include "Game/SongCache.h"
 #include "History/score_history.h"
 #include "Hooks/profile_xam.h"
+#include "Input/v011/band3_input_driver.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/launcher_cvars.h"
 #include "Lights/lights.h"
@@ -70,6 +71,11 @@ class Band3App : public rex::app::TitleApp {
   Band3App() : TitleApp("band3", kPPCImageConfig) {}
 
  protected:
+  // band3's modules compiled into the program: its input driver
+  void OnRegisterModules(std::vector<rex::IModule*>& modules) override {
+    modules.push_back(&band3::input::Band3InputModule());
+  }
+
   // Before band3.toml, the environment and the command line apply: band3's
   // settings registered (old flat names mapped), band3_config.ini's folders and
   // band3's defaults for SDK settings at the title layer, so those all win
@@ -89,6 +95,8 @@ class Band3App : public rex::app::TitleApp {
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
     }
+    // band3's input driver (src/Input/v011) ahead of the SDK's
+    (void)settings.SetText(rex::SettingLayer::kTitle, "hid.drivers", band3::input::kHidDrivers);
     // the native GPU isn't on v0.11 yet (Milestone C)
     (void)settings.SetText(rex::SettingLayer::kLock, "band3.renderer", "emulated");
     // the emulated GPU reads its resolves back (v0.10's d3d12_readback_resolve in

@@ -3,6 +3,8 @@
 ## Resume here (any session, after compaction or a restart)
 
 State: Milestone A done (boots to "press start" on the emulated GPU). Next: B, then F, D, C.
+Milestone B in progress: plan `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-b.md`;
+done tasks are the ones with a "Milestone B ledger" line below and a commit in git log.
 Read, in order: this section, "Milestone A result", the Milestone A ledger at the end,
 `src/port_stubs/README.md` (what each milestone restores), then `git log --oneline e60bed8..`.
 
@@ -223,6 +225,12 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
    limit (shim heap is TLSF now; check `heap_size_mb` and raise kMaxHeapSize), Linux patch
    (v0.11's PosixCondition dtor joins/detaches, so tools/linux/rexglue-sdk-thread-release.patch
    may go), then the 1440p benchmark A/B.
+
+## Milestone B ledger
+
+- Task 1: complete — band3's input module registers driver "band3" through
+  App::OnRegisterModules; hid.drivers = "band3,sdl3" at the title layer; boot log shows
+  "band3's driver is up" next to "SDL input driver initialized" (boot 2026-11-17 23:41).
 
 ## Milestone A ledger (copied from the plan workspace before it was removed)
 
