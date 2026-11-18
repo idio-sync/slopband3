@@ -320,6 +320,21 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md (untracked, 
   dx_version/dx_playlist land in <user_data>/game (dx_values copied up from the game data); a
   relaunch on that profile reads them (no dx_settings failures, file unchanged, main menu).
   The merged-directory path wasn't seen in those runs (one-time log line added to catch it).
+- Task 3: Ruling: v0.11's EnumeratorObject/StaticItemList/CreateEnumerator aren't in the
+  installed headers (src/xam/enumerator_object.h, read from v0.11.0's source), and the
+  cross-title (aggregate) enumerator carries a guest block the game may read, so band3 doesn't
+  make enumerators: the SDK makes the one asked for, band3 reads its items out through the
+  SDK's XamEnumerate, adds its own, and serves that list from its XamEnumerate override (sync
+  and overlapped, as v0.11's EnumerateItems); a served handle is checked against its object's
+  guest block so a reused handle isn't served — cost if wrong: a game enumerate on a served
+  handle that the SDK would answer differently (flags, buffer sizes) gets StaticItemList's rules.
+- Task 3: Ruling: no test packages exist on this machine (content_folders = songs, absent), and
+  per-profile content needs band3's sign-in screen (Milestone D), so in game only the SDK
+  pass-through is seen (fresh boot + song with saves and globaloptions); the live-package and
+  other-profile paths are compile- and unit-checked only — cost if wrong: customs or a second
+  profile's saves misbehave until checked with content (ask the user for a test package folder).
+- Task 3: complete — "enumerated items…" and "an enumerator with nothing…" RED→GREEN (unit
+  1913/1913); in game: fresh boot + song pass, score rises, no content errors in the log.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
