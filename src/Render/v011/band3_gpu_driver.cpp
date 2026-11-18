@@ -15,6 +15,8 @@
 #include <rex/gpu/xenos_graphics_driver.h>
 #include <rex/logging/logger.h>
 
+#include "src/Render/sync_gpu/sync_graphics_system.h"
+
 namespace band3::render {
 
 namespace {
@@ -26,7 +28,7 @@ void First(std::atomic<bool>& seen, std::string_view what) {
               std::hash<std::thread::id>{}(std::this_thread::get_id()) & 0xFFFF);
 }
 
-// Task 2's stub: no guest GPU, no picture
+// the guest's GPU (sync_gpu); no picture yet (Milestone C, Task 4)
 class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
  public:
   std::string_view GetName() const override { return kGpuDriverName; }
@@ -35,19 +37,25 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     First(seen_[0], "Initialize");
     return rex::Ok();
   }
-  void Shutdown() override { First(seen_[1], "Shutdown"); }
+  void Shutdown() override {
+    First(seen_[1], "Shutdown");
+    gpu_.Detach();
+  }
 
   rex::Result<void> SetSurface(const rex::NativeWindow&) override {
     First(seen_[2], "SetSurface");
     return rex::Ok();
   }
 
-  rex::Result<void> AttachTitle(const rex::TitleInfo&, rex::IPhysicalMemory&, rex::IPhysicalWriteWatch&,
-                                rex::IGuestInterrupts&) override {
+  rex::Result<void> AttachTitle(const rex::TitleInfo& info, rex::IPhysicalMemory& memory,
+                                rex::IPhysicalWriteWatch&, rex::IGuestInterrupts& interrupts) override {
     First(seen_[3], "AttachTitle");
-    return rex::Ok();
+    return gpu_.Attach(info, memory, interrupts);
   }
-  void DetachTitle() override { First(seen_[4], "DetachTitle"); }
+  void DetachTitle() override {
+    First(seen_[4], "DetachTitle");
+    gpu_.Detach();
+  }
 
   rex::gpu::FrameStatus WaitForFrame(rex::u32 timeout_ms) override {
     First(seen_[5], "WaitForFrame");
@@ -64,24 +72,24 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
 
   void InitializeRingBuffer(rex::u32 address, rex::u32 size_log2) override {
     First(seen_[10], "InitializeRingBuffer");
-    REXLOG_INFO("gpu band3: ring buffer at {:#x}, 2^{} bytes", address, size_log2);
+    gpu_.InitializeRingBuffer(address, size_log2);
   }
-  void EnableReadPointerWriteBack(rex::u32, rex::u32) override { First(seen_[11], "EnableReadPointerWriteBack"); }
+  void EnableReadPointerWriteBack(rex::u32 address, rex::u32 block_size_log2) override {
+    First(seen_[11], "EnableReadPointerWriteBack");
+    gpu_.EnableReadPointerWriteBack(address, block_size_log2);
+  }
   rex::u32 ReadRegister(rex::u32 index) override {
     First(seen_[12], "ReadRegister");
-    std::lock_guard lock(mutex_);
-    return index < registers_.size() ? registers_[index] : 0;
+    return gpu_.ReadRegister(index);
   }
   void WriteRegister(rex::u32 index, rex::u32 value) override {
     First(seen_[13], "WriteRegister");
-    std::lock_guard lock(mutex_);
-    if (index < registers_.size()) registers_[index] = value;
+    gpu_.WriteRegister(index, value);
   }
 
  private:
   std::array<std::atomic<bool>, 16> seen_{};
-  std::mutex mutex_;
-  std::array<rex::u32, 0x10000> registers_{};
+  sync_gpu::Band3GraphicsSystem gpu_;
 };
 
 std::unique_ptr<rex::IDriver> CreateBand3GpuDriver() { return std::make_unique<Band3GpuDriver>(); }

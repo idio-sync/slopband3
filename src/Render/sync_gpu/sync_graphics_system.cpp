@@ -1,27 +1,7 @@
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 
 #include "src/sdk_compat/cvar.h"
-#include <rex/kernel/xboxkrnl/video.h>
 #include <rex/logging/logger.h>
-#include <rex/memory.h>
-#include <rex/kernel/function_dispatcher.h>
-#include "src/sdk_compat/kernel.h"
-#include <rex/ui/graphics_provider.h>
-#include <rex/ui/presenter.h>
-// the provider the SDK's runtime was built with (public defines on
-// rex::runtime)
-#if defined(REX_HAS_D3D12) && REX_HAS_D3D12
-#define BAND3_SYNC_PRESENT_D3D12 1
-#define BAND3_SYNC_PRESENT_VULKAN 0
-#include <rex/ui/d3d12/d3d12_provider.h>
-#elif defined(REX_HAS_VULKAN) && REX_HAS_VULKAN
-#define BAND3_SYNC_PRESENT_D3D12 0
-#define BAND3_SYNC_PRESENT_VULKAN 1
-#include <rex/ui/vulkan/provider.h>
-#else
-#define BAND3_SYNC_PRESENT_D3D12 0
-#define BAND3_SYNC_PRESENT_VULKAN 0
-#endif
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -61,32 +41,21 @@
 
 namespace band3::render::sync_gpu {
 
-// the SDK's status macros name it unqualified
-using rex::X_STATUS;
-
 namespace {
 
 std::atomic<Band3GraphicsSystem*> g_active{nullptr};
 
 // For unknown-register counts; without the file all count as known.
-#if __has_include(<rex/graphics/register_table.inc>)
+#if __has_include(<rex/xenos/register_table.inc>)
 #define BAND3_HAVE_REGISTER_TABLE 1
 constexpr uint32_t kKnownRegisters[] = {
-#define XE_GPU_REGISTER(index, type, name) index,
-#include <rex/graphics/register_table.inc>
-#undef XE_GPU_REGISTER
+#define REXGPU_REGISTER(index, type, name) index,
+#include <rex/xenos/register_table.inc>
+#undef REXGPU_REGISTER
 };
 #else
 #define BAND3_HAVE_REGISTER_TABLE 0
 #endif
-
-// as the plugin maps them
-constexpr uint32_t kMmioBase = 0x7FC80000;
-constexpr uint32_t kMmioMask = 0xFFFF0000;
-constexpr uint32_t kMmioSize = 0x10000;
-
-// Xenia's GPU thread stack size
-constexpr uint32_t kThreadStack = 128 * 1024;
 
 // as Xenia's WorkerThreadMain
 constexpr auto kIdleWait = std::chrono::milliseconds(100);
@@ -101,39 +70,19 @@ int64_t NowNs() {
         .count();
 }
 
-// As Xenia's Memory::TranslatePhysical: low 29 bits, null past 512 MB.
+// As Xenia's Memory::TranslatePhysical: low 29 bits, null past 512 MB, here
+// through v0.11's IPhysicalMemory
 struct PhysicalMemory final : GuestMemory {
-    rex::memory::Memory* memory = nullptr;
+    rex::IPhysicalMemory* memory = nullptr;
 
     uint8_t* TranslatePhysical(uint32_t address, uint32_t size) override {
         if (!memory) return nullptr;
         const uint32_t physical = address & 0x1FFFFFFF;
         if (uint64_t(physical) + size > 0x20000000) return nullptr;
-        return memory->TranslatePhysical(physical);
+        auto span = memory->GetWritablePhysicalSpan(rex::PhysicalRange{physical, size ? size : 1});
+        return span ? reinterpret_cast<uint8_t*>(span->data()) : nullptr;
     }
 };
-
-// Unlike the plugin, nothing here can rebuild the device; abort() so the
-// crash trace gets DRED (Windows).
-[[maybe_unused]] void OnHostGpuLoss(bool is_responsible, bool statically_from_ui_thread) {
-#ifdef _WIN32
-    constexpr const char* kTrace =
-        "; the crash report (logs/crash-*.txt) has the device's DRED (with dred on)";
-#else
-    constexpr const char* kTrace = "";
-#endif
-    REXLOG_ERROR("sync gpu: the host GPU's device was lost ({}{}). Without the emulated GPU band3 "
-                 "can't make it again, so it stops{}",
-                 is_responsible ? "presenting caused it" : "lost elsewhere",
-                 statically_from_ui_thread ? ", on the UI thread" : "", kTrace);
-    std::abort();
-}
-
-double GuestRefreshHz() {
-    rex::system::X_VIDEO_MODE mode{};
-    rex::kernel::xboxkrnl::VdQueryVideoMode(&mode);
-    return double(float(mode.refresh_rate));
-}
 
 }  // namespace
 
@@ -141,14 +90,10 @@ struct Band3GraphicsSystem::Impl {
     PhysicalMemory memory;
     SyncCommandProcessor cp;
 
-    // the presenter goes before the provider it was made by
-    std::unique_ptr<rex::ui::GraphicsProvider> provider;
-    std::unique_ptr<rex::ui::Presenter> presenter;
-
-    rex::runtime::FunctionDispatcher* dispatcher = nullptr;
-    rex::system::KernelState* kernel_state = nullptr;
-    // VdSetGraphicsInterruptCallback's callback (high half) and data
-    std::atomic<uint64_t> interrupt{0};
+    // the title's, from AttachTitle until Detach
+    rex::IGuestInterrupts* interrupts = nullptr;
+    // its refresh rate (TitleInfo's video mode), in place of VdQueryVideoMode
+    std::atomic<double> refresh_hz{60.0};
     std::atomic<bool> running{false};
     // cap_free_running || native_vblank_free_running, set under
     // free_running_mutex so concurrent changes can't leave it stale
@@ -162,8 +107,9 @@ struct Band3GraphicsSystem::Impl {
     std::condition_variable wake_cv;
     bool wake = false;
 
-    rex::system::object_ref<rex::system::XHostThread> cp_thread;
-    rex::system::object_ref<rex::system::XHostThread> vblank_thread;
+    // the threads' guards: destroyed to stop and join them
+    rex::ScopeGuard cp_thread;
+    rex::ScopeGuard vblank_thread;
     // set by the thread as it starts: a handle (Windows) or CPU clock (Linux)
     struct ThreadClock {
         std::atomic<void*> handle{nullptr};
@@ -242,21 +188,12 @@ struct Band3GraphicsSystem::Impl {
         wake_cv.notify_one();
     }
 
-    // Xenia's GraphicsSystem::DispatchInterruptCallback, on this kernel
-    // thread as hardware thread `cpu`
+    // the title's interrupt callback (VdSetGraphicsInterruptCallback), on this
+    // host thread as hardware thread `cpu`
     void DispatchInterrupt(uint32_t source, uint32_t cpu) {
-        const uint64_t packed = interrupt.load(std::memory_order_acquire);
-        const uint32_t callback = uint32_t(packed >> 32);
-        if (!callback || !dispatcher) return;
-        rex::system::XThread* thread = rex::system::XThread::GetCurrentThread();
-        if (!thread) {
-            if (!warned_no_thread.exchange(true))
-                REXLOG_ERROR("sync gpu: an interrupt off a kernel thread, not dispatched");
-            return;
-        }
-        thread->SetActiveCpu(uint8_t(cpu));
-        uint64_t args[] = {source, uint32_t(packed)};
-        dispatcher->ExecuteInterrupt(thread->thread_state(), callback, args, std::size(args));
+        if (!interrupts) return;
+        if (!interrupts->RaiseGraphicsInterrupt(source, cpu) && !warned_no_thread.exchange(true))
+            REXLOG_ERROR("sync gpu: an interrupt off the GPU's own threads, not raised");
     }
 
     // Xenia's CommandProcessor::WorkerThreadMain, without its spin
@@ -288,7 +225,7 @@ struct Band3GraphicsSystem::Impl {
         while (running.load(std::memory_order_acquire)) {
             int64_t now = NowNs();
             if (now >= next_mode) {
-                const double guest = GuestRefreshHz();
+                const double guest = refresh_hz.load(std::memory_order_relaxed);
                 if (guest != hz && next_mode)
                     REXLOG_INFO("sync gpu: vblank at {:.5g} Hz (was {:.5g})", guest, hz);
                 else if (!next_mode)
@@ -372,29 +309,19 @@ struct Band3GraphicsSystem::Impl {
 #endif
     }
 
-    static uint32_t ReadThunk(void*, void* context, uint32_t addr) {
-        return static_cast<Impl*>(context)->cp.MmioRead(addr);
-    }
-    static void WriteThunk(void*, void* context, uint32_t addr, uint32_t value) {
-        static_cast<Impl*>(context)->cp.MmioWrite(addr, value);
-    }
-
-    // null on failure
-    rex::system::object_ref<rex::system::XHostThread> StartThread(const char* name,
-                                                                  std::function<int()> body) {
-        auto thread = rex::system::object_ref<rex::system::XHostThread>(
-            new rex::system::XHostThread(kernel_state, kThreadStack, 0, std::move(body)));
-        thread->set_name(name);
-        if (XFAILED(thread->Create())) {
+    // a host thread that may raise interrupts; false on failure
+    bool StartThread(const char* name, rex::ScopeGuard& guard, std::function<int()> body) {
+        auto started = interrupts->StartHostThread(name, [body = std::move(body)](std::stop_token) { body(); });
+        if (!started) {
             REXLOG_ERROR("sync gpu: couldn't start the {} thread", name);
-            return {};
+            return false;
         }
-        return thread;
+        guard = std::move(*started);
+        return true;
     }
 };
 
 Band3GraphicsSystem::Band3GraphicsSystem() : impl_(std::make_unique<Impl>()) {
-    g_active.store(this, std::memory_order_release);
     rex::cvar::RegisterChangeCallback("native_query_sample_count",
                                       [this](std::string_view, std::string_view) {
                                           impl_->cp.SetFakeSampleCount(SyncCpSampleCount(
@@ -412,110 +339,38 @@ Band3GraphicsSystem::Band3GraphicsSystem() : impl_(std::make_unique<Impl>()) {
 }
 
 Band3GraphicsSystem::~Band3GraphicsSystem() {
-    Shutdown();
+    Detach();
     rex::cvar::UnregisterChangeCallbacks("native_query_sample_count");
     rex::cvar::UnregisterChangeCallbacks("native_query_log");
     rex::cvar::UnregisterChangeCallbacks("native_vblank_free_running");
-    Band3GraphicsSystem* self = this;
-    g_active.compare_exchange_strong(self, nullptr, std::memory_order_acq_rel);
 }
 
-X_STATUS Band3GraphicsSystem::SetupPresentation(rex::ui::WindowedAppContext*) {
-    // idempotent, as IGraphicsSystem asks
-    if (impl_->presenter) return X_STATUS_SUCCESS;
-#if BAND3_SYNC_PRESENT_D3D12
-    // what the xenos plugin presents with
-    std::unique_ptr<rex::ui::d3d12::D3D12Provider> provider =
-        rex::ui::d3d12::D3D12Provider::Create();
-    if (!provider) {
-        REXLOG_ERROR("sync gpu: couldn't set up Direct3D 12 (see above), so there's nothing to "
-                     "present with");
-        return X_STATUS_UNSUCCESSFUL;
-    }
-    std::unique_ptr<rex::ui::Presenter> presenter = provider->CreatePresenter(OnHostGpuLoss);
-    if (!presenter) {
-        REXLOG_ERROR("sync gpu: couldn't make the Direct3D 12 presenter");
-        return X_STATUS_UNSUCCESSFUL;
-    }
-    impl_->provider = std::move(provider);
-    impl_->presenter = std::move(presenter);
-    REXLOG_INFO("sync gpu: presenting with the SDK's Direct3D 12 provider and presenter");
-    return X_STATUS_SUCCESS;
-#elif BAND3_SYNC_PRESENT_VULKAN
-    // FIFO, as Direct3D 12's presenter syncs to the vertical blank. The SDK
-    // allows immediate and mailbox by default, and with them the presenter
-    // painted as fast as it could (577 paints a second on a Steam Deck, all
-    // but 60 repeats), tearing and taking GPU time from the native renderer.
-    // Not when the vertical blank free-runs to measure uncapped, nor over
-    // what a player set
-    if (!REXCVAR_GET(native_vblank_free_running)) {
-        for (const char* cvar :
-             {"vulkan_allow_present_mode_immediate", "vulkan_allow_present_mode_mailbox"}) {
-            if (rex::cvar::GetFlagSource(cvar) == rex::cvar::Source::kDefault &&
-                !rex::cvar::SetFlagByName(cvar, "false")) {
-                REXLOG_WARN("sync gpu: couldn't set {} false, so the presenter may not wait "
-                            "for the vertical blank", cvar);
-            }
-        }
-    }
-    std::unique_ptr<rex::ui::vulkan::VulkanProvider> provider =
-        rex::ui::vulkan::VulkanProvider::Create(/*with_gpu_emulation=*/false,
-                                                /*with_presentation=*/true);
-    if (!provider) {
-        REXLOG_ERROR("sync gpu: couldn't set up Vulkan (see above), so there's nothing to "
-                     "present with");
-        return X_STATUS_UNSUCCESSFUL;
-    }
-    std::unique_ptr<rex::ui::Presenter> presenter = provider->CreatePresenter(OnHostGpuLoss);
-    if (!presenter) {
-        REXLOG_ERROR("sync gpu: couldn't make the Vulkan presenter");
-        return X_STATUS_UNSUCCESSFUL;
-    }
-    impl_->provider = std::move(provider);
-    impl_->presenter = std::move(presenter);
-    REXLOG_INFO("sync gpu: presenting with the SDK's Vulkan provider and presenter");
-    return X_STATUS_SUCCESS;
+bool CanPresentNativeOnly() {
+#ifdef _WIN32
+    return true;
 #else
-    // unreachable: startup keeps the emulated GPU (CanPresentNativeOnly)
-    REXLOG_ERROR("sync gpu: this build has neither Direct3D 12 nor Vulkan to present with; "
-                 "start with renderer emulated or both");
-    return X_STATUS_NOT_IMPLEMENTED;
+    return false;
 #endif
 }
 
-bool CanPresentNativeOnly() { return BAND3_SYNC_PRESENT_D3D12 || BAND3_SYNC_PRESENT_VULKAN; }
-
-X_STATUS Band3GraphicsSystem::SetupGuestGpu(rex::runtime::FunctionDispatcher* function_dispatcher,
-                                            rex::system::KernelState* kernel_state) {
+rex::Result<void> Band3GraphicsSystem::Attach(const rex::TitleInfo& info, rex::IPhysicalMemory& memory,
+                                              rex::IGuestInterrupts& interrupts) {
     Impl& s = *impl_;
-    if (s.running.load()) return X_STATUS_SUCCESS;
-    s.dispatcher = function_dispatcher;
-    s.kernel_state = kernel_state;
-    s.memory.memory = kernel_state ? kernel_state->memory() : nullptr;
-    if (!s.dispatcher || !s.kernel_state || !s.memory.memory) {
-        REXLOG_ERROR("sync gpu: no kernel, dispatcher or memory to run the guest's GPU with");
-        return X_STATUS_UNSUCCESSFUL;
-    }
-    if (!s.memory.memory->AddVirtualMappedRange(kMmioBase, kMmioMask, kMmioSize, &s,
-                                                &Impl::ReadThunk, &Impl::WriteThunk)) {
-        REXLOG_ERROR("sync gpu: couldn't map the GPU's registers at {:08X}", kMmioBase);
-        return X_STATUS_UNSUCCESSFUL;
-    }
+    if (s.running.load()) return rex::Ok();
+    s.memory.memory = &memory;
+    s.interrupts = &interrupts;
+    s.refresh_hz.store(info.video_mode.refresh_rate > 0 ? double(info.video_mode.refresh_rate) : 60.0);
 #if BAND3_HAVE_REGISTER_TABLE
     s.cp.SetKnownRegisters(kKnownRegisters);
-    REXLOG_INFO("sync gpu: registers at {:08X}, {} known (register_table.inc)", kMmioBase,
-                std::size(kKnownRegisters));
-#else
-    REXLOG_INFO("sync gpu: registers at {:08X} (no register table: none counted unknown)",
-                kMmioBase);
+    REXLOG_INFO("sync gpu: {} known registers (register_table.inc)", std::size(kKnownRegisters));
 #endif
     s.running.store(true, std::memory_order_release);
-    s.cp_thread = s.StartThread("band3 GPU sync", [&s] { return s.CpMain(); });
-    s.vblank_thread = s.StartThread("band3 GPU vblank", [&s] { return s.VblankMain(); });
-    if (!s.cp_thread || !s.vblank_thread) {
-        Shutdown();
-        return X_STATUS_UNSUCCESSFUL;
+    if (!s.StartThread("band3 GPU sync", s.cp_thread, [&s] { return s.CpMain(); }) ||
+        !s.StartThread("band3 GPU vblank", s.vblank_thread, [&s] { return s.VblankMain(); })) {
+        Detach();
+        return rex::Err(rex::ErrorCategory::kNotFound, "the GPU's threads didn't start");
     }
+    g_active.store(this, std::memory_order_release);
     if (QueryAnswersOn())
         REXLOG_INFO("sync gpu: command processor and vblank threads started (queries answered "
                     "with the pixels their draws cover)");
@@ -523,18 +378,13 @@ X_STATUS Band3GraphicsSystem::SetupGuestGpu(rex::runtime::FunctionDispatcher* fu
         REXLOG_INFO("sync gpu: command processor and vblank threads started (queries answered "
                     "with {} samples)",
                     REXCVAR_GET(native_query_sample_count));
-    return X_STATUS_SUCCESS;
+    return rex::Ok();
 }
 
-bool Band3GraphicsSystem::has_presentation() const { return impl_->presenter != nullptr; }
+uint32_t Band3GraphicsSystem::ReadRegister(uint32_t index) { return impl_->cp.MmioRead(index * 4); }
 
-rex::ui::GraphicsProvider* Band3GraphicsSystem::provider() const { return impl_->provider.get(); }
-
-rex::ui::Presenter* Band3GraphicsSystem::presenter() const { return impl_->presenter.get(); }
-
-void Band3GraphicsSystem::SetInterruptCallback(uint32_t callback, uint32_t user_data) {
-    impl_->interrupt.store(uint64_t(callback) << 32 | user_data, std::memory_order_release);
-    REXLOG_INFO("sync gpu: interrupt callback {:08X} (data {:08X})", callback, user_data);
+void Band3GraphicsSystem::WriteRegister(uint32_t index, uint32_t value) {
+    impl_->cp.MmioWrite(index * 4, value);
 }
 
 void Band3GraphicsSystem::InitializeRingBuffer(uint32_t ptr, uint32_t size_log2) {
@@ -547,18 +397,17 @@ void Band3GraphicsSystem::EnableReadPointerWriteBack(uint32_t ptr, uint32_t bloc
     REXLOG_INFO("sync gpu: read pointer write-back at {:08X} (block 2^{})", ptr, block_size_log2);
 }
 
-void Band3GraphicsSystem::Shutdown() {
+void Band3GraphicsSystem::Detach() {
     Impl& s = *impl_;
+    Band3GraphicsSystem* self = this;
+    g_active.compare_exchange_strong(self, nullptr, std::memory_order_acq_rel);
     if (!s.running.exchange(false)) return;
     s.cp.RequestStop();
     s.Wake();
-    // as Xenia's GraphicsSystem::Shutdown
-    for (auto* thread : {&s.cp_thread, &s.vblank_thread}) {
-        if (*thread) {
-            (*thread)->Wait(0, 0, 0, nullptr);
-            thread->reset();
-        }
-    }
+    // the guards stop and join the threads
+    s.cp_thread.Reset();
+    s.vblank_thread.Reset();
+    s.interrupts = nullptr;
     REXLOG_INFO("sync gpu: stopped");
 }
 

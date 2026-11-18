@@ -540,6 +540,18 @@ renderer-advisor's outline (2026-11-18), summarized:
   InitializeRingBuffer (2^12 bytes) / EnableReadPointerWriteBack / WriteRegister; the game stalls
   at frame 0 (no GPU behind the stub), as expected. SetSurface before the title means the
   launcher's pre-title draw will be band3's own under its driver (Task 4). Default boot passes.
+- Task 3: Ruling: scene_capture.cpp stays out until Task 5 (it's the native picture's, and leans
+  on the native view); Task 3 is the CP and vblank alone — cost if wrong: none, order only.
+- Task 3: Ruling: no new unit tests (sync_cp/sync_monitor are unchanged and keep theirs in
+  tests/; the rest is SDK glue: IPhysicalMemory spans for TranslatePhysical, RaiseGraphicsInterrupt
+  for v0.10's ExecuteInterrupt, StartHostThread guards for XHostThreads, TitleInfo's refresh for
+  VdQueryVideoMode, register index × 4 for the MMIO address, rex/xenos/register_table.inc with
+  REXGPU_REGISTER) — cost if wrong: caught only in game, as it was.
+- Task 3: complete — Render/sync_gpu back in the build (stubs trimmed); band3's driver attaches
+  the sync GPU in AttachTitle. In game with --gpu.driver=band3 (black window, no present yet):
+  boot_noshot + song_noshot pass, 20th Century Boy on autoplay with the score rising; log:
+  3435 known registers, CP and vblank threads at 60 Hz, ring 32768 bytes, first XE_SWAP; quit
+  clean.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

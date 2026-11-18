@@ -74,16 +74,4 @@ MeshOwnerScope::~MeshOwnerScope() {}
 
 bool BuildTargetCapture(uint32_t, FrameCapture&, uint32_t&) { return false; }
 
-namespace sync_gpu {
-
-Band3GraphicsSystem* Active() { return nullptr; }
-
-void Band3GraphicsSystem::SetVblankFreeRunning(bool) {}
-SyncGpuStats Band3GraphicsSystem::Stats() const { return {}; }
-
-std::string Pm4OpcodeName(uint32_t opcode) { return std::to_string(opcode); }
-const char* WaitBandName(int) { return "?"; }
-SyncCpDelta DeltaOf(const SyncCpStats&, const SyncCpStats&) { return {}; }
-
-}  // namespace sync_gpu
 }  // namespace band3::render

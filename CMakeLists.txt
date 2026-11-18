@@ -32,7 +32,7 @@ file(GLOB_RECURSE BAND3_SOURCES src/*.cpp src/*.c)
 option(BAND3_PORT_STUBS "Leave out what the rexglue 0.11 port hasn't rebuilt yet" ON)
 if(BAND3_PORT_STUBS)
     list(FILTER BAND3_SOURCES EXCLUDE REGEX
-        "/src/(Render/sync_gpu/|Render/native_view\\.cpp$|Render/scene_capture\\.cpp$|Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
+        "/src/(Render/native_view\\.cpp$|Render/scene_capture\\.cpp$|Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
 else()
     list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/port_stubs/")
 endif()
