@@ -31,9 +31,9 @@ class InputSystem {
   // a player's pad (0-3), as v0.11 reports it
   X_RESULT GetCapabilities(uint32_t user, uint32_t flags, X_INPUT_CAPABILITIES* out);
   X_RESULT GetState(uint32_t user, X_INPUT_STATE* out);
-  X_RESULT GetStateForUI(uint32_t, X_INPUT_STATE*) {
-    return kernel::X_ERROR_DEVICE_NOT_CONNECTED;
-  }
+  // band3's dialogs' read: the pad as it is, while the game's is blanked
+  // (band3::input::BlockGameRead)
+  X_RESULT GetStateForUI(uint32_t user, X_INPUT_STATE* out) { return GetState(user, out); }
   X_RESULT SetState(uint32_t, X_INPUT_VIBRATION*) { return kernel::X_ERROR_DEVICE_NOT_CONNECTED; }
   X_RESULT GetKeystroke(uint32_t, uint32_t, X_INPUT_KEYSTROKE*) {
     return kernel::X_ERROR_DEVICE_NOT_CONNECTED;

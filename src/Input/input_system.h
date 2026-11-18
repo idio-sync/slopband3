@@ -38,6 +38,9 @@ rex::input::InputSystem* GameInputSystem();
 void AddGameInputBlocker(rex::input::InputSystem& system);
 void RemoveGameInputBlocker(rex::input::InputSystem& system);
 bool GameInputBlocked();
+// rexglue 0.11 port: what the game read for a pad, blanked (still connected)
+// while a band3 dialog has the controllers (Hooks/input_lock.cpp)
+void BlockGameRead(rex::xam::X_INPUT_STATE& state);
 
 // The launcher's devices (Band3App::OnFinalizePaths). The launcher reads the
 // input system the game will get, built before the runtime, so it lists and

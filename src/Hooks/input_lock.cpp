@@ -102,6 +102,9 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     rex::input::X_INPUT_STATE* read = nullptr;
     if (ctx.r3.u32 == 0 && state) {
         read = reinterpret_cast<rex::input::X_INPUT_STATE*>(base + state);
+        // a band3 dialog has the controllers (rexglue 0.11 port: band3 blanks
+        // the game's read, as v0.10's input system did)
+        band3::input::BlockGameRead(*read);
     }
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);

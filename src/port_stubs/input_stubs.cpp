@@ -15,12 +15,9 @@
 
 namespace band3::input {
 
-bool GameInputBlocked() { return false; }
 
 bool RemapPlayers(const PlayerRoute&) { return false; }
 
-void AddGameInputBlocker(rex::input::InputSystem&) {}
-void RemoveGameInputBlocker(rex::input::InputSystem&) {}
 void ApplyInputSettings() {}
 bool InputBackendChanged() { return false; }
 void FollowPlayerSettings() {}

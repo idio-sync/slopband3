@@ -246,6 +246,8 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Stop();
     band3::lights::Stop();
     band3::audio::StopUsbMics();
+    // band3's dialogs go before the UI system does (their guards reach into it)
+    launcher_.reset();
     ingame_ui_.reset();
     band3::input::StopMouseMenus();
     band3::binds::Stop();

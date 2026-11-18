@@ -5,10 +5,13 @@
 State: Milestones A, B and F done (A: boots on the emulated GPU; B: band3's instruments as
 v0.11 hid drivers, songs play; F: game:\ writes, content hooks, online sockets). Next: D, then
 C. D's plan: `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md`; done tasks
-are the ones with a "Milestone D ledger" line below and a commit in git log. D so far (2026-11-18
-02:10): Tasks 1 (dialog host, textures), 3 (in-game UI, binds), 4 (harness input) done; Task 2's
-launcher is wired but switched off (nothing draws pre-title on v0.11.0 — see its ledger line);
-next Task 5 (player assignment, mouse in menus, keyboard search), then Task 6 (review). D's starting point
+are the ones with a "Milestone D ledger" line below and a commit in git log. D is done
+(2026-11-18 02:30): in-game UI, binds, harness input, mouse in menus, keyboard search; the
+launcher is wired but off (nothing draws pre-title on v0.11.0) and band3's player assignment
+waits on a decision (both in D's ledger). Next: C, the native renderer, with a renderer-advisor
+consult first (its design note is below); C's plan goes to
+`docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-c.md`. Window capture works on v0.11
+(`band3ctl window shot`), an answer to C's screenshot question. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
@@ -473,6 +476,32 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
   in (out of the stubs regex). In game: mouse_menus.b3t (no screenshots) passes — hover, click,
   wheel and right-click through the main menu, Training and the music library. Keyboard search
   has no harness script and isn't run in game.
+- Task 6: final review by a fresh opus reviewer (73fdc39..b90e5c1, checked against v0.11.0's
+  imgui_host.cpp, ui_event.cpp, sdl3_ui_driver.cpp, imgui_overlay.cpp).
+  - Final: fixed (Important) band3's dialogs didn't take the controllers: Add/RemoveGameInputBlocker
+    were stubs, so the pause menu's presses reached RB3 underneath, and band3's own menus read
+    nothing (GetStateForUI answered "not connected") — the blockers now count
+    (src/Input/v011/game_input_block.cpp), the game's XInputGetState read is blanked while any is
+    held (BlockGameRead in Hooks/input_lock.cpp; v0.11's AcquireUIBlock would blank band3's reads
+    too), and GetStateForUI reads v0.11 — GameInputBlockersNest, BlockedReadIsNeutral RED→GREEN
+    (sdk 33/33). In game: pause menu opened by bind, a pad's green picked Resume ("Pause menu:
+    closed", song resumed).
+  - Final: fixed (Important, latent while the launcher is off) the launcher dialog outlived the
+    UI system at shutdown (its guard reaches the SDK's freed state) — OnShutdown resets it first.
+    Ruling: no unit test (app lifetime glue; the launcher can't show on v0.11 yet) — cost if
+    wrong: a crash at exit once the launcher is switched on.
+  - Final: minor (deferred): bind keys aren't marked handled, so Escape/F6/F10/[ ] also reach the
+    SDK's own key handling (its keyboard map's keys unchecked).
+  - Final: minor (deferred): a bind's key is read once at Register; rebinding in the settings
+    applies at the next start (v0.10 re-read it each key).
+  - Final: minor (deferred): mouse menus' focus-lost Clear never runs (v0.11 sends focus to
+    listeners as UIEvent::kFocus, not InputEvent kFocusLost); a held click whose release is
+    lost stays held until the next click.
+  - Final: minor (deferred): harness `type abc` into keyboard search loses characters after the
+    first (text input turns on only when the first key is handled, after all were pushed).
+  - Final: minor (deferred): a texture freed outside a dialog draw has its status written while
+    the present thread may upload it; at worst it leaks.
+- Milestone D: done (launcher wired but off; player assignment a decision for the user).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
