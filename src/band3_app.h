@@ -81,6 +81,7 @@
 #include "Net/song_requests.h"
 #include "Net/update_notice.h"
 #include "Net/update_startup.h"
+#include "sdk_compat/legacy_options.h"
 #include "Test/test_server.h"
 #include "Video/music_video_icon.h"
 #include "sdk_compat/cvar.h"
@@ -146,6 +147,14 @@ class Band3App : public rex::app::TitleApp {
     // the emulated GPU reads its resolves back (v0.10's d3d12_readback_resolve in
     // the manifest), for LockBitmap's reads in the Art Library and elsewhere
     (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.readback_resolve", "fast");
+    // v0.10 SDK options main.cpp held back from the SDK's parse, which refuses
+    // them with a box (sdk_compat/legacy_options.h), set now the SDK's modules
+    // have registered their settings, just before the SDK sets the rest; the
+    // lines are logged in OnInit
+    held_option_lines_ = band3::sdk_compat::ApplyHeldOptions(
+        band3::sdk_compat::TakeHeldOptions(), [](std::string_view name, std::string_view value) {
+          return rex::cvar::SetFlagFromCommandLine(name, value);
+        });
     return rex::Ok();
   }
 
@@ -154,6 +163,7 @@ class Band3App : public rex::app::TitleApp {
     // band3's first line, so any log says which build wrote it
     REXLOG_INFO("band3 build {} (rexglue 0.11 port; graphics driver {})", band3::BuildTag(),
                 rex::cvar::GetFlagByName("gpu.driver"));
+    for (const std::string& line : held_option_lines_) REXLOG_WARN("{}", line);
     // --settings_reference=<file>: write it and quit, before anything else starts
     if (const std::string out = REXCVAR_GET(settings_reference); !out.empty()) {
       std::quick_exit(band3::launcher::WriteSettingsReference(rex::string::to_path(out)) ? 0 : 1);
@@ -477,6 +487,8 @@ class Band3App : public rex::app::TitleApp {
   }
 
   std::unique_ptr<rex::ui::WindowedAppContext> app_context_;
+  // what OnConfigure did with the held-back v0.10 options, for OnInit's log
+  std::vector<std::string> held_option_lines_;
   std::unique_ptr<band3::ui::DialogHost> dialog_host_;
   std::unique_ptr<band3::InGameUI> ingame_ui_;
   // the launcher while it's up, before the title starts (src/Launcher/)

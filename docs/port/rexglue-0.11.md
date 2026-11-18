@@ -997,8 +997,17 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   launcher draws.
 - Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
   option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
-  v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK
-  behaviour).
+  v0.10-only SDK option no longer started the game. Fixed in band3 (sdk_compat/legacy_options.h):
+  main.cpp holds back the 123 rexglue v0.10.1 SDK option names v0.11 doesn't take on the command
+  line (v0.10.1's REXCVAR_DEFINEs, less the codegen tool's and samples', v0.11's alias table,
+  band3's own and the folder options; generated from both SDKs' sources) and Band3App::OnConfigure
+  sets them at the command-line layer once the modules have registered their settings, else logs
+  them as not a setting in this run; any other unknown name is still the SDK's to refuse. Unit
+  tests (4, legacy_options_test.cpp) RED (stub) → GREEN; band3_tests 2005/2005. In game:
+  `--async_shader_compilation=false --vulkan_device=1 --no-vsync` starts with no box, gpu.vsync
+  false from the command line, the other two logged and ignored, boot passes. The emulated GPU's
+  settings (async_shader_compilation among them) register after the command line applies, so
+  those are logged as ignored even under --renderer=emulated.
 - 1440p bench (out/perf/bench_kit's perf_driver, repointed to this worktree; REMOTE=cpu as the
   session was RDP, so pacing numbers mean nothing; 2 runs each, 2560x1440, 120 Hz cap, 20th
   Century Boy on autoplay, main 787dda1 vs this branch): game fps 120 on both, but the native
