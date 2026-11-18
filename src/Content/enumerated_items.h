@@ -18,6 +18,8 @@ namespace band3::content {
 class EnumeratedItems {
 public:
     static constexpr uint32_t kNoMoreFiles = 0x12;  // X_ERROR_NO_MORE_FILES
+    static constexpr uint32_t kENoMoreFiles = 0x80070012;  // X_E_NO_MORE_FILES
+    static constexpr uint32_t kEInvalidArg = 0x80070057;   // X_E_INVALIDARG
 
     // items of item_size bytes, per_enumerate a call (0 is taken as 1)
     EnumeratedItems(size_t item_size, size_t per_enumerate);
@@ -31,6 +33,14 @@ public:
     // in `written`: 0 (X_ERROR_SUCCESS), or kNoMoreFiles with `written` left
     // alone when none are left.
     uint32_t Take(uint8_t* out, uint32_t* written);
+
+    // The next item for XAM's app message 0x2000E
+    // (XamAppEnumerateContentAggregate), which RB3 reads its cross-title lists
+    // through, as v0.11's XAMApp answers it: `out` (out_size bytes) cleared,
+    // one item copied in and `length` 1, 0 (X_E_SUCCESS); kENoMoreFiles and
+    // `length` 0 when none are left; kEInvalidArg, nothing written, when an
+    // item doesn't fit.
+    uint32_t TakeAggregate(uint8_t* out, uint32_t out_size, uint32_t* length);
 
 private:
     size_t item_size_;

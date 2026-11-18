@@ -889,6 +889,40 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   Task 4, guest-memory glue with no pure logic) — cost if wrong: a regression shows only in a run.
   After: liveless_rooms_play.py PASS (band score 255291 on both), `--offline-join` PASS (255292).
   This also exercises the NAT punch (the host's "band3 sent 4 bytes ... from the game's socket").
+- Fullscreen toggle under band3's driver (C's declined-to-judge item): pass. In game, pause menu >
+  Settings > Display > Window mode Windowed → Borderless → Windowed (keyboard through the harness's
+  `type`): the window went to 1536x807 (the RDP desktop) and back to 1280x720, the native picture
+  drew at both sizes, no errors, no device trouble, quit clean (nothing logs SetSurface, so
+  whether the SDK sent it again isn't known, only that the toggle came to no harm).
+  Exclusive not tried (meaningless over Remote Desktop). The harness's `mouse click` didn't pick
+  the pause menu's Settings (the keyboard did) — minor (deferred), same as the launcher's
+  first-click note.
+- Live packages (the user's T:\Microsoft - Xbox 360\_Rock Band Customs, its Customs and RB3 RBN
+  subfolders, 50 packages): **songs missing** — the scan found 50 and band3 listed them to the
+  game, but the library showed 83 songs where main (787dda1, same folders) shows 133, and no
+  package was ever opened. Cause (F's Task 3, unit-checked only): RB3 reads its cross-title lists
+  not through XamEnumerate but from a XAM task through XMsgInProcessCall(0xFE, 0x2000E) —
+  XamAppEnumerateContentAggregate, one item a call — which read the SDK's own (empty) list. Fix:
+  band3's XMsgInProcessCall answers that message for an enumerator it serves
+  (EnumeratedItems::TakeAggregate, as v0.11's XAMApp: buffer cleared, one item, X_E_NO_MORE_FILES
+  at the end) — unit tests "an aggregate read hands out one item a call, then no more files" and
+  "... buffer too small ..." RED→GREEN (band3_tests pass). In game after: 50 packages opened, 133
+  songs as on main, a custom (UD_AintNoSunshine) played on autoplay with art, chart, lyrics and
+  score. Debug-level content lines added for enumerators and the aggregate read.
+- Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
+  option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
+  v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK
+  behaviour).
+- 1440p bench (out/perf/bench_kit's perf_driver, repointed to this worktree; REMOTE=cpu as the
+  session was RDP, so pacing numbers mean nothing; 2 runs each, 2560x1440, 120 Hz cap, 20th
+  Century Boy on autoplay, main 787dda1 vs this branch): game fps 120 on both, but the native
+  renderer's frame takes 27 ms on v0.11 against 1.4 ms on main (world 21 vs 1.3, post 29 vs 2.2),
+  nearly all of it waiting ("slow frame ... 30 of it waiting for the GPU") while the GPU work
+  itself is 0.6/2.0 ms (main 0.4/1.1); the game thread's CPU per frame 8.3 ms vs 1.6, the
+  process 1.07 cores vs 0.37. So the native picture updates at about 30 fps on v0.11 here. Not
+  investigated yet: likely band3's own v0.11 present (C) stalling the queue the renderer waits
+  on, and the game thread's extra CPU is its own question; seen at 1280x720 too (the fullscreen
+  check). Needs a run on the console session to rule out an RDP-only effect.
 
 ## Milestone E result
 

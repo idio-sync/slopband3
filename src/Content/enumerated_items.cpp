@@ -23,6 +23,17 @@ uint32_t EnumeratedItems::Take(uint8_t* out, uint32_t* written) {
     return 0;
 }
 
+uint32_t EnumeratedItems::TakeAggregate(uint8_t* out, uint32_t out_size, uint32_t* length) {
+    if (length) *length = 0;
+    if (item_size_ > out_size) return kEInvalidArg;
+    std::memset(out, 0, out_size);
+    if (next_ >= count_) return kENoMoreFiles;
+    std::memcpy(out, bytes_.data() + next_ * item_size_, item_size_);
+    next_++;
+    if (length) *length = 1;
+    return 0;
+}
+
 void ServedEnumerators::Add(uint32_t handle, uint32_t guest_block, std::shared_ptr<EnumeratedItems> items) {
     std::lock_guard lock(mutex_);
     entries_[handle] = Entry{guest_block, std::move(items)};

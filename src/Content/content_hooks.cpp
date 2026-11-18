@@ -37,8 +37,10 @@
 // rexglue v0.11 keeps its enumerator class to itself, so band3 can't add items
 // to one. Instead the SDK makes the enumerator the game asked for (its object
 // and guest block are what the game expects), band3 reads the SDK's items out
-// through the SDK's XamEnumerate and adds its own, and band3's XamEnumerate
-// hands out that list for the handle from then on.
+// through the SDK's XamEnumerate and adds its own, and band3 hands out that
+// list for the handle from then on: through XamEnumerate (a profile's
+// content), and through XAM's XamAppEnumerateContentAggregate message
+// (XMsgInProcessCall), which RB3 reads its cross-title lists with.
 
 extern "C" void __imp__XContentCreateCrossTitleEnumerator(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__XContentCrossTitleCreate(PPCContext& ctx, uint8_t* base);
@@ -114,6 +116,8 @@ bool Adopt(PPCContext& ctx, uint8_t* base, u32 handle, size_t item_size, bool ke
         heap->SystemHeapFree(buffer);
     }
     for (const auto& item : extra) items->Append(item.data());
+    REXLOG_DEBUG("content: enumerator {:#x} (block {:#x}, {} per enumerate) served by band3", handle, block,
+                 per_enumerate);
     g_served.Add(handle, block, std::move(items));
     return true;
 }
@@ -400,6 +404,8 @@ extern "C" REX_FUNC(__imp__XamEnumerate) {
         } else {
             ctx.r3.u64 = kx::X_ERROR_INVALID_HANDLE;
         }
+        REXLOG_DEBUG("content: XamEnumerate {:#x} (block {:#x}) the SDK's -> {:#x}", handle, GuestBlockOf(handle),
+                     ctx.r3.u32);
         return;
     }
     const u32 buffer = ctx.r5.u32, returned = ctx.r7.u32, overlapped = ctx.r8.u32;
@@ -417,20 +423,60 @@ extern "C" REX_FUNC(__imp__XamEnumerate) {
         }
         if (returned) REX_STORE_U32(returned, result == 0 ? count : 0);
         ctx.r3.u64 = result;
+        REXLOG_DEBUG("content: XamEnumerate {:#x} band3's: {} items -> {:#x}", handle, count, result);
         return;
     }
-    dispatcher->CompleteDeferred(overlapped, [items, buffer, base]() -> kx::CompletionOptions {
+    REXLOG_DEBUG("content: XamEnumerate {:#x} band3's, overlapped {:#x}: deferred", handle, overlapped);
+    dispatcher->CompleteDeferred(overlapped, [items, buffer, base, handle]() -> kx::CompletionOptions {
         u32 count = 0;
         u32 result;
         {
             std::lock_guard lock(g_served.mutex());
             result = items->Take(base + buffer, &count);
         }
+        REXLOG_DEBUG("content: XamEnumerate {:#x} band3's, overlapped: {} items -> {:#x}", handle, count, result);
         return kx::CompletionOptions{.result = result == 0 ? kx::X_ERROR_SUCCESS : kx::X_ERROR_FUNCTION_FAILED,
                                      .extended_error = kx::XHRESULTFromWin32(result),
                                      .length = count};
     });
     ctx.r3.u64 = kx::X_ERROR_IO_PENDING;
+}
+
+// XMsgInProcessCall(app, message, data, length): RB3 reads its cross-title
+// lists (band3's packages among them) through XAM app 0xFE's message 0x2000E,
+// XamAppEnumerateContentAggregate, one item a call, from a XAM task, not
+// through XamEnumerate; for an enumerator band3 serves, the item is band3's.
+// The SDK answers every other message.
+extern "C" REX_FUNC(__imp__XMsgInProcessCall) {
+    static SdkFunction* const sdk = band3::SdkExport("__imp__XMsgInProcessCall");
+    constexpr u32 kXamApp = 0xFE;
+    constexpr u32 kEnumerateContentAggregate = 0x0002000E;
+    const u32 app = ctx.r3.u32, message = ctx.r4.u32, data = ctx.r5.u32;
+    if (app == kXamApp && message == kEnumerateContentAggregate && data) {
+        // the message's data: user, unknown, the enumerator's stash (a magic,
+        // then its handle), the item buffer and its size, unknown, a count
+        // out, unknown
+        const u32 stash = REX_LOAD_U32(data + 0x08), buffer = REX_LOAD_U32(data + 0x0C);
+        const u32 size = REX_LOAD_U32(data + 0x10), length_out = REX_LOAD_U32(data + 0x18);
+        const u32 handle = stash ? REX_LOAD_U32(stash + 4) : 0;
+        if (auto items = handle ? ServedItems(handle) : nullptr; items && buffer) {
+            u32 length = 0;
+            u32 result;
+            {
+                std::lock_guard lock(g_served.mutex());
+                result = items->TakeAggregate(base + buffer, size, &length);
+            }
+            if (length_out) REX_STORE_U32(length_out, length);
+            REXLOG_DEBUG("content: aggregate enumerate {:#x} band3's: {} item -> {:#x}", handle, length, result);
+            ctx.r3.u64 = result;
+            return;
+        }
+    }
+    if (sdk) {
+        sdk(ctx, base);
+    } else {
+        ctx.r3.u64 = 0x80004005;  // E_FAIL
+    }
 }
 
 extern "C" REX_FUNC(XContentCreateCrossTitleEnumerator) {
