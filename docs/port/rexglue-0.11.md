@@ -948,6 +948,35 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
     module too (a full SDK configure there needs a Vulkan SDK 1.4.313+, newer than Ubuntu
     24.04's packages); Linux's librexfilesystem.so isn't patched or built yet; the upstream PR
     is the user's to send.
+- The native renderer's ~30 fps, explained and fixed (4462768). The bench's own numbers: the
+  window painted ~32 times a second over RDP on both builds (1,927 vs 1,928 paints), but v0.11's
+  renderer drew one frame per paint (1,928 of 7,241 captures, 5,308 skipped busy) where main drew
+  all of them, and its pictures were 46 ms old against 6. The slow-frame lines put the time in
+  SDL's submit (~29 ms of a 31 ms frame, GPU idle ~27 ms), and paints ran 3 behind (paint_lag_max
+  3 vs main's 1): band3's present_d3d12 used DXGI's default frame latency of 3, so Present
+  blocked inside the driver and the renderer's submits on its own queue with it. Fix: the swap
+  chain's frame-latency waitable object at 1, waited for at Begin (as the v0.10 SDK presenter,
+  Xenia's, did); ResizeBuffers passes the same flag. After: all 7,282 captures drawn, 1.43 ms a
+  frame (main 1.33), latency p50/p95 6.2/12 ms (main 6.0/9.5).
+- The frame cap never ran on v0.11 (4462768): Band3App::StartFrameCap was dropped in A's smaller
+  app and not put back, so frame_cap did nothing (no "Frame cap" line) and the vblank paced the
+  game: game thread 8.3 ms CPU a frame vs main's 1.6, 1.09 cores vs 0.37. It starts again where
+  main's did (OnInit without the launcher, the launcher's Play). The sync GPU attaches after it on
+  v0.11, so Attach reads pacing::CapOn() and starts the vblank free-running ("vblank at 120 Hz,
+  free-running (1 ms) while the frame cap paces the game", as main), and SetVsyncForCap gives back
+  a vsync it held once the cap goes off. After: game thread 2.1 ms a frame, 0.47 cores, the cap
+  waiting 6.2 ms a frame as main (that run contended by another session's build; a clean rerun is
+  still to do). From the launcher's Play the cap, the free-running vblank and a boot all pass.
+  Note: frame_cap's default follows the display, which over RDP reads 32 Hz, so a launcher start
+  over Remote Desktop runs the game at 32 fps, as main does.
+- Left-out controllers close up again before the game: E's deferred minor ("SeatTable::Forget
+  isn't called ... harmless while the launcher is off") mattered once the launcher came back.
+  SeatTable::Assign now Forgets when the left-out options change before GameStarted (called at
+  OnTitleLaunch through band3::input::GameStarted); in game the others keep their players, as on
+  v0.10. Unit tests "before the game, the others close up over a controller left out" RED→GREEN
+  and "in game, the others keep their players ..." (the older "a controller left out feeds no
+  player" now says GameStarted for its in-game half); band3_tests 1935/1935. In game: boot + song
+  pass; no controllers here to leave out (E's ruling), so the close-up itself is unit-checked only.
 - Unknown command-line options: v0.11 stops at startup with a modal "command line failed: unknown
   option" box (the bench passed v0.10's --async_shader_compilation). A shortcut or script with a
   v0.10-only SDK option no longer starts the game — worth a note for users (not fixed: SDK

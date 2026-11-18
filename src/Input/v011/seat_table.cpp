@@ -79,6 +79,12 @@ std::string SdlPadGuid(uint16_t vendor, uint16_t product, std::string_view seria
 }
 
 bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& options) {
+    // before the game, a controller left out (or brought back) and the others
+    // close up, as if it had never connected (GameStarted)
+    if (!game_started_ &&
+        (options.left_out != options_.left_out || options.leave_out_deck != options_.leave_out_deck)) {
+        Forget();
+    }
     sources_ = std::move(sources);
     options_ = options;
     const size_t n = sources_.size();

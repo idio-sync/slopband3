@@ -9,7 +9,7 @@ still compiles against are in `src/sdk_compat/v010/`.
 |---|---|---|
 | `Hooks/ring_buffer.cpp` | the Deluxe ring-buffer write-index fix for the emulated GPU (v0.10's CommandProcessor internals, which v0.11 hides). v0.11's emulated GPU boots Deluxe without it; band3's own GPU resets its ring itself | upstream, if the stale-ring hang comes back on the emulated GPU |
 | `Input/input_system.cpp` | Its job is done by `src/Input/v011/`: band3's "band3" hid driver, alone in hid.drivers, owns every pad (E: one seat per player over band3's devices and the SDK's SDL driver, with v0.10's player rules, left-out controllers, Deck controls, Stage Kits and Swap to User). Still off: live restarts of band3's HID/MIDI drivers on settings changes (they apply at the next start) and telling a Steam Input copy of a pad (v0.11 gives no SDL GUID) | not planned |
-| (launcher) | Since D the in-game UI, binds and harness input are back; the launcher is wired but off, since nothing of band3's draws before the title on v0.11.0. Also off: "Every SDK setting", achievement banners | the pre-title draw |
+| (launcher) | Since D the in-game UI, binds and harness input are back, and since "After E" the launcher too (band3 now makes the UI system's ImGui context current for its out-of-frame work). Still off: "Every SDK setting" (v0.11's settings menus are private) and achievement banners (no public unlock registry) | upstream |
 
 Back since Milestone C: band3's GPU is v0.11's "band3" graphics driver
 (`src/Render/v011/`: the sync-only GPU, its own Direct3D 12 present with the

@@ -264,6 +264,9 @@ class Band3App : public rex::app::TitleApp {
       std::abort();
     }
     band3::profile_xam::Start(user_data);
+    // from now on a controller left out keeps the others' players (before
+    // this, the launcher's, they close up over it)
+    band3::input::GameStarted();
     band3::online::Start();
     band3::content::StartLiveContent(&title.GetFileSystem());
     band3::content::StartGameSongSnapshot();

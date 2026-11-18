@@ -29,6 +29,10 @@ void FollowPlayerSettings() {
 
 void ApplyInputSettings() { FollowPlayerSettings(); }
 
+void GameStarted() {
+    WithSeatDriver([](SeatDriver& seats) { seats.GameStarted(); });
+}
+
 // band3 starts with its input as the settings say, and the seat driver's SDL
 // driver is the only backend on v0.11
 bool InputBackendChanged() { return false; }

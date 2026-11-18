@@ -87,6 +87,10 @@ bool InputBackendChanged();
 // disconnect. Cheap when nothing changed, so call it every frame (UI thread).
 void FollowPlayerSettings();
 
+// The game has started (rexglue 0.11: the title launched): from now on a
+// controller left out keeps the others' players (FollowPlayerSettings).
+void GameStarted();
+
 // The game moves controllers between its players (XamDeviceRemap, which Swap to
 // User calls): each player (0-3) takes the controller of the player `remap`
 // names for it, for the rest of the run. False, changing nothing, unless

@@ -36,8 +36,12 @@ public:
     // Swap to User (XamDeviceRemap): see SeatTable::Remap
     bool Remap(const PlayerRoute& remap);
     // left_out_controllers or leave_out_deck_controls may have changed: the
-    // players again now (the others keep theirs)
+    // players again now (before the game the others close up over one left
+    // out, in game they keep theirs: GameStarted)
     void FollowSettings();
+    // the title launched: changes to the controllers left out keep the others'
+    // players from now on (SeatTable::GameStarted)
+    void GameStarted();
     // every controller, with the player it feeds (PlayerDevices)
     std::vector<InputDevice> Devices() const;
     // one controller by its key (InputDevice::id), as its driver reads it

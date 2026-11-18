@@ -340,6 +340,12 @@ void SeatDriver::FollowSettings() {
     s.RefreshLocked();
 }
 
+void SeatDriver::GameStarted() {
+    Impl& s = *impl_;
+    std::lock_guard lock(s.mutex);
+    s.table.GameStarted();
+}
+
 std::vector<InputDevice> SeatDriver::Devices() const {
     Impl& s = *impl_;
     std::lock_guard lock(s.mutex);

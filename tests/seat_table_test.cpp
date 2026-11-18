@@ -62,6 +62,7 @@ TEST_CASE("a controller left out feeds no player") {
     SeatOptions options;
     options.left_out = LeftOutKey(a.name, a.guid);
     // in game the others keep their players
+    table.GameStarted();
     table.Assign({a, b}, options);
     CHECK(table.Player(0).empty());
     CHECK(table.Player(1) == Keys{2});
@@ -75,6 +76,41 @@ TEST_CASE("a controller left out feeds no player") {
     table.Forget();
     table.Assign({a, b}, options);
     CHECK(table.Player(0) == Keys{2});
+}
+
+// v0.10's rule (input_system.cpp's FollowPlayerSettings): a controller left
+// out before the game (the launcher's settings) and the others close up, as if
+// it had never connected; in game they keep their players
+TEST_CASE("before the game, the others close up over a controller left out") {
+    SeatTable table;
+    const SeatSource a = Pad(1, "Guitar"), b = Pad(2, "Drums"), c = Pad(3, "Keys");
+    table.Assign({a, b, c}, {});
+    SeatOptions options;
+    options.left_out = LeftOutKey(a.name, a.guid);
+    table.Assign({a, b, c}, options);
+    CHECK(table.Player(0) == Keys{2});
+    CHECK(table.Player(1) == Keys{3});
+    CHECK(table.Player(2).empty());
+    // nothing changed: the players stay as they are
+    table.Assign({a, b, c}, options);
+    CHECK(table.Player(0) == Keys{2});
+    CHECK(table.Player(1) == Keys{3});
+}
+
+TEST_CASE("in game, the others keep their players over a controller left out") {
+    SeatTable table;
+    const SeatSource a = Pad(1, "Guitar"), b = Pad(2, "Drums"), c = Pad(3, "Keys");
+    table.Assign({a, b, c}, {});
+    table.GameStarted();
+    SeatOptions options;
+    options.left_out = LeftOutKey(a.name, a.guid);
+    table.Assign({a, b, c}, options);
+    CHECK(table.Player(0).empty());
+    CHECK(table.Player(1) == Keys{2});
+    CHECK(table.Player(2) == Keys{3});
+    // and back in, it takes its player again
+    table.Assign({a, b, c}, {});
+    CHECK(table.Player(0) == Keys{1});
 }
 
 TEST_CASE("the Deck's own controls play alone, and sit out beside another") {

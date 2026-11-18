@@ -72,6 +72,10 @@ public:
     // pads take players afresh at the next Assign (before the game: the others
     // close up over one left out)
     void Forget();
+    // the game started: from now on a change to the controllers left out (or
+    // the Deck's controls set aside) keeps the others' players; before it,
+    // they close up over it (Assign Forgets), as v0.10's player assignment did
+    void GameStarted() { game_started_ = true; }
     // the keys of the controllers the game's `player` (0-3) reads
     const std::vector<uint64_t>& Player(uint32_t player) const;
     // every source, with the player it feeds (1-4, 0 for none) and why not
@@ -80,6 +84,7 @@ public:
 private:
     std::vector<SeatSource> sources_;
     SeatOptions options_;
+    bool game_started_ = false;
     PlayerRoute route_ = kSameRoute;
     // the player (1-4) each pad had at the last assignment
     std::map<uint64_t, int> seats_;
