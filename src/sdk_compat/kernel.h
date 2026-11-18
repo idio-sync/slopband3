@@ -83,15 +83,6 @@ inline bool SetGuestEvent(uint32_t handle) {
   return true;
 }
 
-// The host socket behind a guest socket handle, or ~0. rexglue v0.11 keeps its
-// sockets inside rexxam with no public way to them.
-// TODO(rexglue 0.11 port, content/online milestone): find the host socket
-// again (a socket hook of band3's own, or an SDK API); until then online play's
-// native-socket paths (Liveless receives, the Rooms NAT punch) see no socket.
-inline uint64_t NativeSocket(uint32_t /*guest_handle*/) {
-  return ~uint64_t{0};
-}
-
 // the dispatcher that completes guest overlapped operations, null when nothing serves it
 inline rex::kernel::IOverlappedDispatcher* Overlapped() {
   return REX_INTERFACE(rex::kernel::IOverlappedDispatcher);

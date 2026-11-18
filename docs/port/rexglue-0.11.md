@@ -335,6 +335,23 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md (untracked, 
   profile's saves misbehave until checked with content (ask the user for a test package folder).
 - Task 3: complete — "enumerated items…" and "an enumerator with nothing…" RED→GREEN (unit
   1913/1913); in game: fresh boot + song pass, score rises, no content errors in the log.
+- Task 4: Ruling: the socket filters are guest-memory glue around the SDK's exports with no
+  pure logic worth a unit test of its own (TakeProbe and GuestPort already have theirs), so
+  Task 4 is checked in game only — cost if wrong: a regression there shows only in a run.
+- Task 4: Ruling: the NAT punch is queued and sent by the SDK's sendto at Quazal's next
+  WSARecvFrom/WSAGetOverlappedResult (a game thread), not from the Rooms thread — the SDK's
+  error paths use the current guest thread — cost if wrong: a punch about a frame late.
+- Task 4: complete — in game, fresh profile, one instance:
+  - liveless.b3t (host half, no screenshots) with --liveless=true --log_net_calls=true: the host
+    finds itself (WSASendTo, then "received 17 bytes from 127.0.0.1:9103" through the SDK's
+    overlapped receive), Quazal polling about once a frame;
+  - the same with --liveless_port=9203: getsockname reports 9103/9100 for sockets on 9203/9200
+    (GuestPort); alone on 9203 the host gets no answers, which needs the two-instance pair
+    (joiner on 9203) to judge — not run (one harness port);
+  - liveless_rooms.b3t against tools/liveless_rooms_mock.py: logs in, goes online,
+    rooms_status game_socket=true (GameSocket/GameOnline are the guest handle again), bad
+    code denied. This mock doesn't check ports and nobody joins, so the probe filter's
+    re-post (PostAgain) and the NAT punch aren't exercised.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

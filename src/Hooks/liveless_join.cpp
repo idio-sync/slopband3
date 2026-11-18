@@ -80,12 +80,10 @@ void NoteSocketClosed(uint32_t guest_handle) {
     port_mapping::SetGameOnline(false);
 }
 
-std::optional<uint64_t> GameSocket() {
+std::optional<uint32_t> GameSocket() {
     const uint32_t handle = g_game_socket;
     if (handle == 0 || !band3::sdk::Runtime()) return std::nullopt;
-    const uint64_t native = band3::sdk::NativeSocket(handle);
-    if (native == ~uint64_t{0}) return std::nullopt;
-    return native;
+    return handle;
 }
 
 bool GameOnline() { return static_cast<bool>(GameSocket()); }

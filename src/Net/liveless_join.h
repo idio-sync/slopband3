@@ -22,11 +22,10 @@ void NoteGameSocket(uint32_t guest_handle);
 // mapping hears of that too.
 void NoteSocketClosed(uint32_t guest_handle);
 
-// The host socket of the game's online socket while it's open, none before the
+// The game's online socket (its guest handle) while it's open, none before the
 // game goes online and again once it leaves Play Online and closes it. Any
-// thread asks. (rexglue v0.11 port: none until band3 can reach the SDK's
-// sockets again, see band3::sdk::NativeSocket.)
-std::optional<uint64_t> GameSocket();
+// thread asks; only a game thread can use it (game_socket_sends.h).
+std::optional<uint32_t> GameSocket();
 bool GameOnline();
 
 // Joins the game at `address` (IPv4, network order) on `port`, as player 1

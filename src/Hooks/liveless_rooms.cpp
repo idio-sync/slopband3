@@ -9,6 +9,7 @@
 #include "generated/band3_init.h"
 #include "src/build_tag.h"
 #include "src/Net/liveless_rooms.h"
+#include "src/Net/game_socket_sends.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/local_address.h"
@@ -51,24 +52,19 @@ std::string JoinGame(uint32_t address) {
 
 // The host's side of a join, as RB3Enhanced's: four bytes from the game's
 // socket to the joiner's address, so a router in front of this PC lets the
-// joiner's packets in as answers. This thread sends on the socket Quazal
-// polls; a datagram sent is all it shares with it.
+// joiner's packets in as answers. The socket is the SDK's (rexglue v0.11), so
+// the punch is queued for a game thread to send at Quazal's next poll
+// (game_socket_sends.h); the log says when it went.
 void PunchTo(uint32_t address) {
-    auto socket = band3::liveless_join::GameSocket();
-    if (!socket) {
+    if (!band3::liveless_join::GameSocket()) {
         REXLOG_INFO("rooms: NAT punch to {}: the game isn't online", Ipv4Text(address));
         return;
     }
-    static constexpr uint8_t kPunch[] = {'N', 'A', 'T', '!'};
     constexpr uint16_t kPort = band3::online::kGamePort;
-    // SendTo takes the port in network order
+    // network order
     const uint16_t port = static_cast<uint16_t>((kPort >> 8) | (kPort << 8));
-    if (band3::net::SendTo(*socket, kPunch, sizeof(kPunch), address, port) < 0) {
-        REXLOG_WARN("rooms: NAT punch to {}:{} failed, error {}", Ipv4Text(address), kPort,
-                    band3::net::LastSocketError());
-        return;
-    }
-    REXLOG_INFO("rooms: NAT punch sent to {}:{}", Ipv4Text(address), kPort);
+    band3::net_calls::SendFromGameSocket({'N', 'A', 'T', '!'}, address, port);
+    REXLOG_INFO("rooms: NAT punch to {}:{} queued for the game's socket", Ipv4Text(address), kPort);
 }
 
 band3::rooms::Callbacks MakeCallbacks() {
