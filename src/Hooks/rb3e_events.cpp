@@ -274,6 +274,8 @@ extern "C" REX_FUNC(Game____ct)
     // for the native renderer's residency, harness or not
     band3::render::SetInSong(true);
     band3::song_pause::ResetPaused();
+    // LAN Play's clock channel follows each song afresh
+    band3::lan::SongStarted();
     bool events = band3::events::Enabled();
     bool discord = band3::discord::Enabled();
     bool scrobble = band3::scrobble::Enabled();
@@ -316,6 +318,7 @@ extern "C" REX_FUNC(Game____dt)
     band3::video::SetMusicVideoSong("");
     band3::render::SetInSong(false);
     band3::song_pause::ResetPaused();
+    band3::lan::SongEnded();
     // the game can leave LEDs on after the score screen; turn everything off
     SendStagekit(0x00, 0xFF);
     band3::discord::SetMenus();

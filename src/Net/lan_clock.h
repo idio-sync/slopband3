@@ -61,13 +61,19 @@ struct HostSongTime {
 // the audio lag of the PC making the sound, so the guest runs at
 //   host song time - host audio lag + own audio lag
 // which keeps the guest's own screen calibration true. The first update with a
-// song on both sides jumps to it; after that the correction slews by at most 0.2%
-// of the time passed (crt_audio.h's kMaxDrift), and an error over 50 ms (a stall)
-// jumps again.
+// song on both sides jumps to it; after that the correction slews by at most
+// max_slew of the time passed, and an error over 50 ms (a stall) jumps again.
+// 0.2% by default (crt_audio.h's kMaxDrift); a muted LAN guest uses kLanGuestSlew.
 class Follower {
 public:
     static constexpr double kMaxSlew = 0.002;  // ms of correction per ms passed
+    // 10 ms a second: stage 0 saw the song clock step 7-11 ms at a time (lost audio
+    // blocks, device stalls), which 0.2% takes 3.5-5.5 s to work off; a muted
+    // guest's screen moving 1% faster or slower is still unseen
+    static constexpr double kLanGuestSlew = 0.01;
     static constexpr double kJumpMs = 50.0;
+
+    explicit Follower(double max_slew = kMaxSlew) : max_slew_(max_slew) {}
 
     // guest_now_us is the guest's monotonic clock; offset_us, ClockEstimate's.
     // The host's song time is carried from host.host_us to now at rate 1 while it's
@@ -82,14 +88,40 @@ public:
     // right (the start's skew, before the first jump, left out), in ms
     double WorstErrorMs() const { return worst_ms_; }
     int Jumps() const { return jumps_; }
-    // A new song
-    void Reset() { *this = Follower{}; }
+    // A new song; the slew stays
+    void Reset() { *this = Follower{max_slew_}; }
 
 private:
+    double max_slew_;
     double correction_ms_ = 0, error_ms_ = 0, worst_ms_ = 0;
     int jumps_ = 0;
     bool following_ = false;  // a jump has been made
     std::optional<int64_t> last_us_;
+};
+
+// The means of a value over whole windows of time (a second by default), as the
+// clock channel reports the follower's error: one frame's error is the frame's
+// jitter, a second's mean is where the guest sits. A window starts at its first
+// sample and closes at the first sample a window's length later, so a gap (a
+// pause) closes it with what it had.
+class WindowMean {
+public:
+    explicit WindowMean(int64_t window_us = 1000000) : window_us_(window_us) {}
+
+    void Add(int64_t now_us, double value);
+    // The last closed window's mean; nullopt before one closed
+    std::optional<double> Last() const { return last_; }
+    // The largest closed window's mean either side of 0, as a size; 0 before one
+    double WorstAbs() const { return worst_; }
+    void Reset() { *this = WindowMean{window_us_}; }
+
+private:
+    int64_t window_us_;
+    int64_t start_us_ = 0;
+    double sum_ = 0;
+    int count_ = 0;
+    std::optional<double> last_;
+    double worst_ = 0;
 };
 
 }  // namespace band3::lan

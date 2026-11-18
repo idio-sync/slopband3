@@ -348,8 +348,10 @@ lag stay as they are, so its screen calibration still holds and no calibration i
 overwritten.
 
 **Correcting.** At song start, the guest jumps to the target: it drops or holds audio
-until it lines up. During the song, it trims its rate toward the target, at most about
-0.2% (as `src/Groovy/crt_audio.h` steers its resampler, `kMaxDrift` 0.002). How it
+until it lines up. During the song, it trims its rate toward the target, at most 1%
+(10 ms a second; first planned as 0.2%, as `src/Groovy/crt_audio.h`'s `kMaxDrift`, but
+stage 0 saw the song clock step 7 to 11 ms at a time, which 0.2% takes 3.5 to 5.5 s to
+work off, and a muted guest's picture moving 1% faster or slower is still unseen). How it
 trims depends on stage 0's answer:
 
 - If the song clock follows the audio played: resample the guest's mix on its way to

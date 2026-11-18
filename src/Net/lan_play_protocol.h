@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "src/Net/broadcast_addresses.h"
+#include "src/Net/lan_clock.h"
 
 // LAN Play's discovery protocol: a band3 that is hosting broadcasts one small UDP
 // announcement a second, and the others on the LAN list who they hear. Encoding,
@@ -23,6 +24,15 @@
 // fields above would make them mean something else.
 //
 // Addresses are uint32_t in network byte order, as band3::net has them.
+//
+// The clock channel (stage 2) goes between a LAN guest and its host's clock port,
+// integers big-endian, doubles as their IEEE bits big-endian:
+//   request: u32 magic "B3LC" | u8 version | u8 kind 1 | i64 t0
+//   reply:   u32 magic "B3LC" | u8 version | u8 kind 2 | i64 t0 | i64 t1 | i64 t2
+//            | i64 host_us | f64 song_ms | f64 audio_lag_ms | u8 playing
+// Times are each side's own monotonic clock in µs (lan_clock.h's ClockSample); the
+// reply carries the request's t0 back, so the guest keeps nothing per request.
+// Later bytes and newer versions are treated as the announcement's are.
 namespace band3::lan {
 
 inline constexpr uint16_t kDiscoveryPort = 9110;
@@ -46,6 +56,25 @@ struct Announcement {
 std::vector<uint8_t> Encode(const Announcement&);
 // nullopt: not ours, or malformed
 std::optional<Announcement> Decode(std::span<const uint8_t>);
+
+inline constexpr uint32_t kClockMagic = 0x42334C43;  // "B3LC"
+
+struct ClockRequest {
+    int64_t t0 = 0;  // the guest sent it
+};
+
+struct ClockReply {
+    int64_t t0 = 0;       // the request's
+    int64_t t1 = 0;       // the host received it
+    int64_t t2 = 0;       // the host replied
+    HostSongTime host{};  // the host's latest song time
+};
+
+std::vector<uint8_t> EncodeClockRequest(const ClockRequest&);
+std::vector<uint8_t> EncodeClockReply(const ClockReply&);
+// nullopt: not that packet, or malformed
+std::optional<ClockRequest> DecodeClockRequest(std::span<const uint8_t>);
+std::optional<ClockReply> DecodeClockReply(std::span<const uint8_t>);
 
 // 10/8, 172.16/12, 192.168/16, 100.64/10 (carrier-grade NAT, which Tailscale and
 // the like also use), and 127/8 for a game on the same machine. Announcements only

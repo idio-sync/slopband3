@@ -65,11 +65,23 @@ double Follower::Update(int64_t guest_now_us, double guest_song_ms, bool guest_p
         following_ = true;
         ++jumps_;
     } else {
-        const double limit = kMaxSlew * elapsed_ms;
+        const double limit = max_slew_ * elapsed_ms;
         correction_ms_ += std::clamp(-error, -limit, limit);
     }
     error_ms_ = guest_song_ms + correction_ms_ - target;
     return correction_ms_;
+}
+
+void WindowMean::Add(int64_t now_us, double value) {
+    if (count_ > 0 && now_us - start_us_ >= window_us_) {
+        last_ = sum_ / count_;
+        worst_ = std::max(worst_, std::abs(*last_));
+        sum_ = 0;
+        count_ = 0;
+    }
+    if (count_ == 0) start_us_ = now_us;
+    sum_ += value;
+    ++count_;
 }
 
 }  // namespace band3::lan

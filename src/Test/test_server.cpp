@@ -358,6 +358,19 @@ public:
             state.lan_hosts = static_cast<int>(lan.hosts.size());
             state.lan_guest = lan::IsLanGuest();
             state.lan_joined_other = lan.joined_other;
+            if (state.lan_guest) {
+                const lan::ClockStatus clock = lan::GetClockStatus();
+                state.lan_clock = {.following = clock.following,
+                                   .offset_us = clock.offset_us,
+                                   .rtt_us = clock.rtt_us,
+                                   .error_ms = clock.error_ms,
+                                   .worst_ms = clock.worst_ms,
+                                   .correction_ms = clock.correction_ms,
+                                   .start_skew_ms = clock.start_skew_ms,
+                                   .jumps = clock.jumps,
+                                   .stale = clock.stale,
+                                   .playing = clock.playing};
+            }
         }
         state.volume = audio::Volume();
         state.muted = audio::Muted();

@@ -55,6 +55,13 @@ constexpr auto kAnnounceEvery = 1s;
 constexpr auto kAddressesEvery = 10s;
 // the longest a receive waits, so Stop is quick
 constexpr int kWaitMs = 100;
+// a LAN guest asks its host the time this often
+constexpr auto kAskEvery = 100ms;
+// no reply for this long: the host's song time is stale
+constexpr int64_t kStaleUs = 2000000;
+// a song time not published for this long: the song's frames stopped (paused, or
+// over), so it isn't playing, whatever the last frame said
+constexpr int64_t kFreshUs = 250000;
 
 // leaked, so a thread still running as band3 closes never touches a destroyed object
 struct State {
@@ -73,6 +80,31 @@ struct State {
     socket_t discovery = kNoSocket;
     socket_t clock = kNoSocket;
     std::atomic<uint16_t> clock_port{0};
+
+    // The clock channel, under the mutex: the service thread answers and asks,
+    // the game thread's SongFrame publishes and follows.
+    // This game's own song time, for its guests (playing false before a song)
+    HostSongTime own{};
+    // lan_guest_audio: a LAN guest playing its own audio follows nobody
+    bool guest_audio = false;
+    // a LAN guest's host's clock port, from its announcement (host order), and
+    // the host the estimate is of, so another host's starts it over
+    uint16_t host_clock_port = 0;
+    uint32_t asked_address = 0;
+    uint16_t asked_port = 0;
+    ClockEstimate estimate;
+    std::optional<HostSongTime> host_time;
+    std::optional<int64_t> last_reply_us;
+    // the follower, observe-only: what it would correct is reported, not applied
+    Follower follower{Follower::kLanGuestSlew};
+    WindowMean error_mean;
+    double correction_ms = 0;
+    std::optional<double> start_skew_ms;
+    bool frame_playing = false;
+    // the last frame's song time, which tells a restart
+    double last_song_ms = -1;
+    // the song's log line is out
+    bool song_logged = false;
 };
 
 State& TheState() {
@@ -170,18 +202,99 @@ void Hear(State& state, socket_t s, int wait_ms) {
     }
 }
 
-// the clock channel is a later stage's: what arrives on it now is dropped, so
-// it doesn't fill the socket's buffer
-void Drain(socket_t s) {
-    std::array<uint8_t, 512> buffer{};
+// a LAN guest following its host (under the mutex)
+bool Following(const State& state) {
+    return state.join.LanGuest() && !state.guest_audio && state.host_clock_port != 0;
+}
+
+bool Stale(const State& state, int64_t now_us) {
+    return !state.last_reply_us || now_us - *state.last_reply_us > kStaleUs;
+}
+
+// A LAN guest's: asks its host's clock socket the time. False when it isn't one.
+bool AskTime(State& state, socket_t s) {
+    uint32_t address = 0;
+    uint16_t port = 0;
+    {
+        std::lock_guard lock(state.mutex);
+        if (!Following(state)) return false;
+        address = state.join.Address();
+        port = state.host_clock_port;
+        if (address != state.asked_address || port != state.asked_port) {
+            // another host's clock: what was known of the last one doesn't hold
+            state.estimate = ClockEstimate{};
+            state.host_time.reset();
+            state.last_reply_us.reset();
+            state.asked_address = address;
+            state.asked_port = port;
+        }
+    }
+    const std::vector<uint8_t> packet = EncodeClockRequest({NowUs()});
+    // a send that fails (the network gone) shows as stale
+    net::SendTo(static_cast<uint64_t>(s), packet.data(), packet.size(), address,
+                NetworkPort(port));
+    return true;
+}
+
+// Answers every request with this game's song time, and takes the replies to
+// this game's own requests from its host. Anything else is dropped.
+void ServeClock(State& state, socket_t s) {
+    std::array<uint8_t, 128> buffer{};
     for (int i = 0; i < 64; i++) {
         uint32_t address = 0;
         uint16_t port = 0;
-        if (net::ReceiveFrom(static_cast<uint64_t>(s), buffer.data(), buffer.size(), address, port,
-                             0) < 0) {
-            return;
+        const int size = net::ReceiveFrom(static_cast<uint64_t>(s), buffer.data(), buffer.size(),
+                                          address, port, 0);
+        if (size < 0) return;
+        const int64_t received = NowUs();
+        const std::span<const uint8_t> packet(buffer.data(), static_cast<size_t>(size));
+        if (const std::optional<ClockRequest> request = DecodeClockRequest(packet)) {
+            ClockReply reply;
+            reply.t0 = request->t0;
+            reply.t1 = received;
+            {
+                std::lock_guard lock(state.mutex);
+                reply.host = state.own;
+            }
+            reply.t2 = NowUs();
+            if (reply.t2 - reply.host.host_us > kFreshUs) reply.host.playing = false;
+            const std::vector<uint8_t> out = EncodeClockReply(reply);
+            net::SendTo(static_cast<uint64_t>(s), out.data(), out.size(), address, port);
+            continue;
         }
+        const std::optional<ClockReply> reply = DecodeClockReply(packet);
+        if (!reply) continue;
+        std::lock_guard lock(state.mutex);
+        // only the host this game asks
+        if (address != state.asked_address || port != NetworkPort(state.asked_port)) continue;
+        state.estimate.Add({reply->t0, reply->t1, reply->t2, received});
+        state.host_time = reply->host;
+        state.last_reply_us = received;
     }
+}
+
+// the song's line in the log, once, at its end (under the mutex)
+void LogSong(State& state) {
+    if (!Following(state) || state.song_logged) return;
+    state.song_logged = true;
+    if (state.follower.Jumps() == 0) {
+        REXLOG_INFO("lan: song clock never followed the host ({})",
+                    state.last_reply_us ? "the host's song wasn't playing" : "no reply from it");
+        return;
+    }
+    REXLOG_INFO("lan: song clock worst {:.1f} ms, {} jumps, rtt {} us, start skew {:.1f} ms",
+                state.error_mean.WorstAbs(), state.follower.Jumps(),
+                state.estimate.RoundTripUs().value_or(-1), state.start_skew_ms.value_or(0.0));
+}
+
+void ResetSong(State& state) {
+    state.follower.Reset();
+    state.error_mean.Reset();
+    state.correction_ms = 0;
+    state.start_skew_ms.reset();
+    state.frame_playing = false;
+    state.last_song_ms = -1;
+    state.song_logged = false;
 }
 
 void Run() {
@@ -190,9 +303,20 @@ void Run() {
     std::vector<uint32_t> targets;
     auto next_targets = Clock::now();
     auto next_announce = Clock::now();
+    auto next_ask = Clock::now();
     std::string logged_reason = "(none yet)";
     while (!state.stopping) {
         const auto now = Clock::now();
+        // a guest's request each kAskEvery; the wait below ends in time for the next
+        int wait_ms = kWaitMs;
+        if (state.clock != kNoSocket) {
+            if (now >= next_ask) {
+                next_ask = now + kAskEvery;
+                if (!AskTime(state, state.clock)) next_ask = now + 1s;
+            }
+            const auto until = std::chrono::ceil<std::chrono::milliseconds>(next_ask - now);
+            wait_ms = static_cast<int>(std::clamp<int64_t>(until.count(), 0, kWaitMs));
+        }
         if (now >= next_targets) {
             targets = FindTargets();
             next_targets = now + kAddressesEvery;
@@ -220,8 +344,13 @@ void Run() {
                 logged_reason = reason;
             }
         }
-        Hear(state, state.discovery, kWaitMs);
-        if (state.clock != kNoSocket) Drain(state.clock);
+        // on both sockets at once, so a clock request is answered as it comes and
+        // its timestamps aren't held behind the discovery socket's wait
+        const uint64_t sockets[] = {static_cast<uint64_t>(state.discovery),
+                                    static_cast<uint64_t>(state.clock)};
+        net::WaitReadable(sockets, state.clock != kNoSocket ? 2 : 1, wait_ms);
+        if (state.clock != kNoSocket) ServeClock(state, state.clock);
+        Hear(state, state.discovery, 0);
     }
 }
 
@@ -250,6 +379,7 @@ void Start(std::function<GameInfo()> game_info) {
     }
     state.session = NewSession();
     state.hosts.emplace(state.session);
+    state.guest_audio = settings::Startup().lan_guest_audio;
     state.game_info = std::move(game_info);
     state.running = true;
     state.stopping = false;
@@ -326,10 +456,88 @@ std::optional<HostEntry> FindHost(uint64_t session) {
     return std::nullopt;
 }
 
-void NoteLanJoin(uint32_t address) {
+void NoteLanJoin(uint32_t address, uint16_t clock_port) {
     State& state = TheState();
     std::lock_guard lock(state.mutex);
     state.join.Note(address, true, Clock::now());
+    state.host_clock_port = clock_port;
+}
+
+int64_t NowUs() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               Clock::now().time_since_epoch())
+        .count();
+}
+
+double Correction() { return 0.0; }
+
+void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms) {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    state.own = {now_us, song_ms, playing, audio_lag_ms};
+    // a restart: the song time back before its audio, after it had played
+    if (state.last_song_ms >= 1000.0 && song_ms < 0.0) {
+        LogSong(state);
+        ResetSong(state);
+    }
+    state.last_song_ms = song_ms;
+    if (!Following(state)) {
+        state.frame_playing = false;
+        return;
+    }
+    const std::optional<int64_t> offset = state.estimate.OffsetUs();
+    HostSongTime host = state.host_time.value_or(HostSongTime{});
+    // nothing known of the host's clock, or nothing lately: hold
+    if (!offset || Stale(state, now_us)) host.playing = false;
+    const int jumps = state.follower.Jumps();
+    // fed the song time as the game has it: the correction isn't applied yet
+    state.correction_ms = state.follower.Update(now_us, song_ms, playing, host,
+                                                offset.value_or(0), audio_lag_ms);
+    // the first jump's size is how far apart the songs started
+    if (jumps == 0 && state.follower.Jumps() > 0) state.start_skew_ms = -state.correction_ms;
+    state.frame_playing = playing && host.playing && state.follower.Jumps() > 0;
+    if (state.frame_playing) state.error_mean.Add(now_us, state.follower.ErrorMs());
+}
+
+void SongStarted() {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    ResetSong(state);
+    state.own.playing = false;
+}
+
+void SongCompleted() {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    LogSong(state);
+}
+
+void SongEnded() {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    LogSong(state);
+    state.own.playing = false;
+    // the rest stays for the harness to read, until the next song
+    state.frame_playing = false;
+}
+
+ClockStatus GetClockStatus() {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    ClockStatus status;
+    status.following = Following(state);
+    if (!status.following) return status;
+    const int64_t now_us = NowUs();
+    status.offset_us = state.estimate.OffsetUs();
+    status.rtt_us = state.estimate.RoundTripUs();
+    status.error_ms = state.error_mean.Last().value_or(0.0);
+    status.worst_ms = state.error_mean.WorstAbs();
+    status.jumps = state.follower.Jumps();
+    status.stale = Stale(state, now_us);
+    status.playing = state.frame_playing && now_us - state.own.host_us <= kFreshUs;
+    status.correction_ms = state.correction_ms;
+    status.start_skew_ms = state.start_skew_ms;
+    return status;
 }
 
 }  // namespace band3::lan

@@ -1,6 +1,7 @@
 #include "lan_play_protocol.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <utility>
 
@@ -97,6 +98,74 @@ std::optional<Announcement> Decode(std::span<const uint8_t> bytes) {
     a.build = in.String(kMaxBuild);
     if (!in.ok()) return std::nullopt;
     return a;
+}
+
+namespace {
+
+constexpr uint8_t kClockRequest = 1, kClockReply = 2;
+
+void PutClockHeader(std::vector<uint8_t>& out, uint8_t kind, int64_t t0) {
+    PutBe(out, kClockMagic, 4);
+    out.push_back(kVersion);
+    out.push_back(kind);
+    PutBe(out, static_cast<uint64_t>(t0), 8);
+}
+
+void PutDouble(std::vector<uint8_t>& out, double value) {
+    PutBe(out, std::bit_cast<uint64_t>(value), 8);
+}
+
+// The header's t0, if the packet is a clock packet of that kind this version reads
+std::optional<int64_t> ClockHeader(Reader& in, uint8_t kind) {
+    if (in.Be(4) != kClockMagic || !in.ok()) return std::nullopt;
+    if (in.Be(1) > kVersion || !in.ok()) return std::nullopt;
+    if (in.Be(1) != kind || !in.ok()) return std::nullopt;
+    const auto t0 = static_cast<int64_t>(in.Be(8));
+    if (!in.ok()) return std::nullopt;
+    return t0;
+}
+
+}  // namespace
+
+std::vector<uint8_t> EncodeClockRequest(const ClockRequest& r) {
+    std::vector<uint8_t> out;
+    PutClockHeader(out, kClockRequest, r.t0);
+    return out;
+}
+
+std::vector<uint8_t> EncodeClockReply(const ClockReply& r) {
+    std::vector<uint8_t> out;
+    PutClockHeader(out, kClockReply, r.t0);
+    PutBe(out, static_cast<uint64_t>(r.t1), 8);
+    PutBe(out, static_cast<uint64_t>(r.t2), 8);
+    PutBe(out, static_cast<uint64_t>(r.host.host_us), 8);
+    PutDouble(out, r.host.song_ms);
+    PutDouble(out, r.host.audio_lag_ms);
+    out.push_back(r.host.playing ? 1 : 0);
+    return out;
+}
+
+std::optional<ClockRequest> DecodeClockRequest(std::span<const uint8_t> bytes) {
+    Reader in(bytes);
+    const std::optional<int64_t> t0 = ClockHeader(in, kClockRequest);
+    if (!t0) return std::nullopt;
+    return ClockRequest{*t0};
+}
+
+std::optional<ClockReply> DecodeClockReply(std::span<const uint8_t> bytes) {
+    Reader in(bytes);
+    const std::optional<int64_t> t0 = ClockHeader(in, kClockReply);
+    if (!t0) return std::nullopt;
+    ClockReply r;
+    r.t0 = *t0;
+    r.t1 = static_cast<int64_t>(in.Be(8));
+    r.t2 = static_cast<int64_t>(in.Be(8));
+    r.host.host_us = static_cast<int64_t>(in.Be(8));
+    r.host.song_ms = std::bit_cast<double>(in.Be(8));
+    r.host.audio_lag_ms = std::bit_cast<double>(in.Be(8));
+    r.host.playing = in.Be(1) != 0;
+    if (!in.ok()) return std::nullopt;
+    return r;
 }
 
 bool PrivateAddress(uint32_t address_network_order) {

@@ -468,3 +468,86 @@ TEST_CASE("no private network, no announcement") {
     // Windows: a private default route alone
     CHECK(AnnounceTargets({}, Ip(192, 168, 1, 5)) == std::vector<uint32_t>{kAllOnes});
 }
+
+namespace {
+
+ClockReply SampleReply() {
+    ClockReply r;
+    r.t0 = 1234567890123;
+    r.t1 = -42;  // the host's clock is its own: any value
+    r.t2 = 9876543210;
+    r.host = {r.t2 - 15, 61234.5625, true, 12.75};
+    return r;
+}
+
+}  // namespace
+
+TEST_CASE("a clock request survives encoding") {
+    const std::vector<uint8_t> packet = EncodeClockRequest({0x0102030405060708ll});
+    const auto got = DecodeClockRequest(packet);
+    REQUIRE(got.has_value());
+    CHECK(got->t0 == 0x0102030405060708ll);
+    // a negative time too
+    CHECK(DecodeClockRequest(EncodeClockRequest({-5}))->t0 == -5);
+}
+
+TEST_CASE("a clock reply survives encoding") {
+    const ClockReply sent = SampleReply();
+    const auto got = DecodeClockReply(EncodeClockReply(sent));
+    REQUIRE(got.has_value());
+    CHECK(got->t0 == sent.t0);
+    CHECK(got->t1 == sent.t1);
+    CHECK(got->t2 == sent.t2);
+    CHECK(got->host.host_us == sent.host.host_us);
+    CHECK(got->host.song_ms == sent.host.song_ms);
+    CHECK(got->host.playing);
+    CHECK(got->host.audio_lag_ms == sent.host.audio_lag_ms);
+
+    // not playing, before the audio (a negative song time)
+    ClockReply quiet = sent;
+    quiet.host.playing = false;
+    quiet.host.song_ms = -2500.25;
+    const auto back = DecodeClockReply(EncodeClockReply(quiet));
+    REQUIRE(back.has_value());
+    CHECK_FALSE(back->host.playing);
+    CHECK(back->host.song_ms == -2500.25);
+}
+
+TEST_CASE("a cut clock packet is refused") {
+    const std::vector<uint8_t> request = EncodeClockRequest({77});
+    for (size_t size = 0; size < request.size(); ++size) {
+        CHECK_FALSE(DecodeClockRequest(std::span<const uint8_t>(request.data(), size)));
+    }
+    const std::vector<uint8_t> reply = EncodeClockReply(SampleReply());
+    for (size_t size = 0; size < reply.size(); ++size) {
+        CHECK_FALSE(DecodeClockReply(std::span<const uint8_t>(reply.data(), size)));
+    }
+}
+
+TEST_CASE("a request isn't a reply, nor an announcement either") {
+    const std::vector<uint8_t> request = EncodeClockRequest({77});
+    const std::vector<uint8_t> reply = EncodeClockReply(SampleReply());
+    CHECK_FALSE(DecodeClockReply(request));
+    CHECK_FALSE(DecodeClockRequest(reply));
+    const std::vector<uint8_t> announcement = Encode(Sample());
+    CHECK_FALSE(DecodeClockRequest(announcement));
+    CHECK_FALSE(DecodeClockReply(announcement));
+    CHECK_FALSE(Decode(request));
+    CHECK_FALSE(Decode(reply));
+}
+
+TEST_CASE("a newer clock packet is refused; bytes after one are ignored") {
+    std::vector<uint8_t> reply = EncodeClockReply(SampleReply());
+    reply[4] = kVersion + 1;
+    CHECK_FALSE(DecodeClockReply(reply));
+    std::vector<uint8_t> request = EncodeClockRequest({77});
+    request[4] = kVersion + 1;
+    CHECK_FALSE(DecodeClockRequest(request));
+
+    reply = EncodeClockReply(SampleReply());
+    reply.push_back(0xAB);
+    CHECK(DecodeClockReply(reply).has_value());
+    request = EncodeClockRequest({77});
+    request.push_back(0xAB);
+    CHECK(DecodeClockRequest(request).has_value());
+}

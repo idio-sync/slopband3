@@ -91,6 +91,34 @@ void AppendJsonString(std::string& out, std::string_view text) {
     out += '"';
 }
 
+// state's lan.clock: a LAN guest's clock channel; only `following` while it
+// plays its own audio (lan_guest_audio)
+void AppendLanClock(std::string& out, const GameStateSnapshot::LanClock& c) {
+    if (!c.following) {
+        out += ",\"clock\":{\"following\":false}";
+        return;
+    }
+    const auto optional_int = [](const std::optional<int64_t>& v) {
+        return v ? std::to_string(*v) : std::string("null");
+    };
+    char ms[192];
+    std::snprintf(ms, sizeof ms,
+                  ",\"error_ms\":%.2f,\"worst_ms\":%.2f,\"jumps\":%d,\"stale\":%s,\"playing\":%s,"
+                  "\"correction_ms\":%.2f",
+                  c.error_ms, c.worst_ms, c.jumps, c.stale ? "true" : "false",
+                  c.playing ? "true" : "false", c.correction_ms);
+    out += ",\"clock\":{\"following\":true,\"offset_us\":" + optional_int(c.offset_us) +
+           ",\"rtt_us\":" + optional_int(c.rtt_us) + ms + ",\"start_skew_ms\":";
+    if (c.start_skew_ms) {
+        char skew[32];
+        std::snprintf(skew, sizeof skew, "%.2f", *c.start_skew_ms);
+        out += skew;
+    } else {
+        out += "null";
+    }
+    out += '}';
+}
+
 std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
     std::string out = "{\"screen\":";
     AppendJsonString(out, s.screen);
@@ -160,6 +188,7 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += s.lan_guest ? "true" : "false";
         out += ",\"joined_other\":";
         out += s.lan_joined_other ? "true" : "false";
+        if (s.lan_guest) AppendLanClock(out, s.lan_clock);
         out += '}';
     }
     if (s.mix_peak >= 0.0f) {

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,17 @@ struct GameStateSnapshot {
     int lan_hosts = 0;
     bool lan_guest = false;
     bool lan_joined_other = false;
+    // a LAN guest's clock channel (lan::GetClockStatus), while it's one; the
+    // test server adds it too
+    struct LanClock {
+        bool following = false;
+        std::optional<int64_t> offset_us, rtt_us;
+        double error_ms = 0, worst_ms = 0, correction_ms = 0;
+        std::optional<double> start_skew_ms;
+        int jumps = 0;
+        bool stale = true, playing = false;
+    };
+    LanClock lan_clock;
     // band3's own volume (src/Audio/master_volume.h) and the loudest sample
     // of the game's last mixed block after it; the test server adds them, and
     // a peak below 0 leaves them out

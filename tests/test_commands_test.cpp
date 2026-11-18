@@ -2152,6 +2152,35 @@ TEST_CASE("state has LAN Play's while it runs") {
               "\"lan\":{\"announcing\":true,\"hosts\":2,\"lan_guest\":false,\"joined_other\":true}"));
 }
 
+TEST_CASE("state has a LAN guest's clock") {
+    FakeGame game;
+    game.state.lan_running = true;
+    game.state.lan_guest = true;
+    // lan_guest_audio: it plays its own audio and follows nobody
+    CHECK(Has(RunCommand("state", game), "\"joined_other\":false,\"clock\":{\"following\":false}}"));
+
+    // following, before any reply
+    game.state.lan_clock.following = true;
+    CHECK(Has(RunCommand("state", game),
+              "\"clock\":{\"following\":true,\"offset_us\":null,\"rtt_us\":null,\"error_ms\":0.00,"
+              "\"worst_ms\":0.00,\"jumps\":0,\"stale\":true,\"playing\":false,"
+              "\"correction_ms\":0.00,\"start_skew_ms\":null}}"));
+
+    game.state.lan_clock.offset_us = -12;
+    game.state.lan_clock.rtt_us = 340;
+    game.state.lan_clock.error_ms = -0.214;
+    game.state.lan_clock.worst_ms = 1.356;
+    game.state.lan_clock.jumps = 1;
+    game.state.lan_clock.stale = false;
+    game.state.lan_clock.playing = true;
+    game.state.lan_clock.correction_ms = -16.5;
+    game.state.lan_clock.start_skew_ms = 16.25;
+    CHECK(Has(RunCommand("state", game),
+              "\"clock\":{\"following\":true,\"offset_us\":-12,\"rtt_us\":340,\"error_ms\":-0.21,"
+              "\"worst_ms\":1.36,\"jumps\":1,\"stale\":false,\"playing\":true,"
+              "\"correction_ms\":-16.50,\"start_skew_ms\":16.25}}"));
+}
+
 TEST_CASE("discord_status reports Ask to Join, and fails while Discord isn't running") {
     FakeGame game;
     const std::string off = RunCommand("discord_status", game);

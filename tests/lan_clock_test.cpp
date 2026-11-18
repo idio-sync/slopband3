@@ -215,3 +215,67 @@ TEST_CASE("lan follower: Reset starts a new song") {
           doctest::Approx(-5.0));
     CHECK(follower.Jumps() == 1);
 }
+
+TEST_CASE("lan follower: a LAN guest's 1% slew works off a 10 ms step in a second") {
+    Follower follower(0.01);
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    REQUIRE(follower.Jumps() == 1);
+    // a 10 ms step (two lost audio blocks), checked 100 ms later: 1 ms of slew
+    double correction = follower.Update(100000, 90.0, true, Host(kOffset + 100000, 100.0),
+                                        kOffset, 0);
+    CHECK(correction == doctest::Approx(1.0));
+    CHECK(follower.ErrorMs() == doctest::Approx(-9.0));
+    // 900 ms on, the rest is worked off, without another jump
+    correction = follower.Update(1000000, 990.0, true, Host(kOffset + 1000000, 1000.0), kOffset, 0);
+    CHECK(correction == doctest::Approx(10.0));
+    CHECK(follower.ErrorMs() == doctest::Approx(0.0));
+    CHECK(follower.Jumps() == 1);
+}
+
+TEST_CASE("lan follower: Reset keeps the slew it was made with") {
+    Follower follower(0.01);
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    follower.Reset();
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    CHECK(follower.Update(100000, 90.0, true, Host(kOffset + 100000, 100.0), kOffset, 0) ==
+          doctest::Approx(1.0));
+}
+
+TEST_CASE("lan window mean: nothing until a whole second has passed") {
+    WindowMean mean;
+    mean.Add(0, 2.0);
+    mean.Add(500000, 4.0);
+    CHECK_FALSE(mean.Last().has_value());
+    CHECK(mean.WorstAbs() == 0.0);
+    // the next second's first sample closes the first: (2 + 4) / 2
+    mean.Add(1000000, 10.0);
+    REQUIRE(mean.Last().has_value());
+    CHECK(*mean.Last() == doctest::Approx(3.0));
+    CHECK(mean.WorstAbs() == doctest::Approx(3.0));
+}
+
+TEST_CASE("lan window mean: the worst is the largest mean either way, not a sample") {
+    WindowMean mean;
+    // second 1: one spike of 20 among zeros
+    for (int i = 0; i < 10; ++i) mean.Add(i * 100000, i == 3 ? 20.0 : 0.0);
+    // second 2: a steady -6
+    for (int i = 10; i < 20; ++i) mean.Add(i * 100000, -6.0);
+    mean.Add(2000000, 0.0);
+    CHECK(*mean.Last() == doctest::Approx(-6.0));
+    CHECK(mean.WorstAbs() == doctest::Approx(6.0));
+}
+
+TEST_CASE("lan window mean: a gap closes the window it was in; Reset forgets") {
+    WindowMean mean;
+    mean.Add(0, 5.0);
+    // nothing for 4 s (a pause): the window closes with its one sample
+    mean.Add(4000000, 1.0);
+    CHECK(*mean.Last() == doctest::Approx(5.0));
+    mean.Add(4500000, 3.0);
+    mean.Add(5000000, 0.0);
+    CHECK(*mean.Last() == doctest::Approx(2.0));
+    CHECK(mean.WorstAbs() == doctest::Approx(5.0));
+    mean.Reset();
+    CHECK_FALSE(mean.Last().has_value());
+    CHECK(mean.WorstAbs() == 0.0);
+}

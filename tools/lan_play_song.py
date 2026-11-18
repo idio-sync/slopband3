@@ -16,6 +16,15 @@ test_port, so neither game asks the router for port mapping either.
 
   python tools/lan_play_song.py                 logs as out/lan_play_song_*.log
   python tools/lan_play_song.py --name run1     logs as out/run1_*.log
+  python tools/lan_play_song.py --clock --name run1
+        also samples the guest's clock channel (state's lan.clock) once a second
+        through the song into out/lan_clock_run1.csv, and fails unless, while the
+        follower follows, the host's replies are fresh, the round trip is under
+        2 ms and the clocks' offset under 1 ms (one PC, one clock)
+
+The harness takes one client at a time, so with --clock the guest's script stops at
+`wait in_game` (a copy without the rest, out/lan_clock_<name>_join.b3t) and the
+samples are the wait for the results.
 
 Needs a private address on this PC's default route (any LAN, a VM's host-only network):
 announcements aren't made from a public one.
@@ -24,6 +33,7 @@ Standard library only.
 """
 
 import argparse
+import csv
 import json
 import os
 import subprocess
@@ -88,7 +98,76 @@ def wait_for_host(timeout_s=30):
                      f"it heard {hosts}")
 
 
-def play(name):
+CLOCK_FIELDS = ["offset_us", "rtt_us", "error_ms", "worst_ms", "jumps", "stale", "playing",
+                "correction_ms", "start_skew_ms"]
+
+
+def join_script_to_song(name):
+    """lan_play_join.b3t up to the song starting (`wait in_game`), as a copy under out/."""
+    with open(os.path.join(REPO, "tests", "game", "lan_play_join.b3t"), encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    end = next(i for i, line in enumerate(lines) if line.startswith("wait in_game"))
+    path = os.path.join(OUT, f"lan_clock_{name}_join.b3t")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines[:end + 1]) + "\n")
+    return os.path.relpath(path, REPO)
+
+
+def sample_clock(name, timeout_s=330):
+    """The guest's lan.clock once a second until its results screen, into
+    out/lan_clock_<name>.csv; returns the rows."""
+    path = os.path.join(OUT, f"lan_clock_{name}.csv")
+    rows = []
+    start = time.monotonic()
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        out = csv.writer(f)
+        out.writerow(["t_s", "screen", "paused", "song", "following"] + CLOCK_FIELDS)
+        while time.monotonic() - start < timeout_s:
+            tick = time.monotonic()
+            s = (reply(GUEST, "state") or {}).get("state")
+            if s:
+                clock = (s.get("lan") or {}).get("clock") or {}
+                row = {"t_s": round(tick - start, 2), "screen": s["screen"], "paused": s["paused"],
+                       "song": s["song"]["shortname"], "following": clock.get("following")}
+                row.update({k: clock.get(k) for k in CLOCK_FIELDS})
+                rows.append(row)
+                out.writerow([row[k] for k in ["t_s", "screen", "paused", "song", "following"]
+                              + CLOCK_FIELDS])
+                f.flush()
+                if s["screen"] == "coop_endgame_screen":
+                    break
+            time.sleep(max(0.0, 1.0 - (time.monotonic() - tick)))
+        else:
+            raise SystemExit(f"the guest didn't reach the results in {timeout_s} s ({path})")
+    print(f"clock samples: {path}")
+    return rows
+
+
+def check_clock(rows):
+    """Prints the clock channel's numbers for the song; fails on what one PC can't excuse."""
+    playing = [r for r in rows if r["playing"]]
+    if not playing:
+        raise SystemExit("the guest's follower never followed the host during the song")
+    first, last = playing[0], playing[-1]
+    rtts = [r["rtt_us"] for r in playing if r["rtt_us"] is not None]
+    offsets = [r["offset_us"] for r in playing if r["offset_us"] is not None]
+    stale = [r["t_s"] for r in playing if r["stale"]]
+    print(f"clock: start skew {first['start_skew_ms']} ms, first playing sample's error "
+          f"{first['error_ms']} ms (t {first['t_s']} s), song's worst {last['worst_ms']} ms, "
+          f"{last['jumps']} jumps; offset {min(offsets)}..{max(offsets)} us, "
+          f"rtt {min(rtts)}..{max(rtts)} us; {len(playing)} playing samples, {len(stale)} stale")
+    problems = []
+    if stale:
+        problems.append(f"stale while playing at {stale[:5]} s")
+    if max(rtts) >= 2000:
+        problems.append(f"round trip up to {max(rtts)} us")
+    if max(abs(o) for o in offsets) >= 1000:
+        problems.append(f"offset up to {max(offsets, key=abs)} us on one PC")
+    if problems:
+        raise SystemExit("clock: " + "; ".join(problems))
+
+
+def play(name, clock):
     log = lambda what: os.path.join(OUT, f"{name}_{what}.log")
     check(HOST, "launch", "--fresh", "--", *GAME, f"--username={HOST_NAME}",
           f"--log_file={log('host')}")
@@ -102,11 +181,14 @@ def play(name):
           f"{entry['players']} player(s), session {entry['session']}")
     # the host's script waits for the join; the guest's joins first, then plays
     host_script = subprocess.Popen(ctl(HOST, "run", "tests/game/lan_play_host.b3t"), cwd=REPO)
+    rows = None
     try:
         check(GUEST, f"lan_join {HOST_NAME}")
-        if subprocess.run(ctl(GUEST, "run", "tests/game/lan_play_join.b3t"),
-                          cwd=REPO).returncode:
-            raise SystemExit("failed on the guest: lan_play_join.b3t")
+        script = join_script_to_song(name) if clock else "tests/game/lan_play_join.b3t"
+        if subprocess.run(ctl(GUEST, "run", script), cwd=REPO).returncode:
+            raise SystemExit(f"failed on the guest: {script}")
+        if clock:
+            rows = sample_clock(name)
     finally:
         # the host's script has its own timeouts, but don't wait on it after a failure
         if sys.exc_info()[0] is not None:
@@ -122,16 +204,22 @@ def play(name):
         raise SystemExit(f"band scores differ: host {host['score']}, guest {guest['score']}")
     if not (guest.get("lan") or {}).get("lan_guest"):
         raise SystemExit(f"the guest isn't a LAN guest: {guest.get('lan')}")
+    if clock:
+        if guest["song"]["shortname"] != "20thcenturyboy":
+            raise SystemExit(f"the guest played {guest['song']['shortname']}")
+        check_clock(rows)
     print(f"PASS: band score {host['score']} on both")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--name", default="lan_play_song", help="the logs' prefix, under out/")
+    parser.add_argument("--clock", action="store_true",
+                        help="sample the guest's clock channel into out/lan_clock_<name>.csv")
     args = parser.parse_args()
     os.makedirs(OUT, exist_ok=True)
     try:
-        play(args.name)
+        play(args.name, args.clock)
     finally:
         for port in (HOST, GUEST):
             subprocess.run(ctl(port, "quit"), cwd=REPO, capture_output=True)

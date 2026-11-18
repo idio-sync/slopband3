@@ -57,8 +57,55 @@ void NoteJoinFailed();
 
 // For Join: the host heard with `session`, if it's still listed
 std::optional<HostEntry> FindHost(uint64_t session);
-// For Join: a join from the LAN list to `address` went ahead
-void NoteLanJoin(uint32_t address);
+// For Join: a join from the LAN list to `address` went ahead; the host's clock
+// socket is on `clock_port` (host order, from its announcement)
+void NoteLanJoin(uint32_t address, uint16_t clock_port);
+
+// The clock channel (stage 2), observe-only for now. A LAN guest that doesn't
+// play its own audio (lan_guest_audio off) asks its host's clock socket the time
+// 10 times a second; every game answers with its own song time, so any game can
+// be a host. The guest's ClockEstimate and Follower (lan_clock.h) run each frame
+// of its song, with Follower::kLanGuestSlew; what the follower would correct is
+// reported here, not yet applied.
+//
+// Song times are in the audio's domain (Game::Poll's de-jitter input less
+// GetSongToTaskMgrMs: src/Hooks/lan_play.cpp), so neither game's de-jitter
+// offset gets into the comparison.
+struct ClockStatus {
+    // a LAN guest following its host (not lan_guest_audio)
+    bool following = false;
+    // ClockEstimate's: the host's clock minus this one's, and the round trip
+    std::optional<int64_t> offset_us, rtt_us;
+    // the follower's error, as the last whole second's mean (WindowMean), and
+    // the song's largest such mean, after its first jump; ms
+    double error_ms = 0, worst_ms = 0;
+    int jumps = 0;
+    // no reply for 2 s (or none yet): the follower is fed the host not playing
+    bool stale = true;
+    // the last frame followed: a song on both sides, the audio started
+    bool playing = false;
+    // what the follower would add to the song time, and the song's start skew:
+    // this game's song time minus its target at the song's first jump
+    double correction_ms = 0;
+    std::optional<double> start_skew_ms;
+};
+ClockStatus GetClockStatus();
+// What the hook adds to the song time: 0 while the channel only observes
+double Correction();
+// The clock channel's time: this PC's monotonic clock, µs
+int64_t NowUs();
+// From the game thread, each frame of a song, at Game::Poll's de-jitter with its
+// time on entry (NowUs): the song's time in the audio's domain, whether it plays
+// (not paused, the audio started), and the audio lag. Publishes it for this
+// game's guests and, on a following LAN guest, runs the follower.
+void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms);
+// A song loaded (Game's constructor), finished (MetaPerformer::
+// TriggerSongCompletion) or left (Game's destructor): the follower starts over
+// at the start; the song's log line comes at its finish, or as it's left if it
+// never finished
+void SongStarted();
+void SongCompleted();
+void SongEnded();
 
 // What the game says of itself (src/Hooks/lan_play.cpp), for Start
 GameInfo CurrentGameInfo();
