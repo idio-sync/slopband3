@@ -1,8 +1,82 @@
 #include "seat_table.h"
 
+#include <cctype>
+#include <cstdio>
 #include <utility>
 
 namespace band3::input {
+
+namespace {
+
+// the Xbox 360 subtype of a Stage Kit (Lights/stagekit.h's kSubtypeStageKit)
+constexpr uint8_t kStageKitSubtype = 9;
+
+bool SameText(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// the USB vendor and product in SDL's 32-hex-digit GUID, where it holds them
+std::optional<std::pair<uint16_t, uint16_t>> SdlGuidIds(std::string_view guid) {
+    if (guid.size() != 32) return std::nullopt;
+    uint8_t b[16];
+    for (size_t i = 0; i < 16; i++) {
+        unsigned v = 0;
+        for (size_t j = 0; j < 2; j++) {
+            const char c = guid[i * 2 + j];
+            const int d = c >= '0' && c <= '9' ? c - '0'
+                          : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                          : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                                 : -1;
+            if (d < 0) return std::nullopt;
+            v = v * 16 + unsigned(d);
+        }
+        b[i] = uint8_t(v);
+    }
+    // SDL keeps them as little-endian words 2 and 4, with words 3 and 5 zero
+    if (b[6] || b[7] || b[10] || b[11]) return std::nullopt;
+    return std::make_pair(uint16_t(b[4] | b[5] << 8), uint16_t(b[8] | b[9] << 8));
+}
+
+// a v0.10 entry ("name|<SDL GUID>") for this pad: the same name and USB ids
+bool LeftOutByV010Entry(std::string_view list, const SeatSource& s) {
+    if (!s.vendor && !s.product) return false;
+    std::string name = LeftOutKey(s.name, "");
+    name.pop_back();  // the '|'
+    for (const std::string& entry : LeftOutKeys(list)) {
+        const size_t bar = entry.rfind('|');
+        if (bar == std::string::npos || !SameText(std::string_view(entry).substr(0, bar), name)) continue;
+        const auto ids = SdlGuidIds(std::string_view(entry).substr(bar + 1));
+        if (ids && ids->first == s.vendor && ids->second == s.product) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+SdlPadFacts ClassifySdlPad(std::string_view name, uint16_t vendor, uint16_t product, uint8_t sdl_subtype,
+                           std::optional<uint8_t> windows_subtype) {
+    SdlPadFacts facts;
+    facts.stage_kit = sdl_subtype == kStageKitSubtype || windows_subtype == kStageKitSubtype;
+    facts.deck = IsSteamDeckControls(name, vendor, product);
+    return facts;
+}
+
+std::string SdlPadGuid(uint16_t vendor, uint16_t product, std::string_view serial) {
+    char ids[32];
+    std::snprintf(ids, sizeof(ids), "usb:%04x:%04x", vendor, product);
+    std::string guid = ids;
+    if (!serial.empty()) {
+        guid += ':';
+        guid += serial;
+    }
+    return guid;
+}
 
 bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& options) {
     sources_ = std::move(sources);
@@ -16,7 +90,8 @@ bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& optio
     for (size_t i = 0; i < n; i++) {
         const SeatSource& s = sources_[i];
         if (s.skipped || s.kind == DeviceKind::kVirtual) continue;
-        left_out[i] = IsLeftOut(options_.left_out, LeftOutKey(s.name, s.guid));
+        left_out[i] = IsLeftOut(options_.left_out, LeftOutKey(s.name, s.guid)) ||
+                      LeftOutByV010Entry(options_.left_out, s);
         deck[i] = s.deck;
         if (!left_out[i] && !deck[i]) another = true;
     }

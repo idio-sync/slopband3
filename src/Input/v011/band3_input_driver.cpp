@@ -50,8 +50,9 @@ rex::IModule& Band3InputModule() {
 }
 
 std::optional<LegacyAdapter::Found> FindBand3Device(const rex::hid::PadInfo& info) {
-  SeatDriver* seats = RunningSeatDriver();
-  return seats ? seats->FindBand3(info) : std::nullopt;
+  std::optional<LegacyAdapter::Found> found;
+  WithSeatDriver([&](SeatDriver& seats) { found = seats.FindBand3(info); });
+  return found;
 }
 
 }  // namespace band3::input

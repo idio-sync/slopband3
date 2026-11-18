@@ -49,4 +49,9 @@ std::optional<Caps360> WindowsDrumCaps(std::string_view guid, const Caps360& rep
 // player's pad (rexglue 0.11 port: its SDL driver gives no GUID)
 std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds& ids, const Caps360& reported);
 
+// the subtype Windows' XInput reports for the pad on `slot` (0-3), which SDL
+// reads coarser (a Stage Kit as a gamepad); nothing off Windows or for an
+// empty slot
+std::optional<uint8_t> WindowsXInputSubtype(int slot);
+
 }

@@ -141,6 +141,14 @@ std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds& ids_in, const Caps36
     return caps;
 }
 
+std::optional<uint8_t> WindowsXInputSubtype(int slot) {
+    const XInputCapsApi& api = Api();
+    if (!api.get_capabilities || slot < 0 || slot >= XUSER_MAX_COUNT) return std::nullopt;
+    XINPUT_CAPABILITIES caps{};
+    if (api.get_capabilities(DWORD(slot), 0, &caps) != ERROR_SUCCESS) return std::nullopt;
+    return caps.SubType;
+}
+
 }
 
 #else
@@ -149,6 +157,7 @@ namespace band3::input {
 
 std::optional<Caps360> WindowsDrumCaps(std::string_view, const Caps360&) { return std::nullopt; }
 std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds&, const Caps360&) { return std::nullopt; }
+std::optional<uint8_t> WindowsXInputSubtype(int) { return std::nullopt; }
 
 }
 

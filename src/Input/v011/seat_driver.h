@@ -11,6 +11,7 @@
 // controllers between seats (Swap to User) needs no disconnect.
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -61,8 +62,10 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// the running seat driver, null while there's none
-SeatDriver* RunningSeatDriver();
+// runs `fn` with the running seat driver, which stays up until it returns
+// (Shutdown waits); false, not running it, while there's none. Not from inside
+// the seat driver's own calls.
+bool WithSeatDriver(const std::function<void(SeatDriver&)>& fn);
 
 // buttons OR'd, the higher of each trigger, each stick from the first state
 // holding it off centre: a player whose seat two controllers back

@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <optional>
+#include <ostream>
 #include <string>
 #include <vector>
 
@@ -134,6 +136,41 @@ TEST_CASE("Swap to User moves controllers, and a bad remap changes nothing") {
     table.Assign({Pad(1), Pad(2)}, {});
     CHECK(table.Player(0) == Keys{2});
     CHECK(table.Player(1) == Keys{1});
+}
+
+TEST_CASE("an SDL pad is a Stage Kit by Windows' subtype for its XInput slot, or its own") {
+    // SDL reads an XInput Stage Kit as a plain gamepad (0x01); Windows says 9
+    CHECK(ClassifySdlPad("Controller (XBOX 360 For Windows)", 0x045E, 0x028E, 0x01, 9).stage_kit);
+    CHECK_FALSE(ClassifySdlPad("Controller (XBOX 360 For Windows)", 0x045E, 0x028E, 0x01, std::nullopt).stage_kit);
+    CHECK(ClassifySdlPad("Stage Kit", 0, 0, 9, std::nullopt).stage_kit);
+    CHECK_FALSE(ClassifySdlPad("Guitar", 0x1BAD, 0x0002, 0x01, 0x06).stage_kit);
+}
+
+TEST_CASE("an SDL pad's identity: its USB ids, and its serial where it has one") {
+    CHECK(SdlPadGuid(0x045E, 0x028E, "") == "usb:045e:028e");
+    CHECK(SdlPadGuid(0x045E, 0x028E, "A1B2") == "usb:045e:028e:A1B2");
+    // two of one model with serials are two controllers to leave out
+    CHECK(LeftOutKey("Xbox 360 Controller", SdlPadGuid(0x045E, 0x028E, "1")) !=
+          LeftOutKey("Xbox 360 Controller", SdlPadGuid(0x045E, 0x028E, "2")));
+}
+
+TEST_CASE("a controller left out on v0.10 (name and SDL GUID) stays out") {
+    // SDL's GUID for an Xbox 360 pad: bus 03, vendor 045e, product 028e
+    const std::string list = "Xbox 360 Controller|030000005e0400008e02000000007200";
+    SeatSource pad = Pad(1, "Xbox 360 Controller");
+    pad.vendor = 0x045E;
+    pad.product = 0x028E;
+    pad.guid = SdlPadGuid(pad.vendor, pad.product, "");
+    SeatSource other = Pad(2, "Xbox 360 Controller");
+    other.vendor = 0x045E;
+    other.product = 0x0719;
+    other.guid = SdlPadGuid(other.vendor, other.product, "");
+    SeatOptions options;
+    options.left_out = list;
+    SeatTable table;
+    table.Assign({pad, other}, options);
+    CHECK(PlayerOf(table, 1) == 0);
+    CHECK(PlayerOf(table, 2) == 1);
 }
 
 TEST_CASE("Assign says whether any player's controllers changed") {

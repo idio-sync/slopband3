@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -18,7 +19,7 @@
 #include "src/Input/v011/seat_table.h"
 #include "src/Input/virtual_instrument.h"
 #include "src/Input/xbox360_wireless_driver.h"
-#include "src/Lights/stagekit.h"
+#include "src/Input/xinput_caps.h"
 #include "src/sdk_compat/cvar.h"
 #include "src/settings.h"
 
@@ -110,12 +111,15 @@ struct SeatDriver::Impl {
     mutable bool leave_out_deck = true;
     mutable std::optional<Clock::time_point> settings_checked;
     mutable bool stale = true;
+    // Shutdown ran: no source is read again
+    bool shut_down = false;
     mutable rex::u64 revision = 1;
     // what each seat's device said at the last revision (name, PadInfo)
     mutable std::array<std::optional<std::pair<std::string, std::pair<rex::u16, rex::u16>>>, kPlayers> shown;
 
     // the sources and seats, when anything changed; mutex held
     void RefreshLocked() const {
+        if (shut_down) return;
         const rex::u64 b = band3.GetDeviceRevision();
         const rex::u64 s = sdl ? sdl->GetDeviceRevision() : 0;
         const auto now = Clock::now();
@@ -175,10 +179,17 @@ struct SeatDriver::Impl {
             if (src.from_sdl) {
                 rex::u8 subtype = 0x01;
                 if (auto caps = sdl->GetDeviceCapabilities(src.id)) subtype = caps->subtype;
+                const int slot = src.device.identity.xinput_slot;
+                const SdlPadFacts facts =
+                    ClassifySdlPad(src.device.name, src.device.info.vendor, src.device.info.product, subtype,
+                                   slot >= 0 ? WindowsXInputSubtype(slot) : std::nullopt);
                 // band3 lights a Stage Kit itself; no player
-                s.skipped = lights::IsStageKitDevice(subtype, "");
-                s.deck = IsSteamDeckControls(src.device.name, src.device.info.vendor, src.device.info.product);
+                s.skipped = facts.stage_kit;
+                s.deck = facts.deck;
                 if (s.skipped) s.kind = DeviceKind::kStageKit;
+                s.vendor = src.device.info.vendor;
+                s.product = src.device.info.product;
+                s.guid = SdlPadGuid(s.vendor, s.product, src.device.identity.serial);
             } else if (const auto found = band3.FindByPadInfo(src.device.info)) {
                 s.guid = found->info.guid;
                 s.kind = KindOf(found->info);
@@ -230,8 +241,9 @@ struct SeatDriver::Impl {
         return keys.empty() ? nullptr : Find(keys.front());
     }
 
-    rex::hid::IInputDriver& DriverOf(const Source& src) const {
-        return src.from_sdl ? *sdl : static_cast<rex::hid::IInputDriver&>(band3);
+    rex::hid::IInputDriver* DriverOf(const Source& src) const {
+        if (shut_down) return nullptr;
+        return src.from_sdl ? sdl : static_cast<rex::hid::IInputDriver*>(&band3);
     }
 
     // seat p from a seat id
@@ -291,10 +303,20 @@ void SeatDriver::Shutdown() {
         if (g_running == this) g_running = nullptr;
     }
     Impl& s = *impl_;
-    std::lock_guard lock(s.mutex);
-    if (s.sdl_owner) s.sdl_owner->Shutdown();
-    s.sdl = nullptr;
-    s.sdl_owner.reset();
+    std::unique_ptr<rex::IDriver> sdl;
+    {
+        std::lock_guard lock(s.mutex);
+        s.shut_down = true;
+        sdl = std::move(s.sdl_owner);
+        s.sdl = nullptr;
+        s.sources.clear();
+        s.sdl_keys.clear();
+        s.table.Assign({}, SeatOptions{});
+        s.revision++;
+    }
+    // outside the lock: SDL's driver waits on the UI thread, which may be in a
+    // call here
+    if (sdl) sdl->Shutdown();
     s.band3.Shutdown();
 }
 
@@ -329,8 +351,8 @@ std::optional<rex::hid::PadState> SeatDriver::ReadSource(uint64_t key) {
     Impl& s = *impl_;
     std::lock_guard lock(s.mutex);
     const Impl::Source* src = s.Find(key);
-    if (!src) return std::nullopt;
-    auto state = s.DriverOf(*src).GetDeviceState(src->id);
+    if (!src || !s.DriverOf(*src)) return std::nullopt;
+    auto state = s.DriverOf(*src)->GetDeviceState(src->id);
     return state ? std::optional<rex::hid::PadState>(*state) : std::nullopt;
 }
 
@@ -338,8 +360,8 @@ std::optional<rex::hid::PadCapabilities> SeatDriver::SourceCaps(uint64_t key) {
     Impl& s = *impl_;
     std::lock_guard lock(s.mutex);
     const Impl::Source* src = s.Find(key);
-    if (!src) return std::nullopt;
-    auto caps = s.DriverOf(*src).GetDeviceCapabilities(src->id);
+    if (!src || !s.DriverOf(*src)) return std::nullopt;
+    auto caps = s.DriverOf(*src)->GetDeviceCapabilities(src->id);
     return caps ? std::optional<rex::hid::PadCapabilities>(*caps) : std::nullopt;
 }
 
@@ -386,8 +408,8 @@ rex::Result<rex::hid::PadState> SeatDriver::GetDeviceState(rex::hid::PadDeviceID
     if (!p) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "no such seat"));
     std::vector<rex::hid::PadState> states;
     for (uint64_t key : s.table.Player(*p)) {
-        if (const Impl::Source* src = s.Find(key)) {
-            if (auto state = s.DriverOf(*src).GetDeviceState(src->id)) states.push_back(*state);
+        if (const Impl::Source* src = s.Find(key); src && s.DriverOf(*src)) {
+            if (auto state = s.DriverOf(*src)->GetDeviceState(src->id)) states.push_back(*state);
         }
     }
     if (states.empty()) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "the seat's controllers are gone"));
@@ -399,8 +421,8 @@ rex::Result<rex::hid::PadCapabilities> SeatDriver::GetDeviceCapabilities(rex::hi
     std::lock_guard lock(s.mutex);
     const auto p = Impl::SeatOf(id);
     const Impl::Source* src = p ? s.Front(*p) : nullptr;
-    if (!src) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "no such seat"));
-    return s.DriverOf(*src).GetDeviceCapabilities(src->id);
+    if (!src || !s.DriverOf(*src)) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "no such seat"));
+    return s.DriverOf(*src)->GetDeviceCapabilities(src->id);
 }
 
 rex::Result<void> SeatDriver::SetDeviceVibration(rex::hid::PadDeviceID id, const rex::hid::PadVibration& vibration) {
@@ -410,17 +432,19 @@ rex::Result<void> SeatDriver::SetDeviceVibration(rex::hid::PadDeviceID id, const
     if (!p) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "no such seat"));
     bool any = false;
     for (uint64_t key : s.table.Player(*p)) {
-        if (const Impl::Source* src = s.Find(key)) {
-            any |= bool(s.DriverOf(*src).SetDeviceVibration(src->id, vibration));
+        if (const Impl::Source* src = s.Find(key); src && s.DriverOf(*src)) {
+            any |= bool(s.DriverOf(*src)->SetDeviceVibration(src->id, vibration));
         }
     }
     if (!any) return std::unexpected(rex::Error(rex::ErrorCategory::kNotFound, "the seat's controllers are gone"));
     return rex::Ok();
 }
 
-SeatDriver* RunningSeatDriver() {
+bool WithSeatDriver(const std::function<void(SeatDriver&)>& fn) {
     std::lock_guard lock(g_running_mutex);
-    return g_running;
+    if (!g_running) return false;
+    fn(*g_running);
+    return true;
 }
 
 }  // namespace band3::input

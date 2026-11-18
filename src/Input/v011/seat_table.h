@@ -13,7 +13,9 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/Input/input_device.h"
@@ -25,12 +27,32 @@ namespace band3::input {
 struct SeatSource {
     uint64_t key = 0;  // unique across the seat driver's sources
     std::string name;
-    std::string guid;  // empty for SDL's pads (v0.11 gives none)
+    // band3's devices' own; SDL's pads have SdlPadGuid's (v0.11 gives no SDL GUID)
+    std::string guid;
+    // USB ids, where known (SDL's pads): a v0.10 left_out_controllers entry
+    // with SDL's GUID matches by them
+    uint16_t vendor = 0;
+    uint16_t product = 0;
     DeviceKind kind = DeviceKind::kPad;
     int virtual_player = 0;  // 1-4 for a virtual instrument
     bool skipped = false;    // SDL's copy of a HID instrument, a Stage Kit
     bool deck = false;       // a Steam Deck's own controls (IsSteamDeckControls)
 };
+
+// what an SDL pad is, from what v0.11 gives: SDL's subtype for it and, for one
+// on an XInput slot, the subtype Windows' XInput reports there (SDL reads a
+// Stage Kit as a plain gamepad)
+struct SdlPadFacts {
+    bool stage_kit = false;  // band3 lights it; no player
+    bool deck = false;       // a Steam Deck's own controls
+};
+SdlPadFacts ClassifySdlPad(std::string_view name, uint16_t vendor, uint16_t product, uint8_t sdl_subtype,
+                           std::optional<uint8_t> windows_subtype);
+
+// an SDL pad's stand-in for a GUID in left_out_controllers' keys: its USB ids
+// and, where it has one, its serial (two of one model without serials can't be
+// told apart)
+std::string SdlPadGuid(uint16_t vendor, uint16_t product, std::string_view serial);
 
 struct SeatOptions {
     std::string left_out;        // left_out_controllers

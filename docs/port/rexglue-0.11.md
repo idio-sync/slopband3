@@ -793,6 +793,56 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   moved controllers between players: each takes player 3, 2, 1, 4's", drums player 1, guitar
   player 3, no disconnect; the screenshot shows Jake's slot with the drum kit and its menu. Quit
   clean. ctest 1/1, band3_sdk_tests 34/34.
+- Final review (fresh opus, 50b3464..0ae5d60, read the SDK's v0.11.0 hid source): "with fixes";
+  it confirmed the seat design against assignment.cpp (fixed ids keep users; a refilled seat's
+  xinput_slot always wins; PadInfo re-read on each revision). One pass:
+  - Final: fixed (Critical) the Stage Kit rule was dead for SDL pads — the SDK's SDL driver never
+    reports subtype 9, so a kit took a player and the game's rumble; SDL pads on an XInput slot
+    now ask Windows' XInput for their subtype (WindowsXInputSubtype) — seat_table_test "an SDL
+    pad is a Stage Kit by Windows' subtype for its XInput slot, or its own" RED→GREEN. The Task 2
+    ruling "Stage Kit by subtype" is corrected by this.
+  - Final: fixed left_out_controllers keys of SDL pads: they were "name|" (no GUID on v0.11), so
+    v0.10's saved entries stopped matching and two pads of a model collided; SDL pads get
+    "usb:vvvv:pppp[:serial]" as their GUID part, and a v0.10 "name|<SDL GUID>" entry still matches
+    by name + the USB ids in that GUID — tests "an SDL pad's identity…" and "a controller left
+    out on v0.10 (name and SDL GUID) stays out" RED→GREEN (seat_table_test 11/11).
+  - Final: fixed Shutdown dereferencing a null SDL driver for SDL sources and holding the seat
+    lock across SDL's Shutdown (which waits on the UI thread): Shutdown detaches under the lock
+    (sources and seats cleared, shut_down set) and shuts the drivers down outside it; every read
+    answers "not found" once a source's driver is gone — verified by build and clean quits (no
+    deterministic test for the race).
+  - Final: fixed RunningSeatDriver's raw pointer outliving the driver: WithSeatDriver runs each
+    call under the registry lock, which Shutdown takes first — build and clean quits.
+  - Final: in game after the fixes: boot + song, boot + hub + multiplayer, two-profile Swap to
+    User all pass, quits clean; ctest 1/1, band3_sdk_tests 34/34.
+- Final: Ruling: two pads of one model without serials still share a left-out key (v0.11 gives
+  nothing else to tell them apart) — cost if wrong: leaving one out leaves out its twin.
+- Final: Ruling: a Santroller Stage Kit in HID mode (1209:2882) can't be told from what v0.11
+  gives (no release number), so it can still take a player — cost if wrong: that kit is a player.
+- Final: minor (deferred): MergePadStates takes the first off-centre stick, the SDK's merge the
+  larger per axis; a seat has two controllers only when two virtual instruments name one player,
+  so it doesn't run in practice (the Task 2 ruling's "the SDK merges the same way" is wrong).
+- Final: minor (deferred): v0.10's "before the game the others close up over one left out"
+  (SeatTable::Forget) isn't called: FollowSettings lost its in_game argument; harmless while the
+  launcher is off.
+- Final: minor (deferred): stale comments in input_system.h (ApplyInputSettings starting
+  drivers, ReadInputCaps refusing in game, the launcher-only notes) and band3_app.h (OnModules'
+  heading, "band3's input driver ahead of the SDK's").
+- Final: minor (deferred): hid.drivers is set at the title layer only; a band3.toml naming
+  "band3,sdl3" would read each non-XInput SDL pad twice — lock it or warn.
+- Final: minor (deferred): ShownChanged ignores PadInfo::type; a startup log line "assigning the
+  players again" whenever left_out_controllers is set.
+- Final: declined to judge (reviewer), ruled: on v0.11 the SDK's keyboard device always sits on
+  user 0, so player 1 never shows a disconnect and a virtual instrument's type change on player
+  1 isn't re-read by RB3 (v0.10 gave that VI the slot alone) — cost if wrong: the Instrument
+  Lab's type switch on player 1 needs the player to rejoin.
+
+## Milestone E result
+
+Done 2026-11-18. band3 owns every pad again: its driver, alone in hid.drivers, lists a seat per
+player over its own devices and the SDK's SDL driver; v0.10's player rules, left-out controllers
+(v0.10 entries still match), Deck controls, Stage Kits off players and Swap to User work.
+Hardware-untested: a real pad left out, a real Stage Kit, a Steam Deck.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
