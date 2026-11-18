@@ -25,6 +25,7 @@
 #include "live_content.h"
 #include "profiles.h"
 #include "src/Game/song_cache_files.h"
+#include "src/Hooks/achievement_hooks.h"
 #include "src/sdk_compat/kernel.h"
 #include "src/sdk_export.h"
 
@@ -472,6 +473,8 @@ extern "C" REX_FUNC(__imp__XMsgInProcessCall) {
             return;
         }
     }
+    // an achievement write sent this way too (achievement_hooks.h)
+    band3::achievements::BeforeMessage(app, message, data, ctx.r6.u32, base);
     if (sdk) {
         sdk(ctx, base);
     } else {

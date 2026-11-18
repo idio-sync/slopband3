@@ -448,8 +448,8 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
 - Task 3: Ruling: "Every SDK setting" in the pause menu opens nothing on v0.11 (the SDK's
   settings are its own overlays on their own keys; their names aren't public); achievement
   banners are off (v0.11 gives no public achievement registry to hear unlocks from, and has no
-  icon cache) — cost if wrong: those two features are missing until revisited. (Every SDK
-  setting is back since: see "After E", plan item 2.)
+  icon cache) — cost if wrong: those two features are missing until revisited. (Both are back
+  since: see "After E", plan items 2 and 3.)
 - Task 3: complete — BindKeysRunTheirActions, BindKeyChangesAndRemoval, BindActionRemovingBinds
   RED→GREEN (sdk 30/30). In game (fresh profile, a song on autoplay): `bind bind_pause_menu`
   opens band3's pause menu (log "Pause menu: opened", the song pauses), a typed Escape (Task 4's
@@ -1077,6 +1077,27 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   overlay_watch_test.cpp) RED → GREEN; band3_tests 2012/2012. In game: Settings > search "sdk set"
   > Every SDK setting opens the SDK's menu (every scope, band3's settings included) with band3's
   note under it.
+- Achievement banners are back (plan item 3), reversing the rest of D's Task 3 ruling: v0.11 does
+  have public achievement APIs, TitleRuntime::GetAchievementManager (IAchievementManager:
+  ListAchievements, UnlockAchievement, RegisterNotificationCallback) and GetTitleXDBF (the game's
+  XDBF, whose image section holds the pictures). The SDK's toast can't be turned off (UISystem
+  attaches it to every title's unlocks), so band3 keeps it from firing: RB3 writes achievements
+  with XGIUserWriteAchievements (XAM app 0xFB, message 0xB0008: count, {user, id} entries), and
+  band3's overrides of XMsgStartIORequest[Ex] and XMsgInProcessCall see it first
+  (Hooks/achievement_hooks.cpp), unlock each id quietly (kSuppress: saved, no callbacks), post
+  main's banner for each newly unlocked (Game/achievement_banners.h: "Achievement unlocked",
+  its name, its description, highlighted), and pass the message on unchanged; the SDK's own
+  handler then finds them already unlocked, which returns before its toast callback. No guest
+  memory is touched. The banner's picture is the achievement's icon_path when an
+  achievements.toml names one, else its XDBF image (as v0.10's icon cache read), decoded with a
+  PNG-only stb in ingame_ui.cpp and kept per id. Unit tests (3, achievement_banners_test.cpp)
+  RED → GREEN; band3_tests 2015/2015. In game: `banner achievement 1` shows "Tune Up" with its
+  description and picture; a fresh profile's 20th Century Boy on autoplay, played to the end,
+  unlocks 25 ("Achievement unlocked: 00000019" from the SDK, "Achievement unlocked: Guitar
+  Perfectionist (25)" from band3), saved to achievements/45410914.toml. Not seen: the banner
+  of that real unlock on screen (it had gone by the end of the script; the harness banner draws
+  the same way), and the SDK's toast's absence on screen (it can't fire: no callback runs for a
+  kSuppress unlock, nor for one already unlocked).
 
 ## Milestone E result
 

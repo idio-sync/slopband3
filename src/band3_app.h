@@ -51,6 +51,7 @@
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
 #include "Groovy/groovy_sender.h"
+#include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
 #include "Render/gpu_view.h"
 #include "Render/native_view.h"
@@ -280,6 +281,8 @@ class Band3App : public rex::app::TitleApp {
       REXLOG_ERROR("profiles: the SDK's user exports are missing, can't continue");
       std::abort();
     }
+    // RB3's achievements as band3's banners, not the SDK's toast
+    band3::achievements::Attach(&title.GetAchievementManager(), title.GetTitleXDBF());
     band3::profile_xam::Start(user_data);
     // from now on a controller left out keeps the others' players (before
     // this, the launcher's, they close up over it)
@@ -310,6 +313,7 @@ class Band3App : public rex::app::TitleApp {
   }
 
   void OnShutdown() override {
+    band3::achievements::Attach(nullptr, nullptr);
     band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();
     band3::perf_log::Stop();

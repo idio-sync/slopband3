@@ -1,18 +1,47 @@
 #include "ingame_ui.h"
 
+#include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
 
 #include <rex/logging/logger.h>
 #include <rex/platform/native_window.h>
+#include <rex/string/text.h>
 #include <rex/ui/imgui_dialog.h>
+#include <rex/ui/immediate_drawer.h>
 #include <rex/ui/ui_system.h>
+
+#if defined(_MSC_VER)
+#pragma warning(push, 0)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+// this file's own, static: achievements' pictures, which are PNGs
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_NO_STDIO
+#define STBI_ONLY_PNG
+#include "ThirdParty/stb/stb_image.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include "config.h"
 #include "notices.h"
@@ -20,6 +49,7 @@
 #include "resource_stats.h"
 #include "settings.h"
 #include "Game/overshell_pc_menu.h"
+#include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
 #include "Hooks/profile_xam.h"
 #include "Input/instrument_lab.h"
@@ -111,17 +141,42 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
   std::chrono::steady_clock::time_point rate_since_ = std::chrono::steady_clock::now();
 };
 
-// src/notices.h's notes, as the in-game banners show them (v0.11 has no
-// achievement picture cache, so an achievement's banner has no picture)
+constexpr std::string_view kAchievementIcon = "achievement:";
+
+// src/notices.h's notes, as the in-game banners show them: an achievement's
+// with its picture, and its name and description where the notice names it
+// by number alone (the harness's `banner achievement <id>`)
 std::vector<band3::launcher::ui::Banner> TakeNotices() {
   std::vector<band3::launcher::ui::Banner> banners;
   for (band3::notices::Notice& n : band3::notices::Take()) {
     band3::launcher::ui::Banner& b = banners.emplace_back(band3::launcher::ui::Banner{
         .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line),
         .highlight = n.highlight, .detail = std::move(n.detail)});
-    if (n.achievement && b.line.empty()) b.line = std::format("Achievement {}", *n.achievement);
+    if (!n.achievement) continue;
+    b.icon = std::format("{}{}", kAchievementIcon, *n.achievement);
+    if (b.line.empty()) {
+      const auto text = band3::achievements::Find(*n.achievement);
+      b.line = text && !text->label.empty() ? text->label : std::format("Achievement {}", *n.achievement);
+      if (text && b.detail.empty()) b.detail = text->description;
+    }
   }
   return banners;
+}
+
+// an achievement's picture, its PNG decoded to RGBA; nullopt if it won't read
+struct Rgba {
+  int width = 0, height = 0;
+  std::vector<uint8_t> pixels;
+};
+std::optional<Rgba> ReadPng(const std::vector<uint8_t>& bytes) {
+  Rgba out;
+  int channels = 0;
+  stbi_uc* data = stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(bytes.data()), int(bytes.size()),
+                                        &out.width, &out.height, &channels, 4);
+  if (!data) return std::nullopt;
+  out.pixels.assign(data, data + size_t(out.width) * size_t(out.height) * 4);
+  stbi_image_free(data);
+  return out;
 }
 
 // the SDK's settings menu: one of v0.11's standard overlays, by the name its
@@ -141,6 +196,30 @@ struct InGameUI::Dialogs {
   bool hidden = false;
   // "Every SDK setting": the SDK's overlay band3 asked for (UI thread)
   band3::launcher::OverlayWatch all_settings;
+  // achievements' pictures for their banners, loaded on first use (null: none
+  // to be had); UI thread
+  std::map<uint32_t, std::unique_ptr<rex::ui::ImmediateTexture>> achievement_icons;
+
+  rex::ui::ImmediateTexture* AchievementIcon(std::string_view key) {
+    if (!key.starts_with(kAchievementIcon)) return nullptr;
+    uint32_t id = 0;
+    const std::string_view digits = key.substr(kAchievementIcon.size());
+    if (std::from_chars(digits.data(), digits.data() + digits.size(), id).ec != std::errc()) return nullptr;
+    if (auto it = achievement_icons.find(id); it != achievement_icons.end()) return it->second.get();
+    // no drawer yet: asked again next frame
+    rex::ui::ImmediateDrawer* drawer = band3::ui::TextureDrawer();
+    if (!drawer) return nullptr;
+    std::unique_ptr<rex::ui::ImmediateTexture>& icon = achievement_icons[id];
+    const auto png = band3::achievements::IconPng(id);
+    if (!png) return nullptr;
+    if (const auto image = ReadPng(*png)) {
+      icon = drawer->CreateTexture(uint32_t(image->width), uint32_t(image->height),
+                                   rex::ui::ImmediateTextureFilter::kLinear, false, image->pixels.data());
+    } else {
+      REXLOG_WARN("Achievements: can't read achievement {}'s picture", id);
+    }
+    return icon.get();
+  }
 };
 
 InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
@@ -214,7 +293,7 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
           .signin_closed = [] { band3::profile_xam::SigninClosed(); },
           .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
           .notices = [] { return TakeNotices(); },
-          .banner_icon = [](std::string_view) -> rex::ui::ImmediateTexture* { return nullptr; },
+          .banner_icon = [&d](std::string_view key) { return d.AchievementIcon(key); },
           .online =
               band3::launcher::OnlineHost{
                   .discord_status = []() -> std::optional<band3::discord_join::Status> {
