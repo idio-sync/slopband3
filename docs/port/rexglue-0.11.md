@@ -20,8 +20,9 @@ F8 bound, the picture follows the started driver (renderer_mode.h PlanRunningGpu
 leak fixed. Task 7 done (04:20): renderer picks gpu.driver, native is the default again, soak
 passes. Task 8 done (04:45): fresh review, fix pass committed.
 **ALL FOUR MILESTONES (B, F, D, C) ARE DONE (2026-11-18 ~04:45); the overnight loop stopped
-here.** Nothing is merged or pushed: the branch waits for the user. Open items for them: band3's
-player assignment decision (D), the launcher's pre-title draw (needs upstream), F8 A/B on one
+here.** Then Milestone E (2026-11-18, the user's choice "band3 owns every pad"): band3's player
+assignment is back (seat driver; see "Milestone E result"). Nothing is merged or pushed: the
+branch waits for the user. Open items for them: the launcher's pre-title draw (needs upstream), F8 A/B on one
 window, the deferred minors in each milestone's ledger, and the untested items (live packages,
 two-instance online, NAT punch, fullscreen toggle under band3's driver, 1440p bench). Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
