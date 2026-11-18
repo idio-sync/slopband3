@@ -222,9 +222,12 @@ void RequestPanel() { g_panel_requested = true; }
 // PlatformMgr::ShowFriendsUI(this, pad): the overshell's Friends button, which
 // opens the guide's friends list for a player signed in to Live. There's no
 // Live to have friends on; with Liveless Rooms on it opens the Rooms menu,
-// where players find each other by code.
+// where players find each other by code, and with LAN Play running (Rooms on
+// or off) the same menu, whose LAN GAMES lists the games on the network.
 extern "C" REX_FUNC(PlatformMgr__ShowFriendsUI) {
-    if (!band3::rooms::Enabled()) return __imp__PlatformMgr__ShowFriendsUI(ctx, base);
+    if (!band3::rooms::Enabled() && !band3::lan::Running()) {
+        return __imp__PlatformMgr__ShowFriendsUI(ctx, base);
+    }
     REXLOG_INFO("rooms: the Friends button opens the Rooms menu");
     band3::rooms::RequestPanel();
     ctx.r3.u64 = 0;
