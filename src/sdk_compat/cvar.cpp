@@ -1,0 +1,461 @@
+// band3's settings compatibility layer, see cvar.h.
+
+#include "src/sdk_compat/cvar.h"
+
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+
+#include <rex/logging/logger.h>
+
+namespace band3::sdk_compat {
+
+namespace {
+constexpr std::string_view kScope = "band3";
+bool g_registered = false;
+}  // namespace
+
+rex::SettingOwner& Owner() {
+  static rex::SettingOwner owner{kScope};
+  return owner;
+}
+
+}  // namespace band3::sdk_compat
+
+namespace rex::cvar {
+
+namespace {
+
+std::recursive_mutex& Mutex() {
+  static std::recursive_mutex m;
+  return m;
+}
+
+std::vector<FlagEntry>& Entries() {
+  static std::vector<FlagEntry> entries;
+  return entries;
+}
+
+FlagEntry* FindEntry(std::string_view name) {
+  for (FlagEntry& e : Entries()) {
+    if (e.name == name) return &e;
+  }
+  return nullptr;
+}
+
+bool g_finalized = false;
+
+std::set<std::string>& Pending() {
+  static std::set<std::string> pending;
+  return pending;
+}
+
+std::map<std::string, std::vector<ScopeGuard>, std::less<>>& Watches() {
+  static std::map<std::string, std::vector<ScopeGuard>, std::less<>> watches;
+  return watches;
+}
+
+// an SDK name's full name, found once
+std::map<std::string, std::string, std::less<>>& SdkNames() {
+  static std::map<std::string, std::string, std::less<>> names;
+  return names;
+}
+
+// entries made for SDK settings (GetFlagInfo), kept so the pointers stay good
+std::map<std::string, std::unique_ptr<FlagEntry>, std::less<>>& SdkEntries() {
+  static std::map<std::string, std::unique_ptr<FlagEntry>, std::less<>> entries;
+  return entries;
+}
+
+Source SourceOf(SettingLayer layer) {
+  switch (layer) {
+    case SettingLayer::kDefault:
+      return Source::kDefault;
+    case SettingLayer::kFile:
+      return Source::kConfig;
+    case SettingLayer::kEnvironment:
+      return Source::kEnvironment;
+    case SettingLayer::kCommandLine:
+      return Source::kCommandLine;
+    case SettingLayer::kTitle:
+    case SettingLayer::kRuntime:
+    case SettingLayer::kLock:
+      return Source::kRuntime;
+  }
+  return Source::kDefault;
+}
+
+// An SDK setting by name: its full name, or the one whose name ends in "." + name.
+SettingBase* FindSdk(std::string_view name) {
+  auto& registry = GetSettingsRegistry();
+  if (auto found = registry.Find(name)) return *found;
+  auto& names = SdkNames();
+  if (auto it = names.find(name); it != names.end()) {
+    if (auto found = registry.Find(it->second)) return *found;
+  }
+  const std::string suffix = "." + std::string(name);
+  SettingBase* match = nullptr;
+  int matches = 0;
+  for (SettingBase* s : registry.Enumerate()) {
+    if (s->GetName().ends_with(suffix)) {
+      match = s;
+      ++matches;
+    }
+  }
+  if (matches == 1) {
+    names.emplace(std::string(name), match->GetName());
+    return match;
+  }
+  if (matches > 1) {
+    REXLOG_WARN("settings: '{}' names {} SDK settings; give the full name", name, matches);
+  }
+  return nullptr;
+}
+
+// band3's setting for a name, else the SDK's
+SettingBase* Resolve(std::string_view name) {
+  if (FlagEntry* e = FindEntry(name)) return &e->setting();
+  if (name.starts_with("band3.")) {
+    if (FlagEntry* e = FindEntry(name.substr(6))) return &e->setting();
+  }
+  return FindSdk(name);
+}
+
+bool PassesConstraints(const FlagEntry& e, std::string_view value) {
+  const Constraints& c = e.constraints;
+  if (c.HasRangeConstraint()) {
+    double v = 0;
+    if (!ParseDouble(value, v)) return false;
+    if (c.min && v < *c.min) return false;
+    if (c.max && v > *c.max) return false;
+  }
+  if (c.HasAllowedValues() &&
+      std::find(c.allowed_values.begin(), c.allowed_values.end(), value) == c.allowed_values.end()) {
+    return false;
+  }
+  if (c.custom_validator && !c.custom_validator(value)) return false;
+  return true;
+}
+
+bool SetAt(SettingLayer layer, std::string_view name, std::string_view value) {
+  std::lock_guard lock(Mutex());
+  if (FlagEntry* e = FindEntry(name.starts_with("band3.") ? name.substr(6) : name)) {
+    if (!PassesConstraints(*e, value)) {
+      REXLOG_WARN("settings: {} refuses '{}'", e->name, value);
+      return false;
+    }
+    if (g_finalized && e->lifecycle == Lifecycle::kInitOnly) {
+      REXLOG_WARN("settings: {} can't change after startup", e->name);
+      return false;
+    }
+    SettingBase& s = e->setting();
+    const std::string before = s.GetText();
+    if (auto result = s.SetText(layer, value); !result) {
+      // a value a higher layer holds stays, which v0.10 counted as success
+      if (s.GetLayer() > layer && static_cast<bool>(s.Check(value))) return true;
+      REXLOG_WARN("settings: {} = '{}': {}", e->name, value, result.error().GetDescription());
+      return false;
+    }
+    if (g_finalized && e->lifecycle == Lifecycle::kRequiresRestart && s.GetText() != before) {
+      Pending().insert(e->name);
+    }
+    return true;
+  }
+  auto& registry = GetSettingsRegistry();
+  // the registry's own lookup takes the SDK's old names
+  if (auto result = registry.SetText(layer, name, value)) return true;
+  if (SettingBase* s = FindSdk(name)) {
+    if (auto result = s->SetText(layer, value)) return true;
+    if (s->GetLayer() > layer && static_cast<bool>(s->Check(value))) return true;
+  }
+  REXLOG_WARN("settings: couldn't set {} to '{}'", name, value);
+  return false;
+}
+
+// calls fn after every change of a setting, whatever its type
+ScopeGuard Watch(SettingBase& s, std::function<void()> fn) {
+  auto typed = [&]<typename T>() {
+    return static_cast<Setting<T>&>(s).OnChange([fn](const T&) { fn(); });
+  };
+  switch (s.GetType()) {
+    case SettingType::kBool:
+      return typed.template operator()<bool>();
+    case SettingType::kI32:
+      return typed.template operator()<i32>();
+    case SettingType::kI64:
+      return typed.template operator()<i64>();
+    case SettingType::kU32:
+      return typed.template operator()<u32>();
+    case SettingType::kU64:
+      return typed.template operator()<u64>();
+    case SettingType::kF64:
+      return typed.template operator()<f64>();
+    case SettingType::kString:
+      return typed.template operator()<std::string>();
+    case SettingType::kPath:
+      return typed.template operator()<std::filesystem::path>();
+  }
+  return ScopeGuard();
+}
+
+FlagType FlagTypeOf(SettingType type) {
+  switch (type) {
+    case SettingType::kBool:
+      return FlagType::Boolean;
+    case SettingType::kI32:
+      return FlagType::Int32;
+    case SettingType::kI64:
+      return FlagType::Int64;
+    case SettingType::kU32:
+      return FlagType::Uint32;
+    case SettingType::kU64:
+      return FlagType::Uint64;
+    case SettingType::kF64:
+      return FlagType::Double;
+    case SettingType::kString:
+    case SettingType::kPath:
+      return FlagType::String;
+  }
+  return FlagType::String;
+}
+
+Lifecycle LifecycleOf(SettingLife life) {
+  switch (life) {
+    case SettingLife::kLive:
+      return Lifecycle::kHotReload;
+    case SettingLife::kRestart:
+      return Lifecycle::kRequiresRestart;
+    case SettingLife::kStartupOnly:
+    case SettingLife::kUntilLaunch:
+      return Lifecycle::kInitOnly;
+  }
+  return Lifecycle::kHotReload;
+}
+
+}  // namespace
+
+FlagRegistrar::FlagRegistrar(FlagEntry entry) {
+  std::lock_guard lock(Mutex());
+  if (FindEntry(entry.name)) {
+    REXLOG_ERROR("settings: {} is defined twice", entry.name);
+    return;
+  }
+  owned_name_ = entry.name;
+  Entries().push_back(std::move(entry));
+}
+
+FlagRegistrar::~FlagRegistrar() {
+  if (!owned_name_.empty()) UnregisterFlag(owned_name_);
+}
+
+void FlagRegistrar::apply_(const std::function<void(FlagEntry&)>& fn) {
+  std::lock_guard lock(Mutex());
+  if (owned_name_.empty()) return;
+  if (FlagEntry* e = FindEntry(owned_name_)) fn(*e);
+}
+
+FlagRegistrar&& FlagRegistrar::range(double min_val, double max_val) && {
+  apply_([=](FlagEntry& e) {
+    e.constraints.min = min_val;
+    e.constraints.max = max_val;
+  });
+  return std::move(*this);
+}
+
+FlagRegistrar&& FlagRegistrar::allowed(std::initializer_list<std::string> values) && {
+  std::vector<std::string> vals(values);
+  apply_([&](FlagEntry& e) { e.constraints.allowed_values = vals; });
+  return std::move(*this);
+}
+
+FlagRegistrar&& FlagRegistrar::lifecycle(Lifecycle lc) && {
+  apply_([=](FlagEntry& e) { e.lifecycle = lc; });
+  return std::move(*this);
+}
+
+FlagRegistrar&& FlagRegistrar::debug_only() && {
+  apply_([](FlagEntry& e) { e.is_debug_only = true; });
+  return std::move(*this);
+}
+
+FlagRegistrar&& FlagRegistrar::validator(std::function<bool(std::string_view)> fn) && {
+  apply_([&](FlagEntry& e) { e.constraints.custom_validator = fn; });
+  return std::move(*this);
+}
+
+std::vector<FlagEntry>& GetRegistry() {
+  std::lock_guard lock(Mutex());
+  for (FlagEntry& e : Entries()) e.source = SourceOf(e.setting().GetLayer());
+  return Entries();
+}
+
+void UnregisterFlag(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  auto& entries = Entries();
+  std::erase_if(entries, [&](const FlagEntry& e) { return e.name == name; });
+}
+
+bool SetFlagByName(std::string_view name, std::string_view value) {
+  return SetAt(SettingLayer::kRuntime, name, value);
+}
+
+bool SetFlagFromCommandLine(std::string_view name, std::string_view value) {
+  return SetAt(SettingLayer::kCommandLine, name, value);
+}
+
+std::string GetFlagByName(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (SettingBase* s = Resolve(name)) return s->GetText();
+  return {};
+}
+
+Source GetFlagSource(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (SettingBase* s = Resolve(name)) return SourceOf(s->GetLayer());
+  return Source::kDefault;
+}
+
+std::vector<std::string> ListFlags() {
+  std::lock_guard lock(Mutex());
+  std::vector<std::string> names;
+  for (const FlagEntry& e : Entries()) names.push_back(e.name);
+  return names;
+}
+
+std::vector<std::string> ListFlagsByCategory(std::string_view category) {
+  std::lock_guard lock(Mutex());
+  std::vector<std::string> names;
+  for (const FlagEntry& e : Entries()) {
+    if (e.category == category) names.push_back(e.name);
+  }
+  return names;
+}
+
+const FlagEntry* GetFlagInfo(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (FlagEntry* e = FindEntry(name)) {
+    e->source = SourceOf(e->setting().GetLayer());
+    return e;
+  }
+  SettingBase* s = FindSdk(name);
+  if (!s) return nullptr;
+  auto& made = SdkEntries()[std::string(name)];
+  if (!made) made = std::make_unique<FlagEntry>();
+  FlagEntry& e = *made;
+  const SettingConstraints& c = s->GetConstraints();
+  e.name = std::string(name);
+  e.type = FlagTypeOf(s->GetType());
+  e.category = s->GetOwner().GetScope();
+  e.description = s->GetHelp();
+  e.default_value = s->GetDefaultText();
+  e.lifecycle = LifecycleOf(c.life);
+  e.constraints.min = c.min;
+  e.constraints.max = c.max;
+  e.constraints.allowed_values = c.allowed;
+  e.is_debug_only = c.debug_only;
+  e.source = SourceOf(s->GetLayer());
+  e.getter = [n = e.name] { return GetFlagByName(n); };
+  e.setter = [n = e.name](std::string_view v) { return SetFlagByName(n, v); };
+  return &e;
+}
+
+std::vector<std::string> GetPendingRestartFlags() {
+  std::lock_guard lock(Mutex());
+  return {Pending().begin(), Pending().end()};
+}
+
+void ClearPendingRestartFlags() {
+  std::lock_guard lock(Mutex());
+  Pending().clear();
+}
+
+void ResetToDefault(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (SettingBase* s = Resolve(name)) {
+    if (auto result = s->Reset(); !result) {
+      REXLOG_WARN("settings: couldn't reset {}: {}", name, result.error().GetDescription());
+    }
+  }
+}
+
+bool HasNonDefaultValue(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (SettingBase* s = Resolve(name)) return s->GetText() != s->GetDefaultText();
+  return false;
+}
+
+void RegisterChangeCallback(std::string_view name, ChangeCallback callback) {
+  std::lock_guard lock(Mutex());
+  SettingBase* s = Resolve(name);
+  if (!s) {
+    REXLOG_WARN("settings: no setting {} to watch", name);
+    return;
+  }
+  Watches()[std::string(name)].push_back(
+      Watch(*s, [s, n = std::string(name), callback = std::move(callback)] {
+        callback(n, s->GetText());
+      }));
+}
+
+void UnregisterChangeCallbacks(std::string_view name) {
+  std::vector<ScopeGuard> guards;
+  {
+    std::lock_guard lock(Mutex());
+    auto& watches = Watches();
+    if (auto it = watches.find(name); it != watches.end()) {
+      guards = std::move(it->second);
+      watches.erase(it);
+    }
+  }
+  // the guards run here, outside the lock
+}
+
+void FinalizeInit() {
+  std::lock_guard lock(Mutex());
+  g_finalized = true;
+}
+
+bool IsFinalized() {
+  std::lock_guard lock(Mutex());
+  return g_finalized;
+}
+
+namespace testing {
+
+void ResetAllForTesting() {
+  std::map<std::string, std::vector<ScopeGuard>, std::less<>> watches;
+  {
+    std::lock_guard lock(Mutex());
+    watches = std::move(Watches());
+    Watches().clear();
+    for (FlagEntry& e : Entries()) (void)e.setting().Reset();
+    Pending().clear();
+    SdkNames().clear();
+    g_finalized = false;
+    if (band3::sdk_compat::g_registered) {
+      GetSettingsRegistry().Unregister(band3::sdk_compat::Owner());
+      band3::sdk_compat::g_registered = false;
+    }
+  }
+}
+
+}  // namespace testing
+
+}  // namespace rex::cvar
+
+namespace band3::sdk_compat {
+
+rex::Result<void> RegisterSettings(rex::SettingsRegistry& registry) {
+  std::lock_guard lock(rex::cvar::Mutex());
+  if (g_registered) return rex::Ok();
+  if (auto result = registry.Register(Owner()); !result) return result;
+  g_registered = true;
+  for (const rex::cvar::FlagEntry& e : rex::cvar::Entries()) {
+    registry.AddAlias(e.name, std::string(kScope) + "." + e.name);
+  }
+  return rex::Ok();
+}
+
+}  // namespace band3::sdk_compat

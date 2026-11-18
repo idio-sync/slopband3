@@ -152,3 +152,7 @@ endif()
 # shared with the CI compile check (tools/compile_check)
 include(cmake/band3_compile_setup.cmake)
 band3_setup_compile(band3 ${CMAKE_CURRENT_SOURCE_DIR})
+
+# tests of band3 code that needs the SDK (tests/sdk), built only on request
+set(BAND3_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
+add_subdirectory(tests/sdk EXCLUDE_FROM_ALL)

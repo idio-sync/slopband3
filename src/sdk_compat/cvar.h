@@ -1,58 +1,61 @@
-// band3's compatibility layer for the rexglue v0.10 cvar API (rex/cvar.h), which v0.11
-// replaced with rex::Setting. PLACEHOLDER (rexglue 0.11 port, Task 2): v0.10's declarations,
-// unimplemented; Task 3 replaces this file with the implementation over rex::Setting.
+// band3's settings compatibility layer: rexglue v0.10's cvar API (rex/cvar.h),
+// which v0.11 replaced with rex::Setting and the settings registry, kept for
+// band3's code over the new one.
+//
+// Each band3 cvar is a rex::Setting<T> of one owner, scope "band3" (so
+// "band3.renderer" in v0.11's terms), registered by RegisterSettings in the
+// app's OnConfigure, which also maps every old flat name to it, so the config
+// file, the environment and the command line take the old names as before.
+// What v0.11's settings don't carry (category, the v0.10 lifecycle, range and
+// allowed values, validators) lives in band3's side table (GetRegistry), which
+// SetFlagByName enforces and band3's settings screens read; in the SDK every
+// band3 setting is live.
+//
+// By-name calls also reach the SDK's own settings: an exact full name, or the
+// one SDK setting whose name ends in "." + name ("vsync" is "gpu.vsync").
 
 #pragma once
 
-#include <charconv>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include <rex/string/numeric.h>
+#include <rex/result.h>
+#include <rex/setting.h>
+#include <rex/settings_registry.h>
+
+namespace band3::sdk_compat {
+
+// the owner of every band3 setting, scope "band3"
+rex::SettingOwner& Owner();
+
+// Registers band3's settings with the registry and maps each old flat name to
+// its "band3." name. Call once, in the app's OnConfigure, before the config
+// file, the environment and the command line apply; a second call does nothing.
+[[nodiscard]] rex::Result<void> RegisterSettings(rex::SettingsRegistry& registry);
+
+}  // namespace band3::sdk_compat
 
 namespace rex::cvar {
 
-//=============================================================================
-// Initialization API
-//=============================================================================
-
-std::vector<std::string> Init(int argc, char** argv);
-void LoadConfig(const std::filesystem::path& config_path);
-void ApplyEnvironment();
-void FinalizeInit();
-bool IsFinalized();
-void SaveConfig(const std::filesystem::path& config_path);
-
-//=============================================================================
-// Flag Registry
-//=============================================================================
-
 enum class FlagType { Boolean, Int32, Int64, Uint32, Uint64, Double, String, Command };
 
-// Lifecycle: when can this flag be modified?
+// when a setting may change (band3's own meaning; the SDK sees every band3 setting as live)
 enum class Lifecycle {
-  kInitOnly,        // Can only be set during initialization (before FinalizeInit)
-  kHotReload,       // Can be changed at runtime with immediate effect
-  kRequiresRestart  // Can be changed, but only takes effect after restart
+  kInitOnly,        // only before FinalizeInit
+  kHotReload,       // any time, at once
+  kRequiresRestart  // any time, applies at the next start
 };
 
-// Where a flag's current value came from, in ascending priority. A source
-// never overwrites a value a higher-priority source already set.
-enum class Source {
-  kDefault,      // Compiled-in default
-  kConfig,       // TOML config file
-  kEnvironment,  // REX_* environment variable
-  kCommandLine,  // --flag on the command line
-  kRuntime       // SetFlagByName from the console, settings UI, or code
-};
+// where a setting's value came from, lowest first
+enum class Source { kDefault, kConfig, kEnvironment, kCommandLine, kRuntime };
 
-// Validation constraints
 struct Constraints {
   std::optional<double> min;
   std::optional<double> max;
@@ -76,409 +79,159 @@ struct FlagEntry {
   std::string default_value;
   bool is_debug_only = false;
   Source source = Source::kDefault;
+  // band3: the setting behind the entry (null for an SDK setting's synthesized entry)
+  std::function<rex::SettingBase&()> setting;
 };
 
+// band3's own entries, sources brought up to date
 std::vector<FlagEntry>& GetRegistry();
 
-/**
- * Returns the registered entry's index, or nullopt if the name was already
- * registered (logged at ERROR).
- */
-std::optional<size_t> RegisterFlag(FlagEntry entry);
-
-/**
- * Removes a flag from the registry. Used by `FlagRegistrar`'s destructor so
- * that DLL unload tears down the lambdas captured in each FlagEntry.
- */
+// forgets a band3 entry (its setting stays in the SDK registry)
 void UnregisterFlag(std::string_view name);
 
 bool SetFlagByName(std::string_view name, std::string_view value);
-
-// Applies a value parsed off the command line. Returns false only when the
-// value is rejected (unparseable, or outside the flag's constraints); a value
-// skipped because a higher-priority source already won returns true.
+// a value a higher source already set is kept, and that counts as success
 bool SetFlagFromCommandLine(std::string_view name, std::string_view value);
-
 std::string GetFlagByName(std::string_view name);
-
-// Which source last wrote this flag. Returns Source::kDefault for unknown names.
 Source GetFlagSource(std::string_view name);
 
-// Invoke a registered command by name, passing the raw argument text.
-// Returns false if `name` is not registered or is not a FlagType::Command.
-bool InvokeCommand(std::string_view name, std::string_view args);
-
-// Typed registry query. Cross-DLL access path that does not require linking
-// the DLL where the cvar is defined. Slower than REXCVAR_GET (string parse +
-// hash lookup), so prefer REXCVAR_GET when the defining DLL is already on the
-// link line. Returns a value-initialized T when the cvar is missing or its
-// stored string fails to parse.
 template <typename T>
 T Query(std::string_view name);
 
-template <>
-bool Query<bool>(std::string_view name);
-template <>
-int32_t Query<int32_t>(std::string_view name);
-template <>
-int64_t Query<int64_t>(std::string_view name);
-template <>
-uint32_t Query<uint32_t>(std::string_view name);
-template <>
-uint64_t Query<uint64_t>(std::string_view name);
-template <>
-double Query<double>(std::string_view name);
-template <>
-std::string Query<std::string>(std::string_view name);
-
 std::vector<std::string> ListFlags();
 std::vector<std::string> ListFlagsByCategory(std::string_view category);
-std::vector<std::string> ListFlagsByLifecycle(Lifecycle lc);
+// band3's entry, or one made for an SDK setting; null when neither has the name
 const FlagEntry* GetFlagInfo(std::string_view name);
 std::vector<std::string> GetPendingRestartFlags();
 void ClearPendingRestartFlags();
 void ResetToDefault(std::string_view name);
-void ResetAllToDefaults();
 bool HasNonDefaultValue(std::string_view name);
-std::vector<std::string> ListModifiedFlags();
-std::string SerializeToTOML();
-std::string SerializeToTOML(std::string_view category);
 
-/// Callback invoked when a CVAR value changes
-/// @param name The CVAR name
-/// @param new_value The new value as a string
 using ChangeCallback = std::function<void(std::string_view name, std::string_view new_value)>;
-
-/// Register a callback to be invoked when a specific CVAR changes
 void RegisterChangeCallback(std::string_view name, ChangeCallback callback);
-
-/// Unregister all callbacks for a specific CVAR
 void UnregisterChangeCallbacks(std::string_view name);
 
-/**
- * RAII handle for a registered flag. Destructor unregisters by name; on
- * duplicate-name registration `owned_name_` is empty so chain methods and
- * the destructor become no-ops and the original owner's entry is untouched.
- */
-struct FlagRegistrar {
-  std::string owned_name_;  // empty when registration was rejected
-
-  explicit FlagRegistrar(FlagEntry e) {
-    std::string name = e.name;
-    if (RegisterFlag(std::move(e)).has_value()) {
-      owned_name_ = std::move(name);
-    }
-  }
-
-  FlagRegistrar(FlagRegistrar&& other) noexcept : owned_name_(std::move(other.owned_name_)) {
-    other.owned_name_.clear();
-  }
-
-  ~FlagRegistrar() {
-    if (!owned_name_.empty()) {
-      UnregisterFlag(owned_name_);
-    }
-  }
-
-  // Chain methods mutate the registered entry by name lookup.
-  FlagRegistrar&& range(double min_val, double max_val) && {
-    apply_([=](FlagEntry& entry) {
-      entry.constraints.min = min_val;
-      entry.constraints.max = max_val;
-    });
-    return std::move(*this);
-  }
-
-  FlagRegistrar&& allowed(std::initializer_list<std::string> values) && {
-    std::vector<std::string> vals(values);
-    apply_([vals = std::move(vals)](FlagEntry& entry) { entry.constraints.allowed_values = vals; });
-    return std::move(*this);
-  }
-
-  FlagRegistrar&& lifecycle(Lifecycle lc) && {
-    apply_([=](FlagEntry& entry) { entry.lifecycle = lc; });
-    return std::move(*this);
-  }
-
-  FlagRegistrar&& debug_only() && {
-    apply_([](FlagEntry& entry) { entry.is_debug_only = true; });
-    return std::move(*this);
-  }
-
-  FlagRegistrar&& validator(std::function<bool(std::string_view)> fn) && {
-    apply_([fn = std::move(fn)](FlagEntry& entry) mutable {
-      entry.constraints.custom_validator = std::move(fn);
-    });
-    return std::move(*this);
-  }
-
-  // Non-copyable (prevent double registration)
-  FlagRegistrar(const FlagRegistrar&) = delete;
-  FlagRegistrar& operator=(const FlagRegistrar&) = delete;
-  FlagRegistrar& operator=(FlagRegistrar&&) = delete;
-
- private:
-  void apply_(std::function<void(FlagEntry&)> fn);
-};
+// startup is over: kInitOnly settings are fixed and kRequiresRestart changes are pending
+void FinalizeInit();
+bool IsFinalized();
 
 inline bool ParseDouble(std::string_view s, double& out) {
-  if (s.empty())
-    return false;
+  if (s.empty()) return false;
   char* end = nullptr;
   std::string str(s);
   out = std::strtod(str.c_str(), &end);
   return end != str.c_str() && *end == '\0';
 }
 
-}  // namespace rex::cvar
+// Records a band3 entry; the chain methods amend it. The entry is forgotten
+// when the registrar goes (static destruction).
+struct FlagRegistrar {
+  std::string owned_name_;  // empty when the name was taken already
 
-//=============================================================================
-// CVar Macros
-//=============================================================================
+  explicit FlagRegistrar(FlagEntry entry);
+  FlagRegistrar(FlagRegistrar&& other) noexcept : owned_name_(std::move(other.owned_name_)) {
+    other.owned_name_.clear();
+  }
+  ~FlagRegistrar();
 
-// Declare a cvar (use in headers and TUs that need to read it).
-// The accessor function returns a reference to the cvar's storage. Storage
-// lives as a static-local inside whichever DLL contains the matching
-// REXCVAR_DEFINE_*. Cross-DLL access goes through the import lib.
-#define REXCVAR_DECLARE(type, name) type& FLAGS_##name##_storage_()
+  FlagRegistrar&& range(double min_val, double max_val) &&;
+  FlagRegistrar&& allowed(std::initializer_list<std::string> values) &&;
+  FlagRegistrar&& lifecycle(Lifecycle lc) &&;
+  FlagRegistrar&& debug_only() &&;
+  FlagRegistrar&& validator(std::function<bool(std::string_view)> fn) &&;
 
-// Get a cvar value
-#define REXCVAR_GET(name) (FLAGS_##name##_storage_())
+  FlagRegistrar(const FlagRegistrar&) = delete;
+  FlagRegistrar& operator=(const FlagRegistrar&) = delete;
+  FlagRegistrar& operator=(FlagRegistrar&&) = delete;
 
-// Set a cvar value
-#define REXCVAR_SET(name, value) (FLAGS_##name##_storage_() = (value))
-
-// Cross-module typed query that goes through the cvar registry by name.
-// Use this when the defining DLL is not on the consumer's link line (e.g.,
-// across one-way subsystem dependencies where adding the reverse link would
-// create a cycle). Slower than REXCVAR_GET; prefer REXCVAR_GET when possible.
-#define REXCVAR_QUERY(type, name) (::rex::cvar::Query<type>(#name))
-
-// Define cvars (use in one .cpp file per cvar)
-// The FlagRegistrar registers the flag in its destructor, allowing method chaining.
-#define REXCVAR_DEFINE_BOOL(name, default_val, category, desc)                                   \
-  bool& FLAGS_##name##_storage_() {                                                              \
-    static bool storage = (default_val);                                                         \
-    return storage;                                                                              \
-  }                                                                                              \
-  static auto _cvar_reg_##name =                                                                 \
-      ::rex::cvar::FlagRegistrar({#name,                                                         \
-                                  ::rex::cvar::FlagType::Boolean,                                \
-                                  category,                                                      \
-                                  desc,                                                          \
-                                  [](std::string_view v) {                                       \
-                                    bool val = ::rex::string::from_string<bool>(v, false);       \
-                                    FLAGS_##name##_storage_() = val;                             \
-                                    return true;                                                 \
-                                  },                                                             \
-                                  []() { return FLAGS_##name##_storage_() ? "true" : "false"; }, \
-                                  [](std::string_view) {},                                       \
-                                  ::rex::cvar::Lifecycle::kHotReload,                            \
-                                  {},                                                            \
-                                  (default_val) ? "true" : "false",                              \
-                                  false})
-
-#define REXCVAR_DEFINE_INT32(name, default_val, category, desc)                               \
-  int32_t& FLAGS_##name##_storage_() {                                                        \
-    static int32_t storage = (default_val);                                                   \
-    return storage;                                                                           \
-  }                                                                                           \
-  static auto _cvar_reg_##name =                                                              \
-      ::rex::cvar::FlagRegistrar({#name,                                                      \
-                                  ::rex::cvar::FlagType::Int32,                               \
-                                  category,                                                   \
-                                  desc,                                                       \
-                                  [](std::string_view v) {                                    \
-                                    int32_t val = 0;                                          \
-                                    auto [ptr, ec] =                                          \
-                                        std::from_chars(v.data(), v.data() + v.size(), val);  \
-                                    if (ec != std::errc())                                    \
-                                      return false;                                           \
-                                    FLAGS_##name##_storage_() = val;                          \
-                                    return true;                                              \
-                                  },                                                          \
-                                  []() { return std::to_string(FLAGS_##name##_storage_()); }, \
-                                  [](std::string_view) {},                                    \
-                                  ::rex::cvar::Lifecycle::kHotReload,                         \
-                                  {},                                                         \
-                                  std::to_string(default_val),                                \
-                                  false})
-
-#define REXCVAR_DEFINE_INT64(name, default_val, category, desc)                               \
-  int64_t& FLAGS_##name##_storage_() {                                                        \
-    static int64_t storage = (default_val);                                                   \
-    return storage;                                                                           \
-  }                                                                                           \
-  static auto _cvar_reg_##name =                                                              \
-      ::rex::cvar::FlagRegistrar({#name,                                                      \
-                                  ::rex::cvar::FlagType::Int64,                               \
-                                  category,                                                   \
-                                  desc,                                                       \
-                                  [](std::string_view v) {                                    \
-                                    int64_t val = 0;                                          \
-                                    auto [ptr, ec] =                                          \
-                                        std::from_chars(v.data(), v.data() + v.size(), val);  \
-                                    if (ec != std::errc())                                    \
-                                      return false;                                           \
-                                    FLAGS_##name##_storage_() = val;                          \
-                                    return true;                                              \
-                                  },                                                          \
-                                  []() { return std::to_string(FLAGS_##name##_storage_()); }, \
-                                  [](std::string_view) {},                                    \
-                                  ::rex::cvar::Lifecycle::kHotReload,                         \
-                                  {},                                                         \
-                                  std::to_string(default_val),                                \
-                                  false})
-
-#define REXCVAR_DEFINE_UINT32(name, default_val, category, desc)                              \
-  uint32_t& FLAGS_##name##_storage_() {                                                       \
-    static uint32_t storage = (default_val);                                                  \
-    return storage;                                                                           \
-  }                                                                                           \
-  static auto _cvar_reg_##name =                                                              \
-      ::rex::cvar::FlagRegistrar({#name,                                                      \
-                                  ::rex::cvar::FlagType::Uint32,                              \
-                                  category,                                                   \
-                                  desc,                                                       \
-                                  [](std::string_view v) {                                    \
-                                    uint32_t val = 0;                                         \
-                                    auto [ptr, ec] =                                          \
-                                        std::from_chars(v.data(), v.data() + v.size(), val);  \
-                                    if (ec != std::errc())                                    \
-                                      return false;                                           \
-                                    FLAGS_##name##_storage_() = val;                          \
-                                    return true;                                              \
-                                  },                                                          \
-                                  []() { return std::to_string(FLAGS_##name##_storage_()); }, \
-                                  [](std::string_view) {},                                    \
-                                  ::rex::cvar::Lifecycle::kHotReload,                         \
-                                  {},                                                         \
-                                  std::to_string(default_val),                                \
-                                  false})
-
-#define REXCVAR_DEFINE_UINT64(name, default_val, category, desc)                              \
-  uint64_t& FLAGS_##name##_storage_() {                                                       \
-    static uint64_t storage = (default_val);                                                  \
-    return storage;                                                                           \
-  }                                                                                           \
-  static auto _cvar_reg_##name =                                                              \
-      ::rex::cvar::FlagRegistrar({#name,                                                      \
-                                  ::rex::cvar::FlagType::Uint64,                              \
-                                  category,                                                   \
-                                  desc,                                                       \
-                                  [](std::string_view v) {                                    \
-                                    uint64_t val = 0;                                         \
-                                    auto [ptr, ec] =                                          \
-                                        std::from_chars(v.data(), v.data() + v.size(), val);  \
-                                    if (ec != std::errc())                                    \
-                                      return false;                                           \
-                                    FLAGS_##name##_storage_() = val;                          \
-                                    return true;                                              \
-                                  },                                                          \
-                                  []() { return std::to_string(FLAGS_##name##_storage_()); }, \
-                                  [](std::string_view) {},                                    \
-                                  ::rex::cvar::Lifecycle::kHotReload,                         \
-                                  {},                                                         \
-                                  std::to_string(default_val),                                \
-                                  false})
-
-#define REXCVAR_DEFINE_DOUBLE(name, default_val, category, desc)                              \
-  double& FLAGS_##name##_storage_() {                                                         \
-    static double storage = (default_val);                                                    \
-    return storage;                                                                           \
-  }                                                                                           \
-  static auto _cvar_reg_##name =                                                              \
-      ::rex::cvar::FlagRegistrar({#name,                                                      \
-                                  ::rex::cvar::FlagType::Double,                              \
-                                  category,                                                   \
-                                  desc,                                                       \
-                                  [](std::string_view v) {                                    \
-                                    double val = 0;                                           \
-                                    if (!::rex::cvar::ParseDouble(v, val))                    \
-                                      return false;                                           \
-                                    FLAGS_##name##_storage_() = val;                          \
-                                    return true;                                              \
-                                  },                                                          \
-                                  []() { return std::to_string(FLAGS_##name##_storage_()); }, \
-                                  [](std::string_view) {},                                    \
-                                  ::rex::cvar::Lifecycle::kHotReload,                         \
-                                  {},                                                         \
-                                  std::to_string(default_val),                                \
-                                  false})
-
-#define REXCVAR_DEFINE_STRING(name, default_val, category, desc)                \
-  std::string& FLAGS_##name##_storage_() {                                      \
-    static std::string storage = (default_val);                                 \
-    return storage;                                                             \
-  }                                                                             \
-  static auto _cvar_reg_##name =                                                \
-      ::rex::cvar::FlagRegistrar({#name,                                        \
-                                  ::rex::cvar::FlagType::String,                \
-                                  category,                                     \
-                                  desc,                                         \
-                                  [](std::string_view v) {                      \
-                                    FLAGS_##name##_storage_() = std::string(v); \
-                                    return true;                                \
-                                  },                                            \
-                                  []() { return FLAGS_##name##_storage_(); },   \
-                                  [](std::string_view) {},                      \
-                                  ::rex::cvar::Lifecycle::kHotReload,           \
-                                  {},                                           \
-                                  default_val,                                  \
-                                  false})
-
-#define REXCVAR_DEFINE_COMMAND(name, callback, category, desc)                           \
-  std::function<void()>& FLAGS_##name##_storage_() {                                     \
-    static std::function<void()> storage = (callback);                                   \
-    return storage;                                                                      \
-  }                                                                                      \
-  static auto _cvar_reg_##name =                                                         \
-      ::rex::cvar::FlagRegistrar({#name,                                                 \
-                                  ::rex::cvar::FlagType::Command,                        \
-                                  category,                                              \
-                                  desc,                                                  \
-                                  [](std::string_view) { return false; },                \
-                                  []() { return "<command>"; },                          \
-                                  [](std::string_view) { FLAGS_##name##_storage_()(); }, \
-                                  ::rex::cvar::Lifecycle::kHotReload,                    \
-                                  {},                                                    \
-                                  "<command>",                                           \
-                                  false})
-
-// Define an argument-taking command. `callback` is convertible to
-// std::function<void(std::string_view args)>; the console passes the text
-// after the command name as `args`.
-#define REXCVAR_DEFINE_COMMAND_ARGS(name, callback, category, desc)                         \
-  std::function<void(std::string_view)>& FLAGS_##name##_storage_() {                        \
-    static std::function<void(std::string_view)> storage = (callback);                      \
-    return storage;                                                                         \
-  }                                                                                         \
-  static auto _cvar_reg_##name =                                                            \
-      ::rex::cvar::FlagRegistrar({#name,                                                    \
-                                  ::rex::cvar::FlagType::Command,                           \
-                                  category,                                                 \
-                                  desc,                                                     \
-                                  [](std::string_view) { return false; },                   \
-                                  []() { return "<command>"; },                             \
-                                  [](std::string_view a) { FLAGS_##name##_storage_()(a); }, \
-                                  ::rex::cvar::Lifecycle::kHotReload,                       \
-                                  {},                                                       \
-                                  "<command>",                                              \
-                                  false})
-
-namespace rex::cvar {
-namespace testing {
-
-class ScopedLifecycleOverride {
- public:
-  ScopedLifecycleOverride();
-  ~ScopedLifecycleOverride();
-
-  ScopedLifecycleOverride(const ScopedLifecycleOverride&) = delete;
-  ScopedLifecycleOverride& operator=(const ScopedLifecycleOverride&) = delete;
+ private:
+  void apply_(const std::function<void(FlagEntry&)>& fn);
 };
 
-void ResetAllForTesting();
+namespace detail {
 
+template <typename T>
+constexpr FlagType TypeOf() {
+  if constexpr (std::is_same_v<T, bool>) return FlagType::Boolean;
+  else if constexpr (std::is_same_v<T, std::int32_t>) return FlagType::Int32;
+  else if constexpr (std::is_same_v<T, std::int64_t>) return FlagType::Int64;
+  else if constexpr (std::is_same_v<T, std::uint32_t>) return FlagType::Uint32;
+  else if constexpr (std::is_same_v<T, std::uint64_t>) return FlagType::Uint64;
+  else if constexpr (std::is_same_v<T, double>) return FlagType::Double;
+  else return FlagType::String;
+}
+
+// the entry for a REXCVAR_DEFINE_*'s setting
+template <typename T>
+FlagEntry MakeEntry(const char* name, const char* category, const char* description,
+                    rex::Setting<T>& (*setting)()) {
+  FlagEntry e;
+  e.name = name;
+  e.type = TypeOf<T>();
+  e.category = category;
+  e.description = description;
+  e.default_value = setting().GetDefaultText();
+  e.getter = [setting] { return setting().GetText(); };
+  e.setter = [name = std::string(name)](std::string_view v) { return SetFlagByName(name, v); };
+  e.setting = [setting]() -> rex::SettingBase& { return setting(); };
+  return e;
+}
+
+}  // namespace detail
+
+template <typename T>
+T Query(std::string_view name) {
+  const std::string text = GetFlagByName(name);
+  if constexpr (std::is_same_v<T, std::string>) {
+    return text;
+  } else {
+    T out{};
+    if (!rex::detail::ParseSetting(text, out)) return T{};
+    return out;
+  }
+}
+
+namespace testing {
+// every band3 setting back to its default, callbacks and pending restarts
+// forgotten, FinalizeInit undone and the owner unregistered
+void ResetAllForTesting();
 }  // namespace testing
+
 }  // namespace rex::cvar
+
+// A band3 setting's value, by value (v0.10 returned a reference to its storage).
+#define REXCVAR_DECLARE(type, name)    \
+  ::rex::Setting<type>& FLAGS_##name##_setting_(); \
+  type FLAGS_##name##_storage_()
+
+#define REXCVAR_GET(name) (FLAGS_##name##_storage_())
+
+#define REXCVAR_SET(name, value) \
+  ((void)::rex::cvar::SetFlagByName(#name, ::rex::detail::RenderSetting(value)))
+
+#define REXCVAR_QUERY(type, name) (::rex::cvar::Query<type>(#name))
+
+#define REXCVAR_DETAIL_DEFINE(type, name, default_val, category, desc)                        \
+  ::rex::Setting<type>& FLAGS_##name##_setting_() {                                           \
+    static ::rex::Setting<type> setting(&::band3::sdk_compat::Owner(), #name,                  \
+                                        static_cast<type>(default_val), desc);                 \
+    return setting;                                                                            \
+  }                                                                                            \
+  type FLAGS_##name##_storage_() { return FLAGS_##name##_setting_().Get(); }                   \
+  static auto _cvar_reg_##name = ::rex::cvar::FlagRegistrar(                                   \
+      ::rex::cvar::detail::MakeEntry<type>(#name, category, desc, &FLAGS_##name##_setting_))
+
+#define REXCVAR_DEFINE_BOOL(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(bool, name, default_val, category, desc)
+#define REXCVAR_DEFINE_INT32(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(std::int32_t, name, default_val, category, desc)
+#define REXCVAR_DEFINE_INT64(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(std::int64_t, name, default_val, category, desc)
+#define REXCVAR_DEFINE_UINT32(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(std::uint32_t, name, default_val, category, desc)
+#define REXCVAR_DEFINE_UINT64(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(std::uint64_t, name, default_val, category, desc)
+#define REXCVAR_DEFINE_DOUBLE(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(double, name, default_val, category, desc)
+#define REXCVAR_DEFINE_STRING(name, default_val, category, desc) \
+  REXCVAR_DETAIL_DEFINE(std::string, name, default_val, category, desc)

@@ -1,0 +1,23 @@
+# band3's tests that need the ReXGlue SDK: the settings compatibility layer
+# (src/sdk_compat). Part of the main build, left out of the default target:
+#
+#   cmake --build out/build/win-amd64-release --target band3_sdk_tests
+#   out/build/win-amd64-release/tests/sdk/band3_sdk_tests
+
+add_executable(band3_sdk_tests
+    main.cpp
+    cvar_compat_test.cpp
+    ${BAND3_ROOT}/src/sdk_compat/cvar.cpp
+)
+target_include_directories(band3_sdk_tests PRIVATE
+    ${BAND3_ROOT}
+    ${BAND3_ROOT}/tests/ThirdParty
+)
+target_link_libraries(band3_sdk_tests PRIVATE rex::base)
+# the SDK's DLLs beside the test, which finds them at start
+if(WIN32)
+    add_custom_command(TARGET band3_sdk_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:band3_sdk_tests>
+                $<TARGET_FILE_DIR:band3_sdk_tests>
+        COMMAND_EXPAND_LISTS)
+endif()
