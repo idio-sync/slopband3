@@ -18,8 +18,12 @@ own D3D12 swap chain plus the overlays. Task 5 done (03:20): the native picture 
 (zero-copy, upload fallback), native_view + scene_capture back in. Task 6 done (03:58): F9 and
 F8 bound, the picture follows the started driver (renderer_mode.h PlanRunningGpu), D's texture
 leak fixed. Task 7 done (04:20): renderer picks gpu.driver, native is the default again, soak
-passes. Next: 8 (fresh opus review of c15a29b..HEAD, fix pass), then stop the loop: all four
-milestones done. Emulated stays the default until Task 7. D's starting point
+passes. Task 8 done (04:45): fresh review, fix pass committed.
+**ALL FOUR MILESTONES (B, F, D, C) ARE DONE (2026-11-18 ~04:45); the overnight loop stopped
+here.** Nothing is merged or pushed: the branch waits for the user. Open items for them: band3's
+player assignment decision (D), the launcher's pre-title draw (needs upstream), F8 A/B on one
+window, the deferred minors in each milestone's ledger, and the untested items (live packages,
+two-instance online, NAT punch, fullscreen toggle under band3's driver, 1440p bench). Emulated stays the default until Task 7. D's starting point
 (read before planning): v0.11's REX_TITLE_APP_MAIN lets band3 call Init, then RunFrame while
 its launcher is open, then LaunchTitle (the title's mounts happen in LaunchTitle, so the
 launcher's folder choices apply); band3's dialogs derive from the v0.10 ImGuiDialog stand-in
@@ -686,6 +690,60 @@ renderer-advisor's outline (2026-11-18), summarized:
   60: boot + soak_native_only_setup + one soak_native_only round pass (689 s); present_stats
   paints 59.9 fps p50 16.6 ms, 3 repeats in 12961, worker p95 2.6 ms, skipped_busy 0; quit
   clean. ctest 1/1, band3_sdk_tests 34/34.
+- Final review (fresh opus, c15a29b..b9ba1e3): no Critical; "with fixes". Important, all fixed
+  in one pass:
+  - Final: fixed DRED off for band3's own device (EnableDred ran in OnInit, after SetSurface
+    made it) — EnableDred now in PresentD3D12::Create before D3D12CreateDevice; verified in
+    game: "DRED: on" logs before "presenting with its own" (no unit test: D3D device order).
+  - Final: fixed fence waits racing on one auto-reset event and next_fence bumped on two
+    threads — Begin takes present_mutex before its resize/buffer waits, so every signal and
+    wait is serialized; waits re-check the fence after waking (WaitFor) — verified by quits
+    under native with no timeout warnings (no deterministic unit test for the race).
+  - Final: fixed Idle's timeout releasing what a recorded present uses (challenges the Task 5
+    ruling's "2 s wait" cost) — Idle returns false on a timeout (12 s for the lock, 5 s for the
+    GPU); Stop then leaks D3D12Present and OnShutdown skips GpuRenderer::Shutdown, with a warning.
+    WatchD3D12Device(nullptr) moved to the driver's Shutdown (reviewer's Minor 8, same lines).
+  - Final: fixed window capture writing a silent black PNG — an all-black capture is refused
+    with a "disconnected session? / not presented yet" error (window_capture_test "a window
+    capture with nothing composed is all black" RED→GREEN, ctest 1/1).
+  - Final: verification gap closed — resize 1600x900 and back, minimize (worker paused, shot
+    refused clearly), restore (worker resumes, swap chain follows), F9 open throughout, quit
+    clean; then boot + song on the native default, quit clean. band3_sdk_tests 34/34.
+- Final: Ruling: an all-black window is now an error even when the game's picture really is
+  black (a fade between screens) — a harness script shooting mid-fade fails rather than
+  saving black — cost if wrong: a flaky screenshot step at a fade; retry it a moment later.
+- Final: Ruling: the reviewer's Task 4 challenge stands corrected in fact — ImGui's context is
+  process-global (GImGui exported by rexbase), so the present thread's SetCurrentContext is a
+  global swap, safe only because the UI thread waits while RenderOverlays runs — cost if wrong:
+  a race if the SDK ever builds a frame during RenderOverlays.
+- Final: minor (deferred): imgui_impl_dx12's skip patch misses an empty ImTextureRef (TexID 0,
+  no _TexData) — would bind a null descriptor; no band3 call site makes one.
+- Final: minor (deferred): a ResizeBuffers failure that isn't device loss is retried every
+  present, unlogged.
+- Final: minor (deferred): Lost() omits DXGI_ERROR_DRIVER_INTERNAL_ERROR; allocator/list
+  Reset and Close HRESULTs unchecked on the present path.
+- Final: minor (deferred): stale comments — renderer_mode.h's header (OnPreSetup, F8),
+  band3_app.h's "renderer locked to emulated", present_d3d12.h's "joins it in Task 5"; the
+  startup log names the gpu.driver setting ("any"), not the driver started.
+- Final: minor (deferred): the OnConfigure renderer→gpu.driver watch stays live after startup
+  (its writes are refused then; harmless, could be unregistered after OnInit).
+- Final: minor (deferred): Band3GraphicsSystem's destructor UnregisterChangeCallbacks(name)
+  drops every callback on those names (pre-existing).
+- Final: minor (deferred): EnableDred under the SDK's emulated driver still runs in OnInit, after
+  the SDK makes its device (Milestone A's order; the emulated driver's DRED is its own).
+- Final: declined to judge (reviewer), ruled: whether the SDK ever calls SetSurface again
+  (Create would remake the device under a live native present) — not seen in any run (single
+  window, no fullscreen toggle tested) — cost if wrong: a crash on a fullscreen toggle under
+  band3's driver; left for a test with ui.fullscreen.
+
+## Milestone C result
+
+Done 2026-11-18 ~04:45. band3's GPU is v0.11's "band3" graphics driver and the Windows
+default (renderer native): sync-only GPU, band3's own D3D12 present with the overlays, the
+native picture zero-copy (upload fallback), F9 and captures; renderer emulated/both run the
+SDK's emulated GPU with the native renderer in F9, captures and `screenshot native`. Not on
+v0.11: F8's one-window A/B (the window shows the startup driver's picture), the launcher
+(nothing draws pre-title), gamma reads of the emulated GPU, the 1440p bench (not run).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

@@ -19,6 +19,7 @@
 #include <rex/platform/native_window.h>
 
 #include "src/Render/native_view.h"
+#include "src/crash_trace.h"
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 #include "src/Render/v011/present_d3d12.h"
@@ -49,8 +50,12 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
   }
   void Shutdown() override {
     First(seen_[1], "Shutdown");
-    StopNativePresent();
+    (void)StopNativePresent();
     present_.Shutdown();
+#ifdef _WIN32
+    // presents are over: no device for DRED to read from now
+    crash_trace::WatchD3D12Device(nullptr, nullptr);
+#endif
     gpu_.Detach();
   }
 

@@ -46,8 +46,9 @@ class PresentD3D12 {
   // whether the window is minimized now; any thread
   bool Minimized() const;
   // waits for a present being recorded to be submitted, then for the GPU to
-  // finish everything submitted; not from inside Begin..End. Any thread.
-  void Idle();
+  // finish everything submitted; false if either timed out (what a present
+  // read must then not be released). Not from inside Begin..End. Any thread.
+  bool Idle();
   // the driver's Shutdown, while the UI system is still up: Idle, then the
   // overlays' renderer goes (under the SDK's ImGui context). Presents after
   // draw no overlays.

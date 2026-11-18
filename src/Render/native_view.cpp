@@ -3233,7 +3233,9 @@ class NativePresentDrawer {
         present_->SetPictureHook([this](const PresentFrame& frame) { Draw(frame); });
     }
 
-    void Stop() {
+    // true once the GPU has finished every present that read what this drew
+    // with; false (timed out) leaves those objects unreleased on purpose
+    bool Stop() {
         Renderer::Get().SetPublished(nullptr);
         // waits out a Draw in progress
         present_->SetPictureHook(nullptr);
@@ -3245,12 +3247,18 @@ class NativePresentDrawer {
         }
         // the GPU finishes the presents that sampled outputs and uploads
         // (recorded ones too) before they're released
-        present_->Idle();
+        const bool settled = present_->Idle();
 #ifdef _WIN32
-        d3d12_.reset();
-        crash_trace::WatchD3D12Device(nullptr, nullptr);
+        if (settled) {
+            d3d12_.reset();
+        } else {
+            // a present may still read them: leaked, as band3 is quitting
+            REXLOG_WARN("native present: the GPU may still read its pictures; keeping them");
+            (void)d3d12_.release();
+        }
         crash_trace::SetIndexedDrawNamer(nullptr);
 #endif
+        return settled;
     }
 
     // Renderer native pauses the worker while minimized; the driver calls it
@@ -3482,7 +3490,7 @@ void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame) {
     g_present->Start(std::move(on_frame));
 }
 
-void StopNativePresent() {
+bool StopNativePresent() {
     // its pictures' reads, before the GPU device goes
     CrtReadback::Get().Stop();
     std::unique_ptr<NativePresentDrawer> present;
@@ -3490,7 +3498,7 @@ void StopNativePresent() {
         std::lock_guard lock(g_present_mutex);
         present = std::move(g_present);
     }
-    if (present) present->Stop();
+    return !present || present->Stop();
 }
 
 void NativePresentMinimized(bool minimized) {

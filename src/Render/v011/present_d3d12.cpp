@@ -27,6 +27,8 @@
 #include <rex/ui/ui_system.h>
 
 #include "src/ThirdParty/imgui_backends/imgui_impl_dx12.h"
+#include "src/crash_trace.h"
+#include "src/settings.h"
 
 namespace band3::render {
 
@@ -120,13 +122,22 @@ struct PresentD3D12::Impl {
     imgui_done = true;
   }
 
-  void WaitIdle() {
-    const UINT64 value = next_fence++;
-    if (FAILED(queue->Signal(fence.Get(), value))) return;
-    if (fence->GetCompletedValue() < value) {
-      fence->SetEventOnCompletion(value, fence_event);
-      WaitForSingleObject(fence_event, 5000);
+  // whether the GPU reached `value` within about 5 s; the fence is checked
+  // again after each wake, since a wait that timed out before leaves the event
+  // set. Callers hold present_mutex (or are the destructor), so one waits at a time.
+  bool WaitFor(UINT64 value) {
+    for (int i = 0; i < 2 && fence->GetCompletedValue() < value; i++) {
+      if (FAILED(fence->SetEventOnCompletion(value, fence_event))) break;
+      WaitForSingleObject(fence_event, i == 0 ? 5000 : 0);
     }
+    return fence->GetCompletedValue() >= value;
+  }
+
+  // everything submitted so far finished; present_mutex held (or the destructor)
+  bool WaitIdle() {
+    const UINT64 value = next_fence++;
+    if (FAILED(queue->Signal(fence.Get(), value))) return false;
+    return WaitFor(value);
   }
 
   void MakeTargets() {
@@ -223,19 +234,23 @@ bool PresentD3D12::ClientSize(uint32_t& width, uint32_t& height) const {
 
 bool PresentD3D12::Minimized() const { return impl_->hwnd && IsIconic(impl_->hwnd); }
 
-void PresentD3D12::Idle() {
+bool PresentD3D12::Idle() {
   Impl& s = *impl_;
-  std::unique_lock lock(s.present_mutex, std::chrono::seconds(2));
+  // a Begin may wait up to 5 s for its buffer and 5 s more to resize
+  std::unique_lock lock(s.present_mutex, std::chrono::seconds(12));
   if (!lock.owns_lock()) {
-    REXLOG_WARN("gpu band3: a present didn't finish in 2 s; not waiting for the GPU");
-    return;
+    REXLOG_WARN("gpu band3: a present didn't finish in 12 s; not waiting for the GPU");
+    return false;
   }
-  if (s.queue && s.fence) s.WaitIdle();
+  if (!s.queue || !s.fence) return true;
+  if (s.WaitIdle()) return true;
+  REXLOG_WARN("gpu band3: the GPU didn't finish its presents in 5 s");
+  return false;
 }
 
 void PresentD3D12::Shutdown() {
   Idle();
-  std::unique_lock lock(impl_->present_mutex, std::chrono::seconds(2));
+  std::unique_lock lock(impl_->present_mutex, std::chrono::seconds(12));
   if (!lock.owns_lock()) return;
   impl_->ShutdownImGui();
 }
@@ -244,6 +259,9 @@ bool PresentD3D12::Create(void* hwnd_ptr) {
   Impl& s = *impl_;
   s.hwnd = static_cast<HWND>(hwnd_ptr);
   if (!s.hwnd) return false;
+  // DRED applies to devices made after it's on: here, before band3's, not
+  // in OnInit (after SetSurface)
+  if (REXCVAR_GET(dred)) band3::crash_trace::EnableDred();
   if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&s.factory))) ||
       FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&s.device)))) {
     REXLOG_ERROR("gpu band3: couldn't make a Direct3D 12 device");
@@ -324,6 +342,8 @@ bool PresentD3D12::Begin() {
   Impl& s = *impl_;
   if (!s.swap_chain) return false;
   if (IsIconic(s.hwnd)) return false;
+  // held to End: every fence signal and wait happens under it (Idle)
+  s.present_mutex.lock();
   uint32_t want_w = s.want_width.exchange(0), want_h = s.want_height.exchange(0);
   // the window's own size too: a window made minimized (the harness's) is
   // restored without a resize reaching the driver
@@ -347,10 +367,7 @@ bool PresentD3D12::Begin() {
   s.frame = s.swap_chain->GetCurrentBackBufferIndex();
   // the buffer's last use is done
   const UINT64 wait = s.fence_values[s.frame];
-  if (wait && s.fence->GetCompletedValue() < wait) {
-    s.fence->SetEventOnCompletion(wait, s.fence_event);
-    WaitForSingleObject(s.fence_event, 5000);
-  }
+  if (wait) s.WaitFor(wait);
   ID3D12CommandAllocator* allocator = s.allocators[s.frame].Get();
   allocator->Reset();
   s.list->Reset(allocator, nullptr);
@@ -365,7 +382,6 @@ bool PresentD3D12::Begin() {
   const float black[4] = {0, 0, 0, 1};
   s.list->ClearRenderTargetView(rtv, black, 0, nullptr);
   s.list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
-  s.present_mutex.lock();
   s.in_present = true;
   // the game's picture, under the overlays
   {
@@ -484,7 +500,7 @@ void* PresentD3D12::factory() const { return nullptr; }
 void PresentD3D12::SetPictureHook(PictureHook) {}
 bool PresentD3D12::ClientSize(uint32_t&, uint32_t&) const { return false; }
 bool PresentD3D12::Minimized() const { return false; }
-void PresentD3D12::Idle() {}
+bool PresentD3D12::Idle() { return true; }
 void PresentD3D12::Shutdown() {}
 bool PresentD3D12::Create(void*) { return false; }
 void PresentD3D12::Resize(uint32_t, uint32_t) {}

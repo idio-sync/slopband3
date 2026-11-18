@@ -64,6 +64,11 @@ std::string CaptureGameWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint
                                 false);
             width = uint32_t(w);
             height = uint32_t(h);
+            if (AllBlack(rgba)) {
+                rgba.clear();
+                error = "the capture came back all black: nothing is composed to read (a "
+                        "disconnected remote session? `query user`), or the window hasn't presented yet";
+            }
         }
         SelectObject(dc, old);
     }

@@ -9,7 +9,17 @@
 
 #include "src/Test/window_capture_pixels.h"
 
+using band3::test::AllBlack;
 using band3::test::RgbaFromBgra;
+
+TEST_CASE("a window capture with nothing composed is all black, and says so") {
+    // what PrintWindow returns over a disconnected RDP session: opaque black
+    CHECK(AllBlack({0xFF000000u, 0xFF000000u, 0xFF000000u}));
+    CHECK(AllBlack({}));
+    // one pixel with any colour is a picture
+    CHECK_FALSE(AllBlack({0xFF000000u, 0xFF000001u}));
+    CHECK_FALSE(AllBlack({0xFF010000u}));
+}
 
 TEST_CASE("window capture's BGRA rows as RGBA") {
     // 2x2, rows padded to 12 bytes; B G R A

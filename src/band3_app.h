@@ -306,9 +306,13 @@ class Band3App : public rex::app::TitleApp {
     // OnShutdown comes before the drivers' Shutdown: the native picture off
     // band3's present (the driver's own stop is then a no-op) and the GPU done
     // with what it sampled, then the native view, before the GPU device goes
-    band3::render::StopNativePresent();
+    const bool settled = band3::render::StopNativePresent();
     band3::render::StopNativeView();
-    band3::render::GpuRenderer::Get().Shutdown();
+    if (settled) {
+      band3::render::GpuRenderer::Get().Shutdown();
+    } else {
+      REXLOG_WARN("native renderer: left running at quit, as the GPU may still read its pictures");
+    }
   }
 
  private:

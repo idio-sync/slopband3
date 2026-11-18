@@ -165,7 +165,10 @@ LiveViewStats GetLiveViewStats();
 // outputs its presents sampled.
 class PresentD3D12;
 void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame);
-void StopNativePresent();
+// true once the GPU is done with what the native present drew with (or there
+// was none); false if it timed out, and those are kept: don't shut GpuRenderer
+// down then
+bool StopNativePresent();
 // From the driver when the window is minimized or restored. With renderer
 // native the worker draws nothing while minimized (except for a screenshot);
 // once restored the window shows the last frame until one from a newer
