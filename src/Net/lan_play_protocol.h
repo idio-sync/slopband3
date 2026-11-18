@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "src/Net/broadcast_addresses.h"
 
 // LAN Play's discovery protocol: a band3 that is hosting broadcasts one small UDP
 // announcement a second, and the others on the LAN list who they hear. Encoding,
@@ -51,6 +52,15 @@ std::optional<Announcement> Decode(std::span<const uint8_t>);
 // leave by interfaces with one of these, so a name isn't broadcast on a public one.
 bool PrivateAddress(uint32_t address_network_order);
 
+// Where announcements go: 255.255.255.255, which leaves by the default route,
+// when the default route's address (`default_route`, network order; 0 for none)
+// is private, and the broadcast address of each other up interface whose own
+// address is private. A network with a public address gets nothing. Windows
+// lists no interfaces (LocalInterfaces), so there it's the default route alone.
+// Empty: no private network, nothing announced.
+std::vector<uint32_t> AnnounceTargets(std::span<const net::Interface> interfaces,
+                                      uint32_t default_route);
+
 // Text from the network made fit to show: control characters (C0, DEL, C1) dropped,
 // each byte of broken UTF-8 a '?' (the game's fonts may have no U+FFFD).
 std::string CleanText(std::string_view text);
@@ -92,9 +102,9 @@ struct GameInfo {
 
 // Why this game isn't announced now, or empty when it is. `setting` is
 // lan_play_announce; `joined_other`, that it's in another game's band (JoinState);
-// `private_address`, that this PC's address on the network is PrivateAddress.
+// `private_network`, that AnnounceTargets has somewhere to send.
 std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
-                             bool private_address);
+                             bool private_network);
 
 // Whether this game is in another game's band, which keeps it off the LAN list:
 // from a join band3 saw it make (the LAN list, a Rooms code, Discord, the search's

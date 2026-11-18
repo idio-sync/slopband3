@@ -109,6 +109,23 @@ bool PrivateAddress(uint32_t address_network_order) {
            (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
 }
 
+std::vector<uint32_t> AnnounceTargets(std::span<const net::Interface> interfaces,
+                                      uint32_t default_route) {
+    std::vector<uint32_t> targets;
+    if (PrivateAddress(default_route)) targets.push_back(0xFFFFFFFFu);
+    std::vector<net::Interface> private_ones;
+    for (const net::Interface& i : interfaces) {
+        if (PrivateAddress(i.address)) private_ones.push_back(i);
+    }
+    // the default route's own network is the one 255.255.255.255 reaches
+    for (const uint32_t broadcast : net::OtherBroadcasts(private_ones, default_route)) {
+        if (std::find(targets.begin(), targets.end(), broadcast) == targets.end()) {
+            targets.push_back(broadcast);
+        }
+    }
+    return targets;
+}
+
 std::string CleanText(std::string_view text) {
     std::string out;
     out.reserve(text.size());
@@ -190,7 +207,7 @@ std::vector<HostEntry> HostList::Current(std::chrono::steady_clock::time_point n
 }
 
 std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
-                             bool private_address) {
+                             bool private_network) {
     if (!setting) return "lan_play_announce is off";
     if (!game.online) return "the game isn't online";
     if (joined_other) return "this game joined another's band";
@@ -198,7 +215,7 @@ std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_oth
     if (game.in_song) return "a song is playing";
     if (game.players >= game.max_players) return "the band is full";
     // so a player's name isn't broadcast on a public network
-    if (!private_address) return "this PC's address on the network isn't a private one";
+    if (!private_network) return "this PC is on no network with a private address";
     return {};
 }
 

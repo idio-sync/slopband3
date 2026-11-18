@@ -118,30 +118,17 @@ socket_t OpenUdp(uint16_t port, bool shared) {
     return s;
 }
 
-// this PC's address on the network, network order; 0 for none
-uint32_t OwnAddress() {
-    const std::string text = net::LocalAddress();
+// the address this PC's default route leaves from, network order; 0 for none
+uint32_t DefaultRoute() {
+    const std::string text = net::DefaultRouteAddress();
     in_addr address{};
     if (text.empty() || inet_pton(AF_INET, text.c_str(), &address) != 1) return 0;
     return address.s_addr;
 }
 
-struct Targets {
-    bool private_address = false;
-    std::vector<uint32_t> broadcasts;
-};
-
-Targets FindTargets() {
-    Targets targets;
-    targets.private_address = PrivateAddress(OwnAddress());
-    targets.broadcasts.push_back(htonl(INADDR_BROADCAST));
-    for (const uint32_t other : net::OtherNetworkBroadcasts()) {
-        if (std::find(targets.broadcasts.begin(), targets.broadcasts.end(), other) ==
-            targets.broadcasts.end()) {
-            targets.broadcasts.push_back(other);
-        }
-    }
-    return targets;
+// the private networks' broadcasts only (AnnounceTargets)
+std::vector<uint32_t> FindTargets() {
+    return AnnounceTargets(net::LocalInterfaces(), DefaultRoute());
 }
 
 void Announce(State& state, socket_t s, const GameInfo& game, const std::vector<uint32_t>& to) {
@@ -200,7 +187,7 @@ void Drain(socket_t s) {
 void Run() {
     State& state = TheState();
     const bool setting = settings::Startup().lan_play_announce;
-    Targets targets;
+    std::vector<uint32_t> targets;
     auto next_targets = Clock::now();
     auto next_announce = Clock::now();
     std::string logged_reason = "(none yet)";
@@ -218,10 +205,10 @@ void Run() {
                 std::lock_guard lock(state.mutex);
                 state.join.Update(game.online, now);
                 reason = WhyNotAnnouncing(game, setting, state.join.Joined(),
-                                          targets.private_address);
+                                          !targets.empty());
                 state.announcing = reason.empty();
             }
-            if (reason.empty()) Announce(state, state.discovery, game, targets.broadcasts);
+            if (reason.empty()) Announce(state, state.discovery, game, targets);
             // a change of reason is logged once, as Discord's joinability is
             if (reason != logged_reason) {
                 if (reason.empty()) {

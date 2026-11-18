@@ -12,8 +12,8 @@
 // (its own port, carried in the announcement for the clock channel). Once a
 // second it announces this game, if it's online with room in its band, no song
 // playing and not in another game's band (lan_play_protocol.h's
-// WhyNotAnnouncing), to 255.255.255.255 and the other networks' broadcasts; it
-// keeps the hosts it hears in a HostList. Joining one is Liveless's own join
+// WhyNotAnnouncing), to the broadcasts of the networks with a private address
+// only (AnnounceTargets); it keeps the hosts it hears in a HostList. Joining one is Liveless's own join
 // (liveless_join.h), so the host needs nothing but to be online.
 //
 // The sockets and the thread are src/Net/lan_play.cpp's; the game's side (what

@@ -319,7 +319,7 @@ TEST_CASE("each reason not to announce is told") {
     CHECK(WhyNotAnnouncing(game, false, false, true) == "lan_play_announce is off");
     CHECK(WhyNotAnnouncing(game, true, true, true) == "this game joined another's band");
     CHECK(WhyNotAnnouncing(game, true, false, false) ==
-          "this PC's address on the network isn't a private one");
+          "this PC is on no network with a private address");
     game.in_song = true;
     CHECK(WhyNotAnnouncing(game, true, false, true) == "a song is playing");
     game = Hosting();
@@ -425,4 +425,46 @@ TEST_CASE("a join turned away isn't a band joined") {
     // and with no join, nothing to forget
     join.Failed();
     CHECK_FALSE(join.Joined());
+}
+
+namespace {
+
+band3::net::Interface Iface(uint32_t address, uint32_t netmask) {
+    band3::net::Interface i;
+    i.address = address;
+    i.netmask = netmask;
+    i.up = true;
+    i.broadcast = true;
+    return i;
+}
+
+constexpr uint32_t kAllOnes = 0xFFFFFFFFu;
+
+}  // namespace
+
+TEST_CASE("announcements go only to networks with a private address") {
+    const uint32_t lan = Ip(192, 168, 1, 5), wifi = Ip(10, 0, 0, 7), public_ip = Ip(203, 0, 113, 9);
+    const band3::net::Interface interfaces[] = {
+        Iface(lan, Ip(255, 255, 255, 0)),
+        Iface(wifi, Ip(255, 255, 255, 0)),
+        Iface(public_ip, Ip(255, 255, 255, 0)),
+    };
+    // the default route is the private LAN: 255.255.255.255 leaves by it, and
+    // the other private network gets its own broadcast; the public one nothing
+    auto targets = AnnounceTargets(interfaces, lan);
+    CHECK(targets == std::vector<uint32_t>{kAllOnes, Ip(10, 0, 0, 255)});
+
+    // a public default route: no 255.255.255.255, which would leave by it
+    targets = AnnounceTargets(interfaces, public_ip);
+    CHECK(targets == std::vector<uint32_t>{Ip(192, 168, 1, 255), Ip(10, 0, 0, 255)});
+}
+
+TEST_CASE("no private network, no announcement") {
+    const uint32_t public_ip = Ip(203, 0, 113, 9);
+    const band3::net::Interface interfaces[] = {Iface(public_ip, Ip(255, 255, 255, 0))};
+    CHECK(AnnounceTargets(interfaces, public_ip).empty());
+    // no default route and no interfaces listed (Windows lists none)
+    CHECK(AnnounceTargets({}, 0).empty());
+    // Windows: a private default route alone
+    CHECK(AnnounceTargets({}, Ip(192, 168, 1, 5)) == std::vector<uint32_t>{kAllOnes});
 }
