@@ -93,6 +93,9 @@
 #include "src/settings.h"
 #include "game_state.h"
 #include "test_commands.h"
+#include "harness_input.h"
+#include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_scancode.h>
 
 namespace band3::test {
 
@@ -1663,36 +1666,20 @@ public:
         return error;
     }
 
-    // As the window gets keys with focus: SDL's events, handed to the window
-    // as its app context does (SDL only sends keys to the focused window).
-    // Each key goes down, then its character if the window was taking text as
-    // it went down (SDL makes the text before the window sees the key), then
-    // up. Tokens are as test_commands.h's TypeKeys says.
+    // As the window gets keys with focus: SDL's events for the window, pushed
+    // onto SDL's queue (harness_input.h), so they reach it whether or not it
+    // has focus. Each key goes down, then its character if the window was
+    // taking text as it went down (SDL makes the text before the window sees
+    // the key), then up. Tokens are as test_commands.h's TypeKeys says.
     std::string TypeKeys(const std::vector<std::string>& tokens) override {
-        auto* window = static_cast<rex::ui::WindowSDL*>(window_);
-        if (!window) return "no window";
-        OnUIThread([&] {
+        if (!harness_input::HasWindow()) return "no window";
+        {
             input::TypeAsFocused(true);
-            const auto press = [window](SDL_Scancode scancode, SDL_Keycode key, bool shift,
-                                        char text) {
-                const bool taking_text = window->IsTextInputActive();
-                SDL_Event event{};
-                event.type = SDL_EVENT_KEY_DOWN;
-                event.key.scancode = scancode;
-                event.key.key = key;
-                event.key.mod = shift ? SDL_KMOD_LSHIFT : SDL_KMOD_NONE;
-                event.key.down = true;
-                window->HandleKeyEvent(event);
-                if (text && taking_text) {
-                    const char typed[2] = {text, 0};
-                    SDL_Event text_event{};
-                    text_event.type = SDL_EVENT_TEXT_INPUT;
-                    text_event.text.text = typed;
-                    window->HandleTextInputEvent(text_event);
-                }
-                event.type = SDL_EVENT_KEY_UP;
-                event.key.down = false;
-                window->HandleKeyEvent(event);
+            const auto press = [](SDL_Scancode scancode, SDL_Keycode key, bool shift, char text) {
+                const bool taking_text = harness_input::TakingText();
+                harness_input::Key(scancode, key, shift, true);
+                if (text && taking_text) harness_input::Text(text);
+                harness_input::Key(scancode, key, shift, false);
             };
             for (const std::string& token : tokens) {
                 if (token.starts_with('{')) {
@@ -1733,69 +1720,31 @@ public:
                 }
             }
             input::TypeAsFocused(false);
-        });
+        }
         return {};
     }
 
-    // As the window gets the mouse with focus: SDL's events, in its window
-    // coordinates (the window's pixels over its pixel density), handed to the
-    // window as its app context does. The pointer stays where it was moved.
+    // As the window gets the mouse with focus: SDL's events for the window, in
+    // its window coordinates, pushed onto SDL's queue (harness_input.h). The
+    // pointer stays where it was moved.
     std::string MouseMove(int32_t x, int32_t y) override {
         mouse_x_ = x;
         mouse_y_ = y;
-        const auto move = [&](rex::ui::WindowSDL& window, float scale) {
-            SDL_Event event{};
-            event.type = SDL_EVENT_MOUSE_MOTION;
-            event.motion.x = float(x) * scale;
-            event.motion.y = float(y) * scale;
-            window.HandleMouseEvent(event);
-        };
-        std::string error = MouseEvent(move);
-        // The window keeps its pixel density to itself: the first move goes as
-        // if it were 1, and where the pointer landed says what it is
-        if (error.empty() && !mouse_scale_) {
-            const input::HoverPointer landed = input::LastHoverPointer();
-            mouse_scale_ = landed.moves && landed.x > 0 && x > 0 ? float(x) / float(landed.x) : 1.0f;
-            if (std::abs(mouse_scale_ - 1.0f) > 0.01f) error = MouseEvent(move);
-        }
-        return error;
+        return MouseEvent([&] { return harness_input::MouseMove(x, y); });
     }
 
     std::string MouseClick(bool right) override {
-        return MouseEvent([&](rex::ui::WindowSDL& window, float scale) {
-            SDL_Event event{};
-            event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-            event.button.button = uint8_t(right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
-            event.button.down = true;
-            event.button.clicks = 1;
-            event.button.x = float(mouse_x_) * scale;
-            event.button.y = float(mouse_y_) * scale;
-            window.HandleMouseEvent(event);
-            event.type = SDL_EVENT_MOUSE_BUTTON_UP;
-            event.button.down = false;
-            window.HandleMouseEvent(event);
-        });
+        return MouseEvent([&] { return harness_input::MouseClick(mouse_x_, mouse_y_, right); });
     }
 
     std::string MouseWheel(int notches) override {
-        return MouseEvent([&](rex::ui::WindowSDL& window, float scale) {
-            SDL_Event event{};
-            event.type = SDL_EVENT_MOUSE_WHEEL;
-            event.wheel.y = float(notches);
-            event.wheel.mouse_x = float(mouse_x_) * scale;
-            event.wheel.mouse_y = float(mouse_y_) * scale;
-            window.HandleMouseEvent(event);
-        });
+        return MouseEvent([&] { return harness_input::MouseWheel(mouse_x_, mouse_y_, notches); });
     }
 
     std::optional<MouseView> MouseRows() override {
-        rex::ui::Window* window = window_;
-        if (!window) return std::nullopt;
-        uint32_t width = 0, height = 0;
-        OnUIThread([&] {
-            width = window->GetActualPhysicalWidth();
-            height = window->GetActualPhysicalHeight();
-        });
+        const auto size = harness_input::PixelSize();
+        if (!size) return std::nullopt;
+        const uint32_t width = uint32_t(size->first), height = uint32_t(size->second);
         const auto report = mouse_hover::RequestReport(width, height, std::chrono::seconds(2));
         if (!report) return std::nullopt;
         MouseView view;
@@ -1941,24 +1890,14 @@ private:
         app_context_->CallInUIThreadSynchronous(function);
     }
 
-    // hands the window a mouse event, on the UI thread, as a focused window's
-    // (MouseAsFocused); `scale` takes the window's pixels to SDL's window
-    // coordinates (mouse_scale_)
-    std::string MouseEvent(const std::function<void(rex::ui::WindowSDL&, float)>& send) {
-        auto* window = static_cast<rex::ui::WindowSDL*>(window_);
-        if (!window) return "no window";
-        std::string error;
-        OnUIThread([&] {
-            const uint32_t physical = window->GetActualPhysicalWidth();
-            if (!physical) {
-                error = "the window is minimized (window offscreen restores it)";
-                return;
-            }
-            input::MouseAsFocused(true);
-            send(*window, mouse_scale_ ? mouse_scale_ : 1.0f);
-            input::MouseAsFocused(false);
-        });
-        return error;
+    // sends a mouse event to the window as a focused window's (MouseAsFocused)
+    std::string MouseEvent(const std::function<bool()>& send) {
+        if (!harness_input::HasWindow()) return "no window";
+        if (!harness_input::PixelSize()) return "the window is minimized (window offscreen restores it)";
+        input::MouseAsFocused(true);
+        const bool sent = send();
+        input::MouseAsFocused(false);
+        return sent ? std::string() : "SDL's event queue refused the event";
     }
 
     static std::string SourceName(rex::cvar::Source source) {

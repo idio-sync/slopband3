@@ -408,6 +408,17 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, 
 - Task 1: complete — ImGuiDialogIsAHostDialog, ImGuiDialogClosedInItsDraw,
   ImGuiTexturesCarryTheirPixels RED→GREEN (sdk 27/27); band3 builds with the host set in OnInit
   and cleared in OnShutdown (no dialog is made yet, so no game check).
+- Ruling: Task 4 (harness input) before Tasks 2-3 — their game checks drive the UI with harness
+  keys — cost if wrong: none, order only.
+- Task 4: Ruling: the harness's keys, text and mouse are SDL events pushed onto SDL's queue
+  for band3's window (src/Test/harness_input.h), which the SDK's SDL UI driver delivers like a
+  player's, focused or not; pushed text comes from a 1024-slot ring since SDL copies the event,
+  not necessarily its text — cost if wrong: the SDK drops input for an unfocused window, seen at
+  Task 3's check.
+- Task 4: Ruling: harness screenshots of the emulated picture stay off until Milestone C (its
+  open question: the advisor's capture path or window capture) — cost if wrong: render_* and
+  other screenshot scripts can't run until C; the *_noshot copies cover gameplay meanwhile.
+- Task 4: input part done (band3 builds; checked in game with Task 3's dialogs).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

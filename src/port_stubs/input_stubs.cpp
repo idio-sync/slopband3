@@ -35,6 +35,8 @@ HoverPointer LastHoverPointer() { return {}; }
 
 void TypeAsFocused(bool) {}
 
+void MouseAsFocused(bool) {}
+
 void AddGameInputBlocker(rex::input::InputSystem&) {}
 void RemoveGameInputBlocker(rex::input::InputSystem&) {}
 void ApplyInputSettings() {}
