@@ -1,6 +1,7 @@
 #include "band3_input_driver.h"
 
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -42,21 +43,49 @@ void AddIfSetUp(LegacyAdapter& adapter, std::unique_ptr<rex::input::InputDriver>
   adapter.Add(std::move(driver));
 }
 
+class Band3InputDriver;
+
+// the running driver, for FindBand3Device
+std::mutex g_running_mutex;
+Band3InputDriver* g_running = nullptr;
+
 // band3's input driver: its own drivers, in v0.10's order and under its settings
 // (src/Input/input_system.cpp's Build). Settings changes apply at the next start
 // until the settings screens come back (Milestone D); v0.11 assigns the players.
 class Band3InputDriver final : public LegacyAdapter {
  public:
+  ~Band3InputDriver() override { Forget(); }
+
+  void Shutdown() override {
+    Forget();
+    LegacyAdapter::Shutdown();
+  }
+
   rex::Result<void> Initialize(rex::IDriverContext& context) override {
+    {
+      std::lock_guard lock(g_running_mutex);
+      g_running = this;
+    }
     AddIfSetUp(*this, CreateVirtualInstrumentDriver(), "virtual instrument");
     if (REXCVAR_GET(xbox360_wireless_adapter)) {
       AddIfSetUp(*this, CreateXbox360WirelessDriver(), "Xbox 360 wireless adapter");
     }
-    if (REXCVAR_GET(hid_instruments)) AddIfSetUp(*this, CreateHidInstrumentDriver(), "HID instruments");
+    if (REXCVAR_GET(hid_instruments)) {
+      AddIfSetUp(*this, CreateHidInstrumentDriver(), "HID instruments");
+      // v0.10's input system skipped SDL's copies of them (IsSdlCopyOfHidInstrument);
+      // v0.11 only merges pads with a serial, which these have none of
+      HideHidInstrumentsFromSdl();
+    }
     if (REXCVAR_GET(midi_drums)) AddIfSetUp(*this, CreateMidiDrumsDriver(), "MIDI drums");
     if (REXCVAR_GET(midi_keys)) AddIfSetUp(*this, CreateMidiKeysDriver(), "MIDI keys");
     if (REXCVAR_GET(midi_guitar)) AddIfSetUp(*this, CreateMidiGuitarDriver(), "MIDI guitar");
     return LegacyAdapter::Initialize(context);
+  }
+
+ private:
+  void Forget() {
+    std::lock_guard lock(g_running_mutex);
+    if (g_running == this) g_running = nullptr;
   }
 };
 
@@ -89,6 +118,11 @@ class Module final : public rex::IModule, public rex::IDriverModule {
 rex::IModule& Band3InputModule() {
   static Module module;
   return module;
+}
+
+std::optional<LegacyAdapter::Found> FindBand3Device(const rex::hid::PadInfo& info) {
+  std::lock_guard lock(g_running_mutex);
+  return g_running ? g_running->FindByPadInfo(info) : std::nullopt;
 }
 
 }  // namespace band3::input

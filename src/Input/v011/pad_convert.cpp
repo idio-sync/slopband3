@@ -45,6 +45,17 @@ rex::hid::PadCapabilities ToPadCaps(const rex::xam::X_INPUT_CAPABILITIES& x) {
   return caps;
 }
 
+rex::xam::X_INPUT_CAPABILITIES ToXCaps(const rex::hid::PadCapabilities& caps) {
+  rex::xam::X_INPUT_CAPABILITIES x{};
+  x.type = 1;
+  x.sub_type = caps.subtype;
+  x.flags = caps.flags;
+  x.gamepad = ToXState(caps.supported, 0).gamepad;
+  x.vibration.left_motor_speed = caps.motors.left_motor;
+  x.vibration.right_motor_speed = caps.motors.right_motor;
+  return x;
+}
+
 rex::xam::X_INPUT_VIBRATION ToXVibration(const rex::hid::PadVibration& v) {
   rex::xam::X_INPUT_VIBRATION x{};
   x.left_motor_speed = v.left_motor;

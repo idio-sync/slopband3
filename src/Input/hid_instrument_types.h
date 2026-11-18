@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include "instruments.h"
 #include "ps3_instruments.h"
 
@@ -48,6 +50,10 @@ std::optional<HidInstrumentType> IdentifyGipInstrument(uint16_t vendor, uint16_t
 // either of the above: the HID ids and the Xbox One ids don't overlap
 std::optional<HidInstrumentType> IdentifyInstrument(uint16_t vendor, uint16_t product,
                                                     uint16_t release);
+
+// SDL's SDL_GAMECONTROLLER_IGNORE_DEVICES value: `existing` (what was set
+// already, kept first) and each of `known`'s USB ids once, as 0xVVVV/0xPPPP
+std::string SdlIgnoreList(std::span<const KnownHidInstrument> known, std::string_view existing);
 
 // whether the device needs Ps3ProEnableReports before it sends its keys or
 // frets: the PS3 keyboards, Pro Guitars and MIDI Pro Adapters in those modes

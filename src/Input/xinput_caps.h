@@ -45,5 +45,8 @@ std::optional<Caps360> MatchWindowsCaps(const XInputGuidIds& ids,
 // backend reads and Windows has a match; otherwise nothing. Windows only;
 // remembers a kit's answer, which can't change while it's plugged in.
 std::optional<Caps360> WindowsDrumCaps(std::string_view guid, const Caps360& reported);
+// the same for a drum kit known by its USB ids and subtype, as v0.11 reports a
+// player's pad (rexglue 0.11 port: its SDL driver gives no GUID)
+std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds& ids, const Caps360& reported);
 
 }

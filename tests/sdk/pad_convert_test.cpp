@@ -49,6 +49,26 @@ TEST_CASE("PadCapsFromX") {
   CHECK(caps.motors.right_motor == 0);
 }
 
+// what v0.11 reports for a player, back as the XInput caps band3's hooks read
+TEST_CASE("XCapsFromPad") {
+  rex::hid::PadCapabilities caps;
+  caps.subtype = 0x08;
+  caps.flags = 0x0002;
+  caps.supported.buttons = 0xF3FF;
+  caps.supported.thumb_ly = -32768;
+  caps.supported.right_trigger = 0xFF;
+  caps.motors.right_motor = 0xFFFF;
+  const rex::xam::X_INPUT_CAPABILITIES x = ToXCaps(caps);
+  CHECK(x.type == 1);  // XINPUT_DEVTYPE_GAMEPAD
+  CHECK(x.sub_type == 0x08);
+  CHECK(uint16_t(x.flags) == 0x0002);
+  CHECK(uint16_t(x.gamepad.buttons) == 0xF3FF);
+  CHECK(int16_t(x.gamepad.thumb_ly) == -32768);
+  CHECK(x.gamepad.right_trigger == 0xFF);
+  CHECK(uint16_t(x.vibration.right_motor_speed) == 0xFFFF);
+  CHECK(uint16_t(x.vibration.left_motor_speed) == 0);
+}
+
 TEST_CASE("VibrationToX") {
   const rex::xam::X_INPUT_VIBRATION x = ToXVibration(rex::hid::PadVibration{0x1234, 0xFEDC});
   CHECK(uint16_t(x.left_motor_speed) == 0x1234);

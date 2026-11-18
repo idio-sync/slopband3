@@ -14,6 +14,8 @@
 #include <vector>
 #include <rex/logging/logger.h>
 
+#include <cstdio>
+
 namespace band3::input {
 
 namespace {
@@ -99,7 +101,16 @@ std::set<std::string, std::less<>> g_missed;
 
 std::optional<Caps360> WindowsDrumCaps(std::string_view guid, const Caps360& reported) {
     const auto ids = XInputIdsFromGuid(guid);
-    if (!ids || ids->subtype != kSubtypeDrums) return std::nullopt;
+    if (!ids) return std::nullopt;
+    return WindowsDrumCaps(*ids, reported);
+}
+
+std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds& ids_in, const Caps360& reported) {
+    const XInputGuidIds* ids = &ids_in;
+    if (ids->subtype != kSubtypeDrums) return std::nullopt;
+    char key_text[16];
+    std::snprintf(key_text, sizeof(key_text), "%04x%04x%02x", ids->vendor, ids->product, ids->subtype);
+    const std::string_view guid = key_text;
 
     std::lock_guard<std::mutex> lock(g_mutex);
     auto found = g_found.find(guid);
@@ -137,6 +148,7 @@ std::optional<Caps360> WindowsDrumCaps(std::string_view guid, const Caps360& rep
 namespace band3::input {
 
 std::optional<Caps360> WindowsDrumCaps(std::string_view, const Caps360&) { return std::nullopt; }
+std::optional<Caps360> WindowsDrumCaps(const XInputGuidIds&, const Caps360&) { return std::nullopt; }
 
 }
 

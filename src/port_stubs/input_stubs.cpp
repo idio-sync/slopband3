@@ -1,8 +1,9 @@
-// rexglue 0.11 port stub, removed by milestone B (band3's input as v0.11 hid
-// drivers): what the rest of band3 calls in Input/input_system.cpp,
+// rexglue 0.11 port stub: what the rest of band3 calls in Input/input_system.cpp,
 // mouse_menus_driver.cpp and keyboard_search_driver.cpp, which BAND3_PORT_STUBS
-// leaves out (see README.md). There's no band3 input system: every answer is
-// "none" and the SDK's own hid drivers read the pads.
+// leaves out (see README.md). Milestone B moved the player reads to
+// src/Input/v011/game_input.cpp; what's left here is the launcher's and the
+// dialogs' (player settings, remaps, the mouse in menus, keyboard search), which
+// come back with Milestone D. Each answers "none".
 
 #include <cstdint>
 #include <optional>
@@ -14,17 +15,9 @@
 
 namespace band3::input {
 
-rex::input::InputSystem* GameInputSystem() { return nullptr; }
-
 bool GameInputBlocked() { return false; }
 
 bool RemapPlayers(const PlayerRoute&) { return false; }
-
-uint8_t GameGuitarSubtype(uint32_t, uint8_t reported) { return reported; }
-
-std::vector<InputDevice> PlayerDevices() { return {}; }
-
-std::optional<Caps360> GameDrumCaps(uint32_t, const Caps360&) { return std::nullopt; }
 
 void SetKeyboardSearchMode(keyboard_search::Mode) {}
 

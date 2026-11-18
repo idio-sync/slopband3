@@ -2,6 +2,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_guid.h>
 #include <SDL3/SDL_hidapi.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_joystick.h>
 #include <algorithm>
 #include <atomic>
@@ -620,6 +621,15 @@ bool StartHidCapture(uint64_t id, std::chrono::seconds length) {
 std::string LastHidCaptureMessage() {
     std::lock_guard<std::mutex> lock(g_capture_message_mutex);
     return g_capture_message;
+}
+
+void HideHidInstrumentsFromSdl() {
+    std::string list(SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES) ? SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES) : "");
+    if (g_reading_hid) list = SdlIgnoreList(KnownHidInstruments(), list);
+    if (g_reading_gip) list = SdlIgnoreList(KnownGipInstruments(), list);
+    if (list.empty()) return;
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, list.c_str());
+    REXLOG_INFO("HID instruments: SDL leaves the instruments band3 reads itself alone");
 }
 
 bool IsSdlCopyOfHidInstrument(const DeviceInfo& device) {

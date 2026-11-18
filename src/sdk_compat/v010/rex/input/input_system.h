@@ -1,6 +1,8 @@
-// Port stub (rexglue 0.11 port, removed by Milestone B): rexglue v0.10's input
-// system, which band3's InputSystem extended. Every pad reads as not connected;
-// in Milestone A the SDK's own hid system serves the game.
+// Port stand-in (rexglue 0.11 port): rexglue v0.10's input system, which band3's
+// hooks and dialogs read a player through. Since Milestone B the player reads
+// (GetCapabilities, GetState) and the UI block go to v0.11's rex::hid input
+// system (src/Input/v011/game_input.cpp); the rest still answers "not
+// connected" until the launcher and dialogs come back (Milestone D).
 // See src/sdk_compat/v010/README.md.
 #pragma once
 
@@ -26,10 +28,9 @@ class InputSystem {
   void AddDriver(std::unique_ptr<InputDriver>) {}
   void AttachWindow(rex::ui::Window*) {}
   void SetActiveCallback(std::function<bool()>) {}
-  X_RESULT GetCapabilities(uint32_t, uint32_t, X_INPUT_CAPABILITIES*) {
-    return kernel::X_ERROR_DEVICE_NOT_CONNECTED;
-  }
-  X_RESULT GetState(uint32_t, X_INPUT_STATE*) { return kernel::X_ERROR_DEVICE_NOT_CONNECTED; }
+  // a player's pad (0-3), as v0.11 reports it
+  X_RESULT GetCapabilities(uint32_t user, uint32_t flags, X_INPUT_CAPABILITIES* out);
+  X_RESULT GetState(uint32_t user, X_INPUT_STATE* out);
   X_RESULT GetStateForUI(uint32_t, X_INPUT_STATE*) {
     return kernel::X_ERROR_DEVICE_NOT_CONNECTED;
   }
@@ -37,8 +38,8 @@ class InputSystem {
   X_RESULT GetKeystroke(uint32_t, uint32_t, X_INPUT_KEYSTROKE*) {
     return kernel::X_ERROR_DEVICE_NOT_CONNECTED;
   }
-  void AddUIInputBlocker() {}
-  void RemoveUIInputBlocker() {}
+  void AddUIInputBlocker();
+  void RemoveUIInputBlocker();
   void RefreshDevices() {}
   template <typename Policy>
   void SetFocusPolicy(Policy) {}

@@ -97,6 +97,19 @@ TEST_CASE("Xbox One and HID ids don't overlap, so a capture's ids say which it i
     }
 }
 
+// SDL's SDL_GAMECONTROLLER_IGNORE_DEVICES list, so the instruments band3
+// reads itself aren't a second player through the SDK's SDL driver
+TEST_CASE("SDL ignore list names each instrument once, in SDL's format") {
+    const KnownHidInstrument known[] = {
+        {0x12BA, 0x0200, HidInstrumentType::kPs3Guitar, "a"},
+        {0x1BAD, 0x3010, HidInstrumentType::kPs3Guitar, "b"},
+        {0x12BA, 0x0200, HidInstrumentType::kPs3Guitar, "a again"},
+    };
+    CHECK(SdlIgnoreList(known, "") == "0x12BA/0x0200,0x1BAD/0x3010");
+    CHECK(SdlIgnoreList(known, "0x045E/0x028E") == "0x045E/0x028E,0x12BA/0x0200,0x1BAD/0x3010");
+    CHECK(SdlIgnoreList({}, "0x045E/0x028E") == "0x045E/0x028E");
+}
+
 TEST_CASE("Xbox One guitar frets land on RB3's slots") {
     for (int fret = 0; fret < kFretCount; fret++) {
         const Gamepad360 g = GuitarState(Guitar().Byte(kFrets, static_cast<uint8_t>(1 << fret)));

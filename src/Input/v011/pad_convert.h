@@ -12,6 +12,8 @@ namespace band3::input {
 rex::hid::PadState ToPadState(const rex::xam::X_INPUT_STATE& x);
 rex::xam::X_INPUT_STATE ToXState(const rex::hid::PadState& pad, uint32_t packet);
 rex::hid::PadCapabilities ToPadCaps(const rex::xam::X_INPUT_CAPABILITIES& x);
+// a gamepad's (type 1), with the subtype v0.11 reported
+rex::xam::X_INPUT_CAPABILITIES ToXCaps(const rex::hid::PadCapabilities& caps);
 rex::xam::X_INPUT_VIBRATION ToXVibration(const rex::hid::PadVibration& v);
 
 }  // namespace band3::input

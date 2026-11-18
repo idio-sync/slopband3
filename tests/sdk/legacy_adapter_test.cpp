@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <vector>
@@ -141,4 +142,51 @@ TEST_CASE("RevisionChangesWithDevices") {
   devices.clear();
   adapter.EnumerateDevices(devices);
   CHECK(adapter.GetDeviceRevision() == after);
+}
+
+// v0.11 only enumerates a driver whose revision changed, so a device that
+// appears later (a dongle the scanner finds, a MIDI port, a replug) has to
+// change the revision by itself
+TEST_CASE("RevisionSeesDevicesWithoutEnumerate") {
+  LegacyAdapter adapter;
+  adapter.set_scan_interval(std::chrono::milliseconds(0));
+  auto driver = std::make_unique<FakeDriver>();
+  FakeDriver* d = driver.get();
+  adapter.Add(std::move(driver));
+  std::vector<rex::hid::PadDevice> devices;
+  adapter.EnumerateDevices(devices);
+  const auto before = adapter.GetDeviceRevision();
+  d->devices = {Device(9, "keys")};
+  const auto plugged = adapter.GetDeviceRevision();
+  CHECK(plugged != before);
+  CHECK(adapter.GetDeviceRevision() == plugged);
+  d->devices.clear();
+  CHECK(adapter.GetDeviceRevision() != plugged);
+}
+
+// the PadInfo v0.11 reports for a player names band3's device behind it
+TEST_CASE("PadInfoFindsDevice") {
+  LegacyAdapter adapter;
+  auto first = std::make_unique<FakeDriver>();
+  auto second = std::make_unique<FakeDriver>();
+  first->devices = {Device(5, "guitar")};
+  second->devices = {Device(7, "drums")};
+  adapter.Add(std::move(first));
+  adapter.Add(std::move(second));
+  std::vector<rex::hid::PadDevice> devices;
+  adapter.EnumerateDevices(devices);
+  REQUIRE(devices.size() == 2);
+  CHECK(devices[0].info.vendor == LegacyAdapter::kPadVendor);
+  CHECK(devices[0].info.product != devices[1].info.product);
+
+  auto drums = adapter.FindByPadInfo(devices[1].info);
+  REQUIRE(drums.has_value());
+  CHECK(drums->driver == 1);
+  CHECK(uint64_t(drums->info.id) == 7);
+  CHECK(drums->info.name == "drums");
+
+  rex::hid::PadInfo sdl;
+  sdl.vendor = 0x045E;
+  sdl.product = devices[1].info.product;
+  CHECK_FALSE(adapter.FindByPadInfo(sdl).has_value());
 }

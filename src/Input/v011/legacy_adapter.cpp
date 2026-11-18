@@ -2,8 +2,6 @@
 
 #include "pad_convert.h"
 
-#include <rex/logging/logger.h>
-
 namespace band3::input {
 
 namespace {
@@ -14,7 +12,7 @@ rex::Error NotConnected() {
 
 }  // namespace
 
-rex::u64 LegacyAdapter::IdFor(size_t driver, rex::u64 legacy) {
+rex::u64 LegacyAdapter::IdFor(size_t driver, rex::u64 legacy) const {
   const auto key = std::make_pair(driver, legacy);
   if (auto it = ids_.find(key); it != ids_.end()) return it->second;
   // the driver's own id when it's free, else one made from it and the driver's place
@@ -27,6 +25,21 @@ rex::u64 LegacyAdapter::IdFor(size_t driver, rex::u64 legacy) {
   return id;
 }
 
+rex::u16 LegacyAdapter::ProductFor(rex::u64 id) const {
+  if (auto it = products_.find(id); it != products_.end()) return it->second;
+  // the next number no device has; after 65535 devices they come round again,
+  // taking the numbers of devices long gone
+  rex::u16 product = next_product_;
+  while (product == 0 || (product_ids_.count(product) && connected_.count(product_ids_[product]))) {
+    product++;
+  }
+  next_product_ = rex::u16(product + 1);
+  if (auto old = product_ids_.find(product); old != product_ids_.end()) products_.erase(old->second);
+  products_[id] = product;
+  product_ids_[product] = id;
+  return product;
+}
+
 bool LegacyAdapter::Owner(rex::hid::PadDeviceID id, size_t& driver,
                           rex::input::DeviceId& legacy) const {
   const auto it = owners_.find(id.value);
@@ -36,9 +49,55 @@ bool LegacyAdapter::Owner(rex::hid::PadDeviceID id, size_t& driver,
   return true;
 }
 
+void LegacyAdapter::ScanLocked(std::vector<rex::hid::PadDevice>* out) const {
+  std::vector<rex::u64> ids;
+  std::map<rex::u64, Found> connected;
+  for (size_t d = 0; d < drivers_.size(); d++) {
+    std::vector<rex::input::DeviceInfo> found;
+    drivers_[d]->EnumerateDevices(found);
+    for (rex::input::DeviceInfo& info : found) {
+      const rex::u64 id = IdFor(d, rex::u64(info.id));
+      ids.push_back(id);
+      if (out) {
+        rex::hid::PadDevice device;
+        device.id.value = id;
+        device.name = info.name;
+        device.info.type = rex::hid::PadType::kX360;
+        device.info.vendor = kPadVendor;
+        device.info.product = ProductFor(id);
+        out->push_back(std::move(device));
+      } else {
+        ProductFor(id);
+      }
+      connected.insert_or_assign(id, Found{d, std::move(info)});
+    }
+  }
+  connected_ = std::move(connected);
+  last_scan_ = Clock::now();
+  if (ids != last_ids_) {
+    last_ids_ = std::move(ids);
+    revision_++;
+  }
+}
+
 void LegacyAdapter::Add(std::unique_ptr<rex::input::InputDriver> driver) {
   std::lock_guard lock(mutex_);
   drivers_.push_back(std::move(driver));
+}
+
+void LegacyAdapter::set_scan_interval(std::chrono::milliseconds interval) {
+  std::lock_guard lock(mutex_);
+  scan_interval_ = interval;
+}
+
+std::optional<LegacyAdapter::Found> LegacyAdapter::FindByPadInfo(const rex::hid::PadInfo& info) const {
+  if (info.vendor != kPadVendor) return std::nullopt;
+  std::lock_guard lock(mutex_);
+  const auto id = product_ids_.find(info.product);
+  if (id == product_ids_.end()) return std::nullopt;
+  const auto found = connected_.find(id->second);
+  if (found == connected_.end()) return std::nullopt;
+  return found->second;
 }
 
 rex::Result<void> LegacyAdapter::Initialize(rex::IDriverContext&) {
@@ -48,31 +107,18 @@ rex::Result<void> LegacyAdapter::Initialize(rex::IDriverContext&) {
 void LegacyAdapter::Shutdown() {
   std::lock_guard lock(mutex_);
   drivers_.clear();
+  connected_.clear();
 }
 
 rex::u64 LegacyAdapter::GetDeviceRevision() const {
   std::lock_guard lock(mutex_);
+  if (!last_scan_ || Clock::now() - *last_scan_ >= scan_interval_) ScanLocked(nullptr);
   return revision_;
 }
 
 void LegacyAdapter::EnumerateDevices(std::vector<rex::hid::PadDevice>& out) {
   std::lock_guard lock(mutex_);
-  std::vector<rex::u64> ids;
-  for (size_t d = 0; d < drivers_.size(); d++) {
-    std::vector<rex::input::DeviceInfo> found;
-    drivers_[d]->EnumerateDevices(found);
-    for (const rex::input::DeviceInfo& info : found) {
-      rex::hid::PadDevice device;
-      device.id.value = IdFor(d, rex::u64(info.id));
-      device.name = info.name;
-      ids.push_back(device.id.value);
-      out.push_back(std::move(device));
-    }
-  }
-  if (ids != last_ids_) {
-    last_ids_ = std::move(ids);
-    revision_++;
-  }
+  ScanLocked(&out);
 }
 
 rex::Result<rex::hid::PadState> LegacyAdapter::GetDeviceState(rex::hid::PadDeviceID id) {

@@ -1,4 +1,6 @@
 #include "hid_instrument_types.h"
+#include <algorithm>
+#include <cstdio>
 #include "gip_instruments.h"
 #include "ps4_instruments.h"
 
@@ -66,6 +68,21 @@ constexpr KnownHidInstrument kKnownGip[] = {
 std::span<const KnownHidInstrument> KnownHidInstruments() { return kKnown; }
 
 std::span<const KnownHidInstrument> KnownGipInstruments() { return kKnownGip; }
+
+std::string SdlIgnoreList(std::span<const KnownHidInstrument> known, std::string_view existing) {
+    std::string list(existing);
+    for (size_t i = 0; i < known.size(); i++) {
+        const bool seen = std::any_of(known.begin(), known.begin() + i, [&](const KnownHidInstrument& k) {
+            return k.vendor == known[i].vendor && k.product == known[i].product;
+        });
+        if (seen) continue;
+        char entry[16];
+        std::snprintf(entry, sizeof(entry), "0x%04X/0x%04X", known[i].vendor, known[i].product);
+        if (!list.empty()) list += ',';
+        list += entry;
+    }
+    return list;
+}
 
 std::optional<HidInstrumentType> IdentifyGipInstrument(uint16_t vendor, uint16_t product) {
     for (const auto& known : kKnownGip) {

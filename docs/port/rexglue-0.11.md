@@ -2,9 +2,12 @@
 
 ## Resume here (any session, after compaction or a restart)
 
-State: Milestone A done (boots to "press start" on the emulated GPU). Next: B, then F, D, C.
-Milestone B in progress: plan `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-b.md`;
-done tasks are the ones with a "Milestone B ledger" line below and a commit in git log.
+State: Milestones A and B done (A: boots on the emulated GPU; B: band3's instruments as v0.11
+hid drivers, songs play). Next: F, then D, C. F's plan goes to
+`docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md`; done tasks are the ones with a
+"Milestone F ledger" line below and a commit in git log. Port-only harness scripts (no
+screenshots, Deluxe's settings error dismissed while game:\ is read-only):
+`out/port/{boot,song,multi,midikeys}_noshot.b3t` (git-ignored; copies of tests/game ones).
 Read, in order: this section, "Milestone A result", the Milestone A ledger at the end,
 `src/port_stubs/README.md` (what each milestone restores), then `git log --oneline e60bed8..`.
 
@@ -252,6 +255,42 @@ The table is in `src/sdk_compat/kernel.h`'s header comment. Beyond it:
   script was run from there. The overlay is Milestone F's (game_writes.cpp) — cost if wrong: none
   for B; F's check must show the screen gone and Deluxe's settings saved.
   The temporary "input DEBUG" log is removed.
+- Task 6: final review by a fresh opus reviewer (5c33866..9ddc438, checked against v0.11.0's
+  public source). Findings and the fix pass:
+  - Final: fixed (Critical) the adapter's revision changed only inside EnumerateDevices, which
+    v0.11 calls only after a revision change, so devices found later (HID dongles, MIDI ports,
+    replugs, a harness `p2 instrument`) never reached the game — GetDeviceRevision now asks the
+    drivers itself, every 250 ms — RevisionSeesDevicesWithoutEnumerate RED→GREEN, sdk 23/23.
+    In game: multi_noshot.b3t (player 2 plugs in on the main menu, both play) and the MIDI
+    keyboard joining after boot both pass.
+  - Final: fixed (Important) SDL's copy of an instrument band3's HID driver reads would be a
+    second player (v0.11 merges pads only by XInput slot or serial) — with the HID driver up,
+    band3 adds the known HID/Xbox One instrument ids to SDL_GAMECONTROLLER_IGNORE_DEVICES before
+    the SDL driver starts (the log shows band3's driver first) — "SDL ignore list…" RED→GREEN,
+    unit 1908/1908. Not seen in game: no dongle here.
+  - Final: fixed (Important) input_stubs.cpp still answered "none" for GameInputSystem,
+    PlayerDevices, GameGuitarSubtype and GameDrumCaps, so Pro Keys/Guitar, guitar_type, 360 drum
+    caps over SDL, pro-extra bytes and the overshell power-off were off — src/Input/v011/
+    game_input.cpp serves them over rex::hid::IInputSystem (GetState/GetCapabilities/GetPadInfo);
+    band3's devices carry PadInfo vendor 0xB3B3 and a per-device product so band3 finds its
+    device behind a player — PadInfoFindsDevice and XCapsFromPad RED→GREEN, sdk 23/23. In game:
+    midikeys_noshot.b3t (tests/game/midi_keys.b3t to its first score) scores on Easy Pro Keys,
+    and the log names "band3 virtual Guitar" behind players 1 and 2.
+  - Final: Ruling: v0.11's SDL pads come without a GUID, so GameGuitarSubtype's "native" subtype
+    is band3's devices' only, and GameDrumCaps matches Windows' kits by the PadInfo's USB ids and
+    the reported subtype — cost if wrong: a 360 guitar on SDL whose subtype SDL misreports keeps
+    it; a kit SDL reports as a gamepad gets no Windows caps.
+  - Final: Ruling: Stage Kits are SDL gamepads on v0.11 and take a player (v0.10 skipped them);
+    left until D's player assignment — cost if wrong: a Stage Kit user's kit is a player until D
+    (the kits are untested on hardware anyway).
+  - Final: Ruling (reviewer declined to judge): XamAlloc flags other than 0x04000000 go to the
+    system heap, as v0.10's XAM served them; the SDK never frees a title's XamAlloc block itself
+    (it reaches title blocks only through the export) — cost if wrong: a stale g_ours entry.
+  - Final: minor (deferred): the adapter's id tables keep an entry per device ever seen (a few
+    dozen bytes per reconnect).
+  - Final: minor (deferred): xam_alloc.cpp leaves r3 and *out untouched if the SDK's
+    XamAlloc/XamFree export didn't resolve (logged at startup).
+- Milestone B: done.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
