@@ -1,2 +1,4 @@
 # shell scripts run under bash (Git Bash, MSYS2, Linux), which CRLF line endings break
 *.sh text eol=lf
+# patches git apply takes byte for byte (tools/sdk/build_patched_sdk.py), whose files are LF
+*.patch text eol=lf
