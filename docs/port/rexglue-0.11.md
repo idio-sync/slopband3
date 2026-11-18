@@ -979,6 +979,21 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   and "in game, the others keep their players ..." (the older "a controller left out feeds no
   player" now says GameStarted for its in-game half); band3_tests 1935/1935. In game: boot + song
   pass; no controllers here to leave out (E's ruling), so the close-up itself is unit-checked only.
+- Steam Input copies and the Santroller Stage Kit in HID mode (E's rulings: "no SDL GUID on
+  v0.11", "no release number"): v0.11's PadDevice ids are the SDK's own counter, so band3 lists
+  SDL's gamepads itself (SDL_GetGamepads and the ...ForID queries; the SDK's driver has each open,
+  so SDL_GetGamepadFromID gives the serial) and matches each of the SDK's pads by name, USB ids,
+  serial and, on an XInput slot, player index (MatchSdlGamepad; none when two fit). From the match:
+  the release number (SDL_GetGamepadProductVersionForID) into ClassifySdlPad, which now also calls
+  a Santroller whose release's high byte is 9 a Stage Kit (lights::IsSantrollerStageKit); the GUID
+  into SteamPadFor, a copy feeding no player (SeatSource::steam_copy, skipped as if never
+  connected, InputDevice::steam_copy shown). The seat driver now runs PrepareSteamInput before the
+  SDK's SDL driver starts and StartSteamPadWatch after, whose callback rescans
+  (SeatDriver::SourcesChanged): both lived in v0.10's input_system.cpp, left out on v0.11, so the
+  Steam rule was inert. Unit tests "a Santroller Stage Kit in HID mode is told by its release
+  number", "a Steam pad that copies a controller feeds no player ...", "SDL's gamepad for one the
+  SDK lists ..." RED (stubs) → GREEN; band3_tests 2008/2008. In game: boot + song pass (no SDL pads
+  here). Hardware-untested: a Santroller in HID mode, Steam Input on Linux (Linux unbuilt).
 - Main merged in (2026-11-18, the user's "proceed" to the suggested order): main's 8 commits
   since the fork (b127f1c: casual timing, Deluxe counts per shared-part player, PipeWire audio
   and mic watchdog, USB mic reopen, VR settings in Graphics, nightly updates in place from the

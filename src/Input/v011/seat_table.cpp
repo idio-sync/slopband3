@@ -1,5 +1,7 @@
 #include "seat_table.h"
 
+#include "src/Lights/stagekit.h"
+
 #include <cctype>
 #include <cstdio>
 #include <utility>
@@ -60,9 +62,10 @@ bool LeftOutByV010Entry(std::string_view list, const SeatSource& s) {
 }  // namespace
 
 SdlPadFacts ClassifySdlPad(std::string_view name, uint16_t vendor, uint16_t product, uint8_t sdl_subtype,
-                           std::optional<uint8_t> windows_subtype) {
+                           std::optional<uint8_t> windows_subtype, std::optional<uint16_t> release) {
     SdlPadFacts facts;
-    facts.stage_kit = sdl_subtype == kStageKitSubtype || windows_subtype == kStageKitSubtype;
+    facts.stage_kit = sdl_subtype == kStageKitSubtype || windows_subtype == kStageKitSubtype ||
+                      (release && lights::IsSantrollerStageKit(vendor, product, *release));
     facts.deck = IsSteamDeckControls(name, vendor, product);
     return facts;
 }
@@ -95,7 +98,7 @@ bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& optio
     bool another = false;
     for (size_t i = 0; i < n; i++) {
         const SeatSource& s = sources_[i];
-        if (s.skipped || s.kind == DeviceKind::kVirtual) continue;
+        if (s.skipped || s.steam_copy || s.kind == DeviceKind::kVirtual) continue;
         left_out[i] = IsLeftOut(options_.left_out, LeftOutKey(s.name, s.guid)) ||
                       LeftOutByV010Entry(options_.left_out, s);
         deck[i] = s.deck;
@@ -111,7 +114,7 @@ bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& optio
         if (s.kind == DeviceKind::kVirtual && s.virtual_player > 0) {
             slot.kind = SlotDevice::Kind::kVirtual;
             slot.virtual_player = s.virtual_player;
-        } else if (s.skipped || left_out[i] || deck[i]) {
+        } else if (s.skipped || s.steam_copy || left_out[i] || deck[i]) {
             slot.kind = SlotDevice::Kind::kSkipped;
         }
     }
@@ -132,6 +135,7 @@ bool SeatTable::Assign(std::vector<SeatSource> sources, const SeatOptions& optio
         devices[i].kind = sources_[i].kind;
         devices[i].left_out = left_out[i];
         devices[i].deck_aside = deck[i];
+        devices[i].steam_copy = sources_[i].steam_copy;
     }
     std::array<std::vector<uint64_t>, kPlayers> next;
     for (uint32_t player = 0; player < kPlayers; player++) {
@@ -162,5 +166,19 @@ const std::vector<uint64_t>& SeatTable::Player(uint32_t player) const {
 }
 
 std::vector<InputDevice> SeatTable::Devices() const { return devices_; }
+
+std::optional<uint32_t> MatchSdlGamepad(const std::vector<SdlGamepadInfo>& gamepads, std::string_view name,
+                                        uint16_t vendor, uint16_t product, std::string_view serial,
+                                        int xinput_slot) {
+    std::optional<uint32_t> found;
+    int matches = 0;
+    for (const SdlGamepadInfo& pad : gamepads) {
+        if (pad.vendor != vendor || pad.product != product || pad.serial != serial || pad.name != name) continue;
+        if (xinput_slot >= 0 && pad.player_index != xinput_slot) continue;
+        found = pad.id;
+        matches++;
+    }
+    return matches == 1 ? found : std::nullopt;
+}
 
 }  // namespace band3::input

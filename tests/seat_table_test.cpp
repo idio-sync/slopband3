@@ -113,6 +113,45 @@ TEST_CASE("in game, the others keep their players over a controller left out") {
     CHECK(table.Player(0) == Keys{1});
 }
 
+// v0.11 gives no release number, so band3 reads it from SDL (MatchSdlGamepad):
+// a Santroller in HID mode reports what it is in its release's high byte
+TEST_CASE("a Santroller Stage Kit in HID mode is told by its release number") {
+    CHECK(ClassifySdlPad("Santroller", 0x1209, 0x2882, 0x01, std::nullopt, uint16_t(0x0900)).stage_kit);
+    CHECK_FALSE(ClassifySdlPad("Santroller", 0x1209, 0x2882, 0x01, std::nullopt, uint16_t(0x0200)).stage_kit);
+    CHECK_FALSE(ClassifySdlPad("Santroller", 0x1209, 0x2882, 0x01, std::nullopt, std::nullopt).stage_kit);
+}
+
+TEST_CASE("a Steam pad that copies a controller feeds no player, as if it had never connected") {
+    SeatTable table;
+    SeatSource copy = Pad(1, "Steam Virtual Gamepad");
+    copy.steam_copy = true;
+    table.Assign({copy, Pad(2, "Guitar")}, {});
+    CHECK(table.Player(0) == Keys{2});
+    for (const InputDevice& d : table.Devices()) {
+        if (d.id == 1) {
+            CHECK(d.steam_copy);
+            CHECK(d.player == 0);
+        }
+    }
+}
+
+TEST_CASE("SDL's gamepad for one the SDK lists: by USB ids, serial and name, then XInput slot") {
+    const std::vector<SdlGamepadInfo> pads = {
+        {11, "Xbox 360 Controller", 0x045e, 0x028e, "", 0},
+        {12, "Xbox 360 Controller", 0x045e, 0x028e, "", 1},
+        {13, "Santroller", 0x1209, 0x2882, "SN1", -1},
+        {14, "Rock Band Guitar", 0x1bad, 0x0002, "", -1},
+        {15, "Rock Band Guitar", 0x1bad, 0x0002, "", -1},
+    };
+    CHECK(MatchSdlGamepad(pads, "Santroller", 0x1209, 0x2882, "SN1", -1) == 13u);
+    // twins on XInput slots: the slot tells them apart
+    CHECK(MatchSdlGamepad(pads, "Xbox 360 Controller", 0x045e, 0x028e, "", 1) == 12u);
+    // twins without serials or slots can't be told apart
+    CHECK(MatchSdlGamepad(pads, "Rock Band Guitar", 0x1bad, 0x0002, "", -1) == std::nullopt);
+    // nothing like it
+    CHECK(MatchSdlGamepad(pads, "Drums", 0x1bad, 0x0003, "", -1) == std::nullopt);
+}
+
 TEST_CASE("the Deck's own controls play alone, and sit out beside another") {
     SeatSource deck = Pad(1, "Steam Deck");
     deck.deck = true;

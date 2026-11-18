@@ -42,6 +42,9 @@ public:
     // the title launched: changes to the controllers left out keep the others'
     // players from now on (SeatTable::GameStarted)
     void GameStarted();
+    // what's known of the sources changed outside their drivers' revisions (a
+    // Steam pad found to copy a controller): looked at again now
+    void SourcesChanged();
     // every controller, with the player it feeds (PlayerDevices)
     std::vector<InputDevice> Devices() const;
     // one controller by its key (InputDevice::id), as its driver reads it

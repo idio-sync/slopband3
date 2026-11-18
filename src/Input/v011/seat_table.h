@@ -37,7 +37,27 @@ struct SeatSource {
     int virtual_player = 0;  // 1-4 for a virtual instrument
     bool skipped = false;    // SDL's copy of a HID instrument, a Stage Kit
     bool deck = false;       // a Steam Deck's own controls (IsSteamDeckControls)
+    // a Steam Input pad that copies a controller SDL reads itself
+    // (steam_input.h): it feeds none, as if it had never connected
+    bool steam_copy = false;
 };
+
+// what SDL says of one of its gamepads, for finding the one behind a pad the
+// SDK lists (v0.11's PadDevice has no SDL id, GUID or release number)
+struct SdlGamepadInfo {
+    uint32_t id = 0;  // SDL_JoystickID
+    std::string name;
+    uint16_t vendor = 0;
+    uint16_t product = 0;
+    std::string serial;
+    int player_index = -1;  // the XInput slot on Windows
+};
+// SDL's gamepad for a pad the SDK lists: the one with its USB ids, serial and
+// name, and for a pad on an XInput slot, that player index; nullopt unless
+// exactly one fits (two of one model without serials can't be told apart)
+std::optional<uint32_t> MatchSdlGamepad(const std::vector<SdlGamepadInfo>& gamepads, std::string_view name,
+                                        uint16_t vendor, uint16_t product, std::string_view serial,
+                                        int xinput_slot);
 
 // what an SDL pad is, from what v0.11 gives: SDL's subtype for it and, for one
 // on an XInput slot, the subtype Windows' XInput reports there (SDL reads a
@@ -46,8 +66,11 @@ struct SdlPadFacts {
     bool stage_kit = false;  // band3 lights it; no player
     bool deck = false;       // a Steam Deck's own controls
 };
+// `release`: the device's release number (bcdDevice) where SDL has it, which a
+// Santroller in HID mode says it's a Stage Kit in
 SdlPadFacts ClassifySdlPad(std::string_view name, uint16_t vendor, uint16_t product, uint8_t sdl_subtype,
-                           std::optional<uint8_t> windows_subtype);
+                           std::optional<uint8_t> windows_subtype,
+                           std::optional<uint16_t> release = std::nullopt);
 
 // an SDL pad's stand-in for a GUID in left_out_controllers' keys: its USB ids
 // and, where it has one, its serial (two of one model without serials can't be

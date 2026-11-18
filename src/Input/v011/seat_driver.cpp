@@ -9,10 +9,13 @@
 #include <string>
 #include <utility>
 
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_guid.h>
 #include <rex/driver_module.h>
 #include <rex/logging/logger.h>
 
 #include "src/Input/hid_instruments.h"
+#include "src/Input/steam_input.h"
 #include "src/Input/midi_drums_driver.h"
 #include "src/Input/midi_guitar_driver.h"
 #include "src/Input/midi_keys_driver.h"
@@ -61,6 +64,52 @@ DeviceKind KindOf(const rex::input::DeviceInfo& device) {
     if (IsMidiKeys(device)) return DeviceKind::kMidiKeys;
     if (IsMidiGuitar(device)) return DeviceKind::kMidiGuitar;
     return DeviceKind::kPad;
+}
+
+// SDL's gamepads as SDL lists them: v0.11's SDL driver gives a pad no SDL id,
+// GUID or release number, which band3's Stage Kit and Steam Input rules read.
+// The SDK's driver has each open, so its serial is there too. Any thread (SDL
+// locks its joysticks).
+std::vector<SdlGamepadInfo> ListSdlGamepads() {
+    std::vector<SdlGamepadInfo> out;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    if (!ids) return out;
+    for (int i = 0; i < count; i++) {
+        SdlGamepadInfo pad;
+        pad.id = ids[i];
+        const char* name = SDL_GetGamepadNameForID(ids[i]);
+        pad.name = name ? name : "";
+        pad.vendor = SDL_GetGamepadVendorForID(ids[i]);
+        pad.product = SDL_GetGamepadProductForID(ids[i]);
+        pad.player_index = SDL_GetGamepadPlayerIndexForID(ids[i]);
+        if (SDL_Gamepad* open = SDL_GetGamepadFromID(ids[i])) {
+            const char* serial = SDL_GetGamepadSerial(open);
+            pad.serial = serial ? serial : "";
+        }
+        out.push_back(std::move(pad));
+    }
+    SDL_free(ids);
+    return out;
+}
+
+// what SDL has of the gamepad behind one of its driver's pads, when exactly
+// one fits (MatchSdlGamepad)
+struct SdlPadExtra {
+    std::optional<uint16_t> release;  // bcdDevice, where SDL has it
+    std::string guid;                 // SDL_GUIDToString's
+};
+std::optional<SdlPadExtra> SdlExtraFor(const std::vector<SdlGamepadInfo>& gamepads,
+                                       const rex::hid::PadDevice& device) {
+    const auto id = MatchSdlGamepad(gamepads, device.name, device.info.vendor, device.info.product,
+                                    device.identity.serial, device.identity.xinput_slot);
+    if (!id) return std::nullopt;
+    SdlPadExtra extra;
+    if (const uint16_t release = SDL_GetGamepadProductVersionForID(*id)) extra.release = release;
+    char guid[33] = {};
+    SDL_GUIDToString(SDL_GetGamepadGUIDForID(*id), guid, sizeof(guid));
+    extra.guid = guid;
+    return extra;
 }
 
 }  // namespace
@@ -171,6 +220,7 @@ struct SeatDriver::Impl {
         for (const auto& [key, src] : sources) by_order.emplace_back(src.order, key);
         std::sort(by_order.begin(), by_order.end());
         std::vector<SeatSource> seats;
+        const std::vector<SdlGamepadInfo> sdl_gamepads = sdl ? ListSdlGamepads() : std::vector<SdlGamepadInfo>{};
         for (const auto& [order, key] : by_order) {
             const Source& src = sources.at(key);
             SeatSource s;
@@ -180,12 +230,20 @@ struct SeatDriver::Impl {
                 rex::u8 subtype = 0x01;
                 if (auto caps = sdl->GetDeviceCapabilities(src.id)) subtype = caps->subtype;
                 const int slot = src.device.identity.xinput_slot;
+                const auto extra = SdlExtraFor(sdl_gamepads, src.device);
                 const SdlPadFacts facts =
                     ClassifySdlPad(src.device.name, src.device.info.vendor, src.device.info.product, subtype,
-                                   slot >= 0 ? WindowsXInputSubtype(slot) : std::nullopt);
+                                   slot >= 0 ? WindowsXInputSubtype(slot) : std::nullopt,
+                                   extra ? extra->release : std::nullopt);
                 // band3 lights a Stage Kit itself; no player
                 s.skipped = facts.stage_kit;
                 s.deck = facts.deck;
+                // a Steam Input pad copying a controller SDL reads itself (Linux,
+                // steam_input_direct)
+                if (extra) {
+                    const auto steam = SteamPadFor(extra->guid);
+                    s.steam_copy = steam && steam->copy;
+                }
                 if (s.skipped) s.kind = DeviceKind::kStageKit;
                 s.vendor = src.device.info.vendor;
                 s.product = src.device.info.product;
@@ -280,7 +338,10 @@ rex::Result<void> SeatDriver::Initialize(rex::IDriverContext& context) {
     if (REXCVAR_GET(midi_guitar)) AddIfSetUp(s.band3, CreateMidiGuitarDriver(), "MIDI guitar");
     if (auto r = s.band3.Initialize(context); !r) return r;
 
-    // the SDK's SDL driver, as band3's source for every other pad
+    // the SDK's SDL driver, as band3's source for every other pad; before it
+    // looks for gamepads, the controllers Steam Input hides shown to SDL
+    // (Linux, steam_input_direct; v0.10's input_system did it)
+    PrepareSteamInput();
     if (s.factory) {
         auto drivers = rex::SelectDrivers(*s.factory, rex::DriverType::kInput, "sdl3", context);
         if (drivers && !drivers->empty()) {
@@ -292,9 +353,21 @@ rex::Result<void> SeatDriver::Initialize(rex::IDriverContext& context) {
                         drivers ? std::string("none") : drivers.error().GetDescription());
         }
     }
-    std::lock_guard lock(g_running_mutex);
-    g_running = this;
+    {
+        std::lock_guard lock(g_running_mutex);
+        g_running = this;
+    }
+    // a Steam pad turning out to copy a controller (or not) assigns the players
+    // again (Linux, steam_input_direct; nothing elsewhere)
+    StartSteamPadWatch([] { WithSeatDriver([](SeatDriver& seats) { seats.SourcesChanged(); }); });
     return rex::Ok();
+}
+
+void SeatDriver::SourcesChanged() {
+    Impl& s = *impl_;
+    std::lock_guard lock(s.mutex);
+    s.stale = true;
+    s.RefreshLocked();
 }
 
 void SeatDriver::Shutdown() {
