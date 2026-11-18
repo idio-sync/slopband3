@@ -106,6 +106,7 @@ add_executable(band3_tests
     package_files_test.cpp
     game_overlay_paths_test.cpp
     enumerated_items_test.cpp
+    window_capture_test.cpp
     save_import_test.cpp
     profiles_test.cpp
     json_test.cpp
@@ -195,6 +196,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/package_files.cpp
     ${BAND3_ROOT}/src/Content/game_overlay_paths.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
+    ${BAND3_ROOT}/src/Test/window_capture_pixels.cpp
     ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp

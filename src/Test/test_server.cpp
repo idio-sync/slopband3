@@ -94,6 +94,7 @@
 #include "game_state.h"
 #include "test_commands.h"
 #include "harness_input.h"
+#include "window_capture.h"
 #include "src/Launcher/binds.h"
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_scancode.h>
@@ -407,29 +408,11 @@ public:
         return {};
     }
 
-    // the emulated GPU's picture, at the guest's size
+    // the emulated GPU's picture: rexglue 0.11 keeps its presenter to itself,
+    // so it's the window's, captured (window_capture.h), overlays and all, at
+    // the window's size
     std::string EmulatedPicture(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height) {
-        // rexglue 0.11 port: v0.11 keeps the emulated GPU's presenter to itself;
-        // band3's own capture comes with Milestone C
-        rex::ui::Presenter* presenter = nullptr;
-        if (!presenter) return "there is no picture to capture yet (rexglue 0.11 port)";
-        rex::ui::RawImage image;
-        if (!presenter->CaptureGuestOutput(image) || !image.width || !image.height) {
-            return "the game hasn't drawn a frame yet";
-        }
-        // R8 G8 B8 X8 rows to RGBA, R in the low byte
-        rgba.resize(size_t(image.width) * image.height);
-        for (uint32_t y = 0; y < image.height; y++) {
-            const uint8_t* row = image.data.data() + y * image.stride;
-            for (uint32_t x = 0; x < image.width; x++) {
-                const uint8_t* p = row + x * 4;
-                rgba[size_t(y) * image.width + x] =
-                    p[0] | (p[1] << 8) | (p[2] << 16) | 0xFF000000u;
-            }
-        }
-        width = image.width;
-        height = image.height;
-        return {};
+        return CaptureGameWindow(rgba, width, height);
     }
 
     // The native renderer's picture: while it draws the window, the next

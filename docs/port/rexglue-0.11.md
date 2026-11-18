@@ -521,6 +521,12 @@ renderer-advisor's outline (2026-11-18), summarized:
   (gpu.driver is startup-only), and the pre-title present if Task 4 shows it's the SDK's.
 - Risks: presentation threading (pacing logic re-expressed in WaitForFrame; 120 Hz numbers will
   move), same-D3D12-device for SDL_GPU zero-copy, device loss now band3's to detect (DRED).
+- Task 1: complete — "window capture's BGRA rows as RGBA" RED→GREEN (unit 1915/1915); the
+  harness's emulated (and plain, under emulated) screenshot is an in-process window capture
+  (src/Test/window_capture.h, PrintWindow PW_CLIENTONLY|PW_RENDERFULLCONTENT). In game, window
+  off-screen: tests/game/boot.b3t passes with its screenshots, real game frames (1280x720).
+  Ruling: the capture is the window's (overlays included, window-sized, minimized refused) —
+  cost if wrong: emulated pictures differ in size from v0.10's guest-sized ones for pairs.py.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the
