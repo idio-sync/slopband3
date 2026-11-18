@@ -1,7 +1,7 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/types.h>
-#include <fmt/format.h>
+#include <format>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -101,7 +101,7 @@ MicState ReadMicState(uint8_t* base, uint32_t mic) {
 }
 
 std::string Describe(const MicState& s) {
-    return fmt::format("{}, gain {:.2f}, sensitivity {:.2f}, detector gain {:.2f}, volume {:.2f}{}, "
+    return std::format("{}, gain {:.2f}, sensitivity {:.2f}, detector gain {:.2f}, volume {:.2f}{}, "
                        "output gain {:.2f}",
                        s.running ? "running" : "NOT running", s.gain, s.sensitivity,
                        s.detector_gain, s.volume, s.muted ? " (muted)" : "", s.output_gain);
@@ -163,7 +163,7 @@ void CheckMicStates(uint8_t* base, const char* where) {
 // the guest return addresses: the caller's, and the two above it as each saved
 // its link register at -8 from its caller's stack pointer (the back chain)
 std::string Callers(const PPCContext& ctx, uint8_t* base) {
-    std::string text = fmt::format("{:08X}", static_cast<uint32_t>(ctx.lr));
+    std::string text = std::format("{:08X}", static_cast<uint32_t>(ctx.lr));
     uint32_t sp = ctx.r1.u32;
     for (int depth = 0; depth < 2; depth++) {
         const uint32_t back = REX_LOAD_U32(sp);
@@ -171,7 +171,7 @@ std::string Callers(const PPCContext& ctx, uint8_t* base) {
         if (back <= sp || back - sp > 0x10000) break;
         const uint32_t lr = REX_LOAD_U32(back - 8);
         if (lr < 0x82000000 || lr >= 0x84000000) break;
-        text += fmt::format(" < {:08X}", lr);
+        text += std::format(" < {:08X}", lr);
         sp = back;
     }
     return text;
@@ -205,7 +205,7 @@ void Report(uint8_t* base, const char* why) {
             const double rms_db = Db(std::sqrt(sum / static_cast<double>(samples)));
             const double peak_db = Db(peak / 32768.0);
             if (rms_db >= kVoiceRmsDb && peak_db >= kVoicePeakDb) fed_voice = true;
-            fed_text += fmt::format("; band3 fed mic slot {} {:.1f} s at {:.0f} dBFS RMS, peak {:.0f}",
+            fed_text += std::format("; band3 fed mic slot {} {:.1f} s at {:.0f} dBFS RMS, peak {:.0f}",
                                     i + 1, samples / static_cast<double>(kSampleRate), rms_db,
                                     peak_db);
         }
@@ -219,7 +219,7 @@ void Report(uint8_t* base, const char* why) {
             std::string state;
             for (int i = 0; i < kSlots; i++) {
                 if (g_known_mic[i]) {
-                    state += fmt::format("; mic slot {}: {}", i + 1, Describe(g_known_state[i]));
+                    state += std::format("; mic slot {}: {}", i + 1, Describe(g_known_state[i]));
                 }
             }
             REXLOG_WARN("Mic health: band3 fed a voice the game didn't hear ({}){}",

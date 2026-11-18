@@ -10,10 +10,10 @@
 #include <vector>
 #include <SDL3/SDL_guid.h>
 #include <SDL3/SDL_joystick.h>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/input/device_assignment.h>
 #include <rex/input/input_system.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "guitar_type.h"
 #include "hid_instruments.h"
 #include "input_backend.h"

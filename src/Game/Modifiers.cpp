@@ -1,5 +1,5 @@
 #include "Modifiers.h"
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <mutex>
@@ -34,7 +34,7 @@ uint32_t Intern(PPCContext& ctx, uint8_t* base, const char* name) {
 }
 
 bool Active(PPCContext& ctx, uint8_t* base, const char* name) {
-    const uint32_t mgr = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, kTheModifierMgrPtr);
+    const uint32_t mgr = *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, kTheModifierMgrPtr);
     const uint32_t symbol = Intern(ctx, base, name);
     if (!mgr || !symbol) return false;
 

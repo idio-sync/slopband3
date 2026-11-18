@@ -1,8 +1,8 @@
 #include "scrobble.h"
 
 #include <SDL3/SDL_misc.h>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>

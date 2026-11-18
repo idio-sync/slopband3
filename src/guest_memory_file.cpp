@@ -1,6 +1,6 @@
 #include "guest_memory_file.h"
 
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #ifdef __linux__
 #include <sys/stat.h>

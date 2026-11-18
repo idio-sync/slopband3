@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
@@ -90,7 +90,7 @@ extern "C" REX_FUNC(RecentCmp__RecentTypeToOrigin) {
             if (index < g_origins.size()) origin = g_origins[index];
         }
         if (origin) {
-            *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, ctx.r3.u32) = origin;
+            *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, ctx.r3.u32) = origin;
             return;
         }
     }

@@ -21,8 +21,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include "settings.h"
 
 namespace band3::relaunch {

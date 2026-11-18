@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
@@ -54,7 +54,7 @@ constexpr uint32_t kFileTypeArk = 0;             // through NewFile, so loose fi
 thread_local bool t_reading_vert = false;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {
@@ -157,7 +157,7 @@ extern "C" REX_FUNC(op_shr_824186F0) {
 extern "C" REX_FUNC(BinStream__ReadVector3) {
     const uint32_t stream = ctx.r3.u32;
     __imp__BinStream__ReadVector3(ctx, base);
-    if (!t_reading_vert || *rex::memory::GuestPtr<rex::be<int32_t>*>(base, kRndMesh_gRev) != 34) {
+    if (!t_reading_vert || *rex::memory::GuestPtr<rex::BE<int32_t>*>(base, kRndMesh_gRev) != 34) {
         return;
     }
     // BinStream::ReadEndian(BinStream*, void* out, int size) into scratch

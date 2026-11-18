@@ -1,6 +1,6 @@
 #pragma once
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <cstdint>
 
 namespace band3 {

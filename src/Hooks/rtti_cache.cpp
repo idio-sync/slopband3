@@ -1,4 +1,4 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <cstdint>
 #include "generated/band3_init.h"

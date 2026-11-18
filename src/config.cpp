@@ -3,7 +3,7 @@
 #include "paths.h"
 #include "ThirdParty/inih/INIReader.h"
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <mutex>
 #include <fstream>

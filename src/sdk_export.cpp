@@ -1,5 +1,5 @@
 #include "sdk_export.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

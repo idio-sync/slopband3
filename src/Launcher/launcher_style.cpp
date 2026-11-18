@@ -1,7 +1,7 @@
 #include "launcher_style.h"
 #include "ui/theme.h"
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <algorithm>
 #include <array>
 #include <cstdio>

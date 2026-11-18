@@ -11,7 +11,7 @@
 // And the game's reads of its audio effects' parameters, answered without
 // waiting for the audio thread (audio_xapo_nonblocking, xapo_params.h).
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 

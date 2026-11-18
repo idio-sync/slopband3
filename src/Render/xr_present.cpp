@@ -5,8 +5,8 @@
 #include <chrono>
 #include <mutex>
 
-#include <fmt/format.h>
-#include <rex/logging.h>
+#include <format>
+#include <rex/logging/logger.h>
 
 #include "src/Render/vr_venue.h"
 #include "src/settings.h"
@@ -47,19 +47,19 @@ vr::VenueTracker g_venue;
 void LogVenue(const vr::VenueRef& r, float units) {
     std::string members;
     for (int m = 0; m < r.members; m++)
-        members += fmt::format("{}({:.0f},{:.0f},{:.0f})", m ? " " : "", r.member[m][0],
+        members += std::format("{}({:.0f},{:.0f},{:.0f})", m ? " " : "", r.member[m][0],
                                r.member[m][1], r.member[m][2]);
     std::string presets;
     for (vr::ViewMode mode :
          {vr::ViewMode::kFrontRow, vr::ViewMode::kOnStage, vr::ViewMode::kVenue}) {
         vr::Anchor a;
         if (!vr::PresetAnchor(mode, r, {}, units, a)) continue;
-        presets += fmt::format(" {} {:.0f},{:.0f},{:.0f},{:.0f}", vr::ViewModeName(mode),
+        presets += std::format(" {} {:.0f},{:.0f},{:.0f},{:.0f}", vr::ViewModeName(mode),
                                a.pos[0], a.pos[1], a.pos[2], a.yaw * 57.2957795f);
         // moved out of the world's geometry (ClearPlaces)
         const vr::Cleared& c = r.cleared[int(mode) - int(vr::ViewMode::kFrontRow)];
         if (c.before)
-            presets += fmt::format(" (moved {:.2f},{:.2f},{:.2f} m from {}{})",
+            presets += std::format(" (moved {:.2f},{:.2f},{:.2f} m from {}{})",
                                    c.shift[0] / units, c.shift[1] / units, c.shift[2] / units,
                                    vr::BlockedNames(c.before),
                                    c.after ? "; still " + vr::BlockedNames(c.after) : "");
@@ -246,7 +246,7 @@ std::string AdapterNames() {
         char name[256] = {};
         WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, name, sizeof(name) - 1, nullptr,
                             nullptr);
-        out += fmt::format("{}{:08x}:{:08x} {}", out.empty() ? "" : ", ",
+        out += std::format("{}{:08x}:{:08x} {}", out.empty() ? "" : ", ",
                            uint32_t(d.AdapterLuid.HighPart), d.AdapterLuid.LowPart, name);
     }
     return out;
@@ -459,7 +459,7 @@ bool Session::Impl::Make() {
     ici.enabledExtensionNames = extensions;
     SetState("starting the runtime");
     XrResult r = create_instance(&ici, &instance);
-    if (XR_FAILED(r)) return Fail(fmt::format("xrCreateInstance failed ({})", int(r)));
+    if (XR_FAILED(r)) return Fail(std::format("xrCreateInstance failed ({})", int(r)));
     if (!Load("xrDestroyInstance", destroy_instance) || !Load("xrGetSystem", get_system) ||
         !Load("xrGetSystemProperties", get_system_properties) ||
         !Load("xrGetInstanceProperties", get_instance_properties) ||
@@ -485,7 +485,7 @@ bool Session::Impl::Make() {
     XrInstanceProperties ip{XR_TYPE_INSTANCE_PROPERTIES};
     if (XR_SUCCEEDED(get_instance_properties(instance, &ip))) {
         std::lock_guard lock(stats_mutex);
-        stats.runtime = fmt::format("{} {}.{}.{}", ip.runtimeName,
+        stats.runtime = std::format("{} {}.{}.{}", ip.runtimeName,
                                     XR_VERSION_MAJOR(ip.runtimeVersion),
                                     XR_VERSION_MINOR(ip.runtimeVersion),
                                     XR_VERSION_PATCH(ip.runtimeVersion));
@@ -493,7 +493,7 @@ bool Session::Impl::Make() {
     XrSystemGetInfo sgi{XR_TYPE_SYSTEM_GET_INFO};
     sgi.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     r = get_system(instance, &sgi, &system);
-    if (XR_FAILED(r)) return Fail(fmt::format("no headset (xrGetSystem {})", int(r)));
+    if (XR_FAILED(r)) return Fail(std::format("no headset (xrGetSystem {})", int(r)));
     XrSystemProperties sp{XR_TYPE_SYSTEM_PROPERTIES};
     if (XR_SUCCEEDED(get_system_properties(instance, system, &sp))) {
         std::lock_guard lock(stats_mutex);
@@ -503,7 +503,7 @@ bool Session::Impl::Make() {
     XrGraphicsRequirementsD3D12KHR req{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D12_KHR};
     r = get_d3d12_requirements(instance, system, &req);
     if (XR_FAILED(r))
-        return Fail(fmt::format("xrGetD3D12GraphicsRequirementsKHR failed ({})", int(r)));
+        return Fail(std::format("xrGetD3D12GraphicsRequirementsKHR failed ({})", int(r)));
     const LUID luid = device->GetAdapterLuid();
     if (std::memcmp(&luid, &req.adapterLuid, sizeof(LUID)) != 0)
         REXLOG_WARN("vr: the runtime wants adapter {:08x}:{:08x}, the game's is {:08x}:{:08x} "
@@ -517,12 +517,12 @@ bool Session::Impl::Make() {
     sci.next = &binding;
     sci.systemId = system;
     r = create_session(instance, &sci, &session);
-    if (XR_FAILED(r)) return Fail(fmt::format("xrCreateSession failed ({})", int(r)));
+    if (XR_FAILED(r)) return Fail(std::format("xrCreateSession failed ({})", int(r)));
     XrReferenceSpaceCreateInfo rsci{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
     rsci.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
     rsci.poseInReferenceSpace.orientation.w = 1;
     r = create_space(session, &rsci, &local);
-    if (XR_FAILED(r)) return Fail(fmt::format("xrCreateReferenceSpace failed ({})", int(r)));
+    if (XR_FAILED(r)) return Fail(std::format("xrCreateReferenceSpace failed ({})", int(r)));
     if (!MakeSwapchains() || !MakePresent()) return false;
     REXLOG_INFO("vr: {} on {}, {}x{} an eye{}{}", stats.runtime, stats.system, width, height,
                 srgb_view ? " (sRGB images)" : "",
@@ -573,7 +573,7 @@ bool Session::Impl::MakeSwapchains() {
         ci.arraySize = 1;
         ci.mipCount = 1;
         XrResult r = create_swapchain(session, &ci, &e.swapchain);
-        if (XR_FAILED(r)) return Fail(fmt::format("xrCreateSwapchain failed ({})", int(r)));
+        if (XR_FAILED(r)) return Fail(std::format("xrCreateSwapchain failed ({})", int(r)));
         uint32_t n = 0;
         enumerate_images(e.swapchain, 0, &n, nullptr);
         std::vector<XrSwapchainImageD3D12KHR> images(n, {XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
@@ -1176,7 +1176,7 @@ bool Session::Present(FrameViews& f, void* const eye[2], void* hud,
         std::string what;
         for (int i = 0; i < pieces; i++) {
             const vr::HudPieceQuad& p = split->piece[i];
-            what += fmt::format("{}{} {:.2f} x {:.2f} m at {:.2f},{:.2f},{:.2f}", i ? "; " : "",
+            what += std::format("{}{} {:.2f} x {:.2f} m at {:.2f},{:.2f},{:.2f}", i ? "; " : "",
                                 vr::HudPieceName(p.kind), p.quad.size[0], p.quad.size[1],
                                 p.quad.pose.p[0], p.quad.pose.p[1], p.quad.pose.p[2]);
         }
@@ -1266,7 +1266,7 @@ void Session::Record(vr::FrameTiming& t) {
         return;
     }
     REXLOG_INFO("vr: slow {}{}", vr::Breakdown(t),
-                m.slow_unlogged ? fmt::format(" ({} more slow since the last logged)",
+                m.slow_unlogged ? std::format(" ({} more slow since the last logged)",
                                               m.slow_unlogged)
                                 : std::string());
     m.slow_logged = now;
@@ -1320,7 +1320,7 @@ std::string Session::MeasuredJson() {
     // the HUD panel: its pictures' drawing per picture, and spread over every
     // frame as the eyes' are, to set beside theirs
     const uint64_t renders = now.hud_renders - from.hud_renders;
-    const std::string hud = fmt::format(
+    const std::string hud = std::format(
         "{{\"renders\":{},\"copies\":{},\"layers\":{},\"recenters\":{},"
         "\"render_ms_per_render\":{:.3f},\"gpu_ms_per_render\":{:.3f},"
         "\"render_ms_per_frame\":{:.3f},\"gpu_ms_per_frame\":{:.3f},\"srgb_view\":{},"
@@ -1333,7 +1333,7 @@ std::string Session::MeasuredJson() {
         now.hud_split_frames - from.hud_split_frames,
         per(double(now.hud_pieces), double(from.hud_pieces),
             now.hud_split_frames - from.hud_split_frames));
-    return fmt::format(
+    return std::format(
         "{{\"state\":{},\"runtime\":{},\"system\":{},\"width\":{},\"height\":{},"
         "\"display_period_ms\":{:.3f},\"frames\":{},\"skipped\":{},\"hidden\":{},\"late\":{},"
         "\"wait_ms_per_frame\":{:.3f},\"render_ms_per_frame\":[{:.3f},{:.3f}],"

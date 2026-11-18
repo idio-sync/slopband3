@@ -1,10 +1,10 @@
 #include "src/Render/scene_capture.h"
 
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/dbg.h>
 #include <rex/graphics/command_processor.h>
 #include <rex/graphics/graphics_system.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
 
@@ -2592,7 +2592,7 @@ void LogGammaIfChanged(const GammaRamp& g) {
     GammaLut(g, lut);
     std::string curve;
     for (int v : {0, 4, 8, 16, 32, 64, 96, 128, 192, 255})
-        curve += fmt::format(" {}:{}/{}/{}", v, lut[0][v], lut[1][v], lut[2][v]);
+        curve += std::format(" {}:{}/{}/{}", v, lut[0][v], lut[1][v], lut[2][v]);
     REXLOG_INFO("native view: display gamma ramp {} (value: shown r/g/b){}",
                 g.mode == GammaRamp::kTable ? "table"
                 : g.mode == GammaRamp::kPwl ? "pwl"

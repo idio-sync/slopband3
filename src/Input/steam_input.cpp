@@ -15,8 +15,8 @@
 #include <SDL3/SDL_guid.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_joystick.h>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include "src/settings.h"
 #include "steam_pads.h"
 #include "xbox360_wireless_driver.h"

@@ -1,5 +1,5 @@
 #include <cmath>
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include "src/settings.h"
 
 // Like REX_HOOK, but runs the recompiled original when native_math is off.
@@ -10,7 +10,7 @@
       __imp__##subroutine(ctx, base);                                   \
       return;                                                           \
     }                                                                   \
-    rex::ppc::HostToGuestFunction<function>(ctx, base);                 \
+    rex::ppc::GuestToHostThunk<function>(ctx, base);                 \
   }
 
 // native replacements for recompiled PPC math functions
@@ -19,7 +19,7 @@
 // TODO: add proper matrix/vector3 structures to make this look cleaner
 
 // Normalize(Vector3* src, Vector3* dst)
-static void Normalize_Vector3(mapped_f32 src, mapped_f32 dst) {
+static void Normalize_Vector3(MappedF32 src, MappedF32 dst) {
 	f32 x = src[0];
 	f32 y = src[1];
 	f32 z = src[2];
@@ -39,7 +39,7 @@ static void Normalize_Vector3(mapped_f32 src, mapped_f32 dst) {
 
 BAND3_MATH_HOOK(_Normalize_Vector3, Normalize_Vector3)
 
-static void Normalize_Matrix3(mapped_f32 src, mapped_f32 dst) {
+static void Normalize_Matrix3(MappedF32 src, MappedF32 dst) {
 	Normalize_Vector3(src + 4, dst + 4);
 
 	f32 r1x = dst[4];
@@ -67,7 +67,7 @@ static void Normalize_Matrix3(mapped_f32 src, mapped_f32 dst) {
 BAND3_MATH_HOOK(_Normalize_Matrix3, Normalize_Matrix3)
 
 // Multiply(Matrix3* A, Matrix3* B, Matrix3* C)
-static void Multiply_Matrix3(mapped_f32 src_a, mapped_f32 src_b, mapped_f32 dst) {
+static void Multiply_Matrix3(MappedF32 src_a, MappedF32 src_b, MappedF32 dst) {
 	be_f32 a[3][3], b[3][3];
 	for (int i = 0; i < 3; i++) {
 		a[i][0] = src_a[i*4];	a[i][1] = src_a[i*4 + 1];	a[i][2] = src_a[i*4 + 2];
@@ -87,7 +87,7 @@ static void Multiply_Matrix3(mapped_f32 src_a, mapped_f32 src_b, mapped_f32 dst)
 BAND3_MATH_HOOK(_Multiply_Matrix3, Multiply_Matrix3)
 
 
-static void Interp_Vector3(mapped_f32 a, mapped_f32 b, f64 t, mapped_f32 dst) {
+static void Interp_Vector3(MappedF32 a, MappedF32 b, f64 t, MappedF32 dst) {
 	if (t == 0.0f) {
 		dst[0] = a[0];
 		dst[1] = a[1];
@@ -119,10 +119,10 @@ REX_HOOK_RAW(_Interp_Vector3) {
 		__imp___Interp_Vector3(ctx, base);
 		return;
 	}
-	mapped_f32 a = mapped_f32(rex::memory::GuestPtr<be_f32*>(base, ctx.r3.u32), ctx.r3.u32);
-	mapped_f32 b = mapped_f32(rex::memory::GuestPtr<be_f32*>(base, ctx.r4.u32), ctx.r4.u32);
+	MappedF32 a = MappedF32(rex::memory::GuestPtr<be_f32*>(base, ctx.r3.u32), ctx.r3.u32);
+	MappedF32 b = MappedF32(rex::memory::GuestPtr<be_f32*>(base, ctx.r4.u32), ctx.r4.u32);
 	f64 t = f64(ctx.f1.f64);
-	mapped_f32 dst = mapped_f32(rex::memory::GuestPtr<be_f32*>(base, ctx.r6.u32), ctx.r6.u32);
+	MappedF32 dst = MappedF32(rex::memory::GuestPtr<be_f32*>(base, ctx.r6.u32), ctx.r6.u32);
 
 	Interp_Vector3(a, b, t, dst);
 }

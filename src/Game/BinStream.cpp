@@ -1,5 +1,5 @@
 #include "src/Game/BinStream.h"
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <cstdint>
 #include <cstring>
 

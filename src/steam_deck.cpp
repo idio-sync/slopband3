@@ -1,8 +1,8 @@
 #include "steam_deck.h"
 #include <cstdlib>
 #include <string>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include "settings.h"
 
 #ifndef _WIN32

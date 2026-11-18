@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
@@ -53,11 +53,11 @@ constexpr uint32_t kDataArray_Line = 0xC;  // short
 constexpr uint32_t kFrame = 112;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
-    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
+    *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr) = value;
 }
 
 std::string_view GuestString(uint8_t* base, uint32_t addr) {
@@ -70,7 +70,7 @@ bool HoldsArray(uint32_t type) {
 }
 
 int16_t Load16(uint8_t* base, uint32_t addr) {
-    return static_cast<int16_t>(*rex::memory::GuestPtr<rex::be<uint16_t>*>(base, addr));
+    return static_cast<int16_t>(*rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, addr));
 }
 
 // a script command's file and line

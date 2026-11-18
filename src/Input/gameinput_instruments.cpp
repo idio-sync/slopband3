@@ -1,5 +1,5 @@
 #include "gameinput_instruments.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #ifdef BAND3_HAVE_GAMEINPUT
 

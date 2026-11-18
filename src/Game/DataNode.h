@@ -30,8 +30,8 @@ enum DataType {
 };
 
 struct DataNode {
-    rex::be<uint32_t> value;
-    rex::be<uint32_t> type; 
+    rex::BE<uint32_t> value;
+    rex::BE<uint32_t> type; 
 };
 
 

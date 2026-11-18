@@ -1,5 +1,5 @@
 #include "DataArray.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <bit>
 #include <optional>

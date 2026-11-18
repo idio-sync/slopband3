@@ -1,6 +1,6 @@
 #include "Symbol.h"
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <cstring>
 
 REX_EXTERN(Symbol__Symbol);

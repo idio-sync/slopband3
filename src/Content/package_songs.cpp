@@ -13,7 +13,7 @@
 #include <rex/filesystem.h>
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/file.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/system/xtypes.h>
 #include "src/config.h"

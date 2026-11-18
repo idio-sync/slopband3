@@ -45,7 +45,7 @@
 #include "src/Render/native_view.h"
 #include "src/Render/scene_capture.h"
 #include "src/settings.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 extern "C" void __imp__CamShot__DoHide(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__WorldDir__SetCrowds(PPCContext& ctx, uint8_t* base);
@@ -272,7 +272,7 @@ void EndStretch(bool song_over) {
         std::string walked;
         for (const Member& m : g_hold.members) {
             if (!m.homed_frames) continue;
-            walked += fmt::format("{}{:.2f} m, {:.0f} degrees (on average {:.2f} m, {:.0f})",
+            walked += std::format("{}{:.2f} m, {:.0f} degrees (on average {:.2f} m, {:.0f})",
                                   walked.empty() ? "" : "; ", m.farthest / 39.37f, m.turned,
                                   m.distance_sum / m.homed_frames / 39.37,
                                   m.turn_sum / m.homed_frames);

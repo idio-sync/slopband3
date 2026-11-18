@@ -11,8 +11,8 @@
 #include <thread>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_hidapi.h>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include "hotspot.h"
 #include "kit_sender.h"
 #include "pico_fleet.h"

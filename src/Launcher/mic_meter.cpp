@@ -7,7 +7,7 @@
 #include <array>
 #include <mutex>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/Audio/usb_mic.h"
 
 namespace band3::launcher {

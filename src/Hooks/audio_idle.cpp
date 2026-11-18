@@ -13,8 +13,8 @@
 // Structures are from rb3-xenon's src/system/synth and synth_xbox and the
 // recompiled code.
 
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/types.h>
 
 #include <algorithm>

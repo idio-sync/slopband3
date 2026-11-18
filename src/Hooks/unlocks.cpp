@@ -1,5 +1,5 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
@@ -37,11 +37,11 @@ constexpr uint32_t kExpert = 3;
 constexpr uint32_t kUnreachable = 999999999;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
-    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
+    *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr) = value;
 }
 
 PPCContext CallContext(const PPCContext& ctx) {

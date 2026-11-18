@@ -10,7 +10,7 @@
 // BeforeSelect (from scene_capture.cpp's Select hook) makes it look that
 // way. Resizing the window, the setting and F8 then apply at the next frame.
 
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <atomic>
 #include <cstdint>
 #include <cstring>

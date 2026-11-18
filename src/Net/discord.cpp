@@ -32,7 +32,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/Net/liveless_join.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"

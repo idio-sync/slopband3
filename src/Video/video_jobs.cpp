@@ -1,7 +1,7 @@
 #include "src/Video/video_jobs.h"
 
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 
 #include <algorithm>

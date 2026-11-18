@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
@@ -72,11 +72,11 @@ constexpr const char* kCustomFolder = "char/main/custom/characters/";
 constexpr size_t kMaxCustomCharacters = 256;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
-    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
+    *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr) = value;
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {

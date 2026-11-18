@@ -28,7 +28,7 @@
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "xbox360_wireless.h"
 #include "xinput_state.h"
 

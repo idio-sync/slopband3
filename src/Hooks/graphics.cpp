@@ -1,5 +1,5 @@
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include <rex/ui/flags.h>
 #include <atomic>
 #include <chrono>

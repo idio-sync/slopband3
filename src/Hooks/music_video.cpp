@@ -13,8 +13,8 @@
 // venues draw theirs into a texture (clip.tex) that fills the screen behind
 // the band.
 
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <algorithm>

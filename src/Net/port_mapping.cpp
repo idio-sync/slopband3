@@ -1,5 +1,5 @@
 #include "port_mapping.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <array>
 #include <chrono>
 #include <cstring>

@@ -1,5 +1,5 @@
 #include <rex/dbg.h>
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <bit>
@@ -34,7 +34,7 @@ constexpr uint32_t kTaskMgr_Timeline = 40;       // its timeline*
 constexpr uint32_t kTimeline_Seconds = 16;       // float
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 float LoadFloat(uint8_t* base, uint32_t addr) {

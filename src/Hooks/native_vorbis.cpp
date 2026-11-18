@@ -21,8 +21,8 @@
 // added what the game's did: none different, as they compute what the
 // recompiled ones do, rounding for rounding.
 
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/types.h>
 
 #include <algorithm>
@@ -482,7 +482,7 @@ extern "C" REX_FUNC(mdct_backward) {
     if (samples.empty()) samples.resize(kMaxSamples);
     LoadFloats(REX_RAW_ADDR(in), samples.data(), t.n / 2);
     // the recompiled code runs its scalar float math with denormals kept
-    ctx.fpscr.disableFlushMode();
+    ctx.fpscr.DisableFlushMode();
     band3::audio::VorbisMdctBackward(t, samples.data());
     if (!check) {
         StoreFloats(samples.data(), REX_RAW_ADDR(out), t.n);
@@ -582,7 +582,7 @@ void DecodeVector(PPCContext& ctx, uint8_t* base, Book fn, PPCFunc* game, Vector
         return;
     }
     // the guest's adds keep denormals
-    ctx.fpscr.disableFlushMode();
+    ctx.fpscr.DisableFlushMode();
     if (!check) {
         ctx.r3.s64 = native(Guest(base), book, REX_RAW_ADDR(a), b, n);
         StoreReader(base, opb, b);
@@ -661,7 +661,7 @@ extern "C" REX_FUNC(vorbis_book_decodevv_add) {
     thread_local std::vector<uint8_t*> channels;
     channels.resize(size_t(ch));
     // the guest's adds keep denormals
-    ctx.fpscr.disableFlushMode();
+    ctx.fpscr.DisableFlushMode();
     if (!check) {
         for (int32_t c = 0; c < ch; c++) {
             const Floats& f = floats[size_t(c)];

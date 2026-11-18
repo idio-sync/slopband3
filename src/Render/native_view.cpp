@@ -28,8 +28,8 @@
 #include "src/steam_deck.h"
 
 #include <imgui.h>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/ui_drawer.h>
 #include <rex/ui/window.h>
@@ -1903,7 +1903,7 @@ class Renderer {
                     for (int k = 0; k < vr::kHudPieces; k++) {
                         if (!(grew >> k & 1)) continue;
                         const vr::PictureRect& r = pieces.rect[k];
-                        what += fmt::format("{}{} to u {:.3f}..{:.3f} v {:.3f}..{:.3f}",
+                        what += std::format("{}{} to u {:.3f}..{:.3f} v {:.3f}..{:.3f}",
                                             what.empty() ? "" : "; ",
                                             vr::HudPieceName(vr::HudPiece(k)), r.u0, r.u1, r.v0,
                                             r.v1);

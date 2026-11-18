@@ -16,7 +16,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_thread.h>
 #include <rex/audio/flags.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "master_volume.h"
 #include "mic_fx.h"
 #include "src/settings.h"

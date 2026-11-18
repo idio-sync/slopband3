@@ -6,7 +6,7 @@
 // output wants sound. band3's own volume (src/Audio/master_volume.h) is
 // applied to the block first, so the CRT gets the same sound as the PC.
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 
 #include "src/Audio/master_volume.h"
 #include "src/Groovy/groovy_sender.h"

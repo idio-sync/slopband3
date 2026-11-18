@@ -1,4 +1,4 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <algorithm>
@@ -65,7 +65,7 @@ constexpr uint32_t kBandUser_Difficulty = 0x8;
 constexpr uint32_t kBandUser_TrackType = 0x10;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {

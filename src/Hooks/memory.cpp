@@ -1,4 +1,4 @@
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <cstdint>
 #include <cstring>
 #include "generated/band3_init.h"

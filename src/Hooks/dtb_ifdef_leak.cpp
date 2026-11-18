@@ -20,7 +20,7 @@
 // value only when it's the node just dropped: fresh slots are zero (Resize),
 // and #define, #autorun and the ifdef directives leave a symbol there.
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include <cstdint>
@@ -46,8 +46,8 @@ extern "C" REX_FUNC(DataNode__Load)
 {
     if (ctx.lr == kLoadNodeReturn && REXCVAR_GET(fix_ifdef_leak)) {
         const uint32_t node = ctx.r3.u32;
-        auto* value = rex::memory::GuestPtr<rex::be<uint32_t>*>(base, node);
-        auto* type = rex::memory::GuestPtr<rex::be<uint32_t>*>(base, node + 4);
+        auto* value = rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, node);
+        auto* type = rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, node + 4);
         if ((*type & kCountedType) && *value) {
             PPCContext release = ctx;
             release.r3.u64 = *value;

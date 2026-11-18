@@ -9,7 +9,7 @@
 #include <rex/filesystem/devices/host_path_entry.h>
 #include <rex/filesystem/file.h>
 #include <rex/filesystem/vfs.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/string.h>
 #include "src/config.h"

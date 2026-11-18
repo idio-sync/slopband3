@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <memory>
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 namespace band3::launcher::ui {
 

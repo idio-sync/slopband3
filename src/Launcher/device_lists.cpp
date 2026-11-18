@@ -4,7 +4,7 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_stdinc.h>
 #include <memory>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/ThirdParty/rtmidi/RtMidi.h"
 
 #ifdef _WIN32

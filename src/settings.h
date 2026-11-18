@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 
 // band3's settings, as rex cvars: the launcher and the in-game settings
 // (Escape > Settings) edit them and save the changed ones to band3.toml, and so

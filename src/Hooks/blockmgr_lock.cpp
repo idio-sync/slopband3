@@ -21,7 +21,7 @@
 // between ReadBlock's two reads, and BAND3_BLOCKMGR_NOLOCK=1 leaves the lock
 // out, to show the race and the fix.
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include <chrono>

@@ -1,4 +1,4 @@
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 
@@ -42,7 +42,7 @@ std::atomic<uint64_t> g_left_out{0};
 std::atomic<int64_t> g_last_ns{0};
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 int64_t NowNs() {

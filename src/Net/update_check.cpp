@@ -1,7 +1,7 @@
 #include "update_check.h"
 
 #include <SDL3/SDL_misc.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <mutex>
 #include <string>
 #include <thread>

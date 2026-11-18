@@ -1,7 +1,7 @@
 #include <rex/graphics/command_processor.h>
 #include <rex/graphics/graphics_system.h>
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
 #include <atomic>

@@ -3,8 +3,8 @@
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/settings.h"
 
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 
 #ifdef _WIN32
 #include <windows.h>

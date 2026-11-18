@@ -35,8 +35,8 @@
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
 
-#include <rex/exception_handler.h>
-#include <rex/logging.h>
+#include <rex/platform/exception_handler.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 

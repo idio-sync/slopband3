@@ -20,6 +20,10 @@ function(band3_setup_compile target root)
     target_compile_definitions(${target} PRIVATE
         BAND3_REXRUNTIME_DLL="$<TARGET_FILE_NAME:rex::kernel>")
 
+    # toml++ 3.4.0 (src/ThirdParty/tomlplusplus), which the SDK no longer ships:
+    # the launcher's config file and the profiles
+    target_include_directories(${target} SYSTEM PRIVATE ${root}/src/ThirdParty/tomlplusplus)
+
     # renderdoc_app.h, which the SDK's Vulkan headers include
     # (rex/ui/renderdoc_api.h) but rex::runtime doesn't bring along: for the
     # Vulkan presenter in src/Render/sync_gpu/sync_graphics_system.cpp

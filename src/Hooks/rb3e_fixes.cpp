@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
@@ -29,8 +29,8 @@ extern "C" REX_FUNC(VoiceBeat__Reset) {
     const uint32_t voice_beat = ctx.r3.u32;
     __imp__VoiceBeat__Reset(ctx, base);
     if (voice_beat) {
-        *rex::memory::GuestPtr<rex::be<uint64_t>*>(base, voice_beat + 0x128) = 0;  // 0.0
-        *rex::memory::GuestPtr<rex::be<uint64_t>*>(base, voice_beat + 0x130) = 0;
+        *rex::memory::GuestPtr<rex::BE<uint64_t>*>(base, voice_beat + 0x128) = 0;  // 0.0
+        *rex::memory::GuestPtr<rex::BE<uint64_t>*>(base, voice_beat + 0x130) = 0;
     }
 }
 
@@ -103,7 +103,7 @@ constexpr uint32_t kRndPropAnim_Name = 0x3C;
 extern "C" REX_FUNC(RndPropAnim__SetFrame) {
     const uint32_t anim = ctx.r3.u32;
     if (anim && ctx.f1.f64 != 0.0) {
-        const uint32_t name = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, anim + kRndPropAnim_Name);
+        const uint32_t name = *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, anim + kRndPropAnim_Name);
         if (name && std::strcmp(rex::memory::GuestPtr<const char*>(base, name), "slot_positions.anim") == 0) {
             ctx.f1.f64 = 2.0;
             ctx.f2.f64 = 1.0;

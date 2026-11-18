@@ -1,8 +1,8 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstring>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/Game/File.h"
 #include "src/Game/Script.h"
 #include "src/Game/SongMgr.h"
@@ -42,7 +42,7 @@ constexpr size_t kMaxAlbumArt = 2 * 1024 * 1024;
 constexpr size_t kMaxMidi = 4 * 1024 * 1024;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 // context for calling a guest function from the hook: a stack below the

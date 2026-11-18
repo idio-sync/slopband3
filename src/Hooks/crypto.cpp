@@ -1,5 +1,5 @@
 #include <rex/system/kernel_state.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <cstring>
 
 // keyset

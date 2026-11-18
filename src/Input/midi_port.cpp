@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <utility>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "ThirdParty/rtmidi/RtMidi.h"
 #include "midi_port_select.h"
 

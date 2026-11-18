@@ -1,11 +1,11 @@
 #include "content_hooks.h"
 #include <string>
 #include <string_view>
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xam/content_device.h>
-#include <rex/system/xam/content_manager.h>
+#include <rex/xam/content_manager.h>
 #include <rex/system/xenumerator.h>
 #include <rex/types.h>
 #include "generated/band3_init.h"
@@ -107,7 +107,7 @@ const band3::content::Package* LivePackage(const XCONTENT_DATA* data) {
 }
 
 // completes a call as the SDK does: through the overlapped if there is one
-u32 Complete(mapped_void overlapped_ptr, X_RESULT result) {
+u32 Complete(MappedVoid overlapped_ptr, X_RESULT result) {
     if (!overlapped_ptr) return result;
     REX_KERNEL_STATE()->CompleteOverlappedImmediateEx(overlapped_ptr.guest_address(), result,
                                                       X_HRESULT_FROM_WIN32(result), 0);
@@ -115,9 +115,9 @@ u32 Complete(mapped_void overlapped_ptr, X_RESULT result) {
 }
 
 // XamContentCreateEx for one of band3's packages, which are read-only
-u32 CreateLive(u32 user_index, mapped_string root_name, mapped_void content_data_ptr, u32 flags,
-               mapped_u32 disposition_ptr, mapped_u32 license_mask_ptr, u32 cache_size,
-               u64 content_size, mapped_void overlapped_ptr) {
+u32 CreateLive(u32 user_index, MappedString root_name, MappedVoid content_data_ptr, u32 flags,
+               MappedU32 disposition_ptr, MappedU32 license_mask_ptr, u32 cache_size,
+               u64 content_size, MappedVoid overlapped_ptr) {
     const auto* package = LivePackage(content_data_ptr.as<const XCONTENT_DATA*>());
     const uint32_t mode = flags & 0xF;
     auto run = [package, mode, root = std::string(root_name.value()), disposition_ptr,
@@ -154,12 +154,12 @@ u32 CreateLive(u32 user_index, mapped_string root_name, mapped_void content_data
     return X_ERROR_IO_PENDING;
 }
 
-u32 CloseLive(mapped_string root_name, mapped_void overlapped_ptr) {
+u32 CloseLive(MappedString root_name, MappedVoid overlapped_ptr) {
     return Complete(overlapped_ptr, X_ERROR_SUCCESS);
 }
 
-u32 GetCreatorLive(u32 user_index, mapped_void content_data_ptr, mapped_u32 is_creator_ptr,
-                   mapped_u64 creator_xuid_ptr, mapped_void overlapped_ptr) {
+u32 GetCreatorLive(u32 user_index, MappedVoid content_data_ptr, MappedU32 is_creator_ptr,
+                   MappedU64 creator_xuid_ptr, MappedVoid overlapped_ptr) {
     if (is_creator_ptr) *is_creator_ptr = 0;
     if (creator_xuid_ptr) *creator_xuid_ptr = 0;
     return Complete(overlapped_ptr, X_ERROR_SUCCESS);
@@ -200,9 +200,9 @@ uint64_t ContentXuid(uint32_t user, const XCONTENT_DATA* data) {
 enum class Disposition : uint32_t { kUnknown = 0, kCreate = 1, kOpen = 2 };
 
 // XamContentCreateEx under the pad's profile
-u32 CreateForProfile(u32 user_index, mapped_string root_name, mapped_void content_data_ptr, u32 flags,
-                     mapped_u32 disposition_ptr, mapped_u32 license_mask_ptr, u32 cache_size,
-                     u64 content_size, mapped_void overlapped_ptr) {
+u32 CreateForProfile(u32 user_index, MappedString root_name, MappedVoid content_data_ptr, u32 flags,
+                     MappedU32 disposition_ptr, MappedU32 license_mask_ptr, u32 cache_size,
+                     u64 content_size, MappedVoid overlapped_ptr) {
     const uint64_t xuid = ContentXuid(user_index, content_data_ptr.as<const XCONTENT_DATA*>());
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
@@ -282,7 +282,7 @@ u32 CreateForProfile(u32 user_index, mapped_string root_name, mapped_void conten
 // content (the SDK profile's), then the common content (XUID 0), as the SDK
 // lists its own
 u32 EnumerateForProfile(u32 user_index, u32 device_id, u32 content_type, u32 content_flags,
-                        u32 items_per_enumerate, mapped_u32 buffer_size_ptr, mapped_u32 handle_out) {
+                        u32 items_per_enumerate, MappedU32 buffer_size_ptr, MappedU32 handle_out) {
     using rex::system::xam::DummyDeviceId;
     const uint64_t xuid = PadXuid(user_index);
     const auto* device_info = device_id == 0 ? nullptr : rex::system::xam::GetDummyDeviceInfo(device_id);
@@ -314,8 +314,8 @@ u32 EnumerateForProfile(u32 user_index, u32 device_id, u32 content_type, u32 con
 }
 
 // XamContentGetCreator under the pad's profile: a profile makes its own saves
-u32 GetCreatorForProfile(u32 user_index, mapped_void content_data_ptr, mapped_u32 is_creator_ptr,
-                         mapped_u64 creator_xuid_ptr, mapped_void overlapped_ptr) {
+u32 GetCreatorForProfile(u32 user_index, MappedVoid content_data_ptr, MappedU32 is_creator_ptr,
+                         MappedU64 creator_xuid_ptr, MappedVoid overlapped_ptr) {
     const uint64_t xuid = ContentXuid(user_index, content_data_ptr.as<const XCONTENT_DATA*>());
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
@@ -331,7 +331,7 @@ u32 GetCreatorForProfile(u32 user_index, mapped_void content_data_ptr, mapped_u3
 }
 
 // XamContentDelete under the pad's profile
-u32 DeleteForProfile(u32 user_index, mapped_void content_data_ptr, mapped_void overlapped_ptr) {
+u32 DeleteForProfile(u32 user_index, MappedVoid content_data_ptr, MappedVoid overlapped_ptr) {
     const uint64_t xuid = ContentXuid(user_index, content_data_ptr.as<const XCONTENT_DATA*>());
     XCONTENT_AGGREGATE_DATA content_data;
     content_data = *content_data_ptr.as<XCONTENT_DATA*>();
@@ -346,7 +346,7 @@ u32 DeleteForProfile(u32 user_index, mapped_void content_data_ptr, mapped_void o
 extern "C" REX_FUNC(XContentCrossTitleCreate) {
     const auto* data = ContentData(base, ctx.r5.u32);
     if (LivePackage(data)) {
-        rex::ppc::HostToGuestFunction<CreateLive>(ctx, base);
+        rex::ppc::GuestToHostThunk<CreateLive>(ctx, base);
         return;
     }
     const std::string root_name = GuestString(base, ctx.r4.u32);
@@ -362,7 +362,7 @@ extern "C" REX_FUNC(XContentCrossTitleCreate) {
 extern "C" REX_FUNC(__imp__XamContentCreateEnumerator) {
     const uint32_t user = ctx.r3.u32, device = ctx.r4.u32, type = ctx.r5.u32, flags = ctx.r6.u32;
     if (PadXuid(user)) {
-        rex::ppc::HostToGuestFunction<EnumerateForProfile>(ctx, base);
+        rex::ppc::GuestToHostThunk<EnumerateForProfile>(ctx, base);
         return;
     }
     (*g_sdk_create_enumerator)(ctx, base);
@@ -377,13 +377,13 @@ extern "C" REX_FUNC(__imp__XamContentCreateEx) {
     const std::string file = data ? data->file_name() : std::string();
     const uint32_t type = data ? static_cast<uint32_t>(data->content_type.get()) : 0;
     if (LivePackage(data)) {
-        rex::ppc::HostToGuestFunction<CreateLive>(ctx, base);
+        rex::ppc::GuestToHostThunk<CreateLive>(ctx, base);
         return;
     }
     // the SDK's own mount won't replace band3's link for the root
     band3::content::UnmountLiveRoot(root_name);
     if (ContentXuid(user, data)) {
-        rex::ppc::HostToGuestFunction<CreateForProfile>(ctx, base);
+        rex::ppc::GuestToHostThunk<CreateForProfile>(ctx, base);
         return;
     }
     (*g_sdk_create_ex)(ctx, base);
@@ -394,7 +394,7 @@ extern "C" REX_FUNC(__imp__XamContentCreateEx) {
 extern "C" REX_FUNC(__imp__XamContentClose) {
     const std::string root_name = GuestString(base, ctx.r3.u32);
     if (band3::content::UnmountLiveRoot(root_name)) {
-        rex::ppc::HostToGuestFunction<CloseLive>(ctx, base);
+        rex::ppc::GuestToHostThunk<CloseLive>(ctx, base);
         REXLOG_DEBUG("content: closed {}", root_name);
         return;
     }
@@ -406,11 +406,11 @@ extern "C" REX_FUNC(__imp__XamContentGetCreator) {
     const uint32_t user = ctx.r3.u32;
     const auto* data = ContentData(base, ctx.r4.u32);
     if (LivePackage(data)) {
-        rex::ppc::HostToGuestFunction<GetCreatorLive>(ctx, base);
+        rex::ppc::GuestToHostThunk<GetCreatorLive>(ctx, base);
         return;
     }
     if (ContentXuid(user, data)) {
-        rex::ppc::HostToGuestFunction<GetCreatorForProfile>(ctx, base);
+        rex::ppc::GuestToHostThunk<GetCreatorForProfile>(ctx, base);
         return;
     }
     const std::string file = data ? data->file_name() : std::string();
@@ -422,7 +422,7 @@ extern "C" REX_FUNC(__imp__XamContentGetCreator) {
 
 extern "C" REX_FUNC(__imp__XamContentDelete) {
     if (ContentXuid(ctx.r3.u32, ContentData(base, ctx.r4.u32))) {
-        rex::ppc::HostToGuestFunction<DeleteForProfile>(ctx, base);
+        rex::ppc::GuestToHostThunk<DeleteForProfile>(ctx, base);
         return;
     }
     (*g_sdk_delete)(ctx, base);

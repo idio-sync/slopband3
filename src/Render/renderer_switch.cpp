@@ -1,7 +1,7 @@
 #include "renderer_switch.h"
 
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 
 #include <atomic>
 #include <map>

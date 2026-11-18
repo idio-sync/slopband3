@@ -1,6 +1,6 @@
 #include "src/Render/query_answers.h"
 
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
 
@@ -57,11 +57,11 @@ std::unordered_map<uint32_t, uint32_t> g_answers;
 std::atomic<bool> g_logged{false};
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 void Store32(uint8_t* base, uint32_t addr, uint32_t value) {
-    *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr) = value;
+    *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr) = value;
 }
 
 void Begin(uint32_t query) {

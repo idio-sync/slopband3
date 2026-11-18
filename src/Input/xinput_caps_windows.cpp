@@ -12,7 +12,7 @@
 #include <set>
 #include <string>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 namespace band3::input {
 

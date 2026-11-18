@@ -1,4 +1,4 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 #include <cstdint>
 #include "src/Test/game_state.h"

@@ -20,7 +20,7 @@
 #include <charconv>
 #include <fstream>
 #include <vector>
-#include <fmt/format.h>
+#include <format>
 
 namespace band3::web {
 
@@ -156,7 +156,7 @@ std::string Failure(const char* doing) {
         case ERROR_WINHTTP_SECURE_FAILURE:
             return "the site's certificate wasn't accepted";
         default:
-            return fmt::format("{} failed (WinHTTP error {})", doing, error);
+            return std::format("{} failed (WinHTTP error {})", doing, error);
     }
 }
 
@@ -366,7 +366,7 @@ std::string Download(std::string_view url, const std::filesystem::path& path,
                      const DownloadHooks& hooks, int64_t max_bytes) {
     Exchange x;
     if (std::string error = Send(x, url, L"GET", {}, {}, false); !error.empty()) return error;
-    if (x.status != 200) return fmt::format("the site answered {}", x.status);
+    if (x.status != 200) return std::format("the site answered {}", x.status);
     if (x.length > max_bytes) return "the file is too big";
 
     Saver saver(path, hooks, max_bytes, x.length);
@@ -434,7 +434,7 @@ std::string Failure(CURLcode code, const char* doing) {
         case CURLE_PEER_FAILED_VERIFICATION:
             return "the site's certificate wasn't accepted";
         default:
-            return fmt::format("{} failed (curl error {}: {})", doing, static_cast<int>(code),
+            return std::format("{} failed (curl error {}: {})", doing, static_cast<int>(code),
                                curl_easy_strerror(code));
     }
 }
@@ -474,7 +474,7 @@ struct Fetch {
 // by the reply's first piece its head is in: whether to save it
 bool Begin(Fetch& f) {
     if (const int status = Status(f.curl); status != 200) {
-        f.error = fmt::format("the site answered {}", status);
+        f.error = std::format("the site answered {}", status);
         return false;
     }
     curl_off_t length = -1;

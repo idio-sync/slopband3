@@ -24,7 +24,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/Audio/master_volume.h"
 #include "src/Content/game_song_list.h"
 #include "src/Hooks/song_pause.h"

@@ -1,10 +1,10 @@
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/kernel/xboxkrnl/video.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/memory.h>
-#include <rex/system/function_dispatcher.h>
+#include <rex/kernel/function_dispatcher.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xthread.h>
 #include <rex/ui/graphics_provider.h>

@@ -1,7 +1,7 @@
 #include "settings_devices.h"
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_init.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "device_lists.h"
 #include "device_view_model.h"
 #include "src/Input/input_system.h"

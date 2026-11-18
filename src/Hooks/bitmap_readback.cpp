@@ -17,8 +17,8 @@
 //   target RB3 copies is drawn (ReadbackWindow, through d3d12_readback_resolve
 //   unless readback_resolve already reads back), and the game's bytes are the
 //   GPU's own.
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include <atomic>
 #include <chrono>
 #include <format>

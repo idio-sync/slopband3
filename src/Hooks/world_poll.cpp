@@ -1,7 +1,7 @@
 #include "src/Hooks/world_poll.h"
 
 #include <rex/dbg.h>
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <algorithm>
 #include <bit>
 #include <cstdint>

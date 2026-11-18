@@ -21,7 +21,7 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "broadcast_addresses.h"
 #include "src/settings.h"
 

@@ -3,9 +3,9 @@
 #include <charconv>
 #include <cstring>
 #include <string>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/input/input_driver.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/settings.h"
 #include "xinput_state.h"
 

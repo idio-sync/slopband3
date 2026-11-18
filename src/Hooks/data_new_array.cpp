@@ -21,7 +21,7 @@
 // weren't played with it yet. If a script turns out to have relied on the
 // leak (kept a DataArray* it didn't count), turning it off brings it back.
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/types.h>
 
 #include <cstdint>
@@ -43,9 +43,9 @@ extern "C" REX_FUNC(DataNewArray)
     __imp__DataNewArray(ctx, base);
     if (!REXCVAR_GET(fix_array_leak)) return;
     const uint32_t node = ctx.r3.u32;
-    if (*rex::memory::GuestPtr<rex::be<uint32_t>*>(base, node + 4) != kDataArray) return;
-    const uint32_t array = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, node);
-    auto* refs = rex::memory::GuestPtr<rex::be<uint16_t>*>(base, array + 10);
+    if (*rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, node + 4) != kDataArray) return;
+    const uint32_t array = *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, node);
+    auto* refs = rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, array + 10);
     // the clone's 2 (the size path's array has the 1 it should)
     if (*refs == 2) *refs = 1;
 }

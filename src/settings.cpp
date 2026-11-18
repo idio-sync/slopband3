@@ -5,7 +5,7 @@
 #include "Hooks/frame_pacing.h"
 #include "Lights/hotspot_plan.h"
 #include "Render/renderer_mode.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <algorithm>
 #include <atomic>
 #include <iterator>

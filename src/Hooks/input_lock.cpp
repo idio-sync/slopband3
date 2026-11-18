@@ -1,4 +1,4 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/input/input.h>
 #include <rex/types.h>
 #include <rex/ui/windowed_app_context.h>

@@ -1,5 +1,5 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xevent.h>
 #include <rex/system/xmemory.h>
@@ -68,7 +68,7 @@ void Forward(Export* sdk, const char* name, std::atomic<uint64_t>& calls, PPCCon
 
 std::string Endpoint(uint32_t address, uint16_t port) {
     // both in network order
-    return fmt::format("{}.{}.{}.{}:{}", address & 0xFF, (address >> 8) & 0xFF,
+    return std::format("{}.{}.{}.{}:{}", address & 0xFF, (address >> 8) & 0xFF,
                        (address >> 16) & 0xFF, address >> 24,
                        static_cast<uint16_t>((port >> 8) | (port << 8)));
 }
@@ -292,7 +292,7 @@ extern "C" REX_FUNC(__imp__NetDll_XNetDnsLookup) {
     static std::atomic<uint64_t> calls{0};
     if (ShouldLog(calls)) {
         REXLOG_INFO("net: DNS {} -> {}", host,
-                    count ? Endpoint(addresses[0], 0) + fmt::format(" ({} found)", count)
+                    count ? Endpoint(addresses[0], 0) + std::format(" ({} found)", count)
                           : std::string("not found"));
     }
 }

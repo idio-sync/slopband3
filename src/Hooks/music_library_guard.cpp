@@ -1,6 +1,6 @@
-#include <rex/hook.h>
-#include <rex/logging.h>
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include <rex/runtime.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
@@ -49,11 +49,11 @@ constexpr int kMaxDepth = 16;
 constexpr int kMaxNodes = 4096;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 int16_t Load16(uint8_t* base, uint32_t addr) {
-    return static_cast<int16_t>(*rex::memory::GuestPtr<rex::be<uint16_t>*>(base, addr));
+    return static_cast<int16_t>(*rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, addr));
 }
 
 // context for calling a guest function from a hook: a stack below the

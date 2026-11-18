@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 #include <imgui.h>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include "hid_instruments.h"
 #include "joypad_lag_status.h"
 #include "midi_drums_driver.h"

@@ -37,7 +37,7 @@
 
 #include <dlfcn.h>
 
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xmemory.h>
 
 #include <algorithm>

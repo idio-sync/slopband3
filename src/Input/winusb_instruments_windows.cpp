@@ -14,7 +14,7 @@
 #include <optional>
 #include <system_error>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "hid_instrument_types.h"
 #include "ps3_instruments.h"
 

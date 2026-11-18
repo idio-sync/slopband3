@@ -1,6 +1,6 @@
 #include <rex/filesystem.h>
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
@@ -134,7 +134,7 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
         const uint32_t data = cache_id + kCacheID_ContentData;
         const char* raw = rex::memory::GuestPtr<const char*>(base, data + kContentData_FileName);
         file_name.assign(raw, strnlen(raw, kFileNameLength));
-        content_type = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, data + kContentData_Type);
+        content_type = *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, data + kContentData_Type);
     }
     // a song cache package whose cache file went: the game fails to read it and
     // never writes a cache to it again, so every start would scan the whole

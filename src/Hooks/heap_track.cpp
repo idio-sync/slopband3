@@ -1,7 +1,7 @@
 #include "heap_track.h"
 #include <rex/filesystem.h>
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/types.h>
 #include <algorithm>
 #include <array>
@@ -124,7 +124,7 @@ uint32_t g_seq = 0;
 int g_dumps = 0;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 bool IsStack(uint32_t addr) { return addr >= 0x70000000 && addr < 0x80000000 && !(addr & 3); }
@@ -288,7 +288,7 @@ ScriptScope::ScriptScope(uint8_t* base, uint32_t command) {
     outer_file_ = t_script.file;
     outer_line_ = t_script.line;
     t_script.file = Load32(base, command + 4);
-    t_script.line = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, command + 0xC);
+    t_script.line = *rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, command + 0xC);
 }
 
 ScriptScope::~ScriptScope() {
@@ -495,9 +495,9 @@ std::string Dump(uint8_t* base, const char* when) {
                  uint64_t>
             kinds;
         for (const auto& [ptr, at] : loaded_arrays) {
-            const int size = int16_t(*rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 8));
-            const int refs = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 10);
-            const int line = *rex::memory::GuestPtr<rex::be<uint16_t>*>(base, ptr + 12);
+            const int size = int16_t(*rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, ptr + 8));
+            const int refs = *rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, ptr + 10);
+            const int line = *rex::memory::GuestPtr<rex::BE<uint16_t>*>(base, ptr + 12);
             std::string first;
             const uint32_t nodes = Load32(base, ptr);
             if (size > 0 && nodes) {

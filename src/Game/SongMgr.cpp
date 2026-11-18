@@ -1,5 +1,5 @@
 #include "SongMgr.h"
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
@@ -53,7 +53,7 @@ constexpr uint32_t kVector_Begin = 0x0;
 constexpr uint32_t kVector_End = 0x4;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {

@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "gameinput_instruments.h"
 #include "hid_capture.h"
 #include "hid_instrument_types.h"

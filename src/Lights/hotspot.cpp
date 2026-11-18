@@ -18,8 +18,8 @@
 #include <optional>
 #include <thread>
 #include <vector>
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 #include "hotspot_plan.h"
 #include "wifi_direct_network.h"
 #include "src/Video/child_process.h"

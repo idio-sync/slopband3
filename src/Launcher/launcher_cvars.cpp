@@ -1,7 +1,7 @@
 #include "launcher_cvars.h"
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/gpu_plugin.h>
 #include <algorithm>
 #include <fstream>

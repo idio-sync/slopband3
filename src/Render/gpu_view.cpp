@@ -43,7 +43,7 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 #endif
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #include <algorithm>
 #include <atomic>
@@ -209,18 +209,18 @@ struct DrawLabel {
     std::string Text() const {
         switch (kind) {
         case kVelocity:
-            return fmt::format("velocity object {}: mesh {:#x}, {} indices, {} vertices, {} bones",
+            return std::format("velocity object {}: mesh {:#x}, {} indices, {} vertices, {} bones",
                                index, mesh, indices, vertices, bones);
         case kShadowDepth:
-            return fmt::format("draw {} shadow depth: mesh {:#x} into {:#x}, {} indices, {} "
+            return std::format("draw {} shadow depth: mesh {:#x} into {:#x}, {} indices, {} "
                                "vertices, {} bones, {} instances",
                                index, mesh, target, indices, vertices, bones, instances);
         default: break;
         }
         std::string textures;
         for (int t = 0; t < 8; t++)
-            if (tex[t][0]) textures += fmt::format(" {}:{}x{}/{}", t, tex[t][0], tex[t][1], tex[t][2]);
-        return fmt::format("draw {} {}: mesh {:#x} into {:#x} layer {}, {} indices, {} vertices, "
+            if (tex[t][0]) textures += std::format(" {}:{}x{}/{}", t, tex[t][0], tex[t][1], tex[t][2]);
+        return std::format("draw {} {}: mesh {:#x} into {:#x} layer {}, {} indices, {} vertices, "
                            "{} bones, {} instances, blend {}, alpha {}, {} samples, shade {}, "
                            "rect {}, textures{}, layers {} {} {} {} {}",
                            index,
@@ -3095,7 +3095,7 @@ void* GpuRenderer::Impl::SdkResource(SDL_GPUTexture* texture, const SDL_GPUTextu
         c->info.width != ti.width || c->info.height != ti.height ||
         c->info.layer_count_or_depth != ti.layer_count_or_depth ||
         c->info.num_levels != ti.num_levels || c->info.sample_count != ti.sample_count) {
-        why = fmt::format("SDL {}.{}.{}'s texture container doesn't start with its create info",
+        why = std::format("SDL {}.{}.{}'s texture container doesn't start with its create info",
                           SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
         return nullptr;
     }
@@ -3108,7 +3108,7 @@ void* GpuRenderer::Impl::SdkResource(SDL_GPUTexture* texture, const SDL_GPUTextu
     // (c) the one texture the container has
     if (t->container_index != 0 || c->texture_count != 1 || !c->textures ||
         c->textures[0] != t || !t->resource) {
-        why = fmt::format("SDL's texture container has {} textures, or its first isn't the "
+        why = std::format("SDL's texture container has {} textures, or its first isn't the "
                           "active one",
                           c->texture_count);
         return nullptr;
@@ -3132,7 +3132,7 @@ void* GpuRenderer::Impl::SdkResource(SDL_GPUTexture* texture, const SDL_GPUTextu
     if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D ||
         desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM || desc.Width != ti.width ||
         desc.Height != ti.height || desc.DepthOrArraySize != 1 || desc.MipLevels != 1) {
-        why = fmt::format("SDL's resource is format {} {}x{}, not R8G8B8A8_UNORM {}x{}",
+        why = std::format("SDL's resource is format {} {}x{}, not R8G8B8A8_UNORM {}x{}",
                           int(desc.Format), uint64_t(desc.Width), desc.Height, ti.width,
                           ti.height);
         return nullptr;
@@ -3204,7 +3204,7 @@ const SdlVulkanRendererHead* GpuRenderer::Impl::VulkanRenderer(SDL_GPUCommandBuf
     }
     // a newer SDL that moved anything fails here before any call
     if (!TimingList(cmd)) {
-        why = fmt::format("SDL {}.{}.{}'s command buffer doesn't have the layout of 3.4.14's",
+        why = std::format("SDL {}.{}.{}'s command buffer doesn't have the layout of 3.4.14's",
                           SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
         return nullptr;
     }
@@ -3220,7 +3220,7 @@ const SdlVulkanRendererHead* GpuRenderer::Impl::VulkanRenderer(SDL_GPUCommandBuf
         !r->instance || !r->physical_device || !r->logical_device ||
         std::strncmp(r->properties.properties.deviceName, name,
                      VK_MAX_PHYSICAL_DEVICE_NAME_SIZE) != 0) {
-        why = fmt::format("SDL {}.{}.{}'s Vulkan renderer doesn't start as 3.4.14's",
+        why = std::format("SDL {}.{}.{}'s Vulkan renderer doesn't start as 3.4.14's",
                           SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
         return nullptr;
     }
@@ -3267,7 +3267,7 @@ bool GpuRenderer::Impl::CheckTimingOnce(SDL_GPUCommandBuffer* cmd) {
         // a newer SDL that moved anything fails here before any call
         auto* list = static_cast<ID3D12GraphicsCommandList*>(TimingList(cmd));
         if (!list) {
-            why = fmt::format("SDL {}.{}.{}'s command buffer doesn't have the layout of 3.4.14's",
+            why = std::format("SDL {}.{}.{}'s command buffer doesn't have the layout of 3.4.14's",
                               SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
             return false;
         }
@@ -4939,7 +4939,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     std::vector<std::vector<DrawLabel>> indexed_draws(1);
     auto label = [&](const DrawLabel& l) { indexed_draws.back().push_back(l); };
     const std::string frame_label =
-        o.gpu_labels ? fmt::format("band3 frame {} (game frame {}, proc_cmds {}, composed {}) "
+        o.gpu_labels ? std::format("band3 frame {} (game frame {}, proc_cmds {}, composed {}) "
                                    "at {}x{}",
                                    frame.frame, frame.game_frame, frame.proc_cmds,
                                    frame.composed, width, height)
@@ -6887,14 +6887,14 @@ std::string GpuRenderer::DescribeIndexedDraw(uint32_t before, uint32_t total) {
     // furthest into it)
     for (size_t i = log.size(); i-- > 0;) {
         if (log[i].size() != total || before >= total) continue;
-        return fmt::format("the native renderer's {}, command buffer {} of {}\n  its indexed "
+        return std::format("the native renderer's {}, command buffer {} of {}\n  its indexed "
                            "draw {} of {}: {}",
                            impl_->draw_log_frame, i + 1, log.size(), before, total,
                            log[i][before].Text());
     }
     std::string sizes;
     for (const auto& list : log) sizes += (sizes.empty() ? "" : ", ") + std::to_string(list.size());
-    return fmt::format("not the native renderer's last frame, whose command buffers had {} "
+    return std::format("not the native renderer's last frame, whose command buffers had {} "
                        "indexed draws: {}",
                        sizes, impl_->draw_log_frame);
 }

@@ -37,9 +37,9 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-#include <fmt/format.h>
+#include <format>
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include "src/config.h"
 #include "src/Content/package_songs.h"
@@ -299,7 +299,7 @@ std::string LibrarySetAside(const Request& request, bool put_back, bool cors) {
     } else if (body && (*body)["left_out"].Bool()) {
         size_t count = 0;
         problem = content::SetAsideLeftOut(count);
-        done = fmt::format("{} set aside at the next launch", count);
+        done = std::format("{} set aside at the next launch", count);
     } else {
         problem = content::SetAsidePackage(file);
         done = "Set aside at the next launch";
@@ -492,7 +492,7 @@ std::string RhythmVerseSearch(const Request& request, bool cors) {
         return Response(502, kText, "Couldn't reach RhythmVerse: " + reply.error, cors);
     }
     if (reply.status != 200) {
-        return Response(502, kText, fmt::format("RhythmVerse answered {}", reply.status), cors);
+        return Response(502, kText, std::format("RhythmVerse answered {}", reply.status), cors);
     }
     auto result = rhythmverse::ParseSearch(reply.body);
     if (!result) {

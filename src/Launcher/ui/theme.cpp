@@ -1,5 +1,5 @@
 #include "theme.h"
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <algorithm>
 #include <cctype>
 #include <cfloat>

@@ -1,4 +1,4 @@
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 #include <rex/input/input.h>
 #include <rex/input/input_system.h>
 #include <rex/types.h>

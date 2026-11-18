@@ -37,9 +37,9 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/runtime.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/presenter.h>
@@ -1496,7 +1496,7 @@ public:
         };
         if (args[0] == "crt_status") {
             const groovy::CrtStatus s = groovy::GetCrtStatus();
-            json = fmt::format(
+            json = std::format(
                 "\"crt\":{{\"state\":\"{}\",\"address\":{},\"fields\":{},\"fresh\":{},"
                 "\"repeats\":{},\"skipped\":{},\"parity_flips\":{},\"send_errors\":{},"
                 "\"bytes\":{},\"last_field_bytes\":{},\"last_lz4_ms\":{:.3f},"

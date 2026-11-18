@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "midi_port.h"
 #include "src/settings.h"
 #include "xinput_state.h"

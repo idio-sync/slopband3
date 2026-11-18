@@ -6,7 +6,7 @@
 #include "game_song_list.h"
 
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #include <chrono>
 #include <filesystem>

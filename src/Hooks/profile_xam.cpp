@@ -1,7 +1,7 @@
 #include "profile_xam.h"
-#include <rex/cvar.h>
-#include <rex/hook.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/ppc/hook.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <rex/types.h>
 #include <algorithm>

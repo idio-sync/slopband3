@@ -8,8 +8,8 @@
 #include <mutex>
 #include <thread>
 
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 
 #include "src/Groovy/crt_audio.h"
 #include "src/Groovy/groovy_protocol.h"

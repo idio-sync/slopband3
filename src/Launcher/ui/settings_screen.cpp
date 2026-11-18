@@ -4,7 +4,7 @@
 #include <SDL3/SDL_misc.h>
 #include <imgui_internal.h>
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

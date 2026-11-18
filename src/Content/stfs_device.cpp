@@ -9,7 +9,7 @@
 #include <rex/filesystem/devices/stfs_xbox.h>
 #include <rex/filesystem/entry.h>
 #include <rex/filesystem/file.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <rex/system/xtypes.h>
 #include "stfs_reader.h"
 

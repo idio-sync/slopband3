@@ -11,9 +11,9 @@
 #include <set>
 #include <sstream>
 #include <thread>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "album_art.h"
 #include "broadcast_addresses.h"
 #include "http_game.h"

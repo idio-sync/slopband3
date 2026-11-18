@@ -1,9 +1,9 @@
 #include "heap_report.h"
 #include "heap_track.h"
-#include <fmt/format.h>
-#include <rex/hook.h>
-#include <rex/kernel/crt/heap.h>
-#include <rex/logging.h>
+#include <format>
+#include <rex/ppc/hook.h>
+#include <rex/kernel/heap.h>
+#include <rex/logging/logger.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
@@ -40,7 +40,7 @@ constexpr uint32_t kAllocFailureFormat = 0x82117460;
 constexpr uint32_t kXMemBytes = 0x82CBC63C;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
-    return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
+    return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
 }
 
 const char* GuestStr(uint8_t* base, uint32_t addr) {
@@ -116,11 +116,11 @@ void LogSystem(uint8_t* base, const char* when) {
     for (const auto& range : kRanges) {
         const rex::memory::BaseHeap* heap = memory->LookupHeap(range.address);
         if (!heap) continue;
-        pages += fmt::format(" {} {}", range.name,
+        pages += std::format(" {} {}", range.name,
                              Bytes(uint64_t(heap->reserved_page_count()) * heap->page_size()));
     }
     if (auto* physical = memory->GetPhysicalHeap())
-        pages += fmt::format(", physical {}",
+        pages += std::format(", physical {}",
                              Bytes(uint64_t(physical->reserved_page_count()) * physical->page_size()));
     const auto crt = rex::kernel::crt::GetHeap().GetDiagnostics();
     REXLOG_INFO("System memory ({}): RB3's XMem/physical {}; CRT heap {} (peak {}, {} failed); "

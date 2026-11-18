@@ -2,7 +2,7 @@
 // tests don't need the user data root.
 
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #include <filesystem>
 #include <fstream>

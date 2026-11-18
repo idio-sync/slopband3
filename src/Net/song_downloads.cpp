@@ -12,7 +12,7 @@
 #include <thread>
 #include <unordered_map>
 #include <rex/filesystem.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "src/Content/live_content.h"
 #include "src/Content/package_scan.h"
 #include "src/config.h"

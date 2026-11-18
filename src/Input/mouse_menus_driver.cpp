@@ -1,6 +1,6 @@
 #include "mouse_menus_driver.h"
 #include <imgui.h>
-#include <rex/cvar.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/input/device.h>
 #include <rex/input/input.h>
 #include <rex/input/input_driver.h>

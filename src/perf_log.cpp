@@ -6,8 +6,8 @@
 #include "src/build_tag.h"
 #include "src/settings.h"
 
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include "src/sdk_compat/cvar.h"
+#include <rex/logging/logger.h>
 
 #ifdef __linux__
 #include <sys/utsname.h>

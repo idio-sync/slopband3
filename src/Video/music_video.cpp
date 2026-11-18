@@ -1,6 +1,6 @@
 #include "src/Video/music_video.h"
 
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 
 #include <algorithm>
 #include <atomic>

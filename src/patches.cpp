@@ -1,5 +1,5 @@
 #include <rex/system/kernel_state.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include <atomic>
 #include <cstring>
 #include <vector>
@@ -172,7 +172,7 @@ extern "C" REX_FUNC(Rnd__PreInit)
 	if (sync >= 0) {
 		// TODO:
 		// get a proper Rnd structure instead of this pointer math
-		auto* ptr = reinterpret_cast<rex::be<uint32_t>*>(base + rnd_this + 0xf0);
+		auto* ptr = reinterpret_cast<rex::BE<uint32_t>*>(base + rnd_this + 0xf0);
 		*ptr = static_cast<uint32_t>(sync);
 		REXLOG_INFO("Rnd::PreInit: sync set to {}", sync);
 	}
