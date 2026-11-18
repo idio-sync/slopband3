@@ -39,6 +39,8 @@
 #include "settings.h"
 #include "stall_watch.h"
 #include "steam_deck.h"
+#include "Audio/pw_audio.h"
+#include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
@@ -558,8 +560,14 @@ class Band3App : public rex::ReXApp {
     // drivers were set up as they were added), then AttachWindow, which the
     // drivers take a second time without harm (input_system.h).
     config.input_factory = band3::input::CreateInputSystem;
-    // before the runtime makes its audio system and the mics start
-    band3::audio::ConfigureUsbMicAudioBuffers();
+    // before the runtime makes its audio system and the mics start:
+    // pipewire_audio plays and records through PipeWire itself, otherwise
+    // SDL plays, with short buffers while the mics are monitored
+    if (band3::audio::pw::Start()) {
+      config.audio_factory = band3::audio::CreatePwAudioSystem;
+    } else {
+      band3::audio::ConfigureUsbMicAudioBuffers();
+    }
   }
 
   // before the game starts, so its mic threads find the microphones running

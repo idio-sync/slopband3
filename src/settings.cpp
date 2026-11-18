@@ -1644,6 +1644,19 @@ REXCVAR_DEFINE_BOOL(launcher, false, "Band3/Advanced/Startup",
     "band3.toml is ignored, and it's cleared once read, so \"Save to config\" can't keep it")
     .lifecycle(Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_BOOL(pipewire_audio, false, "Band3/Advanced/Startup",
+    "Linux, experimental: play the game's sound and record the USB mics through PipeWire "
+    "itself, in its realtime thread, instead of through SDL, with short buffers "
+    "(pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about "
+    "one buffer a side after it's recorded. Without PipeWire, SDL plays as before")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
+REXCVAR_DEFINE_INT32(pipewire_audio_frames, 256, "Band3/Advanced/Startup",
+    "With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is "
+    "5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS)")
+    .range(32, 4096)
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_INT32(relaunch_wait_pid, 0, "Band3/Advanced/Startup",
     "Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for "
     "this process to close before starting. Cleared once it has")

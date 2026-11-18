@@ -308,6 +308,8 @@ REXCVAR_DECLARE(bool, virtual_instrument);
 REXCVAR_DECLARE(std::string, virtual_instrument_type);
 REXCVAR_DECLARE(int32_t, virtual_instrument_player);
 REXCVAR_DECLARE(int32_t, usb_mic_test_tone);
+REXCVAR_DECLARE(bool, pipewire_audio);
+REXCVAR_DECLARE(int32_t, pipewire_audio_frames);
 REXCVAR_DECLARE(std::string, liveless_gateway);
 REXCVAR_DECLARE(std::string, liveless_upnp_url);
 REXCVAR_DECLARE(std::string, discord_test_ipc);

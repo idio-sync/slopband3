@@ -539,6 +539,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `launcher` | `false` | `true`, `false` | Show the launcher at this start whatever show_launcher says. Meant for the command line (--launcher), e.g. in Steam's launch options, or the environment; a value in band3.toml is ignored, and it's cleared once read, so "Save to config" can't keep it *Read as band3 starts.* |
+| `pipewire_audio` | `false` | `true`, `false` | Linux, experimental: play the game's sound and record the USB mics through PipeWire itself, in its realtime thread, instead of through SDL, with short buffers (pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about one buffer a side after it's recorded. Without PipeWire, SDL plays as before *Applies at the next start.* |
+| `pipewire_audio_frames` | `256` | `32` to `4096` | With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is 5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS) *Applies at the next start.* |
 | `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
 | `settings_reference` | *(empty)* | text | Write the settings reference (docs/settings-reference.md: every setting, its default, values and description, from this build) to this file and quit without starting the game. tools/settings_reference.py runs it *Read as band3 starts.* |
 

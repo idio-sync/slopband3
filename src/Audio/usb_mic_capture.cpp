@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
@@ -19,6 +20,7 @@
 #include <rex/logging.h>
 #include "master_volume.h"
 #include "mic_fx.h"
+#include "pw_audio.h"
 #include "src/settings.h"
 #include "usb_mic.h"
 
@@ -59,12 +61,15 @@ struct Device {
 };
 
 struct MicSlot {
+    int index = 0;
     // part of a device name to record, from usb_mic_devices
     std::string wanted;
     // with usb_mic_devices empty, slot 1 records the default device, which SDL
     // keeps following when the default changes
     bool use_default = false;
     SDL_AudioStream* stream = nullptr;
+    // pipewire_audio: PipeWire records it instead (pw_audio.h)
+    bool pw = false;
     SDL_AudioDeviceID device = 0;
     std::string name;
     // logged that it isn't there or won't open, so each scan doesn't repeat it
@@ -72,6 +77,8 @@ struct MicSlot {
     // usb_mic_monitor: the slot played to the speakers, the game's volume for
     // it (0 while the game doesn't play it back), and its mic effects
     SDL_AudioStream* monitor = nullptr;
+    // pipewire_audio: PipeWire's realtime thread plays it instead
+    bool pw_monitor = false;
     float monitor_gain = 0.0f;
     mic_fx::Chain monitor_fx;
     // the audio waiting to be played ahead of each new chunk, in ms: the last,
@@ -82,8 +89,16 @@ struct MicSlot {
     uint64_t monitor_drops = 0;
 };
 
+// something records the slot, SDL or PipeWire
+bool Recording(const MicSlot& s) { return s.stream != nullptr || s.pw; }
+bool Monitoring(const MicSlot& s) { return s.monitor != nullptr || s.pw_monitor; }
+
 class Capture {
 public:
+    Capture() {
+        for (int i = 0; i < kSlots; i++) slots_[i].index = i;
+    }
+
     bool Start() {
         const int tone = REXCVAR_GET(usb_mic_test_tone);
         if (tone > 0) {
@@ -171,7 +186,7 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         if (!running_) return false;
         if (tone_) return slot == 0;
-        return slots_[slot].stream != nullptr;
+        return Recording(slots_[slot]);
     }
 
     // the game side's progress, reported by Hooks/usb_mic.cpp
@@ -192,14 +207,21 @@ public:
             status.slots[i] = game_side_[i];
             if (tone_) {
                 if (i == 0) status.slots[i].device = "test tone";
-            } else if (slots_[i].stream) {
+            } else if (Recording(slots_[i])) {
                 status.slots[i].device = slots_[i].name;
             }
-            status.slots[i].monitored = slots_[i].monitor != nullptr;
+            status.slots[i].monitored = Monitoring(slots_[i]);
             status.slots[i].monitor_gain = slots_[i].monitor_gain;
-            status.slots[i].monitor_queued_ms = slots_[i].monitor_queued_ms;
-            status.slots[i].monitor_queued_peak_ms = slots_[i].monitor_queued_peak_ms;
-            status.slots[i].monitor_drops = slots_[i].monitor_drops;
+            if (slots_[i].pw_monitor) {
+                const pw::MonitorStats stats = pw::GetMonitorStats(i);
+                status.slots[i].monitor_queued_ms = stats.queued_ms;
+                status.slots[i].monitor_queued_peak_ms = stats.queued_peak_ms;
+                status.slots[i].monitor_drops = stats.drops;
+            } else {
+                status.slots[i].monitor_queued_ms = slots_[i].monitor_queued_ms;
+                status.slots[i].monitor_queued_peak_ms = slots_[i].monitor_queued_peak_ms;
+                status.slots[i].monitor_drops = slots_[i].monitor_drops;
+            }
         }
         return status;
     }
@@ -212,6 +234,7 @@ public:
         if (!running_) return 0;
         if (tone_) return slot == 0 ? tone_->Read(out, Clock::now()) : 0;
 
+        if (slots_[slot].pw) return pw::ReadMic(slot, out);
         SDL_AudioStream* stream = slots_[slot].stream;
         if (!stream) return 0;
         DropBacklog(stream);
@@ -222,12 +245,12 @@ public:
     bool Monitored(int slot) {
         if (slot < 0 || slot >= kSlots) return false;
         std::lock_guard<std::mutex> lock(mutex_);
-        return slots_[slot].monitor != nullptr;
+        return Monitoring(slots_[slot]);
     }
 
     bool AnyMonitored() {
         std::lock_guard<std::mutex> lock(mutex_);
-        return std::ranges::any_of(slots_, [](const MicSlot& s) { return s.monitor != nullptr; });
+        return std::ranges::any_of(slots_, Monitoring);
     }
 
     void Monitor(int slot, std::span<const uint8_t> pcm) {
@@ -265,6 +288,14 @@ public:
         if (slot < 0 || slot >= kSlots) return;
         std::lock_guard<std::mutex> lock(mutex_);
         MicSlot& s = slots_[slot];
+        if (s.pw_monitor) {
+            if (gain == s.monitor_gain) return;
+            // its realtime thread resets the effects when the gain rises from 0
+            if (gain > 0.0f && s.monitor_gain <= 0.0f) pw::ResetMonitorPeak(slot);
+            pw::SetMonitorGain(slot, gain);
+            s.monitor_gain = gain;
+            return;
+        }
         if (!s.monitor || gain == s.monitor_gain) return;
         if (gain <= 0.0f) {
             // what's left from before the game stopped playing the mic back
@@ -295,12 +326,19 @@ private:
     static void Close(MicSlot& slot) {
         if (slot.stream) SDL_DestroyAudioStream(slot.stream);
         slot.stream = nullptr;
+        if (slot.pw) pw::CloseMic(slot.index);
+        slot.pw = false;
         slot.device = 0;
     }
 
     static void CloseMonitor(MicSlot& slot) {
         if (slot.monitor) SDL_DestroyAudioStream(slot.monitor);
         slot.monitor = nullptr;
+        if (slot.pw_monitor) {
+            pw::SetMonitored(slot.index, false);
+            pw::SetMonitorGain(slot.index, 0.0f);
+        }
+        slot.pw_monitor = false;
         slot.monitor_gain = 0.0f;
     }
 
@@ -311,10 +349,20 @@ private:
     void UpdateMonitors() {
         bool wanted = REXCVAR_GET(usb_mic_monitor) && !monitor_failed_;
         if (!REXCVAR_GET(usb_mic_monitor)) monitor_failed_ = false;
+        // PipeWire plays only what it records; the test tone isn't
+        if (pw::Running() && tone_) wanted = false;
         for (int i = 0; i < kSlots && wanted; i++) {
             MicSlot& slot = slots_[i];
-            const bool fed = tone_ ? i == 0 : slot.stream != nullptr;
-            if (!fed || slot.monitor) continue;
+            const bool fed = tone_ ? i == 0 : Recording(slot);
+            if (!fed || Monitoring(slot)) continue;
+            if (slot.pw) {
+                pw::SetMonitorGain(i, 0.0f);
+                pw::SetMonitored(i, true);
+                slot.pw_monitor = true;
+                slot.monitor_gain = 0.0f;
+                REXLOG_INFO("USB mics: PipeWire plays mic slot {} to the speakers", i + 1);
+                continue;
+            }
             slot.monitor = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
                                                      &kMonitorSpec, nullptr, nullptr);
             if (!slot.monitor) {
@@ -336,8 +384,8 @@ private:
         }
         for (int i = 0; i < kSlots; i++) {
             MicSlot& slot = slots_[i];
-            const bool fed = tone_ ? i == 0 : slot.stream != nullptr;
-            if (slot.monitor && (!wanted || !fed)) {
+            const bool fed = tone_ ? i == 0 : Recording(slot);
+            if (Monitoring(slot) && (!wanted || !fed)) {
                 CloseMonitor(slot);
                 REXLOG_INFO("USB mics: the game plays mic slot {} back again", i + 1);
             }
@@ -375,14 +423,31 @@ private:
         for (const auto& d : devices) device_names_.push_back(d.name);
         ScanMics(devices);
         UpdateMonitors();
+        LogPipeWireMonitoring();
+    }
+
+    // every 10 s (5 scans), how much PipeWire played of each monitored mic
+    void LogPipeWireMonitoring() {
+        if (++scans_since_log_ < 5) return;
+        scans_since_log_ = 0;
+        for (int i = 0; i < kSlots; i++) {
+            if (!slots_[i].pw_monitor) continue;
+            uint64_t samples = 0;
+            float peak = 0.0f;
+            pw::TakeMonitorPlayed(i, samples, peak);
+            REXLOG_INFO("USB mics: PipeWire played {:.1f} s of mic slot {} in 10 s, at most {:.1f} "
+                        "dBFS (volume {:.2f})",
+                        static_cast<double>(samples) / kSampleRate, i + 1,
+                        peak > 0.0f ? 20.0 * std::log10(peak) : -144.0, slots_[i].monitor_gain);
+        }
     }
 
     void ScanMics(const std::vector<Device>& devices) {
         if (tone_) return;
         for (int i = 0; i < kSlots; i++) {
             MicSlot& slot = slots_[i];
-            if (slot.stream) {
-                // SDL moves a default-device stream to the new default itself,
+            if (Recording(slot)) {
+                // SDL (and PipeWire) moves a default-device stream to the new default itself,
                 // so it only goes when no microphone is left
                 const bool present =
                     slot.use_default ? !devices.empty()
@@ -416,6 +481,22 @@ private:
                 }
             }
 
+            if (pw::Running()) {
+                // SDL names a device by its PipeWire description
+                if (pw::OpenMic(i, slot.use_default ? "" : device->name)) {
+                    slot.pw = true;
+                    slot.device = device->id;
+                    slot.name = device->name;
+                    slot.reported_missing = false;
+                    REXLOG_INFO("USB mics: mic slot {} is {}, through PipeWire", i + 1, slot.name);
+                    continue;
+                }
+                if (!slot.reported_missing) {
+                    REXLOG_WARN("USB mics: PipeWire couldn't record {}", device->name);
+                }
+                slot.reported_missing = true;
+                continue;
+            }
             slot.stream = SDL_OpenAudioDeviceStream(device->id, &kGameSpec, nullptr, nullptr);
             if (!slot.stream) {
                 if (!slot.reported_missing) {
@@ -442,7 +523,8 @@ private:
     }
 
     bool InUse(SDL_AudioDeviceID id) const {
-        return std::ranges::any_of(slots_, [id](const MicSlot& s) { return s.stream && s.device == id; });
+        return std::ranges::any_of(slots_,
+                                   [id](const MicSlot& s) { return Recording(s) && s.device == id; });
     }
 
     std::mutex stop_mutex_;
@@ -461,6 +543,7 @@ private:
     // a slot's monitoring wouldn't open, so none is until usb_mic_monitor is
     // turned off and on
     bool monitor_failed_ = false;
+    int scans_since_log_ = 0;
     // device stays empty here; Status fills it in
     std::array<UsbMicSlotStatus, kSlots> game_side_{};
 };
@@ -523,6 +606,8 @@ void NoteUsbMicFed(int slot, size_t bytes) {
 
 void NoteUsbMicGain(int slot, float ratio) {
     GetCapture().UpdateGameSide(slot, [ratio](UsbMicSlotStatus& s) { s.gain = ratio; });
+    // PipeWire's monitoring plays the mic at the gain the game's feed has
+    pw::SetMicRatio(slot, ratio);
 }
 
 UsbMicStatus GetUsbMicStatus() { return GetCapture().Status(); }
