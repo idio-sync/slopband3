@@ -72,6 +72,7 @@
 #include "Net/scrobble.h"
 #include "Net/song_requests.h"
 #include "Lights/lights.h"
+#include "Net/lan_play.h"
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Hooks/profile_xam.h"
@@ -838,6 +839,9 @@ class Band3App : public rex::ReXApp {
                     .rooms_reconnect = [] { return band3::rooms::Connect(); },
                     .rooms_check_port = [] { return band3::rooms::CheckPort(); },
                     .rooms_requested = [] { return band3::rooms::PanelRequested(); },
+                    .lan_on = [] { return band3::settings::Startup().liveless; },
+                    .lan_status = [] { return band3::lan::GetStatus(); },
+                    .lan_join = [](uint64_t session) { return band3::lan::Join(session); },
                     .liveless_port = [] { return band3::settings::Startup().liveless_port; },
                 },
         });

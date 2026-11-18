@@ -56,7 +56,12 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             REXLOG_INFO("Pause menu: closed for the Instrument Lab");
                             if (host_.open_instrument_lab) host_.open_instrument_lab();
                         },
-                    .rooms_on = [this] { return host_.online.rooms_on && host_.online.rooms_on(); },
+                    // Rooms' menu is LAN Play's too: it's there for either
+                    .rooms_on =
+                        [this] {
+                            const OnlineHost& online = host_.online;
+                            return (online.rooms_on && online.rooms_on()) || (online.lan_on && online.lan_on());
+                        },
                     .rooms = [this] { OpenRooms(true); },
                     // the web page on this PC, at its RhythmVerse tab while that's on
                     .web_page_label =
@@ -160,6 +165,25 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                     .check_port = [this] {
                         return host_.online.rooms_check_port ? host_.online.rooms_check_port() : std::string();
                     },
+                    .rooms_on = [this] { return host_.online.rooms_on && host_.online.rooms_on(); },
+                    .lan_on = [this] { return host_.online.lan_on && host_.online.lan_on(); },
+                    .lan_status = [this] {
+                        return host_.online.lan_status ? host_.online.lan_status() : lan::Status{};
+                    },
+                    .lan_join =
+                        [this](uint64_t session, const std::string& name) {
+                            const std::string error =
+                                host_.online.lan_join ? host_.online.lan_join(session) : "LAN Play isn't running";
+                            REXLOG_INFO("Rooms menu: joining {} on the LAN{}", name,
+                                        error.empty() ? "" : ": " + error);
+                            rooms_banners_.Asked(name, error, banners_, ui::OnlineClock::now());
+                            // as a code's join: the banner takes over, the game is where it goes
+                            if (rooms_from_pause_) {
+                                Resume();
+                            } else {
+                                CloseRooms();
+                            }
+                        },
                     .back = [this] { CloseRooms(); },
                 });
 }

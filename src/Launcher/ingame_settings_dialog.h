@@ -30,9 +30,9 @@
 namespace band3::launcher {
 
 // Online play, as the in-game UI reaches it (Band3App wires these to
-// src/Net/discord.h and src/Net/liveless_rooms.h): the UI holds no
-// networking of its own. Each is called on the UI thread, every frame for the
-// statuses; none waits on the network.
+// src/Net/discord.h, src/Net/liveless_rooms.h and src/Net/lan_play.h): the
+// UI holds no networking of its own. Each is called on the UI thread, every
+// frame for the statuses; none waits on the network.
 struct OnlineHost {
     // Discord's Ask to Join: its status, nullopt while Discord isn't running;
     // answering a waiting request by its user ID (an error, or empty)
@@ -48,6 +48,12 @@ struct OnlineHost {
     std::function<std::string()> rooms_check_port;
     // the overshell's Invite Friends asked for the Rooms menu; true once a request
     std::function<bool()> rooms_requested;
+    // LAN Play: whether it's on (liveless, which also opens the Rooms menu and
+    // the Esc menu's ROOMS with Rooms off), its status (lan::GetStatus) and a
+    // join of a host it heard, by session (an error, or empty)
+    std::function<bool()> lan_on;
+    std::function<lan::Status()> lan_status;
+    std::function<std::string(uint64_t session)> lan_join;
     // the port this game plays online on (liveless_port)
     std::function<int()> liveless_port;
 };

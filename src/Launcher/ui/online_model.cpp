@@ -1,5 +1,6 @@
 #include "online_model.h"
 #include <algorithm>
+#include "src/Net/liveless_rooms_client.h"
 
 namespace band3::launcher::ui {
 
@@ -70,23 +71,27 @@ std::vector<Banner> BannerQueue::Showing(OnlineClock::time_point now) {
     return out;
 }
 
-std::vector<RoomsItem> RoomsItems(const rooms::Status& status) {
-    switch (status.state) {
-        case rooms::State::kOff: return {RoomsItem::kClose};
+std::vector<RoomsItem> RoomsItems(const rooms::Status& status, bool rooms_on, bool lan_on) {
+    std::vector<RoomsItem> items;
+    const rooms::State state = rooms_on ? status.state : rooms::State::kOff;
+    if (state != rooms::State::kOff) items.push_back(RoomsItem::kJoin);
+    if (lan_on) items.push_back(RoomsItem::kLanGames);
+    switch (state) {
         case rooms::State::kDisconnected:
-        case rooms::State::kFailed: return {RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
+        case rooms::State::kFailed: items.push_back(RoomsItem::kReconnect); break;
         case rooms::State::kLoggedIn:
-            if (status.port_check_supported && status.game_socket_seen) {
-                return {RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose};
-            }
-            return {RoomsItem::kJoin, RoomsItem::kClose};
-        default: return {RoomsItem::kJoin, RoomsItem::kClose};
+            if (status.port_check_supported && status.game_socket_seen) items.push_back(RoomsItem::kCheckPort);
+            break;
+        default: break;
     }
+    items.push_back(RoomsItem::kClose);
+    return items;
 }
 
 std::string_view RoomsItemLabel(RoomsItem item) {
     switch (item) {
         case RoomsItem::kJoin: return "Join a Friend";
+        case RoomsItem::kLanGames: return "LAN Games";
         case RoomsItem::kCheckPort: return "Check Port";
         case RoomsItem::kReconnect: return "Reconnect";
         case RoomsItem::kClose: return "Close";
@@ -94,7 +99,9 @@ std::string_view RoomsItemLabel(RoomsItem item) {
     return "";
 }
 
-RoomsHeading RoomsHeadingFor(const rooms::Status& status) {
+RoomsHeading RoomsHeadingFor(const rooms::Status& status, bool rooms_on, bool lan_on) {
+    // the menu is the LAN's: Rooms' advice would only be in the way
+    if (!rooms_on && lan_on) return {.label = "LAN Play"};
     switch (status.state) {
         case rooms::State::kOff:
             return {.label = "Rooms are off",
@@ -147,6 +154,21 @@ std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
         case rooms::PortCheck::kUnsupported: return label + "this server can't check it";
     }
     return {};
+}
+
+std::vector<LanRow> LanRows(const lan::Status& status) {
+    std::vector<LanRow> rows;
+    for (const lan::HostEntry& host : status.hosts) {
+        const lan::Announcement& a = host.announcement;
+        rows.push_back({.name = a.name,
+                        .detail = std::to_string(a.players) + "/" + std::to_string(a.max_players) +
+                                  " players \xC2\xB7 " + rooms::Ipv4Text(host.address),
+                        .session = a.session});
+    }
+    if (!rows.empty()) return rows;
+    // the discovery port taken: "looking" would never end
+    if (!status.error.empty()) return {{.name = "Can't look for games on this network", .detail = status.error}};
+    return {{.name = "Looking for games on this network..."}};
 }
 
 void DiscordBanners::Update(const discord_join::Status& status, BannerQueue& banners,

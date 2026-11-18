@@ -6,13 +6,14 @@
 #include <string_view>
 #include <vector>
 #include "src/Net/discord_join.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/liveless_rooms.h"
 
 // What online play's overlays show, apart from drawing them (online_overlay.h,
 // rooms_screen.h): the banners and the order they come and go in, the Rooms
 // menu's items and heading for the connection's state, and what changes in
-// Discord's and Rooms' status make a banner of. No ImGui and no networking:
-// the statuses are handed in.
+// Discord's and Rooms' status make a banner of, and LAN GAMES' rows. No ImGui
+// and no networking: the statuses are handed in.
 
 namespace band3::launcher::ui {
 
@@ -76,9 +77,11 @@ private:
 
 // The Rooms menu (rooms_screen.h): its items for the connection's state.
 // CHECK PORT is there while logged in to a server that checks ports, with the
-// game online.
-enum class RoomsItem { kJoin, kCheckPort, kReconnect, kClose };
-std::vector<RoomsItem> RoomsItems(const rooms::Status& status);
+// game online. `rooms_on` is liveless_rooms; `lan_on`, LAN Play (liveless),
+// whose LAN GAMES follows JOIN A FRIEND. The menu opens for either, so with
+// Rooms off it's the LAN's alone.
+enum class RoomsItem { kJoin, kLanGames, kCheckPort, kReconnect, kClose };
+std::vector<RoomsItem> RoomsItems(const rooms::Status& status, bool rooms_on, bool lan_on);
 std::string_view RoomsItemLabel(RoomsItem item);
 
 // What tops the Rooms menu: YOUR CODE and the code while logged in;
@@ -91,7 +94,17 @@ struct RoomsHeading {
     std::string detail;
     bool error = false;
 };
-RoomsHeading RoomsHeadingFor(const rooms::Status& status);
+// With Rooms off and LAN Play on, LAN PLAY, and no code.
+RoomsHeading RoomsHeadingFor(const rooms::Status& status, bool rooms_on, bool lan_on);
+
+// LAN GAMES' list (rooms_screen.h): a row for each host heard, in the list's
+// order, its name over "2/4 players · 192.168.1.20". With none, one row that
+// can't be picked (session 0): it's looking, or why it can't.
+struct LanRow {
+    std::string name, detail;
+    uint64_t session = 0;
+};
+std::vector<LanRow> LanRows(const lan::Status& status);
 
 // The small line under the menu: the server and its state, and the port
 // warning when `liveless_port` isn't the 9103 joins by code go to.
