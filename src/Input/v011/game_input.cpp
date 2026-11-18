@@ -108,16 +108,6 @@ rex::input::InputSystem* GameInputSystem() {
   return Hid() ? &system : nullptr;
 }
 
-std::vector<InputDevice> PlayerDevices() {
-  std::vector<InputDevice> devices;
-  rex::hid::IInputSystem* hid = Hid();
-  if (!hid) return devices;
-  for (uint32_t user = 0; user < rex::hid::IInputSystem::kMaxUsers; user++) {
-    if (auto device = PlayerDevice(*hid, user)) devices.push_back(std::move(*device));
-  }
-  return devices;
-}
-
 uint8_t GameGuitarSubtype(uint32_t user, uint8_t reported) {
   if (!IsGuitarSubtype(reported)) return reported;
   const GuitarType type =

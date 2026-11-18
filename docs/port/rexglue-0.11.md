@@ -777,6 +777,22 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   "band3". In game: "band3 reads every other pad through the SDK's SDL driver", "band3 virtual
   Guitar is player 1" + v0.11's "New controller connected to user 0"; boot_noshot, song_noshot
   pass; multiplayer.b3t passes (player 2's instrument plugged mid-run lands on user 1); quit clean.
+- Task 3: Ruling: ApplyInputSettings follows the player settings only (band3's HID/MIDI drivers
+  still start once, with band3); InputBackendChanged is false (SDL is the only backend) — cost if
+  wrong: an instrument setting change needs a restart, as since B.
+- Task 3: Ruling: ReadInputCaps/ReadInputState read one controller straight from its source (no
+  v0.10 probe player needed) and work in game too (the Instrument Lab) — cost if wrong: none.
+- Task 3: Ruling: left_out_controllers can't change a player on this machine (its only devices are
+  virtual instruments, which v0.10's rules never leave out); the rules are seat_table_test's, and
+  in game a live change reaches the seat driver ("assigning the players again"), with both players
+  keeping their seats and no disconnect — cost if wrong: a real pad left out mid-game untested.
+- Task 3: complete — src/Input/v011/seat_players.cpp (RemapPlayers, FollowPlayerSettings,
+  ApplyInputSettings, InputBackendChanged, PlayerDevices, ReadInputCaps/State); input_stubs.cpp
+  gone (port_stubs now holds only README.md). In game, on a two-profile user data folder
+  (out/port/test_profiles): boot, hub_from_boot, tests/game/profiles_swap.b3t pass; log "the game
+  moved controllers between players: each takes player 3, 2, 1, 4's", drums player 1, guitar
+  player 3, no disconnect; the screenshot shows Jake's slot with the drum kit and its menu. Quit
+  clean. ctest 1/1, band3_sdk_tests 34/34.
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

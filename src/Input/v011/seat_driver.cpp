@@ -343,6 +343,13 @@ std::optional<rex::hid::PadCapabilities> SeatDriver::SourceCaps(uint64_t key) {
     return caps ? std::optional<rex::hid::PadCapabilities>(*caps) : std::nullopt;
 }
 
+std::optional<rex::hid::PadInfo> SeatDriver::SourceInfo(uint64_t key) const {
+    Impl& s = *impl_;
+    std::lock_guard lock(s.mutex);
+    const Impl::Source* src = s.Find(key);
+    return src ? std::optional<rex::hid::PadInfo>(src->device.info) : std::nullopt;
+}
+
 std::optional<LegacyAdapter::Found> SeatDriver::FindBand3(const rex::hid::PadInfo& info) const {
     return impl_->band3.FindByPadInfo(info);
 }

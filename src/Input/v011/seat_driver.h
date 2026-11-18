@@ -42,6 +42,7 @@ public:
     // one controller by its key (InputDevice::id), as its driver reads it
     std::optional<rex::hid::PadState> ReadSource(uint64_t key);
     std::optional<rex::hid::PadCapabilities> SourceCaps(uint64_t key);
+    std::optional<rex::hid::PadInfo> SourceInfo(uint64_t key) const;
     // band3's own devices, for FindBand3Device
     std::optional<LegacyAdapter::Found> FindBand3(const rex::hid::PadInfo& info) const;
 

@@ -1,14 +1,14 @@
 # rexglue 0.11 port stubs
 
 With `BAND3_PORT_STUBS` on (the default on the port branch), CMakeLists.txt
-leaves these out of the build, and the `.cpp` files here stand in for what the
-rest of band3 calls in them: each does nothing and answers "off". The headers
-band3 still compiles against are in `src/sdk_compat/v010/`.
+leaves these out of the build. No stand-ins are left here since Milestone E:
+what the rest of band3 called in them is rebuilt on v0.11. The headers band3
+still compiles against are in `src/sdk_compat/v010/`.
 
 | Left out | Off at run time | Back in |
 |---|---|---|
 | `Hooks/ring_buffer.cpp` | the Deluxe ring-buffer write-index fix for the emulated GPU (v0.10's CommandProcessor internals, which v0.11 hides). v0.11's emulated GPU boots Deluxe without it; band3's own GPU resets its ring itself | upstream, if the stale-ring hang comes back on the emulated GPU |
-| `Input/input_system.cpp` | Since B, band3's instruments are v0.11's "band3" hid driver (`src/Input/v011/`) and the player reads go through v0.11's input system (`game_input.cpp`); since D the mouse in menus and keyboard search are back. Still off: band3's player assignment (left-out controllers, Deck controls, Swap to User's remap) and live driver restarts on settings changes | a decision: band3 owning every pad |
+| `Input/input_system.cpp` | Its job is done by `src/Input/v011/`: band3's "band3" hid driver, alone in hid.drivers, owns every pad (E: one seat per player over band3's devices and the SDK's SDL driver, with v0.10's player rules, left-out controllers, Deck controls, Stage Kits and Swap to User). Still off: live restarts of band3's HID/MIDI drivers on settings changes (they apply at the next start) and telling a Steam Input copy of a pad (v0.11 gives no SDL GUID) | not planned |
 | (launcher) | Since D the in-game UI, binds and harness input are back; the launcher is wired but off, since nothing of band3's draws before the title on v0.11.0. Also off: "Every SDK setting", achievement banners | the pre-title draw |
 
 Back since Milestone C: band3's GPU is v0.11's "band3" graphics driver
