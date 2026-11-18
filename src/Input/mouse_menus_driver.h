@@ -2,10 +2,10 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <rex/input/input.h>
 
 namespace rex::input {
 class InputDriver;
-struct X_INPUT_STATE;
 }
 
 namespace band3::input {

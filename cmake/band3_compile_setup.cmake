@@ -19,6 +19,11 @@ function(band3_setup_compile target root)
     target_compile_definitions(${target} PRIVATE
         BAND3_SDK_KERNEL_DLL="$<TARGET_FILE_NAME:rex::kernel>")
 
+    # rexglue v0.10 headers v0.11 doesn't have, as compile-only stand-ins until
+    # the port's later milestones replace their users (src/sdk_compat/v010/README.md);
+    # after the SDK's own include folder, so a header the SDK has always wins
+    target_include_directories(${target} AFTER PRIVATE ${root}/src/sdk_compat/v010)
+
     # toml++ 3.4.0 (src/ThirdParty/tomlplusplus), which the SDK no longer ships:
     # the launcher's config file and the profiles
     target_include_directories(${target} SYSTEM PRIVATE ${root}/src/ThirdParty/tomlplusplus)

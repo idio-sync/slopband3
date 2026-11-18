@@ -1,9 +1,7 @@
 #pragma once
 #include <cstdint>
 
-namespace rex::input {
-struct X_INPUT_STATE;
-}
+#include <rex/input/input.h>
 
 // The song under band3's pause menu, paused and resumed with Start pressed for
 // the game (src/Input/song_pause.h has how).

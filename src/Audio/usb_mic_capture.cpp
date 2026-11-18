@@ -15,7 +15,7 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_thread.h>
-#include <rex/audio/flags.h>
+#include "src/sdk_compat/cvar.h"
 #include <rex/logging/logger.h>
 #include "master_volume.h"
 #include "mic_fx.h"
@@ -315,7 +315,7 @@ private:
                 break;
             }
             // audio_mute silences band3's playback as it does the game's
-            SDL_SetAudioStreamGain(slot.monitor, REXCVAR_GET(audio_mute) ? 0.0f : 1.0f);
+            SDL_SetAudioStreamGain(slot.monitor, rex::cvar::Query<bool>("audio_mute") ? 0.0f : 1.0f);
             SDL_SetAudioStreamGetCallback(
                 slot.monitor, RaiseAudioThread<SDL_THREAD_PRIORITY_TIME_CRITICAL>, nullptr);
             slot.monitor_gain = 0.0f;

@@ -2,7 +2,6 @@
 #include "src/sdk_compat/cvar.h"
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
-#include <rex/system/gpu_plugin.h>
 #include <algorithm>
 #include <fstream>
 #include <iterator>
@@ -111,10 +110,8 @@ std::vector<RegistryCvar> ReadRegistry() {
 }
 
 bool WriteSettingsReference(const std::filesystem::path& path) {
-    // the emulated GPU's settings (vsync, resolution_scale, ...) are registered
-    // as its plugin loads, which hasn't happened this early; loading it is
-    // enough, nothing of it starts. Kept, never set up: band3 quits after this
-    if (!rex::cvar::GetFlagInfo("vsync")) (void)rex::system::LoadGpuPlugin("xenos").release();
+    // rexglue v0.11 registers every module's settings (the GPU's too) before
+    // the app's OnConfigure, so the registry has them all by now
 
     std::vector<RegistryCvar> cvars = ReadRegistry();
     const GeneratedRows generated(cvars, SettingTable());

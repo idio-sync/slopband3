@@ -26,6 +26,17 @@ endif()
 # Sources
 file(GLOB_RECURSE BAND3_SOURCES src/*.cpp src/*.c)
 
+# The rexglue 0.11 port: what its later milestones rebuild on v0.11 (the native
+# GPU, band3's input system, the game:\ overlay and live content's XAM side)
+# stays out, with stand-ins in src/port_stubs (README.md there says what's off)
+option(BAND3_PORT_STUBS "Leave out what the rexglue 0.11 port hasn't rebuilt yet" ON)
+if(BAND3_PORT_STUBS)
+    list(FILTER BAND3_SOURCES EXCLUDE REGEX
+        "/src/(Render/sync_gpu/|Render/native_view\\.cpp$|Render/scene_capture\\.cpp$|Hooks/ring_buffer\\.cpp$|Content/content_hooks\\.cpp$|game_writes\\.cpp$|Input/input_system\\.cpp$|Input/mouse_menus_driver\\.cpp$|Input/keyboard_search_driver\\.cpp$)")
+else()
+    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/port_stubs/")
+endif()
+
 if(WIN32)
     add_executable(band3 WIN32 ${BAND3_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/band3.rc)
 else()

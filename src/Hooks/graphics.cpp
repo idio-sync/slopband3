@@ -1,6 +1,6 @@
 #include "src/sdk_compat/cvar.h"
 #include <rex/logging/logger.h>
-#include <rex/ui/flags.h>
+#include "src/sdk_compat/cvar.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -355,7 +355,7 @@ void Poll() {
 // keeps it if the cap goes off later. The "GPU VSync" thread reads it once,
 // as the GPU starts, so only at startup.
 void FollowCapWithGuestRate(double cap_hz) {
-    const double guest = REXCVAR_GET(video_mode_refresh_rate);
+    const double guest = rex::cvar::Query<double>("video_mode_refresh_rate");
     const bool unset =
         rex::cvar::GetFlagSource("video_mode_refresh_rate") == rex::cvar::Source::kDefault ||
         !(guest > 0);
@@ -487,7 +487,7 @@ void PaceFrame() {
 
 double GameHz() {
     const double cap = g_cap_hz.load(std::memory_order_relaxed);
-    return cap > 0 ? cap : REXCVAR_GET(video_mode_refresh_rate);
+    return cap > 0 ? cap : rex::cvar::Query<double>("video_mode_refresh_rate");
 }
 
 double DisplayHz() { return g_display_hz.load(std::memory_order_relaxed); }
