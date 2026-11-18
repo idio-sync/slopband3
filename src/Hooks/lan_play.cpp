@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include "generated/band3_init.h"
@@ -81,19 +82,42 @@ uint32_t Load32(uint8_t* base, uint32_t addr) {
 
 float LoadFloat(uint8_t* base, uint32_t addr) { return std::bit_cast<float>(Load32(base, addr)); }
 
+// A test-only drift: BAND3_TEST_LAN_DRIFT_PPM=<n>, read once and only under the
+// test harness (test_port), runs this game's song clock n ppm fast from each
+// song's audio start, as a second PC's sound device might; one PC's two games
+// share a device, so they can't drift on their own. 0 when unset.
+double TestDriftPpm() {
+    static const double ppm = [] {
+        const char* env = std::getenv("BAND3_TEST_LAN_DRIFT_PPM");
+        if (!env || REXCVAR_GET(test_port) == 0) return 0.0;
+        const double value = std::atof(env);
+        REXLOG_INFO("lan: test drift: this game's song clock runs {} ppm fast", value);
+        return value;
+    }();
+    return ppm;
+}
+
+// The drift's start: `in` at the song's audio start, forgotten while the song
+// time is before its audio (each song's intro, and a restart's)
+std::optional<double> g_drift_from_in;
+
 }  // namespace
 
-// The clock channel's song time (lan_play.h's SongFrame). Game::Poll hands its
-// de-jitter `in` = Game::GetSongToTaskMgrMs + the audio's time each frame; the
-// de-jitter's output is TaskMgr's seconds, which everything that moves with the
-// song reads. `in` less GetSongToTaskMgrMs (ProfileMgr +0x5C less +0x24) is the
-// audio's own time, which both games compare: the de-jitter's offset from `in`
-// (up to ±16 ms, sticky) is each game's own. The session's audio lag is
+// The clock channel's song time (lan_play.h's SongFrame), and the correction a
+// following LAN guest adds to it. Game::Poll hands its de-jitter `in` =
+// Game::GetSongToTaskMgrMs + the audio's time each frame; the de-jitter's output
+// is TaskMgr's seconds, which everything that moves with the song reads (tracks,
+// judging, lyrics). `in` less GetSongToTaskMgrMs (ProfileMgr +0x5C less +0x24) is
+// the audio's own time, which both games compare: the de-jitter's offset from
+// `in` (up to ±16 ms, sticky) is each game's own. The session's audio lag is
 // -(+0x5C + +0x58). The other DeJitters (GameTimePanel's, DeJitterPanel's) are
-// told apart by `this`. Observe-only: the output isn't touched yet.
+// told apart by `this`. The correction goes on the output, so the de-jitter's
+// own state stays the game's and a jump takes effect at once; the follower takes
+// `in` as it was, without it.
 // float DeJitter::NewMs(this, float ms, float& raw_delta)
 extern "C" REX_FUNC(DeJitter__NewMs) {
     const uint32_t panel = Load32(base, kTheGamePanel);
+    double shift_ms = 0.0;
     if (panel && ctx.r3.u32 == panel + kGamePanel_DeJitter && band3::lan::Running()) {
         const int64_t now_us = band3::lan::NowUs();
         const float in = static_cast<float>(ctx.f1.f64);
@@ -104,7 +128,21 @@ extern "C" REX_FUNC(DeJitter__NewMs) {
         const double audio_lag_ms = -(static_cast<double>(song_to_task_mgr) + sync_offset);
         // the intro runs on the game's own CPU timer: only the audio's time counts
         const bool playing = !band3::song_pause::Paused() && song_ms >= 0.0;
-        band3::lan::SongFrame(now_us, song_ms, playing, audio_lag_ms);
+        double drift_ms = 0.0;
+        if (const double ppm = TestDriftPpm(); ppm != 0.0) {
+            if (song_ms < 0.0) {
+                g_drift_from_in.reset();
+            } else {
+                if (!g_drift_from_in) g_drift_from_in = in;
+                drift_ms = (in - *g_drift_from_in) * ppm * 1e-6;
+            }
+        }
+        band3::lan::SongFrame(now_us, song_ms + drift_ms, playing, audio_lag_ms);
+        shift_ms = drift_ms + band3::lan::Correction();
     }
     __imp__DeJitter__NewMs(ctx, base);
+    // a float's result, as the game's own return would be rounded
+    if (shift_ms != 0.0) {
+        ctx.f1.f64 = static_cast<float>(static_cast<double>(static_cast<float>(ctx.f1.f64)) + shift_ms);
+    }
 }

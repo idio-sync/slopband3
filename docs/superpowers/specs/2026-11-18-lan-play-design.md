@@ -377,6 +377,8 @@ resampling above is stage 3's, when a guest's audio has to move too.
 **Seeing it work.** The harness's state reports each guest's offset from its target,
 round trip and trim ratio, and the log has a line per song with the worst offset.
 
+**Built (2026-11-18, one-PC runs pending).** A LAN guest with `lan_guest_audio` off is muted (its mix scaled by 0 after band3's volume) and adds the Follower's correction (1% slew, a jump only after 150 ms over 50 ms) to `DeJitter::NewMs`'s output; a test-only `BAND3_TEST_LAN_DRIFT_PPM` simulates drift. The one-PC runs (`lan_play_song.py --clock` with `--drift-ppm 1000`, plain, and `--guest-audio`) wait for the Remote Desktop session to be connected.
+
 **Done check (designer's call).** The reported offset is measured against the target
 formula, so it can't see a constant error in that formula: song time not matching what
 comes out of the speaker, or RB3's audio lag meaning something other than what's

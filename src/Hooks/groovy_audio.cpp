@@ -4,26 +4,43 @@
 // output, six planes of big-endian floats (FL FR C LFE BL BR); the SDK plays
 // it, or not with audio_mute, which this is before. Only copied while the CRT
 // output wants sound. band3's own volume (src/Audio/master_volume.h) is
-// applied to the block first, so the CRT gets the same sound as the PC.
+// applied to the block first, so the CRT gets the same sound as the PC. A LAN
+// guest listening to its host's speakers (lan::MuteGuest) is silenced here too,
+// after that volume and without changing it.
 
 #include <rex/hook.h>
+#include <rex/logging.h>
+
+#include <atomic>
 
 #include "src/Audio/master_volume.h"
 #include "src/Groovy/groovy_sender.h"
+#include "src/Net/lan_play.h"
 #include "src/sdk_export.h"
 
 namespace {
 // a block: 256 frames of six channels
 constexpr size_t kBlockSamples = 256 * 6;
+
+// whether the last block was a LAN guest's, silenced: logged as it changes
+std::atomic<bool> g_lan_muted{false};
 }
 
 extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
 {
     static band3::SdkFunction* const sdk = band3::SdkExport("__imp__XAudioSubmitRenderDriverFrame");
     const uint32_t samples = ctx.r4.u32;
+    const bool lan_mute = band3::lan::MuteGuest();
+    if (g_lan_muted.exchange(lan_mute) != lan_mute) {
+        REXLOG_INFO("lan: {} this game's sound: {}", lan_mute ? "muting" : "unmuting",
+                    lan_mute ? "a LAN guest hears its host's speakers"
+                             : "no longer a LAN guest listening to its host");
+    }
     if (samples) {
-        band3::audio::NoteMixPeak(
-            band3::audio::ScaleBigEndianFloats(base + samples, kBlockSamples, band3::audio::MasterGain()));
+        // the mute as a gain of 0 on top of band3's volume, so the CRT copy below
+        // is silent too and the meter reads 0
+        const float gain = band3::audio::MasterGain() * (lan_mute ? 0.0f : 1.0f);
+        band3::audio::NoteMixPeak(band3::audio::ScaleBigEndianFloats(base + samples, kBlockSamples, gain));
     }
     if (samples && band3::groovy::CrtAudioWanted()) band3::groovy::PushCrtAudio(base + samples);
     if (sdk) sdk(ctx, base);

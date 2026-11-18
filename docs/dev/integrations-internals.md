@@ -416,9 +416,12 @@ off:`, and the LAN list says so).
 `lan::Status::hosts` and calls `lan::Join(session)`; it's in the menu whenever `liveless`
 is on, with `liveless_rooms` off the menu has only LAN items. Its banners are titled "LAN
 Play". A game that joined from the list is a LAN guest (`lan::IsLanGuest`) until it leaves
-that band; stage 2 uses that (`lan_guest_audio`, so far with no effect).
+that band. With `lan_guest_audio` off (the default) a LAN guest is muted
+(`lan::MuteGuest`: the `XAudioSubmitRenderDriverFrame` hook scales its mix by 0 after
+band3's volume, so the CRT copy and the meter read silent too, logged as it starts and
+ends) and follows its host's song clock.
 
-**The clock channel** (stage 2, measured but not yet applied). A LAN guest with
+**The clock channel** (stage 2). A LAN guest with
 `lan_guest_audio` off sends its host's clock socket (`clock_port`, from the announcement it
 joined by) a request 10 times a second; every game answers every request, so any game can
 be a host. Same magic rules as the announcement, `B3LC` (0x42334C43):
@@ -434,11 +437,19 @@ input on entry less `Game::GetSongToTaskMgrMs` (ProfileMgr +0x5C − +0x24), and
 lag is −(+0x5C + +0x58); see the design's stage 0 findings. "Playing" is a song not paused
 whose audio has started (that time ≥ 0); a host whose song frames stopped for 250 ms
 answers not playing. The guest's `ClockEstimate` and `Follower` (`src/Net/lan_clock.*`,
-slew 1%, jump over 50 ms) run each frame of its song on the time as the game has it, and
-`lan::Correction()` is 0: what the follower would correct is only reported. After 2 s with
-no reply the host's time is stale and the follower holds. Each song ends with the log line
+slew 1%, a jump once the error has been over 50 ms for 150 ms, the song's first jump at
+once) run each frame of its song on the time as the game has it, and the hook adds
+`lan::Correction()` to the de-jitter's output (rounded to a float, as the game's own
+return), not its input, so the follower keeps seeing the uncorrected time. The correction
+is held through a pause and while the host's time is stale (2 s with no reply). Each jump
+after the first logs `lan: song clock jumped <ms> ms at song time <ms> ms`, any game's song
+clock standing still for 300 ms or more (an audio device stall) logs `lan: the song clock
+stood still for <ms> ms`, and each song ends with
 `lan: song clock worst <ms> ms, <n> jumps, rtt <us> us, start skew <ms> ms`, the worst being
-the largest one-second mean of the error after the first jump.
+the largest one-second mean of the error after the first jump. With the test harness on,
+`BAND3_TEST_LAN_DRIFT_PPM=<n>` runs that game's song clock n ppm fast from each song's
+audio start (added to both what the follower sees and the game's output), which one PC's
+two games can't otherwise show (`lan_play_song.py --drift-ppm`).
 
 **Harness.** [`lan_hosts` and `lan_join <name>`](test-harness.md), and the
 `lan` object in `state` (`announcing`, `hosts` (a count), `lan_guest`, `joined_other`, and
@@ -446,7 +457,7 @@ on a LAN guest `clock`), which is there only while LAN Play runs. `clock` is
 `{"following":false}` under `lan_guest_audio`; otherwise `offset_us` and `rtt_us`
 (`ClockEstimate`'s, null under 4 replies), `error_ms` (the last second's mean of the
 follower's error) and `worst_ms` (the song's largest), `jumps`, `stale`, `playing` (the
-last frame followed), `correction_ms` (what would be added) and `start_skew_ms` (the
+last frame followed), `correction_ms` (what's added) and `start_skew_ms` (the
 guest's song minus its target at the song's first jump). `lan_play_song.py --clock`
 samples it each second into `out/lan_clock_<name>.csv`.
 `python tools/lan_play_song.py` is the end-to-end check, with no server: two games on

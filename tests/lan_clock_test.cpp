@@ -241,6 +241,107 @@ TEST_CASE("lan follower: Reset keeps the slew it was made with") {
           doctest::Approx(1.0));
 }
 
+TEST_CASE("lan follower: a 60 ms error over 100 ms is slewed, not jumped, with a 150 ms hold") {
+    Follower follower(0.01, 150.0);
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    REQUIRE(follower.Jumps() == 1);
+    // the guest's song time 60 ms behind from 10 ms to 110 ms (guest time), then
+    // back where it was
+    double correction = 0;
+    for (int64_t t = 10000; t <= 110000; t += 10000) {
+        correction = follower.Update(t, t / 1000.0 - 60.0, true, Host(kOffset + t, t / 1000.0),
+                                     kOffset, 0);
+        CHECK(follower.Jumps() == 1);
+    }
+    // 1% of the 110 ms passed, worked on the error meanwhile
+    CHECK(correction == doctest::Approx(1.1));
+    follower.Update(120000, 120.0, true, Host(kOffset + 120000, 120.0), kOffset, 0);
+    CHECK(follower.Jumps() == 1);
+    CHECK(follower.ErrorMs() == doctest::Approx(1.1 - 0.1));
+}
+
+TEST_CASE("lan follower: a 60 ms error that lasts 160 ms jumps once, after the hold") {
+    Follower follower(0.01, 150.0);
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    // the guest's song time 60 ms behind from 10 ms on, for good
+    for (int64_t t = 10000; t <= 1000000; t += 10000) {
+        follower.Update(t, t / 1000.0 - 60.0, true, Host(kOffset + t, t / 1000.0), kOffset, 0);
+        // over 50 ms since 10 ms: held through 150 ms of it, jumped at 160 ms
+        CHECK(follower.Jumps() == (t < 160000 ? 1 : 2));
+        if (t >= 160000) CHECK(std::abs(follower.ErrorMs()) <= 1.0);
+    }
+    CHECK(follower.Jumps() == 2);
+}
+
+TEST_CASE("lan follower: the first followed update jumps at once, hold or not") {
+    Follower follower(0.01, 150.0);
+    // the guest's song starts 300 ms behind the host's
+    CHECK(follower.Update(1000000, 700.0, true, Host(kOffset + 1000000, 1000.0), kOffset, 0) ==
+          doctest::Approx(300.0));
+    CHECK(follower.Jumps() == 1);
+    CHECK(follower.ErrorMs() == doctest::Approx(0.0));
+    // and again after a Reset, which keeps the hold
+    follower.Reset();
+    CHECK(follower.Update(2000000, 1900.0, true, Host(kOffset + 2000000, 2000.0), kOffset, 0) ==
+          doctest::Approx(100.0));
+    CHECK(follower.Jumps() == 1);
+    // the hold is still there: a 60 ms step waits it out
+    follower.Update(2010000, 1850.0, true, Host(kOffset + 2010000, 2010.0), kOffset, 0);
+    CHECK(follower.Jumps() == 1);
+}
+
+TEST_CASE("lan follower: the hold counts only time followed, not a pause") {
+    Follower follower(0.01, 150.0);
+    follower.Update(0, 0, true, Host(kOffset, 0), kOffset, 0);
+    // 100 ms over 50 ms, then 1 s with the host not playing
+    for (int64_t t = 10000; t <= 100000; t += 10000) {
+        follower.Update(t, t / 1000.0 - 60.0, true, Host(kOffset + t, t / 1000.0), kOffset, 0);
+    }
+    follower.Update(600000, 540.0, true, Host(kOffset + 600000, 600.0, false), kOffset, 0);
+    // followed again: the hold starts over, so the jump is 150 ms on, not at once
+    for (int64_t t = 1100000; t <= 1250000; t += 10000) {
+        follower.Update(t, t / 1000.0 - 60.0, true, Host(kOffset + t, t / 1000.0), kOffset, 0);
+        CHECK(follower.Jumps() == (t < 1250000 ? 1 : 2));
+    }
+}
+
+namespace {
+
+// A guest's song time standing still for 1.5 s (an audio device stall) while the
+// host's runs on, then catching up all at once, at `frame_us` a frame; returns the
+// jumps over the whole song and the error at its end
+struct FreezeResult {
+    int jumps;
+    double end_error_ms;
+};
+
+FreezeResult Freeze(Follower follower, int64_t frame_us) {
+    int64_t t = 0;
+    double guest_ms = 0;
+    auto step = [&](bool frozen) {
+        t += frame_us;
+        guest_ms = frozen ? guest_ms : t / 1000.0;
+        follower.Update(t, guest_ms, true, Host(kOffset + t, t / 1000.0), kOffset, 0);
+    };
+    for (int i = 0; i < 300; ++i) step(false);
+    for (int64_t frozen = 0; frozen < 1500000; frozen += frame_us) step(true);
+    for (int i = 0; i < 300; ++i) step(false);
+    return {follower.Jumps(), follower.ErrorMs()};
+}
+
+}  // namespace
+
+TEST_CASE("lan follower: a 1.5 s freeze jumps at most 8 times with a 150 ms hold") {
+    for (const int64_t frame_us : {16667LL, 31250LL}) {
+        CAPTURE(frame_us);
+        const FreezeResult held = Freeze(Follower(0.01, 150.0), frame_us);
+        CHECK(held.jumps <= 8);
+        CHECK(std::abs(held.end_error_ms) <= 1.0);
+        // without the hold, the same freeze jumps every few frames
+        CHECK(Freeze(Follower(0.01), frame_us).jumps > 15);
+    }
+}
+
 TEST_CASE("lan window mean: nothing until a whole second has passed") {
     WindowMean mean;
     mean.Add(0, 2.0);

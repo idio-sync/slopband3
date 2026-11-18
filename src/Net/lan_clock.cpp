@@ -52,7 +52,11 @@ double Follower::Update(int64_t guest_now_us, double guest_song_ms, bool guest_p
         last_us_ ? static_cast<double>(std::max<int64_t>(guest_now_us - *last_us_, 0)) / 1000.0
                  : 0.0;
     last_us_ = guest_now_us;
-    if (!guest_playing || !host.playing) return correction_ms_;
+    if (!guest_playing || !host.playing) {
+        // the hold counts time followed: an error from before a pause is measured again
+        over_since_us_.reset();
+        return correction_ms_;
+    }
 
     const double host_song_ms =
         host.song_ms + static_cast<double>(guest_now_us + offset_us - host.host_us) / 1000.0;
@@ -60,10 +64,20 @@ double Follower::Update(int64_t guest_now_us, double guest_song_ms, bool guest_p
     const double error = guest_song_ms + correction_ms_ - target;
 
     if (following_) worst_ms_ = std::max(worst_ms_, std::abs(error));
-    if (!following_ || std::abs(error) > kJumpMs) {
+    // over kJumpMs since when, in guest time; an update back under it starts over
+    if (std::abs(error) <= kJumpMs) {
+        over_since_us_.reset();
+    } else if (!over_since_us_) {
+        over_since_us_ = guest_now_us;
+    }
+    const bool held_long_enough =
+        over_since_us_ &&
+        static_cast<double>(guest_now_us - *over_since_us_) / 1000.0 >= jump_hold_ms_;
+    if (!following_ || held_long_enough) {
         correction_ms_ = target - guest_song_ms;
         following_ = true;
         ++jumps_;
+        over_since_us_.reset();
     } else {
         const double limit = max_slew_ * elapsed_ms;
         correction_ms_ += std::clamp(-error, -limit, limit);

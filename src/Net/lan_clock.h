@@ -62,8 +62,10 @@ struct HostSongTime {
 //   host song time - host audio lag + own audio lag
 // which keeps the guest's own screen calibration true. The first update with a
 // song on both sides jumps to it; after that the correction slews by at most
-// max_slew of the time passed, and an error over 50 ms (a stall) jumps again.
-// 0.2% by default (crt_audio.h's kMaxDrift); a muted LAN guest uses kLanGuestSlew.
+// max_slew of the time passed, and an error over 50 ms (a stall) jumps again once
+// it has lasted jump_hold_ms of the guest's time, the slew working on it meanwhile.
+// 0.2% by default (crt_audio.h's kMaxDrift), no hold; a muted LAN guest uses
+// kLanGuestSlew and kLanGuestJumpHoldMs.
 class Follower {
 public:
     static constexpr double kMaxSlew = 0.002;  // ms of correction per ms passed
@@ -71,9 +73,16 @@ public:
     // blocks, device stalls), which 0.2% takes 3.5-5.5 s to work off; a muted
     // guest's screen moving 1% faster or slower is still unseen
     static constexpr double kLanGuestSlew = 0.01;
+    // An audio device stall stands one game's song clock still for 1.3-2 s while
+    // the other's runs on: the error passes 50 ms every other frame, and without a
+    // hold each pass jumps (15-20 jumps a stall in Task 7's runs), each one moving
+    // a muted guest's picture. A host's sample up to 100 ms stale is carried on at
+    // rate 1 meanwhile, so a frozen host makes a sawtooth that this outlasts too.
+    static constexpr double kLanGuestJumpHoldMs = 150.0;
     static constexpr double kJumpMs = 50.0;
 
-    explicit Follower(double max_slew = kMaxSlew) : max_slew_(max_slew) {}
+    explicit Follower(double max_slew = kMaxSlew, double jump_hold_ms = 0)
+        : max_slew_(max_slew), jump_hold_ms_(jump_hold_ms) {}
 
     // guest_now_us is the guest's monotonic clock; offset_us, ClockEstimate's.
     // The host's song time is carried from host.host_us to now at rate 1 while it's
@@ -88,15 +97,17 @@ public:
     // right (the start's skew, before the first jump, left out), in ms
     double WorstErrorMs() const { return worst_ms_; }
     int Jumps() const { return jumps_; }
-    // A new song; the slew stays
-    void Reset() { *this = Follower{max_slew_}; }
+    // A new song; the slew and the hold stay
+    void Reset() { *this = Follower{max_slew_, jump_hold_ms_}; }
 
 private:
-    double max_slew_;
+    double max_slew_, jump_hold_ms_;
     double correction_ms_ = 0, error_ms_ = 0, worst_ms_ = 0;
     int jumps_ = 0;
     bool following_ = false;  // a jump has been made
     std::optional<int64_t> last_us_;
+    // the guest time the error went over kJumpMs and has stayed over since
+    std::optional<int64_t> over_since_us_;
 };
 
 // The means of a value over whole windows of time (a second by default), as the

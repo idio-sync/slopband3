@@ -95,16 +95,24 @@ struct State {
     ClockEstimate estimate;
     std::optional<HostSongTime> host_time;
     std::optional<int64_t> last_reply_us;
-    // the follower, observe-only: what it would correct is reported, not applied
-    Follower follower{Follower::kLanGuestSlew};
+    // the follower, whose correction the hook adds to the game's song time
+    Follower follower{Follower::kLanGuestSlew, Follower::kLanGuestJumpHoldMs};
     WindowMean error_mean;
     double correction_ms = 0;
     std::optional<double> start_skew_ms;
     bool frame_playing = false;
-    // the last frame's song time, which tells a restart
+    // the last frame's song time, which tells a restart and a stall
     double last_song_ms = -1;
+    int64_t last_frame_us = 0;
+    bool last_playing = false;
+    // the frame the song clock last moved on, while it stands still (playing)
+    std::optional<int64_t> still_since_us;
     // the song's log line is out
     bool song_logged = false;
+
+    // MuteGuest, for the audio thread without the lock: a LAN guest not playing
+    // its own audio (UpdateMute keeps it, under the mutex)
+    std::atomic<bool> mute_guest{false};
 };
 
 State& TheState() {
@@ -207,6 +215,11 @@ bool Following(const State& state) {
     return state.join.LanGuest() && !state.guest_audio && state.host_clock_port != 0;
 }
 
+// after anything that changes the join or the guest_audio setting (under the mutex)
+void UpdateMute(State& state) {
+    state.mute_guest = state.running && state.join.LanGuest() && !state.guest_audio;
+}
+
 bool Stale(const State& state, int64_t now_us) {
     return !state.last_reply_us || now_us - *state.last_reply_us > kStaleUs;
 }
@@ -294,7 +307,32 @@ void ResetSong(State& state) {
     state.start_skew_ms.reset();
     state.frame_playing = false;
     state.last_song_ms = -1;
+    state.last_playing = false;
+    state.still_since_us.reset();
     state.song_logged = false;
+}
+
+// A song clock standing still while its frames run on (an audio device stall: the
+// song time follows the audio played) for this long is logged, on any game, so a
+// guest's jumps can be laid beside its host's stalls and its own
+constexpr int64_t kStillLoggedUs = 300000;
+
+// each frame, before last_song_ms moves on (under the mutex)
+void NoteStill(State& state, int64_t now_us, double song_ms, bool playing) {
+    if (!playing || !state.last_playing) {
+        state.still_since_us.reset();
+        return;
+    }
+    // a frame is 15-35 ms of song; under 1 ms is standing still
+    if (song_ms - state.last_song_ms < 1.0) {
+        if (!state.still_since_us) state.still_since_us = state.last_frame_us;
+        return;
+    }
+    if (state.still_since_us && now_us - *state.still_since_us >= kStillLoggedUs) {
+        REXLOG_INFO("lan: the song clock stood still for {} ms at song time {:.0f} ms",
+                    (now_us - *state.still_since_us) / 1000, state.last_song_ms);
+    }
+    state.still_since_us.reset();
 }
 
 void Run() {
@@ -328,6 +366,7 @@ void Run() {
             {
                 std::lock_guard lock(state.mutex);
                 state.join.Update(game.online, now);
+                UpdateMute(state);
                 reason = WhyNotAnnouncing(game, setting, state.join.Joined(),
                                           !targets.empty());
                 state.announcing = reason.empty();
@@ -382,6 +421,7 @@ void Start(std::function<GameInfo()> game_info) {
     state.guest_audio = settings::Startup().lan_guest_audio;
     state.game_info = std::move(game_info);
     state.running = true;
+    UpdateMute(state);
     state.stopping = false;
     state.thread = std::thread(Run);
     REXLOG_INFO("lan: listening for band3 games on UDP {}, clock on {}", kDiscoveryPort,
@@ -404,6 +444,7 @@ void Stop() {
     state.clock_port = 0;
     state.running = false;
     state.announcing = false;
+    UpdateMute(state);
 }
 
 bool Running() { return TheState().running; }
@@ -435,6 +476,7 @@ void NoteJoinedOther(uint32_t address) {
     std::lock_guard lock(state.mutex);
     const bool was = state.join.Joined() && state.join.Address() == address;
     state.join.Note(address, false, Clock::now());
+    UpdateMute(state);
     if (!was) REXLOG_INFO("lan: this game joined {}'s band, so it isn't announced", rooms::Ipv4Text(address));
 }
 
@@ -444,6 +486,7 @@ void NoteJoinFailed() {
     if (!state.join.Joined()) return;
     REXLOG_INFO("lan: the join to {} was turned away", rooms::Ipv4Text(state.join.Address()));
     state.join.Failed();
+    UpdateMute(state);
 }
 
 std::optional<HostEntry> FindHost(uint64_t session) {
@@ -461,6 +504,7 @@ void NoteLanJoin(uint32_t address, uint16_t clock_port) {
     std::lock_guard lock(state.mutex);
     state.join.Note(address, true, Clock::now());
     state.host_clock_port = clock_port;
+    UpdateMute(state);
 }
 
 int64_t NowUs() {
@@ -469,7 +513,14 @@ int64_t NowUs() {
         .count();
 }
 
-double Correction() { return 0.0; }
+double Correction() {
+    State& state = TheState();
+    std::lock_guard lock(state.mutex);
+    // held through a pause or a quiet host, so the picture doesn't move and come back
+    return Following(state) && state.follower.Jumps() > 0 ? state.correction_ms : 0.0;
+}
+
+bool MuteGuest() { return TheState().mute_guest; }
 
 void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms) {
     State& state = TheState();
@@ -480,7 +531,10 @@ void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms
         LogSong(state);
         ResetSong(state);
     }
+    NoteStill(state, now_us, song_ms, playing);
     state.last_song_ms = song_ms;
+    state.last_frame_us = now_us;
+    state.last_playing = playing;
     if (!Following(state)) {
         state.frame_playing = false;
         return;
@@ -490,11 +544,19 @@ void SongFrame(int64_t now_us, double song_ms, bool playing, double audio_lag_ms
     // nothing known of the host's clock, or nothing lately: hold
     if (!offset || Stale(state, now_us)) host.playing = false;
     const int jumps = state.follower.Jumps();
-    // fed the song time as the game has it: the correction isn't applied yet
+    const double before = state.correction_ms;
+    // fed the song time as the game has it, without the correction (the hook adds
+    // it to the de-jitter's output, not its input)
     state.correction_ms = state.follower.Update(now_us, song_ms, playing, host,
                                                 offset.value_or(0), audio_lag_ms);
     // the first jump's size is how far apart the songs started
     if (jumps == 0 && state.follower.Jumps() > 0) state.start_skew_ms = -state.correction_ms;
+    if (jumps > 0 && state.follower.Jumps() > jumps) {
+        REXLOG_INFO("lan: song clock jumped {:+.1f} ms at song time {:.0f} ms, over {:.0f} ms "
+                    "off for {:.0f} ms",
+                    state.correction_ms - before, song_ms, Follower::kJumpMs,
+                    Follower::kLanGuestJumpHoldMs);
+    }
     state.frame_playing = playing && host.playing && state.follower.Jumps() > 0;
     if (state.frame_playing) state.error_mean.Add(now_us, state.follower.ErrorMs());
 }
