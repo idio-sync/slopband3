@@ -1,11 +1,16 @@
-// Port stub (rexglue 0.11 port, removed by Milestone D): rexglue v0.10's
-// ImGui dialog base, for band3 code that still derives from it. Compiles only;
-// in Milestone A no dialog is created. See src/sdk_compat/v010/README.md.
+// Port stand-in (rexglue 0.11 port): rexglue v0.10's ImGui dialog base, which
+// band3's dialogs derive from. Since Milestone D it's real: each dialog is a
+// v0.11 rex::ui::IDialog on the dialog host (src/sdk_compat/ui_host.h), drawn
+// by the UI system every frame until Close() or until it's destroyed. Make,
+// close and destroy dialogs on the UI thread. See src/sdk_compat/v010/README.md.
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include <imgui.h>
+
+#include <rex/utility.h>
 
 namespace rex::thread {
 class Fence;
@@ -17,23 +22,33 @@ class ImGuiDrawer;
 
 class ImGuiDialog {
  public:
-  virtual ~ImGuiDialog() = default;
+  virtual ~ImGuiDialog();
 
-  static ImGuiDialog* ShowMessageBox(ImGuiDrawer*, std::string, std::string) { return nullptr; }
+  ImGuiDialog(const ImGuiDialog&) = delete;
+  ImGuiDialog& operator=(const ImGuiDialog&) = delete;
+
+  // a message box on the host; nothing to wait for
+  static ImGuiDialog* ShowMessageBox(ImGuiDrawer*, std::string title, std::string body);
   void Then(rex::thread::Fence*) {}
-  void Draw() {}
 
  protected:
-  explicit ImGuiDialog(ImGuiDrawer* imgui_drawer) : imgui_drawer_(imgui_drawer) {}
+  explicit ImGuiDialog(ImGuiDrawer* imgui_drawer);
   ImGuiDrawer* imgui_drawer() const { return imgui_drawer_; }
   ImGuiIO& GetIO() { return ImGui::GetIO(); }
-  void Close() {}
+  // stops drawing it and calls OnClose, at once
+  void Close();
   virtual void OnShow() {}
   virtual void OnClose() {}
   virtual void OnDraw(ImGuiIO& io) { (void)io; }
 
  private:
+  class Adapter;
+  friend class Adapter;
+
   ImGuiDrawer* imgui_drawer_ = nullptr;
+  std::unique_ptr<Adapter> adapter_;
+  rex::ScopeGuard guard_;
+  bool closed_ = false;
 };
 
 }  // namespace rex::ui

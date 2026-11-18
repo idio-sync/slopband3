@@ -1,13 +1,21 @@
-// Port stub (rexglue 0.11 port, removed by Milestone D): rexglue v0.10's
-// immediate drawer and its textures, for the launcher's and the native view's
-// code. Compiles only; in Milestone A no drawer exists, so no texture is made.
-// See src/sdk_compat/v010/README.md.
+// Port stand-in (rexglue 0.11 port): rexglue v0.10's immediate drawer and its
+// textures, for the launcher's and the native view's code. Since Milestone D
+// band3::ui::TextureDrawer() (src/sdk_compat/ui_host.h) makes its textures as
+// ImGui user textures, drawn through TextureRef; the drawing calls (the native
+// view's) do nothing until Milestone C. See src/sdk_compat/v010/README.md.
 #pragma once
 
 #include <cstdint>
 #include <memory>
 
+#include <imgui.h>
+
 namespace rex::ui {
+
+class ImmediateTexture;
+
+// how ImGui draws `texture` (AddImage, Image); an empty reference for null
+ImTextureRef TextureRef(const ImmediateTexture* texture);
 
 class Presenter;
 class UIDrawContext;

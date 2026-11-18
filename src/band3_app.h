@@ -65,6 +65,7 @@
 #include "sdk_compat/cvar.h"
 #include "sdk_compat/filesystem.h"
 #include "sdk_compat/kernel.h"
+#include "sdk_compat/ui_host.h"
 
 class Band3App : public rex::app::TitleApp {
  public:
@@ -140,6 +141,9 @@ class Band3App : public rex::app::TitleApp {
                 rex::cvar::GetFlagByName("paths.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
     app_context_ = std::make_unique<rex::ui::WindowedAppContext>(&GetUI());
+    // band3's dialogs (src/sdk_compat/ui_host.h) go on the UI system from here
+    dialog_host_ = band3::ui::MakeUISystemHost(GetUI());
+    band3::ui::SetDialogHost(dialog_host_.get());
     band3::settings::SnapshotStartupValues();
     rex::cvar::FinalizeInit();
     return rex::Ok();
@@ -213,6 +217,7 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Stop();
     band3::lights::Stop();
     band3::audio::StopUsbMics();
+    band3::ui::SetDialogHost(nullptr);
   }
 
  private:
@@ -234,4 +239,5 @@ class Band3App : public rex::app::TitleApp {
   }
 
   std::unique_ptr<rex::ui::WindowedAppContext> app_context_;
+  std::unique_ptr<band3::ui::DialogHost> dialog_host_;
 };

@@ -218,8 +218,7 @@ void SongPickQrDialog::OnDraw(ImGuiIO& io) {
                    uint8_t grey) {
         if (text.empty()) return;
         if (textures && line.texture) {
-            const ImTextureRef texture(
-                static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(line.texture.get())));
+            const ImTextureRef texture = rex::ui::TextureRef(line.texture.get());
             draw->AddImage(texture, ImVec2(caption_left, y),
                            ImVec2(caption_left + float(line.width), y + float(line.height)), ImVec2(0, 0),
                            ImVec2(1, 1), Grey(grey));

@@ -388,6 +388,26 @@ Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-f.md (untracked, 
     directory handle, and a rename target on \Device\Band3Writes weren't seen in game; left as
     they are — cost if wrong: such an open sees the game data alone.
 - Milestone F: done.
+
+## Milestone D ledger
+
+Plan: docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md (untracked, as the others).
+- Pre-flight: Task 1 produces the dialog host and textures (ui_host.h, the real ImGuiDialog
+  stand-in, rex::ui::TextureRef) → Tasks 2-3 consume them for the launcher and in-game dialogs;
+  Task 4 (harness) and 5 (input) share nothing with 1.
+- Task 1: Ruling: textures are ImGui 1.92 user textures (ImGui::RegisterUserTexture, marked
+  experimental in imgui_internal.h) that the SDK's IOverlayRenderer uploads; a texture freed by
+  band3 is marked WantDestroy and deleted once the renderer reports it Destroyed
+  (CollectTextures, run by each dialog's draw); ImGui has no per-texture sampler, so the QR code's
+  "nearest" filter becomes the renderer's own — cost if wrong: a texture never drawn, or a
+  softer QR code (it still scans at the sizes drawn).
+- Task 1: Ruling: Close() removes the dialog at once through its guard (v0.11: "taking effect
+  at once even inside the dialog's own Draw") and calls OnClose itself, and Draw never returns
+  false for an open dialog, so the SDK never closes it a second time — cost if wrong: none seen
+  in tests; a crash on Close inside Draw shows in the first game check of Task 3.
+- Task 1: complete — ImGuiDialogIsAHostDialog, ImGuiDialogClosedInItsDraw,
+  ImGuiTexturesCarryTheirPixels RED→GREEN (sdk 27/27); band3 builds with the host set in OnInit
+  and cleared in OnShutdown (no dialog is made yet, so no game check).
 - UPDATE (bbacdfe): the blocker below is fixed. v0.11's XamAlloc crashed on its title
   workspace (src/xam/xam_info.cpp AllocHeapBlock → CurrentTitle().workspace); band3 now
   overrides __imp__XamAlloc/XamFree (src/Hooks/xam_alloc.cpp) to serve workspace flags from the

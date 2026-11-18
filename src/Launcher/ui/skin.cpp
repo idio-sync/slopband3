@@ -39,7 +39,7 @@ Skin::~Skin() {
 }
 
 ImTextureRef Skin::Ref(rex::ui::ImmediateTexture* texture) {
-    return ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(texture)));
+    return rex::ui::TextureRef(texture);
 }
 
 std::unique_ptr<rex::ui::ImmediateTexture> Skin::MakeTexture(const http::Image& image) const {

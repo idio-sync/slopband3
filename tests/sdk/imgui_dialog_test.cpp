@@ -1,0 +1,123 @@
+// Checks band3's dialogs on v0.11's UI system (src/sdk_compat/ui_host.h): the
+// v0.10 ImGuiDialog base as a v0.11 IDialog, over a host made here, and the
+// ImGui textures that stand in for v0.10's immediate drawer's.
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <rex/ui/imgui_dialog.h>
+#include <rex/ui/immediate_drawer.h>
+
+#include "src/sdk_compat/ui_host.h"
+
+namespace {
+
+// keeps the dialogs it's given and draws them as the UI system would
+class FakeHost : public band3::ui::DialogHost {
+ public:
+  std::vector<rex::ui::IDialog*> dialogs;
+  int messages = 0;
+
+  rex::ScopeGuard Add(rex::ui::IDialog& dialog) override {
+    dialogs.push_back(&dialog);
+    return rex::ScopeGuard([this, d = &dialog] { std::erase(dialogs, d); });
+  }
+  void ShowMessage(std::string_view, std::string_view) override { messages++; }
+
+  void DrawAll(ImGuiIO& io) {
+    for (rex::ui::IDialog* dialog : std::vector<rex::ui::IDialog*>(dialogs)) {
+      if (std::find(dialogs.begin(), dialogs.end(), dialog) == dialogs.end()) continue;
+      if (!dialog->Draw(io)) {
+        dialog->OnClose();
+        std::erase(dialogs, dialog);
+      }
+    }
+  }
+};
+
+class CountingDialog : public rex::ui::ImGuiDialog {
+ public:
+  explicit CountingDialog(bool close_on_draw = false)
+      : rex::ui::ImGuiDialog(nullptr), close_on_draw_(close_on_draw) {}
+  int draws = 0;
+  int closes = 0;
+
+ protected:
+  void OnDraw(ImGuiIO&) override {
+    draws++;
+    if (close_on_draw_) Close();
+  }
+  void OnClose() override { closes++; }
+
+ private:
+  bool close_on_draw_;
+};
+
+struct HostScope {
+  FakeHost host;
+  HostScope() { band3::ui::SetDialogHost(&host); }
+  ~HostScope() { band3::ui::SetDialogHost(nullptr); }
+};
+
+struct ImGuiScope {
+  ImGuiContext* context = ImGui::CreateContext();
+  ~ImGuiScope() { ImGui::DestroyContext(context); }
+};
+
+}  // namespace
+
+TEST_CASE("ImGuiDialogIsAHostDialog") {
+  ImGuiScope imgui;
+  HostScope scope;
+  {
+    CountingDialog dialog;
+    REQUIRE(scope.host.dialogs.size() == 1);
+    scope.host.DrawAll(ImGui::GetIO());
+    scope.host.DrawAll(ImGui::GetIO());
+    CHECK(dialog.draws == 2);
+  }
+  // gone with the dialog, never closed
+  CHECK(scope.host.dialogs.empty());
+}
+
+TEST_CASE("ImGuiDialogClosedInItsDraw") {
+  ImGuiScope imgui;
+  HostScope scope;
+  CountingDialog dialog(true);
+  scope.host.DrawAll(ImGui::GetIO());
+  CHECK(dialog.draws == 1);
+  CHECK(dialog.closes == 1);
+  CHECK(scope.host.dialogs.empty());
+  scope.host.DrawAll(ImGui::GetIO());
+  CHECK(dialog.draws == 1);
+  CHECK(dialog.closes == 1);
+}
+
+TEST_CASE("ImGuiTexturesCarryTheirPixels") {
+  ImGuiScope imgui;
+  const uint8_t pixels[] = {1, 2, 3, 4, 5, 6, 7, 8};
+  rex::ui::ImmediateDrawer* drawer = band3::ui::TextureDrawer();
+  REQUIRE(drawer != nullptr);
+  auto texture = drawer->CreateTexture(2, 1, rex::ui::ImmediateTextureFilter::kNearest, false, pixels);
+  REQUIRE(texture != nullptr);
+  CHECK(texture->width == 2);
+  const ImTextureRef ref = rex::ui::TextureRef(texture.get());
+  REQUIRE(ref._TexData != nullptr);
+  CHECK(ref._TexData->Width == 2);
+  CHECK(ref._TexData->Height == 1);
+  CHECK(ref._TexData->Status == ImTextureStatus_WantCreate);
+  CHECK(std::equal(pixels, pixels + 8, static_cast<const uint8_t*>(ref._TexData->GetPixels())));
+  // freed once the renderer has let go of it
+  ImTextureData* data = ref._TexData;
+  texture.reset();
+  CHECK(data->Status == ImTextureStatus_WantDestroy);
+  data->Status = ImTextureStatus_Destroyed;
+  CHECK(band3::ui::CollectTextures() == 1);
+}
