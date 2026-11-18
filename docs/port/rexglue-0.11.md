@@ -870,6 +870,26 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
 - minor (deferred): "settings: launcher can't change after startup" — ShowLauncher's clearing of
   --launcher is refused on v0.11 (startup-only); a CLI value isn't saved to band3.toml anyway.
 
+## After E: the untested items (2026-11-18, user-requested)
+
+- Two-instance online (`python tools/liveless_rooms_play.py`, mock Rooms server, host 21181 and
+  joiner 21182): **failed 3 of 3 — the joiner crashed joining** (bad free "BaseHeap::Release ...
+  not a region start" then MemHeap::LastFit; or a null read under Net::Poll; or MemStream::Resize
+  copying from garbage). Main's exe (787dda1) passed the same test, and a main host with a v0.11
+  joiner still crashed, so the bug was the joiner's. Cause (F's Task 4 ruling to leave Quazal's
+  overlapped UDP to the SDK): Quazal posts a WSARecvFrom every poll while its last one still waits
+  (trace: the first returns WSA_IO_PENDING, the next 199 WSAEWOULDBLOCK); v0.11's SDK keeps one
+  receive in flight per socket, filled when its datagram lands, and refuses the rest after marking
+  their overlapped incomplete, so datagrams went to buffers Quazal had let go of and arrived ones
+  were wiped before Quazal read them. Fix: band3 takes overlapped receives on the game's
+  non-blocking sockets again, as on v0.10 (net_calls.cpp TakeOverlappedReceive /
+  FinishWaitingReceive): a datagram is looked for when the game posts or polls, through the SDK's
+  receive without an overlapped, into the buffers the latest post named; closesocket cancels the
+  socket's waiting receives. Ruling: checked in game only (the test that failed is the RED; as F's
+  Task 4, guest-memory glue with no pure logic) — cost if wrong: a regression shows only in a run.
+  After: liveless_rooms_play.py PASS (band score 255291 on both), `--offline-join` PASS (255292).
+  This also exercises the NAT punch (the host's "band3 sent 4 bytes ... from the game's socket").
+
 ## Milestone E result
 
 Done 2026-11-18. band3 owns every pad again: its driver, alone in hid.drivers, lists a seat per
