@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include "generated/band3_init.h"
+#include "src/Game/guest_layout.h"
 #include "src/Hooks/casual_timing.h"
 #include "src/settings.h"
 
@@ -25,14 +26,7 @@ REX_EXTERN(Player__GetSlot);
 
 namespace {
 
-constexpr uint32_t kTheGame = 0x82E02128;  // Game*
-// Game: its Band* +0xDC; Band: mActivePlayers (vector<Player*>) +0x2C;
-// Player: mUser (BandUser*) +0x260; BandUser: mTrackType +16
-constexpr uint32_t kGameBand = 0xDC;
-constexpr uint32_t kBandActivePlayers = 0x2C;
-constexpr uint32_t kPlayerUser = 0x260;
-constexpr uint32_t kBandUserTrackType = 16;
-constexpr uint32_t kTrackVocals = 3;
+namespace guest = band3::guest;
 
 // a stack below the hooked function's frame, with the caller's r13
 PPCContext CallContext(const PPCContext& ctx) {
@@ -52,7 +46,7 @@ int Slot(const PPCContext& ctx, uint8_t* base, uint32_t player) {
 // the player at `player` plays itself, by the settings
 bool Wanted(const PPCContext& ctx, uint8_t* base, uint32_t player) {
     if (REXCVAR_GET(autoplay)) return true;
-    const std::string list = REXCVAR_GET(autoplay_players);
+    const std::string& list = REXCVAR_GET(autoplay_players);
     return !list.empty() && band3::autoplay::Listed(list, Slot(ctx, base, player));
 }
 
@@ -84,27 +78,24 @@ bool band3::autoplay::Listed(std::string_view list, int slot) {
 }
 
 void band3::autoplay::RunFrame(PPCContext& ctx, uint8_t* base) {
-    // what the players were last switched to, as the settings said it
-    static std::string applied = "";
-    const std::string now = (REXCVAR_GET(autoplay) ? "all;" : ";") + REXCVAR_GET(autoplay_players);
-    if (now == applied) return;
-    const uint32_t game = REX_LOAD_U32(kTheGame);
-    const uint32_t band = game ? REX_LOAD_U32(game + kGameBand) : 0;
-    if (!band) {
-        // between songs: the next song's Start reads the settings
-        applied = now;
-        return;
-    }
-    applied = now;
-    const uint32_t end = REX_LOAD_U32(band + kBandActivePlayers + 4);
-    for (uint32_t p = REX_LOAD_U32(band + kBandActivePlayers); p && p < end; p += 4) {
-        const uint32_t player = REX_LOAD_U32(p);
-        const uint32_t user = player ? REX_LOAD_U32(player + kPlayerUser) : 0;
-        if (!user) continue;
+    // what the players were last switched to, as the settings said it;
+    // compared each frame without copying the list unless it changed
+    static bool applied_all = false;
+    static std::string applied_list;
+    const bool all = REXCVAR_GET(autoplay);
+    const std::string& list = REXCVAR_GET(autoplay_players);
+    if (all == applied_all && list == applied_list) return;
+    applied_all = all;
+    applied_list = list;
+    // between songs nothing is switched: the next song's Start reads the settings
+    guest::ForEachBandPlayer(base, [&](uint32_t player) {
+        const uint32_t user = REX_LOAD_U32(player + guest::kPlayerUser);
+        if (!user) return;
         const bool on = Wanted(ctx, base, player);
-        SetAutoplay(ctx, base, player, REX_LOAD_U32(user + kBandUserTrackType) == kTrackVocals, on);
+        SetAutoplay(ctx, base, player,
+                    REX_LOAD_U32(user + guest::kBandUserTrackType) == guest::kTrackVocals, on);
         REXLOG_INFO("autoplay: band slot {} {}", Slot(ctx, base, player) + 1, on ? "on" : "off");
-    }
+    });
 }
 
 extern "C" REX_FUNC(GemPlayer__Start)
