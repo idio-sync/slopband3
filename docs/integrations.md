@@ -506,7 +506,10 @@ them.
   prefab_<name>.milo_xbox xbox --type character`), and install the `char_hook.dta` script it
   ships. Its portrait is `gen/<name>.bmp_xbox` beside it; with Deluxe, put a copy at
   `char/prefab/images/gen/<name>_keep.bmp_xbox`. A saved character description (a
-  BandCharDesc) at `gen/<name>`, no extension, is read into it. A few large characters on stage
+  BandCharDesc) at `gen/<name>`, no extension, is read into it. A character shows its prefab's
+  name unless `char/main/custom/characters/names.txt` names it: one line per character,
+  `prefab_<name>`, a tab, then the name shown (UTF-8, up to 100 bytes, no quotes or braces);
+  lines starting with `#` are comments. A few large characters on stage
   at once may not fit in the game's memory (`main_heap_size`, `char_heap_size` in the
   [settings reference](settings-reference.md)).
 

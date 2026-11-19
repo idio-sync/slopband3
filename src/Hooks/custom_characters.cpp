@@ -10,11 +10,14 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "custom_characters.h"
 #include "src/Game/classic_characters_model.h"
+#include "src/Game/custom_character_names_model.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
 #include "src/Hooks/milo_scene_paths.h"
@@ -147,10 +150,35 @@ std::atomic<bool> g_head_logged[2];
 std::mutex g_mutex;
 std::vector<std::string> g_characters;
 std::unordered_map<std::string, uint32_t> g_portraits;
+// the names shown for them, from the folder's names.txt
+// (custom_character_names_model.h), each text kept for good: Locale::Localize's
+// hook copies a text into guest memory once per pointer
+std::set<std::string, std::less<>> g_name_texts;
+std::map<std::string, const char*, std::less<>> g_names;
 
 bool IsCustomCharacter(const char* name) {
     std::lock_guard lock(g_mutex);
     return std::find(g_characters.begin(), g_characters.end(), name) != g_characters.end();
+}
+
+// The names the folder's names.txt gives the custom characters added, if
+// there is one.
+void LoadCustomCharacterNames() {
+    namespace names = band3::custom_character_names;
+    const auto bytes = band3::ReadGameFile(names::kNamesFile);
+    const auto parsed = bytes ? names::Parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()))
+                              : names::Parsed{};
+    if (parsed.bad_lines) {
+        REXLOG_WARN("Custom character: {} lines of {} aren't \"prefab_name<TAB>name\", so they're skipped",
+                    parsed.bad_lines, names::kNamesFile);
+    }
+    std::lock_guard lock(g_mutex);
+    g_names.clear();
+    for (const auto& [prefab, text] : parsed.names) {
+        if (std::find(g_characters.begin(), g_characters.end(), prefab) == g_characters.end()) continue;
+        g_names.emplace(prefab, g_name_texts.insert(text).first->c_str());
+    }
+    if (!g_names.empty()) REXLOG_INFO("Custom character: {} named by {}", g_names.size(), names::kNamesFile);
 }
 
 // Reads a saved BandCharDesc (RB3E's optional gen/<name> beside the scene)
@@ -264,6 +292,7 @@ void AddCustomCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
         }
         REXLOG_INFO("Custom character: {}{}", name, saved ? " (with its saved description)" : "");
     }
+    LoadCustomCharacterNames();
 }
 
 // classic characters (classic_characters_model.h): prefab name -> the name shown
@@ -332,6 +361,13 @@ const char* band3::ClassicCharacterName(const char* prefab) {
     std::lock_guard lock(g_classic_mutex);
     const auto it = g_classic_names.find(prefab);
     return it == g_classic_names.end() ? nullptr : it->second.c_str();
+}
+
+const char* band3::CustomCharacterDisplayName(const char* prefab) {
+    if (!prefab) return nullptr;
+    std::lock_guard lock(g_mutex);
+    const auto it = g_names.find(std::string_view(prefab));
+    return it == g_names.end() ? nullptr : it->second;
 }
 
 std::vector<std::string> band3::CustomCharacters() {

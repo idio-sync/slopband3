@@ -627,6 +627,11 @@ needs none of this: it lists every source either way.
 - A custom character's name must start with `prefab_`, as the game's prefabs do, and have only
   letters, digits, `_` and `-`, up to 63 of them. A name the game's prefabs already have is
   skipped, with a warning. Each one added is logged as `Custom character: <name>`.
+- `names.txt` is read once the custom characters are added (`Custom character: <n> named by
+  char/main/custom/characters/names.txt`); lines that aren't a name, a tab and the text are
+  skipped with a warning, and names of characters that weren't added are ignored. The names
+  are the Locale::Localize hook's fallback (`src/Hooks/modifiers.cpp`), so a locale string for
+  the prefab still wins. Parsing: `src/Game/custom_character_names_model.h`.
 - Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
   copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
 - Each character's scene is loaded whole when it's on stage, into the game's memory.
