@@ -282,7 +282,11 @@ void ReportCrash(const std::string& why, uintptr_t pc, band3::crash_report::Kind
 void OnFatalSignal(int sig, siginfo_t* info, void* context) {
     // a fault's frames from where it happened; abort()'s from the handler's caller
     const auto* uc = static_cast<const ucontext_t*>(context);
+#if defined(__aarch64__)
+    const uintptr_t pc = sig != SIGABRT && uc ? uintptr_t(uc->uc_mcontext.pc) : 0;
+#else
     const uintptr_t pc = sig != SIGABRT && uc ? uintptr_t(uc->uc_mcontext.gregs[REG_RIP]) : 0;
+#endif
     ReportCrash(DescribeSignal(sig, info), pc,
                 sig == SIGABRT ? band3::crash_report::Kind::kAbort
                                : band3::crash_report::Kind::kException);
