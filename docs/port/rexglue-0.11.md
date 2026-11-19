@@ -1287,7 +1287,12 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   Hooks/sound_cues.cpp, Game/imported_venues.cpp (rex/ppc/hook.h, recompiled_code.h,
   sdk_compat/kernel.h, rex::BE, sdk_compat/cvar.h), and test_server.cpp's mix recording
   (rex::platform::GetExecutableFolder). The hooked functions were already in the recompiled code.
-  Tests: band3_tests 2192/2192 (2 skipped, as before), band3_sdk_tests 49/49.
+  Tests: band3_tests 2192/2192 (2 skipped, as before), band3_sdk_tests 49/49. In game (port
+  21093, fresh profile): boot_noshot and out/port/merge_mix.b3t pass (20th Century Boy on
+  autoplay, score rising); main's `record_audio 5s` wrote a 48 kHz stereo 5.0 s WAV, peak 0.92;
+  quit clean, band3.toml unchanged; nothing new in the log (the two boot-time Winsock faults
+  and Deluxe's "no mount covers 'gd:...'" pair, both in earlier runs). Not checked in game: the
+  imports themselves; this worktree's game data (assets) has no Rock Band 1/2 content.
 
 ## Milestone E result
 
