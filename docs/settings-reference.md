@@ -571,18 +571,235 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `virtual_instrument_player` | `2` | `1` to `4` | Player slot the virtual instrument connects as, 1-4. Other controllers keep their order around it |
 | `virtual_instrument_type` | `guitar` | `guitar`, `drums`, `keys`, `pro_guitar_mustang`, `pro_guitar_squier` | Which instrument the virtual instrument is: guitar, drums, keys, pro_guitar_mustang or pro_guitar_squier. Changing it unplugs the instrument for a moment |
 
+## SDK settings
+
+The SDK's own settings, on their page behind Advanced's **Every SDK setting** and its warning: the recompiler's low-level settings, for testing and troubleshooting. The key binds are band3's and the SDK's.
+
+### Audio
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `audio_mute` | `false` | `true`, `false` | Mute audio output |
+| `ffmpeg_verbose` | `false` | `true`, `false` | Verbose FFmpeg output (debug and above) |
+
+### Clock
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `clock_no_scaling` | `false` | `true`, `false` | Disable clock scaling (inverted: false = scaling enabled) |
+| `clock_source_raw` | `false` | `true`, `false` | Use raw clock source without scaling |
+
+### Controller keys
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `keybind_a` | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | A button |
+| `keybind_b` | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | B button |
+| `keybind_back` | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
+| `keybind_dpad_down` | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad down |
+| `keybind_dpad_left` | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad left |
+| `keybind_dpad_right` | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad right |
+| `keybind_dpad_up` | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad up |
+| `keybind_guide` | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Guide button |
+| `keybind_left_shoulder` | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left shoulder |
+| `keybind_left_trigger` | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left trigger |
+| `keybind_lstick_down` | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick down |
+| `keybind_lstick_left` | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick left |
+| `keybind_lstick_press` | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick press |
+| `keybind_lstick_right` | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick right |
+| `keybind_lstick_up` | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick up |
+| `keybind_right_shoulder` | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right shoulder |
+| `keybind_right_trigger` | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right trigger |
+| `keybind_rstick_down` | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick down |
+| `keybind_rstick_left` | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick left |
+| `keybind_rstick_press` | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick press |
+| `keybind_rstick_right` | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick right |
+| `keybind_rstick_up` | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick up |
+| `keybind_start` | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
+| `keybind_x` | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | X button |
+| `keybind_y` | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Y button |
+
+### Display
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `video_mode_height` | `720` | `480` to `4095` | Guest video mode height in pixels *Applies at the next start.* |
+| `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
+| `video_mode_width` | `1280` | `640` to `4095` | Guest video mode width in pixels *Applies at the next start.* |
+
+### GPU
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `async_shader_compilation` | `true` | `true`, `false` | Compile shaders and create pipelines asynchronously in background threads. This reduces stutter but may cause brief visual artifacts while pipelines are being prepared. |
+| `clear_memory_page_state` | `true` | `true`, `false` | Refresh page-valid state from GPU-written memory at frame end. Disable for minor CPU overhead reduction, but may break memory coherency. |
+| `depth_float24_convert_in_pixel_shader` | `false` | `true`, `false` | Convert float24 depth in pixel shader |
+| `depth_float24_round` | `false` | `true`, `false` | Round float24 depth values |
+| `depth_transfer_not_equal_test` | `true` | `true`, `false` | Use not-equal test for depth transfer |
+| `direct_host_resolve` | `true` | `true`, `false` | Resolve from host render targets directly to shared memory when possible |
+| `draw_resolution_scale_x` | `1` | `1` to `8` | Draw resolution scale X (1 = no scaling) *Applies at the next start.* |
+| `draw_resolution_scale_y` | `1` | `1` to `8` | Draw resolution scale Y (1 = no scaling) *Applies at the next start.* |
+| `dump_shaders` | *(empty)* | text | Path to dump shaders to |
+| `execute_unclipped_draw_vs_on_cpu` | `false` | `true`, `false` | Execute unclipped draw vertex shader on CPU |
+| `execute_unclipped_draw_vs_on_cpu_for_psi_render_backend` | `true` | `true`, `false` | Execute unclipped draw VS on CPU for PSI render backend |
+| `execute_unclipped_draw_vs_on_cpu_with_scissor` | `false` | `true`, `false` | Execute unclipped draw VS on CPU with scissor |
+| `force_convert_line_loops_to_strips` | `false` | `true`, `false` | Force convert line loops to strips |
+| `force_convert_quad_lists_to_triangle_lists` | `false` | `true`, `false` | Force convert quad lists to triangle lists |
+| `force_convert_triangle_fans_to_lists` | `false` | `true`, `false` | Force convert triangle fans to lists |
+| `gamma_render_target_as_unorm16` | `true` | `true`, `false` | Use R16G16B16A16_UNORM for gamma render targets (more accurate than sRGB) |
+| `gpu_3d_to_2d_texture` | `true` | `true`, `false` | Sample problematic 3D textures through 2D-compatible wrappers |
+| `gpu_allow_invalid_fetch_constants` | `false` | `true`, `false` | Allow invalid fetch constants |
+| `gpu_debug_markers` | `false` | `true`, `false` | Insert debug markers into GPU command streams for tools like PIX and RenderDoc. Automatically enabled when RenderDoc is detected. |
+| `gpu_plugin` | *(empty)* | text | GPU emulation plugin to load at startup (e.g. 'xenos'); empty disables GPU emulation *Read as band3 starts.* |
+| `half_pixel_offset` | `true` | `true`, `false` | Enable half pixel offset |
+| `mrt_edram_used_range_clamp_to_min` | `true` | `true`, `false` | Clamp MRT EDRAM used range to minimum |
+| `native_2x_msaa` | `true` | `true`, `false` | Enable native 2x MSAA |
+| `native_stencil_value_output` | `true` | `true`, `false` | Enable native stencil value output |
+| `occlusion_query_enable` | `true` | `true`, `false` | Enable host occlusion query handling |
+| `pre_mask_resolve_l2_block` | `true` | `true`, `false` | Pre-mask scaled resolve L2 blocks to the write range before iterating |
+| `primitive_processor_cache_min_indices` | `0` | `0` to `1000000` | Minimum indices for primitive processor cache |
+| `query_occlusion_fake_sample_count` | `1000` | `1` to `100000` | Fake sample count for occlusion queries |
+| `readback_memexport` | `true` | `true`, `false` | Enable CPU readback of shader memexport writes for guest memory coherency (can reduce correctness issues, but may add GPU/CPU sync cost) |
+| `readback_memexport_fast` | `true` | `true`, `false` | Use fast double-buffered memexport readback when possible, with automatic fallback to full synchronous readback |
+| `readback_resolve` | `none` | `none`, `fast`, `some`, `full` | Controls CPU readback of render-to-texture resolve results.  none: Disable readback (default)  fast: Read previous frame (delayed, copy every frame)  some: Read previous frame (delayed, copy on cache miss)  full: Immediate sync readback (accurate but stalls) |
+| `readback_resolve_half_pixel_offset` | `false` | `true`, `false` | When draw resolution scaling is active, sample from the center of each scaled block during resolve readback downscale |
+| `resolve_resolution_scale_fill_half_pixel_offset` | `true` | `true`, `false` | Fill half pixel offset during resolution scale resolve |
+| `snorm16_render_target_full_range` | `true` | `true`, `false` | Use full range for SNORM16 render targets |
+| `store_shaders` | `true` | `true`, `false` | Store shaders persistently and load them when loading games to avoid runtime spikes and freezes when playing the game not for the first time. |
+| `texture_cache_memory_limit_hard` | `768` | `128` to `8192` | Hard texture cache memory limit (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_render_to_texture` | `24` | `1` to `256` | Texture cache memory limit for render-to-texture (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_soft` | `384` | `64` to `4096` | Soft texture cache memory limit (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_soft_lifetime` | `30` | `1` to `3600` | Soft texture cache memory limit lifetime (seconds) |
+| `use_fuzzy_alpha_epsilon` | `false` | `true`, `false` | Use approximate compare for alpha test values to prevent flickering on NVIDIA graphics cards |
+
+### GPU/D3D12
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `d3d12_bindless` | `true` | `true`, `false` | Use bindless resources where available *Applies at the next start.* |
+| `d3d12_dxbc_disasm` | `false` | `true`, `false` | Dump DXBC disassembly |
+| `d3d12_dxbc_disasm_dxilconv` | `false` | `true`, `false` | Dump DXIL conversion disassembly |
+| `d3d12_pipeline_creation_threads` | `-1` | `-1` to `32` | Number of pipeline creation threads (-1 for auto) *Applies at the next start.* |
+| `d3d12_readback_memexport` | `false` | `true`, `false` | Read data written by memory export in shaders on the CPU |
+| `d3d12_readback_resolve` | `false` | `true`, `false` | Read render-to-texture results on the CPU |
+| `d3d12_submit_on_primary_buffer_end` | `true` | `true`, `false` | Submit command list when PM4 primary buffer ends |
+| `d3d12_tessellation_wireframe` | `false` | `true`, `false` | Render tessellation as wireframe |
+| `d3d12_tiled_shared_memory` | `true` | `true`, `false` | Use tiled shared memory on D3D12 *Applies at the next start.* |
+| `native_stencil_value_output_d3d12_intel` | `false` | `true`, `false` | Native stencil value output for Intel D3D12 |
+| `render_target_path_d3d12` | *(empty)* | text | D3D12 render target implementation path *Read as band3 starts.* |
+
+### GPU/Shader
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `draw_resolution_scaled_texture_offsets` | `true` | `true`, `false` | Scale texture offsets with draw resolution |
+| `dxbc_source_map` | `false` | `true`, `false` | Generate source maps for DXBC |
+| `dxbc_switch` | `true` | `true`, `false` | Use switch statements in DXBC |
+
+### Input
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `guide_button` | `false` | `true`, `false` | Enable guide button pass-through |
+| `hid_mappings_file` | `gamecontrollerdb.txt` | text | Path to SDL gamecontroller mappings file |
+| `mnk_mode` | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
+| `mnk_mouse` | `false` | `true`, `false` | Use the mouse for the right stick. Off means the right stick comes from the keybind_rstick_\* keys only |
+| `mnk_passthrough` | `false` | `true`, `false` | Surface raw keystrokes to the title instead of emulating a pad, for titles that read a USB keyboard. Enables the device on its own |
+| `mnk_sensitivity` | `1` | `0.01` to `10` | Mouse sensitivity for right stick |
+| `vibration` | `true` | `true`, `false` | Enable controller vibration |
+
+### Kernel
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `cl` | *(empty)* | text | Specify additional command-line provided to guest |
+| `headless` | `false` | `true`, `false` | Don't display any UI, using defaults for prompts as needed |
+| `ignore_thread_affinities` | `true` | `true`, `false` | Ignores game-specified thread affinities |
+| `ignore_thread_priorities` | `true` | `true`, `false` | Ignores game-specified thread priorities |
+| `kernel_cert_monitor` | `false` | `true`, `false` | Enable cert monitor |
+| `kernel_debug_monitor` | `false` | `true`, `false` | Enable debug monitor |
+| `license_mask` | `0` | a whole number | Set license mask for activated content |
+| `log_high_frequency_kernel_calls` | `false` | `true`, `false` | Log kernel calls with the kHighFrequency tag |
+| `user_country` | `103` | a whole number | User's country ID |
+| `user_language` | `1` | a whole number | User's language ID |
+
+### Log
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `log_file` | *(empty)* | text | Log file path (empty = auto sequential naming) |
+| `log_flush_interval` | `0` | `0` to `60` | Periodic flush interval in seconds (0 = off) *Read as band3 starts.* |
+| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
+| `log_noisy` | `false` | `true`, `false` | Enable noisy/high-frequency log macros |
+| `log_verbose` | `false` | `true`, `false` | Enable verbose logging (sets level to trace) |
+
+### Memory
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `protect_on_release` | `false` | `true`, `false` | Protect released memory to prevent accesses |
+| `protect_zero` | `true` | `true`, `false` | Protect the zero page from reads and writes *Applies at the next start.* |
+| `scribble_heap` | `false` | `true`, `false` | Scribble 0xCD into all allocated heap memory |
+| `writable_executable_memory` | `true` | `true`, `false` | Allow executable memory to be writable *Applies at the next start.* |
+
+### Perf
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `perf_log_csv` | *(empty)* | text | Path to write per-frame CSV log (empty = disabled) |
+
+### Runtime
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `cache_root` | *(empty)* | text | Override shader cache path *Applies at the next start.* |
+| `metadata_root` | *(empty)* | text | Override metadata path |
+| `update_data_root` | *(empty)* | text | Override update data path |
+
+### UI/D3D12
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `d3d12_adapter` | `-1` | a whole number | Index of the DXGI adapter to use (-1 for any physical, -2 for WARP) *Read as band3 starts.* |
+| `d3d12_allow_variable_refresh_rate_and_tearing` | `true` | `true`, `false` | Allow variable refresh rate and tearing |
+| `d3d12_break_on_error` | `false` | `true`, `false` | Break on Direct3D 12 validation errors |
+| `d3d12_break_on_warning` | `false` | `true`, `false` | Break on Direct3D 12 validation warnings |
+| `d3d12_debug` | `false` | `true`, `false` | Enable Direct3D 12 and DXGI debug layer *Read as band3 starts.* |
+| `d3d12_queue_priority` | `1` | `0` to `2` | Graphics command queue priority (0=normal, 1=high, 2=realtime) |
+
+### UI/Presenter
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `host_present_from_non_ui_thread` | `true` | `true`, `false` | Allow presentation from non-UI thread |
+| `present_allow_overscan_cutoff` | `false` | `true`, `false` | Allow overscan cutoff based on safe area settings *Applies at the next start.* |
+| `present_dither` | `false` | `true`, `false` | Enable output dithering in the final present pass *Applies at the next start.* |
+| `present_effect` | `bilinear` | `bilinear` | Guest output effect: bilinear *Applies at the next start.* |
+| `present_safe_area_x` | `90` | `0` to `100` | Horizontal safe area percentage (0-100) |
+| `present_safe_area_y` | `90` | `0` to `100` | Vertical safe area percentage (0-100) |
+
+### UI/Window
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `video_driver` | *(empty)* | text | SDL video driver to use, such as "wayland" or "x11". Empty picks SDL's default for the session *Applies at the next start.* |
+| `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
+| `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
+
+### crt
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `rexcrt_heap_enable` | `false` | `true`, `false` | Enable o1heap-backed CRT heap for RtlAllocateHeap/Free/Size/ReAlloc *Read as band3 starts.* |
+| `rexcrt_heap_size_mb` | `256` | `1` to `2048` | Heap size in megabytes *Read as band3 starts.* |
+
 ## More of the SDK's settings
 
 The SDK's settings band3_config.ini sets that the launcher's and the in-game settings don't show.
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `cache_root` | *(empty)* | text | Override shader cache path *Applies at the next start.* |
-| `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
-| `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
-| `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
 | `username` | *(empty)* | text | Retired: profiles have their own names now (Settings &gt; Game &gt; Profile). Given on the command line (the test harness's --username), player 1's name for that session; in band3.toml, only the first profile's name when band3 first makes its profiles |
-| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
 
 ## band3_config.ini
 
