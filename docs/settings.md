@@ -145,8 +145,11 @@ game.
 ### The SDK's own settings
 
 Advanced > SDK > **Every SDK setting**, in the launcher and in game, asks first (**Show them**
-or **Back**), then shows the recompiler's low-level settings: every setting the SDK registers,
-a section per SDK category, labelled with its own name, with the key binds (band3's and the
+or **Back**), then shows the recompiler's low-level settings: every setting the SDK registers
+but those a band3 setting sets for you (the window and video mode sizes, which **Window size**
+sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
+**Renderer** picks; `query_occlusion_fake_sample_count`, which `native_query_sample_count`
+answers for), a section per SDK category, labelled with its own name, with the key binds (band3's and the
 SDK's) in **Keys** and the keyboard keys that press a controller's buttons in **Controller
 keys**. They're for testing and troubleshooting; some can stop band3 starting, or
 break the picture or the sound, and Reset (Y, or R) puts one back. B goes back to Advanced.

@@ -16,24 +16,27 @@
 #include <memory>
 #include <vector>
 
+#include "band3_binds.h"
 #include "bind_table.h"
+#include "generated_rows.h"
 #include "key_capture.h"
 #include "src/sdk_compat/cvar.h"
 
-// the keys, as v0.10's binds named them (rex::ui::RegisterBind's defaults), in
-// the category v0.10 gave them: the SDK settings page's Keys, where a row
-// waits for a key (generated_rows.h)
-REXCVAR_DEFINE_STRING(bind_pause_menu, "Escape", "Input/Keybinds/System",
-                      "Key that opens band3's pause menu (Settings, Instrument Lab, Quit)");
-REXCVAR_DEFINE_STRING(bind_instrument_lab, "F6", "Input/Keybinds/System", "Key that toggles the Instrument Lab");
-REXCVAR_DEFINE_STRING(bind_native_view, "F9", "Input/Keybinds/System", "Key that toggles the native view (experimental)");
-REXCVAR_DEFINE_STRING(bind_renderer, "F8", "Input/Keybinds/System",
-                      "Key that switches between the native and the emulated GPU's picture (renderer both only)");
-REXCVAR_DEFINE_STRING(bind_liveless_rooms, "F10", "Input/Keybinds/System", "Key that opens or closes the Liveless Rooms menu");
-REXCVAR_DEFINE_STRING(bind_music_video_earlier, "LBracket", "Input/Keybinds/System",
-                      "Key that shows the playing music video 50 ms earlier");
-REXCVAR_DEFINE_STRING(bind_music_video_later, "RBracket", "Input/Keybinds/System",
-                      "Key that shows the playing music video 50 ms later");
+// the keys, from band3's one table of them (band3_binds.h: v0.10's names and
+// defaults), in the category v0.10's RegisterBind gave them: the SDK settings
+// page's Keys, where a row waits for a key (generated_rows.h)
+#define BAND3_DEFINE_BIND(name)                                                                \
+  REXCVAR_DEFINE_STRING(name, std::string(::band3::launcher::Band3BindNamed(#name).key),       \
+                        ::band3::launcher::kSystemKeybindsCategory.data(),                     \
+                        ::band3::launcher::Band3BindNamed(#name).description.data())
+BAND3_DEFINE_BIND(bind_pause_menu);
+BAND3_DEFINE_BIND(bind_instrument_lab);
+BAND3_DEFINE_BIND(bind_native_view);
+BAND3_DEFINE_BIND(bind_renderer);
+BAND3_DEFINE_BIND(bind_liveless_rooms);
+BAND3_DEFINE_BIND(bind_music_video_earlier);
+BAND3_DEFINE_BIND(bind_music_video_later);
+#undef BAND3_DEFINE_BIND
 
 namespace band3::binds {
 

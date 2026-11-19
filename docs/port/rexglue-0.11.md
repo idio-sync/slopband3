@@ -1241,6 +1241,17 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   open: no pause, no Back). R reset both binds and their keys left band3.toml. Restarted:
   `cvar hid.guide_button` true from config. band3.toml put back after. Not seen in game: the
   overshell's LAN Play entry (unit-tested on main), the launcher's page.
+- And main's d05f2bf (made during that merge): the SDK settings a band3 row sets are left off the
+  page. Its list is v0.10's names; the port adds v0.11's as SdkRegistry names them:
+  ui.video_mode_width/height (Window size is v0.11's ui.resolution; window_width/height keep their
+  names), gpu.driver (Renderer picks it), gpu.xenos.query_occlusion_fake_sample_count (test "the
+  SDK's settings a band3 row sets aren't on the SDK page, by v0.11's names" RED → GREEN).
+  band3_binds.h's table: binds.cpp defines the 7 binds from it (defaults and descriptions), so
+  there's one table on the port too; AddBand3Binds finds them registered already. Found: v0.11
+  has no resolution_scale (`cvar resolution_scale`: no setting), so Graphics > Render scale sets
+  nothing on the port and gpu.resolution_scale_x/y stay on the SDK page; a gap from before this
+  merge, open. band3_tests 2165/2165, band3_sdk_tests 46/46; in game Escape opens the pause menu
+  from the table's default, band3.toml unchanged.
 
 ## Milestone E result
 
