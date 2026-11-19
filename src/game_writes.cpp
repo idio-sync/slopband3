@@ -1,6 +1,8 @@
 #include "game_writes.h"
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <system_error>
 #include <vector>
@@ -415,6 +417,30 @@ std::vector<std::string> GameFolderFiles(std::string_view path) {
 
 std::vector<std::string> GameFolderDirs(std::string_view path) {
     return GameFolderEntries(path, true);
+}
+
+std::optional<std::vector<uint8_t>> ReadGameFile(std::string_view path) {
+    std::string native = text::AsUtf8(path);
+    std::replace(native.begin(), native.end(), '/', '\\');
+    if (g_game_device) {
+        fs::Entry* entry = g_game_device->ResolvePath(native);
+        if (!entry || (entry->attributes() & fs::kFileAttributeDirectory)) return std::nullopt;
+        fs::File* file = nullptr;
+        if (entry->Open(rex::filesystem::FileAccess::kGenericRead, &file) != X_STATUS_SUCCESS || !file)
+            return std::nullopt;
+        std::vector<uint8_t> data(entry->size());
+        size_t got = 0;
+        const X_STATUS status = file->ReadSync(data, 0, &got);
+        file->Destroy();
+        if (status != X_STATUS_SUCCESS) return std::nullopt;
+        data.resize(got);
+        return data;
+    }
+    const std::filesystem::path& root = GameDataRoot();
+    if (root.empty()) return std::nullopt;
+    std::ifstream in(root / rex::to_path(native), std::ios::binary);
+    if (!in) return std::nullopt;
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root) {

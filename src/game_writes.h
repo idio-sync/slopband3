@@ -1,5 +1,7 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -47,5 +49,9 @@ std::vector<std::string> GameFolderFiles(std::string_view path);
 
 // The same for the folders in it.
 std::vector<std::string> GameFolderDirs(std::string_view path);
+
+// A game:\ file's bytes, as GameFileExists finds it; nothing if there's none
+// or it can't be read.
+std::optional<std::vector<uint8_t>> ReadGameFile(std::string_view path);
 
 }
