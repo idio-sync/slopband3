@@ -1029,8 +1029,12 @@ constexpr uint32_t kGemTick = 4;
 constexpr uint32_t kGemPlayers = 17;
 // the players mask SongDB::DisableCodaGems gives a Big Rock Ending's notes
 constexpr uint8_t kGemPlayersCoda = 0x80;
-// PhraseAnalyzer: its raw phrases (24 bytes each: track +0, start tick +8)
-// +20 begin, +24 end
+// PhraseAnalyzer: its phrases (PhraseData, 8 bytes each: tracks mask +2,
+// track types mask +4, mUnison +6) +8 begin, +12 end; its raw phrases (24 bytes
+// each: track +0, start tick +8) +20 begin, +24 end
+constexpr uint32_t kAnalyzerPhrases = 8;
+constexpr uint32_t kPhraseDataSize = 8;
+constexpr uint32_t kPhraseDataUnison = 6;
 constexpr uint32_t kAnalyzerRawPhrases = 20;
 constexpr uint32_t kRawPhraseSize = 24;
 constexpr uint32_t kRawPhraseStart = 8;
@@ -1257,6 +1261,28 @@ void PlanTug(PPCContext& ctx, uint8_t* base, uint32_t song_db) {
                 song.turns.size(), song.source, markers.size(), masked, plan);
     std::lock_guard lock(g_tug_mutex);
     g_tug = std::move(song);
+}
+
+// Makes every overdrive phrase of the song an ordinary one. RB3 calls a phrase
+// a unison when it spans two instrument groups among all the song's tracks
+// (PhraseAnalyzer::PhraseData's constructor sets mUnison from its track types,
+// whoever plays them), and shows "Unison Bonus" once two players' tracks are on
+// it (CommonPhraseCapturer::HandlePhraseNote: SongDB::IsUnisonPhrase and
+// IsMultiplayerPhrase). In a Tug of War only the turn's player has notes, so the
+// bonus could never be won and the other player's icon showed it failed. As an
+// ordinary phrase each player who plays their part of it gets its overdrive
+// (CommonPhraseCapturer::OneTrackCompletedPhrase), as on a part's own phrase.
+void ClearUnisons(uint8_t* base, uint32_t song_data) {
+    const uint32_t analyzer = REX_LOAD_U32(song_data + kSongDataPhraseAnalyzer);
+    if (!analyzer) return;
+    int cleared = 0;
+    const uint32_t end = REX_LOAD_U32(analyzer + kAnalyzerPhrases + 4);
+    for (uint32_t p = REX_LOAD_U32(analyzer + kAnalyzerPhrases); p < end; p += kPhraseDataSize) {
+        if (!REX_LOAD_U8(p + kPhraseDataUnison)) continue;
+        REX_STORE_U8(p + kPhraseDataUnison, 0);
+        cleared++;
+    }
+    REXLOG_INFO("Tug of War: {} unison phrases made ordinary overdrive phrases", cleared);
 }
 
 // the player (0 or 1) whose turns a Player plays, or -1
@@ -1588,7 +1614,7 @@ extern "C" REX_FUNC(SongParser__OnMidiMessageGemOn) {
 // SetupPhrases (overdrive and solo phrases, by note index), DisableCodaGems,
 // RunMultiplayerAnalyzer (base scores, star thresholds), SetupPracticeSections.
 // In a Tug of War the practice sections come first, and the off-turn notes go
-// before the rest is built on what's left.
+// before the rest is built on what's left; there are no unison phrases.
 extern "C" REX_FUNC(SongDB__PostLoad) {
     if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) {
         __imp__SongDB__PostLoad(ctx, base);
@@ -1603,6 +1629,7 @@ extern "C" REX_FUNC(SongDB__PostLoad) {
     call.r3.u64 = song_db;
     SongDB__SetupPracticeSections(call, base);
     PlanTug(ctx, base, song_db);
+    ClearUnisons(base, REX_LOAD_U32(song_db + kSongDBSongData));
     for (auto step : {SongDB__SetupPhrases, SongDB__DisableCodaGems, SongDB__RunMultiplayerAnalyzer}) {
         call = CallContext(ctx);
         call.r3.u64 = song_db;
