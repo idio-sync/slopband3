@@ -52,17 +52,6 @@ const char* ActionName(Action a) {
     return "";
 }
 
-// every controller's buttons together, and the stick pushed furthest
-NavPad Combined(std::span<const NavPad> pads) {
-    NavPad out;
-    for (const NavPad& p : pads) {
-        out.buttons |= p.buttons;
-        if (std::abs(p.left_x) > std::abs(out.left_x)) out.left_x = p.left_x;
-        if (std::abs(p.left_y) > std::abs(out.left_y)) out.left_y = p.left_y;
-    }
-    return out;
-}
-
 double Now() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
@@ -107,7 +96,7 @@ void WidgetGallery::Handle(Action action) {
 
 void WidgetGallery::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     // input: the controllers, then the keyboard; whichever was used last picks the hints
-    const std::vector<Action> from_pads = pad_.Step(Combined(pads), Now());
+    const std::vector<Action> from_pads = pad_.Step(pads, Now());
     const std::vector<Action> from_keys = KeyboardActions();
     if (!from_pads.empty()) keyboard_ = false;
     if (!from_keys.empty()) keyboard_ = true;

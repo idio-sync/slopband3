@@ -354,7 +354,7 @@ void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {
 }
 
 bool InGameSettingsDialog::RequestBoxInput(std::span<const NavPad> pads) {
-    std::vector<ui::Action> actions = box_pads_.Step(ui::CombinedPads(pads), ui::NowSeconds());
+    std::vector<ui::Action> actions = box_pads_.Step(pads, ui::NowSeconds());
     if (!actions.empty()) box_keyboard_hints_ = false;
     // the frame it showed in: that frame's keys were for what was under it
     const bool first = ImGui::GetFrameCount() <= box_frame_ + 1;
@@ -581,7 +581,8 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
     rex::input::InputSystem* system = input::GameInputSystem();
     if (!system) return out;
     // the UI thread doesn't wait for the game's threads: a frame the game has
-    // the lock reads nothing, which navigation takes as nothing held
+    // the lock reads nothing, which navigation skips as no reading (not as
+    // nothing held, or a button still down would be pressed again)
     std::unique_lock<std::recursive_mutex> lock(input::InputLock(), std::try_to_lock);
     if (!lock.owns_lock()) return out;
     using rex::X_RESULT;  // X_ERROR_SUCCESS names it unqualified

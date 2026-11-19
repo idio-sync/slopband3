@@ -60,17 +60,6 @@ double Now() {
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 
-// every controller's buttons together, and the stick pushed furthest
-NavPad Combined(std::span<const NavPad> pads) {
-    NavPad out;
-    for (const NavPad& p : pads) {
-        out.buttons |= p.buttons;
-        if (std::abs(p.left_x) > std::abs(out.left_x)) out.left_x = p.left_x;
-        if (std::abs(p.left_y) > std::abs(out.left_y)) out.left_y = p.left_y;
-    }
-    return out;
-}
-
 std::string Number(double v) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%g", v);
@@ -1180,7 +1169,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     row_ = std::clamp(row_, 0, std::max(0, RowCount() - 1));
 
     // input: the controllers, then the keyboard; whichever was used last picks the hints
-    const std::vector<Action> from_pads = pads_.Step(Combined(pads), now_);
+    const std::vector<Action> from_pads = pads_.Step(pads, now_);
     if (!from_pads.empty()) keyboard_hints_ = false;
     std::vector<Action> from_keys;
     if (ImGui::GetFrameCount() <= shown_frame_ + 1) {

@@ -14,16 +14,6 @@ double Now() {
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 
-NavPad Combined(std::span<const NavPad> pads) {
-    NavPad out;
-    for (const NavPad& p : pads) {
-        out.buttons |= p.buttons;
-        if (std::abs(p.left_x) > std::abs(out.left_x)) out.left_x = p.left_x;
-        if (std::abs(p.left_y) > std::abs(out.left_y)) out.left_y = p.left_y;
-    }
-    return out;
-}
-
 }
 
 PauseScreen::PauseScreen(Skin& skin, PauseHost host) : skin_(skin), host_(std::move(host)) {}
@@ -125,7 +115,7 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const int count = int(entries_.size());
     if (selected_ >= count) selected_ = count - 1;
     const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
-    const std::vector<Action> from_pads = pads_.Step(Combined(pads), Now());
+    const std::vector<Action> from_pads = pads_.Step(pads, Now());
     if (!from_pads.empty()) keyboard_hints_ = false;
     const std::vector<Action> from_keys = first ? std::vector<Action>{} : KeyboardActions();
     if (!from_keys.empty()) keyboard_hints_ = true;
