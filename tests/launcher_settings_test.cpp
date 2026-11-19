@@ -1386,3 +1386,155 @@ TEST_CASE("in game, Save writes generated rows as the launcher would: overrides 
     CHECK_FALSE(saved.contains("song_speed"));
     fs::remove(file);
 }
+
+namespace {
+
+// the SDK settings page's rows beside one of band3's
+constexpr Setting kSdkTable[] = {
+    {.cvar = "song_speed", .category = Category::kGame, .section = "Game", .label = "Song speed",
+     .widget = Widget::kFloatSlider},
+    {.cvar = "video_mode_refresh_rate", .category = Category::kSdk, .section = "Display",
+     .label = "video_mode_refresh_rate", .widget = Widget::kIntStepper},
+    {.cvar = "gpu_debug", .category = Category::kSdk, .section = "GPU", .label = "gpu_debug",
+     .widget = Widget::kCheckbox},
+    {.cvar = "bind_pause_menu", .category = Category::kSdk, .section = "Keys",
+     .label = "bind_pause_menu", .widget = Widget::kKey},
+};
+
+// band3 has set the refresh rate to the display's as it runs (graphics.cpp),
+// nothing in band3.toml
+struct SdkFixture {
+    Environment env;
+    FakeStore store;
+
+    SdkFixture() {
+        env.cvars["song_speed"] = Facts(ValueType::kFloat, "1.000000");
+        env.cvars["video_mode_refresh_rate"] = Facts(ValueType::kInt, "0");
+        env.cvars["gpu_debug"] = Facts(ValueType::kBool, "false");
+        env.cvars["bind_pause_menu"] = Facts(ValueType::kString, "Escape");
+        store.values = {{"song_speed", "1.000000"},
+                        {"video_mode_refresh_rate", "144"},
+                        {"gpu_debug", "false"},
+                        {"bind_pause_menu", "Escape"}};
+    }
+};
+
+}
+
+TEST_CASE("an SDK setting band3 set, which the player didn't, isn't a change to save") {
+    SdkFixture f;
+    SettingsModel m(kSdkTable, f.env, f.store);
+    CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+    CHECK(m.ChangedIn(Category::kSdk) == 0);
+    CHECK_FALSE(m.HasUnsavedChanges());
+    CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+    // nor band3's to take back
+    CHECK_FALSE(m.Reset("video_mode_refresh_rate"));
+    CHECK(f.store.values["video_mode_refresh_rate"] == "144");
+    CHECK_FALSE(m.EditedThisSession("video_mode_refresh_rate"));
+    // and the SDK rows at their defaults aren't written or removed either
+    CHECK(EditFor(m.Edits(), "gpu_debug") == nullptr);
+    CHECK(EditFor(m.Edits(), "bind_pause_menu") == nullptr);
+}
+
+TEST_CASE("an SDK setting band3.toml has is the player's: it shows changed and resets") {
+    SdkFixture f;
+    f.env.cvars["video_mode_refresh_rate"].from_config = true;
+    f.store.values["video_mode_refresh_rate"] = "60";
+    SettingsModel m(kSdkTable, f.env, f.store);
+    CHECK(m.IsChanged("video_mode_refresh_rate"));
+    CHECK(m.ChangedIn(Category::kSdk) == 1);
+    // left as the file has it until the player edits it
+    CHECK_FALSE(m.HasUnsavedChanges());
+    CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+
+    CHECK(m.Reset("video_mode_refresh_rate"));
+    CHECK(f.store.values["video_mode_refresh_rate"] == "0");
+    CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+    CHECK(m.EditedThisSession("video_mode_refresh_rate"));
+    CHECK(m.HasUnsavedChanges());
+    const ConfigEdit* reset = EditFor(m.Edits(), "video_mode_refresh_rate");
+    REQUIRE(reset);
+    CHECK_FALSE(reset->value);
+}
+
+TEST_CASE("an SDK setting the player edits is written, and removed once back at its default") {
+    SdkFixture f;
+    SettingsModel m(kSdkTable, f.env, f.store);
+
+    SUBCASE("changed") {
+        CHECK(m.Set("gpu_debug", "true"));
+        CHECK(m.Set("bind_pause_menu", "F12"));
+        CHECK(m.IsChanged("gpu_debug"));
+        CHECK(m.IsChanged("bind_pause_menu"));
+        CHECK(m.HasUnsavedChanges());
+        const auto edits = m.Edits();
+        REQUIRE(EditFor(edits, "gpu_debug"));
+        CHECK(std::get<bool>(*EditFor(edits, "gpu_debug")->value) == true);
+        REQUIRE(EditFor(edits, "bind_pause_menu"));
+        CHECK(std::get<std::string>(*EditFor(edits, "bind_pause_menu")->value) == "F12");
+        // the one band3 set stays out
+        CHECK(EditFor(edits, "video_mode_refresh_rate") == nullptr);
+        m.MarkSaved();
+        CHECK_FALSE(m.HasUnsavedChanges());
+        // still the player's after the save
+        CHECK(m.IsChanged("gpu_debug"));
+    }
+    SUBCASE("set to a value, then back to the default") {
+        CHECK(m.Set("video_mode_refresh_rate", "120"));
+        CHECK(m.IsChanged("video_mode_refresh_rate"));
+        CHECK(m.Set("video_mode_refresh_rate", "0"));
+        CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+        // back at the default: the key goes
+        const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+        REQUIRE(edit);
+        CHECK_FALSE(edit->value);
+        CHECK(m.HasUnsavedChanges());
+    }
+    SUBCASE("set, then back to the value it had") {
+        CHECK(m.Set("video_mode_refresh_rate", "120"));
+        CHECK(m.Set("video_mode_refresh_rate", "144"));
+        CHECK_FALSE(m.HasUnsavedChanges());
+        // edited at the value band3 had set: the player's now
+        CHECK(m.IsChanged("video_mode_refresh_rate"));
+    }
+}
+
+TEST_CASE("band3's own rows keep their changed dot and save without being edited") {
+    SdkFixture f;
+    f.store.values["song_speed"] = "1.5";
+    SettingsModel m(kSdkTable, f.env, f.store);
+    CHECK(m.IsChanged("song_speed"));
+    CHECK(m.ChangedIn(Category::kGame) == 1);
+    const ConfigEdit* speed = EditFor(m.Edits(), "song_speed");
+    REQUIRE(speed);
+    CHECK(speed->value);
+    CHECK(m.Reset("song_speed"));
+    REQUIRE(EditFor(m.Edits(), "song_speed"));
+    CHECK_FALSE(EditFor(m.Edits(), "song_speed")->value);
+}
+
+TEST_CASE("saving adds only the SDK keys the player changed to band3.toml") {
+    SdkFixture f;
+    f.env.cvars["gpu_debug"].from_config = true;
+    f.store.values["gpu_debug"] = "true";
+    const fs::path file = fs::temp_directory_path() / "band3_sdk_save.toml";
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "gpu_debug = true\n"
+               "log_level = \"debug\"\n";
+    }
+    SettingsModel m(kSdkTable, f.env, f.store);
+    CHECK(m.Set("bind_pause_menu", "F11"));
+    REQUIRE(m.Save(file).ok);
+
+    const toml::table saved = toml::parse_file(file.string());
+    CHECK(saved["bind_pause_menu"].value<std::string>() == "F11");
+    // the file's own SDK key, untouched, stays as it was
+    CHECK(saved["gpu_debug"].value<bool>() == true);
+    CHECK(saved["log_level"].value<std::string>() == "debug");
+    // band3's runtime value isn't written
+    CHECK_FALSE(saved.contains("video_mode_refresh_rate"));
+    CHECK_FALSE(saved.contains("song_speed"));
+    fs::remove(file);
+}

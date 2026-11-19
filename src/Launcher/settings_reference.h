@@ -11,8 +11,8 @@
 //
 // - every setting the in-game settings (F4) show, category by category and
 //   section by section in their order, with its name, default, the values it
-//   takes and its description;
-// - the SDK's settings band3_config.ini sets that F4 leaves to Every SDK setting;
+//   takes and its description, then the SDK settings page's (Category::kSdk);
+// - the SDK's settings band3_config.ini sets that the page doesn't have;
 // - band3_config.ini's keys and the settings they set.
 //
 // Pure: band3 --settings_reference=<file> fills it in from rex::cvar

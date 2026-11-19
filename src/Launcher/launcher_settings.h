@@ -41,8 +41,13 @@ enum class Category {
     kOtherApps,
     // Band3/Advanced's settings, generated from the registry
     kAdvanced,
+    // the SDK's own settings, generated from the registry: a page of their
+    // own behind Advanced's Every SDK setting and its warning, so not in
+    // Categories(), the category counts or search
+    kSdk,
 };
 
+// the categories the Settings screen lists (all but kSdk)
 std::span<const Category> Categories();
 // as the screen names it: "Music Videos", "Other Apps"
 std::string_view CategoryName(Category category);
@@ -94,6 +99,9 @@ enum class Widget {
     // (the companion, lastfm_user): A signs in through the browser
     // (scrobble_account.h), or out
     kLastfmAccount,
+    // a key bind (the registry's Keybinds): the key's name as the SDK writes
+    // it ("F6", "Backtick", key_names.h); A waits for a key to be pressed
+    kKey,
     // not drawn: another row's widget sets it (the companion)
     kNone,
 };
@@ -158,7 +166,8 @@ struct Setting {
     // read-only in game (SettingsModel::ReadOnly)
     bool launcher_only = false;
     // read once as band3 starts, from the command line (a generated row of a
-    // kInitOnly setting, as --settings_reference): shown, never changed
+    // kInitOnly setting of band3's, as --settings_reference): shown, never
+    // changed. The SDK's kInitOnly rows aren't: changed on the launcher only
     bool command_line_only = false;
     // set and saved by band3 itself, never by the settings (a song request
     // bot's pairing, song_requests.h): not shown, and Save leaves it as it is
@@ -170,6 +179,11 @@ struct Setting {
     // generated rows have the registry's description instead
     std::string_view about = {};
 };
+
+// a row of the SDK's own settings (Category::kSdk). The model treats these
+// apart: only what the player changed counts as changed or is saved, since
+// band3 and the SDK set some of them while they run (SettingsModel::IsChanged)
+inline bool IsSdkRow(const Setting& setting) { return setting.category == Category::kSdk; }
 
 // every setting the launcher shows, in display order: category, then section, then row
 std::span<const Setting> SettingTable();
@@ -298,7 +312,9 @@ struct CvarFacts {
 
     // where the value came from when the launcher opened
     Lock lock = Lock::kNone;
-    // band3.toml set it (its source was the config file when the launcher opened)
+    // band3.toml set it: its source was the config file when the settings
+    // opened, or the file had its key then (a save by the launcher, or band3
+    // setting it while it runs, makes the source runtime)
     bool from_config = false;
 
     Lifecycle lifecycle = Lifecycle::kHotReload;
@@ -383,11 +399,18 @@ public:
     // folder for kPath)
     std::string EffectiveDefault(std::string_view cvar) const;
     // differs from the effective default, or its companion does: the row
-    // shows its changed dot, Reset can take it back, and Save writes it
+    // shows its changed dot, Reset can take it back, and Save writes it. An
+    // SDK row (IsSdkRow) only if band3.toml had its key when the settings
+    // opened (from_config) or the player set or reset it this session: a
+    // value band3 or the SDK set while running (the display's refresh rate)
+    // isn't the player's change.
     bool IsChanged(std::string_view cvar) const;
     // back to the effective default (empty for a folder), companion too, so
-    // Save removes the key; false if locked
+    // Save removes the key; false if locked, or for an SDK row that isn't
+    // IsChanged (Reset would undo what band3 set)
     bool Reset(std::string_view cvar);
+    // set or reset by the player this session (Set, Reset)
+    bool EditedThisSession(std::string_view cvar) const { return touched_.contains(cvar); }
 
     Lock LockOf(std::string_view cvar) const;
     bool IsLocked(std::string_view cvar) const { return LockOf(cvar) != Lock::kNone; }
@@ -439,13 +462,15 @@ public:
     // false if show_launcher is locked or not in this build
     bool SetShowAtStartup(bool on);
 
-    // something differs from what was last saved (or loaded), the startup row too
+    // something differs from what was last saved (or loaded), the startup row
+    // too; of the SDK rows, only those edited this session count
     bool HasUnsavedChanges() const;
 
     // what Save does to band3.toml, in table order: a changed setting's typed
     // value, or removing an unchanged one's key, and show_launcher from
     // ShowAtStartup either way. Locked, read-only and unavailable settings, and keys
-    // outside the table, are left as they are.
+    // outside the table, are left as they are, as are the SDK rows the player
+    // didn't edit this session: band3.toml gets no SDK key they never touched.
     std::vector<ConfigEdit> Edits() const;
     // writes Edits() into the file (config_file.h); on success show_launcher
     // takes the startup row's value and the values count as saved
@@ -465,6 +490,9 @@ private:
     CvarStore& store_;
     // set by the player this session (Reset clears it), for the Deck toggle
     std::set<std::string, std::less<>> edited_;
+    // set or reset by the player this session (Reset keeps it), for the SDK
+    // rows: what Save writes of theirs
+    std::set<std::string, std::less<>> touched_;
     // the values when last saved or loaded
     std::map<std::string, std::string, std::less<>> saved_;
     // the "Open the launcher at startup" row, and its value when last saved or loaded

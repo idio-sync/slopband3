@@ -315,6 +315,8 @@ std::string SettingValue(const SettingsModel& model, const Setting& s, const Dev
     case Widget::kPercentSlider:
         return std::to_string(std::lround(AsFloat(value).value_or(0) * 100)) + "%";
     case Widget::kText: return value.empty() ? "Not set" : value;
+    // the key's name as the SDK writes it, which is how it reads to a player
+    case Widget::kKey: return value.empty() ? "None" : value;
     case Widget::kLeftOut: {
         std::string names;
         for (const std::string& key : input::LeftOutKeys(value)) {
@@ -502,6 +504,7 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                        ControlRow(Control::kChase, "Chase"),
                                        ControlRow(Control::kLightsOff, "All off")}});
     }
+    // the way to the SDK's own page (Category::kSdk), last
     if (category == Category::kAdvanced && options.sdk_settings) {
         out.push_back(Section{.name = "SDK",
                               .rows = {ControlRow(Control::kSdkSettings, "Every SDK setting")}});

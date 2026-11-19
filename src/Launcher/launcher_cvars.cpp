@@ -60,12 +60,17 @@ std::optional<RegistryCvar> AsRegistryCvar(const rex::cvar::FlagEntry& entry) {
                         .lifecycle = LifecycleFrom(entry.lifecycle)};
 }
 
-// band3.toml has `key = true`
-bool ConfigSaysTrue(const std::filesystem::path& file, std::string_view key) {
+// band3.toml's keys, as it is now (none if it can't be read)
+ParsedConfig ReadConfig(const std::filesystem::path& file) {
+    if (file.empty()) return {};
     std::ifstream in(file, std::ios::binary);
-    if (!in) return false;
+    if (!in) return {};
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    const ParsedConfig parsed = ParseConfig(text);
+    return ParseConfig(text);
+}
+
+// band3.toml has `key = true`
+bool ConfigSaysTrue(const ParsedConfig& parsed, std::string_view key) {
     for (const ConfigLine& line : parsed.lines) {
         if (line.key != key) continue;
         const size_t equals = line.text.find('=');
@@ -104,7 +109,6 @@ bool RexCvarStore::Set(std::string_view name, std::string_view value) {
 std::vector<RegistryCvar> ReadRegistry() {
     std::vector<RegistryCvar> out;
     for (const rex::cvar::FlagEntry& entry : rex::cvar::GetRegistry()) {
-        if (!entry.category.starts_with("Band3/")) continue;
         if (auto cvar = AsRegistryCvar(entry)) out.push_back(std::move(*cvar));
     }
     return out;
@@ -166,6 +170,10 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     // the GPU was chosen before the launcher showed (Band3App::OnPreSetup)
     env.emulated_gpu_running = !render::sync_gpu::NativeOnly();
     env.native_presentable = render::CurrentRenderer().presentable;
+    const ParsedConfig config = ReadConfig(config_path);
+    auto has_key = [&config](std::string_view cvar) {
+        return std::ranges::any_of(config.lines, [&](const ConfigLine& line) { return line.key == cvar; });
+    };
     for (const auto& setting : table) {
         CvarFacts facts;
         const auto* info = rex::cvar::GetFlagInfo(setting.cvar);
@@ -182,7 +190,9 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
             facts.ini = LegacyIniValue(setting.cvar);
             const rex::cvar::Source source = rex::cvar::GetFlagSource(setting.cvar);
             facts.lock = LockFrom(source);
-            facts.from_config = source == rex::cvar::Source::kConfig;
+            // the file too: a save by the launcher, or band3 setting it as it
+            // runs, leaves the source runtime (the SDK rows' changed dot)
+            facts.from_config = source == rex::cvar::Source::kConfig || has_key(setting.cvar);
             facts.lifecycle = LifecycleFrom(info->lifecycle);
             if (env.in_game) {
                 facts.read_once = settings::ReadAtStartupOnly(setting.cvar);
@@ -219,7 +229,7 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     // the launcher's save sets show_launcher at runtime, so in game only the
     // file says whether the box was ticked
     if (auto* f = facts_of("show_launcher"); f && env.in_game && f->lock == Lock::kNone) {
-        f->from_config = ConfigSaysTrue(config_path, "show_launcher");
+        f->from_config = ConfigSaysTrue(config, "show_launcher");
     }
     return env;
 }

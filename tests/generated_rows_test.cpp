@@ -3,6 +3,7 @@
 // which widget.
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "src/Launcher/generated_rows.h"
@@ -63,11 +64,17 @@ TEST_CASE("generated rows go where their category says") {
     CHECK(emulated->renderers == (kForEmulated | kForBoth));
     CHECK(PlaceFor("Band3/Graphics")->renderers == kForAnyRenderer);
 
-    // band3's page doesn't show the SDK's settings
-    CHECK_FALSE(PlaceFor("GPU"));
-    CHECK_FALSE(PlaceFor("Keybinds"));
+    // the SDK's settings go to their own page, a section per category, the
+    // key binds (band3's and the SDK's) as Keys
+    CHECK(PlaceFor("GPU")->category == Category::kSdk);
+    CHECK(PlaceFor("GPU")->section == "GPU");
+    CHECK(PlaceFor("GPU")->renderers == kForAnyRenderer);
+    CHECK(PlaceFor("Kernel/Memory")->section == "Kernel/Memory");
+    CHECK(PlaceFor("Keybinds")->category == Category::kSdk);
+    CHECK(PlaceFor("Keybinds")->section == kKeysSection);
+    CHECK(PlaceFor("")->section == "Other");
+    CHECK(PlaceFor("Band3x/Game")->category == Category::kSdk);
     CHECK_FALSE(PlaceFor("Band3"));
-    CHECK_FALSE(PlaceFor("Band3x/Game"));
     // a band3 category none is for still shows, under Advanced; the retired ones nowhere
     CHECK(PlaceFor("Band3/Experiments")->category == Category::kAdvanced);
     CHECK(PlaceFor("Band3/Experiments")->section == "Experiments");
@@ -97,7 +104,9 @@ TEST_CASE("the Advanced category lists Band3/Advanced's settings by group, then 
                                         "Test harness"});
     // labelled by name, the detail panel giving the description
     CHECK(Row(rows, "dred")->label == "dred");
-    CHECK_FALSE(Row(rows, "vsync"));
+    // the SDK's on its own page, after Advanced
+    CHECK(Row(rows, "vsync")->category == Category::kSdk);
+    CHECK(rows.back().cvar == "vsync");
 }
 
 TEST_CASE("a new band3 setting shows without a table entry") {
@@ -216,4 +225,95 @@ TEST_CASE("a setting read only as band3 starts can't be changed on the launcher 
     CHECK(launcher.ReadOnly("settings_reference"));
     CHECK_FALSE(launcher.Set("settings_reference", "out.md"));
     CHECK_FALSE(launcher.ReadOnly("dred"));
+}
+
+TEST_CASE("the SDK's settings make their own page, a section per category, by name") {
+    RegistryCvar max_frames = Cvar("audio_max_frames", "Audio", ValueType::kInt);
+    const std::vector<RegistryCvar> registry = {
+        Cvar("vsync_override", "GPU"),
+        max_frames,
+        Cvar("d3d12_debug", "GPU"),
+        Cvar("dred", "Band3/Advanced/Logging"),
+        // the table has it: never made again, whatever its category
+        Cvar("native_view_msaa", "GPU", ValueType::kInt),
+    };
+    const GeneratedRows generated(registry, kTable);
+    const auto rows = generated.Rows();
+    CHECK(Names(rows, Category::kSdk) ==
+          std::vector<std::string>{"audio_max_frames", "d3d12_debug", "vsync_override"});
+    CHECK(SectionsOf(rows, Category::kSdk) == std::vector<std::string_view>{"Audio", "GPU"});
+    CHECK(Row(rows, "native_view_msaa") == nullptr);
+    CHECK(Row(rows, "audio_max_frames")->widget == Widget::kIntStepper);
+    CHECK(Row(rows, "d3d12_debug")->label == "d3d12_debug");
+    CHECK(IsSdkRow(*Row(rows, "d3d12_debug")));
+    CHECK_FALSE(IsSdkRow(*Row(rows, "dred")));
+    // the page isn't a category of the list, nor in Advanced
+    CHECK(std::ranges::find(Categories(), Category::kSdk) == Categories().end());
+    CHECK(Names(rows, Category::kAdvanced) == std::vector<std::string>{"dred"});
+}
+
+TEST_CASE("every key bind is a Keys row of its own widget, but the binds band3 unregisters") {
+    RegistryCvar choices = Cvar("bind_mode", "Keybinds", ValueType::kString);
+    choices.allowed = {"hold", "toggle"};
+    const std::vector<RegistryCvar> registry = {
+        Cvar("bind_pause_menu", "Keybinds", ValueType::kString),
+        Cvar("bind_instrument_lab", "Keybinds", ValueType::kString),
+        Cvar("bind_settings", "Keybinds", ValueType::kString),
+        Cvar("bind_debug_overlay", "Keybinds", ValueType::kString),
+        Cvar("bind_console", "Keybinds", ValueType::kString),
+        Cvar("bind_achievements", "Keybinds", ValueType::kString),
+        Cvar("bind_repeat", "Keybinds", ValueType::kBool),
+        choices,
+        Cvar("window_title", "Display", ValueType::kString),
+    };
+    const GeneratedRows generated(registry, kTable);
+    const auto rows = generated.Rows();
+    CHECK(Names(rows, Category::kSdk) ==
+          std::vector<std::string>{"window_title", "bind_instrument_lab", "bind_mode",
+                                   "bind_pause_menu", "bind_repeat"});
+    CHECK(Row(rows, "bind_pause_menu")->section == kKeysSection);
+    CHECK(Row(rows, "bind_pause_menu")->widget == Widget::kKey);
+    CHECK(Row(rows, "bind_instrument_lab")->widget == Widget::kKey);
+    // a key is a string; anything else in Keybinds keeps its type's widget
+    CHECK(Row(rows, "bind_repeat")->widget == Widget::kCheckbox);
+    CHECK(Row(rows, "bind_mode")->widget == Widget::kCombo);
+    // text elsewhere is text
+    CHECK(Row(rows, "window_title")->widget == Widget::kText);
+    for (const char* gone : {"bind_settings", "bind_debug_overlay", "bind_console", "bind_achievements"}) {
+        CHECK_MESSAGE(Row(rows, gone) == nullptr, gone);
+    }
+}
+
+TEST_CASE("the SDK's settings read only as band3 starts are changed on the launcher, for the next start") {
+    RegistryCvar backend = Cvar("gpu_backend", "GPU", ValueType::kString);
+    backend.lifecycle = Lifecycle::kInitOnly;
+    RegistryCvar reference = Cvar("settings_reference", "Band3/Advanced/Startup", ValueType::kString);
+    reference.lifecycle = Lifecycle::kInitOnly;
+    const std::vector<RegistryCvar> registry = {backend, reference};
+    const GeneratedRows generated(registry, kTable);
+    CHECK_FALSE(Row(generated.Rows(), "gpu_backend")->command_line_only);
+    CHECK(Row(generated.Rows(), "settings_reference")->command_line_only);
+
+    class Store : public CvarStore {
+    public:
+        std::string Get(std::string_view) const override { return ""; }
+        bool Set(std::string_view, std::string_view) override { return true; }
+    } store;
+    Environment env;
+    for (const char* name : {"gpu_backend", "settings_reference"}) {
+        CvarFacts f;
+        f.exists = true;
+        f.lifecycle = Lifecycle::kInitOnly;
+        env.cvars[name] = f;
+    }
+    SettingsModel launcher(generated.Rows(), env, store);
+    CHECK_FALSE(launcher.ReadOnly("gpu_backend"));
+    CHECK(launcher.Set("gpu_backend", "vulkan"));
+    CHECK(launcher.ReadOnly("settings_reference"));
+
+    env.in_game = true;
+    SettingsModel in_game(generated.Rows(), env, store);
+    CHECK(in_game.ReadOnly("gpu_backend"));
+    CHECK_FALSE(in_game.Set("gpu_backend", "vulkan"));
+    CHECK(in_game.NextStartOnly("gpu_backend"));
 }

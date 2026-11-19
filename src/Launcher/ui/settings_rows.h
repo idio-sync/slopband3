@@ -65,7 +65,7 @@ enum class Control {
     kPattern,
     kChase,
     kLightsOff,
-    // the SDK's own settings dialog (in game)
+    // Advanced's way to the SDK's own settings (Category::kSdk's page)
     kSdkSettings,
     // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
     kListenBrainzCheck,
@@ -107,7 +107,8 @@ struct Section {
 
 struct RowOptions {
     Where where = Where::kLauncher;
-    // a row that opens the SDK's settings dialog, where the host can
+    // Advanced's last row, Every SDK setting (Control::kSdkSettings), where
+    // the host can open the SDK settings page
     bool sdk_settings = false;
     // the save import's rows, where the host knows the user data folder; Restore
     // a backup only once there's a backup
@@ -127,7 +128,8 @@ struct RowOptions {
 std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                   const RowOptions& options);
 // every category's rows whose label, description, section or setting name has
-// `query` (ignoring case), a section per category; none for an empty query
+// `query` (ignoring case), a section per category; none for an empty query.
+// The SDK settings page's aren't searched: they stay behind its warning.
 std::vector<Section> SearchRows(const SettingsModel& model, std::string_view query,
                                 const RowOptions& options);
 

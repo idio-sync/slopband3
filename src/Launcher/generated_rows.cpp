@@ -13,6 +13,14 @@ constexpr std::string_view kAdvancedPrefix = "Advanced/";
 // shown or logged (SettingsModel::Secret)
 constexpr std::string_view kSecrets[] = {"lastfm_api_secret"};
 
+// the key binds' registry category (rex/ui/keybinds.h), band3's and the SDK's
+constexpr std::string_view kKeybinds = "Keybinds";
+
+// the SDK's binds band3 unregisters as its dialogs are made (Band3App::
+// CreateSettings): their overlays are gone, so their keys do nothing
+constexpr std::string_view kDroppedBinds[] = {"bind_settings", "bind_debug_overlay",
+                                              "bind_console", "bind_achievements"};
+
 // where a registry category's rows go: the first that starts it
 struct RegistryPlace {
     std::string_view prefix;
@@ -32,7 +40,14 @@ constexpr RegistryPlace kRegistryPlaces[] = {
 }
 
 std::optional<RowPlace> PlaceFor(std::string_view category) {
-    if (!category.starts_with(kBand3)) return std::nullopt;
+    // band3's, though none of its settings is in "Band3" itself
+    if (category == kBand3.substr(0, kBand3.size() - 1)) return std::nullopt;
+    // the SDK's, on their own page: a section per registry category, every
+    // key bind (band3's too) in one
+    if (!category.starts_with(kBand3)) {
+        if (category == kKeybinds) return RowPlace{Category::kSdk, std::string(kKeysSection)};
+        return RowPlace{Category::kSdk, category.empty() ? "Other" : std::string(category)};
+    }
     const std::string_view rest = category.substr(kBand3.size());
     if (rest.empty() || rest == "Advanced/Retired") return std::nullopt;
     if (rest == "Advanced") return RowPlace{Category::kAdvanced, "Other"};
@@ -70,6 +85,7 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
     std::vector<Placed> placed;
     for (const RegistryCvar& cvar : registry) {
         if (FindSetting(table, cvar.name)) continue;
+        if (std::ranges::find(kDroppedBinds, cvar.name) != std::end(kDroppedBinds)) continue;
         if (auto place = PlaceFor(cvar.category)) placed.push_back({&cvar, std::move(*place)});
     }
     std::ranges::sort(placed, [](const Placed& a, const Placed& b) {
@@ -86,7 +102,9 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                     .widget = Widget::kText,
                     .renderers = p.place.renderers};
         row.label = row.cvar;
-        row.command_line_only = c.lifecycle == Lifecycle::kInitOnly;
+        // the SDK's are changed on the launcher, for the next start, as its
+        // own settings window let them be (SettingsModel::ReadOnly in game)
+        row.command_line_only = c.lifecycle == Lifecycle::kInitOnly && !IsSdkRow(row);
         const bool bounded = c.min && c.max && *c.min < *c.max;
         switch (c.type) {
         case ValueType::kBool: row.widget = Widget::kCheckbox; break;
@@ -107,6 +125,8 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                 }
                 row.widget = Widget::kCombo;
                 row.choices = choices;
+            } else if (c.category == kKeybinds) {
+                row.widget = Widget::kKey;
             } else if (std::ranges::find(kSecrets, row.cvar) != std::end(kSecrets)) {
                 row.widget = Widget::kPassword;
             }

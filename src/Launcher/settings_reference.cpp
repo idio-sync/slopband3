@@ -94,6 +94,7 @@ std::string Takes(const Setting* row, const RegistryCvar& c) {
     }
     // a dropdown offers only its choices
     if (row && row->widget == Widget::kCombo && !choices.empty()) return choice_list();
+    if (row && row->widget == Widget::kKey) return "a key's name: `F6`, `Escape`, `Backtick`...";
 
     std::string text;
     if (c.min && c.max) {
@@ -156,7 +157,8 @@ std::string SettingsReference(const ReferenceInputs& in) {
     out += in.platform;
     out += " build's.\n";
 
-    for (const Category category : Categories()) {
+    // a category's sections and rows, under its heading and a line about it
+    auto add_category = [&](Category category, std::string_view intro) {
         const std::vector<std::string_view> sections = SectionsOf(in.page, category);
         std::string category_text;
         for (const std::string_view section : sections) {
@@ -171,9 +173,17 @@ std::string SettingsReference(const ReferenceInputs& in) {
             category_text += "\n" + std::string(kTableHead) + rows;
         }
         if (!category_text.empty()) {
-            out += "\n## " + std::string(CategoryName(category)) + "\n" + category_text;
+            out += "\n## " + std::string(CategoryName(category)) + "\n";
+            if (!intro.empty()) out += "\n" + std::string(intro) + "\n";
+            out += category_text;
         }
-    }
+    };
+    for (const Category category : Categories()) add_category(category, {});
+    // the SDK's own, on their page behind Advanced's Every SDK setting
+    add_category(Category::kSdk,
+                 "The SDK's own settings, on their page behind Advanced's **Every SDK setting** "
+                 "and its warning: the recompiler's low-level settings, for testing and "
+                 "troubleshooting. The key binds are band3's and the SDK's.");
 
     // the ini's settings F4 doesn't show, once each
     std::vector<std::string_view> seen;
@@ -187,8 +197,7 @@ std::string SettingsReference(const ReferenceInputs& in) {
     if (!sdk_rows.empty()) {
         out += "\n## More of the SDK's settings\n\n"
                "The SDK's settings band3_config.ini sets that the launcher's and the in-game "
-               "settings' categories don't show. The in-game settings' **Every SDK setting** "
-               "(Advanced) lists these with the rest of the SDK's.\n\n";
+               "settings don't show.\n\n";
         out += kTableHead;
         out += sdk_rows;
     }

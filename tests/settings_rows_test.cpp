@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "src/Launcher/generated_rows.h"
 #include "src/Launcher/ui/settings_rows.h"
 
 using namespace band3::launcher;
@@ -237,8 +238,10 @@ TEST_CASE("rows that act show where they apply") {
     const Section* lights = Named(lights_rows, "Try the lights");
     REQUIRE(lights);
     CHECK(lights->rows.size() >= 6);
+    // where the host can open the SDK's page, the launcher too
     CHECK_FALSE(has(s.Rows(Category::kAdvanced), Control::kSdkSettings));
     CHECK(has(s.Rows(Category::kAdvanced, Where::kInGame, true), Control::kSdkSettings));
+    CHECK(has(s.Rows(Category::kAdvanced, Where::kLauncher, true), Control::kSdkSettings));
 }
 
 TEST_CASE("each kind of row shows its value as the screen words it") {
@@ -450,6 +453,69 @@ TEST_CASE("search finds rows in every category by label and description") {
     CHECK(crackle[0].rows[0].label == "Audio buffer");
     CHECK(SearchRows(*s.model, "", RowOptions{}).empty());
     CHECK(SearchRows(*s.model, "zzzz nothing", RowOptions{}).empty());
+}
+
+TEST_CASE("the SDK's settings have their own page, which Advanced's last row leads to") {
+    RegistryCvar logging{.name = "native_new_switch", .category = "Band3/Advanced/Logging", .type = ValueType::kBool,
+                         .description = "A new switch"};
+    RegistryCvar gpu{.name = "gpu_debug", .category = "GPU", .type = ValueType::kBool,
+                     .description = "Turn on the GPU's debug layer"};
+    RegistryCvar bind{.name = "bind_pause_menu", .category = "Keybinds", .type = ValueType::kString,
+                      .description = "Open band3's pause menu"};
+    const std::vector<RegistryCvar> registry = {logging, gpu, bind};
+    const GeneratedRows generated(registry, SettingTable());
+    const std::vector<Setting> table = JoinTables(SettingTable(), generated.Rows());
+
+    Environment env;
+    env.windows = true;
+    MapStore store;
+    for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
+    env.cvars["native_new_switch"] = Facts(ValueType::kBool, "false");
+    env.cvars["native_new_switch"].description = logging.description;
+    env.cvars["gpu_debug"] = Facts(ValueType::kBool, "false");
+    env.cvars["gpu_debug"].description = gpu.description;
+    env.cvars["bind_pause_menu"] = Facts(ValueType::kString, "Escape");
+    env.cvars["bind_pause_menu"].description = bind.description;
+    store.values = {{"native_new_switch", "false"}, {"gpu_debug", "false"}, {"bind_pause_menu", "Escape"}};
+    const SettingsModel model(table, env, store);
+
+    // a section per registry category, the binds as Keys
+    const auto page = CategoryRows(model, Category::kSdk, RowOptions{});
+    REQUIRE(page.size() == 2);
+    CHECK(page[0].name == "GPU");
+    CHECK(Labels(page[0]) == std::vector<std::string>{"gpu_debug"});
+    CHECK(page[1].name == "Keys");
+    REQUIRE(page[1].rows.size() == 1);
+    const Row& key = page[1].rows[0];
+    CHECK(key.setting->widget == Widget::kKey);
+    DeviceLists lists;
+    CHECK(ValueText(model, key, lists) == "Escape");
+    CHECK(Choices(model, key, lists).empty());
+    CHECK_FALSE(Stepped(model, key, 1, lists));
+    CHECK_FALSE(OpensList(key));
+    CHECK_FALSE(TypesText(key));
+    store.values["bind_pause_menu"] = "";
+    CHECK(ValueText(model, key, lists) == "None");
+
+    // not in the list of categories, nor in search, by name or description
+    CHECK(std::ranges::find(Categories(), Category::kSdk) == Categories().end());
+    CHECK(SearchRows(model, "gpu_debug", RowOptions{}).empty());
+    CHECK(SearchRows(model, "debug layer", RowOptions{}).empty());
+    CHECK(SearchRows(model, "bind_pause", RowOptions{.sdk_settings = true}).empty());
+    // band3's own generated rows still are
+    CHECK(SearchRows(model, "native_new_switch", RowOptions{}).size() == 1);
+
+    // Advanced ends with the way there, in the launcher and in game
+    for (const Where where : {Where::kLauncher, Where::kInGame}) {
+        const auto advanced = CategoryRows(model, Category::kAdvanced, RowOptions{.where = where, .sdk_settings = true});
+        REQUIRE(advanced.size() == 2);
+        CHECK(advanced.front().name == "Logging");
+        CHECK(advanced.back().name == "SDK");
+        REQUIRE(advanced.back().rows.size() == 1);
+        CHECK(advanced.back().rows[0].kind == RowKind::kControl);
+        CHECK(advanced.back().rows[0].control == Control::kSdkSettings);
+        CHECK(advanced.back().rows[0].label == "Every SDK setting");
+    }
 }
 
 TEST_CASE("long lists open beside their row; short ones step") {
