@@ -1,0 +1,267 @@
+# glTFMilo: notes for the GH2 characters pipeline
+
+What glTFMilo does with `--type character`, read from its source and checked in band3
+(2026-11-19). Notes only: glTFMilo has no license file, so none of its code, binaries or its
+`char_hook.dta` go in this repo. Design: [2026-11-19-gh2-characters-design.md](../../docs/superpowers/specs/2026-11-19-gh2-characters-design.md).
+
+## Version and where it is
+
+- Release **Continuous Build 8** (tag `continuous-8`, 2026-07-09), asset `glTFMilo.zip`, built
+  from commit `3c02a5497ede1a5d61023fb066cc8bfbe2e8a8e4` ("Add support for auto mesh splitting,
+  hair bones"), which is also the repo's head on 2026-11-19. The exe reports
+  `MiloGLTFUtils 1.0.0+3c02a5497ede1a5d61023fb066cc8bfbe2e8a8e4`.
+- Kept outside the repo, in the worktree's `out/thirdparty/gltfmilo/` (git-ignored):
+  `release/` (the zip unpacked), `src/glTFMilo-3c02a54.../` (the source at that commit, for
+  reading), and both zips.
+- It's a framework-dependent .NET 8 app (`MiloGLTFUtils.runtimeconfig.json`: Microsoft.NETCore.App
+  8.0.0); this PC has the 8.0.15 runtime, so no install was needed. Texture work goes through
+  TeximpNet with native `FreeImage.dll` and `nvtt.dll` (in `release/runtimes/win-x64/native`).
+- The exe is **`MiloGLTFUtils.exe`**, not `glTFMilo.exe` as its README says.
+
+## Command line
+
+The README's positional form (`glTFMilo.exe <in> <out> xbox`) **doesn't work** with this build:
+the options are named and three are required, so it prints the help and errors. The form that
+works:
+
+```
+MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox --platform xbox --type character [--ignore_tex_size_limits] [--report true]
+```
+
+- `--type` is compared case-sensitively in places: write `character` in lower case.
+- `--game` defaults to `rb3` (others: `rb2`, `tbrb`).
+- `--prelit` defaults to empty, which makes every material **pre-lit** (`preLit` true); only
+  `--prelit false` turns that off. Material extras can set it instead (below).
+- `--report true` prints the meshes, materials, textures and each mesh's influencing bones.
+- `--outfit_config <json>` adds an OutfitConfig (not needed here). `--disable-splitting` is a
+  hair debug flag.
+- **The exit code is 0 even on errors.** Check the output file exists and the last line is
+  `[SUCCESS] Milo scene created at ...`.
+- Textures are written to `output_<n>.dds` in the **current directory** and deleted after, so
+  run it from a scratch folder, one conversion at a time per folder.
+- A `.milo_xbox` input runs the other direction (MiloglTF), which exports lights only.
+
+## What the output contains
+
+- A Milo **v28**, **uncompressed** container (magic `0xCABEDEAF`), the root a `Character`
+  (rev 12 for RB3) named after the **input file's stem**: name the glb `prefab_<name>.glb`.
+  RB3 and band3 load the uncompressed container as is.
+- For RB3 characters the Character lists one subdir, `../../shared/char_shared.milo`. band3 loads
+  a custom character from `char/main/custom/characters/<name>.milo`, so that resolves to
+  `char/main/shared/char_shared.milo`. The skeleton itself isn't written: RB3's bones come from
+  the game.
+- Objects: one `Mesh` per glTF mesh primitive (more when it's split, below), one `Mat` per glTF
+  material, and per material one `Tex` for the base colour (`<material>.tex`) plus
+  `<material>_norm.tex`, `_emissive.tex`, `_spec.tex` when those maps are present. Then `Trans`
+  objects for joints RB3 doesn't have, a `CharHair` (`hair.hair`) and `CharCollide`s for hair,
+  `Group`s for glTF nodes that are neither mesh nor joint but have children (a node named
+  `Armature` is skipped), `Light`s for punctual lights, `TransAnim`s (`<anim>.tnm`) for
+  transform-only animations, and an `OutfitConfig` with `--outfit_config`. The GH2 exporter
+  should write none of the extras: no lights, no animations, no wrapper nodes (or call the root
+  `Armature`).
+- The smoke test's output (3 boxes, one 64x64 texture): `Mesh gltf_gh2test_body.mesh`,
+  `Mat gh2test.mat`, `Tex gh2test.tex`, 8.5 KB; with a 1024x1024 texture, 531 KB.
+
+## Coordinates and bind pose
+
+- **No coordinate conversion** for `--type character` (also `instrument`, `dancer`): positions,
+  normals, tangents and node matrices are written as they are in the glTF. Write the glb in
+  **Milo space: Z up, inches, RB3's axes** (RB3's characters stand about 70 in tall; the
+  character's left is -X). Opened in Blender the model will lie on its back; that's expected.
+  (Venues and `other` convert glTF's Y-up to Milo's Z-up: x, -z, y.)
+- Matrices: glTFMilo copies SharpGLTF's `Matrix4x4` (row-vector convention) straight into Milo's
+  3x4 transform, so a glTF node `matrix` (column-major) holds Milo's rows in order: x axis, y
+  axis, z axis, position.
+- **Bind pose = the glTF's node rest pose.** Each mesh bone's offset is the inverse of the
+  joint node's *world* matrix times the mesh node's world matrix, both from the scene graph.
+  `inverseBindMatrices` are **not read**. So the exporter must put every joint node where the
+  mesh was skinned (its bind pose), and should leave skinned mesh nodes at identity (the smoke
+  test did; a non-identity mesh node is untested).
+- Joints named exactly like an RB3 bone get **no object of their own**: the mesh's bone list
+  names them, and the game's skeleton drives them. glTFMilo's list of those names is exactly the
+  492 `Trans` objects in RB3's `char/main/gen/skeleton.milo_xbox` (its inlined
+  `skeleton_unshared.milo`), all with the `.mesh` suffix (`bone_spine3.mesh`, `bone_head.mesh`,
+  `bone_L-foreArm.mesh`, ... including `bone_hair.mesh` and the instrument bones).
+- Since the offset is taken against the glTF joint's world matrix, a vertex stays where it was
+  relative to its bone, and the bone then moves to RB3's skeleton. Where GH2's joints aren't at
+  RB3's rest positions, parts move apart or overlap at the joints: that's the design's
+  proportions question. To bind exactly, put the RB3-named joints at RB3's rest pose
+  (`smoke/rb3skel.py` writes it as JSON) and the mesh posed to match.
+- Any other joint becomes a `Trans` named exactly like the joint (no `.mesh` added), parented
+  to its parent joint (or to the Character if it has none), with the glTF local and world
+  matrices. Nothing animates it, so it follows its parent rigidly: GH2-only bones (lips,
+  eyelids, guitar bones) can stay as such children, or their weights can be folded into a
+  parent before export.
+- A joint named exactly **`neutral_bone`** gets no Trans, and influences on it are **dropped**
+  (with one warning per mesh); the rest are renormalised. A vertex weighted only to it ends up
+  with no bones at all. Don't use it.
+- Only joints listed in a glTF skin count as bones; a node with children that's in no skin
+  becomes a `Group`.
+
+## Skinning limits
+
+- JOINTS_0/WEIGHTS_0 and JOINTS_1/WEIGHTS_1 are read (up to 8 influences); per vertex they're
+  sorted by weight, the **top 4 kept** and renormalised (a warning once per mesh).
+- At most **40 bones per mesh** and 65535 vertices: a bigger mesh is split greedily into
+  chunks, named `<mesh>.01.mesh`, `<mesh>.02.mesh` ... after the first (a warning says why). A
+  single triangle touching more than 40 bones stops the export.
+- Xbox meshes are written in RB3's compressed 36-byte vertex format (compression type 1).
+- Needs NORMAL (an error if missing or all zero: "will likely appear black") and TEXCOORD_0
+  (an error if missing or all zero). TANGENT is copied if present. COLOR_0 is copied unless the
+  material has a normal map, which forces vertex colours to white (the AO flag).
+
+## Meshes and the `gltf_` prefix
+
+- A mesh is named `<node name>.mesh` (a second primitive of the same node gets `_1`, `_2`...).
+  **glTFMilo adds no `gltf_` prefix** (the design doc's note was wrong): the GH2 exporter must
+  name its mesh nodes `gltf_...` itself if anything is to tell them apart (char_hook.dta
+  matches `gltf_` anywhere in the name).
+- Its Trans parent is the Character (the glb's stem). Its bounding sphere radius is written as 0
+  (it still drew in every shot of the smoke test).
+- Node **extras** on a mesh node change things: with any extras, `showing` becomes
+  `milo_is_showing == 1` (so it's hidden unless that's set), plus `milo_draw_order`,
+  `milo_sphere_radius`, `milo_sphere_center`, `milo_filename` (renames the object),
+  `milo_obj_type`, `milo_note`. Write no extras on mesh nodes, or all of them.
+
+## Materials and textures
+
+- One Mat per glTF material, named `<material name>.mat`; its textures are named after the
+  material too, so **each material gets its own copy** of its texture even when glTF materials
+  share an image. Name materials uniquely per character (e.g. `gh2_<dir>_<mat>`).
+- Base colour texture only from `pbrMetallicRoughness.baseColorTexture` (no factor-only
+  materials: a material without one gets no texture and an error "will likely appear black").
+- Mat settings: per-pixel lit, point and projected lights on, fog off, pre-lit (see
+  `--prelit`), `cull` = not `doubleSided`, wrap from the sampler (clamp / mirror / repeat).
+  A material whose name contains `_skin` gets the skin shader variation, `_hair` the hair one.
+- Alpha: `alphaMode MASK` gives an alpha cut at `alphaCutoff`; otherwise a texture with any
+  transparency becomes DXT5 with alpha blending and alpha write; an opaque one DXT1. Hair cards
+  probably want MASK (untested; blended alpha may sort badly).
+- Normal map (`normalTexture`): BC5/ATI2 on Xbox, and it turns on the AO flag (vertex colours
+  white). Emissive (`emissiveTexture`, DXT1) and specular (KHR_materials_specular's colour
+  texture, DXT5; colour and factor too) are handled in this commit's code: untested here.
+- **Material extras** (`milo_z_mode`, `milo_blend_mode`, `milo_alpha_cut`,
+  `milo_alpha_threshold`, `milo_alpha_write`, `milo_use_environ`, `milo_emissive_multiplier`,
+  `milo_cull`, `milo_point_lights`, `milo_normal_detail_map`, `milo_shader_variation`,
+  `milo_prelit`): if a material has any extras, **all** of these are set from them, missing ones
+  as 0 (z mode 0, blend 0, cull off, point lights off). Write no material extras, or all.
+- Texture sizes: width and height must be multiples of 4 (else the export fails). Anything over
+  512 on a side is **scaled down to fit 512x512** (Lanczos) unless `--ignore_tex_size_limits`.
+  No mipmaps are made. The image is flipped vertically (glTF's top-left UV origin), compressed
+  with nvtt, and stored linear (not tiled) with 16-bit words swapped for the Xbox.
+- Checked in band3: a 1024x1024 quadrant/grid test pattern with `--ignore_tex_size_limits`
+  draws intact on the character (no tiling scramble), and the heaps at the song's start were
+  the same as with a 64x64 texture.
+
+## Hair
+
+- Joints whose names start with `bone_hair_` (any case) and that weight a mesh become strands of
+  one `CharHair` named `hair.hair` (rev 11, simulated, wind `world.wind`). Strands split at
+  branch points (each bone in one strand); `--disable-splitting` makes full root-to-leaf chains
+  instead. Points taper; lengths come from world distances between bones.
+- Physics from extras on a hair joint: `milo_hair_stiffness` (default 0.04), `_torsion` (0.1),
+  `_inertia` (0.7), `_gravity` (1.0), `_friction` (0.3), `_weight` (0.5), `_wind`.
+- Hair also adds an empty sphere `CharCollide` (`<mesh>.coll`) for each mesh marked as a
+  collision mesh: extras `milo_obj_type` `CharCollide`, or a name ending `.coll` / `.collide`
+  or containing `hair_collide`. No real collision shapes yet.
+- The hair joints themselves are ordinary extra Trans objects; parent the chain's root to
+  `bone_head.mesh` (or RB3's `bone_hair.mesh`). Untested in band3 so far.
+
+## char_hook.dta
+
+glTFMilo's repo ships `Source/char_hook.dta` (not in the release zip). Once per boot (guarded by
+`$char_exec`) it appends a script to the `start_shot` of `BandCamShot` types `band`, `band3`
+and `closet` in `$syscfg`. At each such camera shot the script walks every screen's panels'
+loaded dirs, their `BandCharacter`s and each character's `RndDir`s; in any dir holding a mesh
+whose name contains `gltf_`, it hides every mesh whose name doesn't.
+
+What it hides in practice (smoke test, mesh probe): a custom character's `BandCharacter`
+(`player0`) has an `outfit` RndDir holding the custom scene's meshes **and RB3's stock head**:
+`head.mesh`, `eyes.mesh`, `upperteeth.mesh`, `lowerteeth.mesh`, `tongue.mesh`. Without the hook,
+with no saved description, the stock face poked through the test character's head box in song.
+With the hook all five were hidden.
+
+**band3 has no way to install it from files**: there's no boot-script folder, and the script
+isn't one RB3 or Rock Band 3 Deluxe reads. In the smoke test it was run through band3's own web
+server (`--http_enabled=true --http_allow_scripts=true`, `/execute`), test only.
+
+**It isn't needed**: a saved BandCharDesc at `char/main/custom/characters/gen/<name>` with the
+head hidden (as `gh2_meta.py` writes it) keeps the stock head from loading at all. With it, the
+probe found the `outfit` dir held only `gltf_gh2test_body.mesh`. One catch: band3 gives prefabs
+that hide their head `char/main/head/<male|female>/gen/head_custom.milo_xbox` if the user has
+one, which would then sit on every GH2 character.
+
+## Portraits (what the smoke test showed)
+
+- With Rock Band 3 Deluxe, the overshell's Characters list draws
+  `char/prefab/images/gen/<name>_keep.bmp_xbox`; band3's own `gen/<name>.bmp_xbox` isn't used
+  there (without the Deluxe copy the list shows the silhouette).
+- Deluxe draws it into a 1:2 (width:height) plane taller than the visible frame: a 256x256 test
+  image was stretched to about 300x600 screen pixels from the top of the screen, and the frame
+  shows roughly its 27%-88% band. Make portraits 256x512 like RB3's prefab ones (`gh2_meta.py`
+  does).
+- A `.bmp_xbox` with a little-endian 32-byte RndBitmap header and DXT blocks in linear order
+  (16-bit words swapped) drew correctly: no tiling needed.
+- Without a display name (main's build), the list shows the prefab name (`prefab_gh2test`),
+  sorted after Deluxe's characters and before RB3's own.
+
+## Smoke test recipe
+
+Helpers in `tools/gh2/smoke/` (no GH2 or glTFMilo content):
+`rb3skel.py` (RB3's rest pose as JSON), `make_test_glb.py` (three boxes on `bone_spine3`,
+`bone_head`, `bone_L-foreArm`, joints at RB3's rest pose; a solid colour or a quadrant test
+pattern), `make_portrait.py` (a test `.bmp_xbox`), `run_dta.py` (runs a DTA file through the
+web server's `/execute`), `probe_meshes.dta` / `probe_names.dta` (log each BandCharacter's
+RndDirs and their meshes' `showing` via `print_debug`), `pick_gh2test.b3t` (Characters list to
+the test character), `song.b3t` (20th Century Boy on autoplay with screenshots).
+
+From the worktree, with `W` = the worktree and `M` = the main checkout:
+
+```
+# 1. RB3's rest pose and the test glb, in Milo space
+python -I tools/gh2/smoke/rb3skel.py C:/Users/Virtual/Desktop/rb-imports/extract/x_rb3/char/main/gen/skeleton.milo_xbox out/gh2_smoke/rb3_skeleton.json M/out/rb12_probe/tools
+python -I tools/gh2/smoke/make_test_glb.py out/gh2_smoke/rb3_skeleton.json out/gh2_smoke/prefab_gh2test.glb pattern1024
+
+# 2. Convert (from a scratch folder: it writes output_<n>.dds to the current directory)
+cd out/gh2_smoke
+../thirdparty/gltfmilo/release/MiloGLTFUtils.exe --input_path prefab_gh2test.glb --output_path prefab_gh2test.milo_xbox --platform xbox --type character --ignore_tex_size_limits --report true
+
+# 3. Install into the test user data's game folder
+#    <ud>/game/char/main/custom/characters/gen/prefab_gh2test.milo_xbox   the scene
+#    <ud>/game/char/main/custom/characters/gen/prefab_gh2test.bmp_xbox    band3's portrait
+#    <ud>/game/char/prefab/images/gen/prefab_gh2test_keep.bmp_xbox        Deluxe's portrait
+#    <ud>/game/char/main/custom/characters/gen/prefab_gh2test             BandCharDesc, head hidden
+#  with <ud> = W/out/gh2_test_user_data; portraits from make_portrait.py (<out> pattern 256 256),
+#  the BandCharDesc from gh2_meta.py's chardesc("prefab_gh2test", "male")
+
+# 4. Launch (main's build, minimized and muted) and boot; first run on a new user data folder
+python -I M/tools/band3ctl.py --port 21231 launch --user-data W/out/gh2_test_user_data -- --test_random_seed=21 --http_enabled=true --http_port=21232 --http_address=127.0.0.1 --http_allow_scripts=true
+python -I M/tools/band3ctl.py --port 21231 run M/tests/game/boot.b3t      # first boot only
+#   later boots: "wait screen=splash_screen timeout=120s", then "press start until screen=main_hub_screen"
+
+# 5. Main menu, overshell menu open (press start; check RETURN is highlighted), then
+python -I M/tools/band3ctl.py --port 21231 run tools/gh2/smoke/pick_gh2test.b3t
+python -I M/tools/band3ctl.py --port 21231 "press green; sleep 5s"            # pick it
+python -I M/tools/band3ctl.py --port 21231 run tools/gh2/smoke/song.b3t
+python -I tools/gh2/smoke/run_dta.py tools/gh2/smoke/probe_names.dta 21232   # what the outfit holds
+python -I M/tools/band3ctl.py --port 21231 quit
+```
+
+Check in the log (`M/out/build/win-amd64-release/logs/band3_<n>.log`, the one naming the test
+user data): `Custom character: prefab_gh2test (with its saved description)`, `NewFile:
+char/main/custom/characters/gen/prefab_gh2test.milo_xbox` when it goes on stage, the
+`print_debug: probe_name ...` lines, and `Memory (a song starting): main ... char ...`.
+Screenshots land in `M/out/build/win-amd64-release/screenshots/`. `pick_gh2test.b3t` counts 19
+up from the end of the list, which holds only while the custom characters sort right after
+Deluxe's and RB3's 19 come last; with display names (names.txt) or more custom characters the
+count changes.
+
+## Smoke test results (2026-11-19, main's build `nightly-20261119-545bbb8-4-g9ea34736f-dirty`)
+
+- Loaded and listed: `Custom character: prefab_gh2test`; in the Characters list as
+  `prefab_gh2test`, pickable; the character then stood in the main menu's band.
+- Played 20th Century Boy to the end on guitar (autoplay, full combo), the boxes following RB3's
+  animation (head, chest and forearm in place, guitar in hand).
+- Stock head: shows (face through the head box) without the hook or a description; hidden by
+  `char_hook.dta`; not loaded at all with a head-hidden BandCharDesc.
+- Heaps at the song's start: main 59.1 of 127.8 MB free, char 24.1 of 30.5 MB free, the same
+  with the 1024x1024 texture (59.2 / 24.1) and with the description (59.1 / 24.2).

@@ -1,0 +1,31 @@
+# From the main menu with player 1's character picked: a song on autoplay
+# (20th Century Boy, guitar, expert), with screenshots during it.
+set autoplay true
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait in_game timeout=90s
+wait frames=900 timeout=60s
+screenshot gh2test-song-1
+wait frames=600 timeout=30s
+screenshot gh2test-song-2
+wait frames=600 timeout=30s
+screenshot gh2test-song-3
+wait frames=900 timeout=30s
+screenshot gh2test-song-4
+wait frames=900 timeout=30s
+screenshot gh2test-song-5
