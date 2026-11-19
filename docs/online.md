@@ -188,6 +188,9 @@ then plays the song itself and keeps its own time, as any online game does.
 
 **If the host leaves** (quits, drops out of the network, or its PC can't be reached), the
 guest's sound comes back within about 5 seconds and its notes run on its own time again.
+Known problem: if the host's game closes **during a song**, the joined games crash a few
+seconds later. That's band3's online play losing its host (Rooms and Discord joins do it
+too), not LAN Play; leave a song from its pause menu before closing the host.
 The same goes while the host's answers don't get through: until the first one arrives a
 guest isn't muted. A guest that finds the host playing a song seconds away from its own
 (another song, say, after it was dropped from the band) doesn't follow it for that song

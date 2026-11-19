@@ -378,7 +378,17 @@ resampling above is stage 3's, when a guest's audio has to move too.
 round trip and `correction_ms` (what's added to its song time), and the log has a line per
 song with the worst offset.
 
-**Built (2026-11-18, one-PC runs pending).** A LAN guest with `lan_guest_audio` off is muted (its mix scaled by 0 after band3's volume) and adds the Follower's correction (1% slew, a jump only after 150 ms over 50 ms) to `DeJitter::NewMs`'s output; a test-only `BAND3_TEST_LAN_DRIFT_PPM` simulates drift. The one-PC runs (`lan_play_song.py --clock` with `--drift-ppm 1000`, plain, and `--guest-audio`) wait for the Remote Desktop session to be connected. After the branch review, the guest is muted and follows only while the host answers its clock requests (a reply in the last 5 s), a song's first jump over 2 s is refused (another song's clock: not followed that song), both sockets take datagrams from private addresses only, and clock replies with impossible values are dropped; `lan_play_song.py --host-quits` checks the host leaving.
+**Built (2026-11-18).** A LAN guest with `lan_guest_audio` off is muted (its mix scaled by 0 after band3's volume) and adds the Follower's correction (1% slew, a jump only after 150 ms over 50 ms) to `DeJitter::NewMs`'s output; a test-only `BAND3_TEST_LAN_DRIFT_PPM` simulates drift.
+
+**One-PC runs (2026-11-18, two games on this PC, 20th Century Boy on autoplay; all same band score on both):**
+
+| run | start skew | worst 1 s mean | jumps | guest's mix in the song |
+|---|---|---|---|---|
+| `--clock --drift-ppm 1000` | −102 ms | 39.5 ms | 6 | silent (0.0000) |
+| `--clock` | −43 ms | **0.92 ms** | 1 | silent (0.0000) |
+| `--clock --guest-audio` | — (not following, by design) | — | — | heard (up to 0.75) |
+
+The drift run's correction trended −1.24 ms/s against the 1 ms/s injected; its extra jumps and worst came with this PC's audio stalls (Remote Desktop audio, then a console session), not seen in the plain run. **A host leaving mid-song crashes the guest** (`--host-quits`): an access violation in `Hmx::Object::Release` from a gem hit's script (`GemPlayer::Hit` → `DataSwitch` → `ObjDirPtr` destructor) on the frame Quazal tears down the host's session (`JobTerminateFacade`), about 5 s after the host's process ended, before LAN Play's own 5 s quiet-host rule fired. The same crash, same stack, happens with `--guest-audio` (no correction, not muted), so it's band3's online play losing its host mid-song, not LAN Play; it would hit a Rooms or Discord join the same way. A separate bug to chase. The quiet-host rule itself is unit-tested only. After the branch review, the guest is muted and follows only while the host answers its clock requests (a reply in the last 5 s), a song's first jump over 2 s is refused (another song's clock: not followed that song), both sockets take datagrams from private addresses only, and clock replies with impossible values are dropped; `lan_play_song.py --host-quits` checks the host leaving.
 
 **Done check (designer's call).** The reported offset is measured against the target
 formula, so it can't see a constant error in that formula: song time not matching what

@@ -187,6 +187,18 @@ def join_script_to_song(name):
     return os.path.relpath(path, REPO)
 
 
+def online_script(name):
+    """liveless_online.b3t without its screenshot, as a copy under out/: a screenshot needs
+    the renderer drawing, which it stops doing on a console whose display has gone to
+    sleep, and nothing here looks at the picture."""
+    with open(os.path.join(REPO, "tests", "game", "liveless_online.b3t"), encoding="utf-8") as f:
+        lines = [line for line in f.read().splitlines() if not line.startswith("screenshot")]
+    path = os.path.join(OUT, f"lan_clock_{name}_online.b3t")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return os.path.relpath(path, REPO)
+
+
 def sample_clock(name, timeout_s=330):
     """The guest's lan.clock once a second until its results screen, into
     out/lan_clock_<name>.csv; returns the rows."""
@@ -323,6 +335,7 @@ def check_guest_audio(rows):
 # reply (kHostQuietUs), its service's 100 ms, and a state command's own time
 FOLLOW_BEFORE_QUIT_S = 20
 STOP_LISTENING_S = 6.5
+SURVIVE_S = 30
 
 
 def listening(s):
@@ -331,30 +344,55 @@ def listening(s):
     return bool((lan.get("clock") or {}).get("following")), bool(lan.get("muted"))
 
 
-def host_quits(host_script):
+def host_pid():
+    """The pid of this checkout's band3.exe on HOST's harness port (Windows)."""
+    exe = os.path.normcase(os.path.join(REPO, "out", "build", "win-amd64-release", "band3.exe"))
+    query = ("Get-CimInstance Win32_Process -Filter \"Name='band3.exe'\" | "
+             "ForEach-Object { \"$($_.ProcessId)`t$($_.ExecutablePath)`t$($_.CommandLine)\" }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", query],
+                         capture_output=True, text=True, timeout=30).stdout
+    for line in out.splitlines():
+        parts = line.split("\t", 2)
+        if (len(parts) == 3 and os.path.normcase(parts[1]) == exe
+                and f"--test_port={HOST}" in parts[2]):
+            return int(parts[0])
+    raise SystemExit(f"no band3.exe of this checkout on harness port {HOST}")
+
+
+def host_quits(host_script, guest_audio=False):
     """Quits the host's game mid-song, once the guest has followed it a while; fails
     unless the guest then stops listening (not following, unmuted) within
-    STOP_LISTENING_S and, if its song still plays, its own mix is heard."""
+    STOP_LISTENING_S and, if its song still plays, its own mix is heard, and unless the
+    guest is still running SURVIVE_S later. With `guest_audio` the guest never listens
+    (lan_guest_audio), which leaves LAN Play's correction out of a host leaving."""
     deadline = time.monotonic() + 120
     while True:
         s = state(GUEST)
+        if guest_audio:
+            # not following: wait for the song itself
+            if s["screen"] == "game_screen" and s.get("in_game"):
+                break
         # the song's audio started on both, and the follower followed a frame
-        if ((s.get("lan") or {}).get("clock") or {}).get("playing"):
+        elif ((s.get("lan") or {}).get("clock") or {}).get("playing"):
             break
         if time.monotonic() > deadline:
             raise SystemExit(f"the guest never followed the host's song: lan {s.get('lan')}")
         time.sleep(0.5)
     time.sleep(FOLLOW_BEFORE_QUIT_S)
     s = state(GUEST)
-    if listening(s) != (True, True):
-        raise SystemExit(f"the guest wasn't listening before the host quit: lan {s.get('lan')}")
-    # the harness takes one client at a time: the host's script lets go first
+    if listening(s) != ((False, False) if guest_audio else (True, True)):
+        raise SystemExit(f"the guest wasn't listening as expected before the host quit: "
+                         f"lan {s.get('lan')}")
+    # The host's game ends the way a host that's closed or crashes does, its process
+    # gone: band3ctl's quit would wait on the harness, still busy with the host's
+    # script. Only this run's host is ended: the band3.exe of this checkout on HOST's
+    # harness port.
     host_script.kill()
     host_script.wait()
-    code = run_ctl(HOST, "quit", timeout_s=60)
+    pid = host_pid()
+    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
     quit_at = time.monotonic()
-    print(f"quit the host's game {FOLLOW_BEFORE_QUIT_S} s into the followed song "
-          f"(band3ctl quit: {code})")
+    print(f"ended the host's game (pid {pid}) {FOLLOW_BEFORE_QUIT_S} s into the followed song")
     while True:
         s = state(GUEST)
         took = time.monotonic() - quit_at
@@ -384,6 +422,12 @@ def host_quits(host_script):
         raise SystemExit("the guest's mix stayed silent after the host quit")
     else:
         print(f"the guest's mix peak after: up to {max(song_peaks):.4f}")
+    # a game whose host vanished goes on (RB3 drops the host's players)
+    end = quit_at + SURVIVE_S
+    while time.monotonic() < end:
+        s = state(GUEST)  # fails if the guest is gone
+        time.sleep(1)
+    print(f"the guest still runs {SURVIVE_S} s after the host quit, on {s['screen']}")
 
 
 def play(name, clock, drift_ppm=None, guest_audio=False, quit_host=False):
@@ -396,7 +440,8 @@ def play(name, clock, drift_ppm=None, guest_audio=False, quit_host=False):
           env=game_env(drift_ppm))
     # both online: the host has to be, to announce, and the guest to see how a join
     # from a game already online goes
-    run_both(["run", "tests/game/liveless_online.b3t"], ["run", "tests/game/liveless_online.b3t"])
+    online = online_script(name)
+    run_both(["run", online], ["run", online])
     entry = wait_for_host()
     print(f"the guest hears {entry['name']} at {entry['address']}:{entry['liveless_port']}, "
           f"{entry['players']} player(s), session {entry['session']}")
@@ -412,7 +457,7 @@ def play(name, clock, drift_ppm=None, guest_audio=False, quit_host=False):
                    timeout_s=GUEST_TO_SONG_S if to_song else GUEST_SCRIPT_S):
             raise SystemExit(f"failed on the guest: {script}")
         if quit_host:
-            host_quits(host_script)
+            host_quits(host_script, guest_audio)
             print("PASS: the guest stopped listening when the host quit")
             return
         if clock:
@@ -461,8 +506,8 @@ def main():
     parser.add_argument("--check-csv", metavar="CSV",
                         help="only check a CSV --clock saved, without a game")
     args = parser.parse_args()
-    if args.host_quits and (args.clock or args.guest_audio or args.check_csv):
-        parser.error("--host-quits goes alone (with --name and --drift-ppm at most)")
+    if args.host_quits and (args.clock or args.check_csv):
+        parser.error("--host-quits goes alone (with --name, --guest-audio and --drift-ppm at most)")
     if args.check_csv:
         rows = load_clock(args.check_csv)
         if args.guest_audio:
