@@ -165,6 +165,7 @@ add_executable(band3_tests
     cpu_check_test.cpp
     xapo_params_test.cpp
     audio_idle_test.cpp
+    voice_gc_test.cpp
     vorbis_mdct_test.cpp
     vorbis_codebook_test.cpp
     launcher_start_test.cpp
