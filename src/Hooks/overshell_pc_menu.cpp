@@ -10,11 +10,15 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
+#include "src/Net/lan_play.h"
+#include "src/Net/online_hooks.h"
 
-// The overshell's PC Menu (src/Game/overshell_pc_menu.h): added to a player's
-// options as the script hands them to options.lst, and answered when picked,
-// in the game's code, so RB3's scripts and Rock Band 3 Deluxe's need nothing.
+// The overshell's PC Menu (src/Game/overshell_pc_menu.h) and LAN Play
+// (src/Game/overshell_lan_play.h): added to a player's options as the script
+// hands them to options.lst, and answered when picked, in the game's code, so
+// RB3's scripts and Rock Band 3 Deluxe's need nothing.
 // rb3-xenon, src/system/ui/UIList.cpp (OnSetData) and
 // src/band3/meta_band/OvershellSlot.cpp (OnMsg(const UIComponentSelectMsg&)).
 
@@ -106,37 +110,59 @@ uint32_t Scratch() {
     return scratch;
 }
 
-// PC Menu's symbol (the interned string), made once
+// PC Menu's and LAN Play's symbols (the interned strings), made once each
 uint32_t PcMenuSymbol(PPCContext& ctx, uint8_t* base) {
     static uint32_t symbol = 0;
     if (!symbol) symbol = band3::Symbol(ctx, base, band3::overshell::kPcMenu.data()).value(base);
     return symbol;
 }
 
-void AddPcMenu(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
-    const std::string_view name = ObjectName(base, ListObject(base, list));
-    if (name != band3::overshell::kOptionsList) return;
-    const uint32_t array = SetDataArray(base, msg);
-    if (!array) return;
-    const std::vector<std::string_view> entries = Entries(base, array);    if (!band3::overshell::IsOvershellOptions(name, entries)) return;
-    const auto index = band3::overshell::PcMenuIndex(entries);
-    const uint32_t symbol = PcMenuSymbol(ctx, base);
-    const uint32_t node = Scratch();
-    if (!index || !symbol || !node) return;
+uint32_t LanPlaySymbol(PPCContext& ctx, uint8_t* base) {
+    static uint32_t symbol = 0;
+    if (!symbol) symbol = band3::Symbol(ctx, base, band3::overshell_lan_play::kLanPlay.data()).value(base);
+    return symbol;
+}
 
+// A symbol into the array at `index`; false when it couldn't be
+bool InsertSymbol(PPCContext& ctx, uint8_t* base, uint32_t array, size_t index, uint32_t symbol) {
+    const uint32_t node = Scratch();
+    if (!symbol || !node) return false;
     REX_STORE_U32(node, symbol);
     REX_STORE_U32(node + 4, band3::kDataSymbol);
     // DataArray::Insert(this, int index, const DataNode&)
     PPCContext call = CallContext(ctx);
     call.r3.u64 = array;
-    call.r4.u64 = *index;
+    call.r4.u64 = index;
     call.r5.u64 = node;
     DataArray__Insert(call, base);
+    return true;
+}
 
-    static bool logged = false;
-    if (!logged) {
-        logged = true;
-        REXLOG_INFO("overshell: PC Menu added to the players' options");
+void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
+    const std::string_view name = ObjectName(base, ListObject(base, list));
+    if (name != band3::overshell::kOptionsList) return;
+    const uint32_t array = SetDataArray(base, msg);
+    if (!array) return;
+    if (!band3::overshell::IsOvershellOptions(name, Entries(base, array))) return;
+
+    // LAN Play below Play Online first, then PC Menu above Leave, each placed
+    // in the array as it is by then
+    const bool lan_running = band3::online::Liveless() && band3::lan::Running();
+    if (const auto index = band3::overshell_lan_play::LanPlayIndex(Entries(base, array), lan_running);
+        index && InsertSymbol(ctx, base, array, *index, LanPlaySymbol(ctx, base))) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            REXLOG_INFO("overshell: LAN Play added to the players' options");
+        }
+    }
+    if (const auto index = band3::overshell::PcMenuIndex(Entries(base, array));
+        index && InsertSymbol(ctx, base, array, *index, PcMenuSymbol(ctx, base))) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            REXLOG_INFO("overshell: PC Menu added to the players' options");
+        }
     }
 }
 
@@ -153,21 +179,21 @@ uint32_t Cast(PPCContext& ctx, uint8_t* base, uint32_t object, uint32_t from, ui
     return call.r3.u32;
 }
 
-// whether a (component_select <component> <user>) message picks PC Menu in
-// options.lst
-bool PicksPcMenu(PPCContext& ctx, uint8_t* base, uint32_t message) {
+// the entry a (component_select <component> <user>) message picks in
+// options.lst, or empty for another list's
+std::string_view PickedEntry(PPCContext& ctx, uint8_t* base, uint32_t message) {
     const uint32_t msg = REX_LOAD_U32(message + kMessage_Data);
-    if (!msg || Size(base, msg) < 3) return false;
+    if (!msg || Size(base, msg) < 3) return {};
     const band3::DataNode& node = Nodes(base, msg)[2];
-    if (node.type != band3::kDataObject || !node.value) return false;
+    if (node.type != band3::kDataObject || !node.value) return {};
     const uint32_t component = node.value;
-    if (ObjectName(base, component) != band3::overshell::kOptionsList) return false;
+    if (ObjectName(base, component) != band3::overshell::kOptionsList) return {};
 
     // as the game casts it: to UIComponent, then to UIList
     const uint32_t ui_component = Cast(ctx, base, component, kType_Object, kType_UIComponent);
     const uint32_t list = ui_component ? Cast(ctx, base, ui_component, kType_UIComponent, kType_UIList) : 0;
     const uint32_t scratch = Scratch();
-    if (!list || !scratch) return false;
+    if (!list || !scratch) return {};
     const uint32_t out = scratch + 8;
 
     // Symbol UIList::SelectedSym(this, bool fail), returned through r3
@@ -177,7 +203,7 @@ bool PicksPcMenu(PPCContext& ctx, uint8_t* base, uint32_t message) {
     call.r5.u64 = 0;
     REX_STORE_U32(out, 0);
     UIList__SelectedSym(call, base);
-    return GuestString(base, REX_LOAD_U32(out)) == band3::overshell::kPcMenu;
+    return GuestString(base, REX_LOAD_U32(out));
 }
 
 void PlaySelectCue(PPCContext& ctx, uint8_t* base) {
@@ -196,31 +222,38 @@ void PlaySelectCue(PPCContext& ctx, uint8_t* base) {
 }  // namespace
 
 // DataNode UIList::OnSetData(this, DataArray* msg): r3 is the DataNode it
-// returns, r4 this, r5 (<list> set_data <array> ...). PC Menu goes into the
-// array before the list takes it.
+// returns, r4 this, r5 (<list> set_data <array> ...). LAN Play and PC Menu go
+// into the array before the list takes it.
 extern "C" REX_FUNC(UIList__OnSetData) {
     const uint32_t list = ctx.r4.u32;
     const uint32_t msg = ctx.r5.u32;
-    if (list && msg) AddPcMenu(ctx, base, list, msg);
+    if (list && msg) AddEntries(ctx, base, list, msg);
     __imp__UIList__OnSetData(ctx, base);
 }
 
 // DataNode OvershellSlot::OnMsg(this, const UIComponentSelectMsg&): r3 is the
 // DataNode it returns, r4 this, r5 the message. PC Menu opens band3's pause
-// menu, with the overshell's select sound; the overshell stays as it is, so
-// in a song the song stays paused under it. Other picks go to the slot's
-// state as before.
+// menu, LAN Play the Rooms menu's LAN GAMES (the UI thread takes the game
+// online first, as a join from that list does: online::GoOnline waits for
+// this thread), each with the overshell's select sound; the overshell stays
+// as it is, so in a song the song stays paused under it. Other picks go to
+// the slot's state as before.
 extern "C" REX_FUNC(OvershellSlot__OnMsg_825DAD58) {
     const uint32_t ret = ctx.r3.u32;
     const uint32_t message = ctx.r5.u32;
-    if (!message || !PicksPcMenu(ctx, base, message)) {
+    const std::string_view picked = message ? PickedEntry(ctx, base, message) : std::string_view{};
+    if (picked == band3::overshell::kPcMenu) {
+        REXLOG_INFO("overshell: PC Menu picked; opening the pause menu");
+        band3::overshell::RequestPcMenu();
+    } else if (picked == band3::overshell_lan_play::kLanPlay) {
+        REXLOG_INFO("overshell: LAN Play picked; opening the LAN games");
+        band3::overshell_lan_play::RequestLanPlay();
+    } else {
         __imp__OvershellSlot__OnMsg_825DAD58(ctx, base);
         return;
     }
 
-    REXLOG_INFO("overshell: PC Menu picked; opening the pause menu");
     PlaySelectCue(ctx, base);
-    band3::overshell::RequestPcMenu();
     REX_STORE_U32(ret, 1);
     REX_STORE_U32(ret + 4, band3::kDataInt);
     ctx.r3.u64 = ret;

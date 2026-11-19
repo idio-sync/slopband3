@@ -115,6 +115,7 @@ add_executable(band3_tests
     modifiers_test.cpp
     casual_timing_test.cpp
     overshell_pc_menu_test.cpp
+    overshell_lan_play_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -207,6 +208,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
+    ${BAND3_ROOT}/src/Game/overshell_lan_play.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp

@@ -106,6 +106,13 @@ struct LanRow {
 };
 std::vector<LanRow> LanRows(const lan::Status& status);
 
+// The line atop LAN GAMES' list: whether others on the network can join this
+// game (it's announced, under player 1's name), or why not in a player's
+// words (lan::Status::unannounced). `going_online`: the overshell's LAN Play
+// just asked the game to go online, so offline is a step on the way. Empty
+// while LAN Play isn't running, which the list's own row says.
+std::string LanShownLine(const lan::Status& status, bool going_online);
+
 // The small line under the menu: the server and its state, and the port
 // warning when `liveless_port` isn't the 9103 joins by code go to.
 std::string RoomsFooter(const rooms::Status& status, int liveless_port);

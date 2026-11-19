@@ -23,6 +23,10 @@ namespace band3::lan {
 struct Status {
     bool running = false;      // Start ran and the discovery socket is open
     bool announcing = false;   // the last second's announcement went out
+    // why it didn't (WhyUnannounced; kNone while announcing), and the name the
+    // game goes by in it (player 1's), as of the last second's check
+    Unannounced unannounced = Unannounced::kOffline;
+    std::string name;
     std::vector<HostEntry> hosts;
     // in another game's band (JoinState), and that game's address, network order
     bool joined_other = false;

@@ -205,6 +205,43 @@ TEST_CASE("an empty LAN list says it's looking, and why it can't when it can't")
     CHECK(rows[0].session == 0);
 }
 
+TEST_CASE("the LAN list's top line says whether others can join this game") {
+    using band3::lan::Unannounced;
+    band3::lan::Status status;
+    status.running = true;
+    status.announcing = true;
+    status.unannounced = Unannounced::kNone;
+    status.name = "host";
+    CHECK(LanShownLine(status, false) == "Others on this network can join you as host");
+    // gone online since the overshell's LAN Play asked
+    CHECK(LanShownLine(status, true) == "Others on this network can join you as host");
+    status.name.clear();
+    CHECK(LanShownLine(status, false) == "Others on this network can join you");
+
+    status.announcing = false;
+    const auto line = [&](Unannounced why, bool going_online = false) {
+        status.unannounced = why;
+        return LanShownLine(status, going_online);
+    };
+    CHECK(line(Unannounced::kOffline, true) == "Going online...");
+    CHECK(line(Unannounced::kOffline) == "Not shown to others until you're online");
+    CHECK(line(Unannounced::kSettingOff) == "Not shown to others: Show this game on the LAN is off");
+    // the setting decides, going online or not
+    CHECK(line(Unannounced::kSettingOff, true) == "Not shown to others: Show this game on the LAN is off");
+    CHECK(line(Unannounced::kJoinedOther) == "Not shown to others while you're in another band");
+    CHECK(line(Unannounced::kInSong) == "Not shown to others during a song");
+    CHECK(line(Unannounced::kBandFull) == "Not shown to others: your band is full");
+    CHECK(line(Unannounced::kNoPrivateNetwork) == "Not shown to others: this PC isn't on a private network");
+}
+
+TEST_CASE("the LAN list has no top line while LAN Play isn't running") {
+    band3::lan::Status status;
+    status.running = false;
+    status.error = "UDP port 9110 couldn't be opened (error 10048)";
+    CHECK(LanShownLine(status, false).empty());
+    CHECK(LanShownLine(status, true).empty());
+}
+
 TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     using band3::rooms::PortCheck;
     using band3::rooms::State;

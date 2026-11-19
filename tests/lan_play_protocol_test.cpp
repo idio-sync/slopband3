@@ -331,6 +331,24 @@ TEST_CASE("each reason not to announce is told") {
     CHECK(WhyNotAnnouncing(game, true, false, true) == "the game isn't online");
 }
 
+TEST_CASE("each reason not to announce has its kind, for the LAN list's top line") {
+    GameInfo game = Hosting();
+    CHECK(WhyUnannounced(game, true, false, true) == Unannounced::kNone);
+    CHECK(WhyUnannounced(game, false, false, true) == Unannounced::kSettingOff);
+    CHECK(WhyUnannounced(game, true, true, true) == Unannounced::kJoinedOther);
+    CHECK(WhyUnannounced(game, true, false, false) == Unannounced::kNoPrivateNetwork);
+    game.in_song = true;
+    CHECK(WhyUnannounced(game, true, false, true) == Unannounced::kInSong);
+    game = Hosting();
+    game.players = 4;
+    CHECK(WhyUnannounced(game, true, false, true) == Unannounced::kBandFull);
+    game = Hosting();
+    game.online = false;
+    CHECK(WhyUnannounced(game, true, false, true) == Unannounced::kOffline);
+    // the setting first: offline with it off is still the setting's doing
+    CHECK(WhyUnannounced(game, false, false, true) == Unannounced::kSettingOff);
+}
+
 TEST_CASE("a join keeps the game from announcing until it leaves online") {
     JoinState join;
     const auto t0 = steady_clock::now();

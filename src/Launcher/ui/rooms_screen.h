@@ -18,10 +18,12 @@
 // RECONNECT while disconnected or failed, and CLOSE, and small lines with the
 // server and its state and whether players reach this game's port. JOIN A
 // FRIEND opens the on-screen keyboard in its code mode; Done asks for the
-// code. LAN GAMES opens the list of band3 games heard on the LAN, and A on one
-// joins it. With Rooms off it's the LAN's menu: LAN PLAY on top, LAN GAMES and
-// CLOSE. Driven by controllers, the keyboard and the mouse. What it shows
-// comes from the host; it holds no networking of its own.
+// code. LAN GAMES opens the list of band3 games heard on the LAN, a line on
+// top saying whether others can join this game (LanShownLine), and A on one
+// joins it; the overshell's LAN Play opens the menu on that list. With Rooms
+// off it's the LAN's menu: LAN PLAY on top, LAN GAMES and CLOSE. Driven by
+// controllers, the keyboard and the mouse. What it shows comes from the host;
+// it holds no networking of its own.
 
 namespace band3::launcher::ui {
 
@@ -55,6 +57,12 @@ public:
     // shown again: the menu, its first item selected. `from_game`: opened
     // over the playing game, so the darkening fades in
     void Show(bool from_game);
+    // shown again on LAN GAMES' list (the overshell's LAN Play), where Back
+    // closes the menu. `going_online`: the game was just asked to go online,
+    // which the list's top line says while it's still offline, for up to
+    // kGoingOnlineFor
+    void ShowLan(bool from_game, bool going_online);
+    static constexpr double kGoingOnlineFor = 30;
     void Draw(ImGuiIO& io, std::span<const NavPad> pads);
     // B or the pause bind: out of the keyboard or the LAN list, or back
     void Back();
@@ -66,6 +74,7 @@ private:
     // LAN GAMES' rows from the host's status, the selection following its host
     void RefreshLan();
     void Pick(RoomsItem item);
+    void OpenLan();
     void PickLan(int row);
     void HandleTyping(OnScreenKeyboard::Result result);
     void DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status, bool rooms_on,
@@ -96,6 +105,13 @@ private:
     uint64_t lan_session_ = 0;
     int lan_first_ = 0;
     Glide lan_glide_;
+    // the list's top line this frame; the list opened by itself (Back closes
+    // the menu); until when (ImGui's time) offline reads as going online
+    std::string lan_line_;
+    bool lan_only_ = false;
+    double going_online_until_ = -1;
+    // opened by the overshell's A: the pads count once a reading has it up
+    bool wait_release_ = false;
     // why RECONNECT or CHECK PORT didn't go, until the port check changes
     std::string note_;
     rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;

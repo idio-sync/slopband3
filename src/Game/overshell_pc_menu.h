@@ -30,7 +30,8 @@ inline constexpr std::string_view kOptionsList = "options.lst";
 
 // Whether a list given entries (a symbol each, empty for anything else) is a
 // player's overshell options: options.lst, with one of the overshell's own
-// entries (overshell_...), since other screens may name a list options.lst too.
+// entries (overshell_..., not band3's own overshell_band3_...), since other
+// screens may name a list options.lst too.
 bool IsOvershellOptions(std::string_view list_name, std::span<const std::string_view> entries);
 
 // Where PC Menu goes in the entries: above Leave (overshell_leave), or last

@@ -171,6 +171,26 @@ std::vector<LanRow> LanRows(const lan::Status& status) {
     return {{.name = "Looking for games on this network..."}};
 }
 
+std::string LanShownLine(const lan::Status& status, bool going_online) {
+    if (!status.running) return {};
+    if (status.announcing) {
+        return status.name.empty() ? "Others on this network can join you"
+                                   : "Others on this network can join you as " + status.name;
+    }
+    switch (status.unannounced) {
+        case lan::Unannounced::kNone:
+        case lan::Unannounced::kOffline:
+            // the next second's check announces it, or says why not
+            return going_online ? "Going online..." : "Not shown to others until you're online";
+        case lan::Unannounced::kSettingOff: return "Not shown to others: Show this game on the LAN is off";
+        case lan::Unannounced::kJoinedOther: return "Not shown to others while you're in another band";
+        case lan::Unannounced::kInSong: return "Not shown to others during a song";
+        case lan::Unannounced::kBandFull: return "Not shown to others: your band is full";
+        case lan::Unannounced::kNoPrivateNetwork: return "Not shown to others: this PC isn't on a private network";
+    }
+    return {};
+}
+
 void DiscordBanners::Update(const discord_join::Status& status, BannerQueue& banners,
                             OnlineClock::time_point now) {
     // the notices said before the overlay first looked are old news

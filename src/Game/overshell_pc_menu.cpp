@@ -8,6 +8,8 @@ namespace {
 
 constexpr std::string_view kLeave = "overshell_leave";
 constexpr std::string_view kOvershellPrefix = "overshell_";
+// band3's own entries (PC Menu, LAN Play), which aren't the overshell's
+constexpr std::string_view kBand3Prefix = "overshell_band3_";
 
 std::atomic<bool> g_requested{false};
 
@@ -16,7 +18,7 @@ std::atomic<bool> g_requested{false};
 bool IsOvershellOptions(std::string_view list_name, std::span<const std::string_view> entries) {
     if (list_name != kOptionsList) return false;
     return std::ranges::any_of(entries, [](std::string_view entry) {
-        return entry.starts_with(kOvershellPrefix) && entry != kPcMenu;
+        return entry.starts_with(kOvershellPrefix) && !entry.starts_with(kBand3Prefix);
     });
 }
 
