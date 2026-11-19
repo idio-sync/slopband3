@@ -106,7 +106,16 @@ job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
 the host has `wayland-scanner`.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
-`brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset.
+`brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
+macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
+paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
+mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
+Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
+what Apple's C++ library rejects without a Mac, the compile check
+(`tools/compile_check`) can be cross-compiled for ARM Linux against Ubuntu's
+libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
+<sysroot>/usr/lib/llvm-18/include/c++/v1"`).
 
 ## Build tag
 

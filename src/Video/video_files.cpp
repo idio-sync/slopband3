@@ -1,4 +1,5 @@
 #include "src/Video/video_files.h"
+#include "src/from_chars.h"
 
 #include <algorithm>
 #include <charconv>
@@ -52,7 +53,7 @@ double ParseRate(std::string_view ini) {
     const std::optional<std::string> value = FindIniValue(ini, "video_rate");
     if (!value) return 1.0;
     double rate = 0;
-    const auto [ptr, ec] = std::from_chars(value->data(), value->data() + value->size(), rate);
+    const auto [ptr, ec] = band3::FromChars(value->data(), value->data() + value->size(), rate);
     if (ec != std::errc() || !(rate >= 0.9 && rate <= 1.1)) return 1.0;
     return rate;
 }
@@ -68,7 +69,7 @@ std::optional<double> FindStartTime(std::string_view ini) {
     const std::optional<std::string> value = FindIniValue(ini, "video_start_time");
     if (!value) return std::nullopt;
     double ms = 0;
-    const auto [ptr, ec] = std::from_chars(value->data(), value->data() + value->size(), ms);
+    const auto [ptr, ec] = band3::FromChars(value->data(), value->data() + value->size(), ms);
     if (ec != std::errc()) return std::nullopt;
     return ms / 1000.0;
 }
@@ -141,7 +142,7 @@ std::vector<VideoSegment> ParseSegments(std::string_view value) {
         if (colon == std::string_view::npos) continue;
         const std::string_view start = Trim(part.substr(0, colon)), offset = Trim(part.substr(colon + 1));
         double ms = 0;
-        if (start.empty() || std::from_chars(start.data(), start.data() + start.size(), ms).ec != std::errc() ||
+        if (start.empty() || band3::FromChars(start.data(), start.data() + start.size(), ms).ec != std::errc() ||
             ms < 0)
             continue;
         VideoSegment seg;
@@ -149,7 +150,7 @@ std::vector<VideoSegment> ParseSegments(std::string_view value) {
         if (offset != "gap") {
             double off = 0;
             if (offset.empty() ||
-                std::from_chars(offset.data(), offset.data() + offset.size(), off).ec != std::errc())
+                band3::FromChars(offset.data(), offset.data() + offset.size(), off).ec != std::errc())
                 continue;
             seg.offset = off / 1000.0;
         }

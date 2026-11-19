@@ -908,12 +908,11 @@ std::vector<uint32_t> SyncCommandProcessor::first_swap_body() const {
 
 uint32_t SyncCommandProcessor::LoadReg(uint32_t index) const {
     // MMIO writes from guest threads while the CP thread polls
-    return std::atomic_ref<uint32_t>(const_cast<uint32_t&>(regs_.values[index]))
-        .load(std::memory_order_acquire);
+    return AtomicLoadAcquire(regs_.values[index]);
 }
 
 void SyncCommandProcessor::StoreReg(uint32_t index, uint32_t value) {
-    std::atomic_ref<uint32_t>(regs_.values[index]).store(value, std::memory_order_release);
+    AtomicStoreRelease(regs_.values[index], value);
 }
 
 uint8_t* SyncCommandProcessor::Translate(uint32_t address, uint32_t size) {

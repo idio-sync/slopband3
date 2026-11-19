@@ -151,7 +151,8 @@ std::vector<std::string> LegacyFileList(const std::vector<std::string>& existing
                 std::ranges::transform(lower, lower.begin(), Lower);
                 packaged = lower == "band3.exe" || lower.ends_with(".dll");
             } else {
-                packaged = path == "band3" || path.ends_with(".so") || path.find(".so.") != std::string::npos;
+                packaged = path == "band3" || path.ends_with(".so") || path.find(".so.") != std::string::npos ||
+                           path.ends_with(".dylib");
             }
         }
         if (packaged) out.push_back(path);

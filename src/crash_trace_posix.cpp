@@ -23,13 +23,19 @@
 
 #include <dlfcn.h>
 #include <execinfo.h>
-#include <link.h>
 #include <pthread.h>
 #include <signal.h>
-#include <sys/syscall.h>
 #include <time.h>
-#include <ucontext.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+#include <sys/ucontext.h>
+#else
+#include <link.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#endif
 
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_misc.h>
@@ -44,6 +50,7 @@
 #include "src/build_tag.h"
 #include "src/crash_report.h"
 #include "src/issue_report.h"
+#include "src/process_info.h"
 #include "src/settings.h"
 
 #include <atomic>
@@ -78,7 +85,15 @@ band3::crash_report::Utc UtcNow() {
     return {t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec};
 }
 
-unsigned ThreadId() { return unsigned(syscall(SYS_gettid)); }
+unsigned ThreadId() {
+#ifdef __APPLE__
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return unsigned(id);
+#else
+    return unsigned(syscall(SYS_gettid));
+#endif
+}
 
 FILE* Open(const std::filesystem::path& path, const char* mode) {
     return std::fopen(path.c_str(), mode);
@@ -97,6 +112,29 @@ std::string ReadReport(const std::filesystem::path& path) {
     return text;
 }
 
+#ifdef __APPLE__
+// the executable's LC_UUID, in hex: macOS's build id (dyld's image 0 is the
+// executable)
+std::string ReadExecutableUuid() {
+    std::string id;
+    const auto* header = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0));
+    if (!header || header->magic != MH_MAGIC_64) return id;
+    const auto* p = reinterpret_cast<const uint8_t*>(header + 1);
+    for (uint32_t i = 0; i < header->ncmds; i++) {
+        const auto* command = reinterpret_cast<const load_command*>(p);
+        if (command->cmd == LC_UUID) {
+            for (uint8_t byte : reinterpret_cast<const uuid_command*>(p)->uuid) {
+                char hex[3];
+                std::snprintf(hex, sizeof(hex), "%02x", byte);
+                id += hex;
+            }
+            break;
+        }
+        p += command->cmdsize;
+    }
+    return id;
+}
+#else
 // the executable's GNU build id, in hex: the first object dl_iterate_phdr
 // visits is the executable
 int ReadBuildId(dl_phdr_info* info, size_t, void* out) {
@@ -124,18 +162,22 @@ int ReadBuildId(dl_phdr_info* info, size_t, void* out) {
     }
     return 1;
 }
+#endif
 
 void SetUpReportFile() {
-    std::error_code ec;
-    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-    if (ec) return;
+    const auto exe = band3::ProcessExecutable();
+    if (exe.empty()) return;
     g_report.folder = exe.parent_path() / "logs";
     g_report.started = UtcNow();
     g_report.path = g_report.folder / band3::crash_report::ReportFileName(
                                           g_report.started, uint32_t(getpid()));
+#ifdef __APPLE__
+    g_report.exe = band3::crash_report::ElfExeId(ReadExecutableUuid());
+#else
     std::string id;
     dl_iterate_phdr(ReadBuildId, &id);
     g_report.exe = band3::crash_report::ElfExeId(id);
+#endif
 }
 
 // appends to this run's report, the header first; try_lock, so a crash while
@@ -224,12 +266,18 @@ void DumpStack(const std::string& why, uintptr_t from = 0) {
 // whether a fault at `address` is this thread running off the end of its
 // stack: in the guard pages below it, or its last pages
 bool StackOverflow(uintptr_t address) {
+#ifdef __APPLE__
+    // macOS gives the stack's top (its highest address) and size
+    const size_t size = pthread_get_stacksize_np(pthread_self());
+    void* const low = static_cast<char*>(pthread_get_stackaddr_np(pthread_self())) - size;
+#else
     pthread_attr_t attr;
     if (pthread_getattr_np(pthread_self(), &attr) != 0) return false;
     void* low = nullptr;
     size_t size = 0;
     pthread_attr_getstack(&attr, &low, &size);
     pthread_attr_destroy(&attr);
+#endif
     constexpr uintptr_t kSlack = 64 * 1024;
     const uintptr_t bottom = reinterpret_cast<uintptr_t>(low);
     return address + kSlack >= bottom && address < bottom + kSlack;
@@ -282,7 +330,14 @@ void ReportCrash(const std::string& why, uintptr_t pc, band3::crash_report::Kind
 void OnFatalSignal(int sig, siginfo_t* info, void* context) {
     // a fault's frames from where it happened; abort()'s from the handler's caller
     const auto* uc = static_cast<const ucontext_t*>(context);
-#if defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__)
+    // through macOS's accessor: the field is opaque where pointers are signed
+    const uintptr_t pc = sig != SIGABRT && uc && uc->uc_mcontext
+                             ? uintptr_t(__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss))
+                             : 0;
+#elif defined(__APPLE__)
+    const uintptr_t pc = sig != SIGABRT && uc && uc->uc_mcontext ? uintptr_t(uc->uc_mcontext->__ss.__rip) : 0;
+#elif defined(__aarch64__)
     const uintptr_t pc = sig != SIGABRT && uc ? uintptr_t(uc->uc_mcontext.pc) : 0;
 #else
     const uintptr_t pc = sig != SIGABRT && uc ? uintptr_t(uc->uc_mcontext.gregs[REG_RIP]) : 0;
@@ -394,6 +449,11 @@ struct Install {
         sigemptyset(&action.sa_mask);
         for (int sig : kFatalSignals) sigaction(sig, &action, nullptr);
         std::set_terminate(OnTerminate);
+#ifdef __APPLE__
+        // a peer that goes away is an error to send to, not the end of band3:
+        // Linux's sends say so with MSG_NOSIGNAL, which macOS's headers may lack
+        signal(SIGPIPE, SIG_IGN);
+#endif
     }
 } g_install;
 

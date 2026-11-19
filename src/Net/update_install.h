@@ -49,7 +49,7 @@ std::optional<std::vector<std::string>> ParseFileList(std::string_view files_txt
 // the old list of an install with no files.txt (every build before
 // files.txt): what tools/package.py zipped then, out of `existing`, the files
 // in band3's folder and below it. The executable (band3.exe or band3), the
-// libraries beside it (*.dll, or *.so and *.so.*), README.txt, LICENSE.md,
+// libraries beside it (*.dll, or *.so, *.so.* and *.dylib), README.txt, LICENSE.md,
 // settings-reference.md and everything in licenses/.
 std::vector<std::string> LegacyFileList(const std::vector<std::string>& existing, bool windows);
 

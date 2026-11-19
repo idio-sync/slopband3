@@ -2307,7 +2307,12 @@ bool SendAll(socket_t s, const std::string& data) {
     constexpr int kFlags = 0;
 #else
     // band3ctl going away mid-reply (a timeout, Ctrl-C) mustn't SIGPIPE the game
+    // (macOS, without the flag, ignores SIGPIPE: crash_trace_posix.cpp)
+#ifdef MSG_NOSIGNAL
     constexpr int kFlags = MSG_NOSIGNAL;
+#else
+    constexpr int kFlags = 0;
+#endif
 #endif
     size_t sent = 0;
     while (sent < data.size()) {

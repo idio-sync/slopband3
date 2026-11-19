@@ -378,7 +378,8 @@ endif()
 # video_decoder_test.cpp decodes clips through FFmpeg (with it) and Media Foundation
 target_sources(band3_tests PRIVATE
     ${BAND3_ROOT}/src/Video/video_decoder.cpp
-    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp)
+    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp
+    ${BAND3_ROOT}/src/process_info_posix.cpp)
 include(${BAND3_ROOT}/cmake/ffmpeg.cmake)
 band3_setup_ffmpeg(band3_tests)
 if(WIN32)

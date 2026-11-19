@@ -17,6 +17,9 @@
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+// not declared by macOS's headers
+extern char** environ;
 #endif
 
 namespace band3::video {
@@ -201,7 +204,19 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     // both ends close on exec (the child's 1 and 2, dup2'd, stay open):
     // band3's other threads can start programs meanwhile, and one holding
     // the write end would keep this reading past the program's end
-    if (pipe2(pipe_fds, O_CLOEXEC) != 0) {
+#ifdef __APPLE__
+    // no pipe2: close-on-exec set just after, so a program another thread
+    // starts in that moment could inherit the write end and hold this read
+    // open until that program ends (rare: a few instructions' window)
+    const bool piped = pipe(pipe_fds) == 0;
+    if (piped) {
+        fcntl(pipe_fds[0], F_SETFD, FD_CLOEXEC);
+        fcntl(pipe_fds[1], F_SETFD, FD_CLOEXEC);
+    }
+#else
+    const bool piped = pipe2(pipe_fds, O_CLOEXEC) == 0;
+#endif
+    if (!piped) {
         result.error = std::string("couldn't make a pipe: ") + std::strerror(errno);
         return result;
     }

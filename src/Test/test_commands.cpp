@@ -10,6 +10,7 @@
 #include "src/Launcher/launcher_settings.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/online.h"
+#include "src/from_chars.h"
 #include "src/notices.h"
 #include "test_inputs.h"
 
@@ -52,7 +53,7 @@ std::vector<std::string_view> Words(std::string_view line) {
 template <typename T>
 std::optional<T> ParseNumber(std::string_view text) {
     T value{};
-    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [end, ec] = band3::FromChars(text.data(), text.data() + text.size(), value);
     if (ec != std::errc() || end != text.data() + text.size()) return std::nullopt;
     return value;
 }

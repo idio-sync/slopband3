@@ -61,7 +61,9 @@ SKIP = re.compile(
 
 
 def fetch(url):
-    with urllib.request.urlopen(url, timeout=120) as r:
+    # a name of its own: the mirror has refused urllib's default (403)
+    request = urllib.request.Request(url, headers={"User-Agent": "band3-arm64-sysroot"})
+    with urllib.request.urlopen(request, timeout=120) as r:
         return r.read()
 
 

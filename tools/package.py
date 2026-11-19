@@ -93,6 +93,13 @@ def binaries(build_dir):
             if n.endswith((".dll", ".so", ".dylib")) or ".so." in n]
     if not libs:
         sys.exit(f"no rexruntime library beside band3 in {build_dir}")
+    # macOS: the Vulkan loader, MoltenVK and its ICD file, which the SDK stages
+    # in vulkan/ beside band3 (rexglue_helpers.cmake)
+    vulkan = os.path.join(build_dir, "vulkan")
+    if os.path.isfile(os.path.join(vulkan, "lib", "libMoltenVK.dylib")):
+        for root, _, found in sorted(os.walk(vulkan)):
+            for n in sorted(found):
+                libs.append(os.path.relpath(os.path.join(root, n), build_dir).replace(os.sep, "/"))
     return [exe, *libs], windows
 
 
@@ -224,6 +231,12 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
         ]
     elif mac:
         lines += [
+            "- band3 needs macOS 13.3 (Ventura) or newer, on an Apple Silicon Mac.",
+            "- band3 isn't signed by a registered developer, so macOS refuses a downloaded",
+            "  copy (\"damaged\" or \"can't be opened\"). Clear the download mark first, in",
+            "  Terminal, from the folder holding the band3 folder:",
+            "  xattr -dr com.apple.quarantine band3",
+            "  then start it there with ./band3/band3.",
             "- For music videos, install FFmpeg (brew install ffmpeg); the log says which",
             "  library band3 looks for if it's missing.",
         ]

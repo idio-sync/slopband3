@@ -1,5 +1,6 @@
 #include "launcher_settings.h"
 #include "src/Content/profiles.h"
+#include "src/from_chars.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -1171,7 +1172,7 @@ std::optional<int64_t> AsInt(std::string_view value) {
 
 std::optional<double> AsFloat(std::string_view value) {
     double v = 0;
-    const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), v);
+    const auto [end, ec] = band3::FromChars(value.data(), value.data() + value.size(), v);
     if (ec != std::errc() || end != value.data() + value.size()) return std::nullopt;
     return v;
 }
