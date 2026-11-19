@@ -185,12 +185,16 @@ float NeedleX(const Layout& l, double lean);
 Rect FillRect(const Layout& l, double lean);
 // each end's gem in the ends row
 Rect EndGem(const Layout& l, int side);
-// The names' size: 1, or smaller so the two ends (each `left_w` and `right_w`
-// wide at full size: gem, gap, name and any PLAYING) leave `kEndsGap` between
-// them; no smaller than kMinNameScale (past that a name is cut instead)
+// The names' size: 1, or smaller so the two ends leave `kEndsGap` between
+// them; no smaller than kMinNameScale (past that a name is cut instead).
+// `left_w` and `right_w` are each end's lettering at full size (the name, and
+// any gap and PLAYING beside it); the gems and the gaps by them keep their size.
 inline constexpr float kEndsGap = 1.0f * kUnit;
 inline constexpr float kMinNameScale = 0.6f;
 float NameScale(const Layout& l, float left_w, float right_w);
+// the room the two ends' lettering has: the ends' row less both gems, their
+// gaps and kEndsGap
+float NameRoom(const Layout& l);
 
 // The readout gems: a gem of each player's colour beside their readout, 90%
 // of an end's gem, `gap` outside its text (left of the left one, right of the

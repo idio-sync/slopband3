@@ -77,6 +77,7 @@
 #include "Net/liveless_join.h"
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
+#include "Hooks/head_to_head_gauge_dialog.h"
 #include "Hooks/profile_xam.h"
 #include "Net/http_server.h"
 #include "Net/song_pick_qr.h"
@@ -202,6 +203,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<rex::ui::AchievementIconCache> achievement_icons_;
   // the web page's QR code on the song list, see src/Net/song_pick_qr.h
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
+  // Head to Head's gauge between the highways, see src/Hooks/head_to_head_gauge_dialog.h
+  std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut_;
   // the native view, see src/Render/native_view.h
@@ -423,6 +426,7 @@ class Band3App : public rex::ReXApp {
         });
     if (fps_counter_) fps_counter_->set_hidden(true);
     if (song_pick_qr_) song_pick_qr_->set_hidden(true);
+    if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(true);
     return std::nullopt;
   }
 
@@ -471,6 +475,7 @@ class Band3App : public rex::ReXApp {
       launcher_.reset();
       if (fps_counter_) fps_counter_->set_hidden(false);
       if (song_pick_qr_) song_pick_qr_->set_hidden(false);
+      if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(false);
       StartFrameCap();
       band3::settings::SnapshotStartupValues();
       auto resume = std::move(resume_);
@@ -676,6 +681,7 @@ class Band3App : public rex::ReXApp {
     native_view_.reset();
     // its caption's textures, before the GPU device goes
     song_pick_qr_.reset();
+    head_to_head_gauge_.reset();
     achievement_icons_.reset();
     band3::render::GpuRenderer::Get().Shutdown();
     band3::discord::Stop();
@@ -694,6 +700,10 @@ class Band3App : public rex::ReXApp {
       fps_counter_ = std::make_unique<FpsCounterDialog>(drawer);
       song_pick_qr_ = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
           drawer, [this] { return immediate_drawer(); });
+      // under band3's pause menu, its settings and the Rooms menu too
+      head_to_head_gauge_ = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
+          drawer, [this] { return immediate_drawer(); },
+          [this] { return (ingame_settings_ && ingame_settings_->Showing()) || all_settings_ != nullptr; });
       // [ and ]: the playing music video earlier (when the singer's lips come
       // after the sound) or later, 50 ms a press, saved to its .ini; the
       // in-game banners say so (InGameHost::notices)
@@ -741,6 +751,7 @@ class Band3App : public rex::ReXApp {
       fps_counter_.reset();
       achievement_icons_.reset();
       song_pick_qr_.reset();
+      head_to_head_gauge_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();
       native_view_.reset();

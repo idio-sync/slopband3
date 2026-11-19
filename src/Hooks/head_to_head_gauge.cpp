@@ -209,9 +209,11 @@ Rect EndGem(const Layout& l, int side) {
     return {l.ends.x1 - l.gem_w, y0, l.ends.x1, y0 + l.gem_h};
 }
 
+float NameRoom(const Layout& l) { return l.ends.W() - kEndsGap - 2 * (l.gem_w + l.gap); }
+
 float NameScale(const Layout& l, float left_w, float right_w) {
     const float both = left_w + right_w;
-    const float room = l.ends.W() - kEndsGap;
+    const float room = NameRoom(l);
     if (both <= room || both <= 0) return 1.0f;
     return std::max(kMinNameScale, room / both);
 }

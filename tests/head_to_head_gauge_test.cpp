@@ -182,7 +182,9 @@ TEST_CASE("the ends: each gem at its outer end, long names shrunk") {
     CHECK(left.H() == doctest::Approx(0.72 * 12.8));
     CHECK(left.Cy() == doctest::Approx(l.ends.Cy()));
     CHECK(NameScale(l, 60, 80) == 1.0f);
-    const float room = l.ends.W() - kEndsGap;
+    // the lettering's room: the row less the gems and their gaps
+    const float room = l.ends.W() - kEndsGap - 2 * (1.5f + 0.45f) * 12.8f;
+    CHECK(NameRoom(l) == doctest::Approx(room));
     CHECK(NameScale(l, room * 0.6f, room * 0.6f) == doctest::Approx(1 / 1.2));
     CHECK(NameScale(l, room * 2, room * 2) == kMinNameScale);
 }

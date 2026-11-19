@@ -154,6 +154,9 @@ public:
     void TogglePause();
     // F10 (bind_liveless_rooms): opens the Rooms menu, or closes it
     void ToggleRooms();
+    // whether one of its menus is up over the game (not just the banners or
+    // a join request's box), for overlays that hide under them
+    bool Showing() const { return view_ != View::kClosed; }
 
 protected:
     void OnDraw(ImGuiIO& io) override;
