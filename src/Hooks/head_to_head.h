@@ -68,8 +68,9 @@ struct Standing {
 };
 
 // the song's players other than singers, in slot order, each with their
-// result by Score Duel's rule (the higher accuracy, then the higher score;
-// level on both is a draw); empty outside a song. On the game thread.
+// result: in a Score Duel by its rule (the higher accuracy, then the higher
+// score; level on both is a draw), in a Tug of War the way the meter leans
+// (dead centre is a draw); empty outside a song. On the game thread.
 std::vector<Standing> Standings(PPCContext& ctx, uint8_t* base);
 
 // App::DrawRegular, each frame (frame_counter.cpp): during a Score Duel, each

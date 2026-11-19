@@ -60,6 +60,10 @@ struct TugState {
     std::string source;  // where the turns came from: markers, sections or time
     std::vector<TugTurn> turns;
     int turn = -1;       // the turn the song is in; -1 outside a Tug of War
+    // the meter as drawn, from -1 all the way to the left player's (the first
+    // in slot order) end to 1 the right's, after the turns over so far
+    double meter = 0.0;
+    int meter_slot = 0;  // the band slot it leans toward, 1-4; 0 dead centre
 };
 
 struct GameStateSnapshot {

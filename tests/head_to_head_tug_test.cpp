@@ -1,6 +1,6 @@
-// Checks Tug of War's turns (src/Hooks/head_to_head_tug.h): where turns come
-// from (head-to-head markers, else practice sections) and short turns joining
-// the next.
+// Checks Tug of War's turns and meter (src/Hooks/head_to_head_tug.h): where
+// turns come from (head-to-head markers, else practice sections), short turns
+// joining the next, and how the meter moves and picks the winner.
 
 #include <doctest/doctest.h>
 #include "src/Hooks/head_to_head_tug.h"
@@ -122,4 +122,41 @@ TEST_CASE("markers for one player only fall back to sections") {
     const auto turns = PlanTurns(markers, sections, {notes, notes});
     REQUIRE(turns.size() == 3);
     CHECK(turns[1].start == 1000);
+}
+
+TEST_CASE("the meter starts in the centre and needs both players") {
+    CHECK(MeterAfter({}) == 0.0);
+    CHECK(MeterAfter({{0, 10, 10}}) == 0.0);
+    CHECK(MeterLeader(0.0) == -1);
+}
+
+TEST_CASE("the meter moves toward the better turn, by the difference in shares") {
+    // player 0 100%, then player 1 0%: toward player 0 by a step
+    CHECK(MeterAfter({{0, 10, 10}, {1, 0, 20}}) == doctest::Approx(-kMeterStep));
+    // then player 0 50%: still better than player 1's turn, half a step more
+    CHECK(MeterAfter({{0, 10, 10}, {1, 0, 20}, {0, 5, 10}}) ==
+          doctest::Approx(-1.5 * kMeterStep));
+    // then player 1 100%: back toward player 1 by half a step
+    CHECK(MeterAfter({{0, 10, 10}, {1, 0, 20}, {0, 5, 10}, {1, 10, 10}}) ==
+          doctest::Approx(-kMeterStep));
+    // shares, not notes: 9 of 10 beats 80 of 100
+    CHECK(MeterLeader(MeterAfter({{0, 80, 100}, {1, 9, 10}})) == 1);
+}
+
+TEST_CASE("equal turns leave it in the centre: a draw") {
+    const std::vector<TurnResult> even = {{0, 9, 10}, {1, 18, 20}, {0, 27, 30}, {1, 9, 10}};
+    CHECK(MeterLeader(MeterAfter(even)) == -1);
+}
+
+TEST_CASE("a turn with no notes is passed over") {
+    CHECK(MeterAfter({{0, 10, 10}, {1, 0, 0}, {1, 0, 10}}) == doctest::Approx(-kMeterStep));
+}
+
+TEST_CASE("the meter as drawn stops at the ends, and still leans the same way") {
+    std::vector<TurnResult> rout;
+    for (int i = 0; i < 12; i++) rout.push_back({i % 2, i % 2 ? 10 : 0, 10});
+    const double position = MeterAfter(rout);
+    CHECK(position > 1.0);
+    CHECK(MeterShown(position) == 1.0);
+    CHECK(MeterLeader(position) == 1);
 }

@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <climits>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
-// Tug of War's turns, apart from the hooks (src/Hooks/head_to_head.cpp)
+// Tug of War's turns and meter, apart from the hooks (src/Hooks/head_to_head.cpp)
 // so they can be tested. Design: docs/superpowers/specs/2026-11-18-head-to-head-design.md.
 //
 // The song is split into turns that alternate between the two players, by tick
@@ -136,6 +137,51 @@ inline int OwnerAt(const std::vector<Turn>& turns, int tick) {
         if (tick >= t.start && tick < t.end) return t.owner;
     }
     return turns.empty() ? 0 : turns.back().owner;
+}
+
+// The meter ------------------------------------------------------------------
+//
+// It starts in the centre, 0, and runs from -1 (all the way to player 0) to 1
+// (player 1). Each turn after the first is held against the turn before it, the
+// other player's: the meter moves toward whoever hit the bigger share of their
+// own turn's notes, by kMeterStep for each whole 100% between them. So a turn of
+// 100% after the other's 0% moves it a quarter of the way to an end. Its
+// position past an end still counts (the drawn meter stops there); whoever it
+// leans toward at the end of the song wins, and dead centre is a draw.
+
+inline constexpr double kMeterStep = 0.25;
+// closer to the centre than this is the centre (sums of shares aren't exact)
+inline constexpr double kMeterCentre = 1e-9;
+
+struct TurnResult {
+    int owner = 0;
+    int hits = 0;
+    int notes = 0;  // the turn's notes in the owner's chart
+    double Share() const { return notes > 0 ? static_cast<double>(hits) / notes : 0.0; }
+};
+
+// where the meter is after `results`, the turns played so far in order
+inline double MeterAfter(const std::vector<TurnResult>& results) {
+    double position = 0.0;
+    const TurnResult* last = nullptr;  // the latest turn with notes
+    for (const TurnResult& r : results) {
+        if (r.notes <= 0) continue;
+        if (last && last->owner != r.owner) {
+            const double toward = (r.Share() - last->Share()) * kMeterStep;
+            position += r.owner == 1 ? toward : -toward;
+        }
+        last = &r;
+    }
+    return position;
+}
+
+// the meter as drawn, -1 to 1
+inline double MeterShown(double position) { return std::clamp(position, -1.0, 1.0); }
+
+// who the meter leans toward: 0, 1, or -1 for dead centre (a draw)
+inline int MeterLeader(double position) {
+    if (std::fabs(position) < kMeterCentre) return -1;
+    return position > 0 ? 1 : 0;
 }
 
 }  // namespace band3::head_to_head::tug

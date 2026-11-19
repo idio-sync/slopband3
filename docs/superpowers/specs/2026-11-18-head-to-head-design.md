@@ -1,7 +1,7 @@
 # Head to Head: design
 
-Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); step 1
-(mode and menu) built, see [Progress](#progress).
+Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1-5
+(mode and menu, lobby, Score Duel, Tug of War) built, see [Progress](#progress).
 
 ## Intent
 
@@ -552,3 +552,78 @@ Found on the way:
 
 **Not checked:** a song with head-to-head markers, the shared-track fallback, drums and keys
 (their backups), pro parts.
+
+### Step 5: Tug of War's meter and result (2026-11-19)
+
+Built in [src/Hooks/head_to_head.cpp](../../../src/Hooks/head_to_head.cpp) ("Tug of War: the
+meter") and [head_to_head_tug.h](../../../src/Hooks/head_to_head_tug.h) (`MeterAfter`, unit
+tests in `tests/head_to_head_tug_test.cpp`), tested by `tests/game/head_to_head_tow.b3t` on Rock
+Band 3 Deluxe r1774.
+
+**The rule** (*my call*, within the design's intent). The meter runs from -1 (all the way to
+the first player) to 1 (the second), starting at 0. Each turn after the first is held against
+the turn just before it, the other player's: the meter moves toward whoever hit the bigger
+share of their own turn's notes, by 0.25 for each whole 100% between the shares (a 100% turn
+after the other's 0% moves it a quarter of the way to an end; equal shares don't move it).
+So it moves after every turn, as RB1's did, and each turn counts against both neighbours: the
+first and last count once, the rest twice, the same for both players. Past an end it's drawn
+at the end but still counts. At the song's end the player it leans toward wins; dead centre
+(within 1e-9, shares being ratios) is a draw. No knockout. A turn with no notes is passed over.
+
+**When a turn counts:** once it's over (all its owner's notes judged, or 1.5 s into the next
+turn, step 4), from the owner's hits in it over the turn's notes in their chart. The results
+and score history take the turn being played as it stands too (it's whole by then).
+
+**The look.** The track panel's own left-right meter was tried first:
+`TrackPanelDir::SetupApplauseMeter` (0x82306550) fills `this_band_name.lbl` and
+`other_band_name.lbl`, sets the bands' icons and shows `applause_meter.grp`, and
+`SetApplauseMeterScale` sets `max_diff` and `tie_window` on the `applause_meter` object
+(TrackPanelDir +676). But RB3's `ui/track/gen/trackpanel.milo_xbox` has an empty
+`applause_meter` RndDir (no meshes, no needle; Battle of the Bands' meter isn't in the game's
+data), and shown in a song the group draws only the two band icons, as black squares. So the
+meter is drawn with `BandLabel`s, like step 3's readouts: in the left player's gem track's
+`meters.grp`, centred between the two highways (x +15.6 from the left track's middle) and above
+the strikelines (z +7, where the gap between the highways is wide and below the game's
+popups), "TUG OF WAR" over a rope of 25 bars `|` with a ring `O` on the bar nearest the meter's
+place, `pentatonic_outline` as the readouts. The left player is the first in slot order (the
+left highway); the meter is turned to match whichever player that is. The readouts stay
+(accuracy over score, by each highway), with a smaller "YOUR TURN" over the readout of the
+player whose turn it is (`band3_tug_turn.lbl`). All of them are hidden as the song ends, as
+step 3's readouts are.
+
+**Results:** `NextSongPanel::Poll` now handles both modes. In a Tug of War every turn played is
+ended first; the winner line (`failed_pct.lbl`) gets a second line, "The meter ended toward
+<name>: 75%" (how far from the centre to that player's end, as drawn) or "The meter ended dead
+centre". `failed_pct.lbl` has no size (width and height 0) and keeps to one line, so it's
+given 900 by 90 for the two lines and set back on `NextSongPanel::Exit`. Its text is cut at
+its `fixed_length`, 30 characters (RndText's preallocated glyphs), so that goes up to 100 (and
+stays: room to spare changes nothing else). The two lines are the two arguments of a token of
+their own, `band3_h2h_lines` ("%s\n%s").
+
+**Score history:** Tug of War runs get `h2h_result` (won/lost/draw by the meter), as duels do.
+
+**The harness:** `state`'s `tug` gains `meter` (as drawn, -1 the left player's end, 1 the
+right's) and `meter_slot` (the band slot it leans toward, 0 for centre); `wait`/`expect` take
+`tug_meter=<slot>|centre`.
+
+**Test run** (`head_to_head_tow.b3t`, with `test_score_history`): 20th Century Boy, player 1
+(slot 1) Expert on autoplay throughout, player 2 (slot 4) Easy not playing. The meter starts
+centred, moves toward player 1 once player 2's first turn is over, and ends at player 1's end;
+the results say "User wins" / "The meter ended toward User: 100%"; neither failed; the history
+file has both runs `"head_to_head":"tug_of_war"`, `"h2h_result":"won"`/`"lost"`. Screenshots
+`h2h-tow-p2-turn` (player 2's turn: left highway empty, YOUR TURN on the right, the meter
+centred), `h2h-tow-p1-turn` (player 1's turn, the meter three bars toward them) and
+`h2h-tow-results`.
+
+**For the docs step**, how Tug of War plays: the song is split into turns that alternate
+between the two players; in the other's turn your highway is empty. Turns follow the song's
+head-to-head markers (RB1/RB2-era charts' notes 105/106 on the part's track) when it has both
+players', else its practice sections, else 30 s apiece; a section with fewer than 8 notes joins
+the next. The part's audio follows whoever's turn it is. Accuracy, stars and score count only
+your own notes. After each turn the meter swings toward whoever hit more of their turn's notes,
+compared as percentages with the other player's turn before it; whoever it leans toward at the
+end wins, dead centre is a draw. Nobody fails.
+
+**Not checked:** a draw, Restart from the results (the turns start over when the song's clock
+goes back), two people playing, a 4:3 layout (the meter sits in the gap between the
+highways, narrower there), the shipped game.

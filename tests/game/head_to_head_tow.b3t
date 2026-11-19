@@ -1,0 +1,100 @@
+# A Tug of War to the end (src/Hooks/head_to_head.cpp, head_to_head_tug.h): two
+# guitars on 20th Century Boy, player 1 on Expert and player 2 on Easy, taking
+# turns. Player 1 plays every turn of theirs on autoplay, player 2 none of
+# theirs. Each turn has notes for its player only (the other's highway is
+# empty), turns alternate, the meter moves toward player 1 after their turns,
+# player 1 wins, the results say so with where the meter ended, and nothing
+# reaches the profile. Starts on the main menu (main_hub_screen) with player 1
+# joined, the cursor on Play Now and no menu open, on Rock Band 3 Deluxe:
+#   python tools/band3ctl.py --port <n> launch --fresh -- --test_score_history=<file>
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+# With test_score_history the file gets both players' runs, each marked
+# "head_to_head":"tug_of_war" with its "h2h_result". Player 1 is the band's
+# slot 1 and player 2, joining at the song select, slot 4 (autoplay_players,
+# h2h= and the tug_ conditions go by band slot).
+
+set head_to_head true
+set duplicate_parts false
+set autoplay false
+set autoplay_players 1
+p2 instrument guitar
+sleep 2s
+# Play Now: Quickplay, Tour, Head to Head; then Tug of War, under Score Duel
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+press down
+sleep 500ms
+press green until screen=song_select_screen timeout=30s
+expect mode=h2h_tow
+sleep 3s
+p2 press start until players=2 every=3s timeout=15s
+sleep 2s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 2s
+# player 1: Guitar (the top of the list), Expert
+press up
+press up
+press up
+sleep 500ms
+press green
+sleep 1500ms
+press green
+sleep 1500ms
+# player 2: up from Bass to Guitar, then Easy (the top)
+p2 press up
+p2 press up
+p2 press up
+sleep 700ms
+p2 press green
+sleep 1500ms
+p2 press up
+p2 press up
+p2 press up
+sleep 500ms
+p2 press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+expect track=1:1
+expect track=4:1
+
+# the meter starts in the centre; player 1's turn, then player 2's, one
+# highway empty in each
+wait tug_meter=centre timeout=30s
+wait tug_turn=1 timeout=60s
+wait tug_turn=4 timeout=120s
+sleep 3s
+screenshot h2h-tow-p2-turn
+# player 2's turn over (none of its notes hit, after player 1's all): the
+# meter moves toward player 1
+wait tug_turn=1 timeout=120s
+wait tug_meter=1 timeout=10s
+sleep 3s
+screenshot h2h-tow-p1-turn
+# four turns over, each with its player's notes alone, alternating
+wait tug_turns=4 timeout=180s
+state
+
+wait screen=coop_endgame_screen timeout=300s
+sleep 4s
+screenshot h2h-tow-results
+expect h2h=1:won
+expect h2h=4:lost
+expect h2h_failed=0
+expect tug_meter=1
+state
+
+# Continue (a press on the results needs autoplay off)
+set autoplay_players none
+sleep 1s
+press green until screen=song_select_screen every=5s timeout=60s

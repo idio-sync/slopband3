@@ -164,9 +164,12 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += ']';
     }
     if (!s.tug.turns.empty()) {
+        char meter[32];
+        std::snprintf(meter, sizeof meter, "%.3f", s.tug.meter);
         out += ",\"tug\":{\"source\":";
         AppendJsonString(out, s.tug.source);
-        out += ",\"turn\":" + std::to_string(s.tug.turn) + ",\"turns\":[";
+        out += ",\"turn\":" + std::to_string(s.tug.turn) + ",\"meter\":" + meter +
+               ",\"meter_slot\":" + std::to_string(s.tug.meter_slot) + ",\"turns\":[";
         for (size_t i = 0; i < s.tug.turns.size(); i++) {
             const TugTurn& t = s.tug.turns[i];
             if (i) out += ',';
@@ -1915,6 +1918,14 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         if (!n || *n < 1) return "tug_turns= takes a number of turns played, 1 or more";
         c.kind = Condition::Kind::kTugTurns;
         c.players = *n;
+    } else if (text.starts_with("tug_meter=")) {
+        const std::string_view value = text.substr(10);
+        auto slot = value == "centre" ? std::optional<int>(0) : ParseNumber<int>(value);
+        if (!slot || *slot < 0 || *slot > 4) {
+            return "tug_meter= takes the band slot (1-4) it leans toward, or centre";
+        }
+        c.kind = Condition::Kind::kTugMeter;
+        c.slot = *slot;
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1933,7 +1944,7 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
                "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
-               "tug_turn=, tug_turns=, "
+               "tug_turn=, tug_turns=, tug_meter=, "
                "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
@@ -2037,6 +2048,8 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
         }
         return over >= condition.players;
     }
+    case Condition::Kind::kTugMeter:
+        return !state.tug.turns.empty() && state.tug.meter_slot == condition.slot;
     case Condition::Kind::kTrack: {
         const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];
         return m.exists && m.track_type == condition.track;

@@ -233,11 +233,9 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
         run.shared_part = band3::duplicate_parts::SongHasSharedPart();
         if (h2h != band3::head_to_head::Kind::kNone) {
             run.head_to_head = band3::head_to_head::ModeName(h2h);
-            // Tug of War's winner is its meter's, not Score Duel's rule
+            // Score Duel's rule, or where Tug of War's meter leans
             for (const auto& s : standings) {
-                if (s.player == player && h2h == band3::head_to_head::Kind::kDuel) {
-                    run.h2h_result = band3::head_to_head::ResultName(s.result);
-                }
+                if (s.player == player) run.h2h_result = band3::head_to_head::ResultName(s.result);
             }
         }
 

@@ -61,6 +61,9 @@ constexpr uint32_t kMainHubState_PlayNow = 2;
 // (Locale::Localize's fallback, FallbackName)
 constexpr std::string_view kTextToken = "band3_h2h_text";
 constexpr const char* kTextFormat = "%s";
+// and one whose text is its two arguments on two lines
+constexpr std::string_view kLinesToken = "band3_h2h_lines";
+constexpr const char* kLinesFormat = "%s\n%s";
 
 // the locale token for the dialog that turns head to head away online
 constexpr std::string_view kOnlineToken = "band3_head_to_head_online";
@@ -257,6 +260,7 @@ bool band3::head_to_head::OnMainHubSelect(PPCContext& ctx, uint8_t* base, const 
 
 const char* band3::head_to_head::FallbackName(std::string_view token) {
     if (token == kTextToken) return kTextFormat;
+    if (token == kLinesToken) return kLinesFormat;
     return token == kOnlineToken ? kOnlineText : nullptr;
 }
 
@@ -602,17 +606,25 @@ std::atomic<bool> g_in_song{false};
 // readouts were made this song, to hide as it ends: the track panel and its
 // labels stay for the next song, which may not be a Score Duel
 bool g_readouts_made = false;
-// the results screen has had its winner line
+// the results screen has had its winner line; on two lines, its label sized
 bool g_results_shown = false;
+bool g_results_sized = false;
 
 using band3::head_to_head::Result;
 using band3::head_to_head::Standing;
 
 // Tug of War's (below): whose turns a Player plays (0, 1, or -1); following
-// the song through its turns; forgetting the last song's
+// the song through its turns; where the meter is (with `pending`, counting the
+// turn being played as it stands); the HUD's script (the readouts and the
+// meter); the results' line on the meter, script making text; forgetting the
+// last song's
 int TurnsOf(const PPCContext& ctx, uint8_t* base, uint32_t player);
 void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
                  bool song_over);
+double MeterNow(const std::vector<Standing>& standings, bool pending);
+double ShownLeftToRight(const std::vector<Standing>& standings, double position);
+std::string TugHudScript(const std::vector<Standing>& standings);
+std::string MeterResultScript(const std::vector<Standing>& standings);
 void ForgetTug();
 
 // a ranks above b: the higher accuracy, compared exactly (hits over notes),
@@ -649,45 +661,66 @@ void Publish(const std::vector<Standing>& standings) {
     band3::test::GameState::Get().SetH2H(std::move(out));
 }
 
-// one player's readout, accuracy over score: made in their gem track the first
-// time, then placed (a track can be either side from one song to the next)
-// and written
-std::string ReadoutScript(const Standing& s, bool left) {
-    const std::string l = kReadoutLabel;
-    return " {with {find_obj $d track_" + std::to_string(s.slot) + "} {if {! {exists " + l +
-           "}} {new BandLabel " + l + "} {" + l + " set resource_name \"pentatonic_outline\"} {" +
-           l + " set width 300} {" + l + " set height 120} {" + l + " set text_size 1.6} {" + l +
+// a label `l` in a gem track's meters.grp, made the first time with the
+// readouts' look; the script runs in the track's directory
+std::string TrackLabelScript(const std::string& l, const char* width, const char* text_size) {
+    return "{if {! {exists " + l + "}} {new BandLabel " + l + "} {" + l +
+           " set resource_name \"pentatonic_outline\"} {" + l + " set width " + width + "} {" + l +
+           " set height 120} {" + l + " set text_size " + text_size + "} {" + l +
            " set_local_rot 0 0 0} {" + l + " set_local_scale 1 1 1} {meters.grp add_object " + l +
-           "}} {" + l + " set alignment " +
+           "}}";
+}
+
+// "93.4%" over "41,200"
+std::string ReadoutText(const Standing& s) { return AccuracyText(s) + "\n" + Thousands(s.score); }
+
+// one player's readout (`text`, accuracy over score): made in their gem track
+// the first time, then placed (a track can be either side from one song to the
+// next) and written
+std::string ReadoutScript(const Standing& s, bool left, const std::string& text) {
+    const std::string l = kReadoutLabel;
+    return " {with {find_obj $d track_" + std::to_string(s.slot) + "} " +
+           TrackLabelScript(l, "300", "1.6") + " {" + l + " set alignment " +
            std::to_string(left ? kAlignMiddleRight : kAlignMiddleLeft) + "} {" + l +
            " set_local_pos " + (left ? kReadoutLeft : kReadoutRight) + "} {" + l +
-           " set_showing 1} {" + l + " set_token_fmt " + std::string(kTextToken) + " \"" +
-           AccuracyText(s) + "\n" + Thousands(s.score) + "\"}}";
+           " set_showing 1} {" + l + " set_token_fmt " + std::string(kTextToken) + " \"" + text +
+           "\"}}";
 }
 
 // The band layer hidden: the band score (the track panel's scoreboard) and the
 // band meter (its crowd_meter, which Deluxe shows by its own setting whatever
-// the mode says). In a Score Duel each player's readout is written, the first
-// player's track being the left one. Scripts find the track panel's directory
-// through its panel (track_panel.dta's get_track_panel).
-std::string HudScript(const std::vector<Standing>& standings, bool readouts) {
-    std::string script =
-        "{do ($d {{get_track_panel} loaded_dir}) {if $d {with $d {scoreboard.grp set_showing 0} "
-        "{if {exists crowd_meter} {crowd_meter set_showing 0}}}";
-    if (readouts) {
-        for (size_t i = 0; i < standings.size(); i++) {
-            script += ReadoutScript(standings[i], i == 0);
-        }
-    }
-    return script + "}}";
+// the mode says). Then `more` (each player's readout, the first player's track
+// being the left one). Scripts find the track panel's directory through its
+// panel (track_panel.dta's get_track_panel), as $d.
+std::string HudScript(const std::string& more) {
+    return "{do ($d {{get_track_panel} loaded_dir}) {if $d {with $d {scoreboard.grp set_showing 0} "
+           "{if {exists crowd_meter} {crowd_meter set_showing 0}}}" +
+           more + "}}";
 }
 
-// the readouts hidden as their song ends
+// Score Duel's readouts
+std::string DuelReadoutsScript(const std::vector<Standing>& standings) {
+    std::string script;
+    for (size_t i = 0; i < standings.size(); i++) {
+        script += ReadoutScript(standings[i], i == 0, ReadoutText(standings[i]));
+    }
+    return script;
+}
+
+// Tug of War's labels (below): the names of those it makes in a gem track
+const std::vector<std::string>& TugLabels();
+
+// the readouts (and Tug of War's labels) hidden as their song ends
 std::string HideReadoutsScript() {
     std::string script = "{do ($d {{get_track_panel} loaded_dir}) {if $d";
+    std::vector<std::string> labels = TugLabels();
+    labels.push_back(kReadoutLabel);
     for (int t = 0; t < kGemTracks; t++) {
-        script += std::string(" {with {find_obj $d track_") + std::to_string(t) + "} {if {exists " +
-                  kReadoutLabel + "} {" + kReadoutLabel + " set_showing 0}}}";
+        script += std::string(" {with {find_obj $d track_") + std::to_string(t) + "}";
+        for (const std::string& l : labels) {
+            script += " {if {exists " + l + "} {" + l + " set_showing 0}}";
+        }
+        script += "}";
     }
     return script + "}}";
 }
@@ -702,21 +735,30 @@ std::string NameScript(int slot, int place) {
 
 // the results screen (endgame_helpers.dta's set_results has filled it): the
 // band's score, stars and best-score lines go, the line where a failed song's
-// percentage goes says who won, and each player's notes-hit figure gets their
-// accuracy to a tenth (the game's floors it to a whole percent, which can show
-// a tie the accuracy breaks). Each player's score is already there, in their
-// song review (Solo Score).
-std::string ResultsScript(const std::vector<Standing>& standings) {
+// percentage goes says who won (and below it `more`, script making a line of
+// text, or ""), and each player's notes-hit figure gets their accuracy to a
+// tenth (the game's floors it to a whole percent, which can show a tie the
+// accuracy breaks). Each player's score is already there, in their song review
+// (Solo Score).
+std::string ResultsScript(const std::vector<Standing>& standings, const std::string& more) {
     std::string line = "\"Draw\"";
     for (size_t i = 0; i < standings.size(); i++) {
         if (standings[i].result == Result::kWon) {
             line = "{sprint " + NameScript(standings[i].slot, static_cast<int>(i) + 1) + " \" wins\"}";
         }
     }
+    // two lines need the label a size (it has none, and keeps to one line) and
+    // room for more characters than its fixed_length, 30 (the text is cut
+    // there; more room costs nothing the label's other uses notice)
+    const std::string size = more.empty() ? ""
+                                          : " {failed_pct.lbl set width 900} {failed_pct.lbl set "
+                                            "height 90} {failed_pct.lbl set fixed_length 100}";
+    const std::string token(more.empty() ? kTextToken : kLinesToken);
+    if (!more.empty()) line += " " + more;
     std::string script =
         "{with coop_endgame_panel {score.scr set_showing 0} {stars.sd set_showing 0} {$this "
-        "clear_highscore_info} {failed_pct.lbl set_showing 1} {failed_pct.lbl set_token_fmt " +
-        std::string(kTextToken) + " " + line + "}";
+        "clear_highscore_info} {failed_pct.lbl set_showing 1}" + size +
+        " {failed_pct.lbl set_token_fmt " + token + " " + line + "}";
     for (const Standing& s : standings) {
         script += " {with {players.set get (objects " + std::to_string(s.slot) +
                   ")} {noteshit_details.lbl set_token_fmt " + std::string(kTextToken) + " \"" +
@@ -778,6 +820,14 @@ std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* b
               [](const Standing& a, const Standing& b) { return a.slot < b.slot; });
     if (standings.empty()) return standings;
 
+    if (Mode() == Kind::kTug) {
+        // whoever the meter leans toward, the turn being played counted as it stands
+        const int leader = tug::MeterLeader(MeterNow(standings, true));
+        for (Standing& s : standings) {
+            s.result = leader < 0 ? Result::kDraw : s.turns_of == leader ? Result::kWon : Result::kLost;
+        }
+        return standings;
+    }
     Standing leader = standings[0];
     for (const Standing& s : standings) {
         if (Compare(s, leader) > 0) leader = s;
@@ -818,9 +868,13 @@ void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
     const std::vector<Standing> standings = Standings(ctx, base);
     if (standings.empty()) return;
     Publish(standings);
-    if (kind == Kind::kTug) FollowTurns(ctx, base, standings, false);
-    if (kind == Kind::kDuel) g_readouts_made = true;
-    RunScriptInMainDir(ctx, base, HudScript(standings, kind == Kind::kDuel));
+    g_readouts_made = true;
+    if (kind == Kind::kTug) {
+        FollowTurns(ctx, base, standings, false);
+        RunScriptInMainDir(ctx, base, HudScript(TugHudScript(standings)));
+        return;
+    }
+    RunScriptInMainDir(ctx, base, HudScript(DuelReadoutsScript(standings)));
 }
 
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
@@ -859,27 +913,43 @@ extern "C" REX_FUNC(TrackPanelDir__SetMultiplier) {
 }
 
 // NextSongPanel::Poll: the results screen (coop_endgame_panel), each frame. A
-// Score Duel's first gets the winner line and the players' figures, while its
-// players are still the Game's.
+// head-to-head song's first gets the winner line and the players' figures,
+// while its players are still the Game's; a Tug of War's every turn played is
+// over then, and the meter's last place goes under the winner.
 extern "C" REX_FUNC(NextSongPanel__Poll) {
     __imp__NextSongPanel__Poll(ctx, base);
-    if (g_results_shown || band3::head_to_head::Mode() != band3::head_to_head::Kind::kDuel) return;
-    const auto standings = band3::head_to_head::Standings(ctx, base);
+    const auto kind = band3::head_to_head::Mode();
+    if (g_results_shown || kind == band3::head_to_head::Kind::kNone) return;
+    auto standings = band3::head_to_head::Standings(ctx, base);
     if (standings.empty()) return;
     g_results_shown = true;
+    std::string more;
+    if (kind == band3::head_to_head::Kind::kTug) {
+        FollowTurns(ctx, base, standings, true);
+        standings = band3::head_to_head::Standings(ctx, base);
+        more = MeterResultScript(standings);
+    }
     Publish(standings);
     for (const Standing& s : standings) {
-        REXLOG_INFO("Head to Head: Score Duel, slot {}: {:.1f}% ({} of {}), {} points, {}{}",
-                    s.slot, s.Accuracy(), s.hits, s.notes, s.score,
-                    band3::head_to_head::ResultName(s.result), s.failed ? " (failed)" : "");
+        REXLOG_INFO("Head to Head: {}, slot {}: {:.1f}% ({} of {}), {} points, {}{}",
+                    band3::head_to_head::ModeName(kind), s.slot, s.Accuracy(), s.hits, s.notes,
+                    s.score, band3::head_to_head::ResultName(s.result), s.failed ? " (failed)" : "");
     }
-    band3::RunScriptInMainDir(ctx, base, ResultsScript(standings));
+    band3::RunScriptInMainDir(ctx, base, ResultsScript(standings, more));
+    g_results_sized = !more.empty();
 }
 
 // NextSongPanel::Exit: leaving the results (Restart too, which shows them
-// again after the song)
+// again after the song). A two-line winner line's label goes back to its own
+// size, for the next song's results.
 extern "C" REX_FUNC(NextSongPanel__Exit) {
     g_results_shown = false;
+    if (g_results_sized) {
+        g_results_sized = false;
+        band3::RunScriptInMainDir(
+            ctx, base,
+            "{with coop_endgame_panel {failed_pct.lbl set width 0} {failed_pct.lbl set height 0}}");
+    }
     __imp__NextSongPanel__Exit(ctx, base);
 }
 
@@ -1307,6 +1377,10 @@ void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standin
         turn.hits = g_turn_play[t].over ? g_turn_play[t].hits : -1;
         out.turns.push_back(turn);
     }
+    const double position = MeterNow(standings, false);
+    out.meter = ShownLeftToRight(standings, position);
+    const int leader = tug::MeterLeader(position);
+    out.meter_slot = leader < 0 ? 0 : owner[leader]->slot + 1;
     band3::test::GameState::Get().SetTug(std::move(out));
 }
 
@@ -1316,6 +1390,156 @@ void ForgetTug() {
     g_markers.clear();
     g_turn_play.clear();
     g_turn = -1;
+}
+
+}  // namespace
+
+// Tug of War: the meter ---------------------------------------------------------
+//
+// After each turn the meter moves toward whoever did better, this turn's
+// player or the other in their turn before it, by the shares of their turns'
+// notes they hit (head_to_head_tug.h has the rule). It's drawn between the two
+// highways, above their strikelines where the gap between them is widest
+// before the game's popups: TUG OF WAR over a rope of kRopeLength bars with a
+// ring on the bar nearest the meter, in the track panel's font. The left
+// highway's track holds it (its labels sit in a plane facing the camera, about
+// 23 pixels a unit at 1600x900, x across and z up, the highway's middle at x
+// 0), centred kMeterX to its right. The track panel's own left-right meter,
+// Battle of the Bands' applause_meter.grp (TrackPanelDir::SetupApplauseMeter),
+// was the first choice, but shown it draws only the two bands' icons (black
+// squares here): RB3's trackpanel.milo has no meter in its applause_meter.
+// Whoever's turn it is has YOUR TURN over their readout.
+
+namespace {
+
+// the meter's labels, in the left player's track's meters.grp: its title and
+// the rope; and over each player's readout, in their own track, YOUR TURN
+constexpr const char* kTitleLabel = "band3_tug_title.lbl";
+constexpr const char* kRopeLabel = "band3_tug_rope.lbl";
+constexpr const char* kTurnLabel = "band3_tug_turn.lbl";
+// where the rope sits from the left track's middle, across and up, and the
+// title over it; in the labels' units
+constexpr float kMeterX = 15.6f;
+constexpr float kMeterZ = 7.0f;
+constexpr float kTitleZ = 8.4f;
+constexpr int kRopeLength = 25;  // bars, an odd number, so one is the centre
+// YOUR TURN, over the readout (kReadoutLeft and kReadoutRight)
+constexpr float kTurnX = 12.5f;
+constexpr float kTurnZ = 1.0f;
+// RndText::Alignment: kMiddleCenter
+constexpr int kAlignMiddleCenter = 0x22;
+
+// the results of the turns played so far: those over, and with `pending` the
+// one being played as it stands (its owner's hits since their last turn)
+std::vector<tug::TurnResult> TurnResults(const std::vector<Standing>& standings, bool pending) {
+    std::vector<tug::TurnResult> results;
+    std::vector<tug::Turn> turns;
+    std::array<std::vector<int>, 2> notes;
+    {
+        std::lock_guard lock(g_tug_mutex);
+        turns = g_tug.turns;
+        notes = g_tug.notes;
+    }
+    if (g_turn_play.size() != turns.size()) return results;
+    for (size_t t = 0; t < turns.size(); t++) {
+        const TurnPlay& play = g_turn_play[t];
+        const int who = turns[t].owner;
+        if (play.over) {
+            results.push_back({who, play.hits, notes[who][t]});
+            continue;
+        }
+        if (!pending || !play.started) continue;
+        for (const Standing& s : standings) {
+            if (s.turns_of != who) continue;
+            results.push_back({who, s.hits - BeforeTurn(turns, t).first, notes[who][t]});
+        }
+    }
+    return results;
+}
+
+// the player on the left (the first in slot order) and right
+std::pair<const Standing*, const Standing*> Sides(const std::vector<Standing>& standings) {
+    if (standings.size() != 2) return {nullptr, nullptr};
+    return {&standings[0], &standings[1]};
+}
+
+// the meter as drawn, -1 at the left player's end to 1 at the right's
+double ShownLeftToRight(const std::vector<Standing>& standings, double position) {
+    const auto [left, right] = Sides(standings);
+    const double shown = tug::MeterShown(position);  // toward player 1 is positive
+    return left && left->turns_of == 1 ? -shown : shown;
+}
+
+std::string Fixed(float value) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.2f", value);
+    return text;
+}
+
+// a label of the meter: made, aligned, placed, written
+std::string MeterLabelScript(const char* label, int align, float x, float z, const char* size,
+                             const std::string& text) {
+    const std::string l = label;
+    return TrackLabelScript(l, "600", size) + " {" + l + " set alignment " + std::to_string(align) +
+           "} {" + l + " set_local_pos " + Fixed(x) + " 0 " + Fixed(z) + "} {" + l +
+           " set_showing 1} {" + l + " set_token_fmt " + std::string(kTextToken) + " " + text + "}";
+}
+
+const std::vector<std::string>& TugLabels() {
+    static const std::vector<std::string> labels = {kTitleLabel, kRopeLabel, kTurnLabel};
+    return labels;
+}
+
+double MeterNow(const std::vector<Standing>& standings, bool pending) {
+    return tug::MeterAfter(TurnResults(standings, pending));
+}
+
+std::string TugHudScript(const std::vector<Standing>& standings) {
+    const auto [left, right] = Sides(standings);
+    if (!left) return "";
+    int turn_slot = -1;
+    {
+        std::lock_guard lock(g_tug_mutex);
+        if (g_turn >= 0 && static_cast<size_t>(g_turn) < g_tug.turns.size()) {
+            const int who = g_tug.turns[g_turn].owner;
+            for (const Standing& s : standings) {
+                if (s.turns_of == who) turn_slot = s.slot;
+            }
+        }
+    }
+    std::string script;
+    for (const Standing* s : {left, right}) {
+        script += ReadoutScript(*s, s == left, ReadoutText(*s));
+        const std::string l = kTurnLabel;
+        script += " {with {find_obj $d track_" + std::to_string(s->slot) + "} " +
+                  MeterLabelScript(kTurnLabel, s == left ? kAlignMiddleRight : kAlignMiddleLeft,
+                                   s == left ? -kTurnX : kTurnX, kTurnZ, "1.0", "\"YOUR TURN\"") +
+                  " {" + l + " set_showing " + (s->slot == turn_slot ? "1" : "0") + "}}";
+    }
+    // the rope: a bar for each step, the ring on the step nearest the meter
+    const double shown = ShownLeftToRight(standings, MeterNow(standings, false));
+    const int half = kRopeLength / 2;
+    std::string rope(kRopeLength, '|');
+    rope[static_cast<size_t>(half + std::lround(shown * half))] = 'O';
+    script += " {with {find_obj $d track_" + std::to_string(left->slot) + "} " +
+              MeterLabelScript(kTitleLabel, kAlignMiddleCenter, kMeterX, kTitleZ, "0.9",
+                               "\"TUG OF WAR\"") +
+              " " +
+              MeterLabelScript(kRopeLabel, kAlignMiddleCenter, kMeterX, kMeterZ, "1.6",
+                               "\"" + rope + "\"") +
+              "}";
+    return script;
+}
+
+std::string MeterResultScript(const std::vector<Standing>& standings) {
+    const auto [left, right] = Sides(standings);
+    if (!left) return "";
+    const double shown = ShownLeftToRight(standings, MeterNow(standings, true));
+    const int percent = std::max(1, static_cast<int>(std::lround(std::fabs(shown) * 100.0)));
+    if (tug::MeterLeader(MeterNow(standings, true)) < 0) return "\"The meter ended dead centre\"";
+    const Standing* toward = shown < 0 ? left : right;
+    return "{sprint \"The meter ended toward \" " + NameScript(toward->slot, toward == left ? 1 : 2) +
+           " \": " + std::to_string(percent) + "%\"}";
 }
 
 }  // namespace
