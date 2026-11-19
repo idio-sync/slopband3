@@ -11,6 +11,7 @@
 #include "src/app_quit.h"
 #include "src/Net/events.h"
 #include "src/Game/SongCache.h"
+#include "src/Hooks/deluxe_own_player.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/gold_star_guard.h"
 #include "src/Hooks/heap_track.h"
@@ -57,6 +58,7 @@ extern "C" REX_FUNC(DataArray__Execute) {
             return;
         }
         if (band3::gold_star_guard::Skip(ctx, base, first_value)) return;
+        band3::deluxe_own_player::BeforeCommand(ctx, base, first_value, args_addr);
     }
     if (band3::duplicate_parts::RunDeluxeCommand(ctx, base)) return;
 

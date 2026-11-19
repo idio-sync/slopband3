@@ -70,6 +70,7 @@ add_executable(band3_tests
     soft_raster_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
+    deluxe_own_player_test.cpp
     bitmap_readback_test.cpp
     movie_planes_test.cpp
     music_video_test.cpp
@@ -203,6 +204,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/character_list.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
+    ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp

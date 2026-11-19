@@ -508,6 +508,28 @@ game, and fails unless the guest's `clock.following` and `muted` are false withi
 and, if its song still plays, its mix peak is above 0 after that; then it quits the guest.
 Every script and command it runs has a timeout.
 
+### A player leaving mid-song
+
+A game that joined another's band crashed about 5 s after the host's game closed mid-song
+(LAN Play, Rooms or Discord alike): an access violation in `Hmx::Object::Release`, from a
+gem hit's script. It was Rock Band 3 Deluxe's, and a console with RB3Enhanced crashes the
+same way. Deluxe's `color_me_milo_lite` (`dx_track_texture_funcs.dta`) leaves the global
+`$player` on the last player it colors as a song starts, in a joined game often the host's;
+the note callbacks' `hit` handler (`dx_create_instrument_callback`,
+`dx_track_callbacks.dta`) reads `{{$player get_user} get_difficulty_sym}` where it means its
+own `[player]`. A variable holding an object is a bare pointer, so when Quazal tears down the
+host's session and the game removes the host's players (`Band::RemoveUser`, on the game
+thread, as it should), the local player's next hit reads the freed player. Deluxe fixed it on
+2026-11-18 (its 8ff6040: `[player]`). For older Deluxe scripts, band3 makes the same change
+in the parsed script before the first callback is made: in the `hit` handler of a
+`{new Object ...}` from `dx_track_callbacks.dta`, each `$player` node becomes the handler's
+own `[player]` (`src/Game/deluxe_own_player.*`, unit-tested in
+`tests/deluxe_own_player_test.cpp`; the hook `src/Hooks/deluxe_own_player.cpp`, from the
+`DataArray::Execute` hook). The log says so once a run: `Deluxe fix:
+dx/track/callbacks/dx_track_callbacks.dta:<line>: the note callback's hit handler reads its
+own [player] ...`. A newer Deluxe has no `$player` there and is left alone.
+`lan_play_song.py --host-quits` checks it.
+
 ## RB3Enhanced compatibility
 
 ### Script functions
