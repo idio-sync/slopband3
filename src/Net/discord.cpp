@@ -174,7 +174,12 @@ private:
     bool Write(const std::string& data) {
         size_t done = 0;
         while (done < data.size()) {
-            ssize_t n = send(fd_, data.data() + done, data.size() - done, MSG_NOSIGNAL);
+#ifdef MSG_NOSIGNAL
+            constexpr int kFlags = MSG_NOSIGNAL;
+#else
+            constexpr int kFlags = 0;  // macOS ignores SIGPIPE (crash_trace_posix.cpp)
+#endif
+            ssize_t n = send(fd_, data.data() + done, data.size() - done, kFlags);
             if (n < 0) {
                 if (errno != EAGAIN && errno != EWOULDBLOCK) return false;
                 pollfd p{fd_, POLLOUT, 0};

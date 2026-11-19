@@ -15,6 +15,8 @@
 #include <windows.h>
 #else
 #include <cstdlib>
+
+#include "process_info.h"
 #endif
 
 namespace band3 {
@@ -303,14 +305,7 @@ const std::vector<std::string>& GetArgs() {
             g_args.push_back(std::move(s));
         }
 #else
-		// quality code alert
-        std::ifstream cmdline("/proc/self/cmdline", std::ios::binary);
-        if (cmdline) {
-            std::string arg;
-            while (std::getline(cmdline, arg, '\0')) {
-                g_args.push_back(std::move(arg));
-            }
-        }
+        for (std::string& arg : ProcessArgs()) g_args.push_back(std::move(arg));
 #endif
     }
     return g_args;

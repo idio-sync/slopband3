@@ -78,4 +78,18 @@ std::vector<std::string> GameFolderFiles(std::string_view path) {
     return content::GameFolderFilesIn({}, GameDataRoot(), path);
 }
 
+std::vector<std::string> GameFolderDirs(std::string_view path) {
+    if (const GameOverlay* overlay = ActiveGameOverlay()) {
+        return content::GameFolderDirsIn(overlay->writes, overlay->data, path);
+    }
+    return content::GameFolderDirsIn({}, GameDataRoot(), path);
+}
+
+std::optional<std::vector<uint8_t>> ReadGameFile(std::string_view path) {
+    if (const GameOverlay* overlay = ActiveGameOverlay()) {
+        return content::ReadGameFileIn(overlay->writes, overlay->data, path);
+    }
+    return content::ReadGameFileIn({}, GameDataRoot(), path);
+}
+
 }  // namespace band3

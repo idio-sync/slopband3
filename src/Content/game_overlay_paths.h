@@ -6,6 +6,7 @@
 // open, whether the game data's file, the writes folder's, or both are meant.
 // No SDK here, so the unit tests check it.
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -57,5 +58,14 @@ bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem
 std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
                                            const std::filesystem::path& data,
                                            std::string_view relative);
+// the same for its folders
+std::vector<std::string> GameFolderDirsIn(const std::filesystem::path& writes,
+                                          const std::filesystem::path& data,
+                                          std::string_view relative);
+// the bytes of the file GameFileExistsIn finds; nullopt if there's none or it
+// can't be read
+std::optional<std::vector<uint8_t>> ReadGameFileIn(const std::filesystem::path& writes,
+                                                   const std::filesystem::path& data,
+                                                   std::string_view relative);
 
 }  // namespace band3::content

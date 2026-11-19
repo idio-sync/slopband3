@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "src/Video/sync_align.h"
+#include "src/from_chars.h"
 
 namespace band3::video {
 
@@ -67,7 +68,7 @@ std::optional<SyncResult> ParseResult(std::string_view text) {
         if (eq == std::string_view::npos) continue;
         const std::string_view key = line.substr(0, eq), value = line.substr(eq + 3);
         double v = 0;
-        if (std::from_chars(value.data(), value.data() + value.size(), v).ec != std::errc())
+        if (band3::FromChars(value.data(), value.data() + value.size(), v).ec != std::errc())
             continue;
         if (key == "offset") r.offset = v, fields++;
         else if (key == "score") r.score = v, fields++;

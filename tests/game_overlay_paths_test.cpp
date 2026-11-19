@@ -71,6 +71,44 @@ TEST_CASE("game:\\'s files on the host: the writes folder's and the game data's 
     fs::remove_all(root, ec);
 }
 
+TEST_CASE("game:\\'s folders and a file's bytes on the host, the writes folder's first") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "band3_overlay_dirs_read_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path writes = root / "writes", data = root / "data";
+    fs::create_directories(writes / "Themes");
+    fs::create_directories(writes / "mine");
+    fs::create_directories(data / "themes");
+    fs::create_directories(data / "venues" / "big_club");
+    fs::create_directories(writes / "shadowed");
+    std::ofstream(data / "shadowed") << "data's file";
+    std::ofstream(writes / "dx_settings.dta") << "writes";
+    std::ofstream(data / "dx_settings.dta") << "data";
+    std::ofstream(data / "venues" / "list.dta") << "venues";
+
+    auto dirs = GameFolderDirsIn(writes, data, "");
+    std::sort(dirs.begin(), dirs.end());
+    // one "themes", as the writes folder spells it
+    CHECK(dirs == std::vector<std::string>{"Themes", "mine", "shadowed", "venues"});
+    CHECK(GameFolderDirsIn(writes, data, "venues") == std::vector<std::string>{"big_club"});
+    CHECK(GameFolderDirsIn(writes, data, "missing").empty());
+    CHECK(GameFolderDirsIn({}, data, "venues") == std::vector<std::string>{"big_club"});
+
+    auto text = [](const std::optional<std::vector<uint8_t>>& bytes) {
+        return bytes ? std::optional<std::string>(std::string(bytes->begin(), bytes->end()))
+                     : std::nullopt;
+    };
+    CHECK(text(ReadGameFileIn(writes, data, "dx_settings.dta")) == "writes");
+    CHECK(text(ReadGameFileIn(writes, data, "venues/list.dta")) == "venues");
+    CHECK(text(ReadGameFileIn({}, data, "dx_settings.dta")) == "data");
+    // as GameFileExistsIn: the writes folder's folder hides the game data's file
+    CHECK_FALSE(ReadGameFileIn(writes, data, "shadowed").has_value());
+    CHECK_FALSE(ReadGameFileIn(writes, data, "venues").has_value());
+    CHECK_FALSE(ReadGameFileIn(writes, data, "nothing.dta").has_value());
+    fs::remove_all(root, ec);
+}
+
 TEST_CASE("an open goes where the file is, or to the writes folder when it changes") {
     const OpenIntent read{false, false, true, false};
     const OpenIntent write_keep{true, false, true, false};

@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "src/Net/json.h"
+#include "src/from_chars.h"
 #include "src/Video/child_process.h"
 
 #ifdef _WIN32
@@ -54,7 +55,7 @@ std::vector<std::string> DownloadArgs(std::string_view url, const std::filesyste
 int64_t Whole(std::string_view text) {
     // "NA", or a float ("1234.0") for an estimate
     double d = 0;
-    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), d);
+    const auto [ptr, ec] = band3::FromChars(text.data(), text.data() + text.size(), d);
     return ec == std::errc() && d > 0 ? int64_t(d) : 0;
 }
 

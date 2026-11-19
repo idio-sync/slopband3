@@ -110,6 +110,15 @@ public:
         out.renderer = drawn_native ? "native" : "emulated";
         return {};
     }
+    std::string RecordAudio(const std::string& name, std::chrono::milliseconds length,
+                            std::string& path) override {
+        record_name = name;
+        record_length = length;
+        path = "screenshots/" + (name.empty() ? std::string("auto") : name) + ".wav";
+        return {};
+    }
+    std::string record_name = "unset";
+    std::chrono::milliseconds record_length{0};
     std::string Capture(const std::string& name, CaptureInfo& out) override {
         capture_name = name;
         const std::string file = "screenshots/" + (name.empty() ? std::string("auto") : name);
@@ -745,6 +754,26 @@ TEST_CASE("screenshot names are plain file names") {
     CHECK_FALSE(Ok(RunCommand("screenshot ../../evil", game)));
     CHECK_FALSE(Ok(RunCommand("screenshot C:evil", game)));
     CHECK(game.screenshot_name == "unchanged");
+}
+
+TEST_CASE("record_audio records the mix for a length, under a plain name") {
+    FakeGame game;
+    std::string reply = RunCommand("record_audio 5s miss_test", game);
+    CHECK(Ok(reply));
+    CHECK(game.record_name == "miss_test");
+    CHECK(game.record_length == std::chrono::milliseconds(5000));
+    CHECK(Has(reply, "\"path\":\"screenshots/miss_test.wav\""));
+    CHECK(Ok(RunCommand("record_audio 250ms", game)));
+    CHECK(game.record_name == "");
+    CHECK(game.record_length == std::chrono::milliseconds(250));
+
+    game.record_name = "unchanged";
+    CHECK_FALSE(Ok(RunCommand("record_audio", game)));
+    CHECK_FALSE(Ok(RunCommand("record_audio 61s", game)));
+    CHECK_FALSE(Ok(RunCommand("record_audio 0ms", game)));
+    CHECK_FALSE(Ok(RunCommand("record_audio 5s ../evil", game)));
+    CHECK_FALSE(Ok(RunCommand("record_audio 5s a b", game)));
+    CHECK(game.record_name == "unchanged");
 }
 
 TEST_CASE("screenshot takes the window's picture, or the renderer named") {

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iterator>
 
 #include "src/text_encoding.h"
 
@@ -123,16 +125,20 @@ bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem
     return PresenceIn(data, relative) == Presence::kFile;
 }
 
-std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
-                                           const std::filesystem::path& data,
-                                           std::string_view relative) {
+namespace {
+
+// the names of the files (or folders) in both folders at `relative`, each once,
+// the writes folder's spelling first
+std::vector<std::string> EntriesIn(const std::filesystem::path& writes,
+                                   const std::filesystem::path& data, std::string_view relative,
+                                   bool dirs) {
     std::vector<std::string> names;
     std::vector<std::string> folded;
     for (const std::filesystem::path* folder : {&writes, &data}) {
         if (folder->empty()) continue;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(Under(*folder, relative), ec)) {
-            if (!entry.is_regular_file(ec)) continue;
+            if (dirs ? !entry.is_directory(ec) : !entry.is_regular_file(ec)) continue;
             std::string name = Utf8Name(entry.path());
             std::string key = Folded(name);
             if (std::find(folded.begin(), folded.end(), key) != folded.end()) continue;
@@ -141,6 +147,39 @@ std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
         }
     }
     return names;
+}
+
+}  // namespace
+
+std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
+                                           const std::filesystem::path& data,
+                                           std::string_view relative) {
+    return EntriesIn(writes, data, relative, false);
+}
+
+std::vector<std::string> GameFolderDirsIn(const std::filesystem::path& writes,
+                                          const std::filesystem::path& data,
+                                          std::string_view relative) {
+    return EntriesIn(writes, data, relative, true);
+}
+
+std::optional<std::vector<uint8_t>> ReadGameFileIn(const std::filesystem::path& writes,
+                                                   const std::filesystem::path& data,
+                                                   std::string_view relative) {
+    // the folder GameFileExistsIn takes it from: the writes folder's whatever it has there
+    const Presence in_writes = PresenceIn(writes, relative);
+    const std::filesystem::path* folder = &writes;
+    if (in_writes == Presence::kNone) {
+        if (PresenceIn(data, relative) != Presence::kFile) return std::nullopt;
+        folder = &data;
+    } else if (in_writes != Presence::kFile) {
+        return std::nullopt;
+    }
+    std::ifstream in(Under(*folder, relative), std::ios::binary);
+    if (!in) return std::nullopt;
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) return std::nullopt;
+    return bytes;
 }
 
 }  // namespace band3::content

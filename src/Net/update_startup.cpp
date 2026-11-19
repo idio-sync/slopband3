@@ -12,6 +12,8 @@
 #include <fcntl.h>
 #include <sys/file.h>
 #include <unistd.h>
+
+#include "src/process_info.h"
 #endif
 
 #include <cstdlib>
@@ -99,9 +101,7 @@ std::string ReadRunningName() {
     path.resize(length);
     return rex::string::PathToUTF8(std::filesystem::path(path).filename());
 #else
-    std::error_code ec;
-    const std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", ec);
-    return ec ? std::string() : path.filename().string();
+    return ProcessExecutable().filename().string();
 #endif
 }
 

@@ -132,6 +132,12 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
+    imported_venues_test.cpp
+    imported_movies_test.cpp
+    imported_content_test.cpp
+    classic_characters_test.cpp
+    classic_sounds_test.cpp
+    mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
     overshell_lan_play_test.cpp
     pc_text_test.cpp
@@ -214,6 +220,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
+    ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_mdct.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
@@ -271,6 +278,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/key_names.cpp
     ${BAND3_ROOT}/src/Launcher/key_capture.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
+    ${BAND3_ROOT}/src/Game/imported_content.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp
     ${BAND3_ROOT}/src/Launcher/ui/motion.cpp
@@ -392,7 +400,8 @@ endif()
 # video_decoder_test.cpp decodes clips through FFmpeg (with it) and Media Foundation
 target_sources(band3_tests PRIVATE
     ${BAND3_ROOT}/src/Video/video_decoder.cpp
-    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp)
+    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp
+    ${BAND3_ROOT}/src/process_info_posix.cpp)
 include(${BAND3_ROOT}/cmake/ffmpeg.cmake)
 band3_setup_ffmpeg(band3_tests)
 if(WIN32)

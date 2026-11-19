@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 #include "config_file.h"
+#include "src/Game/imported_content.h"
 
 // The launcher's settings: the curated table of what each category shows, and
 // the override model that decides what Save writes to band3.toml. The
@@ -392,6 +393,8 @@ public:
     // settings, chosen while this run has none, that they show after the
     // restart Play makes
     std::optional<std::string> SectionNote(Category category, std::string_view section) const;
+    // the Rock Band 1/2 content in the game folders the settings name (cached a few seconds)
+    imported_content::Found ImportedContent() const;
 
     std::string Value(std::string_view cvar) const;
     // sets the cvar now, so HotReload settings apply at once; false if it's

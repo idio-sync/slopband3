@@ -1271,6 +1271,23 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   band3_tests 2166/2166 (and twice more; one run failed package_scan's "folders that overlap",
   which uses fixed folder names in the shared temp folder and passed 5 of 5 alone: another
   session's tests at the same moment), band3_sdk_tests 49/49.
+- Main merged in again (2026-11-19, the user's "merge main's new commits in first": main's 6
+  commits d05f2bf..9ea3473: Rock Band 1/2 venues, movies, in-game sounds and characters, the
+  settings' line on them, a harness command that records the game's mix, macOS code paths).
+  Conflicts:
+  - src/game_writes.cpp: main gave v0.10's game:\ device GameFolderDirs and ReadGameFile for the
+    imports. The port's game:\ is the writes folder over the game data, read on the host
+    (Content/game_overlay_paths.h), so both are GameFolderDirsIn and ReadGameFileIn there,
+    taking a file from the folder GameFileExistsIn does (a folder in the writes folder hides the
+    game data's file of that name). Test "game:\'s folders and a file's bytes on the host, the
+    writes folder's first" RED (stubs) → GREEN.
+  - src/sdk_export.cpp: main's macOS lookup by the loaded image's full path, pointed at the
+    port's kernel library (BAND3_SDK_KERNEL_DLL) rather than v0.10's runtime.
+  Ported by hand to v0.11 headers: Hooks/theater_venues.cpp, Hooks/imported_movies.cpp,
+  Hooks/sound_cues.cpp, Game/imported_venues.cpp (rex/ppc/hook.h, recompiled_code.h,
+  sdk_compat/kernel.h, rex::BE, sdk_compat/cvar.h), and test_server.cpp's mix recording
+  (rex::platform::GetExecutableFolder). The hooked functions were already in the recompiled code.
+  Tests: band3_tests 2192/2192 (2 skipped, as before), band3_sdk_tests 49/49.
 
 ## Milestone E result
 

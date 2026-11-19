@@ -401,6 +401,13 @@ public:
     // a screenshot plus the native view's capture of that same frame, for
     // render checks; an empty name picks one; returns an error, or empty
     virtual std::string Capture(const std::string& name, CaptureInfo& out) = 0;
+    // the game's mix for `length`, written as a WAV next to the screenshots (path set);
+    // an empty name picks one; returns an error, or empty
+    virtual std::string RecordAudio(const std::string& name, std::chrono::milliseconds length,
+                                    std::string& path) {
+        (void)name, (void)length, (void)path;
+        return "recording the game's sound isn't available here";
+    }
     // a Band3 setting only; returns an error, or empty
     virtual std::string SetSetting(std::string_view name, std::string_view value) = 0;
     // any setting, the SDK's too; nothing when there's none by that name

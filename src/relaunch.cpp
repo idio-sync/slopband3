@@ -15,6 +15,11 @@
 #include <spawn.h>
 #include <thread>
 #include <unistd.h>
+
+#include "process_info.h"
+
+// not declared by macOS's headers
+extern char** environ;
 #endif
 
 #include <chrono>
@@ -89,8 +94,7 @@ bool StartAgain(const std::vector<std::string>& extra_args, const std::filesyste
     return true;
 #else
     std::vector<std::string> args;
-    std::ifstream cmdline("/proc/self/cmdline", std::ios::binary);
-    for (std::string arg; std::getline(cmdline, arg, '\0');) {
+    for (std::string& arg : ProcessArgs()) {
         // a relaunched run's pid from last time; given twice, it isn't read
         if (IsFlag(arg, "relaunch_wait_pid")) continue;
         // the launcher was this run's; the next one starts the game
@@ -108,8 +112,13 @@ bool StartAgain(const std::vector<std::string>& extra_args, const std::filesyste
     argv.push_back(nullptr);
 
     // posix_spawn, not fork, which the kernel refuses late in a long session
-    // (see child_process.cpp); /proc/self is the child's own, still band3
+    // (see child_process.cpp); on Linux /proc/self is the child's own, still
+    // band3, wherever it has moved to
+#ifdef __APPLE__
+    const std::string program = (executable.empty() ? ProcessExecutable() : executable).string();
+#else
     const std::string program = executable.empty() ? std::string("/proc/self/exe") : executable.string();
+#endif
     pid_t child = 0;
     if (const int e = posix_spawn(&child, program.c_str(), nullptr, nullptr, argv.data(), environ);
         e != 0) {

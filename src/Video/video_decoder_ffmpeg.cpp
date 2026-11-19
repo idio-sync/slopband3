@@ -20,6 +20,8 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+
+#include "src/process_info.h"
 #endif
 
 #include <algorithm>
@@ -37,10 +39,13 @@ namespace {
 const FfmpegApi* g_av = nullptr;
 
 // a library's file name for the major version the headers have: avcodec-62.dll
-// on Windows (beside band3), libavcodec.so.62 elsewhere
+// on Windows (beside band3), libavcodec.62.dylib on macOS, libavcodec.so.62
+// elsewhere
 std::string LibraryName(const char* lib, int major) {
 #ifdef _WIN32
     return std::string(lib) + "-" + std::to_string(major) + ".dll";
+#elif defined(__APPLE__)
+    return "lib" + std::string(lib) + "." + std::to_string(major) + ".dylib";
 #else
     return "lib" + std::string(lib) + ".so." + std::to_string(major);
 #endif
@@ -55,12 +60,19 @@ void* OpenLibrary(const std::string& name) {
     // band3's own beside it (cmake/ffmpeg.cmake: their dependencies from
     // there too, by their runpath), else the system's
     std::error_code ec;
-    const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-    if (!ec) {
+    const std::filesystem::path exe = ProcessExecutable();
+    if (!exe.empty()) {
         const std::filesystem::path own = exe.parent_path() / name;
         if (std::filesystem::exists(own, ec))
             if (void* library = dlopen(own.c_str(), RTLD_NOW | RTLD_LOCAL)) return library;
     }
+#ifdef __APPLE__
+    // Homebrew's (brew install ffmpeg), which dyld doesn't search by name:
+    // /opt/homebrew on Apple Silicon, /usr/local on Intel
+    for (const char* dir : {"/opt/homebrew/lib/", "/usr/local/lib/"}) {
+        if (void* library = dlopen((dir + name).c_str(), RTLD_NOW | RTLD_LOCAL)) return library;
+    }
+#endif
     return dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL);
 #endif
 }

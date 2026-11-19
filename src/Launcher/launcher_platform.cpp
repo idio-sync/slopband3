@@ -192,6 +192,10 @@ int64_t WaitUntil(int64_t deadline_ns) {
         if (SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE))
             WaitForSingleObject(timer.handle, INFINITE);
     }
+#elif defined(__APPLE__)
+    // no clock_nanosleep: a relative sleep to a little before the deadline
+    const int64_t sleep_ns = deadline_ns - 500'000 - Now();
+    if (sleep_ns > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(sleep_ns));
 #else
     // clock_nanosleep wakes within tens of microseconds on Linux; steady_clock
     // is CLOCK_MONOTONIC there, so the deadline is the clock's own time

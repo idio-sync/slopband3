@@ -1,5 +1,7 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,5 +57,12 @@ bool GameFileExists(std::string_view path);
 // GameFileExists sees them: the writes folder's and the game data's together.
 // Empty if there's no such folder.
 std::vector<std::string> GameFolderFiles(std::string_view path);
+
+// The same for the folders in it.
+std::vector<std::string> GameFolderDirs(std::string_view path);
+
+// A game:\ file's bytes, as GameFileExists finds it; nothing if there's none
+// or it can't be read.
+std::optional<std::vector<uint8_t>> ReadGameFile(std::string_view path);
 
 }

@@ -45,7 +45,8 @@ std::string Quoted(std::string_view text) { return "\"" + std::string(text) + "\
 const std::vector<VenueOption> kVenueOptions = {
     {"false", "Game's pick"}, {"arena", "Arena"},         {"big_club", "Big club"},
     {"small_club", "Small club"}, {"festival", "Festival"}, {"video", "Video venue"},
-    {"none", "None (black)"},
+    {"theater", "Theater (imported)"}, {"rb1", "Rock Band 1 venue (imported)"},
+    {"rb2", "Rock Band 2 venue (imported)"}, {"none", "None (black)"},
 };
 
 std::string CommandTopic(std::string_view id, std::string_view key) {

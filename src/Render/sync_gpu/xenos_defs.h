@@ -154,13 +154,30 @@ inline void StoreHost32(uint8_t* p, uint32_t v) { std::memcpy(p, &v, sizeof(v));
 inline uint32_t LoadBE32(const uint8_t* p) { return std::byteswap(LoadHost32(p)); }
 inline void StoreBE32(uint8_t* p, uint32_t v) { StoreHost32(p, std::byteswap(v)); }
 
+// An acquire load and a release store of a word other threads write, through
+// std::atomic_ref, or the compiler's builtins where the C++ library hasn't
+// got it (libc++ before 19, which older Xcodes ship)
+inline uint32_t AtomicLoadAcquire(const uint32_t& word) {
+#ifdef __cpp_lib_atomic_ref
+    return std::atomic_ref<uint32_t>(const_cast<uint32_t&>(word)).load(std::memory_order_acquire);
+#else
+    return __atomic_load_n(&word, __ATOMIC_ACQUIRE);
+#endif
+}
+inline void AtomicStoreRelease(uint32_t& word, uint32_t v) {
+#ifdef __cpp_lib_atomic_ref
+    std::atomic_ref<uint32_t>(word).store(v, std::memory_order_release);
+#else
+    __atomic_store_n(&word, v, __ATOMIC_RELEASE);
+#endif
+}
+
 // For words other threads write (guest CPU, MMIO path); p must be 4-aligned
 inline uint32_t LoadHost32Acquire(const uint8_t* p) {
-    return std::atomic_ref<uint32_t>(*reinterpret_cast<uint32_t*>(const_cast<uint8_t*>(p)))
-        .load(std::memory_order_acquire);
+    return AtomicLoadAcquire(*reinterpret_cast<const uint32_t*>(p));
 }
 inline void StoreHost32Release(uint8_t* p, uint32_t v) {
-    std::atomic_ref<uint32_t>(*reinterpret_cast<uint32_t*>(p)).store(v, std::memory_order_release);
+    AtomicStoreRelease(*reinterpret_cast<uint32_t*>(p), v);
 }
 
 }  // namespace band3::render::sync_gpu

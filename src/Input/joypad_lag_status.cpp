@@ -1,4 +1,5 @@
 #include "joypad_lag_status.h"
+#include "src/from_chars.h"
 #include <charconv>
 #include <cmath>
 #include <mutex>
@@ -27,7 +28,7 @@ bool ParsePart(std::string_view part, std::optional<float>& out) {
     part = Trim(part);
     if (part.empty()) return true;
     float ms = 0;
-    auto [end, ec] = std::from_chars(part.data(), part.data() + part.size(), ms);
+    auto [end, ec] = band3::FromChars(part.data(), part.data() + part.size(), ms);
     if (ec != std::errc() || end != part.data() + part.size()) return false;
     if (!std::isfinite(ms) || std::fabs(ms) > kMaxLagMs) return false;
     out = ms;
