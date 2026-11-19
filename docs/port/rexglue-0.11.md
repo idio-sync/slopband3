@@ -1250,8 +1250,27 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   there's one table on the port too; AddBand3Binds finds them registered already. Found: v0.11
   has no resolution_scale (`cvar resolution_scale`: no setting), so Graphics > Render scale sets
   nothing on the port and gpu.resolution_scale_x/y stay on the SDK page; a gap from before this
-  merge, open. band3_tests 2165/2165, band3_sdk_tests 46/46; in game Escape opens the pause menu
-  from the table's default, band3.toml unchanged.
+  merge, open (closed below). band3_tests 2165/2165, band3_sdk_tests 46/46; in game Escape opens
+  the pause menu from the table's default, band3.toml unchanged.
+- The two gaps closed (2026-11-19, the user's "both"):
+  - Render scale: resolution_scale is band3's own setting again (Band3/Graphics, 1 to 8,
+    applies at the next start; off the held-back v0.10 options). OnConfigure sets
+    gpu.resolution_scale_x and _y from it at the title layer, and again as band3.toml, the
+    environment and the command line set it (Render/v011/resolution_scale.h), so a value the
+    player gives either on the SDK page wins; both are now off the SDK page, as main hides
+    draw_resolution_scale_x/y. The Steam Deck warning reads them too. SDK tests "Render scale sets
+    both of the emulated GPU's draw scales" and "a draw scale set for the SDK's own setting wins"
+    RED (stub) → GREEN. In game: --resolution_scale=2 gives gpu.resolution_scale_x and _y 2.
+  - The SDK's overlays: OnConfigure locks ui.bind.settings, .debug, .console and .achievements
+    to the unbound chord (Launcher/sdk_overlays.h), as main unregisters v0.10's binds for them;
+    they're off the SDK page too. SDK test "the SDK's overlays have no hotkey, whatever
+    band3.toml says" RED → GREEN. In game: all four read "" (runtime, i.e. locked); a typed
+    backtick opens nothing. F3/F4/F7 not pressed in game: the harness types no F-keys, and keys
+    posted to the window don't reach v0.11's input (a posted F6 didn't open the Instrument Lab
+    either), so they rest on the locked settings and the SDK's "empty is unbound".
+  band3_tests 2166/2166 (and twice more; one run failed package_scan's "folders that overlap",
+  which uses fixed folder names in the shared temp folder and passed 5 of 5 alone: another
+  session's tests at the same moment), band3_sdk_tests 49/49.
 
 ## Milestone E result
 

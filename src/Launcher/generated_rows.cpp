@@ -23,7 +23,11 @@ constexpr std::string_view kControllerKeybinds = "Input/Keybinds/Controller";
 // the SDK's binds band3 unregisters as its dialogs are made (Band3App::
 // CreateSettings): their overlays are gone, so their keys do nothing
 constexpr std::string_view kDroppedBinds[] = {"bind_settings", "bind_debug_overlay",
-                                              "bind_console", "bind_achievements"};
+                                              "bind_console", "bind_achievements",
+                                              // rexglue v0.11's, locked unbound
+                                              // (sdk_overlays.h)
+                                              "ui.bind.settings", "ui.bind.debug",
+                                              "ui.bind.console", "ui.bind.achievements"};
 
 // the SDK's settings a row of band3's sets for the player, so the SDK page
 // leaves them out rather than show a second way to the same thing, or one
@@ -44,6 +48,9 @@ constexpr std::string_view kBand3OwnedSdkSettings[] = {
     // ui.resolution, Renderer picks gpu.driver (band3's or the emulated GPU)
     "ui.video_mode_width", "ui.video_mode_height", "gpu.driver",
     "gpu.xenos.query_occlusion_fake_sample_count",
+    // Render scale is band3's resolution_scale, which sets both
+    // (src/Render/v011/resolution_scale.h)
+    "gpu.resolution_scale_x", "gpu.resolution_scale_y",
 };
 
 // where a registry category's rows go: the first that starts it

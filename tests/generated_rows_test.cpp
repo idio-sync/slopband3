@@ -376,11 +376,28 @@ TEST_CASE("the SDK's settings a band3 row sets aren't on the SDK page, by v0.11'
         Cvar("ui.video_mode_refresh_rate", "ui", ValueType::kFloat),
         Cvar("gpu.driver", "gpu", ValueType::kString),
         Cvar("gpu.xenos.query_occlusion_fake_sample_count", "gpu.xenos", ValueType::kInt),
+        // Render scale sets both (band3's resolution_scale, resolution_scale.h)
+        Cvar("gpu.resolution_scale_x", "gpu", ValueType::kInt),
+        Cvar("gpu.resolution_scale_y", "gpu", ValueType::kInt),
         Cvar("gpu.present_dither", "gpu"),
     };
     const GeneratedRows generated(registry, kTable);
     CHECK(Names(generated.Rows(), Category::kSdk) ==
           std::vector<std::string>{"gpu.present_dither", "ui.video_mode_refresh_rate"});
+}
+
+// v0.11's overlay hotkeys band3 locks unbound (sdk_overlays.h), as main drops
+// v0.10's binds for them: they'd change nothing
+TEST_CASE("the SDK's overlay hotkeys aren't on the SDK page") {
+    const std::vector<RegistryCvar> registry = {
+        Cvar("ui.bind.settings", "Input/Keybinds/System", ValueType::kString),
+        Cvar("ui.bind.debug", "Input/Keybinds/System", ValueType::kString),
+        Cvar("ui.bind.console", "Input/Keybinds/System", ValueType::kString),
+        Cvar("ui.bind.achievements", "Input/Keybinds/System", ValueType::kString),
+        Cvar("bind_pause_menu", "Input/Keybinds/System", ValueType::kString),
+    };
+    const GeneratedRows generated(registry, kTable);
+    CHECK(Names(generated.Rows(), Category::kSdk) == std::vector<std::string>{"bind_pause_menu"});
 }
 
 TEST_CASE("band3's key binds join a registry that hasn't got them yet, as RegisterBind registers them") {

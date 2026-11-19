@@ -99,7 +99,7 @@ constexpr std::array kV010SdkOptions = {
     "readback_resolve_half_pixel_offset",
     "render_target_path_d3d12",
     "render_target_path_vulkan",
-    "resolution_scale",
+    // (resolution_scale is band3's again: src/Render/v011/resolution_scale.h)
     "resolve_resolution_scale_fill_half_pixel_offset",
     "rexcrt_heap_enable",
     "rexcrt_heap_size_mb",

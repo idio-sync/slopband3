@@ -54,6 +54,7 @@ REXCVAR_DECLARE(std::string, update_check);
 // Band3/Graphics
 REXCVAR_DECLARE(std::string, renderer);
 REXCVAR_DECLARE(int32_t, rnd_sync);
+REXCVAR_DECLARE(int32_t, resolution_scale);
 REXCVAR_DECLARE(bool, disable_approximate_lights);
 REXCVAR_DECLARE(bool, disable_hair_shader);
 REXCVAR_DECLARE(bool, compress_character_textures);

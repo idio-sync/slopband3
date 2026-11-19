@@ -224,6 +224,15 @@ REXCVAR_DEFINE_STRING(renderer, band3::settings::kDefaultRenderer, "Band3/Graphi
     "there only in a run with it) to emulated and both")
     .allowed({"native", "emulated", "both"});
 
+// Render scale: v0.10's SDK setting of that name, band3's on rexglue v0.11,
+// which has only the emulated GPU's two draw scales; band3 sets both from it as
+// it starts (src/Render/v011/resolution_scale.h)
+REXCVAR_DEFINE_INT32(resolution_scale, 1, "Band3/Graphics",
+    "How many times the console's 1280 x 720 the emulated GPU draws each way "
+    "(gpu.resolution_scale_x and _y, which win when set themselves)")
+    .range(1, 8)
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_INT32(rnd_sync, 1, "Band3/Graphics",
     "Vertical sync: -1 = don't override, 0 = off, 1 = on")
     .range(-1, 1)

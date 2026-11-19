@@ -18,6 +18,9 @@ constexpr const char* kResolutionScaleCvars[] = {
     "resolution_scale",
     "draw_resolution_scale_x",
     "draw_resolution_scale_y",
+    // rexglue v0.11's names for them
+    "gpu.resolution_scale_x",
+    "gpu.resolution_scale_y",
 };
 
 #ifndef _WIN32

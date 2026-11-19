@@ -133,7 +133,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `anisotropic_override`<br>Texture filtering | `3` | `-1` Default, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Forces anisotropic filtering for eligible textures. Higher values keep textures sharper at oblique angles, but increase texture sampling cost.  -1 = No override   0 = Disable anisotropic filtering   1 = Force 1x anisotropic filtering   2 = Force 2x anisotropic filtering   3 = Force 4x anisotropic filtering   4 = Force 8x anisotropic filtering   5 = Force 16x anisotropic filtering |
 | `native_max_height`<br>Render size cap | `0` | `0` to `4320`; `0` Window's size, `360` 360p, `480` 480p, `540` 540p, `720` 720p, `1080` 1080p, `1440` 1440p, `2160` 4K | Native renderer (renderer native or both): the most lines it draws: a window taller than this has its picture drawn this tall and scaled up to fill it, for 4K on a GPU that can't draw it at full size. 0 = the window's size |
 | `native_view_shadow_scale`<br>Shadows | `1` | `1` Game's (512), `2` High (1024), `3` Higher (1536), `4` Highest (2048) | Draw the characters' self-shadow maps this many times the game's 512x512 in the native renderer and the native view (experimental): sharper shadow edges. 1 = the game's |
-| `resolution_scale`<br>Render scale | `1` | `1` to `8` (x) | Draw resolution scale for both X and Y axes (same as setting draw_resolution_scale_x and draw_resolution_scale_y) *Applies at the next start.* |
+| `resolution_scale`<br>Render scale | `1` | `1` to `8` (x) | How many times the console's 1280 x 720 the emulated GPU draws each way (gpu.resolution_scale_x and _y, which win when set themselves) *Applies at the next start.* |
 
 ### Effects
 

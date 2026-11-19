@@ -66,10 +66,12 @@
 #include "Input/mouse_menus_driver.h"
 #include "Input/v011/band3_input_driver.h"
 #include "Render/v011/band3_gpu_driver.h"
+#include "Render/v011/resolution_scale.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/game_data_check.h"
 #include "Launcher/launcher_cvars.h"
 #include "Launcher/launcher_dialog.h"
+#include "Launcher/sdk_overlays.h"
 #include "Launcher/launcher_platform.h"
 #include "Launcher/launcher_start.h"
 #include "Launcher/launcher_style.h"
@@ -146,6 +148,22 @@ class Band3App : public rex::app::TitleApp {
       map(REXCVAR_GET(renderer));
       rex::cvar::RegisterChangeCallback("renderer", [map](std::string_view, std::string_view value) { map(value); });
     }
+    // Render scale (band3's resolution_scale) sets the emulated GPU's two draw
+    // scales at the title layer, now and as band3.toml, the environment and the
+    // command line set it, as renderer does gpu.driver; the GPU reads them as
+    // it starts, so later changes wait for the next start
+    {
+      auto scale = [](int32_t value) {
+        band3::render::ApplyResolutionScale(rex::GetSettingsRegistry(), value);
+      };
+      scale(REXCVAR_GET(resolution_scale));
+      rex::cvar::RegisterChangeCallback("resolution_scale", [scale](std::string_view, std::string_view value) {
+        scale(std::atoi(std::string(value).c_str()));
+      });
+    }
+    // the SDK's own overlays (its settings menu, debug overlay, console and
+    // achievements list) are band3's instead: their hotkeys locked unbound
+    band3::launcher::TurnOffSdkOverlays(settings);
     // the emulated GPU reads its resolves back (v0.10's d3d12_readback_resolve in
     // the manifest), for LockBitmap's reads in the Art Library and elsewhere
     (void)settings.SetText(rex::SettingLayer::kTitle, "gpu.xenos.readback_resolve", "fast");
