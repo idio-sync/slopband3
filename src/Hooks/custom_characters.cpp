@@ -8,11 +8,13 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include "custom_characters.h"
+#include "src/Game/classic_characters_model.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
 #include "src/Hooks/milo_scene_paths.h"
@@ -264,7 +266,73 @@ void AddCustomCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
     }
 }
 
+// classic characters (classic_characters_model.h): prefab name -> the name shown
+std::mutex g_classic_mutex;
+std::map<std::string, std::string> g_classic_names;
+
+// Adds each saved classic character to the prefabs, as it was saved: its
+// prefab, gender, face, outfit and instruments are Rock Band 3's own pieces,
+// so nothing else of the game's is touched.
+void AddClassicCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
+    namespace classic = band3::classic_characters;
+    std::vector<std::string> names;
+    for (const std::string& file : band3::GameFolderFiles(classic::kFolder)) {
+        if (classic::IsCharacterFile(file)) names.push_back(file);
+    }
+    std::sort(names.begin(), names.end());
+    size_t added = 0;
+    for (const std::string& name : names) {
+        PPCContext call = CallContext(ctx, 0x400);
+        call.r3.u64 = prefabs;
+        call.r4.u64 = StackString(ctx, base, 0x300, name);
+        call.r5.u64 = 0;
+        ObjectDir__FindObject(call, base);
+        if (call.r3.u32) {
+            REXLOG_WARN("Classic character: {} is a prefab the game has already, so it isn't added", name);
+            continue;
+        }
+        const std::string path = std::string(classic::kFolder) + "/" + name;
+        const auto bytes = band3::ReadGameFile(path);
+        const auto note = bytes ? classic::SavedNote(*bytes) : std::nullopt;
+        if (!note) {
+            REXLOG_WARN("Classic character: {} isn't a saved character (BandCharDesc rev 0x11 with a name)", path);
+            continue;
+        }
+        call = CallContext(ctx, 0x400);
+        BandCharDesc__NewObject(call, base);
+        const uint32_t object = call.r3.u32;
+        if (!object) continue;
+        const uint32_t desc = object - kBandCharDesc_ObjectOffset;
+        if (Load32(base, Load32(base, desc + kBandCharDesc_Vtable2) + 4) + 8 != kBandCharDesc_ObjectOffset) {
+            REXLOG_ERROR("Classic character: a BandCharDesc isn't laid out as expected, so none are added");
+            return;
+        }
+        if (!LoadDescription(ctx, base, object, path)) {
+            REXLOG_WARN("Classic character: {} couldn't be read", path);
+            continue;
+        }
+        const uint32_t symbol = MakeSymbol(ctx, base, name);
+        call = CallContext(ctx, 0x400);
+        call.r4.u64 = symbol;
+        call.r5.u64 = prefabs;
+        CallVirtual(call, base, object, kObject_SetName);
+        {
+            std::lock_guard lock(g_classic_mutex);
+            g_classic_names[name] = *note;
+        }
+        added++;
+    }
+    if (added) REXLOG_INFO("Classic characters: {} added to the game's characters", added);
+}
+
 }  // namespace
+
+const char* band3::ClassicCharacterName(const char* prefab) {
+    if (!prefab) return nullptr;
+    std::lock_guard lock(g_classic_mutex);
+    const auto it = g_classic_names.find(prefab);
+    return it == g_classic_names.end() ? nullptr : it->second.c_str();
+}
 
 std::vector<std::string> band3::CustomCharacters() {
     std::lock_guard lock(g_mutex);
@@ -324,6 +392,7 @@ extern "C" REX_FUNC(DirLoader__LoadObjects) {
         return;
     }
     AddCustomCharacters(ctx, base, prefabs);
+    AddClassicCharacters(ctx, base, prefabs);
     ctx.r3.u64 = prefabs;
 }
 

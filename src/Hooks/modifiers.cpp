@@ -14,6 +14,7 @@
 #include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/custom_characters.h"
 #include "src/Hooks/overshell_power_off.h"
 
 // RB3Enhanced's six modifiers: added to the game's list when ModifierMgr is
@@ -158,6 +159,8 @@ extern "C" REX_FUNC(Locale__Localize)
     if (!label) label = band3::overshell_lan_play::FallbackName(name);
     // the overshell's Turn Off Controller (overshell_power_off.h)
     if (!label) label = band3::overshell_power_off::FallbackName(name);
+    // a classic (Rock Band 1/2) character's name (custom_characters.h)
+    if (!label) label = band3::ClassicCharacterName(name);
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
