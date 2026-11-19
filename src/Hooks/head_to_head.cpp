@@ -251,6 +251,8 @@ extern "C" REX_FUNC(GameMode__SetMode) {
     const std::string mode = name ? rex::memory::GuestPtr<const char*>(base, name) : "";
     band3::test::GameState::Get().SetGameMode(mode);
     const auto after = band3::head_to_head::KindOfMode(mode);
+    // the gauge's lettering read now, in the menus, not as the song comes up
+    if (after != band3::head_to_head::Kind::kNone) band3::head_to_head::gauge::WantLettering();
     if (after != before) {
         if (after != band3::head_to_head::Kind::kNone) {
             REXLOG_INFO("Head to Head: game mode {}", mode);
@@ -727,12 +729,14 @@ void ForgetTurnsPlayed();
 // The gauge's (below): the script making the label that marks the rope's
 // place and noting where the gauge's labels are; the snapshot for the UI
 // thread, filled each frame (with `standings` every kReadoutFrames) or hidden;
-// a new song for it (its motion starts afresh)
+// a new song for it (its motion starts afresh); the labels it watches
+// forgotten (the song's over)
 std::string GaugeScript(const std::vector<Standing>& standings);
 void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
                 const std::vector<Standing>* standings);
 void HideGauge(const char* why);
 void NewGaugeSong(bool restart);
+void ForgetGaugeLabels();
 
 // a ranks above b: the higher accuracy, compared exactly (hits over notes),
 // then the higher score; 0 when level on both
@@ -990,6 +994,7 @@ void band3::head_to_head::OnSongStart() {
 
 void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
     g_in_song = false;
+    ForgetGaugeLabels();
     if (!g_readouts_made) return;
     g_readouts_made = false;
     RunScriptInMainDir(ctx, base, HideReadoutsScript());
@@ -1010,7 +1015,7 @@ void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
     if (!hud && kind != Kind::kTug) return GaugeFrame(ctx, base, kind, nullptr);
     static std::vector<Standing> standings;  // kept for its room; game thread
     Collect(ctx, base, kind, standings);
-    if (standings.empty()) return HideGauge("no_players");
+    if (standings.empty()) return GaugeFrame(ctx, base, kind, &standings);  // hidden: no_players
     if (kind == Kind::kTug) FollowTurns(ctx, base, standings, false);
     if (!hud) return GaugeFrame(ctx, base, kind, nullptr);
     Rank(standings, kind);
@@ -1498,8 +1503,16 @@ struct TurnPlay {
     int hits = -1;
 };
 std::vector<TurnPlay> g_turn_play;
-int g_turn = -1;  // the turn the song is in
-float g_turn_clock = -1e9f;
+// the turn the song is in: it only goes forward within a play-through (RB3
+// rewinds the song a little on resuming from its pause menu, and its clock
+// reads 0 while the stream seeks), back to -1 when the song starts over
+int g_turn = -1;
+// Game::Restart has just started the song over: the turns aren't followed
+// until the song's clock is back before the second turn, in case it still
+// reads the old place for a frame or two (logged, with how many readings
+// that took)
+bool g_turns_restarted = false;
+int g_restart_readings = 0;
 
 // the hits in turn t of its owner, standing at `s` now, kept to the turn's
 // notes (a judgement or two past it may have landed by the time it's read)
@@ -1511,7 +1524,10 @@ int HitsInTurn(const TurnPlay& play, const Standing& s, int notes) {
 // Follows the song through its turns: a turn starts when the song reaches it
 // and is over once its owner's notes in it are all judged, or kTurnOverMs into
 // the next (late judgements of a turn's last notes land after the next starts).
-// With `song_over`, every turn started is over.
+// With `song_over`, every turn started is over. The song going back (a resume
+// from the pause menu rewinds it) changes nothing: turns over stay over, and
+// the song stays in the turn it reached. Only a new set of turns (a new song)
+// or ForgetTurnsPlayed (Game::Restart) starts them afresh.
 void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
                  bool song_over) {
     const Standing* owner[2] = {nullptr, nullptr};
@@ -1524,17 +1540,32 @@ void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standin
     const TugSong& song = g_tug;
     if (song.turns.empty()) return;
     const size_t count = song.turns.size();
-    if (g_turn_play.size() != count || now + 1000.0f < g_turn_clock) {
-        // a new song, or the song started over
+    if (g_turn_play.size() != count) {
+        // a new song, or the song started over (ForgetTurnsPlayed)
         g_turn_play.assign(count, {});
         g_turn = -1;
     }
-    g_turn_clock = now;
+    if (g_turns_restarted && !song_over) {
+        g_restart_readings++;
+        if (count > 1 && now >= song.start_ms[1]) {
+            if (g_restart_readings == 1) {
+                REXLOG_INFO("Tug of War: the song's clock reads {:.0f} ms after the (re)start; "
+                            "waiting for it to go back",
+                            now);
+            }
+            return;
+        }
+        REXLOG_INFO("Tug of War: following the turns from {:.0f} ms, reading {} after the "
+                    "(re)start",
+                    now, g_restart_readings);
+        g_turns_restarted = false;
+    }
 
     int current = 0;
     for (size_t t = 1; t < count; t++) {
         if (song.start_ms[t] <= now) current = static_cast<int>(t);
     }
+    current = std::max(current, g_turn);  // never back (a rewind, a seek's 0)
     for (int t = 0; t <= current; t++) g_turn_play[t].started = true;
     for (size_t t = 0; t < count; t++) {
         TurnPlay& play = g_turn_play[t];
@@ -1592,12 +1623,14 @@ void PublishTug(const std::vector<Standing>& standings) {
     band3::test::GameState::Get().SetTug(std::move(out));
 }
 
-// the turns played, forgotten: the song starts over
+// the turns played, forgotten: the song starts over (Game::Restart), and its
+// clock may read the old place for a moment
 void ForgetTurnsPlayed() {
     std::lock_guard lock(g_tug_mutex);
     g_turn_play.clear();
     g_turn = -1;
-    g_turn_clock = -1e9f;
+    g_turns_restarted = true;
+    g_restart_readings = 0;
 }
 
 void ForgetTug() {
@@ -1606,7 +1639,8 @@ void ForgetTug() {
     g_markers.clear();
     g_turn_play.clear();
     g_turn = -1;
-    g_turn_clock = -1e9f;
+    g_turns_restarted = false;
+    g_restart_readings = 0;
 }
 
 }  // namespace
@@ -1788,10 +1822,6 @@ std::string MeterResultScript(const std::vector<Standing>& standings) {
 
 namespace gauge = band3::head_to_head::gauge;
 
-// BandUI (UIManager): the current UIScreen* +0x2C; a UIScreen's name +0x18
-constexpr uint32_t kTheBandUI = 0x82DFD2B0;
-constexpr uint32_t kBandUICurrentScreen = 0x2C;
-constexpr uint32_t kUIScreenName = 0x18;
 // the rope's place counts as on screen this many frames after its last draw
 constexpr uint64_t kAnchorFrames = 8;
 
@@ -1814,6 +1844,8 @@ uint64_t g_gauge_frame = 0;
 
 // the snapshot as the game thread keeps it, handed to gauge::TheFeed()
 gauge::Snapshot g_gauge;
+// the last figures found the band not two players: hidden until they are
+bool g_gauge_no_players = false;
 // the players' names, as last read for these band slots (0-3)
 std::array<int, 2> g_gauge_name_slots{-1, -1};
 std::array<std::string, 2> g_gauge_names;
@@ -1888,13 +1920,6 @@ void ReadGaugeNames(PPCContext& ctx, uint8_t* base, const Standing& left, const 
     g_gauge_name_slots = slots;
 }
 
-// the UIScreen up, by name
-std::string_view ScreenName(uint8_t* base) {
-    const uint32_t screen = REX_LOAD_U32(kTheBandUI + kBandUICurrentScreen);
-    const uint32_t name = screen ? REX_LOAD_U32(screen + kUIScreenName) : 0;
-    return name ? rex::memory::GuestPtr<const char*>(base, name) : "";
-}
-
 // the turn being played: its index (-1 none), the count, its owner (0 or 1;
 // -1 none), and how many are over
 struct TurnNow {
@@ -1956,12 +1981,23 @@ void HideGauge(const char* why) {
     Hide(why);
 }
 
+// the labels the gauge watches, forgotten: the next figures look them up
+// again (a song's labels can be freed with its track panel, and another
+// object made at the same address)
+void ForgetGaugeLabels() {
+    for (int i = 0; i < kGaugeLabels; i++) {
+        g_gauge_labels[i] = 0;
+        g_gauge_drawn[i].seen = false;
+    }
+}
+
 void NewGaugeSong(bool restart) {
     const uint32_t song = g_gauge.song + 1;
     g_gauge = {};
     g_gauge.song = song;
     g_gauge.hidden = "starting";
-    for (DrawnLabel& d : g_gauge_drawn) d.seen = false;
+    g_gauge_no_players = false;
+    ForgetGaugeLabels();
     if (!restart) g_gauge_name_slots = {-1, -1};
     PublishGauge(true);
 }
@@ -1975,10 +2011,13 @@ void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
         // the figures, with the readouts'
         harness = true;
         const auto [left, right] = Sides(*standings);
+        g_gauge_no_players = !left;
         if (!left) return Hide("no_players");
         for (int i = 0; i < kGaugeLabels; i++) {
             const uint32_t label = ObjectVariable(ctx, base, kGaugeVariables[i]);
             if (g_gauge_labels[i].exchange(label) != label) {
+                // another object: where the last one drew says nothing of it
+                g_gauge_drawn[i].seen = false;
                 REXLOG_INFO("Head to Head: the gauge watches {} at {:08X}", kGaugeVariables[i], label);
             }
         }
@@ -2008,6 +2047,9 @@ void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
         }
         gauge::Finish(g_gauge);
     }
+    // the last figures' failure holds between them (the frames without
+    // standings would show the figures from before)
+    if (g_gauge_no_players) return Hide("no_players");
     if (g_gauge.mode == gauge::Mode::kNone) return Hide("starting");
 
     // where the game last drew the rope's place and the readouts
@@ -2025,7 +2067,7 @@ void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
     const char* why = "";
     if (band3::song_pause::Paused()) {
         why = "paused";
-    } else if (!gauge::SongScreen(ScreenName(base))) {
+    } else if (!band3::song_pause::OnGameplayScreen(base)) {
         why = "screen";
     } else if (!g_gauge.anchored) {
         why = "no_anchor";

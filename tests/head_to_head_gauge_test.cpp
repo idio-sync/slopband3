@@ -111,16 +111,6 @@ TEST_CASE("Tug of War's lean comes as given, the playing side marked") {
     CHECK(Leader(1e-12) == -1);
 }
 
-TEST_CASE("the screens a song is played on") {
-    CHECK(SongScreen("game_screen"));
-    CHECK(SongScreen("practice_game_screen"));
-    CHECK_FALSE(SongScreen("coop_endgame_screen"));
-    CHECK_FALSE(SongScreen("game_restart_screen"));
-    CHECK_FALSE(SongScreen("mydta_start_in_game_screen"));
-    CHECK_FALSE(SongScreen("song_select_screen"));
-    CHECK_FALSE(SongScreen(""));
-}
-
 TEST_CASE("the layout: 21% of the frame wide, the tube on the rope's centre") {
     const Layout l = GaugeLayout();
     CHECK(kUnit == 12.8f);

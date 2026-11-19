@@ -58,19 +58,14 @@ uint32_t Load32(uint8_t* base, uint32_t addr) {
     return *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, addr);
 }
 
-// A song being played, where Start pauses it: game_screen, practice_game_screen
-// and the trainers' like them, but not the results (coop_endgame_screen), a
-// restart's screen, or Deluxe's loading screens before a song
-// (mydta_start_in_game_screen)
-bool GameplayScreen(uint8_t* base) {
+}
+
+// the screen up is a song being played (input::GameplayScreen)
+bool OnGameplayScreen(uint8_t* base) {
     const uint32_t screen = Load32(base, kTheBandUI + kBandUI_CurrentScreen);
     const uint32_t name = screen ? Load32(base, screen + kUIScreen_Name) : 0;
     if (!name) return false;
-    const std::string_view text = rex::memory::GuestPtr<const char*>(base, name);
-    return text.ends_with("game_screen") && text.find("endgame") == std::string_view::npos &&
-           text.find("restart") == std::string_view::npos && !text.ends_with("in_game_screen");
-}
-
+    return input::GameplayScreen(rex::memory::GuestPtr<const char*>(base, name));
 }
 
 void Pause() {
@@ -121,7 +116,7 @@ void ResetPaused() {
 
 void AddPress(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     if (user >= input::SongPause::kPlayers) return;
-    const bool gameplay = render::InSong() && GameplayScreen(base);
+    const bool gameplay = render::InSong() && OnGameplayScreen(base);
     // for the MIDI keyboard, whose lowest octave is buttons outside a song
     input::SetSongOnScreen(gameplay);
     g_gameplay.store(gameplay, std::memory_order_relaxed);

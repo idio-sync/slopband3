@@ -454,3 +454,46 @@ offscreen window):
 a real CRT/MiSTer; the gauge at other window shapes than 16:9, 1542x790 (filled) and 4:3;
 very long profile names in a real run (the fitting is unit-tested); the motion-off jump seen
 directly at a turn's end (unit-tested; the off-state shots show the steady gem).
+
+### Review fixes (2026-11-19)
+
+A code review's findings, each checked against the code first; all held.
+
+- **Resuming from RB3's pause menu wiped Tug of War's turns** (found in step 2, above). The
+  clock check in `FollowTurns` is gone (`g_turn_clock` with it): turns over stay over whatever the
+  song's clock does, and the turn the song is in only goes forward within a play-through
+  (`g_turn = max(g_turn, current)`), so a resume's rewind across a turn's start, or the clock's 0
+  while the stream seeks, doesn't flip the gauge's TURN n / PLAYING back. Only a new set of turns
+  (a new song) or `ForgetTurnsPlayed` (the `Game::Restart` hook: the pause menu's Restart, the
+  results', and each song's start) starts them afresh. In case the clock still read the old
+  place just after a restart, the hook sets a one-shot flag and `FollowTurns` waits until the
+  clock is back before the second turn's start, logging the first reading. Seen: the first
+  reading after the pause menu's Restart, as after each song's start, is already 0 ms
+  ("following the turns from 0 ms, reading 1 after the (re)start"), so the wait is a guard that
+  never waits here.
+- **The gauge flickered with old figures when the band wasn't two players** (a player
+  quarantined, or none in a Score Duel): the figures' frame hid it (`no_players`) and the frames
+  between showed it from the last figures. The failure now holds (`g_gauge_no_players`) until
+  figures succeed again; `RunFrame`'s no-players case goes through `GaugeFrame` too.
+- **The watched labels' addresses were never cleared**: they're zeroed at a song's end and at
+  each `NewGaugeSong` (with each `seen`), and a looked-up address that changes clears that
+  label's `seen`, so a freed label's last place isn't taken for the new one's.
+- **Cleanups:** the lettering's font read starts when a Head to Head mode is picked
+  (`gauge::WantLettering` from the `GameMode::SetMode` hook; the dialog starts the load on the
+  next UI frame, its own thread asking the game thread for the file), in the menus rather than as
+  the highways come up; the first draw still starts it if nothing asked. The lettering's textures
+  are each marked with the frame they were last drawn in, and past 48 those not drawn this frame
+  go, instead of the whole cache. The UI frame works out the ends' and the head line's fitting
+  and widths only when the names, who's playing, the title or the gold text change (they ran
+  `SetLine` a dozen times a frame); `ReadoutGem` keeps one `GaugeLayout`; the label draw hook
+  takes the box round the four corners without a vector. `gauge::SongScreen` is gone: the gauge
+  asks `song_pause::OnGameplayScreen`, whose rule is `input::GameplayScreen` (src/Input/
+  song_pause.h, unit-tested there), shared with the pause hook.
+- **The harness:** `tug_hits=<turn>:<hits>|all` (turn n's hits once over, -1 before; `all` for
+  every note) and `tug_slot_hits=<slot>:all|none` (a band slot's turns over, one at least, each
+  hit every note or none). `head_to_head_tow.b3t` now pauses and resumes once two turns are over
+  and expects them unchanged (`tug_slot_hits=1:all`, `tug_slot_hits=4:none`, the meter toward
+  player 1), then takes the pause menu's Restart and expects the turns over again from none
+  (`tug_hits=1:-1`, `tug_hits=2:-1`, the meter centred) before the song plays out as before.
+  Which player has the first turn isn't the same from run to run (one run gave it to slot 1,
+  the next to slot 4), so the checks go by slot, not by turn.

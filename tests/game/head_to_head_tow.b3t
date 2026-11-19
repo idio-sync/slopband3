@@ -4,7 +4,8 @@
 # theirs. Each turn has notes for its player only (the other's highway is
 # empty), turns alternate, the meter moves toward player 1 after their turns,
 # player 1 wins, the results say so with where the meter ended, and nothing
-# reaches the profile. Starts on the main menu (main_hub_screen) with player 1
+# reaches the profile. Partway, a pause and resume keeps the turns over, and
+# the pause menu's Restart starts them over. Starts on the main menu (main_hub_screen) with player 1
 # joined, the cursor on Play Now and no menu open, on Rock Band 3 Deluxe:
 #   python tools/band3ctl.py --port <n> launch --fresh -- --test_score_history=<file>
 #   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
@@ -91,8 +92,40 @@ wait tug_meter=1 timeout=10s
 expect gauge=shown
 sleep 3s
 screenshot h2h-tow-p1-turn
+# resuming from the pause menu, which rewinds the song a little, leaves the
+# turns over as they were: player 1's all hit, player 2's none (either may
+# have had the first turn)
+wait tug_turns=2 timeout=10s
+expect tug_slot_hits=1:all
+expect tug_slot_hits=4:none
+p2 press start
+wait paused timeout=5s
+sleep 1s
+p2 press green until gauge=shown every=2s timeout=15s
+sleep 3s
+expect tug_turns=2
+expect tug_slot_hits=1:all
+expect tug_slot_hits=4:none
+expect tug_meter=1
+state
+# Restart, the pause menu's second (and yes): the turns start over, none of
+# them over and the meter centred, then followed as before
+p2 press start
+wait paused timeout=5s
+sleep 1s
+p2 press down
+sleep 300ms
+p2 press green
+sleep 1s
+p2 press green
+wait tug_hits=1:-1 timeout=20s
+expect tug_hits=2:-1
+expect tug_meter=centre
+state
+wait gauge=shown timeout=60s
+wait tug_turn=4 timeout=120s
 # four turns over, each with its player's notes alone, alternating
-wait tug_turns=4 timeout=180s
+wait tug_turns=4 timeout=240s
 state
 
 wait screen=coop_endgame_screen timeout=300s

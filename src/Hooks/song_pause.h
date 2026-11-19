@@ -24,6 +24,9 @@ bool Paused();    // the song is paused (Game::UpdatePausedState)
 bool Gameplay();  // a song is on its gameplay screen, where Start pauses it
 bool Busy();      // a Pause or Resume is still pressing Start
 bool PausedByBand3();
+// the game's screen up is a song being played, where Start pauses it
+// (input::GameplayScreen); the game thread
+bool OnGameplayScreen(uint8_t* base);
 // band3's pause menu says whether it's up (it has the controllers, and its pause)
 void SetMenuOpen(bool open);
 bool MenuOpen();

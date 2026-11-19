@@ -1982,6 +1982,32 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         }
         c.kind = Condition::Kind::kTugMeter;
         c.slot = *slot;
+    } else if (text.starts_with("tug_hits=")) {
+        const std::string_view value = text.substr(9);
+        const size_t colon = value.find(':');
+        auto turn = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view hits =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        auto n = hits == "all" ? std::optional<int>(0) : ParseNumber<int>(hits);
+        if (!turn || *turn < 1 || !n || *n < -1) {
+            return "tug_hits= takes <turn from 1>:<hits|all|-1>, e.g. tug_hits=2:0";
+        }
+        c.kind = Condition::Kind::kTugHits;
+        c.turn = *turn;
+        c.hits = *n;
+        c.all_hits = hits == "all";
+    } else if (text.starts_with("tug_slot_hits=")) {
+        const std::string_view value = text.substr(14);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view hits =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        if (!slot || *slot < 1 || *slot > 4 || (hits != "all" && hits != "none")) {
+            return "tug_slot_hits= takes <band slot 1-4>:<all|none>, e.g. tug_slot_hits=1:all";
+        }
+        c.kind = Condition::Kind::kTugSlotHits;
+        c.slot = *slot;
+        c.all_hits = hits == "all";
     } else if (text.starts_with("gauge=")) {
         c.kind = Condition::Kind::kGauge;
         c.text = text.substr(6);
@@ -2004,7 +2030,7 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
                "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
-               "tug_turn=, tug_turns=, tug_meter=, gauge=, "
+               "tug_turn=, tug_turns=, tug_meter=, tug_hits=, tug_slot_hits=, gauge=, "
                "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
@@ -2110,6 +2136,23 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     }
     case Condition::Kind::kTugMeter:
         return !state.tug.turns.empty() && state.tug.meter_slot == condition.slot;
+    case Condition::Kind::kTugHits: {
+        // turn n's hits as followed: -1 until it's over
+        const auto& turns = state.tug.turns;
+        if (static_cast<size_t>(condition.turn) > turns.size()) return false;
+        const TugTurn& t = turns[static_cast<size_t>(condition.turn - 1)];
+        return condition.all_hits ? t.hits >= 0 && t.hits == t.notes : t.hits == condition.hits;
+    }
+    case Condition::Kind::kTugSlotHits: {
+        // the band slot's turns over (one at least) each hit all its notes, or none
+        int over = 0;
+        for (const TugTurn& t : state.tug.turns) {
+            if (t.slot != condition.slot || t.hits < 0) continue;
+            if (t.hits != (condition.all_hits ? t.notes : 0)) return false;
+            over++;
+        }
+        return over > 0;
+    }
     case Condition::Kind::kGauge:
         // Head to Head's gauge shown, hidden, or hidden for that reason
         if (condition.text == "shown") return state.gauge.show;

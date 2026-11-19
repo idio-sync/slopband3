@@ -110,12 +110,6 @@ std::string SubText(const Snapshot& s);
 // either mode each side's `leads`, the title and the gold text
 void Finish(Snapshot& s);
 
-// whether a screen (its UIScreen name) is a song being played, as
-// song_pause.cpp's GameplayScreen tells: game_screen, practice_game_screen and
-// the like, not the results (coop_endgame_screen), a restart's screen or
-// Deluxe's loading screens (mydta_start_in_game_screen)
-bool SongScreen(std::string_view screen);
-
 // The hand-off: the game thread sets, the UI thread gets a copy. Any thread.
 class Feed {
 public:
@@ -127,6 +121,13 @@ private:
     Snapshot snapshot_;
 };
 Feed& TheFeed();
+
+// The lettering's font is read on a thread of its own, which has the game
+// thread read the file (head_to_head_gauge_dialog.cpp): asked for when a Head
+// to Head mode is picked, in the menus, rather than the first time the gauge
+// shows, as the song's highways come up. Any thread.
+void WantLettering();
+bool LetteringWanted();
 
 // The layout ---------------------------------------------------------------------
 //

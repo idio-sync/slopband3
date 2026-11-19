@@ -739,3 +739,10 @@ not these changes. Unit tests pass.
 Left: the results' per-player lines are logged twice per song, as before the fixes (the results
 are filled a second time; not looked into). With the song marked over, the second pass no longer
 touches the turns.
+
+**Later (the gauge's review, 2026-11-19):** step 5's rule that the turns start over "when the
+song's clock goes back" is gone: RB3 rewinds the song on resuming from its pause menu, which
+wiped every turn played. Now only `Game::Restart` (a restart, from the pause menu or the results,
+and each song's start) or a new song starts the turns over; the pause menu's Restart is now
+checked in `head_to_head_tow.b3t`. See the [gauge's progress](2026-11-19-head-to-head-gauge-design.md#review-fixes-2026-11-19).
+

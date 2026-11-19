@@ -346,3 +346,13 @@ TEST_CASE("forgetting the pause leaves the song paused") {
     pause.Resume();
     CHECK(game.Pass(pause, t0 + 1s) == 0);
 }
+
+TEST_CASE("the screens a song is played on, where Start pauses it") {
+    CHECK(GameplayScreen("game_screen"));
+    CHECK(GameplayScreen("practice_game_screen"));
+    CHECK_FALSE(GameplayScreen("coop_endgame_screen"));
+    CHECK_FALSE(GameplayScreen("game_restart_screen"));
+    CHECK_FALSE(GameplayScreen("mydta_start_in_game_screen"));
+    CHECK_FALSE(GameplayScreen("song_select_screen"));
+    CHECK_FALSE(GameplayScreen(""));
+}

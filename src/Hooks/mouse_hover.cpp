@@ -4,6 +4,7 @@
 #include <rex/logging.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
+#include <algorithm>
 #include <bit>
 #include <condition_variable>
 #include <cstring>
@@ -678,9 +679,12 @@ extern "C" REX_FUNC(UILabel__DrawShowing)
         drawn.corners[i] = *at;
     }
     if (gauge) {
-        const auto box = band3::input::mouse_hover::Around(
-            std::vector<Vec2>(drawn.corners.begin(), drawn.corners.end()));
-        band3::head_to_head::OnGaugeLabelDrawn(object, box.min.x, box.min.y, box.max.x, box.max.y);
+        Vec2 lo = drawn.corners[0], hi = drawn.corners[0];
+        for (const Vec2& c : drawn.corners) {
+            lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)};
+            hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)};
+        }
+        band3::head_to_head::OnGaugeLabelDrawn(object, lo.x, lo.y, hi.x, hi.y);
     }
     if (record) g_labels_frame.push_back(drawn);
 }

@@ -34,7 +34,8 @@ constexpr int kFontReadTries = 5;
 constexpr float kPi = 3.14159265f;
 // anti-aliasing: each shape's edge fades out over this many window pixels
 constexpr float kFringe = 1.0f;
-// the lettering's textures kept, past which they're all made again
+// the lettering's textures kept: past this many, those not drawn this frame
+// go (Score Duel's gold text changes with the lead)
 constexpr size_t kMaxTexts = 48;
 
 // The font, read once on a thread of its own, since the game thread reads the
@@ -64,6 +65,7 @@ std::shared_ptr<FontLoad> StartFontLoad() {
             load->font = std::move(*font);
             load->texture = std::move(*texture);
             load->status = FontLoad::Status::kReady;
+            REXLOG_INFO("Head to Head gauge: read its lettering, {}", kFontPath);
         } else {
             REXLOG_WARN("Head to Head gauge: couldn't read {}{}, its lettering is in ImGui's font", kFontPath,
                         read ? "" : " (the game was busy)");
@@ -294,13 +296,33 @@ enum class Ink { kWhite, kGold };
 struct GaugeDialog::State {
     std::shared_ptr<FontLoad> font;
     Motion motion;
-    // a line's picture, made for its text, height, ink and shadows
+    // a line's picture, made for its text, height, ink and shadows, and the
+    // frame it was last drawn in
     struct Text {
         std::unique_ptr<rex::ui::ImmediateTexture> texture;
         int width = 0, height = 0, pad = 0;
+        uint64_t drawn = 0;
     };
     std::unordered_map<std::string, Text> texts;
     rex::ui::ImmediateDrawer* texts_drawer = nullptr;
+    uint64_t frame = 0;
+    // The lines' fitting and widths (each a SetLine), worked out again only
+    // when what they're for changes: the ends' (names, who's playing) and the
+    // head line's (title, gold text), in RB3's lettering or ImGui's
+    struct EndsFit {
+        bool valid = false, lettered = false;
+        std::array<std::string, 2> names;
+        int playing = -1;
+        Ends ends;
+        std::array<float, 2> name_w{};
+        float playing_w = 0;
+    } ends_fit;
+    struct HeadFit {
+        bool valid = false, lettered = false;
+        std::string title, sub;
+        float title_w = 0;
+        Fitted sub_fit;
+    } head_fit;
 };
 
 GaugeDialog::GaugeDialog(rex::ui::ImGuiDrawer* imgui_drawer, DrawerGetter drawer, std::function<bool()> covered)
@@ -312,6 +334,10 @@ GaugeDialog::GaugeDialog(rex::ui::ImGuiDrawer* imgui_drawer, DrawerGetter drawer
 GaugeDialog::~GaugeDialog() = default;
 
 void GaugeDialog::OnDraw(ImGuiIO& io) {
+    State& st = *state_;
+    // the lettering, read once a Head to Head mode is picked (LetteringWanted),
+    // or failing that the first time the gauge shows
+    if (!st.font && LetteringWanted()) st.font = StartFontLoad();
     if (hidden_ || (covered_ && covered_())) return;
     if (io.DisplaySize.x < 1 || io.DisplaySize.y < 1) return;
     const Snapshot s = TheFeed().Get();
@@ -321,7 +347,6 @@ void GaugeDialog::OnDraw(ImGuiIO& io) {
     // show; the window shows it too rather than the gauge over it, its title
     // between the gauge's
     if (s.mode == Mode::kTug && (REXCVAR_GET(crt_output) || REXCVAR_GET(vr))) return;
-    State& st = *state_;
     if (!st.font) st.font = StartFontLoad();
 
     // where the rope's centre is in the window, and how big a frame pixel is
@@ -359,7 +384,7 @@ void GaugeDialog::OnDraw(ImGuiIO& io) {
         st.texts.clear();
         st.texts_drawer = drawer;
     }
-    if (st.texts.size() > kMaxTexts) st.texts.clear();
+    st.frame++;
     const bool lettered = font_ready && drawer;
     // a line's width in frame pixels at `px`
     const Measure measure = [&](std::string_view text, float px, float tracking) -> float {
@@ -412,7 +437,8 @@ void GaugeDialog::OnDraw(ImGuiIO& io) {
             }
             found = st.texts.emplace(std::move(key), std::move(made)).first;
         }
-        const State::Text& t = found->second;
+        State::Text& t = found->second;
+        t.drawn = st.frame;
         if (!t.texture) return;
         const float letters = float(t.width - 2 * t.pad);
         const float left = std::round(right ? x - letters : x) - float(t.pad);
@@ -513,23 +539,45 @@ void GaugeDialog::OnDraw(ImGuiIO& io) {
     // the head line: the title on the left, the gold text on the right, on
     // one baseline
     const float title_top = l.head.Cy() - l.title_px / 2;
-    const float title_w = measure(s.title, l.title_px, kTitleTracking);
-    const Fitted sub = FitSub(s.sub, l.sub_px, l.head.W() - title_w - 0.5f * kUnit, measure);
+    State::HeadFit& head = st.head_fit;
+    if (!head.valid || head.lettered != lettered || head.title != s.title || head.sub != s.sub) {
+        head.valid = true;
+        head.lettered = lettered;
+        head.title = s.title;
+        head.sub = s.sub;
+        head.title_w = measure(s.title, l.title_px, kTitleTracking);
+        head.sub_fit = FitSub(s.sub, l.sub_px, l.head.W() - head.title_w - 0.5f * kUnit, measure);
+    }
+    const Fitted& sub = head.sub_fit;
     const float sub_px = l.sub_px * sub.scale;
     const float sub_top = title_top + kBaseline * (l.title_px - sub_px);
     text(s.title, at(l.head.x0, 0).x, at(0, title_top).y, l.title_px, kTitleTracking, Ink::kWhite, 1, false);
     text(sub.text, at(l.head.x1, 0).x, at(0, sub_top).y, sub_px, kSubTracking, Ink::kGold, 1, true);
 
     // the ends: each player's gem and name, PLAYING by the one whose turn it is
-    const Ends ends = FitEnds(l, {s.sides[kLeft].name, s.sides[kRight].name}, s.playing, measure);
+    State::EndsFit& fit = st.ends_fit;
+    if (!fit.valid || fit.lettered != lettered || fit.playing != s.playing ||
+        fit.names[kLeft] != s.sides[kLeft].name || fit.names[kRight] != s.sides[kRight].name) {
+        fit.valid = true;
+        fit.lettered = lettered;
+        fit.playing = s.playing;
+        fit.names = {s.sides[kLeft].name, s.sides[kRight].name};
+        fit.ends = FitEnds(l, fit.names, s.playing, measure);
+        for (int side : {kLeft, kRight}) {
+            fit.name_w[size_t(side)] =
+                measure(fit.ends.names[size_t(side)], l.name_px * fit.ends.scale, 0);
+        }
+        fit.playing_w = measure(kPlaying, l.playing_px * fit.ends.scale, kPlayingTracking);
+    }
+    const Ends& ends = fit.ends;
     const float name_px = l.name_px * ends.scale, playing_px = l.playing_px * ends.scale;
     for (int side : {kLeft, kRight}) {
         const Rect gem = EndGem(l, side);
         const bool playing = s.playing == side;
         Gem(dl, win(gem), side, playing ? d.glow : 0, u);
         const std::string& name = ends.names[size_t(side)];
-        const float name_w = measure(name, name_px, 0);
-        const float playing_w = measure(kPlaying, playing_px, kPlayingTracking);
+        const float name_w = fit.name_w[size_t(side)];
+        const float playing_w = fit.playing_w;
         // left: gem, name, PLAYING; right: PLAYING, name, gem
         const float name_x = side == kLeft ? gem.x1 + l.gap : gem.x0 - l.gap - name_w;
         text(name, at(name_x, 0).x, at(0, l.ends.Cy() - name_px / 2).y, name_px, 0, Ink::kWhite, 1, false);
@@ -549,6 +597,11 @@ void GaugeDialog::OnDraw(ImGuiIO& io) {
         const Point a = ToWindow(picture, move, {p.readout_box.u0, p.readout_box.v0});
         const Point b = ToWindow(picture, move, {p.readout_box.u1, p.readout_box.v1});
         Gem(dl, ReadoutGem(Rect{a.x, a.y, b.x, (a.y + b.y) / 2}, side, scale), side, 0, u);
+    }
+
+    // the lettering not drawn this frame goes, once there's too much
+    if (st.texts.size() > kMaxTexts) {
+        std::erase_if(st.texts, [&](const auto& entry) { return entry.second.drawn != st.frame; });
     }
 }
 

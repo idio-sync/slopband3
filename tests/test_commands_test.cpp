@@ -755,6 +755,27 @@ TEST_CASE("wait conditions") {
     CHECK(holds("gauge=shown"));
     CHECK_FALSE(holds("gauge=hidden"));
     CHECK_FALSE(holds("gauge=paused"));
+    // a Tug of War's turns: the first over with all 9 hit, the second over
+    // with none, the third not over
+    CHECK_FALSE(holds("tug_hits=1:-1"));
+    s.tug.turns = {{1, 0, 9, 0, 9}, {3, 20000, 16, 0, 0}, {1, 40000, 12, 0, -1}};
+    CHECK(holds("tug_hits=1:all"));
+    CHECK(holds("tug_hits=1:9"));
+    CHECK_FALSE(holds("tug_hits=1:0"));
+    CHECK(holds("tug_hits=2:0"));
+    CHECK_FALSE(holds("tug_hits=2:all"));
+    CHECK(holds("tug_hits=3:-1"));
+    CHECK_FALSE(holds("tug_hits=3:all"));
+    CHECK_FALSE(holds("tug_hits=4:-1"));
+    // by band slot: slot 1's turn over hit all, slot 3's none
+    CHECK(holds("tug_slot_hits=1:all"));
+    CHECK_FALSE(holds("tug_slot_hits=1:none"));
+    CHECK(holds("tug_slot_hits=3:none"));
+    CHECK_FALSE(holds("tug_slot_hits=3:all"));
+    // no turn of slot 2's over
+    CHECK_FALSE(holds("tug_slot_hits=2:none"));
+    s.tug.turns[2].hits = 5;
+    CHECK_FALSE(holds("tug_slot_hits=1:all"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -787,6 +808,13 @@ TEST_CASE("wait conditions") {
     CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_failed=x")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_lower_score=5")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("gauge=")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=0:all")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1:-2")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1:some")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=5:all")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=1:0")));
 }
 
 TEST_CASE("wait mic= waits for the slot to be fed while it waits") {

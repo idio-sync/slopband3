@@ -1,5 +1,6 @@
 #include "src/Hooks/head_to_head_gauge.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include "src/Hooks/aspect_model.h"
@@ -122,11 +123,6 @@ void Finish(Snapshot& s) {
     s.sub = SubText(s);
 }
 
-bool SongScreen(std::string_view screen) {
-    return screen.ends_with("game_screen") && screen.find("endgame") == std::string_view::npos &&
-           screen.find("restart") == std::string_view::npos && !screen.ends_with("in_game_screen");
-}
-
 void Feed::Set(const Snapshot& s) {
     std::lock_guard lock(mutex_);
     snapshot_ = s;
@@ -141,6 +137,14 @@ Feed& TheFeed() {
     static Feed feed;
     return feed;
 }
+
+namespace {
+std::atomic<bool> g_lettering_wanted{false};
+}
+
+void WantLettering() { g_lettering_wanted.store(true, std::memory_order_relaxed); }
+
+bool LetteringWanted() { return g_lettering_wanted.load(std::memory_order_relaxed); }
 
 // The layout ---------------------------------------------------------------------
 
@@ -219,7 +223,7 @@ float NameScale(const Layout& l, float left_w, float right_w) {
 }
 
 Rect ReadoutGem(const Rect& readout, int side, float scale) {
-    const Layout l = GaugeLayout();
+    static const Layout l = GaugeLayout();
     const float w = 0.9f * l.gem_w * scale, h = 0.9f * l.gem_h * scale, gap = l.gap * scale;
     const float y0 = readout.Cy() - h / 2;
     if (side == kLeft) return {readout.x0 - gap - w, y0, readout.x0 - gap, y0 + h};
