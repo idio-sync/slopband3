@@ -50,8 +50,13 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
 
 # pkg-config answers for the sysroot's .pc files, with its paths
 set(ENV{PKG_CONFIG_SYSROOT_DIR} "${BAND3_SYSROOT}")
+if(CMAKE_HOST_WIN32)
+    set(_band3_pc_sep ";")
+else()
+    set(_band3_pc_sep ":")
+endif()
 set(ENV{PKG_CONFIG_LIBDIR}
-    "${BAND3_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig;${BAND3_SYSROOT}/usr/share/pkgconfig")
+    "${BAND3_SYSROOT}/usr/lib/aarch64-linux-gnu/pkgconfig${_band3_pc_sep}${BAND3_SYSROOT}/usr/share/pkgconfig")
 set(ENV{PKG_CONFIG_PATH} "")
 # pkgconf on Windows otherwise works out each package's prefix from where its
 # .pc file is, which for the multiarch pkgconfig dir lands on usr/lib, not usr

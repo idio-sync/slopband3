@@ -75,6 +75,32 @@ ninja -C out/build/linux-amd64-release
 PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
 [Instruments](instruments.md#playstation-and-wii-instruments-experimental).
 
+## 64-bit ARM Linux and macOS (untested)
+
+These build but haven't been run yet. The nightly makes both, the macOS one only when a
+run asks for it, and calls them untested.
+
+64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
+arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
+`out/arm64/sdk/linux-arm64/lib/cmake` exists) and keep the host's SDK in `.rexglue-sdk`,
+whose `rexglue` runs codegen. Then:
+
+```
+python -m pip install zstandard
+python tools/arm64_sysroot.py out/arm64/sysroot
+cmake --preset=linux-arm64-release
+ninja -C out/build/linux-arm64-release
+```
+
+It needs clang, lld and a pkg-config (on Windows, `pip install pkgconf` and pass
+`-DPKG_CONFIG_EXECUTABLE=<its pkgconf.exe>`). The sysroot is about 500 MB. On
+Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
+remove them with `rmdir` before deleting the folder. The build uses the
+system's FFmpeg at run time, not band3's x86-64 one.
+
+macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
+`brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset.
+
 ## Build tag
 
 Each build names itself by `git describe` of the checkout (the log's `band3 build`

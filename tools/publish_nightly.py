@@ -40,6 +40,8 @@ KEEP = 10
 WORKFLOW = "nightly.yml"
 # package.py's build folders, one zip each on the release
 BUILDS = ("linux-amd64-release", "win-amd64-release")
+# builds a release takes when they built but never waits for, and calls untested
+UNTESTED = ("linux-arm64-release", "mac-arm64-release")
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
@@ -183,8 +185,19 @@ def changes(gh, full, tag):
     return head + "\n".join(lines) + "\n\n" + link
 
 
-def notes(gh, full, tag):
-    return f"{NOTES}\n\n{changes(gh, full, tag)}Built from {full}."
+def untested_note(builds):
+    """The notes' warning for the untested builds among builds, or ""."""
+    names = [b for b in UNTESTED if b in builds]
+    if not names:
+        return ""
+    zips = " and ".join(f"`{b}`" for b in names)
+    several = len(names) > 1
+    return (f"**Untested:** the {zips} zip{'s' if several else ''} compiled, but nobody has "
+            f"run {'them' if several else 'it'} yet; expect problems.\n\n")
+
+
+def notes(gh, full, tag, builds=()):
+    return f"{NOTES}\n\n{untested_note(builds)}{changes(gh, full, tag)}Built from {full}."
 
 
 def release(gh, commit, zips):
@@ -205,7 +218,7 @@ def release(gh, commit, zips):
     day = today()
     tag = f"{TAG}-{day:%Y%m%d}-{full[:7]}"
     # before the delete below, which would otherwise be the one it lists since
-    body = notes(gh, full, tag)
+    body = notes(gh, full, tag, builds)
     # the same commit rebuilt the same day, or a draft a failed upload left
     for r in gh.nightlies():
         if r["tag_name"] == tag:
