@@ -169,6 +169,17 @@ void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame);
 // was none); false if it timed out, and those are kept: don't shut GpuRenderer
 // down then
 bool StopNativePresent();
+
+// Under the SDK's emulated GPU (rexglue 0.11), the native renderer's picture
+// over the window while it's the shown one (renderer both, F8): drawn on
+// ImGui's background draw list each overlay frame, so the emulated picture is
+// under it and band3's dialogs over it. Does nothing under band3's own driver
+// (StartNativePresent draws there) or while the emulated picture shows. UI
+// thread, inside an overlay frame, before band3's dialogs draw.
+void DrawNativeOverlayPicture(ImGuiIO& io);
+// band3 quits: the worker stops drawing for the window, the texture goes. UI
+// thread, with the UI system's ImGui context current.
+void StopNativeOverlayPicture();
 // From the driver when the window is minimized or restored. With renderer
 // native the worker draws nothing while minimized (except for a screenshot);
 // once restored the window shows the last frame until one from a newer

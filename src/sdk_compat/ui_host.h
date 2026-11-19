@@ -18,6 +18,7 @@ struct ImGuiContext;
 
 namespace rex::ui {
 class ImmediateDrawer;
+class ImmediateTexture;
 }  // namespace rex::ui
 
 namespace band3::ui {
@@ -71,6 +72,12 @@ class ImGuiContextScope {
 // The drawer whose CreateTexture makes ImGui textures (rex::ui::TextureRef
 // draws them). UI thread, with ImGui's context current.
 rex::ui::ImmediateDrawer* TextureDrawer();
+
+// New pixels (RGBA, its own size) for a texture TextureDrawer made, uploaded
+// again by the renderer before the frame draws (ImTextureStatus_WantUpdates):
+// one texture that follows a picture rather than one made a frame. False for
+// another kind of texture. UI thread, inside a frame.
+bool ReplaceTexturePixels(rex::ui::ImmediateTexture* texture, const uint8_t* rgba);
 
 // Frees the textures the renderer is done with; how many. Called each frame
 // by the dialogs; UI thread.

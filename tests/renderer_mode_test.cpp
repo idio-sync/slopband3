@@ -172,39 +172,39 @@ TEST_CASE("startup: a build with nothing to present with on its own runs native 
 TEST_CASE("rexglue 0.11: band3's graphics driver runs native, whatever renderer says") {
     for (const char* renderer : {"native", "emulated", "both", "nonsense"}) {
         INFO(renderer);
-        const StartupGpuPlan plan = PlanRunningGpu(renderer, true);
+        const StartupGpuPlan plan = PlanRunningGpu(renderer, true, true);
         CHECK(plan.mode == RendererMode::kNative);
         CHECK(plan.native_only);
         CHECK(plan.can_show_native);
     }
-    REQUIRE(PlanRunningGpu("native", true).log.size() == 1);
+    REQUIRE(PlanRunningGpu("native", true, true).log.size() == 1);
     // another value: the driver wins, and the log says so
-    const StartupGpuPlan other = PlanRunningGpu("emulated", true);
+    const StartupGpuPlan other = PlanRunningGpu("emulated", true, true);
     REQUIRE(other.log.size() == 2);
     CHECK(Has(other.log[1], "gpu.driver"));
 }
 
-TEST_CASE("rexglue 0.11: under the SDK's GPU the window shows the emulated picture") {
+TEST_CASE("rexglue 0.11: under the SDK's GPU, where band3 can't draw over it, the window shows the emulated picture") {
     for (const char* renderer : {"native", "emulated", "both"}) {
         INFO(renderer);
-        const StartupGpuPlan plan = PlanRunningGpu(renderer, false);
+        const StartupGpuPlan plan = PlanRunningGpu(renderer, false, false);
         CHECK(plan.mode == RendererMode::kEmulated);
         CHECK_FALSE(plan.native_only);
         CHECK_FALSE(plan.can_show_native);
         CHECK_FALSE(StartState(plan, true).show_native);
     }
     // both: the native renderer is the native view's, not the window's
-    const StartupGpuPlan both = PlanRunningGpu("both", false);
+    const StartupGpuPlan both = PlanRunningGpu("both", false, false);
     REQUIRE(both.log.size() == 1);
     CHECK(Has(both.log[0], "native view (F9)"));
     // native: needs band3's driver
-    const StartupGpuPlan native = PlanRunningGpu("native", false);
+    const StartupGpuPlan native = PlanRunningGpu("native", false, false);
     REQUIRE(native.log.size() == 1);
     CHECK(Has(native.log[0], "gpu.driver"));
 }
 
 TEST_CASE("rexglue 0.11: a run that can't show the native picture never switches to it") {
-    const RendererState run = StartState(PlanRunningGpu("emulated", false), true);
+    const RendererState run = StartState(PlanRunningGpu("emulated", false, false), true);
     // renderer both at run time keeps the emulated picture, saying where the native one is
     const RendererStep both = OnRendererSetting(run, "both");
     CHECK_FALSE(both.next.show_native);
@@ -218,6 +218,43 @@ TEST_CASE("rexglue 0.11: a run that can't show the native picture never switches
     // renderer native still needs a restart (onto band3's driver)
     CHECK(RendererRestartNeeded(run, "native"));
     CHECK_FALSE(RendererRestartNeeded(run, "both"));
+}
+
+// band3 draws the native picture over the SDK's present (the overlay, as
+// v0.10's native present drew over the SDK's presenter), so both is both again
+TEST_CASE("rexglue 0.11: under the SDK's GPU, renderer both shows the native picture over it") {
+    const StartupGpuPlan both = PlanRunningGpu("both", false, true);
+    CHECK(both.mode == RendererMode::kBoth);
+    CHECK_FALSE(both.native_only);
+    CHECK(both.can_show_native);
+    // as v0.10's both started: the native picture
+    CHECK(StartState(both, true).show_native);
+    REQUIRE(both.log.size() == 1);
+    CHECK(Has(both.log[0], "F8"));
+    // emulated: the emulated picture, and F8 can't switch
+    const StartupGpuPlan emulated = PlanRunningGpu("emulated", false, true);
+    CHECK(emulated.mode == RendererMode::kEmulated);
+    CHECK_FALSE(StartState(emulated, true).show_native);
+    // native still needs band3's driver: this run is emulated
+    const StartupGpuPlan native = PlanRunningGpu("native", false, true);
+    CHECK(native.mode == RendererMode::kEmulated);
+    CHECK_FALSE(StartState(native, true).show_native);
+    REQUIRE(native.log.size() == 1);
+    CHECK(Has(native.log[0], "gpu.driver"));
+}
+
+TEST_CASE("rexglue 0.11: F8 switches the window's picture in a both run under the SDK's GPU") {
+    RendererState run = StartState(PlanRunningGpu("both", false, true), true);
+    REQUIRE(run.show_native);
+    const RendererStep to_emulated = OnSwitchKey(run);
+    CHECK_FALSE(to_emulated.next.show_native);
+    const RendererStep back = OnSwitchKey(to_emulated.next);
+    CHECK(back.next.show_native);
+    // an emulated run turned both at run time shows the native picture
+    run = StartState(PlanRunningGpu("emulated", false, true), true);
+    const RendererStep turned = OnRendererSetting(run, "both");
+    CHECK(turned.next.live == RendererMode::kBoth);
+    CHECK(turned.next.show_native);
 }
 
 TEST_CASE("rexglue 0.11: renderer picks the graphics driver") {

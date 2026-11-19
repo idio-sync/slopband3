@@ -112,7 +112,8 @@ struct StartupGpuPlan {
     // band3's sync-only GPU instead of the plugin
     bool native_only = false;
     // whether the window can show the native renderer's picture this run
-    // (rexglue 0.11: only under band3's graphics driver)
+    // (rexglue 0.11: band3's graphics driver draws it; under the SDK's, band3
+    // draws it over the SDK's present, PlanRunningGpu's draws_over)
     bool can_show_native = true;
     std::vector<std::string> log;
 };
@@ -170,11 +171,18 @@ inline constexpr char kNativeInTheView[] =
     "the window shows the emulated GPU's picture this run (the SDK's graphics driver presents "
     "it); the native renderer's is in the native view (F9), captures and `screenshot native`";
 
+inline constexpr char kNativeOverEmulated[] =
+    "band3 draws the native renderer's picture over the emulated GPU's (the SDK's graphics "
+    "driver presents the window); F8 switches between them";
+
 // rexglue 0.11: the window's GPU is the graphics driver the SDK started
 // (gpu.driver, read once at startup), so the run follows it. `band3_driver`:
 // band3's own driver ("band3"), which is renderer native; any other is the
-// SDK's emulated GPU, under which band3 can't draw on the window.
-inline StartupGpuPlan PlanRunningGpu(std::string_view renderer, bool band3_driver) {
+// SDK's emulated GPU. `draws_over`: band3 can draw the native picture over the
+// SDK's present (native_view.h's DrawNativeOverlayPicture, through the
+// overlays), so renderer both is both, as on v0.10.
+inline StartupGpuPlan PlanRunningGpu(std::string_view renderer, bool band3_driver,
+                                     bool draws_over) {
     StartupGpuPlan plan;
     const std::optional<RendererMode> asked = ParseRenderer(renderer);
     if (band3_driver) {
@@ -190,7 +198,7 @@ inline StartupGpuPlan PlanRunningGpu(std::string_view renderer, bool band3_drive
         return plan;
     }
     plan.mode = RendererMode::kEmulated;
-    plan.can_show_native = false;
+    plan.can_show_native = draws_over;
     switch (asked.value_or(RendererMode::kEmulated)) {
     case RendererMode::kNative:
         plan.log.push_back(
@@ -198,7 +206,12 @@ inline StartupGpuPlan PlanRunningGpu(std::string_view renderer, bool band3_drive
             "didn't start; running with the emulated GPU");
         break;
     case RendererMode::kBoth:
-        plan.log.push_back(std::string("renderer both: ") + kNativeInTheView);
+        if (draws_over) {
+            plan.mode = RendererMode::kBoth;
+            plan.log.push_back(std::string("renderer both: ") + kNativeOverEmulated);
+        } else {
+            plan.log.push_back(std::string("renderer both: ") + kNativeInTheView);
+        }
         break;
     case RendererMode::kEmulated:
         plan.log.push_back("renderer emulated: the emulated GPU draws the window");

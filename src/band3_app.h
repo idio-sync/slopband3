@@ -204,8 +204,10 @@ class Band3App : public rex::app::TitleApp {
     // sets native-only in its Initialize, before this); F8 and the renderer
     // setting follow from here (renderer_switch.h)
     {
+      // under the SDK's emulated GPU band3 draws the native picture over its
+      // present (native_view.h's DrawNativeOverlayPicture)
       const band3::render::StartupGpuPlan gpu = band3::render::PlanRunningGpu(
-          REXCVAR_GET(renderer), band3::render::sync_gpu::NativeOnly());
+          REXCVAR_GET(renderer), band3::render::sync_gpu::NativeOnly(), true);
 #ifdef _WIN32
       constexpr bool kPresentable = true;
 #else
@@ -352,6 +354,7 @@ class Band3App : public rex::app::TitleApp {
     // with ImGui's context current: their textures and screens let go through it
     {
       band3::ui::ImGuiContextScope imgui(GetUI().GetImGuiIO().Ctx);
+      band3::render::StopNativeOverlayPicture();
       launcher_.reset();
       ingame_ui_.reset();
     }

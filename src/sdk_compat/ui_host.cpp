@@ -103,6 +103,22 @@ rex::ui::ImmediateDrawer* TextureDrawer() {
   return &maker;
 }
 
+bool ReplaceTexturePixels(rex::ui::ImmediateTexture* texture, const uint8_t* rgba) {
+  auto* imgui = dynamic_cast<ImGuiTexture*>(texture);
+  if (!imgui || !rgba) return false;
+  ImTextureData* data = imgui->data();
+  std::memcpy(data->GetPixels(), rgba, size_t(data->Width) * data->Height * 4);
+  // not made yet: the creation takes the new pixels
+  if (data->Status != ImTextureStatus_OK && data->Status != ImTextureStatus_WantUpdates) return true;
+  const ImTextureRect whole{0, 0, static_cast<unsigned short>(data->Width),
+                            static_cast<unsigned short>(data->Height)};
+  data->Updates.resize(0);
+  data->Updates.push_back(whole);
+  data->UpdateRect = whole;
+  data->Status = ImTextureStatus_WantUpdates;
+  return true;
+}
+
 size_t CollectTextures() {
   size_t freed = 0;
   std::erase_if(g_dying, [&freed](ImTextureData* texture) {

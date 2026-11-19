@@ -50,6 +50,7 @@ add_executable(band3_tests
     midi_port_test.cpp
     restart_debounce_test.cpp
     driver_follow_test.cpp
+    raw_gamma_test.cpp
     menu_shortcut_test.cpp
     mouse_menus_test.cpp
     mouse_hover_test.cpp

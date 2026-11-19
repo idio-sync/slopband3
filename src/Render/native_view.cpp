@@ -21,6 +21,7 @@
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/vr_pose.h"
 #include "src/Render/xr_present.h"
+#include "src/sdk_compat/ui_host.h"
 #include "src/crash_trace.h"
 #include "src/perf_log.h"
 #include "src/settings.h"
@@ -3505,6 +3506,120 @@ void NativePresentMinimized(bool minimized) {
     std::lock_guard lock(g_present_mutex);
     if (g_present) g_present->SetMinimized(minimized);
 }
+
+// ---------------------------------------------------------------------------
+// the native picture over the SDK's present (renderer both under the SDK's
+// emulated GPU), as v0.10's native present drew over the SDK's presenter
+
+namespace {
+
+// UI thread only, inside the overlay frames (DrawNativeOverlayPicture). The
+// worker draws for the window (StartPresent, the upload path: there's no
+// device to share with the SDK's GPU) at the window's letterboxed size, and
+// each new picture replaces one ImGui texture's pixels, drawn on the
+// background draw list: over the emulated picture, under band3's dialogs.
+class OverlayPicture {
+ public:
+    void Draw(ImGuiIO& io) {
+        Follow(!sync_gpu::NativeOnly() && ShowsNativePicture());
+        if (!active_) return;
+        const float sx = io.DisplayFramebufferScale.x > 0 ? io.DisplayFramebufferScale.x : 1.0f;
+        const float sy = io.DisplayFramebufferScale.y > 0 ? io.DisplayFramebufferScale.y : 1.0f;
+        const uint32_t w = uint32_t(io.DisplaySize.x * sx + 0.5f);
+        const uint32_t h = uint32_t(io.DisplaySize.y * sy + 0.5f);
+        if (!w || !h) return;
+        band3::aspect::SetWindow(w, h, REXCVAR_GET(native_fill_window));
+        const ImageRect rect = LetterboxRect(w, h, PresentLetterbox());
+        Renderer::Get().SetPresentSize(rect.w, rect.h);
+        UpdateGpu();
+        Renderer::Get().UseForWindow(
+            frame_, presented_, [this](const uint32_t* rgba, uint32_t pw, uint32_t ph) {
+                const auto* pixels = reinterpret_cast<const uint8_t*>(rgba);
+                if (texture_ && texture_->width == pw && texture_->height == ph &&
+                    ui::ReplaceTexturePixels(texture_.get(), pixels))
+                    return;
+                if (rex::ui::ImmediateDrawer* drawer = ui::TextureDrawer())
+                    texture_ = drawer->CreateTexture(pw, ph, rex::ui::ImmediateTextureFilter::kLinear,
+                                                     false, pixels);
+            });
+        // the bars, and black until the first picture
+        ImDrawList* list = ImGui::GetBackgroundDrawList();
+        list->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 255));
+        if (texture_) {
+            list->AddImage(rex::ui::TextureRef(texture_.get()),
+                           ImVec2(float(rect.x) / sx, float(rect.y) / sy),
+                           ImVec2(float(rect.x + rect.w) / sx, float(rect.y + rect.h) / sy));
+        }
+    }
+
+    // band3 quits: off at once
+    void Stop() {
+        Follow(false, true);
+        texture_.reset();
+    }
+
+ private:
+    // As NativePresentDrawer::Follow: turning native starts the worker for the
+    // window; turning emulated keeps drawing until the emulated GPU, which
+    // skipped draws (gpu_skip.h), has whole frames again or kMaxDrain passes.
+    void Follow(bool native, bool at_once = false) {
+        if (native) draining_ = false;
+        if (native == active_) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (!native) {
+            if (!at_once && !EmulatedPictureFresh()) {
+                if (!draining_) {
+                    draining_ = true;
+                    drain_start_ = now;
+                    REXLOG_INFO("native picture: drawing on until the emulated GPU has drawn whole "
+                                "frames again");
+                }
+                if (now - drain_start_ < kMaxDrain) return;
+                REXLOG_WARN("native picture: the emulated GPU drew no whole frames in {} ms; its "
+                            "picture may be stale for a moment",
+                            kMaxDrain.count());
+            }
+            draining_ = false;
+            active_ = false;
+            Renderer::Get().StopPresent();
+            band3::aspect::SetWindow(0, 0, false);
+            texture_.reset();
+            REXLOG_INFO("native picture: off, the emulated GPU's picture shows");
+            return;
+        }
+        active_ = true;
+        UpdateGpu();
+        // the size follows the window from the next Draw
+        Renderer::Get().StartPresent(1280, 720, false);
+        frame_ = 0;
+        REXLOG_INFO("native picture: on, drawn over the emulated GPU's (uploaded each frame)");
+    }
+
+    // native_view_backend; on the UI thread, where SDL wants its device made
+    void UpdateGpu() {
+        const bool gpu = REXCVAR_GET(native_view_backend) == "gpu" && GpuRenderer::Get().Init();
+        Renderer::Get().SetGpu(gpu);
+    }
+
+    static constexpr std::chrono::milliseconds kMaxDrain{3000};
+    bool active_ = false;
+    bool draining_ = false;
+    std::chrono::steady_clock::time_point drain_start_;
+    uint64_t frame_ = 0;
+    std::chrono::steady_clock::time_point presented_{};
+    std::unique_ptr<rex::ui::ImmediateTexture> texture_;
+};
+
+OverlayPicture& TheOverlayPicture() {
+    static OverlayPicture picture;
+    return picture;
+}
+
+}  // namespace
+
+void DrawNativeOverlayPicture(ImGuiIO& io) { TheOverlayPicture().Draw(io); }
+
+void StopNativeOverlayPicture() { TheOverlayPicture().Stop(); }
 
 bool NativePresenting() { return Renderer::Get().Presenting(); }
 

@@ -16,10 +16,12 @@ Back since Milestone C: band3's GPU is v0.11's "band3" graphics driver
 overlays, the native picture on it), with `Render/native_view.cpp` (F9, the
 native renderer's present) and `Render/scene_capture.cpp`. `renderer` picks
 `gpu.driver` at startup: native (the Windows default) runs band3's driver,
-emulated and both the SDK's emulated GPU, under which the native renderer is
-the native view's, captures' and `screenshot native`'s, and F8 has nothing to
-switch (the window's picture is the startup driver's). Gamma reads of the
-emulated GPU's registers are gone (captures under it have no ramp).
+emulated and both the SDK's emulated GPU. Under the latter, with renderer both,
+band3 draws the native picture over the window through the overlays
+(native_view.h's DrawNativeOverlayPicture, uploaded each frame) and F8 switches
+between the two pictures, as on v0.10. The emulated GPU's registers can't be
+read, so captures there take the gamma ramp from the game's own
+D3D__SetRawGammaRamp call (Hooks/gamma_hook.cpp).
 
 Back since Milestone F, no longer stubbed: `game_writes.cpp` with the game:\
 routing hooks (`Hooks/game_overlay.cpp`), `Content/content_hooks.cpp` (band3's

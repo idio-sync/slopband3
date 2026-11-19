@@ -87,7 +87,11 @@ class FpsCounterDialog : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
-    if (hidden_ || !REXCVAR_GET(debug_overlay)) return;
+    if (hidden_) return;
+    // under the SDK's emulated GPU, the native picture while it's the shown
+    // one (renderer both, F8): on the background draw list, under every dialog
+    band3::render::DrawNativeOverlayPicture(io);
+    if (!REXCVAR_GET(debug_overlay)) return;
     UpdateGameRate();
     namespace ui = band3::launcher::ui;
     band3::launcher::SetScale(band3::launcher::ScaleFor(io.DisplaySize));

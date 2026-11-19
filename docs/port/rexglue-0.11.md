@@ -746,7 +746,8 @@ default (renderer native): sync-only GPU, band3's own D3D12 present with the ove
 native picture zero-copy (upload fallback), F9 and captures; renderer emulated/both run the
 SDK's emulated GPU with the native renderer in F9, captures and `screenshot native`. Not on
 v0.11: F8's one-window A/B (the window shows the startup driver's picture), the launcher
-(nothing draws pre-title), gamma reads of the emulated GPU, the 1440p bench (not run).
+(nothing draws pre-title), gamma reads of the emulated GPU, the 1440p bench (not run). (All since
+back: the launcher after E, F8 and gamma in "The last two Windows gaps closed".)
 
 ## Milestone E ledger
 
@@ -1142,6 +1143,39 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   saving?" box from a close (window-message clicks and keys stopped reaching the launcher in this
   session, with the guard switched off as well, so no setting could be changed; it's the
   launcher's own RequestQuit, as on main).
+- The last two Windows gaps closed (2026-11-18, "proceed with the two windows gaps"):
+  - Gamma in captures under the emulated GPU: v0.11's emulated GPU keeps its registers to itself,
+    so captures there had no ramp. The game's D3D__SetRawGammaRamp(device, raw) (0x82868848)
+    writes DC_LUT_RW_MODE 0 and then each table entry as DC_LUT_30_COLOR = red << 20 | green << 10
+    | blue, each the top 10 bits of the raw ramp's big-endian 16-bit red[256], green[256],
+    blue[256] (read from the generated code). band3 now overrides it (Hooks/gamma_hook.cpp),
+    turns the raw ramp into a GammaRamp (Render/raw_gamma.h, pure) before the call, and
+    ReadDisplayGamma uses it when the sync GPU isn't there (Render/guest_gamma.h). Under band3's
+    driver it's compared once with the sync GPU's table: "the game's gamma ramp call matches the
+    GPU's ramp" in game, and the curve logged equals tests/golden's (0:0 … 128:130 … 255:254).
+    Under the emulated GPU the same curve is logged, with no warning. The PWL ramp isn't read
+    (RB3's front buffer is 8-bit, which uses the table). Unit tests raw_gamma_test (2) RED (stub)
+    → GREEN.
+  - F8's A/B on one window: PlanRunningGpu takes `draws_over`; under the SDK's GPU, renderer both
+    plans as both again (can_show_native, starting on the native picture as v0.10 did), and F8
+    switches. band3 draws the native picture with DrawNativeOverlayPicture (native_view.cpp's
+    OverlayPicture, from the FPS counter dialog each overlay frame): the worker draws for the
+    window on the upload path (StartPresent, no device shared with the SDK's GPU) at the window's
+    letterboxed size, each new picture replaces one ImGui texture's pixels
+    (ui::ReplaceTexturePixels, ImTextureStatus_WantUpdates, which the SDK's overlay renderer
+    uploads again), drawn on the background draw list over black bars: over the emulated
+    picture, under band3's dialogs. Turning back to emulated waits for whole emulated frames
+    (gpu_skip skips the emulated GPU's draws while the native picture shows, as on v0.10), as
+    NativePresentDrawer does. Unit tests (renderer_mode_test: 2 new, the old ones given the
+    argument) RED (stub) → GREEN; band3_tests 2027/2027, band3_sdk_tests 38/38. In game with
+    --renderer=both: "renderer both: band3 draws the native renderer's picture over the emulated
+    GPU's", "native picture: on"; with native_view_render_scale 0.25 the window shot is the
+    blurry native picture; bind_renderer set to Tab (binds follow live) and Tab: "F8: the
+    emulated GPU's picture", "drawing on until the emulated GPU has drawn whole frames again",
+    "off" 110 ms later, the shot sharp (emulated); Tab again: native, blurry. boot + song pass,
+    quit clean, band3.toml unchanged. Cost: a frame's upload and a texture made again per new
+    picture (the SDK's overlay renderer has no partial update), as v0.10's upload fallback did;
+    it's the debug A/B.
 
 ## Milestone E result
 
