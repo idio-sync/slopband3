@@ -1,6 +1,8 @@
 # Head to Head gauge: design
 
-Date: 2026-11-19. Status: design agreed with the user the same day, from the mockup; not built.
+Date: 2026-11-19. Status: design agreed with the user the same day, from the mockup; step 1
+(everything but the drawing) built the same day, step 2 (the drawing) not yet. See
+[Progress](#progress).
 It extends [Head to Head](2026-11-18-head-to-head-design.md), on the `head-to-head` branch.
 
 ## Intent
@@ -193,3 +195,161 @@ pixels, if the snapshot handed to the gauge is exposed there.
 | RB3's own fonts instead of bundling one | my call: band3 already reads them for the QR code | 2026-11-19 |
 | The text rope goes, except on the CRT stream and in VR, where ImGui doesn't reach | user picked keeping it there (option 1 of 3; the others: no meter there, or draw the gauge into the game's picture) | 2026-11-19 |
 | How to get screenshots that include the gauge | my call, left to the builder within the test plan | 2026-11-19 |
+
+## Progress
+
+Built in two steps by workers, without a separate plan (user, 2026-11-19): step 1 everything
+but the drawing, step 2 the drawing.
+
+### Step 1: the model, the game side, the anchor (2026-11-19)
+
+**The model**, apart from ImGui and the game:
+[src/Hooks/head_to_head_gauge.h](../../../src/Hooks/head_to_head_gauge.h) / `.cpp`
+(`band3::head_to_head::gauge`), unit-tested by `tests/head_to_head_gauge_test.cpp`.
+
+- `Snapshot`, what the game thread hands the UI thread: `show` (and why it's `hidden`), the
+  mode, `song` (counts up at each start and restart: the motion starts afresh), the `lean`
+  (-1 the left player's end, 1 the right's), the `turn` and `turns`, the `playing` side,
+  `turns_over`, each `Side` (name, slot, accuracy, notes judged, `leads`, `playing`, and the
+  readout's box on the picture), the rope's centre on the picture (`anchor`), and the head
+  line's `title` and `sub`. `Finish` fills the lean (duel), `leads`, `playing` and the texts
+  from the rest. `TheFeed()` is the hand-off (a mutex and a copy).
+- Score Duel's lean (`DuelLean`): (left − right) / 10 points, clamped, from the accuracies
+  rounded to a tenth as the readouts show them. Level to the tenth, **or either player with no
+  notes judged yet**, is 0 and `EVEN` (*my call*: "nothing judged yet" taken per player, so the
+  first note judged for one player doesn't pin the needle before the other's).
+- The head line: `TUG OF WAR` / `TURN n / N` (turn 1 before the first starts; nothing with no
+  turns); `SCORE DUEL` / `<NAME> +x.x%` (the name in capitals, the lead even past the pin) or
+  `EVEN`.
+- The layout (`GaugeLayout`), in the 1280x720 frame's pixels around the rope's centre (0, 0),
+  every size from the mockup's CSS in units of 1% of the frame's width (12.8 px): the gauge
+  21 wide, the tube 19.2 by 1.45 (bezel 0.2, glass inside it, twelve step lines), the notch,
+  the needle 2.1 across (ring 0.24, gold rim 0.07) travelling ±45% of the tube's width, the
+  head line's row above (title 0.95, gold 0.78) and the ends' row below (names 0.8, PLAYING
+  0.62, gems 1.5 by 0.72), and the flash's ellipse (9% by 60% of a box 0.6 bigger than the tube
+  each way, growing to 30% by 90%). *My call:* the **tube** is centred on the rope's centre
+  (the mockup centred the whole gauge; the two differ by about a pixel, and the head line then
+  sits where the rope's title was). Helpers: `NeedleX`, `FillRect`, `EndGem`, `NameScale`
+  (long names shrink to 60%, past that step 2 cuts them), `ReadoutGem` (90% of an end gem,
+  0.45 outside the readout's text, centred down it).
+- Where it goes in the window: `PictureInWindow` (the game's picture in the window: filled by
+  the native renderer, a 4:3 window's 16:9 picture at the window's height with its sides cut,
+  letterboxed, or stretched), `ToWindow` (a point on the picture, after a relaid window's move
+  of the tracks, to window pixels) and `FrameScale` (window pixels per frame pixel: the HUD
+  keeps 16:9's size in the middle, so the smaller of width/1280 and height/720, times the
+  relayout's k).
+- The motion (`Motion::Update(snapshot, now, motion_on, layout)`, time passed in): the needle
+  glides 0.75 s on cubic-bezier(.34, 1.35, .64, 1) (`Overshoot`, solved like CSS's; its peak
+  is about 1.04), from wherever it is when the target changes; drawn clamped to -1..1, so the
+  overshoot never carries it past an end. A rise in `turns_over` with the lean moved by it
+  flashes for 0.8 s at the new place (ease-out: radii grow, opacity falls); the first turn's
+  end, which can't move the meter, and a turn that leaves it where it was don't. The playing
+  side's gem glows (1 − cos) / 2 over 1.1 s, PLAYING's opacity 1 − 0.6 × glow. Motion off: the
+  needle jumps, no flash, glow 1 and PLAYING steady. A new `song` places the needle afresh.
+- `SongScreen`: a screen a song is played on, song_pause.cpp's rule (game_screen and the
+  like, not the results, a restart's screen or Deluxe's loading screens).
+
+**The game side** ([head_to_head.cpp](../../../src/Hooks/head_to_head.cpp), "The gauge").
+`RunFrame` hands the snapshot over every frame (`GaugeFrame`), its figures every 10 frames
+with the readouts: the standings' left and right players (slot order, as the rope), Tug of
+War's lean as the rope drew it (`ShownLeftToRight(MeterNow(standings, false))`: turns over
+only, so it moves only at a turn's end), the turn, the turns over and whose turn it is.
+The names are the results' (`NameScript`: the profile's, else Player 1 / Player 2), read once
+per song through a script variable (`$band3_h2h_gauge_name_0/1`, a DataNode string read back
+with `DataVariable`). It's hidden for `no_song` (no song, or not head to head), `starting`,
+`no_players`, `song_over` (`g_song_over`, set by the results' first `NextSongPanel::Poll`),
+`paused`, `screen` or `no_anchor`, in that order of checks after the song's.
+
+**How covering is told.** Two checks, both on the game thread each frame:
+
+- `paused`: `song_pause::Paused()`, Game::mIsPaused as `Game::UpdatePausedState` leaves it.
+  Every pause goes through it: RB3's pause menu (the overshell's), a dropped controller's, the
+  game's own `set_paused`, and band3's pause menu (which pauses with Start).
+- `screen`: the UIScreen up (BandUI +0x2C, its name +0x18) isn't a song's own
+  (`gauge::SongScreen`): the results, a restart, Deluxe's screens before a song.
+
+band3's own screens (launcher, settings, pause) are left to step 2's `set_hidden`, as asked.
+
+**The rope switch.** `TugHudScript` draws `band3_tug_title.lbl` and `band3_tug_rope.lbl` only
+with `crt_output` or `vr` on (`RopeDrawn`); otherwise it hides them in the left player's track
+(they may be left from an earlier song, or the setting changed mid-song). `YOUR TURN`, the
+readouts and the results line are as they were.
+
+**The anchor: read from the game.** A label with no text, `band3_h2h_anchor.lbl`, is made in
+the left player's track's `meters.grp` at the rope's place (x 15.6, z 7, centred) in **both**
+modes, and hidden with the readouts as a song ends. Its draw says where the game put it:
+`UILabel::DrawShowing`'s hook (mouse_hover.cpp, which already projected labels for the mouse)
+asks `head_to_head::GaugeWatches(label)` and, for the anchor and the two readouts, projects the
+label's text box through the camera drawing it (RndCam::sCurrent's world-to-projection
+transform and screen rect, as mouse_hover.h's `Project`) and hands it to
+`OnGaugeLabelDrawn`. The labels' addresses come from script variables
+(`{find_obj {find_obj $d track_<slot>} <label>}` into `$band3_h2h_gauge_anchor/left/right`,
+read back with `DataVariable`) every 10 frames. Two things found on the way:
+
+- A script's object is the label's **Hmx::Object**, a virtual base (+0x25C in a BandLabel),
+  not the `UILabel*` DrawShowing gets; the hook converts through the vbtable (`LabelObject`,
+  as overshell_pc_menu.cpp's `ListObject`). Compared as `UILabel*`, nothing ever matched.
+- A label with **no text never has its world transform worked out** by its draw (the text
+  draw is what calls `WorldXfm()`), so its cached `mWorldXfm` stayed at the track's origin
+  (the first runs put the "rope's centre" on the left highway's strikeline, u 0.28 v 0.84).
+  The hook calls `RndTransformable::WorldXfm_Force` (0x823F7A80) on the watched labels before
+  reading it.
+
+Checked against the rope: with `crt_output` set on mid-song the rope draws again and its
+centre in the game's picture is at about (645, 480) of 1280x720, (0.504, 0.667); the anchor
+read (0.503, 0.664). The readouts' boxes: left (0.037, 0.838)-(0.103, 0.913), right
+(0.897, 0.838)-(0.945, 0.913), on "100.0% / 350" and "0.0% / 0" (the mockup's gems sit at
+1.2% and 97.1% across, 84.4% down). Screenshots `h2h-gauge-anchor-rope` and
+`h2h-gauge-anchor-norope`. The snapshot's `anchor` is the anchor's box
+centre, on the game's picture (0..1); `anchored` is false, and the gauge hidden
+(`no_anchor`), unless it was drawn in the last 8 frames, which is also how "once the highways
+are up" is told. Each side's `readout_box` is the readout text's box as drawn (the text's own
+width, not the label's).
+
+Because it's the game's own projection, the anchor follows the track's camera in every
+layout the game draws: 16:9, a wider or taller window filled (Hor+ and Vert+ cameras), and the
+4:3 window's 16:9 picture. What it doesn't see is what the native renderer does after the game
+draws: a **4:3 window's relayout** (crt_layout.h) moves and scales the tracks' draws (the left
+track's `meters.grp` with them, being drawn by its camera) in clip space. For that,
+[native_view.h](../../../src/Render/native_view.h) gained `WindowTracksMove()`: the tracks'
+move (k, du, dv in the 16:9 picture) of the 4:3 window's last frame laid out, identity
+otherwise (published by `WindowFrames::Prepare`, reset by its `Forget`).
+
+**Test runs** (Rock Band 3 Deluxe r1774, renderer native, minimized and muted, port 21093):
+
+- Unit tests: the whole suite, 2106 test cases, 409,081 assertions, pass; the gauge's are 16
+  cases in `head_to_head_gauge_test.cpp`, plus the `gauge=` condition and `state`'s `gauge`
+  in `test_commands_test.cpp`.
+- `head_to_head_menu`, `_lobby`, `_duel` and `_tow` pass. Duel and tow now also check the
+  gauge: `wait gauge=shown` once the highways are up (and still shown later), `wait
+  gauge=song_over` on the results; tow also pauses with player 2's Start (`gauge=paused`) and
+  resumes with the pause menu's Resume (`gauge=shown` again). Their intent is otherwise as
+  before: tow never relied on the rope being drawn (its meter checks are `state`'s `tug`).
+- With `crt_output` on mid-song (no MiSTer), `state`'s `rope` turned true and the rope and
+  its title drew again in the game's picture; off, they're gone (screenshots above).
+
+**Notes for step 2.**
+
+- Each frame: `gauge::TheFeed().Get()`; nothing when `!show` or `!anchored`, or while band3's
+  own screens are up (`set_hidden`).
+- The window mapping: `fill` = the native renderer presents the window and
+  `native_fill_window` is on; `letterbox` = the SDK's `present_letterbox` (both exactly as
+  mouse_hover.cpp's `PictureFor` and song_pick_qr.cpp's `FrameLetterboxed` work them out).
+  `picture = PictureInWindow(w, h, fill, letterbox)`; `move` = `WindowTracksMove()` only when
+  `aspect::RelaidWindow(w, h, fill)` and the native renderer presents, else none; then
+  `centre = ToWindow(picture, move, s.anchor)`, `scale = FrameScale(picture, move)`, and every
+  `GaugeLayout()` coordinate is `centre + scale * xy`. The readout gems:
+  `ToWindow` both corners of `side.readout_box` into a `Rect`, then `ReadoutGem(rect, side,
+  scale)`.
+- Motion: keep one `gauge::Motion`, call `Update(snapshot, now, ui::MotionOn(now), layout)` each
+  draw, and draw the needle and fill at `Drawn::lean`, the flash at `flash_lean` with
+  `flash_rx/ry/alpha`, the playing gem at `glow`, PLAYING at `playing_alpha`.
+- Names: `NameScale` with the ends measured at full size; cut a name past
+  `kMinNameScale`.
+- Unchecked by step 1: the 4:3 relayout's move on a real 4:3 window (the harness's
+  `native_view window 1440 1080` should draw as one), and whether a minimized test window
+  draws ImGui at all (the harness's `window offscreen` / `window shot` captures overlays,
+  test-harness.md).
+- The harness's `state` has `gauge` (show, hidden, mode, lean, title, sub, turn/turns,
+  playing slot, turns_over, names, anchor, readouts, rope), and `wait`/`expect` take
+  `gauge=shown|hidden|<why>`.
