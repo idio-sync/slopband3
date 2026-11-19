@@ -1273,7 +1273,15 @@ SettingsModel::SettingsModel(std::span<const Setting> table, Environment env, Cv
         const bool on = AsBool(Value(kShowLauncher));
         show_at_startup_ = IsLocked(kShowLauncher) ? on : on && facts->from_config;
     }
+    for (const auto& s : table_) {
+        if (IsSdkRow(s)) opened_[std::string(s.cvar)] = Value(s.cvar);
+    }
     MarkSaved();
+}
+
+bool SettingsModel::AtOpen(std::string_view cvar) const {
+    const auto it = opened_.find(cvar);
+    return it != opened_.end() && Same(cvar, Value(cvar), it->second);
 }
 
 const Setting* SettingsModel::Find(std::string_view cvar) const {
@@ -1439,10 +1447,12 @@ bool SettingsModel::IsChanged(std::string_view cvar) const {
         const CvarFacts* facts = Facts(name);
         return facts && facts->exists && !Same(name, Value(name), EffectiveDefault(name));
     };
-    // the player's: in band3.toml, or set here
+    // the player's: in band3.toml, or set here to other than it was as the
+    // settings opened (stepped away and back isn't a change)
     if (IsSdkRow(*setting)) {
         const CvarFacts* facts = Facts(cvar);
-        return changed(cvar) && facts && (facts->from_config || touched_.contains(cvar));
+        if (!facts || !changed(cvar)) return false;
+        return facts->from_config || (touched_.contains(cvar) && !AtOpen(cvar));
     }
     return changed(cvar) || (!setting->companion.empty() && changed(setting->companion));
 }
@@ -1694,8 +1704,20 @@ std::vector<ConfigEdit> SettingsModel::Edits() const {
             edits.push_back({std::string(s.cvar), ConfigValue(show_at_startup_)});
             continue;
         }
-        // an SDK setting the player didn't touch keeps its key, or its lack of one
-        if (IsSdkRow(s) && !touched_.contains(s.cvar)) continue;
+        // an SDK setting the player didn't touch keeps its key, or its lack of
+        // one, as does one they touched that's as it was when last saved (or
+        // loaded); one that's back as it was as the settings opened, without a
+        // key then, goes back to none, whatever its value
+        if (IsSdkRow(s)) {
+            if (!touched_.contains(s.cvar)) continue;
+            const auto saved = saved_.find(s.cvar);
+            if (saved != saved_.end() && Same(s.cvar, Value(s.cvar), saved->second)) continue;
+            const CvarFacts* facts = Facts(s.cvar);
+            const bool keyless = facts && !facts->from_config && AtOpen(s.cvar);
+            const bool changed = !keyless && !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
+            edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
+            continue;
+        }
         const bool changed = !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
         edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
     }

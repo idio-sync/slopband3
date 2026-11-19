@@ -35,7 +35,8 @@
 // Advanced's last row, Every SDK setting, asks first, then shows the SDK's
 // own settings (Category::kSdk) as a page under Advanced: the category list
 // gains it below Advanced while it's open, and B goes back to that row. A key
-// bind's row (Widget::kKey) waits for a key when selected (key_capture.h).
+// bind's row (Widget::kKey) waits for a key when selected (key_capture.h); a
+// controller key's (kKeyList) for a chord, which it adds or takes out.
 //
 // Driven by controllers, the keyboard and the mouse alike (navigation.h's
 // actions); draws over the whole window.

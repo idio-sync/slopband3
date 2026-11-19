@@ -7,6 +7,7 @@
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "src/Launcher/key_names.h"
 
 using namespace band3::launcher;
@@ -81,4 +82,83 @@ TEST_CASE("every key named reads back as a key, and names read as the SDK reads 
     CHECK(SdkKeyCode("LMB") == 0x01);
     CHECK(SdkKeyCode("") == 0);
     CHECK(SdkKeyCode("Banana") == 0);
+}
+
+TEST_CASE("a controller key's chord reads as the SDK's mnk driver reads it") {
+    CHECK(ParseKeyChord("Space").mods == 0);
+    CHECK(ParseKeyChord("Space").key == "Space");
+    CHECK(ParseKeyChord("Shift+Down").mods == kModShift);
+    CHECK(ParseKeyChord("Shift+Down").key == "Down");
+    // Ctrl and Control are one, and modifiers stack in any order
+    CHECK(ParseKeyChord("Ctrl+X").mods == kModCtrl);
+    CHECK(ParseKeyChord("Control+X").mods == kModCtrl);
+    const KeyChord three = ParseKeyChord("Alt+Shift+Ctrl+F1");
+    CHECK(three.mods == (kModAlt | kModShift | kModCtrl));
+    CHECK(three.key == "F1");
+    // spaces round the chord go, as the SDK trims each piece
+    CHECK(ParseKeyChord("  Shift+Up ").key == "Up");
+    // a modifier it doesn't know (or spelt otherwise) ends them: the rest is
+    // the key's name, which names no key
+    CHECK(ParseKeyChord("shift+Up").mods == 0);
+    CHECK(ParseKeyChord("shift+Up").key == "shift+Up");
+    CHECK(ParseKeyChord("Win+Up").key == "Win+Up");
+    CHECK(ParseKeyChord("Shift+Meta+Up").mods == kModShift);
+    CHECK(ParseKeyChord("Shift+Meta+Up").key == "Meta+Up");
+    // nor does a '+' at the start, and a modifier with nothing after has no key
+    CHECK(ParseKeyChord("+Up").key == "+Up");
+    CHECK(ParseKeyChord("Shift+").mods == kModShift);
+    CHECK(ParseKeyChord("Shift+").key.empty());
+    // a modifier alone is a key
+    CHECK(ParseKeyChord("Shift").mods == 0);
+    CHECK(ParseKeyChord("Shift").key == "Shift");
+}
+
+TEST_CASE("a chord is written Ctrl, Shift, Alt, then the key") {
+    CHECK(FormatKeyChord(KeyChord{.key = "Space"}) == "Space");
+    CHECK(FormatKeyChord(KeyChord{.mods = kModShift, .key = "Down"}) == "Shift+Down");
+    CHECK(FormatKeyChord(KeyChord{.mods = kModAlt | kModShift | kModCtrl, .key = "F1"}) == "Ctrl+Shift+Alt+F1");
+    // and reads back as itself
+    for (const char* text : {"Shift+Down", "Ctrl+Alt+Quote", "Ctrl+Shift+Alt+F1", "Semicolon"}) {
+        CHECK(FormatKeyChord(ParseKeyChord(text)) == text);
+    }
+}
+
+TEST_CASE("two chords are the same to the SDK by modifiers and key, not spelling") {
+    CHECK(SameKeyChord(ParseKeyChord("Shift+Up"), ParseKeyChord("Shift+Up")));
+    CHECK(SameKeyChord(ParseKeyChord("Ctrl+X"), ParseKeyChord("Control+X")));
+    CHECK(SameKeyChord(ParseKeyChord("Return"), ParseKeyChord("NumpadEnter")));
+    CHECK(SameKeyChord(ParseKeyChord("Alt+Shift+A"), ParseKeyChord("Shift+Alt+A")));
+    CHECK_FALSE(SameKeyChord(ParseKeyChord("Up"), ParseKeyChord("Shift+Up")));
+    CHECK_FALSE(SameKeyChord(ParseKeyChord("Shift+Up"), ParseKeyChord("Shift+Down")));
+    // unknown keys only by their text
+    CHECK(SameKeyChord(ParseKeyChord("Banana"), ParseKeyChord("Banana")));
+    CHECK_FALSE(SameKeyChord(ParseKeyChord("Banana"), ParseKeyChord("Apple")));
+}
+
+TEST_CASE("a controller key's list splits at commas, and is written as the SDK's defaults are") {
+    CHECK(SplitKeyList("Semicolon,Space") == std::vector<std::string>{"Semicolon", "Space"});
+    CHECK(SplitKeyList(" Semicolon , Space ,, ") == std::vector<std::string>{"Semicolon", "Space"});
+    CHECK(SplitKeyList("").empty());
+    CHECK(SplitKeyList(" , ").empty());
+    CHECK(SplitKeyList("Shift+Down") == std::vector<std::string>{"Shift+Down"});
+    CHECK(JoinKeyList({"Semicolon", "Space"}) == "Semicolon,Space");
+    CHECK(JoinKeyList({}).empty());
+    CHECK(KeyListLabel("Semicolon,Space") == "Semicolon, Space");
+    CHECK(KeyListLabel("X , Return") == "X, Return");
+    CHECK(KeyListLabel("").empty());
+}
+
+TEST_CASE("a chord pressed comes out of the list if it's there and goes in at the end if not") {
+    CHECK(ToggleKeyChord("Semicolon,Space", "Return") == "Semicolon,Space,Return");
+    CHECK(ToggleKeyChord("Semicolon,Space", "Semicolon") == "Space");
+    CHECK(ToggleKeyChord("Space", "Space").empty());
+    CHECK(ToggleKeyChord("", "Shift+Up") == "Shift+Up");
+    // the modifiers count: Shift+Up isn't Up
+    CHECK(ToggleKeyChord("Up", "Shift+Up") == "Up,Shift+Up");
+    CHECK(ToggleKeyChord("Up,Shift+Up", "Shift+Up") == "Up");
+    // by the key, not its spelling, and every copy goes
+    CHECK(ToggleKeyChord("Control+X,Return", "Ctrl+X") == "Return");
+    CHECK(ToggleKeyChord("NumpadEnter,Space,Return", "Return") == "Space");
+    // the rest is written back trimmed, without spaces
+    CHECK(ToggleKeyChord("Semicolon, Space", "Tab") == "Semicolon,Space,Tab");
 }

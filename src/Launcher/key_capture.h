@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -30,14 +31,26 @@ bool KeyCaptureActive(int frame);
 // button), and the row waits on.
 std::string_view CapturedKeyName(std::span<const ImGuiKey> pressed);
 
+// A controller key's row (Widget::kKeyList) takes a chord: the first key
+// pressed this frame the SDK can name, other than Shift, Control and Alt, with
+// the modifiers held (key_names.h's kMod* bits) written before it, as
+// FormatKeyChord writes it: "Shift+Down". Empty while only modifiers (or keys
+// it can't name) are pressed: it waits on, as a chord of a modifier alone
+// never presses (key_names.h).
+std::string CapturedKeyChord(std::span<const ImGuiKey> pressed, uint8_t mods);
+
 // Which key presses the guard swallows: every one while a row waits, and the
 // repeats of one it swallowed until that key comes up, so holding the key a
-// row took doesn't then press its bind.
+// row took doesn't then press its bind. Only repeats: a fresh press of a key
+// it took is the key's again (its coming up may have gone to another window,
+// Alt+Tab's Alt), as is every key once the window loses focus.
 class BindGuard {
 public:
-    // a key went down (or repeated): true to swallow it
-    bool Down(uint16_t virtual_key, bool capturing);
+    // a key went down (`repeat`: it already was): true to swallow it
+    bool Down(uint16_t virtual_key, bool repeat, bool capturing);
     void Up(uint16_t virtual_key);
+    // the window lost focus: no key it took is held any more
+    void Clear() { held_.clear(); }
 
 private:
     std::vector<uint16_t> held_;

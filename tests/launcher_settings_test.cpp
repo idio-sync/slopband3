@@ -1492,12 +1492,60 @@ TEST_CASE("an SDK setting the player edits is written, and removed once back at 
         CHECK(m.HasUnsavedChanges());
     }
     SUBCASE("set, then back to the value it had") {
-        CHECK(m.Set("video_mode_refresh_rate", "120"));
+        CHECK(m.Set("video_mode_refresh_rate", "145"));
+        CHECK(m.IsChanged("video_mode_refresh_rate"));
         CHECK(m.Set("video_mode_refresh_rate", "144"));
         CHECK_FALSE(m.HasUnsavedChanges());
-        // edited at the value band3 had set: the player's now
-        CHECK(m.IsChanged("video_mode_refresh_rate"));
+        // stepped away and back isn't the player's choice: band3's frame cap
+        // goes on setting it (graphics.cpp)
+        CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+        CHECK(m.ChangedIn(Category::kSdk) == 0);
+        // and a change elsewhere doesn't save it either
+        CHECK(m.Set("gpu_debug", "true"));
+        CHECK(m.HasUnsavedChanges());
+        CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+        REQUIRE(EditFor(m.Edits(), "gpu_debug"));
     }
+    SUBCASE("set to the value it had") {
+        CHECK(m.Set("video_mode_refresh_rate", "144"));
+        CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+        CHECK_FALSE(m.HasUnsavedChanges());
+        CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+    }
+    SUBCASE("set and saved, then back to the value it had") {
+        CHECK(m.Set("video_mode_refresh_rate", "120"));
+        m.MarkSaved();
+        CHECK_FALSE(m.HasUnsavedChanges());
+        CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+        CHECK(m.IsChanged("video_mode_refresh_rate"));
+        // as it was without a key: the saved key goes
+        CHECK(m.Set("video_mode_refresh_rate", "144"));
+        CHECK(m.HasUnsavedChanges());
+        CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
+        const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+        REQUIRE(edit);
+        CHECK_FALSE(edit->value);
+    }
+}
+
+TEST_CASE("an SDK setting band3.toml has, stepped away and back, keeps the file's key") {
+    SdkFixture f;
+    f.env.cvars["video_mode_refresh_rate"].from_config = true;
+    f.store.values["video_mode_refresh_rate"] = "60";
+    SettingsModel m(kSdkTable, f.env, f.store);
+    CHECK(m.Set("video_mode_refresh_rate", "61"));
+    CHECK(m.Set("video_mode_refresh_rate", "60"));
+    CHECK(m.IsChanged("video_mode_refresh_rate"));
+    CHECK_FALSE(m.HasUnsavedChanges());
+    CHECK(EditFor(m.Edits(), "video_mode_refresh_rate") == nullptr);
+    // saved at another value, then back: the file's value is written again
+    CHECK(m.Set("video_mode_refresh_rate", "75"));
+    m.MarkSaved();
+    CHECK(m.Set("video_mode_refresh_rate", "60"));
+    const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+    REQUIRE(edit);
+    REQUIRE(edit->value);
+    CHECK(std::get<int64_t>(*edit->value) == 60);
 }
 
 TEST_CASE("band3's own rows keep their changed dot and save without being edited") {

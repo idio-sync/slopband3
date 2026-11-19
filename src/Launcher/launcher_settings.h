@@ -99,9 +99,14 @@ enum class Widget {
     // (the companion, lastfm_user): A signs in through the browser
     // (scrobble_account.h), or out
     kLastfmAccount,
-    // a key bind (the registry's Keybinds): the key's name as the SDK writes
-    // it ("F6", "Backtick", key_names.h); A waits for a key to be pressed
+    // a key bind (the registry's Keybinds and Input/Keybinds/System): the
+    // key's name as the SDK writes it ("F6", "Backtick", key_names.h); A
+    // waits for a key to be pressed
     kKey,
+    // a controller key (the registry's Input/Keybinds/Controller): a list of
+    // chords ("Semicolon,Space", "Shift+Down", key_names.h); A waits for a
+    // chord, which comes out of the list if it's there and goes in if not
+    kKeyList,
     // not drawn: another row's widget sets it (the companion)
     kNone,
 };
@@ -401,9 +406,12 @@ public:
     // differs from the effective default, or its companion does: the row
     // shows its changed dot, Reset can take it back, and Save writes it. An
     // SDK row (IsSdkRow) only if band3.toml had its key when the settings
-    // opened (from_config) or the player set or reset it this session: a
-    // value band3 or the SDK set while running (the display's refresh rate)
-    // isn't the player's change.
+    // opened (from_config) or the player set or reset it this session to
+    // other than it was as the model was made: a value band3 or the SDK set
+    // while running (the display's refresh rate) isn't the player's change,
+    // nor is stepping it away and back. Save writes an SDK row only if the
+    // player touched it and it's not as last saved; one back as it was at
+    // the start without a key then has its key removed.
     bool IsChanged(std::string_view cvar) const;
     // back to the effective default (empty for a folder), companion too, so
     // Save removes the key; false if locked, or for an SDK row that isn't
@@ -493,6 +501,10 @@ private:
     // set or reset by the player this session (Reset keeps it), for the SDK
     // rows: what Save writes of theirs
     std::set<std::string, std::less<>> touched_;
+    // the SDK rows' values as the model was made: one set back to it is no
+    // change of the player's (AtOpen)
+    std::map<std::string, std::string, std::less<>> opened_;
+    bool AtOpen(std::string_view cvar) const;
     // the values when last saved or loaded
     std::map<std::string, std::string, std::less<>> saved_;
     // the "Open the launcher at startup" row, and its value when last saved or loaded

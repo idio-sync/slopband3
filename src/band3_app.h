@@ -201,24 +201,31 @@ inline void ApplyStartupDefaults() {
 // key first and the app's binds (ReXApp's OnKeyDown, rex::ui::ProcessKeyEvent,
 // z-order 0) after: between them, this takes the press, so ImGui still has it
 // for the row and no bind fires on it, Escape's pause menu included. A key it
-// took keeps being taken as it repeats, until it comes up.
-class KeyCaptureGuard final : public rex::ui::WindowInputListener {
+// took keeps being taken as it repeats, until it comes up, it's pressed afresh
+// or the window loses focus (BindGuard).
+class KeyCaptureGuard final : public rex::ui::WindowInputListener, public rex::ui::WindowListener {
  public:
   static constexpr size_t kZOrder = 32;
 
   explicit KeyCaptureGuard(rex::ui::Window* window) : window_(window) {
     window_->AddInputListener(this, kZOrder);
+    window_->AddListener(this);
   }
-  ~KeyCaptureGuard() override { window_->RemoveInputListener(this); }
+  ~KeyCaptureGuard() override {
+    window_->RemoveListener(this);
+    window_->RemoveInputListener(this);
+  }
   KeyCaptureGuard(const KeyCaptureGuard&) = delete;
   KeyCaptureGuard& operator=(const KeyCaptureGuard&) = delete;
 
   void OnKeyDown(rex::ui::KeyEvent& e) override {
     const bool capturing = band3::launcher::KeyCaptureActive(ImGui::GetFrameCount());
-    if (guard_.Down(static_cast<uint16_t>(e.virtual_key()), capturing)) e.set_handled(true);
+    if (guard_.Down(static_cast<uint16_t>(e.virtual_key()), e.prev_state(), capturing)) e.set_handled(true);
   }
   // never taken: ImGui and anything under it see the key come up
   void OnKeyUp(rex::ui::KeyEvent& e) override { guard_.Up(static_cast<uint16_t>(e.virtual_key())); }
+  // a key that comes up in another window (Alt+Tab's Alt) never comes up here
+  void OnLostFocus(rex::ui::UISetupEvent&) override { guard_.Clear(); }
 
  private:
   rex::ui::Window* window_;

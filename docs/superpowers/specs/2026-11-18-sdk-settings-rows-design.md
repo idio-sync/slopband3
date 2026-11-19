@@ -137,7 +137,20 @@ design is that revision.
   today.
 - "Keybinds" holds band3's own binds as well as the SDK's. They're placed
   there too (one place to edit every key), section named "Keys".
-- New `Widget::kKey` for string cvars in "Keybinds": the row shows the key's
+  (As built, the SDK 0.10.x registry has no plain "Keybinds": band3's and
+  the SDK's binds, a key each, are in "Input/Keybinds/System" (section
+  "Keys"), and mnk_mode's pad buttons, `keybind_a` and the rest, in
+  "Input/Keybinds/Controller" (section "Controller keys"). Any category
+  with a "Keybinds" path part counts as binds; another one is
+  "Keys (<last part>)".)
+- Controller keys are `Widget::kKeyList`: a comma-separated list of chords,
+  each optional `Shift+`/`Ctrl+` (or `Control+`)/`Alt+` then a key name, as
+  rexruntime.dll's mnk driver reads them (a chord is down only when exactly
+  its modifiers are held). The row shows "Semicolon, Space"; A waits for a
+  chord (the key plus Shift/Ctrl/Alt held; a modifier alone doesn't end the
+  wait), which comes out of the list if it's there and goes in at the end
+  if not. B or a click cancels; Reset restores the default list.
+- New `Widget::kKey` for string cvars in "Keybinds" (as built, "Input/Keybinds/System"): the row shows the key's
   name. A starts a capture: the value reads "Press a key..." and the next
   keyboard key pressed (any key, Escape included) becomes the value, written
   as `VirtualKeyToString` names it. B on a pad, or a click, cancels. Keys

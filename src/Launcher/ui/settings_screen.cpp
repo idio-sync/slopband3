@@ -15,6 +15,7 @@
 #include "src/Input/input_system.h"
 #include "src/Launcher/device_names.h"
 #include "src/Launcher/key_capture.h"
+#include "src/Launcher/key_names.h"
 #include "src/Launcher/launcher_platform.h"
 #include "src/Launcher/launcher_style.h"
 #include "src/Lights/hotspot.h"
@@ -156,6 +157,9 @@ void SettingsScreen::Show() {
     pads_ = PadActions{};
     shown_frame_ = ImGui::GetFrameCount();
     if (capture_) EndCapture();
+    // the SDK's page is never shown again without its warning: left open (Play,
+    // Rooms), the screen comes back on Advanced's row that leads there
+    if (CategoryOnShow(category_) != category_) LeaveSdkPage();
 }
 
 void SettingsScreen::ShowBox(Box box) {
@@ -499,7 +503,7 @@ void SettingsScreen::Activate(const Row& row) {
         LastfmAccount(row);
         return;
     }
-    if (row.kind == RowKind::kSetting && s.widget == Widget::kKey) {
+    if (row.kind == RowKind::kSetting && (s.widget == Widget::kKey || s.widget == Widget::kKeyList)) {
         StartCapture(row);
         return;
     }
@@ -1132,10 +1136,29 @@ void SettingsScreen::TakeCapturedKey() {
     for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; key++) {
         if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) pressed.push_back(static_cast<ImGuiKey>(key));
     }
+    const Row row = *capture_;
+    // a controller key's row toggles the chord pressed: the key and the
+    // modifiers held with it, which alone are no answer
+    if (row.setting && row.setting->widget == Widget::kKeyList) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const uint8_t mods = uint8_t((io.KeyShift ? kModShift : 0) | (io.KeyCtrl ? kModCtrl : 0) |
+                                     (io.KeyAlt ? kModAlt : 0));
+        const std::string chord = CapturedKeyChord(pressed, mods);
+        if (chord.empty()) return;
+        EndCapture();
+        const std::string cvar(row.setting->cvar);
+        const std::string before = model_.Value(cvar);
+        const std::string after = ToggleKeyChord(before, chord);
+        const bool removed = SplitKeyList(after).size() < SplitKeyList(before).size();
+        Apply(row, after);
+        if (model_.Value(cvar) == after) {
+            Note(row.label + (removed ? ": took out " : ": added ") + chord, color::kGood);
+        }
+        return;
+    }
     // a key it can't name (the Windows key) is no answer: it waits on
     const std::string_view name = CapturedKeyName(pressed);
     if (name.empty()) return;
-    const Row row = *capture_;
     EndCapture();
     Apply(row, std::string(name));
     if (row.setting && model_.Value(row.setting->cvar) == name) Note(row.label + " is now " + std::string(name), color::kGood);
@@ -1933,25 +1956,38 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 chip("Applies the next time band3 starts", ChipKind::kInfo);
             }
         }
-        if (s.widget == Widget::kKey && row.kind == RowKind::kSetting) {
-            if (Capturing(row)) {
+        const bool list = s.widget == Widget::kKeyList;
+        if ((s.widget == Widget::kKey || list) && row.kind == RowKind::kSetting) {
+            if (Capturing(row) && list) {
+                chip("Press a key to add or remove it", ChipKind::kInfo);
+                note(std::string("Any key, Escape too, with Shift, Ctrl or Alt held if it's for them: one in the "
+                                 "list comes out, one that isn't goes in. ") +
+                         (keyboard_hints_ ? "A click cancels." : "B or a click cancels."),
+                     color::kInfo);
+            } else if (Capturing(row)) {
                 chip("Press the key for it", ChipKind::kInfo);
                 note(keyboard_hints_ ? "Any key, Escape too. A click cancels."
                                      : "Any key on the keyboard, Escape too. B or a click cancels.",
                      color::kInfo);
             } else if (!Locked(row)) {
                 y += 8;
-                Paragraph(dl, keyboard_hints_ ? "Enter waits for the key to use." : "A waits for the key to use.", x,
-                          y, width, color::kMuted);
+                Paragraph(dl,
+                          list ? (keyboard_hints_ ? "Enter waits for a key to add to the list or take out of it."
+                                                  : "A waits for a key to add to the list or take out of it.")
+                               : (keyboard_hints_ ? "Enter waits for the key to use." : "A waits for the key to use."),
+                          x, y, width, color::kMuted);
             }
-            // allowed, but both happen on it
-            const std::vector<const Setting*> same = SameKeyBinds(model_, s);
-            if (!same.empty()) {
+            // allowed, but both happen on it: a sentence per key shared
+            const std::vector<SharedKey> same = SameKeyBinds(model_, s);
+            for (size_t first = 0; first < same.size();) {
+                size_t end = first;
+                while (end < same.size() && same[end].key == same[first].key) end++;
                 std::string names;
-                for (size_t i = 0; i < same.size(); i++) {
-                    names += (i == 0 ? "" : i + 1 == same.size() ? " and " : ", ") + model_.Label(*same[i]);
+                for (size_t i = first; i < end; i++) {
+                    names += (i == first ? "" : i + 1 == end ? " and " : ", ") + model_.Label(*same[i].setting);
                 }
-                note(model_.Value(cvar) + " is also " + names + "'s key: pressing it does both.", color::kWarn);
+                note(same[first].key + " is also " + names + "'s key: pressing it does both.", color::kWarn);
+                first = end;
             }
         }
         if (host_.where == Where::kLauncher &&

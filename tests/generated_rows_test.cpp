@@ -72,6 +72,15 @@ TEST_CASE("generated rows go where their category says") {
     CHECK(PlaceFor("Kernel/Memory")->section == "Kernel/Memory");
     CHECK(PlaceFor("Keybinds")->category == Category::kSdk);
     CHECK(PlaceFor("Keybinds")->section == kKeysSection);
+    // the SDK's as built: band3's and the SDK's binds, then the controller's keys
+    CHECK(PlaceFor("Input/Keybinds/System")->category == Category::kSdk);
+    CHECK(PlaceFor("Input/Keybinds/System")->section == "Keys");
+    CHECK(PlaceFor("Input/Keybinds/Controller")->category == Category::kSdk);
+    CHECK(PlaceFor("Input/Keybinds/Controller")->section == "Controller keys");
+    CHECK(PlaceFor("Input/Keybinds/Mouse")->section == "Keys (Mouse)");
+    CHECK(PlaceFor("Keybinds/Debug")->section == "Keys (Debug)");
+    // the plain Input category isn't keys
+    CHECK(PlaceFor("Input")->section == "Input");
     CHECK(PlaceFor("")->section == "Other");
     CHECK(PlaceFor("Band3x/Game")->category == Category::kSdk);
     CHECK_FALSE(PlaceFor("Band3"));
@@ -79,6 +88,25 @@ TEST_CASE("generated rows go where their category says") {
     CHECK(PlaceFor("Band3/Experiments")->category == Category::kAdvanced);
     CHECK(PlaceFor("Band3/Experiments")->section == "Experiments");
     CHECK_FALSE(PlaceFor("Band3/Advanced/Retired"));
+}
+
+TEST_CASE("a category is key binds by a Keybinds part of its path; the controller's are lists") {
+    CHECK(KeybindKindOf("Keybinds") == KeybindKind::kKey);
+    CHECK(KeybindKindOf("Input/Keybinds/System") == KeybindKind::kKey);
+    CHECK(KeybindKindOf("Input/Keybinds/Controller") == KeybindKind::kKeyList);
+    CHECK(KeybindKindOf("Input/Keybinds/Mouse") == KeybindKind::kKey);
+    CHECK(KeybindKindOf("Input/Keybinds") == KeybindKind::kKey);
+    CHECK(KeybindKindOf("Keybinds/Controller") == KeybindKind::kKey);
+    // a part, not a piece of one
+    CHECK(KeybindKindOf("Input") == KeybindKind::kNone);
+    CHECK(KeybindKindOf("") == KeybindKind::kNone);
+    CHECK(KeybindKindOf("Input/MyKeybinds") == KeybindKind::kNone);
+    CHECK(KeybindKindOf("Keybindsx/System") == KeybindKind::kNone);
+    CHECK(KeybindKindOf("keybinds") == KeybindKind::kNone);
+    CHECK(KeybindsSection("Input/Keybinds/System") == kKeysSection);
+    CHECK(KeybindsSection("Keybinds") == kKeysSection);
+    CHECK(KeybindsSection("Input/Keybinds/Controller") == kControllerKeysSection);
+    CHECK(KeybindsSection("Input/Keybinds") == "Keys (Keybinds)");
 }
 
 TEST_CASE("the Advanced category lists Band3/Advanced's settings by group, then by name") {
@@ -282,6 +310,37 @@ TEST_CASE("every key bind is a Keys row of its own widget, but the binds band3 u
     for (const char* gone : {"bind_settings", "bind_debug_overlay", "bind_console", "bind_achievements"}) {
         CHECK_MESSAGE(Row(rows, gone) == nullptr, gone);
     }
+}
+
+TEST_CASE("the SDK's binds as built: System's are Keys, a key each; Controller's are Controller keys, lists") {
+    const std::vector<RegistryCvar> registry = {
+        Cvar("bind_pause_menu", "Input/Keybinds/System", ValueType::kString),
+        Cvar("bind_renderer", "Input/Keybinds/System", ValueType::kString),
+        Cvar("bind_console", "Input/Keybinds/System", ValueType::kString),
+        Cvar("bind_settings", "Input/Keybinds/System", ValueType::kString),
+        Cvar("keybind_b", "Input/Keybinds/Controller", ValueType::kString),
+        Cvar("keybind_a", "Input/Keybinds/Controller", ValueType::kString),
+        Cvar("mnk_mode", "Input", ValueType::kString),
+    };
+    const GeneratedRows generated(registry, kTable);
+    const auto rows = generated.Rows();
+    // sections by name: Controller keys, Input, Keys
+    CHECK(Names(rows, Category::kSdk) ==
+          std::vector<std::string>{"keybind_a", "keybind_b", "mnk_mode", "bind_pause_menu", "bind_renderer"});
+    CHECK(Row(rows, "bind_pause_menu")->section == kKeysSection);
+    CHECK(Row(rows, "bind_pause_menu")->widget == Widget::kKey);
+    CHECK(Row(rows, "bind_renderer")->widget == Widget::kKey);
+    CHECK(Row(rows, "keybind_a")->section == kControllerKeysSection);
+    CHECK(Row(rows, "keybind_a")->widget == Widget::kKeyList);
+    CHECK(Row(rows, "keybind_b")->widget == Widget::kKeyList);
+    CHECK(Row(rows, "mnk_mode")->widget == Widget::kText);
+    // the binds band3 unregisters still go, whatever their category
+    CHECK(Row(rows, "bind_console") == nullptr);
+    CHECK(Row(rows, "bind_settings") == nullptr);
+    // band3's own categories never make key rows
+    const std::vector<RegistryCvar> band3 = {Cvar("odd_keys", "Band3/Keybinds", ValueType::kString)};
+    const GeneratedRows ours(band3, kTable);
+    CHECK(Row(ours.Rows(), "odd_keys")->widget == Widget::kText);
 }
 
 TEST_CASE("the SDK's settings read only as band3 starts are changed on the launcher, for the next start") {

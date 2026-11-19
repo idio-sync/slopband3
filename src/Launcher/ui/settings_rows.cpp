@@ -318,6 +318,11 @@ std::string SettingValue(const SettingsModel& model, const Setting& s, const Dev
     case Widget::kText: return value.empty() ? "Not set" : value;
     // the key's name as the SDK writes it, which is how it reads to a player
     case Widget::kKey: return value.empty() ? "None" : value;
+    // the chords, spaced out: "Semicolon, Space"
+    case Widget::kKeyList: {
+        const std::string chords = KeyListLabel(value);
+        return chords.empty() ? "None" : chords;
+    }
     case Widget::kLeftOut: {
         std::string names;
         for (const std::string& key : input::LeftOutKeys(value)) {
@@ -514,7 +519,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     // settings, so its page says where they are, where they'd be listed
     if (category == Category::kSdk && options.where == Where::kLauncher) {
         const std::string note =
-            "The emulated GPU's own settings show on this page in game: they're added as the game starts.";
+            "The emulated GPU's own settings show here in game while the renderer is emulated or both: "
+            "they're added as the game starts.";
         const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
         if (gpu != out.end()) {
             gpu->note = gpu->note ? *gpu->note + " " + note : note;
@@ -529,6 +535,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
 int CategoryListCount(Category open) {
     return int(Categories().size()) + (open == Category::kSdk ? 1 : 0);
 }
+
+Category CategoryOnShow(Category open) { return open == Category::kSdk ? Category::kAdvanced : open; }
 
 int CategoryListIndex(Category open) {
     const auto all = Categories();
@@ -553,13 +561,51 @@ int RowIndexOf(const std::vector<Section>& sections, Control control) {
     return -1;
 }
 
-std::vector<const Setting*> SameKeyBinds(const SettingsModel& model, const Setting& setting) {
-    std::vector<const Setting*> out;
-    const uint16_t code = SdkKeyCode(model.Value(setting.cvar));
-    if (code == 0) return out;
-    for (const Setting& other : model.Table()) {
-        if (other.widget != Widget::kKey || other.cvar == setting.cvar || !model.Visible(other)) continue;
-        if (SdkKeyCode(model.Value(other.cvar)) == code) out.push_back(&other);
+namespace {
+
+// a bind's chords: a key bind's key alone, a controller key's list
+std::vector<KeyChord> BindChords(const SettingsModel& model, const Setting& setting) {
+    std::vector<KeyChord> out;
+    const std::string value = model.Value(setting.cvar);
+    if (setting.widget == Widget::kKey) {
+        if (!value.empty()) out.push_back(KeyChord{.key = value});
+    } else if (setting.widget == Widget::kKeyList) {
+        for (const std::string& chord : SplitKeyList(value)) out.push_back(ParseKeyChord(chord));
+    }
+    return out;
+}
+
+// whether pressing `mine` (of a `mine_kind` bind) presses `theirs` (of a
+// `their_kind` one) too: a key bind (rex::ui::ProcessKeyEvent) fires on its key
+// whatever's held, so on every chord of that key; two controller keys' chords
+// only when they're the same chord. Only keys the SDK knows.
+bool Shares(Widget mine_kind, const KeyChord& mine, Widget their_kind, const KeyChord& theirs) {
+    const uint16_t code = SdkKeyCode(mine.key);
+    if (code == 0 || code != SdkKeyCode(theirs.key)) return false;
+    return mine_kind == Widget::kKey || their_kind == Widget::kKey || mine.mods == theirs.mods;
+}
+
+}
+
+std::vector<SharedKey> SameKeyBinds(const SettingsModel& model, const Setting& setting) {
+    std::vector<SharedKey> out;
+    const std::vector<KeyChord> mine = BindChords(model, setting);
+    for (const KeyChord& chord : mine) {
+        const std::string text = setting.widget == Widget::kKey ? chord.key : FormatKeyChord(chord);
+        // a chord the list has twice is told of once
+        if (std::ranges::find(out, text, &SharedKey::key) != out.end()) continue;
+        for (const Setting& other : model.Table()) {
+            if ((other.widget != Widget::kKey && other.widget != Widget::kKeyList) || other.cvar == setting.cvar ||
+                !model.Visible(other)) {
+                continue;
+            }
+            for (const KeyChord& theirs : BindChords(model, other)) {
+                if (Shares(setting.widget, chord, other.widget, theirs)) {
+                    out.push_back(SharedKey{.key = text, .setting = &other});
+                    break;
+                }
+            }
+        }
     }
     return out;
 }

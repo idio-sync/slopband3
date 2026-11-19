@@ -568,6 +568,9 @@ TEST_CASE("the category list has the SDK page after Advanced only while it's ope
     CHECK(CategoryListEntry(n) == Category::kSdk);
     // up from the page is Advanced; LB and RB step through it as any entry
     CHECK(CategoryListEntry(CategoryListIndex(Category::kSdk) - 1) == Category::kAdvanced);
+    // shown again (after Play or Rooms) it's Advanced: only the warning leads there
+    CHECK(CategoryOnShow(Category::kSdk) == Category::kAdvanced);
+    for (const Category c : Categories()) CHECK(CategoryOnShow(c) == c);
 }
 
 TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {
@@ -593,13 +596,14 @@ TEST_CASE("a key bind says which other binds have its key, by the key, not its n
     // a text setting that reads like a key isn't a bind
     store.values["bind_liveless_rooms"] = "F6";
     REQUIRE(SameKeyBinds(model, lab_row).size() == 1);
-    CHECK(SameKeyBinds(model, lab_row)[0]->cvar == "bind_liveless_rooms");
-    CHECK(SameKeyBinds(model, rooms_row)[0]->cvar == "bind_instrument_lab");
+    CHECK(SameKeyBinds(model, lab_row)[0].setting->cvar == "bind_liveless_rooms");
+    CHECK(SameKeyBinds(model, lab_row)[0].key == "F6");
+    CHECK(SameKeyBinds(model, rooms_row)[0].setting->cvar == "bind_instrument_lab");
     // Return and the keypad's Enter are one key
     store.values["bind_pause_menu"] = "Return";
     store.values["bind_liveless_rooms"] = "NumpadEnter";
     REQUIRE(SameKeyBinds(model, rooms_row).size() == 1);
-    CHECK(SameKeyBinds(model, rooms_row)[0]->cvar == "bind_pause_menu");
+    CHECK(SameKeyBinds(model, rooms_row)[0].setting->cvar == "bind_pause_menu");
     // none, or a name the SDK doesn't know, shares nothing
     store.values["bind_liveless_rooms"] = "";
     store.values["bind_pause_menu"] = "";
@@ -607,6 +611,83 @@ TEST_CASE("a key bind says which other binds have its key, by the key, not its n
     store.values["bind_liveless_rooms"] = "Nonsense";
     store.values["bind_pause_menu"] = "Nonsense";
     CHECK(SameKeyBinds(model, rooms_row).empty());
+}
+
+TEST_CASE("controller keys are lists of chords that say which binds share each") {
+    RegistryCvar pause{.name = "bind_pause_menu", .category = "Input/Keybinds/System", .type = ValueType::kString};
+    RegistryCvar lab{.name = "bind_instrument_lab", .category = "Input/Keybinds/System", .type = ValueType::kString};
+    RegistryCvar a{.name = "keybind_a", .category = "Input/Keybinds/Controller", .type = ValueType::kString};
+    RegistryCvar up{.name = "keybind_dpad_up", .category = "Input/Keybinds/Controller", .type = ValueType::kString};
+    RegistryCvar rup{.name = "keybind_rstick_up", .category = "Input/Keybinds/Controller", .type = ValueType::kString};
+    const std::vector<RegistryCvar> registry = {pause, lab, a, up, rup};
+    const GeneratedRows generated(registry, SettingTable());
+    const std::vector<Setting> table = JoinTables(SettingTable(), generated.Rows());
+    Environment env;
+    MapStore store;
+    for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
+    store.values = {{"bind_pause_menu", "Escape"},
+                    {"bind_instrument_lab", "F6"},
+                    {"keybind_a", "Semicolon,Space"},
+                    {"keybind_dpad_up", "Shift+Up"},
+                    {"keybind_rstick_up", "Up"}};
+    const SettingsModel model(table, env, store);
+    const Setting& a_row = *model.Find("keybind_a");
+    const Setting& up_row = *model.Find("keybind_dpad_up");
+    const Setting& rup_row = *model.Find("keybind_rstick_up");
+    const Setting& lab_row = *model.Find("bind_instrument_lab");
+
+    // on their own section, spaced out, and A waits for a chord (no list, no typing)
+    const auto page = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
+    REQUIRE(page.size() == 2);
+    CHECK(page[0].name == "Controller keys");
+    CHECK(page[1].name == "Keys");
+    const Row& key = page[0].rows[0];
+    REQUIRE(key.setting->cvar == "keybind_a");
+    CHECK(key.setting->widget == Widget::kKeyList);
+    DeviceLists lists;
+    CHECK(ValueText(model, key, lists) == "Semicolon, Space");
+    CHECK_FALSE(OpensList(key));
+    CHECK_FALSE(TypesText(key));
+    CHECK(Choices(model, key, lists).empty());
+
+    // Up and Shift+Up are two chords: nothing shared
+    CHECK(SameKeyBinds(model, up_row).empty());
+    CHECK(SameKeyBinds(model, rup_row).empty());
+    CHECK(SameKeyBinds(model, a_row).empty());
+    // the same chord, however written, is
+    store.values["keybind_a"] = "Semicolon,Space,Up";
+    REQUIRE(SameKeyBinds(model, a_row).size() == 1);
+    CHECK(SameKeyBinds(model, a_row)[0].key == "Up");
+    CHECK(SameKeyBinds(model, a_row)[0].setting->cvar == "keybind_rstick_up");
+    store.values["keybind_dpad_up"] = "Shift+Up, Up";
+    const auto shared = SameKeyBinds(model, a_row);
+    REQUIRE(shared.size() == 2);
+    CHECK(shared[0].key == "Up");
+    CHECK(shared[1].key == "Up");
+    CHECK(shared[0].setting->cvar == "keybind_dpad_up");
+    CHECK(shared[1].setting->cvar == "keybind_rstick_up");
+    // a key bind fires on its key whatever's held, so it shares every chord of it
+    store.values["keybind_a"] = "Shift+F6,Space";
+    REQUIRE(SameKeyBinds(model, a_row).size() == 1);
+    CHECK(SameKeyBinds(model, a_row)[0].key == "Shift+F6");
+    CHECK(SameKeyBinds(model, a_row)[0].setting->cvar == "bind_instrument_lab");
+    REQUIRE(SameKeyBinds(model, lab_row).size() == 1);
+    CHECK(SameKeyBinds(model, lab_row)[0].key == "F6");
+    CHECK(SameKeyBinds(model, lab_row)[0].setting->cvar == "keybind_a");
+    // in the order of the row's own chords
+    store.values["keybind_a"] = "Escape,Shift+F6";
+    const auto both = SameKeyBinds(model, a_row);
+    REQUIRE(both.size() == 2);
+    CHECK(both[0].key == "Escape");
+    CHECK(both[0].setting->cvar == "bind_pause_menu");
+    CHECK(both[1].key == "Shift+F6");
+    // an empty list, or unknown keys, share nothing
+    store.values["keybind_a"] = "";
+    CHECK(SameKeyBinds(model, a_row).empty());
+    CHECK(ValueText(model, key, lists) == "None");
+    store.values["keybind_a"] = "Banana,shift+F6";
+    store.values["keybind_rstick_up"] = "Banana";
+    CHECK(SameKeyBinds(model, a_row).empty());
 }
 
 TEST_CASE("long lists open beside their row; short ones step") {

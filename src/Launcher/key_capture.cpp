@@ -26,11 +26,25 @@ std::string_view CapturedKeyName(std::span<const ImGuiKey> pressed) {
     return {};
 }
 
-bool BindGuard::Down(uint16_t virtual_key, bool capturing) {
+std::string CapturedKeyChord(std::span<const ImGuiKey> pressed, uint8_t mods) {
+    for (const ImGuiKey key : pressed) {
+        const std::string_view name = SdkKeyName(key);
+        if (name.empty() || name == "Shift" || name == "Control" || name == "Alt") continue;
+        return FormatKeyChord(KeyChord{.mods = mods, .key = std::string(name)});
+    }
+    return {};
+}
+
+bool BindGuard::Down(uint16_t virtual_key, bool repeat, bool capturing) {
     const bool held = std::ranges::find(held_, virtual_key) != held_.end();
-    if (!capturing && !held) return false;
-    if (!held) held_.push_back(virtual_key);
-    return true;
+    if (capturing) {
+        if (!held) held_.push_back(virtual_key);
+        return true;
+    }
+    if (repeat && held) return true;
+    // pressed afresh: whatever it took of this key, the key came up since
+    if (held) std::erase(held_, virtual_key);
+    return false;
 }
 
 void BindGuard::Up(uint16_t virtual_key) { std::erase(held_, virtual_key); }

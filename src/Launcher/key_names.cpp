@@ -1,6 +1,7 @@
 #include "key_names.h"
 #include <imgui.h>
 #include <utility>
+#include <vector>
 
 namespace band3::launcher {
 
@@ -118,6 +119,86 @@ uint16_t SdkKeyCode(std::string_view name) {
         if (n == name) return code;
     }
     return 0;
+}
+
+namespace {
+
+std::string_view TrimSpaces(std::string_view text) {
+    while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+    while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
+    return text;
+}
+
+// the bit of a modifier the SDK knows, or 0
+uint8_t ModifierBit(std::string_view name) {
+    if (name == "Shift") return kModShift;
+    if (name == "Ctrl" || name == "Control") return kModCtrl;
+    if (name == "Alt") return kModAlt;
+    return 0;
+}
+
+}
+
+KeyChord ParseKeyChord(std::string_view text) {
+    KeyChord out;
+    std::string_view rest = TrimSpaces(text);
+    // as the SDK does: a '+' at the start, or none, ends the modifiers
+    for (size_t plus = rest.find('+'); plus != std::string_view::npos && plus > 0; plus = rest.find('+')) {
+        const uint8_t bit = ModifierBit(rest.substr(0, plus));
+        if (bit == 0) break;
+        out.mods |= bit;
+        rest.remove_prefix(plus + 1);
+    }
+    out.key = std::string(rest);
+    return out;
+}
+
+std::string FormatKeyChord(const KeyChord& chord) {
+    std::string out;
+    if (chord.mods & kModCtrl) out += "Ctrl+";
+    if (chord.mods & kModShift) out += "Shift+";
+    if (chord.mods & kModAlt) out += "Alt+";
+    return out + chord.key;
+}
+
+bool SameKeyChord(const KeyChord& a, const KeyChord& b) {
+    if (a.mods != b.mods) return false;
+    const uint16_t code = SdkKeyCode(a.key);
+    if (code != 0) return code == SdkKeyCode(b.key);
+    return SdkKeyCode(b.key) == 0 && a.key == b.key;
+}
+
+std::vector<std::string> SplitKeyList(std::string_view list) {
+    std::vector<std::string> out;
+    while (true) {
+        const size_t comma = list.find(',');
+        const std::string_view piece = TrimSpaces(list.substr(0, comma));
+        if (!piece.empty()) out.emplace_back(piece);
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+    }
+    return out;
+}
+
+std::string JoinKeyList(const std::vector<std::string>& chords) {
+    std::string out;
+    for (const std::string& chord : chords) out += (out.empty() ? "" : ",") + chord;
+    return out;
+}
+
+std::string KeyListLabel(std::string_view list) {
+    std::string out;
+    for (const std::string& chord : SplitKeyList(list)) out += (out.empty() ? "" : ", ") + chord;
+    return out;
+}
+
+std::string ToggleKeyChord(std::string_view list, std::string_view chord) {
+    const KeyChord toggled = ParseKeyChord(chord);
+    std::vector<std::string> chords = SplitKeyList(list);
+    const size_t removed = std::erase_if(
+        chords, [&](const std::string& c) { return SameKeyChord(ParseKeyChord(c), toggled); });
+    if (removed == 0) chords.push_back(FormatKeyChord(toggled));
+    return JoinKeyList(chords);
 }
 
 }

@@ -13,8 +13,12 @@ constexpr std::string_view kAdvancedPrefix = "Advanced/";
 // shown or logged (SettingsModel::Secret)
 constexpr std::string_view kSecrets[] = {"lastfm_api_secret"};
 
-// the key binds' registry category (rex/ui/keybinds.h), band3's and the SDK's
+// the key binds' registry category, or a part of its path: "Keybinds" in
+// rex/ui/keybinds.h; "Input/Keybinds/System" (band3's and the SDK's binds) and
+// "Input/Keybinds/Controller" (mnk_mode's pad buttons) in the SDK as built
 constexpr std::string_view kKeybinds = "Keybinds";
+constexpr std::string_view kControllerKeybinds = "Input/Keybinds/Controller";
+constexpr std::string_view kSystemKeybinds = "Input/Keybinds/System";
 
 // the SDK's binds band3 unregisters as its dialogs are made (Band3App::
 // CreateSettings): their overlays are gone, so their keys do nothing
@@ -39,13 +43,35 @@ constexpr RegistryPlace kRegistryPlaces[] = {
 
 }
 
+KeybindKind KeybindKindOf(std::string_view category) {
+    bool keybinds = false;
+    for (std::string_view rest = category; !keybinds;) {
+        const size_t slash = rest.find('/');
+        keybinds = rest.substr(0, slash) == kKeybinds;
+        if (slash == std::string_view::npos) break;
+        rest.remove_prefix(slash + 1);
+    }
+    if (!keybinds) return KeybindKind::kNone;
+    return category == kControllerKeybinds ? KeybindKind::kKeyList : KeybindKind::kKey;
+}
+
+std::string KeybindsSection(std::string_view category) {
+    if (category == kControllerKeybinds) return std::string(kControllerKeysSection);
+    if (category == kKeybinds || category == kSystemKeybinds) return std::string(kKeysSection);
+    const size_t slash = category.rfind('/');
+    const std::string_view last = slash == std::string_view::npos ? category : category.substr(slash + 1);
+    return std::string(kKeysSection) + " (" + std::string(last) + ")";
+}
+
 std::optional<RowPlace> PlaceFor(std::string_view category) {
     // band3's, though none of its settings is in "Band3" itself
     if (category == kBand3.substr(0, kBand3.size() - 1)) return std::nullopt;
-    // the SDK's, on their own page: a section per registry category, every
-    // key bind (band3's too) in one
+    // the SDK's, on their own page: a section per registry category, the key
+    // binds' (band3's too) named for what they are
     if (!category.starts_with(kBand3)) {
-        if (category == kKeybinds) return RowPlace{Category::kSdk, std::string(kKeysSection)};
+        if (KeybindKindOf(category) != KeybindKind::kNone) {
+            return RowPlace{Category::kSdk, KeybindsSection(category)};
+        }
         return RowPlace{Category::kSdk, category.empty() ? "Other" : std::string(category)};
     }
     const std::string_view rest = category.substr(kBand3.size());
@@ -125,8 +151,9 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                 }
                 row.widget = Widget::kCombo;
                 row.choices = choices;
-            } else if (c.category == kKeybinds) {
-                row.widget = Widget::kKey;
+            } else if (const KeybindKind kind = KeybindKindOf(c.category);
+                       kind != KeybindKind::kNone && IsSdkRow(row)) {
+                row.widget = kind == KeybindKind::kKeyList ? Widget::kKeyList : Widget::kKey;
             } else if (std::ranges::find(kSecrets, row.cvar) != std::end(kSecrets)) {
                 row.widget = Widget::kPassword;
             }

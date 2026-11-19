@@ -137,15 +137,28 @@ inline constexpr std::string_view kGpuSection = "GPU";
 // while it's the one open. How many entries it has, where `open` is in it,
 // and the category at an index.
 int CategoryListCount(Category open);
+// the category the screen shows again with when `open` was open as it was left:
+// the same, but the SDK settings page, which only its warning leads to, is
+// Advanced
+Category CategoryOnShow(Category open);
 int CategoryListIndex(Category open);
 Category CategoryListEntry(int index);
 // the index among all the sections' rows, as the screen counts them, of the
 // first `control` row; -1 without one
 int RowIndexOf(const std::vector<Section>& sections, Control control);
-// the other key binds (Widget::kKey rows shown now) set to the same key as
-// `setting`'s, by the key (SdkKeyCode), not its name; none for an unset or
-// unknown key
-std::vector<const Setting*> SameKeyBinds(const SettingsModel& model, const Setting& setting);
+// another bind pressed by a key of a bind's
+struct SharedKey {
+    // the bind's key, or chord of a controller key's ("Shift+Up")
+    std::string key;
+    const Setting* setting = nullptr;
+};
+// The other binds shown now (Widget::kKey and kKeyList rows) a key or chord
+// of `setting`'s presses too, by each of its keys in order, and by the key
+// (SdkKeyCode), not its name. A key bind fires on its key whatever modifiers
+// are held, so it shares every chord of that key; two controller keys share
+// only the same chord ("Up" isn't "Shift+Up"). None for an unset or unknown
+// key.
+std::vector<SharedKey> SameKeyBinds(const SettingsModel& model, const Setting& setting);
 // every category's rows whose label, description, section or setting name has
 // `query` (ignoring case), a section per category; none for an empty query.
 // The SDK settings page's aren't searched: they stay behind its warning.
