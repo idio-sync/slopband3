@@ -175,7 +175,8 @@ notes. *My call:* head to head plays such songs rather than refusing them (the l
 know a song's track count before it loads). Score Duel works as is, with player 2's
 overdrive and audio following player 1's, as in shared parts. Tug of War removes
 off-turn notes from each player's own chart copy instead of from the track. Rare: it takes
-a song of 16 or more tracks. Log it when it happens.
+a song of 16 or more tracks. Log it when it happens. (As built after review: the charts stay
+whole there, and only the turns and the meter apply; see [Progress](#review-fixes-2026-11-19).)
 
 ### Results
 
@@ -674,3 +675,67 @@ the score history; [test-harness.md](../../dev/test-harness.md) gained `state`'s
 
 **Not built:** the RB3E events, Discord and Home Assistant naming the mode ([Saves](#saves));
 they see a head-to-head song as Quickplay. Vocals (step 7).
+
+### Review fixes (2026-11-19)
+
+A code review's findings, each checked against the code first.
+
+- **The menu with the setting off** was changed: `pn_h2h.btn` was made on every
+  `MainHubPanel::Enter` and Tour's `nav_down` set to `""` on every state change, whatever the
+  setting. Now nothing runs until the setting is on (the button and the mode screen are made the
+  first time Play Now's choices show with it on). Showing the button keeps Tour's own `nav_down`
+  in `$band3_h2h_tour_down_was` and hands it to the button (whose `nav_up` is Tour); hiding it puts
+  Tour's back. On Deluxe r1774 Tour's own `nav_down` is null (probed through `/execute`), so
+  Play Now ends at Tour, as on main.
+- **The lobby's third-player refusal** (`OvershellSlot::IsValidControllerType`) answered false
+  for every slot once two were in the band, the two players' own included. Now only an empty slot
+  (`OvershellSlot::GetUser` none) is refused (`head_to_head::SlotClosed`).
+- **The results froze nothing**: `RunFrame` went on following the turns behind the results
+  screen (the `Game` lives until its destructor), and its restart check could reset them, changing
+  the standings the harness and score history read. Now `NextSongPanel::Poll`'s first frame marks
+  the song over: `RunFrame` neither follows turns nor runs the HUD script until a new song or
+  `Game::Restart` (0x8267D1E8, now hooked: it starts the turns afresh).
+- **Tug of War on a shared track** (past the 16-track clone limit). Each player's copy was cut
+  after `SongDB::PostLoad` had built its per-note data on the whole chart, so the copies' note
+  numbers no longer matched the highway's gems or the overdrive phrases. Rather than cutting the
+  copies, both charts now stay whole there: the turns alternate, and the meter counts each
+  player's hits in their own turns. A turn's hits now count from the moment its player's notes
+  before it are all judged (`TurnPlay::counted`), which is the old rule on cut charts and the right
+  one on whole ones; the turns are followed every frame for that. Both highways show every note,
+  and overdrive, stars, difficulty and audio follow the whole chart and the track's first player,
+  as on a shared part. Logged at load; [instruments.md](../../instruments.md#tug-of-war) says so.
+  The review's other worry, that `KeepOwnTurns` keyed players by NewTrackWatcherImpl's slot and
+  `TurnsOf` by `Player::GetSlot`, wasn't a bug: the watcher's slot is `TrackWatcher` +40, from
+  `BeatMatcher` +28, which `GemPlayer`'s constructor sets from `Player::GetSlot`. Gone anyway:
+  on a shared track the players are the first and second in slot order.
+- **Found on the way:** practice sections are 36 bytes (`SetupPracticeSections` steps by 36),
+  not 12; `PlanTug` read three entries per section, two of them other fields (zeros and a float
+  here, so the turns came out the same). Fixed.
+- **The `SongDB::PostLoad` override** was compared with TU5's 0x82687998: ParseEvents,
+  SetupPhrases, DisableCodaGems, RunMultiplayerAnalyzer, SetupPracticeSections, nothing else, so
+  the override does all of it. A hook before SetupPhrases keeping the original wouldn't do:
+  `SetupPracticeSections` appends without clearing, so it can't run twice. Left, with a comment.
+- **Cleanups:** the part-list dimming asks for Deluxe's lists once (a script sets a variable,
+  read back with `DataVariable`), works out the other players once per `UpdateView` rather than
+  per part, and runs its script only when a slot's dimmed parts change; `autoplay::RunFrame`
+  compares the settings without building a string; `MeterResultScript` and `NextSongPanel::Poll`
+  work out the meter and the standings once; the guest layout the branch's three files shared
+  (the Game's band, a player's user and track, the PlayerTrackConfigList) is in
+  `src/Game/guest_layout.h`, with `ForEachBandPlayer`.
+
+Test runs, Rock Band 3 Deluxe r1774: `head_to_head_menu`, `_lobby`, `_duel` and `_tow` pass (the
+Tug of War's 13 turns and their counts as in step 5; history `won`/`lost`). With the setting off
+on a fresh main menu there's no `pn_h2h.btn`, Tour's `nav_down` is null and down from Tour stays
+on Tour, as on main; turned on, Tour's `nav_down` is the button (its `nav_up` Tour, its `nav_down`
+null), and back on the main menu or turned off, Tour's is null again. The shared-track Tug of War
+was forced with the clone limit lowered to 1 in a local build: both on track 3, the turns
+alternated and each turn counted its own player's hits (player 1, on autoplay through the whole
+chart, 10 of 10, 16 of 16...; player 2 idle, 0 of 9...), the meter ended toward player 1, who
+won. `duplicate_parts_guitar` and `_difficulty` pass with their `wait frames=3600` made a
+`sleep 60s`: this machine's game runs at about 120 frames a second, so 3,600 frames is 30 s
+and the scores (53,064 and 30,936 at 60 s) aren't there yet; a timing assumption in the tests,
+not these changes. Unit tests pass.
+
+Left: the results' per-player lines are logged twice per song, as before the fixes (the results
+are filled a second time; not looked into). With the song marked over, the second pass no longer
+touches the turns.
