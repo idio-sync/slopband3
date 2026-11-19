@@ -26,10 +26,13 @@ set(BAND3_FFMPEG_ROOT "" CACHE PATH
     "An FFmpeg shared build (include/, and bin/ or lib/) to use instead of deps/' zip")
 
 # tools/build_ffmpeg.sh's or tools/build_ffmpeg_linux.sh's zip, beside this file's folder
+# (both x86-64: other processors, such as 64-bit ARM, take the system's FFmpeg)
 if(WIN32)
     set(BAND3_FFMPEG_ZIP "${CMAKE_CURRENT_LIST_DIR}/../deps/ffmpeg-8.1.3-band3-win64.zip")
-else()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     set(BAND3_FFMPEG_ZIP "${CMAKE_CURRENT_LIST_DIR}/../deps/ffmpeg-8.1.3-band3-linux-amd64.zip")
+else()
+    set(BAND3_FFMPEG_ZIP "")
 endif()
 
 # the build's folder: BAND3_FFMPEG_ROOT, or the zip unpacked (once per build

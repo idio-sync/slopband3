@@ -3,7 +3,6 @@
 #include <cmath>
 #include "keyboard_actions.h"
 #include "keyboard_panel.h"
-#include "src/Input/instruments.h"
 #include "src/Launcher/launcher_style.h"
 #include "src/Net/liveless_rooms_protocol.h"
 #include "widgets.h"
@@ -33,7 +32,6 @@ void RoomsScreen::Show(bool from_game) {
     typing_ = false;
     lan_ = false;
     lan_only_ = false;
-    wait_release_ = false;
     going_online_until_ = -1;
     note_.clear();
     glide_.Reset();
@@ -45,7 +43,6 @@ void RoomsScreen::ShowLan(bool from_game, bool going_online) {
     if (going_online) going_online_until_ = ImGui::GetTime() + kGoingOnlineFor;
     OpenLan();
     lan_only_ = true;
-    wait_release_ = true;
 }
 
 void RoomsScreen::Restart() {
@@ -188,19 +185,7 @@ void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
 
     // input: the controllers, then the keyboard; whichever was used last picks the hints
     const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
-    const NavPad pad = CombinedPads(pads);
-    std::vector<Action> actions = pads_.Step(pad, NowSeconds());
-    // opened by the overshell's pick: its A may still be down, and a frame
-    // that read no pads (the game had the input lock) primed PadActions with
-    // nothing held, so it would pick a game here; nothing from the pads
-    // counts until a reading has A up
-    if (wait_release_) {
-        if (!pads.empty() && !(pad.buttons & input::xbox::kButtonA)) {
-            wait_release_ = false;
-        } else {
-            actions.clear();
-        }
-    }
+    std::vector<Action> actions = pads_.Step(pads, NowSeconds());
     if (!actions.empty()) keyboard_hints_ = false;
     if (first) {
         // the keys that opened it

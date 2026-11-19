@@ -199,18 +199,9 @@ void InGameSettingsDialog::TogglePause() {
         box_back_requested_ = true;
         return;
     }
-    if (host_.all_settings_open && host_.all_settings_open()) {
-        if (host_.close_all_settings) host_.close_all_settings();
-        SetView(View::kPause);
-        return;
-    }
     switch (view_) {
     case View::kClosed:
         OpenPause();
-        break;
-    // asked for and not open (yet): the song is paused already
-    case View::kAllSettings:
-        SetView(View::kPause);
         break;
     case View::kPause:
     case View::kSettings:
@@ -234,7 +225,6 @@ void InGameSettingsDialog::ToggleRooms() {
         }
         return;
     }
-    if (view_ == View::kAllSettings || (host_.all_settings_open && host_.all_settings_open())) return;
     // over a menu, Back goes to the pause menu
     OpenRooms(view_ != View::kClosed);
 }
@@ -354,7 +344,7 @@ void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {
 }
 
 bool InGameSettingsDialog::RequestBoxInput(std::span<const NavPad> pads) {
-    std::vector<ui::Action> actions = box_pads_.Step(ui::CombinedPads(pads), ui::NowSeconds());
+    std::vector<ui::Action> actions = box_pads_.Step(pads, ui::NowSeconds());
     if (!actions.empty()) box_keyboard_hints_ = false;
     // the frame it showed in: that frame's keys were for what was under it
     const bool first = ImGui::GetFrameCount() <= box_frame_ + 1;
@@ -434,7 +424,6 @@ void InGameSettingsDialog::SetView(View view) {
     view_frame_ = ImGui::GetFrameCount();
     appearing_ = view != View::kClosed;
     back_requested_ = false;
-    all_settings_seen_ = false;
 }
 
 void InGameSettingsDialog::OpenPause() {
@@ -494,15 +483,6 @@ void InGameSettingsDialog::EnsureModel() {
                 [this] {
                     characters_->Show();
                     SetView(View::kCharacters);
-                },
-            .sdk_settings =
-                [this] {
-                    if (!host_.open_all_settings) return;
-                    // one settings window at a time; Escape goes back from the
-                    // SDK's to the pause menu
-                    screen_->CloseMeters();
-                    SetView(View::kAllSettings);
-                    host_.open_all_settings();
                 },
             .restart = host_.restart,
         });
@@ -581,7 +561,8 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
     rex::input::InputSystem* system = input::GameInputSystem();
     if (!system) return out;
     // the UI thread doesn't wait for the game's threads: a frame the game has
-    // the lock reads nothing, which navigation takes as nothing held
+    // the lock reads nothing, which navigation skips as no reading (not as
+    // nothing held, or a button still down would be pressed again)
     std::unique_lock<std::recursive_mutex> lock(input::InputLock(), std::try_to_lock);
     if (!lock.owns_lock()) return out;
     using rex::X_RESULT;  // X_ERROR_SUCCESS names it unqualified
@@ -623,32 +604,21 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     if (host_.notices) {
         for (ui::Banner& notice : host_.notices()) banners_.Show(std::move(notice), now);
     }
-    const bool all_settings = host_.all_settings_open && host_.all_settings_open();
     // the overshell's PC Menu: the pause menu, unless something of band3's is
     // open already (the request's taken either way)
     const bool pc_menu = host_.pc_menu_requested && host_.pc_menu_requested();
-    if (pc_menu && view_ == View::kClosed && !all_settings && !request_box_) OpenPause();
+    if (pc_menu && view_ == View::kClosed && !request_box_) OpenPause();
     // the game's Sign In: band3's sign-in screen, once nothing else of band3's is open
-    if (view_ == View::kClosed && !all_settings && !request_box_ && host_.signin_requested &&
-        host_.signin_requested()) {
+    if (view_ == View::kClosed && !request_box_ && host_.signin_requested && host_.signin_requested()) {
         profiles_from_game_ = true;
         profiles_->ShowSignIn();
         SetView(View::kProfiles);
         REXLOG_INFO("Profiles: sign-in screen opened");
     }
-    // the SDK's menu opens a moment after it's asked for; once it has, its
-    // own close goes back to the pause menu too, as does its not opening
-    if (view_ == View::kAllSettings) {
-        if (all_settings) {
-            all_settings_seen_ = true;
-        } else if (all_settings_seen_ || ImGui::GetFrameCount() > view_frame_ + 30) {
-            SetView(View::kPause);
-        }
-    }
     const bool box = request_box_.has_value();
-    HoldInput(io, view_ != View::kClosed || all_settings || box);
+    HoldInput(io, view_ != View::kClosed || box);
     const std::vector<ui::Banner> banners = banners_.Showing(now);
-    if (view_ == View::kClosed && !all_settings && !box && banners.empty()) return;
+    if (view_ == View::kClosed && !box && banners.empty()) return;
 
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiStyle sdk_style = style;
@@ -724,47 +694,8 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             DrawRequestBox(io, box_clicked);
         }
         if (!banners.empty()) DrawBanners(io, banners);
-        if (all_settings) DrawAllSettingsNote(io);
     }
     style = sdk_style;
-}
-
-void InGameSettingsDialog::DrawAllSettingsNote(ImGuiIO& io) {
-    // at the bottom, clear of where the SDK's menu opens (60,60, 620x480)
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y - Px(16)),
-                            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowBgAlpha(0.95f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(16), Px(10)));
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoSavedSettings |
-                                   ImGuiWindowFlags_AlwaysAutoResize |
-                                   ImGuiWindowFlags_NoFocusOnAppearing;
-    const bool shown = ImGui::Begin("All settings##ingame_note", nullptr, flags);
-    ImGui::PopStyleVar(2);
-    if (shown) {
-        FontScope font(kSmallSize);
-        ImGui::PushTextWrapPos(Px(760));
-        ImGui::TextColored(kAccent, "All settings (the SDK's settings menu)");
-        ImGui::TextUnformatted(
-            "Its \"Save to config\" rewrites band3.toml with every setting that isn't its "
-            "default, whatever set it, and drops anything else in the file. band3's own "
-            "settings save only what you change.");
-        ImGui::PopTextWrapPos();
-        if (ImGui::Button("Back to band3's settings")) {
-            if (host_.close_all_settings) host_.close_all_settings();
-            OpenSettings();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Close")) {
-            if (host_.close_all_settings) host_.close_all_settings();
-            SetView(View::kPause);
-        }
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(kMuted, "Escape goes back to the pause menu.");
-    }
-    ImGui::End();
 }
 
 SaveResult InGameSettingsDialog::Save() {

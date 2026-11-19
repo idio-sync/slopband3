@@ -45,4 +45,7 @@ bool GameFileExists(std::string_view path);
 // Empty if there's no such folder.
 std::vector<std::string> GameFolderFiles(std::string_view path);
 
+// The same for the folders in it.
+std::vector<std::string> GameFolderDirs(std::string_view path);
+
 }

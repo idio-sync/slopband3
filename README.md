@@ -54,6 +54,9 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 **Playing online** ([details](docs/online.md))
 - Join friends by room code, through band3's own Rooms server or one you run
 - Or join by address, with no server at all
+- **LAN Play**: PCs in one room find each other with no code or server (LAN Play in each
+  player's overshell), and the host's speakers play the song for everyone, the other PCs'
+  notes kept in step with them
 - Leaderboards and Battles through a [GoCentral](https://github.com/ihatecompvir/GoCentral)
   server
 
@@ -107,7 +110,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 | [Settings, folders and songs](docs/settings.md) | the launcher and pause menu, folders, profiles, DLC and custom songs, music videos, mods, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting, its default and what it does |
 | [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums, keyboards and guitars, mics, controller lag |
-| [Playing online](docs/online.md) | room codes, joining by address, port forwarding, Discord's Ask to Join, GoCentral |
+| [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
 | [Integrations](docs/integrations.md) | Stage Kits, the web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
 | [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |

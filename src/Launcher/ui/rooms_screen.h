@@ -110,8 +110,6 @@ private:
     std::string lan_line_;
     bool lan_only_ = false;
     double going_online_until_ = -1;
-    // opened by the overshell's A: the pads count once a reading has it up
-    bool wait_release_ = false;
     // why RECONNECT or CHECK PORT didn't go, until the port check changes
     std::string note_;
     rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;

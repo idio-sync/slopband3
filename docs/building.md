@@ -75,6 +75,48 @@ ninja -C out/build/linux-amd64-release
 PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
 [Instruments](instruments.md#playstation-and-wii-instruments-experimental).
 
+## 64-bit ARM Linux and macOS (untested)
+
+These build but haven't been run yet. The nightly makes both, the macOS one only when a
+run asks for it, and calls them untested.
+
+64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
+arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
+`out/arm64/sdk/linux-arm64/lib/cmake` exists) and keep the host's SDK in `.rexglue-sdk`,
+whose `rexglue` runs codegen. Then:
+
+```
+python -m pip install zstandard
+python tools/arm64_sysroot.py out/arm64/sysroot
+cmake --preset=linux-arm64-release
+ninja -C out/build/linux-arm64-release
+```
+
+It needs clang, lld and a pkg-config (on Windows, `pip install pkgconf` and pass
+`-DPKG_CONFIG_EXECUTABLE=<its pkgconf.exe>`). The sysroot is under 1 GB. On
+Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
+remove them with `rmdir` before deleting the folder. The build uses the
+system's FFmpeg at run time, not band3's x86-64 one.
+
+The SDK zip's runtime leaks a thread for every XAM task on Linux. The nightly
+replaces it with one built from the SDK's source with
+`tools/linux/rexglue-sdk-thread-release.patch`, cross-compiled the same way (the
+toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
+job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
+the host has `wayland-scanner`.
+
+macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
+`brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
+macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
+paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
+mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
+Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
+what Apple's C++ library rejects without a Mac, the compile check
+(`tools/compile_check`) can be cross-compiled for ARM Linux against Ubuntu's
+libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
+<sysroot>/usr/lib/llvm-18/include/c++/v1"`).
+
 ## Build tag
 
 Each build names itself by `git describe` of the checkout (the log's `band3 build`

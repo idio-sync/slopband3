@@ -9,6 +9,7 @@
 #include "src/Input/player_slots.h"
 #include "src/Launcher/device_view_model.h"
 #include "src/Launcher/device_names.h"
+#include "src/Launcher/key_names.h"
 #include "src/paths.h"
 
 namespace band3::launcher::ui {
@@ -315,6 +316,13 @@ std::string SettingValue(const SettingsModel& model, const Setting& s, const Dev
     case Widget::kPercentSlider:
         return std::to_string(std::lround(AsFloat(value).value_or(0) * 100)) + "%";
     case Widget::kText: return value.empty() ? "Not set" : value;
+    // the key's name as the SDK writes it, which is how it reads to a player
+    case Widget::kKey: return value.empty() ? "None" : value;
+    // the chords, spaced out: "Semicolon, Space"
+    case Widget::kKeyList: {
+        const std::string chords = KeyListLabel(value);
+        return chords.empty() ? "None" : chords;
+    }
     case Widget::kLeftOut: {
         std::string names;
         for (const std::string& key : input::LeftOutKeys(value)) {
@@ -502,9 +510,102 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                        ControlRow(Control::kChase, "Chase"),
                                        ControlRow(Control::kLightsOff, "All off")}});
     }
+    // the way to the SDK's own page (Category::kSdk), last
     if (category == Category::kAdvanced && options.sdk_settings) {
         out.push_back(Section{.name = "SDK",
                               .rows = {ControlRow(Control::kSdkSettings, "Every SDK setting")}});
+    }
+    // the launcher reads the registry before the emulated GPU's plugin adds its
+    // settings, so its page says where they are, where they'd be listed
+    if (category == Category::kSdk && options.where == Where::kLauncher) {
+        const std::string note =
+            "The emulated GPU's own settings show here in game while the renderer is emulated or both: "
+            "they're added as the game starts.";
+        const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
+        if (gpu != out.end()) {
+            gpu->note = gpu->note ? *gpu->note + " " + note : note;
+        } else {
+            const auto after = std::ranges::find_if(out, [](const Section& s) { return s.name > kGpuSection; });
+            out.insert(after, Section{.name = std::string(kGpuSection), .note = note});
+        }
+    }
+    return out;
+}
+
+int CategoryListCount(Category open) {
+    return int(Categories().size()) + (open == Category::kSdk ? 1 : 0);
+}
+
+Category CategoryOnShow(Category open) { return open == Category::kSdk ? Category::kAdvanced : open; }
+
+int CategoryListIndex(Category open) {
+    const auto all = Categories();
+    if (open == Category::kSdk) return int(all.size());
+    const auto at = std::ranges::find(all, open);
+    return at == all.end() ? 0 : int(at - all.begin());
+}
+
+Category CategoryListEntry(int index) {
+    const auto all = Categories();
+    return index >= 0 && size_t(index) < all.size() ? all[size_t(index)] : Category::kSdk;
+}
+
+int RowIndexOf(const std::vector<Section>& sections, Control control) {
+    int index = 0;
+    for (const Section& section : sections) {
+        for (const Row& row : section.rows) {
+            if (row.kind == RowKind::kControl && row.control == control) return index;
+            index++;
+        }
+    }
+    return -1;
+}
+
+namespace {
+
+// a bind's chords: a key bind's key alone, a controller key's list
+std::vector<KeyChord> BindChords(const SettingsModel& model, const Setting& setting) {
+    std::vector<KeyChord> out;
+    const std::string value = model.Value(setting.cvar);
+    if (setting.widget == Widget::kKey) {
+        if (!value.empty()) out.push_back(KeyChord{.key = value});
+    } else if (setting.widget == Widget::kKeyList) {
+        for (const std::string& chord : SplitKeyList(value)) out.push_back(ParseKeyChord(chord));
+    }
+    return out;
+}
+
+// whether pressing `mine` (of a `mine_kind` bind) presses `theirs` (of a
+// `their_kind` one) too: a key bind (rex::ui::ProcessKeyEvent) fires on its key
+// whatever's held, so on every chord of that key; two controller keys' chords
+// only when they're the same chord. Only keys the SDK knows.
+bool Shares(Widget mine_kind, const KeyChord& mine, Widget their_kind, const KeyChord& theirs) {
+    const uint16_t code = SdkKeyCode(mine.key);
+    if (code == 0 || code != SdkKeyCode(theirs.key)) return false;
+    return mine_kind == Widget::kKey || their_kind == Widget::kKey || mine.mods == theirs.mods;
+}
+
+}
+
+std::vector<SharedKey> SameKeyBinds(const SettingsModel& model, const Setting& setting) {
+    std::vector<SharedKey> out;
+    const std::vector<KeyChord> mine = BindChords(model, setting);
+    for (const KeyChord& chord : mine) {
+        const std::string text = setting.widget == Widget::kKey ? chord.key : FormatKeyChord(chord);
+        // a chord the list has twice is told of once
+        if (std::ranges::find(out, text, &SharedKey::key) != out.end()) continue;
+        for (const Setting& other : model.Table()) {
+            if ((other.widget != Widget::kKey && other.widget != Widget::kKeyList) || other.cvar == setting.cvar ||
+                !model.Visible(other)) {
+                continue;
+            }
+            for (const KeyChord& theirs : BindChords(model, other)) {
+                if (Shares(setting.widget, chord, other.widget, theirs)) {
+                    out.push_back(SharedKey{.key = text, .setting = &other});
+                    break;
+                }
+            }
+        }
     }
     return out;
 }

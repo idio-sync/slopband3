@@ -139,8 +139,34 @@ game.
 - The folders the game took as it started are locked: **Change this from the launcher**.
 - Test Controllers and the mic level meters aren't here, since the game is using the devices.
   Use the Instrument Lab (F6).
-- **Every SDK setting** (Advanced) opens the SDK's own menu, whose **Save to config** works
-  differently from band3's saving ([Config files](#config-files)).
+- **Every SDK setting** (Advanced) shows a warning, then the SDK's own settings as a page of
+  rows (see [The SDK's own settings](#the-sdks-own-settings)).
+
+### The SDK's own settings
+
+Advanced > SDK > **Every SDK setting**, in the launcher and in game, asks first (**Show them**
+or **Back**), then shows the recompiler's low-level settings: every setting the SDK registers
+but those a band3 setting sets for you (the window and video mode sizes, which **Window size**
+sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
+**Renderer** picks; `query_occlusion_fake_sample_count`, which `native_query_sample_count`
+answers for), a section per SDK category, labelled with its own name, with the key binds (band3's and the
+SDK's) in **Keys** and the keyboard keys that press a controller's buttons in **Controller
+keys**. They're for testing and troubleshooting; some can stop band3 starting, or
+break the picture or the sound, and Reset (Y, or R) puts one back. B goes back to Advanced.
+
+- They save as the rest do, on leaving Settings, and only what you changed: a value band3
+  set by itself while running (the display's refresh rate) is never written to `band3.toml`.
+- Settings read only as band3 starts can be changed in the launcher, where they say **Applies
+  the next time band3 starts**; in game they're read-only.
+- The launcher lists what's registered when it opens: the emulated GPU's settings show only
+  in game, while the renderer is emulated or both.
+- A key bind's row waits for a key when selected: the next key pressed, Escape too, becomes
+  its key (B on a controller, or a click, cancels). While it waits, the key doesn't reach the
+  game or the other binds. A key another bind uses is allowed, and the row says which.
+- A controller key has a list of keys, each maybe with Shift, Ctrl or Alt (`Shift+Down`),
+  pressed only with exactly those held. Selected, it waits for a key: pressed with what's
+  held, it comes out of the list if it's there, and goes in if not. Reset puts the default
+  list back.
 
 ## Mouse and keyboard in menus
 
@@ -184,10 +210,9 @@ settings write it. Any setting can also be passed on the command line (`--forced
 or by a `REX_*` environment variable. The [settings reference](settings-reference.md) lists
 every one, with its default and what it does, generated from the build.
 
-Prefer band3's own saving (leaving Settings, or Play) to the SDK menu's **Save to config**.
-That one rewrites the whole file with every setting that differs from the SDK's default,
-whatever set it, freezing in values from `band3_config.ini`, the Steam Deck and the command
-line, and drops anything else in the file.
+band3 saves only the settings you changed and keeps every other key in the file. A file the
+SDK's old settings window saved ("Save to config", in builds before the SDK's settings became
+rows) still reads as before.
 
 `band3_config.ini` is the settings file from before `band3.toml`. band3 still reads it (in its
 working directory, then beside the executable), but releases no longer include it and it has

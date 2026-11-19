@@ -75,7 +75,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), none for a black background, or a comma separated list to pick from at random |
+| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `theater` Theater (imported), `rb1` Rock Band 1 venue (imported), `rb2` Rock Band 2 venue (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
+| `venue_era`<br>Venues from | `mixed` | `mixed` All three games, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1 | Which game's venues play when the game picks a club or arena itself, once Rock Band 1 or 2 venues are imported into the game folder: mixed (a game at random, then one of its venues of that kind), rb3 (Rock Band 3's own), rb2 or rb1 (that game's, where it has one of that kind). Theaters play for big clubs. Not online, where other players may not have them. Applies from the next venue the game picks |
 
 ### Band
 
@@ -199,6 +200,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `audio_maxqframes`<br>Audio buffer | `4` | a whole number (frames) | Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering. |
 
+### Sounds
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `ingame_sounds`<br>In-game sounds | `rb3` | `rb3` Rock Band 3, `classic` Classic (Rock Band 1 and 2) | The sounds while playing (misses, a player failing out and being saved, overdrive, the count-in clicks): rb3 (Rock Band 3's) or classic (Rock Band 1 and 2's, from sfx/classic/gen/ingame_bank.milo_xbox in the game folder, Rock Band 3's own for what the older games didn't have). Applies the next time the game loads its sounds |
+
 ### Microphones
 
 | Setting | Default | Takes | What it does |
@@ -298,6 +305,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `music_video_auto_sync`<br>Sync videos by themselves | `true` | `true`, `false` | Find each music video's offset from its sound: when its song is picked, the song's audio (read from its package or the game's archive, decrypted if need be, or for a song band3 can't read taken as it first plays, about 45 s in) is matched against the video's and a sure match is saved as video_start_time in the video's .ini, and used at once. An .ini that sets one is left alone |
 | `music_videos_folder`<br>Videos folder | `videos` | text | The folder music videos are looked for in (empty: videos). A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) |
 | `music_video_fit`<br>Video shape | `fit` | `fit` Letterbox, `fill` Crop to fill, `stretch` Stretch | How a music video whose shape isn't the screen's is shown: fit (all of it, with black bars), fill (the whole screen, its edges cut off) or stretch |
+
+### Game movies
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `intro_movie`<br>Intro movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder) or random (one of those there and the game's) |
+| `credits_movie`<br>End credits movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
 
 ### Finding videos
 
@@ -548,7 +562,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `launcher` | `false` | `true`, `false` | Show the launcher at this start whatever show_launcher says. Meant for the command line (--launcher), e.g. in Steam's launch options, or the environment; a value in band3.toml is ignored, and it's cleared once read, so "Save to config" can't keep it *Read as band3 starts.* |
+| `launcher` | `false` | `true`, `false` | Show the launcher at this start whatever show_launcher says. Meant for the command line (--launcher), e.g. in Steam's launch options, or the environment; a value in band3.toml is ignored, and it's cleared once read, so no save keeps it *Read as band3 starts.* |
 | `pipewire_audio` | `false` | `true`, `false` | Linux, experimental: play the game's sound and record the USB mics through PipeWire itself, in its realtime thread, instead of through SDL, with short buffers (pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about one buffer a side after it's recorded. Without PipeWire, SDL plays as before *Applies at the next start.* |
 | `pipewire_audio_frames` | `256` | `32` to `4096` | With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is 5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS) *Applies at the next start.* |
 | `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
@@ -573,18 +587,241 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `virtual_instrument_player` | `2` | `1` to `4` | Player slot the virtual instrument connects as, 1-4. Other controllers keep their order around it |
 | `virtual_instrument_type` | `guitar` | `guitar`, `drums`, `keys`, `pro_guitar_mustang`, `pro_guitar_squier` | Which instrument the virtual instrument is: guitar, drums, keys, pro_guitar_mustang or pro_guitar_squier. Changing it unplugs the instrument for a moment |
 
-## More of the SDK's settings
+## SDK settings
 
-The SDK's settings band3_config.ini sets that the launcher's and the in-game settings' categories don't show. The in-game settings' **Every SDK setting** (Advanced) lists these with the rest of the SDK's.
+The SDK's own settings, on their page behind Advanced's **Every SDK setting** and its warning: the recompiler's low-level settings, for testing and troubleshooting. The key binds are band3's and the SDK's.
+
+### Audio
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `audio_mute` | `false` | `true`, `false` | Mute audio output |
+| `ffmpeg_verbose` | `false` | `true`, `false` | Verbose FFmpeg output (debug and above) |
+
+### Clock
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `clock_no_scaling` | `false` | `true`, `false` | Disable clock scaling (inverted: false = scaling enabled) |
+| `clock_source_raw` | `false` | `true`, `false` | Use raw clock source without scaling |
+
+### Controller keys
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `keybind_a` | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | A button |
+| `keybind_b` | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | B button |
+| `keybind_back` | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
+| `keybind_dpad_down` | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad down |
+| `keybind_dpad_left` | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad left |
+| `keybind_dpad_right` | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad right |
+| `keybind_dpad_up` | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad up |
+| `keybind_guide` | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Guide button |
+| `keybind_left_shoulder` | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left shoulder |
+| `keybind_left_trigger` | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left trigger |
+| `keybind_lstick_down` | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick down |
+| `keybind_lstick_left` | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick left |
+| `keybind_lstick_press` | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick press |
+| `keybind_lstick_right` | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick right |
+| `keybind_lstick_up` | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick up |
+| `keybind_right_shoulder` | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right shoulder |
+| `keybind_right_trigger` | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right trigger |
+| `keybind_rstick_down` | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick down |
+| `keybind_rstick_left` | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick left |
+| `keybind_rstick_press` | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick press |
+| `keybind_rstick_right` | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick right |
+| `keybind_rstick_up` | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick up |
+| `keybind_start` | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
+| `keybind_x` | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | X button |
+| `keybind_y` | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Y button |
+
+### Display
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
+
+### GPU
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `async_shader_compilation` | `true` | `true`, `false` | Compile shaders and create pipelines asynchronously in background threads. This reduces stutter but may cause brief visual artifacts while pipelines are being prepared. |
+| `clear_memory_page_state` | `true` | `true`, `false` | Refresh page-valid state from GPU-written memory at frame end. Disable for minor CPU overhead reduction, but may break memory coherency. |
+| `depth_float24_convert_in_pixel_shader` | `false` | `true`, `false` | Convert float24 depth in pixel shader |
+| `depth_float24_round` | `false` | `true`, `false` | Round float24 depth values |
+| `depth_transfer_not_equal_test` | `true` | `true`, `false` | Use not-equal test for depth transfer |
+| `direct_host_resolve` | `true` | `true`, `false` | Resolve from host render targets directly to shared memory when possible |
+| `dump_shaders` | *(empty)* | text | Path to dump shaders to |
+| `execute_unclipped_draw_vs_on_cpu` | `false` | `true`, `false` | Execute unclipped draw vertex shader on CPU |
+| `execute_unclipped_draw_vs_on_cpu_for_psi_render_backend` | `true` | `true`, `false` | Execute unclipped draw VS on CPU for PSI render backend |
+| `execute_unclipped_draw_vs_on_cpu_with_scissor` | `false` | `true`, `false` | Execute unclipped draw VS on CPU with scissor |
+| `force_convert_line_loops_to_strips` | `false` | `true`, `false` | Force convert line loops to strips |
+| `force_convert_quad_lists_to_triangle_lists` | `false` | `true`, `false` | Force convert quad lists to triangle lists |
+| `force_convert_triangle_fans_to_lists` | `false` | `true`, `false` | Force convert triangle fans to lists |
+| `gamma_render_target_as_unorm16` | `true` | `true`, `false` | Use R16G16B16A16_UNORM for gamma render targets (more accurate than sRGB) |
+| `gpu_3d_to_2d_texture` | `true` | `true`, `false` | Sample problematic 3D textures through 2D-compatible wrappers |
+| `gpu_allow_invalid_fetch_constants` | `false` | `true`, `false` | Allow invalid fetch constants |
+| `gpu_debug_markers` | `false` | `true`, `false` | Insert debug markers into GPU command streams for tools like PIX and RenderDoc. Automatically enabled when RenderDoc is detected. |
+| `half_pixel_offset` | `true` | `true`, `false` | Enable half pixel offset |
+| `mrt_edram_used_range_clamp_to_min` | `true` | `true`, `false` | Clamp MRT EDRAM used range to minimum |
+| `native_2x_msaa` | `true` | `true`, `false` | Enable native 2x MSAA |
+| `native_stencil_value_output` | `true` | `true`, `false` | Enable native stencil value output |
+| `occlusion_query_enable` | `true` | `true`, `false` | Enable host occlusion query handling |
+| `pre_mask_resolve_l2_block` | `true` | `true`, `false` | Pre-mask scaled resolve L2 blocks to the write range before iterating |
+| `primitive_processor_cache_min_indices` | `0` | `0` to `1000000` | Minimum indices for primitive processor cache |
+| `readback_memexport` | `true` | `true`, `false` | Enable CPU readback of shader memexport writes for guest memory coherency (can reduce correctness issues, but may add GPU/CPU sync cost) |
+| `readback_memexport_fast` | `true` | `true`, `false` | Use fast double-buffered memexport readback when possible, with automatic fallback to full synchronous readback |
+| `readback_resolve` | `none` | `none`, `fast`, `some`, `full` | Controls CPU readback of render-to-texture resolve results.  none: Disable readback (default)  fast: Read previous frame (delayed, copy every frame)  some: Read previous frame (delayed, copy on cache miss)  full: Immediate sync readback (accurate but stalls) |
+| `readback_resolve_half_pixel_offset` | `false` | `true`, `false` | When draw resolution scaling is active, sample from the center of each scaled block during resolve readback downscale |
+| `resolve_resolution_scale_fill_half_pixel_offset` | `true` | `true`, `false` | Fill half pixel offset during resolution scale resolve |
+| `snorm16_render_target_full_range` | `true` | `true`, `false` | Use full range for SNORM16 render targets |
+| `store_shaders` | `true` | `true`, `false` | Store shaders persistently and load them when loading games to avoid runtime spikes and freezes when playing the game not for the first time. |
+| `texture_cache_memory_limit_hard` | `768` | `128` to `8192` | Hard texture cache memory limit (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_render_to_texture` | `24` | `1` to `256` | Texture cache memory limit for render-to-texture (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_soft` | `384` | `64` to `4096` | Soft texture cache memory limit (MB) *Applies at the next start.* |
+| `texture_cache_memory_limit_soft_lifetime` | `30` | `1` to `3600` | Soft texture cache memory limit lifetime (seconds) |
+| `use_fuzzy_alpha_epsilon` | `false` | `true`, `false` | Use approximate compare for alpha test values to prevent flickering on NVIDIA graphics cards |
+
+### GPU/D3D12
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `d3d12_bindless` | `true` | `true`, `false` | Use bindless resources where available *Applies at the next start.* |
+| `d3d12_dxbc_disasm` | `false` | `true`, `false` | Dump DXBC disassembly |
+| `d3d12_dxbc_disasm_dxilconv` | `false` | `true`, `false` | Dump DXIL conversion disassembly |
+| `d3d12_pipeline_creation_threads` | `-1` | `-1` to `32` | Number of pipeline creation threads (-1 for auto) *Applies at the next start.* |
+| `d3d12_readback_memexport` | `false` | `true`, `false` | Read data written by memory export in shaders on the CPU |
+| `d3d12_readback_resolve` | `false` | `true`, `false` | Read render-to-texture results on the CPU |
+| `d3d12_submit_on_primary_buffer_end` | `true` | `true`, `false` | Submit command list when PM4 primary buffer ends |
+| `d3d12_tessellation_wireframe` | `false` | `true`, `false` | Render tessellation as wireframe |
+| `d3d12_tiled_shared_memory` | `true` | `true`, `false` | Use tiled shared memory on D3D12 *Applies at the next start.* |
+| `native_stencil_value_output_d3d12_intel` | `false` | `true`, `false` | Native stencil value output for Intel D3D12 |
+| `render_target_path_d3d12` | *(empty)* | text | D3D12 render target implementation path *Read as band3 starts.* |
+
+### GPU/Shader
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `draw_resolution_scaled_texture_offsets` | `true` | `true`, `false` | Scale texture offsets with draw resolution |
+| `dxbc_source_map` | `false` | `true`, `false` | Generate source maps for DXBC |
+| `dxbc_switch` | `true` | `true`, `false` | Use switch statements in DXBC |
+
+### Input
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `guide_button` | `false` | `true`, `false` | Enable guide button pass-through |
+| `hid_mappings_file` | `gamecontrollerdb.txt` | text | Path to SDL gamecontroller mappings file |
+| `mnk_mode` | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
+| `mnk_mouse` | `false` | `true`, `false` | Use the mouse for the right stick. Off means the right stick comes from the keybind_rstick_\* keys only |
+| `mnk_passthrough` | `false` | `true`, `false` | Surface raw keystrokes to the title instead of emulating a pad, for titles that read a USB keyboard. Enables the device on its own |
+| `mnk_sensitivity` | `1` | `0.01` to `10` | Mouse sensitivity for right stick |
+| `vibration` | `true` | `true`, `false` | Enable controller vibration |
+
+### Kernel
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `cl` | *(empty)* | text | Specify additional command-line provided to guest |
+| `headless` | `false` | `true`, `false` | Don't display any UI, using defaults for prompts as needed |
+| `ignore_thread_affinities` | `true` | `true`, `false` | Ignores game-specified thread affinities |
+| `ignore_thread_priorities` | `true` | `true`, `false` | Ignores game-specified thread priorities |
+| `kernel_cert_monitor` | `false` | `true`, `false` | Enable cert monitor |
+| `kernel_debug_monitor` | `false` | `true`, `false` | Enable debug monitor |
+| `license_mask` | `0` | a whole number | Set license mask for activated content |
+| `log_high_frequency_kernel_calls` | `false` | `true`, `false` | Log kernel calls with the kHighFrequency tag |
+| `user_country` | `103` | a whole number | User's country ID |
+| `user_language` | `1` | a whole number | User's language ID |
+
+### Keys
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `bind_instrument_lab` | `F6` | a key's name: `F6`, `Escape`, `Backtick`... | Toggle the Instrument Lab |
+| `bind_liveless_rooms` | `F10` | a key's name: `F6`, `Escape`, `Backtick`... | Open or close the Liveless Rooms menu |
+| `bind_music_video_earlier` | `LBracket` | a key's name: `F6`, `Escape`, `Backtick`... | Show the playing music video 50 ms earlier |
+| `bind_music_video_later` | `RBracket` | a key's name: `F6`, `Escape`, `Backtick`... | Show the playing music video 50 ms later |
+| `bind_native_view` | `F9` | a key's name: `F6`, `Escape`, `Backtick`... | Toggle the native view (experimental) |
+| `bind_pause_menu` | `Escape` | a key's name: `F6`, `Escape`, `Backtick`... | Open band3's pause menu: resume, settings, the Instrument Lab, quit |
+| `bind_renderer` | `F8` | a key's name: `F6`, `Escape`, `Backtick`... | Switch between the native and the emulated GPU's picture (renderer both only) |
+
+### Log
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `log_file` | *(empty)* | text | Log file path (empty = auto sequential naming) |
+| `log_flush_interval` | `0` | `0` to `60` | Periodic flush interval in seconds (0 = off) *Read as band3 starts.* |
+| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
+| `log_noisy` | `false` | `true`, `false` | Enable noisy/high-frequency log macros |
+| `log_verbose` | `false` | `true`, `false` | Enable verbose logging (sets level to trace) |
+
+### Memory
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `protect_on_release` | `false` | `true`, `false` | Protect released memory to prevent accesses |
+| `protect_zero` | `true` | `true`, `false` | Protect the zero page from reads and writes *Applies at the next start.* |
+| `scribble_heap` | `false` | `true`, `false` | Scribble 0xCD into all allocated heap memory |
+| `writable_executable_memory` | `true` | `true`, `false` | Allow executable memory to be writable *Applies at the next start.* |
+
+### Perf
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `perf_log_csv` | *(empty)* | text | Path to write per-frame CSV log (empty = disabled) |
+
+### Runtime
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `cache_root` | *(empty)* | text | Override shader cache path *Applies at the next start.* |
-| `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
+| `metadata_root` | *(empty)* | text | Override metadata path |
+| `update_data_root` | *(empty)* | text | Override update data path |
+
+### UI/D3D12
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `d3d12_adapter` | `-1` | a whole number | Index of the DXGI adapter to use (-1 for any physical, -2 for WARP) *Read as band3 starts.* |
+| `d3d12_allow_variable_refresh_rate_and_tearing` | `true` | `true`, `false` | Allow variable refresh rate and tearing |
+| `d3d12_break_on_error` | `false` | `true`, `false` | Break on Direct3D 12 validation errors |
+| `d3d12_break_on_warning` | `false` | `true`, `false` | Break on Direct3D 12 validation warnings |
+| `d3d12_debug` | `false` | `true`, `false` | Enable Direct3D 12 and DXGI debug layer *Read as band3 starts.* |
+| `d3d12_queue_priority` | `1` | `0` to `2` | Graphics command queue priority (0=normal, 1=high, 2=realtime) |
+
+### UI/Presenter
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `host_present_from_non_ui_thread` | `true` | `true`, `false` | Allow presentation from non-UI thread |
+| `present_allow_overscan_cutoff` | `false` | `true`, `false` | Allow overscan cutoff based on safe area settings *Applies at the next start.* |
+| `present_dither` | `false` | `true`, `false` | Enable output dithering in the final present pass *Applies at the next start.* |
+| `present_effect` | `bilinear` | `bilinear` | Guest output effect: bilinear *Applies at the next start.* |
+| `present_safe_area_x` | `90` | `0` to `100` | Horizontal safe area percentage (0-100) |
+| `present_safe_area_y` | `90` | `0` to `100` | Vertical safe area percentage (0-100) |
+
+### UI/Window
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `video_driver` | *(empty)* | text | SDL video driver to use, such as "wayland" or "x11". Empty picks SDL's default for the session *Applies at the next start.* |
+
+### crt
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `rexcrt_heap_enable` | `false` | `true`, `false` | Enable o1heap-backed CRT heap for RtlAllocateHeap/Free/Size/ReAlloc *Read as band3 starts.* |
+| `rexcrt_heap_size_mb` | `256` | `1` to `2048` | Heap size in megabytes *Read as band3 starts.* |
+
+## More of the SDK's settings
+
+The SDK's settings band3_config.ini sets that the launcher's and the in-game settings don't show.
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
 | `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
 | `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
 | `username` | *(empty)* | text | Retired: profiles have their own names now (Settings &gt; Game &gt; Profile). Given on the command line (the test harness's --username), player 1's name for that session; in band3.toml, only the first profile's name when band3 first makes its profiles |
-| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
 
 ## band3_config.ini
 

@@ -1,4 +1,5 @@
 #include "json.h"
+#include "src/from_chars.h"
 
 #include <charconv>
 #include <cmath>
@@ -192,7 +193,7 @@ private:
             at_++;
         }
         double d = 0;
-        const auto [ptr, ec] = std::from_chars(text_.data() + start, text_.data() + at_, d);
+        const auto [ptr, ec] = band3::FromChars(text_.data() + start, text_.data() + at_, d);
         if (start == at_ || ec != std::errc() || ptr != text_.data() + at_) return std::nullopt;
         return Value(d);
     }
@@ -239,7 +240,7 @@ double Value::Number(double fallback) const {
     if (const auto* d = std::get_if<double>(&v_)) return *d;
     if (const auto* s = std::get_if<std::string>(&v_)) {
         double d = 0;
-        const auto [ptr, ec] = std::from_chars(s->data(), s->data() + s->size(), d);
+        const auto [ptr, ec] = band3::FromChars(s->data(), s->data() + s->size(), d);
         if (!s->empty() && ec == std::errc() && ptr == s->data() + s->size()) return d;
     }
     return fallback;

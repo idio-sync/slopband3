@@ -2,7 +2,9 @@
 
 Rock Band 3 played online over Xbox Live and Harmonix's Rock Central, both gone. Like
 [RB3Enhanced](https://github.com/RBEnhanced/RB3Enhanced), band3 has stand-ins for both:
-Liveless to play together, and GoCentral for leaderboards and Battles. The settings are in
+Liveless to play together, and GoCentral for leaderboards and Battles. For PCs in the same
+room, [LAN Play](#lan-play-joining-on-the-local-network) finds games on the local network
+by itself and plays the song through the host's speakers. The settings are in
 Settings > Online, on the launcher or in game; [Settings reference](settings-reference.md#online)
 lists them all. How it works: [internals](dev/integrations-internals.md#online-play).
 

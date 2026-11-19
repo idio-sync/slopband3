@@ -1,9 +1,12 @@
 #include "launcher_settings.h"
 #include "src/Content/profiles.h"
+#include "src/from_chars.h"
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include "src/Hooks/frame_pacing.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/Net/online.h"
@@ -54,7 +57,29 @@ constexpr Choice kVenues[] = {
     {"small_club", "Small club"},
     {"festival", "Festival"},
     {"video", "Video venue"},
+    {"theater", "Theater (imported)"},
+    {"rb1", "Rock Band 1 venue (imported)"},
+    {"rb2", "Rock Band 2 venue (imported)"},
     {"none", "None (black)"},
+};
+
+constexpr Choice kIngameSounds[] = {
+    {"rb3", "Rock Band 3"},
+    {"classic", "Classic (Rock Band 1 and 2)"},
+};
+
+constexpr Choice kOldGameMovies[] = {
+    {"game", "The game's"},
+    {"rb2", "Rock Band 2's"},
+    {"rb1", "Rock Band 1's"},
+    {"random", "Any of them"},
+};
+
+constexpr Choice kVenueEras[] = {
+    {"mixed", "All three games"},
+    {"rb3", "Rock Band 3"},
+    {"rb2", "Rock Band 2"},
+    {"rb1", "Rock Band 1"},
 };
 
 // where the monitors can't be listed (off Windows); named from the list otherwise
@@ -312,7 +337,15 @@ constexpr Setting kSettings[] = {
     {.cvar = "forced_venue", .category = kGameplay, .section = "Venue", .label = "Venue",
      .widget = kComboText, .choices = kVenues,
      .about = "Plays every song in this venue instead of the one the game picks, from the "
-              "next venue that loads."},
+              "next venue that loads. The imported ones need Rock Band 1 or 2 venues in the "
+              "game folder."},
+    {.cvar = "venue_era", .category = kGameplay, .section = "Venue", .label = "Venues from",
+     .widget = kCombo, .choices = kVenueEras,
+     .about = "With Rock Band 1 or 2 venues imported into the game folder: whose clubs and "
+              "arenas play when the game picks one. All three games picks a game at random, "
+              "then one of its venues of that kind; a single game plays its own where it has "
+              "one of that kind. Theaters play for big clubs. Not online. From the next venue "
+              "the game picks."},
     {.cvar = "duplicate_parts", .category = kGameplay, .section = "Band",
      .label = "Players can share a part (experimental)", .widget = kCheckbox,
      .about = "More than one player can pick the same part, such as two guitarists or two "
@@ -584,6 +617,12 @@ constexpr Setting kSettings[] = {
     {.cvar = "audio_maxqframes", .category = kAudio, .section = "Output",
      .label = "Audio buffer", .widget = kIntStepper, .range = Range{4, 64, 1},
      .unit = "frames", .about = "Smaller is less delay. Raise it if the sound crackles."},
+    {.cvar = "ingame_sounds", .category = kAudio, .section = "Sounds", .label = "In-game sounds",
+     .widget = kCombo, .choices = kIngameSounds,
+     .about = "The sounds while playing: misses, a player failing out and being saved, "
+              "overdrive, the count-in clicks. Classic is Rock Band 1 and 2's, and needs their "
+              "sounds in the game folder's sfx\\classic; what the older games didn't have stays "
+              "Rock Band 3's. From the next launch."},
     {.cvar = "usb_mics", .category = kAudio, .section = "Microphones",
      .label = "PC microphones", .widget = kCheckbox,
      .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
@@ -760,6 +799,15 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_fit", .category = kVideos, .section = "Playback", .label = "Video shape",
      .widget = kCombo, .choices = kVideoFits,
      .about = "How a video whose shape isn't the screen's fills it."},
+    {.cvar = "intro_movie", .category = kVideos, .section = "Game movies", .label = "Intro movie",
+     .widget = kCombo, .choices = kOldGameMovies,
+     .about = "The movie at startup. Rock Band 2's and 1's need their intro movies in the game "
+              "folder's videos\\rb2 and videos\\rb1. The game's is Deluxe's or Rock Band 3's, as "
+              "Deluxe's own setting picks."},
+    {.cvar = "credits_movie", .category = kVideos, .section = "Game movies",
+     .label = "End credits movie", .widget = kCombo, .choices = kOldGameMovies,
+     .about = "The movie before the credits. Rock Band 2's and 1's need their end credits "
+              "movies in the game folder's videos\\rb2 and videos\\rb1."},
     {.cvar = "music_video_ytdlp_path", .category = kVideos, .section = "Finding videos",
      .label = "yt-dlp program", .widget = kText,
      .about = "The program band3 finds and downloads videos with (yt-dlp.exe). Empty looks "
@@ -1073,6 +1121,7 @@ std::string_view CategoryName(Category category) {
     case Category::kOnline: return "Online";
     case Category::kOtherApps: return "Other Apps";
     case Category::kAdvanced: return "Advanced";
+    case Category::kSdk: return "SDK settings";
     }
     return "";
 }
@@ -1091,6 +1140,9 @@ std::string_view CategoryAbout(Category category) {
     case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
+    case Category::kSdk:
+        return "The recompiler's low-level settings, for testing and troubleshooting: some can stop "
+               "band3 starting, or break the picture or the sound. Reset puts a setting back.";
     }
     return "";
 }
@@ -1138,7 +1190,7 @@ std::optional<int64_t> AsInt(std::string_view value) {
 
 std::optional<double> AsFloat(std::string_view value) {
     double v = 0;
-    const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), v);
+    const auto [end, ec] = band3::FromChars(value.data(), value.data() + value.size(), v);
     if (ec != std::errc() || end != value.data() + value.size()) return std::nullopt;
     return v;
 }
@@ -1274,7 +1326,15 @@ SettingsModel::SettingsModel(std::span<const Setting> table, Environment env, Cv
         const bool on = AsBool(Value(kShowLauncher));
         show_at_startup_ = IsLocked(kShowLauncher) ? on : on && facts->from_config;
     }
+    for (const auto& s : table_) {
+        if (IsSdkRow(s)) opened_[std::string(s.cvar)] = Value(s.cvar);
+    }
     MarkSaved();
+}
+
+bool SettingsModel::AtOpen(std::string_view cvar) const {
+    const auto it = opened_.find(cvar);
+    return it != opened_.end() && Same(cvar, Value(cvar), it->second);
 }
 
 const Setting* SettingsModel::Find(std::string_view cvar) const {
@@ -1384,7 +1444,38 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     if (env_.in_game && category == Category::kGame && section == "Folders") {
         return "The game took its folders as it started: change them from the launcher.";
     }
+    // the settings that play Rock Band 1/2 content: what of it the game folders have
+    if ((category == Category::kGameplay && section == "Venue") ||
+        (category == Category::kVideos && section == "Game movies") ||
+        (category == Category::kAudio && section == "Sounds")) {
+        return imported_content::Note(section, ImportedContent());
+    }
     return std::nullopt;
+}
+
+imported_content::Found SettingsModel::ImportedContent() const {
+    // the user data's game folder (loose files) and the game data, as the settings have them
+    auto folder = [this](std::string_view cvar) {
+        std::string v = Value(cvar);
+        if (v.empty()) v = EffectiveDefault(cvar);
+        return v.empty() ? std::filesystem::path() : paths::Resolve(v, env_.anchor);
+    };
+    std::filesystem::path user = folder("user_data_root");
+    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", folder("game_data_root")};
+    // read again at most every few seconds: the rows are built as the screen draws
+    static std::mutex mutex;
+    static std::filesystem::path last_user, last_data;
+    static std::chrono::steady_clock::time_point last_time;
+    static imported_content::Found last;
+    std::lock_guard lock(mutex);
+    const auto now = std::chrono::steady_clock::now();
+    if (folders[0] != last_user || folders[1] != last_data || now - last_time > std::chrono::seconds(3)) {
+        last = imported_content::Scan(folders);
+        last_user = folders[0];
+        last_data = folders[1];
+        last_time = now;
+    }
+    return last;
 }
 
 std::string SettingsModel::Value(std::string_view cvar) const {
@@ -1440,6 +1531,13 @@ bool SettingsModel::IsChanged(std::string_view cvar) const {
         const CvarFacts* facts = Facts(name);
         return facts && facts->exists && !Same(name, Value(name), EffectiveDefault(name));
     };
+    // the player's: in band3.toml, or set here to other than it was as the
+    // settings opened (stepped away and back isn't a change)
+    if (IsSdkRow(*setting)) {
+        const CvarFacts* facts = Facts(cvar);
+        if (!facts || !changed(cvar)) return false;
+        return facts->from_config || (touched_.contains(cvar) && !AtOpen(cvar));
+    }
     return changed(cvar) || (!setting->companion.empty() && changed(setting->companion));
 }
 
@@ -1461,6 +1559,7 @@ bool SettingsModel::Set(std::string_view cvar, std::string_view value) {
 
     if (!store_.Set(cvar, value)) return false;
     edited_.insert(std::string(cvar));
+    touched_.insert(std::string(cvar));
 
     // turning the presets off (or on) doesn't make them overrides: settings
     // still at the old default follow to the new one
@@ -1476,6 +1575,8 @@ bool SettingsModel::Set(std::string_view cvar, std::string_view value) {
 bool SettingsModel::Reset(std::string_view cvar) {
     const Setting* setting = Find(cvar);
     if (!setting || IsLocked(cvar) || ReadOnly(cvar)) return false;
+    // an SDK row's value band3 set isn't the player's to take back
+    if (IsSdkRow(*setting) && !IsChanged(cvar)) return false;
     auto reset = [this](std::string_view name) {
         const CvarFacts* facts = Facts(name);
         if (!facts || !facts->exists || facts->lock != Lock::kNone) return;
@@ -1490,6 +1591,7 @@ bool SettingsModel::Reset(std::string_view cvar) {
         if (Same(name, Value(name), value) ||
             (deck_toggle ? Set(name, value) : store_.Set(name, value))) {
             edited_.erase(std::string(name));
+            touched_.insert(std::string(name));
         }
     };
     reset(cvar);
@@ -1650,6 +1752,8 @@ bool SettingsModel::HasUnsavedChanges() const {
     if (show_at_startup_ != saved_show_at_startup_) return true;
     for (const auto& s : table_) {
         if (!Available(s) || IsLocked(s.cvar) || ReadOnly(s.cvar)) continue;
+        // what band3 set while running isn't the player's to save
+        if (IsSdkRow(s) && !touched_.contains(s.cvar)) continue;
         const auto it = saved_.find(s.cvar);
         if (it == saved_.end() || !Same(s.cvar, Value(s.cvar), it->second)) return true;
     }
@@ -1684,6 +1788,20 @@ std::vector<ConfigEdit> SettingsModel::Edits() const {
             edits.push_back({std::string(s.cvar), ConfigValue(show_at_startup_)});
             continue;
         }
+        // an SDK setting the player didn't touch keeps its key, or its lack of
+        // one, as does one they touched that's as it was when last saved (or
+        // loaded); one that's back as it was as the settings opened, without a
+        // key then, goes back to none, whatever its value
+        if (IsSdkRow(s)) {
+            if (!touched_.contains(s.cvar)) continue;
+            const auto saved = saved_.find(s.cvar);
+            if (saved != saved_.end() && Same(s.cvar, Value(s.cvar), saved->second)) continue;
+            const CvarFacts* facts = Facts(s.cvar);
+            const bool keyless = facts && !facts->from_config && AtOpen(s.cvar);
+            const bool changed = !keyless && !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
+            edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
+            continue;
+        }
         const bool changed = !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
         edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
     }
@@ -1694,7 +1812,7 @@ SaveResult SettingsModel::Save(const std::filesystem::path& file) {
     const auto edits = Edits();
     SaveResult result = SaveConfigFile(file, edits);
     if (!result.ok) return result;
-    // into the cvar as well as the file, so F4's "Save to config" keeps it
+    // into the cvar as well as the file, so the row and the cvar agree
     const Setting* show = Find(kShowLauncher);
     if (show && Available(*show) && !IsLocked(kShowLauncher)) {
         store_.Set(kShowLauncher, show_at_startup_ ? "true" : "false");

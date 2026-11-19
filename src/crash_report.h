@@ -47,7 +47,7 @@ inline std::string PeExeId(uint32_t timestamp) {
     return out;
 }
 
-// or, on Linux, the executable's GNU build id ("" unknown)
+// or, on Linux, the executable's GNU build id; on macOS, its LC_UUID ("" unknown)
 inline std::string ElfExeId(std::string_view build_id) {
     return "band3 build-id " + (build_id.empty() ? std::string("unknown") : std::string(build_id));
 }

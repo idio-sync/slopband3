@@ -3,6 +3,12 @@
 # nightlies to roll back to (tools/publish_nightly.py --release). Nothing is
 # published unless both build.
 #
+# Untested builds (the untested job) go on the same release when they build,
+# called untested there and in their README, and never hold it back: 64-bit
+# ARM Linux, cross-compiled on the x64 runner, every run; Apple Silicon macOS
+# only when a run asks for it (Run workflow > macOS), as macOS runners' minutes
+# count ten times.
+#
 # It runs at 9 pm New York time: GitHub's schedules are UTC, so there's one
 # for each of EDT and EST, and the one that isn't 9 pm then skips. A scheduled
 # run also skips a commit whose zips are out already. The package-main skill
@@ -28,6 +34,10 @@ on:
       commit:
         description: Commit to build (empty for the branch's head)
         required: false
+      mac:
+        description: Also build the untested macOS zip (macOS minutes count 10x)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -51,6 +61,7 @@ jobs:
     outputs:
       commit: ${{ steps.decide.outputs.commit }}
       build: ${{ steps.decide.outputs.build }}
+      untested: ${{ steps.decide.outputs.untested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +72,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SCHEDULE: ${{ github.event.schedule }}
+          MAC: ${{ inputs.mac }}
         run: |
+          # the untested job's matrix: host_sdk is the SDK whose rexglue runs
+          # codegen when the target's can't run on the runner
+          untested='{"include":[{"os":"ubuntu-24.04","sdk":"linux-arm64","host_sdk":"linux-amd64","preset":"linux-arm64-release"}'
+          if [ "$MAC" = true ]; then
+            untested+=',{"os":"macos-15","sdk":"mac-arm64","host_sdk":"","preset":"mac-arm64-release"}'
+          fi
+          echo "untested=$untested]}" >> "$GITHUB_OUTPUT"
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           build=true
@@ -255,9 +274,190 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+  # Zips that compile but nobody has run yet (tools/publish_nightly.py's
+  # UNTESTED). A failure here doesn't fail the run or stop the release.
+  # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
+  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py), with the
+  # SDK runtime patched as the build job's x64 one is, also cross-compiled.
+  untested:
+    name: Build untested (${{ matrix.preset }})
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.untested) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Cache ReXGlue SDKs
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci-sdk
+            .ci-target-sdk
+          key: rexglue-sdks-${{ env.REXGLUE_SDK_VERSION }}-${{ matrix.sdk }}-${{ matrix.host_sdk || 'native' }}
+
+      - name: Download ReXGlue SDKs
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          fetch() {
+            curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-$1.zip"
+            mkdir -p "$2"
+            unzip -q sdk.zip -d "$2"
+            rm sdk.zip
+          }
+          fetch "${{ matrix.sdk }}" .ci-target-sdk
+          if [ -n "${{ matrix.host_sdk }}" ]; then fetch "${{ matrix.host_sdk }}" .ci-sdk; fi
+
+      # Natively, the target's SDK is .rexglue-sdk, as in the build job.
+      # Cross-compiling, .rexglue-sdk is the host's (its rexglue runs codegen,
+      # package.py takes its licenses) and the target's goes where the
+      # toolchain file looks.
+      - name: Link SDKs
+        run: |
+          root() {
+            config=$(find "$1" -path '*/lib/cmake/rexglue/rexglueConfig.cmake' | head -n 1)
+            test -n "$config" || { echo "rexglueConfig.cmake not found in $1" >&2; return 1; }
+            (cd "$(dirname "$config")/../../.." && pwd)
+          }
+          target=$(root .ci-target-sdk) || exit 1
+          if [ -n "${{ matrix.host_sdk }}" ]; then
+            host=$(root .ci-sdk) || exit 1
+            ln -s "$host" .rexglue-sdk
+            mkdir -p out/arm64/sdk
+            ln -s "$target" out/arm64/sdk/linux-arm64
+          else
+            ln -s "$target" .rexglue-sdk
+          fi
+
+      - name: Install dependencies (Linux cross)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang lld pkg-config python3-zstandard
+
+      - name: Cache arm64 sysroot (Linux cross)
+        if: runner.os == 'Linux'
+        id: sysroot-cache
+        uses: actions/cache@v4
+        with:
+          path: out/arm64/sysroot
+          key: arm64-sysroot-${{ hashFiles('tools/arm64_sysroot.py') }}
+
+      - name: Build arm64 sysroot (Linux cross)
+        if: runner.os == 'Linux' && steps.sysroot-cache.outputs.cache-hit != 'true'
+        run: python3 tools/arm64_sysroot.py out/arm64/sysroot --cache "$RUNNER_TEMP/debs"
+
+      # The build job's thread-release patch (tools/linux/), on the SDK's
+      # source at the same tag, cross-compiled with the toolchain file against
+      # the sysroot, which has SDL's dependencies too; its library takes the
+      # zip's place. Kept by tag, patch, sysroot and toolchain.
+      - name: Cache patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux'
+        id: runtime-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-runtime
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
+
+      # clang 19 or later for the SDK's std::expected; the host's
+      # wayland-scanner (libwayland-bin) for SDL's Wayland driver, which SDL
+      # otherwise leaves out quietly, so it's checked for
+      - name: Build patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y clang-20 libwayland-bin
+          sdk="$RUNNER_TEMP/rexglue-sdk"
+          build="$sdk/out/build/linux-arm64-cross"
+          git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$sdk"
+          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          cmake -G Ninja -S "$sdk" -B "$build" \
+                -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/aarch64-linux-gnu.cmake" \
+                -DBAND3_SYSROOT="$PWD/out/arm64/sysroot" \
+                -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 \
+                -DCMAKE_C_FLAGS=-march=armv8-a -DCMAKE_CXX_FLAGS=-march=armv8-a
+          config=$(find "$build" -name SDL_build_config.h | head -n 1)
+          grep -q "^#define SDL_VIDEO_DRIVER_WAYLAND 1" "$config" ||
+            { echo "SDL left out its Wayland driver: see the configure output"; exit 1; }
+          cmake --build "$build" --target rexruntime --parallel
+          mkdir -p .ci-runtime
+          cp "$sdk/out/linux-arm64/librexruntime.so" .ci-runtime/
+
+      # into the target's SDK, so the build copies it beside band3
+      - name: Use patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux'
+        run: |
+          cp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
+          cmp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkg-config ffmpeg
+
+      - name: Fetch default.xex
+        run: |
+          mkdir -p assets
+          curl -fsSL -o assets/default.xex "$XEX_URL"
+          echo "$XEX_SHA256  assets/default.xex" | shasum -a 256 -c
+
+      - uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Codegen
+        run: .rexglue-sdk/bin/rexglue codegen band3_manifest.toml
+
+      - name: Configure
+        env:
+          BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
+          BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
+        run: |
+          cmake --preset=${{ matrix.preset }} -DBAND3_UPDATE_BUILD=${{ matrix.preset }} \
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+                -DBAND3_REQUIRE_PIPEWIRE=ON
+
+      - name: Build
+        run: ninja -C out/build/${{ matrix.preset }}
+
+      - name: Cache stats
+        if: always()
+        run: sccache --show-stats
+
+      - name: Package
+        run: |
+          git checkout -- band3_manifest.toml
+          git status --porcelain --untracked-files=no
+          python3 tools/package.py --build-dir out/build/${{ matrix.preset }} 2>&1 | tee package.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.preset }}
+          path: out/package/slopband3-*-${{ matrix.preset }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Keep the symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ matrix.preset }}
+          path: out/package/slopband3-*-${{ matrix.preset }}.map
+          retention-days: 90
+          if-no-files-found: ignore
+
+  # waits for the untested builds, but needs only the build job's
   publish:
     name: Publish
-    needs: [plan, build]
+    needs: [plan, build, untested]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

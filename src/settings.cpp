@@ -40,7 +40,31 @@ REXCVAR_DEFINE_BOOL(disable_metamusic, false, "Band3/Game",
 REXCVAR_DEFINE_STRING(forced_venue, "false", "Band3/Game",
     "Venue to force, applied from the next venue load. false = don't force. "
     "A venue (arena_04), a class (arena, big_club, small_club, festival, video), "
+    "an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), "
     "none for a black background, or a comma separated list to pick from at random");
+
+REXCVAR_DEFINE_STRING(venue_era, "mixed", "Band3/Game",
+    "Which game's venues play when the game picks a club or arena itself, once Rock Band 1 or 2 "
+    "venues are imported into the game folder: mixed (a game at random, then one of its venues "
+    "of that kind), rb3 (Rock Band 3's own), rb2 or rb1 (that game's, where it has one of that "
+    "kind). Theaters play for big clubs. Not online, where other players may not have them. "
+    "Applies from the next venue the game picks");
+
+REXCVAR_DEFINE_STRING(intro_movie, "game", "Band3/Videos",
+    "The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or "
+    "rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik "
+    "in the game folder) or random (one of those there and the game's)");
+
+REXCVAR_DEFINE_STRING(ingame_sounds, "rb3", "Band3/Audio",
+    "The sounds while playing (misses, a player failing out and being saved, overdrive, the "
+    "count-in clicks): rb3 (Rock Band 3's) or classic (Rock Band 1 and 2's, from "
+    "sfx/classic/gen/ingame_bank.milo_xbox in the game folder, Rock Band 3's own for what the "
+    "older games didn't have). Applies the next time the game loads its sounds");
+
+REXCVAR_DEFINE_STRING(credits_movie, "game", "Band3/Videos",
+    "The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from "
+    "videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or "
+    "random (one of those there and the game's)");
 
 REXCVAR_DEFINE_BOOL(music_videos, true, "Band3/Videos",
     "Play a song's music video in the video venues, in place of their background clips, "
@@ -1673,7 +1697,7 @@ REXCVAR_DEFINE_STRING(discord_test_ipc, "", "Band3/Advanced/Test harness",
 REXCVAR_DEFINE_BOOL(launcher, false, "Band3/Advanced/Startup",
     "Show the launcher at this start whatever show_launcher says. Meant for the command "
     "line (--launcher), e.g. in Steam's launch options, or the environment; a value in "
-    "band3.toml is ignored, and it's cleared once read, so \"Save to config\" can't keep it")
+    "band3.toml is ignored, and it's cleared once read, so no save keeps it")
     .lifecycle(Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(pipewire_audio, false, "Band3/Advanced/Startup",

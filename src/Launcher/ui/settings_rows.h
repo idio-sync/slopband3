@@ -65,7 +65,7 @@ enum class Control {
     kPattern,
     kChase,
     kLightsOff,
-    // the SDK's own settings dialog (in game)
+    // Advanced's way to the SDK's own settings (Category::kSdk's page)
     kSdkSettings,
     // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
     kListenBrainzCheck,
@@ -107,7 +107,8 @@ struct Section {
 
 struct RowOptions {
     Where where = Where::kLauncher;
-    // a row that opens the SDK's settings dialog, where the host can
+    // Advanced's last row, Every SDK setting (Control::kSdkSettings), which
+    // opens the SDK settings page (Category::kSdk) after a warning
     bool sdk_settings = false;
     // the save import's rows, where the host knows the user data folder; Restore
     // a backup only once there's a backup
@@ -123,11 +124,44 @@ struct RowOptions {
 };
 
 // the category's sections with the rows visible now; sections without any
-// are left out
+// are left out. On the launcher the SDK settings page says, in its GPU
+// section, that the emulated GPU's settings show in game (kGpuSection).
 std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                   const RowOptions& options);
+// the SDK settings page's section for the emulated GPU's settings (the GPU
+// plugin's registry category), which registers them only as the game starts
+inline constexpr std::string_view kGpuSection = "GPU";
+
+// The category list as the screen shows it while `open` is open: the
+// categories, and the SDK settings page after Advanced (a page under it) only
+// while it's the one open. How many entries it has, where `open` is in it,
+// and the category at an index.
+int CategoryListCount(Category open);
+// the category the screen shows again with when `open` was open as it was left:
+// the same, but the SDK settings page, which only its warning leads to, is
+// Advanced
+Category CategoryOnShow(Category open);
+int CategoryListIndex(Category open);
+Category CategoryListEntry(int index);
+// the index among all the sections' rows, as the screen counts them, of the
+// first `control` row; -1 without one
+int RowIndexOf(const std::vector<Section>& sections, Control control);
+// another bind pressed by a key of a bind's
+struct SharedKey {
+    // the bind's key, or chord of a controller key's ("Shift+Up")
+    std::string key;
+    const Setting* setting = nullptr;
+};
+// The other binds shown now (Widget::kKey and kKeyList rows) a key or chord
+// of `setting`'s presses too, by each of its keys in order, and by the key
+// (SdkKeyCode), not its name. A key bind fires on its key whatever modifiers
+// are held, so it shares every chord of that key; two controller keys share
+// only the same chord ("Up" isn't "Shift+Up"). None for an unset or unknown
+// key.
+std::vector<SharedKey> SameKeyBinds(const SettingsModel& model, const Setting& setting);
 // every category's rows whose label, description, section or setting name has
-// `query` (ignoring case), a section per category; none for an empty query
+// `query` (ignoring case), a section per category; none for an empty query.
+// The SDK settings page's aren't searched: they stay behind its warning.
 std::vector<Section> SearchRows(const SettingsModel& model, std::string_view query,
                                 const RowOptions& options);
 

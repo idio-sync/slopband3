@@ -10,6 +10,7 @@
 #include "src/Launcher/launcher_settings.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/online.h"
+#include "src/from_chars.h"
 #include "src/notices.h"
 #include "test_inputs.h"
 
@@ -52,7 +53,7 @@ std::vector<std::string_view> Words(std::string_view line) {
 template <typename T>
 std::optional<T> ParseNumber(std::string_view text) {
     T value{};
-    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [end, ec] = band3::FromChars(text.data(), text.data() + text.size(), value);
     if (ec != std::errc() || end != text.data() + text.size()) return std::nullopt;
     return value;
 }
@@ -650,6 +651,25 @@ std::string Screenshot(TestTarget& target, const std::vector<std::string_view>& 
     fields += ",\"height\":" + std::to_string(info.height);
     fields += ",\"renderer\":";
     AppendJsonString(fields, info.renderer);
+    return Ok(fields);
+}
+
+// `record_audio <n>s|<n>ms [name]`: the game's mix for that long (up to 60 s), before
+// band3's volume and the mute, as a 48 kHz stereo WAV next to the screenshots
+std::string RecordAudio(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() < 2 || args.size() > 3) return Error(target, "usage: record_audio <n>s|<n>ms [name]");
+    auto length = ParseDuration(args[1]);
+    if (!length || *length <= 0ms || *length > 60s)
+        return Error(target, "record_audio takes up to 60 s, as 5s or 500ms");
+    std::string name;
+    std::vector<std::string_view> name_args{args[0]};
+    if (args.size() == 3) name_args.push_back(args[2]);
+    if (std::string error = FileNameArg(target, name_args, name); !error.empty()) return error;
+    std::string path;
+    if (std::string error = target.RecordAudio(name, *length, path); !error.empty())
+        return Error(target, error);
+    std::string fields = "\"path\":";
+    AppendJsonString(fields, path);
     return Ok(fields);
 }
 
@@ -2257,6 +2277,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "expect") return Wait(target, args, kExpectTimeout);
     if (verb == "sleep") return SleepFor(target, args);
     if (verb == "screenshot") return Screenshot(target, args);
+    if (verb == "record_audio") return RecordAudio(target, args);
     if (verb == "capture") return Capture(target, args);
     if (verb == "set") return Set(target, line, args);
     if (verb == "cvar") return Cvar(target, args);

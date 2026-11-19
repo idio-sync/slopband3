@@ -7,8 +7,10 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include "src/Game/classic_sounds_model.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
+#include "src/settings.h"
 
 using namespace rex::ppc;
 
@@ -51,7 +53,13 @@ extern "C" REX_FUNC(NewFile) {
         // game opens as it is
         if (!ark_path.empty() && ark_path[0] >= 0x20 && ark_path[0] <= 0x7E &&
             ark_path.find(':') == std::string_view::npos) {
-            const std::string loose = LooseName(ark_path);
+            std::string loose = LooseName(ark_path);
+            // ingame_sounds classic: a sound bank's classic copy, sfx/classic/ (classic_sounds_model.h)
+            if (std::string classic = band3::classic_sounds::Alternate(
+                    loose, REXCVAR_GET(ingame_sounds),
+                    [](std::string_view p) { return band3::GameFileExists(p); });
+                !classic.empty())
+                loose = std::move(classic);
             if (band3::GameFileExists(loose)) {
                 if (loose.size() > kMaxLooseName) {
                     REXLOG_WARN("NewFile: {} is in the game folder, but its path is over {} "

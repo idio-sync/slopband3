@@ -24,6 +24,15 @@ FetchContent_Declare(tomlplusplus
 )
 FetchContent_MakeAvailable(tomlplusplus)
 
+# src/Launcher/key_names.cpp names ImGui's keys: imgui.h for its ImGuiKey enum
+# alone (nothing of ImGui is built or linked), the version the SDK ships
+FetchContent_Declare(imgui
+    URL https://codeload.github.com/ocornut/imgui/tar.gz/refs/tags/v1.92.5
+    URL_HASH SHA256=0eb50fe9aeba1a51f96b5843c7f630a32ed2e9362d693c61b87e4fa870cf826d
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
 add_executable(band3_tests
     main.cpp
     instruments_test.cpp
@@ -117,6 +126,11 @@ add_executable(band3_tests
     head_to_head_tug_test.cpp
     head_to_head_gauge_test.cpp
     head_to_head_gauge_look_test.cpp
+    imported_venues_test.cpp
+    imported_movies_test.cpp
+    imported_content_test.cpp
+    classic_sounds_test.cpp
+    mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
     overshell_lan_play_test.cpp
     pc_text_test.cpp
@@ -162,6 +176,8 @@ add_executable(band3_tests
     hub_model_test.cpp
     game_search_test.cpp
     generated_rows_test.cpp
+    key_names_test.cpp
+    key_capture_test.cpp
     settings_reference_test.cpp
     config_file_test.cpp
     relaunch_test.cpp
@@ -197,6 +213,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
+    ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_mdct.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
@@ -244,7 +261,10 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/game_data_check.cpp
     ${BAND3_ROOT}/src/Launcher/game_search.cpp
     ${BAND3_ROOT}/src/Launcher/generated_rows.cpp
+    ${BAND3_ROOT}/src/Launcher/key_names.cpp
+    ${BAND3_ROOT}/src/Launcher/key_capture.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
+    ${BAND3_ROOT}/src/Game/imported_content.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp
     ${BAND3_ROOT}/src/Launcher/ui/motion.cpp
@@ -355,6 +375,7 @@ target_include_directories(band3_tests PRIVATE
     ${BAND3_ROOT}
     ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty
 )
+target_include_directories(band3_tests SYSTEM PRIVATE ${imgui_SOURCE_DIR})
 target_link_libraries(band3_tests PRIVATE tomlplusplus::tomlplusplus)
 
 # src/Content/package_scan.cpp scans folders on threads of its own
@@ -367,7 +388,8 @@ endif()
 # video_decoder_test.cpp decodes clips through FFmpeg (with it) and Media Foundation
 target_sources(band3_tests PRIVATE
     ${BAND3_ROOT}/src/Video/video_decoder.cpp
-    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp)
+    ${BAND3_ROOT}/src/Video/video_decoder_ffmpeg.cpp
+    ${BAND3_ROOT}/src/process_info_posix.cpp)
 include(${BAND3_ROOT}/cmake/ffmpeg.cmake)
 band3_setup_ffmpeg(band3_tests)
 if(WIN32)

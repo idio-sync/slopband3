@@ -9,6 +9,8 @@
 #include <optional>
 #include <string_view>
 
+#include "src/from_chars.h"
+
 // The background's frame rate under RB3's even/odd rendering. The venue's
 // RndPostProc asks for a rate (emulate_fps, 30 in most venues), and
 // ProcCounter::SetEmulateFPS turns it into how many frames apart the world is
@@ -178,7 +180,7 @@ inline std::optional<FrameCapSetting> ParseFrameCap(std::string_view v) {
     if (v == "auto") return FrameCapSetting{FrameCapMode::kAuto};
     if (v == "off") return FrameCapSetting{FrameCapMode::kOff};
     double hz = 0;
-    const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), hz);
+    const auto [end, ec] = band3::FromChars(v.data(), v.data() + v.size(), hz);
     if (v.empty() || ec != std::errc{} || end != v.data() + v.size() || !std::isfinite(hz) ||
         hz <= 0)
         return std::nullopt;

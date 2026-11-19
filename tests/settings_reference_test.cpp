@@ -147,6 +147,33 @@ TEST_CASE("the ini's settings the page doesn't show get a section, and its keys 
     CHECK(text.find("| `[window]` | `width` | `window_width` |", ini) != std::string::npos);
 }
 
+TEST_CASE("the SDK settings page's rows come after Advanced, a section each, binds as keys") {
+    std::vector<Setting> page(std::begin(kPage), std::end(kPage));
+    page.push_back({.cvar = "window_height", .category = Category::kSdk, .section = "Display",
+                    .label = "window_height", .widget = Widget::kIntStepper});
+    page.push_back({.cvar = "bind_pause_menu", .category = Category::kSdk, .section = "Keys",
+                    .label = "bind_pause_menu", .widget = Widget::kKey});
+    std::vector<RegistryCvar> cvars = Cvars();
+    cvars.push_back(Cvar("bind_pause_menu", ValueType::kString, "Escape", "Open the pause menu"));
+    const std::string text =
+        SettingsReference({.page = page, .cvars = cvars, .ini_keys = kIni, .platform = "Windows"});
+    const size_t advanced = text.find("\n## Advanced\n");
+    const size_t sdk = text.find("\n## SDK settings\n");
+    const size_t more = text.find("\n## More of the SDK's settings\n");
+    REQUIRE(sdk != std::string::npos);
+    CHECK(advanced < sdk);
+    CHECK(sdk < more);
+    CHECK(text.find("Every SDK setting", sdk) < text.find("### Display", sdk));
+    CHECK(text.find("### Display", sdk) < text.find("### Keys", sdk));
+    CHECK(Row(text, "bind_pause_menu") ==
+          "| `bind_pause_menu` | `Escape` | a key's name: `F6`, `Escape`, `Backtick`... | Open the "
+          "pause menu |");
+    // on the page now, so not again with the ini's others
+    const std::string more_text = text.substr(more, text.find("\n## band3_config.ini\n") - more);
+    CHECK(more_text.find("`window_height`") == std::string::npos);
+    CHECK(more_text.find("| `window_width` |") != std::string::npos);
+}
+
 TEST_CASE("a cell keeps its text whole: |, <...> and * are escaped") {
     const Setting page[] = {{.cvar = "http_address", .category = Category::kOnline, .section = "Web",
                              .label = "Address", .widget = Widget::kText}};

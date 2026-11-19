@@ -6,20 +6,22 @@
 #include <rex/cvar.h>
 
 // band3's settings, as rex cvars: the launcher and the in-game settings
-// (Escape > Settings) edit them and save the changed ones to band3.toml, and so
-// does the SDK's settings menu ("Every SDK setting"), whose "Save to config"
-// writes every one that isn't its default. They can also be set with
-// --name=value on the command line or in band3.toml; band3_config.ini fills in
-// whatever those leave unset. Their categories (Band3/Game, ...,
-// Band3/Advanced/...) are the SDK menu's; the Settings screen's come from the
-// launcher's table (launcher_settings.cpp), but for the Advanced category's
-// sections, which are Band3/Advanced's.
+// (Escape > Settings) edit them and save the changed ones to band3.toml. They
+// can also be set with --name=value on the command line or in band3.toml;
+// band3_config.ini fills in whatever those leave unset. Their categories
+// (Band3/Game, ..., Band3/Advanced/...) are the registry's; the Settings
+// screen's come from the launcher's table (launcher_settings.cpp), but for the
+// Advanced category's sections, which are Band3/Advanced's (generated_rows.h).
 
 // Band3/Game
 REXCVAR_DECLARE(bool, fast_start);
 REXCVAR_DECLARE(std::string, lang);
 REXCVAR_DECLARE(bool, disable_metamusic);
 REXCVAR_DECLARE(std::string, forced_venue);
+REXCVAR_DECLARE(std::string, venue_era);
+REXCVAR_DECLARE(std::string, intro_movie);
+REXCVAR_DECLARE(std::string, credits_movie);
+REXCVAR_DECLARE(std::string, ingame_sounds);
 REXCVAR_DECLARE(bool, music_videos);
 REXCVAR_DECLARE(int32_t, music_video_venue_chance);
 REXCVAR_DECLARE(bool, music_video_hide_band);

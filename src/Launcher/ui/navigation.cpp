@@ -129,4 +129,10 @@ std::vector<Action> PadActions::Step(const NavPad& pad, double now) {
     return out;
 }
 
+std::vector<Action> PadActions::Step(std::span<const NavPad> pads, double now) {
+    // read as nothing held, a held A would be pressed again on the next frame
+    if (pads.empty()) return {};
+    return Step(CombinePads(pads), now);
+}
+
 }

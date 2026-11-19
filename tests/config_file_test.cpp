@@ -2,6 +2,7 @@
 // typed values, merging, and a file that doesn't parse.
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -233,7 +234,7 @@ TEST_CASE("saving writes through a temporary file") {
         CHECK_FALSE(again.backed_up);
         CHECK_FALSE(fs::exists(BackupPath(file)));
     }
-    SUBCASE("F4's own header isn't the player's comment") {
+    SUBCASE("the SDK window's header (older builds) isn't the player's comment") {
         WriteAll(file, std::string(kSdkConfigHeader) + "\r\nwindow_width = 1600\r\n");
         const ConfigEdit edits[] = {{"lang", std::string("ita")}};
         const SaveResult result = SaveConfigFile(file, edits);
@@ -253,6 +254,12 @@ TEST_CASE("comments the rewrite would drop are found, and nothing else") {
     for (const char* old : kOldConfigHeaders) {
         CHECK_FALSE(HasOwnComments(std::string(old) + "\nlang = \"eng\"\n"));
     }
+    // the one before the SDK's settings window went is among them; the header
+    // now names no "Save to config", which nothing has any more
+    CHECK(std::ranges::any_of(kOldConfigHeaders, [](const char* old) {
+        return std::string_view(old).find("the pause menu). All settings") != std::string_view::npos;
+    }));
+    CHECK(std::string_view(kConfigHeader).find("Save to config") == std::string_view::npos);
     CHECK(HasOwnComments("# mine\nlang = \"eng\"\n"));
     CHECK(HasOwnComments("  # indented\n"));
     CHECK(HasOwnComments("lang = \"eng\" # after a value\n"));

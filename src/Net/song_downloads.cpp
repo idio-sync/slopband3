@@ -153,10 +153,14 @@ DownloadRecords CurrentRecords() {
             std::error_code ec;
             const auto time = fs::last_write_time(folder / rex::to_path(record.file_name), ec);
             if (ec) continue;
-            record.downloaded = std::chrono::duration_cast<std::chrono::seconds>(
-                                    std::chrono::clock_cast<std::chrono::system_clock>(time)
-                                        .time_since_epoch())
-                                    .count();
+#ifdef _LIBCPP_VERSION
+            // libc++ (macOS's) has no clock_cast; its file_clock converts itself
+            const auto system_time = std::chrono::file_clock::to_sys(time);
+#else
+            const auto system_time = std::chrono::clock_cast<std::chrono::system_clock>(time);
+#endif
+            record.downloaded =
+                std::chrono::duration_cast<std::chrono::seconds>(system_time.time_since_epoch()).count();
             filled = true;
         }
         std::string written;

@@ -11,6 +11,25 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(generated/rexglue.cmake)
 
+# Cross-compiling (cmake/toolchains/), the target SDK's rexglue can't run here:
+# codegen runs the host's, whose C++ output is the same for every target.
+# BAND3_HOST_REXGLUE names it; by default it's the host SDK in .rexglue-sdk.
+if(CMAKE_CROSSCOMPILING AND TARGET rex::rexglue)
+    if(NOT BAND3_HOST_REXGLUE)
+        find_program(BAND3_HOST_REXGLUE rexglue
+            PATHS "${CMAKE_CURRENT_SOURCE_DIR}/.rexglue-sdk/bin" NO_DEFAULT_PATH)
+    endif()
+    if(NOT BAND3_HOST_REXGLUE)
+        message(FATAL_ERROR "Cross-compiling needs the host's rexglue for codegen: set "
+                            "BAND3_HOST_REXGLUE, or put the host SDK in .rexglue-sdk")
+    endif()
+    message(STATUS "band3: codegen with the host's ${BAND3_HOST_REXGLUE}")
+    foreach(config "" _RELEASE _DEBUG _RELWITHDEBINFO _MINSIZEREL)
+        set_target_properties(rex::rexglue PROPERTIES
+            IMPORTED_LOCATION${config} "${BAND3_HOST_REXGLUE}")
+    endforeach()
+endif()
+
 # rexglue.cmake compiles the generated code with asynchronous EH for guest SEH
 # scopes, which band3's codegen doesn't emit (generateExceptionHandlers is off:
 # no SEH_TRY in generated/); guest faults resume through the SDK's exception
@@ -37,8 +56,10 @@ rexglue_setup_target(band3 GPU_PLUGINS xenos)
 # the CPU check (src/cpu_check.h) runs on processors without the presets'
 # x86-64-v3, so it's compiled for plain x86-64: the last -march wins, and
 # -mno-sse3 takes back the SSE4.1 the SDK adds (and what builds on it)
-set_source_files_properties(src/cpu_check.cpp src/cpu_check_startup.cpp
-    PROPERTIES COMPILE_OPTIONS "-march=x86-64;-mno-sse3;-mno-popcnt")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set_source_files_properties(src/cpu_check.cpp src/cpu_check_startup.cpp
+        PROPERTIES COMPILE_OPTIONS "-march=x86-64;-mno-sse3;-mno-popcnt")
+endif()
 
 # The SDK compiles Linux x86-64 targets with -mcmodel=large, for executables
 # past 2 GB; band3's code and data are about 75 MB. The large model calls
