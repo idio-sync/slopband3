@@ -356,6 +356,180 @@ public address, and what each join did.
 - `discord_join` stays off by default until a join between two real Discord accounts has been
   seen to work; so far it has only been run against a stand-in for Discord on one PC.
 
+### LAN Play
+
+Stages 1 and 2 of LAN Play (the design: `docs/superpowers/specs/2026-11-18-lan-play-design.md`):
+finding a band3 game on the network and joining it, and a guest listening to its host's
+speakers with its song following the host's clock. The join is Liveless' own
+(`liveless_join::Join(address, liveless_port, "lan")`, the path Rooms and Discord use), so
+a host needs nothing but to be online. The protocol is `src/Net/lan_play_protocol.*` (pure,
+unit-tested in `tests/lan_play_protocol_test.cpp`), the sockets and the thread
+`src/Net/lan_play.*`, and the game's side `src/Hooks/lan_play.cpp`. It starts and stops
+with Liveless (`online::Start`/`Stop`).
+
+**The announcement**, UDP to port 9110 (`kDiscoveryPort`, shared with `SO_REUSEADDR`, so
+every band3 on a PC hears each broadcast; the same everywhere, whatever `liveless_port`
+is). Integers big-endian, strings a length byte then the bytes, no NUL:
+
+| Field | Size | |
+|---|---|---|
+| magic | 4 | `B3LN` (0x42334C4E) |
+| version | 1 | 1; a higher one is refused, as its fields may mean something else |
+| session | 8 | random per band3 run, so two games on one PC (one address) are told apart and a game drops its own announcement heard back |
+| liveless_port | 2 | where a join goes |
+| clock_port | 2 | the host's clock socket, an ephemeral port (carried for stage 2) |
+| players, max_players | 1, 1 | the band's count and size |
+| name | 1 + up to 15 | player 1's profile |
+| build | 1 + up to 47 | the band3 build tag |
+
+Bytes after `build` are ignored, so a later version can append fields. Encoding cuts a long
+name on a UTF-8 boundary; decoding refuses a longer one. The list shows names with control
+characters dropped and each byte of broken UTF-8 as `?`.
+
+**Who announces**, once a second, only when all of these hold (`WhyNotAnnouncing`; the log's
+`lan: not announcing this game:` says which doesn't):
+
+- `lan_play_announce` is on, and the game is online (its Liveless socket is open);
+- no song is playing, and the band has room;
+- the game hasn't joined another's band: from a join band3 saw it make (the LAN list, a Rooms
+  code, Discord, the search's `liveless_connect`) until the game leaves online (3 s with
+  its socket closed; joining closes it and opens it at once). A join waiting for the game
+  to go online is forgotten after 40 s, and one the host turned away
+  (`JoinResultMsg` with an error) at once;
+- some network has a private address (below).
+
+**The private-address rule.** Announcements go only to private networks: 10/8, 172.16/12,
+192.168/16, 100.64/10 (carrier-grade NAT, which Tailscale and the like use), and 127/8 for
+games on one PC. Where `net::LocalInterfaces` lists interfaces (Linux), each up interface
+with a private address gets its broadcast address, plus 255.255.255.255 when the default
+route's address is private; a network with a public address gets nothing, so a name isn't
+broadcast there. Windows lists no interfaces, so there it's 255.255.255.255 by the default
+route, again only when that address is private.
+
+**Listening and the list.** The thread keeps a `HostList`: one entry per session (a later
+announcement replaces the earlier, address included), at most 32, sorted by name, and an
+entry is gone 3 s after its last announcement. Both sockets are bound to every interface,
+so a datagram from an address that isn't private (`AcceptDatagram`: the rule below, 127/8
+included, and a port other than 0) is dropped before it's read: on 9110 so the internet
+can't put a game on the list, on the clock socket so it can't use its replies, 4.5 times
+a request's size, to flood someone. Datagrams on 9110 that aren't announcements, or come
+from such an address, are logged at most once a minute per sender. If another program holds the port without
+sharing it, LAN Play is off for that run (`lan::Status::error`, the log's `lan: LAN Play is
+off:`, and the LAN list says so).
+
+**In the game.** The Rooms menu's **LAN GAMES** (`Launcher/ui/rooms_screen.*`) lists
+`lan::Status::hosts` and calls `lan::Join(session)`; it's in the menu whenever `liveless`
+is on, with `liveless_rooms` off the menu has only LAN items. The overshell's Invite
+Friends (the `PlatformMgr::ShowFriendsUI` hook) opens it while Rooms is on or LAN Play
+runs; otherwise it's RB3's own. Its banners are titled "LAN
+Play". A game that joined from the list is a LAN guest (`lan::IsLanGuest`) until it leaves
+that band. With `lan_guest_audio` off (the default) a LAN guest listens to its host while
+the host answers its clock requests (below): it's muted (`lan::MuteGuest`: the
+`XAudioSubmitRenderDriverFrame` hook scales its mix by 0 after band3's volume, so the CRT
+copy and the meter read silent too, logged as it starts and ends) and follows its host's
+song clock.
+
+**Listening, and when it stops** (`WhyNotListening`, in `lan_play_protocol.*`). A LAN
+guest without `lan_guest_audio`, whose host announced a clock port, listens only with a
+clock reply in the last 5 s (`kHostQuietUs`), and not for a song whose first jump the
+follower refused. Otherwise it's as in stage 1: unmuted, `lan::Correction()` 0, its own
+song clock. So before the first reply, and 5 s after a host quits, drops off the network
+or has its clock port blocked, the guest's sound is back. The service thread checks it
+each pass of its loop (at least every 100 ms), on each reply and each song frame, and
+logs each change of reason once: `lan: listening to the host: ...` or
+`lan: <reason>: not following the host, playing this game's own sound`, the reasons being
+`this game isn't a LAN guest`, `lan_guest_audio is on`, `the host announced no clock
+port`, `no clock reply from the host yet`, `no clock reply from the host for 5 s` and
+`the host's song is <s> s away`. That last is the follower's: a song's first jump over
+2 s (`Follower::kLanGuestMaxFirstJumpMs`; a real start skew is tens of ms) is another
+song's clock (a guest dropped from the band whose old host plays on, say), so the
+follower makes no jump at all for the rest of that song (`Follower::RefusedMs`), and the
+next song starts over. A guest dropped from the band while its host stays in the menus
+still hears the host answer, so it stays muted there until it leaves online.
+
+**The clock channel** (stage 2). A LAN guest with
+`lan_guest_audio` off sends its host's clock socket (`clock_port`, from the announcement it
+joined by) a request 10 times a second; every game answers every request from a private
+address, so any game can be a host. Same magic rules as the announcement, `B3LC`
+(0x42334C43):
+
+| Packet | Fields after magic, version (1) and kind |
+|---|---|
+| request (kind 1) | `t0` i64: the guest's send time |
+| reply (kind 2) | `t0` (the request's), `t1` (host received), `t2` (host replied), `host_us` i64; `song_ms`, `audio_lag_ms` f64 (IEEE bits, big-endian); `playing` u8 |
+
+Times are each PC's monotonic clock in µs. A reply is refused if its `song_ms` or
+`audio_lag_ms` isn't finite or is past ±10^7 ms or ±1000 ms (`kMaxSongMs`,
+`kMaxAudioLagMs`), and it counts only from the host asked and for a request sent under a
+second before (`ReplyInTime`: `t0 <= received`, `received - t0 < 1 s`, compared without a
+subtraction a forged `t0` could overflow). `ClockEstimate::Add` drops a sample whose
+differences or sum don't fit in 64 bits, or whose round trip is under 0 or over 1 s, and
+the `Follower` holds its correction on any time that isn't finite, so nothing from the
+network reaches the game's song time as a NaN. The song time is in the audio's domain: the hook
+on `DeJitter::NewMs` (Game::Poll's call only, `this` = GamePanel's `mDeJitter`) takes its
+input on entry less `Game::GetSongToTaskMgrMs` (ProfileMgr +0x5C − +0x24), and the audio
+lag is −(+0x5C + +0x58); see the design's stage 0 findings. "Playing" is a song not paused
+whose audio has started (that time ≥ 0); a host whose song frames stopped for 250 ms
+answers not playing. The guest's `ClockEstimate` and `Follower` (`src/Net/lan_clock.*`,
+slew 1%, a jump once the error has been over 50 ms for 150 ms, the song's first jump at
+once) run each frame of its song on the time as the game has it, and the hook adds
+`lan::Correction()` to the de-jitter's output (rounded to a float, as the game's own
+return), not its input, so the follower keeps seeing the uncorrected time. The correction
+is held through a pause and while the host's time is stale (2 s with no reply), and not
+applied while the guest isn't listening (5 s with none: above). Each jump
+after the first logs `lan: song clock jumped <ms> ms at song time <ms> ms`, any game's song
+clock standing still for 300 ms or more (an audio device stall) logs `lan: the song clock
+stood still for <ms> ms`, and each song ends with
+`lan: song clock worst <ms> ms, <n> jumps, rtt <us> us, start skew <ms> ms`, the worst being
+the largest one-second mean of the error after the first jump. With the test harness on,
+`BAND3_TEST_LAN_DRIFT_PPM=<n>` runs that game's song clock n ppm fast from each song's
+audio start (added to both what the follower sees and the game's output), which one PC's
+two games can't otherwise show (`lan_play_song.py --drift-ppm`).
+
+**Harness.** [`lan_hosts` and `lan_join <name>`](test-harness.md), and the
+`lan` object in `state` (`announcing`, `hosts` (a count), `lan_guest`, `joined_other`,
+`muted` (`lan::MuteGuest`), and on a LAN guest `clock`), which is there only while LAN Play
+runs. `clock` is `{"following":false,"why_not":<reason>}` while the guest isn't listening
+(`lan_guest_audio`, a quiet host: the reasons above); otherwise `offset_us` and `rtt_us`
+(`ClockEstimate`'s, null under 4 replies), `error_ms` (the last second's mean of the
+follower's error) and `worst_ms` (the song's largest), `jumps`, `stale`, `playing` (the
+last frame followed), `correction_ms` (what's added) and `start_skew_ms` (the
+guest's song minus its target at the song's first jump). `lan_play_song.py --clock`
+samples it each second into `out/lan_clock_<name>.csv`.
+`python tools/lan_play_song.py` is the end-to-end check, with no server: two games on
+harness ports 21291 and 21292 (the second with `--liveless_port=9203`) go online, the guest
+hears the host through `lan_hosts`, `lan_join`s it, and both play a song on autoplay with
+`tests/game/lan_play_host.b3t` and `lan_play_join.b3t`; it fails unless the band's score is
+the same on both and `state.lan.lan_guest` is true on the guest. Logs are
+`out/lan_play_song_{host,guest}.log`. It needs this PC to have a private address on its
+default route. `--host-quits` checks the host leaving instead: once the guest has
+followed the host's song for 20 s (`clock.following` and `muted`), it quits the host's
+game, and fails unless the guest's `clock.following` and `muted` are false within 6.5 s
+and, if its song still plays, its mix peak is above 0 after that; then it quits the guest.
+Every script and command it runs has a timeout.
+
+### A player leaving mid-song
+
+A game that joined another's band crashed about 5 s after the host's game closed mid-song
+(LAN Play, Rooms or Discord alike): an access violation in `Hmx::Object::Release`, from a
+gem hit's script. It was Rock Band 3 Deluxe's, and a console with RB3Enhanced crashes the
+same way. Deluxe's `color_me_milo_lite` (`dx_track_texture_funcs.dta`) leaves the global
+`$player` on the last player it colors as a song starts, in a joined game often the host's;
+the note callbacks' `hit` handler (`dx_create_instrument_callback`,
+`dx_track_callbacks.dta`) reads `{{$player get_user} get_difficulty_sym}` where it means its
+own `[player]`. A variable holding an object is a bare pointer, so when Quazal tears down the
+host's session and the game removes the host's players (`Band::RemoveUser`, on the game
+thread, as it should), the local player's next hit reads the freed player. Deluxe fixed it on
+2026-11-18 (its 8ff6040: `[player]`). For older Deluxe scripts, band3 makes the same change
+in the parsed script before the first callback is made: in the `hit` handler of a
+`{new Object ...}` from `dx_track_callbacks.dta`, each `$player` node becomes the handler's
+own `[player]` (`src/Game/deluxe_own_player.*`, unit-tested in
+`tests/deluxe_own_player_test.cpp`; the hook `src/Hooks/deluxe_own_player.cpp`, from the
+`DataArray::Execute` hook). The log says so once a run: `Deluxe fix:
+dx/track/callbacks/dx_track_callbacks.dta:<line>: the note callback's hit handler reads its
+own [player] ...`. A newer Deluxe has no `$player` there and is left alone.
+`lan_play_song.py --host-quits` checks it.
+
 ## RB3Enhanced compatibility
 
 ### Script functions

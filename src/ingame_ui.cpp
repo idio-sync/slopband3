@@ -62,6 +62,8 @@
 #include "Launcher/ui/fps_counter.h"
 #include "Launcher/ui/theme.h"
 #include "Net/discord.h"
+#include "Net/lan_play.h"
+#include "Net/liveless_join.h"
 #include "Net/liveless_rooms.h"
 #include "Net/song_pick_qr.h"
 #include "Render/native_view.h"
@@ -312,6 +314,13 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
                   .rooms_reconnect = [] { return band3::rooms::Connect(); },
                   .rooms_check_port = [] { return band3::rooms::CheckPort(); },
                   .rooms_requested = [] { return band3::rooms::PanelRequested(); },
+                  .lan_on = [] { return band3::settings::Startup().liveless; },
+                  .lan_status = [] { return band3::lan::GetStatus(); },
+                  .lan_join = [](uint64_t session) { return band3::lan::Join(session); },
+                  .join_wait = [] {
+                    const band3::liveless_join::Status join = band3::liveless_join::GetStatus();
+                    return band3::launcher::ui::JoinWait{.waiting = join.waiting, .error = join.error};
+                  },
                   .liveless_port = [] { return band3::settings::Startup().liveless_port; },
               },
       });

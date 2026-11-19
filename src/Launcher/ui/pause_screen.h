@@ -12,7 +12,7 @@
 
 // band3's pause menu in game, as Rock Band 3's: its pause container over the
 // darkened game, with Resume, Settings, Profiles, Instrument Lab, Rooms (while
-// Liveless Rooms is on), the web page (while the web server is up), Report a
+// Liveless Rooms or LAN Play is on), the web page (while the web server is up), Report a
 // Bug and Quit Game in caps (Quit Game asks first). Driven by controllers, the keyboard and the mouse.
 
 namespace band3::launcher::ui {
@@ -23,7 +23,8 @@ struct PauseHost {
     // who's signed in on each controller, to switch or sign out (profiles_screen.h)
     std::function<void()> profiles;
     std::function<void()> instrument_lab;
-    // the Liveless Rooms menu's item, while liveless_rooms is on
+    // the Liveless Rooms menu's item, while liveless_rooms or LAN Play
+    // (liveless) is on: the menu is LAN GAMES' too
     std::function<bool()> rooms_on;
     std::function<void()> rooms;
     // the web page's item: its name ("RhythmVerse", "Song Browser"), or empty

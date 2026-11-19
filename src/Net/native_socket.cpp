@@ -100,6 +100,24 @@ int ReceiveFrom(uint64_t native_socket, uint8_t* buffer, size_t size, uint32_t& 
     return received;
 }
 
+bool WaitReadable(const uint64_t* native_sockets, size_t count, int wait_ms) {
+    fd_set readable;
+    FD_ZERO(&readable);
+    Handle highest = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const Handle handle = ToHandle(native_sockets[i]);
+        FD_SET(handle, &readable);
+        if (handle > highest) highest = handle;
+    }
+    timeval timeout{wait_ms / 1000, (wait_ms % 1000) * 1000};
+#ifdef _WIN32
+    (void)highest;
+    return select(0, &readable, nullptr, nullptr, &timeout) > 0;
+#else
+    return select(highest + 1, &readable, nullptr, nullptr, &timeout) > 0;
+#endif
+}
+
 int SendTo(uint64_t native_socket, const uint8_t* data, size_t size, uint32_t address,
            uint16_t port) {
     sockaddr_in to{};

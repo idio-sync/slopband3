@@ -33,4 +33,15 @@ std::optional<Endpoint> ParseEndpoint(std::string_view text, uint16_t default_po
 // RB3Enhanced's 9103.
 std::optional<Endpoint> ParseJoinAddress(std::string_view text, uint16_t own_port);
 
+// A dotted IPv4 address (four numbers 0-255), network order; nothing for a
+// host name or anything else.
+std::optional<uint32_t> ParseIpv4(std::string_view text);
+
+// Whether liveless_connect's game, `host`:`port`, is this one: on this game's
+// own port (liveless_port), at 127.x, localhost or this PC's address on the
+// network (`own_address`, network order). A host searching finds itself so
+// (127.0.0.1, the default), and only another game's is a join; a host name
+// counts as another's, as it isn't looked up on the game's thread.
+bool IsThisGame(std::string_view host, uint16_t port, uint16_t own_port, uint32_t own_address);
+
 }

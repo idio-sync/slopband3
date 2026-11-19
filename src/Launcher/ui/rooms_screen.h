@@ -13,12 +13,15 @@
 
 // The Liveless Rooms menu, as the pause menu is drawn (pause_screen.h): the
 // pause container over the darkened game, YOUR CODE and the code large at its
-// top (or what the connection is doing), then JOIN A FRIEND, CHECK PORT while
-// online with a server that checks ports, RECONNECT while disconnected or
-// failed, and CLOSE, and small lines with the server and its state and
-// whether players reach this game's port. JOIN A FRIEND opens the on-screen keyboard in its code mode;
-// Done asks for the code. Driven by controllers, the keyboard and the mouse.
-// What it shows comes from the host; it holds no networking of its own.
+// top (or what the connection is doing), then JOIN A FRIEND, LAN GAMES while
+// LAN Play runs, CHECK PORT while online with a server that checks ports,
+// RECONNECT while disconnected or failed, and CLOSE, and small lines with the
+// server and its state and whether players reach this game's port. JOIN A
+// FRIEND opens the on-screen keyboard in its code mode; Done asks for the
+// code. LAN GAMES opens the list of band3 games heard on the LAN, and A on one
+// joins it. With Rooms off it's the LAN's menu: LAN PLAY on top, LAN GAMES and
+// CLOSE. Driven by controllers, the keyboard and the mouse. What it shows
+// comes from the host; it holds no networking of its own.
 
 namespace band3::launcher::ui {
 
@@ -33,6 +36,14 @@ struct RoomsHost {
     std::function<std::string()> reconnect;
     // CHECK PORT: has the server check the game's port again; an error, or empty
     std::function<std::string()> check_port;
+    // whether Rooms (liveless_rooms) and LAN Play (liveless) are on
+    std::function<bool()> rooms_on;
+    std::function<bool()> lan_on;
+    // LAN Play's status (lan::GetStatus), for LAN GAMES' list
+    std::function<lan::Status()> lan_status;
+    // a host picked from the list, by its session: the host joins it and
+    // shows a banner, and closes the menu, as for a code
+    std::function<void(uint64_t session, const std::string& name)> lan_join;
     // B and CLOSE: back where the menu was opened from
     std::function<void()> back;
 };
@@ -45,15 +56,21 @@ public:
     // over the playing game, so the darkening fades in
     void Show(bool from_game);
     void Draw(ImGuiIO& io, std::span<const NavPad> pads);
-    // B or the pause bind: out of the keyboard, or back
+    // B or the pause bind: out of the keyboard or the LAN list, or back
     void Back();
     bool Typing() const { return typing_; }
 
 private:
     void Handle(Action action);
+    void HandleLan(Action action);
+    // LAN GAMES' rows from the host's status, the selection following its host
+    void RefreshLan();
     void Pick(RoomsItem item);
+    void PickLan(int row);
     void HandleTyping(OnScreenKeyboard::Result result);
-    void DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status);
+    void DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status, bool rooms_on,
+                  bool lan_on);
+    void DrawLan(ImDrawList* dl, const Page& page, const ImGuiIO& io);
     void DrawKeyboard(ImDrawList* dl, const Page& page);
     // input from now on: the press that showed the menu or the keyboard isn't one
     void Restart();
@@ -71,6 +88,14 @@ private:
     Glide glide_;
     bool typing_ = false;
     OnScreenKeyboard keyboard_;
+    // LAN GAMES' list showing, its rows this frame, the one selected (kept by
+    // its session as hosts come and go) and the first one shown
+    bool lan_ = false;
+    std::vector<LanRow> lan_rows_;
+    int lan_selected_ = 0;
+    uint64_t lan_session_ = 0;
+    int lan_first_ = 0;
+    Glide lan_glide_;
     // why RECONNECT or CHECK PORT didn't go, until the port check changes
     std::string note_;
     rooms::PortCheck port_check_ = rooms::PortCheck::kNotChecked;

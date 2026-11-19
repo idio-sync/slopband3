@@ -140,6 +140,8 @@ REXCVAR_DECLARE(int32_t, liveless_port);
 REXCVAR_DECLARE(bool, liveless_port_mapping);
 REXCVAR_DECLARE(bool, liveless_rooms);
 REXCVAR_DECLARE(std::string, liveless_rooms_server);
+REXCVAR_DECLARE(bool, lan_play_announce);
+REXCVAR_DECLARE(bool, lan_guest_audio);
 REXCVAR_DECLARE(bool, events_enabled);
 REXCVAR_DECLARE(std::string, events_target);
 REXCVAR_DECLARE(int32_t, events_port);
@@ -409,6 +411,8 @@ struct StartupSettings {
     std::string liveless_rooms_server;
     std::string liveless_gateway;
     std::string liveless_upnp_url;
+    bool lan_play_announce;
+    bool lan_guest_audio;
     std::string discord_test_ipc;
     bool native_camera_shake;
 };

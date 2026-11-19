@@ -3,6 +3,7 @@
 #include <rex/types.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include "src/Hooks/aspect.h"
@@ -14,6 +15,7 @@
 #include "src/Net/events.h"
 #include "src/Net/home_assistant.h"
 #include "src/Net/http_server.h"
+#include "src/Net/lan_play.h"
 #include "src/Net/scrobble.h"
 #include "src/Render/native_view.h"
 #include "src/Test/game_state.h"
@@ -239,14 +241,22 @@ bool ReadHarmonies(const PPCContext& ctx, uint8_t* base) {
 
 namespace band3::band_size {
 
+namespace {
+std::atomic<int> g_players{0};
+}
+
 void RunFrame(PPCContext& ctx, uint8_t* base) {
     static uint32_t frame = 0;
-    if (!band3::discord::JoinActive() || frame++ % 30 != 0) return;
+    const bool discord = band3::discord::JoinActive();
+    if ((!discord && !band3::lan::Running()) || frame++ % 30 != 0) return;
     const band3::events::BandInfo band = ReadBandInfo(ctx, base);
     int players = 0;
     for (const uint8_t exists : band.member_exists) players += exists ? 1 : 0;
-    band3::discord::NoteBandSize(players);
+    g_players.store(players, std::memory_order_relaxed);
+    if (discord) band3::discord::NoteBandSize(players);
 }
+
+int Players() { return g_players.load(std::memory_order_relaxed); }
 
 }  // namespace band3::band_size
 
@@ -264,6 +274,8 @@ extern "C" REX_FUNC(Game____ct)
     // for the native renderer's residency, harness or not
     band3::render::SetInSong(true);
     band3::song_pause::ResetPaused();
+    // LAN Play's clock channel follows each song afresh
+    band3::lan::SongStarted();
     bool events = band3::events::Enabled();
     bool discord = band3::discord::Enabled();
     bool scrobble = band3::scrobble::Enabled();
@@ -306,6 +318,7 @@ extern "C" REX_FUNC(Game____dt)
     band3::video::SetMusicVideoSong("");
     band3::render::SetInSong(false);
     band3::song_pause::ResetPaused();
+    band3::lan::SongEnded();
     // the game can leave LEDs on after the score screen; turn everything off
     SendStagekit(0x00, 0xFF);
     band3::discord::SetMenus();

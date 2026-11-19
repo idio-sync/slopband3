@@ -1,4 +1,5 @@
 #include "rooms_screen.h"
+#include <algorithm>
 #include <cmath>
 #include "keyboard_actions.h"
 #include "keyboard_panel.h"
@@ -17,6 +18,9 @@ constexpr float kItemHeight = 44;
 constexpr float kHelpTop = 664;
 // the keyboard's container
 constexpr float kKeysLeft = 470, kKeysWidth = 340, kKeysTop = 110;
+// LAN GAMES' rows: a name over its players and address; the rows shown at once
+constexpr float kLanRowHeight = 56;
+constexpr int kLanRowsShown = 7;
 
 }  // namespace
 
@@ -26,6 +30,7 @@ void RoomsScreen::Show(bool from_game) {
     fade_start_ = from_game ? -2 : -1;
     selected_ = 0;
     typing_ = false;
+    lan_ = false;
     note_.clear();
     glide_.Reset();
     Restart();
@@ -45,6 +50,10 @@ void RoomsScreen::Back() { Handle(Action::kBack); }
 void RoomsScreen::Handle(Action action) {
     if (typing_) {
         HandleTyping(keyboard_.Handle(action));
+        return;
+    }
+    if (lan_) {
+        HandleLan(action);
         return;
     }
     const int count = int(items_.size());
@@ -72,6 +81,17 @@ void RoomsScreen::Pick(RoomsItem item) {
         Restart();
         ShowSteamKeyboard();
         break;
+    case RoomsItem::kLanGames:
+        lan_ = true;
+        lan_selected_ = 0;
+        lan_session_ = 0;
+        lan_first_ = 0;
+        lan_glide_.Reset();
+        // this frame's help and list draw from the rows
+        RefreshLan();
+        note_.clear();
+        Restart();
+        break;
     case RoomsItem::kCheckPort:
         note_ = host_.check_port ? host_.check_port() : std::string();
         break;
@@ -82,6 +102,43 @@ void RoomsScreen::Pick(RoomsItem item) {
         if (host_.back) host_.back();
         break;
     }
+}
+
+void RoomsScreen::RefreshLan() {
+    lan_rows_ = LanRows(host_.lan_status ? host_.lan_status() : lan::Status{});
+    // the host selected keeps the bar as others come and go above it
+    const int count = int(lan_rows_.size());
+    for (int i = 0; lan_session_ != 0 && i < count; i++) {
+        if (lan_rows_[size_t(i)].session == lan_session_) lan_selected_ = i;
+    }
+    lan_selected_ = std::clamp(lan_selected_, 0, count - 1);
+    lan_session_ = lan_rows_[size_t(lan_selected_)].session;
+}
+
+void RoomsScreen::HandleLan(Action action) {
+    const int count = int(lan_rows_.size());
+    switch (action) {
+    case Action::kUp:
+    case Action::kDown:
+        lan_selected_ = MoveSelection(lan_selected_, action == Action::kUp ? -1 : 1, count, true);
+        if (lan_selected_ >= 0 && lan_selected_ < count) lan_session_ = lan_rows_[lan_selected_].session;
+        break;
+    case Action::kSelect: PickLan(lan_selected_); break;
+    case Action::kBack:
+        // back to the menu, LAN GAMES still selected
+        lan_ = false;
+        Restart();
+        break;
+    default: break;
+    }
+}
+
+void RoomsScreen::PickLan(int row) {
+    if (row < 0 || row >= int(lan_rows_.size())) return;
+    const LanRow& picked = lan_rows_[size_t(row)];
+    // "Looking...": nothing to join
+    if (picked.session == 0) return;
+    if (host_.lan_join) host_.lan_join(picked.session, picked.name);
 }
 
 void RoomsScreen::HandleTyping(OnScreenKeyboard::Result result) {
@@ -98,11 +155,15 @@ void RoomsScreen::HandleTyping(OnScreenKeyboard::Result result) {
 
 void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const rooms::Status status = host_.status ? host_.status() : rooms::Status{};
-    items_ = RoomsItems(status);
+    const bool rooms_on = host_.rooms_on && host_.rooms_on();
+    const bool lan_on = host_.lan_on && host_.lan_on();
+    items_ = RoomsItems(status, rooms_on, lan_on);
     // a check that started or finished: what the last pick said is old news
     if (status.port_check != port_check_) note_.clear();
     port_check_ = status.port_check;
     if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
+    if (!lan_on) lan_ = false;
+    if (lan_) RefreshLan();
 
     // input: the controllers, then the keyboard; whichever was used last picks the hints
     const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
@@ -146,8 +207,10 @@ void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(158 * dark)));
         if (typing_) {
             DrawKeyboard(dl, page);
+        } else if (lan_) {
+            DrawLan(dl, page, io);
         } else {
-            DrawMenu(dl, page, io, status);
+            DrawMenu(dl, page, io, status, rooms_on, lan_on);
         }
         std::vector<HelpItem> help;
         if (typing_ && keyboard_hints_) {
@@ -156,6 +219,10 @@ void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         } else if (typing_) {
             help = {{HelpButton::kA, "Type"}, {HelpButton::kX, "Delete"}, {HelpButton::kB, "Cancel"},
                     {HelpButton::kStart, "Done"}};
+        } else if (lan_) {
+            // "Looking...": nothing to join yet
+            if (lan_rows_[size_t(lan_selected_)].session != 0) help = {{HelpButton::kA, "Join"}};
+            help.push_back({HelpButton::kB, "Back"});
         } else {
             help = {{HelpButton::kA, "Select"}, {HelpButton::kB, "Back"}};
         }
@@ -174,8 +241,9 @@ void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     ImGui::End();
 }
 
-void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status) {
-    const RoomsHeading heading = RoomsHeadingFor(status);
+void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, const rooms::Status& status,
+                           bool rooms_on, bool lan_on) {
+    const RoomsHeading heading = RoomsHeadingFor(status, rooms_on, lan_on);
     const float inner = Px(kRight - kLeft - 60);
     const TextStyle label_style = kCaps(24);
     const TextStyle code_style = kCaps(64);
@@ -184,7 +252,9 @@ void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, 
     const TextStyle item_style = kCaps(34);
     const std::vector<std::string> detail = WrapText(detail_style, heading.detail, inner);
     const int liveless_port = host_.liveless_port ? host_.liveless_port() : 9103;
-    std::vector<std::string> footer = WrapText(footer_style, RoomsFooter(status, liveless_port), inner);
+    // the server's lines are Rooms': the LAN's menu alone has none
+    std::vector<std::string> footer;
+    if (rooms_on || !lan_on) footer = WrapText(footer_style, RoomsFooter(status, liveless_port), inner);
     if (const std::string port = RoomsPortLine(status, liveless_port); !port.empty()) {
         for (std::string& line : WrapText(footer_style, port, inner)) footer.push_back(std::move(line));
     }
@@ -243,6 +313,71 @@ void RoomsScreen::DrawMenu(ImDrawList* dl, const Page& page, const ImGuiIO& io, 
         PaintText(dl, ImVec2(cx - TextWidth(footer_style, line) * 0.5f, page.At(0, y).y), footer_style,
                   color::kMuted, line);
         y += text::kChip + 5;
+    }
+}
+
+void RoomsScreen::DrawLan(ImDrawList* dl, const Page& page, const ImGuiIO& io) {
+    const float inner = Px(kRight - kLeft - 60);
+    const TextStyle label_style = kCaps(24);
+    const TextStyle name_style = kPlain(text::kRow);
+    const TextStyle detail_style = kPlain(text::kChip);
+    const int count = int(lan_rows_.size());
+    // the selected row in view, scrolled as little as can be
+    if (lan_selected_ < lan_first_) lan_first_ = lan_selected_;
+    if (lan_selected_ >= lan_first_ + kLanRowsShown) lan_first_ = lan_selected_ - kLanRowsShown + 1;
+    lan_first_ = std::clamp(lan_first_, 0, (std::max)(0, count - kLanRowsShown));
+    const int shown = (std::min)(count, kLanRowsShown);
+    // the row that can't be picked is alone, and why it can't look may wrap
+    const bool waiting = count == 1 && lan_rows_[0].session == 0;
+    const std::vector<std::string> waiting_detail =
+        waiting ? WrapText(detail_style, lan_rows_[0].detail, inner) : std::vector<std::string>{};
+    const float row_h = waiting ? 34 + (text::kChip + 5) * float((std::max)(size_t(1), waiting_detail.size())) + 4
+                                : kLanRowHeight;
+
+    // heights at 1280x720, as the menu's
+    const float rows_top = kTop + 40 + 30 + 14;
+    const float bottom = rows_top + row_h * float(shown) + 24;
+    DrawPanel(dl, page.At(kLeft, kTop), page.At(kRight, bottom), skin_);
+    const float cx = page.At((kLeft + kRight) * 0.5f, 0).x;
+    const std::string_view label = RoomsItemLabel(RoomsItem::kLanGames);
+    PaintText(dl, ImVec2(cx - TextWidth(label_style, label) * 0.5f, page.At(0, kTop + 40).y), label_style,
+              color::kText, label);
+
+    const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
+    const bool clicked = Clicked();
+    // the bar in the list's own space, the rows scrolled up past lan_first_
+    const float shift = page.At(0, row_h * float(lan_first_)).y - page.At(0, 0).y;
+    Rect bar{};
+    if (!waiting) {
+        bar = lan_glide_.Follow(ToRect(page.At(kLeft + 12, rows_top + row_h * float(lan_selected_)),
+                                       page.At(kRight - 12, rows_top + row_h * float(lan_selected_) + row_h - 2)),
+                                ImGui::GetTime(), -shift);
+        DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_);
+    }
+    for (int s = 0; s < shown; s++) {
+        const int i = lan_first_ + s;
+        const LanRow& row = lan_rows_[size_t(i)];
+        const ImVec2 imin = page.At(kLeft + 12, rows_top + row_h * float(s));
+        const ImVec2 imax = page.At(kRight - 12, rows_top + row_h * float(s) + row_h - 2);
+        const float x = page.At(kLeft + 30, 0).x;
+        const std::vector<std::string> detail = waiting ? waiting_detail : std::vector<std::string>{row.detail};
+        SplitByBar(dl, imin, imax, bar, [&](bool lit) {
+            PaintText(dl, ImVec2(x, imin.y + Px(6)), name_style,
+                      lit ? color::kOnYellow : waiting ? color::kBody : color::kText, row.name);
+            float y = imin.y + Px(6 + text::kRow + 2);
+            for (const std::string& line : detail) {
+                PaintText(dl, ImVec2(x, y), detail_style,
+                          lit ? color::kOnYellow : waiting ? color::kWarn : color::kMuted, line);
+                y += Px(text::kChip + 5);
+            }
+        });
+        if (!waiting && ImGui::IsMouseHoveringRect(imin, imax)) {
+            if (moved) {
+                lan_selected_ = i;
+                lan_session_ = row.session;
+            }
+            if (clicked) PickLan(i);
+        }
     }
 }
 

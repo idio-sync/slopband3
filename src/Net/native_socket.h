@@ -22,6 +22,10 @@ inline constexpr int kSocketError = -2;
 int ReceiveFrom(uint64_t native_socket, uint8_t* buffer, size_t size, uint32_t& address,
                 uint16_t& port, int wait_ms);
 
+// Waits up to wait_ms for a datagram on any of `count` host UDP sockets: false if
+// none came (or the wait failed)
+bool WaitReadable(const uint64_t* native_sockets, size_t count, int wait_ms);
+
 // Sends a datagram to an IPv4 address and port, both in network order: the
 // bytes sent, or kSocketError.
 int SendTo(uint64_t native_socket, const uint8_t* data, size_t size, uint32_t address,

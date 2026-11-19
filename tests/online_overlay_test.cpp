@@ -1,6 +1,7 @@
 // Checks what online play's overlays show (src/Launcher/ui/online_model.h):
 // the banners' queue and timing, the Rooms menu's items and heading for each
-// connection state, the banners Discord's and Rooms' status make; and the
+// connection state (with LAN Play's LAN Games, and the LAN list's rows), the
+// banners Discord's and Rooms' status make; and the
 // on-screen keyboard's code mode (onscreen_keyboard.h), which Rooms codes are
 // typed with.
 
@@ -8,6 +9,7 @@
 #include <string>
 #include "src/Launcher/ui/onscreen_keyboard.h"
 #include "src/Launcher/ui/online_model.h"
+#include "src/Net/lan_play.h"
 
 using namespace band3::launcher::ui;
 using namespace std::chrono_literals;
@@ -100,13 +102,13 @@ TEST_CASE("the Rooms menu offers Reconnect only while disconnected or failed") {
     using band3::rooms::State;
     const std::vector<RoomsItem> usual{RoomsItem::kJoin, RoomsItem::kClose};
     const std::vector<RoomsItem> broken{RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
-    CHECK(RoomsItems(Rooms(State::kLoggedIn)) == usual);
-    CHECK(RoomsItems(Rooms(State::kConnecting)) == usual);
-    CHECK(RoomsItems(Rooms(State::kConnected)) == usual);
-    CHECK(RoomsItems(Rooms(State::kDisconnected)) == broken);
-    CHECK(RoomsItems(Rooms(State::kFailed)) == broken);
+    CHECK(RoomsItems(Rooms(State::kLoggedIn), true, false) == usual);
+    CHECK(RoomsItems(Rooms(State::kConnecting), true, false) == usual);
+    CHECK(RoomsItems(Rooms(State::kConnected), true, false) == usual);
+    CHECK(RoomsItems(Rooms(State::kDisconnected), true, false) == broken);
+    CHECK(RoomsItems(Rooms(State::kFailed), true, false) == broken);
     // Rooms off: nothing to join with
-    CHECK(RoomsItems(Rooms(State::kOff)) == std::vector<RoomsItem>{RoomsItem::kClose});
+    CHECK(RoomsItems(Rooms(State::kOff), true, false) == std::vector<RoomsItem>{RoomsItem::kClose});
     CHECK(RoomsItemLabel(RoomsItem::kJoin) == "Join a Friend");
     CHECK(RoomsItemLabel(RoomsItem::kReconnect) == "Reconnect");
 }
@@ -116,12 +118,91 @@ TEST_CASE("the Rooms menu offers Check Port online, with a server that checks po
     band3::rooms::Status s = Rooms(State::kLoggedIn);
     s.port_check_supported = true;
     // offline: the check is of the port the game plays online on
-    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
+    CHECK(RoomsItems(s, true, false) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
     s.game_socket_seen = true;
-    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose});
+    CHECK(RoomsItems(s, true, false) ==
+          std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose});
     CHECK(RoomsItemLabel(RoomsItem::kCheckPort) == "Check Port");
     s.port_check_supported = false;
-    CHECK(RoomsItems(s) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
+    CHECK(RoomsItems(s, true, false) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kClose});
+}
+
+TEST_CASE("with Rooms off the menu offers LAN Games alone") {
+    using band3::rooms::State;
+    const band3::rooms::Status off = Rooms(State::kOff);
+    CHECK(RoomsItems(off, false, true) == std::vector<RoomsItem>{RoomsItem::kLanGames, RoomsItem::kClose});
+    CHECK(RoomsItemLabel(RoomsItem::kLanGames) == "LAN Games");
+    // neither: nothing to join with
+    CHECK(RoomsItems(off, false, false) == std::vector<RoomsItem>{RoomsItem::kClose});
+    // the heading: no code, no Rooms advice
+    const RoomsHeading h = RoomsHeadingFor(off, false, true);
+    CHECK(h.label == "LAN Play");
+    CHECK(h.code.empty());
+    CHECK(h.detail.empty());
+    CHECK_FALSE(h.error);
+    CHECK(RoomsHeadingFor(off, false, false).label == "Rooms are off");
+}
+
+TEST_CASE("with Rooms and LAN Play on, LAN Games comes right after Join a Friend") {
+    using band3::rooms::State;
+    CHECK(RoomsItems(Rooms(State::kLoggedIn), true, true) ==
+          std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kLanGames, RoomsItem::kClose});
+    CHECK(RoomsItems(Rooms(State::kFailed), true, true) ==
+          std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kLanGames, RoomsItem::kReconnect, RoomsItem::kClose});
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    s.port_check_supported = true;
+    s.game_socket_seen = true;
+    CHECK(RoomsItems(s, true, true) == std::vector<RoomsItem>{RoomsItem::kJoin, RoomsItem::kLanGames,
+                                                              RoomsItem::kCheckPort, RoomsItem::kClose});
+    // Rooms on but not running (no profile name): the LAN still is
+    CHECK(RoomsItems(Rooms(State::kOff), true, true) ==
+          std::vector<RoomsItem>{RoomsItem::kLanGames, RoomsItem::kClose});
+    // Rooms' own heading while it's on
+    CHECK(RoomsHeadingFor(Rooms(State::kConnecting), true, true).label == "Connecting...");
+}
+
+TEST_CASE("the LAN list shows each host's name, players and address, in the list's order") {
+    band3::lan::Status status;
+    status.running = true;
+    band3::lan::HostEntry zed;
+    zed.announcement.session = 0x1111;
+    zed.announcement.name = "Zed";
+    zed.announcement.players = 2;
+    zed.announcement.max_players = 4;
+    zed.address = 0x1401A8C0;  // 192.168.1.20, network order
+    band3::lan::HostEntry amy;
+    amy.announcement.session = 0x2222;
+    amy.announcement.name = "Amy";
+    amy.announcement.players = 1;
+    amy.announcement.max_players = 4;
+    amy.address = 0x0100000A;  // 10.0.0.1
+    status.hosts = {zed, amy};
+    const std::vector<LanRow> rows = LanRows(status);
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].name == "Zed");
+    CHECK(rows[0].detail == "2/4 players \xC2\xB7 192.168.1.20");
+    CHECK(rows[0].session == 0x1111);
+    CHECK(rows[1].name == "Amy");
+    CHECK(rows[1].detail == "1/4 players \xC2\xB7 10.0.0.1");
+    CHECK(rows[1].session == 0x2222);
+}
+
+TEST_CASE("an empty LAN list says it's looking, and why it can't when it can't") {
+    band3::lan::Status status;
+    status.running = true;
+    std::vector<LanRow> rows = LanRows(status);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].name == "Looking for games on this network...");
+    CHECK(rows[0].detail.empty());
+    // nothing to join
+    CHECK(rows[0].session == 0);
+    status.running = false;
+    status.error = "UDP port 9110 couldn't be opened (error 10048)";
+    rows = LanRows(status);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].name == "Can't look for games on this network");
+    CHECK(rows[0].detail == "UDP port 9110 couldn't be opened (error 10048)");
+    CHECK(rows[0].session == 0);
 }
 
 TEST_CASE("the Rooms menu's port line says whether players reach the game") {
@@ -204,26 +285,26 @@ TEST_CASE("the Rooms menu's heading follows the connection") {
     using band3::rooms::State;
     band3::rooms::Status s = Rooms(State::kLoggedIn);
     s.code = "HOST0001";
-    RoomsHeading h = RoomsHeadingFor(s);
+    RoomsHeading h = RoomsHeadingFor(s, true, false);
     CHECK(h.label == "Your code");
     CHECK(h.code == "HOST0001");
     CHECK_FALSE(h.error);
-    CHECK(RoomsHeadingFor(Rooms(State::kConnecting)).label == "Connecting...");
-    CHECK(RoomsHeadingFor(Rooms(State::kConnected)).label == "Connecting...");
+    CHECK(RoomsHeadingFor(Rooms(State::kConnecting), true, false).label == "Connecting...");
+    CHECK(RoomsHeadingFor(Rooms(State::kConnected), true, false).label == "Connecting...");
     s = Rooms(State::kDisconnected);
     s.retry_in_s = 10;
     s.error = "the server closed the connection";
-    h = RoomsHeadingFor(s);
+    h = RoomsHeadingFor(s, true, false);
     CHECK(h.label == "Reconnecting in 10 s");
     CHECK(h.detail == "the server closed the connection");
     CHECK(h.error);
     CHECK(h.code.empty());
     s = Rooms(State::kFailed);
     s.error = "login refused";
-    h = RoomsHeadingFor(s);
+    h = RoomsHeadingFor(s, true, false);
     CHECK(h.label == "Not connected");
     CHECK(h.detail == "login refused");
-    CHECK(RoomsHeadingFor(Rooms(State::kOff)).label == "Rooms are off");
+    CHECK(RoomsHeadingFor(Rooms(State::kOff), true, false).label == "Rooms are off");
 }
 
 TEST_CASE("the Rooms menu's footer names the server and warns of another port") {
@@ -316,6 +397,107 @@ TEST_CASE("a Rooms join's steps and errors become banners") {
     // a join that couldn't be asked for at all
     r.Asked("HOST0001", "finish the song first: joins work from the menus", q, t0 + 20s);
     CHECK(q.Showing(t0 + 20s)[0].error);
+}
+
+namespace {
+
+std::vector<std::string> Titles(BannerQueue& q, OnlineClock::time_point now) {
+    std::vector<std::string> out;
+    for (const Banner& b : q.Showing(now)) out.push_back(b.title);
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("a LAN join that goes online first says so, then that it's joining") {
+    BannerQueue q;
+    LanBanners lan;
+    lan.Update({}, q, t0);
+    // offline: lan::Join took the game online, and the join waits for it
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 1s);
+    CHECK(Lines(q, t0 + 1s) == std::vector<std::string>{"Going online to join..."});
+    CHECK(Titles(q, t0 + 1s) == std::vector<std::string>{"LAN Play"});
+    CHECK(lan.Active());
+    lan.Update(JoinWait{.waiting = true}, q, t0 + 3s);
+    CHECK(Lines(q, t0 + 3s) == std::vector<std::string>{"Going online to join..."});
+    // online: the invite goes
+    lan.Update(JoinWait{}, q, t0 + 4s);
+    CHECK(Lines(q, t0 + 4s) == std::vector<std::string>{"Joining host..."});
+    CHECK(Titles(q, t0 + 4s) == std::vector<std::string>{"LAN Play"});
+    // and it's over: a later wait's error is another join's
+    lan.Update(JoinWait{}, q, t0 + 4s + LanBanners::kWatchFor);
+    CHECK_FALSE(lan.Active());
+    lan.Update(JoinWait{.error = "the game didn't go online"}, q, t0 + 30s);
+    CHECK(Lines(q, t0 + 30s).empty());
+}
+
+TEST_CASE("a LAN join while online is joining at once") {
+    BannerQueue q;
+    LanBanners lan;
+    lan.Asked("Zed", "", JoinWait{}, q, t0);
+    CHECK(Lines(q, t0) == std::vector<std::string>{"Joining Zed..."});
+    CHECK(Titles(q, t0) == std::vector<std::string>{"LAN Play"});
+    // a wait that only shows once the menu has looked again
+    LanBanners late;
+    BannerQueue q2;
+    late.Asked("Zed", "", JoinWait{}, q2, t0);
+    late.Update(JoinWait{.waiting = true}, q2, t0 + 100ms);
+    CHECK(Lines(q2, t0 + 100ms) == std::vector<std::string>{"Going online to join..."});
+}
+
+TEST_CASE("a LAN join's errors are banners, whenever they come") {
+    BannerQueue q;
+    LanBanners lan;
+    // one that couldn't be asked for
+    lan.Asked("host", "that game isn't on the LAN any more", JoinWait{}, q, t0);
+    auto shown = q.Showing(t0);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].title == "LAN Play");
+    CHECK(shown[0].line == "that game isn't on the LAN any more");
+    CHECK(shown[0].error);
+    CHECK_FALSE(lan.Active());
+    // one whose wait for the game to go online ran out
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 20s);
+    lan.Update(JoinWait{.error = "the game didn't go online: check player 1's overshell"}, q, t0 + 50s);
+    shown = q.Showing(t0 + 50s);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].line == "the game didn't go online: check player 1's overshell");
+    CHECK(shown[0].error);
+    CHECK_FALSE(lan.Active());
+    // one whose invite failed just after the wait ended: the wait ends, then the error comes
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0 + 80s);
+    lan.Update(JoinWait{}, q, t0 + 81s);
+    CHECK(Lines(q, t0 + 81s) == std::vector<std::string>{"Joining host..."});
+    lan.Update(JoinWait{.error = "the invite didn't go"}, q, t0 + 81500ms);
+    CHECK(Lines(q, t0 + 81500ms) == std::vector<std::string>{"the invite didn't go"});
+}
+
+TEST_CASE("a LAN join shows no Rooms banner, and Rooms' banners leave its steps to it") {
+    // Rooms off: LAN Play's banners alone, none titled Rooms
+    BannerQueue q;
+    LanBanners lan;
+    lan.Asked("host", "", JoinWait{.waiting = true}, q, t0);
+    lan.Update(JoinWait{}, q, t0 + 2s);
+    lan.Update(JoinWait{.error = "the invite didn't go"}, q, t0 + 3s);
+    for (const std::string& title : Titles(q, t0 + 3s)) CHECK(title == "LAN Play");
+    // Rooms on as well: its banners see the LAN's wait and error and say nothing of them
+    using band3::rooms::State;
+    BannerQueue rq;
+    RoomsBanners r;
+    band3::rooms::Status s = Rooms(State::kLoggedIn);
+    r.Update(s, rq, t0, false);
+    s.join_waiting_online = true;
+    r.Update(s, rq, t0 + 1s, true);
+    s.join_waiting_online = false;
+    s.join_error = "the invite didn't go";
+    r.Update(s, rq, t0 + 2s, true);
+    // the LAN join over, the same error is no news to Rooms
+    r.Update(s, rq, t0 + 20s, false);
+    CHECK(Lines(rq, t0 + 20s).empty());
+    // a join that isn't the LAN's (Discord's, with Rooms on) still has Rooms' banner, as before
+    s.join_waiting_online = true;
+    r.Update(s, rq, t0 + 30s, false);
+    CHECK(Lines(rq, t0 + 30s) == std::vector<std::string>{"Going online to join..."});
 }
 
 TEST_CASE("the keyboard's code mode has letters and digits, upper case, then Delete and Done") {

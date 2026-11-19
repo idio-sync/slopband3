@@ -1176,6 +1176,27 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
     quit clean, band3.toml unchanged. Cost: a frame's upload and a texture made again per new
     picture (the SDK's overlay renderer has no partial update), as v0.10's upload fallback did;
     it's the debug A/B.
+- Main merged in again (2026-11-19, LAN Play: main's 19 commits fab8913..e8cef6e, the user's
+  "yes" to merging them). Conflicts: groovy_audio.cpp and discord.cpp (main's LAN lines over
+  v0.10 includes; kept with v0.11's rex/logging/logger.h, rex/ppc/hook.h), band3_app.h (the
+  branch's v0.11 app kept whole; main's side only touched v0.10's CreateSettings and includes).
+  Ported by hand: ingame_ui.cpp's OnlineHost gets main's lan_on/lan_status/lan_join/join_wait
+  (main put them in band3_app.h's v0.10 host, which the port doesn't use); deluxe_own_player.cpp,
+  Hooks/lan_play.cpp and Net/lan_play.cpp to v0.11 headers and rex::BE. main's
+  src/Content/stfs_device.* stay deleted (the port reads packages its own way). Checked: band3
+  builds, band3_tests 2121/2121 (LAN Play's protocol/clock/own-player tests among them),
+  band3_sdk_tests 38/38. In game, tools/lan_play_song.py (two games on this PC, ports 21291/21292):
+  `--clock` passes (band score 255290 on both, guest muted with its mix peak 0.0, the song's worst
+  clock error 0.62 ms, rtt 100..124 us, start skew -22.1 ms corrected); `--host-quits` passes
+  (the guest stops listening 5.3 s after the host quits, unmuted, peak 0.42, still running 30 s
+  on). One `--host-quits` run (port2) failed before the song: right after the guest's join
+  (XSessionJoinRemote, 01:54:37) the host's game thread logged nothing and drew nothing for 84 s
+  ("game stall: frame 4487 took 83727.8 ms ... not watched"), while its network thread went on
+  answering the guest until the guest gave up (01:55:39); the guest's hub presses went nowhere
+  and its 60 s wait for song select ran out. Not seen in the two runs around it; cause unknown,
+  not known to be the port's (the join path is main's). Another session's band3 (no LAN) ran
+  alongside that run and the clock run both. Next time: scratchpad hang_watch.py dumps the
+  host's threads when it draws nothing after a join, hang_stack.py reads the game thread's stack.
 
 ## Milestone E result
 

@@ -60,4 +60,36 @@ std::optional<Endpoint> ParseJoinAddress(std::string_view text, uint16_t own_por
     return join;
 }
 
+std::optional<uint32_t> ParseIpv4(std::string_view text) {
+    uint32_t address = 0;
+    for (int part = 0; part < 4; part++) {
+        if (part > 0) {
+            if (text.empty() || text.front() != '.') return std::nullopt;
+            text.remove_prefix(1);
+        }
+        size_t digits = 0;
+        uint32_t value = 0;
+        while (digits < text.size() && text[digits] >= '0' && text[digits] <= '9') {
+            value = value * 10 + static_cast<uint32_t>(text[digits] - '0');
+            if (++digits > 3) return std::nullopt;
+        }
+        if (digits == 0 || value > 255) return std::nullopt;
+        text.remove_prefix(digits);
+        // network order: the first number is the lowest byte in memory
+        address |= value << (8 * part);
+    }
+    if (!text.empty()) return std::nullopt;
+    return address;
+}
+
+bool IsThisGame(std::string_view host, uint16_t port, uint16_t own_port, uint32_t own_address) {
+    if (port != own_port) return false;
+    host = Trim(host);
+    if (host == "localhost") return true;
+    const auto address = ParseIpv4(host);
+    if (!address) return false;
+    // 127.x is its first byte, the lowest in memory
+    return (*address & 0xFF) == 127 || (own_address != 0 && *address == own_address);
+}
+
 }

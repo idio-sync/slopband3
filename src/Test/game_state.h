@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,28 @@ struct GameStateSnapshot {
     // friends can ask to join now; the test server adds them too
     int discord_requests = 0;
     bool discord_joinable = false;
+    // LAN Play (src/Net/lan_play.h), while it runs: announcing this game, the
+    // hosts heard, joined from the LAN list, in another game's band; the test
+    // server adds them too
+    bool lan_running = false;
+    bool lan_announcing = false;
+    int lan_hosts = 0;
+    bool lan_guest = false;
+    bool lan_joined_other = false;
+    // a LAN guest's mix silenced, listening to its host (lan::MuteGuest)
+    bool lan_muted = false;
+    // a LAN guest's clock channel (lan::GetClockStatus), while it's one; the
+    // test server adds it too
+    struct LanClock {
+        bool following = false;
+        std::string why_not;
+        std::optional<int64_t> offset_us, rtt_us;
+        double error_ms = 0, worst_ms = 0, correction_ms = 0;
+        std::optional<double> start_skew_ms;
+        int jumps = 0;
+        bool stale = true, playing = false;
+    };
+    LanClock lan_clock;
     // band3's own volume (src/Audio/master_volume.h) and the loudest sample
     // of the game's last mixed block after it; the test server adds them, and
     // a peak below 0 leaves them out

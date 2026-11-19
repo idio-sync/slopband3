@@ -1,5 +1,6 @@
 #include "online_model.h"
 #include <algorithm>
+#include "src/Net/liveless_rooms_client.h"
 
 namespace band3::launcher::ui {
 
@@ -70,23 +71,27 @@ std::vector<Banner> BannerQueue::Showing(OnlineClock::time_point now) {
     return out;
 }
 
-std::vector<RoomsItem> RoomsItems(const rooms::Status& status) {
-    switch (status.state) {
-        case rooms::State::kOff: return {RoomsItem::kClose};
+std::vector<RoomsItem> RoomsItems(const rooms::Status& status, bool rooms_on, bool lan_on) {
+    std::vector<RoomsItem> items;
+    const rooms::State state = rooms_on ? status.state : rooms::State::kOff;
+    if (state != rooms::State::kOff) items.push_back(RoomsItem::kJoin);
+    if (lan_on) items.push_back(RoomsItem::kLanGames);
+    switch (state) {
         case rooms::State::kDisconnected:
-        case rooms::State::kFailed: return {RoomsItem::kJoin, RoomsItem::kReconnect, RoomsItem::kClose};
+        case rooms::State::kFailed: items.push_back(RoomsItem::kReconnect); break;
         case rooms::State::kLoggedIn:
-            if (status.port_check_supported && status.game_socket_seen) {
-                return {RoomsItem::kJoin, RoomsItem::kCheckPort, RoomsItem::kClose};
-            }
-            return {RoomsItem::kJoin, RoomsItem::kClose};
-        default: return {RoomsItem::kJoin, RoomsItem::kClose};
+            if (status.port_check_supported && status.game_socket_seen) items.push_back(RoomsItem::kCheckPort);
+            break;
+        default: break;
     }
+    items.push_back(RoomsItem::kClose);
+    return items;
 }
 
 std::string_view RoomsItemLabel(RoomsItem item) {
     switch (item) {
         case RoomsItem::kJoin: return "Join a Friend";
+        case RoomsItem::kLanGames: return "LAN Games";
         case RoomsItem::kCheckPort: return "Check Port";
         case RoomsItem::kReconnect: return "Reconnect";
         case RoomsItem::kClose: return "Close";
@@ -94,7 +99,9 @@ std::string_view RoomsItemLabel(RoomsItem item) {
     return "";
 }
 
-RoomsHeading RoomsHeadingFor(const rooms::Status& status) {
+RoomsHeading RoomsHeadingFor(const rooms::Status& status, bool rooms_on, bool lan_on) {
+    // the menu is the LAN's: Rooms' advice would only be in the way
+    if (!rooms_on && lan_on) return {.label = "LAN Play"};
     switch (status.state) {
         case rooms::State::kOff:
             return {.label = "Rooms are off",
@@ -149,6 +156,21 @@ std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
     return {};
 }
 
+std::vector<LanRow> LanRows(const lan::Status& status) {
+    std::vector<LanRow> rows;
+    for (const lan::HostEntry& host : status.hosts) {
+        const lan::Announcement& a = host.announcement;
+        rows.push_back({.name = a.name,
+                        .detail = std::to_string(a.players) + "/" + std::to_string(a.max_players) +
+                                  " players \xC2\xB7 " + rooms::Ipv4Text(host.address),
+                        .session = a.session});
+    }
+    if (!rows.empty()) return rows;
+    // the discovery port taken: "looking" would never end
+    if (!status.error.empty()) return {{.name = "Can't look for games on this network", .detail = status.error}};
+    return {{.name = "Looking for games on this network..."}};
+}
+
 void DiscordBanners::Update(const discord_join::Status& status, BannerQueue& banners,
                             OnlineClock::time_point now) {
     // the notices said before the overlay first looked are old news
@@ -177,7 +199,8 @@ void RoomsBanners::Asked(const std::string& code, const std::string& error, Bann
     banners.Show({.key = "rooms", .title = "Rooms", .line = "Asking for " + code + "..."}, now);
 }
 
-void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now) {
+void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, OnlineClock::time_point now,
+                          bool lan_join) {
     // the state before the overlay first looked is no news
     if (!seen_) {
         seen_ = true;
@@ -189,7 +212,7 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         port_check_ = status.port_check;
         return;
     }
-    if (status.join_waiting_online && !waiting_) {
+    if (status.join_waiting_online && !waiting_ && !lan_join) {
         banners.Show({.key = "rooms", .title = "Rooms", .line = "Going online to join..."}, now);
     }
     waiting_ = status.join_waiting_online;
@@ -203,7 +226,7 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
         banners.Show({.key = "rooms", .title = "Rooms", .line = status.error, .error = true}, now);
     }
     error_ = status.error;
-    if (status.join_error != join_error_ && !status.join_error.empty()) {
+    if (status.join_error != join_error_ && !status.join_error.empty() && !lan_join) {
         banners.Show({.key = "rooms", .title = "Rooms", .line = status.join_error, .error = true}, now);
     }
     join_error_ = status.join_error;
@@ -217,6 +240,47 @@ void RoomsBanners::Update(const rooms::Status& status, BannerQueue& banners, Onl
                      now);
     }
     port_check_ = status.port_check;
+}
+
+void LanBanners::Show(std::string line, bool error, BannerQueue& banners, OnlineClock::time_point now) {
+    banners.Show({.key = "lan", .title = "LAN Play", .line = std::move(line), .error = error}, now);
+}
+
+void LanBanners::Asked(const std::string& name, const std::string& error, const JoinWait& after,
+                       BannerQueue& banners, OnlineClock::time_point now) {
+    if (!error.empty()) {
+        active_ = false;
+        Show(error, true, banners, now);
+        return;
+    }
+    active_ = true;
+    name_ = name;
+    waiting_ = after.waiting;
+    // lan::Join cleared it: anything from here on is this join's
+    error_ = after.error;
+    until_ = now + kWatchFor;
+    Show(waiting_ ? "Going online to join..." : "Joining " + name_ + "...", false, banners, now);
+}
+
+void LanBanners::Update(const JoinWait& join, BannerQueue& banners, OnlineClock::time_point now) {
+    if (active_) {
+        if (!join.error.empty() && join.error != error_) {
+            active_ = false;
+            Show(join.error, true, banners, now);
+        } else if (waiting_ && !join.waiting) {
+            // online: the invite goes, and an error it brings may follow
+            waiting_ = false;
+            until_ = now + kWatchFor;
+            Show("Joining " + name_ + "...", false, banners, now);
+        } else if (!waiting_ && join.waiting) {
+            // the wait began after lan::Join returned
+            waiting_ = true;
+            Show("Going online to join...", false, banners, now);
+        } else if (!waiting_ && now >= until_) {
+            active_ = false;
+        }
+    }
+    error_ = join.error;
 }
 
 }
