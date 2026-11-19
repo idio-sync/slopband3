@@ -623,9 +623,7 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `video_mode_height` | `720` | `480` to `4095` | Guest video mode height in pixels *Applies at the next start.* |
 | `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
-| `video_mode_width` | `1280` | `640` to `4095` | Guest video mode width in pixels *Applies at the next start.* |
 
 ### GPU
 
@@ -637,8 +635,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `depth_float24_round` | `false` | `true`, `false` | Round float24 depth values |
 | `depth_transfer_not_equal_test` | `true` | `true`, `false` | Use not-equal test for depth transfer |
 | `direct_host_resolve` | `true` | `true`, `false` | Resolve from host render targets directly to shared memory when possible |
-| `draw_resolution_scale_x` | `1` | `1` to `8` | Draw resolution scale X (1 = no scaling) *Applies at the next start.* |
-| `draw_resolution_scale_y` | `1` | `1` to `8` | Draw resolution scale Y (1 = no scaling) *Applies at the next start.* |
 | `dump_shaders` | *(empty)* | text | Path to dump shaders to |
 | `execute_unclipped_draw_vs_on_cpu` | `false` | `true`, `false` | Execute unclipped draw vertex shader on CPU |
 | `execute_unclipped_draw_vs_on_cpu_for_psi_render_backend` | `true` | `true`, `false` | Execute unclipped draw VS on CPU for PSI render backend |
@@ -650,7 +646,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `gpu_3d_to_2d_texture` | `true` | `true`, `false` | Sample problematic 3D textures through 2D-compatible wrappers |
 | `gpu_allow_invalid_fetch_constants` | `false` | `true`, `false` | Allow invalid fetch constants |
 | `gpu_debug_markers` | `false` | `true`, `false` | Insert debug markers into GPU command streams for tools like PIX and RenderDoc. Automatically enabled when RenderDoc is detected. |
-| `gpu_plugin` | *(empty)* | text | GPU emulation plugin to load at startup (e.g. 'xenos'); empty disables GPU emulation *Read as band3 starts.* |
 | `half_pixel_offset` | `true` | `true`, `false` | Enable half pixel offset |
 | `mrt_edram_used_range_clamp_to_min` | `true` | `true`, `false` | Clamp MRT EDRAM used range to minimum |
 | `native_2x_msaa` | `true` | `true`, `false` | Enable native 2x MSAA |
@@ -658,7 +653,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `occlusion_query_enable` | `true` | `true`, `false` | Enable host occlusion query handling |
 | `pre_mask_resolve_l2_block` | `true` | `true`, `false` | Pre-mask scaled resolve L2 blocks to the write range before iterating |
 | `primitive_processor_cache_min_indices` | `0` | `0` to `1000000` | Minimum indices for primitive processor cache |
-| `query_occlusion_fake_sample_count` | `1000` | `1` to `100000` | Fake sample count for occlusion queries |
 | `readback_memexport` | `true` | `true`, `false` | Enable CPU readback of shader memexport writes for guest memory coherency (can reduce correctness issues, but may add GPU/CPU sync cost) |
 | `readback_memexport_fast` | `true` | `true`, `false` | Use fast double-buffered memexport readback when possible, with automatic fallback to full synchronous readback |
 | `readback_resolve` | `none` | `none`, `fast`, `some`, `full` | Controls CPU readback of render-to-texture resolve results.  none: Disable readback (default)  fast: Read previous frame (delayed, copy every frame)  some: Read previous frame (delayed, copy on cache miss)  full: Immediate sync readback (accurate but stalls) |
@@ -723,6 +717,18 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `user_country` | `103` | a whole number | User's country ID |
 | `user_language` | `1` | a whole number | User's language ID |
 
+### Keys
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `bind_instrument_lab` | `F6` | a key's name: `F6`, `Escape`, `Backtick`... | Toggle the Instrument Lab |
+| `bind_liveless_rooms` | `F10` | a key's name: `F6`, `Escape`, `Backtick`... | Open or close the Liveless Rooms menu |
+| `bind_music_video_earlier` | `LBracket` | a key's name: `F6`, `Escape`, `Backtick`... | Show the playing music video 50 ms earlier |
+| `bind_music_video_later` | `RBracket` | a key's name: `F6`, `Escape`, `Backtick`... | Show the playing music video 50 ms later |
+| `bind_native_view` | `F9` | a key's name: `F6`, `Escape`, `Backtick`... | Toggle the native view (experimental) |
+| `bind_pause_menu` | `Escape` | a key's name: `F6`, `Escape`, `Backtick`... | Open band3's pause menu: resume, settings, the Instrument Lab, quit |
+| `bind_renderer` | `F8` | a key's name: `F6`, `Escape`, `Backtick`... | Switch between the native and the emulated GPU's picture (renderer both only) |
+
 ### Log
 
 | Setting | Default | Takes | What it does |
@@ -783,8 +789,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `video_driver` | *(empty)* | text | SDL video driver to use, such as "wayland" or "x11". Empty picks SDL's default for the session *Applies at the next start.* |
-| `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
-| `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
 
 ### crt
 
@@ -799,6 +803,8 @@ The SDK's settings band3_config.ini sets that the launcher's and the in-game set
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
+| `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
 | `username` | *(empty)* | text | Retired: profiles have their own names now (Settings &gt; Game &gt; Profile). Given on the command line (the test harness's --username), player 1's name for that session; in band3.toml, only the first profile's name when band3 first makes its profiles |
 
 ## band3_config.ini

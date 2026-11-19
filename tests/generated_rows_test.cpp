@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "src/Launcher/band3_binds.h"
 #include "src/Launcher/generated_rows.h"
+#include "src/Launcher/key_names.h"
 
 using namespace band3::launcher;
 
@@ -341,6 +343,61 @@ TEST_CASE("the SDK's binds as built: System's are Keys, a key each; Controller's
     const std::vector<RegistryCvar> band3 = {Cvar("odd_keys", "Band3/Keybinds", ValueType::kString)};
     const GeneratedRows ours(band3, kTable);
     CHECK(Row(ours.Rows(), "odd_keys")->widget == Widget::kText);
+}
+
+TEST_CASE("the SDK's settings a band3 row sets aren't on the SDK page") {
+    const std::vector<RegistryCvar> registry = {
+        Cvar("window_width", "UI/Window", ValueType::kInt),
+        Cvar("window_height", "UI/Window", ValueType::kInt),
+        Cvar("video_mode_width", "Display", ValueType::kInt),
+        Cvar("video_mode_height", "Display", ValueType::kInt),
+        Cvar("video_mode_refresh_rate", "Display", ValueType::kFloat),
+        Cvar("draw_resolution_scale_x", "GPU", ValueType::kInt),
+        Cvar("draw_resolution_scale_y", "GPU", ValueType::kInt),
+        Cvar("gpu_plugin", "GPU", ValueType::kString),
+        Cvar("query_occlusion_fake_sample_count", "GPU", ValueType::kInt),
+        Cvar("d3d12_debug", "UI/D3D12"),
+    };
+    const GeneratedRows generated(registry, kTable);
+    // a refresh rate the player sets is kept over the frame cap's, so it stays
+    CHECK(Names(generated.Rows(), Category::kSdk) ==
+          std::vector<std::string>{"video_mode_refresh_rate", "d3d12_debug"});
+}
+
+TEST_CASE("band3's key binds join a registry that hasn't got them yet, as RegisterBind registers them") {
+    std::vector<RegistryCvar> registry = {
+        Cvar("bind_pause_menu", std::string(kSystemKeybindsCategory), ValueType::kString),
+        Cvar("d3d12_debug", "UI/D3D12"),
+    };
+    registry[0].default_value = "Escape";
+    AddBand3Binds(registry);
+    CHECK(registry.size() == 1 + std::size(kBand3Binds));
+    // not twice
+    CHECK(std::ranges::count(registry, std::string("bind_pause_menu"), &RegistryCvar::name) == 1);
+    const auto renderer = std::ranges::find(registry, std::string("bind_renderer"), &RegistryCvar::name);
+    REQUIRE(renderer != registry.end());
+    CHECK(renderer->default_value == "F8");
+    CHECK(renderer->type == ValueType::kString);
+    CHECK_FALSE(renderer->description.empty());
+
+    const GeneratedRows generated(registry, kTable);
+    for (const Band3Bind& bind : kBand3Binds) {
+        const Setting* row = Row(generated.Rows(), bind.name);
+        REQUIRE_MESSAGE(row != nullptr, bind.name);
+        CHECK(row->section == kKeysSection);
+        CHECK(row->widget == Widget::kKey);
+    }
+}
+
+TEST_CASE("band3's key binds have names of their own and keys the SDK reads") {
+    std::vector<std::string_view> names;
+    for (const Band3Bind& bind : kBand3Binds) {
+        CHECK(bind.name.starts_with("bind_"));
+        CHECK_MESSAGE(SdkKeyCode(bind.key) != 0, bind.key);
+        CHECK(std::ranges::find(names, bind.name) == names.end());
+        names.push_back(bind.name);
+    }
+    static_assert(Band3BindNamed("bind_renderer").key == "F8");
 }
 
 TEST_CASE("the SDK's settings read only as band3 starts are changed on the launcher, for the next start") {

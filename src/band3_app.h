@@ -59,6 +59,7 @@
 #include "Video/music_video_icon.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/virtual_instrument.h"
+#include "Launcher/band3_binds.h"
 #include "Launcher/game_data_check.h"
 #include "Launcher/ingame_settings_dialog.h"
 #include "Launcher/key_capture.h"
@@ -694,13 +695,8 @@ class Band3App : public rex::ReXApp {
     band3::online::Stop();
     band3::http::StopServer();
     band3::test::StopServer();
-    rex::ui::UnregisterBind("bind_pause_menu");
-    rex::ui::UnregisterBind("bind_instrument_lab");
-    rex::ui::UnregisterBind("bind_liveless_rooms");
-    rex::ui::UnregisterBind("bind_native_view");
-    rex::ui::UnregisterBind("bind_renderer");
-    rex::ui::UnregisterBind("bind_music_video_earlier");
-    rex::ui::UnregisterBind("bind_music_video_later");
+    for (const band3::launcher::Band3Bind& bind : band3::launcher::kBand3Binds)
+      rex::ui::UnregisterBind(bind.name);
     // before the input system goes: it holds the game's input while open
     ingame_settings_.reset();
     key_capture_guard_.reset();
@@ -735,32 +731,28 @@ class Band3App : public rex::ReXApp {
       // [ and ]: the playing music video earlier (when the singer's lips come
       // after the sound) or later, 50 ms a press, saved to its .ini; the
       // in-game banners say so (InGameHost::notices)
-      rex::ui::RegisterBind("bind_music_video_earlier", "LBracket",
-                            "Show the playing music video 50 ms earlier",
-                            [] { band3::video::NudgeMusicVideo(0.05); });
-      rex::ui::RegisterBind("bind_music_video_later", "RBracket",
-                            "Show the playing music video 50 ms later",
-                            [] { band3::video::NudgeMusicVideo(-0.05); });
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_music_video_earlier"),
+                        [] { band3::video::NudgeMusicVideo(0.05); });
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_music_video_later"),
+                        [] { band3::video::NudgeMusicVideo(-0.05); });
       instrument_lab_ = std::make_unique<band3::input::InstrumentLabDialog>(drawer);
       // F6 and F9 do nothing while the launcher is up: both need the game
-      rex::ui::RegisterBind("bind_instrument_lab", "F6", "Toggle the Instrument Lab", [this] {
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_instrument_lab"), [this] {
         if (instrument_lab_ && !launcher_) instrument_lab_->Toggle();
       });
       native_view_ = std::make_unique<band3::render::NativeViewDialog>(
           drawer, [this] { return immediate_drawer(); });
       // F9: the native view (F7 was the SDK's achievements overlay, which goes: CreateSettings)
-      rex::ui::RegisterBind("bind_native_view", "F9", "Toggle the native view (experimental)", [this] {
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_native_view"), [this] {
         if (native_view_ && !launcher_) native_view_->Toggle();
       });
       // the picture, not the renderer setting (renderer_switch.h)
-      rex::ui::RegisterBind("bind_renderer", "F8",
-                            "Switch between the native and the emulated GPU's picture (renderer "
-                            "both only)",
-                            [] { band3::render::PressRendererSwitch(); });
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_renderer"),
+                        [] { band3::render::PressRendererSwitch(); });
       // the Rooms menu, in the in-game dialog with the pause menu (also
       // opened by the overshell's Invite Friends while Rooms is on, which the
       // dialog watches for itself)
-      rex::ui::RegisterBind("bind_liveless_rooms", "F10", "Open or close the Liveless Rooms menu", [this] {
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_liveless_rooms"), [this] {
         if (ingame_settings_ && !launcher_) ingame_settings_->ToggleRooms();
       });
       // deferred: this runs while the dialogs draw, and a key bind's press
@@ -903,11 +895,15 @@ class Band3App : public rex::ReXApp {
       rex::ui::UnregisterBind(bind);
       rex::cvar::UnregisterFlag(bind);
     }
-    rex::ui::RegisterBind("bind_pause_menu", "Escape",
-                          "Open band3's pause menu: resume, settings, the Instrument Lab, quit",
-                          [this] {
-                            if (ingame_settings_ && !launcher_) ingame_settings_->TogglePause();
-                          });
+    RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_pause_menu"), [this] {
+      if (ingame_settings_ && !launcher_) ingame_settings_->TogglePause();
+    });
+  }
+
+  // one of band3's key binds, with its key and description from
+  // src/Launcher/band3_binds.h, which the settings reference lists them from
+  static void RegisterBand3Bind(const band3::launcher::Band3Bind& bind, std::function<void()> callback) {
+    rex::ui::RegisterBind(bind.name, bind.key, bind.description, std::move(callback));
   }
 
   // as the window's close button: RequestClose skips the close request the

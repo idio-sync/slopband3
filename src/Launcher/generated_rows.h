@@ -23,7 +23,8 @@
 //   band3 unregisters (bind_settings, bind_console...): band3's and the SDK's
 //   own (Input/Keybinds/System, or plain Keybinds) are kKey rows in "Keys",
 //   the controller's keys (Input/Keybinds/Controller) kKeyList rows in
-//   "Controller keys".
+//   "Controller keys". The SDK's settings a band3 row sets for the player
+//   (window_width, draw_resolution_scale_x, gpu_plugin...) aren't shown.
 //
 // A row of the table's own setting is never made again, whatever its category.
 // Each row is labelled with the setting's name (the detail panel gives its
@@ -66,6 +67,9 @@ inline constexpr std::string_view kMoreSettings = "More settings";
 inline constexpr std::string_view kKeysSection = "Keys";
 // and of the controller's keys, lists of chords (Input/Keybinds/Controller)
 inline constexpr std::string_view kControllerKeysSection = "Controller keys";
+// the registry category rex::ui::RegisterBind gives a bind, band3's included,
+// in the SDK as built (its keybinds.h says "Keybinds")
+inline constexpr std::string_view kSystemKeybindsCategory = "Input/Keybinds/System";
 
 // What a registry category's string settings are as key binds: a category
 // "Keybinds", or with "Keybinds" as a part of its path ("Input/Keybinds/
@@ -98,6 +102,11 @@ private:
     std::deque<std::vector<Choice>> choices_;
     std::vector<Setting> rows_;
 };
+
+// band3's key binds (band3_binds.h) `registry` doesn't have yet, added as
+// RegisterBind would register them: before Band3App makes its dialogs (the
+// settings reference), they aren't
+void AddBand3Binds(std::vector<RegistryCvar>& registry);
 
 // `table`'s rows, then `extra`'s: the Settings screen's whole table
 std::vector<Setting> JoinTables(std::span<const Setting> table, std::span<const Setting> extra);

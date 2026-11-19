@@ -121,6 +121,9 @@ bool WriteSettingsReference(const std::filesystem::path& path) {
     if (!rex::cvar::GetFlagInfo("vsync")) (void)rex::system::LoadGpuPlugin("xenos").release();
 
     std::vector<RegistryCvar> cvars = ReadRegistry();
+    // band3's key binds are registered as its dialogs are made, which this
+    // quits before
+    AddBand3Binds(cvars);
     const GeneratedRows generated(cvars, SettingTable());
     const std::vector<Setting> page = JoinTables(SettingTable(), generated.Rows());
     auto add = [&cvars](std::string_view name) {

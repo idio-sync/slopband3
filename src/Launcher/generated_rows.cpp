@@ -1,6 +1,7 @@
 #include "generated_rows.h"
 #include <algorithm>
 #include <tuple>
+#include "band3_binds.h"
 
 namespace band3::launcher {
 
@@ -18,12 +19,27 @@ constexpr std::string_view kSecrets[] = {"lastfm_api_secret"};
 // "Input/Keybinds/Controller" (mnk_mode's pad buttons) in the SDK as built
 constexpr std::string_view kKeybinds = "Keybinds";
 constexpr std::string_view kControllerKeybinds = "Input/Keybinds/Controller";
-constexpr std::string_view kSystemKeybinds = "Input/Keybinds/System";
 
 // the SDK's binds band3 unregisters as its dialogs are made (Band3App::
 // CreateSettings): their overlays are gone, so their keys do nothing
 constexpr std::string_view kDroppedBinds[] = {"bind_settings", "bind_debug_overlay",
                                               "bind_console", "bind_achievements"};
+
+// the SDK's settings a row of band3's sets for the player, so the SDK page
+// leaves them out rather than show a second way to the same thing, or one
+// band3 overrides
+constexpr std::string_view kBand3OwnedSdkSettings[] = {
+    // Display > Window size (resolution) sets the window and the game's video mode
+    "window_width", "window_height", "video_mode_width", "video_mode_height",
+    // Graphics > Render scale (resolution_scale) sets both
+    "draw_resolution_scale_x", "draw_resolution_scale_y",
+    // Graphics > Renderer picks it as band3 starts (Band3App::OnPreSetup):
+    // none with renderer native, xenos when empty otherwise
+    "gpu_plugin",
+    // native_query_sample_count's default answers the occlusion queries with
+    // either GPU, so this is read only when that's set to 0 or more
+    "query_occlusion_fake_sample_count",
+};
 
 // where a registry category's rows go: the first that starts it
 struct RegistryPlace {
@@ -57,7 +73,7 @@ KeybindKind KeybindKindOf(std::string_view category) {
 
 std::string KeybindsSection(std::string_view category) {
     if (category == kControllerKeybinds) return std::string(kControllerKeysSection);
-    if (category == kKeybinds || category == kSystemKeybinds) return std::string(kKeysSection);
+    if (category == kKeybinds || category == kSystemKeybindsCategory) return std::string(kKeysSection);
     const size_t slash = category.rfind('/');
     const std::string_view last = slash == std::string_view::npos ? category : category.substr(slash + 1);
     return std::string(kKeysSection) + " (" + std::string(last) + ")";
@@ -112,6 +128,8 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
     for (const RegistryCvar& cvar : registry) {
         if (FindSetting(table, cvar.name)) continue;
         if (std::ranges::find(kDroppedBinds, cvar.name) != std::end(kDroppedBinds)) continue;
+        if (std::ranges::find(kBand3OwnedSdkSettings, cvar.name) != std::end(kBand3OwnedSdkSettings))
+            continue;
         if (auto place = PlaceFor(cvar.category)) placed.push_back({&cvar, std::move(*place)});
     }
     std::ranges::sort(placed, [](const Placed& a, const Placed& b) {
@@ -160,6 +178,17 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
             break;
         }
         rows_.push_back(row);
+    }
+}
+
+void AddBand3Binds(std::vector<RegistryCvar>& registry) {
+    for (const Band3Bind& bind : kBand3Binds) {
+        if (std::ranges::find(registry, bind.name, &RegistryCvar::name) != registry.end()) continue;
+        registry.push_back({.name = std::string(bind.name),
+                            .category = std::string(kSystemKeybindsCategory),
+                            .type = ValueType::kString,
+                            .description = std::string(bind.description),
+                            .default_value = std::string(bind.key)});
     }
 }
 
