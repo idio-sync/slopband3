@@ -288,6 +288,72 @@ missed notes and their own full-combo ring.
   career goals, nothing online. The results screen still shows it, and the
   [score history](integrations.md#score-history) keeps its runs, marked, out of the bests.
 
+## Head to Head (experimental)
+
+Rock Band 1's Head to Head: two players on the same part play against each other instead of
+as a band. Turn on `head_to_head` (**Head to Head (experimental)**, Settings > Gameplay), then
+pick **Play Now** on the main menu: **Head to Head** is under Tour. It asks for a mode, **Score
+Duel** or **Tug of War**, then goes to the song select as Quickplay does. Backing out of the
+song select to the main menu leaves Head to Head; quitting a song, or carrying on from the
+results, goes back to its song select.
+
+**The lobby.** Exactly two players, whatever **Players can share a part** is set to:
+
+- A third controller can't join.
+- Both play the same part. The first to pick one fixes it, and the second can pick only that
+  one (on Rock Band 3 Deluxe the other parts are greyed out). It's the exact part: guitar
+  against guitar, not bass, and Pro Guitar or Pro Drums only against the same.
+- Each player picks their own difficulty.
+- Vocals can't be picked.
+- The song starts once both players are ready on the same part, never with one.
+
+**In both modes:**
+
+- Nobody fails. A player who would fail out keeps playing to the end of the song.
+- There's no band: no band meter, band score or band stars, and one player's overdrive
+  doesn't multiply the other's score. Beside each highway are that player's accuracy so far
+  (the share of their notes hit) and score.
+- The results screen says who won ("Player 1 wins", or the profile's name), or "Draw", with
+  each player's accuracy to a tenth of a percent.
+- Nothing is saved to the profile: no scores or stars, no leaderboards, career goals or
+  online. The [score history](integrations.md#score-history) keeps both players' runs, marked
+  with the mode and whether each won, lost or drew (the History tab shows "score duel won",
+  "tug of war lost" and so on), out of the bests.
+
+### Score Duel
+
+Both players play the whole song, each on their own highway. The higher **accuracy** wins: the
+share of your own chart's notes you hit. That makes it fair between difficulties: an Easy
+player who hits every note beats an Expert player on 90%, though the Expert player scores more.
+Equal accuracy goes to the higher score, and equal both is a draw. Unison phrases stay: when
+both players hit all of theirs, both get the Unison Bonus.
+
+### Tug of War
+
+The song is split into **turns** that alternate between the two players. During the other
+player's turn your highway is empty, and **YOUR TURN** shows over the readout of whoever's
+turn it is. The part's audio follows the player whose turn it is.
+
+- Turns follow the song's head-to-head sections when its chart marks both players' (Rock Band
+  1 and 2 era charts did, with notes 105 and 106 on the part's track). Otherwise they follow
+  the song's practice sections, player 1 first; a song without sections changes turns every
+  30 seconds. A section with fewer than 8 notes joins the next.
+- Your accuracy, score and stars count only your own notes.
+- No unisons: in Tug of War only one player has notes at a time, so the song's unison phrases
+  are ordinary overdrive phrases, each player earning overdrive from their own part of one.
+
+The **meter** between the highways starts in the centre. After each turn it swings toward
+whoever did better, comparing the share of their turn's notes the player hit with the other
+player's share in the turn before: the bigger the gap, the further it moves, a quarter of the
+way to the end for a 100% turn after a 0% one. When the song ends, the player it leans toward
+wins; dead centre is a draw. There's no knockout: however far it goes, the song plays to the
+end. The results screen also says where the meter ended ("The meter ended toward Player 1:
+75%").
+
+**Not supported:** vocals, online play (Head to Head shows a message instead while the band is
+online), more than two players, and players on different parts (guitar against drums, or a
+part against its pro version).
+
 ## Controller lag
 
 On top of calibration, RB3 builds in extra lag for each controller type, from the Xbox

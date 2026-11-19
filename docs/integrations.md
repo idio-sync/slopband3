@@ -314,7 +314,8 @@ quit or failed isn't kept, nor one played on autoplay.
   best-stars cap, on a part and difficulty you pick, or any.
 - Bests count only runs at full speed without modifiers (No Fail, and RB3Enhanced's Force
   HOPOs, Mirror Mode, the shuffles and Double Bass Pedal), and from songs where players didn't
-  [share a part](instruments.md#sharing-a-part-experimental). Other runs still count as plays.
+  [share a part](instruments.md#sharing-a-part-experimental) or play
+  [Head to Head](instruments.md#head-to-head-experimental). Other runs still count as plays.
 
 ### Karaoke and live pages
 

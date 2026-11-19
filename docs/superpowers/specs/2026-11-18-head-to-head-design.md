@@ -1,7 +1,9 @@
 # Head to Head: design
 
-Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1-5
-(mode and menu, lobby, Score Duel, Tug of War) built, see [Progress](#progress).
+Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); steps 1-6
+(mode and menu, lobby, Score Duel, Tug of War, docs) built 2026-11-19, on the `head-to-head`
+branch, unmerged; vocals (step 7) not started. See [Progress](#progress), and its last entry
+for what's untested.
 
 ## Intent
 
@@ -548,7 +550,7 @@ empty) and `h2h-tow-p1-turn` (the right one empty).
 Found on the way:
 
 - Unison phrases (step 3) can't be won: a turn's player completes the phrase alone and RB3
-  shows "Unison Bonus" with the other player's icon failed. Left.
+  shows "Unison Bonus" with the other player's icon failed. Fixed in step 6.
 
 **Not checked:** a song with head-to-head markers, the shared-track fallback, drums and keys
 (their backups), pro parts.
@@ -627,3 +629,48 @@ end wins, dead centre is a draw. Nobody fails.
 **Not checked:** a draw, Restart from the results (the turns start over when the song's clock
 goes back), two people playing, a 4:3 layout (the meter sits in the gap between the
 highways, narrower there), the shipped game.
+
+### Step 6: no unisons in Tug of War, and the docs (2026-11-19)
+
+**No unisons in Tug of War.** Whether a phrase is a unison is decided once, at load:
+`PhraseAnalyzer::Analyze` groups the tracks' overdrive phrases that start together, and each
+group's `PhraseData` (8 bytes in the analyzer's vector at +8: tracks mask +2, track types mask
++4, `mUnison` +6) is a unison when its track types span two instrument groups (drums;
+guitar and pro guitars; bass and pro basses; keys and pro keys; vocals), over every track the
+song has, played or not. `CommonPhraseCapturer::HandlePhraseNote` asks `SongDB::IsUnisonPhrase`
+(0x82684FB8, unnamed in the TU5 map; it reads `mUnison`), and with two players' tracks on the
+phrase (`IsMultiplayerPhrase`, the scoring tracks of its mask) shows "Unison Bonus" and waits for
+every track to complete it. In a Tug of War the off-turn player has no notes there, so it showed
+them failed. The `SongDB::PostLoad` override now clears `mUnison` on every phrase in a Tug of
+War (`ClearUnisons`, logged with the count), so each is an ordinary overdrive phrase: the turn's
+player who completes their part of it gets its overdrive (`OneTrackCompletedPhrase`, which runs
+for every phrase), and no popup shows. Score Duel keeps its unisons. `SongDB::GetNumUnisonPhrases`
+(stats; it counts by track mask) still counts them, which nothing in head to head shows.
+
+Test run (`head_to_head_tow.b3t`, passes as in step 5): 20th Century Boy has 6 unison phrases,
+all cleared at load. At `h2h-tow-p1-turn`, where the step 5 run showed "Unison Bonus" with player
+2's icon failed, nothing shows, and player 1's overdrive bar has filled as before (autoplay never
+deploys it, so the history's `od_deploys` stay 0).
+
+**Docs:** [instruments.md](../../instruments.md#head-to-head-experimental) has a Head to Head
+section for players: the setting and the way in, the lobby, both modes' rules as built, saves
+and score history, and what isn't supported. [integrations.md](../../integrations.md#score-history)
+and [integrations-internals.md](../../dev/integrations-internals.md) name head-to-head runs in
+the score history; [test-harness.md](../../dev/test-harness.md) gained `state`'s `tug` and the
+`tug_` conditions; [settings-reference.md](../../settings-reference.md) already had
+`head_to_head` and `autoplay_players` (steps 1 and 3).
+
+**Still untested**, across the steps:
+
+- the game as it shipped (TU5 without Deluxe): this machine's game data is Deluxe r1774;
+- drums, keys and the pro parts (drums' and keys' track backups in Tug of War, Pro Drums in the
+  lobby), every run so far being two guitars;
+- a draw, in either mode;
+- Restart from the results screen;
+- a song with too many tracks to clone (the shared-track fallback);
+- two real players: every run had one player on autoplay and the other idle;
+- 4:3 and CRT layouts (the readouts outside the highways, the meter between them);
+- a song whose chart has head-to-head markers (notes 105/106 on the part's track).
+
+**Not built:** the RB3E events, Discord and Home Assistant naming the mode ([Saves](#saves));
+they see a head-to-head song as Quickplay. Vocals (step 7).
