@@ -511,6 +511,10 @@ public:
         (void)json;
         return "no CRT output here";
     }
+    // `motion on|off|system`: whether band3's own UI moves (launcher/ui/
+    // motion.h's MotionOn: the menus, the banners, Head to Head's gauge),
+    // forced on or off, or Windows' animations setting again (nullopt)
+    virtual void SetMotion(std::optional<bool> on) { (void)on; }
     virtual void Quit() = 0;
     // the harness is shutting down: a wait gives up
     virtual bool Cancelled() = 0;

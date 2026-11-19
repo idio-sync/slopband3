@@ -1191,6 +1191,15 @@ std::string RedrawCommand(TestTarget& target, const std::vector<std::string_view
     return Ok();
 }
 
+// `motion on|off|system`: band3's own UI moving or still whatever Windows'
+// animations setting is, or following it again
+std::string MotionCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 2 || (args[1] != "on" && args[1] != "off" && args[1] != "system"))
+        return Error(target, "usage: motion on|off|system");
+    target.SetMotion(args[1] == "system" ? std::nullopt : std::optional<bool>(args[1] == "on"));
+    return Ok();
+}
+
 std::string Set(TestTarget& target, std::string_view line,
                 const std::vector<std::string_view>& args) {
     if (args.size() < 3) return Error(target, "usage: set <setting> <value>");
@@ -2244,6 +2253,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
     if (verb == "redraw") return RedrawCommand(target, args);
+    if (verb == "motion") return MotionCommand(target, args);
     if (verb == "quit") {
         target.Quit();
         return Ok();

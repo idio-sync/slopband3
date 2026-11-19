@@ -17,8 +17,10 @@ struct Rect {
 
 // whether the menus move: Windows' animations setting, looked at once a second
 bool MotionOn(double now);
-// for the tests, which mustn't depend on the machine's setting
+// for the tests, which mustn't depend on the machine's setting (and the
+// harness's `motion`); FollowSystemMotion goes back to the machine's
 void SetMotionForTests(bool on);
+void FollowSystemMotion();
 
 // A selection bar's rectangle, gliding from where it was to where the
 // selection is now. A move soon after the last one jumps instead, so a held

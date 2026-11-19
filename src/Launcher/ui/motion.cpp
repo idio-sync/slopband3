@@ -53,6 +53,11 @@ bool MotionOn(double now) {
 
 void SetMotionForTests(bool on) { g_forced = on ? 1 : 0; }
 
+void FollowSystemMotion() {
+    g_forced = -1;
+    g_checked = -1e9;
+}
+
 Rect Glide::At(double now) const {
     const float t = EaseOut(float((now - start_) / kTime));
     return {Mix(from_.x0, to_.x0, t), Mix(from_.y0, to_.y0, t), Mix(from_.x1, to_.x1, t), Mix(from_.y1, to_.y1, t)};

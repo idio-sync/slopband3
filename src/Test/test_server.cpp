@@ -91,6 +91,7 @@
 #include "src/Render/vr_pose.h"
 #include "src/Render/vr_venue.h"
 #include "src/Render/xr_present.h"
+#include "src/Launcher/ui/motion.h"
 #include "src/settings.h"
 #include "game_state.h"
 #include "test_commands.h"
@@ -1921,6 +1922,17 @@ public:
     // button makes (band3_app.h's OnWindowCloseRequested), so online play
     // lets go of the router's port mapping and the Rooms server here first,
     // and the Stage Kits go dark
+    // `motion`: on the UI thread, which reads it
+    void SetMotion(std::optional<bool> on) override {
+        OnUIThread([on] {
+            if (on) {
+                launcher::ui::SetMotionForTests(*on);
+            } else {
+                launcher::ui::FollowSystemMotion();
+            }
+        });
+    }
+
     void Quit() override {
         rex::ui::Window* window = window_;
         app_context_->CallInUIThreadDeferred([window] {

@@ -309,6 +309,9 @@ public:
         redraw_args = name + " " + out;
         return {};
     }
+    // motion: what was asked, "system" for nullopt
+    std::string motion;
+    void SetMotion(std::optional<bool> on) override { motion = on ? (*on ? "on" : "off") : "system"; }
     PresentStats Present(bool reset) override {
         const PresentStats out = present;
         if (reset) {
@@ -2041,6 +2044,20 @@ TEST_CASE("redraw draws a saved capture again under another name") {
     CHECK(Ok(RunCommand("redraw ss_1 ss_1_again", game)));
     CHECK(game.redraw_args == "ss_1 ss_1_again");
     for (const char* bad : {"redraw", "redraw a", "redraw ../a b", "redraw a b c"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(Ok(RunCommand(bad, game)));
+    }
+}
+
+TEST_CASE("motion forces band3's UI to move or stay still, or follows Windows again") {
+    FakeGame game;
+    CHECK(Ok(RunCommand("motion on", game)));
+    CHECK(game.motion == "on");
+    CHECK(Ok(RunCommand("motion off", game)));
+    CHECK(game.motion == "off");
+    CHECK(Ok(RunCommand("motion system", game)));
+    CHECK(game.motion == "system");
+    for (const char* bad : {"motion", "motion maybe", "motion on off"}) {
         CAPTURE(bad);
         CHECK_FALSE(Ok(RunCommand(bad, game)));
     }
