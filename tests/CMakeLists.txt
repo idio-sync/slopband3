@@ -125,6 +125,7 @@ add_executable(band3_tests
     casual_timing_test.cpp
     imported_venues_test.cpp
     imported_movies_test.cpp
+    imported_content_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
@@ -260,6 +261,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/key_names.cpp
     ${BAND3_ROOT}/src/Launcher/key_capture.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
+    ${BAND3_ROOT}/src/Game/imported_content.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp
     ${BAND3_ROOT}/src/Launcher/ui/motion.cpp

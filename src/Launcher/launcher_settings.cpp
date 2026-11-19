@@ -3,8 +3,10 @@
 #include "src/from_chars.h"
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include "src/Hooks/frame_pacing.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/Net/online.h"
@@ -1437,7 +1439,38 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     if (env_.in_game && category == Category::kGame && section == "Folders") {
         return "The game took its folders as it started: change them from the launcher.";
     }
+    // the settings that play Rock Band 1/2 content: what of it the game folders have
+    if ((category == Category::kGameplay && section == "Venue") ||
+        (category == Category::kVideos && section == "Game movies") ||
+        (category == Category::kAudio && section == "Sounds")) {
+        return imported_content::Note(section, ImportedContent());
+    }
     return std::nullopt;
+}
+
+imported_content::Found SettingsModel::ImportedContent() const {
+    // the user data's game folder (loose files) and the game data, as the settings have them
+    auto folder = [this](std::string_view cvar) {
+        std::string v = Value(cvar);
+        if (v.empty()) v = EffectiveDefault(cvar);
+        return v.empty() ? std::filesystem::path() : paths::Resolve(v, env_.anchor);
+    };
+    std::filesystem::path user = folder("user_data_root");
+    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", folder("game_data_root")};
+    // read again at most every few seconds: the rows are built as the screen draws
+    static std::mutex mutex;
+    static std::filesystem::path last_user, last_data;
+    static std::chrono::steady_clock::time_point last_time;
+    static imported_content::Found last;
+    std::lock_guard lock(mutex);
+    const auto now = std::chrono::steady_clock::now();
+    if (folders[0] != last_user || folders[1] != last_data || now - last_time > std::chrono::seconds(3)) {
+        last = imported_content::Scan(folders);
+        last_user = folders[0];
+        last_data = folders[1];
+        last_time = now;
+    }
+    return last;
 }
 
 std::string SettingsModel::Value(std::string_view cvar) const {
