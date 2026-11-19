@@ -5,8 +5,9 @@
 //
 //   item <TAB> gender <TAB> type <TAB> boutique <TAB> name [<TAB> description]
 //
-// e.g. "baseballtee_chicagonight  female  torso  boutique_tshirts  Chicago Nightlife Tee".
-// Each item whose file, char/main/<type>/<gender>/gen/<item>.milo_xbox, is in
+// e.g. "baseballtee_chicagonight  female  torso  boutique_tshirts  Chicago Nightlife Tee";
+// boutique "-" for none (hats, bandanas). Each item whose file,
+// char/main/<type's folder>/<gender>/gen/<item>.milo_xbox, is in
 // the game folder goes on the end of the creator's catalogue ($syscfg assets)
 // before the game reads it, and its name and description are shown where the
 // game's locale has none (src/Hooks/classic_clothes.cpp). An item the game has
@@ -25,10 +26,23 @@ inline constexpr std::string_view kListFile = "char/main/classic/clothes.txt";
 inline constexpr size_t kMaxSymbol = 64;
 inline constexpr size_t kMaxText = 200;
 
-// the catalogue's item types (ui/customize/assets.dta)
-inline constexpr std::string_view kTypes[] = {"torso",    "legs",    "feet",      "hands",
-                                              "hair",     "wrist",   "glasses",   "rings",
-                                              "earrings", "piercings", "facehair", "eyebrows"};
+// the catalogue's clothing types (ui/customize/assets.dta) and the char/main folder each one's
+// items are in: hats are kept with hair, bandanas with facial hair
+struct TypeFolder {
+    std::string_view type, folder;
+};
+inline constexpr TypeFolder kTypes[] = {
+    {"torso", "torso"},     {"legs", "legs"},       {"feet", "feet"},         {"hands", "hands"},
+    {"hair", "hair"},       {"hat", "hair"},        {"wrist", "wrist"},       {"glasses", "glasses"},
+    {"rings", "rings"},     {"earrings", "earrings"}, {"piercings", "piercings"}, {"facehair", "facehair"},
+    {"bandana", "facehair"}, {"eyebrows", "eyebrows"}};
+
+inline std::string_view TypeFolderOf(std::string_view type) {
+    for (const TypeFolder& t : kTypes) {
+        if (t.type == type) return t.folder;
+    }
+    return {};
+}
 
 struct Item {
     std::string item, gender, type, boutique, name, description;
@@ -68,10 +82,13 @@ inline std::optional<Item> ParseLine(std::string_view line) {
     Item it{std::string(f[0]), std::string(f[1]), std::string(f[2]), std::string(f[3]),
             std::string(f[4]), f.size() == 6 ? std::string(f[5]) : std::string()};
     if (!IsSymbol(it.item) || (it.gender != "male" && it.gender != "female")) return std::nullopt;
-    bool type_ok = false;
-    for (std::string_view t : kTypes) type_ok |= it.type == t;
-    if (!type_ok) return std::nullopt;
-    if (!it.boutique.starts_with("boutique_") || !IsSymbol(it.boutique)) return std::nullopt;
+    if (TypeFolderOf(it.type).empty()) return std::nullopt;
+    // "-": no boutique (hats, bandanas and the like aren't sold in one)
+    if (it.boutique == "-") {
+        it.boutique.clear();
+    } else if (!it.boutique.starts_with("boutique_") || !IsSymbol(it.boutique)) {
+        return std::nullopt;
+    }
     if (it.name.empty() || !IsText(it.name) || !IsText(it.description)) return std::nullopt;
     return it;
 }
@@ -109,14 +126,17 @@ inline Parsed Parse(std::string_view text) {
 }
 
 // the folder and file the item's milo is in
-inline std::string Folder(const Item& it) { return "char/main/" + it.type + "/" + it.gender + "/gen"; }
+inline std::string Folder(const Item& it) {
+    return "char/main/" + std::string(TypeFolderOf(it.type)) + "/" + it.gender + "/gen";
+}
 inline std::string FileName(const Item& it) { return it.item + ".milo_xbox"; }
 
 // the script that puts the item on the end of the creator's catalogue, unless
 // the catalogue has an item of that name already (the game's or Deluxe's)
 inline std::string Script(const Item& it) {
-    return "{unless {find_exists $syscfg assets " + it.item + "} {push_back {find $syscfg assets} (" +
-           it.item + " (gender " + it.gender + ") (type " + it.type + ") (boutique " + it.boutique + "))}}";
+    std::string entry = it.item + " (gender " + it.gender + ") (type " + it.type + ")";
+    if (!it.boutique.empty()) entry += " (boutique " + it.boutique + ")";
+    return "{unless {find_exists $syscfg assets " + it.item + "} {push_back {find $syscfg assets} (" + entry + ")}}";
 }
 
 }  // namespace band3::classic_clothes
