@@ -54,7 +54,24 @@ constexpr Choice kVenues[] = {
     {"small_club", "Small club"},
     {"festival", "Festival"},
     {"video", "Video venue"},
+    {"theater", "Theater (imported)"},
+    {"rb1", "Rock Band 1 venue (imported)"},
+    {"rb2", "Rock Band 2 venue (imported)"},
     {"none", "None (black)"},
+};
+
+constexpr Choice kOldGameMovies[] = {
+    {"game", "The game's"},
+    {"rb2", "Rock Band 2's"},
+    {"rb1", "Rock Band 1's"},
+    {"random", "Any of them"},
+};
+
+constexpr Choice kVenueEras[] = {
+    {"mixed", "All three games"},
+    {"rb3", "Rock Band 3"},
+    {"rb2", "Rock Band 2"},
+    {"rb1", "Rock Band 1"},
 };
 
 // where the monitors can't be listed (off Windows); named from the list otherwise
@@ -312,7 +329,15 @@ constexpr Setting kSettings[] = {
     {.cvar = "forced_venue", .category = kGameplay, .section = "Venue", .label = "Venue",
      .widget = kComboText, .choices = kVenues,
      .about = "Plays every song in this venue instead of the one the game picks, from the "
-              "next venue that loads."},
+              "next venue that loads. The imported ones need Rock Band 1 or 2 venues in the "
+              "game folder."},
+    {.cvar = "venue_era", .category = kGameplay, .section = "Venue", .label = "Venues from",
+     .widget = kCombo, .choices = kVenueEras,
+     .about = "With Rock Band 1 or 2 venues imported into the game folder: whose clubs and "
+              "arenas play when the game picks one. All three games picks a game at random, "
+              "then one of its venues of that kind; a single game plays its own where it has "
+              "one of that kind. Theaters play for big clubs. Not online. From the next venue "
+              "the game picks."},
     {.cvar = "duplicate_parts", .category = kGameplay, .section = "Band",
      .label = "Players can share a part (experimental)", .widget = kCheckbox,
      .about = "More than one player can pick the same part, such as two guitarists or two "
@@ -755,6 +780,15 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_fit", .category = kVideos, .section = "Playback", .label = "Video shape",
      .widget = kCombo, .choices = kVideoFits,
      .about = "How a video whose shape isn't the screen's fills it."},
+    {.cvar = "intro_movie", .category = kVideos, .section = "Game movies", .label = "Intro movie",
+     .widget = kCombo, .choices = kOldGameMovies,
+     .about = "The movie at startup. Rock Band 2's and 1's need their intro movies in the game "
+              "folder's videos\\rb2 and videos\\rb1. The game's is Deluxe's or Rock Band 3's, as "
+              "Deluxe's own setting picks."},
+    {.cvar = "credits_movie", .category = kVideos, .section = "Game movies",
+     .label = "End credits movie", .widget = kCombo, .choices = kOldGameMovies,
+     .about = "The movie before the credits. Rock Band 2's and 1's need their end credits "
+              "movies in the game folder's videos\\rb2 and videos\\rb1."},
     {.cvar = "music_video_ytdlp_path", .category = kVideos, .section = "Finding videos",
      .label = "yt-dlp program", .widget = kText,
      .about = "The program band3 finds and downloads videos with (yt-dlp.exe). Empty looks "

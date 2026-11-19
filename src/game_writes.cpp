@@ -382,7 +382,9 @@ bool GameFileExists(std::string_view path) {
     return std::filesystem::is_regular_file(root / rex::to_path(native), ec);
 }
 
-std::vector<std::string> GameFolderFiles(std::string_view path) {
+namespace {
+
+std::vector<std::string> GameFolderEntries(std::string_view path, bool dirs) {
     std::string native = text::AsUtf8(path);
     std::replace(native.begin(), native.end(), '/', '\\');
     std::vector<std::string> names;
@@ -390,7 +392,8 @@ std::vector<std::string> GameFolderFiles(std::string_view path) {
         const fs::Entry* dir = g_game_device->ResolvePath(native);
         if (!dir || !(dir->attributes() & fs::kFileAttributeDirectory)) return names;
         for (const auto& child : dir->children()) {
-            if (!(child->attributes() & fs::kFileAttributeDirectory)) names.push_back(child->name());
+            if (((child->attributes() & fs::kFileAttributeDirectory) != 0) == dirs)
+                names.push_back(child->name());
         }
         return names;
     }
@@ -398,9 +401,20 @@ std::vector<std::string> GameFolderFiles(std::string_view path) {
     if (root.empty()) return names;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(root / rex::to_path(native), ec)) {
-        if (entry.is_regular_file(ec)) names.push_back(rex::path_to_utf8(entry.path().filename()));
+        if (dirs ? entry.is_directory(ec) : entry.is_regular_file(ec))
+            names.push_back(rex::path_to_utf8(entry.path().filename()));
     }
     return names;
+}
+
+}  // namespace
+
+std::vector<std::string> GameFolderFiles(std::string_view path) {
+    return GameFolderEntries(path, false);
+}
+
+std::vector<std::string> GameFolderDirs(std::string_view path) {
+    return GameFolderEntries(path, true);
 }
 
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root) {

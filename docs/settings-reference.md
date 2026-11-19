@@ -75,7 +75,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), none for a black background, or a comma separated list to pick from at random |
+| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `theater` Theater (imported), `rb1` Rock Band 1 venue (imported), `rb2` Rock Band 2 venue (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
+| `venue_era`<br>Venues from | `mixed` | `mixed` All three games, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1 | Which game's venues play when the game picks a club or arena itself, once Rock Band 1 or 2 venues are imported into the game folder: mixed (a game at random, then one of its venues of that kind), rb3 (Rock Band 3's own), rb2 or rb1 (that game's, where it has one of that kind). Theaters play for big clubs. Not online, where other players may not have them. Applies from the next venue the game picks |
 
 ### Band
 
@@ -297,6 +298,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `music_video_auto_sync`<br>Sync videos by themselves | `true` | `true`, `false` | Find each music video's offset from its sound: when its song is picked, the song's audio (read from its package or the game's archive, decrypted if need be, or for a song band3 can't read taken as it first plays, about 45 s in) is matched against the video's and a sure match is saved as video_start_time in the video's .ini, and used at once. An .ini that sets one is left alone |
 | `music_videos_folder`<br>Videos folder | `videos` | text | The folder music videos are looked for in (empty: videos). A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) |
 | `music_video_fit`<br>Video shape | `fit` | `fit` Letterbox, `fill` Crop to fill, `stretch` Stretch | How a music video whose shape isn't the screen's is shown: fit (all of it, with black bars), fill (the whole screen, its edges cut off) or stretch |
+
+### Game movies
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `intro_movie`<br>Intro movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder) or random (one of those there and the game's) |
+| `credits_movie`<br>End credits movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
 
 ### Finding videos
 

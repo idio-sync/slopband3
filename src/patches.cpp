@@ -13,6 +13,7 @@
 #include "src/Net/home_assistant.h"
 #include "src/Game/Modifiers.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/imported_venues.h"
 #include "src/Test/game_state.h"
 #include "src/Test/test_server.h"
 #include "src/Video/music_video.h"
@@ -266,6 +267,31 @@ static bool VideoVenueForSong(const PPCContext& ctx, uint8_t* base, bool black_b
                 pick ? "a video venue" : "the game's venue this time", in.chance);
     return pick;
 }
+// the band is online, or can be joined online (NetSession::IsLocal's tests, as
+// casual_timing.cpp reads them): other players may not have imported venues
+static bool BandOnline(uint8_t* base) {
+    constexpr uint32_t kTheNetSession = 0x82CBFAF8;  // NetSession*
+    constexpr uint32_t kNetSession_State = 104;      // 3-6: joining or in an online game
+    constexpr uint32_t kNetSession_OnlineEnabled = 108;
+    const uint32_t session = REX_LOAD_U32(kTheNetSession);
+    if (!session) return false;
+    const int32_t state = static_cast<int32_t>(REX_LOAD_U32(session + kNetSession_State));
+    return (state >= 3 && state <= 6) || REX_LOAD_U8(session + kNetSession_OnlineEnabled) != 0;
+}
+
+// venue_era: an imported Rock Band 1/2 venue in place of the club or arena the
+// game picked (r4), src/Game/imported_venues.h
+static void EraVenue(PPCContext& ctx, uint8_t* base) {
+    if (!ctx.r4.u32 || BandOnline(base)) return;
+    const std::string picked(reinterpret_cast<const char*>(base + ctx.r4.u32));
+    const std::string era = band3::imported_venues::EraPick(picked);
+    if (era.empty()) return;
+    if (const uint32_t sym = band3::Symbol(ctx, base, era.c_str()).value(base)) {
+        REXLOG_INFO("Venues from {}: {} in place of {}", REXCVAR_GET(venue_era), era, picked);
+        ctx.r4.u64 = sym;
+    }
+}
+
 // reports the venue actually being set (r4 = venue Symbol) as an RB3E event
 // and to GameState, for the test harness and Home Assistant
 static void SetVenueAndReport(PPCContext& ctx, uint8_t* base) {
@@ -301,6 +327,7 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
             // a song with a music video: a video venue, picked as forced_venue
             // video picks one
             if (!VideoVenueForSong(ctx, base, black)) {
+                if (!black) EraVenue(ctx, base);
                 SetVenueAndReport(ctx, base);
                 return;
             }
@@ -369,6 +396,21 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
             resolved = buf;
             break;
         }
+    }
+    // theater, rb1, rb2: one of the imported Rock Band 1/2 venues
+    if (band3::imported_venues::IsGroup(choice)) {
+        resolved = band3::imported_venues::GroupPick(choice);
+        if (resolved.empty()) {
+            REXLOG_WARN("Venue \"{}\": no imported venues of it in the game folder", choice);
+            SetVenueAndReport(ctx, base);
+            return;
+        }
+    }
+    // not online: other players may not have them
+    if (band3::imported_venues::Parse(resolved) && BandOnline(base)) {
+        REXLOG_INFO("Not forcing imported venue \"{}\" online", resolved);
+        SetVenueAndReport(ctx, base);
+        return;
     }
 
     // Symbols compare by pointer, so the venue has to be interned in the game's table

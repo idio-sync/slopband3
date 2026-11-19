@@ -510,7 +510,9 @@ TEST_CASE("ha: the command entities' discovery configs") {
                       R"json("state_topic":"band3/living_room_pc/venue_select",)json"
                       R"json("command_topic":"band3/living_room_pc/venue_select/set",)json"
                       R"json("options":["Game's pick","Arena","Big club","Small club","Festival",)json"
-                      R"json("Video venue","None (black)","Custom"],"icon":"mdi:stadium",)json") +
+                      R"json("Video venue","Theater (imported)","Rock Band 1 venue (imported)",)json"
+                      R"json("Rock Band 2 venue (imported)","None (black)","Custom"],)json"
+                      R"json("icon":"mdi:stadium",)json") +
               kDevice);
     CHECK(ConfigOf(configs, "number/band3_living_room_pc/volume") ==
           std::string(R"json({"name":"Volume","unique_id":"band3_living_room_pc_volume",)json"

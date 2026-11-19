@@ -123,6 +123,8 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
+    imported_venues_test.cpp
+    imported_movies_test.cpp
     overshell_pc_menu_test.cpp
     overshell_lan_play_test.cpp
     pc_text_test.cpp
