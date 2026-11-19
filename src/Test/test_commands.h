@@ -525,7 +525,8 @@ public:
 struct Condition {
     enum class Kind {
         kScreen, kScreenContains, kInGame, kMenus, kSong, kMode, kFrames, kScore, kMic, kRooms,
-        kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable, kPlayers, kTrack
+        kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable, kPlayers, kTrack,
+        kH2H, kH2HFailed, kH2HLowerScore
     };
     Kind kind = Kind::kInGame;
     std::string text;
@@ -535,6 +536,8 @@ struct Condition {
     int players = 0;  // players=: the band's size
     int slot = 0;     // track=: the band's slot, 1-4
     int track = 0;    // track=: its TrackType, as state's band has it
+    // h2h=<slot>:<result> uses slot and text, h2h_lower_score=<slot> slot,
+    // h2h_failed=<n> players
 };
 
 // a wait condition, or what's wrong with it

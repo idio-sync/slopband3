@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 // Head to Head (head_to_head): Rock Band 1's Score Duel and Tug of War, two
 // players on one part against each other. src/Hooks/head_to_head.cpp; design:
@@ -40,6 +41,44 @@ bool BandFull(PPCContext& ctx, uint8_t* base);
 // OvershellSlot::UpdateView, after the game's (overshell_power_off.cpp): a
 // player's part list shows the parts they can't pick dimmed
 void OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint32_t slot);
+
+// the mode's name in score history: score_duel, tug_of_war ("" for none)
+const char* ModeName(Kind kind);
+
+// MetaPerformer::IsNoFailActive as the game has it, without head to head's
+// no-fail: the band's No Fail modifier is on (score history's no_fail)
+bool BandNoFail(PPCContext& ctx, uint8_t* base, uint32_t meta_performer);
+
+// How a player came out of a duel
+enum class Result { kWon, kLost, kDraw };
+const char* ResultName(Result result);
+
+// a player in the song, as head to head ranks them
+struct Standing {
+    uint32_t player = 0;  // Player*
+    int slot = 0;         // the band's player slot, from 0
+    int hits = 0;         // notes hit so far
+    int notes = 0;        // notes hit and missed so far: the whole chart by the end
+    int score = 0;
+    bool failed = false;  // dropped out (Player's enabled state), as no-fail prevents
+    Result result = Result::kDraw;
+    // notes hit so far, 0-100
+    double Accuracy() const { return notes ? 100.0 * hits / notes : 0.0; }
+};
+
+// the song's players other than singers, in slot order, each with their
+// result by Score Duel's rule (the higher accuracy, then the higher score;
+// level on both is a draw); empty outside a song. On the game thread.
+std::vector<Standing> Standings(PPCContext& ctx, uint8_t* base);
+
+// App::DrawRegular, each frame (frame_counter.cpp): during a Score Duel, each
+// player's accuracy and score by their highway, and the band score hidden
+void RunFrame(PPCContext& ctx, uint8_t* base);
+
+// Game's constructor and destructor (rb3e_events.cpp): a song starts, ends
+// (the readouts are hidden then, for the next song)
+void OnSongStart();
+void OnSongEnd(PPCContext& ctx, uint8_t* base);
 
 // MainHubPanel's hooks (src/Hooks/quit_button.cpp), which Quit shares: the
 // play menu's Head to Head button and its mode screen.

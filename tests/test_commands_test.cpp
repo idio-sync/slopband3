@@ -697,6 +697,21 @@ TEST_CASE("wait conditions") {
     CHECK(holds("track=3:11"));
     // an empty slot has no track
     CHECK_FALSE(holds("track=2:0"));
+    // no head-to-head standings yet
+    CHECK_FALSE(holds("h2h=1:won"));
+    CHECK_FALSE(holds("h2h_failed=0"));
+    s.h2h = {{1, 62.5, 41200, "lost", false}, {3, 100.0, 12000, "won", false}};
+    CHECK(holds("h2h=3:won"));
+    CHECK(holds("h2h=1:lost"));
+    CHECK_FALSE(holds("h2h=1:won"));
+    CHECK_FALSE(holds("h2h=2:lost"));
+    CHECK(holds("h2h_failed=0"));
+    CHECK(holds("h2h_lower_score=3"));
+    CHECK_FALSE(holds("h2h_lower_score=1"));
+    CHECK_FALSE(holds("h2h_lower_score=2"));
+    s.h2h[0].failed = true;
+    CHECK(holds("h2h_failed=1"));
+    CHECK_FALSE(holds("h2h_failed=0"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -723,6 +738,11 @@ TEST_CASE("wait conditions") {
     CHECK(std::holds_alternative<std::string>(ParseCondition("track=1")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("track=5:1")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("track=1:x")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=1:winning")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=0:won")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_failed=x")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_lower_score=5")));
 }
 
 TEST_CASE("wait mic= waits for the slot to be fed while it waits") {

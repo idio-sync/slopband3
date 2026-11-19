@@ -755,12 +755,18 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 // Saves ---------------------------------------------------------------------------
 //
 // A song where players shared a part saves nothing to the profile or online: its
-// band score and stars aren't comparable to a band's like any other's. The
+// band score and stars aren't comparable to a band's like any other's. Nor does
+// a head-to-head song, whatever its tracks: it isn't a band's at all. The
 // results screen still shows it, and band3's score history keeps its runs,
 // marked. MetaPerformer::TriggerSongCompletion and CompleteSong run as ever (tour
 // reads their gig data, score history hooks them); what they'd write is skipped.
 
 bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
+
+namespace {
+// the song saves nothing: a shared part, or head to head
+bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
+}  // namespace
 
 bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
 
@@ -774,8 +780,8 @@ extern "C" void __imp__AccomplishmentManager__HandleSetlistCompleted(PPCContext&
 // PotentiallyUpdateLeaderboards from SaveAndUploadScores, the song's band and
 // part scores in the profile and their upload (RecordScore)
 extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
-    if (g_shared_part) {
-        REXLOG_INFO("duplicate_parts: a song with a shared part saves no scores");
+    if (SavesBlocked()) {
+        REXLOG_INFO("duplicate_parts: a song with a shared part (or head to head) saves no scores");
         ctx.r3.u64 = 0;
         return;
     }
@@ -785,23 +791,23 @@ extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
 // BandProfile::UpdatePerformanceData: each player's and the band's stats for the
 // song, later sent by RecordPerformance
 extern "C" REX_FUNC(BandProfile__UpdatePerformanceData) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__BandProfile__UpdatePerformanceData(ctx, base);
 }
 
 // AccomplishmentManager's song and setlist completion: career goals
 extern "C" REX_FUNC(AccomplishmentManager__HandlePreSongCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandlePreSongCompleted(ctx, base);
 }
 
 extern "C" REX_FUNC(AccomplishmentManager__HandleSongCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandleSongCompleted(ctx, base);
 }
 
 extern "C" REX_FUNC(AccomplishmentManager__HandleSetlistCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandleSetlistCompleted(ctx, base);
 }
 

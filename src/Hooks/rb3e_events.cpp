@@ -8,6 +8,7 @@
 #include <string>
 #include "src/Hooks/aspect.h"
 #include "src/Hooks/band_size.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Hooks/heap_report.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Lights/lights.h"
@@ -279,6 +280,8 @@ extern "C" REX_FUNC(Game____ct)
     band3::song_pause::ResetPaused();
     // LAN Play's clock channel follows each song afresh
     band3::lan::SongStarted();
+    // Head to Head's readouts and results
+    band3::head_to_head::OnSongStart();
     bool events = band3::events::Enabled();
     bool discord = band3::discord::Enabled();
     bool scrobble = band3::scrobble::Enabled();
@@ -322,6 +325,7 @@ extern "C" REX_FUNC(Game____dt)
     band3::render::SetInSong(false);
     band3::song_pause::ResetPaused();
     band3::lan::SongEnded();
+    band3::head_to_head::OnSongEnd(ctx, base);
     // the game can leave LEDs on after the score screen; turn everything off
     SendStagekit(0x00, 0xFF);
     band3::discord::SetMenus();

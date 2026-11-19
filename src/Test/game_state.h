@@ -36,6 +36,16 @@ struct MicSlot {
     uint64_t monitor_drops = 0;
 };
 
+// a Head to Head player's standing (src/Hooks/head_to_head.h), kept through a
+// Score Duel and after it
+struct H2HStanding {
+    int slot = 0;  // the band's slot, 1-4
+    double accuracy = 0.0;  // notes hit so far, 0-100
+    int score = 0;
+    std::string result;  // won, lost or draw, as things stand
+    bool failed = false;  // dropped out, which head to head's no-fail prevents
+};
+
 struct GameStateSnapshot {
     std::string screen;
     bool in_game = false;
@@ -57,6 +67,8 @@ struct GameStateSnapshot {
     // the band's vocalist sings harmonies (MetaPerformer::IsNowUsingVocalHarmony
     // as the song starts); false with no vocalist
     bool harmonies = false;
+    // a head-to-head song's players, in slot order; cleared when a song starts
+    std::vector<H2HStanding> h2h;
     // frames the game has drawn since it started
     uint64_t frame = 0;
     // the band's score on the song's scoreboard; 0 when a song starts, and
@@ -130,6 +142,7 @@ public:
     void SetBand(const std::array<BandMember, 4>& band);
     void SetHarmonies(bool harmonies);
     void SetScore(int64_t score);
+    void SetH2H(std::vector<H2HStanding> standings);
     void SetJoined();
     void CountFrame();
 

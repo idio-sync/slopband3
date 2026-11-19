@@ -80,6 +80,7 @@ TEST_CASE("fields a part doesn't have are left out, not zeroed") {
     CHECK(line.find("unison") == std::string::npos);
     CHECK(line.find("autoplay") == std::string::npos);
     CHECK(line.find("shared_part") == std::string::npos);
+    CHECK(line.find("head_to_head") == std::string::npos);
     const auto back = ParseLine(line);
     REQUIRE(back);
     CHECK_FALSE(back->solo_pct);
@@ -100,6 +101,39 @@ TEST_CASE("only unmodified full-speed runs count toward bests") {
     run.autoplay = false;
     run.shared_part = true;
     CHECK_FALSE(run.Counts());
+    run.shared_part = false;
+    run.head_to_head = "score_duel";
+    CHECK_FALSE(run.Counts());
+}
+
+TEST_CASE("a Head to Head run keeps its mode and result") {
+    Run run = MakeRun("song", "guitar", 0, 1000, 1);
+    run.shared_part = true;
+    run.head_to_head = "score_duel";
+    run.h2h_result = "won";
+    const std::string line = FormatLine(run);
+    CHECK(line.find("\"head_to_head\":\"score_duel\",\"h2h_result\":\"won\"") != std::string::npos);
+    const auto back = ParseLine(line);
+    REQUIRE(back);
+    CHECK(back->head_to_head == "score_duel");
+    CHECK(back->h2h_result == "won");
+    CHECK_FALSE(back->Counts());
+
+    // a mode that can't say yet leaves the result out
+    run.head_to_head = "tug_of_war";
+    run.h2h_result.clear();
+    const std::string tug = FormatLine(run);
+    CHECK(tug.find("h2h_result") == std::string::npos);
+    const auto tug_back = ParseLine(tug);
+    REQUIRE(tug_back);
+    CHECK(tug_back->head_to_head == "tug_of_war");
+    CHECK(tug_back->h2h_result.empty());
+
+    // other runs have neither
+    const auto plain = ParseLine(FormatLine(MakeRun("song", "guitar", 3, 1000, 1)));
+    REQUIRE(plain);
+    CHECK(plain->head_to_head.empty());
+    CHECK(plain->h2h_result.empty());
 }
 
 TEST_CASE("a run from a song with a shared part keeps its mark") {

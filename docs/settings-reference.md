@@ -559,6 +559,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `autoplay` | `false` | `true`, `false` | The game plays every part itself, from the next song start: for repeatable profiling runs and for checking a song without playing it |
+| `autoplay_players` | *(empty)* | text | The game plays these players' parts itself: band slots 1-4 as the harness's state lists the band, e.g. 1,4. Changed during a song, it switches them at once (empty or none = no one; autoplay on means every player) |
 | `discord_test_ipc` | *(empty)* | text | With test_port set: Discord presence and joining talk to a stand-in Discord (tools/fake_discord.py) on this IPC name instead of the Discord app: a named pipe of this name on Windows, the socket at this path elsewhere. Under the test harness, empty connects to no Discord at all *Applies at the next start.* |
 | `liveless_gateway` | *(empty)* | text | Where liveless_port_mapping sends PCP and NAT-PMP (host[:port], port 5351 by default) instead of the router, for testing against a stand-in. Empty asks the default gateway; under the test harness, empty skips PCP and NAT-PMP *Applies at the next start.* |
 | `liveless_upnp_url` | *(empty)* | text | The UPnP router description liveless_port_mapping uses (http://host:port/desc.xml) instead of looking for one on the network, for testing against a stand-in. Under the test harness, empty skips UPnP *Applies at the next start.* |

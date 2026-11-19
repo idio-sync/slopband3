@@ -147,7 +147,23 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += ",\"difficulty\":" + std::to_string(m.difficulty);
         out += ",\"track\":" + std::to_string(m.track_type) + "}";
     }
-    out += "],\"frame\":" + std::to_string(s.frame);
+    out += ']';
+    if (!s.h2h.empty()) {
+        out += ",\"h2h\":[";
+        for (size_t i = 0; i < s.h2h.size(); i++) {
+            const H2HStanding& h = s.h2h[i];
+            char accuracy[32];
+            std::snprintf(accuracy, sizeof accuracy, "%.2f", h.accuracy);
+            if (i) out += ',';
+            out += "{\"slot\":" + std::to_string(h.slot) + ",\"accuracy\":" + accuracy +
+                   ",\"score\":" + std::to_string(h.score) + ",\"result\":";
+            AppendJsonString(out, h.result);
+            out += ",\"failed\":";
+            out += h.failed ? "true}" : "false}";
+        }
+        out += ']';
+    }
+    out += ",\"frame\":" + std::to_string(s.frame);
     out += ",\"score\":" + std::to_string(s.score);
     if (!s.mics.empty()) {
         out += ",\"mics\":[";
@@ -1852,6 +1868,29 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         c.kind = Condition::Kind::kTrack;
         c.slot = *slot;
         c.track = *track;
+    } else if (text.starts_with("h2h=")) {
+        const std::string_view value = text.substr(4);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view result =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        if (!slot || *slot < 1 || *slot > 4 ||
+            (result != "won" && result != "lost" && result != "draw")) {
+            return "h2h= takes <band slot 1-4>:<won|lost|draw>, e.g. h2h=4:won";
+        }
+        c.kind = Condition::Kind::kH2H;
+        c.slot = *slot;
+        c.text = std::string(result);
+    } else if (text.starts_with("h2h_lower_score=")) {
+        auto slot = ParseNumber<int>(text.substr(16));
+        if (!slot || *slot < 1 || *slot > 4) return "h2h_lower_score= takes a band slot, 1 to 4";
+        c.kind = Condition::Kind::kH2HLowerScore;
+        c.slot = *slot;
+    } else if (text.starts_with("h2h_failed=")) {
+        auto n = ParseNumber<int>(text.substr(11));
+        if (!n || *n < 0 || *n > 4) return "h2h_failed= takes a number of players, 0 to 4";
+        c.kind = Condition::Kind::kH2HFailed;
+        c.players = *n;
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1869,8 +1908,8 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
     } else {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
-               "rooms=, port_mapping=, players=, track=, joined, paused, discord_request, "
-               "discord_joinable)";
+               "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
+               "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
          c.kind == Condition::Kind::kSong || c.kind == Condition::Kind::kMode) &&
@@ -1933,6 +1972,26 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
         int players = 0;
         for (const BandMember& m : state.band) players += m.exists ? 1 : 0;
         return players == condition.players;
+    }
+    case Condition::Kind::kH2H:
+        for (const H2HStanding& h : state.h2h) {
+            if (h.slot == condition.slot) return h.result == condition.text;
+        }
+        return false;
+    case Condition::Kind::kH2HLowerScore:
+        // another player scored more
+        for (const H2HStanding& h : state.h2h) {
+            if (h.slot != condition.slot) continue;
+            for (const H2HStanding& other : state.h2h) {
+                if (other.slot != h.slot && other.score > h.score) return true;
+            }
+        }
+        return false;
+    case Condition::Kind::kH2HFailed: {
+        if (state.h2h.empty()) return false;
+        int failed = 0;
+        for (const H2HStanding& h : state.h2h) failed += h.failed ? 1 : 0;
+        return failed == condition.players;
     }
     case Condition::Kind::kTrack: {
         const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];

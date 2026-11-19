@@ -305,6 +305,7 @@ REXCVAR_DECLARE(int32_t, test_port);
 REXCVAR_DECLARE(int32_t, test_random_seed);
 REXCVAR_DECLARE(std::string, test_score_history);
 REXCVAR_DECLARE(bool, autoplay);
+REXCVAR_DECLARE(std::string, autoplay_players);
 REXCVAR_DECLARE(bool, stagekit_fake);
 REXCVAR_DECLARE(bool, music_video_test_pattern);
 REXCVAR_DECLARE(bool, midi_keys_test_device);

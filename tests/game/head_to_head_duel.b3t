@@ -1,0 +1,96 @@
+# A Score Duel to the end (src/Hooks/head_to_head.cpp): two guitars on 20th
+# Century Boy, player 1 on Expert and player 2 on Easy. Player 2 plays the
+# whole song on autoplay; player 1 plays itself only for the first two minutes,
+# so it ends far ahead on score but far behind on accuracy, missing every note
+# after. Player 2 wins on accuracy despite the lower score, the results say so,
+# nobody fails (player 1's misses would fail it out without head to head's
+# no-fail), and nothing reaches the profile: the song saves no scores (the log
+# says so; a script can't read the profile), and the library shows the song
+# unplayed after. Starts on the main menu (main_hub_screen) with player 1
+# joined, the cursor on Play Now and no menu open, on Rock Band 3 Deluxe:
+#   python tools/band3ctl.py --port <n> launch --fresh -- --test_score_history=<file>
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+# With test_score_history the file gets both players' runs, each marked
+# "head_to_head":"score_duel" with its "h2h_result". Player 1 is the band's
+# slot 1 and player 2, joining at the song select, slot 4 (autoplay_players
+# and h2h= go by band slot).
+
+set head_to_head true
+set duplicate_parts false
+set autoplay false
+set autoplay_players 1,4
+p2 instrument guitar
+sleep 2s
+# Play Now: Quickplay, Tour, Head to Head; then Score Duel
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+expect mode=h2h_duel
+sleep 3s
+p2 press start until players=2 every=3s timeout=15s
+sleep 2s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 2s
+# player 1: Guitar (the top of the list), Expert
+press up
+press up
+press up
+sleep 500ms
+press green
+sleep 1500ms
+press green
+sleep 1500ms
+# player 2: up from Bass to Guitar, then Easy (the top)
+p2 press up
+p2 press up
+p2 press up
+sleep 700ms
+p2 press green
+sleep 1500ms
+p2 press up
+p2 press up
+p2 press up
+sleep 500ms
+p2 press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+expect track=1:1
+expect track=4:1
+
+# the readouts by the highways, no band score or band meter
+sleep 60s
+screenshot h2h-duel-hud
+# player 1 stops playing
+sleep 60s
+set autoplay_players 4
+expect h2h=1:won
+sleep 30s
+screenshot h2h-duel-hud-behind
+
+wait screen=coop_endgame_screen timeout=300s
+sleep 4s
+screenshot h2h-duel-results
+expect h2h=4:won
+expect h2h=1:lost
+expect h2h_lower_score=4
+expect h2h_failed=0
+state
+
+# Continue (a press on the results needs autoplay off); the song select shows
+# 20th Century Boy without a score
+set autoplay_players none
+sleep 1s
+press green until screen=song_select_screen every=5s timeout=60s
+sleep 3s
+screenshot h2h-duel-library

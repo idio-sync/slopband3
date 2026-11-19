@@ -5,7 +5,9 @@
 #include <bit>
 #include <cstdint>
 #include "generated/band3_init.h"
+#include "src/Hooks/autoplay.h"
 #include "src/Hooks/band_size.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Hooks/keyboard_search.h"
 #include "src/Hooks/music_video.h"
 #include "src/Hooks/mouse_hover.h"
@@ -20,7 +22,9 @@
 // web server's requests wait on (src/Net/http_server.h), and sends the game
 // the keys typed into Deluxe's search (keyboard_search.h), hovers the
 // mouse over the focused list's rows (mouse_hover.h), and tells Discord's Ask
-// to Join how many are in the band (band_size.h).
+// to Join how many are in the band (band_size.h), writes Head to Head's
+// readouts by the highways (head_to_head.h), and applies the harness's
+// per-player autoplay mid-song (autoplay.h).
 // App::DrawRegular runs once per frame; profiling builds also give it its zone
 // here, next to the others in profile_zones.cpp.
 
@@ -68,5 +72,7 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::music_video::RunFrame(base);
     band3::vr_view::RunFrame(ctx, base);
     band3::band_size::RunFrame(ctx, base);
+    band3::head_to_head::RunFrame(ctx, base);
+    band3::autoplay::RunFrame(ctx, base);
     __imp__App__DrawRegular(ctx, base);
 }

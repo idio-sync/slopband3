@@ -14,6 +14,7 @@
 #include "src/History/score_history.h"
 #include "src/Hooks/casual_timing.h"
 #include "src/Hooks/duplicate_parts.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Hooks/speed.h"
 #include "src/Net/lan_play.h"
 #include "src/Test/test_server.h"
@@ -36,7 +37,6 @@
 extern "C" void __imp__MetaPerformer__TriggerSongCompletion(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MetaPerformer__CompleteSong(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(MetaPerformer__GetScoreTypeForUser);
-REX_EXTERN(MetaPerformer__IsNoFailActive);
 REX_EXTERN(MetaPerformer__Song);
 REX_EXTERN(BandSongMgr__GetSongIDFromShortname);
 REX_EXTERN(BandSongMgr__Data);
@@ -170,11 +170,9 @@ Song ReadSong(const PPCContext& ctx, uint8_t* base, uint32_t meta_performer) {
 
 std::vector<std::string> ReadModifiers(PPCContext& ctx, uint8_t* base, uint32_t meta_performer) {
     std::vector<std::string> out;
-    // MetaPerformer::IsNoFailActive(MetaPerformer*) -> bool
-    PPCContext call = CallContext(ctx);
-    call.r3.u64 = meta_performer;
-    MetaPerformer__IsNoFailActive(call, base);
-    if (call.r3.u32 & 0xFF) out.push_back("no_fail");
+    // MetaPerformer::IsNoFailActive(MetaPerformer*) -> bool, without head to
+    // head's own no-fail
+    if (band3::head_to_head::BandNoFail(ctx, base, meta_performer)) out.push_back("no_fail");
     for (const auto& m : kGameplayModifiers) {
         if (band3::modifiers::Active(ctx, base, m.game)) out.push_back(m.name);
     }
@@ -213,6 +211,11 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
         Load8(base, meta_performer + kMetaPerformer_Cheating) != 0 || REXCVAR_GET(autoplay);
     const std::vector<std::string> modifiers = ReadModifiers(ctx, base, meta_performer);
     const int speed = static_cast<int>(std::lround(band3::speed::MusicSpeed() * 100));
+    // a head-to-head song: each player's mode and result
+    const auto h2h = band3::head_to_head::Mode();
+    const auto standings = h2h != band3::head_to_head::Kind::kNone
+                               ? band3::head_to_head::Standings(ctx, base)
+                               : std::vector<band3::head_to_head::Standing>{};
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
@@ -228,6 +231,15 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
         run.autoplay = cheating || (CallVirtual(ctx, base, player, kPlayerVtable_IsAutoplay) & 0xFF);
         if (run.autoplay && !harness) continue;
         run.shared_part = band3::duplicate_parts::SongHasSharedPart();
+        if (h2h != band3::head_to_head::Kind::kNone) {
+            run.head_to_head = band3::head_to_head::ModeName(h2h);
+            // Tug of War's winner is its meter's, not Score Duel's rule
+            for (const auto& s : standings) {
+                if (s.player == player && h2h == band3::head_to_head::Kind::kDuel) {
+                    run.h2h_result = band3::head_to_head::ResultName(s.result);
+                }
+            }
+        }
 
         // MetaPerformer::GetScoreTypeForUser(MetaPerformer*, BandUser*) -> ScoreType
         PPCContext call = CallContext(ctx);

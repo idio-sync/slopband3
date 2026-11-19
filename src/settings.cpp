@@ -1604,6 +1604,11 @@ REXCVAR_DEFINE_BOOL(autoplay, false, "Band3/Advanced/Test harness",
     "The game plays every part itself, from the next song start: for repeatable profiling "
     "runs and for checking a song without playing it");
 
+REXCVAR_DEFINE_STRING(autoplay_players, "", "Band3/Advanced/Test harness",
+    "The game plays these players' parts itself: band slots 1-4 as the harness's state lists "
+    "the band, e.g. 1,4. Changed during a song, it switches them at once (empty or none = "
+    "no one; autoplay on means every player)");
+
 REXCVAR_DEFINE_BOOL(stagekit_fake, false, "Band3/Advanced/Test harness",
     "With stagekit_usb on: add a pretend USB Stage Kit that keeps the commands it's sent, for "
     "the harness's lights command");

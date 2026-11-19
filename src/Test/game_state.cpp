@@ -22,6 +22,7 @@ void GameState::SetInGame(bool in_game) {
     if (in_game) {
         state_.score = 0;
         state_.song_ms = -1;
+        state_.h2h.clear();
     }
 }
 
@@ -67,6 +68,11 @@ void GameState::SetHarmonies(bool harmonies) {
 void GameState::SetScore(int64_t score) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.score = score;
+}
+
+void GameState::SetH2H(std::vector<H2HStanding> standings) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.h2h = std::move(standings);
 }
 
 void GameState::SetJoined() {

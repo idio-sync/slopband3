@@ -3,9 +3,11 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include <rex/types.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -48,6 +50,11 @@ constexpr uint32_t kGameModeMode = 28;
 // MainHubPanel::MainHubState
 constexpr uint32_t kMainHubState_PlayNow = 2;
 
+// the locale token whose text is its one argument, for labels band3 writes
+// (Locale::Localize's fallback, FallbackName)
+constexpr std::string_view kTextToken = "band3_h2h_text";
+constexpr const char* kTextFormat = "%s";
+
 // the locale token for the dialog that turns head to head away online
 constexpr std::string_view kOnlineToken = "band3_head_to_head_online";
 constexpr const char* kOnlineText =
@@ -70,7 +77,9 @@ const char* CurrentModeName(uint8_t* base) {
 // the mode: qp_practice's way back is MusicLibrary::OnEnter setting qp_coop.
 // Two players (max_players and min_players: the game's code doesn't hold a
 // band to them, the lobby hooks below do, but lose.dta's quit dialog reads
-// min_players). RunScript has no macros, so FALSE is 0.
+// min_players). No band meter: the track panel doesn't show the crowd meter
+// (TrackPanelDir::ConfigureCrowdMeter) or update it, as in practice mode.
+// RunScript has no macros, so FALSE is 0.
 constexpr const char* kModes = R"({do
    {push_back {find $syscfg modes}
       (h2h_duel
@@ -79,7 +88,9 @@ constexpr const char* kModes = R"({do
          (insta_rank 0)
          (library_trainers_allowed 0)
          (max_players 2)
-         (min_players 2))}
+         (min_players 2)
+         (show_crowd_meter 0)
+         (update_crowd_meter 0))}
    {push_back {find $syscfg modes}
       (h2h_tow
          (parent_mode qp_coop)
@@ -87,7 +98,9 @@ constexpr const char* kModes = R"({do
          (insta_rank 0)
          (library_trainers_allowed 0)
          (max_players 2)
-         (min_players 2))}})";
+         (min_players 2)
+         (show_crowd_meter 0)
+         (update_crowd_meter 0))}})";
 
 std::atomic<bool> g_modes_added{false};
 
@@ -236,6 +249,7 @@ bool band3::head_to_head::OnMainHubSelect(PPCContext& ctx, uint8_t* base, const 
 }
 
 const char* band3::head_to_head::FallbackName(std::string_view token) {
+    if (token == kTextToken) return kTextFormat;
     return token == kOnlineToken ? kOnlineText : nullptr;
 }
 
@@ -467,9 +481,13 @@ constexpr PartToken kPartTokens[] = {
 
 // A player's part list on Deluxe (a script's rows, which Deluxe's functions
 // tell it by, such as dx_track_label) gets the parts they can't pick dimmed,
-// the rest not
+// the rest not. Its DataProvider keeps what's dimmed through its next rows
+// (set_data), so once out of head to head a list dimmed in it is undimmed.
 void band3::head_to_head::OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint32_t slot) {
-    if (!Active()) return;
+    static std::vector<uint32_t> dimmed;  // the slots whose lists were dimmed; game thread
+    const auto was_dimmed = std::find(dimmed.begin(), dimmed.end(), slot);
+    const bool active = Active();
+    if (!active && was_dimmed == dimmed.end()) return;
     const uint32_t state = REX_LOAD_U32(slot + kSlotState);
     if (!state || REX_LOAD_U32(state + kStateId) != kState_ChoosePart) return;
     PPCContext call = CallContext(ctx);
@@ -479,13 +497,15 @@ void band3::head_to_head::OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint3
     const uint32_t overshell = REX_LOAD_U32(slot + kSlotOvershell);
     std::string script = "{if {exists dx_track_label}";
     for (const PartToken& t : kPartTokens) {
-        script += PartAllowed(ctx, base, overshell, user, t.part) ? " {choose_part.lst undim_data "
-                                                                 : " {choose_part.lst dim_data ";
+        const bool dim = active && !PartAllowed(ctx, base, overshell, user, t.part);
+        script += dim ? " {choose_part.lst dim_data " : " {choose_part.lst undim_data ";
         script += t.token;
         script += '}';
     }
     script += " {choose_part.lst refresh}}";
     band3::RunScriptWithThis(ctx, base, slot, script);
+    if (active && was_dimmed == dimmed.end()) dimmed.push_back(slot);
+    if (!active) dimmed.erase(was_dimmed);
 }
 
 // OvershellSlot::SelectPartImpl(TrackType, bool harmony, bool pro_drums): the
@@ -517,3 +537,330 @@ extern "C" REX_FUNC(OvershellPanel__ResolveReadyToPlayStates) {
     __imp__OvershellPanel__ResolveReadyToPlayStates(ctx, base);
 }
 
+// Score Duel -------------------------------------------------------------------
+//
+// Head to head has no band: in either mode nobody fails (as with No Fail, so a
+// duel always reaches the end), the band meter is gone (the modes'
+// show_crowd_meter and update_crowd_meter), a player's overdrive multiplies
+// their own score only, and the band score and its multiplier don't show. In a
+// Score Duel each player's accuracy (notes hit so far) and score show by their
+// highway instead, and the results screen says who won: the higher accuracy,
+// then the higher score.
+
+extern "C" void __imp__MetaPerformer__IsNoFailActive(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__Player__GetMultiplier(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__TrackPanelDir__SetMultiplier(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__NextSongPanel__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__NextSongPanel__Exit(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(Player__GetSlot);
+REX_EXTERN(Performer__GetScore);
+
+namespace {
+
+constexpr uint32_t kTheGame = 0x82E02128;  // Game*
+// Game: its Band* +0xDC; Band: mActivePlayers (vector<Player*>) +0x2C
+constexpr uint32_t kGameBand = 0xDC;
+constexpr uint32_t kBandActivePlayers = 0x2C;
+// Player: mQuarantined (dropped out mid-song) +0x230, mUser (BandUser*)
+// +0x260, mEnabledState +0x280 (kPlayerEnabled 0; Player::CheckCrowdFailure)
+constexpr uint32_t kPlayerQuarantined = 0x230;
+constexpr uint32_t kPlayerUser = 0x260;
+constexpr uint32_t kPlayerEnabledState = 0x280;
+// GemPlayer: mGemStatus +776; GemStatus: notes hit +12, missed +16 (what
+// GemPlayer::GetNotesHitFraction divides)
+constexpr uint32_t kGemPlayerGemStatus = 776;
+constexpr uint32_t kGemStatusHits = 12;
+constexpr uint32_t kGemStatusMisses = 16;
+
+// the readouts are written every this many frames
+constexpr uint32_t kReadoutFrames = 10;
+// The label each player's gem track (the track panel's track_<slot>) gets, in
+// its meters.grp, as Deluxe adds its track labels. A track's labels lie in a
+// plane facing the camera, x across and z up, about 23 pixels a unit at
+// 1600x900 with the strikeline near z 0. The readout sits level with the
+// strikeline outside the highway's outer edge (the left track's left, the
+// right track's right): below the strikeline Deluxe has its own labels
+// (streak, overdrive, player name), and above the highway the game's popups
+// (Overdrive Ready, Unison Bonus).
+constexpr const char* kReadoutLabel = "band3_h2h.lbl";
+constexpr const char* kReadoutLeft = "-12.5 0 -1.5";
+constexpr const char* kReadoutRight = "12.5 0 -1.5";
+// RndText::Alignment: kMiddleRight, kMiddleLeft
+constexpr int kAlignMiddleRight = 0x24;
+constexpr int kAlignMiddleLeft = 0x21;
+// the gem tracks a readout may be on
+constexpr int kGemTracks = 4;
+std::atomic<bool> g_in_song{false};
+// readouts were made this song, to hide as it ends: the track panel and its
+// labels stay for the next song, which may not be a Score Duel
+bool g_readouts_made = false;
+// the results screen has had its winner line
+bool g_results_shown = false;
+
+using band3::head_to_head::Result;
+using band3::head_to_head::Standing;
+
+// a ranks above b: the higher accuracy, compared exactly (hits over notes),
+// then the higher score; 0 when level on both
+int Compare(const Standing& a, const Standing& b) {
+    const int64_t left = static_cast<int64_t>(a.hits) * std::max(b.notes, 1);
+    const int64_t right = static_cast<int64_t>(b.hits) * std::max(a.notes, 1);
+    if (left != right) return left > right ? 1 : -1;
+    if (a.score != b.score) return a.score > b.score ? 1 : -1;
+    return 0;
+}
+
+// 41200 as "41,200"
+std::string Thousands(int value) {
+    std::string digits = std::to_string(value < 0 ? -value : value);
+    for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(i, ",");
+    return value < 0 ? "-" + digits : digits;
+}
+
+// "93.4%"
+std::string AccuracyText(const Standing& s) {
+    char accuracy[16];
+    std::snprintf(accuracy, sizeof accuracy, "%.1f%%", s.Accuracy());
+    return accuracy;
+}
+
+// the harness's view of the standings
+void Publish(const std::vector<Standing>& standings) {
+    std::vector<band3::test::H2HStanding> out;
+    for (const Standing& s : standings) {
+        out.push_back({s.slot + 1, s.Accuracy(), s.score,
+                       band3::head_to_head::ResultName(s.result), s.failed});
+    }
+    band3::test::GameState::Get().SetH2H(std::move(out));
+}
+
+// one player's readout, accuracy over score: made in their gem track the first
+// time, then placed (a track can be either side from one song to the next)
+// and written
+std::string ReadoutScript(const Standing& s, bool left) {
+    const std::string l = kReadoutLabel;
+    return " {with {find_obj $d track_" + std::to_string(s.slot) + "} {if {! {exists " + l +
+           "}} {new BandLabel " + l + "} {" + l + " set resource_name \"pentatonic_outline\"} {" +
+           l + " set width 300} {" + l + " set height 120} {" + l + " set text_size 1.6} {" + l +
+           " set_local_rot 0 0 0} {" + l + " set_local_scale 1 1 1} {meters.grp add_object " + l +
+           "}} {" + l + " set alignment " +
+           std::to_string(left ? kAlignMiddleRight : kAlignMiddleLeft) + "} {" + l +
+           " set_local_pos " + (left ? kReadoutLeft : kReadoutRight) + "} {" + l +
+           " set_showing 1} {" + l + " set_token_fmt " + std::string(kTextToken) + " \"" +
+           AccuracyText(s) + "\n" + Thousands(s.score) + "\"}}";
+}
+
+// The band layer hidden: the band score (the track panel's scoreboard) and the
+// band meter (its crowd_meter, which Deluxe shows by its own setting whatever
+// the mode says). In a Score Duel each player's readout is written, the first
+// player's track being the left one. Scripts find the track panel's directory
+// through its panel (track_panel.dta's get_track_panel).
+std::string HudScript(const std::vector<Standing>& standings, bool readouts) {
+    std::string script =
+        "{do ($d {{get_track_panel} loaded_dir}) {if $d {with $d {scoreboard.grp set_showing 0} "
+        "{if {exists crowd_meter} {crowd_meter set_showing 0}}}";
+    if (readouts) {
+        for (size_t i = 0; i < standings.size(); i++) {
+            script += ReadoutScript(standings[i], i == 0);
+        }
+    }
+    return script + "}}";
+}
+
+// the readouts hidden as their song ends
+std::string HideReadoutsScript() {
+    std::string script = "{do ($d {{get_track_panel} loaded_dir}) {if $d";
+    for (int t = 0; t < kGemTracks; t++) {
+        script += std::string(" {with {find_obj $d track_") + std::to_string(t) + "} {if {exists " +
+                  kReadoutLabel + "} {" + kReadoutLabel + " set_showing 0}}}";
+    }
+    return script + "}}";
+}
+
+// the name a result line gives the player in band slot `slot`: their
+// profile's, or Player 1 / Player 2 by their place in the band
+std::string NameScript(int slot, int place) {
+    const std::string user = "{user_mgr get_user_from_slot " + std::to_string(slot) + "}";
+    return "{if_else {profile_mgr get_profile " + user + "} {" + user + " get_user_name} \"Player " +
+           std::to_string(place) + "\"}";
+}
+
+// the results screen (endgame_helpers.dta's set_results has filled it): the
+// band's score, stars and best-score lines go, the line where a failed song's
+// percentage goes says who won, and each player's notes-hit figure gets their
+// accuracy to a tenth (the game's floors it to a whole percent, which can show
+// a tie the accuracy breaks). Each player's score is already there, in their
+// song review (Solo Score).
+std::string ResultsScript(const std::vector<Standing>& standings) {
+    std::string line = "\"Draw\"";
+    for (size_t i = 0; i < standings.size(); i++) {
+        if (standings[i].result == Result::kWon) {
+            line = "{sprint " + NameScript(standings[i].slot, static_cast<int>(i) + 1) + " \" wins\"}";
+        }
+    }
+    std::string script =
+        "{with coop_endgame_panel {score.scr set_showing 0} {stars.sd set_showing 0} {$this "
+        "clear_highscore_info} {failed_pct.lbl set_showing 1} {failed_pct.lbl set_token_fmt " +
+        std::string(kTextToken) + " " + line + "}";
+    for (const Standing& s : standings) {
+        script += " {with {players.set get (objects " + std::to_string(s.slot) +
+                  ")} {noteshit_details.lbl set_token_fmt " + std::string(kTextToken) + " \"" +
+                  AccuracyText(s) + "\"}}";
+    }
+    return script + "}";
+}
+
+}  // namespace
+
+const char* band3::head_to_head::ModeName(Kind kind) {
+    switch (kind) {
+    case Kind::kDuel: return "score_duel";
+    case Kind::kTug: return "tug_of_war";
+    case Kind::kNone: break;
+    }
+    return "";
+}
+
+const char* band3::head_to_head::ResultName(Result result) {
+    switch (result) {
+    case Result::kWon: return "won";
+    case Result::kLost: return "lost";
+    case Result::kDraw: break;
+    }
+    return "draw";
+}
+
+std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* base) {
+    std::vector<Standing> standings;
+    const uint32_t game = REX_LOAD_U32(kTheGame);
+    const uint32_t band = game ? REX_LOAD_U32(game + kGameBand) : 0;
+    if (!band) return standings;
+    const uint32_t end = REX_LOAD_U32(band + kBandActivePlayers + 4);
+    for (uint32_t p = REX_LOAD_U32(band + kBandActivePlayers); p && p < end; p += 4) {
+        const uint32_t player = REX_LOAD_U32(p);
+        if (!player || REX_LOAD_U8(player + kPlayerQuarantined)) continue;
+        const uint32_t user = REX_LOAD_U32(player + kPlayerUser);
+        if (!user || REX_LOAD_U32(user + kBandUserTrackType) == kTrackVocals) continue;
+        Standing s;
+        s.player = player;
+        if (const uint32_t status = REX_LOAD_U32(player + kGemPlayerGemStatus)) {
+            s.hits = static_cast<int32_t>(REX_LOAD_U32(status + kGemStatusHits));
+            s.notes = s.hits + static_cast<int32_t>(REX_LOAD_U32(status + kGemStatusMisses));
+        }
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = player;
+        Performer__GetScore(call, base);
+        s.score = call.r3.s32;
+        call = CallContext(ctx);
+        call.r3.u64 = player;
+        Player__GetSlot(call, base);
+        s.slot = call.r3.s32;
+        s.failed = REX_LOAD_U32(player + kPlayerEnabledState) != 0;
+        standings.push_back(s);
+    }
+    std::sort(standings.begin(), standings.end(),
+              [](const Standing& a, const Standing& b) { return a.slot < b.slot; });
+    if (standings.empty()) return standings;
+
+    Standing leader = standings[0];
+    for (const Standing& s : standings) {
+        if (Compare(s, leader) > 0) leader = s;
+    }
+    int level = 0;
+    for (const Standing& s : standings) level += Compare(s, leader) == 0 ? 1 : 0;
+    for (Standing& s : standings) {
+        s.result = Compare(s, leader) != 0 ? Result::kLost : level > 1 ? Result::kDraw : Result::kWon;
+    }
+    return standings;
+}
+
+bool band3::head_to_head::BandNoFail(PPCContext& ctx, uint8_t* base, uint32_t meta_performer) {
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = meta_performer;
+    __imp__MetaPerformer__IsNoFailActive(call, base);
+    return call.r3.u32 & 0xFF;
+}
+
+void band3::head_to_head::OnSongStart() {
+    g_in_song = true;
+    g_results_shown = false;
+}
+
+void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
+    g_in_song = false;
+    if (!g_readouts_made) return;
+    g_readouts_made = false;
+    RunScriptInMainDir(ctx, base, HideReadoutsScript());
+}
+
+void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
+    static uint32_t frame = 0;
+    if (!g_in_song || frame++ % kReadoutFrames != 0) return;
+    const Kind kind = Mode();
+    if (kind == Kind::kNone) return;
+    const std::vector<Standing> standings = Standings(ctx, base);
+    if (standings.empty()) return;
+    Publish(standings);
+    if (kind == Kind::kDuel) g_readouts_made = true;
+    RunScriptInMainDir(ctx, base, HudScript(standings, kind == Kind::kDuel));
+}
+
+// MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
+// it), which keeps a player who'd fail playing (Player::CheckCrowdFailure)
+// and the band from losing (BandPerformer::SetCrowdMeter). Always in head to
+// head.
+extern "C" REX_FUNC(MetaPerformer__IsNoFailActive) {
+    if (band3::head_to_head::Active()) {
+        ctx.r3.u64 = 1;
+        return;
+    }
+    __imp__MetaPerformer__IsNoFailActive(ctx, base);
+}
+
+// Player::GetMultiplier(bool, int& streak, int& band, int& own): the score
+// multiplier, streak x band x own, the band's being Band::EnergyMultiplier
+// (more for each player deploying) over the player's own overdrive's 2. In
+// head to head the other player's overdrive doesn't count: the band's is 1.
+extern "C" REX_FUNC(Player__GetMultiplier) {
+    const uint32_t streak = ctx.r5.u32;
+    const uint32_t band = ctx.r6.u32;
+    const uint32_t own = ctx.r7.u32;
+    __imp__Player__GetMultiplier(ctx, base);
+    if (!band3::head_to_head::Active() || !streak || !band || !own) return;
+    REX_STORE_U32(band, 1);
+    ctx.r3.u64 = static_cast<uint32_t>(static_cast<int32_t>(REX_LOAD_U32(streak)) *
+                                       static_cast<int32_t>(REX_LOAD_U32(own)));
+}
+
+// TrackPanelDir::SetMultiplier(int, bool): shows the band's overdrive
+// multiplier by the scoreboard (star_meter_multiplier) and hands it to each
+// track's streak meter; none in head to head
+extern "C" REX_FUNC(TrackPanelDir__SetMultiplier) {
+    if (band3::head_to_head::Active()) ctx.r4.u64 = 1;
+    __imp__TrackPanelDir__SetMultiplier(ctx, base);
+}
+
+// NextSongPanel::Poll: the results screen (coop_endgame_panel), each frame. A
+// Score Duel's first gets the winner line and the players' figures, while its
+// players are still the Game's.
+extern "C" REX_FUNC(NextSongPanel__Poll) {
+    __imp__NextSongPanel__Poll(ctx, base);
+    if (g_results_shown || band3::head_to_head::Mode() != band3::head_to_head::Kind::kDuel) return;
+    const auto standings = band3::head_to_head::Standings(ctx, base);
+    if (standings.empty()) return;
+    g_results_shown = true;
+    Publish(standings);
+    for (const Standing& s : standings) {
+        REXLOG_INFO("Head to Head: Score Duel, slot {}: {:.1f}% ({} of {}), {} points, {}{}",
+                    s.slot, s.Accuracy(), s.hits, s.notes, s.score,
+                    band3::head_to_head::ResultName(s.result), s.failed ? " (failed)" : "");
+    }
+    band3::RunScriptInMainDir(ctx, base, ResultsScript(standings));
+}
+
+// NextSongPanel::Exit: leaving the results (Restart too, which shows them
+// again after the song)
+extern "C" REX_FUNC(NextSongPanel__Exit) {
+    g_results_shown = false;
+    __imp__NextSongPanel__Exit(ctx, base);
+}

@@ -374,3 +374,81 @@ Solo row, which the list offers with band3's USB mic test tone connected.
 
 **Not checked:** the shipped game (its list, the 'N' mark), two singers' lists (no harness
 mic controller), Tug of War's lobby (the same code; the test plays Score Duel).
+
+### Step 3: Score Duel (2026-11-19)
+
+Built in [src/Hooks/head_to_head.cpp](../../../src/Hooks/head_to_head.cpp) ("Score Duel"), tested
+by `tests/game/head_to_head_duel.b3t` on Rock Band 3 Deluxe r1774.
+
+**No band layer, both modes.**
+
+| Piece | How |
+|---|---|
+| Nobody fails | `MetaPerformer::IsNoFailActive` (0x8257CF40) answers true in either mode: it's what `Player::CheckCrowdFailure` and `BandPerformer::SetCrowdMeter` ask before disabling a player or losing the song. Score history reads the band's own No Fail through `head_to_head::BandNoFail` (the original), so runs aren't tagged no_fail. The mode tag `can_lose 0` wasn't enough: nothing a player's failing goes through reads it |
+| Band meter | the modes carry `(show_crowd_meter 0) (update_crowd_meter 0)`, as practice mode does; Deluxe shows the crowd meter by its own setting (`dx_game_funcs.dta`), so the HUD script hides the track panel's `crowd_meter` too |
+| Band score | the HUD script hides the track panel's `scoreboard.grp` (score and stars) every 10 frames (`TrackPanelDir::ConfigureTracks` shows it again on a reconfigure) |
+| Band overdrive | `Player::GetMultiplier` (0x826A3410) is streak x band x own, the band's being `Band::EnergyMultiplier` (more for each player deploying) over the player's own 2: one player's overdrive doubled the other's score too. In head to head the band's factor is 1. `TrackPanelDir::SetMultiplier` (0x82306B28) gets 1, hiding the band multiplier over the scoreboard (`star_meter_multiplier`). A deploying player's own track shows its streak multiplier only, as in any band |
+| Saves | duplicate_parts' save hooks (`CanUpdateScoreLeaderboards`, `UpdatePerformanceData`, the three `AccomplishmentManager` handlers) skip on `SavesBlocked()`: a shared part, or `head_to_head::Active()` |
+
+**The readout.** `head_to_head::RunFrame` (from `App::DrawRegular`, every 10 frames while a
+`Game` exists) reads `head_to_head::Standings`: the `Game`'s band (`Game` +0xDC, `Band` +0x2C
+active players), skipping singers and dropped-out players, each player's notes hit and missed
+from their `GemStatus` (`GemPlayer` +776; hits +12, misses +16, what
+`GemPlayer::GetNotesHitFraction` divides), score (`Performer::GetScore`), slot
+(`Player::GetSlot`) and enabled state (+0x280). It runs a script in the main directory that
+finds the track panel's directory (`{{get_track_panel} loaded_dir}`) and, per player, makes a
+`BandLabel` `band3_h2h.lbl` in the gem track `track_<slot>`'s `meters.grp` (as Deluxe adds its
+track labels), font `pentatonic_outline`, and writes "93.4%" over "41,200" with
+`set_token_fmt band3_h2h_text` (a locale fallback whose text is `%s`, so it works without
+Deluxe's `stringify`). A track's labels lie in a camera-facing plane, x across and z up,
+about 23 px a unit at 1600x900, strikeline near z 0. The readout sits level with the
+strikeline outside the highway's outer edge (left track at x -12.5 right-aligned, right track
+at +12.5 left-aligned): under the strikeline Deluxe has its streak, overdrive and player-name
+labels, and above the highway the game's popups (Overdrive Ready, Unison Bonus). The labels
+stay in the track panel for the next song, so the Game's destructor hides them.
+
+**The winner** is `Standings`' rule: the higher accuracy compared exactly (hits x other's
+notes), then the higher score; level on both is a draw. The results screen: `NextSongPanel::Poll`
+(0x82643C60), the first time in a Score Duel (reset by `NextSongPanel::Exit`), runs a script on
+`coop_endgame_panel` after its `set_results`: `score.scr` and `stars.sd` hidden,
+`clear_highscore_info` (the best-score lines), and `failed_pct.lbl` (where a failed song's
+percentage goes, under the title) shows "<name> wins" or "Draw": the profile's name
+(`{profile_mgr get_profile $user}`, then `get_user_name`) or "Player 1"/"Player 2" by place.
+Each player's `noteshit_details.lbl` gets the accuracy to a tenth (the game floors it, which
+can show a tie the accuracy breaks); their score is already beside it in the song review
+(Solo Score).
+
+**Score history:** a run gets `"head_to_head":"score_duel"` (or `tug_of_war`) and, in a Score
+Duel, `"h2h_result":"won"|"lost"|"draw"`; such runs don't count toward bests (`Counts()`); the
+History tab tags them "score duel won". Tug of War's runs get the mode with no result yet.
+
+**The harness:** `autoplay_players` (a Test harness setting) lists band slots (1-4) that play
+themselves; changed mid-song, `autoplay::RunFrame` switches them at once through
+`GemPlayer::SetAutoplay`/`VocalPlayer::SetAutoplay`. `state` has `h2h` (each player's slot,
+accuracy, score, result so far, failed), and `wait`/`expect` take `h2h=<slot>:<result>`,
+`h2h_lower_score=<slot>` and `h2h_failed=<n>`.
+
+**Test run** (`head_to_head_duel.b3t`, with `test_score_history`): 20th Century Boy, player 1
+(slot 1) Expert on autoplay for its first two minutes, player 2 (slot 4) Easy on autoplay
+throughout. Results: player 1 42.9% (361 of 842), 62,257; player 2 100.0% (229 of 229),
+27,195; "Player 2 wins", no band score or stars, neither failed (player 1 missed every note
+for two minutes; without no-fail an Expert player with no input failed out 15 s in). The log
+says the song saved no scores, the library showed the song without stars after, and the
+history file had both runs marked `"head_to_head":"score_duel"`, `"h2h_result":"lost"`/`"won"`.
+Screenshots: `h2h-duel-hud`, `h2h-duel-hud-behind`, `h2h-duel-results`, `h2h-duel-library`.
+
+Found on the way:
+
+- **Unisons do happen** (the design's "a unison can't happen anyway" is wrong): the clone
+  carries the guitar track's unison phrases, so two guitars hitting a guitar/bass/keys unison
+  phrase get "Unison Bonus" (overdrive for both), 3 in 20th Century Boy. Left as is: each
+  player earns it with their own notes. Turning it off would be `CommonPhraseCapturer` work.
+- `mH2HArrangement` (GameMode +0x2C, `InMode("h2h")`): all RB3 still does with it is start
+  every track's intro at once (`GemTrackDir::PlayIntro`, `InGameMode(h2h)`) and move the vocal
+  track's player intro (`h2h_player_intro_trans.grp`). Left off: nothing a duel needs.
+- RB3E events, Discord and Home Assistant naming the mode (Saves section) aren't done.
+
+**Not checked:** the shipped game (fonts and `meters.grp` are in its trackpanel milo, the
+results labels in its `endgame_helpers.dta`; Deluxe-only pieces are guarded), a 4:3 or
+CRT layout (the readouts sit outside the highways, which may crowd the screen's edge there),
+Restart from the results, drums and pro parts, a draw.
