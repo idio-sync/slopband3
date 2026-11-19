@@ -1,0 +1,74 @@
+# Head to Head's way in and out (src/Hooks/head_to_head.cpp): the play menu's
+# Head to Head (Play Now's choices, under Tour), its mode screen, B backing out
+# of it, and each mode reaching the song select with the game in that mode
+# (h2h_duel, h2h_tow), then backing out of the song select to the main menu,
+# which leaves it (init). Starts on the main menu (main_hub_screen), with player
+# 1 joined, the cursor on Play Now and no menu open, on Rock Band 3 Deluxe
+# (as quit_button.b3t):
+#   python tools/band3ctl.py --port <n> launch --fresh
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+# (Continue, not Customize Band, on the welcome hint). The entry is in Play Now's
+# choices only with head_to_head on.
+
+set head_to_head true
+expect mode=init
+# Play Now: Quickplay, Tour, Head to Head
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+screenshot h2h-play-menu
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+screenshot h2h-mode-screen
+# B backs out, still on the menus' mode
+press red until screen=main_hub_screen timeout=10s
+sleep 1s
+expect mode=init
+
+# Score Duel: the song select, in h2h_duel
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+expect mode=h2h_duel
+sleep 3s
+screenshot h2h-duel-song-select
+# back out of the song select to the main menu, which leaves it
+press red until screen=main_hub_screen timeout=30s
+wait mode=init timeout=10s
+sleep 2s
+
+# Tug of War, from the main menu again
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+press down
+sleep 500ms
+press green until screen=song_select_screen timeout=30s
+expect mode=h2h_tow
+sleep 3s
+press red until screen=main_hub_screen timeout=30s
+wait mode=init timeout=10s
+sleep 2s
+
+# with the setting off, Play Now's choices end at Tour again
+set head_to_head false
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+screenshot h2h-off-play-menu
+press red
+sleep 1s
+press red
+sleep 1s

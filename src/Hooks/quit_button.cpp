@@ -6,6 +6,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/head_to_head.h"
 
 // A Quit button on the main menu, under its bottom button (Play a Show on
 // Rock Band 3 Deluxe, Music Store on the game as it shipped), with a screen
@@ -21,11 +22,13 @@
 // The scripts run as RockCentralGateway::ExecuteConfig parses them, without
 // the game's DTA macros, so SELECT_MSG, kCopyShallow and the rest are spelled
 // out. rb3-xenon, src/band3/meta_band/MainHubPanel.cpp for the panel.
+//
+// The play menu's Head to Head button rides the same three hooks
+// (src/Hooks/head_to_head.cpp).
 
 extern "C" void __imp__MainHubPanel__Enter(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__UpdateStateView(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__Handle_82622F20(PPCContext& ctx, uint8_t* base);
-REX_EXTERN(DataSetThis);
 
 namespace {
 
@@ -76,43 +79,25 @@ constexpr const char* kButton = R"({with main_hub_panel
    {if {exists mb_exit.btn}
       {mb_exit.btn set_showing {== {$this get_state} 1}}}})";
 
-PPCContext CallContext(const PPCContext& ctx) {
-    PPCContext call{};
-    call.r1.u64 = ctx.r1.u32 - 0x100;
-    call.r13 = ctx.r13;
-    return call;
-}
-
-// runs the script with no $this, so names are found in the main ObjectDir
-// (where main_hub_panel is), then puts $this back
 void RunInMainDir(PPCContext& ctx, uint8_t* base, const char* script) {
-    PPCContext call = CallContext(ctx);
-    call.r3.u64 = 0;
-    DataSetThis(call, base);
-    const uint32_t old_this = call.r3.u32;
-
-    band3::RunScript(ctx, base, script);
-
-    call = CallContext(ctx);
-    call.r3.u64 = old_this;
-    DataSetThis(call, base);
+    band3::RunScriptInMainDir(ctx, base, script);
 }
 
 const char* GuestString(uint8_t* base, uint32_t addr) {
     return addr ? reinterpret_cast<const char*>(REX_RAW_ADDR(addr)) : nullptr;
 }
 
-// whether msg is (component_select <mb_exit.btn> <user>)
-bool IsQuitSelect(uint8_t* base, uint32_t msg) {
+// the component's name when msg is (component_select <component> <user>),
+// else null
+const char* SelectedComponent(uint8_t* base, uint32_t msg) {
     auto* array = reinterpret_cast<const band3::DataArray*>(REX_RAW_ADDR(msg));
-    if (static_cast<short>(array->mSize) < 3) return false;
+    if (static_cast<short>(array->mSize) < 3) return nullptr;
     auto* nodes = reinterpret_cast<const band3::DataNode*>(REX_RAW_ADDR(array->mNodes));
-    if (nodes[1].type != band3::kDataSymbol || nodes[2].type != band3::kDataObject) return false;
+    if (nodes[1].type != band3::kDataSymbol || nodes[2].type != band3::kDataObject) return nullptr;
     const char* type = GuestString(base, nodes[1].value);
-    if (!type || std::strcmp(type, "component_select") != 0) return false;
+    if (!type || std::strcmp(type, "component_select") != 0) return nullptr;
     const uint32_t component = nodes[2].value;
-    const char* name = component ? GuestString(base, REX_LOAD_U32(component + kObject_Name)) : nullptr;
-    return name && std::strcmp(name, "mb_exit.btn") == 0;
+    return component ? GuestString(base, REX_LOAD_U32(component + kObject_Name)) : nullptr;
 }
 
 }  // namespace
@@ -127,6 +112,7 @@ extern "C" REX_FUNC(MainHubPanel__Enter) {
         RunInMainDir(ctx, base, kConfirmScreen);
     }
     RunInMainDir(ctx, base, kButton);
+    band3::head_to_head::OnMainHubEnter(ctx, base);
 }
 
 // MainHubPanel::UpdateStateView(this, MainHubState new, MainHubState old,
@@ -140,21 +126,25 @@ extern "C" REX_FUNC(MainHubPanel__UpdateStateView) {
                  state == kMainHubState_Main
                      ? "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 1}}}"
                      : "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 0}}}");
+    band3::head_to_head::OnMainHubState(after, base, state);
 }
 
 // DataNode MainHubPanel::Handle(this, DataArray* msg, bool warn): r3 is the
 // DataNode it returns, r4 this, r5 msg. Selecting Quit opens the confirm
-// screen; the panel's own scripts don't know the button.
+// screen, and Head to Head its mode screen (head_to_head.cpp); the panel's
+// own scripts don't know the buttons.
 extern "C" REX_FUNC(MainHubPanel__Handle_82622F20) {
     const uint32_t ret = ctx.r3.u32;
     const uint32_t msg = ctx.r5.u32;
-    if (!msg || !IsQuitSelect(base, msg)) {
+    const char* component = msg ? SelectedComponent(base, msg) : nullptr;
+    if (component && std::strcmp(component, "mb_exit.btn") == 0) {
+        REXLOG_INFO("Main menu: Quit selected; asking to confirm");
+        RunInMainDir(ctx, base, "{ui push_screen confirm_exit_game_screen}");
+    } else if (!component || !band3::head_to_head::OnMainHubSelect(ctx, base, component)) {
         __imp__MainHubPanel__Handle_82622F20(ctx, base);
         return;
     }
 
-    REXLOG_INFO("Main menu: Quit selected; asking to confirm");
-    RunInMainDir(ctx, base, "{ui push_screen confirm_exit_game_screen}");
     REX_STORE_U32(ret, 1);
     REX_STORE_U32(ret + 4, band3::kDataInt);
     ctx.r3.u64 = ret;

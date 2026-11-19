@@ -1,7 +1,7 @@
 # Head to Head: design
 
-Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); not
-built.
+Date: 2026-11-18. Status: decisions agreed the same day ([Decisions](#decisions)); step 1
+(mode and menu) built, see [Progress](#progress).
 
 ## Intent
 
@@ -245,8 +245,97 @@ Agreed with the user 2026-11-18.
 | Scores during the song | each player's accuracy and score by their highway | the contest is visible while it's played |
 | Failing | nobody fails, in either mode | simpler; nobody's song is cut short |
 
-My calls, open to correction: the entry sits in the play sub-menu below Quickplay; each
+My calls, open to correction: the entry sits in the play sub-menu below Quickplay (built under Tour instead: see [Progress](#progress)); each
 player picks their own difficulty; equal accuracy goes to the higher score; the tug meter
 judges turns by the share of notes hit and has no knockout; turns come from 105/106 markers
 or practice sections; too-many-track songs play with shared parts' fallback; the setting
 is off by default while experimental.
+
+## Progress
+
+### Step 1: mode and menu (2026-11-18)
+
+Built in [src/Hooks/head_to_head.cpp](../../../src/Hooks/head_to_head.cpp) (`band3::head_to_head`),
+tested by `tests/game/head_to_head_menu.b3t` on Rock Band 3 Deluxe r1774.
+
+**How the mode list is built.** `GameMode::SetMode` (0x826901C0) reads `SystemConfig("modes")`
+(`config/modes.dta`, included as `(modes ...)` in the system config): it clones the mode's own
+array, merges each `parent_mode`'s tags, then `defaults`', and fails on a mode that isn't
+there. `GameMode::InMode` walks the same `parent_mode` chain. So the two modes are appended
+to `{find $syscfg modes}` with `push_back` right after `GameModeInit` (0x82690730), as
+`modifiers.cpp` appends RB3E's modifiers to `$syscfg`:
+
+```
+(h2h_duel (parent_mode qp_coop) (update_leaderboards 0) (insta_rank 0) (library_trainers_allowed 0))
+(h2h_tow  (parent_mode qp_coop) (update_leaderboards 0) (insta_rank 0) (library_trainers_allowed 0))
+```
+
+`update_leaderboards` (read by `MetaPerformer::CanUpdateScoreLeaderboards` and
+`AccomplishmentManager`'s song-completed handlers) and `insta_rank` off are the config's own
+saving switches, as Deluxe's `audition` mode sets them; step 3's saves hooks still apply.
+`library_trainers_allowed` off: see the survey. Everything else is `qp_coop`'s.
+
+**The menu.** The play menu is Play Now's choices (`kMainHubState_PlayNow`, 2):
+`pn_quickplay.btn` and `pn_tour.btn` in `playnow.grp`, the same `main_hub.milo` on both games
+(Deluxe ships none of its own). **Head to Head sits under Tour, not between Quickplay and
+Tour**: the menu's triggers (`main_to_playnow.trg`, `playnow_to_tour.trg`...) animate Tour's
+position and alpha and put it back wherever it's moved, so it can't be pushed down a row. The
+button (`pn_h2h.btn`) is a copy of `pn_tour.btn` one row below it, made opaque (the copy
+would keep Tour's faded-out alpha), shown only in Play Now's choices with the setting on
+(`MainHubPanel::UpdateStateView`, which Quit already hooks), and Tour's `nav_down` points at it
+only then. It doesn't fade in with the others. Selecting it (`MainHubPanel::Handle`, as Quit) pushes
+`head_to_head_screen`, built like Quit's confirm screen on the welcome hint's milo: a line of
+text, **Score Duel** and **Tug of War**, B pops it. While the band is online it shows a dialog
+instead (`band3_head_to_head_online`, a locale fallback).
+
+**Getting in and out.** Picking a mode sets it (`{gamemode set_mode h2h_duel}`) and
+`{ui pop_screen song_select_enter_screen}`, the screen Quickplay's Choose Songs goes to. Not
+Quickplay's own route: its `advance` handler sets `qp_coop`, and `abstract_wipe` before
+`pop_screen` left the UI in a transition that never ended. Leaving needs no code: the main
+menu's `enter` script sets the mode to `init` (both games), so backing out of the song select
+leaves head to head as it leaves Quickplay. Quitting a song from the pause menu (Back to Music
+Library) and a results screen's exit go to the song select (`quit_screen`), still in the mode,
+as Quickplay stays in `qp_coop` there. Checked: mode screen and B, each mode reaching the song
+select in its mode, back to the menu in `init`, pause menu > Back to Music Library staying in
+`h2h_duel`, Quickplay's Choose Songs still in `qp_coop`, the setting off leaving Tour at the
+bottom.
+
+**Not checked:** the game as it shipped (this machine's game data is Deluxe; it needs a TU5
+build, see [test-harness.md](../../dev/test-harness.md#the-main-menus-quit)). The menu, milo
+and mode code are the same, so only Deluxe's script differences could matter.
+
+**The harness** gained the game mode: `state`'s `mode`, and `wait`/`expect mode=<name>`, kept
+by a `GameMode::SetMode` hook, which also logs entering and leaving head to head.
+
+#### Survey: code that compares the mode by name
+
+Sources: RB3's scripts from this machine's ARKs (`tools/read_game_config.py`; the main ARK
+for the shipped game, the patch ARK for Deluxe r1774), Deluxe's repo
+([hmxmilohax/rock-band-3-deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe) at
+20756b0), and the C++ in the Wii decomp ([DarkRTA/rb3](https://github.com/DarkRTA/rb3);
+rb3-xenon has no source for these classes yet). No script, in either game, reads the mode with
+`{gamemode get_mode}`; every test is `{gamemode in_mode ...}`, which counts parents, so all the
+`qp_coop` tests (`lose.dta`'s, `closet.dta`'s, `seldiff.dta`'s back button, Deluxe's HUD,
+track, countdown, camera, song-sort and overshell ones) take head to head as Quickplay, which
+is what's wanted. What compares or sets by name:
+
+| Where | What it does | Decision |
+|---|---|---|
+| `GameMode::SetMode` | `mH2HArrangement = InMode("h2h")` (+0x2C): RB2's head-to-head track layout flag, still there; no mode called `h2h` exists in RB3's config | Left: `h2h_duel`/`h2h_tow` aren't children of `h2h`, so it stays 0. Worth a look for steps 3-5: whatever RB3 still does with it might draw two highways RB2's way |
+| `MetaPerformer` (song completion) | records `TheGameMode->GetMode()` into each profile's `PerformanceData` (`BandProfile::UpdatePerformanceData`), which Rock Central uploads as `mode` | Left: step 3's saves hooks (shared parts already skips `UpdatePerformanceData`) keep head-to-head runs out |
+| `Matchmaker` | puts `mMode` in online matchmaking settings | Left: online only, and head to head is refused online |
+| `MusicLibrary::ReportSortAndFilters` | the mode's name in a telemetry data point | Left: harmless |
+| `MusicLibrary::OnEnter` | sets `qp_coop` when in `qp_party_shuffle`, `qp_practice` or `trainer` | Not head to head's modes. But practising from the song select (`qp_practice`) comes back through it as plain Quickplay, so the modes turn `library_trainers_allowed` off, and the song select's own check refuses Practice/Train with its `no_trainers_in_some_modes` dialog (both games' scripts; not tried in the harness yet) |
+| `PresenceMgr` | `in_mode` over `presence_mgr.dta`'s list | Left: shows as Quickplay |
+| shipped `main_hub.dta` `advance` | `set_mode qp_coop` for Choose Songs and Setlist | Head to Head doesn't go through `advance` (above) |
+| shipped/Deluxe `song_select.dta` practice | `set_mode qp_practice`, then `qp_coop` if no setlist | Unreachable with `library_trainers_allowed` off |
+| Deluxe `main_hub.dta` | `set_mode qp_coop` in `dx_metamusic_play` (the menu's now-playing song), Play a Show and `advance` | Left: each starts Quickplay from the main menu, where the mode is `init` anyway |
+| Deluxe `song_select.dta` | `set_mode qp_coop` in Auto Endurance's picks | Left: a Deluxe soak tool; used from head to head's song select it plays Quickplay |
+| Deluxe `dx_advanced_states.dta`, `dx_warning_states.dta` | `set_mode qp_coop` for the test songs and the texture menu's random song | Left: debug features that start Quickplay songs |
+| Deluxe `dx_log_funcs.dta`, `dx_presence_funcs.dta` | name the mode for its log and rich presence by `in_mode` tests in order | Left: head to head reads as `qp_coop` there |
+| Deluxe `modes.dta` | computes `update_leaderboards` in `defaults` (off under autoplay) | Head to head's own `0` wins over it |
+| band3 | only `duplicate_parts.cpp`, by `InMode("qp_coop")` | Wanted: shared parts' lobby rules apply in head to head. RB3E events, score history, Discord and Home Assistant don't read the mode yet (step 3) |
+
+For later steps: TheGameMode 0x82E02530, mMode +28; `GameModeInit` 0x82690730;
+`GameMode::SetMode` 0x826901C0, `InMode` 0x8268FCA8; `band3::head_to_head::Mode()` reads the
+mode; `MainHubPanel` states Main 1, PlayNow 2.

@@ -750,6 +750,8 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 
 bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
 
+bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
+
 extern "C" void __imp__MetaPerformer__CanUpdateScoreLeaderboards(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__BandProfile__UpdatePerformanceData(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__AccomplishmentManager__HandlePreSongCompleted(PPCContext& ctx, uint8_t* base);

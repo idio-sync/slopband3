@@ -318,6 +318,11 @@ constexpr Setting kSettings[] = {
      .about = "More than one player can pick the same part, such as two guitarists or two "
               "drummers, in Quickplay songs and setlists. Not online, in battles, career, "
               "tour or training. Each plays their own track, at their own difficulty."},
+    {.cvar = "head_to_head", .category = kGameplay, .section = "Band",
+     .label = "Head to Head (experimental)", .widget = kCheckbox,
+     .about = "Rock Band 1's Head to Head: two players on one part play against each "
+              "other, in Score Duel or Tug of War. Adds Head to Head to Play Now's "
+              "choices. Not online."},
 
     // Display
     {.cvar = "monitor", .category = kDisplay, .section = "Screen", .label = "Monitor",

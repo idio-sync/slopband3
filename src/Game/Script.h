@@ -11,4 +11,8 @@ namespace band3 {
 // Calls the game, so it runs on the game thread only, from a hook.
 void RunScript(PPCContext& ctx, uint8_t* base, const std::string& script);
 
+// RunScript with no $this, so names are found in the main ObjectDir (where
+// main_hub_panel and the screens are), then puts $this back
+void RunScriptInMainDir(PPCContext& ctx, uint8_t* base, const std::string& script);
+
 }

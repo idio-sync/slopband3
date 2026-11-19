@@ -524,7 +524,7 @@ public:
 
 struct Condition {
     enum class Kind {
-        kScreen, kScreenContains, kInGame, kMenus, kSong, kFrames, kScore, kMic, kRooms,
+        kScreen, kScreenContains, kInGame, kMenus, kSong, kMode, kFrames, kScore, kMic, kRooms,
         kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable
     };
     Kind kind = Kind::kInGame;

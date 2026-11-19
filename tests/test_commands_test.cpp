@@ -663,6 +663,7 @@ TEST_CASE("wait conditions") {
     s.screen = "song_select_screen";
     s.in_game = false;
     s.song_shortname = "ruby";
+    s.game_mode = "h2h_duel";
     s.frame = 110;
 
     s.score = 2500;
@@ -684,6 +685,8 @@ TEST_CASE("wait conditions") {
     CHECK_FALSE(holds("in_game"));
     CHECK(holds("song=ruby"));
     CHECK_FALSE(holds("song=rubyx"));
+    CHECK(holds("mode=h2h_duel"));
+    CHECK_FALSE(holds("mode=qp_coop"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -700,6 +703,7 @@ TEST_CASE("wait conditions") {
     CHECK_FALSE(holds("mic=1"));
 
     CHECK(std::holds_alternative<std::string>(ParseCondition("screen")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("mode=")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("frames=many")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("loud")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("score>=lots")));

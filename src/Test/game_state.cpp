@@ -49,6 +49,11 @@ void GameState::SetVenue(std::string venue) {
     state_.venue = std::move(venue);
 }
 
+void GameState::SetGameMode(std::string mode) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.game_mode = std::move(mode);
+}
+
 void GameState::SetBand(const std::array<BandMember, 4>& band) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.band = band;

@@ -41,6 +41,7 @@ REXCVAR_DECLARE(bool, autosave);
 REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);
 REXCVAR_DECLARE(bool, duplicate_parts);
+REXCVAR_DECLARE(bool, head_to_head);
 REXCVAR_DECLARE(double, song_speed);
 REXCVAR_DECLARE(double, track_speed);
 REXCVAR_DECLARE(bool, casual_timing);

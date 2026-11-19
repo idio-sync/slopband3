@@ -136,6 +136,8 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
     AppendJsonString(out, s.song_shortname);
     out += "},\"venue\":";
     AppendJsonString(out, s.venue);
+    out += ",\"mode\":";
+    AppendJsonString(out, s.game_mode);
     out += ",\"band\":[";
     for (size_t i = 0; i < s.band.size(); i++) {
         const BandMember& m = s.band[i];
@@ -1806,6 +1808,9 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
     } else if (text.starts_with("song=")) {
         c.kind = Condition::Kind::kSong;
         c.text = text.substr(5);
+    } else if (text.starts_with("mode=")) {
+        c.kind = Condition::Kind::kMode;
+        c.text = text.substr(5);
     } else if (text.starts_with("frames=")) {
         auto n = ParseNumber<uint64_t>(text.substr(7));
         if (!n) return "frames= takes a number";
@@ -1846,11 +1851,11 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         if (!known) return "port_mapping= takes " + names;
     } else {
         return "no condition " + std::string(text) +
-               " (screen=, screen~, in_game, menus, song=, frames=, score>=, mic=, rooms=, "
-               "port_mapping=, joined, paused, discord_request, discord_joinable)";
+               " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
+               "rooms=, port_mapping=, joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
-         c.kind == Condition::Kind::kSong) &&
+         c.kind == Condition::Kind::kSong || c.kind == Condition::Kind::kMode) &&
         c.text.empty()) {
         return std::string(text) + " needs a name";
     }
@@ -1890,6 +1895,7 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     case Condition::Kind::kInGame: return state.in_game;
     case Condition::Kind::kMenus: return !state.in_game;
     case Condition::Kind::kSong: return state.song_shortname == condition.text;
+    case Condition::Kind::kMode: return state.game_mode == condition.text;
     case Condition::Kind::kFrames: return state.frame - start.frame >= condition.frames;
     case Condition::Kind::kScore: return state.score >= condition.score;
     case Condition::Kind::kMic: {

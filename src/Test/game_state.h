@@ -50,6 +50,9 @@ struct GameStateSnapshot {
     int32_t song_length_ms = 0;
     int32_t song_ms = -1;
     std::string venue;
+    // the game mode (GameMode's mMode: init on the main menu, qp_coop in
+    // Quickplay, h2h_duel...), as GameMode::SetMode last set it
+    std::string game_mode;
     std::array<BandMember, 4> band{};
     // the band's vocalist sings harmonies (MetaPerformer::IsNowUsingVocalHarmony
     // as the song starts); false with no vocalist
@@ -123,6 +126,7 @@ public:
                  int32_t length_ms = 0);
     void SetSongTime(int32_t ms);
     void SetVenue(std::string venue);
+    void SetGameMode(std::string mode);
     void SetBand(const std::array<BandMember, 4>& band);
     void SetHarmonies(bool harmonies);
     void SetScore(int64_t score);
