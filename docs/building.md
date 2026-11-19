@@ -93,10 +93,17 @@ ninja -C out/build/linux-arm64-release
 ```
 
 It needs clang, lld and a pkg-config (on Windows, `pip install pkgconf` and pass
-`-DPKG_CONFIG_EXECUTABLE=<its pkgconf.exe>`). The sysroot is about 500 MB. On
+`-DPKG_CONFIG_EXECUTABLE=<its pkgconf.exe>`). The sysroot is under 1 GB. On
 Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
 remove them with `rmdir` before deleting the folder. The build uses the
 system's FFmpeg at run time, not band3's x86-64 one.
+
+The SDK zip's runtime leaks a thread for every XAM task on Linux. The nightly
+replaces it with one built from the SDK's source with
+`tools/linux/rexglue-sdk-thread-release.patch`, cross-compiled the same way (the
+toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
+job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
+the host has `wayland-scanner`.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset.

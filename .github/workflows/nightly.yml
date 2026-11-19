@@ -277,9 +277,8 @@ jobs:
   # Zips that compile but nobody has run yet (tools/publish_nightly.py's
   # UNTESTED). A failure here doesn't fail the run or stop the release.
   # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
-  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py). It uses
-  # the SDK zip's runtime, without the Linux thread-release patch the x64
-  # build gets, so it keeps the leak that patch fixes.
+  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py), with the
+  # SDK runtime patched as the build job's x64 one is, also cross-compiled.
   untested:
     name: Build untested (${{ matrix.preset }})
     needs: plan
@@ -358,6 +357,49 @@ jobs:
       - name: Build arm64 sysroot (Linux cross)
         if: runner.os == 'Linux' && steps.sysroot-cache.outputs.cache-hit != 'true'
         run: python3 tools/arm64_sysroot.py out/arm64/sysroot --cache "$RUNNER_TEMP/debs"
+
+      # The build job's thread-release patch (tools/linux/), on the SDK's
+      # source at the same tag, cross-compiled with the toolchain file against
+      # the sysroot, which has SDL's dependencies too; its library takes the
+      # zip's place. Kept by tag, patch, sysroot and toolchain.
+      - name: Cache patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux'
+        id: runtime-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-runtime
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
+
+      # clang 19 or later for the SDK's std::expected; the host's
+      # wayland-scanner (libwayland-bin) for SDL's Wayland driver, which SDL
+      # otherwise leaves out quietly, so it's checked for
+      - name: Build patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y clang-20 libwayland-bin
+          sdk="$RUNNER_TEMP/rexglue-sdk"
+          build="$sdk/out/build/linux-arm64-cross"
+          git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$sdk"
+          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          cmake -G Ninja -S "$sdk" -B "$build" \
+                -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/aarch64-linux-gnu.cmake" \
+                -DBAND3_SYSROOT="$PWD/out/arm64/sysroot" \
+                -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 \
+                -DCMAKE_C_FLAGS=-march=armv8-a -DCMAKE_CXX_FLAGS=-march=armv8-a
+          config=$(find "$build" -name SDL_build_config.h | head -n 1)
+          grep -q "^#define SDL_VIDEO_DRIVER_WAYLAND 1" "$config" ||
+            { echo "SDL left out its Wayland driver: see the configure output"; exit 1; }
+          cmake --build "$build" --target rexruntime --parallel
+          mkdir -p .ci-runtime
+          cp "$sdk/out/linux-arm64/librexruntime.so" .ci-runtime/
+
+      # into the target's SDK, so the build copies it beside band3
+      - name: Use patched SDK runtime (Linux cross)
+        if: runner.os == 'Linux'
+        run: |
+          cp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
+          cmp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'

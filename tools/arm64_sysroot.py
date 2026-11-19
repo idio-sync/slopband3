@@ -37,6 +37,12 @@ ROOTS = [
     "libxcb1-dev", "libx11-dev", "libwayland-dev", "libasound2-dev",
     "libcurl4-openssl-dev", "libavformat-dev", "libavcodec-dev", "libavutil-dev",
     "libswscale-dev", "libpipewire-0.3-dev",
+    # and what nightly.yml's patched SDK runtime build installs (SDL3 and the
+    # SDK's file dialogs)
+    "libgtk-3-dev", "libx11-xcb-dev", "libxss-dev", "wayland-protocols",
+    "libxkbcommon-dev", "libdecor-0-dev", "libpulse-dev",
+    # egl.pc, without which SDL leaves out its Wayland driver
+    "libegl-dev",
 ]
 
 # Runtime-only or tooling packages a link never needs.
@@ -47,7 +53,7 @@ SKIP = re.compile(
     r"libc-dev-bin|rpcsvc-proto|binutils.*|cpp.*|gcc(-14)?|g\+\+.*|pkgconf.*|pkg-config|"
     r"libpipewire-0\.3-modules|pipewire.*|wireplumber.*|alsa-ucm-conf|alsa-topology-conf|"
     r"libgl1-mesa-dri|mesa-.*|ocl-icd.*|fontconfig-config|fonts-.*|libdrm-common|"
-    r"libwayland-bin|xkb-data|x11-common|xorg-sgml-doctools|x11proto-dev|"
+    r"libwayland-bin|xkb-data|x11-common|xorg-sgml-doctools|"
     r"libx11-data|libldap-common|libsasl2-modules-db|libsasl2-modules|publicsuffix|ca-certificates|"
     r"libgdk-pixbuf2\.0-common|shared-mime-info|libglib2\.0-data|hicolor-icon-theme|"
     r"gpgv|libsystemd-shared|krb5-locales|libsemanage.*|libudev1)$"
@@ -212,7 +218,10 @@ def main():
             for m in tar.getmembers():
                 rel = posixpath.normpath(m.name.lstrip("./")) if m.name not in (".", "./") else ""
                 if not rel or rel.startswith(("usr/share/doc", "usr/share/man", "usr/share/locale",
-                                              "usr/share/lintian", "usr/share/info")):
+                                              "usr/share/lintian", "usr/share/info",
+                                              "usr/share/icons", "usr/share/themes",
+                                              "usr/share/help", "usr/share/gtk-doc",
+                                              "usr/share/zoneinfo", "usr/share/X11/locale")):
                     continue
                 dest = os.path.join(root, *rel.split("/"))
                 if m.isdir():
