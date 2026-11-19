@@ -405,7 +405,7 @@ class Band3App : public rex::app::TitleApp {
         .show_launcher = REXCVAR_GET(show_launcher),
         .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
     });
-    // cleared, so a later "Save to config" doesn't keep it
+    // cleared, so no later save keeps it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
       REXLOG_WARN("Launcher: couldn't clear the launcher setting");
     }

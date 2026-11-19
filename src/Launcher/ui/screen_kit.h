@@ -47,8 +47,6 @@ private:
     int shown_frame_ = -1;
 };
 
-// every controller's buttons together, and the stick pushed furthest
-NavPad CombinedPads(std::span<const NavPad> pads);
 // seconds on a steady clock, for the input's repeats
 double NowSeconds();
 

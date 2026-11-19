@@ -17,7 +17,15 @@
 //   Band3/Controllers/MIDI drums' and MIDI keyboard's go to MIDI;
 //   Band3/Graphics/Native's and Band3/Graphics/Emulated's show for the same
 //   renderers as the table's rows of theirs.
+// - every other registry category (the SDK's): the SDK settings page
+//   (Category::kSdk), a section per category, by name. The key binds (a
+//   category with a "Keybinds" part, KeybindKindOf), less the SDK's binds
+//   band3 unregisters (bind_settings, bind_console...): band3's and the SDK's
+//   own (Input/Keybinds/System, or plain Keybinds) are kKey rows in "Keys",
+//   the controller's keys (Input/Keybinds/Controller) kKeyList rows in
+//   "Controller keys".
 //
+// A row of the table's own setting is never made again, whatever its category.
 // Each row is labelled with the setting's name (the detail panel gives its
 // description) and drawn with a widget for its type: on and off, a number, a
 // list of its allowed values, or text. Pure: the game fills the registry in
@@ -47,22 +55,42 @@ struct RowPlace {
     uint8_t renderers = kForAnyRenderer;
 };
 
-// nullopt for a registry category band3's settings don't show (the SDK's,
-// Keybinds..., band3's retired ones)
+// nullopt for a registry category band3's settings don't show (band3's
+// retired ones)
 std::optional<RowPlace> PlaceFor(std::string_view category);
 
 // the section the generated rows of a category other than Advanced go in
 inline constexpr std::string_view kMoreSettings = "More settings";
+// the SDK settings page's section of key binds, a key each (the registry's
+// Input/Keybinds/System: band3's and the SDK's)
+inline constexpr std::string_view kKeysSection = "Keys";
+// and of the controller's keys, lists of chords (Input/Keybinds/Controller)
+inline constexpr std::string_view kControllerKeysSection = "Controller keys";
+
+// What a registry category's string settings are as key binds: a category
+// "Keybinds", or with "Keybinds" as a part of its path ("Input/Keybinds/
+// System"), holds them. Input/Keybinds/Controller's are lists of chords
+// (key_names.h), the rest a key each (rex::ui::ParseVirtualKey's). The SDK
+// settings page's section for them: Input/Keybinds/System's and Keybinds'
+// are kKeysSection, Input/Keybinds/Controller's kControllerKeysSection, any
+// other's "Keys (<its last part>)".
+enum class KeybindKind { kNone, kKey, kKeyList };
+KeybindKind KeybindKindOf(std::string_view category);
+std::string KeybindsSection(std::string_view category);
+
+// the order of sections: by name, whatever the case (rexglue v0.11's scopes are
+// lower case, band3's sections not: apu, Controller keys, gpu, Keys)
+bool SectionBefore(std::string_view a, std::string_view b);
 
 class GeneratedRows {
 public:
     // rows for every cvar in `registry` that PlaceFor places and `table`
-    // doesn't already have
+    // doesn't already have, but the binds band3 unregisters
     GeneratedRows(std::span<const RegistryCvar> registry, std::span<const Setting> table);
     GeneratedRows(const GeneratedRows&) = delete;
     GeneratedRows& operator=(const GeneratedRows&) = delete;
 
-    // the rows by category, section and name (Advanced's last).
+    // the rows by category, section and name (Advanced's, then the SDK's, last).
     // Their string_views point into this object.
     std::span<const Setting> Rows() const { return rows_; }
 

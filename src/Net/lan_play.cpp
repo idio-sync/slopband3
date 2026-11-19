@@ -75,6 +75,9 @@ struct State {
     // read each frame by band_size.h, without the lock
     std::atomic<bool> running{false};
     bool announcing = false;
+    // why not, and the name it goes by, for the LAN list's top line
+    Unannounced unannounced = Unannounced::kOffline;
+    std::string name;
     std::string error;
     std::atomic<bool> stopping{false};
     std::thread thread;
@@ -411,6 +414,9 @@ void Run() {
                 reason = WhyNotAnnouncing(game, setting, state.join.Joined(),
                                           !targets.empty());
                 state.announcing = reason.empty();
+                state.unannounced = WhyUnannounced(game, setting, state.join.Joined(),
+                                                   !targets.empty());
+                state.name = game.name;
             }
             if (reason.empty()) Announce(state, state.discovery, game, targets);
             // a change of reason is logged once, as Discord's joinability is
@@ -488,6 +494,7 @@ void Stop() {
     state.clock_port = 0;
     state.running = false;
     state.announcing = false;
+    state.unannounced = Unannounced::kOffline;
     UpdateListening(state, NowUs());
 }
 
@@ -501,6 +508,8 @@ Status GetStatus() {
     status.error = state.error;
     if (!state.running) return status;
     status.announcing = state.announcing;
+    status.unannounced = state.unannounced;
+    status.name = state.name;
     status.hosts = state.hosts->Current(Clock::now());
     status.joined_other = state.join.Joined();
     status.joined_address = state.join.Address();

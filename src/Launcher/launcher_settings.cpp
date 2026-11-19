@@ -1069,6 +1069,7 @@ std::string_view CategoryName(Category category) {
     case Category::kOnline: return "Online";
     case Category::kOtherApps: return "Other Apps";
     case Category::kAdvanced: return "Advanced";
+    case Category::kSdk: return "SDK settings";
     }
     return "";
 }
@@ -1087,6 +1088,9 @@ std::string_view CategoryAbout(Category category) {
     case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
+    case Category::kSdk:
+        return "The recompiler's low-level settings, for testing and troubleshooting: some can stop "
+               "band3 starting, or break the picture or the sound. Reset puts a setting back.";
     }
     return "";
 }
@@ -1270,7 +1274,15 @@ SettingsModel::SettingsModel(std::span<const Setting> table, Environment env, Cv
         const bool on = AsBool(Value(kShowLauncher));
         show_at_startup_ = IsLocked(kShowLauncher) ? on : on && facts->from_config;
     }
+    for (const auto& s : table_) {
+        if (IsSdkRow(s)) opened_[std::string(s.cvar)] = Value(s.cvar);
+    }
     MarkSaved();
+}
+
+bool SettingsModel::AtOpen(std::string_view cvar) const {
+    const auto it = opened_.find(cvar);
+    return it != opened_.end() && Same(cvar, Value(cvar), it->second);
 }
 
 const Setting* SettingsModel::Find(std::string_view cvar) const {
@@ -1436,6 +1448,13 @@ bool SettingsModel::IsChanged(std::string_view cvar) const {
         const CvarFacts* facts = Facts(name);
         return facts && facts->exists && !Same(name, Value(name), EffectiveDefault(name));
     };
+    // the player's: in band3.toml, or set here to other than it was as the
+    // settings opened (stepped away and back isn't a change)
+    if (IsSdkRow(*setting)) {
+        const CvarFacts* facts = Facts(cvar);
+        if (!facts || !changed(cvar)) return false;
+        return facts->from_config || (touched_.contains(cvar) && !AtOpen(cvar));
+    }
     return changed(cvar) || (!setting->companion.empty() && changed(setting->companion));
 }
 
@@ -1457,6 +1476,7 @@ bool SettingsModel::Set(std::string_view cvar, std::string_view value) {
 
     if (!store_.Set(cvar, value)) return false;
     edited_.insert(std::string(cvar));
+    touched_.insert(std::string(cvar));
 
     // turning the presets off (or on) doesn't make them overrides: settings
     // still at the old default follow to the new one
@@ -1472,6 +1492,8 @@ bool SettingsModel::Set(std::string_view cvar, std::string_view value) {
 bool SettingsModel::Reset(std::string_view cvar) {
     const Setting* setting = Find(cvar);
     if (!setting || IsLocked(cvar) || ReadOnly(cvar)) return false;
+    // an SDK row's value band3 set isn't the player's to take back
+    if (IsSdkRow(*setting) && !IsChanged(cvar)) return false;
     auto reset = [this](std::string_view name) {
         const CvarFacts* facts = Facts(name);
         if (!facts || !facts->exists || facts->lock != Lock::kNone) return;
@@ -1486,6 +1508,7 @@ bool SettingsModel::Reset(std::string_view cvar) {
         if (Same(name, Value(name), value) ||
             (deck_toggle ? Set(name, value) : store_.Set(name, value))) {
             edited_.erase(std::string(name));
+            touched_.insert(std::string(name));
         }
     };
     reset(cvar);
@@ -1646,6 +1669,8 @@ bool SettingsModel::HasUnsavedChanges() const {
     if (show_at_startup_ != saved_show_at_startup_) return true;
     for (const auto& s : table_) {
         if (!Available(s) || IsLocked(s.cvar) || ReadOnly(s.cvar)) continue;
+        // what band3 set while running isn't the player's to save
+        if (IsSdkRow(s) && !touched_.contains(s.cvar)) continue;
         const auto it = saved_.find(s.cvar);
         if (it == saved_.end() || !Same(s.cvar, Value(s.cvar), it->second)) return true;
     }
@@ -1680,6 +1705,20 @@ std::vector<ConfigEdit> SettingsModel::Edits() const {
             edits.push_back({std::string(s.cvar), ConfigValue(show_at_startup_)});
             continue;
         }
+        // an SDK setting the player didn't touch keeps its key, or its lack of
+        // one, as does one they touched that's as it was when last saved (or
+        // loaded); one that's back as it was as the settings opened, without a
+        // key then, goes back to none, whatever its value
+        if (IsSdkRow(s)) {
+            if (!touched_.contains(s.cvar)) continue;
+            const auto saved = saved_.find(s.cvar);
+            if (saved != saved_.end() && Same(s.cvar, Value(s.cvar), saved->second)) continue;
+            const CvarFacts* facts = Facts(s.cvar);
+            const bool keyless = facts && !facts->from_config && AtOpen(s.cvar);
+            const bool changed = !keyless && !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
+            edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
+            continue;
+        }
         const bool changed = !Same(s.cvar, Value(s.cvar), EffectiveDefault(s.cvar));
         edits.push_back({std::string(s.cvar), changed ? TypedValue(s) : std::nullopt});
     }
@@ -1690,7 +1729,7 @@ SaveResult SettingsModel::Save(const std::filesystem::path& file) {
     const auto edits = Edits();
     SaveResult result = SaveConfigFile(file, edits);
     if (!result.ok) return result;
-    // into the cvar as well as the file, so F4's "Save to config" keeps it
+    // into the cvar as well as the file, so the row and the cvar agree
     const Setting* show = Find(kShowLauncher);
     if (show && Available(*show) && !IsLocked(kShowLauncher)) {
         store_.Set(kShowLauncher, show_at_startup_ ? "true" : "false");

@@ -57,6 +57,12 @@ struct OnlineHost {
     // Liveless' join from outside the game's menus (liveless_join::GetStatus):
     // a LAN join's banners follow its wait for the game to go online
     std::function<ui::JoinWait()> join_wait;
+    // the overshell's LAN Play asked for LAN GAMES (true once a request), and
+    // what it does first: whether the game is online, and taking it online
+    // (online::GoOnline: an error, or empty once asked)
+    std::function<bool()> lan_play_requested;
+    std::function<bool()> game_online;
+    std::function<std::string()> go_online;
     // the port this game plays online on (liveless_port)
     std::function<int()> liveless_port;
 };
@@ -79,12 +85,6 @@ struct InGameHost {
     std::function<void()> restart;
     // the game window's native handle (an HWND), for which monitor it's on
     std::function<void*()> native_window;
-    // "Every SDK setting": the SDK's own settings menu, which band3 opens and
-    // closes. Opening or closing a dialog can't happen while the dialogs draw,
-    // so the app defers both.
-    std::function<void()> open_all_settings;
-    std::function<void()> close_all_settings;
-    std::function<bool()> all_settings_open;
     // the pause menu's Instrument Lab, and the menu shortcut's Instrument Lab
     // chord (both stick clicks and LB), seen while the menu has the
     // controllers
@@ -122,8 +122,7 @@ struct InGameHost {
 // Leaving saves band3.toml as the launcher does: only overrides, other keys
 // kept. Start goes straight back to the game.
 //
-// While any of it is open (the SDK's menu too, when band3 opened it), the
-// game reads no input: it holds the input system's UI blocker, as the Rooms
+// While any of it is open, the game reads no input: it holds the input system's UI blocker, as the Rooms
 // panel does, so the keyboard and the controllers drive the menus alone, read
 // by the menus themselves. It shows nothing while the launcher is up
 // (Band3App doesn't open it).
@@ -143,8 +142,7 @@ public:
     ~InGameSettingsDialog() override;
 
     // Escape: opens the pause menu, or goes back a step: from the pause menu
-    // to the game, from the settings to the pause menu (saving), from the
-    // SDK's menu to the pause menu
+    // to the game, from the settings to the pause menu (saving)
     void TogglePause();
     // F10 (bind_liveless_rooms): opens the Rooms menu, or closes it
     void ToggleRooms();
@@ -165,8 +163,6 @@ private:
         kRooms,
         // the sign-in screen the game asked for, or the pause menu's Profiles
         kProfiles,
-        // the SDK's settings menu, which band3 opened: only the note over it
-        kAllSettings,
     };
     void SetView(View view);
 
@@ -179,12 +175,12 @@ private:
     void EnsureModel();
     SaveResult Save();
 
-    // the note over the SDK's settings menu while it's open
-    void DrawAllSettingsNote(ImGuiIO& io);
-
     // the Rooms menu; `from_pause`: its Back goes to the pause menu, else to the game
     void OpenRooms(bool from_pause);
     void CloseRooms();
+    // the overshell's LAN Play: the game taken online if it isn't, then the
+    // Rooms menu on LAN GAMES, its Back to the game
+    void OpenLanPlay(ui::OnlineClock::time_point now);
     // Discord's and Rooms' status this frame: banners, and the request box
     void PollOnline(ui::OnlineClock::time_point now);
     void SyncRequestBox(const discord_join::Status& status);
@@ -219,8 +215,6 @@ private:
     // the bind was pressed while a menu was open: go back once the frame
     // knows whether a prompt had Escape
     bool back_requested_ = false;
-    // kAllSettings: the SDK's menu has opened since it was asked for
-    bool all_settings_seen_ = false;
 
     RexCvarStore store_;
     std::unique_ptr<GeneratedRows> generated_;

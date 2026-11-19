@@ -24,6 +24,15 @@ FetchContent_Declare(tomlplusplus
 )
 FetchContent_MakeAvailable(tomlplusplus)
 
+# src/Launcher/key_names.cpp names ImGui's keys: imgui.h for its ImGuiKey enum
+# alone (nothing of ImGui is built or linked), the version the SDK ships
+FetchContent_Declare(imgui
+    URL https://codeload.github.com/ocornut/imgui/tar.gz/refs/tags/v1.92.5
+    URL_HASH SHA256=0eb50fe9aeba1a51f96b5843c7f630a32ed2e9362d693c61b87e4fa870cf826d
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
 add_executable(band3_tests
     main.cpp
     instruments_test.cpp
@@ -111,7 +120,6 @@ add_executable(band3_tests
     game_overlay_paths_test.cpp
     enumerated_items_test.cpp
     legacy_options_test.cpp
-    overlay_watch_test.cpp
     achievement_banners_test.cpp
     window_capture_test.cpp
     save_import_test.cpp
@@ -125,6 +133,7 @@ add_executable(band3_tests
     modifiers_test.cpp
     casual_timing_test.cpp
     overshell_pc_menu_test.cpp
+    overshell_lan_play_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -168,6 +177,8 @@ add_executable(band3_tests
     hub_model_test.cpp
     game_search_test.cpp
     generated_rows_test.cpp
+    key_names_test.cpp
+    key_capture_test.cpp
     settings_reference_test.cpp
     config_file_test.cpp
     relaunch_test.cpp
@@ -223,6 +234,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
+    ${BAND3_ROOT}/src/Game/overshell_lan_play.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
@@ -256,6 +268,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/game_data_check.cpp
     ${BAND3_ROOT}/src/Launcher/game_search.cpp
     ${BAND3_ROOT}/src/Launcher/generated_rows.cpp
+    ${BAND3_ROOT}/src/Launcher/key_names.cpp
+    ${BAND3_ROOT}/src/Launcher/key_capture.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp
@@ -365,6 +379,7 @@ target_include_directories(band3_tests PRIVATE
     ${BAND3_ROOT}
     ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty
 )
+target_include_directories(band3_tests SYSTEM PRIVATE ${imgui_SOURCE_DIR})
 target_link_libraries(band3_tests PRIVATE tomlplusplus::tomlplusplus)
 
 # src/Content/package_scan.cpp scans folders on threads of its own

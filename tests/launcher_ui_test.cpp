@@ -283,6 +283,60 @@ TEST_CASE("holding Start a second is a held Start") {
     CHECK(pad.HeldStart());
 }
 
+TEST_CASE("a frame that read no controllers isn't a reading") {
+    const auto reading = [](uint16_t buttons) {
+        NavPad p;
+        p.buttons = buttons;
+        return std::vector<NavPad>{p};
+    };
+    const std::vector<NavPad> none;
+
+    SUBCASE("a menu's first frame reading none: the A that opened it waits to be let go") {
+        // the overshell's A still down as the menu opens, the game holding the input lock
+        PadActions pad;
+        CHECK(pad.Step(none, 0.0).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.02).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.04).empty());
+        CHECK(pad.Step(reading(0), 0.1).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.2) == std::vector<Action>{Action::kSelect});
+    }
+    SUBCASE("held from the first reading: ignored until let go") {
+        PadActions pad;
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.0).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.1).empty());
+        CHECK(pad.Step(reading(0), 0.2).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.3) == std::vector<Action>{Action::kSelect});
+    }
+    SUBCASE("a press after the first reading selects, once, through frames that read none") {
+        PadActions pad;
+        CHECK(pad.Step(reading(0), 0.0).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.1) == std::vector<Action>{Action::kSelect});
+        CHECK(pad.Step(none, 0.12).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.14).empty());
+        CHECK(pad.Step(reading(0), 0.2).empty());
+        CHECK(pad.Step(reading(xbox::kButtonA), 0.3) == std::vector<Action>{Action::kSelect});
+    }
+    SUBCASE("a held direction doesn't fire again across a frame that read none") {
+        PadActions pad;
+        CHECK(pad.Step(reading(0), 0.0).empty());
+        CHECK(pad.Step(reading(xbox::kDpadDown), 0.1) == std::vector<Action>{Action::kDown});
+        CHECK(pad.Step(none, 0.15).empty());
+        CHECK(pad.Step(reading(xbox::kDpadDown), 0.2).empty());
+    }
+    SUBCASE("no controller at all (the keyboard alone): nothing, ever") {
+        PadActions pad;
+        for (int i = 0; i < 10; i++) CHECK(pad.Step(none, i * 0.1).empty());
+        CHECK_FALSE(pad.HeldStart());
+    }
+    SUBCASE("several controllers read as one") {
+        PadActions pad;
+        NavPad a, b;
+        CHECK(pad.Step(std::vector<NavPad>{a, b}, 0.0).empty());
+        b.buttons = xbox::kButtonB;
+        CHECK(pad.Step(std::vector<NavPad>{a, b}, 0.1) == std::vector<Action>{Action::kBack});
+    }
+}
+
 TEST_CASE("every part of the skin has somewhere to come from") {
     for (size_t i = 0; i < kSkinPartCount; i++) {
         bool found = false;

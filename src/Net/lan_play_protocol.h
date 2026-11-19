@@ -148,9 +148,14 @@ struct GameInfo {
     uint16_t liveless_port = 9103;
 };
 
-// Why this game isn't announced now, or empty when it is. `setting` is
+// Why this game isn't announced now, kNone when it is. `setting` is
 // lan_play_announce; `joined_other`, that it's in another game's band (JoinState);
-// `private_network`, that AnnounceTargets has somewhere to send.
+// `private_network`, that AnnounceTargets has somewhere to send. The first that
+// holds, in this order.
+enum class Unannounced { kNone, kSettingOff, kOffline, kJoinedOther, kInSong, kBandFull, kNoPrivateNetwork };
+Unannounced WhyUnannounced(const GameInfo& game, bool setting, bool joined_other,
+                           bool private_network);
+// The same in the log's words, or empty when it's announced
 std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
                              bool private_network);
 

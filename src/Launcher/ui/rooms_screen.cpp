@@ -31,9 +31,18 @@ void RoomsScreen::Show(bool from_game) {
     selected_ = 0;
     typing_ = false;
     lan_ = false;
+    lan_only_ = false;
+    going_online_until_ = -1;
     note_.clear();
     glide_.Reset();
     Restart();
+}
+
+void RoomsScreen::ShowLan(bool from_game, bool going_online) {
+    Show(from_game);
+    if (going_online) going_online_until_ = ImGui::GetTime() + kGoingOnlineFor;
+    OpenLan();
+    lan_only_ = true;
 }
 
 void RoomsScreen::Restart() {
@@ -81,17 +90,7 @@ void RoomsScreen::Pick(RoomsItem item) {
         Restart();
         ShowSteamKeyboard();
         break;
-    case RoomsItem::kLanGames:
-        lan_ = true;
-        lan_selected_ = 0;
-        lan_session_ = 0;
-        lan_first_ = 0;
-        lan_glide_.Reset();
-        // this frame's help and list draw from the rows
-        RefreshLan();
-        note_.clear();
-        Restart();
-        break;
+    case RoomsItem::kLanGames: OpenLan(); break;
     case RoomsItem::kCheckPort:
         note_ = host_.check_port ? host_.check_port() : std::string();
         break;
@@ -104,8 +103,22 @@ void RoomsScreen::Pick(RoomsItem item) {
     }
 }
 
+void RoomsScreen::OpenLan() {
+    lan_ = true;
+    lan_selected_ = 0;
+    lan_session_ = 0;
+    lan_first_ = 0;
+    lan_glide_.Reset();
+    // this frame's help and list draw from the rows
+    RefreshLan();
+    note_.clear();
+    Restart();
+}
+
 void RoomsScreen::RefreshLan() {
-    lan_rows_ = LanRows(host_.lan_status ? host_.lan_status() : lan::Status{});
+    const lan::Status status = host_.lan_status ? host_.lan_status() : lan::Status{};
+    lan_rows_ = LanRows(status);
+    lan_line_ = LanShownLine(status, going_online_until_ >= 0 && ImGui::GetTime() < going_online_until_);
     // the host selected keeps the bar as others come and go above it
     const int count = int(lan_rows_.size());
     for (int i = 0; lan_session_ != 0 && i < count; i++) {
@@ -125,6 +138,11 @@ void RoomsScreen::HandleLan(Action action) {
         break;
     case Action::kSelect: PickLan(lan_selected_); break;
     case Action::kBack:
+        // opened on the list (the overshell's LAN Play): back where that was
+        if (lan_only_) {
+            if (host_.back) host_.back();
+            break;
+        }
         // back to the menu, LAN GAMES still selected
         lan_ = false;
         Restart();
@@ -167,7 +185,7 @@ void RoomsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
 
     // input: the controllers, then the keyboard; whichever was used last picks the hints
     const bool first = ImGui::GetFrameCount() <= shown_frame_ + 1;
-    std::vector<Action> actions = pads_.Step(CombinedPads(pads), NowSeconds());
+    std::vector<Action> actions = pads_.Step(pads, NowSeconds());
     if (!actions.empty()) keyboard_hints_ = false;
     if (first) {
         // the keys that opened it
@@ -333,15 +351,24 @@ void RoomsScreen::DrawLan(ImDrawList* dl, const Page& page, const ImGuiIO& io) {
         waiting ? WrapText(detail_style, lan_rows_[0].detail, inner) : std::vector<std::string>{};
     const float row_h = waiting ? 34 + (text::kChip + 5) * float((std::max)(size_t(1), waiting_detail.size())) + 4
                                 : kLanRowHeight;
+    // whether others can join this game, under the heading as the menu's detail
+    const std::vector<std::string> shown_line = WrapText(detail_style, lan_line_, inner);
 
     // heights at 1280x720, as the menu's
-    const float rows_top = kTop + 40 + 30 + 14;
+    const float line_top = kTop + 40 + 30;
+    const float rows_top = line_top + (text::kChip + 5) * float(shown_line.size()) + 14;
     const float bottom = rows_top + row_h * float(shown) + 24;
     DrawPanel(dl, page.At(kLeft, kTop), page.At(kRight, bottom), skin_);
     const float cx = page.At((kLeft + kRight) * 0.5f, 0).x;
     const std::string_view label = RoomsItemLabel(RoomsItem::kLanGames);
     PaintText(dl, ImVec2(cx - TextWidth(label_style, label) * 0.5f, page.At(0, kTop + 40).y), label_style,
               color::kText, label);
+    float line_y = line_top;
+    for (const std::string& line : shown_line) {
+        PaintText(dl, ImVec2(cx - TextWidth(detail_style, line) * 0.5f, page.At(0, line_y).y), detail_style,
+                  color::kBody, line);
+        line_y += text::kChip + 5;
+    }
 
     const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
     const bool clicked = Clicked();

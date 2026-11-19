@@ -27,8 +27,8 @@ struct PathDefaults {
     std::filesystem::path user_data_root;
 };
 
-// band3's settings in the registry (Band3/...), for the in-game settings'
-// generated rows; commands left out
+// every setting in the registry, band3's (Band3/...) and the SDK's, for the
+// settings' generated rows (generated_rows.h places them); commands left out
 std::vector<RegistryCvar> ReadRegistry();
 
 // Writes the settings reference (settings_reference.h) to `path`, from the
@@ -45,8 +45,8 @@ bool WriteSettingsReference(const std::filesystem::path& path);
 // read when the settings first open, with what the game started with
 // (settings::StartupValue) and what it reads only then
 // (settings::ReadAtStartupOnly); `config_path` is band3.toml, which says
-// whether the startup box was ticked (in game the cvar's source may be the
-// launcher's save rather than the file).
+// whether the startup box was ticked and which keys it has (from_config: in
+// game the cvar's source may be the launcher's save rather than the file).
 Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& paths,
                             const std::filesystem::path& anchor, Where where,
                             const std::filesystem::path& config_path = {});

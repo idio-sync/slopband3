@@ -1,5 +1,6 @@
 #include "binds.h"
 
+#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -16,19 +17,22 @@
 #include <vector>
 
 #include "bind_table.h"
+#include "key_capture.h"
 #include "src/sdk_compat/cvar.h"
 
-// the keys, as v0.10's binds named them (rex::ui::RegisterBind's defaults)
-REXCVAR_DEFINE_STRING(bind_pause_menu, "Escape", "Band3/Keys",
+// the keys, as v0.10's binds named them (rex::ui::RegisterBind's defaults), in
+// the category v0.10 gave them: the SDK settings page's Keys, where a row
+// waits for a key (generated_rows.h)
+REXCVAR_DEFINE_STRING(bind_pause_menu, "Escape", "Input/Keybinds/System",
                       "Key that opens band3's pause menu (Settings, Instrument Lab, Quit)");
-REXCVAR_DEFINE_STRING(bind_instrument_lab, "F6", "Band3/Keys", "Key that toggles the Instrument Lab");
-REXCVAR_DEFINE_STRING(bind_native_view, "F9", "Band3/Keys", "Key that toggles the native view (experimental)");
-REXCVAR_DEFINE_STRING(bind_renderer, "F8", "Band3/Keys",
+REXCVAR_DEFINE_STRING(bind_instrument_lab, "F6", "Input/Keybinds/System", "Key that toggles the Instrument Lab");
+REXCVAR_DEFINE_STRING(bind_native_view, "F9", "Input/Keybinds/System", "Key that toggles the native view (experimental)");
+REXCVAR_DEFINE_STRING(bind_renderer, "F8", "Input/Keybinds/System",
                       "Key that switches between the native and the emulated GPU's picture (renderer both only)");
-REXCVAR_DEFINE_STRING(bind_liveless_rooms, "F10", "Band3/Keys", "Key that opens or closes the Liveless Rooms menu");
-REXCVAR_DEFINE_STRING(bind_music_video_earlier, "LBracket", "Band3/Keys",
+REXCVAR_DEFINE_STRING(bind_liveless_rooms, "F10", "Input/Keybinds/System", "Key that opens or closes the Liveless Rooms menu");
+REXCVAR_DEFINE_STRING(bind_music_video_earlier, "LBracket", "Input/Keybinds/System",
                       "Key that shows the playing music video 50 ms earlier");
-REXCVAR_DEFINE_STRING(bind_music_video_later, "RBracket", "Band3/Keys",
+REXCVAR_DEFINE_STRING(bind_music_video_later, "RBracket", "Input/Keybinds/System",
                       "Key that shows the playing music video 50 ms later");
 
 namespace band3::binds {
@@ -47,6 +51,10 @@ std::vector<std::string> g_pending_names;
 std::vector<rex::VirtualKey> g_pending_keys;
 std::vector<std::function<void()>> g_pending_work;
 
+// ImGui's frame as the bind runner last drew, for the key listener, which runs
+// outside ImGui's frame (launcher::KeyCaptureActive takes it)
+std::atomic<int> g_frame{0};
+
 rex::VirtualKey ParseKey(std::string_view name);
 
 class BindRunner final : public rex::ui::ImGuiDialog {
@@ -55,6 +63,7 @@ class BindRunner final : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO&) override {
+    g_frame.store(ImGui::GetFrameCount(), std::memory_order_relaxed);
     std::vector<std::string> names;
     std::vector<rex::VirtualKey> keys;
     std::vector<std::function<void()>> work;
@@ -101,8 +110,21 @@ class KeyListener final : public rex::ui::IUIEventListener {
  public:
   void OnUIEvent(const rex::ui::UIEvent&) override {}
   void OnInputEvent(rex::InputEvent& event) override {
+    using Type = rex::InputEvent::Type;
+    // a key bind's settings row waiting for a key (launcher/key_capture.h):
+    // the press is the row's, which reads it from ImGui (fed whatever a
+    // listener marks), so no bind, the SDK's or the game's keyboard takes it,
+    // nor its repeats until it comes up
+    if (event.type == Type::kKeyUp) guard_.Up(uint16_t(event.key));
+    if (event.type == Type::kFocusLost) guard_.Clear();
+    if (event.type == Type::kKeyDown &&
+        guard_.Down(uint16_t(event.key), event.repeat,
+                    launcher::KeyCaptureActive(g_frame.load(std::memory_order_relaxed)))) {
+      event.handled = true;
+      return;
+    }
     // a key keyboard search took (typing in the song list) isn't a bind's
-    if (event.type != rex::InputEvent::Type::kKeyDown || event.handled) return;
+    if (event.type != Type::kKeyDown || event.handled) return;
     // keys typed into a text field are the field's
     if (ImGuiWantsText() || event.key == rex::VirtualKey::kNone) return;
     // a bound key is band3's, its repeats too: the game's keyboard and the
@@ -115,6 +137,8 @@ class KeyListener final : public rex::ui::IUIEventListener {
 
  private:
   bool ImGuiWantsText() const { return g_ui && g_ui->GetImGuiIO().WantTextInput; }
+
+  launcher::BindGuard guard_;
 };
 
 KeyListener g_listener;

@@ -86,6 +86,20 @@ struct FlagEntry {
 // band3's own entries, sources brought up to date
 std::vector<FlagEntry>& GetRegistry();
 
+// The SDK's own settings, as v0.10's registry listed them beside band3's (the
+// settings page's Every SDK setting, the settings reference): every registered
+// setting no band3 entry is, sorted by name. Each is named as band3.toml keeps
+// it: its v0.10 name where band3 reads that one (audio_mute), else its full
+// name (gpu.vsync), which the SDK's loader reads quoted as band3 writes it. Its
+// category is its owner's scope, but a key setting's is v0.10's for binds:
+// Input/Keybinds/Controller for the pad's keys (hid.keybind_*), lists of
+// chords, Input/Keybinds/System for any other.
+std::vector<FlagEntry> SdkRegistry();
+
+// the full name of the setting a name reaches (band3's, an old name, the SDK's
+// by a unique last part), empty for none
+std::string FullName(std::string_view name);
+
 // forgets a band3 entry (its setting stays in the SDK registry)
 void UnregisterFlag(std::string_view name);
 

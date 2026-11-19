@@ -32,6 +32,12 @@
 // it started are locked, and leaving with changes that wait for a restart
 // says so.
 //
+// Advanced's last row, Every SDK setting, asks first, then shows the SDK's
+// own settings (Category::kSdk) as a page under Advanced: the category list
+// gains it below Advanced while it's open, and B goes back to that row. A key
+// bind's row (Widget::kKey) waits for a key when selected (key_capture.h); a
+// controller key's (kKeyList) for a chord, which it adds or takes out.
+//
 // Driven by controllers, the keyboard and the mouse alike (navigation.h's
 // actions); draws over the whole window.
 
@@ -64,7 +70,6 @@ struct SettingsScreenHost {
     std::function<void()> characters_list;
     // the Game data folder row opens Find Rock Band 3 (the launcher's)
     std::function<void()> find_game;
-    std::function<void()> sdk_settings;
     // in game: restarts band3 now, for changes that wait for the next start
     std::function<void()> restart;
     // the launcher's Go back row: the commit it goes back to ("" while there's
@@ -87,11 +92,9 @@ public:
 
     // starts on `category`'s rows
     void Open(Category category);
-    // shown again where it was left: the press that opened it isn't one
-    void Show() {
-        pads_ = PadActions{};
-        shown_frame_ = ImGui::GetFrameCount();
-    }
+    // shown again where it was left: the press that opened it isn't one, and
+    // a key bind's row left waiting for a key waits no more
+    void Show();
     // leaving as B would on the categories: saves, then `left`
     void RequestLeave();
     // B or Escape, from elsewhere (the pause menu's bind when it isn't Escape)
@@ -168,6 +171,17 @@ private:
     void OpenSearch();
     void CloseSearch();
     void SetCategory(Category category);
+    // Every SDK setting's box, and the page it shows (Category::kSdk); back
+    // from the page to Advanced, on that row
+    void AskSdkPage();
+    void OpenSdkPage();
+    void LeaveSdkPage();
+    // a key bind's row waiting for a key: starts, takes this frame's key
+    // (keyboard only), stops
+    void StartCapture(const Row& row);
+    void TakeCapturedKey();
+    void EndCapture();
+    bool Capturing(const Row& row) const;
     void Leave(After after);
     void Finish(After after);
     void TakeFolderPick();
@@ -223,6 +237,10 @@ private:
     OnScreenKeyboard keyboard_;
     std::optional<DropList> drop_;
     std::optional<Box> box_;
+    // the key bind's row waiting for a key, and the frame its wait ended in
+    // (whose click or key was the wait's, not the screen's)
+    std::optional<Row> capture_;
+    int capture_ended_frame_ = -1;
 
     // the input
     PadActions pads_;
@@ -270,6 +288,11 @@ private:
     // a left click this frame, but not the one that opened what's on top
     bool Clicked() const {
         return ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetFrameCount() != opened_frame_;
+    }
+    // nothing on top has the mouse: no box, keyboard, list or wait for a key
+    // (nor the frame a wait ended in)
+    bool Free() const {
+        return !box_ && !typing_ && !drop_ && !capture_ && ImGui::GetFrameCount() != capture_ended_frame_;
     }
 
     // this frame's layout, for the mouse: the 1280x720 page's origin and scale

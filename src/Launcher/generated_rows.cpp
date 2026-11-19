@@ -13,6 +13,18 @@ constexpr std::string_view kAdvancedPrefix = "Advanced/";
 // shown or logged (SettingsModel::Secret)
 constexpr std::string_view kSecrets[] = {"lastfm_api_secret"};
 
+// the key binds' registry category, or a part of its path: "Keybinds" in
+// rex/ui/keybinds.h; "Input/Keybinds/System" (band3's and the SDK's binds) and
+// "Input/Keybinds/Controller" (mnk_mode's pad buttons) in the SDK as built
+constexpr std::string_view kKeybinds = "Keybinds";
+constexpr std::string_view kControllerKeybinds = "Input/Keybinds/Controller";
+constexpr std::string_view kSystemKeybinds = "Input/Keybinds/System";
+
+// the SDK's binds band3 unregisters as its dialogs are made (Band3App::
+// CreateSettings): their overlays are gone, so their keys do nothing
+constexpr std::string_view kDroppedBinds[] = {"bind_settings", "bind_debug_overlay",
+                                              "bind_console", "bind_achievements"};
+
 // where a registry category's rows go: the first that starts it
 struct RegistryPlace {
     std::string_view prefix;
@@ -31,8 +43,37 @@ constexpr RegistryPlace kRegistryPlaces[] = {
 
 }
 
+KeybindKind KeybindKindOf(std::string_view category) {
+    bool keybinds = false;
+    for (std::string_view rest = category; !keybinds;) {
+        const size_t slash = rest.find('/');
+        keybinds = rest.substr(0, slash) == kKeybinds;
+        if (slash == std::string_view::npos) break;
+        rest.remove_prefix(slash + 1);
+    }
+    if (!keybinds) return KeybindKind::kNone;
+    return category == kControllerKeybinds ? KeybindKind::kKeyList : KeybindKind::kKey;
+}
+
+std::string KeybindsSection(std::string_view category) {
+    if (category == kControllerKeybinds) return std::string(kControllerKeysSection);
+    if (category == kKeybinds || category == kSystemKeybinds) return std::string(kKeysSection);
+    const size_t slash = category.rfind('/');
+    const std::string_view last = slash == std::string_view::npos ? category : category.substr(slash + 1);
+    return std::string(kKeysSection) + " (" + std::string(last) + ")";
+}
+
 std::optional<RowPlace> PlaceFor(std::string_view category) {
-    if (!category.starts_with(kBand3)) return std::nullopt;
+    // band3's, though none of its settings is in "Band3" itself
+    if (category == kBand3.substr(0, kBand3.size() - 1)) return std::nullopt;
+    // the SDK's, on their own page: a section per registry category, the key
+    // binds' (band3's too) named for what they are
+    if (!category.starts_with(kBand3)) {
+        if (KeybindKindOf(category) != KeybindKind::kNone) {
+            return RowPlace{Category::kSdk, KeybindsSection(category)};
+        }
+        return RowPlace{Category::kSdk, category.empty() ? "Other" : std::string(category)};
+    }
     const std::string_view rest = category.substr(kBand3.size());
     if (rest.empty() || rest == "Advanced/Retired") return std::nullopt;
     if (rest == "Advanced") return RowPlace{Category::kAdvanced, "Other"};
@@ -57,6 +98,11 @@ std::optional<RowPlace> PlaceFor(std::string_view category) {
     return RowPlace{Category::kAdvanced, std::string(rest)};
 }
 
+bool SectionBefore(std::string_view a, std::string_view b) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
+    return std::ranges::lexicographical_compare(a, b, {}, lower, lower);
+}
+
 std::string_view GeneratedRows::Keep(std::string text) {
     return strings_.emplace_back(std::move(text));
 }
@@ -70,11 +116,14 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
     std::vector<Placed> placed;
     for (const RegistryCvar& cvar : registry) {
         if (FindSetting(table, cvar.name)) continue;
+        if (std::ranges::find(kDroppedBinds, cvar.name) != std::end(kDroppedBinds)) continue;
         if (auto place = PlaceFor(cvar.category)) placed.push_back({&cvar, std::move(*place)});
     }
     std::ranges::sort(placed, [](const Placed& a, const Placed& b) {
-        return std::tie(a.place.category, a.place.section, a.cvar->name) <
-               std::tie(b.place.category, b.place.section, b.cvar->name);
+        if (a.place.category != b.place.category) return a.place.category < b.place.category;
+        if (SectionBefore(a.place.section, b.place.section)) return true;
+        if (SectionBefore(b.place.section, a.place.section)) return false;
+        return a.cvar->name < b.cvar->name;
     });
 
     for (const Placed& p : placed) {
@@ -86,7 +135,9 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                     .widget = Widget::kText,
                     .renderers = p.place.renderers};
         row.label = row.cvar;
-        row.command_line_only = c.lifecycle == Lifecycle::kInitOnly;
+        // the SDK's are changed on the launcher, for the next start, as its
+        // own settings window let them be (SettingsModel::ReadOnly in game)
+        row.command_line_only = c.lifecycle == Lifecycle::kInitOnly && !IsSdkRow(row);
         const bool bounded = c.min && c.max && *c.min < *c.max;
         switch (c.type) {
         case ValueType::kBool: row.widget = Widget::kCheckbox; break;
@@ -107,6 +158,9 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
                 }
                 row.widget = Widget::kCombo;
                 row.choices = choices;
+            } else if (const KeybindKind kind = KeybindKindOf(c.category);
+                       kind != KeybindKind::kNone && IsSdkRow(row)) {
+                row.widget = kind == KeybindKind::kKeyList ? Widget::kKeyList : Widget::kKey;
             } else if (std::ranges::find(kSecrets, row.cvar) != std::end(kSecrets)) {
                 row.widget = Widget::kPassword;
             }

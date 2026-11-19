@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <vector>
 #include "src/Launcher/device_view_model.h"
 
@@ -68,7 +69,15 @@ private:
 // count only once let go and pressed again.
 class PadActions {
 public:
+    // one controller's reading
     std::vector<Action> Step(const NavPad& pad, double now);
+    // this frame's readings, all the controllers as one (CombinePads). A frame
+    // with none (no controller, or the in-game menus' frame the game had the
+    // input lock) isn't a reading: nothing happens and nothing changes, so a
+    // menu whose first frame read none still primes on the first that did,
+    // ignoring the A that opened it, and a press doesn't count twice across
+    // such a frame. The keyboard alone (no controller) gives nothing here
+    std::vector<Action> Step(std::span<const NavPad> pads, double now);
     // a held Start (stops a controller's test)
     bool HeldStart() const { return held_start_; }
 

@@ -37,6 +37,7 @@ Standard library only.
 """
 
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -89,7 +90,7 @@ def binaries(build_dir):
     if exe not in names:
         sys.exit(f"no band3 in {build_dir}: build it first")
     libs = [n for n in names
-            if n.endswith(".dll") or n.endswith(".so") or ".so." in n]
+            if n.endswith((".dll", ".so", ".dylib")) or ".so." in n]
     if not libs:
         sys.exit(f"no rexruntime library beside band3 in {build_dir}")
     return [exe, *libs], windows
@@ -159,12 +160,48 @@ def older_cpu_build(build_dir):
         return any(line.startswith("CMAKE_CXX_FLAGS:") and "x86-64-v2" in line for line in f)
 
 
-def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False):
+def target_platform(build_dir):
+    """(system, processor) the build folder was configured for: ("Linux",
+    "aarch64"), ("Darwin", "arm64"), ("Windows", "AMD64")... From CMake's
+    CMakeFiles/<version>/CMakeSystem.cmake, which a toolchain file's target is
+    in too, and the cache's CMAKE_OSX_ARCHITECTURES, which overrides a Mac's."""
+    found = {}
+    files = glob.glob(os.path.join(build_dir, "CMakeFiles", "*", "CMakeSystem.cmake"))
+    for path in sorted(files)[-1:]:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for m in re.finditer(r'set\((CMAKE_SYSTEM_NAME|CMAKE_SYSTEM_PROCESSOR) "([^"]*)"\)',
+                                 f.read()):
+                found[m.group(1)] = m.group(2)
+    cache = os.path.join(build_dir, "CMakeCache.txt")
+    if os.path.isfile(cache):
+        with open(cache, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("CMAKE_OSX_ARCHITECTURES:") and line.split("=", 1)[1].strip():
+                    found["CMAKE_SYSTEM_PROCESSOR"] = line.split("=", 1)[1].strip()
+    return found.get("CMAKE_SYSTEM_NAME", ""), found.get("CMAKE_SYSTEM_PROCESSOR", "")
+
+
+def is_arm(processor):
+    return processor.lower() in ("aarch64", "arm64")
+
+
+def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
+           system="", processor=""):
+    arm = is_arm(processor)
+    mac = system == "Darwin"
     lines = [
         f"band3 {commit}{' (with uncommitted changes)' if dirty else ''}: "
         "Rock Band 3, recompiled for PC.",
         "",
     ]
+    if arm or mac:
+        what = "Apple Silicon Macs" if mac else "64-bit ARM Linux"
+        lines += [
+            f"UNTESTED: a build for {what}. It compiles, but nobody has run it yet, so",
+            "expect it not to start or to misbehave. Reports of what happens, with the",
+            "log, are welcome.",
+            "",
+        ]
     if older_cpus:
         lines += [
             "An unsupported build for processors without AVX2. It needs SSE4.2: an Intel",
@@ -174,7 +211,7 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False):
             "",
         ]
     lines += ["Before the first start:"]
-    if not older_cpus:
+    if not older_cpus and not arm:
         lines += [
             "- band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation)",
             "  or newer, or an AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons",
@@ -184,6 +221,11 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False):
         lines += [
             "- Install the Microsoft Visual C++ Redistributable (x64), a recent one:",
             f"  {VC_REDIST_URL}",
+        ]
+    elif mac:
+        lines += [
+            "- For music videos, install FFmpeg (brew install ffmpeg); the log says which",
+            "  library band3 looks for if it's missing.",
         ]
     elif not own_ffmpeg:
         lines += [
@@ -259,9 +301,10 @@ def main(argv):
         z.write(os.path.join(REPO, "LICENSE.md"), "band3/LICENSE.md")
         for license_name, text in third_party_licenses(build_dir).items():
             write_text(z, f"band3/licenses/{license_name}", text)
+        system, processor = target_platform(build_dir)
         write_text(z, "band3/README.txt", readme(commit, full_commit, windows, dirty,
                                                  any(f.startswith("libavcodec.so.") for f in files),
-                                                 older_cpu_build(build_dir)))
+                                                 older_cpu_build(build_dir), system, processor))
         # last, so it lists every other entry
         listed = [n.removeprefix("band3/") for n in z.namelist()
                   if n.startswith("band3/") and not n.endswith("/")]

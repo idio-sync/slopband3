@@ -191,6 +191,124 @@ TEST_CASE("ContextOfRegister") {
   CHECK(found.r1.u32 == 0x7000F000u);
 }
 
+namespace {
+
+// an SDK module's settings, as the test process doesn't have them: registered
+// once, for the life of the process
+struct SdkPageSettings {
+  rex::SettingOwner owner{"tsdk"};
+  rex::Setting<bool> flag{&owner, "flag", false, "A flag of the SDK's"};
+  rex::Setting<std::string> pause_key{&owner, "pause_key", "F4", "A key of the SDK's", rex::kKeyChord};
+  rex::SettingOwner hid{"hid"};
+  rex::Setting<std::string> keybind_a{&hid, "keybind_a", "Semicolon,Space", "The pad's A", rex::kKeyChord};
+
+  static SdkPageSettings& Get() {
+    static SdkPageSettings* const s = [] {
+      auto* made = new SdkPageSettings;
+      REQUIRE(static_cast<bool>(rex::GetSettingsRegistry().Register(made->owner)));
+      if (!rex::GetSettingsRegistry().Find("hid.keybind_a")) {
+        REQUIRE(static_cast<bool>(rex::GetSettingsRegistry().Register(made->hid)));
+      }
+      return made;
+    }();
+    return *s;
+  }
+
+  // registered, the flag at its default (an earlier test's runtime value would
+  // outrank the config file's)
+  static SdkPageSettings& Fresh() {
+    SdkPageSettings& s = Get();
+    REQUIRE(static_cast<bool>(rex::GetSettingsRegistry().Reset("tsdk.flag")));
+    return s;
+  }
+};
+
+const rex::cvar::FlagEntry* InSdkRegistry(const std::vector<rex::cvar::FlagEntry>& sdk, std::string_view name) {
+  for (const auto& e : sdk) {
+    if (e.name == name) return &e;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+// Advanced > Every SDK setting lists the SDK's own settings (v0.10's registry
+// had them all), not band3's, under the full name the SDK's config loader reads
+TEST_CASE("SdkRegistryListsTheSdksSettings") {
+  Fresh fresh;
+  SdkPageSettings::Fresh();
+  const std::vector<rex::cvar::FlagEntry> sdk = rex::cvar::SdkRegistry();
+  const rex::cvar::FlagEntry* flag = InSdkRegistry(sdk, "tsdk.flag");
+  REQUIRE(flag);
+  CHECK(flag->type == rex::cvar::FlagType::Boolean);
+  CHECK(flag->category == "tsdk");
+  CHECK(flag->description == "A flag of the SDK's");
+  CHECK(flag->default_value == "false");
+  CHECK(flag->getter() == "false");
+  CHECK(flag->setter("true"));
+  CHECK(SdkPageSettings::Get().flag.Get() == true);
+  CHECK(flag->setter("false"));
+  CHECK_FALSE(InSdkRegistry(sdk, "t_flag"));
+  CHECK_FALSE(InSdkRegistry(sdk, "band3.t_flag"));
+}
+
+// a setting band3 knows by its v0.10 name keeps it, as band3.toml has it
+TEST_CASE("SdkRegistryKeepsBand3sOldNames") {
+  Fresh fresh;
+  static rex::SettingOwner* const apu = new rex::SettingOwner("apu");
+  static rex::Setting<bool>* const mute = new rex::Setting<bool>(apu, "mute", false, "Mute audio");
+  (void)mute;
+  if (!rex::GetSettingsRegistry().Find("apu.mute")) {
+    REQUIRE(static_cast<bool>(rex::GetSettingsRegistry().Register(*apu)));
+  }
+  const std::vector<rex::cvar::FlagEntry> sdk = rex::cvar::SdkRegistry();
+  CHECK(InSdkRegistry(sdk, "audio_mute"));
+  CHECK_FALSE(InSdkRegistry(sdk, "apu.mute"));
+}
+
+// key settings are key binds to the settings page: the pad's keys (hid's
+// keybind_*) lists of chords, the rest one key each (generated_rows.h)
+TEST_CASE("SdkRegistryCategorizesKeyBinds") {
+  Fresh fresh;
+  SdkPageSettings::Fresh();
+  const std::vector<rex::cvar::FlagEntry> sdk = rex::cvar::SdkRegistry();
+  const rex::cvar::FlagEntry* pad = InSdkRegistry(sdk, "hid.keybind_a");
+  REQUIRE(pad);
+  CHECK(pad->category == "Input/Keybinds/Controller");
+  const rex::cvar::FlagEntry* key = InSdkRegistry(sdk, "tsdk.pause_key");
+  REQUIRE(key);
+  CHECK(key->category == "Input/Keybinds/System");
+}
+
+// the setting a name reaches, for telling a hand-made row's setting from the
+// SDK page's
+TEST_CASE("FullNameOfASetting") {
+  Fresh fresh;
+  SdkPageSettings::Fresh();
+  CHECK(rex::cvar::FullName("t_flag") == "band3.t_flag");
+  CHECK(rex::cvar::FullName("tsdk.flag") == "tsdk.flag");
+  CHECK(rex::cvar::FullName("pause_key") == "tsdk.pause_key");
+  CHECK(rex::cvar::FullName("no_such_setting_anywhere").empty());
+}
+
+// band3's settings save writes an SDK row's full name as a quoted key; the
+// SDK's loader reads it back as that setting
+TEST_CASE("QuotedFullNameLoads") {
+  Fresh fresh;
+  SdkPageSettings::Fresh();
+  const auto path = std::filesystem::temp_directory_path() / "band3_cvar_full_name_test.toml";
+  {
+    std::ofstream out(path, std::ios::trunc);
+    out << "\"tsdk.flag\" = true\n";
+  }
+  auto loaded = rex::GetSettingsRegistry().Load(path, rex::SettingLayer::kFile);
+  std::filesystem::remove(path);
+  REQUIRE(loaded);
+  CHECK(SdkPageSettings::Get().flag.Get() == true);
+  CHECK(rex::cvar::GetFlagSource("tsdk.flag") == Source::kConfig);
+  REQUIRE(rex::GetSettingsRegistry().Reset("tsdk.flag"));
+}
+
 TEST_CASE("PendingRestart") {
   Fresh fresh;
   rex::cvar::FinalizeInit();

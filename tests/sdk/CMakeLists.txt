@@ -13,6 +13,8 @@ add_executable(band3_sdk_tests
     imgui_dialog_test.cpp
     bind_table_test.cpp
     game_input_block_test.cpp
+    key_names_sdk_test.cpp
+    ${BAND3_ROOT}/src/Launcher/key_names.cpp
     ${BAND3_ROOT}/src/sdk_compat/cvar.cpp
     ${BAND3_ROOT}/src/Launcher/bind_table.cpp
     ${BAND3_ROOT}/src/Input/v011/game_input_block.cpp

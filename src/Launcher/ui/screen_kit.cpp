@@ -38,7 +38,7 @@ void ScreenInput::Show() {
 }
 
 std::vector<Action> ScreenInput::Read(std::span<const NavPad> pads) {
-    std::vector<Action> out = pads_.Step(CombinedPads(pads), NowSeconds());
+    std::vector<Action> out = pads_.Step(pads, NowSeconds());
     if (!out.empty()) keyboard_ = false;
     // the keys that showed it were this frame's
     if (ImGui::GetFrameCount() <= shown_frame_ + 1) return out;
@@ -56,16 +56,6 @@ bool ScreenInput::Clicked() const {
 bool ScreenInput::MouseMoved() const {
     const ImGuiIO& io = ImGui::GetIO();
     return io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
-}
-
-NavPad CombinedPads(std::span<const NavPad> pads) {
-    NavPad out;
-    for (const NavPad& p : pads) {
-        out.buttons |= p.buttons;
-        if (std::abs(p.left_x) > std::abs(out.left_x)) out.left_x = p.left_x;
-        if (std::abs(p.left_y) > std::abs(out.left_y)) out.left_y = p.left_y;
-    }
-    return out;
 }
 
 double NowSeconds() {

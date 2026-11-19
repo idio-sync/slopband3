@@ -342,6 +342,49 @@ std::vector<FlagEntry>& GetRegistry() {
   return Entries();
 }
 
+std::vector<FlagEntry> SdkRegistry() {
+  std::lock_guard lock(Mutex());
+  std::vector<FlagEntry> out;
+  for (SettingBase* s : GetSettingsRegistry().Enumerate()) {
+    const std::string& full = s->GetName();
+    const std::string_view scope = s->GetOwner().GetScope();
+    if (scope == band3::sdk_compat::kScope) continue;
+    // the name band3.toml keeps it under: band3's v0.10 name for it, else its own
+    std::string name = full;
+    for (const auto& [old_name, new_name] : kSdkRenames) {
+      if (new_name == full) name = std::string(old_name);
+    }
+    const SettingConstraints& c = s->GetConstraints();
+    FlagEntry e;
+    e.name = name;
+    e.type = FlagTypeOf(s->GetType());
+    e.category = std::string(scope);
+    if (c.key_chord) {
+      const bool pad_key = scope == "hid" && full.starts_with("hid.keybind_");
+      e.category = pad_key ? "Input/Keybinds/Controller" : "Input/Keybinds/System";
+    }
+    e.description = s->GetHelp();
+    e.default_value = s->GetDefaultText();
+    e.lifecycle = LifecycleOf(c.life);
+    e.constraints.min = c.min;
+    e.constraints.max = c.max;
+    e.constraints.allowed_values = c.allowed;
+    e.is_debug_only = c.debug_only;
+    e.source = SourceOf(s->GetLayer());
+    e.getter = [full] { return GetFlagByName(full); };
+    e.setter = [full](std::string_view v) { return SetFlagByName(full, v); };
+    out.push_back(std::move(e));
+  }
+  std::ranges::sort(out, {}, &FlagEntry::name);
+  return out;
+}
+
+std::string FullName(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  if (SettingBase* s = Resolve(name)) return s->GetName();
+  return {};
+}
+
 void UnregisterFlag(std::string_view name) {
   std::lock_guard lock(Mutex());
   auto& entries = Entries();

@@ -294,16 +294,30 @@ std::vector<HostEntry> HostList::Current(std::chrono::steady_clock::time_point n
     return sorted;
 }
 
+Unannounced WhyUnannounced(const GameInfo& game, bool setting, bool joined_other,
+                           bool private_network) {
+    if (!setting) return Unannounced::kSettingOff;
+    if (!game.online) return Unannounced::kOffline;
+    if (joined_other) return Unannounced::kJoinedOther;
+    // nobody can join during a song, nor a full band
+    if (game.in_song) return Unannounced::kInSong;
+    if (game.players >= game.max_players) return Unannounced::kBandFull;
+    // so a player's name isn't broadcast on a public network
+    if (!private_network) return Unannounced::kNoPrivateNetwork;
+    return Unannounced::kNone;
+}
+
 std::string WhyNotAnnouncing(const GameInfo& game, bool setting, bool joined_other,
                              bool private_network) {
-    if (!setting) return "lan_play_announce is off";
-    if (!game.online) return "the game isn't online";
-    if (joined_other) return "this game joined another's band";
-    // nobody can join during a song, nor a full band
-    if (game.in_song) return "a song is playing";
-    if (game.players >= game.max_players) return "the band is full";
-    // so a player's name isn't broadcast on a public network
-    if (!private_network) return "this PC is on no network with a private address";
+    switch (WhyUnannounced(game, setting, joined_other, private_network)) {
+        case Unannounced::kNone: return {};
+        case Unannounced::kSettingOff: return "lan_play_announce is off";
+        case Unannounced::kOffline: return "the game isn't online";
+        case Unannounced::kJoinedOther: return "this game joined another's band";
+        case Unannounced::kInSong: return "a song is playing";
+        case Unannounced::kBandFull: return "the band is full";
+        case Unannounced::kNoPrivateNetwork: return "this PC is on no network with a private address";
+    }
     return {};
 }
 

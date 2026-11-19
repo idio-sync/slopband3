@@ -1665,7 +1665,7 @@ REXCVAR_DEFINE_STRING(discord_test_ipc, "", "Band3/Advanced/Test harness",
 REXCVAR_DEFINE_BOOL(launcher, false, "Band3/Advanced/Startup",
     "Show the launcher at this start whatever show_launcher says. Meant for the command "
     "line (--launcher), e.g. in Steam's launch options, or the environment; a value in "
-    "band3.toml is ignored, and it's cleared once read, so \"Save to config\" can't keep it")
+    "band3.toml is ignored, and it's cleared once read, so no save keeps it")
     .lifecycle(Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(pipewire_audio, false, "Band3/Advanced/Startup",
@@ -1798,6 +1798,11 @@ void SnapshotStartupSettings() {
 void SnapshotStartupValues() {
     g_startup_values.clear();
     for (const rex::cvar::FlagEntry& entry : rex::cvar::GetRegistry()) {
+        if (entry.type == rex::cvar::FlagType::Command || !entry.getter) continue;
+        g_startup_values[entry.name] = entry.getter();
+    }
+    // the SDK's, which v0.11 lists apart (the SDK settings page's rows)
+    for (const rex::cvar::FlagEntry& entry : rex::cvar::SdkRegistry()) {
         if (entry.type == rex::cvar::FlagType::Command || !entry.getter) continue;
         g_startup_values[entry.name] = entry.getter();
     }

@@ -419,10 +419,30 @@ off:`, and the LAN list says so).
 
 **In the game.** The Rooms menu's **LAN GAMES** (`Launcher/ui/rooms_screen.*`) lists
 `lan::Status::hosts` and calls `lan::Join(session)`; it's in the menu whenever `liveless`
-is on, with `liveless_rooms` off the menu has only LAN items. The overshell's Invite
-Friends (the `PlatformMgr::ShowFriendsUI` hook) opens it while Rooms is on or LAN Play
+is on, with `liveless_rooms` off the menu has only LAN items. A line atop the list
+(`LanShownLine`, `online_model.*`) says whether this game is announced, under
+`lan::Status::name`, or why not, from `lan::Status::unannounced` (`WhyUnannounced`, the
+kind behind `WhyNotAnnouncing`'s log words). The overshell's Invite
+Friends (the `PlatformMgr::ShowFriendsUI` hook) opens the menu while Rooms is on or LAN Play
 runs; otherwise it's RB3's own. Its banners are titled "LAN
-Play". A game that joined from the list is a LAN guest (`lan::IsLanGuest`) until it leaves
+Play".
+
+**The overshell's LAN Play** is the main way in. `src/Hooks/overshell_pc_menu.cpp`, the
+PC Menu's hooks, also puts `overshell_band3_lan_play` into each player's options as the
+script hands them to `options.lst` (`UIList::OnSetData`), right below Play Online
+(`overshell_register_online` or Deluxe's `go_`/`live_` tokens) or, online, Online Options
+(`overshell_online_options` and the same), and only while `liveless` is on and
+`lan::Running()`; not in practice or a song's options, which have neither, and never twice
+(`overshell_lan_play::LanPlayIndex`, `src/Game/overshell_lan_play.*`, unit-tested in
+`tests/overshell_lan_play_test.cpp`). Its label is the locale fallback's "LAN Play"
+(`Locale::Localize`, `src/Hooks/modifiers.cpp`). Picking it is answered before the
+script's `SELECT_MSG` (`OvershellSlot::OnMsg(UIComponentSelectMsg)`): the select cue, and
+a request the in-game dialog takes on the UI thread (`PollOnline`), which takes the game
+online if it isn't (`online::GoOnline`, which waits for the game thread, so it can't run in
+the hook) and opens the Rooms menu on LAN GAMES (`RoomsScreen::ShowLan`), whose Back
+closes it. Until the game is online, for up to 30 s, the top line says "Going online...".
+With `lan_play_announce` off it still opens the list and joins; the line says the game
+isn't shown. A game that joined from the list is a LAN guest (`lan::IsLanGuest`) until it leaves
 that band. With `lan_guest_audio` off (the default) a LAN guest listens to its host while
 the host answers its clock requests (below): it's muted (`lan::MuteGuest`: the
 `XAudioSubmitRenderDriverFrame` hook scales its mix by 0 after band3's volume, so the CRT

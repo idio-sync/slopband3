@@ -116,7 +116,9 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
       host_(std::move(host)),
       generated_(MakeGenerated()),
       table_(JoinTables(SettingTable(), generated_->Rows())),
-      model_(table_, ReadEnvironment(table_, host_.path_defaults, host_.anchor, Where::kLauncher), store_) {
+      model_(table_,
+             ReadEnvironment(table_, host_.path_defaults, host_.anchor, Where::kLauncher, host_.config_path),
+             store_) {
     skin_ = std::make_unique<ui::Skin>(host_.immediate_drawer);
     hub_ = std::make_unique<ui::HubScreen>(
         *skin_, ui::HubHost{

@@ -1066,7 +1066,8 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   `type` dropping characters in keyboard search, GetFlagInfo's shared entry, the allocator/list
   HRESULTs on the present path, the renderer→gpu.driver watch, the destructor's callbacks, DRED
   order, the hid.drivers layer, ShownChanged's type.
-- "Every SDK setting" is back (plan item 2), reversing D's Task 3 ruling: the SDK's settings menu
+- (Replaced 2026-11-19 by main's SDK settings page: see "Main merged in again (2026-11-19, the
+  user's "all of it")" below.) "Every SDK setting" is back (plan item 2), reversing D's Task 3 ruling: the SDK's settings menu
   is its standard "settings" overlay (its F4), and IUISystem::ShowOverlay/IsAnyOverlayVisible are
   public; the name isn't in a header but is fixed by the overlay's hotkey setting,
   ui.bind.settings. band3's pause menu shows and hides it by name (posted, as the dialog asks
@@ -1197,6 +1198,49 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   not known to be the port's (the join path is main's). Another session's band3 (no LAN) ran
   alongside that run and the clock run both. Next time: scratchpad hang_watch.py dumps the
   host's threads when it draws nothing after a join, hang_stack.py reads the game thread's stack.
+- Main merged in again (2026-11-19, the user's "all of it": main's 12 commits e8cef6e..1d30a8f:
+  the SDK's settings as band3 rows, LAN Play in the overshell, ARM Linux cross-compiling, Head to
+  Head's design, a menu's held button). Conflicts: CMakeLists.txt (main's cross-compile block kept,
+  before rexglue_project, as v0.11's SDK has rex::rexglue too), ingame_settings_dialog.cpp (main's:
+  the SDK window's view gone), band3_app.h (the port's kept; main's KeyCaptureGuard and the SDK
+  window's plumbing are v0.10 app code). Ported by hand:
+  - The SDK settings page (main's design, docs/superpowers/specs/2026-11-18-sdk-settings-rows-
+    design.md) replaces the port's "Every SDK setting" overlay (ShowOverlay("settings") and
+    OverlayWatch, removed with its test). v0.11's registry keeps the SDK's settings apart from
+    band3's, so the page had none: rex::cvar::SdkRegistry (sdk_compat) lists them as v0.10 did,
+    each under the name band3.toml keeps (band3's v0.10 name for it, audio_mute, else its full
+    name, gpu.vsync, which band3's save writes quoted and v0.11's loader reads back: test
+    QuotedFullNameLoads), its scope as category, key settings (constraints.key_chord) as v0.10's
+    bind categories: hid.keybind_* Input/Keybinds/Controller (chord lists), any other
+    Input/Keybinds/System. ReadRegistry adds them less any a hand-made row reaches by another
+    name (rex::cvar::FullName); SnapshotStartupValues takes them too. band3's own binds move from
+    Band3/Keys to Input/Keybinds/System, so they're the page's Keys rows, as on main.
+  - Key names: main's table is v0.10's; key_names_sdk_test checks every key ImGui can report
+    names the same key to v0.11's ParseVirtualKey/VirtualKeyToString, and chords to
+    ParseKeyChord (234 checks, all equal).
+  - Key capture: main's guard sat between ImGui and v0.10's binds on the window; on v0.11 band3's
+    key listener (binds.cpp) runs main's BindGuard and marks a waited-for key handled (ImGui is fed
+    regardless), so no band3 bind, SDK bind or game keyboard takes it, nor its repeats.
+  - The page's GPU note: main's said the emulated GPU's settings show in game (v0.10 added its
+    plugin's late). v0.11 has them (gpu.xenos) only while that driver is loaded, chosen at
+    startup, so the note is in the gpu section, launcher and game alike, whenever no gpu.xenos
+    section is listed. Sections sort without regard to case (v0.11's scopes are lower case).
+  - The overshell's LAN Play fields (lan_play_requested, game_online, go_online) in
+    ingame_ui.cpp's OnlineHost.
+  Not ported: the SDK's own overlays (F3 debug, F4 settings, F7 achievements, the console) still
+  open on v0.11 (main unregisters their binds; their ui.bind.* settings are rows on the page), a
+  gap from before this merge. Tests: band3_tests 2161/2161, band3_sdk_tests 46/46 (new:
+  SdkRegistry ×3, FullName, QuotedFullNameLoads, key names ×3, the note ×3 RED → GREEN).
+  In game (port 21093, window shots out/sdk_*.png): pause menu > Settings > search "every sdk"
+  > Open > the warning box > Show them: the page lists app, apu, clock, Controller keys (25
+  hid.keybind_*), gpu (with the note: renderer native here), hid, hid.sdl, kernel, Keys (band3's 7
+  and the ui.bind 4), log, log.categories, perf, runtime; read-only rows skipped by the cursor.
+  hid.guide_button On and bind_instrument_lab captured as K ("is also hid.keybind_rstick_press's
+  key") saved exactly `"hid.guide_button" = true` and `bind_instrument_lab = "K"`; K then opened
+  the Instrument Lab. Escape captured on bind_liveless_rooms stayed the row's (the page stayed
+  open: no pause, no Back). R reset both binds and their keys left band3.toml. Restarted:
+  `cvar hid.guide_button` true from config. band3.toml put back after. Not seen in game: the
+  overshell's LAN Play entry (unit-tested on main), the launcher's page.
 
 ## Milestone E result
 
