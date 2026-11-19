@@ -22,7 +22,7 @@ bool StartAgain(const std::vector<std::string>& extra_args = {},
                 const std::filesystem::path& executable = {});
 
 // With relaunch_wait_pid set (StartAgain sets it), waits up to 30 s for that
-// process to exit, then clears the setting so "Save to config" can't keep it.
+// process to exit, then clears the setting so no save can keep it.
 // Call before anything opens files or ports.
 void WaitForPrevious();
 

@@ -7,7 +7,7 @@ page covers Stage Kits, a CRT TV, Home Assistant, Discord, scrobbling, the web p
 compatibility; online play is in [Playing online](online.md).
 
 The settings are in Settings > Lights, Settings > Online and Settings > Other Apps, on the
-launcher or in game (and in the SDK's own menu, **Every SDK setting**), unless noted.
+launcher or in game, unless noted.
 [Settings reference](settings-reference.md) lists every one. How things work, the web API and
 the test tools: [Integrations internals](dev/integrations-internals.md).
 
@@ -133,8 +133,7 @@ restart.
 4. Restart band3. The device appears under the MQTT integration.
 
 The password is stored as plain text in `band3.toml`. The launcher and the in-game settings
-mask it, but the SDK's own menu (**Every SDK setting**, in Advanced) shows it. band3 never
-writes it to the log.
+mask it, and band3 never writes it to the log.
 
 ### Entities
 

@@ -14,6 +14,7 @@
 #include "src/Audio/usb_mic.h"
 #include "src/Input/input_system.h"
 #include "src/Launcher/device_names.h"
+#include "src/Launcher/key_capture.h"
 #include "src/Launcher/launcher_platform.h"
 #include "src/Launcher/launcher_style.h"
 #include "src/Lights/hotspot.h"
@@ -123,7 +124,7 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
       skin_(skin),
       host_(std::move(host)),
       options_{.where = host_.where,
-               .sdk_settings = bool(host_.sdk_settings),
+               .sdk_settings = true,
                .save_import = bool(host_.user_data_root)},
       devices_(host_.native_window),
       save_import_(SaveImportHost{
@@ -141,7 +142,9 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
           .profiles = [] { return profiles::Live().Snapshot(); },
       }) {}
 
-SettingsScreen::~SettingsScreen() = default;
+SettingsScreen::~SettingsScreen() {
+    if (capture_) EndKeyCapture();
+}
 
 void SettingsScreen::Open(Category category) {
     CloseSearch();
@@ -149,8 +152,15 @@ void SettingsScreen::Open(Category category) {
     focus_ = Focus::kCategories;
 }
 
+void SettingsScreen::Show() {
+    pads_ = PadActions{};
+    shown_frame_ = ImGui::GetFrameCount();
+    if (capture_) EndCapture();
+}
+
 void SettingsScreen::ShowBox(Box box) {
     drop_.reset();
+    if (capture_) EndCapture();
     box_ = std::move(box);
     opened_frame_ = ImGui::GetFrameCount();
 }
@@ -215,6 +225,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         }
         return dots;
     }
+    if (Capturing(row)) return "Press a key...";
     if (IsShowLauncher(row)) return model_.ShowAtStartup() ? "On" : "Off";
     if (row.kind == RowKind::kControl) {
         switch (row.control) {
@@ -303,6 +314,14 @@ void SettingsScreen::Handle(Action action) {
         HandleBox(action);
         return;
     }
+    // waiting for a key, which only the keyboard gives: B cancels
+    if (capture_) {
+        if (action == Action::kBack) {
+            EndCapture();
+            Note("No key changed", color::kInfo);
+        }
+        return;
+    }
     if (typing_) {
         HandleTyping(keyboard_.Handle(action));
         return;
@@ -314,11 +333,10 @@ void SettingsScreen::Handle(Action action) {
     switch (action) {
     case Action::kPreviousCategory:
     case Action::kNextCategory: {
-        const auto all = Categories();
-        const int at = int(std::ranges::find(all, category_) - all.begin());
-        const int next = Wrap(at, action == Action::kNextCategory ? 1 : -1, int(all.size()));
+        const int next = Wrap(CategoryListIndex(category_), action == Action::kNextCategory ? 1 : -1,
+                              CategoryListCount(category_));
         if (search_) CloseSearch();
-        SetCategory(all[size_t(next)]);
+        SetCategory(CategoryListEntry(next));
         return;
     }
     case Action::kPlay: Leave(After::kPlay); return;
@@ -333,12 +351,11 @@ void SettingsScreen::Handle(Action action) {
 }
 
 void SettingsScreen::HandleCategories(Action action) {
-    const auto all = Categories();
-    const int at = int(std::ranges::find(all, category_) - all.begin());
     switch (action) {
     case Action::kUp:
     case Action::kDown:
-        SetCategory(all[size_t(MoveSelection(at, action == Action::kUp ? -1 : 1, int(all.size()), true))]);
+        SetCategory(CategoryListEntry(MoveSelection(CategoryListIndex(category_), action == Action::kUp ? -1 : 1,
+                                                    CategoryListCount(category_), true)));
         break;
     case Action::kSelect:
         if (RowCount() > 0) {
@@ -347,7 +364,14 @@ void SettingsScreen::HandleCategories(Action action) {
             reveal_ = true;
         }
         break;
-    case Action::kBack: Leave(After::kLeave); break;
+    case Action::kBack:
+        // the SDK page is Advanced's: back to its row, not out of the settings
+        if (category_ == Category::kSdk) {
+            LeaveSdkPage();
+        } else {
+            Leave(After::kLeave);
+        }
+        break;
     default: break;
     }
 }
@@ -376,6 +400,9 @@ void SettingsScreen::HandleRows(Action action) {
     case Action::kBack:
         if (search_) {
             CloseSearch();
+        } else if (category_ == Category::kSdk) {
+            // to the row that opened the page, not the category list
+            LeaveSdkPage();
         } else {
             focus_ = Focus::kCategories;
         }
@@ -470,6 +497,10 @@ void SettingsScreen::Activate(const Row& row) {
     const Setting& s = *row.setting;
     if (row.kind == RowKind::kSetting && s.widget == Widget::kLastfmAccount) {
         LastfmAccount(row);
+        return;
+    }
+    if (row.kind == RowKind::kSetting && s.widget == Widget::kKey) {
+        StartCapture(row);
         return;
     }
     if (s.cvar == "game_data_root" && host_.find_game) {
@@ -576,7 +607,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta == 0 && host_.characters_list) host_.characters_list();
         break;
     case Control::kSdkSettings:
-        if (delta == 0 && host_.sdk_settings) host_.sdk_settings();
+        if (delta == 0) AskSdkPage();
         break;
     case Control::kImportSave:
         if (delta == 0) save_import_.Import();
@@ -1043,11 +1074,79 @@ void SettingsScreen::SetCategory(Category category) {
     drop_.reset();
 }
 
+void SettingsScreen::AskSdkPage() {
+    // every time: nothing leads there without it
+    ShowBox(Box{.title = "THE SDK'S OWN SETTINGS",
+                .lines = {"These are the recompiler's low-level settings, for testing and troubleshooting. "
+                          "Some can stop band3 starting, or break the picture or the sound. Reset puts a "
+                          "setting back."},
+                .options = {"Show them", "Back"},
+                .cancel = 1,
+                .chosen = [this](int choice) {
+                    if (choice == 0) OpenSdkPage();
+                }});
+}
+
+void SettingsScreen::OpenSdkPage() {
+    // from a search's result too: the page is Advanced's whatever led there
+    CloseSearch();
+    SetCategory(Category::kSdk);
+    // on the page's entry in the list, as a category is opened: its panel
+    // repeats the warning and counts its sections; A goes to the rows
+    focus_ = Focus::kCategories;
+    row_ = 0;
+    scroll_ = 0;
+    REXLOG_INFO("Settings: showing the SDK's own settings");
+}
+
+void SettingsScreen::LeaveSdkPage() {
+    SetCategory(Category::kAdvanced);
+    sections_ = CategoryRows(model_, Category::kAdvanced, options_);
+    const int at = RowIndexOf(sections_, Control::kSdkSettings);
+    focus_ = at >= 0 ? Focus::kRows : Focus::kCategories;
+    row_ = std::max(at, 0);
+    reveal_ = true;
+}
+
+bool SettingsScreen::Capturing(const Row& row) const {
+    return capture_ && capture_->setting == row.setting && capture_->kind == row.kind && capture_->index == row.index;
+}
+
+void SettingsScreen::StartCapture(const Row& row) {
+    drop_.reset();
+    capture_ = row;
+    // the click or press that started it isn't its key, nor cancels it
+    opened_frame_ = ImGui::GetFrameCount();
+    NoteKeyCapture(ImGui::GetFrameCount());
+}
+
+void SettingsScreen::EndCapture() {
+    capture_.reset();
+    capture_ended_frame_ = ImGui::GetFrameCount();
+    EndKeyCapture();
+}
+
+void SettingsScreen::TakeCapturedKey() {
+    if (!capture_) return;
+    std::vector<ImGuiKey> pressed;
+    for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; key++) {
+        if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) pressed.push_back(static_cast<ImGuiKey>(key));
+    }
+    // a key it can't name (the Windows key) is no answer: it waits on
+    const std::string_view name = CapturedKeyName(pressed);
+    if (name.empty()) return;
+    const Row row = *capture_;
+    EndCapture();
+    Apply(row, std::string(name));
+    if (row.setting && model_.Value(row.setting->cvar) == name) Note(row.label + " is now " + std::string(name), color::kGood);
+}
+
 void SettingsScreen::RequestLeave() { Leave(After::kLeave); }
 
 void SettingsScreen::Leave(After after) {
     drop_.reset();
     typing_.reset();
+    if (capture_) EndCapture();
     if (!model_.HasUnsavedChanges()) {
         Finish(after);
         return;
@@ -1168,12 +1267,18 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     sections_ = search_ ? SearchRows(model_, *search_, options_) : CategoryRows(model_, category_, options_);
     row_ = std::clamp(row_, 0, std::max(0, RowCount() - 1));
 
+    // a key bind's row waiting for a key: the binds (Band3App's guard) let it be
+    if (capture_) NoteKeyCapture(ImGui::GetFrameCount());
+
     // input: the controllers, then the keyboard; whichever was used last picks the hints
     const std::vector<Action> from_pads = pads_.Step(pads, now_);
     if (!from_pads.empty()) keyboard_hints_ = false;
     std::vector<Action> from_keys;
     if (ImGui::GetFrameCount() <= shown_frame_ + 1) {
         // the keys that opened it
+    } else if (capture_) {
+        // the key is the row's, Escape and the arrows too: no keys move
+        TakeCapturedKey();
     } else if (typing_) {
         TypeFromKeyboard(io);
         // the arrows still move over the keys
@@ -1189,6 +1294,11 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     if (!from_keys.empty()) keyboard_hints_ = true;
     for (const Action a : from_pads) Handle(a);
     for (const Action a : from_keys) Handle(a);
+    // a click cancels waiting for a key (and does nothing else)
+    if (capture_ && !box_ && Clicked()) {
+        EndCapture();
+        Note("No key changed", color::kInfo);
+    }
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) Handle(Action::kBack);
     // what the input changed
     sections_ = search_ ? SearchRows(model_, *search_, options_) : CategoryRows(model_, category_, options_);
@@ -1237,7 +1347,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
 void SettingsScreen::DrawStrip(ImDrawList* dl) {
     ui::DrawStrip(dl, At(0, 96), At(890, 132), skin_);
     const ImGuiIO& io = ImGui::GetIO();
-    const bool free = !box_ && !typing_ && !drop_;
+    const bool free = Free();
     float x = 40;
     const float cy = 114;
     if (search_) {
@@ -1293,17 +1403,17 @@ void SettingsScreen::DrawStrip(ImDrawList* dl) {
 
 void SettingsScreen::DrawCategories(ImDrawList* dl) {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool free = !box_ && !typing_ && !drop_;
-    const auto all = Categories();
+    const bool free = Free();
     const auto item_min = [&](size_t i) { return At(kCategoriesLeft - 10, kCategoriesTop + float(i) * kCategoryPitch + 1); };
     const auto item_max = [&](size_t i) {
         return At(kCategoriesLeft + 236, kCategoriesTop + float(i) * kCategoryPitch + kCategoryPitch - 1);
     };
     // the bar: yellow with the focus here, faint while it's on the rows
     const bool focused = focus_ == Focus::kCategories;
-    const size_t at = size_t(std::ranges::find(all, category_) - all.begin());
+    const size_t at = size_t(CategoryListIndex(category_));
+    const size_t count = size_t(CategoryListCount(category_));
     Rect bar;
-    if (search_ || at >= all.size()) {
+    if (search_ || at >= count) {
         category_glide_.Reset();
     } else {
         bar = category_glide_.Follow(ToRect(item_min(at), item_max(at)), ImGui::GetTime());
@@ -1311,19 +1421,31 @@ void SettingsScreen::DrawCategories(ImDrawList* dl) {
         // the text only turns dark on the yellow one
         if (!focused) bar = Rect{};
     }
-    for (size_t i = 0; i < all.size(); i++) {
-        const Category c = all[i];
+    // the SDK settings page, while it's open, is one more entry: under
+    // Advanced and set in from it, as a page of Advanced's
+    for (size_t i = 0; i < count; i++) {
+        const Category c = CategoryListEntry(int(i));
+        const bool sub_page = c == Category::kSdk;
+        const float indent = sub_page ? 22 : 0;
         const float y = kCategoriesTop + float(i) * kCategoryPitch;
         const ImVec2 min = item_min(i), max = item_max(i);
-        const bool current = !search_ && c == category_;
+        // Advanced reads as open while its page is
+        const bool current = !search_ && (c == category_ || (category_ == Category::kSdk && c == Category::kAdvanced));
         const ImU32 col = !current && (focus_ == Focus::kRows || search_) ? IM_COL32(242, 242, 242, 140) : color::kText;
         const int changed = model_.ChangedIn(c);
         float count_w = 0;
         if (changed > 0) count_w = DrawCount(dl, max.x - Px(8), (min.y + max.y) * 0.5f, changed) + Px(8);
+        if (sub_page) {
+            // the line from Advanced down to it
+            const float lx = kCategoriesLeft + 8;
+            dl->AddLine(At(lx, y - 4), At(lx, y + kCategoryPitch * 0.5f), IM_COL32(242, 242, 242, 90), Px(2));
+            dl->AddLine(At(lx, y + kCategoryPitch * 0.5f), At(lx + 8, y + kCategoryPitch * 0.5f),
+                        IM_COL32(242, 242, 242, 90), Px(2));
+        }
         SplitByBar(dl, min, max, bar, [&](bool lit) {
-            PaintText(dl, At(kCategoriesLeft + 2, y + (kCategoryPitch - text::kCategory) * 0.5f),
+            PaintText(dl, At(kCategoriesLeft + 2 + indent, y + (kCategoryPitch - text::kCategory) * 0.5f),
                       kCaps(text::kCategory), lit ? color::kOnYellow : col, CategoryName(c),
-                      max.x - min.x - Px(14) - count_w);
+                      max.x - min.x - Px(14 + indent) - count_w);
         });
         if (free && ImGui::IsMouseHoveringRect(min, max) && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             if (search_) CloseSearch();
@@ -1335,7 +1457,7 @@ void SettingsScreen::DrawCategories(ImDrawList* dl) {
 }
 
 void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
-    const bool free = !box_ && !typing_ && !drop_;
+    const bool free = Free();
     // the layout: a band per section, its rows under it
     struct Placed {
         float y;
@@ -1684,8 +1806,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
         case Control::kSdkSettings:
-            about = "The SDK's own settings, the key binds too. Saving there rewrites band3.toml "
-                    "with every setting, not only what you changed.";
+            about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
+                    "They save as these do: only what you change.";
             break;
         case Control::kLightsDevice: about = "Which Stage Kit the rows below test. All kits tests every one."; break;
         case Control::kLightsCheck: about = "Lights each colour in turn, then turns them off."; break;
@@ -1803,6 +1925,34 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         if (host_.where == Where::kInGame && !model_.ReadOnly(cvar) &&
             (model_.NextStartOnly(cvar) || model_.WaitsForNextStart(cvar))) {
             chip("Applies when band3 restarts", ChipKind::kInfo);
+        }
+        // the SDK's settings read only as band3 starts: the launcher's Play
+        // doesn't start it again, so they wait for the next time it does
+        if (host_.where == Where::kLauncher && IsSdkRow(s) && !model_.ReadOnly(cvar)) {
+            if (const CvarFacts* facts = model_.Facts(cvar); facts && facts->lifecycle == Lifecycle::kInitOnly) {
+                chip("Applies the next time band3 starts", ChipKind::kInfo);
+            }
+        }
+        if (s.widget == Widget::kKey && row.kind == RowKind::kSetting) {
+            if (Capturing(row)) {
+                chip("Press the key for it", ChipKind::kInfo);
+                note(keyboard_hints_ ? "Any key, Escape too. A click cancels."
+                                     : "Any key on the keyboard, Escape too. B or a click cancels.",
+                     color::kInfo);
+            } else if (!Locked(row)) {
+                y += 8;
+                Paragraph(dl, keyboard_hints_ ? "Enter waits for the key to use." : "A waits for the key to use.", x,
+                          y, width, color::kMuted);
+            }
+            // allowed, but both happen on it
+            const std::vector<const Setting*> same = SameKeyBinds(model_, s);
+            if (!same.empty()) {
+                std::string names;
+                for (size_t i = 0; i < same.size(); i++) {
+                    names += (i == 0 ? "" : i + 1 == same.size() ? " and " : ", ") + model_.Label(*same[i]);
+                }
+                note(model_.Value(cvar) + " is also " + names + "'s key: pressing it does both.", color::kWarn);
+            }
         }
         if (host_.where == Where::kLauncher &&
             ((cvar == "input_backend" && input::InputBackendChanged()) ||
@@ -1964,7 +2114,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
     const std::vector<ChoiceItem> choices = Choices(model_, row, devices_.Lists());
     if (choices.size() < 2 || IsShowLauncher(row)) return;
     y += 14;
-    const bool free = !box_ && !typing_ && !drop_;
+    const bool free = Free();
     for (const ChoiceItem& c : choices) {
         if (y + 28 > kBodyBottom) break;
         const ImVec2 min = At(x, y), max = At(x + width, y + 28);
@@ -2073,9 +2223,12 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                  {HelpButton::kY, "Space"}};
     } else if (drop_) {
         items = {{HelpButton::kA, "Pick"}, {HelpButton::kB, "Cancel"}};
+    } else if (capture_) {
+        items = {{HelpButton::kB, "Cancel"}};
     } else if (focus_ == Focus::kCategories && !search_) {
         items = {{HelpButton::kA, "Open"},
-                 {HelpButton::kB, host_.where == Where::kInGame ? std::string("Back to pause")
+                 {HelpButton::kB, category_ == Category::kSdk     ? std::string("Back to Advanced")
+                                  : host_.where == Where::kInGame ? std::string("Back to pause")
                                   : host_.back_label                ? host_.back_label()
                                                                     : std::string("Back to menu")},
                  {HelpButton::kX, "Search"}};
@@ -2083,14 +2236,16 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
         const bool undo = row && row->kind == RowKind::kControl && row->control == Control::kLowestDelay &&
                           !undo_.empty();
         items = {{HelpButton::kA, "Change"},
-                 {HelpButton::kB, search_ ? "Close search" : "Back"},
+                 {HelpButton::kB, search_                         ? "Close search"
+                                  : category_ == Category::kSdk ? "Back to Advanced"
+                                                                : "Back"},
                  {HelpButton::kY, undo ? "Undo" : "Reset"},
                  {HelpButton::kX, search_ ? "Type more" : "Search"}};
     }
-    const bool play = host_.where == Where::kLauncher && !typing_ && !box_;
+    const bool play = host_.where == Where::kLauncher && !typing_ && !box_ && !capture_;
     const int hovered = DrawHelpBar(dl, ImVec2(0, At(0, kHelpTop).y), ImVec2(io.DisplaySize.x, io.DisplaySize.y),
                                     items, keyboard_hints_, play, skin_);
-    if (host_.where == Where::kInGame && !typing_ && !box_) {
+    if (host_.where == Where::kInGame && !typing_ && !box_ && !capture_) {
         // in game, Start (F5) is back to the game from anywhere in here
         const char* hint = keyboard_hints_ ? "F5 returns to the game" : "Start returns to the game";
         const TextStyle style = kCaps(20);
@@ -2100,7 +2255,11 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                          (bar_top + io.DisplaySize.y) * 0.5f - Px(20) * 0.5f),
                   style, color::kSoft, hint);
     }
-    if (hovered < 0 || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) return;
+    // the click that cancelled waiting for a key did only that
+    if (hovered < 0 || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
+        ImGui::GetFrameCount() == capture_ended_frame_) {
+        return;
+    }
     if (hovered == kHelpPlay) {
         Handle(Action::kPlay);
         return;

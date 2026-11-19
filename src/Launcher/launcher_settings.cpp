@@ -1706,7 +1706,7 @@ SaveResult SettingsModel::Save(const std::filesystem::path& file) {
     const auto edits = Edits();
     SaveResult result = SaveConfigFile(file, edits);
     if (!result.ok) return result;
-    // into the cvar as well as the file, so F4's "Save to config" keeps it
+    // into the cvar as well as the file, so the row and the cvar agree
     const Setting* show = Find(kShowLauncher);
     if (show && Available(*show) && !IsLocked(kShowLauncher)) {
         store_.Set(kShowLauncher, show_at_startup_ ? "true" : "false");

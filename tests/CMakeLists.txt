@@ -169,6 +169,7 @@ add_executable(band3_tests
     game_search_test.cpp
     generated_rows_test.cpp
     key_names_test.cpp
+    key_capture_test.cpp
     settings_reference_test.cpp
     config_file_test.cpp
     relaunch_test.cpp
@@ -252,6 +253,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/game_search.cpp
     ${BAND3_ROOT}/src/Launcher/generated_rows.cpp
     ${BAND3_ROOT}/src/Launcher/key_names.cpp
+    ${BAND3_ROOT}/src/Launcher/key_capture.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_settings.cpp
     ${BAND3_ROOT}/src/Launcher/launcher_start.cpp
     ${BAND3_ROOT}/src/Launcher/ui/font_plan.cpp

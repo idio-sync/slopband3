@@ -515,7 +515,98 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
         CHECK(advanced.back().rows[0].kind == RowKind::kControl);
         CHECK(advanced.back().rows[0].control == Control::kSdkSettings);
         CHECK(advanced.back().rows[0].label == "Every SDK setting");
+        // and B from the page goes back to that row
+        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == int(advanced.front().rows.size()));
     }
+    CHECK(RowIndexOf(page, Control::kSdkSettings) == -1);
+
+    // on the launcher, the page's GPU section says the emulated GPU's
+    // settings show in game; in game it doesn't
+    REQUIRE(page[0].note);
+    CHECK(page[0].note->find("in game") != std::string::npos);
+    const auto in_game = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
+    REQUIRE(in_game.size() == 2);
+    CHECK_FALSE(in_game[0].note);
+}
+
+TEST_CASE("on the launcher, a page without the GPU's settings gets a GPU section saying where they are") {
+    RegistryCvar apu{.name = "apu_debug", .category = "APU", .type = ValueType::kBool, .description = "APU"};
+    RegistryCvar kernel{.name = "kernel_debug", .category = "Kernel", .type = ValueType::kBool,
+                        .description = "Kernel"};
+    const std::vector<RegistryCvar> registry = {apu, kernel};
+    const GeneratedRows generated(registry, SettingTable());
+    const std::vector<Setting> table = JoinTables(SettingTable(), generated.Rows());
+    Environment env;
+    MapStore store;
+    for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
+    env.cvars["apu_debug"] = Facts(ValueType::kBool, "false");
+    env.cvars["kernel_debug"] = Facts(ValueType::kBool, "false");
+    const SettingsModel model(table, env, store);
+
+    const auto page = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kLauncher});
+    REQUIRE(page.size() == 3);
+    // where it'd be by name, with no rows: a note alone
+    CHECK(page[0].name == "APU");
+    CHECK(page[1].name == kGpuSection);
+    CHECK(page[1].rows.empty());
+    REQUIRE(page[1].note);
+    CHECK(page[1].note->find("emulated GPU") != std::string::npos);
+    CHECK(page[2].name == "Kernel");
+    CHECK(CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame}).size() == 2);
+}
+
+TEST_CASE("the category list has the SDK page after Advanced only while it's open") {
+    const int n = int(Categories().size());
+    REQUIRE(Categories().back() == Category::kAdvanced);
+    CHECK(CategoryListCount(Category::kGame) == n);
+    CHECK(CategoryListCount(Category::kAdvanced) == n);
+    CHECK(CategoryListCount(Category::kSdk) == n + 1);
+    CHECK(CategoryListIndex(Category::kGame) == 0);
+    CHECK(CategoryListIndex(Category::kAdvanced) == n - 1);
+    CHECK(CategoryListIndex(Category::kSdk) == n);
+    for (int i = 0; i < n; i++) CHECK(CategoryListEntry(i) == Categories()[size_t(i)]);
+    CHECK(CategoryListEntry(n) == Category::kSdk);
+    // up from the page is Advanced; LB and RB step through it as any entry
+    CHECK(CategoryListEntry(CategoryListIndex(Category::kSdk) - 1) == Category::kAdvanced);
+}
+
+TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {
+    RegistryCvar pause{.name = "bind_pause_menu", .category = "Keybinds", .type = ValueType::kString};
+    RegistryCvar lab{.name = "bind_instrument_lab", .category = "Keybinds", .type = ValueType::kString};
+    RegistryCvar rooms{.name = "bind_liveless_rooms", .category = "Keybinds", .type = ValueType::kString};
+    RegistryCvar text{.name = "gpu_name", .category = "GPU", .type = ValueType::kString};
+    const std::vector<RegistryCvar> registry = {pause, lab, rooms, text};
+    const GeneratedRows generated(registry, SettingTable());
+    const std::vector<Setting> table = JoinTables(SettingTable(), generated.Rows());
+    Environment env;
+    MapStore store;
+    for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
+    store.values = {{"bind_pause_menu", "Escape"},
+                    {"bind_instrument_lab", "F6"},
+                    {"bind_liveless_rooms", "F10"},
+                    {"gpu_name", "F6"}};
+    const SettingsModel model(table, env, store);
+    const Setting& lab_row = *model.Find("bind_instrument_lab");
+    const Setting& rooms_row = *model.Find("bind_liveless_rooms");
+
+    CHECK(SameKeyBinds(model, lab_row).empty());
+    // a text setting that reads like a key isn't a bind
+    store.values["bind_liveless_rooms"] = "F6";
+    REQUIRE(SameKeyBinds(model, lab_row).size() == 1);
+    CHECK(SameKeyBinds(model, lab_row)[0]->cvar == "bind_liveless_rooms");
+    CHECK(SameKeyBinds(model, rooms_row)[0]->cvar == "bind_instrument_lab");
+    // Return and the keypad's Enter are one key
+    store.values["bind_pause_menu"] = "Return";
+    store.values["bind_liveless_rooms"] = "NumpadEnter";
+    REQUIRE(SameKeyBinds(model, rooms_row).size() == 1);
+    CHECK(SameKeyBinds(model, rooms_row)[0]->cvar == "bind_pause_menu");
+    // none, or a name the SDK doesn't know, shares nothing
+    store.values["bind_liveless_rooms"] = "";
+    store.values["bind_pause_menu"] = "";
+    CHECK(SameKeyBinds(model, rooms_row).empty());
+    store.values["bind_liveless_rooms"] = "Nonsense";
+    store.values["bind_pause_menu"] = "Nonsense";
+    CHECK(SameKeyBinds(model, rooms_row).empty());
 }
 
 TEST_CASE("long lists open beside their row; short ones step") {

@@ -13,7 +13,8 @@
 #include <rex/ui/keybinds.h>
 #include <rex/ui/overlay/achievement_icon_cache.h>
 #include <rex/ui/overlay/achievement_notification.h>
-#include <rex/ui/overlay/settings_overlay.h>
+#include <rex/ui/window.h>
+#include <rex/ui/window_listener.h>
 #include <imgui.h>
 
 #include <charconv>
@@ -60,6 +61,7 @@
 #include "Input/virtual_instrument.h"
 #include "Launcher/game_data_check.h"
 #include "Launcher/ingame_settings_dialog.h"
+#include "Launcher/key_capture.h"
 #include "Launcher/launcher_cvars.h"
 #include "Launcher/launcher_dialog.h"
 #include "Launcher/launcher_platform.h"
@@ -194,6 +196,35 @@ inline void ApplyStartupDefaults() {
 
 }  // namespace band3
 
+// While a key bind's settings row waits for a key (src/Launcher/key_capture.h),
+// the key pressed is the row's alone. On the window ImGui (z-order 64) sees a
+// key first and the app's binds (ReXApp's OnKeyDown, rex::ui::ProcessKeyEvent,
+// z-order 0) after: between them, this takes the press, so ImGui still has it
+// for the row and no bind fires on it, Escape's pause menu included. A key it
+// took keeps being taken as it repeats, until it comes up.
+class KeyCaptureGuard final : public rex::ui::WindowInputListener {
+ public:
+  static constexpr size_t kZOrder = 32;
+
+  explicit KeyCaptureGuard(rex::ui::Window* window) : window_(window) {
+    window_->AddInputListener(this, kZOrder);
+  }
+  ~KeyCaptureGuard() override { window_->RemoveInputListener(this); }
+  KeyCaptureGuard(const KeyCaptureGuard&) = delete;
+  KeyCaptureGuard& operator=(const KeyCaptureGuard&) = delete;
+
+  void OnKeyDown(rex::ui::KeyEvent& e) override {
+    const bool capturing = band3::launcher::KeyCaptureActive(ImGui::GetFrameCount());
+    if (guard_.Down(static_cast<uint16_t>(e.virtual_key()), capturing)) e.set_handled(true);
+  }
+  // never taken: ImGui and anything under it see the key come up
+  void OnKeyUp(rex::ui::KeyEvent& e) override { guard_.Up(static_cast<uint16_t>(e.virtual_key())); }
+
+ private:
+  rex::ui::Window* window_;
+  band3::launcher::BindGuard guard_;
+};
+
 class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -211,8 +242,8 @@ class Band3App : public rex::ReXApp {
   // band3's pause menu (Escape) and its settings in game
   // (src/Launcher/ingame_settings_dialog.h)
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings_;
-  // the SDK's own settings menu, while its "All settings..." has it open
-  std::unique_ptr<rex::ui::SettingsDialog> all_settings_;
+  // keeps the binds from a key a key bind's settings row is waiting for
+  std::unique_ptr<KeyCaptureGuard> key_capture_guard_;
   // OnFinalizePaths' folders and resume, kept for the launcher's Play, and
   // what the path rule needs from the ini
   rex::PathConfig path_defaults_;
@@ -379,7 +410,7 @@ class Band3App : public rex::ReXApp {
         .show_launcher = REXCVAR_GET(show_launcher),
         .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
     });
-    // cleared, so a later "Save to config" doesn't keep it
+    // cleared, so no later save keeps it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
       REXLOG_WARN("Launcher: couldn't clear the launcher setting");
     }
@@ -426,8 +457,8 @@ class Band3App : public rex::ReXApp {
     return std::nullopt;
   }
 
-  // --launcher, for this start only: a value saved in band3.toml (All
-  // settings' "Save to config" of a run started with it) doesn't count. Read once, since
+  // --launcher, for this start only: a value saved in band3.toml (the SDK's old
+  // settings window's "Save to config" of a run started with it) doesn't count. Read once, since
   // OnFinalizePaths clears the setting once it has decided.
   bool LauncherFlag() {
     if (!launcher_flag_) {
@@ -664,8 +695,8 @@ class Band3App : public rex::ReXApp {
     rex::ui::UnregisterBind("bind_music_video_earlier");
     rex::ui::UnregisterBind("bind_music_video_later");
     // before the input system goes: it holds the game's input while open
-    all_settings_.reset();
     ingame_settings_.reset();
+    key_capture_guard_.reset();
     // the MiSTer told the stream's over, before the worker that feeds it goes
     band3::groovy::StopCrtOutput();
     // off the presenter, and the GPU done with the textures its paints read,
@@ -735,8 +766,11 @@ class Band3App : public rex::ReXApp {
             app_context().CallInUIThreadDeferred([this, bind] { PressBind(bind); });
           });
       CreateSettings(drawer);
+      // the launcher's settings and the in-game ones: a key bind's row
+      // waiting for a key takes it from the binds (src/Launcher/key_capture.h)
+      if (window()) key_capture_guard_ = std::make_unique<KeyCaptureGuard>(window());
     } else {
-      all_settings_.reset();
+      key_capture_guard_.reset();
       ingame_settings_.reset();
       fps_counter_.reset();
       achievement_icons_.reset();
@@ -791,10 +825,11 @@ class Band3App : public rex::ReXApp {
 
 
   // Escape (bind_pause_menu) opens band3's pause menu, whose Settings are
-  // band3's own settings in game, in place of the SDK's settings menu on F4,
-  // which their "All settings..." opens. The SDK's SetupOverlays registered
-  // F4 (bind_settings) for its menu just before OnCreateDialogs; that bind
-  // goes. Like F6 and F9, Escape does nothing while the launcher is up.
+  // band3's own settings in game, in place of the SDK's settings menu on F4
+  // (its settings are band3's rows: Advanced > Every SDK setting). The SDK's
+  // SetupOverlays registered F4 (bind_settings) for its menu just before
+  // OnCreateDialogs; that bind goes. Like F6 and F9, Escape does nothing while
+  // the launcher is up.
   void CreateSettings(rex::ui::ImGuiDrawer* drawer) {
     ingame_settings_ = std::make_unique<band3::launcher::InGameSettingsDialog>(
         drawer,
@@ -811,9 +846,6 @@ class Band3App : public rex::ReXApp {
             .restart = [this] { RestartFromPauseMenu(); },
             .native_window =
                 [this]() -> void* { return window() ? window()->GetNativeWindowHandle() : nullptr; },
-            .open_all_settings = [this] { SetAllSettingsOpen(true); },
-            .close_all_settings = [this] { SetAllSettingsOpen(false); },
-            .all_settings_open = [this] { return all_settings_ != nullptr; },
             .open_instrument_lab =
                 [this] {
                   app_context().CallInUIThreadDeferred([this] { PressBind("bind_instrument_lab"); });
@@ -854,8 +886,8 @@ class Band3App : public rex::ReXApp {
                     .liveless_port = [] { return band3::settings::Startup().liveless_port; },
                 },
         });
-    // The SDK's other overlays go too, so nothing of its UI shows outside
-    // "All settings...": its debug overlay (F3; band3's FPS counter has its
+    // The SDK's other overlays go too, so nothing of its UI shows: its debug
+    // overlay (F3; band3's FPS counter has its
     // place), its log console (the backtick, which opens Rock Band 3
     // Deluxe's console) and its achievements list (F7). Its achievement toast
     // is band3's banners instead (CreateAchievementNotificationDialog).
@@ -905,21 +937,6 @@ class Band3App : public rex::ReXApp {
     app_context().CallInUIThreadDeferred([this] {
       band3::online::Stop();
       if (window()) window()->RequestClose();
-    });
-  }
-
-  // the SDK's settings menu: made and dropped outside the dialogs' draw,
-  // since that's where "All settings..." asks
-  void SetAllSettingsOpen(bool open) {
-    app_context().CallInUIThreadDeferred([this, open] {
-      if (open && !all_settings_ && imgui_drawer()) {
-        all_settings_ =
-            std::make_unique<rex::ui::SettingsDialog>(imgui_drawer(), path_defaults_.config_path);
-        REXLOG_INFO("Settings: opened the SDK's settings menu");
-      } else if (!open && all_settings_) {
-        all_settings_.reset();
-        REXLOG_INFO("Settings: closed the SDK's settings menu");
-      }
     });
   }
 

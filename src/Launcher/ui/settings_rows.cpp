@@ -9,6 +9,7 @@
 #include "src/Input/player_slots.h"
 #include "src/Launcher/device_view_model.h"
 #include "src/Launcher/device_names.h"
+#include "src/Launcher/key_names.h"
 #include "src/paths.h"
 
 namespace band3::launcher::ui {
@@ -508,6 +509,57 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     if (category == Category::kAdvanced && options.sdk_settings) {
         out.push_back(Section{.name = "SDK",
                               .rows = {ControlRow(Control::kSdkSettings, "Every SDK setting")}});
+    }
+    // the launcher reads the registry before the emulated GPU's plugin adds its
+    // settings, so its page says where they are, where they'd be listed
+    if (category == Category::kSdk && options.where == Where::kLauncher) {
+        const std::string note =
+            "The emulated GPU's own settings show on this page in game: they're added as the game starts.";
+        const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
+        if (gpu != out.end()) {
+            gpu->note = gpu->note ? *gpu->note + " " + note : note;
+        } else {
+            const auto after = std::ranges::find_if(out, [](const Section& s) { return s.name > kGpuSection; });
+            out.insert(after, Section{.name = std::string(kGpuSection), .note = note});
+        }
+    }
+    return out;
+}
+
+int CategoryListCount(Category open) {
+    return int(Categories().size()) + (open == Category::kSdk ? 1 : 0);
+}
+
+int CategoryListIndex(Category open) {
+    const auto all = Categories();
+    if (open == Category::kSdk) return int(all.size());
+    const auto at = std::ranges::find(all, open);
+    return at == all.end() ? 0 : int(at - all.begin());
+}
+
+Category CategoryListEntry(int index) {
+    const auto all = Categories();
+    return index >= 0 && size_t(index) < all.size() ? all[size_t(index)] : Category::kSdk;
+}
+
+int RowIndexOf(const std::vector<Section>& sections, Control control) {
+    int index = 0;
+    for (const Section& section : sections) {
+        for (const Row& row : section.rows) {
+            if (row.kind == RowKind::kControl && row.control == control) return index;
+            index++;
+        }
+    }
+    return -1;
+}
+
+std::vector<const Setting*> SameKeyBinds(const SettingsModel& model, const Setting& setting) {
+    std::vector<const Setting*> out;
+    const uint16_t code = SdkKeyCode(model.Value(setting.cvar));
+    if (code == 0) return out;
+    for (const Setting& other : model.Table()) {
+        if (other.widget != Widget::kKey || other.cvar == setting.cvar || !model.Visible(other)) continue;
+        if (SdkKeyCode(model.Value(other.cvar)) == code) out.push_back(&other);
     }
     return out;
 }

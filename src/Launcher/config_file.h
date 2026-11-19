@@ -9,9 +9,9 @@
 #include <vector>
 
 // band3.toml as the launcher writes it. Everything happens in SaveConfigFile:
-// the file is read as it is then (F4's "Save to config" may have rewritten it
-// while the launcher was open), the launcher's settings are set or removed,
-// every other key is kept, and the file is written again.
+// the file is read as it is then (something else may have changed it while
+// the settings were open), the launcher's settings are set or removed, every
+// other key is kept, and the file is written again.
 //
 // The file is written by hand rather than with toml++'s serializer, one flat
 // `name = value` line per key, the form the SDK's LoadConfig is known to read:
@@ -21,18 +21,18 @@
 
 namespace band3::launcher {
 
-inline constexpr const char* kConfigHeader =
-    "# Written by band3's settings (the launcher, the pause menu). All settings > Save to config "
-    "rewrites this file.";
+inline constexpr const char* kConfigHeader = "# Written by band3's settings (the launcher, the pause menu).";
 // the headers earlier builds wrote, which aren't comments of the player's either
 inline constexpr const char* kOldConfigHeaders[] = {
     "# Written by the band3 launcher. F4 > Save to config rewrites this file.",
     "# Written by band3's settings (the launcher, F4). All settings > Save to config rewrites "
     "this file.",
+    "# Written by band3's settings (the launcher, the pause menu). All settings > Save to config "
+    "rewrites this file.",
 };
 
-// the first line of a file All settings' "Save to config" wrote (the SDK's
-// SaveConfig)
+// the first line of a file the SDK's own settings window saved (its SaveConfig,
+// "Save to config"), which earlier builds opened from Every SDK setting
 inline constexpr const char* kSdkConfigHeader = "# Auto-generated cvar configuration";
 
 using ConfigValue = std::variant<bool, int64_t, double, std::string>;

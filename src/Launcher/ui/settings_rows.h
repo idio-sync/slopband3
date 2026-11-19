@@ -107,8 +107,8 @@ struct Section {
 
 struct RowOptions {
     Where where = Where::kLauncher;
-    // Advanced's last row, Every SDK setting (Control::kSdkSettings), where
-    // the host can open the SDK settings page
+    // Advanced's last row, Every SDK setting (Control::kSdkSettings), which
+    // opens the SDK settings page (Category::kSdk) after a warning
     bool sdk_settings = false;
     // the save import's rows, where the host knows the user data folder; Restore
     // a backup only once there's a backup
@@ -124,9 +124,28 @@ struct RowOptions {
 };
 
 // the category's sections with the rows visible now; sections without any
-// are left out
+// are left out. On the launcher the SDK settings page says, in its GPU
+// section, that the emulated GPU's settings show in game (kGpuSection).
 std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                   const RowOptions& options);
+// the SDK settings page's section for the emulated GPU's settings (the GPU
+// plugin's registry category), which registers them only as the game starts
+inline constexpr std::string_view kGpuSection = "GPU";
+
+// The category list as the screen shows it while `open` is open: the
+// categories, and the SDK settings page after Advanced (a page under it) only
+// while it's the one open. How many entries it has, where `open` is in it,
+// and the category at an index.
+int CategoryListCount(Category open);
+int CategoryListIndex(Category open);
+Category CategoryListEntry(int index);
+// the index among all the sections' rows, as the screen counts them, of the
+// first `control` row; -1 without one
+int RowIndexOf(const std::vector<Section>& sections, Control control);
+// the other key binds (Widget::kKey rows shown now) set to the same key as
+// `setting`'s, by the key (SdkKeyCode), not its name; none for an unset or
+// unknown key
+std::vector<const Setting*> SameKeyBinds(const SettingsModel& model, const Setting& setting);
 // every category's rows whose label, description, section or setting name has
 // `query` (ignoring case), a section per category; none for an empty query.
 // The SDK settings page's aren't searched: they stay behind its warning.

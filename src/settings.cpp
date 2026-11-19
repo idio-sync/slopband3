@@ -1663,7 +1663,7 @@ REXCVAR_DEFINE_STRING(discord_test_ipc, "", "Band3/Advanced/Test harness",
 REXCVAR_DEFINE_BOOL(launcher, false, "Band3/Advanced/Startup",
     "Show the launcher at this start whatever show_launcher says. Meant for the command "
     "line (--launcher), e.g. in Steam's launch options, or the environment; a value in "
-    "band3.toml is ignored, and it's cleared once read, so \"Save to config\" can't keep it")
+    "band3.toml is ignored, and it's cleared once read, so no save keeps it")
     .lifecycle(Lifecycle::kInitOnly);
 
 REXCVAR_DEFINE_BOOL(pipewire_audio, false, "Band3/Advanced/Startup",
