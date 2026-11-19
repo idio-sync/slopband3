@@ -31,6 +31,7 @@
 #include "src/Render/frame_compose.h"
 #include "src/Render/gpu_skip.h"
 #include "src/Render/guest_formats.h"
+#include "src/Render/guest_gamma.h"
 #include "src/Render/present_model.h"
 #include "src/Render/renderer_mode.h"
 #include "src/Render/renderer_switch.h"
@@ -2522,13 +2523,34 @@ GammaRamp ReadDisplayGamma() {
         REXLOG_WARN("native view: no display gamma ramp ({}); captures are drawn without one",
                     why);
     };
+    const std::optional<GammaRamp> guest = GuestGamma();
     // the plugin isn't the runtime's GraphicsSystem then
-    if (sync_gpu::Band3GraphicsSystem* sync = sync_gpu::Active())
-        return CheckDisplayGamma(sync->DisplayGamma(), warn);
+    if (sync_gpu::Band3GraphicsSystem* sync = sync_gpu::Active()) {
+        const GammaRamp gpu = sync->DisplayGamma();
+        // the guest's ramp (guest_gamma.h), which the emulated GPU's captures
+        // use, checked once against what the sync GPU made of the registers
+        static bool compared = false;
+        if (guest && !compared) {
+            compared = true;
+            // the table alone: the guest's call carries no PWL ramp
+            if (guest->mode == gpu.mode &&
+                std::memcmp(guest->table, gpu.table, sizeof(gpu.table)) == 0) {
+                REXLOG_INFO("native view: the game's gamma ramp call matches the GPU's ramp");
+            } else {
+                REXLOG_WARN("native view: the game's gamma ramp call ({}) differs from the GPU's "
+                            "ramp ({}); captures under the emulated GPU may be off",
+                            guest->mode == GammaRamp::kTable ? "table" : "other",
+                            gpu.mode == GammaRamp::kTable ? "table" : "pwl");
+            }
+        }
+        return CheckDisplayGamma(gpu, warn);
+    }
     // rexglue 0.11 port: the SDK's emulated GPU keeps its registers to itself
-    // (no public register read), so under renderer emulated or both there's no
-    // ramp to read: captures are drawn without one
-    warn("the emulated GPU's registers can't be read on rexglue 0.11");
+    // (no public register read), so under renderer emulated or both the ramp
+    // is the one the game handed the GPU (D3D__SetRawGammaRamp, read by
+    // Hooks/gamma_hook.cpp)
+    if (guest) return CheckDisplayGamma(*guest, warn);
+    warn("the game hasn't set one yet");
     return GammaRamp{};
 }
 
