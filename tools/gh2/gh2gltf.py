@@ -5,9 +5,13 @@ usage: gh2gltf.py <outfit dir name | path to <dir>.milo_xbox> <out.glb> [--bind 
                   [--alpha mask|blend] [--lod 0|1]
 
 What it writes:
-- One glTF node per GH2 mesh family and material (e.g. `metal1_body_skin`), vertices in
-  Milo's own space (Z up, ~inch units, character facing +Y; `--type character` in glTFMilo
-  does no coordinate conversion). Mesh nodes sit at the scene root with an identity
+- One glTF node per GH2 mesh family and material (e.g. `gltf_metal1_body_skin`; glTFMilo
+  names the Mesh after the node and adds no `gltf_` itself), material names unique per
+  character (`gh2_<dir>_...`, since glTFMilo names Mats and Texs after them), no node or
+  material extras (glTFMilo reads any as a full set: missing fields hide meshes or zero
+  material settings). Vertices in Milo's own space (Z up, ~inch units, character facing +Y;
+  `--type character` in glTFMilo does no coordinate conversion). Mesh nodes sit at the scene
+  root with an identity
   transform, so the bone transforms glTFMilo derives are plain inverse(joint world).
 - Joint nodes named exactly like RB3's bones (`bone_pelvis.mesh`, ...), parented along
   RB3's skeleton, one skin shared by all meshes, correct inverseBindMatrices.
@@ -182,6 +186,9 @@ class Exporter:
         self.lod = lod
         self.log = log if log is not None else []
         self.dirname = self.d.dir_name or os.path.basename(milo_path).split(".")[0]
+        # The outfit's folder name (metal1, punk1): material names use it, as the milo's own
+        # dir name can be shared (punk1 and punk2 are both "punk").
+        self.outfit = os.path.basename(milo_path).split(".")[0]
         self.objs = character_objects(self.d, self.log)
 
     def note(self, s):
@@ -421,7 +428,7 @@ class Exporter:
                 return mat_index[mat_name]
             m = self.d.get(mat_name) if self.d.types.get(mat_name) == "Mat" else None
             base = re.sub(r"[^A-Za-z0-9_\-]+", "_", mat_name.replace(".mat", "")).lower()
-            name = base if base.startswith(self.dirname.lower()) else f"{self.dirname}_{base}"
+            name = material_name(self.outfit, base)
             gm = {"name": name, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}}
             if m is None:
                 self.note(f"material {mat_name!r} missing; grey")
@@ -487,10 +494,11 @@ class Exporter:
             mi = material(mat)
             mname = self.d.get(mat)["name"] if self.d.types.get(mat) == "Mat" else mat
             short = materials[mi]["name"]
-            if short.lower().startswith(self.dirname.lower() + "_"):
-                short = short[len(self.dirname) + 1:]
+            prefix = f"gh2_{self.outfit.lower()}_"
+            if short.startswith(prefix):
+                short = short[len(prefix):]
             node_name = fam if fam_mats[fam] == 1 else f"{fam}_{short}"
-            node_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", node_name)
+            node_name = mesh_node_name(node_name)
             itype = 5123 if len(pos) < 65536 else 5125
             attrs = {
                 "POSITION": g.accessor(pos, "VEC3", 5126, minmax=True),
@@ -529,6 +537,25 @@ class Exporter:
         g.write(out_glb, gltf)
         self.note(f"joints {len(joints)}; wrote {out_glb}")
         return out_glb
+
+
+def material_name(dirname, base):
+    """glTFMilo names each Mat and its Texs after the glTF material, so names must be unique per
+    character: `gh2_<dir>_<GH2 material without a leading <dir>_>`. A name containing `_skin` or
+    `_hair` picks glTFMilo's skin or hair shader variation; GH2's own names decide that."""
+    d = dirname.lower()
+    if base == d:
+        base = ""
+    elif base.startswith(d + "_"):
+        base = base[len(d) + 1:]
+    return f"gh2_{d}_{base}" if base else f"gh2_{d}"
+
+
+def mesh_node_name(name):
+    """glTFMilo names a Mesh `<node name>.mesh` and adds nothing; RB3E's char_hook.dta (and any
+    check like it) tells a custom model's meshes from the stock ones by `gltf_` in the name."""
+    name = re.sub(r"[^A-Za-z0-9_\-]+", "_", name)
+    return name if name.startswith("gltf_") else "gltf_" + name
 
 
 def tangents(pos, nrm, uv, tris):

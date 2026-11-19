@@ -502,11 +502,19 @@ them.
 - **Custom characters.** Each `char/main/custom/characters/gen/prefab_<name>.milo_xbox` (letters,
   digits, `_` and `-`) becomes a session musician you can pick, at the end of the overshell's
   Characters list. Make one from a glTF model with
-  [glTFMilo](https://github.com/ihatecompvir/glTFMilo) (`glTFMilo.exe <model.glb>
-  prefab_<name>.milo_xbox xbox --type character`), and install the `char_hook.dta` script it
-  ships. Its portrait is `gen/<name>.bmp_xbox` beside it; with Deluxe, put a copy at
+  [glTFMilo](https://github.com/ihatecompvir/glTFMilo): its program is `MiloGLTFUtils.exe`, and
+  it takes named options (`MiloGLTFUtils.exe --input_path prefab_<name>.glb --output_path
+  prefab_<name>.milo_xbox --platform xbox --type character`, plus `--ignore_tex_size_limits`
+  to keep textures over 512x512). Name the model file like the prefab, as the scene is named
+  after it, and run it from an empty folder, as it writes its textures to the current one; it
+  exits 0 even when it fails, so look for its `[SUCCESS]` line. It names each mesh after its
+  glTF node and adds nothing, so name the mesh nodes `gltf_...`. Its portrait is
+  `gen/<name>.bmp_xbox` beside it; with Deluxe, put a copy at
   `char/prefab/images/gen/<name>_keep.bmp_xbox`. A saved character description (a
-  BandCharDesc) at `gen/<name>`, no extension, is read into it. A character shows its prefab's
+  BandCharDesc) at `gen/<name>`, no extension, is read into it; one with the head hidden keeps
+  the game's stock head off a model that has its own (a custom head, above, still goes on),
+  so glTFMilo's `char_hook.dta` isn't
+  needed (band3 can't run it from files anyway). A character shows its prefab's
   name unless `char/main/custom/characters/names.txt` names it: one line per character,
   `prefab_<name>`, a tab, then the name shown (UTF-8, up to 100 bytes, no quotes or braces);
   lines starting with `#` are comments. A few large characters on stage
