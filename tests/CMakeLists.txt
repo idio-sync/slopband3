@@ -130,6 +130,7 @@ add_executable(band3_tests
     imported_movies_test.cpp
     imported_content_test.cpp
     classic_characters_test.cpp
+    classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
