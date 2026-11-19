@@ -497,3 +497,6 @@ A code review's findings, each checked against the code first; all held.
   (`tug_hits=1:-1`, `tug_hits=2:-1`, the meter centred) before the song plays out as before.
   Which player has the first turn isn't the same from run to run (one run gave it to slot 1,
   the next to slot 4), so the checks go by slot, not by turn.
+- **Merged with main:** main dropped the SDK's settings window (`all_settings_`; its settings
+  are a page in band3's own settings now), so the gauge's `covered` callback is
+  `InGameSettingsDialog::Showing()` alone, which covers that page too.

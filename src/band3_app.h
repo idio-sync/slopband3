@@ -734,10 +734,11 @@ class Band3App : public rex::ReXApp {
       fps_counter_ = std::make_unique<FpsCounterDialog>(drawer);
       song_pick_qr_ = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
           drawer, [this] { return immediate_drawer(); });
-      // under band3's pause menu, its settings and the Rooms menu too
+      // under band3's pause menu, its settings (the SDK's page among them) and
+      // the Rooms menu too
       head_to_head_gauge_ = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
           drawer, [this] { return immediate_drawer(); },
-          [this] { return (ingame_settings_ && ingame_settings_->Showing()) || all_settings_ != nullptr; });
+          [this] { return ingame_settings_ && ingame_settings_->Showing(); });
       // [ and ]: the playing music video earlier (when the singer's lips come
       // after the sound) or later, 50 ms a press, saved to its .ini; the
       // in-game banners say so (InGameHost::notices)

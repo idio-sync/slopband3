@@ -1937,10 +1937,6 @@ public:
         lights::SendTest(command, key);
     }
 
-    // as the window's close button: RequestClose skips the close request the
-    // button makes (band3_app.h's OnWindowCloseRequested), so online play
-    // lets go of the router's port mapping and the Rooms server here first,
-    // and the Stage Kits go dark
     // `motion`: on the UI thread, which reads it
     void SetMotion(std::optional<bool> on) override {
         OnUIThread([on] {
@@ -1952,6 +1948,10 @@ public:
         });
     }
 
+    // as the window's close button: RequestClose skips the close request the
+    // button makes (band3_app.h's OnWindowCloseRequested), so online play
+    // lets go of the router's port mapping and the Rooms server here first,
+    // and the Stage Kits go dark
     void Quit() override {
         rex::ui::Window* window = window_;
         app_context_->CallInUIThreadDeferred([window] {
