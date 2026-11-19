@@ -452,3 +452,103 @@ Found on the way:
 results labels in its `endgame_helpers.dta`; Deluxe-only pieces are guarded), a 4:3 or
 CRT layout (the readouts sit outside the highways, which may crowd the screen's edge there),
 Restart from the results, drums and pro parts, a draw.
+
+### Step 4: Tug of War's turns (2026-11-19)
+
+Built in [src/Hooks/head_to_head.cpp](../../../src/Hooks/head_to_head.cpp) ("Tug of War: turns")
+and [head_to_head_tug.h](../../../src/Hooks/head_to_head_tug.h) (the turn rules, unit-tested by
+`tests/head_to_head_tug_test.cpp`), checked in the harness on Rock Band 3 Deluxe r1774.
+
+**Notes 105 and 106: RB3's reader doesn't keep them.** On an instrument track
+`SongParser::OnMidiMessageGemOn` (0x827867F0) knows overdrive (116), solos (103), fills,
+HOPO, rolls and trills, and takes any other pitch as a note; 105 and 106 are no 5-lane note
+(`PitchToSlot` gives -1), so they're dropped. RB2's remains are still there unused: each
+`GameGem` has a players mask (+17; `GemPlayableBy`: 0 everyone, else a bit per player slot,
+read by `TrackWatcherImpl::Playable`), which the parser's per-difficulty `mActivePlayers`
+would fill but nothing sets (only `SongDB::DisableCodaGems` writes it, 0x80, for a Big Rock
+Ending), and `BeatmatchPhraseType` has `kPlayerOneFocusPhrase`/`kPlayerTwoFocusPhrase`, which
+nothing adds. 105/106 survive only on the vocal track, as its phrase markers. So band3 reads
+them itself as the parser goes past: an `OnMidiMessageGemOn` override (Tug of War only) keeps
+each 105/106 note-on by track (`SongParser` +88 mTrack, +68 the SongData). The players mask
+was no use for taking notes off a highway: its only readers are the note tracker's
+(`TrackWatcherImpl`), `GemPlayer::OnGetPercentHitGemsPractice` and
+`CommonPhraseCapturer::HasPlayedWholePhrase`, not the highway or the star thresholds.
+
+**Where turns come from** (`tug::PlanTurns`), on the part's own track:
+
+1. Both players' markers: a turn starts at each marker, its owner the marker's player (105
+   the first player, 106 the second); notes before the first marker join the first turn,
+   notes between markers the turn before.
+2. Otherwise the practice sections (`[section ...]`/`[prc_...]` events,
+   `SongDB::SetupPracticeSections`, kept at `SongDB` +32, 12 bytes each, start tick +4),
+   alternating from the first player.
+3. Neither: a turn every 30 s of song (*my addition*: the design had no third source; a
+   custom without sections would otherwise have no turns).
+
+A turn with fewer than 8 notes joins the next (the last one, the one before); for sections
+the count is the lower of the two players' (each may be on another difficulty), for markers
+the owner's. Neighbours with one owner then merge. One turn left is no tug: the log says so.
+The first player is the one handed the part's own track (`PlayerTrackConfigList::Process`,
+config order), the second its clone's.
+
+**Removing the notes.** `SongDB::PostLoad` (0x82687998, called by `Game::IsLoaded` once the
+song is loaded, before `Game::PostLoad` gives players their tracks) is overridden in Tug of
+War: `ParseEvents`, then `SetupPracticeSections` (moved up: it reads only the events, the end
+and the coda), then the plan and the cut, then `SetupPhrases`, `DisableCodaGems` and
+`RunMultiplayerAnalyzer`, so everything the song keeps by note index (overdrive and solo
+phrases) and the base scores and star thresholds are built on each player's cut chart. The
+cut runs over every difficulty's `GameGemList` of both tracks (`SongData` +176 a
+`GameGemDB*` per track, its vector of lists +0; a list's `vector<GameGem>` +4; a `GameGem`
+is 68 bytes, tick +4), moving kept notes down and ending the vector after them.
+
+- `SongDB::SetupCommonPhrasesForTrack` walks a track's notes up to each overdrive phrase's
+  start with no check for the chart's end, so a phrase after a player's last note (their
+  turns over, the song not) would walk off it: `SongDB::NextPhraseIndexAfter` (its only
+  caller) answers -1 for a phrase starting after the track's last note.
+- Drums and keys tracks are put back from a copy made at load
+  (`SongData::RestoreTrackFromBackup`: a disco flip setting changing, a player joining
+  mid-song); its override cuts them again.
+- Past the 16-track limit (no clone) both players' note trackers get a copy of the shared
+  track's chart cut to their turns (`DuplicatePartsNewWatcherHook`, the first player seen on
+  it taking the first turn), and the track's own chart stays whole: SongDB's per-note data
+  then indexes the whole chart, so overdrive phrases follow it and star thresholds count every
+  note. Logged; not tried (the test song clones).
+
+**Audio:** `OtherPlayer` (duplicate_parts.cpp's stem rule) finds nobody else succeeding in a
+Tug of War (`head_to_head::TakingTurns`), so a miss mutes the stem for the turn's player, and a
+hit brings it back.
+
+**Stars and accuracy:** accuracy (`GemStatus`, hits over hits and misses) only ever counts
+the player's own notes, so it's against their remaining chart with no change. Star
+thresholds come from each player's base scores, built on the cut charts; but
+`Scoring::GetPlayerScoreInfo` looks them up by track type and difficulty, so two players on
+one difficulty would both get the first's. In a Tug of War the lookup takes the player's own
+(`MultiplayerAnalyzer` makes one per `PlayerTrackConfigList` config, in config order, so the
+config handed the player's track, `Player` +632, picks it).
+
+**Following the turns** (`FollowTurns`, from `RunFrame`): the song's position is
+`Player::GetSongMs` (the stream's; TaskMgr's timeline still holds the menus' time while a song
+loads, which ended turns before the song began). A turn starts when the song reaches its
+start (`TickToMs`, worked out at load) and is over once its owner's notes in it are all
+judged, or 1.5 s into the next turn; its owner's hits in it are their `GemStatus` hits less
+those at the end of their last turn (they have no notes in between).
+
+**The harness:** `state` has `tug` (where the turns came from, the turn being played, and each
+turn's player slot, start, the owner's notes, the other player's notes in it, and the owner's
+hits once over), and `wait`/`expect` take `tug_turn=<slot>` (whose turn it is) and
+`tug_turns=<n>` (n turns over, owners alternating, each with notes for its owner alone).
+
+**Test run**: 20th Century Boy, two guitars, player 1 (slot 1) Expert on autoplay, player 2
+(slot 4) Easy not playing. The song has no head-to-head markers on its guitar track (and no
+note with a players mask), so 13 turns from its practice sections; player 1 keeps 369 of 842
+Expert notes, player 2 122 of 229 Easy ones. Turns judged as played: 30 of 30, 0 of 9, 60 of
+60, 0 of 16, 44 of 44... Screenshots `h2h-tow-p2-turn` (player 2's turn: the left highway
+empty) and `h2h-tow-p1-turn` (the right one empty).
+
+Found on the way:
+
+- Unison phrases (step 3) can't be won: a turn's player completes the phrase alone and RB3
+  shows "Unison Bonus" with the other player's icon failed. Left.
+
+**Not checked:** a song with head-to-head markers, the shared-track fallback, drums and keys
+(their backups), pro parts.

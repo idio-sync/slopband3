@@ -574,7 +574,8 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 // first player plays the song's chart and another a copy from a copy of the
 // track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
 // first's notes. Those copies aren't freed: the watchers holding them may
-// outlive the SongData.
+// outlive the SongData. In a Tug of War both players get a copy, cut to their
+// turns (head_to_head.cpp), and the song's chart stays whole.
 void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
     if (!SharingOn() || !r3.u32) return;
@@ -583,10 +584,11 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     const uint32_t track = r28.u32;
     const uint32_t slot = r26.u32;
     const uint32_t list = r3.u32;
+    const bool tug = band3::head_to_head::TugSharedTrack() == static_cast<int32_t>(track);
     {
         std::lock_guard lock(g_mutex);
         auto [it, inserted] = g_track_owner.try_emplace({song_data, track}, slot);
-        if (inserted || it->second == slot) return;
+        if (!tug && (inserted || it->second == slot)) return;
     }
     const uint32_t db = VectorAt(base, song_data, kSongDataGemDBs, track);
     const uint32_t lists = Load32(base, db);
@@ -608,6 +610,7 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     GameGemList__Reset(call, base);
     REXLOG_INFO("duplicate_parts: player slot {} plays a copy of shared track {}'s notes", slot,
                 track);
+    if (tug) band3::head_to_head::KeepOwnTurns(base, copy, slot);
     r3.u64 = copy;
 }
 
@@ -646,8 +649,10 @@ PartAudio* FindPartAudio(uint8_t* base, uint32_t audio, int32_t track) {
 }
 
 // another player on track's stem who hasn't left (and, with `succeeding`, isn't
-// missing)
+// missing). In a Tug of War nobody else is succeeding: the stem is the turn's
+// player's, and the other has no notes to miss until their turn.
 bool OtherPlayer(const PartAudio& a, int32_t track, bool succeeding) {
+    if (succeeding && band3::head_to_head::TakingTurns()) return false;
     for (size_t i = 0; i < a.source.size(); i++) {
         if (static_cast<int32_t>(i) != track && a.source[i] == a.source[track] && !a.left[i] &&
             (!succeeding || !a.failing[i])) {
@@ -837,19 +842,57 @@ constexpr uint32_t kBandUserDifficulty = 0x8;
 constexpr uint32_t kScoreInfoSize = 32;
 constexpr uint32_t kScoreInfoDifficulty = 4;
 
+// Player: the track it plays (Player::SetTrack) +632
+constexpr uint32_t kPlayerTrack = 632;
+constexpr uint32_t kTheGameConfig = 0x82E02418;  // GameConfig*
+// GameConfig: its PlayerTrackConfigList* +40
+constexpr uint32_t kGameConfigTrackConfigs = 40;
+// PlayerTrackConfig: the track it was handed +32
+constexpr uint32_t kConfigTrack = 32;
+
 // the difficulty of the player whose stars are being worked out, or -1
 thread_local int32_t t_star_difficulty = -1;
+// and in a Tug of War, their track
+thread_local int32_t t_star_track = -1;
 
 // runs a Player star function with its player's difficulty set
 template <void (*Original)(PPCContext&, uint8_t*)>
 void WithPlayerDifficulty(PPCContext& ctx, uint8_t* base) {
     const uint32_t user = Load32(base, ctx.r3.u32 + kPlayerUser);
     const int32_t previous = t_star_difficulty;
+    const int32_t previous_track = t_star_track;
     if (g_shared_part && user) {
         t_star_difficulty = static_cast<int32_t>(Load32(base, user + kBandUserDifficulty));
+        if (band3::head_to_head::TakingTurns()) {
+            t_star_track = static_cast<int32_t>(Load32(base, ctx.r3.u32 + kPlayerTrack));
+        }
     }
     Original(ctx, base);
     t_star_difficulty = previous;
+    t_star_track = previous_track;
+}
+
+// In a Tug of War two players on one difficulty play different notes (each
+// their own turns), so each has base scores of their own: MultiplayerAnalyzer
+// makes one per player in the order of the PlayerTrackConfigList's configs
+// (MultiplayerAnalyzer::Configure, PostLoad). The base score of the config
+// handed `track`, when it's of `type` and `difficulty`; 0 when not.
+uint32_t TrackScoreInfo(uint8_t* base, uint32_t begin, uint32_t end, int32_t track, int32_t type,
+                        int32_t difficulty) {
+    const uint32_t config = Load32(base, kTheGameConfig);
+    const uint32_t list = config ? Load32(base, config + kGameConfigTrackConfigs) : 0;
+    if (!list) return 0;
+    uint32_t entry = begin;
+    const uint32_t configs_end = Load32(base, list + kConfigsEnd);
+    for (uint32_t c = Load32(base, list + kConfigsBegin); c < configs_end && entry < end;
+         c += kConfigSize, entry += kScoreInfoSize) {
+        if (static_cast<int32_t>(Load32(base, c + kConfigTrack)) != track) continue;
+        const bool matches = static_cast<int32_t>(Load32(base, entry)) == type &&
+                             static_cast<int32_t>(Load32(base, entry + kScoreInfoDifficulty)) ==
+                                 difficulty;
+        return matches ? entry : 0;
+    }
+    return 0;
 }
 }  // namespace
 
@@ -865,6 +908,12 @@ extern "C" REX_FUNC(Scoring__GetPlayerScoreInfo) {
         SongDB__GetBaseScores(call, base);
         const uint32_t begin = Load32(base, call.r3.u32);
         const uint32_t end = Load32(base, call.r3.u32 + 4);
+        if (t_star_track >= 0) {
+            if (const uint32_t own = TrackScoreInfo(base, begin, end, t_star_track, type, difficulty)) {
+                ctx.r3.u64 = own;
+                return;
+            }
+        }
         for (const int32_t t : {type, FallbackType(type)}) {
             for (uint32_t e = begin; t >= 0 && e < end; e += kScoreInfoSize) {
                 if (static_cast<int32_t>(Load32(base, e)) == t &&

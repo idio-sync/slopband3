@@ -61,6 +61,7 @@ struct Standing {
     int notes = 0;        // notes hit and missed so far: the whole chart by the end
     int score = 0;
     bool failed = false;  // dropped out (Player's enabled state), as no-fail prevents
+    int turns_of = -1;    // in a Tug of War, whose turns they play: 0 the first's, 1 the second's
     Result result = Result::kDraw;
     // notes hit so far, 0-100
     double Accuracy() const { return notes ? 100.0 * hits / notes : 0.0; }
@@ -95,5 +96,22 @@ bool OnMainHubSelect(PPCContext& ctx, uint8_t* base, const char* component);
 // the label for a locale token the game has none for, or null
 // (Locale::Localize's fallback, src/Hooks/modifiers.cpp)
 const char* FallbackName(std::string_view token);
+
+// Tug of War's turns (shared parts' hooks, duplicate_parts.cpp) ---------------
+
+// In a Tug of War the players take turns, each on a chart of their own turns'
+// notes: the part's stem follows the turn's player alone (the other, with no
+// notes to miss, doesn't keep it up through their misses), and two players on
+// one difficulty have base scores (star thresholds) of their own
+bool TakingTurns();
+
+// the track both players share in a Tug of War on a song with too many tracks
+// to clone one, or -1
+int32_t TugSharedTrack();
+
+// NewTrackWatcherImpl on that shared track: `list`, a copy of its note chart
+// for the player in band slot `slot`, keeps only that player's turns (the
+// first player seen on it plays the first turn)
+void KeepOwnTurns(uint8_t* base, uint32_t list, uint32_t slot);
 
 }  // namespace band3::head_to_head

@@ -6,16 +6,21 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/head_to_head_tug.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
 
@@ -37,6 +42,8 @@
 // Songs does. Leaving needs nothing: the main menu's enter script sets the mode
 // back to init, so every way back to the menus leaves head to head, as it
 // leaves Quickplay.
+
+namespace tug = band3::head_to_head::tug;
 
 extern "C" void __imp__GameModeInit(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GameMode__SetMode(PPCContext& ctx, uint8_t* base);
@@ -554,6 +561,7 @@ extern "C" void __imp__NextSongPanel__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__NextSongPanel__Exit(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(Player__GetSlot);
 REX_EXTERN(Performer__GetScore);
+REX_EXTERN(Player__GetSongMs);
 
 namespace {
 
@@ -599,6 +607,13 @@ bool g_results_shown = false;
 
 using band3::head_to_head::Result;
 using band3::head_to_head::Standing;
+
+// Tug of War's (below): whose turns a Player plays (0, 1, or -1); following
+// the song through its turns; forgetting the last song's
+int TurnsOf(const PPCContext& ctx, uint8_t* base, uint32_t player);
+void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
+                 bool song_over);
+void ForgetTug();
 
 // a ranks above b: the higher accuracy, compared exactly (hits over notes),
 // then the higher score; 0 when level on both
@@ -756,6 +771,7 @@ std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* b
         Player__GetSlot(call, base);
         s.slot = call.r3.s32;
         s.failed = REX_LOAD_U32(player + kPlayerEnabledState) != 0;
+        if (Mode() == Kind::kTug) s.turns_of = TurnsOf(ctx, base, player);
         standings.push_back(s);
     }
     std::sort(standings.begin(), standings.end(),
@@ -784,6 +800,7 @@ bool band3::head_to_head::BandNoFail(PPCContext& ctx, uint8_t* base, uint32_t me
 void band3::head_to_head::OnSongStart() {
     g_in_song = true;
     g_results_shown = false;
+    ForgetTug();
 }
 
 void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
@@ -801,6 +818,7 @@ void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
     const std::vector<Standing> standings = Standings(ctx, base);
     if (standings.empty()) return;
     Publish(standings);
+    if (kind == Kind::kTug) FollowTurns(ctx, base, standings, false);
     if (kind == Kind::kDuel) g_readouts_made = true;
     RunScriptInMainDir(ctx, base, HudScript(standings, kind == Kind::kDuel));
 }
@@ -863,4 +881,557 @@ extern "C" REX_FUNC(NextSongPanel__Poll) {
 extern "C" REX_FUNC(NextSongPanel__Exit) {
     g_results_shown = false;
     __imp__NextSongPanel__Exit(ctx, base);
+}
+
+// Tug of War: turns ------------------------------------------------------------
+//
+// The players take turns through the song (head_to_head_tug.h): each player's
+// chart keeps only the notes of their own turns, so the highway is empty while
+// the other plays, and scoring, streaks, star thresholds and accuracy follow
+// from the charts with gaps. Shared parts (duplicate_parts.cpp) has given the
+// second player a clone of the part's track at SongData::PostLoad; the notes
+// come out of both tracks once the song's practice sections are known, in
+// SongDB::PostLoad, before it builds what it keeps per note (overdrive and solo
+// phrases by note index, MultiplayerAnalyzer's base scores and star thresholds).
+//
+// Where turns come from: RB-format MIDIs mark player 1's and player 2's
+// sections with notes 105 and 106 on an instrument track (Rock Band 1 and 2's
+// head to head). RB3's reader doesn't keep them for instrument tracks: its gem
+// parser (SongParser::OnMidiMessageGemOn) knows overdrive (116), solos (103),
+// fills, HOPO, rolls and trills, and takes anything else as a note, which 105
+// and 106 aren't on a 5-lane track (no such lane: PitchToSlot gives -1), and the
+// per-note players mask a marker would set (GameGem +17, which
+// TrackWatcherImpl::Playable reads through GameGem::PlayableBy) is never set;
+// the phrase types for them (kPlayerOneFocusPhrase, kPlayerTwoFocusPhrase)
+// are never added. So band3 reads them as the parser goes past
+// (OnMidiMessageGemOn's note-ons), and a song that marks both players' sections
+// on the part's track takes its turns from them; any other song alternates its
+// practice sections ([section] and [prc_] events, SongDB::SetupPracticeSections),
+// and one without those, every kTimeTurnMs of song.
+
+extern "C" void __imp__SongParser__OnMidiMessageGemOn(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__SongDB__PostLoad(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__SongDB__NextPhraseIndexAfter(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__SongData__RestoreTrackFromBackup(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(SongDB__ParseEvents);
+REX_EXTERN(SongDB__SetupPracticeSections);
+REX_EXTERN(SongDB__SetupPhrases);
+REX_EXTERN(SongDB__DisableCodaGems);
+REX_EXTERN(SongDB__RunMultiplayerAnalyzer);
+REX_EXTERN(TickToMs);
+REX_EXTERN(MsToTick);
+
+namespace {
+
+constexpr uint32_t kTheGameConfig = 0x82E02418;  // GameConfig*
+// GameConfig: its PlayerTrackConfigList* +40
+constexpr uint32_t kGameConfigTrackConfigs = 40;
+// PlayerTrackConfigList: configs (36 bytes each) +48 begin, +52 end; a config's
+// TrackType +16, the track it was handed +32
+constexpr uint32_t kTrackConfigsBegin = 48;
+constexpr uint32_t kTrackConfigsEnd = 52;
+constexpr uint32_t kTrackConfigSize = 36;
+constexpr uint32_t kTrackConfigType = 16;
+constexpr uint32_t kTrackConfigTrack = 32;
+// SongParser: mSink (the SongData it reads into) +68, mTrack +88
+constexpr uint32_t kParserSink = 68;
+constexpr uint32_t kParserTrack = 88;
+// the head-to-head markers: player 1's sections, player 2's
+constexpr uint32_t kPlayer1Marker = 105;
+constexpr uint32_t kPlayer2Marker = 106;
+// SongDB: mSongData +4, mPracticeSections +32 (12 bytes each: name, start tick,
+// end tick)
+constexpr uint32_t kSongDBSongData = 4;
+constexpr uint32_t kSongDBPracticeSections = 32;
+constexpr uint32_t kPracticeSectionSize = 12;
+constexpr uint32_t kPracticeSectionStart = 4;
+// SongData: mTrackDifficulties (vector<int>) +80, mGemDBs (a GameGemDB* per
+// track) +176, its PhraseAnalyzer* +200
+constexpr uint32_t kSongDataTrackDifficulties = 80;
+constexpr uint32_t kSongDataGemDBs = 176;
+constexpr uint32_t kSongDataPhraseAnalyzer = 200;
+// GameGemDB: vector<GameGemList*> +0, one per difficulty; GameGemList: mGems
+// (vector<GameGem>) +4 begin, +8 end; GameGem, 68 bytes: mMs (float) +0, mTick +4,
+// the players who may play it (0 everyone; GemPlayableBy) +17
+constexpr uint32_t kGemListGems = 4;
+constexpr uint32_t kGemSize = 68;
+constexpr uint32_t kGemTick = 4;
+constexpr uint32_t kGemPlayers = 17;
+// the players mask SongDB::DisableCodaGems gives a Big Rock Ending's notes
+constexpr uint8_t kGemPlayersCoda = 0x80;
+// PhraseAnalyzer: its raw phrases (24 bytes each: track +0, start tick +8)
+// +20 begin, +24 end
+constexpr uint32_t kAnalyzerRawPhrases = 20;
+constexpr uint32_t kRawPhraseSize = 24;
+constexpr uint32_t kRawPhraseStart = 8;
+// Player: the track it plays (Player::SetTrack) +632
+constexpr uint32_t kPlayerTrack = 632;
+// a song with neither markers nor practice sections takes turns this often
+constexpr float kTimeTurnMs = 30000.0f;
+// a turn is over once its owner's notes are all judged, or this long into the
+// next turn
+constexpr float kTurnOverMs = 1500.0f;
+
+// A Tug of War song's turns. Players 0 and 1: 0 the player handed the part's
+// own track, 1 its clone's (in the order the game hands out tracks,
+// PlayerTrackConfigList::Process).
+struct TugSong {
+    uint32_t song_data = 0;
+    std::array<int32_t, 2> tracks{-1, -1};  // the same when they share one
+    const char* source = "";                // markers, sections or time
+    std::vector<tug::Turn> turns;
+    std::vector<float> start_ms;             // each turn's start (the first: none)
+    std::array<std::vector<int>, 2> notes;   // each player's notes in each turn
+    std::array<int32_t, 2> last_tick{INT_MIN, INT_MIN};  // each track's last note
+    // on a shared track, which player each band slot is (the first seen 0)
+    std::array<int, kSlots> shared_owner{-1, -1, -1, -1};
+};
+std::mutex g_tug_mutex;
+TugSong g_tug;
+// the markers read so far, by SongData and track
+std::map<std::pair<uint32_t, int32_t>, std::vector<tug::Boundary>> g_markers;
+
+// `list`'s notes ticks, in order
+std::vector<int> NoteTicks(uint8_t* base, uint32_t list) {
+    std::vector<int> ticks;
+    const uint32_t end = REX_LOAD_U32(list + kGemListGems + 4);
+    for (uint32_t g = REX_LOAD_U32(list + kGemListGems); g < end; g += kGemSize) {
+        ticks.push_back(static_cast<int32_t>(REX_LOAD_U32(g + kGemTick)));
+    }
+    return ticks;
+}
+
+// Keeps the notes of `list` in `owner`'s turns, in order, moved down over the
+// ones that go (a GameGem is plain data); its vector ends after the last kept.
+// Returns how many went.
+int KeepTurns(uint8_t* base, uint32_t list, const std::vector<tug::Turn>& turns, int owner) {
+    const uint32_t begin = REX_LOAD_U32(list + kGemListGems);
+    const uint32_t end = REX_LOAD_U32(list + kGemListGems + 4);
+    uint32_t out = begin;
+    for (uint32_t g = begin; g < end; g += kGemSize) {
+        if (tug::OwnerAt(turns, static_cast<int32_t>(REX_LOAD_U32(g + kGemTick))) != owner) continue;
+        if (out != g) std::memmove(base + out, base + g, kGemSize);
+        out += kGemSize;
+    }
+    REX_STORE_U32(list + kGemListGems + 4, out);
+    return static_cast<int>((end - out) / kGemSize);
+}
+
+// a track's GameGemList for each difficulty
+std::vector<uint32_t> TrackLists(uint8_t* base, uint32_t song_data, int32_t track) {
+    std::vector<uint32_t> lists;
+    const uint32_t db = REX_LOAD_U32(REX_LOAD_U32(song_data + kSongDataGemDBs) + track * 4);
+    if (!db) return lists;
+    const uint32_t end = REX_LOAD_U32(db + 4);
+    for (uint32_t l = REX_LOAD_U32(db); l < end; l += 4) lists.push_back(REX_LOAD_U32(l));
+    return lists;
+}
+
+// the GameGemList a track plays: its difficulty's
+uint32_t PlayedList(uint8_t* base, uint32_t song_data, int32_t track) {
+    const auto lists = TrackLists(base, song_data, track);
+    const uint32_t diffs = REX_LOAD_U32(song_data + kSongDataTrackDifficulties);
+    const uint32_t diff = diffs ? REX_LOAD_U32(diffs + track * 4) : 0;
+    return diff < lists.size() ? lists[diff] : 0;
+}
+
+float CallTickToMs(const PPCContext& ctx, uint8_t* base, int tick) {
+    PPCContext call = CallContext(ctx);
+    call.f1.f64 = static_cast<double>(tick);
+    TickToMs(call, base);
+    return static_cast<float>(call.f1.f64);
+}
+
+int CallMsToTick(const PPCContext& ctx, uint8_t* base, float ms) {
+    PPCContext call = CallContext(ctx);
+    call.f1.f64 = static_cast<double>(ms);
+    MsToTick(call, base);
+    return static_cast<int>(call.f1.f64);
+}
+
+// a player's notes in each turn, from their played chart's ticks
+void CountTurnNotes(TugSong& song, int player, const std::vector<int>& ticks) {
+    auto& notes = song.notes[player];
+    notes.assign(song.turns.size(), 0);
+    for (size_t t = 0; t < song.turns.size(); t++) {
+        notes[t] = tug::NotesIn(ticks, song.turns[t].start, song.turns[t].end);
+    }
+}
+
+// The song's two players' tracks, by the configs the game handed them out to
+// (in order): -1 unless there are exactly two players on instruments
+std::array<int32_t, 2> PlayerTracks(uint8_t* base) {
+    std::array<int32_t, 2> tracks{-1, -1};
+    const uint32_t config = REX_LOAD_U32(kTheGameConfig);
+    const uint32_t list = config ? REX_LOAD_U32(config + kGameConfigTrackConfigs) : 0;
+    if (!list) return tracks;
+    int found = 0;
+    const uint32_t end = REX_LOAD_U32(list + kTrackConfigsEnd);
+    for (uint32_t c = REX_LOAD_U32(list + kTrackConfigsBegin); c < end; c += kTrackConfigSize) {
+        const uint32_t type = REX_LOAD_U32(c + kTrackConfigType);
+        if (type >= kTrackNone || type == kTrackVocals) continue;
+        if (found < 2) tracks[found] = static_cast<int32_t>(REX_LOAD_U32(c + kTrackConfigTrack));
+        found++;
+    }
+    if (found != 2) tracks = {-1, -1};
+    return tracks;
+}
+
+// Plans the song's turns and takes each player's off-turn notes out of their
+// track (every difficulty), between SongDB::SetupPracticeSections and the
+// rest of SongDB::PostLoad
+void PlanTug(PPCContext& ctx, uint8_t* base, uint32_t song_db) {
+    const uint32_t song_data = REX_LOAD_U32(song_db + kSongDBSongData);
+    TugSong song;
+    song.song_data = song_data;
+    song.tracks = PlayerTracks(base);
+    std::vector<tug::Boundary> markers;
+    {
+        std::lock_guard lock(g_tug_mutex);
+        if (const auto it = g_markers.find({song_data, song.tracks[0]}); it != g_markers.end()) {
+            markers = it->second;
+        }
+        g_markers.clear();
+    }
+    if (song.tracks[0] < 0) {
+        REXLOG_WARN("Tug of War: the song hasn't two players on instruments, so there are no turns");
+        std::lock_guard lock(g_tug_mutex);
+        g_tug = {};
+        return;
+    }
+
+    // each player's notes before any go, and whether the reader set any note's
+    // players mask (the markers' place in RB2's chart format)
+    std::array<std::vector<int>, 2> ticks;
+    int masked = 0;
+    for (int p = 0; p < 2; p++) {
+        const uint32_t list = PlayedList(base, song_data, song.tracks[p]);
+        if (!list) continue;
+        ticks[p] = NoteTicks(base, list);
+        const uint32_t end = REX_LOAD_U32(list + kGemListGems + 4);
+        for (uint32_t g = REX_LOAD_U32(list + kGemListGems); g < end; g += kGemSize) {
+            const uint8_t players = REX_LOAD_U8(g + kGemPlayers);
+            masked += players != 0 && players != kGemPlayersCoda ? 1 : 0;
+        }
+    }
+
+    std::vector<tug::Boundary> sections;
+    const uint32_t sections_end = REX_LOAD_U32(song_db + kSongDBPracticeSections + 4);
+    for (uint32_t s = REX_LOAD_U32(song_db + kSongDBPracticeSections); s < sections_end;
+         s += kPracticeSectionSize) {
+        sections.push_back({static_cast<int32_t>(REX_LOAD_U32(s + kPracticeSectionStart)), -1});
+    }
+    song.turns = tug::PlanTurns(markers, sections, ticks);
+    bool has_markers[2] = {false, false};
+    for (const tug::Boundary& b : markers) has_markers[b.owner] = true;
+    song.source = has_markers[0] && has_markers[1] ? "markers" : "sections";
+    if (song.turns.empty()) {
+        // every kTimeTurnMs up to the last note
+        int last = INT_MIN;
+        for (const auto& t : ticks) last = t.empty() ? last : std::max(last, t.back());
+        std::vector<tug::Boundary> times{{0, -1}};
+        for (float ms = kTimeTurnMs;; ms += kTimeTurnMs) {
+            const int tick = CallMsToTick(ctx, base, ms);
+            if (tick >= last || tick <= times.back().tick) break;
+            times.push_back({tick, -1});
+        }
+        song.turns = tug::PlanTurns({}, times, ticks);
+        song.source = "time";
+    }
+    if (song.turns.empty()) {
+        REXLOG_WARN("Tug of War: the song is too short to take turns");
+        std::lock_guard lock(g_tug_mutex);
+        g_tug = {};
+        return;
+    }
+    for (const tug::Turn& t : song.turns) {
+        song.start_ms.push_back(t.start == INT_MIN ? -1e9f : CallTickToMs(ctx, base, t.start));
+    }
+
+    const bool shared = song.tracks[0] == song.tracks[1];
+    for (int p = 0; p < 2; p++) {
+        if (shared) {
+            // each player's copy is cut when their note tracker gets it (KeepOwnTurns)
+            std::vector<int> own;
+            for (const int tick : ticks[p]) {
+                if (tug::OwnerAt(song.turns, tick) == p) own.push_back(tick);
+            }
+            CountTurnNotes(song, p, own);
+            song.last_tick[p] = own.empty() ? INT_MIN : own.back();
+            continue;
+        }
+        int removed = 0;
+        for (const uint32_t list : TrackLists(base, song_data, song.tracks[p])) {
+            removed += KeepTurns(base, list, song.turns, p);
+        }
+        const auto own = NoteTicks(base, PlayedList(base, song_data, song.tracks[p]));
+        CountTurnNotes(song, p, own);
+        song.last_tick[p] = own.empty() ? INT_MIN : own.back();
+        REXLOG_INFO("Tug of War: player {} (track {}) keeps {} of {} notes ({} gone over every "
+                    "difficulty)",
+                    p + 1, song.tracks[p], own.size(), ticks[p].size(), removed);
+    }
+    if (shared) {
+        REXLOG_WARN("Tug of War: the players share track {} (the song has too many tracks to clone "
+                    "it), so each plays a copy of its notes cut to their turns",
+                    song.tracks[0]);
+    }
+    std::string plan;
+    for (size_t t = 0; t < song.turns.size(); t++) {
+        plan += (t ? ", " : "") + std::to_string(song.turns[t].owner + 1) + "@" +
+                std::to_string(static_cast<int>(std::max(song.start_ms[t], 0.0f) / 1000.0f)) + "s(" +
+                std::to_string(song.notes[song.turns[t].owner][t]) + ")";
+    }
+    REXLOG_INFO("Tug of War: {} turns from {} ({} head-to-head markers; {} notes with a players "
+                "mask): {}",
+                song.turns.size(), song.source, markers.size(), masked, plan);
+    std::lock_guard lock(g_tug_mutex);
+    g_tug = std::move(song);
+}
+
+// the player (0 or 1) whose turns a Player plays, or -1
+int TurnsOf(const PPCContext& ctx, uint8_t* base, uint32_t player) {
+    std::lock_guard lock(g_tug_mutex);
+    if (g_tug.turns.empty()) return -1;
+    if (g_tug.tracks[0] == g_tug.tracks[1]) {
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = player;
+        Player__GetSlot(call, base);
+        const int slot = call.r3.s32;
+        return slot >= 0 && slot < kSlots ? g_tug.shared_owner[slot] : -1;
+    }
+    const int32_t track = static_cast<int32_t>(REX_LOAD_U32(player + kPlayerTrack));
+    if (track == g_tug.tracks[0]) return 0;
+    if (track == g_tug.tracks[1]) return 1;
+    return -1;
+}
+
+// where the song is, as a player's note tracking has it (Player::GetSongMs:
+// the song stream's time, 0 while it loads)
+float SongMs(const PPCContext& ctx, uint8_t* base, uint32_t player) {
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = player;
+    Player__GetSongMs(call, base);
+    return static_cast<float>(call.f1.f64);
+}
+
+// A turn as it's played: once it's over, its owner's hits in it, and their hits
+// and notes judged in the song so far (the next turn of theirs counts from
+// there: they have no notes in between). Game thread.
+struct TurnPlay {
+    bool started = false;
+    bool over = false;
+    int hits = -1;
+    int total_hits = 0;
+    int total_judged = 0;
+};
+std::vector<TurnPlay> g_turn_play;
+int g_turn = -1;  // the turn the song is in
+float g_turn_clock = -1e9f;
+
+// the hits and notes judged of turn t's owner before it: as their last turn
+// ended
+std::pair<int, int> BeforeTurn(const std::vector<tug::Turn>& turns, size_t t) {
+    for (size_t i = t; i-- > 0;) {
+        if (turns[i].owner == turns[t].owner && g_turn_play[i].over) {
+            return {g_turn_play[i].total_hits, g_turn_play[i].total_judged};
+        }
+    }
+    return {0, 0};
+}
+
+// Follows the song through its turns: a turn starts when the song reaches it
+// and is over once its owner's notes in it are all judged, or kTurnOverMs into
+// the next (late judgements of a turn's last notes land after the next starts,
+// and the owner has no notes there). With `song_over`, every turn started is
+// over. Publishes the turns to the harness.
+void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
+                 bool song_over) {
+    TugSong song;
+    {
+        std::lock_guard lock(g_tug_mutex);
+        if (g_tug.turns.empty()) return;
+        song.turns = g_tug.turns;
+        song.start_ms = g_tug.start_ms;
+        song.notes = g_tug.notes;
+        song.source = g_tug.source;
+    }
+    const Standing* owner[2] = {nullptr, nullptr};
+    for (const Standing& s : standings) {
+        if (s.turns_of == 0 || s.turns_of == 1) owner[s.turns_of] = &s;
+    }
+    if (!owner[0] || !owner[1]) return;
+    const size_t count = song.turns.size();
+    const float now = SongMs(ctx, base, owner[0]->player);
+    if (g_turn_play.size() != count || now + 1000.0f < g_turn_clock) {
+        // a new song, or the song started over
+        g_turn_play.assign(count, {});
+        g_turn = -1;
+    }
+    g_turn_clock = now;
+
+    int current = 0;
+    for (size_t t = 1; t < count; t++) {
+        if (song.start_ms[t] <= now) current = static_cast<int>(t);
+    }
+    for (int t = 0; t <= current; t++) g_turn_play[t].started = true;
+    for (size_t t = 0; t < count; t++) {
+        TurnPlay& play = g_turn_play[t];
+        if (!play.started || play.over) continue;
+        const int who = song.turns[t].owner;
+        const Standing& s = *owner[who];
+        const auto [hits_before, judged_before] = BeforeTurn(song.turns, t);
+        const bool next_started = t + 1 < count && g_turn_play[t + 1].started;
+        const bool judged = s.notes - judged_before >= song.notes[who][t];
+        if (song_over || (next_started && (judged || now >= song.start_ms[t + 1] + kTurnOverMs))) {
+            play.over = true;
+            play.hits = s.hits - hits_before;
+            play.total_hits = s.hits;
+            play.total_judged = s.notes;
+            REXLOG_INFO("Tug of War: turn {} (player {}, slot {}) over: {} of {} notes", t + 1,
+                        who + 1, s.slot, play.hits, song.notes[who][t]);
+        }
+    }
+    g_turn = current;
+
+    band3::test::TugState out;
+    out.source = song.source;
+    out.turn = current;
+    for (size_t t = 0; t < count; t++) {
+        const int who = song.turns[t].owner;
+        band3::test::TugTurn turn;
+        turn.slot = owner[who]->slot + 1;
+        turn.start_ms = static_cast<int>(std::max(song.start_ms[t], 0.0f));
+        turn.notes = song.notes[who][t];
+        turn.other_notes = song.notes[1 - who].empty() ? 0 : song.notes[1 - who][t];
+        turn.hits = g_turn_play[t].over ? g_turn_play[t].hits : -1;
+        out.turns.push_back(turn);
+    }
+    band3::test::GameState::Get().SetTug(std::move(out));
+}
+
+void ForgetTug() {
+    std::lock_guard lock(g_tug_mutex);
+    g_tug = {};
+    g_markers.clear();
+    g_turn_play.clear();
+    g_turn = -1;
+}
+
+}  // namespace
+
+bool band3::head_to_head::TakingTurns() { return Mode() == Kind::kTug; }
+
+int32_t band3::head_to_head::TugSharedTrack() {
+    if (Mode() != Kind::kTug) return -1;
+    std::lock_guard lock(g_tug_mutex);
+    return !g_tug.turns.empty() && g_tug.tracks[0] == g_tug.tracks[1] ? g_tug.tracks[0] : -1;
+}
+
+void band3::head_to_head::KeepOwnTurns(uint8_t* base, uint32_t list, uint32_t slot) {
+    std::lock_guard lock(g_tug_mutex);
+    if (g_tug.turns.empty() || slot >= static_cast<uint32_t>(kSlots)) return;
+    int& owner = g_tug.shared_owner[slot];
+    if (owner < 0) {
+        const bool first_taken = std::find(g_tug.shared_owner.begin(), g_tug.shared_owner.end(), 0) !=
+                                 g_tug.shared_owner.end();
+        owner = first_taken ? 1 : 0;
+    }
+    const int removed = KeepTurns(base, list, g_tug.turns, owner);
+    REXLOG_INFO("Tug of War: player slot {} plays player {}'s turns on the shared track ({} notes "
+                "gone)",
+                slot, owner + 1, removed);
+}
+
+// SongParser::OnMidiMessageGemOn(tick, pitch, velocity): a note-on on an
+// instrument track (5-lane guitar, bass, drums, keys). In a Tug of War the
+// head-to-head markers are kept by track.
+extern "C" REX_FUNC(SongParser__OnMidiMessageGemOn) {
+    const uint32_t pitch = ctx.r5.u32 & 0xFF;
+    if ((pitch == kPlayer1Marker || pitch == kPlayer2Marker) && (ctx.r6.u32 & 0xFF) != 0 &&
+        band3::head_to_head::Mode() == band3::head_to_head::Kind::kTug) {
+        const uint32_t parser = ctx.r3.u32;
+        const uint32_t song_data = REX_LOAD_U32(parser + kParserSink);
+        const int32_t track = static_cast<int32_t>(REX_LOAD_U32(parser + kParserTrack));
+        std::lock_guard lock(g_tug_mutex);
+        g_markers[{song_data, track}].push_back(
+            {ctx.r4.s32, pitch == kPlayer1Marker ? 0 : 1});
+    }
+    __imp__SongParser__OnMidiMessageGemOn(ctx, base);
+}
+
+// SongDB::PostLoad(DataEventList*): ParseEvents (the song's end and coda),
+// SetupPhrases (overdrive and solo phrases, by note index), DisableCodaGems,
+// RunMultiplayerAnalyzer (base scores, star thresholds), SetupPracticeSections.
+// In a Tug of War the practice sections come first, and the off-turn notes go
+// before the rest is built on what's left.
+extern "C" REX_FUNC(SongDB__PostLoad) {
+    if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) {
+        __imp__SongDB__PostLoad(ctx, base);
+        return;
+    }
+    const uint32_t song_db = ctx.r3.u32;
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = song_db;
+    call.r4.u64 = ctx.r4.u32;
+    SongDB__ParseEvents(call, base);
+    call = CallContext(ctx);
+    call.r3.u64 = song_db;
+    SongDB__SetupPracticeSections(call, base);
+    PlanTug(ctx, base, song_db);
+    for (auto step : {SongDB__SetupPhrases, SongDB__DisableCodaGems, SongDB__RunMultiplayerAnalyzer}) {
+        call = CallContext(ctx);
+        call.r3.u64 = song_db;
+        step(call, base);
+    }
+}
+
+// SongDB::NextPhraseIndexAfter(track, index): the track's next overdrive phrase
+// (SongDB::SetupCommonPhrasesForTrack, as it numbers each note's phrase).
+// SetupCommonPhrasesForTrack walks the notes up to each phrase's start with no
+// check for the chart's end, so with a player's later turns gone a phrase past
+// their last note would walk off it: in a Tug of War a player's track has no
+// phrases after their last note.
+extern "C" REX_FUNC(SongDB__NextPhraseIndexAfter) {
+    const uint32_t song_db = ctx.r3.u32;
+    const int32_t track = ctx.r4.s32;
+    __imp__SongDB__NextPhraseIndexAfter(ctx, base);
+    const int32_t index = ctx.r3.s32;
+    if (index < 0 || band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) return;
+    int32_t last = INT_MAX;
+    {
+        std::lock_guard lock(g_tug_mutex);
+        if (g_tug.turns.empty() || g_tug.tracks[0] == g_tug.tracks[1]) return;
+        for (int p = 0; p < 2; p++) {
+            if (g_tug.tracks[p] == track) last = g_tug.last_tick[p];
+        }
+    }
+    if (last == INT_MAX) return;
+    const uint32_t analyzer =
+        REX_LOAD_U32(REX_LOAD_U32(song_db + kSongDBSongData) + kSongDataPhraseAnalyzer);
+    const uint32_t phrase = REX_LOAD_U32(analyzer + kAnalyzerRawPhrases) + index * kRawPhraseSize;
+    if (static_cast<int32_t>(REX_LOAD_U32(phrase + kRawPhraseStart)) > last) ctx.r3.s64 = -1;
+}
+
+// SongData::RestoreTrackFromBackup(track): drums and keys tracks are put back
+// from a copy made at load (a disco flip or keys overlap setting changed, a
+// player joined mid-song); a Tug of War's player keeps only their turns
+extern "C" REX_FUNC(SongData__RestoreTrackFromBackup) {
+    const uint32_t song_data = ctx.r3.u32;
+    const int32_t track = ctx.r4.s32;
+    __imp__SongData__RestoreTrackFromBackup(ctx, base);
+    if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) return;
+    std::lock_guard lock(g_tug_mutex);
+    if (g_tug.song_data != song_data || g_tug.turns.empty() || g_tug.tracks[0] == g_tug.tracks[1]) {
+        return;
+    }
+    for (int p = 0; p < 2; p++) {
+        if (g_tug.tracks[p] != track) continue;
+        int removed = 0;
+        for (const uint32_t list : TrackLists(base, song_data, track)) {
+            removed += KeepTurns(base, list, g_tug.turns, p);
+        }
+        REXLOG_INFO("Tug of War: track {} put back from its copy; {} off-turn notes gone again",
+                    track, removed);
+    }
 }

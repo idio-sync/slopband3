@@ -163,6 +163,20 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         }
         out += ']';
     }
+    if (!s.tug.turns.empty()) {
+        out += ",\"tug\":{\"source\":";
+        AppendJsonString(out, s.tug.source);
+        out += ",\"turn\":" + std::to_string(s.tug.turn) + ",\"turns\":[";
+        for (size_t i = 0; i < s.tug.turns.size(); i++) {
+            const TugTurn& t = s.tug.turns[i];
+            if (i) out += ',';
+            out += "{\"slot\":" + std::to_string(t.slot) + ",\"start_ms\":" +
+                   std::to_string(t.start_ms) + ",\"notes\":" + std::to_string(t.notes) +
+                   ",\"other_notes\":" + std::to_string(t.other_notes) +
+                   ",\"hits\":" + std::to_string(t.hits) + "}";
+        }
+        out += "]}";
+    }
     out += ",\"frame\":" + std::to_string(s.frame);
     out += ",\"score\":" + std::to_string(s.score);
     if (!s.mics.empty()) {
@@ -1891,6 +1905,16 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         if (!n || *n < 0 || *n > 4) return "h2h_failed= takes a number of players, 0 to 4";
         c.kind = Condition::Kind::kH2HFailed;
         c.players = *n;
+    } else if (text.starts_with("tug_turn=")) {
+        auto slot = ParseNumber<int>(text.substr(9));
+        if (!slot || *slot < 1 || *slot > 4) return "tug_turn= takes a band slot, 1 to 4";
+        c.kind = Condition::Kind::kTugTurn;
+        c.slot = *slot;
+    } else if (text.starts_with("tug_turns=")) {
+        auto n = ParseNumber<int>(text.substr(10));
+        if (!n || *n < 1) return "tug_turns= takes a number of turns played, 1 or more";
+        c.kind = Condition::Kind::kTugTurns;
+        c.players = *n;
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1909,6 +1933,7 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
                "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
+               "tug_turn=, tug_turns=, "
                "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
@@ -1992,6 +2017,25 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
         int failed = 0;
         for (const H2HStanding& h : state.h2h) failed += h.failed ? 1 : 0;
         return failed == condition.players;
+    }
+    case Condition::Kind::kTugTurn: {
+        const auto& turns = state.tug.turns;
+        return state.tug.turn >= 0 && static_cast<size_t>(state.tug.turn) < turns.size() &&
+               turns[static_cast<size_t>(state.tug.turn)].slot == condition.slot;
+    }
+    case Condition::Kind::kTugTurns: {
+        // that many turns over, each with notes for its owner alone and owners
+        // alternating
+        int over = 0;
+        const auto& turns = state.tug.turns;
+        for (size_t i = 0; i < turns.size(); i++) {
+            const TugTurn& t = turns[i];
+            if (t.hits < 0) break;
+            if (t.notes <= 0 || t.other_notes != 0) return false;
+            if (i && turns[i - 1].slot == t.slot) return false;
+            over++;
+        }
+        return over >= condition.players;
     }
     case Condition::Kind::kTrack: {
         const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];

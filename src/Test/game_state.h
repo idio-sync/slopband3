@@ -46,6 +46,22 @@ struct H2HStanding {
     bool failed = false;  // dropped out, which head to head's no-fail prevents
 };
 
+// a Tug of War turn (src/Hooks/head_to_head_tug.h)
+struct TugTurn {
+    int slot = 0;         // whose turn, the band's slot 1-4
+    int start_ms = 0;     // where it starts in the song (the first: 0)
+    int notes = 0;        // the owner's notes in it
+    int other_notes = 0;  // the other player's notes in it: none, their highway is empty
+    int hits = -1;        // the owner's notes hit, once it's over; -1 before
+};
+
+// a Tug of War song's turns and meter, kept through it and after
+struct TugState {
+    std::string source;  // where the turns came from: markers, sections or time
+    std::vector<TugTurn> turns;
+    int turn = -1;       // the turn the song is in; -1 outside a Tug of War
+};
+
 struct GameStateSnapshot {
     std::string screen;
     bool in_game = false;
@@ -69,6 +85,8 @@ struct GameStateSnapshot {
     bool harmonies = false;
     // a head-to-head song's players, in slot order; cleared when a song starts
     std::vector<H2HStanding> h2h;
+    // a Tug of War song's turns and meter; cleared when a song starts
+    TugState tug;
     // frames the game has drawn since it started
     uint64_t frame = 0;
     // the band's score on the song's scoreboard; 0 when a song starts, and
@@ -143,6 +161,7 @@ public:
     void SetHarmonies(bool harmonies);
     void SetScore(int64_t score);
     void SetH2H(std::vector<H2HStanding> standings);
+    void SetTug(TugState tug);
     void SetJoined();
     void CountFrame();
 
