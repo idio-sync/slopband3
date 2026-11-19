@@ -1,7 +1,7 @@
 # Head to Head gauge: design
 
 Date: 2026-11-19. Status: design agreed with the user the same day, from the mockup; step 1
-(everything but the drawing) built the same day, step 2 (the drawing) not yet. See
+(everything but the drawing) and step 2 (the drawing) built the same day. See
 [Progress](#progress).
 It extends [Head to Head](2026-11-18-head-to-head-design.md), on the `head-to-head` branch.
 
@@ -353,3 +353,104 @@ otherwise (published by `WindowFrames::Prepare`, reset by its `Forget`).
 - The harness's `state` has `gauge` (show, hidden, mode, lean, title, sub, turn/turns,
   playing slot, turns_over, names, anchor, readouts, rope), and `wait`/`expect` take
   `gauge=shown|hidden|<why>`.
+
+### Step 2: the drawing (2026-11-19)
+
+**The look, apart from ImGui**:
+[src/Hooks/head_to_head_gauge_look.h](../../../src/Hooks/head_to_head_gauge_look.h) / `.cpp`,
+unit-tested by `tests/head_to_head_gauge_look_test.cpp` (6 cases).
+
+- The mockup's colours and gradients as stops (`kChrome`, `kGlass`, `kFill`, `kNeedleGlass`,
+  `kGem`, `kGold`, ...; `GradientAt` evaluates one as CSS does).
+- Lettering in **`pentatonic_outline`**, the readouts' own font (white letters in a black
+  outline), read from the game's `ui/resource/fonts/gen/` as song_pick_qr reads Pentatonic.
+  `SetLine` lays a line out (song_pick_qr's `Layout`, plus the mockup's letter spacing),
+  `RasterizeRgba` draws it at the exact pixel height with its colours kept (song_pick_qr's
+  `Rasterize` keeps only alpha, which would lose the outline), `TintRows` multiplies the
+  letters by the gold gradient (the outline stays black), and `WithShadows` bakes in the
+  HUD's dark drop shadows (`--hud-shadow` for white, the gold's `drop-shadow`), blurred as
+  CSS does. Each line is a texture, made once per text, height and scale.
+- `FitEnds`: the ends' names shrink together (`NameScale`) down to 60%, then the longer is
+  cut with `..`; `FitSub`: the gold text shrinks, then the leader's name in it is cut, so it
+  never meets the title. `NameScale` changed meaning slightly: it now takes the ends'
+  lettering only (the gems and their gaps keep their size, `NameRoom`), since only the
+  lettering shrinks; its test moved with it.
+
+**The dialog**: [src/Hooks/head_to_head_gauge_dialog.h](../../../src/Hooks/head_to_head_gauge_dialog.h)
+/ `.cpp` (`GaugeDialog`), constructed in `band3_app.h` beside the QR code's dialog, on the
+background draw list (under band3's menus, no input). It draws nothing unless the snapshot is
+shown and anchored, while the launcher is up (`set_hidden`, as the other dialogs), or while
+band3's pause menu, its settings, the Rooms menu or the SDK's menu are up (a `covered`
+callback: `InGameSettingsDialog::Showing()`, new, or `all_settings_`). Placement exactly as
+step 1's notes. The shapes are its own triangle meshes (`PrimReserve`/`PrimWriteVtx`, as
+online_overlay.cpp's `Quad`): a rounded rectangle filled by a vertical gradient with a row of
+vertices at each change, an ellipse coloured by any function of its position (the radial
+needle glass, the flash), and CSS-like box shadows/glows; every edge fades out over a pixel
+for anti-aliasing. The needle's 160deg chrome is drawn along that angle. The fill and its
+glow are clipped to the glass.
+
+**Decisions** (*my calls*):
+
+- **Tug of War with the rope drawn** (`crt_output` or `vr` on): the window shows the rope
+  alone, not the gauge over it. With both, the game's centred `TUG OF WAR` landed between the
+  gauge's title and gold text and the rope's bars showed under the tube (seen in a
+  screenshot). Score Duel has no rope, so its gauge draws whatever the CRT or VR does.
+- **The readout gems** sit beside the accuracy, the top of the readout's two lines, as the
+  mockup has them (step 1's box covers both lines; the gem is centred on its top half).
+- **A harness command `motion on|off|system`** (test_commands, `launcher::ui`'s
+  `SetMotionForTests`/new `FollowSystemMotion`): this machine's RDP session has Windows'
+  animations off, so without it the glide, flash and pulse can't be seen in a test run. Also
+  covers the test plan's "animations off: the needle jumps".
+
+**Verified** (Rock Band 3 Deluxe r1774, renderer native, minimized-then-offscreen and
+muted, port 21094; screenshots by `window shot`, which does capture ImGui overlays from an
+offscreen window):
+
+- Unit tests: the whole suite, 2113 test cases, 409,155 assertions, pass.
+- `head_to_head_menu`, `_lobby`, `_duel` and `_tow` pass on the final build.
+- Screenshots, in `out/build/win-amd64-release/screenshots/` (1280x720 unless said):
+  - `h2h-gauge-tow-start`: Tug of War at turn 1, centred, plain blue needle, User PLAYING,
+    gems by both readouts (Windows' animations off: gem lit steadily).
+  - `h2h-gauge-tow-start-motion`: the same with `motion on` (the playing gem glowing).
+  - `h2h-gauge-tow-left`: leaning to User (-0.25) after player 2's 0% turn: blue fill, blue
+    needle.
+  - `h2h-gauge-tow-right`: leaning to Player 2 (0.25): orange fill and needle.
+  - `h2h-gauge-tow-flash`: about 0.2 s after a turn's end moved it 0.5 to 0.75: the
+    white-gold flash at the needle, PLAYING mid-blink.
+  - `h2h-gauge-tow-pause`: RB3's pause menu (player 2's Start): no gauge.
+  - `h2h-gauge-tow-band3-pause`: band3's pause menu (Escape): no gauge.
+  - `h2h-gauge-tow-4x3`: a 1040x780 window (relaid for 4:3): the gauge between the moved
+    highways, scaled with them, the readout gems by the moved readouts.
+  - `h2h-gauge-tow-crt`: `crt_output` on mid-song: the text rope alone; `h2h-gauge-tow-crt-off`:
+    off again, the gauge back.
+  - `h2h-gauge-tow-results`: the results: no gauge.
+  - `h2h-gauge-duel-even-start`, `h2h-gauge-duel-even`: Score Duel EVEN before any notes and
+    at 100.0% each.
+  - `h2h-gauge-duel-lean`: player 2 stopped: pinned to User, gold `USER +48.9%`.
+  - `h2h-gauge-quickplay`: a Quickplay song with `head_to_head` on: no gauge (and `state`
+    has no `gauge`).
+- Compared with the mockup (rendered by headless Edge over a game frame at 3x): sizes,
+  places and colours match; the tube, glass, steps, gloss, fill, notch, needle (gold rim,
+  chrome, radial glass, highlight), gems and the head line read the same. The lettering is
+  thinner than the mockup's Nunito 900 stand-in, being RB3's own outlined Pentatonic, and
+  at 720p the 0.62% `PLAYING` is small (as in the mockup).
+
+**Found on the way (not the gauge's):**
+
+- **Resuming from RB3's pause menu wipes Tug of War's turns played so far.** `FollowTurns`
+  (head_to_head.cpp) takes the song clock going back more than a second for "the song started
+  over" (`now + 1000.0f < g_turn_clock`), and RB3 rewinds the song on resume, so every turn
+  over is judged again with 0 hits (log: turns 1-4 "over" again at the resume, player 2's 9/9
+  and 16/16 now 0/9 and 0/16; the meter went from 0.75 to 0.25). `Game::Restart`'s hook
+  already forgets the turns on a real restart, so the clock check is probably not needed.
+  `head_to_head_tow.b3t` doesn't catch it: it pauses before the first turn ends. Not fixed
+  here (step 5's rules, outside this step).
+- **Window shots over Remote Desktop**: each time this session's RDP connection reconnected
+  (every few minutes here), the offscreen window's picture froze for `window shot` until the
+  game was started again (paints may still count in `present_stats`). Shots were retaken in
+  fresh runs and each was checked to be current.
+
+**Unverified:** VR (only the switch's code path: `vr` is read the same way as `crt_output`);
+a real CRT/MiSTer; the gauge at other window shapes than 16:9, 1542x790 (filled) and 4:3;
+very long profile names in a real run (the fitting is unit-tested); the motion-off jump seen
+directly at a turn's end (unit-tested; the off-state shots show the steady gem).

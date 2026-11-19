@@ -312,7 +312,19 @@ results, goes back to its song select.
 - Nobody fails. A player who would fail out keeps playing to the end of the song.
 - There's no band: no band meter, band score or band stars, and one player's overdrive
   doesn't multiply the other's score. Beside each highway are that player's accuracy so far
-  (the share of their notes hit) and score.
+  (the share of their notes hit) and score, with a gem of the player's colour by it: blue
+  for the left highway, orange for the right.
+- **The gauge** between the highways shows who's ahead: a chrome tube that fills from the
+  centre toward the leader in their colour, a needle that glides there, the mode on the left
+  above it, and each player's gem and name at their end below. In Score Duel it leans toward
+  the better accuracy (a 10-point lead pins it to that end) and the gold text above it names
+  the leader and their lead, or says EVEN; in Tug of War it's the meter (below). It shows only
+  while a head-to-head song is being played: not over the pause menu, band3's own menus or
+  the results. With Windows' "Show animations in Windows" off, the needle moves without
+  gliding and nothing flashes or pulses. The gauge is drawn by band3 over the window, so the
+  [CRT output](integrations.md#crt-tv-groovy_mister) and VR don't show it: there, Tug of War shows its meter as a
+  text rope (TUG OF WAR over a line of bars with an O), as does the window while either is
+  on, and Score Duel shows none.
 - The results screen says who won ("Player 1 wins", or the profile's name), or "Draw", with
   each player's accuracy to a tenth of a percent.
 - Nothing is saved to the profile: no scores or stars, no leaderboards, career goals or
@@ -342,7 +354,9 @@ turn it is. The part's audio follows the player whose turn it is.
 - No unisons: in Tug of War only one player has notes at a time, so the song's unison phrases
   are ordinary overdrive phrases, each player earning overdrive from their own part of one.
 
-The **meter** between the highways starts in the centre. After each turn it swings toward
+The **meter** (the gauge between the highways) starts in the centre. The gold text above it
+says which turn this is, the gem of the player whose turn it is pulses, and PLAYING blinks by
+their name. After each turn it swings toward
 whoever did better, comparing the share of their turn's notes the player hit with the other
 player's share in the turn before: the bigger the gap, the further it moves, a quarter of the
 way to the end for a 100% turn after a 0% one. When the song ends, the player it leans toward
