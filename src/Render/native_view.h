@@ -193,6 +193,15 @@ PresentPaintStats GetPresentPaintStats(bool reset);
 double RecentPaintLatencyMs();
 // capped by native_max_height; false while not drawing the window
 bool NativePresentDrawSize(uint32_t& width, uint32_t& height);
+// A 4:3 window's relayout (aspect_model.h's RelaidWindow, crt_layout.h) as
+// its last frame had it: how a song's tracks were moved in the 16:9 picture,
+// u' = k u + du, v' = k v + dv; none (k 1, no shift) while the window isn't
+// laid out for 4:3 or no song is. For overlays placed by the tracks (Head to
+// Head's gauge, head_to_head_gauge.h's Move). Any thread.
+struct TracksMove {
+    float k = 1, du = 0, dv = 0;
+};
+TracksMove WindowTracksMove();
 // sets o's target_scale and shadow_scale for a picture o.height tall
 // (native_view_target_scale, native_view_shadow_scale)
 void ScaleForPicture(RasterOptions& o);

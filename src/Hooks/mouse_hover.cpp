@@ -10,6 +10,7 @@
 #include <format>
 #include <mutex>
 #include "generated/band3_init.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Input/input_system.h"
 #include "src/Input/mouse_menus_driver.h"
 #include "src/Input/song_state.h"
@@ -55,6 +56,7 @@ REX_EXTERN(OvershellPanel__AreAllLocalSlotsAllowingInputToShell);
 REX_EXTERN(UIList__CalcBoundingBox);
 REX_EXTERN(UIList__SetSelectedSimulateScroll_827F9008);
 REX_EXTERN(ContentMgr__RefreshInProgress);
+REX_EXTERN(RndTransformable__WorldXfm_Force);
 
 namespace band3::mouse_hover {
 
@@ -98,6 +100,7 @@ constexpr uint32_t kElement_Showing = 0x24;
 constexpr uint32_t kElement_Data = 0x28;
 constexpr uint32_t kWidgetInactive = 2;     // kUIListWidgetInactive
 // UIComponent (RndDrawable at 0, RndTransformable at 0x24)
+constexpr uint32_t kUIComponent_Transformable = 0x24;  // its RndTransformable
 constexpr uint32_t kUIComponent_WorldXfm = 0x80;       // RndTransformable::mWorldXfm
 constexpr uint32_t kUIComponent_State = 0xE0;          // UIComponent::State
 constexpr uint32_t kUIComponent_NavRight = 0xEC;       // ObjPtr<UIComponent> mNavRight's pointer
@@ -617,14 +620,37 @@ extern "C" REX_FUNC(UIListDir__DrawWidgets)
     if (done.camera && !done.elements.empty()) g_frame.push_back(std::move(done));
 }
 
+namespace band3::mouse_hover {
+namespace {
+
+// A label's Hmx::Object, its virtual base (what scripts and find_obj hand
+// out: +0x25C in a BandLabel): the vbtable pointer after the vtable points at
+// the base's offset from it, second (overshell_pc_menu.cpp's ListObject). 0
+// if the table doesn't look like one.
+uint32_t LabelObject(uint8_t* base, uint32_t label) {
+    constexpr uint32_t kVbtablePtr = 4;
+    const uint32_t vbtable = Load32(base, label + kVbtablePtr);
+    if (vbtable < 0x82000000u || vbtable >= 0x84000000u) return 0;
+    const uint32_t offset = Load32(base, vbtable + 4);
+    return offset && offset < 0x1000 ? label + kVbtablePtr + offset : 0;
+}
+
+}  // namespace
+}  // namespace band3::mouse_hover
+
 // UILabel::DrawShowing(UILabel*): a label's (or button's) draw, through the
-// camera selected then, at its world transform
+// camera selected then, at its world transform. Head to Head's gauge watches
+// a few labels' draws to know where it goes (head_to_head.h's GaugeWatches,
+// by their Hmx::Object).
 extern "C" REX_FUNC(UILabel__DrawShowing)
 {
     using namespace band3::mouse_hover;
     const uint32_t label = ctx.r3.u32;
     __imp__UILabel__DrawShowing(ctx, base);
-    if (!g_record || !(LoadFloat(base, label + kUILabel_Alpha) > 0)) return;
+    const uint32_t object = LabelObject(base, label);
+    const bool gauge = band3::head_to_head::GaugeWatches(object);
+    const bool record = g_record && LoadFloat(base, label + kUILabel_Alpha) > 0;
+    if (!record && !gauge) return;
     const uint32_t cam = Load32(base, kRndCam_Current);
     const uint32_t text = Load32(base, label + kUILabel_Text);
     if (!cam || !text) return;
@@ -633,6 +659,13 @@ extern "C" REX_FUNC(UILabel__DrawShowing)
                            LoadFloat(base, cam + kRndCam_ScreenRect + 4),
                            LoadFloat(base, cam + kRndCam_ScreenRect + 8),
                            LoadFloat(base, cam + kRndCam_ScreenRect + 12)};
+    if (gauge) {
+        // a label with no text (the gauge's mark) never has its world
+        // transform worked out by its draw: work it out now
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = label + kUIComponent_Transformable;
+        RndTransformable__WorldXfm_Force(call, base);
+    }
     const Transform world = LoadTransform(base, label + kUIComponent_WorldXfm);
     const auto corners = band3::input::mouse_hover::LabelCorners(
         Load32(base, label + kUILabel_Alignment), LoadFloat(base, text + kRndText_CurWidth),
@@ -644,7 +677,12 @@ extern "C" REX_FUNC(UILabel__DrawShowing)
         if (!at) return;
         drawn.corners[i] = *at;
     }
-    g_labels_frame.push_back(drawn);
+    if (gauge) {
+        const auto box = band3::input::mouse_hover::Around(
+            std::vector<Vec2>(drawn.corners.begin(), drawn.corners.end()));
+        band3::head_to_head::OnGaugeLabelDrawn(object, box.min.x, box.min.y, box.max.x, box.max.y);
+    }
+    if (record) g_labels_frame.push_back(drawn);
 }
 
 // UIListDir::BuildDrawState(UIListDir*, UIListWidgetDrawState&, const

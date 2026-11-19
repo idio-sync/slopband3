@@ -68,8 +68,11 @@ expect song=20thcenturyboy
 expect track=1:1
 expect track=4:1
 
+# the gauge (drawn by band3 over the window) shows once the highways are up
+wait gauge=shown timeout=30s
 # the readouts by the highways, no band score or band meter
 sleep 60s
+expect gauge=shown
 screenshot h2h-duel-hud
 # player 1 stops playing
 sleep 60s
@@ -79,6 +82,8 @@ sleep 30s
 screenshot h2h-duel-hud-behind
 
 wait screen=coop_endgame_screen timeout=300s
+# no gauge over the results
+wait gauge=song_over timeout=10s
 sleep 4s
 screenshot h2h-duel-results
 expect h2h=4:won

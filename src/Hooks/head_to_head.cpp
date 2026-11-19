@@ -18,12 +18,15 @@
 #include <utility>
 #include <vector>
 #include "generated/band3_init.h"
+#include "src/Game/DataNode.h"
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
+#include "src/Hooks/song_pause.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
 
@@ -721,6 +724,16 @@ std::string MeterResultScript(const std::vector<Standing>& standings);
 void ForgetTug();
 void ForgetTurnsPlayed();
 
+// The gauge's (below): the script making the label that marks the rope's
+// place and noting where the gauge's labels are; the snapshot for the UI
+// thread, filled each frame (with `standings` every kReadoutFrames) or hidden;
+// a new song for it (its motion starts afresh)
+std::string GaugeScript(const std::vector<Standing>& standings);
+void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
+                const std::vector<Standing>* standings);
+void HideGauge(const char* why);
+void NewGaugeSong(bool restart);
+
 // a ranks above b: the higher accuracy, compared exactly (hits over notes),
 // then the higher score; 0 when level on both
 int Compare(const Standing& a, const Standing& b) {
@@ -804,11 +817,18 @@ std::string DuelReadoutsScript(const std::vector<Standing>& standings) {
 // Tug of War's labels (below): the names of those it makes in a gem track
 const std::vector<std::string>& TugLabels();
 
-// the readouts (and Tug of War's labels) hidden as their song ends
+// the label marking where the gauge goes (the rope's place), in the left
+// player's track in either mode: no text, so it draws nothing, but its draw
+// says where on the picture the game put it (GaugeWatches)
+constexpr const char* kAnchorLabel = "band3_h2h_anchor.lbl";
+
+// the readouts (and Tug of War's labels, the gauge's mark) hidden as their
+// song ends
 std::string HideReadoutsScript() {
     std::string script = "{do ($d {{get_track_panel} loaded_dir}) {if $d";
     std::vector<std::string> labels = TugLabels();
     labels.push_back(kReadoutLabel);
+    labels.push_back(kAnchorLabel);
     for (int t = 0; t < kGemTracks; t++) {
         script += std::string(" {with {find_obj $d track_") + std::to_string(t) + "}";
         for (const std::string& l : labels) {
@@ -965,6 +985,7 @@ void band3::head_to_head::OnSongStart() {
     g_results_shown = false;
     g_song_over = false;
     ForgetTug();
+    NewGaugeSong(false);
 }
 
 void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
@@ -976,28 +997,33 @@ void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
 
 // Every frame of a song, until its results: a Tug of War's turns are followed
 // each frame (a turn's hits are counted from the frame its player's notes
-// before it are all judged), the readouts written every kReadoutFrames.
+// before it are all judged), the readouts written every kReadoutFrames. The
+// gauge's snapshot is handed over each frame, its figures every
+// kReadoutFrames with the readouts'.
 void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
     static uint32_t frame = 0;
-    if (!g_in_song || g_song_over) return;
+    if (!g_in_song) return HideGauge("no_song");
+    if (g_song_over) return HideGauge("song_over");
     const Kind kind = Mode();
-    if (kind == Kind::kNone) return;
+    if (kind == Kind::kNone) return HideGauge("no_song");
     const bool hud = frame++ % kReadoutFrames == 0;
-    if (!hud && kind != Kind::kTug) return;
+    if (!hud && kind != Kind::kTug) return GaugeFrame(ctx, base, kind, nullptr);
     static std::vector<Standing> standings;  // kept for its room; game thread
     Collect(ctx, base, kind, standings);
-    if (standings.empty()) return;
+    if (standings.empty()) return HideGauge("no_players");
     if (kind == Kind::kTug) FollowTurns(ctx, base, standings, false);
-    if (!hud) return;
+    if (!hud) return GaugeFrame(ctx, base, kind, nullptr);
     Rank(standings, kind);
     Publish(standings);
     g_readouts_made = true;
     if (kind == Kind::kTug) {
         PublishTug(standings);
-        RunScriptInMainDir(ctx, base, HudScript(TugHudScript(standings)));
-        return;
+        RunScriptInMainDir(ctx, base, HudScript(TugHudScript(standings) + GaugeScript(standings)));
+    } else {
+        RunScriptInMainDir(ctx, base,
+                           HudScript(DuelReadoutsScript(standings) + GaugeScript(standings)));
     }
-    RunScriptInMainDir(ctx, base, HudScript(DuelReadoutsScript(standings)));
+    GaugeFrame(ctx, base, kind, &standings);
 }
 
 // Game::Restart: the song starts (the game runs it as each song begins) or
@@ -1011,6 +1037,7 @@ extern "C" REX_FUNC(Game__Restart) {
     g_song_over = false;
     g_results_shown = false;
     ForgetTurnsPlayed();
+    NewGaugeSong(true);
 }
 
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
@@ -1598,7 +1625,8 @@ void ForgetTug() {
 // Battle of the Bands' applause_meter.grp (TrackPanelDir::SetupApplauseMeter),
 // was the first choice, but shown it draws only the two bands' icons (black
 // squares here): RB3's trackpanel.milo has no meter in its applause_meter.
-// Whoever's turn it is has YOUR TURN over their readout.
+// Whoever's turn it is has YOUR TURN over their readout. Since the gauge
+// (below), the rope shows only on the CRT stream and in VR (RopeDrawn).
 
 namespace {
 
@@ -1618,6 +1646,12 @@ constexpr float kTurnX = 12.5f;
 constexpr float kTurnZ = 1.0f;
 // RndText::Alignment: kMiddleCenter
 constexpr int kAlignMiddleCenter = 0x22;
+
+// The text rope and its title are drawn only where band3's gauge (an ImGui
+// overlay on the window, head_to_head_gauge.h) can't be seen: the MiSTer
+// stream (crt_output) sends the native renderer's picture, and VR (vr) places
+// pieces of the game's own HUD in the headset, the rope among them
+bool RopeDrawn() { return REXCVAR_GET(crt_output) || REXCVAR_GET(vr); }
 
 // the results of the turns played so far: those over, and with `pending` the
 // one being played as it stands (its owner's hits in it so far)
@@ -1701,12 +1735,23 @@ std::string TugHudScript(const std::vector<Standing>& standings) {
                                    s == left ? -kTurnX : kTurnX, kTurnZ, "1.0", "\"YOUR TURN\"") +
                   " {" + l + " set_showing " + (s->slot == turn_slot ? "1" : "0") + "}}";
     }
-    // the rope: a bar for each step, the ring on the step nearest the meter
+    // The rope: a bar for each step, the ring on the step nearest the meter.
+    // Only where band3's gauge (drawn over the window by the UI thread) can't
+    // be seen: the CRT stream and VR take the game's own picture and HUD, and
+    // the rope is a label in it. Elsewhere it's hidden (it may be left from
+    // an earlier song, or the settings changed).
+    const std::string track = " {with {find_obj $d track_" + std::to_string(left->slot) + "} ";
+    if (!RopeDrawn()) {
+        script += track + "{if {exists " + std::string(kTitleLabel) + "} {" + kTitleLabel +
+                  " set_showing 0}} {if {exists " + kRopeLabel + "} {" + kRopeLabel +
+                  " set_showing 0}}}";
+        return script;
+    }
     const double shown = ShownLeftToRight(standings, MeterNow(standings, false));
     const int half = kRopeLength / 2;
     std::string rope(kRopeLength, '|');
     rope[static_cast<size_t>(half + std::lround(shown * half))] = 'O';
-    script += " {with {find_obj $d track_" + std::to_string(left->slot) + "} " +
+    script += track +
               MeterLabelScript(kTitleLabel, kAlignMiddleCenter, kMeterX, kTitleZ, "0.9",
                                "\"TUG OF WAR\"") +
               " " +
@@ -1728,7 +1773,290 @@ std::string MeterResultScript(const std::vector<Standing>& standings) {
            " \": " + std::to_string(percent) + "%\"}";
 }
 
+// The gauge --------------------------------------------------------------------
+//
+// band3's gauge between the highways (head_to_head_gauge.h), drawn by the UI
+// thread over the window, takes a snapshot from here each frame. Where it goes
+// comes from the game: a label with no text (kAnchorLabel) in the left
+// player's track, at the rope's place in either mode, whose draw
+// (UILabel::DrawShowing, mouse_hover.cpp) says where on the picture the
+// track's camera put it, in whatever layout the window has; the readouts'
+// draws do the same for the gems beside them. Shown while the song is played:
+// not over, not paused (Game::UpdatePausedState: RB3's pause menu, a dropped
+// controller's, band3's pause menu), its own screen up (game_screen), and the
+// rope's place drawn in the last few frames (the highways up).
+
+namespace gauge = band3::head_to_head::gauge;
+
+// BandUI (UIManager): the current UIScreen* +0x2C; a UIScreen's name +0x18
+constexpr uint32_t kTheBandUI = 0x82DFD2B0;
+constexpr uint32_t kBandUICurrentScreen = 0x2C;
+constexpr uint32_t kUIScreenName = 0x18;
+// the rope's place counts as on screen this many frames after its last draw
+constexpr uint64_t kAnchorFrames = 8;
+
+// the labels the gauge watches, and the script variables their objects are
+// looked up into
+enum GaugeLabel { kGaugeAnchor, kGaugeLeftReadout, kGaugeRightReadout, kGaugeLabels };
+constexpr const char* kGaugeVariables[kGaugeLabels] = {
+    "band3_h2h_gauge_anchor", "band3_h2h_gauge_left", "band3_h2h_gauge_right"};
+// their guest addresses as last looked up; written on the game thread, read by
+// the draw hook (the game thread too)
+std::atomic<uint32_t> g_gauge_labels[kGaugeLabels] = {};
+// where each was last drawn on the picture, and in which of RunFrame's frames
+struct DrawnLabel {
+    gauge::UvBox box;
+    uint64_t frame = 0;
+    bool seen = false;
+};
+DrawnLabel g_gauge_drawn[kGaugeLabels];
+uint64_t g_gauge_frame = 0;
+
+// the snapshot as the game thread keeps it, handed to gauge::TheFeed()
+gauge::Snapshot g_gauge;
+// the players' names, as last read for these band slots (0-3)
+std::array<int, 2> g_gauge_name_slots{-1, -1};
+std::array<std::string, 2> g_gauge_names;
+
+// the mark at the rope's place, in the left player's track, and the gauge's
+// labels looked up into kGaugeVariables
+std::string GaugeScript(const std::vector<Standing>& standings) {
+    const auto [left, right] = Sides(standings);
+    if (!left) return "";
+    const std::string l = kAnchorLabel;
+    const std::string left_track = "{find_obj $d track_" + std::to_string(left->slot) + "}";
+    const std::string right_track = "{find_obj $d track_" + std::to_string(right->slot) + "}";
+    return " {with " + left_track + " " + TrackLabelScript(l, "600", "1.6") + " {" + l +
+           " set alignment " + std::to_string(kAlignMiddleCenter) + "} {" + l + " set_local_pos " +
+           Fixed(kMeterX) + " 0 " + Fixed(kMeterZ) + "} {" + l + " set_showing 1}}" + " {set $" +
+           kGaugeVariables[kGaugeAnchor] + " {find_obj " + left_track + " " + l + "}}" + " {set $" +
+           kGaugeVariables[kGaugeLeftReadout] + " {find_obj " + left_track + " " + kReadoutLabel +
+           "}}" + " {set $" + kGaugeVariables[kGaugeRightReadout] + " {find_obj " + right_track +
+           " " + kReadoutLabel + "}}";
+}
+
+// a script variable's DataNode (DataVariable: value +0, type +4), or 0
+uint32_t VariableNode(PPCContext& ctx, uint8_t* base, const char* name) {
+    PPCContext call = CallContext(ctx);
+    const uint32_t symbol = band3::Symbol(call, base, name).value(base);
+    call = CallContext(ctx);
+    call.r3.u64 = symbol;
+    DataVariable(call, base);
+    return call.r3.u32;
+}
+
+// the object a script variable holds, or 0
+uint32_t ObjectVariable(PPCContext& ctx, uint8_t* base, const char* name) {
+    const uint32_t node = VariableNode(ctx, base, name);
+    if (!node || REX_LOAD_U32(node + 4) != band3::kDataObject) return 0;
+    return REX_LOAD_U32(node);
+}
+
+// the text a script variable holds (a string: a DataArray whose first word
+// points at it; a symbol: the text itself), or ""
+std::string StringVariable(PPCContext& ctx, uint8_t* base, const char* name) {
+    const uint32_t node = VariableNode(ctx, base, name);
+    if (!node) return "";
+    const uint32_t type = REX_LOAD_U32(node + 4);
+    uint32_t text = 0;
+    if (type == band3::kDataSymbol) {
+        text = REX_LOAD_U32(node);
+    } else if (type == band3::kDataString) {
+        const uint32_t array = REX_LOAD_U32(node);
+        text = array ? REX_LOAD_U32(array) : 0;
+    }
+    return text ? rex::memory::GuestPtr<const char*>(base, text) : "";
+}
+
+// The players' names as the results give them (NameScript: the profile's,
+// else Player 1 / Player 2 by place), read again only when the band slots
+// change (a new song) or the last read found none
+void ReadGaugeNames(PPCContext& ctx, uint8_t* base, const Standing& left, const Standing& right) {
+    const std::array<int, 2> slots{left.slot, right.slot};
+    if (slots == g_gauge_name_slots && !g_gauge_names[0].empty() && !g_gauge_names[1].empty()) {
+        return;
+    }
+    band3::RunScriptInMainDir(ctx, base,
+                              "{do {set $band3_h2h_gauge_name_0 " + NameScript(left.slot, 1) +
+                                  "} {set $band3_h2h_gauge_name_1 " + NameScript(right.slot, 2) +
+                                  "}}");
+    for (int i = 0; i < 2; i++) {
+        std::string name =
+            StringVariable(ctx, base, i ? "band3_h2h_gauge_name_1" : "band3_h2h_gauge_name_0");
+        g_gauge_names[i] = name.empty() ? "Player " + std::to_string(i + 1) : std::move(name);
+    }
+    g_gauge_name_slots = slots;
+}
+
+// the UIScreen up, by name
+std::string_view ScreenName(uint8_t* base) {
+    const uint32_t screen = REX_LOAD_U32(kTheBandUI + kBandUICurrentScreen);
+    const uint32_t name = screen ? REX_LOAD_U32(screen + kUIScreenName) : 0;
+    return name ? rex::memory::GuestPtr<const char*>(base, name) : "";
+}
+
+// the turn being played: its index (-1 none), the count, its owner (0 or 1;
+// -1 none), and how many are over
+struct TurnNow {
+    int turn = -1, turns = 0, owner = -1;
+    uint32_t over = 0;
+};
+TurnNow CurrentTurn() {
+    TurnNow now;
+    std::lock_guard lock(g_tug_mutex);
+    now.turns = static_cast<int>(g_tug.turns.size());
+    if (g_turn >= 0 && g_turn < now.turns) {
+        now.turn = g_turn;
+        now.owner = g_tug.turns[static_cast<size_t>(g_turn)].owner;
+    }
+    for (const TurnPlay& play : g_turn_play) now.over += play.over ? 1 : 0;
+    return now;
+}
+
+// the snapshot to the UI thread, and with `harness` to the harness's state
+void PublishGauge(bool harness) {
+    gauge::TheFeed().Set(g_gauge);
+    if (!harness) return;
+    band3::test::GaugeState out;
+    out.show = g_gauge.show;
+    out.hidden = g_gauge.hidden;
+    out.mode = gauge::ModeName(g_gauge.mode);
+    out.lean = g_gauge.lean;
+    out.title = g_gauge.title;
+    out.sub = g_gauge.sub;
+    out.turn = g_gauge.turn;
+    out.turns = g_gauge.turns;
+    out.playing_slot = g_gauge.playing >= 0 ? g_gauge.sides[size_t(g_gauge.playing)].slot : 0;
+    out.turns_over = g_gauge.turns_over;
+    out.anchored = g_gauge.anchored;
+    out.anchor_u = g_gauge.anchor.u;
+    out.anchor_v = g_gauge.anchor.v;
+    for (size_t i = 0; i < 2; i++) {
+        const gauge::Side& side = g_gauge.sides[i];
+        out.names[i] = side.name;
+        out.readouts[i] = side.readout;
+        out.readout_boxes[i] = {side.readout_box.u0, side.readout_box.v0, side.readout_box.u1,
+                                side.readout_box.v1};
+    }
+    out.rope = RopeDrawn();
+    band3::test::GameState::Get().SetGauge(std::move(out));
+}
+
+// hidden for `why`, handed on if that's news
+void Hide(const char* why) {
+    if (!g_gauge.show && g_gauge.hidden == why) return;
+    g_gauge.show = false;
+    g_gauge.hidden = why;
+    PublishGauge(true);
+}
+
+// RunFrame calls this or GaugeFrame once a frame
+void HideGauge(const char* why) {
+    g_gauge_frame++;
+    Hide(why);
+}
+
+void NewGaugeSong(bool restart) {
+    const uint32_t song = g_gauge.song + 1;
+    g_gauge = {};
+    g_gauge.song = song;
+    g_gauge.hidden = "starting";
+    for (DrawnLabel& d : g_gauge_drawn) d.seen = false;
+    if (!restart) g_gauge_name_slots = {-1, -1};
+    PublishGauge(true);
+}
+
+void GaugeFrame(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
+                const std::vector<Standing>* standings) {
+    using band3::head_to_head::Kind;
+    g_gauge_frame++;
+    bool harness = false;
+    if (standings) {
+        // the figures, with the readouts'
+        harness = true;
+        const auto [left, right] = Sides(*standings);
+        if (!left) return Hide("no_players");
+        for (int i = 0; i < kGaugeLabels; i++) {
+            const uint32_t label = ObjectVariable(ctx, base, kGaugeVariables[i]);
+            if (g_gauge_labels[i].exchange(label) != label) {
+                REXLOG_INFO("Head to Head: the gauge watches {} at {:08X}", kGaugeVariables[i], label);
+            }
+        }
+        ReadGaugeNames(ctx, base, *left, *right);
+        g_gauge.mode = kind == Kind::kTug ? gauge::Mode::kTug : gauge::Mode::kDuel;
+        const Standing* sides[2] = {left, right};
+        for (size_t i = 0; i < 2; i++) {
+            gauge::Side& side = g_gauge.sides[i];
+            side.name = g_gauge_names[i];
+            side.slot = sides[i]->slot + 1;
+            side.accuracy = sides[i]->Accuracy();
+            side.notes = sides[i]->notes;
+        }
+        g_gauge.turn = g_gauge.turns = 0;
+        g_gauge.playing = -1;
+        g_gauge.turns_over = 0;
+        if (kind == Kind::kTug) {
+            // the meter as the rope drew it: the turns over so far
+            g_gauge.lean = ShownLeftToRight(*standings, MeterNow(*standings, false));
+            const TurnNow now = CurrentTurn();
+            g_gauge.turns = now.turns;
+            g_gauge.turn = now.turn + 1;
+            g_gauge.turns_over = now.over;
+            for (int i = 0; i < 2; i++) {
+                if (now.owner >= 0 && sides[i]->turns_of == now.owner) g_gauge.playing = i;
+            }
+        }
+        gauge::Finish(g_gauge);
+    }
+    if (g_gauge.mode == gauge::Mode::kNone) return Hide("starting");
+
+    // where the game last drew the rope's place and the readouts
+    const auto recent = [](const DrawnLabel& d) {
+        return d.seen && g_gauge_frame - d.frame <= kAnchorFrames;
+    };
+    g_gauge.anchored = recent(g_gauge_drawn[kGaugeAnchor]);
+    if (g_gauge.anchored) g_gauge.anchor = g_gauge_drawn[kGaugeAnchor].box.Centre();
+    for (size_t i = 0; i < 2; i++) {
+        const DrawnLabel& d = g_gauge_drawn[kGaugeLeftReadout + i];
+        g_gauge.sides[i].readout = recent(d);
+        if (g_gauge.sides[i].readout) g_gauge.sides[i].readout_box = d.box;
+    }
+
+    const char* why = "";
+    if (band3::song_pause::Paused()) {
+        why = "paused";
+    } else if (!gauge::SongScreen(ScreenName(base))) {
+        why = "screen";
+    } else if (!g_gauge.anchored) {
+        why = "no_anchor";
+    }
+    const bool show = !*why;
+    harness = harness || show != g_gauge.show || g_gauge.hidden != why;
+    g_gauge.show = show;
+    g_gauge.hidden = why;
+    PublishGauge(harness);
+}
+
 }  // namespace
+
+bool band3::head_to_head::GaugeWatches(uint32_t label) {
+    if (!label) return false;
+    for (const auto& watched : g_gauge_labels) {
+        if (watched.load(std::memory_order_relaxed) == label) return true;
+    }
+    return false;
+}
+
+void band3::head_to_head::OnGaugeLabelDrawn(uint32_t label, float u0, float v0, float u1, float v1) {
+    for (int i = 0; i < kGaugeLabels; i++) {
+        if (g_gauge_labels[i].load(std::memory_order_relaxed) != label) continue;
+        if (!g_gauge_drawn[i].seen) {
+            REXLOG_INFO("Head to Head: the gauge sees {} drawn at {:.3f},{:.3f} to {:.3f},{:.3f}",
+                        kGaugeVariables[i], u0, v0, u1, v1);
+        }
+        g_gauge_drawn[i] = {{u0, v0, u1, v1}, g_gauge_frame, true};
+    }
+}
 
 bool band3::head_to_head::TakingTurns() { return Mode() == Kind::kTug; }
 

@@ -83,6 +83,15 @@ void RunFrame(PPCContext& ctx, uint8_t* base);
 void OnSongStart();
 void OnSongEnd(PPCContext& ctx, uint8_t* base);
 
+// The gauge (head_to_head_gauge.h; RunFrame hands its snapshot over). From
+// UILabel::DrawShowing (mouse_hover.cpp), after the game's, on the game
+// thread: whether `label` (a label's Hmx::Object, the address scripts hand
+// out, not its UILabel*) is one the gauge places itself by (the mark at the
+// rope's place, a player's readout), and then where its text was drawn on the
+// game's picture, 0..1 across and down
+bool GaugeWatches(uint32_t label);
+void OnGaugeLabelDrawn(uint32_t label, float u0, float v0, float u1, float v1);
+
 // MainHubPanel's hooks (src/Hooks/quit_button.cpp), which Quit shares: the
 // play menu's Head to Head button and its mode screen.
 // MainHubPanel::Enter, after the game's: makes them, only while the setting

@@ -24,6 +24,7 @@ void GameState::SetInGame(bool in_game) {
         state_.song_ms = -1;
         state_.h2h.clear();
         state_.tug = {};
+        state_.gauge = {};
     }
 }
 
@@ -79,6 +80,11 @@ void GameState::SetH2H(std::vector<H2HStanding> standings) {
 void GameState::SetTug(TugState tug) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.tug = std::move(tug);
+}
+
+void GameState::SetGauge(GaugeState gauge) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.gauge = std::move(gauge);
 }
 
 void GameState::SetJoined() {

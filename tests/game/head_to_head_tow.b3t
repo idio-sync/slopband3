@@ -71,14 +71,24 @@ expect track=4:1
 # the meter starts in the centre; player 1's turn, then player 2's, one
 # highway empty in each
 wait tug_meter=centre timeout=30s
+# the gauge (drawn by band3 over the window, in place of the text rope)
+# shows once the highways are up, and not over the pause menu: player 2
+# pauses (player 1 is on autoplay) and resumes, Resume being the menu's first
+wait gauge=shown timeout=30s
+p2 press start
+wait paused timeout=5s
+wait gauge=paused timeout=5s
+sleep 1s
+p2 press green until gauge=shown every=2s timeout=15s
 wait tug_turn=1 timeout=60s
 wait tug_turn=4 timeout=120s
 sleep 3s
 screenshot h2h-tow-p2-turn
 # player 2's turn over (none of its notes hit, after player 1's all): the
-# meter moves toward player 1
+# meter moves toward player 1, the gauge with it
 wait tug_turn=1 timeout=120s
 wait tug_meter=1 timeout=10s
+expect gauge=shown
 sleep 3s
 screenshot h2h-tow-p1-turn
 # four turns over, each with its player's notes alone, alternating
@@ -86,6 +96,8 @@ wait tug_turns=4 timeout=180s
 state
 
 wait screen=coop_endgame_screen timeout=300s
+# no gauge over the results
+wait gauge=song_over timeout=10s
 sleep 4s
 screenshot h2h-tow-results
 expect h2h=1:won

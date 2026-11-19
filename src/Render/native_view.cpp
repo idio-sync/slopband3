@@ -685,6 +685,7 @@ class Relayout {
     bool Lay(const FrameCapture& cap, const RasterOptions& o, bool song, crt::MenuScreen menu,
              float safe_area) {
         bool relaid = false;
+        tracks_ = {};
         const double aspect = o.height ? double(o.width) / double(o.height) : 0;
         const bool relayout = std::abs(aspect - 16.0 / 9.0) < 0.02;
         if (relayout && !song) {
@@ -710,6 +711,7 @@ class Relayout {
             const crt::RelayoutPlan plan = crt::PlanRelayout(track_rect, pieces, safe_area);
             if (plan.ready) {
                 crt::ApplyRelayout(cap, ho, plan, vp_, whole_);
+                tracks_ = plan.tracks;
                 relaid = true;
             }
         }
@@ -724,8 +726,11 @@ class Relayout {
     }
     const std::vector<Mat4>& vp() const { return vp_; }
     const std::vector<uint8_t>& whole() const { return whole_; }
+    // how the last frame laid out moved a song's tracks (none: k 1)
+    const crt::GroupMove& tracks() const { return tracks_; }
 
  private:
+    crt::GroupMove tracks_;
     vr::HudPieceHold hud_hold_;
     crt::CrtLayoutHold track_hold_;
     vr::HudPieces split_;  // the song's pieces, as last split
@@ -765,6 +770,15 @@ class CrtFrames {
     Relayout layout_;
 };
 
+// WindowTracksMove's: how the 4:3 window's last frame moved a song's tracks
+std::mutex g_window_tracks_mutex;
+crt::GroupMove g_window_tracks;
+
+void PublishWindowTracks(const crt::GroupMove& move) {
+    std::lock_guard lock(g_window_tracks_mutex);
+    g_window_tracks = move;
+}
+
 // A 4:3 window's request for a frame (GpuRenderer::WindowRequest, its size
 // set): the frame, drawn at 16:9, laid out as the CRT's is, and the slice of it
 // the window shows: the middle at the window's shape, or for the title a wider
@@ -780,6 +794,7 @@ class WindowFrames {
         const bool relaid = layout_.Lay(cap, o, song, menu, kSafeArea);
         out.relayout = relaid ? &layout_.vp() : nullptr;
         out.whole = relaid ? &layout_.whole() : nullptr;
+        PublishWindowTracks(relaid ? layout_.tracks() : crt::GroupMove{});
         const float u = crt::WindowSlice(o.width, o.height, out.width, out.height,
                                          song ? 4.0 / 3.0 : crt::MenuShape(menu));
         out.src[0] = 0.5f - u / 2;
@@ -787,7 +802,10 @@ class WindowFrames {
         out.src[2] = 0.5f + u / 2;
         out.src[3] = 1.0f;
     }
-    void Forget() { layout_.Forget(); }
+    void Forget() {
+        layout_.Forget();
+        PublishWindowTracks({});
+    }
 
  private:
     Relayout layout_;
@@ -2574,6 +2592,11 @@ std::mutex g_live_mutex;
 bool g_live = false;
 
 }  // namespace
+
+TracksMove WindowTracksMove() {
+    std::lock_guard lock(g_window_tracks_mutex);
+    return {g_window_tracks.k, g_window_tracks.du, g_window_tracks.dv};
+}
 
 NativeViewDialog::NativeViewDialog(rex::ui::ImGuiDrawer* imgui_drawer, DrawerGetter drawer)
     : rex::ui::ImGuiDialog(imgui_drawer), drawer_(std::move(drawer)) {}

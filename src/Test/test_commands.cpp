@@ -121,6 +121,52 @@ void AppendLanClock(std::string& out, const GameStateSnapshot::LanClock& c) {
     out += '}';
 }
 
+// state's gauge: Head to Head's gauge as handed to the UI thread
+std::string GaugeJson(const GaugeState& g) {
+    std::string out = "\"gauge\":{\"show\":";
+    out += g.show ? "true" : "false";
+    out += ",\"hidden\":";
+    AppendJsonString(out, g.hidden);
+    out += ",\"mode\":";
+    AppendJsonString(out, g.mode);
+    char lean[32];
+    std::snprintf(lean, sizeof lean, "%.3f", g.lean);
+    out += ",\"lean\":" + std::string(lean) + ",\"title\":";
+    AppendJsonString(out, g.title);
+    out += ",\"sub\":";
+    AppendJsonString(out, g.sub);
+    out += ",\"turn\":" + std::to_string(g.turn) + ",\"turns\":" + std::to_string(g.turns) +
+           ",\"playing\":" + std::to_string(g.playing_slot) +
+           ",\"turns_over\":" + std::to_string(g.turns_over) + ",\"names\":[";
+    for (size_t i = 0; i < g.names.size(); i++) {
+        if (i) out += ',';
+        AppendJsonString(out, g.names[i]);
+    }
+    out += "],\"anchor\":";
+    if (g.anchored) {
+        char at[64];
+        std::snprintf(at, sizeof at, "[%.4f,%.4f]", g.anchor_u, g.anchor_v);
+        out += at;
+    } else {
+        out += "null";
+    }
+    out += ",\"readouts\":[";
+    for (size_t i = 0; i < g.readouts.size(); i++) {
+        if (i) out += ',';
+        if (!g.readouts[i]) {
+            out += "null";
+            continue;
+        }
+        const auto& b = g.readout_boxes[i];
+        char box[96];
+        std::snprintf(box, sizeof box, "[%.4f,%.4f,%.4f,%.4f]", b[0], b[1], b[2], b[3]);
+        out += box;
+    }
+    out += "],\"rope\":";
+    out += g.rope ? "true}" : "false}";
+    return out;
+}
+
 std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
     std::string out = "{\"screen\":";
     AppendJsonString(out, s.screen);
@@ -180,6 +226,7 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         }
         out += "]}";
     }
+    if (!s.gauge.mode.empty() && s.gauge.mode != "none") out += "," + GaugeJson(s.gauge);
     out += ",\"frame\":" + std::to_string(s.frame);
     out += ",\"score\":" + std::to_string(s.score);
     if (!s.mics.empty()) {
@@ -1926,6 +1973,10 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         }
         c.kind = Condition::Kind::kTugMeter;
         c.slot = *slot;
+    } else if (text.starts_with("gauge=")) {
+        c.kind = Condition::Kind::kGauge;
+        c.text = text.substr(6);
+        if (c.text.empty()) return "gauge= takes shown, hidden, or why it's hidden (paused, screen...)";
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1944,7 +1995,7 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
                "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
-               "tug_turn=, tug_turns=, tug_meter=, "
+               "tug_turn=, tug_turns=, tug_meter=, gauge=, "
                "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
@@ -2050,6 +2101,11 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     }
     case Condition::Kind::kTugMeter:
         return !state.tug.turns.empty() && state.tug.meter_slot == condition.slot;
+    case Condition::Kind::kGauge:
+        // Head to Head's gauge shown, hidden, or hidden for that reason
+        if (condition.text == "shown") return state.gauge.show;
+        if (condition.text == "hidden") return !state.gauge.show;
+        return !state.gauge.show && state.gauge.hidden == condition.text;
     case Condition::Kind::kTrack: {
         const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];
         return m.exists && m.track_type == condition.track;

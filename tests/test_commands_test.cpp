@@ -393,6 +393,35 @@ TEST_CASE("state reports a paused song and Home Assistant's connection") {
     CHECK(Has(reply, "\"ha_state\":\"retrying in 10 s\""));
 }
 
+TEST_CASE("state has Head to Head's gauge during a head-to-head song") {
+    FakeGame game;
+    CHECK_FALSE(Has(RunCommand("state", game), "\"gauge\""));
+    GaugeState& g = game.state.gauge;
+    g.mode = "tug_of_war";
+    g.show = true;
+    g.lean = -0.25;
+    g.title = "TUG OF WAR";
+    g.sub = "TURN 3 / 13";
+    g.turn = 3;
+    g.turns = 13;
+    g.playing_slot = 4;
+    g.turns_over = 2;
+    g.names = {"User", "Player 2"};
+    g.anchored = true;
+    g.anchor_u = 0.5f;
+    g.anchor_v = 0.625f;
+    g.readouts = {true, false};
+    g.readout_boxes[0] = {0.25f, 0.75f, 0.375f, 0.875f};
+    const std::string reply = RunCommand("state", game);
+    CHECK(Has(reply, "\"gauge\":{\"show\":true,\"hidden\":\"\",\"mode\":\"tug_of_war\","
+                     "\"lean\":-0.250,\"title\":\"TUG OF WAR\",\"sub\":\"TURN 3 / 13\",\"turn\":3,"
+                     "\"turns\":13,\"playing\":4,\"turns_over\":2,\"names\":[\"User\",\"Player 2\"],"
+                     "\"anchor\":[0.5000,0.6250],\"readouts\":[[0.2500,0.7500,0.3750,0.8750],null],"
+                     "\"rope\":false}"));
+    g.mode = "none";
+    CHECK_FALSE(Has(RunCommand("state", game), "\"gauge\""));
+}
+
 TEST_CASE("state reports the score and the USB mic slots") {
     FakeGame game;
     game.state.score = 3000;
@@ -712,6 +741,17 @@ TEST_CASE("wait conditions") {
     s.h2h[0].failed = true;
     CHECK(holds("h2h_failed=1"));
     CHECK_FALSE(holds("h2h_failed=0"));
+    // the gauge: hidden until shown, by reason
+    CHECK(holds("gauge=hidden"));
+    CHECK_FALSE(holds("gauge=shown"));
+    s.gauge.hidden = "paused";
+    CHECK(holds("gauge=paused"));
+    CHECK_FALSE(holds("gauge=screen"));
+    s.gauge.show = true;
+    s.gauge.hidden = "";
+    CHECK(holds("gauge=shown"));
+    CHECK_FALSE(holds("gauge=hidden"));
+    CHECK_FALSE(holds("gauge=paused"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -743,6 +783,7 @@ TEST_CASE("wait conditions") {
     CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=0:won")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_failed=x")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_lower_score=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("gauge=")));
 }
 
 TEST_CASE("wait mic= waits for the slot to be fed while it waits") {
