@@ -199,6 +199,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `audio_maxqframes`<br>Audio buffer | `4` | a whole number (frames) | Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering. |
 
+### Sounds
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `ingame_sounds`<br>In-game sounds | `rb3` | `rb3` Rock Band 3, `classic` Classic (Rock Band 1 and 2) | The sounds while playing (misses, a player failing out and being saved, overdrive, the count-in clicks): rb3 (Rock Band 3's) or classic (Rock Band 1 and 2's, from sfx/classic/gen/ingame_bank.milo_xbox in the game folder, Rock Band 3's own for what the older games didn't have). Applies the next time the game loads its sounds |
+
 ### Microphones
 
 | Setting | Default | Takes | What it does |

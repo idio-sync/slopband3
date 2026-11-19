@@ -84,7 +84,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGraphics) ==
           Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "VR (experimental)",
                 "CRT TV (MiSTer)"});
-    CHECK(Sections(Category::kAudio) == Names{"Output", "Microphones"});
+    CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
     CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Game movies", "Finding videos"});

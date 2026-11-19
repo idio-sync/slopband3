@@ -55,6 +55,12 @@ REXCVAR_DEFINE_STRING(intro_movie, "game", "Band3/Videos",
     "rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik "
     "in the game folder) or random (one of those there and the game's)");
 
+REXCVAR_DEFINE_STRING(ingame_sounds, "rb3", "Band3/Audio",
+    "The sounds while playing (misses, a player failing out and being saved, overdrive, the "
+    "count-in clicks): rb3 (Rock Band 3's) or classic (Rock Band 1 and 2's, from "
+    "sfx/classic/gen/ingame_bank.milo_xbox in the game folder, Rock Band 3's own for what the "
+    "older games didn't have). Applies the next time the game loads its sounds");
+
 REXCVAR_DEFINE_STRING(credits_movie, "game", "Band3/Videos",
     "The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from "
     "videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or "

@@ -21,6 +21,7 @@ REXCVAR_DECLARE(std::string, forced_venue);
 REXCVAR_DECLARE(std::string, venue_era);
 REXCVAR_DECLARE(std::string, intro_movie);
 REXCVAR_DECLARE(std::string, credits_movie);
+REXCVAR_DECLARE(std::string, ingame_sounds);
 REXCVAR_DECLARE(bool, music_videos);
 REXCVAR_DECLARE(int32_t, music_video_venue_chance);
 REXCVAR_DECLARE(bool, music_video_hide_band);

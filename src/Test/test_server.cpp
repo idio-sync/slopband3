@@ -50,6 +50,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 #include "src/Audio/master_volume.h"
+#include "src/Audio/mix_recorder.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Groovy/groovy_sender.h"
 #include "src/Hooks/heap_track.h"
@@ -402,6 +403,24 @@ public:
                    "full";
         }
         return Shot(name, native, out);
+    }
+
+    std::string RecordAudio(const std::string& name, std::chrono::milliseconds length,
+                            std::string& path) override {
+        const std::filesystem::path dir = rex::filesystem::GetExecutableFolder() / "screenshots";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        const std::filesystem::path out = dir / ((name.empty() ? TimestampName() : name) + ".wav");
+        audio::StartMixRecording(length.count() / 1000.0);
+        // the mix comes in 256-frame blocks; wait for them, a little past the length
+        const auto deadline = std::chrono::steady_clock::now() + length + std::chrono::seconds(2);
+        while (!audio::MixRecordingDone() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!audio::MixRecordingDone())
+            return "the game's sound stopped coming before the recording was done";
+        if (std::string error = audio::SaveMixRecording(out); !error.empty()) return error;
+        path = out.string();
+        return {};
     }
 
     // the native renderer's picture or the emulated GPU's, fresh or not

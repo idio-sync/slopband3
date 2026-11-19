@@ -61,6 +61,11 @@ constexpr Choice kVenues[] = {
     {"none", "None (black)"},
 };
 
+constexpr Choice kIngameSounds[] = {
+    {"rb3", "Rock Band 3"},
+    {"classic", "Classic (Rock Band 1 and 2)"},
+};
+
 constexpr Choice kOldGameMovies[] = {
     {"game", "The game's"},
     {"rb2", "Rock Band 2's"},
@@ -605,6 +610,12 @@ constexpr Setting kSettings[] = {
     {.cvar = "audio_maxqframes", .category = kAudio, .section = "Output",
      .label = "Audio buffer", .widget = kIntStepper, .range = Range{4, 64, 1},
      .unit = "frames", .about = "Smaller is less delay. Raise it if the sound crackles."},
+    {.cvar = "ingame_sounds", .category = kAudio, .section = "Sounds", .label = "In-game sounds",
+     .widget = kCombo, .choices = kIngameSounds,
+     .about = "The sounds while playing: misses, a player failing out and being saved, "
+              "overdrive, the count-in clicks. Classic is Rock Band 1 and 2's, and needs their "
+              "sounds in the game folder's sfx\\classic; what the older games didn't have stays "
+              "Rock Band 3's. From the next launch."},
     {.cvar = "usb_mics", .category = kAudio, .section = "Microphones",
      .label = "PC microphones", .widget = kCheckbox,
      .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
