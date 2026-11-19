@@ -28,6 +28,19 @@ constexpr Kind KindOfMode(std::string_view mode) {
 // the game's current mode (GameMode's mMode) as head to head sees it
 Kind Mode();
 
+// in either head-to-head mode, where its rules hold: two players on one part,
+// nobody fails, no band layer (band meter, band score, band overdrive), and
+// nothing saved
+inline bool Active() { return Mode() != Kind::kNone; }
+
+// The lobby (OvershellSlot::IsValidControllerType, in duplicate_parts.cpp):
+// true turns a joining player away, two being in the band already
+bool BandFull(PPCContext& ctx, uint8_t* base);
+
+// OvershellSlot::UpdateView, after the game's (overshell_power_off.cpp): a
+// player's part list shows the parts they can't pick dimmed
+void OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint32_t slot);
+
 // MainHubPanel's hooks (src/Hooks/quit_button.cpp), which Quit shares: the
 // play menu's Head to Head button and its mode screen.
 // MainHubPanel::Enter, after the game's: makes them (the button only while

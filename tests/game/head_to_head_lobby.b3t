@@ -1,0 +1,102 @@
+# Head to Head's lobby (src/Hooks/head_to_head.cpp): in a Score Duel a player
+# alone can't start the song, vocals can't be picked, the second player can
+# only pick the first's part (the others dimmed in their list), and a third
+# player can't join. Starts on the main menu (main_hub_screen) with player 1
+# joined, the cursor on Play Now and no menu open, on Rock Band 3 Deluxe, with
+# a mic connected (a guitarist's part list offers Solo and Harmony only then):
+#   python tools/band3ctl.py --port <n> launch --fresh -- --usb_mics=true --usb_mic_test_tone=220
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+# (Continue, not Customize Band, on the welcome hint). The duplicate_parts
+# setting stays off: head to head shares the part whatever it says.
+
+set head_to_head true
+set duplicate_parts false
+set autoplay false
+p2 instrument guitar
+p3 instrument drums
+sleep 2s
+# Play Now: Quickplay, Tour, Head to Head; then Score Duel
+press green
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+press green until screen=head_to_head_screen timeout=10s
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+expect mode=h2h_duel
+sleep 3s
+expect players=1
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 2s
+
+# player 1's list, from the top: Guitar, Bass, Keys, Solo. Solo is refused:
+# the list stays up, no part taken (10, none)
+press up
+press up
+press up
+sleep 300ms
+press down
+press down
+press down
+sleep 500ms
+screenshot h2h-lobby-vocals-dimmed
+press green
+sleep 1500ms
+expect screen=part_difficulty_screen
+expect track=1:10
+# Guitar (1), Expert
+press up
+press up
+press up
+sleep 500ms
+press green
+sleep 1500ms
+expect track=1:1
+press green
+# ready, but alone: the song doesn't start
+sleep 5s
+expect screen=part_difficulty_screen
+screenshot h2h-lobby-alone
+
+# player 2 joins, into the part list
+p2 press start until players=2 every=3s timeout=15s
+sleep 3s
+screenshot h2h-lobby-second-dimmed
+# the list starts on Bass, which is refused; Guitar above it isn't
+p2 press green
+sleep 1500ms
+expect track=4:10
+p2 press up
+p2 press up
+p2 press up
+sleep 500ms
+p2 press green
+sleep 1500ms
+expect track=4:1
+
+# a third player (a drum kit, which takes a slot in Quickplay) can't join:
+# no slot offers it a join (the empty ones read Connect Controller). Its
+# Start does nothing here; on the song select it opens the two players'
+# menus, as RB3 does for a controller with no slot to go to.
+p3 press start
+sleep 2500ms
+expect players=2
+screenshot h2h-lobby-third-refused
+
+# player 2 on Easy, the top of the list: two players on Guitar, the song starts
+p2 press up
+p2 press up
+p2 press up
+sleep 500ms
+p2 press green
+wait in_game timeout=60s
+expect mode=h2h_duel
+expect track=1:1
+expect track=4:1

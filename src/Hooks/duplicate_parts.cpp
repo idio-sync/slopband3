@@ -20,6 +20,7 @@
 #include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
 #include "src/Hooks/duplicate_parts.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/settings.h"
 
 // Several players on one part (duplicate_parts): two guitarists, two drummers.
@@ -32,6 +33,8 @@
 // player of a part gets a clone of its track, so difficulty, notes, overdrive
 // and stars are their own; the clone plays the part's audio stem. A song with
 // too many tracks to clone shares the track instead, with a copy of its notes.
+// Head to Head's modes (head_to_head.cpp) have all of this whatever the setting
+// says, and save nothing either.
 
 namespace {
 
@@ -48,6 +51,10 @@ uint8_t* GuestBase() { return rex::system::kernel_memory()->virtual_membase(); }
 
 uint32_t Load32(uint8_t* base, uint32_t addr) { return REX_LOAD_U32(addr); }
 
+// parts may be shared: the setting, or a head-to-head mode, whose two players
+// are on one part whatever the setting says (head_to_head.cpp)
+bool SharingOn() { return REXCVAR_GET(duplicate_parts) || band3::head_to_head::Active(); }
+
 // the band is online, or can be joined online (NetSession::IsLocal's tests): its
 // peers build their own tracks and would fail a doubled part's song
 bool Online(uint8_t* base) {
@@ -58,7 +65,7 @@ bool Online(uint8_t* base) {
 }
 
 // players may join with any instrument in any slot
-bool JoinAllowed(uint8_t* base) { return REXCVAR_GET(duplicate_parts) && !Online(base); }
+bool JoinAllowed(uint8_t* base) { return SharingOn() && !Online(base); }
 
 // a context for calling the game from a hook: a stack below the hooked frame
 PPCContext CallContext(uint32_t r1, const PPCRegister& r13) {
@@ -120,7 +127,12 @@ extern "C" void __imp__OvershellSlot__IsValidControllerType(PPCContext& ctx, uin
 
 // OvershellSlot::IsValidControllerType(ControllerType): the overshell's script
 // gives each player slot the instruments it takes; any instrument takes any slot
+// (in head to head, while the band hasn't its two players)
 extern "C" REX_FUNC(OvershellSlot__IsValidControllerType) {
+    if (band3::head_to_head::BandFull(ctx, base)) {
+        ctx.r3.u64 = 0;
+        return;
+    }
     if (JoinAllowed(base)) {
         ctx.r3.u64 = 1;
         return;
@@ -384,7 +396,7 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
 // track is handed out yet
 extern "C" REX_FUNC(SongData__PostLoad) {
     g_shared_part = false;
-    if (REXCVAR_GET(duplicate_parts)) CloneTracksForPlayers(ctx, base);
+    if (SharingOn()) CloneTracksForPlayers(ctx, base);
     __imp__SongData__PostLoad(ctx, base);
 }
 
@@ -413,7 +425,7 @@ extern "C" REX_FUNC(PlayerTrackConfigList__TrackNumOfExactType) {
     const uint32_t list = ctx.r3.u32;
     const int32_t type = ctx.r4.s32;
     __imp__PlayerTrackConfigList__TrackNumOfExactType(ctx, base);
-    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.s32 != -1 ||
+    if (!SharingOn() || ctx.r3.s32 != -1 ||
         type == static_cast<int32_t>(kTrackVocals)) {
         return;
     }
@@ -545,7 +557,7 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
     const int32_t inst = ctx.r4.s32;
     PPCContext saved = ctx;
     __imp__GemTrackResourceManager__GetFreeSmasherPlate(ctx, base);
-    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.u32 != 0 || inst == kInstPending) return;
+    if (!SharingOn() || ctx.r3.u32 != 0 || inst == kInstPending) return;
     const uint32_t end = Load32(base, mgr + kPlatesEnd);
     for (uint32_t e = Load32(base, mgr + kPlatesBegin); e < end; e += kPlateSize) {
         if (static_cast<int32_t>(Load32(base, e + kPlateInst)) != inst) continue;
@@ -565,7 +577,7 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 // outlive the SongData.
 void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
-    if (!REXCVAR_GET(duplicate_parts) || !r3.u32) return;
+    if (!SharingOn() || !r3.u32) return;
     uint8_t* base = GuestBase();
     const uint32_t song_data = r29.u32;
     const uint32_t track = r28.u32;
@@ -1195,7 +1207,7 @@ void KeyedVariable(PPCContext& ctx, uint8_t* base, bool sets) {
 }  // namespace
 
 bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
-    if (!REXCVAR_GET(duplicate_parts)) return false;
+    if (!SharingOn()) return false;
     const uint32_t array = ctx.r4.u32;
     const int size = ArraySize(base, array);
     if (size < 1) return false;

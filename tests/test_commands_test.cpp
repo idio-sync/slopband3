@@ -665,6 +665,9 @@ TEST_CASE("wait conditions") {
     s.song_shortname = "ruby";
     s.game_mode = "h2h_duel";
     s.frame = 110;
+    // slots 1 and 3: guitar, and a player still picking (pending)
+    s.band[0] = {true, 3, 1};
+    s.band[2] = {true, 0, 11};
 
     s.score = 2500;
     s.mics = {{"Yeti", true, 9000}, {"Blue", false, 0}, {}, {}};
@@ -687,6 +690,13 @@ TEST_CASE("wait conditions") {
     CHECK_FALSE(holds("song=rubyx"));
     CHECK(holds("mode=h2h_duel"));
     CHECK_FALSE(holds("mode=qp_coop"));
+    CHECK(holds("players=2"));
+    CHECK_FALSE(holds("players=3"));
+    CHECK(holds("track=1:1"));
+    CHECK_FALSE(holds("track=1:2"));
+    CHECK(holds("track=3:11"));
+    // an empty slot has no track
+    CHECK_FALSE(holds("track=2:0"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -709,6 +719,10 @@ TEST_CASE("wait conditions") {
     CHECK(std::holds_alternative<std::string>(ParseCondition("score>=lots")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("mic=0")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("mic=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("players=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=5:1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=1:x")));
 }
 
 TEST_CASE("wait mic= waits for the slot to be fed while it waits") {

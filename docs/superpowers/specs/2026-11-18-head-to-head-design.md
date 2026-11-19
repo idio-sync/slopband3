@@ -339,3 +339,38 @@ is what's wanted. What compares or sets by name:
 For later steps: TheGameMode 0x82E02530, mMode +28; `GameModeInit` 0x82690730;
 `GameMode::SetMode` 0x826901C0, `InMode` 0x8268FCA8; `band3::head_to_head::Mode()` reads the
 mode; `MainHubPanel` states Main 1, PlayNow 2.
+
+### Step 2: the lobby (2026-11-19)
+
+Built in [src/Hooks/head_to_head.cpp](../../../src/Hooks/head_to_head.cpp) ("The lobby"), tested
+by `tests/game/head_to_head_lobby.b3t` on Rock Band 3 Deluxe r1774.
+
+**Shared parts, whatever its setting.** `duplicate_parts.cpp`'s checks of its setting go
+through `SharingOn()`: the setting, or `head_to_head::Active()` (either mode). So in head to
+head any controller takes any slot, a part someone has stays pickable, the second player skips
+the band's part wait for their own difficulty, and gets a cloned track at load.
+
+| Rule | How |
+|---|---|
+| A third player can't join | `OvershellSlot::IsValidControllerType` (duplicate_parts.cpp's override) answers false while two are in the band (`BandUserMgr::GetUserFromSlot` over the four slots), so `RefreshJoinableUsers` offers no slot: the empty ones read Connect Controller. A drum kit that joins in Quickplay doesn't here. Its Start does nothing on the part screen; on the song select it opens both players' overshell menus (RB3's own handling of a controller with nowhere to go) |
+| Only the first player's part, no vocals | `OvershellSlot::SelectPartImpl` (0x825D99F0, behind SelectPart, SelectDrumPart, SelectVocalPart) refuses a pick of vocals, or of a part other than the other player's once their slot is past picking (`OvershellSlotState::IsPartUnresolved` false, as `OvershellPartSelectProvider::IsActive` asks); the list stays up. Same exact part: the track type, and for drums the Pro Drums choice (`BandUser` +28, `mPreferredScoreType`, real_drum) |
+| Greyed out | Deluxe replaces the list's rows with its own (`DX_PART_SELECT_HANDLERS`' `set_data`, a `DataProvider`), so after `OvershellSlot::UpdateView` (overshell_power_off.cpp's override) a slot in kState_ChoosePart (10) gets `dim_data`/`undim_data` for each part token and a `refresh`, guarded by `{exists dx_track_label}` (a Deluxe function): `UIList::DimData` asserts on a list without a `DataProvider`, which the shipped game's is. There the list is `OvershellPartSelectProvider`'s, whose `IsActive` (where a refresh starts the highlight) and `Text` (the no-part 'N' mark kept on a row the player can't pick) are hooked; not seen, this machine's game data being Deluxe |
+| Two players, one part, before the song starts | `OvershellPanel::ResolveReadyToPlayStates` (0x825B58D0) moves every ready slot (kState_ReadyToPlay 14) to kState_ReadyToPlayWait (15) and ends the song settings flow, which starts the song. In head to head it runs only with exactly two players on one part, so a player alone stays at Ready (and two who picked different parts at the same moment would, until one backs out) |
+| Each picks their own difficulty | shared parts already does it |
+
+The modes also carry `(max_players 2) (min_players 2)`: RB3's code doesn't hold a band to
+them (only `is_solo` reads max_players; lose.dta's quit dialog reads min_players), so they're
+for readers of the mode.
+
+Found on the way: the overshell's part list never asks its provider whether a row is
+active when it's moved through or picked (UIList, TU5: only `IsActive` of the highlighted
+row, on a refresh, logged), so `IsActive` alone (the design's first idea, and shared parts'
+`RepresentSamePart` bypass) can't hold a pick back.
+
+**The harness:** `state`'s `band` is now kept by `band_size::RunFrame` about twice a second
+under the harness (it was read only at a song's start), and `wait`/`expect` take `players=<n>`
+and `track=<slot>:<type>`. There's no virtual mic, so vocals are checked with a guitarist's
+Solo row, which the list offers with band3's USB mic test tone connected.
+
+**Not checked:** the shipped game (its list, the 'N' mark), two singers' lists (no harness
+mic controller), Tug of War's lobby (the same code; the test plays Score Duel).

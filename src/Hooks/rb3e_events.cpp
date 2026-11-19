@@ -248,8 +248,11 @@ std::atomic<int> g_players{0};
 void RunFrame(PPCContext& ctx, uint8_t* base) {
     static uint32_t frame = 0;
     const bool discord = band3::discord::JoinActive();
-    if ((!discord && !band3::lan::Running()) || frame++ % 30 != 0) return;
+    const bool harness = band3::test::Enabled();
+    if ((!discord && !band3::lan::Running() && !harness) || frame++ % 30 != 0) return;
     const band3::events::BandInfo band = ReadBandInfo(ctx, base);
+    // the test harness's band, as it stands in the lobby too
+    if (harness) RecordBand(band);
     int players = 0;
     for (const uint8_t exists : band.member_exists) players += exists ? 1 : 0;
     g_players.store(players, std::memory_order_relaxed);

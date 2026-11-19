@@ -15,4 +15,8 @@ void RunScript(PPCContext& ctx, uint8_t* base, const std::string& script);
 // main_hub_panel and the screens are), then puts $this back
 void RunScriptInMainDir(PPCContext& ctx, uint8_t* base, const std::string& script);
 
+// RunScript with $this the Hmx::Object at `object` (names are found in its
+// directory, as in its own handlers), then puts $this back
+void RunScriptWithThis(PPCContext& ctx, uint8_t* base, uint32_t object, const std::string& script);
+
 }

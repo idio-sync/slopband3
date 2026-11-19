@@ -1835,6 +1835,23 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
             known |= c.text == rooms::StateName(state);
         }
         if (!known) return "rooms= takes off, connecting, connected, logged_in, disconnected or failed";
+    } else if (text.starts_with("players=")) {
+        auto n = ParseNumber<int>(text.substr(8));
+        if (!n || *n < 0 || *n > 4) return "players= takes a number of players, 0 to 4";
+        c.kind = Condition::Kind::kPlayers;
+        c.players = *n;
+    } else if (text.starts_with("track=")) {
+        const std::string_view value = text.substr(6);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        auto track = colon == std::string_view::npos ? std::nullopt
+                                                     : ParseNumber<int>(value.substr(colon + 1));
+        if (!slot || *slot < 1 || *slot > 4 || !track || *track < 0) {
+            return "track= takes <band slot 1-4>:<track type>, e.g. track=2:1";
+        }
+        c.kind = Condition::Kind::kTrack;
+        c.slot = *slot;
+        c.track = *track;
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1852,7 +1869,8 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
     } else {
         return "no condition " + std::string(text) +
                " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
-               "rooms=, port_mapping=, joined, paused, discord_request, discord_joinable)";
+               "rooms=, port_mapping=, players=, track=, joined, paused, discord_request, "
+               "discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
          c.kind == Condition::Kind::kSong || c.kind == Condition::Kind::kMode) &&
@@ -1911,6 +1929,15 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     case Condition::Kind::kPaused: return state.paused;
     case Condition::Kind::kDiscordRequest: return state.discord_requests > 0;
     case Condition::Kind::kDiscordJoinable: return state.discord_joinable;
+    case Condition::Kind::kPlayers: {
+        int players = 0;
+        for (const BandMember& m : state.band) players += m.exists ? 1 : 0;
+        return players == condition.players;
+    }
+    case Condition::Kind::kTrack: {
+        const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];
+        return m.exists && m.track_type == condition.track;
+    }
     }
     return false;
 }
