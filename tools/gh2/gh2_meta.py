@@ -15,8 +15,10 @@ and <out>/gh2_meta.json, the table (dir, prefab, character, outfit, gender, name
 of the pipeline. Nothing it writes belongs in the repo: it's all from the disc.
 
 - Names: GH2's ui/eng locale names each character (its symbol from config/gh2.dtb's
-  `characters`) and each outfit (`<dir>_outfit`). Characters with two outfits get the outfit's
-  name after theirs: "<Character> (GH2) <Outfit>".
+  `characters`) and each outfit (`<dir>_outfit`). `display_name()` decides the name shown
+  (today "<Character> (GH2) <Outfit>", the outfit only for characters with two); `NAMES`
+  overrides it per outfit dir. Deluxe's Characters list cuts names off at about
+  `NAME_FIT` characters; longer ones are flagged.
 - Portraits: GH2's select-screen photo `photo_<dir>0` (the first of the outfit's four colours;
   metal1 is photo_metal10) is a 256x256 DXT1 with 4 mips. Rock Band 3's prefab portraits are
   256x512 DXT5 full-body cutouts on a transparent background (the game's own with 4 mips,
@@ -46,6 +48,19 @@ PATTERNS = ["ui/eng/gen/locale.dtb", "config/gen/gh2.dtb", "ui/image/ng/gen/phot
 OUTFITS = gh2_extract.OUTFITS
 FEMALE = {"alterna", "goth", "rock"}  # GH2 character symbols
 PREFAB = "prefab_gh2_{}"
+
+# ---- the name shown: change the style here ---------------------------------------------------
+NAME_FIT = 25  # about what Rock Band 3 Deluxe's Characters list shows before cutting a name off
+NAMES = {}     # outfit dir -> name shown, overriding display_name() (e.g. "metal1": "Axel (GH2)")
+
+
+def display_name(r):
+    """The name shown for one outfit. r: a table() row without "name": dir, character (GH2's
+    name, e.g. "Axel Steel"), outfit (GH2's outfit name, title-cased, "" when the character
+    has one outfit), outfit_index (0-based), outfit_count."""
+    if r["dir"] in NAMES:
+        return NAMES[r["dir"]]
+    return f"{r['character']} (GH2)" + (f" {r['outfit']}" if r["outfit_count"] > 1 else "")
 
 # Rock Band 3's stock instruments, as Deluxe's whole-body characters (prefab_gh_casey) have them
 INSTRUMENTS = (("guitar", "51squier_paint"), ("bass", "precision01_paint"),
@@ -104,11 +119,12 @@ def table(root):
         name = loc.get(sym) or sys.exit(f"the locale has no name for {sym}")
         outfit = loc.get(f"{d}_outfit", "").strip()
         outfit = " ".join(w.capitalize() for w in outfit.split()) if outfit else f"Outfit {index + 1}"
-        shown = f"{name} (GH2)" + (f" {outfit}" if count > 1 else "")
-        rows.append({"dir": d, "prefab": PREFAB.format(d), "character": name, "symbol": sym,
-                     "outfit": outfit if count > 1 else "", "default_outfit": index == 0,
-                     "gender": "female" if sym in FEMALE else "male", "name": shown,
-                     "photo": f"photo_{d}0_keep.bmp_xbox"})
+        r = {"dir": d, "prefab": PREFAB.format(d), "character": name, "symbol": sym,
+             "outfit": outfit if count > 1 else "", "outfit_index": index, "outfit_count": count,
+             "default_outfit": index == 0, "gender": "female" if sym in FEMALE else "male",
+             "photo": f"photo_{d}0_keep.bmp_xbox"}
+        r["name"] = display_name(r)
+        rows.append(r)
     return rows
 
 
@@ -296,6 +312,23 @@ def write(path, data):
         f.write(data)
 
 
+def write_game(rows, extract_root, game):
+    """Portraits (both), BandCharDescs and names.txt for rows, under a game folder."""
+    custom = os.path.join(game, "char", "main", "custom", "characters")
+    deluxe = os.path.join(game, "char", "prefab", "images", "gen")
+    for r in rows:
+        photo = open(os.path.join(extract_root, "ui", "image", "ng", "gen", r["photo"]), "rb").read()
+        mine, dx = portrait(photo)
+        write(os.path.join(custom, "gen", r["prefab"] + ".bmp_xbox"), mine)
+        write(os.path.join(deluxe, r["prefab"] + "_keep.bmp_xbox"), dx)
+        write(os.path.join(custom, "gen", r["prefab"]), chardesc(r["prefab"], r["gender"]))
+        long = f"  (over {NAME_FIT} characters: {len(r['name'])})" if len(r["name"]) > NAME_FIT else ""
+        print(f"{r['dir']:<12} {r['prefab']:<24} {r['gender']:<7} {r['name']}{long}")
+    names = "# prefab<TAB>name shown (band3: docs/integrations.md, Custom characters)\n"
+    names += "".join(f"{r['prefab']}\t{r['name']}\n" for r in rows)
+    write(os.path.join(custom, "names.txt"), names.encode("utf-8"))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--god", default=gh2_extract.DEFAULT_GOD)
@@ -307,18 +340,7 @@ def main():
         gh2_extract.extract(a.god, a.extract, PATTERNS)
     rows = table(a.extract)
     game = os.path.join(a.out, "game")
-    custom = os.path.join(game, "char", "main", "custom", "characters")
-    deluxe = os.path.join(game, "char", "prefab", "images", "gen")
-    for r in rows:
-        photo = open(os.path.join(a.extract, "ui", "image", "ng", "gen", r["photo"]), "rb").read()
-        mine, dx = portrait(photo)
-        write(os.path.join(custom, "gen", r["prefab"] + ".bmp_xbox"), mine)
-        write(os.path.join(deluxe, r["prefab"] + "_keep.bmp_xbox"), dx)
-        write(os.path.join(custom, "gen", r["prefab"]), chardesc(r["prefab"], r["gender"]))
-        print(f"{r['dir']:<12} {r['prefab']:<24} {r['gender']:<7} {r['name']}")
-    names = "# prefab<TAB>name shown (band3: docs/integrations.md, Custom characters)\n"
-    names += "".join(f"{r['prefab']}\t{r['name']}\n" for r in rows)
-    write(os.path.join(custom, "names.txt"), names.encode("utf-8"))
+    write_game(rows, a.extract, game)
     write(os.path.join(a.out, "gh2_meta.json"), json.dumps(rows, indent=1, ensure_ascii=False).encode("utf-8"))
     print(f"{len(rows)} characters under {game}")
 
