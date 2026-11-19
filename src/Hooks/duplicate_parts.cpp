@@ -19,6 +19,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/settings.h"
@@ -127,9 +128,9 @@ extern "C" void __imp__OvershellSlot__IsValidControllerType(PPCContext& ctx, uin
 
 // OvershellSlot::IsValidControllerType(ControllerType): the overshell's script
 // gives each player slot the instruments it takes; any instrument takes any slot
-// (in head to head, while the band hasn't its two players)
+// (in head to head, an empty slot only while the band hasn't its two players)
 extern "C" REX_FUNC(OvershellSlot__IsValidControllerType) {
-    if (band3::head_to_head::BandFull(ctx, base)) {
+    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32)) {
         ctx.r3.u64 = 0;
         return;
     }
@@ -574,8 +575,8 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 // first player plays the song's chart and another a copy from a copy of the
 // track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
 // first's notes. Those copies aren't freed: the watchers holding them may
-// outlive the SongData. In a Tug of War both players get a copy, cut to their
-// turns (head_to_head.cpp), and the song's chart stays whole.
+// outlive the SongData. (A Tug of War on such a track keeps both charts whole:
+// head_to_head.cpp.)
 void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
     if (!SharingOn() || !r3.u32) return;
@@ -584,11 +585,10 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     const uint32_t track = r28.u32;
     const uint32_t slot = r26.u32;
     const uint32_t list = r3.u32;
-    const bool tug = band3::head_to_head::TugSharedTrack() == static_cast<int32_t>(track);
     {
         std::lock_guard lock(g_mutex);
         auto [it, inserted] = g_track_owner.try_emplace({song_data, track}, slot);
-        if (!tug && (inserted || it->second == slot)) return;
+        if (inserted || it->second == slot) return;
     }
     const uint32_t db = VectorAt(base, song_data, kSongDataGemDBs, track);
     const uint32_t lists = Load32(base, db);
@@ -610,7 +610,6 @@ void DuplicatePartsNewWatcherHook(PPCRegister& r1, PPCRegister& r13, PPCRegister
     GameGemList__Reset(call, base);
     REXLOG_INFO("duplicate_parts: player slot {} plays a copy of shared track {}'s notes", slot,
                 track);
-    if (tug) band3::head_to_head::KeepOwnTurns(base, copy, slot);
     r3.u64 = copy;
 }
 
@@ -842,14 +841,6 @@ constexpr uint32_t kBandUserDifficulty = 0x8;
 constexpr uint32_t kScoreInfoSize = 32;
 constexpr uint32_t kScoreInfoDifficulty = 4;
 
-// Player: the track it plays (Player::SetTrack) +632
-constexpr uint32_t kPlayerTrack = 632;
-constexpr uint32_t kTheGameConfig = 0x82E02418;  // GameConfig*
-// GameConfig: its PlayerTrackConfigList* +40
-constexpr uint32_t kGameConfigTrackConfigs = 40;
-// PlayerTrackConfig: the track it was handed +32
-constexpr uint32_t kConfigTrack = 32;
-
 // the difficulty of the player whose stars are being worked out, or -1
 thread_local int32_t t_star_difficulty = -1;
 // and in a Tug of War, their track
@@ -864,7 +855,7 @@ void WithPlayerDifficulty(PPCContext& ctx, uint8_t* base) {
     if (g_shared_part && user) {
         t_star_difficulty = static_cast<int32_t>(Load32(base, user + kBandUserDifficulty));
         if (band3::head_to_head::TakingTurns()) {
-            t_star_track = static_cast<int32_t>(Load32(base, ctx.r3.u32 + kPlayerTrack));
+            t_star_track = static_cast<int32_t>(Load32(base, ctx.r3.u32 + band3::guest::kPlayerTrack));
         }
     }
     Original(ctx, base);
@@ -879,14 +870,14 @@ void WithPlayerDifficulty(PPCContext& ctx, uint8_t* base) {
 // handed `track`, when it's of `type` and `difficulty`; 0 when not.
 uint32_t TrackScoreInfo(uint8_t* base, uint32_t begin, uint32_t end, int32_t track, int32_t type,
                         int32_t difficulty) {
-    const uint32_t config = Load32(base, kTheGameConfig);
-    const uint32_t list = config ? Load32(base, config + kGameConfigTrackConfigs) : 0;
+    namespace guest = band3::guest;
+    const uint32_t list = guest::TrackConfigs(base);
     if (!list) return 0;
     uint32_t entry = begin;
-    const uint32_t configs_end = Load32(base, list + kConfigsEnd);
-    for (uint32_t c = Load32(base, list + kConfigsBegin); c < configs_end && entry < end;
-         c += kConfigSize, entry += kScoreInfoSize) {
-        if (static_cast<int32_t>(Load32(base, c + kConfigTrack)) != track) continue;
+    const uint32_t configs_end = Load32(base, list + guest::kTrackConfigsEnd);
+    for (uint32_t c = Load32(base, list + guest::kTrackConfigsBegin); c < configs_end && entry < end;
+         c += guest::kTrackConfigSize, entry += kScoreInfoSize) {
+        if (static_cast<int32_t>(Load32(base, c + guest::kTrackConfigTrack)) != track) continue;
         const bool matches = static_cast<int32_t>(Load32(base, entry)) == type &&
                              static_cast<int32_t>(Load32(base, entry + kScoreInfoDifficulty)) ==
                                  difficulty;

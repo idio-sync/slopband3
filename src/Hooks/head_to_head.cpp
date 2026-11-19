@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <string>
@@ -18,6 +19,8 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
+#include "src/Game/Symbol.h"
+#include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/head_to_head_tug.h"
@@ -157,8 +160,11 @@ constexpr const char* kModeScreen = R"({if {! {exists head_to_head_screen}}
 // put it back wherever it's moved, so Head to Head goes under it. Those
 // animations also fade Play Now's buttons in and out (alpha), and the copy
 // would keep Tour's 0 from the top menu, so it's made opaque; it shows and
-// hides at once instead of fading. Made hidden; kShow and kHide follow the
-// setting and the menu's state.
+// hides at once instead of fading. Made hidden, and only once the setting is
+// on: with it off the menu is the game's own. kShow and kHide follow the
+// setting and the menu's state. $band3_h2h_tour_down says Tour's nav_down
+// points at the button, its own (a button below, or none) kept in
+// $band3_h2h_tour_down_was; a fresh button is in a fresh menu, so neither.
 constexpr const char* kButton = R"({with main_hub_panel
    {if {&& {! {exists pn_h2h.btn}} {exists pn_tour.btn} {exists playnow.grp}}
       {new BandButton pn_h2h.btn}
@@ -169,23 +175,47 @@ constexpr const char* kButton = R"({with main_hub_panel
       {pn_h2h.btn set_local_pos_index 2 3.854}
       {pn_h2h.btn set edit_text "Head to Head"}
       {pn_h2h.btn set alpha 1}
-      {pn_h2h.btn set_showing 0}}})";
+      {pn_h2h.btn set_showing 0}
+      {set $band3_h2h_tour_down 0}}})";
 
-// in the play menu with the setting on: shown, and down from Tour
+// in the play menu with the setting on: shown, and between Tour and whatever
+// was down from Tour
 constexpr const char* kShow = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 1}
-      {pn_tour.btn set nav_down pn_h2h.btn}}})";
+      {if {! $band3_h2h_tour_down}
+         {set $band3_h2h_tour_down_was {pn_tour.btn get nav_down}}
+         {pn_h2h.btn set nav_down $band3_h2h_tour_down_was}
+         {pn_h2h.btn set nav_up pn_tour.btn}
+         {pn_tour.btn set nav_down pn_h2h.btn}
+         {set $band3_h2h_tour_down 1}}}})";
 
-// elsewhere, or with the setting off: hidden, and Tour the bottom again
+// elsewhere, or with the setting off: hidden, and Tour's nav_down its own again
 constexpr const char* kHide = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 0}
-      {pn_tour.btn set nav_down ""}}})";
+      {if $band3_h2h_tour_down
+         {pn_tour.btn set nav_down $band3_h2h_tour_down_was}
+         {set $band3_h2h_tour_down 0}}}})";
 
+// the button has been made (in some main menu), and the mode screen; game thread
+bool g_button_made = false;
+bool g_screen_made = false;
+
+// The button (and the mode screen it opens) made once the setting is on, and
+// shown or hidden. With the setting off and no button ever made, nothing runs:
+// the menu is the game's.
 void ShowButton(PPCContext& ctx, uint8_t* base, uint32_t state) {
-    const bool show = REXCVAR_GET(head_to_head) && state == kMainHubState_PlayNow;
-    band3::RunScriptInMainDir(ctx, base, show ? kShow : kHide);
+    if (REXCVAR_GET(head_to_head) && state == kMainHubState_PlayNow) {
+        if (!g_screen_made) {
+            g_screen_made = true;
+            band3::RunScriptInMainDir(ctx, base, kModeScreen);
+        }
+        g_button_made = true;
+        band3::RunScriptInMainDir(ctx, base, std::string("{do ") + kButton + kShow + "}");
+    } else if (g_button_made) {
+        band3::RunScriptInMainDir(ctx, base, kHide);
+    }
 }
 
 // the state MainHubPanel is in (MainHubPanel::GetState, from script)
@@ -228,12 +258,6 @@ extern "C" REX_FUNC(GameMode__SetMode) {
 }
 
 void band3::head_to_head::OnMainHubEnter(PPCContext& ctx, uint8_t* base) {
-    static bool made_screen = false;
-    if (!made_screen) {
-        made_screen = true;
-        RunScriptInMainDir(ctx, base, kModeScreen);
-    }
-    RunScriptInMainDir(ctx, base, kButton);
     ShowButton(ctx, base, g_hub_state);
 }
 
@@ -291,20 +315,23 @@ REX_EXTERN(OvershellSlot__GetUser);
 REX_EXTERN(OvershellSlotState__IsPartUnresolved);
 REX_EXTERN(BandUserMgr__GetUserFromSlot);
 REX_EXTERN(UILabel__SetIcon);
+REX_EXTERN(DataVariable);
 
 namespace {
+
+namespace guest = band3::guest;
 
 constexpr uint32_t kTheBandUserMgr = 0x82E023B8;  // BandUserMgr*
 constexpr int kSlots = 4;
 
-// BandUser: mTrackType +16, mPreferredScoreType +28 (SelectPartImpl sets it:
-// real_drum for Pro Drums, drum for Drums)
-constexpr uint32_t kBandUserTrackType = 16;
+using guest::kBandUserTrackType;
+using guest::kTrackNone;
+using guest::kTrackVocals;
+// BandUser: mPreferredScoreType +28 (SelectPartImpl sets it: real_drum for Pro
+// Drums, drum for Drums)
 constexpr uint32_t kBandUserPreferredScoreType = 28;
 // TrackType
 constexpr uint32_t kTrackDrum = 0;
-constexpr uint32_t kTrackVocals = 3;
-constexpr uint32_t kTrackNone = 10;  // and above: none, pending
 // ScoreType
 constexpr uint32_t kScoreRealDrum = 6;
 
@@ -381,16 +408,18 @@ Part ListedPart(uint8_t* base, uint32_t provider, int32_t data) {
     return part;
 }
 
-// `user` may pick `part` in head to head: not vocals, not as a third player,
-// and once the other player has settled on a part (their slot isn't in a
-// part-unresolved state, as OvershellPartSelectProvider::IsActive asks), only
-// theirs
-bool PartAllowed(const PPCContext& ctx, uint8_t* base, uint32_t overshell, uint32_t user,
-                 const Part& part) {
-    if (part.type == kTrackVocals) return false;
-    if (!overshell) return true;
+// the overshell's other players as a player's part pick sees them: how many,
+// and the parts of those who've settled on one (their slot isn't in a
+// part-unresolved state, as OvershellPartSelectProvider::IsActive asks)
+struct OtherPlayers {
+    int count = 0;
+    std::vector<Part> settled;
+};
+
+OtherPlayers OthersOf(const PPCContext& ctx, uint8_t* base, uint32_t overshell, uint32_t user) {
+    OtherPlayers others;
+    if (!overshell) return others;
     const uint32_t end = REX_LOAD_U32(overshell + kOvershellSlots + 4);
-    int others = 0;
     for (uint32_t s = REX_LOAD_U32(overshell + kOvershellSlots); s < end; s += 4) {
         const uint32_t slot = REX_LOAD_U32(s);
         PPCContext call = CallContext(ctx);
@@ -398,7 +427,7 @@ bool PartAllowed(const PPCContext& ctx, uint8_t* base, uint32_t overshell, uint3
         OvershellSlot__GetUser(call, base);
         const uint32_t other = call.r3.u32;
         if (!other || other == user) continue;
-        others++;
+        others.count++;
         const uint32_t state = REX_LOAD_U32(slot + kSlotState);
         if (!state) continue;
         call = CallContext(ctx);
@@ -406,10 +435,26 @@ bool PartAllowed(const PPCContext& ctx, uint8_t* base, uint32_t overshell, uint3
         OvershellSlotState__IsPartUnresolved(call, base);
         if (call.r3.u32 & 0xFF) continue;
         const Part theirs = PickedPart(base, other);
-        if (theirs.type < kTrackNone && !(theirs == part)) return false;
+        if (theirs.type < kTrackNone) others.settled.push_back(theirs);
     }
-    // a third player (the band was bigger before head to head was picked)
-    return others < 2;
+    return others;
+}
+
+// a player may pick `part` in head to head: not vocals, not as a third player
+// (the band was bigger before head to head was picked), and once the other
+// player has settled on a part, only theirs
+bool PartAllowed(const OtherPlayers& others, const Part& part) {
+    if (part.type == kTrackVocals || others.count >= 2) return false;
+    for (const Part& theirs : others.settled) {
+        if (!(theirs == part)) return false;
+    }
+    return true;
+}
+
+bool PartAllowed(const PPCContext& ctx, uint8_t* base, uint32_t overshell, uint32_t user,
+                 const Part& part) {
+    if (part.type == kTrackVocals) return false;
+    return PartAllowed(OthersOf(ctx, base, overshell, user), part);
 }
 
 bool ListedPartAllowed(const PPCContext& ctx, uint8_t* base, uint32_t provider, int32_t data) {
@@ -428,8 +473,12 @@ bool BandReady(const PPCContext& ctx, uint8_t* base) {
 
 }  // namespace
 
-bool band3::head_to_head::BandFull(PPCContext& ctx, uint8_t* base) {
-    if (!Active()) return false;
+bool band3::head_to_head::SlotClosed(PPCContext& ctx, uint8_t* base, uint32_t slot) {
+    if (!Active() || !slot) return false;
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = slot;
+    OvershellSlot__GetUser(call, base);
+    if (call.r3.u32) return false;  // one of the band's own
     int players = 0;
     for (const uint32_t user : BandUsers(ctx, base)) players += user ? 1 : 0;
     return players >= 2;
@@ -490,33 +539,74 @@ constexpr PartToken kPartTokens[] = {
 
 }  // namespace
 
+namespace {
+
+// Deluxe's part lists (its function dx_track_label exists), asked once:
+// -1 not yet, then 0 or 1
+int g_deluxe_lists = -1;
+
+// whether Deluxe's part lists are the ones shown: a script sets a variable,
+// read back (DataVariable: the variable's DataNode, value +0)
+bool DeluxeLists(PPCContext& ctx, uint8_t* base) {
+    if (g_deluxe_lists < 0) {
+        band3::RunScript(ctx, base, "{set $band3_h2h_dx_lists {exists dx_track_label}}");
+        PPCContext call = CallContext(ctx);
+        const uint32_t name = band3::Symbol(call, base, "band3_h2h_dx_lists").value(base);
+        call = CallContext(ctx);
+        call.r3.u64 = name;
+        DataVariable(call, base);
+        const uint32_t node = call.r3.u32;
+        g_deluxe_lists = node && REX_LOAD_U32(node) != 0 ? 1 : 0;
+        REXLOG_INFO("Head to Head: part lists are {}", g_deluxe_lists ? "Deluxe's" : "the game's");
+    }
+    return g_deluxe_lists == 1;
+}
+
+}  // namespace
+
 // A player's part list on Deluxe (a script's rows, which Deluxe's functions
 // tell it by, such as dx_track_label) gets the parts they can't pick dimmed,
 // the rest not. Its DataProvider keeps what's dimmed through its next rows
-// (set_data), so once out of head to head a list dimmed in it is undimmed.
+// (set_data), so once out of head to head a list dimmed in it is undimmed. The
+// script runs only when a slot's dimmed parts change; a slot leaving the part
+// list (another state) is dimmed afresh when it's back.
 void band3::head_to_head::OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint32_t slot) {
-    static std::vector<uint32_t> dimmed;  // the slots whose lists were dimmed; game thread
-    const auto was_dimmed = std::find(dimmed.begin(), dimmed.end(), slot);
+    // what each slot's list was last given (a bit per kPartTokens); game thread
+    static std::map<uint32_t, uint32_t> dimmed;
+    const auto last = dimmed.find(slot);
     const bool active = Active();
-    if (!active && was_dimmed == dimmed.end()) return;
+    if (!active && last == dimmed.end()) return;
     const uint32_t state = REX_LOAD_U32(slot + kSlotState);
-    if (!state || REX_LOAD_U32(state + kStateId) != kState_ChoosePart) return;
-    PPCContext call = CallContext(ctx);
-    call.r3.u64 = slot;
-    OvershellSlot__GetUser(call, base);
-    const uint32_t user = call.r3.u32;
-    const uint32_t overshell = REX_LOAD_U32(slot + kSlotOvershell);
-    std::string script = "{if {exists dx_track_label}";
-    for (const PartToken& t : kPartTokens) {
-        const bool dim = active && !PartAllowed(ctx, base, overshell, user, t.part);
-        script += dim ? " {choose_part.lst dim_data " : " {choose_part.lst undim_data ";
-        script += t.token;
+    if (!state || REX_LOAD_U32(state + kStateId) != kState_ChoosePart) {
+        // given again (or undimmed, out of head to head) when it's back
+        if (last != dimmed.end()) last->second = UINT32_MAX;
+        return;
+    }
+    if (!DeluxeLists(ctx, base)) return;
+    uint32_t dims = 0;
+    if (active) {
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = slot;
+        OvershellSlot__GetUser(call, base);
+        const OtherPlayers others =
+            OthersOf(ctx, base, REX_LOAD_U32(slot + kSlotOvershell), call.r3.u32);
+        for (size_t i = 0; i < std::size(kPartTokens); i++) {
+            if (!PartAllowed(others, kPartTokens[i].part)) dims |= 1u << i;
+        }
+        if (last != dimmed.end() && last->second == dims) return;
+    }
+    std::string script;
+    for (size_t i = 0; i < std::size(kPartTokens); i++) {
+        script += dims & (1u << i) ? " {choose_part.lst dim_data " : " {choose_part.lst undim_data ";
+        script += kPartTokens[i].token;
         script += '}';
     }
-    script += " {choose_part.lst refresh}}";
-    band3::RunScriptWithThis(ctx, base, slot, script);
-    if (active && was_dimmed == dimmed.end()) dimmed.push_back(slot);
-    if (!active) dimmed.erase(was_dimmed);
+    band3::RunScriptWithThis(ctx, base, slot, "{do" + script + " {choose_part.lst refresh}}");
+    if (active) {
+        dimmed[slot] = dims;
+    } else {
+        dimmed.erase(slot);
+    }
 }
 
 // OvershellSlot::SelectPartImpl(TrackType, bool harmony, bool pro_drums): the
@@ -569,14 +659,10 @@ REX_EXTERN(Player__GetSongMs);
 
 namespace {
 
-constexpr uint32_t kTheGame = 0x82E02128;  // Game*
-// Game: its Band* +0xDC; Band: mActivePlayers (vector<Player*>) +0x2C
-constexpr uint32_t kGameBand = 0xDC;
-constexpr uint32_t kBandActivePlayers = 0x2C;
-// Player: mQuarantined (dropped out mid-song) +0x230, mUser (BandUser*)
-// +0x260, mEnabledState +0x280 (kPlayerEnabled 0; Player::CheckCrowdFailure)
+using guest::kPlayerUser;
+// Player: mQuarantined (dropped out mid-song) +0x230, mEnabledState +0x280
+// (kPlayerEnabled 0; Player::CheckCrowdFailure)
 constexpr uint32_t kPlayerQuarantined = 0x230;
-constexpr uint32_t kPlayerUser = 0x260;
 constexpr uint32_t kPlayerEnabledState = 0x280;
 // GemPlayer: mGemStatus +776; GemStatus: notes hit +12, missed +16 (what
 // GemPlayer::GetNotesHitFraction divides)
@@ -609,23 +695,31 @@ bool g_readouts_made = false;
 // the results screen has had its winner line; on two lines, its label sized
 bool g_results_shown = false;
 bool g_results_sized = false;
+// the song is over: its results screen has come up. What it showed (the
+// standings, Tug of War's turns) stays as it was until the song is restarted
+// or another starts, though the Game lives on behind the results.
+bool g_song_over = false;
 
 using band3::head_to_head::Result;
 using band3::head_to_head::Standing;
 
-// Tug of War's (below): whose turns a Player plays (0, 1, or -1); following
-// the song through its turns; where the meter is (with `pending`, counting the
-// turn being played as it stands); the HUD's script (the readouts and the
+// Tug of War's (below): whose turns a Player plays (0, 1, or -1); the players
+// share one track (with whole charts); following the song through its turns
+// and the harness's view of them; where the meter is (with `pending`, counting
+// the turn being played as it stands); the HUD's script (the readouts and the
 // meter); the results' line on the meter, script making text; forgetting the
-// last song's
-int TurnsOf(const PPCContext& ctx, uint8_t* base, uint32_t player);
+// last song's, and the turns played when the song starts over
+int TurnsOf(uint8_t* base, uint32_t player);
+bool TugShared();
 void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
                  bool song_over);
+void PublishTug(const std::vector<Standing>& standings);
 double MeterNow(const std::vector<Standing>& standings, bool pending);
 double ShownLeftToRight(const std::vector<Standing>& standings, double position);
 std::string TugHudScript(const std::vector<Standing>& standings);
 std::string MeterResultScript(const std::vector<Standing>& standings);
 void ForgetTug();
+void ForgetTurnsPlayed();
 
 // a ranks above b: the higher accuracy, compared exactly (hits over notes),
 // then the higher score; 0 when level on both
@@ -787,17 +881,40 @@ const char* band3::head_to_head::ResultName(Result result) {
     return "draw";
 }
 
-std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* base) {
-    std::vector<Standing> standings;
-    const uint32_t game = REX_LOAD_U32(kTheGame);
-    const uint32_t band = game ? REX_LOAD_U32(game + kGameBand) : 0;
-    if (!band) return standings;
-    const uint32_t end = REX_LOAD_U32(band + kBandActivePlayers + 4);
-    for (uint32_t p = REX_LOAD_U32(band + kBandActivePlayers); p && p < end; p += 4) {
-        const uint32_t player = REX_LOAD_U32(p);
-        if (!player || REX_LOAD_U8(player + kPlayerQuarantined)) continue;
+namespace {
+
+// each player's result: in a Tug of War whoever the meter leans toward (the
+// turn being played counted as it stands), in a Score Duel by Compare
+void Rank(std::vector<Standing>& standings, band3::head_to_head::Kind kind) {
+    if (standings.empty()) return;
+    if (kind == band3::head_to_head::Kind::kTug) {
+        const int leader = tug::MeterLeader(MeterNow(standings, true));
+        for (Standing& s : standings) {
+            s.result = leader < 0 ? Result::kDraw : s.turns_of == leader ? Result::kWon : Result::kLost;
+        }
+        return;
+    }
+    Standing leader = standings[0];
+    for (const Standing& s : standings) {
+        if (Compare(s, leader) > 0) leader = s;
+    }
+    int level = 0;
+    for (const Standing& s : standings) level += Compare(s, leader) == 0 ? 1 : 0;
+    for (Standing& s : standings) {
+        s.result = Compare(s, leader) != 0 ? Result::kLost : level > 1 ? Result::kDraw : Result::kWon;
+    }
+}
+
+// the song's players other than singers, in slot order, without results
+// (Standings' first half); into `standings`, emptied first
+void Collect(PPCContext& ctx, uint8_t* base, band3::head_to_head::Kind kind,
+             std::vector<Standing>& standings) {
+    using band3::head_to_head::Kind;
+    standings.clear();
+    guest::ForEachBandPlayer(base, [&](uint32_t player) {
+        if (REX_LOAD_U8(player + kPlayerQuarantined)) return;
         const uint32_t user = REX_LOAD_U32(player + kPlayerUser);
-        if (!user || REX_LOAD_U32(user + kBandUserTrackType) == kTrackVocals) continue;
+        if (!user || REX_LOAD_U32(user + kBandUserTrackType) == kTrackVocals) return;
         Standing s;
         s.player = player;
         if (const uint32_t status = REX_LOAD_U32(player + kGemPlayerGemStatus)) {
@@ -813,30 +930,26 @@ std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* b
         Player__GetSlot(call, base);
         s.slot = call.r3.s32;
         s.failed = REX_LOAD_U32(player + kPlayerEnabledState) != 0;
-        if (Mode() == Kind::kTug) s.turns_of = TurnsOf(ctx, base, player);
+        if (kind == Kind::kTug) s.turns_of = TurnsOf(base, player);
         standings.push_back(s);
-    }
+    });
     std::sort(standings.begin(), standings.end(),
               [](const Standing& a, const Standing& b) { return a.slot < b.slot; });
-    if (standings.empty()) return standings;
+    // on a shared track the two players' tracks can't tell them apart: the
+    // first in slot order plays the first turn
+    if (kind == Kind::kTug && standings.size() == 2 && TugShared()) {
+        standings[0].turns_of = 0;
+        standings[1].turns_of = 1;
+    }
+}
 
-    if (Mode() == Kind::kTug) {
-        // whoever the meter leans toward, the turn being played counted as it stands
-        const int leader = tug::MeterLeader(MeterNow(standings, true));
-        for (Standing& s : standings) {
-            s.result = leader < 0 ? Result::kDraw : s.turns_of == leader ? Result::kWon : Result::kLost;
-        }
-        return standings;
-    }
-    Standing leader = standings[0];
-    for (const Standing& s : standings) {
-        if (Compare(s, leader) > 0) leader = s;
-    }
-    int level = 0;
-    for (const Standing& s : standings) level += Compare(s, leader) == 0 ? 1 : 0;
-    for (Standing& s : standings) {
-        s.result = Compare(s, leader) != 0 ? Result::kLost : level > 1 ? Result::kDraw : Result::kWon;
-    }
+}  // namespace
+
+std::vector<Standing> band3::head_to_head::Standings(PPCContext& ctx, uint8_t* base) {
+    std::vector<Standing> standings;
+    const Kind kind = Mode();
+    Collect(ctx, base, kind, standings);
+    Rank(standings, kind);
     return standings;
 }
 
@@ -850,6 +963,7 @@ bool band3::head_to_head::BandNoFail(PPCContext& ctx, uint8_t* base, uint32_t me
 void band3::head_to_head::OnSongStart() {
     g_in_song = true;
     g_results_shown = false;
+    g_song_over = false;
     ForgetTug();
 }
 
@@ -860,21 +974,43 @@ void band3::head_to_head::OnSongEnd(PPCContext& ctx, uint8_t* base) {
     RunScriptInMainDir(ctx, base, HideReadoutsScript());
 }
 
+// Every frame of a song, until its results: a Tug of War's turns are followed
+// each frame (a turn's hits are counted from the frame its player's notes
+// before it are all judged), the readouts written every kReadoutFrames.
 void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
     static uint32_t frame = 0;
-    if (!g_in_song || frame++ % kReadoutFrames != 0) return;
+    if (!g_in_song || g_song_over) return;
     const Kind kind = Mode();
     if (kind == Kind::kNone) return;
-    const std::vector<Standing> standings = Standings(ctx, base);
+    const bool hud = frame++ % kReadoutFrames == 0;
+    if (!hud && kind != Kind::kTug) return;
+    static std::vector<Standing> standings;  // kept for its room; game thread
+    Collect(ctx, base, kind, standings);
     if (standings.empty()) return;
+    if (kind == Kind::kTug) FollowTurns(ctx, base, standings, false);
+    if (!hud) return;
+    Rank(standings, kind);
     Publish(standings);
     g_readouts_made = true;
     if (kind == Kind::kTug) {
-        FollowTurns(ctx, base, standings, false);
+        PublishTug(standings);
         RunScriptInMainDir(ctx, base, HudScript(TugHudScript(standings)));
         return;
     }
     RunScriptInMainDir(ctx, base, HudScript(DuelReadoutsScript(standings)));
+}
+
+// Game::Restart: the song starts (the game runs it as each song begins) or
+// starts over in the same Game (the pause menu's Restart, the results' too),
+// so its turns are played afresh and the results come again
+extern "C" void __imp__Game__Restart(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(Game__Restart) {
+    __imp__Game__Restart(ctx, base);
+    if (!band3::head_to_head::Active()) return;
+    REXLOG_INFO("Head to Head: the song (re)starts, its turns from the first");
+    g_song_over = false;
+    g_results_shown = false;
+    ForgetTurnsPlayed();
 }
 
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
@@ -915,7 +1051,8 @@ extern "C" REX_FUNC(TrackPanelDir__SetMultiplier) {
 // NextSongPanel::Poll: the results screen (coop_endgame_panel), each frame. A
 // head-to-head song's first gets the winner line and the players' figures,
 // while its players are still the Game's; a Tug of War's every turn played is
-// over then, and the meter's last place goes under the winner.
+// over then, and the meter's last place goes under the winner. From then on
+// the song is over: RunFrame leaves the turns and the HUD as they are.
 extern "C" REX_FUNC(NextSongPanel__Poll) {
     __imp__NextSongPanel__Poll(ctx, base);
     const auto kind = band3::head_to_head::Mode();
@@ -924,11 +1061,13 @@ extern "C" REX_FUNC(NextSongPanel__Poll) {
     if (standings.empty()) return;
     g_results_shown = true;
     std::string more;
-    if (kind == band3::head_to_head::Kind::kTug) {
+    if (kind == band3::head_to_head::Kind::kTug && !g_song_over) {
         FollowTurns(ctx, base, standings, true);
-        standings = band3::head_to_head::Standings(ctx, base);
-        more = MeterResultScript(standings);
+        Rank(standings, kind);  // with every turn over
+        PublishTug(standings);
     }
+    g_song_over = true;
+    if (kind == band3::head_to_head::Kind::kTug) more = MeterResultScript(standings);
     Publish(standings);
     for (const Standing& s : standings) {
         REXLOG_INFO("Head to Head: {}, slot {}: {:.1f}% ({} of {}), {} points, {}{}",
@@ -964,6 +1103,18 @@ extern "C" REX_FUNC(NextSongPanel__Exit) {
 // SongDB::PostLoad, before it builds what it keeps per note (overdrive and solo
 // phrases by note index, MultiplayerAnalyzer's base scores and star thresholds).
 //
+// A song with too many tracks to clone one (duplicate_parts.cpp: overdrive
+// keeps a phrase's tracks in 16 bits) has both players on the part's own
+// track, the second on a copy of its chart. Its notes can't come out for one
+// player and not the other, and a copy cut on its own would leave the
+// player's note numbers off from everything SongDB keeps by note index (the
+// highway's gems, overdrive phrases), so both charts stay whole: the turns
+// still alternate and the meter still judges each turn by its player's hits
+// in it, but both highways show the whole chart (the other player may play
+// along, which counts for their score and accuracy, not the meter), and
+// overdrive, stars and the part's audio follow the whole chart, as on a shared
+// part outside head to head. Logged as the song loads.
+//
 // Where turns come from: RB-format MIDIs mark player 1's and player 2's
 // sections with notes 105 and 106 on an instrument track (Rock Band 1 and 2's
 // head to head). RB3's reader doesn't keep them for instrument tracks: its gem
@@ -993,27 +1144,19 @@ REX_EXTERN(MsToTick);
 
 namespace {
 
-constexpr uint32_t kTheGameConfig = 0x82E02418;  // GameConfig*
-// GameConfig: its PlayerTrackConfigList* +40
-constexpr uint32_t kGameConfigTrackConfigs = 40;
-// PlayerTrackConfigList: configs (36 bytes each) +48 begin, +52 end; a config's
-// TrackType +16, the track it was handed +32
-constexpr uint32_t kTrackConfigsBegin = 48;
-constexpr uint32_t kTrackConfigsEnd = 52;
-constexpr uint32_t kTrackConfigSize = 36;
-constexpr uint32_t kTrackConfigType = 16;
-constexpr uint32_t kTrackConfigTrack = 32;
+using guest::kPlayerTrack;
 // SongParser: mSink (the SongData it reads into) +68, mTrack +88
 constexpr uint32_t kParserSink = 68;
 constexpr uint32_t kParserTrack = 88;
 // the head-to-head markers: player 1's sections, player 2's
 constexpr uint32_t kPlayer1Marker = 105;
 constexpr uint32_t kPlayer2Marker = 106;
-// SongDB: mSongData +4, mPracticeSections +32 (12 bytes each: name, start tick,
-// end tick)
+// SongDB: mSongData +4, mPracticeSections +32 (36 bytes each, as
+// SetupPracticeSections steps through them: name +0, start tick +4, end tick
+// +8, then two floats, a bool and three ints)
 constexpr uint32_t kSongDBSongData = 4;
 constexpr uint32_t kSongDBPracticeSections = 32;
-constexpr uint32_t kPracticeSectionSize = 12;
+constexpr uint32_t kPracticeSectionSize = 36;
 constexpr uint32_t kPracticeSectionStart = 4;
 // SongData: mTrackDifficulties (vector<int>) +80, mGemDBs (a GameGemDB* per
 // track) +176, its PhraseAnalyzer* +200
@@ -1038,8 +1181,6 @@ constexpr uint32_t kPhraseDataUnison = 6;
 constexpr uint32_t kAnalyzerRawPhrases = 20;
 constexpr uint32_t kRawPhraseSize = 24;
 constexpr uint32_t kRawPhraseStart = 8;
-// Player: the track it plays (Player::SetTrack) +632
-constexpr uint32_t kPlayerTrack = 632;
 // a song with neither markers nor practice sections takes turns this often
 constexpr float kTimeTurnMs = 30000.0f;
 // a turn is over once its owner's notes are all judged, or this long into the
@@ -1048,7 +1189,8 @@ constexpr float kTurnOverMs = 1500.0f;
 
 // A Tug of War song's turns. Players 0 and 1: 0 the player handed the part's
 // own track, 1 its clone's (in the order the game hands out tracks,
-// PlayerTrackConfigList::Process).
+// PlayerTrackConfigList::Process); on a shared track, the first and second in
+// band slot order.
 struct TugSong {
     uint32_t song_data = 0;
     std::array<int32_t, 2> tracks{-1, -1};  // the same when they share one
@@ -1056,9 +1198,11 @@ struct TugSong {
     std::vector<tug::Turn> turns;
     std::vector<float> start_ms;             // each turn's start (the first: none)
     std::array<std::vector<int>, 2> notes;   // each player's notes in each turn
+    // each player's notes before each turn (all of theirs judged: the turn's
+    // hits count from there)
+    std::array<std::vector<int>, 2> notes_before;
     std::array<int32_t, 2> last_tick{INT_MIN, INT_MIN};  // each track's last note
-    // on a shared track, which player each band slot is (the first seen 0)
-    std::array<int, kSlots> shared_owner{-1, -1, -1, -1};
+    bool Shared() const { return tracks[0] == tracks[1]; }
 };
 std::mutex g_tug_mutex;
 TugSong g_tug;
@@ -1123,12 +1267,16 @@ int CallMsToTick(const PPCContext& ctx, uint8_t* base, float ms) {
     return static_cast<int>(call.f1.f64);
 }
 
-// a player's notes in each turn, from their played chart's ticks
+// a player's notes in each turn, and before each, from their played chart's
+// ticks
 void CountTurnNotes(TugSong& song, int player, const std::vector<int>& ticks) {
     auto& notes = song.notes[player];
+    auto& before = song.notes_before[player];
     notes.assign(song.turns.size(), 0);
+    before.assign(song.turns.size(), 0);
     for (size_t t = 0; t < song.turns.size(); t++) {
         notes[t] = tug::NotesIn(ticks, song.turns[t].start, song.turns[t].end);
+        before[t] = t ? before[t - 1] + notes[t - 1] : 0;
     }
 }
 
@@ -1136,15 +1284,17 @@ void CountTurnNotes(TugSong& song, int player, const std::vector<int>& ticks) {
 // (in order): -1 unless there are exactly two players on instruments
 std::array<int32_t, 2> PlayerTracks(uint8_t* base) {
     std::array<int32_t, 2> tracks{-1, -1};
-    const uint32_t config = REX_LOAD_U32(kTheGameConfig);
-    const uint32_t list = config ? REX_LOAD_U32(config + kGameConfigTrackConfigs) : 0;
+    const uint32_t list = guest::TrackConfigs(base);
     if (!list) return tracks;
     int found = 0;
-    const uint32_t end = REX_LOAD_U32(list + kTrackConfigsEnd);
-    for (uint32_t c = REX_LOAD_U32(list + kTrackConfigsBegin); c < end; c += kTrackConfigSize) {
-        const uint32_t type = REX_LOAD_U32(c + kTrackConfigType);
+    const uint32_t end = REX_LOAD_U32(list + guest::kTrackConfigsEnd);
+    for (uint32_t c = REX_LOAD_U32(list + guest::kTrackConfigsBegin); c < end;
+         c += guest::kTrackConfigSize) {
+        const uint32_t type = REX_LOAD_U32(c + guest::kTrackConfigType);
         if (type >= kTrackNone || type == kTrackVocals) continue;
-        if (found < 2) tracks[found] = static_cast<int32_t>(REX_LOAD_U32(c + kTrackConfigTrack));
+        if (found < 2) {
+            tracks[found] = static_cast<int32_t>(REX_LOAD_U32(c + guest::kTrackConfigTrack));
+        }
         found++;
     }
     if (found != 2) tracks = {-1, -1};
@@ -1222,16 +1372,12 @@ void PlanTug(PPCContext& ctx, uint8_t* base, uint32_t song_db) {
         song.start_ms.push_back(t.start == INT_MIN ? -1e9f : CallTickToMs(ctx, base, t.start));
     }
 
-    const bool shared = song.tracks[0] == song.tracks[1];
+    const bool shared = song.Shared();
     for (int p = 0; p < 2; p++) {
         if (shared) {
-            // each player's copy is cut when their note tracker gets it (KeepOwnTurns)
-            std::vector<int> own;
-            for (const int tick : ticks[p]) {
-                if (tug::OwnerAt(song.turns, tick) == p) own.push_back(tick);
-            }
-            CountTurnNotes(song, p, own);
-            song.last_tick[p] = own.empty() ? INT_MIN : own.back();
+            // the whole chart, the same for both (the track's one difficulty)
+            CountTurnNotes(song, p, ticks[p]);
+            song.last_tick[p] = ticks[p].empty() ? INT_MIN : ticks[p].back();
             continue;
         }
         int removed = 0;
@@ -1247,7 +1393,9 @@ void PlanTug(PPCContext& ctx, uint8_t* base, uint32_t song_db) {
     }
     if (shared) {
         REXLOG_WARN("Tug of War: the players share track {} (the song has too many tracks to clone "
-                    "it), so each plays a copy of its notes cut to their turns",
+                    "it), so both play its whole chart: the turns alternate and the meter counts "
+                    "each player's hits in their own turns, but both highways show every note, "
+                    "and overdrive, stars and the part's audio follow the whole chart",
                     song.tracks[0]);
     }
     std::string plan;
@@ -1285,21 +1433,20 @@ void ClearUnisons(uint8_t* base, uint32_t song_data) {
     REXLOG_INFO("Tug of War: {} unison phrases made ordinary overdrive phrases", cleared);
 }
 
-// the player (0 or 1) whose turns a Player plays, or -1
-int TurnsOf(const PPCContext& ctx, uint8_t* base, uint32_t player) {
+// the player (0 or 1) whose turns a Player plays by its track, or -1 (on a
+// shared track too: Standings goes by slot order there)
+int TurnsOf(uint8_t* base, uint32_t player) {
     std::lock_guard lock(g_tug_mutex);
-    if (g_tug.turns.empty()) return -1;
-    if (g_tug.tracks[0] == g_tug.tracks[1]) {
-        PPCContext call = CallContext(ctx);
-        call.r3.u64 = player;
-        Player__GetSlot(call, base);
-        const int slot = call.r3.s32;
-        return slot >= 0 && slot < kSlots ? g_tug.shared_owner[slot] : -1;
-    }
+    if (g_tug.turns.empty() || g_tug.Shared()) return -1;
     const int32_t track = static_cast<int32_t>(REX_LOAD_U32(player + kPlayerTrack));
     if (track == g_tug.tracks[0]) return 0;
     if (track == g_tug.tracks[1]) return 1;
     return -1;
+}
+
+bool TugShared() {
+    std::lock_guard lock(g_tug_mutex);
+    return !g_tug.turns.empty() && g_tug.Shared();
 }
 
 // where the song is, as a player's note tracking has it (Player::GetSongMs:
@@ -1311,54 +1458,45 @@ float SongMs(const PPCContext& ctx, uint8_t* base, uint32_t player) {
     return static_cast<float>(call.f1.f64);
 }
 
-// A turn as it's played: once it's over, its owner's hits in it, and their hits
-// and notes judged in the song so far (the next turn of theirs counts from
-// there: they have no notes in between). Game thread.
+// A turn as it's played. Its owner's hits in it count from the moment all
+// their notes before it are judged (`counted`, `hits_before`: their hits
+// then), whether they had none in between (their chart cut to their turns)
+// or played along with the other's (a shared track's whole chart); once it's
+// over, `hits` holds them. Game thread.
 struct TurnPlay {
     bool started = false;
+    bool counted = false;
+    int hits_before = 0;
     bool over = false;
     int hits = -1;
-    int total_hits = 0;
-    int total_judged = 0;
 };
 std::vector<TurnPlay> g_turn_play;
 int g_turn = -1;  // the turn the song is in
 float g_turn_clock = -1e9f;
 
-// the hits and notes judged of turn t's owner before it: as their last turn
-// ended
-std::pair<int, int> BeforeTurn(const std::vector<tug::Turn>& turns, size_t t) {
-    for (size_t i = t; i-- > 0;) {
-        if (turns[i].owner == turns[t].owner && g_turn_play[i].over) {
-            return {g_turn_play[i].total_hits, g_turn_play[i].total_judged};
-        }
-    }
-    return {0, 0};
+// the hits in turn t of its owner, standing at `s` now, kept to the turn's
+// notes (a judgement or two past it may have landed by the time it's read)
+int HitsInTurn(const TurnPlay& play, const Standing& s, int notes) {
+    if (!play.counted) return 0;
+    return std::clamp(s.hits - play.hits_before, 0, notes);
 }
 
 // Follows the song through its turns: a turn starts when the song reaches it
 // and is over once its owner's notes in it are all judged, or kTurnOverMs into
-// the next (late judgements of a turn's last notes land after the next starts,
-// and the owner has no notes there). With `song_over`, every turn started is
-// over. Publishes the turns to the harness.
+// the next (late judgements of a turn's last notes land after the next starts).
+// With `song_over`, every turn started is over.
 void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standing>& standings,
                  bool song_over) {
-    TugSong song;
-    {
-        std::lock_guard lock(g_tug_mutex);
-        if (g_tug.turns.empty()) return;
-        song.turns = g_tug.turns;
-        song.start_ms = g_tug.start_ms;
-        song.notes = g_tug.notes;
-        song.source = g_tug.source;
-    }
     const Standing* owner[2] = {nullptr, nullptr};
     for (const Standing& s : standings) {
         if (s.turns_of == 0 || s.turns_of == 1) owner[s.turns_of] = &s;
     }
     if (!owner[0] || !owner[1]) return;
-    const size_t count = song.turns.size();
     const float now = SongMs(ctx, base, owner[0]->player);
+    std::lock_guard lock(g_tug_mutex);
+    const TugSong& song = g_tug;
+    if (song.turns.empty()) return;
+    const size_t count = song.turns.size();
     if (g_turn_play.size() != count || now + 1000.0f < g_turn_clock) {
         // a new song, or the song started over
         g_turn_play.assign(count, {});
@@ -1373,35 +1511,52 @@ void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standin
     for (int t = 0; t <= current; t++) g_turn_play[t].started = true;
     for (size_t t = 0; t < count; t++) {
         TurnPlay& play = g_turn_play[t];
-        if (!play.started || play.over) continue;
+        if (play.over) continue;
         const int who = song.turns[t].owner;
         const Standing& s = *owner[who];
-        const auto [hits_before, judged_before] = BeforeTurn(song.turns, t);
+        const int before = song.notes_before[who][t];
+        const int notes = song.notes[who][t];
+        if (!play.counted && s.notes >= before) {
+            play.counted = true;
+            play.hits_before = s.hits;
+        }
+        if (!play.started) continue;
         const bool next_started = t + 1 < count && g_turn_play[t + 1].started;
-        const bool judged = s.notes - judged_before >= song.notes[who][t];
+        const bool judged = s.notes >= before + notes;
         if (song_over || (next_started && (judged || now >= song.start_ms[t + 1] + kTurnOverMs))) {
             play.over = true;
-            play.hits = s.hits - hits_before;
-            play.total_hits = s.hits;
-            play.total_judged = s.notes;
+            play.hits = HitsInTurn(play, s, notes);
             REXLOG_INFO("Tug of War: turn {} (player {}, slot {}) over: {} of {} notes", t + 1,
-                        who + 1, s.slot, play.hits, song.notes[who][t]);
+                        who + 1, s.slot, play.hits, notes);
         }
     }
     g_turn = current;
+}
 
+// the turns, as followed, for the harness (state's tug)
+void PublishTug(const std::vector<Standing>& standings) {
+    const Standing* owner[2] = {nullptr, nullptr};
+    for (const Standing& s : standings) {
+        if (s.turns_of == 0 || s.turns_of == 1) owner[s.turns_of] = &s;
+    }
+    if (!owner[0] || !owner[1]) return;
     band3::test::TugState out;
-    out.source = song.source;
-    out.turn = current;
-    for (size_t t = 0; t < count; t++) {
-        const int who = song.turns[t].owner;
-        band3::test::TugTurn turn;
-        turn.slot = owner[who]->slot + 1;
-        turn.start_ms = static_cast<int>(std::max(song.start_ms[t], 0.0f));
-        turn.notes = song.notes[who][t];
-        turn.other_notes = song.notes[1 - who].empty() ? 0 : song.notes[1 - who][t];
-        turn.hits = g_turn_play[t].over ? g_turn_play[t].hits : -1;
-        out.turns.push_back(turn);
+    {
+        std::lock_guard lock(g_tug_mutex);
+        const TugSong& song = g_tug;
+        if (song.turns.empty() || g_turn_play.size() != song.turns.size()) return;
+        out.source = song.source;
+        out.turn = g_turn;
+        for (size_t t = 0; t < song.turns.size(); t++) {
+            const int who = song.turns[t].owner;
+            band3::test::TugTurn turn;
+            turn.slot = owner[who]->slot + 1;
+            turn.start_ms = static_cast<int>(std::max(song.start_ms[t], 0.0f));
+            turn.notes = song.notes[who][t];
+            turn.other_notes = song.notes[1 - who].empty() ? 0 : song.notes[1 - who][t];
+            turn.hits = g_turn_play[t].over ? g_turn_play[t].hits : -1;
+            out.turns.push_back(turn);
+        }
     }
     const double position = MeterNow(standings, false);
     out.meter = ShownLeftToRight(standings, position);
@@ -1410,12 +1565,21 @@ void FollowTurns(const PPCContext& ctx, uint8_t* base, const std::vector<Standin
     band3::test::GameState::Get().SetTug(std::move(out));
 }
 
+// the turns played, forgotten: the song starts over
+void ForgetTurnsPlayed() {
+    std::lock_guard lock(g_tug_mutex);
+    g_turn_play.clear();
+    g_turn = -1;
+    g_turn_clock = -1e9f;
+}
+
 void ForgetTug() {
     std::lock_guard lock(g_tug_mutex);
     g_tug = {};
     g_markers.clear();
     g_turn_play.clear();
     g_turn = -1;
+    g_turn_clock = -1e9f;
 }
 
 }  // namespace
@@ -1456,28 +1620,23 @@ constexpr float kTurnZ = 1.0f;
 constexpr int kAlignMiddleCenter = 0x22;
 
 // the results of the turns played so far: those over, and with `pending` the
-// one being played as it stands (its owner's hits since their last turn)
+// one being played as it stands (its owner's hits in it so far)
 std::vector<tug::TurnResult> TurnResults(const std::vector<Standing>& standings, bool pending) {
     std::vector<tug::TurnResult> results;
-    std::vector<tug::Turn> turns;
-    std::array<std::vector<int>, 2> notes;
-    {
-        std::lock_guard lock(g_tug_mutex);
-        turns = g_tug.turns;
-        notes = g_tug.notes;
-    }
-    if (g_turn_play.size() != turns.size()) return results;
-    for (size_t t = 0; t < turns.size(); t++) {
+    std::lock_guard lock(g_tug_mutex);
+    const TugSong& song = g_tug;
+    if (g_turn_play.size() != song.turns.size()) return results;
+    for (size_t t = 0; t < song.turns.size(); t++) {
         const TurnPlay& play = g_turn_play[t];
-        const int who = turns[t].owner;
+        const int who = song.turns[t].owner;
+        const int notes = song.notes[who][t];
         if (play.over) {
-            results.push_back({who, play.hits, notes[who][t]});
+            results.push_back({who, play.hits, notes});
             continue;
         }
         if (!pending || !play.started) continue;
         for (const Standing& s : standings) {
-            if (s.turns_of != who) continue;
-            results.push_back({who, s.hits - BeforeTurn(turns, t).first, notes[who][t]});
+            if (s.turns_of == who) results.push_back({who, HitsInTurn(play, s, notes), notes});
         }
     }
     return results;
@@ -1560,9 +1719,10 @@ std::string TugHudScript(const std::vector<Standing>& standings) {
 std::string MeterResultScript(const std::vector<Standing>& standings) {
     const auto [left, right] = Sides(standings);
     if (!left) return "";
-    const double shown = ShownLeftToRight(standings, MeterNow(standings, true));
+    const double position = MeterNow(standings, true);
+    if (tug::MeterLeader(position) < 0) return "\"The meter ended dead centre\"";
+    const double shown = ShownLeftToRight(standings, position);
     const int percent = std::max(1, static_cast<int>(std::lround(std::fabs(shown) * 100.0)));
-    if (tug::MeterLeader(MeterNow(standings, true)) < 0) return "\"The meter ended dead centre\"";
     const Standing* toward = shown < 0 ? left : right;
     return "{sprint \"The meter ended toward \" " + NameScript(toward->slot, toward == left ? 1 : 2) +
            " \": " + std::to_string(percent) + "%\"}";
@@ -1571,27 +1731,6 @@ std::string MeterResultScript(const std::vector<Standing>& standings) {
 }  // namespace
 
 bool band3::head_to_head::TakingTurns() { return Mode() == Kind::kTug; }
-
-int32_t band3::head_to_head::TugSharedTrack() {
-    if (Mode() != Kind::kTug) return -1;
-    std::lock_guard lock(g_tug_mutex);
-    return !g_tug.turns.empty() && g_tug.tracks[0] == g_tug.tracks[1] ? g_tug.tracks[0] : -1;
-}
-
-void band3::head_to_head::KeepOwnTurns(uint8_t* base, uint32_t list, uint32_t slot) {
-    std::lock_guard lock(g_tug_mutex);
-    if (g_tug.turns.empty() || slot >= static_cast<uint32_t>(kSlots)) return;
-    int& owner = g_tug.shared_owner[slot];
-    if (owner < 0) {
-        const bool first_taken = std::find(g_tug.shared_owner.begin(), g_tug.shared_owner.end(), 0) !=
-                                 g_tug.shared_owner.end();
-        owner = first_taken ? 1 : 0;
-    }
-    const int removed = KeepTurns(base, list, g_tug.turns, owner);
-    REXLOG_INFO("Tug of War: player slot {} plays player {}'s turns on the shared track ({} notes "
-                "gone)",
-                slot, owner + 1, removed);
-}
 
 // SongParser::OnMidiMessageGemOn(tick, pitch, velocity): a note-on on an
 // instrument track (5-lane guitar, bass, drums, keys). In a Tug of War the
@@ -1612,9 +1751,12 @@ extern "C" REX_FUNC(SongParser__OnMidiMessageGemOn) {
 
 // SongDB::PostLoad(DataEventList*): ParseEvents (the song's end and coda),
 // SetupPhrases (overdrive and solo phrases, by note index), DisableCodaGems,
-// RunMultiplayerAnalyzer (base scores, star thresholds), SetupPracticeSections.
-// In a Tug of War the practice sections come first, and the off-turn notes go
-// before the rest is built on what's left; there are no unison phrases.
+// RunMultiplayerAnalyzer (base scores, star thresholds), SetupPracticeSections;
+// TU5's (0x82687998) is those five calls and nothing else. In a Tug of War the
+// practice sections come first, and the off-turn notes go before the rest is
+// built on what's left; there are no unison phrases. Not a hook before
+// SetupPhrases keeping the original: SetupPracticeSections appends to the
+// sections it has (its vector isn't cleared), so it can't run twice.
 extern "C" REX_FUNC(SongDB__PostLoad) {
     if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) {
         __imp__SongDB__PostLoad(ctx, base);

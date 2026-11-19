@@ -35,8 +35,9 @@ Kind Mode();
 inline bool Active() { return Mode() != Kind::kNone; }
 
 // The lobby (OvershellSlot::IsValidControllerType, in duplicate_parts.cpp):
-// true turns a joining player away, two being in the band already
-bool BandFull(PPCContext& ctx, uint8_t* base);
+// true for an empty overshell slot (OvershellSlot*) while two are in the band
+// already, turning a third player away; the two players' own slots stay open
+bool SlotClosed(PPCContext& ctx, uint8_t* base, uint32_t slot);
 
 // OvershellSlot::UpdateView, after the game's (overshell_power_off.cpp): a
 // player's part list shows the parts they can't pick dimmed
@@ -84,8 +85,8 @@ void OnSongEnd(PPCContext& ctx, uint8_t* base);
 
 // MainHubPanel's hooks (src/Hooks/quit_button.cpp), which Quit shares: the
 // play menu's Head to Head button and its mode screen.
-// MainHubPanel::Enter, after the game's: makes them (the button only while
-// the setting is on)
+// MainHubPanel::Enter, after the game's: makes them, only while the setting
+// is on (with it off the menu is the game's own)
 void OnMainHubEnter(PPCContext& ctx, uint8_t* base);
 // MainHubPanel::UpdateStateView, after the game's: the button shows in the
 // play menu (Play Now's choices) only
@@ -105,14 +106,5 @@ const char* FallbackName(std::string_view token);
 // notes to miss, doesn't keep it up through their misses), and two players on
 // one difficulty have base scores (star thresholds) of their own
 bool TakingTurns();
-
-// the track both players share in a Tug of War on a song with too many tracks
-// to clone one, or -1
-int32_t TugSharedTrack();
-
-// NewTrackWatcherImpl on that shared track: `list`, a copy of its note chart
-// for the player in band slot `slot`, keeps only that player's turns (the
-// first player seen on it plays the first turn)
-void KeepOwnTurns(uint8_t* base, uint32_t list, uint32_t slot);
 
 }  // namespace band3::head_to_head

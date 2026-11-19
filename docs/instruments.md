@@ -350,6 +350,12 @@ wins; dead centre is a draw. There's no knockout: however far it goes, the song 
 end. The results screen also says where the meter ended ("The meter ended toward Player 1:
 75%").
 
+**Songs with very many tracks.** A song with 16 or more tracks has no room for the second player's own copy of the part, so both play the part's one
+track, as with shared parts. Tug of War still takes turns there, and the meter still judges
+each turn by its player's hits in it, but both highways show the whole chart (play along in
+the other's turn if you like: it counts for your score and accuracy, not the meter), and
+overdrive, stars, difficulty and the part's audio follow the whole chart and the first player.
+
 **Not supported:** vocals, online play (Head to Head shows a message instead while the band is
 online), more than two players, and players on different parts (guitar against drums, or a
 part against its pro version).

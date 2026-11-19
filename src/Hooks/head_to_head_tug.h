@@ -16,7 +16,9 @@
 // the last anything after. Each player's chart keeps the notes of their own turns.
 //
 // Players are 0 and 1: 0 the part's own track (in a Head to Head song, the player
-// the game hands it to first), 1 its clone.
+// the game hands it to first), 1 its clone (on a song with too many tracks to
+// clone one, where both play the part's own track, the first and second in band
+// slot order).
 
 namespace band3::head_to_head::tug {
 
