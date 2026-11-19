@@ -30,6 +30,12 @@ const std::vector<Venue>& Found() {
                 std::optional<Venue> v = Parse(name);
                 if (!v || v->cls != cls) continue;
                 if (!GameFileExists(folder + "/" + name + "/gen/" + name + ".milo_xbox")) continue;
+                // its old set too, or the scene would wait for it forever
+                if (!GameFileExists("world/venue/" + SetPath(*v))) {
+                    REXLOG_WARN("Imported venue {}: its set world/venue/{} is missing, so it's left out",
+                                name, SetPath(*v));
+                    continue;
+                }
                 venues.push_back(std::move(*v));
             }
         }
@@ -46,6 +52,12 @@ std::string EraPick(std::string_view game_pick) {
     const Era era = ParseEra(REXCVAR_GET(venue_era));
     if (era == Era::kRb3 || Rb3Class(game_pick).empty() || Found().empty()) return {};
     return Pick(game_pick, era, Found(), Roll(), Roll());
+}
+
+bool Available(std::string_view name) {
+    for (const Venue& v : Found())
+        if (v.name == name) return true;
+    return false;
 }
 
 std::string GroupPick(std::string_view group) {

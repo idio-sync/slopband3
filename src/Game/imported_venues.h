@@ -17,6 +17,9 @@ const std::vector<Venue>& Found();
 // The venue venue_era plays instead of the game's own pick, or empty to keep it
 std::string EraPick(std::string_view game_pick);
 
+// Whether an imported venue (or theater) by this name is in the game folder, whole
+bool Available(std::string_view name);
+
 // A random venue of forced_venue's group theater, rb1 or rb2; empty if none is imported
 std::string GroupPick(std::string_view group);
 

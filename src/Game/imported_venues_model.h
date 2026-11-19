@@ -48,6 +48,18 @@ inline std::optional<Venue> Parse(std::string_view name) {
     return std::nullopt;
 }
 
+// The old game's set it plays, under world/venue/ (the grafted scene loads it as a
+// subdir): rb1/small_club/small_club_07/gen/small_club_07.milo_xbox
+inline std::string SetPath(const Venue& v) {
+    const std::string base = v.name.substr(0, v.name.size() - 4);  // without _rb1
+    return v.game + "/" + v.cls + "/" + base + "/gen/" + base + ".milo_xbox";
+}
+
+// Whether a name is an imported venue's, or a theater's (RB3 has none of its own)
+inline bool LooksImported(std::string_view name) {
+    return Parse(name).has_value() || name.find("theater") != std::string_view::npos;
+}
+
 // The class of one of Rock Band 3's own venues (small_club_03 -> small_club);
 // empty for festivals, video venues, "none", imported venues and anything else
 inline std::string_view Rb3Class(std::string_view name) {

@@ -33,6 +33,15 @@ TEST_CASE("imported venue names") {
     CHECK_FALSE(Parse("theater_01_rb2_x"));
 }
 
+TEST_CASE("an imported venue's old set, and which names are imported ones") {
+    CHECK(SetPath(*Parse("small_club_07_rb1")) == "rb1/small_club/small_club_07/gen/small_club_07.milo_xbox");
+    CHECK(SetPath(*Parse("theater_11_rb2")) == "rb2/theater/theater_11/gen/theater_11.milo_xbox");
+    CHECK(LooksImported("arena_09_rb2"));
+    CHECK(LooksImported("theater_03"));
+    CHECK_FALSE(LooksImported("arena_04"));
+    CHECK_FALSE(LooksImported("none"));
+}
+
 TEST_CASE("Rock Band 3's own venue classes") {
     CHECK(Rb3Class("small_club_03") == "small_club");
     CHECK(Rb3Class("big_club_15") == "big_club");

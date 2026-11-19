@@ -406,6 +406,15 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
             return;
         }
     }
+    // an imported venue that isn't in the game folder (a typed name): the game would wait
+    // on the loading screen for its scene forever, so the game's pick plays
+    if (band3::imported_venues::LooksImported(resolved) &&
+        !band3::imported_venues::Available(resolved)) {
+        REXLOG_WARN("Venue \"{}\" isn't in the game folder (Rock Band 1/2 venues are imported "
+                    "there); the game's pick plays", resolved);
+        SetVenueAndReport(ctx, base);
+        return;
+    }
     // not online: other players may not have them
     if (band3::imported_venues::Parse(resolved) && BandOnline(base)) {
         REXLOG_INFO("Not forcing imported venue \"{}\" online", resolved);
