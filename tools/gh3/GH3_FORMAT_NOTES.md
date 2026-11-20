@@ -369,8 +369,43 @@ prefab kept whatever its pooled BandCharacter last had.
   turn about RB3's eye pivot, inches off GH2's eyeballs; GH3 lids half on their lid bones) and
   sideways looks on half-weighted GH3 eyeballs (pokes 0.1 in).
 
+## Own bone lengths (2026-11-20)
+
+The gh bind keeps the GH body's proportions while the game drives RB3's bone lengths (the
+gender's deform rest): the mesh was pulled between the two, tearing at shoulders, collars and
+knees. RB3's clips only turn the limb joints (every body clip sets `bone_pelvis.pos`; no spine,
+clavicle, arm, leg, neck or head joint gets a position; only IK targets, instrument and mic
+bones do), so the game can pose each character on its own lengths instead:
+
+- `tools/gh2/lengths.py` writes `gen/<prefab>.lengths` (both drop-ins, `--lengths full`, the
+  default): each body joint's bind position relative to its RB3 parent in the parent's bind
+  frame (pelvis, spine1-3, neck, head, clavicles, upper arms and their twists, forearms and
+  their twists, hands, thighs, knees, ankles, toes; 30 joints; head's RB3 parent bone_head_nod,
+  unbound, is carried at its rest offset). The face (RB3 offsets from the head by design) and
+  fingers (the hand fit binds them at RB3's offsets) are left alone.
+- band3 (`src/Hooks/custom_characters.cpp`, the `CharIKScale::CaptureAfter` hook) sets them
+  after `BandCharacter::SetDeformation` poses the description's deform and before it captures
+  the pelvis height scale (`pelvis_height.ikscale`) and the hand IK's arm lengths
+  (`CharIKHand::MeasureLengths`), so both follow the character: clips' pelvis heights are
+  scaled to its legs, and the venue's CharIKHands (rigging/guitar_rh, drum, keyboard, vocal)
+  put its hands on the neck, strings, sticks and mic with its own arms.
+- Offline (`tools/ghcheck/check.py --lengths`, `ownlen.py`; Desktop\rb-imports\ghcheck\ownlen):
+  the 42 characters' scores sum 9882 -> 5074 (full) / 8145 (partial: clavicles, shoulders and
+  upper arms only); rest tearing from 60-870 in2 to 0-100. Standing feet land within 0.3 in
+  of the floor (median) for all but Lou (-5.5, was -9.4); Judy, Midori, Casey, Axel no longer
+  sink 1.2-3.6 in. Drummers' seats move by the pelvis scale (-5.4 to +4.8 in: GH2 Alterna,
+  Goth 2 lower, Grim, Funk, Punk higher).
+- In game (venue captures out/venue_caps_len, small_club_15, 20th Century Boy; A without the
+  sidecars, B with): the captured bones have the sidecar's lengths (Axel's upper arm 11.96 in,
+  RB3's 6.23), the face joints the same offsets from the head in both; stretched edges per
+  capture Judy 125 -> 58, Lou 171 -> 64, Axel 50 -> 52; Lars's shoulder spikes and arms no
+  longer tear; hands on the neck, strings, sticks and mic for Axel, Lars, Judy, Lou, God of
+  Rock, GH2 Izzy, GH3 Izzy and Slash. Deluxe's GH3 Casey and stock characters aren't touched.
+
 ## Open
 
+- Drummers' seat height with the pelvis scale (above); the neck/collar band under Axel's chin
+  still flags at the game's rest with own lengths (the neck's rest turn against the bind's).
 - Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
   rigid too).
 - The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);

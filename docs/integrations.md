@@ -522,6 +522,16 @@ them.
   names; `names.txt` is read first and wins over them. A few large characters on stage
   at once may not fit in the game's memory (`main_heap_size`, `char_heap_size` in the
   [settings reference](settings-reference.md)).
+- **A custom character's own bone lengths.** The game poses every character on Rock Band 3's
+  bone lengths, so a model bound to a body of other proportions is pulled out of shape at the
+  joints. A `gen/<name>.lengths` beside the scene gives its skeleton's joints their own offsets
+  instead: a text file whose first line (after `#` comments) is `band3-lengths 1`, then one
+  joint per line, `bone_<joint>.mesh x y z`, its position in its parent's frame in inches (as
+  the joint was bound in the model). band3 sets them when the character's body is shaped,
+  before the game measures the pelvis height and the arms for its hand IK, so the clips' pelvis
+  height and the hands on the instrument follow the character's own legs and arms. Rock Band
+  3's body animations only turn the limb joints, so they keep working. A character without the
+  file is posed as before.
 
 Name rules and log lines: [internals](dev/integrations-internals.md#scene-objects-and-custom-characters).
 

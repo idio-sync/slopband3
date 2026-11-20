@@ -303,6 +303,14 @@ characters as references" and "Fixes").
   frames (the lower lip folded in, the gums showing beside the teeth); the new mouths opened as
   clean shapes in every close-up. Lars's old mouth showed only a crease along the upper lip.
 
+## Own bone lengths (2026-11-20)
+
+glTFMilo's milo can't say how long the bones are (RB3-named joints get no object; the game's
+skeleton and deform rest decide). The converters write the bind's joint offsets beside it as
+`gen/<prefab>.lengths` (`lengths.py`), which band3 gives the skeleton after the deform, so the
+mesh isn't pulled to RB3's proportions. Details and results: [GH3_FORMAT_NOTES.md](../gh3/GH3_FORMAT_NOTES.md),
+"Own bone lengths".
+
 ## Head shape (2026-11-20)
 
 The game shapes a character's head (`BandCharacter::DeformHead`, BandHeadShaper) only when its

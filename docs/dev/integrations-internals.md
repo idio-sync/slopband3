@@ -637,6 +637,21 @@ needs none of this: it lists every source either way.
 - Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
   copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
 - Each character's scene is loaded whole when it's on stage, into the game's memory.
+- A headless custom character (its description hides the head) gets its gender's neutral head
+  shape after `BandCharacter::DeformHead` (`Headless character: given the <gender> neutral head
+  shape`, once per gender).
+- `gen/<name>.lengths` (parsing: `src/Game/custom_character_lengths_model.h`; written by
+  `tools/gh2/lengths.py`) is read the first time the character is shaped, and set from the
+  `CharIKScale::CaptureAfter` hook: `BandCharacter::SetDeformation` calls it on the character's
+  CharIKScales right after posing the description's deform clip (the bone lengths), then
+  `CharIKHand::MeasureLengths`, so both see the character's own lengths. The hook takes the
+  BandCharacter from r30, which SetDeformation keeps it in across that loop, only if the
+  character's CharIKScale list holds the one being captured; the character is the custom one
+  its description's first outfit piece names. Each joint is found by name in the character
+  (`ObjectDir::Find<RndTransformable>`), its local position written as CharBonesMeshes does
+  and the transform dirtied. Logged once per character: `Custom character: <name> posed on
+  its own bone lengths (<n> joints)`, with any joint the skeleton lacks; lines that aren't a
+  joint and three numbers are skipped with a warning.
 
 ### Hiding characters
 

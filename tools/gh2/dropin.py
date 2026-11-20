@@ -1,9 +1,11 @@
 """Build the Guitar Hero II characters' drop-in game folder from the GoD in one run.
 
 usage: python -I dropin.py [outfit dir ...] [--work DIR] [--out DIR] [--no-extract] [--jobs N]
-                           [--no-sheet] [--gltfmilo EXE] [--validator validate.js]
+                           [--no-sheet] [--reweight auto|none|PRESET] [--gltfmilo EXE]
+                           [--validator validate.js]
 
-Per outfit (default: all 19): gh2gltf.py's gh2-bind export to prefab_gh2_<dir>.glb, then
+Per outfit (default: all 19): gh2gltf.py's gh2-bind export (with reweight.py's "auto" weights:
+hair rigid on the head) to prefab_gh2_<dir>.glb, then
 glTFMilo (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits
 --report true, run in the outfit's own scratch folder) to prefab_gh2_<dir>.milo_xbox. A
 conversion counts only if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on
@@ -13,6 +15,8 @@ errors). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.t
   char/main/custom/characters/gen/prefab_gh2_<dir>.milo_xbox   the scene (glTFMilo)
   char/main/custom/characters/gen/prefab_gh2_<dir>.bmp_xbox    portrait (band3)
   char/main/custom/characters/gen/prefab_gh2_<dir>             BandCharDesc, head hidden
+  char/main/custom/characters/gen/prefab_gh2_<dir>.lengths     its own bone lengths (lengths.py,
+                                                               --lengths full|partial|none)
   char/main/custom/characters/names_gh2.txt                    names shown
   char/prefab/images/gen/prefab_gh2_<dir>_keep.bmp_xbox        portrait (Rock Band 3 Deluxe)
 <out>/build/<dir>/ holds the glb, its PNGs and report, glTFMilo's log and the RB3-rest render;
@@ -68,6 +72,31 @@ def skeleton(path, gender=None):
     return _SKEL[path, gender]
 
 
+def reweight_for(prefab, spec):
+    """--reweight: "auto" (reweight.auto: hair onto the head; Grim Ripper's wings onto
+    spine3), "none", or a reweight.py preset / rules file for every outfit."""
+    if spec in (None, "", "none"):
+        return None
+    if spec == "auto":
+        import reweight
+        return reweight.auto(prefab)
+    return spec
+
+
+def write_lengths(glb, prefab, gender_, skel_path, how, out):
+    """lengths.py's sidecar for the outfit (--lengths full|partial), from the glb's bind, into
+    <out>/game/.../gen/<prefab>.lengths; returns its path or None (--lengths none)."""
+    if how in (None, "", "none"):
+        return None
+    import lengths
+    skel = skeleton(skel_path, gender_)
+    loc = lengths.local_translations(lengths.glb_worlds(glb), lengths.parent_fn(skel), lengths.SETS[how],
+                                     skel.world)
+    dst = os.path.join(out, "game", *CUSTOM, "gen", prefab + lengths.EXT)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    return lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest")
+
+
 def gender(dn):
     """gh2_meta's gender of a character dir (alterna1 -> alterna)."""
     return "female" if re.sub(r"\d+$", "", dn) in gh2_meta.FEMALE else "male"
@@ -108,12 +137,24 @@ def milo_contents(path):
             "counts": dict(counts), "bytes": dict(sizes), "dup_tex": dup}
 
 
+def gh2_render():
+    """tools/gh2/render.py by path: once gh2gltf.Skeleton has put tools/ghcheck on the path
+    (for a gender's rest), `import render` can find ghcheck's own render.py."""
+    if "gh2_render" not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gh2_render", os.path.join(HERE, "render.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        sys.modules["gh2_render"] = mod
+    return sys.modules["gh2_render"]
+
+
 def rest_render(glb, skel_path, png):
     """Front and side of the glb on RB3's rest skeleton (as the game poses it before any
     animation), at a fixed scale; returns the pose's bounding box."""
     import numpy as np
     from PIL import Image
-    import render
+    render = gh2_render()
     js, binc = render.load_glb(glb)
     tris = render.gather(js, binc, worlds=render.rest_worlds(js, skel_path))
     allp = np.concatenate([t[0] for t in tris])
@@ -136,8 +177,9 @@ def build_outfit(dn, cfg):
     os.makedirs(build, exist_ok=True)
     try:
         res["gender"] = gender(dn)
+        res["reweight"] = reweight_for(res["prefab"], cfg["reweight"])
         ex = gh2gltf.Exporter(gh2gltf.find_milo(dn, cfg["extract"]),
-                              skeleton(cfg["skeleton"], res["gender"]), "gh2")
+                              skeleton(cfg["skeleton"], res["gender"]), "gh2", reweight=res["reweight"])
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(ex.log) + "\n")
@@ -174,6 +216,8 @@ def build_outfit(dn, cfg):
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
+        res["lengths"] = write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
+                                       cfg["out"])
         res["ok"] = True
         if cfg["sheet"]:
             res["rest_png"] = os.path.join(build, f"rest_{dn}.png")
@@ -320,6 +364,11 @@ def main():
     ap.add_argument("--gltfmilo", default=DEFAULT_GLTFMILO)
     ap.add_argument("--validator", default=DEFAULT_VALIDATOR)
     ap.add_argument("--no-sheet", action="store_true", help="skip the RB3-rest renders and contact sheet")
+    ap.add_argument("--reweight", default="auto",
+                    help="auto (hair onto the head; reweight.AUTO), none, or a reweight.py preset/rules file")
+    ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
+                    help="write lengths.py's <prefab>.lengths sidecar (band3 poses the character on its own "
+                         "bone lengths): the full or partial joint set, or none")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -350,7 +399,7 @@ def main():
         gh2_meta.write(os.path.join(game, *CUSTOM, gh2_meta.NAMES_FILE), names.encode("utf-8"))
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
-           "sheet": not a.no_sheet}
+           "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, d, cfg): d for d in outfits}

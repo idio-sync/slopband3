@@ -1,12 +1,14 @@
 """Build the Guitar Hero III characters' drop-in game folder from the GoD in one run.
 
 usage: python -I dropin.py [pak ...] [--work DIR] [--out DIR] [--no-extract] [--jobs N]
-                           [--no-sheet] [--lip-damp X] [--gltfmilo EXE] [--validator validate.js]
+                           [--no-sheet] [--lip-damp X] [--reweight auto|none|PRESET]
+                           [--gltfmilo EXE] [--validator validate.js]
 
 The GH3 twin of tools/gh2/dropin.py (whose conversion, milo check, rest render, report and
 contact sheet it uses). Per outfit (default: gh3_meta.ROSTER, 23 outfits, each in its default
 colour, i.e. the base pak): gh3gltf.py's export with its defaults (gh3 bind, --face-fit eyes,
---eye-weight 0.5, the hand fit, --lip-damp 0.5) to prefab_gh3_<pak>.glb, then glTFMilo
+--eye-weight 0.5, the hand fit, --lip-damp 0.5) and reweight.py's "auto" weights (hair rigid on
+the head, Grim Ripper's wings on spine3) to prefab_gh3_<pak>.glb, then glTFMilo
 (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits --report true,
 run in the outfit's own scratch folder) to prefab_gh3_<pak>.milo_xbox. A conversion counts only
 if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors). Then
@@ -16,6 +18,8 @@ gh3_meta.py's portraits (the pak's magazine photo), head-hidden BandCharDescs an
   char/main/custom/characters/gen/prefab_gh3_<pak>.milo_xbox   the scene (glTFMilo)
   char/main/custom/characters/gen/prefab_gh3_<pak>.bmp_xbox    portrait (band3)
   char/main/custom/characters/gen/prefab_gh3_<pak>             BandCharDesc, head hidden
+  char/main/custom/characters/gen/prefab_gh3_<pak>.lengths     its own bone lengths
+                                                               (tools/gh2/lengths.py)
   char/main/custom/characters/names_gh3.txt                    names shown (band3 reads it
                                                                beside names.txt and GH2's
                                                                names_gh2.txt)
@@ -88,7 +92,9 @@ def build_outfit(pak_name, cfg):
         ex = gh3gltf.Exporter(gh3gltf.find_pak(pak_name, cfg["extract"]),
                               rb3_skeleton(cfg["skeleton"], res["gender"]),
                               gpak, bind="gh3", skel_name=gh3_meta.SKELETON.get(dn), face_fit="eyes",
-                              eye_weight=0.5, hand_fit=True, lip_damp=cfg["lip_damp"])
+                              eye_weight=0.5, hand_fit=True, lip_damp=cfg["lip_damp"],
+                              reweight=gh2d.reweight_for(res["prefab"], cfg["reweight"]))
+        res["reweight"] = ex.reweight
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(ex.log) + "\n")
@@ -136,6 +142,8 @@ def build_outfit(pak_name, cfg):
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
+        res["lengths"] = gh2d.write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
+                                            cfg["out"])
         res["ok"] = True
         if cfg["sheet"]:
             res["rest_png"] = os.path.join(build, f"rest_{dn}.png")
@@ -155,7 +163,7 @@ def render_portrait(r, out, skel_path):
     """A portrait from the model (gh3_meta.RENDER_PORTRAIT): the glb from the front on RB3's
     rest skeleton, on a transparent background, written over the photo's."""
     from PIL import Image
-    import render
+    render = gh2d.gh2_render()
     js, binc = render.load_glb(r["glb"])
     tris = render.gather(js, binc, worlds=render.rest_worlds(js, skel_path))
     img = render.render(tris, "front", 520, ((-20.0, 20.0), (-2.0, 78.0)))
@@ -228,6 +236,12 @@ def main():
     ap.add_argument("--validator", default=gh2d.DEFAULT_VALIDATOR)
     ap.add_argument("--lip-damp", type=float, default=0.5, help="gh3gltf.py's --lip-damp")
     ap.add_argument("--no-sheet", action="store_true", help="skip the RB3-rest renders and contact sheet")
+    ap.add_argument("--reweight", default="auto",
+                    help="auto (hair onto the head, Grim Ripper's wings onto spine3; tools/gh2/reweight.AUTO), "
+                         "none, or a reweight.py preset/rules file")
+    ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
+                    help="write tools/gh2/lengths.py's <prefab>.lengths sidecar (band3 poses the character on "
+                         "its own bone lengths): the full or partial joint set, or none")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -251,7 +265,8 @@ def main():
                             json.dumps(rows, indent=1, ensure_ascii=False).encode("utf-8"))
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
-           "sheet": not a.no_sheet, "lip_damp": a.lip_damp}
+           "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "reweight": a.reweight,
+           "lengths": a.lengths}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, p, cfg): p for p in paks}
