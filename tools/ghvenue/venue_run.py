@@ -3,6 +3,7 @@
     python -I tools/ghvenue/venue_run.py boot  [--port 21239] [--user-data DIR] [--hide FILE]
     python -I tools/ghvenue/venue_run.py song  NAME [--port 21239] [--venue small_club_15]
                                                [--caps 8] [--every 600] [--start 600]
+                                               [--burst 1] [--burst-gap 4]
     python -I tools/ghvenue/venue_run.py quit
 
 boot: launches band3 (minimized and muted, --test_random_seed=21), boots to the main hub, puts
@@ -95,9 +96,14 @@ def song(a):
     for n in range(1, a.caps + 1):
         if n > 1:
             cmd(c, f"wait frames={a.every} timeout=120s")
-        cmd(c, f"capture {a.name}_{n:02d}")
-        for f in glob.glob(os.path.join(SHOTS, f"{a.name}_{n:02d}.gpu.*.png")):
-            os.remove(f)
+        for k in range(a.burst):
+            # a burst: --burst captures --burst-gap frames apart (motion, e.g. hair swinging)
+            if k:
+                cmd(c, f"wait frames={a.burst_gap} timeout=60s")
+            cap = f"{a.name}_{n:02d}" + (f"_{k}" if a.burst > 1 else "")
+            cmd(c, f"capture {cap}")
+            for f in glob.glob(os.path.join(SHOTS, f"{cap}.gpu.*.png")):
+                os.remove(f)
     c.close()
 
 
@@ -112,6 +118,8 @@ def main():
     ap.add_argument("--caps", type=int, default=8)
     ap.add_argument("--every", type=int, default=600)
     ap.add_argument("--start", type=int, default=600)
+    ap.add_argument("--burst", type=int, default=1, help="captures at each point (NAME_NN_k)")
+    ap.add_argument("--burst-gap", type=int, default=4, help="game frames between a burst's captures")
     ap.add_argument("--players", default="1:green,2:green,3:a",
                     help="each player's confirm button on the part screen")
     a = ap.parse_args()
