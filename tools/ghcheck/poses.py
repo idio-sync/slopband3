@@ -10,7 +10,11 @@ Each pose is (kind, clip id, frame, body channel values or None, face visemes, e
    over a guitar/drum/keyboard body frame.
  - face: the gender's viseme set (visemes, expressions, Blink, Squint, Wide_eyed) at full
    weight over the face servo's Base, on a neutral mic pose.
- - eye: the eyes turned +-25 deg yaw, +-15 deg pitch (stand-in for the look-at).
+ - eye: CharEyes (rig.Rig.eyes): the eyes at the look-at's limits with the game's lid
+   tracking and clamping, open, half and fully blinking.
+ - stale (check.py --stale-heads): the head shapes the game can leave on a headless
+   character without band3's fix (the other gender's, the skeleton's).
+Every pose runs CharEyes (looking straight unless an eye pose says otherwise).
 """
 import glob
 import os
@@ -109,15 +113,39 @@ def face_poses(gender, cache, rig, frames_per_clip=2):
     return out
 
 
-def eye_poses(gender, cache):
+def eye_poses(gender, cache, rig):
+    """CharEyes: the eyes at the look-at's limits (the eye shape's pitch and yaw; the game
+    looks at the camera, so the limits are common) and straight, each open and blinking
+    (lid tracking scaled by 1 - blink, the clamping where the lids meet), half blinks at
+    the pitch limits."""
+    cfg = rig.eye_settings(gender)
     base = base_body(gender, cache, "mic")
     out = []
-    for yaw, pitch in ((25, 0), (-25, 0), (0, 15), (0, -15)):
-        out.append(("eye", f"eyes/yaw{yaw:+d}_pitch{pitch:+d}", 0, base, (), (yaw, pitch)))
+    for p in (cfg["min_pitch"], 0.0, cfg["max_pitch"]):
+        for y in (cfg["min_yaw"], 0.0, cfg["max_yaw"]):
+            blinks = (0.0, 0.5, 1.0) if p and not y else (0.0, 1.0)
+            for b in blinks:
+                face = (("Blink", 0, b),) if b else ()
+                out.append(("eye", f"eyes/pitch{p:+.0f}_yaw{y:+.0f}_blink{b:g}", 0, base, face,
+                            {"look": [p, y]}))
     return out
 
 
-def all_poses(gender, rig, cache=None, quick=False):
+def stale_poses(gender, cache, rig):
+    """The head shapes a headless character can be left with when the game doesn't shape it
+    (without band3's fix): the other gender's and the skeleton's, looking straight and at
+    the pitch limits."""
+    cfg = rig.eye_settings(gender)
+    base = base_body(gender, cache, "mic")
+    out = []
+    for shape in ("male" if gender == "female" else "female", "skeleton"):
+        for p in (cfg["min_pitch"], 0.0, cfg["max_pitch"]):
+            out.append(("stale", f"stale-{shape}/pitch{p:+.0f}", 0, base, (),
+                        {"look": [p, 0.0], "shape": shape}))
+    return out
+
+
+def all_poses(gender, rig, cache=None, quick=False, stale=False):
     cache = cache or ClipCache()
     poses = [("rest", "rest/game_rest", 0, None, (), None)]
     if quick:
@@ -128,5 +156,7 @@ def all_poses(gender, rig, cache=None, quick=False):
         poses += body_poses(gender, cache)
         poses += hand_poses(gender, cache)
         poses += face_poses(gender, cache, rig)
-    poses += eye_poses(gender, cache)
+    poses += eye_poses(gender, cache, rig)
+    if stale:
+        poses += stale_poses(gender, cache, rig)
     return poses

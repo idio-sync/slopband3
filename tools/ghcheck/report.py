@@ -34,12 +34,14 @@ def rel(path, out):
 def write_md(res, out):
     L = ["# Converted Guitar Hero characters: deformation check", "",
          "Made by `tools/ghcheck` (check.py, report.py): RB3's own clips (body clips of four "
-         "instruments and their dircut shots, hand rigging, visemes and expressions, eye turns) "
-         "posed on each converted milo as the game poses it (gender deform, viseme Base, twist "
-         "servos; no IK, no look-at, no hair physics) and skinned like the game. A triangle is "
-         "flagged when an edge stretches past 1.8x or shrinks under 0.35x, its area triples, it "
-         "flips, or a corner drifts over 2 in from where its main bone alone would put it "
-         "(drift alone counts a quarter in the severity).", "",
+         "instruments and their dircut shots, hand rigging, visemes and expressions, the eyes' "
+         "looks and blinks) posed on each converted milo as the game poses it (gender deform, "
+         "head shape, viseme Base, CharEyes' look-at and lid tracking, twist servos; no IK, no "
+         "hair physics) and skinned like the game. A triangle is flagged when an edge stretches "
+         "past 1.8x or shrinks under 0.35x, its area triples, it flips, or a corner drifts over "
+         "2 in from where its main bone alone would put it (drift alone counts a quarter in the "
+         "severity); an eyeball triangle when it comes out more than 0.04 in through the skin "
+         "covering it (poke).", "",
          "Score = mean + 0.25 x 95th percentile over poses of the summed (severity x bind area) "
          "of flagged triangles. Per part: each region's worst severity x its area. Rest = flagged "
          "area (in2) in the game's rest before any clip: the tearing the bind itself causes.", "",

@@ -3,13 +3,15 @@ on each converted character milo the way the game poses and skins it, and report
 mesh deforms badly. No game launch.
 
 usage: check.py [prefab ...] [--out DIR] [--quick] [--no-render] [--write-poses N]
-                [--milo FILE --gender G] [--static-only]
+                [--milo FILE --gender G] [--static-only] [--stale-heads]
+                [--dropins GH2_DIR GH3_DIR]
 
 Prefabs default to every converted character (tools/ghcheck/character.roster()). For each:
 the poses of poses.all_poses (the game's rest, body clips of four instruments and their
-dircut sets, hand rigging clips, the face's visemes and expressions, eye turns), each run
-through rig.Rig.pose (deform, clip, viseme Base, twist servos) and character skinning, then
-metrics.measure per triangle. Static checks (static.py) on the milo itself. Writes into
+dircut sets, hand rigging clips, the face's visemes and expressions, CharEyes' looks and
+lid tracking), each run through rig.Rig.pose (deform, head shape, clip, viseme Base, CharEyes,
+twist servos) and character skinning, then metrics.measure per triangle and
+metrics.EyeCover (eyeballs poking out through the skin). Static checks (static.py) on the milo itself. Writes into
 <out>/<prefab>/: result.json (scores, regions, static findings), closeup PNGs of the worst
 poses (render.py), and poses/*.json for the worst poses (format: README.md). The ranked
 report and contact sheet come from report.py.
@@ -76,13 +78,13 @@ def run_character(ch, rig, pose_list, keep_pose_worlds=False):
     worst_flags = [np.zeros(len(r.f), np.uint8) for r in rests]
     flagged_any = [np.zeros(len(r.f), bool) for r in rests]
     per_pose = []
+    cover = metrics.EyeCover(ch.meshes, rests)
     for pi, (kind, cid, fr, body, face, eye) in enumerate(pose_list):
         worlds = rig.pose(ch.gender, body=body, face=face, eye=eye)
         fa, sev_sum, nflag = 0.0, 0.0, 0
+        measured = metrics.measure_character(ch.meshes, rests, worlds, cover)
         for mi, (m, r) in enumerate(zip(ch.meshes, rests)):
-            S = m.skin_mats(worlds)
-            p, _ = m.skin(worlds, S)
-            res = metrics.measure(r, p, S)
+            res = measured[mi][0]
             fl = res["flags"] > 0
             if fl.any():
                 fa += float(r.area[fl].sum())
@@ -175,12 +177,17 @@ def main():
     ap.add_argument("--write-poses", type=int, default=6, help="worst poses written per character")
     ap.add_argument("--milo", help="check this milo file instead (needs one prefab name)")
     ap.add_argument("--gender", choices=("male", "female"), help="override the description's")
+    ap.add_argument("--dropins", nargs=2, metavar=("GH2", "GH3"),
+                    help="check the milos in these drop-in folders instead (e.g. the previous build's)")
+    ap.add_argument("--stale-heads", action="store_true",
+                    help="also pose the head shapes the game can leave on a headless character "
+                         "(the other gender's, the skeleton's), as without band3's fix")
     ap.add_argument("--static-only", action="store_true",
                     help="only redo the static checks in existing result.json files")
     a = ap.parse_args()
     rig = rig_mod.Rig()
     cache = poses_mod.ClipCache()
-    roster = character.roster()
+    roster = character.roster(dict(zip(("gh2", "gh3"), a.dropins)) if a.dropins else None)
     if a.milo:
         roster = [("gh?", a.prefab[0] if a.prefab else os.path.basename(a.milo)[:-10], a.milo,
                    a.milo[:-10])]
@@ -209,7 +216,8 @@ def main():
                 print(f"{prefab}: static checks refreshed ({len(res['static']['findings'])} findings)")
             continue
         if ch.gender not in pose_sets:
-            pose_sets[ch.gender] = poses_mod.all_poses(ch.gender, rig, cache, quick=a.quick)
+            pose_sets[ch.gender] = poses_mod.all_poses(ch.gender, rig, cache, quick=a.quick,
+                                                       stale=a.stale_heads)
         pl = pose_sets[ch.gender]
         run = run_character(ch, rig, pl)
         score, regions, worst = summarize(ch, run, pl)

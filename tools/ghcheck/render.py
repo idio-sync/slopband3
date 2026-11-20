@@ -150,12 +150,9 @@ def bone_cam(worlds, rest_worlds, bone, dist, target=None, side=(0, 1, 0), lift=
 def flag_masks_for(ch, rig, pose, rests=None):
     kind, cid, fr, body, face, eye = pose
     worlds = rig.pose(ch.gender, body=body, face=face, eye=eye)
-    masks = []
     rests = rests or [metrics.MeshRest(m) for m in ch.meshes]
-    for m, r in zip(ch.meshes, rests):
-        S = m.skin_mats(worlds)
-        p, _ = m.skin(worlds, S)
-        masks.append(metrics.measure(r, p, S)["flags"] > 0)
+    cover = metrics.EyeCover(ch.meshes, rests)
+    masks = [res["flags"] > 0 for res, _, _ in metrics.measure_character(ch.meshes, rests, worlds, cover)]
     return worlds, masks
 
 
@@ -253,15 +250,13 @@ def rest_view(ch, rig, rests, mi, cen_bind, dist, size=380, rad=8.0):
     full_bind.update(bw)
     panels = []
     for label, worlds in (("bind (as converted)", full_bind),
-                          ("game rest (deform+Base)", rig.pose(ch.gender))):
+                          ("game rest (deform+head+Base)", rig.pose(ch.gender))):
         cam = look_at(cen_bind + np.array([0, 1.0, 0.2]) / np.linalg.norm([0, 1, 0.2]) * dist, cen_bind)
         focus = (cen_bind, rad)
         if label.startswith("game"):
-            masks = []
-            for m, r in zip(ch.meshes, rests):
-                S = m.skin_mats(worlds)
-                pp, _ = m.skin(worlds, S)
-                masks.append(metrics.measure(r, pp, S)["flags"] > 0)
+            cover = metrics.EyeCover(ch.meshes, rests)
+            masks = [res["flags"] > 0 for res, _, _ in
+                     metrics.measure_character(ch.meshes, rests, worlds, cover)]
             panels.append(render(pose_items(ch, worlds, masks, focus=focus), cam, size,
                                  title=label + ", flagged red"))
         else:

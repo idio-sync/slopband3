@@ -11,18 +11,36 @@ SetDeformation, system/char/CharFaceServo, CharUpperTwist, CharForeTwist), in or
     heights; bone lengths vary only with height) posed over the skeleton. Default here:
     frame 0 (mid height, the base build), what a BandCharDesc with height/weight/muscle 0.5
     gets (ComputeDeformWeights isn't decompiled; bone lengths agree for all 6 builds).
+ 2b. BandCharacter::DeformHead -> BandHeadShaper (once, at load): the head shape. The
+    gender's head clips (char/main/shared/gen/head_<gender>_clips.milo_xbox: "base" plus
+    relative eye/brow/mouth frames weighted by the BandCharDesc's sliders, 0.5 = none) set
+    the eye-base (eye and upper lid pivot), lid-blink, eyelid-low-blink, brow eyeshape,
+    jaw_base and teeth bones. The game runs it only for a character whose outfit has a
+    head.mesh: a headless prefab (ours, Deluxe's GH3 pair) keeps whatever shape the pooled
+    BandCharacter last had (the skeleton's when fresh, else the last stock head's, either
+    gender: venue captures show male GH characters with the female shape, eye-base 0.9 in
+    low). band3 shapes headless characters with their gender's neutral shape ("base" alone;
+    src/Hooks/custom_characters.cpp), which is the default here (`shape`).
  3. Body clips set their channels each frame (mostly rotations, the pelvis position).
  4. CharFaceServo: identity + sum of weighted relative viseme channels, rotated by the
     viseme set's "Base" clip (char/main/shared/gen/viseme_<gender>.milo_xbox), every frame.
     So the face joints' local positions are Base's, not the skeleton's.
+ 4b. CharEyes (main.milo's CharEyes.eyes, `eyes` below): each eye's CharLookAt turns
+    bone_X-eye toward the target within the eye shape's yaw/pitch limits, then
+    LidTrackAndClampingUpdate (read from the game's code; the decomp lacks it) rotates the
+    upper lid (bone_X-lid) about its Z by -track * (1 - blink) * the eye's pitch component,
+    moves the lower lid (bone_X-eyelid-low) along its X by track * (1 - blink) * that
+    component, closes the lids to their midpoint where the -blink children cross, and keeps
+    the lower lid at its distance from the eye. Track values and limits are per eye shape
+    (main.milo's eyesdeform_<gender>.anim, frame = the description's eye shape, 0 here).
  5. CharUpperTwist (upperArm -> upperTwist1 1/3, upperTwist2 2/3 of the arm's twist about
     its own axis) and CharForeTwist (hand's twist about the forearm -> foreTwist1 1/3,
     foreTwist2 2/3, foreTwist1 put on the forearm's frame), main.milo's settings.
 Not simulated: IK (BandIKEffector: hands onto the mic/instrument, feet), CharLookAt on the
 collars/deltoids and CharBlendBone on shoulderTwist1-5 (no converted character weights those
-bones), CharNeckTwist (bone_neckTwist; unused by the converted characters), eye look-at and
-CharEyes' lid tracking (eyes.py-style sweeps instead: see `eye_sweep`), hair physics,
-clip blending/transitions.
+bones), CharNeckTwist (bone_neckTwist; unused by the converted characters), eye darts,
+jitter and the look target's motion (`eyes` takes a direction), hair physics, clip
+blending/transitions.
 """
 import os
 import struct
@@ -40,6 +58,7 @@ CHAR = os.path.join(X_RB3, "char", "main")
 DEFORM = os.path.join(CHAR, "shared", "gen", "deform.milo_xbox")
 VISEMES = os.path.join(CHAR, "shared", "gen", "viseme_{g}.milo_xbox")
 MAIN = os.path.join(CHAR, "gen", "main.milo_xbox")
+SHAPES = ("male", "female", "skeleton")   # head shapes rig.pose takes besides "own"
 
 
 def char_paths(skeleton):
@@ -48,6 +67,30 @@ def char_paths(skeleton):
     sh = os.path.join(cm, "shared", "gen")
     return (os.path.join(sh, "deform.milo_xbox"), os.path.join(sh, "viseme_{g}.milo_xbox"),
             os.path.join(cm, "gen", "main.milo_xbox"))
+
+
+def head_clips_path(skeleton):
+    cm = os.path.dirname(os.path.dirname(os.path.abspath(skeleton)))
+    return os.path.join(cm, "shared", "gen", "head_{g}_clips.milo_xbox")
+
+
+def prop_keys(chunk, target, prop):
+    """A RndPropAnim's float keys for `target`'s property `prop` ([value per frame]): after
+    the property's name, 13 bytes (interpolation and key type), u32 n, n x (f32 value, f32
+    frame). Checked: the frames read back 0..n-1."""
+    i = chunk.find(struct.pack(">I", len(target)) + target.encode())
+    while i >= 0:
+        j = chunk.find(prop.encode(), i)
+        if j < 0:
+            return None
+        k = j + len(prop) + 13
+        n = struct.unpack(">I", chunk[k:k + 4])[0]
+        if 0 < n < 256:
+            vals = struct.unpack(f">{2 * n}f", chunk[k + 4:k + 4 + 8 * n])
+            if all(abs(vals[2 * f + 1] - f) < 1e-3 for f in range(n)):
+                return list(vals[0::2])
+        i = chunk.find(struct.pack(">I", len(target)) + target.encode(), i + 1)
+    return None
 
 
 def main_objects(path=MAIN):
@@ -130,6 +173,10 @@ class Rig:
         md, objs = main_objects(main_path)
         self.foretwists = [read_foretwist(md, c) for t, c in objs.values() if t == "CharForeTwist"]
         self.uppertwists = [read_uppertwist(md, c) for t, c in objs.values() if t == "CharUpperTwist"]
+        self._head_path = head_clips_path(skeleton)
+        self._heads = {}
+        self._eye_anims = {g: objs.get(f"eyesdeform_{g}.anim", (None, b""))[1] for g in ("male", "female")}
+        self._eye_cfg = {}
 
     # ------------------------------------------------------------ basics
     def worlds(self, locals_):
@@ -144,14 +191,49 @@ class Rig:
             self._visemes[gender] = rb3clip.load_clipset(self._viseme_path.format(g=gender))
         return self._visemes[gender]
 
-    def game_rest(self, gender, deform_frame=0):
+    def game_rest(self, gender, deform_frame=0, shape="own"):
         """Locals as a BandCharacter of this gender stands before any animation: the
-        skeleton, the deform clip's frame, the face servo's Base."""
+        skeleton, the deform clip's frame, the head shape, the face servo's Base."""
         loc = rb3clip.apply_channels(self.rest, self._deform[gender].channel_values(deform_frame))
+        loc = self.head_shape(loc, gender, shape)
         return self.face(loc, gender, [])
 
-    def game_rest_worlds(self, gender, deform_frame=0):
-        return self.worlds(self.game_rest(gender, deform_frame))
+    def game_rest_worlds(self, gender, deform_frame=0, shape="own"):
+        return self.worlds(self.game_rest(gender, deform_frame, shape))
+
+    def head_shape(self, locals_, gender, shape="own"):
+        """BandHeadShaper's bones: "own" (the gender's neutral head shape, what band3 gives a
+        headless character), "male"/"female" (that gender's, as a pooled BandCharacter can
+        keep from a stock head), "skeleton" (none: skeleton.milo's, a fresh BandCharacter)."""
+        g = gender if shape == "own" else shape
+        if g in (None, "skeleton"):
+            return locals_
+        if g not in self._heads:
+            self._heads[g] = rb3clip.load_clipset(self._head_path.format(g=g))["base"].channel_values(0)
+        return rb3clip.apply_channels(locals_, self._heads[g])
+
+    def eye_settings(self, gender, eye_shape=0):
+        """CharEyes' lid tracking and the eye look-ats' limits for an eye shape: main.milo's
+        eyesdeform_<gender>.anim at that frame (BandCharacter sets it to the description's
+        eye shape), else CharEyes.eyes's own values."""
+        key = (gender, eye_shape)
+        if key not in self._eye_cfg:
+            c = self._eye_anims.get(gender, b"")
+            cfg = {}
+            for name, target, prop, default in (
+                    ("ulid_up", "CharEyes.eyes", "ulid_track_up", 0.6),
+                    ("ulid_down", "CharEyes.eyes", "ulid_track_down", 0.4),
+                    ("llid_up", "CharEyes.eyes", "llid_track_up", 0.1),
+                    ("llid_down", "CharEyes.eyes", "llid_track_down", 0.3),
+                    ("min_yaw", "left_eye.lookat", "min_yaw", -20.0),
+                    ("max_yaw", "left_eye.lookat", "max_yaw", 20.0),
+                    ("min_pitch", "left_eye.lookat", "min_pitch", -20.0),
+                    ("max_pitch", "left_eye.lookat", "max_pitch", 8.0)):
+                keys = prop_keys(c, target, prop) if c else None
+                cfg[name] = float(keys[min(eye_shape, len(keys) - 1)]) if keys else default
+            cfg["llid_rotate"] = False   # CharEyes.eyes: lower lids translate
+            self._eye_cfg[key] = cfg
+        return self._eye_cfg[key]
 
     def face(self, locals_, gender, visemes):
         """visemes: [(clip name, frame, weight)] relative clips, composed as the face servo."""
@@ -205,27 +287,80 @@ class Rig:
             # children of the twists (none in RB3's skeleton) would need recomputing here
         return w
 
+
     def pose(self, gender, body=None, face=(), eye=None, deform_frame=0):
-        """World matrices: game rest, then body channel values (dict), face visemes
-        [(name, frame, weight)], the servos, then an optional eye turn (yaw, pitch degrees)."""
+        """World matrices: game rest (deform, head shape), then body channel values (dict),
+        face visemes [(name, frame, weight)], CharEyes, the servos.
+        eye: None (looking straight ahead) or {"look": [pitch, yaw] degrees wanted (the
+        look-at clamps them; pitch up +), "shape": a head shape for `head_shape`}. The blink
+        weight CharEyes gets is the Blink viseme's."""
+        eye = eye or {}
         loc = rb3clip.apply_channels(self.rest, self._deform[gender].channel_values(deform_frame))
+        loc = self.head_shape(loc, gender, eye.get("shape", "own"))
         if body:
             loc = rb3clip.apply_channels(loc, body)
         loc = self.face(loc, gender, list(face))
-        if eye is not None:
-            loc = eye_turn(loc, *eye)
+        blink = sum(w for nm, _, w in face if nm == "Blink")
+        loc = self.eyes(loc, gender, eye.get("look") or (0.0, 0.0), min(blink, 1.0))
         return self.servos(loc)
 
-
-def eye_turn(locals_, yaw, pitch):
-    """Stand-in for the eye look-at (CharLookAt on bone_X-eye, its local Y aimed at the
-    target): turn each eye's local rotation by yaw about its parent's Z and pitch about X."""
-    out = dict(locals_)
-    for e in ("bone_L-eye.mesh", "bone_R-eye.mesh"):
-        if e not in out:
-            continue
-        m = out[e].copy()
-        R = rb3clip.rot_axis(2, np.radians(yaw)) @ rb3clip.rot_axis(0, np.radians(pitch))
-        m[:3, :3] = m[:3, :3] @ R
-        out[e] = m
-    return out
+    def eyes(self, locals_, gender, look=(0.0, 0.0), blink=0.0, eye_shape=0):
+        """CharEyes on the locals: each eye's look-at, then the game's
+        LidTrackAndClampingUpdate (see the module's docstring, 4b). look: (pitch, yaw)
+        degrees in the eye-base's frame (its X is the head's up, Y forward, Z to the side)."""
+        cfg = self.eye_settings(gender, eye_shape)
+        loc = dict(locals_)
+        rad = np.radians
+        # CharLookAt::SyncLimits' box on the look direction (x pitch, y forward, z yaw)
+        lim = max(abs(cfg["min_yaw"]), abs(cfg["max_yaw"]), abs(cfg["min_pitch"]), abs(cfg["max_pitch"]))
+        ymin = np.cos(rad(lim))
+        lo = np.array([ymin * np.tan(rad(cfg["min_pitch"])), ymin, ymin * np.tan(rad(cfg["min_yaw"]))])
+        hi = np.array([ymin * np.tan(rad(cfg["max_pitch"])), 1e29, ymin * np.tan(rad(cfg["max_yaw"]))])
+        d = unit(np.array([np.tan(rad(look[0])), 1.0, np.tan(rad(look[1]))]))
+        d = unit(np.clip(d, lo, hi))
+        for s in "LR":
+            eye, lid, low = f"bone_{s}-eye.mesh", f"bone_{s}-lid.mesh", f"bone_{s}-eyelid-low.mesh"
+            ub, lb = f"bone_{s}-lid-blink.mesh", f"bone_{s}-eyelid-low-blink.mesh"
+            if not all(b in loc for b in (eye, lid, low, ub, lb)):
+                continue
+            # the look-at (main.milo's eye look-ats don't allow roll): local Y = d, Z from
+            # (-1, 0, 0), X = Y x Z
+            x = unit(np.cross(d, [-1.0, 0.0, 0.0]))
+            m = loc[eye].copy()
+            m[:3, :3] = np.array([x, d, np.cross(x, d)])
+            loc[eye] = m
+            w = self.worlds(loc)
+            E = w[eye][3, :3]
+            far = float(np.linalg.norm(w[low][3, :3] - E))   # the lower lid's distance, kept
+            f = (1.0 - blink) * float(loc[eye][1, 0])          # the eye's local y.x
+            m = loc[lid].copy()
+            m[:3, :3] = m[:3, :3] @ rb3clip.rot_axis(2, -(cfg["ulid_up"] if f >= 0 else cfg["ulid_down"]) * f)
+            loc[lid] = m
+            m = loc[low].copy()
+            if cfg["llid_rotate"]:
+                m[:3, :3] = m[:3, :3] @ rb3clip.rot_axis(2, -(cfg["llid_up"] if f >= 0 else cfg["llid_down"]) * f)
+            else:
+                m[3, 0] += (cfg["llid_up"] if f >= 0 else cfg["llid_down"]) * f
+            loc[low] = m
+            # clamping: lids crossed (the lower -blink above the upper about the eye's X)
+            w = self.worlds(loc)
+            U, Lb = w[ub][3, :3], w[lb][3, :3]
+            if np.dot(np.cross(unit(Lb - E), unit(U - E)), w[eye][0, :3]) > 0:
+                M = Lb + (U - Lb) * 0.5
+                P = w[self.parent[low]]
+                m = loc[low].copy()
+                m[3, :3] += (M - Lb) @ np.linalg.inv(P[:3, :3])
+                loc[low] = m
+                UL = w[lid][3, :3]
+                ang = np.arccos(np.clip(np.dot(unit(U - UL), unit(M - UL)), -1, 1))
+                m = loc[lid].copy()
+                m[:3, :3] = m[:3, :3] @ rb3clip.rot_axis(2, -ang)
+                loc[lid] = m
+            if not cfg["llid_rotate"] and far > 0:
+                w = self.worlds(loc)
+                L = E + unit(w[low][3, :3] - E) * far
+                P = w[self.parent[low]]
+                m = loc[low].copy()
+                m[3, :3] = (L - P[3, :3]) @ np.linalg.inv(P[:3, :3])
+                loc[low] = m
+        return loc

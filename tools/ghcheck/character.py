@@ -24,10 +24,11 @@ DROPINS = {
 GEN = os.path.join("game", "char", "main", "custom", "characters", "gen")
 
 
-def roster():
-    """[(game, prefab, milo path, description path)] for every converted character."""
+def roster(dropins=None):
+    """[(game, prefab, milo path, description path)] for every converted character (in
+    `dropins`, {game: drop-in folder}, default DROPINS)."""
     out = []
-    for game, root in DROPINS.items():
+    for game, root in (dropins or DROPINS).items():
         gen = os.path.join(root, GEN)
         if not os.path.isdir(gen):
             continue

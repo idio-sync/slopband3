@@ -10,6 +10,7 @@ python -I tools/ghcheck/verify.py --png <out.png>       # reader/rig checks, sti
 python -I tools/ghcheck/check.py [prefab|suffix ...]    # all 42 by default, ~1 min each
 python -I tools/ghcheck/check.py x --milo <file.milo_xbox> --gender female --out <dir>
 python -I tools/ghcheck/check.py --static-only           # redo only the static checks
+python -I tools/ghcheck/check.py x --stale-heads          # also the head shapes a pooled character can keep
 python -I tools/ghcheck/report.py                       # report.md + contact_sheet.png
 python -I tools/ghcheck/rb3clip.py <clipset.milo_xbox> [--clip NAME --dump]
 ```
@@ -24,10 +25,10 @@ region, each in its worst pose from two sides, and at the bind and the game's re
 | file | does |
 |---|---|
 | `rb3clip.py` | CharClip / CharBonesSamples reader and sampler; the channel → bone-local rules |
-| `rig.py` | RB3's skeleton posed as the game does: gender deform, clip, viseme Base, twist servos |
+| `rig.py` | RB3's skeleton posed as the game does: gender deform, head shape, clip, viseme Base, CharEyes, twist servos |
 | `character.py` | a converted milo as arrays; the game's linear blend skinning |
 | `poses.py` | which clips and frames are played |
-| `metrics.py` | per-triangle stretch/compress/area/flip, per-vertex drift; flags and severity |
+| `metrics.py` | per-triangle stretch/compress/area/flip, per-vertex drift, eyeballs poking through the skin; flags and severity |
 | `static.py` | static checks on the milo and the converter's glb/report; joint misfit |
 | `render.py` | numpy software renderer for the close-ups |
 | `posefile.py` | pose files |
@@ -47,6 +48,17 @@ code copied.
    3.5 vs 6.2, forearm 10.9 vs 9.6, hand 9.4 vs 10.1, finger offsets, upper arm rest turned 25°).
 3. Body clips set their channels (`<bone>.pos` local translation, `.quat` local rotation,
    `.rotx/.roty/.rotz` a rotation about one axis replacing the local rotation, `.scale`).
+3b. `BandCharacter::DeformHead` → `BandHeadShaper`, once at load: the head shape. The
+   gender's head clips (`char/main/shared/gen/head_<gender>_clips.milo_xbox`: `base` plus
+   relative `eye`/`brow`/`mouth` frames weighted by the description's sliders, 0.5 = none)
+   set `bone_X-eye-base` (the eye's and the upper lid's pivot), `-lid-blink`,
+   `-eyelid-low-blink`, the brows' `-eyeshape`, `jaw_base` and the teeth. The male shape
+   puts the eyes 0.49 in forward of skeleton.milo's, the female's 0.9 in lower. The game
+   shapes only an outfit with a `head.mesh`; a headless prefab keeps whatever its pooled
+   BandCharacter last had (the venue captures of 2026-11-20 show male GH characters under
+   a female shape: eyes 0.9 in low, lids torn). band3 now gives a headless character its
+   gender's neutral shape (`src/Hooks/custom_characters.cpp`), so that is the rest here;
+   `--stale-heads` adds poses under the other gender's shape and the skeleton's.
 4. `CharFaceServo` every frame: identity + weighted relative visemes, rotated by the viseme
    set's `Base` clip (`viseme_<gender>.milo_xbox`). So the face joints sit at Base's offsets,
    not skeleton.milo's (a female's 1-1.8 in off; the male Base matches within 0.6 in).
@@ -56,11 +68,24 @@ code copied.
    on the forearm's frame with 1/3 of the hand's twist, foreTwist2 2/3, placed along the
    forearm (they hang off the upper arm, so without this servo they don't bend at the elbow).
 
-Not simulated: IK (`BandIKEffector`: hands onto mic/neck, feet), `CharLookAt` on collars,
-deltoids and eyes (the check turns the eyes +-25° yaw / +-15° pitch instead), `CharEyes`' lid
-tracking, `CharBlendBone` (shoulderTwist1-5), `CharNeckTwist` (no converted character
-weights any of those bones), hair physics, clip blending and transitions, `CharIKScale`, the
-deform's other builds and heights.
+6. `CharEyes` (main.milo `CharEyes.eyes`), after the face servo: each eye's `CharLookAt`
+   (no roll: local Y on the target, Z from (-1, 0, 0)) within the eye shape's limits, then
+   `CharEyes::LidTrackAndClampingUpdate` (0x823837A8; not in the decomp, read from the
+   game's code): with f = (1 - blink) x the eye's local Y.x (its pitch component; up +),
+   the upper lid `bone_X-lid` turns about its Z by -track x f (`ulid_track_up` when f >= 0,
+   else `_down`), the lower lid `bone_X-eyelid-low` moves f x `llid_track_up/down` along its
+   X; where the `-blink` children cross ((lower - eye) x (upper - eye) along the eye's X > 0)
+   the lower lid moves to their midpoint and the upper lid turns down onto it; then the lower
+   lid is put back at its distance from the eye. Track values and look limits are per eye
+   shape, keyed in main.milo's `eyesdeform_<gender>.anim` (frame = the description's eye
+   shape, 0: male up/down 0.6/0.6, lower 0.1/0.3, pitch ±10°, yaw ±25°; female 0.6/0.4,
+   0.1/0.3, pitch -20..8°, yaw ±20°). Checked against the lids in the venue captures: within
+   0.03-0.3 in (expressions and the previous head's sliders account for the rest).
+
+Not simulated: IK (`BandIKEffector`: hands onto mic/neck, feet), `CharLookAt` on collars and
+deltoids, eye darts and jitter, `CharBlendBone` (shoulderTwist1-5), `CharNeckTwist` (no
+converted character weights any of those bones), hair physics, clip blending and
+transitions, `CharIKScale`, the deform's other builds and heights.
 
 Skinning: per mesh bone slot `S = offset @ bone_world` (glTFMilo writes offset = mesh world
 @ inverse(bind world)); `p' = sum_k w_k [p, 1] @ S[slot_k]`, normals with the 3x3 part.
@@ -83,13 +108,19 @@ GetZAngle: rows (c, s, 0), (-s, c, 0), (0, 0, 1).
 Clips covered: body sets for guitar (bass uses them), drum, keyboard, mic per gender (16
 each) and the dircut sets; hand rigging (`anim/rigging/<inst>`: fret/strum/stick shapes);
 visemes, expressions, Blink, Squint, Wide_eyed from `viseme_<gender>`. The lip-sync track
-itself (CharLipSync, per song) isn't read; its visemes are what it blends.
+itself (CharLipSync, per song) isn't read; its visemes are what it blends. Eye poses: the
+look at each corner and edge of the look-at's limits and straight, open and blinking
+(half blinks at the pitch limits); every other pose looks straight ahead.
 
 ## Measures
 
 Per triangle against the bind shape: edge ratios (flag > 1.8 or < 0.35), area ratio (> 3),
 flip (posed normal against the bind normal carried by the triangle's own skin rotation), and
-per corner the drift between the blended position and the dominant bone's alone (> 2 in).
+per corner the drift between the blended position and the dominant bone's alone (> 2 in),
+and on the eyeballs a poke: each eyeball vertex the face's skin covers at the bind (behind
+the nearest skin vertex within 0.6 in, along its normal) flagged when the pose puts it more
+than 0.04 in in front of that skin (an eyeball coming out through the lids stretches no
+triangle). Eyeballs: vertices led by `bone_X-eye`, or GH2's `eye-L/R` meshes.
 Severity grows with how far past those limits; drift counts a quarter (a part weighted
 half to two distant bones, like Grim Ripper's wings, swings smoothly without tearing). Regions = flagged triangles grouped by mesh
 and the bones their corners follow; each with its worst clip and frame. Static: degenerate
@@ -109,8 +140,9 @@ worst poses, each top region's worst pose). JSON object:
 format            "ghcheck-pose-1"
 character, milo   prefab name and the milo it was measured on
 gender            the deform and viseme set used
-pose              {kind: rest|body|hand|face|eye, clip: "<set>/<file>/<clip>", frame,
-                   visemes: [[name, frame, weight]], eye_turn: [yaw, pitch] | null,
+pose              {kind: rest|body|hand|face|eye|stale, clip: "<set>/<file>/<clip>", frame,
+                   visemes: [[name, frame, weight]], eye_look: [pitch, yaw] (degrees asked;
+                   the look-at clamps them), head_shape: own|male|female|skeleton,
                    deform_frame}
 space             "milo: inches, Z up, character facing +Y; row vectors ..."
 joints            {joint name: 16 floats}  every RB3 skeleton joint's WORLD matrix
@@ -125,5 +157,5 @@ meshes            {mesh name: {bones: [bone per slot],
 Matrices are Milo's row-vector 4x4 written row-major: rows are the x, y, z axes and the
 position, so `p_world = [x, y, z, 1] @ M`. Skin a vertex of a mesh with its four
 (slot, weight) pairs: `p = sum w * ([p_mesh, 1] @ skin[slot])` (normals: the 3x3). Flag bits:
-1 stretch, 2 compress, 4 area, 8 flip, 16 drift. The `joints` are what the game would have
-after the deform, clip, face servo and twist servos (no IK or look-at).
+1 stretch, 2 compress, 4 area, 8 flip, 16 drift, 32 poke. The `joints` are what the game would
+have after the deform, head shape, clip, face servo, CharEyes and twist servos (no IK).
