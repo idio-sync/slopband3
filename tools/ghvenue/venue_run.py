@@ -3,7 +3,7 @@
     python -I tools/ghvenue/venue_run.py boot  [--port 21239] [--user-data DIR] [--hide FILE]
     python -I tools/ghvenue/venue_run.py song  NAME [--port 21239] [--venue small_club_15]
                                                [--caps 8] [--every 600] [--start 600]
-                                               [--burst 1] [--burst-gap 4]
+                                               [--burst 1] [--burst-gap 4] [--stats]
     python -I tools/ghvenue/venue_run.py quit
 
 boot: launches band3 (minimized and muted, --test_random_seed=21), boots to the main hub, puts
@@ -93,6 +93,8 @@ def song(a):
     st = cmd(c, "state", show=False)["state"]
     print("venue", st.get("venue"), "frame", st.get("frame"), "band", st.get("band"))
     cmd(c, f"wait frames={a.start} timeout=120s")
+    if a.stats:
+        cmd(c, "present_stats reset", show=False)
     for n in range(1, a.caps + 1):
         if n > 1:
             cmd(c, f"wait frames={a.every} timeout=120s")
@@ -102,8 +104,15 @@ def song(a):
                 cmd(c, f"wait frames={a.burst_gap} timeout=60s")
             cap = f"{a.name}_{n:02d}" + (f"_{k}" if a.burst > 1 else "")
             cmd(c, f"capture {cap}")
-            for f in glob.glob(os.path.join(SHOTS, f"{cap}.gpu.*.png")):
+            for f in glob.glob(os.path.join(SHOTS, f"{cap}.gpu.*.png")) + glob.glob(os.path.join(SHOTS, f"{cap}.gpu.png")):
                 os.remove(f)
+    if a.stats:
+        # the window's pacing and the native view's frame times since the first capture point
+        # (captures included), for A/B frame cost
+        out = {"present": cmd(c, "present_stats", show=False), "native_view": cmd(c, "native_view stats", show=False)}
+        with open(os.path.join(SHOTS, f"{a.name}.stats.json"), "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=1)
+        print("stats:", os.path.join(SHOTS, f"{a.name}.stats.json"))
     c.close()
 
 
@@ -120,6 +129,8 @@ def main():
     ap.add_argument("--start", type=int, default=600)
     ap.add_argument("--burst", type=int, default=1, help="captures at each point (NAME_NN_k)")
     ap.add_argument("--burst-gap", type=int, default=4, help="game frames between a burst's captures")
+    ap.add_argument("--stats", action="store_true",
+                    help="write screenshots/NAME.stats.json: present_stats and native_view stats over the captures")
     ap.add_argument("--players", default="1:green,2:green,3:a",
                     help="each player's confirm button on the part screen")
     a = ap.parse_args()
