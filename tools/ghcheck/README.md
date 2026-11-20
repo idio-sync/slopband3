@@ -118,6 +118,10 @@ stick tips, keys, the mic; the drummer's feet onto the pedals), with arm lengths
 `CharIKHand::MeasureLengths` after the deform. `BandIKEffector` (main.milo) is the closet's
 (`not_venue.weight`).
 
+A milo's own joints (Trans objects RB3's skeleton doesn't have, e.g. the `bone_hair_*` strands
+of `--hair physics`) are carried rigidly by their parents at their stored local: the hair as
+if it didn't simulate, as the rigid build has it.
+
 Not simulated: IK (`CharIKHand`, `BandIKEffector`), `CharLookAt` on collars and
 deltoids, eye darts and jitter, `CharBlendBone` (shoulderTwist1-5), `CharNeckTwist` (no
 converted character weights any of those bones), hair physics, clip blending and

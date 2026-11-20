@@ -160,11 +160,24 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
   instead. Points taper; lengths come from world distances between bones.
 - Physics from extras on a hair joint: `milo_hair_stiffness` (default 0.04), `_torsion` (0.1),
   `_inertia` (0.7), `_gravity` (1.0), `_friction` (0.3), `_weight` (0.5), `_wind`.
-- Hair also adds an empty sphere `CharCollide` (`<mesh>.coll`) for each mesh marked as a
-  collision mesh: extras `milo_obj_type` `CharCollide`, or a name ending `.coll` / `.collide`
-  or containing `hair_collide`. No real collision shapes yet.
+- Hair also adds an empty sphere `CharCollide` (`<mesh>.coll`, flags 0, radius 0) for each
+  mesh marked as a collision mesh: extras `milo_obj_type` `CharCollide`, or a name ending
+  `.coll` / `.collide` or containing `hair_collide`. No real collision shapes: none are
+  needed for the hair to simulate (it does without any).
 - The hair joints themselves are ordinary extra Trans objects; parent the chain's root to
-  `bone_head.mesh` (or RB3's `bone_hair.mesh`). Untested in band3 so far.
+  `bone_head.mesh` (or RB3's `bone_hair.mesh`, which RB3's own hair milos use; it sits on the
+  head joint, unturned, in both genders' rests).
+- What glTFMilo leaves out (read from its source and band3's recompiled
+  `CharHair::Hookup`, 0x823A6B00): every strand's **hookup flags are 0**, and the game only
+  hooks a collide to a strand when `collide.flags & strand.hookup_flags`, so its hair
+  collides with nothing; point radii taper to 0 at the tip; a chain's last point lies along
+  the last joint's local Y at the previous segment's length (a single-joint chain: the
+  distance from its parent joint). `tools/gh2/hairphys.py` (`--hair physics` in the GH3
+  converter) rewrites the CharHair and adds real CharCollides after glTFMilo: see
+  [GH3_FORMAT_NOTES.md](../gh3/GH3_FORMAT_NOTES.md), "Hair physics".
+- CharHair::Simulate sets each hair bone's world with **Y along its segment** (to the next
+  point), Z carried down the strand from the root's X (CharHair::DoReset), so the joints must
+  be bound that way or the mesh turns when the simulation takes over.
 
 ## char_hook.dta
 

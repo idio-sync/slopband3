@@ -2,6 +2,7 @@
 
 usage: python -I dropin.py [pak ...] [--work DIR] [--out DIR] [--no-extract] [--jobs N]
                            [--no-sheet] [--lip-damp X] [--reweight auto|none|PRESET]
+                           [--hair rigid|physics]
                            [--gltfmilo EXE] [--validator validate.js]
 
 The GH3 twin of tools/gh2/dropin.py (whose conversion, milo check, rest render, report and
@@ -93,7 +94,9 @@ def build_outfit(pak_name, cfg):
                               rb3_skeleton(cfg["skeleton"], res["gender"]),
                               gpak, bind="gh3", skel_name=gh3_meta.SKELETON.get(dn), face_fit="eyes",
                               eye_weight=0.5, hand_fit=True, lip_damp=cfg["lip_damp"],
-                              reweight=gh2d.reweight_for(res["prefab"], cfg["reweight"]))
+                              reweight=gh2d.reweight_for(res["prefab"], cfg["reweight"]),
+                              hair=cfg["hair"])
+        res["hair"] = ex.hair
         res["reweight"] = ex.reweight
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
@@ -139,6 +142,16 @@ def build_outfit(pak_name, cfg):
                 res["problems"].append(f"milo is v{mc['version']} {mc['root']}")
         except Exception as e:  # report and carry on
             res["problems"].append(f"milo.py can't read it: {e}")
+        if ex.hair_spec:
+            # glTFMilo's CharHair gets RB3's long-hair physics, hookups and collides
+            import hairphys
+            with open(ex.hair_spec, encoding="utf-8") as f:
+                spec = json.load(f)
+            plog = []
+            hairphys.patch(milo_out, spec, note=plog.append)
+            res["hair_patch"] = plog
+            res["hair_rest_overlaps"] = spec.get("rest_overlaps", [])
+            res["milo_bytes"] = os.path.getsize(milo_out)
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
@@ -242,6 +255,11 @@ def main():
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
                     help="write tools/gh2/lengths.py's <prefab>.lengths sidecar (band3 poses the character on "
                          "its own bone lengths): the full or partial joint set, or none")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid",
+                    help="rigid (default): hair strand bones folded into the head; physics: GH3's hair "
+                         "strands simulated (gh3gltf.py --hair physics, then tools/gh2/hairphys.py's patch: "
+                         "RB3's long-hair physics and collides fitted to the body); outfits without "
+                         "weighted hair bones stay rigid")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -266,7 +284,7 @@ def main():
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "reweight": a.reweight,
-           "lengths": a.lengths}
+           "lengths": a.lengths, "hair": a.hair}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, p, cfg): p for p in paks}

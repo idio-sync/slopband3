@@ -62,7 +62,8 @@ LIP_PARENT = _Gh2Exporter.LIP_PARENT
 DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
 BONE_MAP = os.path.join(HERE, "bone_map.json")
 HEAD = "bone_head.mesh"
-EYES = ("bone_L-eye.mesh", "bone_R-eye.mesh")
+HAIR_ROOT = "bone_hair.mesh"
+EYES =("bone_L-eye.mesh", "bone_R-eye.mesh")
 
 # Character material templates whose texture list starts (normal, diffuse, specular): hair,
 # SkinShader, SkinShader_VertexColor, SkinShaderEnvMap (+ _VertexColor), SkinShader_VertexColor_Pass1
@@ -118,9 +119,15 @@ def with_rot(rot, pos):
 class Exporter:
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
-                 reweight=None):
+                 reweight=None, hair="rigid"):
         self.path = pak_path
         self.reweight = reweight
+        if hair not in ("rigid", "physics"):
+            raise ValueError(f"hair {hair!r}: rigid or physics")
+        if hair == "physics" and bind != "gh3":
+            raise ValueError("--hair physics needs the gh3 bind")
+        self.hair = hair
+        self.hair_spec = None       # the hairphys spec written beside the glb (--hair physics)
         self.rb3 = rb3
         self.bind = bind
         self.alpha = alpha
@@ -164,6 +171,84 @@ class Exporter:
                     raise ValueError(f"bone map target {b['rb3']} not in RB3's skeleton")
                 self.map[k] = b["rb3"]
         self.what = {int(b["key"], 16): b["what"] for b in bm["bones"]}
+        self.hair_joint = {}        # GH3 hair bone index -> its bone_hair_* joint (--hair physics)
+        self.hair_chains = []       # [[GH3 bone index, ...]] root first
+        if hair == "physics":
+            self.find_hair_chains()
+
+    # ------------------------------------------------------------ hair strands
+    def is_accessory_bone(self, i):
+        """GH3's 15 accessory bones (bone_map.json: "hair ..." and "torso accessory ...",
+        ACC_01..15): each character hangs its own things on them, with its own parents
+        (Axel's and Casey's hair, Grim Ripper's wings, Lou's tail)."""
+        w = self.what.get(self.gsk.keys[i], "")
+        return w.startswith("hair") or w.startswith("torso accessory")
+
+    def find_hair_chains(self):
+        """The accessory bones that hang off GH3's head (this character's own hierarchy) as
+        chains root first, each named bone_hair_<where>-<n> by where it hangs around GH3's
+        head (back, L/R side, front-L/R), so glTFMilo makes them CharHair strands
+        (tools/gh2/hairphys.py). Chains without weights are left out; the rest of the
+        accessory bones still fold into their parents."""
+        weighted = set()
+        for m in self.skin.meshes:
+            weighted.update(int(b) for b in np.unique(m.bones[m.weights > 0]))
+        head = next((i for i in range(self.gsk.n) if self.map.get(self.gsk.keys[i]) == HEAD), None)
+        acc = [i for i in range(self.gsk.n) if self.is_accessory_bone(i)]
+        hair = []
+        for i in acc:       # under the head through accessory bones only
+            p = self.gsk.parent[i]
+            while p in acc:
+                p = self.gsk.parent[p]
+            if p == head:
+                hair.append(i)
+        kids = defaultdict(list)
+        for i in hair:
+            kids[self.gsk.parent[i]].append(i)
+        hp = self.gsk.milo_pos(head)
+        used = Counter()
+        for root in (i for i in hair if self.gsk.parent[i] == head):
+            chain = [root]
+            while kids.get(chain[-1]):
+                if len(kids[chain[-1]]) > 1:
+                    raise ValueError(f"hair bone {self.bone_label(chain[-1])} branches; not handled")
+                chain.append(kids[chain[-1]][0])
+            if not weighted.intersection(chain):
+                continue
+            rel = np.mean([self.gsk.milo_pos(i) for i in chain], axis=0) - hp
+            side = "L" if rel[0] < 0 else "R"
+            where = (f"front-{side}" if rel[1] > 2.5 else "back" if rel[1] < -1.0 and abs(rel[0]) < 3.0
+                     else side)
+            used[where] += 1
+            tag = where if used[where] == 1 else f"{where}{used[where]}"
+            for k, i in enumerate(chain):
+                self.hair_joint[i] = f"bone_hair_{tag}-{k + 1:02d}"
+            self.hair_chains.append(chain)
+        if not self.hair_chains:
+            self.note("hair strands (--hair physics): no weighted hair bones; hair stays rigid")
+            self.hair = "rigid"
+            return
+        self.note("hair strands (--hair physics): " + "; ".join(
+            " > ".join(f"{self.hair_joint[i]} ({self.bone_label(i)})" for i in ch) for ch in self.hair_chains))
+
+    def hair_worlds(self, worlds, prims):
+        """Bind worlds of the hair joints (GH3's positions, Y along the strand as CharHair
+        simulates it: hairphys.chain_frames) and each chain's length past its last joint, from
+        the vertices that joint leads."""
+        import hairphys
+        allpos = np.concatenate([np.concatenate(p["pos"]) for p in prims.values()])
+        allinf = [acc for p in prims.values() for acc in p["inf"]]
+        out, tips = {}, {}
+        for ch in self.hair_chains:
+            names = [self.hair_joint[i] for i in ch]
+            pos = [self.gsk.milo_pos(i) for i in ch]
+            w_tip = np.array([acc.get(names[-1], 0.0) for acc in allinf])
+            prev = pos[-1] - pos[-2] if len(pos) > 1 else pos[-1] - worlds[HEAD][3, :3]
+            d, ln = hairphys.tip_extent(pos[-1], prev, allpos, w_tip)
+            for n, m in zip(names, hairphys.chain_frames(pos, d)):
+                out[n] = m
+            tips[names[-1]] = ln
+        return out, tips
 
     def note(self, s):
         self.log.append(s)
@@ -175,6 +260,8 @@ class Exporter:
     # ------------------------------------------------------------ bones
     def resolve(self, i, stats):
         """GH3 bone index -> RB3 joint, following GH3's parents to the first mapped bone."""
+        if i in self.hair_joint:
+            return self.hair_joint[i]
         n, first = i, True
         while n >= 0:
             t = self.map.get(self.gsk.keys[n])
@@ -375,22 +462,42 @@ class Exporter:
             for acc in p["inf"]:
                 used.update(acc)
         joints = set(used) | set(self.map.values())
-        joints = sorted(joints, key=lambda j: (len(self.rb3.ancestors(j)), j))
-        jindex = {j: i for i, j in enumerate(joints)}
-        jparent = {j: next((a for a in self.rb3.ancestors(j) if a in jindex), None) for j in joints}
+        hair_parent = {}
+        if self.hair == "physics":
+            # each strand's root hangs off RB3's bone_hair (at the head joint, unturned), as
+            # RB3's own hair strands do
+            joints.add(HAIR_ROOT)
+            for ch in self.hair_chains:
+                names = [self.hair_joint[i] for i in ch]
+                joints.update(names)
+                for k, n in enumerate(names):
+                    hair_parent[n] = names[k - 1] if k else HAIR_ROOT
 
-        gh3w = self.gh3_joint_worlds(joints)
+        def depth(j):
+            return depth(hair_parent[j]) + 1 if j in hair_parent else len(self.rb3.ancestors(j))
+
+        joints = sorted(joints, key=lambda j: (depth(j), j))
+        jindex = {j: i for i, j in enumerate(joints)}
+        jparent = {j: hair_parent.get(j) or next((a for a in self.rb3.ancestors(j) if a in jindex), None)
+                   for j in joints}
+        rb3_joints = [j for j in joints if j not in hair_parent]
+
+        gh3w = self.gh3_joint_worlds(rb3_joints)
         if self.hand_fit and self.bind != "rb3":
-            hxf, htarget = self.hand_fit_transforms(gh3w, joints)
+            hxf, htarget = self.hand_fit_transforms(gh3w, rb3_joints)
             if hxf:
                 deform_prims(prims, hxf)
                 gh3w.update(htarget)
+        mat_names = {}
+        for i, (c, p) in enumerate(sorted(prims.items(), key=lambda kv: kv[1]["meshes"][0])):
+            mat_names[c] = self.material_name(c, i)
         if self.reweight:
             import reweight
-            names = {}
-            for i, (c, p) in enumerate(sorted(prims.items(), key=lambda kv: kv[1]["meshes"][0])):
-                names[c] = self.material_name(c, i)
-            reweight.apply(prims, gh3w, reweight.load(self.reweight), names, self.note)
+            reweight.apply(prims, gh3w, reweight.load(self.reweight), mat_names, self.note)
+        hair_tips = None
+        if hair_parent:
+            hw, hair_tips = self.hair_worlds(gh3w, prims)
+            gh3w.update(hw)
         if self.bind == "gh3":
             jworld = gh3w
         else:
@@ -406,6 +513,14 @@ class Exporter:
         for j in joints:
             if jparent[j]:
                 nodes[jindex[jparent[j]]].setdefault("children", []).append(jindex[j])
+        if hair_parent:
+            import hairphys
+            # glTFMilo reads the CharHair's physics from the first hair joint's extras;
+            # hairphys.patch sets them again with the rest
+            first = self.hair_joint[self.hair_chains[0][0]]
+            nodes[jindex[first]]["extras"] = {f"milo_hair_{k}": v for k, v in hairphys.PHYSICS.items()
+                                              if k in ("stiffness", "torsion", "inertia", "gravity",
+                                                       "friction", "weight")}
         ibm = np.stack([clean_affine(np.linalg.inv(jworld[j])) for j in joints]).astype(np.float32)
         ibm_acc = g.accessor(ibm.reshape(len(joints), 16), "MAT4", 5126)
         roots = [jindex[j] for j in joints if not jparent[j]]
@@ -543,7 +658,34 @@ class Exporter:
         }
         g.write(out_glb, gltf)
         self.note(f"joints {len(joints)}; wrote {out_glb}")
+        if hair_parent:
+            self.write_hair_spec(out_glb, prims, jworld, mat_names, hair_tips)
         return out_glb
+
+    def write_hair_spec(self, out_glb, prims, jworld, mat_names, tips):
+        """<stem>.hair.json for hairphys.patch: the strands and RB3's collides fitted to this
+        body (the bind's vertices, hair meshes left out, each led by its heaviest joint)."""
+        import hairphys
+        pts, dom = [], []
+        for c, p in prims.items():
+            if "_hair" in mat_names[c]:
+                continue
+            pts.append(np.concatenate(p["pos"]))
+            dom += [max(acc.items(), key=lambda kv: kv[1])[0] if acc else "" for acc in p["inf"]]
+        pts = np.concatenate(pts)
+        gender = self.rb3.gender or "male"
+        templates = hairphys.rb3_templates(gender)
+        collides = hairphys.fit_collides(templates, self.rb3.world, self.rb3.ancestors, jworld, pts, dom,
+                                         self.rb3.ancestors, self.note)
+        chains = [[self.hair_joint[i] for i in ch] for ch in self.hair_chains]
+        spec = hairphys.build_spec(chains, jworld, HAIR_ROOT, tips, jworld[HEAD], collides, note=self.note)
+        spec["prefab"] = os.path.splitext(os.path.basename(out_glb))[0]
+        spec["gender"] = gender
+        path = os.path.splitext(out_glb)[0] + ".hair.json"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f, indent=1)
+        self.hair_spec = path
+        self.note(f"wrote {path}")
 
 
 def main():
@@ -572,6 +714,10 @@ def main():
                     help="bind against the game's rest for this gender (deform clip + viseme "
                          "Base, gh2gltf.Skeleton); default: gh3_meta.gender() of the pak; "
                          "'skeleton' = skeleton.milo's rest as before 2026-11-20")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid",
+                    help="rigid (default): hair strand bones folded into the head; physics: kept as "
+                         "bone_hair_* chains for glTFMilo's CharHair, with <out>.hair.json for "
+                         "tools/gh2/hairphys.py patch (RB3's long-hair physics and collides)")
     a = ap.parse_args()
     if a.gender is None:
         import gh3_meta
@@ -580,7 +726,7 @@ def main():
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
                   gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,
-                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight)
+                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight, hair=a.hair)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

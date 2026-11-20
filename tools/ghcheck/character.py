@@ -68,14 +68,27 @@ class Mesh:
         self.mat = m["mat"]
         self.showing = m.get("showing", True)
 
+    extras = {}     # the milo's own Trans (joints RB3 doesn't have): name -> (local, parent)
+
+    def extra_world(self, b, worlds):
+        """A joint of the milo's own (e.g. the bone_hair_* strands of --hair physics) carried
+        rigidly by its parent at its local: the hair as if it didn't simulate."""
+        local, parent = self.extras[b]
+        if parent in worlds:
+            return local @ worlds[parent]
+        if parent in self.extras:
+            return local @ self.extra_world(parent, worlds)
+        return None
+
     def skin_mats(self, worlds):
-        """S per bone slot for the given bone worlds (missing bones: their bind)."""
+        """S per bone slot for the given bone worlds (missing bones: the milo's own joints on
+        their parents, else their bind)."""
         S = np.empty((len(self.bones), 4, 4))
         for k, b in enumerate(self.bones):
-            if b in worlds:
-                S[k] = self.offsets[k] @ worlds[b]
-            else:
-                S[k] = self.world
+            w = worlds.get(b)
+            if w is None and b in self.extras:
+                w = self.extra_world(b, worlds)
+            S[k] = self.offsets[k] @ w if w is not None else self.world
         return S
 
     def skin(self, worlds, S=None):
@@ -106,6 +119,12 @@ class Character:
         self.gender = gender_of(desc)
         self.dir = milo.MiloDir(path)
         self.meshes = [Mesh(nm, self.dir.get(nm)) for nm in self.dir.names("Mesh")]
+        extras = {}
+        for nm in self.dir.names("Trans"):
+            t = self.dir.get(nm)
+            extras[nm] = (t["local"], t.get("parent", ""))
+        for m in self.meshes:
+            m.extras = extras
         self.mats = {}
         for nm in self.dir.names("Mat"):
             try:

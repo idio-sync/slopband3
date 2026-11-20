@@ -190,6 +190,15 @@ def targets(char, cam_eye):
         c = np.median(upper, axis=0)
         r = float(np.percentile(np.linalg.norm(upper - c, axis=1), 95))
         shots["upper"] = (c, r * 1.1, turn(fwd, 15, 5), fwd)
+    # the hair (its meshes, named *_hair, or what bone_hair_* strands lead) with the head, from
+    # behind and from the side: aimed at the head joint, so rigid and simulated hair compare
+    hair = points(char, lambda b, m: b.startswith("hair_") or "_hair" in m.lower())
+    if len(hair) >= 20 and head is not None:
+        r = float(np.percentile(np.linalg.norm(hair - head, axis=1), 90))
+        c = head + np.array([0.0, 0.0, -0.25 * r])
+        shots["hair_back"] = (c, r * 1.25, turn(fwd, 160, 12), fwd)
+        shots["hair_side"] = (c, r * 1.25, turn(fwd, 90, 5), fwd)
+        shots["hair_front"] = (c, r * 1.25, turn(fwd, 20, 5), fwd)
     return shots
 
 
@@ -245,7 +254,10 @@ def main():
     ap.add_argument("--size", type=int, default=900)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--stretch", type=float, default=3.0, help="mark edges stretched past this")
+    ap.add_argument("--shots", default=",".join(SHOTS),
+                    help="which close-ups: face, hand_L, hand_R, upper, hair_back, hair_side, hair_front")
     a = ap.parse_args()
+    shots_wanted = a.shots.split(",")
 
     os.makedirs(os.path.join(a.out, a.label), exist_ok=True)
     meshes = milo_index(a.gen, os.path.join(a.out, "milo_index.json"))
@@ -278,6 +290,8 @@ def main():
             spots_all = [(e["at"], e["stretch"]) for mr in meshes_report for e in mr["worst"]
                          if e["stretch"] > a.stretch]
             for shot, (center, radius, direction, _) in targets(ch, cam_eye).items():
+                if shot not in shots_wanted:
+                    continue
                 fov = 30 if shot != "upper" else 40
                 eye = look_camera(center, radius, direction, fov, 1.0)
                 base = os.path.join(a.out, a.label, f"{name}_{prefab}_{shot}")
@@ -314,9 +328,10 @@ def main():
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1)
     write_text_report(report, os.path.join(a.out, "report.txt"))
-    sheet(report, a.label, os.path.join(a.out, f"sheet_{a.label}.png"), a.stretch)
+    sheet(report, a.label, os.path.join(a.out, f"sheet_{a.label}.png"), a.stretch, shots=shots_wanted)
     for prefab in sorted({k.split("/")[2] for k in report}):
-        sheet(report, None, os.path.join(a.out, f"sheet_{prefab}.png"), a.stretch, prefab=prefab)
+        sheet(report, None, os.path.join(a.out, f"sheet_{prefab}.png"), a.stretch, prefab=prefab,
+              shots=shots_wanted)
 
 
 def write_text_report(report, path):
@@ -337,8 +352,8 @@ def write_text_report(report, path):
                 f.write("\n")
 
 
-def sheet(report, label, out, stretch, prefab=None):
-    """Rows of the four shots: every character of one label (venue), or one character
+def sheet(report, label, out, stretch, prefab=None, shots=SHOTS):
+    """Rows of the shots (default the four): every character of one label (venue), or one character
     (`prefab`) in every venue."""
     from PIL import Image, ImageDraw
     rows = [(k, r) for k, r in sorted(report.items())
@@ -346,13 +361,13 @@ def sheet(report, label, out, stretch, prefab=None):
     if not rows:
         return
     tw = 300 if not prefab else 260
-    sh = Image.new("RGB", (tw * len(SHOTS), (tw + 18) * len(rows)), (16, 16, 16))
+    sh = Image.new("RGB", (tw * len(shots), (tw + 18) * len(rows)), (16, 16, 16))
     d = ImageDraw.Draw(sh)
     for i, (k, r) in enumerate(rows):
         y = i * (tw + 18)
         tears = sum(m["edges_over_3x"] for m in r["meshes"])
         d.text((4, y + 2), f"{k}   edges >{stretch:g}x: {tears}", fill=(255, 220, 0))
-        for j, shot in enumerate(SHOTS):
+        for j, shot in enumerate(shots):
             s = r["shots"].get(shot)
             if not s:
                 continue
