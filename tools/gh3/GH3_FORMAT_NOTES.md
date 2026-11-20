@@ -19,6 +19,7 @@ read as a reference for the scene and texture layouts; no code from it is used.
 | `bone_map.json` | GH3 → RB3 bone map (QB keys, our descriptions, RB3 targets) |
 | `gh3gltf.py` | glb exporter for glTFMilo (`--bind gh3|rb3|retarget`) |
 | `proportions.py` | GH3 skeleton vs RB3 rest table |
+| `gh3_meta.py` | portraits (from the pak's magazine photo), head-hidden BandCharDescs and names.txt for band3, via `tools/gh2/gh2_meta.py`'s writers |
 
 Previews use `tools/gh2/render.py` unchanged; validation `node out/gltfval/validate.js`.
 
@@ -204,9 +205,28 @@ Casey and Judy are within ±30%. With the gh3 bind on RB3's rest skeleton Axel's
 sink into the vest; the retarget keeps the arms attached (shoulders narrower, vest kept).
 Either glb converts with MiloGLTFUtils (14 meshes, 14 materials, 28 textures, no warnings).
 
+## In game (Axel 1, 2026-11-19)
+
+Both binds converted (14 meshes, 14 materials, 28 textures, 5.0 MB milo, no warnings), loaded
+(`Custom character: prefab_gh3_axel_1 (with its saved description)`), listed as `[GH3] Axel
+Steel` / `[GH3] Axel RT` with the magazine-photo portrait, and played 20th Century Boy and
+Antibodies to the end on guitar (autoplay), the gh3 bind also on drums and vocals. Stock head
+not loaded; the outfit dir held only the 14 `gltf_` meshes. Heaps at song start: main 56.9-59.1
+of 127.8 MB free, char 21.6-22.9 of 30.5 MB (as with the GH2 characters).
+
+- gh3 bind: broad shoulders and the vest as in GH3, arms attached, hands on the neck and
+  strings, sticks and mic held. The better-looking of the two.
+- retarget: narrower shoulders, arms attached, otherwise the same; no clear gain in shots.
+- Both: eyes show mostly white (the irises turn away: the eye pivots sit ~1.5 in off GH3's
+  eyeballs); jaw and lips move (wide-open singing mouth works, some lip-corner skew); hair rigid
+  with the head; normal/specular maps give the leather jacket its sheen; hands are GH3's
+  low-poly blocky ones, the fingerless glove dark and jagged on the fretting hand.
+
+A Deluxe `mod_nohud` 1 in the test profile's `dx_modifiers.dta` takes the track off for shots.
+
 ## Open
 
-- In-game check of either bind (next step); hair as `bone_hair_*` chains for glTFMilo's
+- Eye pivots (above); hair as `bone_hair_*` chains for glTFMilo's
   CharHair instead of rigid; eye pivots sit at RB3's eye positions while GH3's eyeballs are
   ~1.5 in higher/forward (eyes may orbit a little when RB3 turns them).
 - BoneMan_* skins use guitar/IK bones (another bone layout?); Skeleton_1's skeleton; template
