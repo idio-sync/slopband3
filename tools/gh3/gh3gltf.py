@@ -1,0 +1,558 @@
+"""Export a Guitar Hero III (Xbox 360) character pak as a skinned .glb for glTFMilo.
+
+usage: gh3gltf.py <character pak, e.g. axel_1 | path to axel_1.pak.xen> <out.glb>
+                  [--bind gh3|rb3|retarget] [--alpha mask|blend] [--skeleton-name NAME]
+                  [--extract <x_gh3 dir>] [--rb3-skeleton <RB3 skeleton.milo_xbox>]
+                  [--names <QB key name list, kept outside the repo>]
+
+The glb follows tools/gh2/GLTFMILO_NOTES.md like gh2gltf.py does: Milo space (inches, Z up,
+facing +Y, the character's left at -X), joint nodes named exactly like RB3's bones and
+parented along RB3's skeleton, one skin, bind pose = the joints' node world matrices (with
+matching inverseBindMatrices), mesh nodes named gltf_* at identity, one material per GH3
+material with a unique name, at most 4 influences, tangents, base colour + normal map. PNGs
+are written beside the glb as well. <out>.report.txt lists what was mapped and folded.
+
+GH3 bones map to RB3's through tools/gh3/bone_map.json; bones with no RB3 twin (hair,
+accessories, twist helpers) fold their weights into the nearest mapped ancestor.
+
+Bind modes:
+  gh3       (default; the equivalent of gh2gltf's "gh2" bind) every RB3 joint at the position
+            of its GH3 twin, its orientation RB3's rest orientation swung so that the bone
+            points where GH3's does (joint -> main child). In game RB3's skeleton then pulls
+            each part to RB3's joint positions; parts keep GH3's sizes. Face joints (RB3
+            descendants of bone_head) sit at RB3's head-relative offsets carried by GH3's
+            head, so the face is rigid with the head at rest.
+  rb3       joints at RB3's rest pose, mesh unchanged (GH3's shape bending at RB3's pivots).
+  retarget  the mesh deformed into RB3's rest pose: each GH3 limb segment is moved onto RB3's
+            and scaled along its bone to RB3's length (linear blend skinning with the gh3
+            bind's joints as the bind and RB3's rest pose, plus that scale), then bound at
+            RB3's rest pose. Shoulders and limbs then meet RB3's joints exactly.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "gh2"))
+import pak  # noqa: E402
+import skeleton as gh3skel  # noqa: E402
+import skin as gh3skin  # noqa: E402
+import tex as gh3tex  # noqa: E402
+from gh2gltf import (DEFAULT_SKELETON, GlbWriter, Skeleton, clean_affine, mat_list,  # noqa: E402
+                     mesh_node_name, orthonormal, tangents)
+
+DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
+BONE_MAP = os.path.join(HERE, "bone_map.json")
+HEAD = "bone_head.mesh"
+
+# Character material templates whose texture list starts (normal, diffuse, specular): hair,
+# SkinShader, SkinShader_VertexColor, SkinShaderEnvMap (+ _VertexColor), SkinShader_VertexColor_Pass1
+# (template ids as the GH3 modding community's NXTools names them).
+TEMPLATE_NDS = {0x6F3F03F3, 0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, 0x185E808F}
+TEMPLATE_HAIR = 0x6F3F03F3
+BLEND_ALPHA = 3
+
+# Main child that sets a joint's direction (RB3 names without bone_/.mesh); other joints
+# use their only mapped child, and leaves keep their parent's swing.
+DIR_CHILD = {"pelvis": "spine1", "spine1": "spine2", "spine2": "spine3", "spine3": "neck",
+             "neck": "head", "L-clavicle": "L-upperArm", "R-clavicle": "R-upperArm",
+             "L-upperArm": "L-foreArm", "R-upperArm": "R-foreArm", "L-foreArm": "L-hand",
+             "R-foreArm": "R-hand", "L-hand": "L-middlefinger01", "R-hand": "R-middlefinger01",
+             "L-thigh": "L-knee", "R-thigh": "R-knee", "L-knee": "L-ankle", "R-knee": "R-ankle",
+             "L-ankle": "L-toe", "R-ankle": "R-toe", "L-upperTwist1": "L-upperTwist2",
+             "R-upperTwist1": "R-upperTwist2", "L-foreTwist1": "L-foreTwist2",
+             "R-foreTwist1": "R-foreTwist2"}
+# Keep RB3's rest orientation (no swing): heads face forward in both, and feet stand flat in
+# both while their ankle->toe lines differ (RB3's toe joint is on the sole, GH3's mid-foot).
+NO_SWING = {"head", "L-ankle", "R-ankle", "L-toe", "R-toe"}
+# Helpers whose GH3 twin sits somewhere else (GH3's buttock bones are at the hip joints, RB3's
+# behind the pelvis): bound at RB3's offset from their parent, like the face joints.
+PARENT_RELATIVE = {"L-butt", "R-butt"}
+# Retarget: segments scaled along their bone to RB3's length; twist joints take their limb's.
+SCALE_BONES = {"L-clavicle", "R-clavicle", "L-upperArm", "R-upperArm", "L-foreArm", "R-foreArm",
+               "L-thigh", "R-thigh", "L-knee", "R-knee"}
+SCALE_LIKE = {"L-upperTwist1": "L-upperArm", "L-upperTwist2": "L-upperArm",
+              "R-upperTwist1": "R-upperArm", "R-upperTwist2": "R-upperArm",
+              "L-foreTwist1": "L-foreArm", "L-foreTwist2": "L-foreArm",
+              "R-foreTwist1": "R-foreArm", "R-foreTwist2": "R-foreArm"}
+
+
+def rb3name(short):
+    return f"bone_{short}.mesh"
+
+
+def find_pak(arg, extract):
+    if os.path.isfile(arg):
+        return arg
+    d = os.path.join(extract, "DATA", "COMPRESSED", "PAK")
+    want = arg.lower() + ".pak.xen"
+    for n in os.listdir(d):
+        if n.lower() == want:
+            return os.path.join(d, n)
+    raise FileNotFoundError(f"{want} not in {d}")
+
+
+def swing(a, b):
+    """Row-vector 3x3 rotation taking direction a onto direction b (shortest arc)."""
+    a = a / np.linalg.norm(a)
+    b = b / np.linalg.norm(b)
+    v = np.cross(a, b)
+    c = float(np.dot(a, b))
+    if np.linalg.norm(v) < 1e-9:
+        if c > 0:
+            return np.eye(3)
+        axis = np.cross(a, [1.0, 0, 0] if abs(a[0]) < 0.9 else [0, 1.0, 0])
+        axis /= np.linalg.norm(axis)
+        r = 2 * np.outer(axis, axis) - np.eye(3)
+        return r.T
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    r = np.eye(3) + k + k @ k * (1.0 / (1.0 + c))   # column-vector form
+    return r.T
+
+
+def with_rot(rot, pos):
+    m = np.eye(4)
+    m[:3, :3] = rot
+    m[3, :3] = pos
+    return m
+
+
+class Exporter:
+    def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
+                 names=None, log=None):
+        self.path = pak_path
+        self.rb3 = rb3
+        self.bind = bind
+        self.alpha = alpha
+        self.log = log if log is not None else []
+        self.names = names or {}
+        self.outfit = os.path.basename(pak_path).split(".")[0].lower()
+        self.pak = pak.Pak(pak_path)
+        skins = self.pak.by_ext(".skin")
+        if len(skins) != 1:
+            raise ValueError(f"{len(skins)} .skin files in {pak_path}")
+        self.skin = gh3skin.Skin(skins[0].data)
+        self.texdicts = [gh3tex.TexDict(e.data) for e in self.pak.by_ext(".tex")]
+        if skel_name:
+            self.gsk = gh3skel.load(gh3_global, skel_name)
+        else:
+            self.gsk = None
+            for cand in gh3skel.skeleton_candidates(self.outfit):
+                try:
+                    self.gsk = gh3skel.load(gh3_global, cand)
+                    skel_name = cand
+                    break
+                except KeyError:
+                    continue
+            if self.gsk is None:
+                raise KeyError(f"no skeleton found for {self.outfit}; pass --skeleton-name")
+        self.note(f"GH3 pak {os.path.basename(pak_path)}; skeleton {skel_name} ({self.gsk.n} bones); "
+                  f"skin: {len(self.skin.materials)} materials, {len(self.skin.meshes)} meshes")
+        with open(BONE_MAP, encoding="utf-8") as f:
+            bm = json.load(f)
+        self.map = {}
+        for b in bm["bones"]:
+            k = int(b["key"], 16)
+            if b["rb3"]:
+                if b["rb3"] not in self.rb3.world:
+                    raise ValueError(f"bone map target {b['rb3']} not in RB3's skeleton")
+                self.map[k] = b["rb3"]
+        self.what = {int(b["key"], 16): b["what"] for b in bm["bones"]}
+
+    def note(self, s):
+        self.log.append(s)
+
+    def bone_label(self, i):
+        k = self.gsk.keys[i]
+        return self.names.get(k) or f"{self.what.get(k, '?')} [0x{k:08x}]"
+
+    # ------------------------------------------------------------ bones
+    def resolve(self, i, stats):
+        """GH3 bone index -> RB3 joint, following GH3's parents to the first mapped bone."""
+        n, first = i, True
+        while n >= 0:
+            t = self.map.get(self.gsk.keys[n])
+            if t:
+                if not first:
+                    stats[f"{self.bone_label(i)} -> {t} (folded to ancestor)"] += 1
+                return t
+            first = False
+            n = self.gsk.parent[n]
+        stats[f"{self.bone_label(i)} -> bone_pelvis.mesh (no mapped ancestor)"] += 1
+        return "bone_pelvis.mesh"
+
+    def gh3_twin(self):
+        """RB3 joint -> GH3 bone index that defines its position (first in skeleton order)."""
+        twin = {}
+        for i, k in enumerate(self.gsk.keys):
+            t = self.map.get(k)
+            if t and t not in twin:
+                twin[t] = i
+        return twin
+
+    def gh3_joint_worlds(self, joints):
+        """The gh3 bind: RB3 rest orientation swung to GH3's bone directions, GH3 positions."""
+        twin = self.gh3_twin()
+        rbw = {j: orthonormal(self.rb3.world[j]) for j in joints}
+        gpos = {j: self.gsk.milo_pos(twin[j]) for j in joints if j in twin}
+        jset = set(joints)
+        out, swings = {}, {}
+
+        def mapped_parent(j):
+            return next((a for a in self.rb3.ancestors(j) if a in jset), None)
+
+        def dir_child(j):
+            short = j[len("bone_"):-len(".mesh")]
+            c = DIR_CHILD.get(short)
+            if c:
+                return rb3name(c) if rb3name(c) in jset else None
+            kids = [k for k in jset if mapped_parent(k) == j]
+            return kids[0] if len(kids) == 1 else None
+
+        order = sorted(joints, key=lambda j: len(self.rb3.ancestors(j)))
+        for j in order:
+            if self.rb3.under_head(j):
+                continue
+            short = j[len("bone_"):-len(".mesh")]
+            c = dir_child(j)
+            if short in NO_SWING:
+                s = np.eye(3)
+            elif c and j in gpos and c in gpos and np.linalg.norm(gpos[c] - gpos[j]) > 0.2:
+                d_rb3 = rbw[c][3, :3] - rbw[j][3, :3]
+                d_gh3 = gpos[c] - gpos[j]
+                s = swing(d_rb3, d_gh3)
+            else:
+                p = mapped_parent(j)
+                s = swings.get(p, np.eye(3))
+            swings[j] = s
+            pos = gpos.get(j)
+            if pos is None or short in PARENT_RELATIVE:
+                # no GH3 twin, or a helper whose GH3 twin sits elsewhere: RB3's own offset from
+                # the mapped parent, carried by the parent (rigid with it at rest)
+                p = mapped_parent(j)
+                rel = rbw[j] @ np.linalg.inv(rbw[p])
+                out[j] = orthonormal(rel @ out[p])
+                continue
+            out[j] = with_rot(rbw[j][:3, :3] @ s, pos)
+        if HEAD in out:
+            for j in joints:
+                if self.rb3.under_head(j):
+                    rel = rbw[j] @ np.linalg.inv(rbw[HEAD])
+                    out[j] = orthonormal(rel @ out[HEAD])
+        self.swings = swings
+        return out
+
+    def retarget_transforms(self, gh3_worlds, joints):
+        """Per joint: GH3-bind -> RB3-rest; limb segments also scaled along the bone to RB3's
+        length (about the joint), so they meet RB3's next joint."""
+        jset = set(joints)
+        ratio = {}
+        for b in SCALE_BONES:
+            j, c = rb3name(b), rb3name(DIR_CHILD[b])
+            if j in jset and c in jset:
+                lg = np.linalg.norm(gh3_worlds[c][3, :3] - gh3_worlds[j][3, :3])
+                lr = np.linalg.norm(self.rb3.world[c][3, :3] - self.rb3.world[j][3, :3])
+                axis = self.rb3.world[c][3, :3] - self.rb3.world[j][3, :3]
+                ratio[b] = (lr / lg, axis / np.linalg.norm(axis))
+                self.note(f"retarget {j}: length {lg:.2f} -> {lr:.2f} in (x{lr / lg:.2f})")
+        out = {}
+        for j in joints:
+            rb = orthonormal(self.rb3.world[j])
+            m = np.linalg.inv(gh3_worlds[j]) @ rb
+            short = j[len("bone_"):-len(".mesh")]
+            key = SCALE_LIKE.get(short, short)
+            if key in ratio:
+                r, axis = ratio[key]
+                sc = np.eye(4)
+                sc[:3, :3] = np.eye(3) + (r - 1.0) * np.outer(axis, axis)
+                t1, t2 = np.eye(4), np.eye(4)
+                t1[3, :3] = -rb[3, :3]
+                t2[3, :3] = rb[3, :3]
+                m = m @ t1 @ sc @ t2
+            out[j] = m
+        return out
+
+    # ------------------------------------------------------------ textures
+    def texture(self, checksum):
+        for td in self.texdicts:
+            t = td.get(checksum)
+            if t is not None:
+                return t
+        return None
+
+    # ------------------------------------------------------------ build
+    def build(self):
+        stats = Counter()
+        prims = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "inf": [], "idx": [], "n": 0, "meshes": []})
+        face_bones = set()
+        for i in range(self.gsk.n):
+            t = self.map.get(self.gsk.keys[i])
+            if t and (self.rb3.under_head(t) or "finger" in t or "thumb" in t or "pinky" in t or "index0" in t):
+                face_bones.add(i)
+        self.skin_like = Counter()
+        for mi, m in enumerate(self.skin.meshes):
+            if m.single_bone != 255:
+                raise ValueError("rigid GH3 meshes are not handled")
+            pos = gh3skel.points_to_milo(m.pos)
+            nrm = gh3skel.dirs_to_milo(m.normal)
+            tris = m.triangles()
+            fn = np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
+            agree = float(np.mean((fn * nrm[tris].sum(1)).sum(1) > 0)) if len(tris) else 1.0
+            if agree < 0.5:
+                tris = tris[:, [0, 2, 1]]
+                agree = 1.0 - agree
+            infl = []
+            fw = 0.0
+            for v in range(m.vertex_count):
+                acc = defaultdict(float)
+                for k in range(4):
+                    w = m.weights[v, k]
+                    if w <= 0:
+                        continue
+                    b = int(m.bones[v, k])
+                    if b in face_bones:
+                        fw += w
+                    acc[self.resolve(b, stats)] += float(w)
+                infl.append(acc)
+            if m.vertex_count > 300 and fw / m.vertex_count > 0.3:   # head and hands, not eyes/lashes
+                self.skin_like[m.material] += 1
+            p = prims[m.material]
+            p["idx"].append(tris + p["n"])
+            p["pos"].append(pos)
+            p["nrm"].append(nrm)
+            p["uv"].append(m.uv)
+            p["inf"] += infl
+            p["n"] += m.vertex_count
+            p["meshes"].append(mi)
+            self.note(f"GH3 mesh {mi}: material {m.material:08x}, {m.vertex_count} verts, {len(tris)} tris "
+                      f"(winding agrees with normals: {agree:.3f}), {len(m.pieces)} weight pieces")
+        self.stats = stats
+        return prims
+
+    def material_name(self, checksum, index):
+        m = self.skin.mat_by_checksum.get(checksum)
+        kind = ""
+        if m is not None and m.template == TEMPLATE_HAIR:
+            kind = "_hair"
+        elif self.skin_like.get(checksum):
+            kind = "_skin"
+        return f"gh3_{self.outfit}_m{index:02d}{kind}"
+
+    def export(self, out_glb):
+        prims = self.build()
+        out_dir = os.path.dirname(os.path.abspath(out_glb))
+        os.makedirs(out_dir, exist_ok=True)
+        stem = f"gh3_{self.outfit}"
+
+        used = set()
+        for p in prims.values():
+            for acc in p["inf"]:
+                used.update(acc)
+        joints = set(used) | set(self.map.values())
+        joints = sorted(joints, key=lambda j: (len(self.rb3.ancestors(j)), j))
+        jindex = {j: i for i, j in enumerate(joints)}
+        jparent = {j: next((a for a in self.rb3.ancestors(j) if a in jindex), None) for j in joints}
+
+        gh3w = self.gh3_joint_worlds(joints)
+        if self.bind == "gh3":
+            jworld = gh3w
+        else:
+            jworld = {j: orthonormal(self.rb3.world[j]) for j in joints}
+        if self.bind == "retarget":
+            xf = self.retarget_transforms(gh3w, joints)
+            for p in prims.values():
+                newpos, newnrm = [], []
+                k = 0
+                for pos, nrm in zip(p["pos"], p["nrm"]):
+                    n = len(pos)
+                    infl = p["inf"][k:k + n]
+                    k += n
+                    M = np.zeros((n, 4, 4))
+                    for v, acc in enumerate(infl):
+                        s = sum(acc.values()) or 1.0
+                        for j, w in acc.items():
+                            M[v] += (w / s) * xf[j]
+                    p4 = np.c_[pos, np.ones(n)]
+                    newpos.append(np.einsum("vi,vij->vj", p4, M)[:, :3])
+                    nn = np.einsum("vi,vij->vj", nrm, np.linalg.inv(M[:, :3, :3]).transpose(0, 2, 1))
+                    newnrm.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9))
+                p["pos"], p["nrm"] = newpos, newnrm
+
+        g = GlbWriter()
+        nodes = []
+        for j in joints:
+            pw = jworld[jparent[j]] if jparent[j] else np.eye(4)
+            nodes.append({"name": j, "matrix": mat_list(jworld[j] @ np.linalg.inv(pw))})
+        for j in joints:
+            if jparent[j]:
+                nodes[jindex[jparent[j]]].setdefault("children", []).append(jindex[j])
+        ibm = np.stack([clean_affine(np.linalg.inv(jworld[j])) for j in joints]).astype(np.float32)
+        ibm_acc = g.accessor(ibm.reshape(len(joints), 16), "MAT4", 5126)
+        roots = [jindex[j] for j in joints if not jparent[j]]
+        skin = {"name": f"{stem}_skin", "joints": list(range(len(joints))),
+                "inverseBindMatrices": ibm_acc, "skeleton": roots[0]}
+
+        img_index, textures, images, materials, mat_index = {}, [], [], [], {}
+        from PIL import Image
+
+        def add_image(key, arr):
+            if key in img_index:
+                return img_index[key]
+            png_path = os.path.join(out_dir, f"{stem}_{key}.png")
+            Image.fromarray(arr, "RGBA" if arr.shape[2] == 4 else "RGB").save(png_path)
+            with open(png_path, "rb") as f:
+                bv = g.view(f.read())
+            images.append({"name": key, "bufferView": bv, "mimeType": "image/png"})
+            textures.append({"source": len(images) - 1, "sampler": 0})
+            img_index[key] = len(textures) - 1
+            return img_index[key]
+
+        def decoded(checksum):
+            t = self.texture(checksum)
+            if t is None:
+                return None, None
+            return t, t.decode()
+
+        def material(checksum):
+            if checksum in mat_index:
+                return mat_index[checksum]
+            m = self.skin.mat_by_checksum.get(checksum)
+            name = self.material_name(checksum, len(materials))
+            gm = {"name": name, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}}
+            texs = m.textures if m else []
+            if m is not None and m.template in TEMPLATE_NDS and len(texs) >= 2:
+                normal_c, diffuse_c = texs[0], texs[1]
+                spec_c = texs[2] if len(texs) > 2 else None
+            else:
+                fmts = [(c, self.texture(c)) for c in texs]
+                if len(fmts) >= 2 and fmts[0][1] and fmts[0][1].gpu_format == gh3tex.GPU_DXN:
+                    normal_c, diffuse_c = texs[0], texs[1]    # the skin-shader order
+                else:
+                    diffuse_c = next((c for c, t in fmts if t and t.gpu_format != gh3tex.GPU_DXN), None)
+                    normal_c = next((c for c, t in fmts if t and t.gpu_format == gh3tex.GPU_DXN), None)
+                spec_c = None
+                self.note(f"material {checksum:08x}: template {m.template if m else 0:08x} not known; "
+                          f"guessed diffuse {diffuse_c or 0:08x}, normal {normal_c or 0:08x}")
+            dt, diff = decoded(diffuse_c) if diffuse_c else (None, None)
+            if diff is None:
+                arr = np.full((4, 4, 3), 128, np.uint8)
+                key = f"m{len(materials):02d}_grey"
+                self.note(f"material {checksum:08x}: no diffuse texture; grey")
+            else:
+                arr, key = diff, f"{diffuse_c:08x}"
+                has_alpha = arr[..., 3].min() < 255
+                if m is not None and m.blend == BLEND_ALPHA and has_alpha:
+                    gm["alphaMode"] = "MASK" if self.alpha == "mask" else "BLEND"
+                    if self.alpha == "mask":
+                        gm["alphaCutoff"] = 0.5
+                else:
+                    arr = np.ascontiguousarray(arr[..., :3])
+                    if has_alpha:
+                        key += "_rgb"
+            gm["pbrMetallicRoughness"]["baseColorTexture"] = {"index": add_image(key, arr)}
+            nt, nm = decoded(normal_c) if normal_c else (None, None)
+            if nm is not None and nt.gpu_format == gh3tex.GPU_DXN:
+                gm["normalTexture"] = {"index": add_image(f"{normal_c:08x}", np.ascontiguousarray(nm[..., :3]))}
+            elif normal_c:
+                self.note(f"material {checksum:08x}: normal slot {normal_c:08x} is not a DXN texture; skipped")
+            if spec_c:
+                st, sp = decoded(spec_c)
+                if sp is not None:
+                    Image.fromarray(sp).save(os.path.join(out_dir, f"{stem}_{spec_c:08x}_spec.png"))
+            gm["doubleSided"] = bool(m is not None and m.flags & 0x1 and m.blend == BLEND_ALPHA)
+            materials.append(gm)
+            mat_index[checksum] = len(materials) - 1
+            self.note(f"material {name}: GH3 {checksum:08x} template "
+                      f"{(m.template if m else 0):08x} blend {m.blend if m else '?'} flags "
+                      f"{(m.flags if m else 0):#x} diffuse {diffuse_c and f'{diffuse_c:08x}'} "
+                      f"({dt.width}x{dt.height} {dt.format_name})" if dt else f"material {name}: GH3 {checksum:08x}")
+            return mat_index[checksum]
+
+        meshes_json, mesh_nodes, inf_hist = [], [], Counter()
+        for checksum, p in sorted(prims.items(), key=lambda kv: kv[1]["meshes"][0]):
+            pos = np.concatenate(p["pos"]).astype(np.float32)
+            nrm = np.concatenate(p["nrm"]).astype(np.float32)
+            uv = np.concatenate(p["uv"]).astype(np.float32)
+            idx = np.concatenate(p["idx"])
+            J = np.zeros((len(pos), 4), np.uint16)
+            Wt = np.zeros((len(pos), 4), np.float32)
+            for i, acc in enumerate(p["inf"]):
+                top = sorted(acc.items(), key=lambda kv: -kv[1])
+                inf_hist[len(top)] += 1
+                top = top[:4]
+                s = sum(w for _, w in top) or 1.0
+                for k, (j, w) in enumerate(top):
+                    J[i, k] = jindex[j]
+                    Wt[i, k] = w / s
+            mi = material(checksum)
+            short = materials[mi]["name"][len(f"gh3_{self.outfit}_"):]
+            node_name = mesh_node_name(f"{self.outfit}_{short}")
+            attrs = {
+                "POSITION": g.accessor(pos, "VEC3", 5126, minmax=True),
+                "NORMAL": g.accessor(nrm, "VEC3", 5126),
+                "TANGENT": g.accessor(tangents(pos.astype(np.float64), nrm.astype(np.float64),
+                                               uv.astype(np.float64), idx).astype(np.float32), "VEC4", 5126),
+                "TEXCOORD_0": g.accessor(uv, "VEC2", 5126),
+                "JOINTS_0": g.accessor(J, "VEC4", 5123),
+                "WEIGHTS_0": g.accessor(Wt, "VEC4", 5126),
+            }
+            itype = 5123 if len(pos) < 65536 else 5125
+            ind = g.accessor(idx.reshape(-1).astype(np.uint16 if itype == 5123 else np.uint32),
+                             "SCALAR", itype, target=34963)
+            meshes_json.append({"name": node_name, "primitives": [
+                {"attributes": attrs, "indices": ind, "material": mi, "mode": 4}]})
+            nodes.append({"name": node_name, "mesh": len(meshes_json) - 1, "skin": 0})
+            mesh_nodes.append(len(nodes) - 1)
+            self.note(f"node {node_name}: GH3 meshes {p['meshes']}, {len(pos)} verts, {len(idx)} tris")
+        self.note("influences per vertex before trimming: " +
+                  ", ".join(f"{k}: {v}" for k, v in sorted(inf_hist.items())))
+        for s, c in sorted(self.stats.items()):
+            self.note(f"remap {s}: {c} influences")
+        gltf = {
+            "asset": {"version": "2.0", "generator": "band3 tools/gh3/gh3gltf.py"},
+            "scene": 0,
+            "scenes": [{"name": stem, "nodes": roots + mesh_nodes}],
+            "nodes": nodes,
+            "meshes": meshes_json,
+            "skins": [skin],
+            "materials": materials,
+            "textures": textures,
+            "images": images,
+            "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
+            "extras": {"gh3_source": os.path.basename(self.path), "bind": self.bind},
+        }
+        g.write(out_glb, gltf)
+        self.note(f"joints {len(joints)}; wrote {out_glb}")
+        return out_glb
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("source")
+    ap.add_argument("out")
+    ap.add_argument("--bind", choices=("gh3", "rb3", "retarget"), default="gh3")
+    ap.add_argument("--alpha", choices=("mask", "blend"), default="mask")
+    ap.add_argument("--skeleton-name")
+    ap.add_argument("--extract", default=DEFAULT_EXTRACT)
+    ap.add_argument("--rb3-skeleton", default=DEFAULT_SKELETON)
+    ap.add_argument("--names", help="QB key -> name list (outside the repo), for the report")
+    a = ap.parse_args()
+    rb3 = Skeleton(a.rb3_skeleton)
+    gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
+    ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
+                  gh3skel.load_names(a.names))
+    ex.export(a.out)
+    rep = os.path.splitext(a.out)[0] + ".report.txt"
+    with open(rep, "w", encoding="utf-8") as f:
+        f.write("\n".join(ex.log) + "\n")
+    print("\n".join(ex.log))
+
+
+if __name__ == "__main__":
+    main()
