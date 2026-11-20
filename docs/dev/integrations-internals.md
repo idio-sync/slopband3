@@ -652,6 +652,14 @@ needs none of this: it lists every source either way.
   and the transform dirtied. Logged once per character: `Custom character: <name> posed on
   its own bone lengths (<n> joints)`, with any joint the skeleton lacks; lines that aren't a
   joint and three numbers are skipped with a warning.
+- The same hook keeps both pelvis height factors of such a character's CharIKScale (`mScale`
+  at +44, which holds the deform's base pelvis height between CaptureBefore and CaptureAfter):
+  its own (what CaptureAfter computes on the own lengths) and RB3's (the deformed pelvis height
+  read before the lengths are set, over that base). A `CharIKScale::Poll` hook (its `this` is
+  the CharPollable at +24) writes RB3's factor while the BandCharacter's instrument type
+  (`SetInstrumentType`'s Symbol at +1516) is `drum`, else its own; the destructor hook (its
+  `this` is +84) forgets the scale. Logged once per instrument type seen: `Custom character on
+  its own lengths plays "<type>"`.
 
 ### Hiding characters
 

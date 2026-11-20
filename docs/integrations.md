@@ -530,7 +530,11 @@ them.
   the joint was bound in the model). band3 sets them when the character's body is shaped,
   before the game measures the pelvis height and the arms for its hand IK, so the clips' pelvis
   height and the hands on the instrument follow the character's own legs and arms. Rock Band
-  3's body animations only turn the limb joints, so they keep working. A character without the
+  3's body animations only turn the limb joints, so they keep working. On drums the character
+  keeps Rock Band 3's pelvis height: the throne doesn't move with leg length, so short legs
+  would sink it into the seat and long ones float it above (the feet still reach the pedals).
+  The pelvis line's height is what stands the character on the floor, so a model whose feet
+  reach below its bind's leg joints (hooves) can carry a taller one. A character without the
   file is posed as before.
 
 Name rules and log lines: [internals](dev/integrations-internals.md#scene-objects-and-custom-characters).

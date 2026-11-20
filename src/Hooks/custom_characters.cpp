@@ -39,6 +39,8 @@ extern "C" void __imp__DirLoader__LoadObjects(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GetPrefabPortraitPath(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__BandCharacter__DeformHead(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__CharIKScale__CaptureAfter(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharIKScale__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharIKScale__dt(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(ObjectDir__Find_RndMesh);
 REX_EXTERN(ObjectDir__Find_RndTransformable);
 REX_EXTERN(RndTransformable__SetDirty_Force);
@@ -92,6 +94,16 @@ constexpr uint32_t kBandCharacter_IKScales = 1576;
 // RndTransformable, as CharBonesMeshes::PoseMeshes writes a bone's position
 constexpr uint32_t kTrans_LocalPos = 76;  // the local Transform's v (x, y, z)
 constexpr uint32_t kTrans_Dirty = 156;
+// CharIKScale, as its CaptureBefore/CaptureAfter read them: mDest (the pelvis;
+// its ObjPtr's object) and mScale (the clips' pelvis height factor)
+constexpr uint32_t kCharIKScale_Dest = 40;
+constexpr uint32_t kCharIKScale_Scale = 44;
+// what Poll's `this` points at (its CharPollable: Poll reads mDest at +16 and
+// mScale at +20) and its destructor's (it stores the vtable at -84)
+constexpr uint32_t kCharIKScale_Pollable = 24;
+constexpr uint32_t kCharIKScale_Dtor = 84;
+// BandCharacter::SetInstrumentType's Symbol (the part it plays: drum, ...)
+constexpr uint32_t kBandCharacter_InstrumentType = 1516;
 
 constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
@@ -426,12 +438,13 @@ std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>> Chara
 
 // Gives a custom character that ships them its own bone lengths: each listed
 // joint's local translation, as CharBonesMeshes::PoseMeshes sets a bone's.
-void ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
+// True if it had any.
+bool ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
     const uint32_t desc = character + kBandCharacter_Desc;
     const char* name = GuestStr(base, Load32(base, desc + kBandCharDesc_Parts + kOutfitPiece_Name));
-    if (!name || !*name || !IsCustomCharacter(name)) return;
+    if (!name || !*name || !IsCustomCharacter(name)) return false;
     const auto joints = CharacterLengths(name);
-    if (!joints) return;
+    if (!joints) return false;
     size_t set = 0;
     std::string missing;
     for (const auto& j : *joints) {
@@ -462,6 +475,34 @@ void ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
         REXLOG_INFO("Custom character: {} posed on its own bone lengths ({} joints{}{})", name, set,
                     missing.empty() ? "" : "; not in the skeleton: ", missing);
     }
+    return set > 0;
+}
+
+// The pelvis height factor of each CharIKScale whose character is posed on its
+// own lengths: `own` (its own legs over RB3's, what CaptureAfter gave) and
+// `rb3` (what it would have been on RB3's lengths). A seated drummer keeps
+// `rb3`: the throne doesn't move with leg length, so the own factor sank short-
+// legged characters into it (Pandora, 5.3 in) and floated long-legged ones over
+// it (Grim Ripper, 4.8 in); the pedal IK takes the feet down to the pedals.
+struct SeatScale {
+    uint32_t character;
+    float own;
+    float rb3;
+};
+std::mutex g_seat_mutex;
+std::unordered_map<uint32_t, SeatScale> g_seat_scales;
+
+float LoadF32(uint8_t* base, uint32_t addr) {
+    return std::bit_cast<float>(Load32(base, addr));
+}
+
+bool InIKScaleList(uint8_t* base, uint32_t character, uint32_t scale) {
+    uint32_t node = Load32(base, character + kBandCharacter_IKScales);
+    for (int i = 0; node && i < 16; i++) {
+        if (Load32(base, node) == scale) return true;
+        node = Load32(base, node + 4);
+    }
+    return false;
 }
 
 }  // namespace
@@ -578,19 +619,65 @@ extern "C" REX_FUNC(BandCharacter__DeformHead) {
 // turn the limb joints (only bone_pelvis gets a position), so the lengths
 // stay. SetDeformation keeps the BandCharacter in r30 across its CaptureAfter
 // loop; it is used only if that character's list holds this CharIKScale.
+// Both factors are kept for the Poll below (mScale holds the deform's base
+// pelvis height between CaptureBefore and CaptureAfter).
 extern "C" REX_FUNC(CharIKScale__CaptureAfter) {
     const uint32_t scale = ctx.r3.u32;
     const uint32_t character = ctx.r30.u32;
-    if (scale && character) {
-        bool ours = false;
-        uint32_t node = Load32(base, character + kBandCharacter_IKScales);
-        for (int i = 0; node && i < 16 && !ours; i++) {
-            ours = Load32(base, node) == scale;
-            node = Load32(base, node + 4);
-        }
-        if (ours) ApplyOwnLengths(ctx, base, character);
+    if (!scale || !character || !InIKScaleList(base, character, scale)) {
+        __imp__CharIKScale__CaptureAfter(ctx, base);
+        return;
     }
+    const uint32_t dest = Load32(base, scale + kCharIKScale_Dest);
+    const float before = LoadF32(base, scale + kCharIKScale_Scale);
+    const float deformed = dest ? LoadF32(base, dest + kTrans_LocalPos + 8) : 0.0f;
+    const bool own = ApplyOwnLengths(ctx, base, character);
     __imp__CharIKScale__CaptureAfter(ctx, base);
+    std::lock_guard lock(g_seat_mutex);
+    if (own && dest && before != 0.0f) {
+        g_seat_scales[scale] = {character, LoadF32(base, scale + kCharIKScale_Scale), deformed / before};
+    } else {
+        g_seat_scales.erase(scale);
+    }
+}
+
+// CharIKScale::Poll(): scales the clips' pelvis height by mScale. A custom
+// character on its own lengths gets its own factor standing and RB3's on drums
+// (see SeatScale).
+extern "C" REX_FUNC(CharIKScale__Poll) {
+    const uint32_t scale = ctx.r3.u32 ? ctx.r3.u32 - kCharIKScale_Pollable : 0;
+    SeatScale seat{};
+    bool found = false;
+    {
+        std::lock_guard lock(g_seat_mutex);
+        if (const auto it = g_seat_scales.find(scale); it != g_seat_scales.end()) {
+            seat = it->second;
+            found = true;
+        }
+    }
+    if (found && InIKScaleList(base, seat.character, scale)) {
+        const char* part = GuestStr(base, Load32(base, seat.character + kBandCharacter_InstrumentType));
+        const bool seated = part && std::strcmp(part, "drum") == 0;
+        {
+            static std::mutex parts_mutex;
+            static std::set<std::string> parts;
+            std::lock_guard lock(parts_mutex);
+            if (parts.insert(part ? part : "").second) {
+                REXLOG_INFO("Custom character on its own lengths plays \"{}\"{}", part ? part : "",
+                            seated ? ": seated, so RB3's pelvis height" : "");
+            }
+        }
+        Store32(base, scale + kCharIKScale_Scale, std::bit_cast<uint32_t>(seated ? seat.rb3 : seat.own));
+    }
+    __imp__CharIKScale__Poll(ctx, base);
+}
+
+extern "C" REX_FUNC(CharIKScale__dt) {
+    {
+        std::lock_guard lock(g_seat_mutex);
+        g_seat_scales.erase(ctx.r3.u32 - kCharIKScale_Dtor);
+    }
+    __imp__CharIKScale__dt(ctx, base);
 }
 
 // DirLoader::LoadObjects(FilePath*, callback, BinStream*): a scene loaded
