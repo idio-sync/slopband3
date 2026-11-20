@@ -14,10 +14,19 @@ uses. Per --char it writes, under <game dir> (band3's game folder or a drop-in f
   char/prefab/images/gen/<prefab>_keep.bmp_xbox      the same, for Rock Band 3 Deluxe's list
   char/main/custom/characters/gen/<prefab>           BandCharDesc: gender, head hidden,
                                                      Rock Band 3's stock instruments
-  char/main/custom/characters/names.txt              the names shown; lines for other prefabs kept
+  char/main/custom/characters/names_gh3.txt          the names shown; lines for other prefabs
+                                                     kept (band3 reads names.txt and every
+                                                     names_*.txt, so GH2's names_gh2.txt
+                                                     sits beside it)
 
 <pak> is the character's pak (`axel_1`, `Axel_1_color2`, ... under <extract>/DATA/COMPRESSED/PAK,
 or a path). Nothing it writes belongs in the repo: it's all from the disc.
+
+- Names: `table()` gives the batch's roster (ROSTER, one entry per outfit in its default
+  colour) its names from GH3's own character profiles in qb.pak (`profiles()`: each
+  character's full name and outfit list, e.g. "Lars Umlaut", "God Of Rock", Lou's outfits
+  "Lou" and "Thick Izzy"): "[GH3] <name>" for outfit 1, "[GH3] <name> 2" for outfit 2
+  (`display_name()`, `NAMES` overrides per pak).
 
 - Portrait: the pak's `.img` is the character's magazine photo, 512x512 DXT5 (tiled), a posed
   shot with the guitar on a stage background. RB3's prefab portraits are 256x512; Deluxe's
@@ -46,9 +55,133 @@ import gh2_meta as gm  # noqa: E402
 
 DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
 FEMALE = {"casey", "judy", "midori", "singer_female"}
-CROP_X = {"axel_1": 200}  # pak (lower case) -> the 256-wide column's left edge in the 512 photo
+# pak (lower case) -> the 256-wide column's left edge in the 512 photo: the face about in the
+# middle (picked by eye from the photos, 2026-11-19)
+CROP_X = {"axel_1": 200, "axel_2": 180, "casey_1": 196, "casey_2": 192, "izzy_1": 200,
+          "izzy_2": 188, "johnny_1": 196, "johnny_2": 216, "judy_1": 220, "judy_2": 200,
+          "lars_1": 192, "lars_2": 212, "midori_1": 200, "midori_2": 200, "xavier_1": 216,
+          "xavier_2": 192, "slash_1": 212, "morello_1": 212, "ripper_1": 172, "rockgod_1": 216,
+          "satan": 200, "satan_2": 192}
 PHOTO_TOP = 32            # rows of transparency above the photo in the 256x512 canvas
 PHOTO_SIZE = 512
+PREFAB = "prefab_gh3_{}"  # .format(pak in lower case)
+NAMES_FILE = "names_gh3.txt"  # band3 reads names.txt and every names_*.txt beside it
+
+# ---- the roster and the names shown ------------------------------------------------------------
+# One entry per outfit, in its default colour (the base pak, not *_color2..4): pak -> (GH3
+# character profile `name`, the outfit's id in that profile's outfit list, None for the
+# characters with one look). The full name and the outfit's place in the list (outfit 1 is
+# the default) come from GH3's own character profiles (profiles()).
+ROSTER = {
+    "axel_1": ("Axel", "axel_01"), "axel_2": ("Axel", "axel_02"),
+    "Casey_1": ("Casey", "casey_01"), "Casey_2": ("Casey", "casey_02"),
+    "Izzy_1": ("Izzy", "izzy_01"), "Izzy_2": ("Izzy", "izzy_02"),
+    "Johnny_1": ("Johnny", "johnny_01"), "Johnny_2": ("Johnny", "johnny_02"),
+    "Judy_1": ("Judy", "judy_01"), "Judy_2": ("Judy", "judy_02"),
+    "Lars_1": ("Lars", "lars_01"), "Lars_2": ("Lars", "lars_02"),
+    "Midori_1": ("Midori", "midori_01"), "Midori_2": ("Midori", "midori_02"),
+    "Xavier_1": ("Xavier", "xavier_01"), "Xavier_2": ("Xavier", "xavier_02"),
+    "Slash_1": ("Slash", None), "Morello_1": ("Morello", None), "Ripper_1": ("Ripper", None),
+    "RockGod_1": ("RockGod", None),
+    "Satan": ("Satan", "satan"), "Satan_2": ("Satan", "satan_puppet"),   # Lou; "Thick Izzy"
+    "Skeleton_1": (None, None),
+}
+# Paks with no character profile: the name shown's base
+NO_PROFILE = {"Skeleton_1": "Skeleton"}
+# Paks whose skeleton isn't found by name: Skeleton_1's mesh fits Judy's guitarist skeleton
+# best (its joints a median 0.6 in from the mesh's weighted parts; gh3_guitar, the fallback,
+# 2.5 in and its hands 20 in off)
+SKELETON = {"skeleton_1": "gh3_guitarist_judy"}
+# Paks whose magazine photo shows someone else (Skeleton_1's is Xavier's): their portrait is
+# the model itself, rendered from the front on RB3's rest skeleton (dropin.py)
+RENDER_PORTRAIT = {"skeleton_1"}
+NAME_FIT = gm.NAME_FIT
+NAMES = {}  # pak (lower case) -> name shown, overriding display_name()
+
+
+def display_name(r):
+    """"[GH3] <full name>" for the default outfit, "[GH3] <full name> 2" for the second (the
+    user's choice, 2026-11-19, the GH2 rule)."""
+    if r["pak"].lower() in NAMES:
+        return NAMES[r["pak"].lower()]
+    return f"[GH3] {r['character']}" + (f" {r['outfit_index'] + 1}" if r["outfit_index"] else "")
+
+
+QB_STRING, QB_WSTRING = 0x83, 0x84
+
+
+def _qb_items(data):
+    """(offset, type, key, value) for every string item of a QB file's structures. An item
+    is 00 <type> 00 00, u32 key, u32 value offset, u32 next; strings sit at the offset."""
+    out = []
+    i = 0
+    while True:
+        i = data.find(b"\x00", i)
+        if i < 0 or i + 16 > len(data):
+            return out
+        t = data[i + 1]
+        if t in (QB_STRING, QB_WSTRING) and data[i + 2:i + 4] == b"\0\0":
+            key, ptr = struct.unpack_from(">II", data, i + 4)
+            if ptr == i + 16:   # the value right after the item: a string item
+                if t == QB_STRING:
+                    end = data.index(b"\0", ptr)
+                    out.append((i, t, key, data[ptr:end].decode("latin-1")))
+                else:
+                    end = ptr
+                    while data[end:end + 2] != b"\0\0":
+                        end += 2
+                    out.append((i, t, key, data[ptr:end].decode("utf-16-be")))
+                i = ptr
+                continue
+        i += 1
+
+
+def profiles(extract=DEFAULT_EXTRACT):
+    """GH3's character profiles from qb.pak: {name: {"fullname": ..., "outfits": [(outfit
+    name, outfit id), ...]}} in the profiles' order. A profile is a `name` string followed by
+    a `fullname` wide string; each outfit a wide `name` followed by its `id` string."""
+    k_name, k_full, k_id = gh3pak.qbkey("name"), gh3pak.qbkey("fullname"), gh3pak.qbkey("id")
+    qb = gh3pak.Pak(os.path.join(extract, "DATA", "COMPRESSED", "PAK", "qb.pak.xen"))
+    want = b"\x00\x84\x00\x00" + struct.pack(">I", k_full)
+    for e in qb.by_ext(".qb"):
+        if want not in e.data:
+            continue
+        items = _qb_items(e.data)
+        out, cur = {}, None
+        for (_, t, k, v), nxt in zip(items, items[1:] + [(0, 0, 0, "")]):
+            if t == QB_STRING and k == k_name and nxt[1] == QB_WSTRING and nxt[2] == k_full:
+                cur = out.setdefault(v, {"fullname": nxt[3], "outfits": []})
+            elif cur is not None and t == QB_WSTRING and k == k_name and nxt[1] == QB_STRING \
+                    and nxt[2] == k_id:
+                cur["outfits"].append((v, nxt[3]))
+        if out:
+            return out
+    raise ValueError("no character profiles (name + fullname) in qb.pak.xen")
+
+
+def table(extract=DEFAULT_EXTRACT, paks=None):
+    """Rows (pak, prefab, character, outfit, outfit_index, outfit_count, gender, name) for the
+    roster (or the paks named), from GH3's profiles."""
+    prof = profiles(extract)
+    rows = []
+    for pak_name, (who, outfit_id) in ROSTER.items():
+        if paks is not None and pak_name.lower() not in {p.lower() for p in paks}:
+            continue
+        p = {"fullname": NO_PROFILE[pak_name], "outfits": []} if who is None else             prof.get(who) or sys.exit(f"GH3 has no character profile {who!r}")
+        ids = [i for _, i in p["outfits"]]
+        if outfit_id is None:
+            index, outfit = 0, ""
+        elif outfit_id in ids:
+            index, outfit = ids.index(outfit_id), p["outfits"][ids.index(outfit_id)][0]
+        else:
+            sys.exit(f"{who}'s profile has no outfit {outfit_id!r} (has {ids})")
+        r = {"pak": pak_name, "dir": pak_name.lower(), "prefab": PREFAB.format(pak_name.lower()),
+             "character": p["fullname"], "profile": who, "outfit": outfit,
+             "outfit_index": index, "outfit_count": max(1, len(ids)),
+             "default_outfit": index == 0, "gender": gender(pak_name)}
+        r["name"] = display_name(r)
+        rows.append(r)
+    return rows
 
 
 def find_pak(arg, extract):
@@ -72,15 +205,31 @@ def gender(pak_name):
 
 
 def photo(pak_path):
-    """The magazine photo: (DXT5 blocks (hb, wb, 16) in PC byte order, RGBA (h, w, 4))."""
+    """The magazine photo as DXT5 blocks (hb, wb, 16) in PC byte order, and RGBA (h, w, 4).
+    Most photos are DXT5; a DXT1 one (Judy, Lars, ...) gets DXT5 blocks with an opaque alpha
+    half and its own colour half where that is four-colour (DXT5's colour half always is),
+    else the block's pixels encoded again."""
     imgs = gh3pak.Pak(pak_path).by_ext(".img")
     if len(imgs) != 1:
         raise ValueError(f"{pak_path}: {len(imgs)} .img entries, expected one")
     t = gh3tex.read_img(imgs[0].data)
-    if t.gpu_format != gh3tex.GPU_DXT5 or (t.width, t.height) != (PHOTO_SIZE, PHOTO_SIZE) or t.endian != 1:
-        raise ValueError(f"{pak_path}: expected a {PHOTO_SIZE}x{PHOTO_SIZE} DXT5 photo, got {t}")
-    blocks = xtex.untile_blocks(t.data, t.width, t.height, xtex.ENC_DXT5, t.tiled)
-    return blocks, t.decode()
+    if t.gpu_format not in (gh3tex.GPU_DXT5, gh3tex.GPU_DXT1) or             (t.width, t.height) != (PHOTO_SIZE, PHOTO_SIZE) or t.endian != 1:
+        raise ValueError(f"{pak_path}: expected a {PHOTO_SIZE}x{PHOTO_SIZE} DXT1/DXT5 photo, got {t}")
+    rgba = t.decode()
+    if t.gpu_format == gh3tex.GPU_DXT5:
+        return xtex.untile_blocks(t.data, t.width, t.height, xtex.ENC_DXT5, t.tiled), rgba
+    b1 = xtex.untile_blocks(t.data, t.width, t.height, xtex.ENC_DXT1, t.tiled)
+    hb, wb = b1.shape[:2]
+    blocks = np.zeros((hb, wb, 16), np.uint8)
+    blocks[..., :2] = 255                             # alpha: both endpoints 255, indices 0
+    blocks[..., 8:] = b1
+    c0 = b1[..., 0].astype(np.int32) | b1[..., 1].astype(np.int32) << 8
+    c1 = b1[..., 2].astype(np.int32) | b1[..., 3].astype(np.int32) << 8
+    for by, bx in zip(*np.nonzero(c0 <= c1)):          # three-colour blocks: encode again
+        px = rgba[by * 4:by * 4 + 4, bx * 4:bx * 4 + 4].reshape(16, 4)
+        blocks[by, bx, 8:] = np.frombuffer(gm.encode_colors([tuple(q[:3]) + (255,) for q in px.tolist()]),
+                                           np.uint8)
+    return blocks, rgba
 
 
 def portrait(pak_path, crop_x=None):
@@ -109,8 +258,23 @@ def portrait(pak_path, crop_x=None):
     return game, deluxe
 
 
+def portrait_from_rgba(rgba):
+    """(the game's portrait, Deluxe's) from a 256x512 RGBA picture, encoded as DXT5."""
+    if rgba.shape[:2] != (gm.CANVAS_H, gm.CANVAS_W):
+        raise ValueError(f"a portrait is {gm.CANVAS_W}x{gm.CANVAS_H}, not {rgba.shape[1]}x{rgba.shape[0]}")
+    level = [tuple(map(tuple, r)) for r in rgba.tolist()]
+    top = gm.encode_dxt5(level)
+    data = [top]
+    for _ in range(gm.GAME_MIPS):
+        level = gm.downsample(level)
+        data.append(gm.encode_dxt5(level))
+    game = gm.header(gm.DXT5, 8, gm.GAME_MIPS, gm.CANVAS_W, gm.CANVAS_H) + b"".join(data)
+    deluxe = gm.header(gm.DXT5, 8, gm.DELUXE_MIPS, gm.CANVAS_W, gm.CANVAS_H) + top
+    return game, deluxe
+
+
 def write_names(path, rows):
-    """names.txt with rows' prefabs (re)written and other prefabs' lines kept."""
+    """A names file with rows' prefabs (re)written and other prefabs' lines kept."""
     mine = {r["prefab"] for r in rows}
     keep = []
     if os.path.isfile(path):
@@ -137,7 +301,7 @@ def write_game(rows, game, extract=DEFAULT_EXTRACT, crop_x=None):
         gm.write(os.path.join(custom, "gen", r["prefab"]), gm.chardesc(r["prefab"], g))
         long = f"  (over {gm.NAME_FIT} characters)" if len(r["name"]) > gm.NAME_FIT else ""
         print(f"{r['prefab']:<24} {pak_stem(pak_path):<16} {g:<7} {r['name']}{long}")
-    write_names(os.path.join(custom, "names.txt"), rows)
+    write_names(os.path.join(custom, NAMES_FILE), rows)
 
 
 def preview(bmp_path, png_path):

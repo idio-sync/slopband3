@@ -19,7 +19,8 @@ read as a reference for the scene and texture layouts; no code from it is used.
 | `bone_map.json` | GH3 → RB3 bone map (QB keys, our descriptions, RB3 targets) |
 | `gh3gltf.py` | glb exporter for glTFMilo (`--bind gh3|rb3|retarget`) |
 | `proportions.py` | GH3 skeleton vs RB3 rest table |
-| `gh3_meta.py` | portraits (from the pak's magazine photo), head-hidden BandCharDescs and names.txt for band3, via `tools/gh2/gh2_meta.py`'s writers |
+| `gh3_meta.py` | portraits (from the pak's magazine photo), head-hidden BandCharDescs and `names_gh3.txt` for band3, via `tools/gh2/gh2_meta.py`'s writers; the batch's roster and its names from GH3's character profiles |
+| `dropin.py` | the whole roster in one run: export, glTFMilo, portraits/descriptions/names, report and contact sheet, laid out as a game folder (`Desktop\rb-imports\gh3-work\dropin\game`) |
 
 Previews use `tools/gh2/render.py` unchanged; validation `node out/gltfval/validate.js`.
 
@@ -99,8 +100,8 @@ own skeleton `gh3_guitarist_axel_2`).
 | Ripper_1 | 6 | 7910 | | gh3_guitarist_ripper | Grim Ripper |
 | RockGod_1 | 10 | 7601 | | gh3_guitarist_rockgod | God of Rock |
 | Satan / Satan_2 | 18 / 5 | 8342 / 3103 | | gh3_guitarist_satan | Lou; Satan_2 uses bones ≤ 67 only |
-| BoneMan_axel / _judy / _Lars / _Xavier | 7 / 2 / 6 / 7 | ~4000 | | ? | weighted to guitar and IK bones too: not the guitarist bone layout (open) |
-| Skeleton_1 | 1 | 9912 | | ? (gh3_guitar fallback) | one mesh, bones ≤ 60 (unchecked) |
+| BoneMan_axel / _judy / _Lars / _Xavier | 7 / 2 / 6 / 7 | ~4000 | | the guitarist's | debug bone figures: a stick per bone, guitar and IK bones included, one 32x32 colour, all UVs 0. Not characters: left out |
+| Skeleton_1 | 1 | 9912 | | gh3_guitarist_judy (best fit) | an anatomical skeleton, no profile; its photo is Xavier's. Fits Judy's skeleton (joints a median 0.6 in from its weighted parts; gh3_guitar 2.5 in, hands 20 in off) |
 | Bassist, Drummer | 4, 2 | 4538, 4675 | | gh3_bassist, gh3_drummer | backing band; pak holds only qb/skin/tex |
 | Singer_Male, Singer_Female, Singer_Brett | 7, 5, 8 | 8016, 5672, 6054 | | gh3_singer_male / _female | Brett = Bret Michaels |
 
@@ -118,7 +119,9 @@ Neversoft's scene format (THAW / THPG family), big-endian:
   material start), u32 0, u32 size, ... +0xCC flags, +0xD4 draw order, blend mode (0 opaque,
   3 alpha blend), bloom, ... +0xE4 u8 alpha cutoff. The texture list is texture keys; for the
   character templates (hair 6f3f03f3, SkinShader 852105c8, SkinShader_VertexColor acd09a98,
-  SkinShaderEnvMap 96a8d9b5, ...) it is **normal, diffuse, specular**. Unknown: f650e1a3 (Judy).
+  SkinShaderEnvMap 96a8d9b5, ...) it is **normal, diffuse, specular**. Two unnamed templates
+  have the same first three slots: f650e1a3 (Judy; a fourth 64x64 DXT5) and dd4d7730
+  (Johnny 1's face; two more maps).
   Axel's list holds one empty material (key 0).
 - After the list: BA BE FA CE, u32 n, n pad bytes, then the CScene: bounds, sphere, mesh count
   at +0x4C, sMesh table offset at +0x80 (all scene offsets are from the CScene start).
@@ -127,7 +130,11 @@ Neversoft's scene format (THAW / THPG family), big-endian:
   u16 vertex count, u32 primitive (6 = strips split by 0x7FFF), +0x40 UV block, +0x4C its
   length, +0x5A UV stride, +0x5C index block, +0x60 vertex block.
 - UV block: 32-byte header, then per vertex 3 × (u, v) **half floats** (12 bytes; the three
-  sets are equal on Axel). No flip needed for glTF.
+  sets are equal on Axel). No flip needed for glTF. With sMesh flag **0x10** (vertex colours;
+  the SkinShader_VertexColor meshes, on every character but Axel, Morello, Ripper and Lou) each
+  record starts with a 4-byte colour (stride 16; the header's element list `03 07 06 0a 05 05
+  05` instead of `03 07 06 05 05 05`); read without that, Judy's UVs were all NaN (her dark
+  face) and the others' garbage. Johnny 1's face has 5 UV sets (stride 20, flags 0x2aa05ee).
 - Index block: 32-byte header (incl. the three piece counts), then u16 strip indices.
 - Vertex block: CA FE BA B4 ×4, u32 0, u32 n1, n2, n3 = pieces with 1, 2, 3 weights. Piece:
   u32 vertex count, u8[4] bone indices **into the skeleton** (no per-mesh palette), 8 bytes,
@@ -286,6 +293,36 @@ under the lids (the singing squint). The old mic hand is a fist of blocky, stepp
 segments; the new hand wraps the mic with separate fingers (smaller than GH3's). The head sits
 lower on the jacket collar (expected, 1.6 in) without looking wrong in the close-ups.
 
+## Batch (2026-11-19)
+
+`python -I tools/gh3/dropin.py` (all of `gh3_meta.ROSTER`; `--no-extract` to skip the GoD;
+`--jobs 4`) builds 23 outfits, each in its default colour, in about a minute: the 16 guitarist
+outfits, Slash, Tom Morello, Grim Ripper, God Of Rock, Lou (`Satan`) and Lou 2 (`Satan_2`, GH3's
+"Thick Izzy" puppet), and Skeleton. Names come from GH3's character profiles in qb.pak (QB
+`name` + `fullname` strings, outfits as wide `name` + `id`): GH3 spells them "Lars Umlaut" and
+"God Of Rock"; Lou's two outfits are `satan` and `satan_puppet`. All converted with
+`[SUCCESS]`, 0 validator errors; 141 MB of milos (1.1-12.7 MB; the big ones are glTFMilo's
+per-material texture copies). BoneMan_* are left out (debug bone figures, not characters).
+
+- Portraits: most photos are DXT1, not DXT5 (Judy, Lars, Midori, ...): their blocks get an
+  opaque alpha half. `CROP_X` per pak centres the face. Skeleton_1's photo is Xavier's, so its
+  portrait is rendered from the model (`RENDER_PORTRAIT`).
+- `names_gh3.txt` beside GH2's `names_gh2.txt` (band3 reads `names.txt` and every
+  `names_*.txt`).
+- The face fit's head drop per outfit is in the report: 0.3 (Midori) to 2.3 in (Johnny) and
+  3.3 in for Lou (his face sits high on a long head). Lip pivots end up 0.5-1.9 in off GH3's
+  (Lars and Lou the most), lids 0.9-1.5 in.
+
+In game (`out/gh3_batch_user_data`, the worktree build, GH2's 19 beside GH3's 23 with
+names and portraits; `--test_random_seed=21`; 20th Century Boy on autoplay): Judy 1 vocals
+(face lit and textured now, eyes in the sockets), Johnny 1 vocals (head sits on the neck, no
+visible drop or gap in close-ups), Slash guitar (hands on the neck, hair and hat fine), God Of
+Rock bass, Axel 1 vocals, and a 3-player song with Lars 2 (vocals), Lou (drums) and Midori 1
+(guitar). Mouths opened cleanly with `--lip-damp 0.5` in every close-up seen; Axel's lids are
+open in neutral close-ups and close in the singing squint, so the low lids seen before were
+the squint animation. Heaps at song start: main 57.5-59.2 of 127.8 MB free, char 21.2-21.9 of
+30.5 MB (the largest free char block fell to 6.3 MB after several loads).
+
 ## Open
 
 - Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
@@ -294,6 +331,7 @@ lower on the jacket collar (expected, 1.6 in) without looking wrong in the close
   the new Axel's lids look low in the singing close-ups (squint or offset, unchecked).
 - Jaw and lip joints stay at RB3's offsets, 0.3-2.4 in from GH3's (Lars 1 the most): the
   mouth's pivots are off; `gh2gltf --lip-damp` has no GH3 twin yet.
-- BoneMan_* skins use guitar/IK bones (another bone layout?); Skeleton_1's skeleton; template
-  f650e1a3 (Judy) and Judy's dark face; NaN UVs in some of Judy's vertices (render warning).
+- Lip damping wasn't A/B tested on GH3 in game (on by default as for GH2; `--lip-damp 0` for
+  the old weights).
+- Our "[GH3] Grim Ripper" has the same name as Deluxe's (`prefab_grim`).
 - The character `.qb` compression, if names/portrait paths are wanted from it.

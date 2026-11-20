@@ -17,7 +17,8 @@ community's notes (NXTools) were read as a reference, nothing copied.
            u32 primitive (6 = strips split by 0x7FFF, 4 = triangles), 20 zero bytes,
            +0x40 i32 uv block, -1, -1, u32 uv block length, 0, 0,
            +0x58 u8, u8 uv flag, u8 uv stride, u8, +0x5C i32 index block, +0x60 i32 vertex block
-    uv     32-byte header, then per vertex `stride` bytes: 16-bit float (u, v) per UV set
+    uv     32-byte header, then per vertex `stride` bytes: 16-bit float (u, v) per UV set,
+           after a 4-byte vertex colour when the sMesh flags have 0x10
     index  32-byte header (12 bytes, u32, u32 x3 piece counts, u32), then u16 indices
     vertex CA FE BA B4 x4, u32 0, u32 n1, n2, n3 (pieces with 1, 2, 3 weights), then pieces:
            u32 vertex count, u8[4] bone indices (into the skeleton), u32, u32, and per vertex
@@ -33,6 +34,7 @@ import sys
 import numpy as np
 
 FACE_STRIP, FACE_TRIS = 6, 4
+FLAG_VERTEX_COLOR = 0x10  # sMesh flags: a 4-byte vertex colour before each vertex's UVs
 
 
 def unpack_normals(p):
@@ -81,12 +83,18 @@ class Mesh:
         self.uv_stride = b[p + 0x5A]
         idx_off, vtx_off = struct.unpack_from(">ii", b, p + 0x5C)
         n = self.vertex_count
-        # UVs
+        # UVs. With flag 0x10 (vertex colours: the SkinShader_VertexColor meshes, e.g. Judy's)
+        # each record starts with a 4-byte colour, then the UV sets (stride 16, not 12; the
+        # block header's element list then has an 0x0A before the three 0x05s).
         uv = np.zeros((n, 2))
-        if uv_off >= 0 and self.uv_stride >= 4:
+        self.colors = None
+        at = 4 if self.flags & FLAG_VERTEX_COLOR else 0
+        if uv_off >= 0 and self.uv_stride >= at + 4:
             base = scene + uv_off + 32
             raw = np.frombuffer(b, np.uint8, n * self.uv_stride, base).reshape(n, self.uv_stride)
-            uv = raw[:, :4].copy().view(">f2").reshape(n, 2).astype(np.float64)
+            uv = raw[:, at:at + 4].copy().view(">f2").reshape(n, 2).astype(np.float64)
+            if at:
+                self.colors = raw[:, :4].copy()
         self.uv = uv
         # indices
         self.indices = np.zeros(0, np.int64)

@@ -25,7 +25,9 @@ Bind modes:
             head joint is bound where those offsets put the eye joints on GH3's eyeball
             centres. Hands are fitted to RB3's finger layout (gh2gltf.hand_fit_transforms;
             --no-hand-fit for GH3's own) and half of the eyeballs' weight goes to the head
-            (--eye-weight). GH3_FORMAT_NOTES.md, "Fixes".
+            (--eye-weight); half of each lip joint's weight goes to the head or jaw
+            (--lip-damp, as gh2gltf's), since the lip joints turn about RB3's pivots, 0.5-1.9
+            in off GH3's. GH3_FORMAT_NOTES.md, "Fixes" and "Batch".
   rb3       joints at RB3's rest pose, mesh unchanged (GH3's shape bending at RB3's pivots).
   retarget  the mesh deformed into RB3's rest pose: each GH3 limb segment is moved onto RB3's
             and scaled along its bone to RB3's length (linear blend skinning with the gh3
@@ -50,6 +52,11 @@ import skin as gh3skin  # noqa: E402
 import tex as gh3tex  # noqa: E402
 from gh2gltf import (DEFAULT_SKELETON, GlbWriter, Skeleton, clean_affine, deform_prims,  # noqa: E402
                      hand_fit_transforms, mat_list, mesh_node_name, orthonormal, swing, tangents)
+from gh2gltf import Exporter as _Gh2Exporter  # noqa: E402
+
+# lip joint -> the RB3 parent that takes --lip-damp of its weight (upper lip and corners the
+# head, lower lip the jaw), as gh2gltf's
+LIP_PARENT = _Gh2Exporter.LIP_PARENT
 
 DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
 BONE_MAP = os.path.join(HERE, "bone_map.json")
@@ -58,8 +65,12 @@ EYES = ("bone_L-eye.mesh", "bone_R-eye.mesh")
 
 # Character material templates whose texture list starts (normal, diffuse, specular): hair,
 # SkinShader, SkinShader_VertexColor, SkinShaderEnvMap (+ _VertexColor), SkinShader_VertexColor_Pass1
-# (template ids as the GH3 modding community's NXTools names them).
-TEMPLATE_NDS = {0x6F3F03F3, 0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, 0x185E808F}
+# (template ids as the GH3 modding community's NXTools names them). Two more seen on the disc
+# with the same first three slots (a DXN normal map, the diffuse, the specular), unnamed:
+# f650e1a3 (Judy's skin and clothes, a fourth 64x64 DXT5 after them) and dd4d7730 (Johnny 1's
+# face, five UV sets, two more maps after them).
+TEMPLATE_NDS = {0x6F3F03F3, 0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, 0x185E808F,
+                0xF650E1A3, 0xDD4D7730}
 TEMPLATE_HAIR = 0x6F3F03F3
 BLEND_ALPHA = 3
 
@@ -112,13 +123,16 @@ def with_rot(rot, pos):
 
 class Exporter:
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
-                 names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True):
+                 names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5):
         self.path = pak_path
         self.rb3 = rb3
         self.bind = bind
         self.alpha = alpha
         self.face_fit = face_fit
         self.eye_weight = eye_weight
+        self.lip_damp = lip_damp
+        self.head_shift = None      # the face fit's move of the head joint (in), if any
+        self.face_offsets = {}      # face joint -> distance from its GH3 bone at the bind (in)
         self.hand_fit = hand_fit
         self.log = log if log is not None else []
         self.names = names or {}
@@ -246,6 +260,7 @@ class Exporter:
                     d = np.mean(ds, axis=0)
                     out[HEAD] = out[HEAD].copy()
                     out[HEAD][3, :3] += d
+                    self.head_shift = d
                     self.note(f"face fit: head joint bound {np.round(d, 2).tolist()} in "
                               f"(|{np.linalg.norm(d):.2f}|) off GH3's head so RB3's eye joints land on "
                               f"GH3's eyeball centres (left/right residual "
@@ -254,6 +269,12 @@ class Exporter:
                 if self.rb3.under_head(j):
                     rel = rbw[j] @ np.linalg.inv(rbw[HEAD])
                     out[j] = orthonormal(rel @ out[HEAD])
+            off = {j: float(np.linalg.norm(out[j][3, :3] - gpos[j])) for j in joints
+                   if self.rb3.under_head(j) and j in gpos}
+            if off:
+                self.face_offsets = off
+                self.note("face joints bound this far from their GH3 bones (in): " +
+                          ", ".join(f"{j[5:-5]} {d:.2f}" for j, d in sorted(off.items())))
         self.swings = swings
         return out
 
@@ -339,6 +360,14 @@ class Exporter:
                             acc[e] -= moved
                             acc[HEAD] += moved
                             stats[f"{e}: {1 - self.eye_weight:.2f} of its weight moved to {HEAD}"] += 1
+                if self.lip_damp > 0:
+                    # the lip joints turn about RB3's pivots, inches off GH3's: as gh2gltf
+                    for j, par in LIP_PARENT.items():
+                        if acc.get(j, 0.0) > 0:
+                            moved = acc[j] * self.lip_damp
+                            acc[j] -= moved
+                            acc[par] += moved
+                            stats[f"lip damp: {self.lip_damp:.2f} of {j} moved to {par}"] += 1
                 infl.append(acc)
             if m.vertex_count > 300 and fw / m.vertex_count > 0.3:   # head and hands, not eyes/lashes
                 self.skin_like[m.material] += 1
@@ -558,12 +587,15 @@ def main():
                          "the head (Deluxe's GH3 Casey: 0.5; 1 = before)")
     ap.add_argument("--no-hand-fit", action="store_true",
                     help="keep GH3's hands and finger joints as they are (before 2026-11-19)")
+    ap.add_argument("--lip-damp", type=float, default=0.5,
+                    help="share of each lip joint's weight moved to the head (upper lip, corners) "
+                         "or the jaw (lower lip), as gh2gltf's; 0 = none (before 2026-11-19)")
     a = ap.parse_args()
     rb3 = Skeleton(a.rb3_skeleton)
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
                   gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,
-                  hand_fit=not a.no_hand_fit)
+                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:
