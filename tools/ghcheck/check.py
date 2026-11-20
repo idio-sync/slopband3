@@ -168,6 +168,34 @@ def summarize(ch, run, pose_list, top_regions=12):
     return score, out, [dict(pp[i], index=i) for i in worst_poses]
 
 
+def build_glb(milo_path, prefab):
+    """The drop-in build's glb for a drop-in milo (<dropin>/game/char/main/custom/characters/
+    gen/<prefab>.milo_xbox -> <dropin>/build/<dir>/<prefab>.glb), or None."""
+    root = milo_path
+    for _ in range(7):
+        root = os.path.dirname(root)
+    dn = prefab.split("_", 2)[2] if prefab.count("_") >= 2 else prefab
+    p = os.path.join(root, "build", dn, prefab + ".glb")
+    return p if os.path.isfile(p) else None
+
+
+def own_lengths(milo_path, prefab, how, rig, gender):
+    """{joint: local translation} for check.py --lengths, or None."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "gh2_lengths", os.path.join(os.path.dirname(HERE), "gh2", "lengths.py"))
+    lengths_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lengths_mod)
+    if how == "sidecar":
+        p = milo_path[:-len(".milo_xbox")] + ".lengths"
+        return lengths_mod.read(p) if os.path.isfile(p) else None
+    glb = build_glb(milo_path, prefab)
+    if not glb:
+        return None
+    return lengths_mod.local_translations(lengths_mod.glb_worlds(glb), lengths_mod.parent_fn(rig),
+                                          lengths_mod.SETS[how], rig.game_rest_worlds(gender, lengths={}))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("prefab", nargs="*")
@@ -184,6 +212,10 @@ def main():
                          "(the other gender's, the skeleton's), as without band3's fix")
     ap.add_argument("--static-only", action="store_true",
                     help="only redo the static checks in existing result.json files")
+    ap.add_argument("--lengths", choices=("sidecar", "full", "partial"),
+                    help="pose on the character's own bone lengths as band3 gives them: its "
+                         "<milo>.lengths sidecar (characters without one are skipped), or the "
+                         "full/partial set (tools/gh2/lengths.py) from the drop-in build's glb")
     a = ap.parse_args()
     rig = rig_mod.Rig()
     cache = poses_mod.ClipCache()
@@ -205,6 +237,12 @@ def main():
         ch = character.Character(path, game, prefab, desc)
         if a.gender:
             ch.gender = a.gender
+        rig.lengths = None
+        if a.lengths:
+            rig.lengths = own_lengths(path, prefab, a.lengths, rig, ch.gender)
+            if rig.lengths is None:
+                print(f"{prefab}: no {a.lengths} lengths, skipped")
+                continue
         if a.static_only:
             rp = os.path.join(a.out, prefab, "result.json")
             if os.path.exists(rp):

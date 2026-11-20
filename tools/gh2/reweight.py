@@ -20,6 +20,9 @@ Rules (a preset name or a JSON file holding a list of them):
       share smoothstep((d - r0) / r1) of the `from` bones' weight (default the clavicles) to
       `to` (default spine3): wings and capes ride rigidly on the upper back, not half on a
       shoulder.
+
+The drop-ins (dropin.py --reweight auto, the default) use "hair" for everyone and "hair+far"
+for GH3's Grim Ripper (AUTO): neither changes a proportion; the sleeve rule made Judy worse.
 """
 import json
 import os
@@ -34,7 +37,16 @@ PRESETS = {
     "sleeves+hair": [{"rule": "sleeves"}, {"rule": "rigid", "match": "hair"}],
     # Grim Ripper's wings and cape: half on a clavicle, half on spine3
     "wings": [{"rule": "far"}, {"rule": "sleeves", "from": ["bone_spine3.mesh"]}],
+    # the drop-ins' defaults (dropin.py): no proportion change, no sleeve moves
+    "hair": [{"rule": "rigid", "match": "hair"}],
+    "hair+far": [{"rule": "rigid", "match": "hair"}, {"rule": "far"}],
 }
+# dropin.py --reweight auto: per prefab, else "hair"
+AUTO = {"prefab_gh3_ripper_1": "hair+far"}
+
+
+def auto(prefab):
+    return AUTO.get(prefab, "hair")
 
 
 def b(name):

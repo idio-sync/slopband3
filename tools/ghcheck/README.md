@@ -13,7 +13,21 @@ python -I tools/ghcheck/check.py --static-only           # redo only the static 
 python -I tools/ghcheck/check.py x --stale-heads          # also the head shapes a pooled character can keep
 python -I tools/ghcheck/report.py                       # report.md + contact_sheet.png
 python -I tools/ghcheck/rb3clip.py <clipset.milo_xbox> [--clip NAME --dump]
+python -I tools/ghcheck/check.py --lengths sidecar|full|partial --out <dir>   # on the character's own bone lengths
+python -I tools/ghcheck/ownlen.py measure|sheets|report  # own lengths: hands, feet, before/after sheets
 ```
+
+`--lengths` poses each character on its own joint offsets (tools/gh2/lengths.py) in place of
+the deform rest's local translations, as band3 does for a custom character that ships a
+`<prefab>.lengths` sidecar (`src/Hooks/custom_characters.cpp`): `sidecar` reads the one
+beside the milo, `full`/`partial` compute that joint set from the drop-in build's glb.
+`ownlen.py measure` plays the body clips on RB3's and the own lengths, with CharIKScale's
+pelvis height scale (`rig.Rig.ikscale`), and reports where the hands land against the IK
+targets (RB3's FK hand, in the guitar's frame or the world) and how far the own arms fall
+short of them, and the GH feet's sole height in the standing clips; `sheets` draws baseline /
+full / partial per character, `report` writes `ownlen.md`. Which channels the clips set:
+every body clip sets `bone_pelvis.pos`; no limb, spine, clavicle, neck or head joint gets a
+position (only IK targets, instrument and mic bones, and one guitar dircut's face bones).
 
 Output (default `C:\Users\Virtual\Desktop\rb-imports\ghcheck`): `<prefab>/result.json`,
 `<prefab>/worstpose_N.png` (face, hands, shoulders in the worst poses; plain | flagged red),
@@ -82,10 +96,21 @@ code copied.
    0.1/0.3, pitch -20..8°, yaw ±20°). Checked against the lids in the venue captures: within
    0.03-0.3 in (expressions and the previous head's sliders account for the rest).
 
-Not simulated: IK (`BandIKEffector`: hands onto mic/neck, feet), `CharLookAt` on collars and
+7. `CharIKScale` (main.milo `pelvis_height.ikscale`, on in the venue): the clips' pelvis height
+   times bone_pelvis's local z after the description's deform over its z at the deform's
+   frame 0 (`CaptureBefore`/`CaptureAfter` in SetDeformation). Off by default in rig.pose
+   (`ikscale=True`; ownlen.py uses it); it only lifts or lowers the whole body.
+
+In the venue the hands are put on the instrument by the rigging dirs' `CharIKHand`s
+(`char/main/rigging/gen/guitar_rh, drum, keyboard, vocal.milo`: fret/pegs/strum targets,
+stick tips, keys, the mic; the drummer's feet onto the pedals), with arm lengths from
+`CharIKHand::MeasureLengths` after the deform. `BandIKEffector` (main.milo) is the closet's
+(`not_venue.weight`).
+
+Not simulated: IK (`CharIKHand`, `BandIKEffector`), `CharLookAt` on collars and
 deltoids, eye darts and jitter, `CharBlendBone` (shoulderTwist1-5), `CharNeckTwist` (no
 converted character weights any of those bones), hair physics, clip blending and
-transitions, `CharIKScale`, the deform's other builds and heights.
+transitions, `CharIKScale` unless asked, the deform's other builds and heights.
 
 Skinning: per mesh bone slot `S = offset @ bone_world` (glTFMilo writes offset = mesh world
 @ inverse(bind world)); `p' = sum_k w_k [p, 1] @ S[slot_k]`, normals with the 3x3 part.

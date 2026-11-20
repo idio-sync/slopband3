@@ -177,6 +177,9 @@ class Rig:
         self._heads = {}
         self._eye_anims = {g: objs.get(f"eyesdeform_{g}.anim", (None, b""))[1] for g in ("male", "female")}
         self._eye_cfg = {}
+        # the character being checked's own lengths (check.py --lengths), used by pose and
+        # game_rest when they aren't given any
+        self.lengths = None
 
     # ------------------------------------------------------------ basics
     def worlds(self, locals_):
@@ -191,15 +194,17 @@ class Rig:
             self._visemes[gender] = rb3clip.load_clipset(self._viseme_path.format(g=gender))
         return self._visemes[gender]
 
-    def game_rest(self, gender, deform_frame=0, shape="own"):
+    def game_rest(self, gender, deform_frame=0, shape="own", lengths=None):
         """Locals as a BandCharacter of this gender stands before any animation: the
-        skeleton, the deform clip's frame, the head shape, the face servo's Base."""
+        skeleton, the deform clip's frame, the head shape, (band3's own lengths,) the face
+        servo's Base."""
         loc = rb3clip.apply_channels(self.rest, self._deform[gender].channel_values(deform_frame))
         loc = self.head_shape(loc, gender, shape)
+        loc = self.with_lengths(loc, self.lengths if lengths is None else lengths)
         return self.face(loc, gender, [])
 
-    def game_rest_worlds(self, gender, deform_frame=0, shape="own"):
-        return self.worlds(self.game_rest(gender, deform_frame, shape))
+    def game_rest_worlds(self, gender, deform_frame=0, shape="own", lengths=None):
+        return self.worlds(self.game_rest(gender, deform_frame, shape, lengths))
 
     def head_shape(self, locals_, gender, shape="own"):
         """BandHeadShaper's bones: "own" (the gender's neutral head shape, what band3 gives a
@@ -288,17 +293,49 @@ class Rig:
         return w
 
 
-    def pose(self, gender, body=None, face=(), eye=None, deform_frame=0):
-        """World matrices: game rest (deform, head shape), then body channel values (dict),
-        face visemes [(name, frame, weight)], CharEyes, the servos.
+    @staticmethod
+    def with_lengths(locals_, lengths):
+        """The character's own joint offsets (tools/gh2/lengths.py's sidecar, {joint: xyz})
+        as the local translations, as band3 sets them after the deform."""
+        if not lengths:
+            return locals_
+        loc = dict(locals_)
+        for j, t in lengths.items():
+            if j in loc:
+                m = loc[j].copy()
+                m[3, :3] = t
+                loc[j] = m
+        return loc
+
+    def ikscale(self, gender, rest_locals, deform_frame=0):
+        """CharIKScale pelvis_height.ikscale (main.milo; on in the venue): the clips' pelvis
+        height times (bone_pelvis's local z after the deform and band3's lengths) / (its z at
+        the deform clip's frame 0), captured in BandCharacter::SetDeformation."""
+        p = "bone_pelvis.mesh"
+        before = rb3clip.apply_channels(self.rest, self._deform[gender].channel_values(0))[p][3, 2]
+        return float(rest_locals[p][3, 2] / before) if abs(before) > 1e-6 else 1.0
+
+    def pose(self, gender, body=None, face=(), eye=None, deform_frame=0, lengths=None, ikscale=False):
+        """World matrices: game rest (deform, head shape, the character's own lengths if
+        given), then body channel values (dict), face visemes [(name, frame, weight)],
+        CharEyes, the servos.
         eye: None (looking straight ahead) or {"look": [pitch, yaw] degrees wanted (the
         look-at clamps them; pitch up +), "shape": a head shape for `head_shape`}. The blink
-        weight CharEyes gets is the Blink viseme's."""
+        weight CharEyes gets is the Blink viseme's.
+        lengths: {joint: local translation} (tools/gh2/lengths.py); ikscale: scale a body
+        clip's pelvis height as CharIKScale does in the venue."""
         eye = eye or {}
         loc = rb3clip.apply_channels(self.rest, self._deform[gender].channel_values(deform_frame))
         loc = self.head_shape(loc, gender, eye.get("shape", "own"))
+        loc = self.with_lengths(loc, self.lengths if lengths is None else lengths)
         if body:
+            s = self.ikscale(gender, loc, deform_frame) if ikscale else 1.0
             loc = rb3clip.apply_channels(loc, body)
+            p = "bone_pelvis.mesh"
+            if s != 1.0 and "bone_pelvis.pos" in body:
+                m = loc[p].copy()
+                m[3, 2] *= s
+                loc[p] = m
         loc = self.face(loc, gender, list(face))
         blink = sum(w for nm, _, w in face if nm == "Blink")
         loc = self.eyes(loc, gender, eye.get("look") or (0.0, 0.0), min(blink, 1.0))

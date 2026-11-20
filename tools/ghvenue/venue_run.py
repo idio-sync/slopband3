@@ -1,0 +1,129 @@
+"""Drive a venue capture run for the Guitar Hero characters (band3's test harness).
+
+    python -I tools/ghvenue/venue_run.py boot  [--port 21239] [--user-data DIR] [--hide FILE]
+    python -I tools/ghvenue/venue_run.py song  NAME [--port 21239] [--venue small_club_15]
+                                               [--caps 8] [--every 600] [--start 600]
+    python -I tools/ghvenue/venue_run.py quit
+
+boot: launches band3 (minimized and muted, --test_random_seed=21), boots to the main hub, puts
+the window off every monitor (menus and captures need it painting) and sets
+hidden_characters from FILE (names separated by ';', e.g. every character but the few to
+put on stage; the game's own 19 can't be hidden). The players' characters are then picked
+by hand in the overshell (pN press start, Characters), checked with screenshots.
+
+song: autoplay, the forced venue, Play Now > Quickplay > 20th Century Boy, each player's
+highlighted part and difficulty (check the part screen's screenshot, NAME_part.png), then
+`capture NAME_NN` at --start + n x --every game frames after the song starts. Captures land
+in screenshots/ beside the exe (game assets: don't copy or commit them); the extra GPU
+variants are deleted.
+
+quit: through the harness.
+"""
+import argparse
+import glob
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+spec = importlib.util.spec_from_file_location("band3ctl", os.path.join(ROOT, "tools", "band3ctl.py"))
+b3 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(b3)
+SHOTS = os.path.join(ROOT, "out", "build", "win-amd64-release", "screenshots")
+
+
+def cmd(conn, line, show=True):
+    r = conn.command(line)
+    if show:
+        print(line[:80], "->", json.dumps(r)[:200], flush=True)
+    if not r.get("ok", False):
+        raise SystemExit(f"failed: {line[:80]}: {r.get('error')}")
+    return r
+
+
+def boot(a):
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "band3ctl.py"), "--port", str(a.port),
+                    "launch", "--user-data", a.user_data, "--", "--test_random_seed=21"], check=True)
+    c = b3.Connection(a.port, timeout=700)
+    cmd(c, "wait screen=splash_screen timeout=180s")
+    cmd(c, "press start until screen=main_hub_screen timeout=90s")
+    c.close()
+    subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "band3ctl.py"), "--port", str(a.port),
+                    "window", "offscreen"], check=True)
+    c = b3.Connection(a.port, timeout=700)
+    if a.hide:
+        with open(a.hide, encoding="utf-8") as f:
+            names = f.read().strip()
+        cmd(c, "set hidden_characters " + names, show=False)
+        print(f"hidden_characters: {names.count(';') + 1} names")
+    cmd(c, "sleep 2s")
+    cmd(c, "screenshot vrun_hub")
+    c.close()
+
+
+def song(a):
+    c = b3.Connection(a.port, timeout=700)
+    cmd(c, "set autoplay true")
+    cmd(c, f"set forced_venue {a.venue}")
+    # Play Now: the hub's first button, whatever the cursor remembers
+    cmd(c, "mouse target 0")
+    cmd(c, "mouse click")
+    cmd(c, "sleep 1500ms")
+    cmd(c, "press green")
+    cmd(c, "sleep 1500ms")
+    cmd(c, "press green until screen=song_select_screen timeout=30s")
+    cmd(c, "sleep 1s")
+    cmd(c, "press down")
+    cmd(c, "press down")
+    cmd(c, "sleep 500ms")
+    cmd(c, "press green until screen=part_difficulty_screen timeout=30s")
+    cmd(c, "sleep 1500ms")
+    cmd(c, f"screenshot {a.name}_part")
+    for p, ok in a.players:
+        pre = "" if p == 1 else f"p{p} "
+        cmd(c, f"{pre}press {ok}")
+        cmd(c, "sleep 700ms")
+        cmd(c, f"{pre}press {ok}")
+        cmd(c, "sleep 900ms")
+    cmd(c, "wait in_game timeout=90s")
+    st = cmd(c, "state", show=False)["state"]
+    print("venue", st.get("venue"), "frame", st.get("frame"), "band", st.get("band"))
+    cmd(c, f"wait frames={a.start} timeout=120s")
+    for n in range(1, a.caps + 1):
+        if n > 1:
+            cmd(c, f"wait frames={a.every} timeout=120s")
+        cmd(c, f"capture {a.name}_{n:02d}")
+        for f in glob.glob(os.path.join(SHOTS, f"{a.name}_{n:02d}.gpu.*.png")):
+            os.remove(f)
+    c.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("what", choices=("boot", "song", "quit"))
+    ap.add_argument("name", nargs="?")
+    ap.add_argument("--port", type=int, default=21239)
+    ap.add_argument("--user-data", default=os.path.join(ROOT, "out", "venue_user_data"))
+    ap.add_argument("--hide")
+    ap.add_argument("--venue", default="small_club_15")
+    ap.add_argument("--caps", type=int, default=8)
+    ap.add_argument("--every", type=int, default=600)
+    ap.add_argument("--start", type=int, default=600)
+    ap.add_argument("--players", default="1:green,2:green,3:a",
+                    help="each player's confirm button on the part screen")
+    a = ap.parse_args()
+    a.players = [(int(x.split(":")[0]), x.split(":")[1]) for x in a.players.split(",")]
+    if a.what == "boot":
+        boot(a)
+    elif a.what == "song":
+        song(a)
+    else:
+        c = b3.Connection(a.port, timeout=60)
+        cmd(c, "quit")
+
+
+if __name__ == "__main__":
+    main()
