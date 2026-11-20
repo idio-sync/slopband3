@@ -61,10 +61,16 @@ SIDE_BOUNDS = ((-50.0, 50.0), (-4.0, 80.0))
 _SKEL = {}
 
 
-def skeleton(path):
-    if path not in _SKEL:
-        _SKEL[path] = gh2gltf.Skeleton(path)
-    return _SKEL[path]
+def skeleton(path, gender=None):
+    """RB3's rest as the game gives a character of this gender (gh2gltf.Skeleton)."""
+    if (path, gender) not in _SKEL:
+        _SKEL[path, gender] = gh2gltf.Skeleton(path, gender)
+    return _SKEL[path, gender]
+
+
+def gender(dn):
+    """gh2_meta's gender of a character dir (alterna1 -> alterna)."""
+    return "female" if re.sub(r"\d+$", "", dn) in gh2_meta.FEMALE else "male"
 
 
 def convert(exe, glb, out_milo, cwd):
@@ -129,7 +135,9 @@ def build_outfit(dn, cfg):
     build = os.path.join(cfg["out"], "build", dn)
     os.makedirs(build, exist_ok=True)
     try:
-        ex = gh2gltf.Exporter(gh2gltf.find_milo(dn, cfg["extract"]), skeleton(cfg["skeleton"]), "gh2")
+        res["gender"] = gender(dn)
+        ex = gh2gltf.Exporter(gh2gltf.find_milo(dn, cfg["extract"]),
+                              skeleton(cfg["skeleton"], res["gender"]), "gh2")
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(ex.log) + "\n")

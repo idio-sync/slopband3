@@ -323,6 +323,25 @@ open in neutral close-ups and close in the singing squint, so the low lids seen 
 the squint animation. Heaps at song start: main 57.5-59.2 of 127.8 MB free, char 21.2-21.9 of
 30.5 MB (the largest free char block fell to 6.3 MB after several loads).
 
+## Gender rest (2026-11-20)
+
+`tools/ghcheck` (an offline replay of RB3's clips on the converted milos) found that the game
+doesn't pose a character on skeleton.milo's rest: `BandCharacter::SetDeformation` applies the
+gender's deform clip (`char/main/shared/gen/deform.milo_xbox`) and the face servo puts the face
+joints at the gender's viseme `Base` every frame. skeleton.milo is the male rest; a female's
+face joints sit 1-1.8 in off it and her finger, hand and arm offsets differ too. Judy 1 was
+bound against the male offsets, so in game her lids, brows and cheeks were dragged about an
+inch (the flat white patch over the eye in vocal close-ups) and her finger joints moved off
+the hand fit (the jagged knuckles). `gh2gltf.Skeleton(path, gender)` now builds the game's rest
+for the gender (`tools/ghcheck/rig.py`), and both drop-ins and `gh3gltf.py`/`gh2gltf.py`
+(`--gender`, default from the meta tables; `skeleton` = the old rest) bind against it. The
+male rest moves by < 0.6 in (the male Base), so male characters barely change on a rebuild.
+Judy 1 rebuilt 2026-11-20 (before: `gh3-work\fix\gender\before`): face and finger joint misfit
+1.24 in → 0. Still open there: body joints stay at GH3's positions by design (gh3 bind), so
+the shoulders tear where the game pulls the upper arm 2.4 in (and knees 4.2 in, female thighs
+are 5.3 in longer than skeleton.milo's); the top's sleeves are weighted to spine3 (torso
+accessories folded) and the upper-arm twists.
+
 ## Open
 
 - Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it

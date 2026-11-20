@@ -590,8 +590,15 @@ def main():
     ap.add_argument("--lip-damp", type=float, default=0.5,
                     help="share of each lip joint's weight moved to the head (upper lip, corners) "
                          "or the jaw (lower lip), as gh2gltf's; 0 = none (before 2026-11-19)")
+    ap.add_argument("--gender", choices=("male", "female", "skeleton"),
+                    help="bind against the game's rest for this gender (deform clip + viseme "
+                         "Base, gh2gltf.Skeleton); default: gh3_meta.gender() of the pak; "
+                         "'skeleton' = skeleton.milo's rest as before 2026-11-20")
     a = ap.parse_args()
-    rb3 = Skeleton(a.rb3_skeleton)
+    if a.gender is None:
+        import gh3_meta
+        a.gender = gh3_meta.gender(os.path.basename(a.source).split(".")[0])
+    rb3 = Skeleton(a.rb3_skeleton, None if a.gender == "skeleton" else a.gender)
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
                   gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,

@@ -69,10 +69,11 @@ DELUXE_IMAGES = gh2d.DELUXE_IMAGES
 _RB3 = {}
 
 
-def rb3_skeleton(path):
-    if path not in _RB3:
-        _RB3[path] = gh3gltf.Skeleton(path)
-    return _RB3[path]
+def rb3_skeleton(path, gender=None):
+    """RB3's rest as the game gives a character of this gender (gh2gltf.Skeleton)."""
+    if (path, gender) not in _RB3:
+        _RB3[path, gender] = gh3gltf.Skeleton(path, gender)
+    return _RB3[path, gender]
 
 
 def build_outfit(pak_name, cfg):
@@ -83,7 +84,9 @@ def build_outfit(pak_name, cfg):
     os.makedirs(build, exist_ok=True)
     try:
         gpak = os.path.join(cfg["extract"], "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
-        ex = gh3gltf.Exporter(gh3gltf.find_pak(pak_name, cfg["extract"]), rb3_skeleton(cfg["skeleton"]),
+        res["gender"] = gh3_meta.gender(pak_name)
+        ex = gh3gltf.Exporter(gh3gltf.find_pak(pak_name, cfg["extract"]),
+                              rb3_skeleton(cfg["skeleton"], res["gender"]),
                               gpak, bind="gh3", skel_name=gh3_meta.SKELETON.get(dn), face_fit="eyes",
                               eye_weight=0.5, hand_fit=True, lip_damp=cfg["lip_damp"])
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))

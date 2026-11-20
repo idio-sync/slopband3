@@ -89,15 +89,32 @@ def find_milo(arg, extract):
 
 
 class Skeleton:
-    """RB3's skeleton rest pose (world matrices) and parent links."""
+    """RB3's skeleton rest pose (world matrices) and parent links.
 
-    def __init__(self, path):
+    With a gender, the rest is the one the game gives a character of that gender, not
+    skeleton.milo's: BandCharacter::SetDeformation poses the gender's deform clip (bone
+    lengths: a female's thighs 5.3 in longer, upper arms set 2.8 in nearer the neck, other
+    finger and hand offsets) and the face servo puts the face joints at the gender's viseme
+    Base (a female's 1-1.8 in off skeleton.milo's). skeleton.milo is the male deform's frame
+    0, so a male rest moves only by the male Base (< 0.6 in). Computed by
+    tools/ghcheck/rig.py (which reads deform.milo and viseme_<gender>.milo beside the
+    skeleton's char/main)."""
+
+    def __init__(self, path, gender=None):
         d = milo.MiloDir(path)
         self.world, self.parent = {}, {}
+        self.gender = gender
         for n in d.names("Trans"):
             o = d.get(n)
             self.world[n] = o["world"]
             self.parent[n] = o["parent"]
+        if gender:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ghcheck"))
+            import rig as ghcheck_rig
+            gw = ghcheck_rig.Rig(path).game_rest_worlds(gender)
+            for n in self.world:
+                if n in gw:
+                    self.world[n] = gw[n]
 
     def ancestors(self, n):
         out = []
@@ -842,8 +859,17 @@ def main():
                          "or the jaw (lower lip); default 0.5, 0 = before 2026-11-19")
     ap.add_argument("--no-hand-fit", action="store_true",
                     help="keep GH2's hands and finger joints as they are (before 2026-11-19)")
+    ap.add_argument("--gender", choices=("male", "female", "skeleton"),
+                    help="bind against the game's rest for this gender (Skeleton); default: "
+                         "gh2_meta.FEMALE of the source's name; 'skeleton' = skeleton.milo's rest "
+                         "as before 2026-11-20")
     a = ap.parse_args()
-    skel = Skeleton(a.skeleton)
+    if a.gender is None:
+        import re
+        import gh2_meta
+        stem = os.path.basename(a.source).split(".")[0]
+        a.gender = "female" if re.sub(r"\d+$", "", stem) in gh2_meta.FEMALE else "male"
+    skel = Skeleton(a.skeleton, None if a.gender == "skeleton" else a.gender)
     ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod, face=a.face,
                   lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit)
     ex.export(a.out)
