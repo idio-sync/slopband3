@@ -1,0 +1,100 @@
+# Steps through the overshell's Characters list (Rock Band 3 Deluxe's session
+# musicians), with a native and an emulated screenshot at each step, to compare
+# the portrait beside the list. Each highlight remakes the one portrait
+# texture (DxTex::SyncBitmap) from char/prefab/images/gen/<name>_keep.bmp_xbox,
+# alternating between two D3D textures at the same two addresses; the native
+# renderer drew the portrait from two steps before until its decoded textures
+# were forgotten there (texture_cache.h). Stock RB3 prefabs, at the list's end
+# in any profile, all showed it, so the steps start at the end.
+# Needs both pictures and a profile at the main hub, on the first visit to the
+# overshell after launch (it keeps its cursor, which the presses rely on):
+#   python tools/band3ctl.py --port 21311 launch --user-data <profile> -- --renderer=both
+#   python tools/band3ctl.py --port 21311 "wait screen=splash_screen timeout=120s; press start; wait screen=main_hub_screen timeout=60s"
+#   python tools/band3ctl.py --port 21311 run tests/game/character_list_portraits.b3t
+#   python tools/portrait_sheet.py <the exe's screenshots folder> sheet.png
+# portrait_sheet.py pairs the shots up and scores each step: a stale portrait
+# scores 20 to 60, a matching one under 6.
+
+expect screen=main_hub_screen
+# the emulated GPU draws every frame, so its picture isn't stale
+set emulated_gpu_while_native full
+
+# the overshell's menu (Start), Characters
+press start
+sleep 1500ms
+press down
+sleep 400ms
+press down
+sleep 400ms
+press green
+sleep 2500ms
+# to the list's end (it doesn't wrap): 90 s is enough for a profile with the
+# RB1/RB2 characters and a few hundred modded ones
+hold down
+wait frames=5400 timeout=150s
+release all
+sleep 1500ms
+screenshot native portraits-00-native
+screenshot emulated portraits-00-emulated
+
+press up
+sleep 1500ms
+screenshot native portraits-01-native
+screenshot emulated portraits-01-emulated
+press up
+sleep 1500ms
+screenshot native portraits-02-native
+screenshot emulated portraits-02-emulated
+press up
+sleep 1500ms
+screenshot native portraits-03-native
+screenshot emulated portraits-03-emulated
+press up
+sleep 1500ms
+screenshot native portraits-04-native
+screenshot emulated portraits-04-emulated
+press up
+sleep 1500ms
+screenshot native portraits-05-native
+screenshot emulated portraits-05-emulated
+press up
+sleep 1500ms
+screenshot native portraits-06-native
+screenshot emulated portraits-06-emulated
+press up
+sleep 1500ms
+screenshot native portraits-07-native
+screenshot emulated portraits-07-emulated
+press up
+sleep 1500ms
+screenshot native portraits-08-native
+screenshot emulated portraits-08-emulated
+press up
+sleep 1500ms
+screenshot native portraits-09-native
+screenshot emulated portraits-09-emulated
+press up
+sleep 1500ms
+screenshot native portraits-10-native
+screenshot emulated portraits-10-emulated
+press up
+sleep 1500ms
+screenshot native portraits-11-native
+screenshot emulated portraits-11-emulated
+press up
+sleep 1500ms
+screenshot native portraits-12-native
+screenshot emulated portraits-12-emulated
+# and back down, to portraits shown before
+press down
+sleep 1500ms
+screenshot native portraits-13-native
+screenshot emulated portraits-13-emulated
+press down
+sleep 1500ms
+screenshot native portraits-14-native
+screenshot emulated portraits-14-emulated
+press down
+sleep 1500ms
+screenshot native portraits-15-native
+screenshot emulated portraits-15-emulated

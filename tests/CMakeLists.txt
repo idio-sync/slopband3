@@ -79,6 +79,7 @@ add_executable(band3_tests
     soft_raster_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
+    texture_cache_test.cpp
     deluxe_own_player_test.cpp
     bitmap_readback_test.cpp
     movie_planes_test.cpp
