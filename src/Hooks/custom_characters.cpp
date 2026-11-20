@@ -6,15 +6,21 @@
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include "custom_characters.h"
 #include "src/Game/classic_characters_model.h"
+#include "src/Game/custom_character_lengths_model.h"
+#include "src/Game/custom_character_names_model.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
 #include "src/Hooks/milo_scene_paths.h"
@@ -31,6 +37,15 @@
 extern "C" void __imp__BandCharDesc__MakeOutfitPath(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__DirLoader__LoadObjects(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GetPrefabPortraitPath(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__BandCharacter__DeformHead(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharIKScale__CaptureAfter(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharIKScale__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharIKScale__dt(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(ObjectDir__Find_RndMesh);
+REX_EXTERN(ObjectDir__Find_RndTransformable);
+REX_EXTERN(RndTransformable__SetDirty_Force);
+REX_EXTERN(ObjectDir__Find_CharClip);
+REX_EXTERN(CharClip__PoseMeshes);
 REX_EXTERN(FilePath__Set);
 REX_EXTERN(FileExists);
 REX_EXTERN(Symbol__Symbol);
@@ -62,6 +77,33 @@ constexpr uint32_t kBinStream_SeekImpl = 10;
 constexpr uint32_t kBinStream_LittleEndian = 4;
 constexpr uint32_t kFileStream_Size = 40;
 constexpr uint32_t kFileStream_Fail = 28;
+
+// BandCharacter, as its DeformHead reads them
+constexpr uint32_t kBandCharacter_Gender = 632;      // Symbol: male, female
+constexpr uint32_t kBandCharacter_OutfitDir = 1424;  // ObjectDir*, the outfit's meshes
+// BandHeadShaper's head dirs (gHeadMale, gHeadFemale: char/main/shared/head_<gender>.milo,
+// loaded at boot), as its Start picks them by gender
+constexpr uint32_t kHeadShaperMale = 0x82CBCDB8;
+constexpr uint32_t kHeadShaperFemale = 0x82CBCDBC;
+constexpr uint32_t kCharClip_Range = 56;  // -> the clip's start beat (its first float)
+// BandCharacter::SetDeformation: its BandCharDesc (ComputeDeformWeights gets
+// this + 616; the gender above is that desc's +0x10) and the CharIKScale list
+// it calls CaptureAfter on (ObjPtrList nodes: object, next)
+constexpr uint32_t kBandCharacter_Desc = 616;
+constexpr uint32_t kBandCharacter_IKScales = 1576;
+// RndTransformable, as CharBonesMeshes::PoseMeshes writes a bone's position
+constexpr uint32_t kTrans_LocalPos = 76;  // the local Transform's v (x, y, z)
+constexpr uint32_t kTrans_Dirty = 156;
+// CharIKScale, as its CaptureBefore/CaptureAfter read them: mDest (the pelvis;
+// its ObjPtr's object) and mScale (the clips' pelvis height factor)
+constexpr uint32_t kCharIKScale_Dest = 40;
+constexpr uint32_t kCharIKScale_Scale = 44;
+// what Poll's `this` points at (its CharPollable: Poll reads mDest at +16 and
+// mScale at +20) and its destructor's (it stores the vtable at -84)
+constexpr uint32_t kCharIKScale_Pollable = 24;
+constexpr uint32_t kCharIKScale_Dtor = 84;
+// BandCharacter::SetInstrumentType's Symbol (the part it plays: drum, ...)
+constexpr uint32_t kBandCharacter_InstrumentType = 1516;
 
 constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
@@ -141,16 +183,53 @@ void SetOutfitPath(PPCContext& ctx, uint8_t* base, uint32_t out, const std::stri
 }
 
 std::atomic<bool> g_head_logged[2];
+std::atomic<bool> g_shape_logged[2];
 
 // the custom characters added to the prefabs, each with a guest copy of its
 // portrait's path, made once and kept
 std::mutex g_mutex;
 std::vector<std::string> g_characters;
 std::unordered_map<std::string, uint32_t> g_portraits;
+// the names shown for them, from the folder's names.txt and names_*.txt
+// (custom_character_names_model.h), each text kept for good: Locale::Localize's
+// hook copies a text into guest memory once per pointer
+std::set<std::string, std::less<>> g_name_texts;
+std::map<std::string, const char*, std::less<>> g_names;
 
 bool IsCustomCharacter(const char* name) {
     std::lock_guard lock(g_mutex);
     return std::find(g_characters.begin(), g_characters.end(), name) != g_characters.end();
+}
+
+// The names the folder's names.txt and names_*.txt give the custom characters
+// added, if there are any (custom_character_names_model.h: names.txt first,
+// the first name for a character wins).
+void LoadCustomCharacterNames() {
+    namespace names = band3::custom_character_names;
+    names::Parsed parsed;
+    std::string read;
+    for (const std::string& file : names::NamesFilesInOrder(band3::GameFolderFiles(names::kFolder))) {
+        const std::string path = std::string(names::kFolder) + "/" + file;
+        const auto bytes = band3::ReadGameFile(path);
+        if (!bytes) continue;
+        const auto one = names::Parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+        if (one.bad_lines) {
+            REXLOG_WARN("Custom character: {} lines of {} aren't \"prefab_name<TAB>name\", so they're skipped",
+                        one.bad_lines, path);
+        }
+        names::MergeInto(parsed, one);
+        read += (read.empty() ? "" : ", ") + file;
+    }
+    std::lock_guard lock(g_mutex);
+    g_names.clear();
+    for (const auto& [prefab, text] : parsed.names) {
+        if (std::find(g_characters.begin(), g_characters.end(), prefab) == g_characters.end()) continue;
+        g_names.emplace(prefab, g_name_texts.insert(text).first->c_str());
+    }
+    if (!g_names.empty()) {
+        REXLOG_INFO("Custom character: {} named by {}/{}", g_names.size(), names::kFolder,
+                    read.find(',') == std::string::npos ? read : "{" + read + "}");
+    }
 }
 
 // Reads a saved BandCharDesc (RB3E's optional gen/<name> beside the scene)
@@ -264,6 +343,7 @@ void AddCustomCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
         }
         REXLOG_INFO("Custom character: {}{}", name, saved ? " (with its saved description)" : "");
     }
+    LoadCustomCharacterNames();
 }
 
 // classic characters (classic_characters_model.h): prefab name -> the name shown
@@ -325,6 +405,106 @@ void AddClassicCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
     if (added) REXLOG_INFO("Classic characters: {} added to the game's characters", added);
 }
 
+// A custom character's own bone lengths (custom_character_lengths_model.h),
+// read from its gen/<name>.lengths once; null when it has none.
+std::mutex g_lengths_mutex;
+std::map<std::string, std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>>> g_lengths;
+
+std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>> CharacterLengths(const std::string& name) {
+    namespace lengths = band3::custom_character_lengths;
+    std::lock_guard lock(g_lengths_mutex);
+    if (auto it = g_lengths.find(name); it != g_lengths.end()) return it->second;
+    std::shared_ptr<const std::vector<lengths::Joint>> joints;
+    std::string folder(kCustomFolder);
+    folder.pop_back();  // its trailing /
+    const std::string path = lengths::SidecarPath(folder, name);
+    if (const auto bytes = band3::ReadGameFile(path)) {
+        auto parsed = lengths::Parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+        if (!parsed.magic) {
+            REXLOG_WARN("Custom character: {} doesn't start with \"{}\", so it's not used", path, lengths::kMagic);
+        } else {
+            if (parsed.bad_lines) {
+                REXLOG_WARN("Custom character: {} lines of {} aren't \"bone_<name>.mesh x y z\", so they're skipped",
+                            parsed.bad_lines, path);
+            }
+            if (!parsed.joints.empty()) {
+                joints = std::make_shared<const std::vector<lengths::Joint>>(std::move(parsed.joints));
+            }
+        }
+    }
+    g_lengths.emplace(name, joints);
+    return joints;
+}
+
+// Gives a custom character that ships them its own bone lengths: each listed
+// joint's local translation, as CharBonesMeshes::PoseMeshes sets a bone's.
+// True if it had any.
+bool ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
+    const uint32_t desc = character + kBandCharacter_Desc;
+    const char* name = GuestStr(base, Load32(base, desc + kBandCharDesc_Parts + kOutfitPiece_Name));
+    if (!name || !*name || !IsCustomCharacter(name)) return false;
+    const auto joints = CharacterLengths(name);
+    if (!joints) return false;
+    size_t set = 0;
+    std::string missing;
+    for (const auto& j : *joints) {
+        PPCContext call = CallContext(ctx, 0x400);
+        call.r3.u64 = character;
+        call.r4.u64 = StackString(ctx, base, 0x300, j.name);
+        call.r5.u64 = 0;
+        ObjectDir__Find_RndTransformable(call, base);
+        const uint32_t t = call.r3.u32;
+        if (!t) {
+            missing += (missing.empty() ? "" : ", ") + j.name;
+            continue;
+        }
+        Store32(base, t + kTrans_LocalPos, std::bit_cast<uint32_t>(j.x));
+        Store32(base, t + kTrans_LocalPos + 4, std::bit_cast<uint32_t>(j.y));
+        Store32(base, t + kTrans_LocalPos + 8, std::bit_cast<uint32_t>(j.z));
+        if (!base[t + kTrans_Dirty]) {
+            call = CallContext(ctx, 0x400);
+            call.r3.u64 = t;
+            RndTransformable__SetDirty_Force(call, base);
+        }
+        set++;
+    }
+    static std::mutex logged_mutex;
+    static std::set<std::string> logged;
+    std::lock_guard lock(logged_mutex);
+    if (logged.insert(name).second) {
+        REXLOG_INFO("Custom character: {} posed on its own bone lengths ({} joints{}{})", name, set,
+                    missing.empty() ? "" : "; not in the skeleton: ", missing);
+    }
+    return set > 0;
+}
+
+// The pelvis height factor of each CharIKScale whose character is posed on its
+// own lengths: `own` (its own legs over RB3's, what CaptureAfter gave) and
+// `rb3` (what it would have been on RB3's lengths). A seated drummer keeps
+// `rb3`: the throne doesn't move with leg length, so the own factor sank short-
+// legged characters into it (Pandora, 5.3 in) and floated long-legged ones over
+// it (Grim Ripper, 4.8 in); the pedal IK takes the feet down to the pedals.
+struct SeatScale {
+    uint32_t character;
+    float own;
+    float rb3;
+};
+std::mutex g_seat_mutex;
+std::unordered_map<uint32_t, SeatScale> g_seat_scales;
+
+float LoadF32(uint8_t* base, uint32_t addr) {
+    return std::bit_cast<float>(Load32(base, addr));
+}
+
+bool InIKScaleList(uint8_t* base, uint32_t character, uint32_t scale) {
+    uint32_t node = Load32(base, character + kBandCharacter_IKScales);
+    for (int i = 0; node && i < 16; i++) {
+        if (Load32(base, node) == scale) return true;
+        node = Load32(base, node + 4);
+    }
+    return false;
+}
+
 }  // namespace
 
 const char* band3::ClassicCharacterName(const char* prefab) {
@@ -332,6 +512,13 @@ const char* band3::ClassicCharacterName(const char* prefab) {
     std::lock_guard lock(g_classic_mutex);
     const auto it = g_classic_names.find(prefab);
     return it == g_classic_names.end() ? nullptr : it->second.c_str();
+}
+
+const char* band3::CustomCharacterDisplayName(const char* prefab) {
+    if (!prefab) return nullptr;
+    std::lock_guard lock(g_mutex);
+    const auto it = g_names.find(std::string_view(prefab));
+    return it == g_names.end() ? nullptr : it->second;
 }
 
 std::vector<std::string> band3::CustomCharacters() {
@@ -373,6 +560,124 @@ extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
         }
     }
     __imp__BandCharDesc__MakeOutfitPath(ctx, base);
+}
+
+// BandCharacter::DeformHead(SyncMeshCB*): the head shape (BandHeadShaper: the
+// description's eye, nose, mouth, chin and brow sliders on the head mesh and on
+// the face bones they move: the eyes' and lids' pivots, the brows' and teeth's).
+// The game shapes only an outfit with a head.mesh, so a prefab that hides its
+// head (the custom characters, Rock Band 3 Deluxe's whole-body ones) keeps the
+// shape its pooled BandCharacter last had: the skeleton's when fresh, else the
+// last stock head's, either gender's. Native view captures showed male
+// characters' eyes 0.9 in low and their lids torn under a female head's shape.
+// Such a character gets its gender's neutral shape here (the head clips' "base",
+// what BandHeadShaper gives sliders at 0.5), the rest tools/gh2 and tools/gh3
+// bind the Guitar Hero characters against.
+extern "C" REX_FUNC(BandCharacter__DeformHead) {
+    const uint32_t self = ctx.r3.u32;
+    __imp__BandCharacter__DeformHead(ctx, base);
+    const uint32_t outfit = self ? Load32(base, self + kBandCharacter_OutfitDir) : 0;
+    if (!outfit) return;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = outfit;
+    call.r4.u64 = StackString(ctx, base, 0x300, "head.mesh");
+    call.r5.u64 = 0;
+    ObjectDir__Find_RndMesh(call, base);
+    if (call.r3.u32) return;  // the game shaped it
+    const char* gender = GuestStr(base, Load32(base, self + kBandCharacter_Gender));
+    const bool female = gender && std::strcmp(gender, "female") == 0;
+    const uint32_t head = Load32(base, female ? kHeadShaperFemale : kHeadShaperMale);
+    if (!head) return;
+    call = CallContext(ctx, 0x400);
+    call.r3.u64 = head;
+    call.r4.u64 = StackString(ctx, base, 0x300, "base");
+    call.r5.u64 = 0;
+    ObjectDir__Find_CharClip(call, base);
+    const uint32_t clip = call.r3.u32;
+    if (!clip) return;
+    const uint32_t range = Load32(base, clip + kCharClip_Range);
+    const float start = range ? std::bit_cast<float>(Load32(base, range)) : 0.0f;
+    call = CallContext(ctx, 0x400);
+    call.r3.u64 = clip;
+    call.r4.u64 = self;
+    call.f1.f64 = double(start);
+    CharClip__PoseMeshes(call, base);
+    if (!g_shape_logged[female].exchange(true)) {
+        REXLOG_INFO("Headless character: given the {} neutral head shape", female ? "female" : "male");
+    }
+}
+
+// CharIKScale::CaptureAfter(): BandCharacter::SetDeformation calls it on each of
+// the character's CharIKScales (main.milo's pelvis_height.ikscale) once the
+// description's deform clip has set the bone lengths, then
+// CharIKHand::MeasureLengths: the scale (the clips' pelvis height x the deformed
+// pelvis height / the base one) and the hand IK's arm lengths are taken from
+// the skeleton as it then stands. A custom character with a gen/<name>.lengths
+// (tools/gh2/lengths.py: the Guitar Hero characters' own joint offsets) gets
+// them here, just before, so it is posed on the body its mesh was bound to and
+// the pelvis height and hand IK follow its legs and arms. RB3's body clips only
+// turn the limb joints (only bone_pelvis gets a position), so the lengths
+// stay. SetDeformation keeps the BandCharacter in r30 across its CaptureAfter
+// loop; it is used only if that character's list holds this CharIKScale.
+// Both factors are kept for the Poll below (mScale holds the deform's base
+// pelvis height between CaptureBefore and CaptureAfter).
+extern "C" REX_FUNC(CharIKScale__CaptureAfter) {
+    const uint32_t scale = ctx.r3.u32;
+    const uint32_t character = ctx.r30.u32;
+    if (!scale || !character || !InIKScaleList(base, character, scale)) {
+        __imp__CharIKScale__CaptureAfter(ctx, base);
+        return;
+    }
+    const uint32_t dest = Load32(base, scale + kCharIKScale_Dest);
+    const float before = LoadF32(base, scale + kCharIKScale_Scale);
+    const float deformed = dest ? LoadF32(base, dest + kTrans_LocalPos + 8) : 0.0f;
+    const bool own = ApplyOwnLengths(ctx, base, character);
+    __imp__CharIKScale__CaptureAfter(ctx, base);
+    std::lock_guard lock(g_seat_mutex);
+    if (own && dest && before != 0.0f) {
+        g_seat_scales[scale] = {character, LoadF32(base, scale + kCharIKScale_Scale), deformed / before};
+    } else {
+        g_seat_scales.erase(scale);
+    }
+}
+
+// CharIKScale::Poll(): scales the clips' pelvis height by mScale. A custom
+// character on its own lengths gets its own factor standing and RB3's on drums
+// (see SeatScale).
+extern "C" REX_FUNC(CharIKScale__Poll) {
+    const uint32_t scale = ctx.r3.u32 ? ctx.r3.u32 - kCharIKScale_Pollable : 0;
+    SeatScale seat{};
+    bool found = false;
+    {
+        std::lock_guard lock(g_seat_mutex);
+        if (const auto it = g_seat_scales.find(scale); it != g_seat_scales.end()) {
+            seat = it->second;
+            found = true;
+        }
+    }
+    if (found && InIKScaleList(base, seat.character, scale)) {
+        const char* part = GuestStr(base, Load32(base, seat.character + kBandCharacter_InstrumentType));
+        const bool seated = part && std::strcmp(part, "drum") == 0;
+        {
+            static std::mutex parts_mutex;
+            static std::set<std::string> parts;
+            std::lock_guard lock(parts_mutex);
+            if (parts.insert(part ? part : "").second) {
+                REXLOG_INFO("Custom character on its own lengths plays \"{}\"{}", part ? part : "",
+                            seated ? ": seated, so RB3's pelvis height" : "");
+            }
+        }
+        Store32(base, scale + kCharIKScale_Scale, std::bit_cast<uint32_t>(seated ? seat.rb3 : seat.own));
+    }
+    __imp__CharIKScale__Poll(ctx, base);
+}
+
+extern "C" REX_FUNC(CharIKScale__dt) {
+    {
+        std::lock_guard lock(g_seat_mutex);
+        g_seat_scales.erase(ctx.r3.u32 - kCharIKScale_Dtor);
+    }
+    __imp__CharIKScale__dt(ctx, base);
 }
 
 // DirLoader::LoadObjects(FilePath*, callback, BinStream*): a scene loaded

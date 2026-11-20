@@ -1,0 +1,418 @@
+# Guitar Hero III (Xbox 360) characters: format notes
+
+Survey of 2026-11-19 for the GH3 half of the Guitar Hero characters pipeline (design:
+[2026-11-19-gh2-characters-design.md](../../docs/superpowers/specs/2026-11-19-gh2-characters-design.md);
+the back half, glb → glTFMilo → band3, is the GH2 one: [GLTFMILO_NOTES.md](../gh2/GLTFMILO_NOTES.md)).
+Notes only: no GH3 data in this repo. Formats were worked out from the disc's files, with the
+GH3 modding community's NXTools (gitgud.io/fretworks/nxtools, Blender add-on, no license file)
+read as a reference for the scene and texture layouts; no code from it is used.
+
+## Tools (all `python -I`, venv `out/gh2venv`)
+
+| file | does |
+|---|---|
+| `extract.py` | pulls the character paks, the QB/debug paks and `ZONES/global.pak/.pab` out of the GoD into `Desktop\rb-imports\extract\x_gh3` (case-insensitive globs; `--all-paks` for everything under PAK) |
+| `pak.py` | `.pak.xen`/`.pab.xen` reader, `qbkey()`; `list` / `extract` |
+| `tex.py` | texture dictionaries (`.tex`) and standalone `.img`; decodes to PNG via `tools/gh2/xtex.py` |
+| `skin.py` | skinned model (`.skin`): materials, meshes, weights, strips |
+| `skeleton.py` | skeletons (`.ske` in global.pak), GH3 → Milo space conversion |
+| `bone_map.json` | GH3 → RB3 bone map (QB keys, our descriptions, RB3 targets) |
+| `gh3gltf.py` | glb exporter for glTFMilo (`--bind gh3|rb3|retarget`) |
+| `proportions.py` | GH3 skeleton vs RB3 rest table |
+| `gh3_meta.py` | portraits (from the pak's magazine photo), head-hidden BandCharDescs and `names_gh3.txt` for band3, via `tools/gh2/gh2_meta.py`'s writers; the batch's roster and its names from GH3's character profiles |
+| `dropin.py` | the whole roster in one run: export, glTFMilo, portraits/descriptions/names, report and contact sheet, laid out as a game folder (`Desktop\rb-imports\gh3-work\dropin\game`) |
+
+Previews use `tools/gh2/render.py` unchanged; validation `node out/gltfval/validate.js`.
+
+```
+python -I tools/gh3/extract.py
+python -I tools/gh3/gh3gltf.py axel_1 <work>/axel_1/prefab_gh3_axel_1.glb [--bind retarget] [--names <work>/gh3_bone_names.txt]
+python -I tools/gh2/render.py <glb> <png> --views front,side --rb3-rest <x_rb3>/char/main/gen/skeleton.milo_xbox [--bend bone_L-foreArm.mesh:80]
+python -I tools/gh3/proportions.py gh3_guitarist_axel --out <work>/axel_1/proportions.md
+```
+
+`--names` takes a `0x<key> <name>` list kept outside the repo (only for the report; built
+from NXTools' GHWT bone list plus hashed guesses: 121 of the 125 guitarist bones resolve).
+
+## The disc
+
+GoD `415607F7\00007000\F49343C0BB4A0BB57CA9.data`, 660 loose files (no ARK). Characters
+live in `DATA/COMPRESSED/PAK/*.pak.xen`; skeletons in `DATA/COMPRESSED/ZONES/global.pak.xen`
+(+ `global.pab.xen`). Every `.pak.xen` / `.pab.xen` is a single raw-deflate stream
+(zlib wbits -15).
+
+## QB keys
+
+Neversoft names everything by QB key: CRC-32 with the reflected polynomial 0xEDB88320,
+initial 0xFFFFFFFF, **no final xor**, of the lower-cased string. `pak.qbkey()`. Extension keys:
+`.tex` 8bfa5e8e, `.skin` 64112e85, `.ske` 7330095c, `.ska` 745dcd45 (animation), `.qb`
+a7f505c4, `.scn` 2c3b5adc, `.img` dad5e950, `.last` 2cb3ef3b. `dbg.pak.xen` holds 1356 `.dbg`
+text files mapping QB-script keys to names (`[Checksums] 0x... name`); no bone names there.
+
+## Pak
+
+Decompressed: a table of 32-byte big-endian entries, then the files. Entry: u32 type key,
+u32 offset (from the entry), u32 size, u32 pak name key, u32 full name key, u32 short name
+key, u32 parent key (e.g. the `.skin` names its `.tex`), u32 flags (0x20: a 0xA0-byte name
+follows; none on this disc). Ends with a `.last` entry. For a `.pak` + `.pab` pair, the `.pab`'s
+bytes follow the `.pak`'s and offsets run on into them.
+
+A character pak (`axel_1`, 8.9 MB decompressed, 45 entries):
+
+| entry | what |
+|---|---|
+| `.qb` (0x118 bytes) | the character's script: model path `models\guitarists\Axel_1`, its `.tex`/`.skin`, a `_Highway` texture and the `images\MagPhotos\...img`. Not plain QB: the body is LZSS-like compressed (flag bytes between literals); not needed |
+| `.tex` (5.8 MB) | texture dictionary for the skin (parent of the `.skin`) |
+| `.skin` (355 KB) | the whole-body model |
+| `.tex` + `.scn` | the character's note-highway texture (a small scene with 2 materials); skip |
+| `.img` (512x512 DXT5) | the character's magazine photo (a posed shot with guitar, square): portrait candidate |
+| 39 `.ska` | face/hand animations (Axel has more than most; Casey's pak has 20 entries) |
+
+`<Name>_anims.pak.xen` (6-9 MB): one `.qb` and ~200 `.ska` (the character's own body
+animations); `perm_anims.pak.xen`: 544 shared `.ska`. Not needed: characters use RB3's
+animations.
+
+## Outfits and colours
+
+Each outfit colour is a **whole separate pak** holding a complete copy of the model: `axel_1`
+(colour 1), `Axel_1_color2..4`. Geometry, weights and vertex order are identical across the four
+(checked for Axel 1: all 14 meshes, positions equal); material keys differ and the clothing's
+diffuse/specular textures are swapped (about 8 of 26 textures differ; the face, hair, normal maps
+and the photo are shared). So the exporter handles a colour by just pointing it at the colour's
+pak; the skeleton is the outfit's (`Axel_1_color3` → `gh3_guitarist_axel`). No shared parts
+between outfits; no in-game tinting needed. Outfit 2 is a different model (`axel_2`: 13 meshes,
+own skeleton `gh3_guitarist_axel_2`).
+
+## Roster (paks with a `.skin`)
+
+| pak | meshes | verts | colours | skeleton | notes |
+|---|---:|---:|---|---|---|
+| axel_1 / axel_2 | 14 / 13 | 6218 / 6649 | +3 each | gh3_guitarist_axel(_2) | Axel Steel |
+| Casey_1 / _2 | 12 / 12 | 8701 / 8046 | +3 each | gh3_guitarist_casey(_2) | |
+| Izzy_1 / _2 | 13 / 12 | 8049 / 8929 | +3 each | gh3_guitarist_izzy(_2) | |
+| Johnny_1 / _2 | 11 / 14 | 9195 / 9592 | +3 each | gh3_guitarist_johnny(_2) | |
+| Judy_1 / _2 | 12 / 14 | 8691 / 8714 | +3 each | gh3_guitarist_judy(_2) | |
+| Lars_1 / _2 | 12 / 18 | 8810 / 10562 | +3 each | gh3_guitarist_lars(_2) | |
+| Midori_1 / _2 | 21 / 17 | 13156 / 13130 | +3 each | gh3_guitarist_midori(_2) | |
+| Xavier_1 / _2 | 15 / 15 | 6462 / 9166 | +3 each | gh3_guitarist_xavier(_2) | |
+| Slash_1 | 16 | 7442 | | gh3_guitarist_slash | boss / unlock |
+| Morello_1 | 6 | 4887 | | gh3_guitarist_morello | Tom Morello |
+| Ripper_1 | 6 | 7910 | | gh3_guitarist_ripper | Grim Ripper |
+| RockGod_1 | 10 | 7601 | | gh3_guitarist_rockgod | God of Rock |
+| Satan / Satan_2 | 18 / 5 | 8342 / 3103 | | gh3_guitarist_satan | Lou; Satan_2 uses bones ≤ 67 only |
+| BoneMan_axel / _judy / _Lars / _Xavier | 7 / 2 / 6 / 7 | ~4000 | | the guitarist's | debug bone figures: a stick per bone, guitar and IK bones included, one 32x32 colour, all UVs 0. Not characters: left out |
+| Skeleton_1 | 1 | 9912 | | gh3_guitarist_judy (best fit) | an anatomical skeleton, no profile; its photo is Xavier's. Fits Judy's skeleton (joints a median 0.6 in from its weighted parts; gh3_guitar 2.5 in, hands 20 in off) |
+| Bassist, Drummer | 4, 2 | 4538, 4675 | | gh3_bassist, gh3_drummer | backing band; pak holds only qb/skin/tex |
+| Singer_Male, Singer_Female, Singer_Brett | 7, 5, 8 | 8016, 5672, 6054 | | gh3_singer_male / _female | Brett = Bret Michaels |
+
+Not characters but with skins: guitars (`les_paul*`, `Explorer_*`, `Morello`, `ripper`, ... about
+80 paks), `Drum_Set001`, `Microphone00x`, crowd (`crowd_ped_*`, `crowd_pedf_*`, `crowd_prison_*`).
+
+## Skin (`.skin`)
+
+Neversoft's scene format (THAW / THPG family), big-endian:
+
+- 0x00 u32 offset of a trailing block (+0x20), then 28 bytes FA AA BA CA.
+- 0x20 material list: u8 version 4, u8 16, u16 count, u32 list size, two u32. Each material:
+  u32 key, u32 name key, 152 zero bytes, then at +0xA0 u32 **template** key, u32 0, u32 vs
+  property count + offset, ps count + offset, **texture count + offset** (offsets from the
+  material start), u32 0, u32 size, ... +0xCC flags, +0xD4 draw order, blend mode (0 opaque,
+  3 alpha blend), bloom, ... +0xE4 u8 alpha cutoff. The texture list is texture keys; for the
+  character templates (hair 6f3f03f3, SkinShader 852105c8, SkinShader_VertexColor acd09a98,
+  SkinShaderEnvMap 96a8d9b5, ...) it is **normal, diffuse, specular**. Two unnamed templates
+  have the same first three slots: f650e1a3 (Judy; a fourth 64x64 DXT5) and dd4d7730
+  (Johnny 1's face; two more maps).
+  Axel's list holds one empty material (key 0).
+- After the list: BA BE FA CE, u32 n, n pad bytes, then the CScene: bounds, sphere, mesh count
+  at +0x4C, sMesh table offset at +0x80 (all scene offsets are from the CScene start).
+- sMesh, 128 bytes: sphere, u16 2, u16 0x42, material key, u32, flags (0x2A05EE on every
+  Axel mesh: weights, 1 tangent, 3 UV sets), u8 single bone (255 = skinned), u16 index count,
+  u16 vertex count, u32 primitive (6 = strips split by 0x7FFF), +0x40 UV block, +0x4C its
+  length, +0x5A UV stride, +0x5C index block, +0x60 vertex block.
+- UV block: 32-byte header, then per vertex 3 × (u, v) **half floats** (12 bytes; the three
+  sets are equal on Axel). No flip needed for glTF. With sMesh flag **0x10** (vertex colours;
+  the SkinShader_VertexColor meshes, on every character but Axel, Morello, Ripper and Lou) each
+  record starts with a 4-byte colour (stride 16; the header's element list `03 07 06 0a 05 05
+  05` instead of `03 07 06 05 05 05`); read without that, Judy's UVs were all NaN (her dark
+  face) and the others' garbage. Johnny 1's face has 5 UV sets (stride 20, flags 0x2aa05ee).
+- Index block: 32-byte header (incl. the three piece counts), then u16 strip indices.
+- Vertex block: CA FE BA B4 ×4, u32 0, u32 n1, n2, n3 = pieces with 1, 2, 3 weights. Piece:
+  u32 vertex count, u8[4] bone indices **into the skeleton** (no per-mesh palette), 8 bytes,
+  then 32-byte vertices: f32 x, y, z; u16 w1, u16 w0 (/65535); u32 normal (11:11:10 signed:
+  x/1024, y/1024, z/512); two u32 packed tangents; BA AD F0 0D. w2 = 1 − w0 − w1. Vertices
+  are numbered in piece order; max 3 influences.
+- Space: **metres, Y up, facing +Z, the character's left at +X** (Axel's bounds:
+  x ±0.93, y 0..1.89, z ±0.26). Strip winding decodes to triangles whose geometric normal
+  agrees with the vertex normals (≥ 99.4%), the same convention as the GH2 glbs.
+
+Axel 1: 14 meshes, 6218 vertices, 8990 triangles; one mesh per material: jeans, belt, belt
+buckle, shirt, vest+jacket, hands, boots, head, eyes, eyelashes (alpha), chest hair (alpha,
+32x32), three hair meshes (alpha). No LOD meshes in the pak.
+
+## Textures (`.tex` dictionary, `.img`)
+
+Header FA CE CA A7 01 1C, u16 count, u32 table offset. Entries (0x28 bytes): u8 10, u8 0x28,
+flags, type, u32 key (what materials name), u16 width/height (twice), mips, depth, DXT n,
+then u32 mip-1 offset (mip 0 runs from the data offset to here), u32 D3D header offset,
+u32 total size (0 in some), u32 data offset. The D3D header is the usual 360 one; its fetch
+constant gives tiled (bit 31 of dword 0, set on all), format (0x52 DXT1, 0x54 DXT5, 0x71 DXN,
+low 6 bits) and endian (8-in-16). Data is **tiled** (XGAddress2DTiledOffset per 4x4 block,
+pitch aligned to 32 blocks, so even a 16x16 texture occupies an 8 KB tile) and 16-bit
+swapped. `.img`: the same entry at offset 0 with data at 0x1000.
+
+Axel 1: 25 textures, 1024x1024 at most (head diffuse/normal/specular); normals are DXN.
+
+## Skeleton (`.ske`, in global.pak)
+
+35 skeletons; names found by hashing (`gh3_guitarist_<name>[_2]` for every guitarist outfit,
+`gh3_guitar`, `gh3_bassist`, `gh3_drummer` (100 bones), `gh3_singer_male` / `_female` (121),
+`gh3_ped` (28); 8 more unnamed small ones, probably props/cameras). Layout in `skeleton.py`:
+bone keys, parent keys, mirror keys and indices, a byte per bone, **inverse bind matrices**
+(row-vector, metres), local translations and quaternions.
+
+All guitarist skeletons, `gh3_guitar` and `gh3_bassist` have the same 125 bones in the same
+order; bone sizes differ a lot per character (shoulder width 10-25 in). Bones: Control_Root
+(at the feet), a pelvis master, pelvis, Thigh/Knee/Ankle/Toe, Stomach_Lower/Upper, Chest,
+Collar/Bicep/Forearm/Palm, Neck/Head, twist bones (Bicep top and middle, wrist, thigh),
+buttock (Split_Ass), knee and elbow helpers, 5 fingers × 3, 30 face bones (jaw, eyes, upper and
+lower lids, mouth corners, lip corners/sides/middles, brows ×5, cheeks ×4, nostrils, tongue),
+foot and hand IK, 15 accessory bones (ACC_01..08 + 15 are Axel's hair strands, 09..14 torso),
+6 guitar bones. Rest pose: arms 45° down (RB3's: 43°).
+
+## Bone map (bone_map.json)
+
+95 of the 125 bones map to RB3 joints, matched by hierarchy and rest position (all the body,
+twists, fingers and the face as below). Unmapped, weights folded into the nearest mapped
+ancestor: Control_Root, thigh twists, the 15 accessory bones (hair → bone_head: Axel's hair is
+rigid with the head; torso accessories → spine2/spine3), foot/hand IK and guitar bones (no
+weights on Axel). On Axel: 895 vertex influences folded (hair ACC_01..08 and 15: 681;
+torso ACC_09..14: 214); every other weighted bone maps directly.
+
+Choices worth knowing:
+- Stomach_Lower/Upper/Chest → spine1/2/3; Collar → clavicle; Bicep → upperArm;
+  Twist_Bicep_Top/Mid → upperTwist1/2; elbow helper → foreTwist1; Twist_Wrist → foreTwist2;
+  knee helper → knee; Split_Ass → butt (bound at RB3's offset from the pelvis, as GH3's sits
+  on the hip joint).
+- Face: Eye → eye, Eyelid_Upper → lid-blink, Eyelid_Lower → eyelid-low-blink, Mouth → lipcorner,
+  lip corners/sides → liptop_/lowlip_ left/right, lip middles → liptop_mid/lowlip_mid, Brow →
+  brow3, Brow_Mid_L/R → brow2, Brow_Mid → brow-mid, Cheek → cheek2, Cheek_Upper → cheek,
+  Nostrils → nose, Tongue → tongue1, Jaw → jaw.
+
+## Binds and proportions
+
+`gh3` bind (default, the GH2-bind equivalent): RB3 joints at their GH3 twins' positions,
+oriented as RB3's rest swung onto GH3's bone directions (feet and head not swung), face joints
+at RB3's head-relative offsets on GH3's head. `retarget`: the mesh is posed into RB3's rest pose
+(the game's own skinning of the gh3 bind) with the clavicle, upper arm, forearm, thigh and shin
+segments scaled along their bones to RB3's lengths, then bound at RB3's rest.
+
+Axel vs RB3 (proportions.py): shoulder width 25.5 vs 14.8 in (+72%), clavicle 12.0 vs 6.2 in,
+upper arm +20%, hand +42%, shin −11%, face larger (eyes 4.4 in above the head joint vs 2.8).
+Casey and Judy are within ±30%. With the gh3 bind on RB3's rest skeleton Axel's upper arms
+sink into the vest; the retarget keeps the arms attached (shoulders narrower, vest kept).
+Either glb converts with MiloGLTFUtils (14 meshes, 14 materials, 28 textures, no warnings).
+
+## In game (Axel 1, 2026-11-19)
+
+Both binds converted (14 meshes, 14 materials, 28 textures, 5.0 MB milo, no warnings), loaded
+(`Custom character: prefab_gh3_axel_1 (with its saved description)`), listed as `[GH3] Axel
+Steel` / `[GH3] Axel RT` with the magazine-photo portrait, and played 20th Century Boy and
+Antibodies to the end on guitar (autoplay), the gh3 bind also on drums and vocals. Stock head
+not loaded; the outfit dir held only the 14 `gltf_` meshes. Heaps at song start: main 56.9-59.1
+of 127.8 MB free, char 21.6-22.9 of 30.5 MB (as with the GH2 characters).
+
+- gh3 bind: broad shoulders and the vest as in GH3, arms attached, hands on the neck and
+  strings, sticks and mic held. The better-looking of the two.
+- retarget: narrower shoulders, arms attached, otherwise the same; no clear gain in shots.
+- Both: eyes show mostly white (the irises turn away: the eye pivots sit ~1.5 in off GH3's
+  eyeballs); jaw and lips move (wide-open singing mouth works, some lip-corner skew); hair rigid
+  with the head; normal/specular maps give the leather jacket its sheen; hands are GH3's
+  low-poly blocky ones, the fingerless glove dark and jagged on the fretting hand.
+
+A Deluxe `mod_nohud` 1 in the test profile's `dx_modifiers.dta` takes the track off for shots.
+
+## Deluxe's GH3 characters as references
+
+Rock Band 3 Deluxe ships two GH3 characters made by its authors, `[GH3] Casey` (prefab
+`prefab_gh_casey`, female) and `[GH3] Grim Ripper` (`prefab_grim`, male), as whole-body scenes
+in the earrings slot: `char/main/earrings/female/gen/case.milo_xbox` and
+`.../male/gen/grim.milo_xbox` in `patch_xbox_0.ark` (read 2026-11-19 with
+`tools/gh2/milo2glb.py`, which turns such a milo back into a skinned glb for `render.py`;
+`milo.py` now reads RB3's Mesh rev 37/38 and Tex rev 11).
+
+Format: uncompressed Milo v28 (magic CABEDEAF) with a `Character` root, Mesh rev 38 with
+mesh-local bone lists and offsets, compressed next-gen vertices (36 bytes, type 1; layout in
+`milo.read_ng_vertices`): the same layout glTFMilo writes, and the names (`Body.011_3.mesh`:
+a second primitive gets `_n`) say it was made with glTFMilo or its predecessor from a Blender
+import of GH3's meshes. No `gltf_` prefix (the head is hidden by the prefab's description).
+Textures at most 512 (DXT1/DXT5, normal maps BC5, a few `_spec`), materials not pre-lit, cull
+off, alpha cut on hair and lashes.
+
+| | Casey | Grim Ripper |
+|---|---|---|
+| source | GH3 `Casey_1` (8704 vertices vs 8701; face and eyes match ours vertex for vertex after a uniform x0.991 and 1.04 in back) | GH3 `Ripper_1` (10855 triangles vs 10873; head = ours x1.042), unwelded (3 vertices per triangle) |
+| bind | its own: joints at hand-placed positions, oriented as RB3's rest (0-5° off except arms 18°); legs moved in to RB3's hip width, arms posed 61° down (GH3 45°), GH3's narrow shoulders kept | **RB3's rest skeleton exactly** (every joint within 0.001 in after the Y-up to Z-up swap); the mesh posed and stretched onto it |
+| eyes | separate eye mesh (130 vertices) weighted **half to `bone_L/R-eye`, half to `bone_head`**; eye joints 0.35 in from GH3's eyeball centres, with the head joint placed so that RB3's head-to-eye offset (0.24 in off) lands there | no eyes (skull) |
+| lids | upper lid weights on `bone_X-lid` (not `-blink`), lower on `bone_X-eyelid-low`; lashes rigid on `bone_X-lid` | - |
+| face | GH3's weights carried over: jaw, lips (`liptop_*`, `lowlip_*`, `lipcorner`), brows; cheeks and nostrils folded into the head; face joints near RB3's head-relative offsets (0.2-0.6 in), not at GH3's face bones (lips 0.9-1.2 in from them) | jaw only (head, jaw, neck, collars) |
+| hands | separate hand meshes, every finger segment weighted (1-4 influences); finger joints in the hand's own layout | the same, every segment |
+| body | RB3 names incl. `bone_X-collar`, `shoulderTwist2-4`, `deltoid`, `foreTwist1/2`; arm and leg segments keep GH3's sizes | posed onto RB3's proportions |
+| hair | one merged rigid mesh on `bone_head` (some `spine3`); no CharHair, no hair bones | cowl on head/neck/shoulders |
+
+How that differs from ours (gh3 bind before 2026-11-19): our face joints sat at RB3's offsets
+from GH3's head joint, so RB3's eye joints were 0.9 in (Casey) to 2.3 in (Johnny) from the
+eyeball centres (Axel 1.8) and the eyeballs, all on the eye joints, swung out of their sockets
+when the game turned the eyes. Deluxe instead moves the head joint so the eye offsets fit,
+and halves the eye rotation. Our hands kept GH3's finger joints while the game puts RB3's
+fingers at RB3's (smaller) offsets from the hand: each finger segment landed 1.5-2.5 in inside
+the palm and the knuckles folded (the jagged hands); on RB3's rest skeleton the old export
+already shows the steps (`render.py --rb3-rest --focus bone_R-hand.mesh:7`). Grim avoids that
+by being bound at RB3's rest; Casey's hands are close to RB3's size. Deluxe's materials and
+textures are simpler than ours (512 cap; ours keep 1024 and the normal maps).
+
+## Fixes (2026-11-19)
+
+`gh3gltf.py` defaults now:
+- `--face-fit eyes`: the head joint is bound where RB3's head-to-eye offsets put the eye
+  joints on GH3's eye bones (the eyeball centres); every face joint at RB3's offsets from it, so
+  the face is still rigid with the head at rest. The cost: the head sits that much lower and
+  back on the neck in game (Axel 1.8 in, Casey 0.8, Judy 1.3, Lars 1.9, Johnny 2.3).
+  `--face-fit rb3` is the old placement.
+- `--eye-weight 0.5`: half of each eyeball's weight moved to the head, as Deluxe's Casey (1 = old).
+- hand fit (`--no-hand-fit` for the old): each hand's vertices are scaled about the hand joint
+  so the knuckle line reaches RB3's (along the palm by the finger roots' distance, across by
+  the knuckle spread), each finger segment moved onto RB3's joint (hand-relative, carried by
+  GH3's hand) and scaled along its bone to RB3's length, and the finger joints bound there. Axel:
+  palm x0.74 long, x0.69 wide. Shared with gh2gltf (`gh2gltf.hand_fit_transforms`).
+
+In game (Axel 1, `[GH3] Axel new` beside `[GH3] Axel old`, 20th Century Boy on vocals twice
+and on guitar, `--test_random_seed=21`, worktree build; the guitar runs' cameras gave no
+fret-hand close-ups, so the hands were judged on the mic hand): the old eyes bulge out of the sockets as
+white rings with the irises rolled away; the new ones sit in the sockets, irises visible
+under the lids (the singing squint). The old mic hand is a fist of blocky, stepped finger
+segments; the new hand wraps the mic with separate fingers (smaller than GH3's). The head sits
+lower on the jacket collar (expected, 1.6 in) without looking wrong in the close-ups.
+
+## Batch (2026-11-19)
+
+`python -I tools/gh3/dropin.py` (all of `gh3_meta.ROSTER`; `--no-extract` to skip the GoD;
+`--jobs 4`) builds 23 outfits, each in its default colour, in about a minute: the 16 guitarist
+outfits, Slash, Tom Morello, Grim Ripper, God Of Rock, Lou (`Satan`) and Lou 2 (`Satan_2`, GH3's
+"Thick Izzy" puppet), and Skeleton. Names come from GH3's character profiles in qb.pak (QB
+`name` + `fullname` strings, outfits as wide `name` + `id`): GH3 spells them "Lars Umlaut" and
+"God Of Rock"; Lou's two outfits are `satan` and `satan_puppet`. All converted with
+`[SUCCESS]`, 0 validator errors; 141 MB of milos (1.1-12.7 MB; the big ones are glTFMilo's
+per-material texture copies). BoneMan_* are left out (debug bone figures, not characters).
+
+- Portraits: most photos are DXT1, not DXT5 (Judy, Lars, Midori, ...): their blocks get an
+  opaque alpha half. `CROP_X` per pak centres the face. Skeleton_1's photo is Xavier's, so its
+  portrait is rendered from the model (`RENDER_PORTRAIT`).
+- `names_gh3.txt` beside GH2's `names_gh2.txt` (band3 reads `names.txt` and every
+  `names_*.txt`).
+- The face fit's head drop per outfit is in the report: 0.3 (Midori) to 2.3 in (Johnny) and
+  3.3 in for Lou (his face sits high on a long head). Lip pivots end up 0.5-1.9 in off GH3's
+  (Lars and Lou the most), lids 0.9-1.5 in.
+
+In game (`out/gh3_batch_user_data`, the worktree build, GH2's 19 beside GH3's 23 with
+names and portraits; `--test_random_seed=21`; 20th Century Boy on autoplay): Judy 1 vocals
+(face lit and textured now, eyes in the sockets), Johnny 1 vocals (head sits on the neck, no
+visible drop or gap in close-ups), Slash guitar (hands on the neck, hair and hat fine), God Of
+Rock bass, Axel 1 vocals, and a 3-player song with Lars 2 (vocals), Lou (drums) and Midori 1
+(guitar). Mouths opened cleanly with `--lip-damp 0.5` in every close-up seen; Axel's lids are
+open in neutral close-ups and close in the singing squint, so the low lids seen before were
+the squint animation. Heaps at song start: main 57.5-59.2 of 127.8 MB free, char 21.2-21.9 of
+30.5 MB (the largest free char block fell to 6.3 MB after several loads).
+
+## Gender rest (2026-11-20)
+
+`tools/ghcheck` (an offline replay of RB3's clips on the converted milos) found that the game
+doesn't pose a character on skeleton.milo's rest: `BandCharacter::SetDeformation` applies the
+gender's deform clip (`char/main/shared/gen/deform.milo_xbox`) and the face servo puts the face
+joints at the gender's viseme `Base` every frame. skeleton.milo is the male rest; a female's
+face joints sit 1-1.8 in off it and her finger, hand and arm offsets differ too. Judy 1 was
+bound against the male offsets, so in game her lids, brows and cheeks were dragged about an
+inch (the flat white patch over the eye in vocal close-ups) and her finger joints moved off
+the hand fit (the jagged knuckles). `gh2gltf.Skeleton(path, gender)` now builds the game's rest
+for the gender (`tools/ghcheck/rig.py`), and both drop-ins and `gh3gltf.py`/`gh2gltf.py`
+(`--gender`, default from the meta tables; `skeleton` = the old rest) bind against it. The
+male rest moves by < 0.6 in (the male Base), so male characters barely change on a rebuild.
+Judy 1 rebuilt 2026-11-20 (before: `gh3-work\fix\gender\before`): face and finger joint misfit
+1.24 in → 0. Still open there: body joints stay at GH3's positions by design (gh3 bind), so
+the shoulders tear where the game pulls the upper arm 2.4 in (and knees 4.2 in, female thighs
+are 5.3 in longer than skeleton.milo's); the top's sleeves are weighted to spine3 (torso
+accessories folded) and the upper-arm twists.
+
+## Head shape and the eyes (2026-11-20)
+
+The venue captures (native view, 4 venues) showed torn lids and eye whites through the face on
+male characters (Axel 1, Johnny Napalm, Lars) that ghcheck didn't flag. In the captures their
+eye pivots (`bone_X-eye-base`, which carries the eye and the upper lid) sat 0.98 in from the
+rest they were bound at: at the female head shape's place, while Judy and Casey sat at the
+male's and Xavier at skeleton.milo's. RB3's `BandCharacter::DeformHead` shapes the head
+(`BandHeadShaper`: `head_<gender>_clips.milo` `base` plus the description's eye, nose, mouth,
+chin and brow sliders, on the head mesh and on the eye-base, lid-blink, eyelid-low-blink,
+brow eyeshape, jaw_base and teeth bones) only for an outfit with a `head.mesh`, so a headless
+prefab kept whatever its pooled BandCharacter last had.
+
+- band3 (`src/Hooks/custom_characters.cpp`) now gives a headless character its gender's
+  neutral shape after DeformHead (checked in game: Axel's and Judy's eye pivots on it to
+  0.00 in).
+- `tools/ghcheck/rig.py` poses that shape in the rest, and so the converters bind against it
+  (`gh2gltf.Skeleton`): GH3 face fits put the eye joints on the eyeballs at the shaped
+  offsets; GH2 lids are bound at them.
+- The descriptions' head sliders are 0.5 (BandHeadShaper's neutral; 0 is each one's far end,
+  e.g. the eyes 0.24 in low), in case the game shapes a head over them (a user's
+  `head_custom.milo`).
+- ghcheck now runs CharEyes (the eye look-at within the eye shape's limits, the game's lid
+  tracking and clamping, read from its code) and flags eyeballs poking through the skin.
+  Left after the rebuild (`Desktopb-imports\ghcheckefore_after.md`): blinks (GH2 lids
+  turn about RB3's eye pivot, inches off GH2's eyeballs; GH3 lids half on their lid bones) and
+  sideways looks on half-weighted GH3 eyeballs (pokes 0.1 in).
+
+## Own bone lengths (2026-11-20)
+
+The gh bind keeps the GH body's proportions while the game drives RB3's bone lengths (the
+gender's deform rest): the mesh was pulled between the two, tearing at shoulders, collars and
+knees. RB3's clips only turn the limb joints (every body clip sets `bone_pelvis.pos`; no spine,
+clavicle, arm, leg, neck or head joint gets a position; only IK targets, instrument and mic
+bones do), so the game can pose each character on its own lengths instead:
+
+- `tools/gh2/lengths.py` writes `gen/<prefab>.lengths` (both drop-ins, `--lengths full`, the
+  default): each body joint's bind position relative to its RB3 parent in the parent's bind
+  frame (pelvis, spine1-3, neck, head, clavicles, upper arms and their twists, forearms and
+  their twists, hands, thighs, knees, ankles, toes; 30 joints; head's RB3 parent bone_head_nod,
+  unbound, is carried at its rest offset). The face (RB3 offsets from the head by design) and
+  fingers (the hand fit binds them at RB3's offsets) are left alone.
+- band3 (`src/Hooks/custom_characters.cpp`, the `CharIKScale::CaptureAfter` hook) sets them
+  after `BandCharacter::SetDeformation` poses the description's deform and before it captures
+  the pelvis height scale (`pelvis_height.ikscale`) and the hand IK's arm lengths
+  (`CharIKHand::MeasureLengths`), so both follow the character: clips' pelvis heights are
+  scaled to its legs, and the venue's CharIKHands (rigging/guitar_rh, drum, keyboard, vocal)
+  put its hands on the neck, strings, sticks and mic with its own arms.
+- Offline (`tools/ghcheck/check.py --lengths`, `ownlen.py`; Desktop\rb-imports\ghcheck\ownlen):
+  the 42 characters' scores sum 9882 -> 5074 (full) / 8145 (partial: clavicles, shoulders and
+  upper arms only); rest tearing from 60-870 in2 to 0-100. Standing feet land within 0.3 in
+  of the floor (median) for all but Lou (-5.5, was -9.4); Judy, Midori, Casey, Axel no longer
+  sink 1.2-3.6 in. Drummers' seats move by the pelvis scale (-5.4 to +4.8 in: GH2 Alterna,
+  Goth 2 lower, Grim, Funk, Punk higher).
+- In game (venue captures out/venue_caps_len, small_club_15, 20th Century Boy; A without the
+  sidecars, B with): the captured bones have the sidecar's lengths (Axel's upper arm 11.96 in,
+  RB3's 6.23), the face joints the same offsets from the head in both; stretched edges per
+  capture Judy 125 -> 58, Lou 171 -> 64, Axel 50 -> 52; Lars's shoulder spikes and arms no
+  longer tear; hands on the neck, strings, sticks and mic for Axel, Lars, Judy, Lou, God of
+  Rock, GH2 Izzy, GH3 Izzy and Slash. Deluxe's GH3 Casey and stock characters aren't touched.
+
+## Open
+
+- Drummers' seat height with the pelvis scale (above); the neck/collar band under Axel's chin
+  still flags at the game's rest with own lengths (the neck's rest turn against the bind's).
+- Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
+  rigid too).
+- The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);
+  the new Axel's lids look low in the singing close-ups (squint or offset, unchecked).
+- Jaw and lip joints stay at RB3's offsets, 0.3-2.4 in from GH3's (Lars 1 the most): the
+  mouth's pivots are off; `gh2gltf --lip-damp` has no GH3 twin yet.
+- Lip damping wasn't A/B tested on GH3 in game (on by default as for GH2; `--lip-damp 0` for
+  the old weights).
+- Our "[GH3] Grim Ripper" has the same name as Deluxe's (`prefab_grim`).
+- The character `.qb` compression, if names/portrait paths are wanted from it.

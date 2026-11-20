@@ -165,6 +165,8 @@ extern "C" REX_FUNC(Locale__Localize)
     if (!label) label = band3::head_to_head::FallbackName(name);
     // a classic (Rock Band 1/2) character's name (custom_characters.h)
     if (!label) label = band3::ClassicCharacterName(name);
+    // a custom character's, from its folder's names.txt (custom_characters.h)
+    if (!label) label = band3::CustomCharacterDisplayName(name);
     // and a classic clothing item's name or description (classic_clothes.h)
     if (!label) label = band3::ClassicClothesText(name);
     if (label) ctx.r3.u64 = GuestText(base, label);

@@ -77,6 +77,7 @@ add_executable(band3_tests
     capture_file_test.cpp
     shade_model_test.cpp
     soft_raster_test.cpp
+    char_inspect_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
     texture_cache_test.cpp
@@ -131,6 +132,8 @@ add_executable(band3_tests
     imported_movies_test.cpp
     imported_content_test.cpp
     classic_characters_test.cpp
+    custom_character_names_test.cpp
+    custom_character_lengths_test.cpp
     classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp

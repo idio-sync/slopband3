@@ -1,0 +1,23 @@
+{ui foreach_screen $screen
+   {$screen foreach_panel $panel
+      {if {$panel loaded_dir}
+         {{$panel loaded_dir} iterate RndDir $b
+            {$b iterate BandCharacter $c
+               {$c iterate RndDir $y
+                  {do
+                     ($n 0)
+                     ($g 0)
+                     ($s 0)
+                     {$y iterate Mesh $m
+                        {set $n {+ $n 1}}
+                        {if {has_substr {$m name} "gltf_"} {set $g {+ $g 1}}}
+                        {if {&& {! {has_substr {$m name} "gltf_"}} {$m get showing}} {set $s {+ $s 1}}}
+                     }
+                     {print_debug {sprint "probe " {$panel name} " " {$c name} " / " {$y name} " meshes " $n " gltf " $g " showing_non_gltf " $s}}
+                  }
+               }
+            }
+         }
+      }
+   }
+}

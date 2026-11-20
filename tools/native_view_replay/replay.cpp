@@ -25,6 +25,9 @@
 //                               [--track-eyes] [--hud-pieces]
 //                               [--track-at x,y,z [--track-layout f,d,p,s]
 //                                [--look-down <deg>] [--track-far <y>]]
+//                               [--pose <pose.json>] [--dump-draws <draws.json> [--dump-brief]]
+//                               [--look ex,ey,ez tx,ty,tz | --look-draw <draw>[:<bone>]
+//                                [--look-dir dx,dy,dz] [--look-dist <d>]] [--fov <deg>]
 //
 // Prints, for each camera, how many of its vertices land in front of the camera
 // and inside the frustum with the matrix as captured and transposed (the back
@@ -191,12 +194,37 @@
 // game's picture shows the track fade out) are from the head, and where
 // vr_hud_split's defaults hang the panel's pieces (PlaceHudPieces); --pick
 // names the draw at that pixel of the left eye.
+// Inspecting characters (char_inspect.h, whose header gives the bone matrices'
+// convention exactly): --pose replaces skinned draws' bone matrices from a
+// JSON file before anything else ({"draws": {"<draw>": [matrix per bone] or
+// {"<bone>": matrix}, "mesh:<hex>": ...}}, a matrix 16 numbers row by row or
+// four rows, row vectors with the translation in the last row and the bind
+// offset already in: the matrices --dump-draws writes). A draw named by its
+// index passes its new bones to the other draws of its mesh that had the same
+// ones (its shadow map pass, its later material passes); a posed mesh's motion
+// blur object pass is left out. --dump-draws writes every skinned draw as
+// JSON: index, mesh, camera, target, owner (the band member or crowd that drew
+// it), vertex, triangle and bone counts, the other draws of the mesh, its
+// world and screen bounds, its bone matrices, each bone's vertices' world
+// centroid, its rest (mesh space) positions, uvs, bone influences and skinned
+// world positions (--dump-brief leaves the per-vertex arrays out), and
+// "checks": the weights' sums and each edge's stretch against its rest length
+// (relative to the median), with the worst edges and where they are: torn
+// spikes stretch edges many times. It goes on to draw as without it.
+// --look puts the world camera at eye looking at the target (world +z up),
+// --look-draw at the centroid of a draw's vertices (or those a bone of it leads
+// most), from --look-dir (target to eye; the game camera's side by default) at
+// --look-dist (default: the vertices fill the view); --fov is the horizontal
+// field of view in degrees (the game camera's by default) and the height
+// follows --size's aspect. Only the world camera's draws are drawn, and depth
+// of field, the motion blur and trails are left out (--post-only names what to
+// keep instead), as they're the game camera's.
 //
 // Build (from the repository root):
 //   clang++ -std=c++20 -O2 -I. tools/native_view_replay/replay.cpp
 //     src/Render/soft_raster.cpp src/Render/shade_model.cpp src/Render/post_model.cpp
 //     src/Render/spot_model.cpp src/Render/capture_file.cpp src/Render/png_writer.cpp
-//     src/Render/vr_pose.cpp -o out/native_view_replay.exe
+//     src/Render/vr_pose.cpp src/Net/json.cpp -o out/native_view_replay.exe
 
 #include <algorithm>
 #include <chrono>
@@ -218,6 +246,7 @@
 #include "src/Render/free_cam.h"
 #include "src/Render/vr_hud.h"
 #include "src/Render/vr_pose.h"
+#include "tools/native_view_replay/char_inspect.h"
 
 using namespace band3::render;
 
@@ -1286,9 +1315,35 @@ int main(int argc, char** argv) {
     vr::TrackLayout track_layout;
     long hud_from = -1;  // --hud-from's, -1 vr::HudBoundary's
     float free_eye[3] = {}, free_at[3] = {}, free_wider = 1;
+    // --pose, --dump-draws, --look (char_inspect.h)
+    std::string pose_path, dump_draws;
+    bool dump_brief = false, look = false, look_dir_set = false;
+    float look_eye[3] = {}, look_at[3] = {}, look_dir[3] = {}, look_dist = 0, look_fov = 0;
+    long look_draw = -1, look_bone = -1;
     for (int i = 3; i < argc; i++) {
         const std::string a = argv[i];
-        if (a == "--transpose") transpose = true;
+        if (a == "--pose" && i + 1 < argc) pose_path = argv[++i];
+        else if (a == "--dump-draws" && i + 1 < argc) dump_draws = argv[++i];
+        else if (a == "--dump-brief") dump_brief = true;
+        else if (a == "--look" && i + 2 < argc) {
+            look = std::sscanf(argv[i + 1], "%f,%f,%f", &look_eye[0], &look_eye[1], &look_eye[2]) == 3 &&
+                   std::sscanf(argv[i + 2], "%f,%f,%f", &look_at[0], &look_at[1], &look_at[2]) == 3;
+            i += 2;
+            if (!look) {
+                std::fprintf(stderr, "--look takes ex,ey,ez tx,ty,tz\n");
+                return 2;
+            }
+        }
+        else if (a == "--look-draw" && i + 1 < argc) {
+            char* end = nullptr;
+            look_draw = std::strtol(argv[++i], &end, 0);
+            if (end && *end == ':') look_bone = std::strtol(end + 1, nullptr, 0);
+        }
+        else if (a == "--look-dir" && i + 1 < argc)
+            look_dir_set = std::sscanf(argv[++i], "%f,%f,%f", &look_dir[0], &look_dir[1], &look_dir[2]) == 3;
+        else if (a == "--look-dist" && i + 1 < argc) look_dist = std::strtof(argv[++i], nullptr);
+        else if (a == "--fov" && i + 1 < argc) look_fov = std::strtof(argv[++i], nullptr);
+        else if (a == "--transpose") transpose = true;
         else if (a == "--per-cam") per_cam = true;
         else if (a == "--list") list = true;
         else if (a == "--compare" && i + 1 < argc) compare = argv[++i];
@@ -1414,6 +1469,61 @@ int main(int argc, char** argv) {
         else if (a == "--hud-from" && i + 1 < argc) hud_from = std::strtol(argv[++i], nullptr, 0);
     }
     if (free_cam || world_only) ApplyFreeCam(*fc, free_cam, free_eye, free_at, free_wider, world_only);
+
+    // the characters' inspection (char_inspect.h): the pose first, so the
+    // camera frames and the dump shows the posed draws
+    if (!pose_path.empty()) {
+        std::FILE* pf = std::fopen(pose_path.c_str(), "rb");
+        if (!pf) {
+            std::fprintf(stderr, "can't read %s\n", pose_path.c_str());
+            return 1;
+        }
+        std::string text;
+        char buf[65536];
+        for (size_t n; (n = std::fread(buf, 1, sizeof(buf), pf)) > 0;) text.append(buf, n);
+        std::fclose(pf);
+        const inspect::PoseResult pr = inspect::ApplyPose(*fc, text);
+        if (!pr.error.empty()) {
+            std::fprintf(stderr, "--pose %s: %s\n", pose_path.c_str(), pr.error.c_str());
+            return 1;
+        }
+        std::printf("pose: %zu bone matrices given, %zu draws of %zu meshes posed, %zu motion blur "
+                    "object entries left out\n",
+                    pr.bones_changed, pr.draws_changed, pr.meshes.size(), pr.velocity_dropped);
+    }
+    if (look || look_draw >= 0) {
+        const float aspect = float(o.width) / float(std::max(o.height, 1u));
+        if (!look) {
+            std::string err;
+            if (!inspect::FrameDraw(*fc, size_t(look_draw), look_bone, look_dir_set ? look_dir : nullptr,
+                                    look_dist, look_fov, aspect, look_eye, look_at, err)) {
+                std::fprintf(stderr, "--look-draw: %s\n", err.c_str());
+                return 1;
+            }
+        }
+        const inspect::Look l = inspect::ApplyLook(*fc, look_eye, look_at, look_fov, aspect);
+        if (!l.ok) {
+            std::fprintf(stderr, "--look: %s\n", l.error.c_str());
+            return 1;
+        }
+        std::printf("look: world cam %08X from %.2f,%.2f,%.2f at %.2f,%.2f,%.2f, %.1f x %.1f degrees; "
+                    "%d draws moved, %d of other cameras left out\n",
+                    l.cam, l.eye[0], l.eye[1], l.eye[2], l.at[0], l.at[1], l.at[2], l.hfov, l.vfov,
+                    l.moved, l.emptied);
+        // the game camera's own effects don't belong to this one
+        if (!o.post_only)
+            o.post_only = post::kPostEveryEffect & ~(post::kPostDof | post::kPostVelocity | post::kPostTrails);
+    }
+    if (!dump_draws.empty()) {
+        std::FILE* df = std::fopen(dump_draws.c_str(), "wb");
+        if (!df) {
+            std::fprintf(stderr, "can't write %s\n", dump_draws.c_str());
+            return 1;
+        }
+        const size_t n = inspect::WriteDrawsJson(df, *fc, argv[1], !dump_brief);
+        std::fclose(df);
+        std::printf("%s: %zu skinned draws\n", dump_draws.c_str(), n);
+    }
 
     if (scale) {
         if (!(scale > 0) || scale > 8) {

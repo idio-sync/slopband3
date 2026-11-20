@@ -1,0 +1,92 @@
+// Checks the custom character bone lengths sidecar (src/Game/custom_character_lengths_model.h).
+
+#include <ostream>  // doctest prints std::string with it
+#include <doctest/doctest.h>
+#include <string>
+#include "src/Game/custom_character_lengths_model.h"
+
+using namespace band3::custom_character_lengths;
+
+TEST_CASE("custom character lengths: a file as tools/gh2/lengths.py writes it") {
+    const auto p = Parse(
+        "# prefab_gh3_axel_1.glb, full set\n"
+        "# joint local translation (x y z, inches) in its RB3 parent's frame: tools/gh2/lengths.py\n"
+        "band3-lengths 1\n"
+        "bone_pelvis.mesh -0.0000 0.9700 36.2500\n"
+        "bone_L-upperArm.mesh 11.9600 -0.0000 0.0000\r\n"
+        "bone_R-thigh.mesh -1.4000 0.5400 -3.6900\n");
+    CHECK(p.magic);
+    CHECK(p.bad_lines == 0);
+    REQUIRE(p.joints.size() == 3);
+    CHECK(p.joints[0].name == "bone_pelvis.mesh");
+    CHECK(p.joints[0].z == doctest::Approx(36.25f));
+    CHECK(p.joints[1].name == "bone_L-upperArm.mesh");
+    CHECK(p.joints[1].x == doctest::Approx(11.96f));
+    CHECK(p.joints[2].x == doctest::Approx(-1.4f));
+    CHECK(p.joints[2].z == doctest::Approx(-3.69f));
+}
+
+TEST_CASE("custom character lengths: no magic line, nothing") {
+    CHECK_FALSE(Parse("bone_pelvis.mesh 0 0 36\n").magic);
+    CHECK(Parse("bone_pelvis.mesh 0 0 36\n").joints.empty());
+    CHECK(Parse("band3-lengths 2\nbone_pelvis.mesh 0 0 36\n").joints.empty());
+    CHECK(Parse("").joints.empty());
+    CHECK(Parse("# only a comment\n\n").joints.empty());
+}
+
+TEST_CASE("custom character lengths: bad lines are skipped and counted") {
+    const auto p = Parse(
+        "band3-lengths 1\n"
+        "bone_spine1.mesh 3.35 -0.03 0\n"
+        "bone_spine2.mesh 5.12 0\n"             // two numbers
+        "bone_spine3.mesh 5.12 0 0 7\n"         // four
+        "spine3 5 0 0\n"                         // not a bone_*.mesh
+        "bone_neck.mesh nan 0 0\n"               // not a number
+        "bone_neck.mesh inf 0 0\n"
+        "bone_neck.mesh 0x10 0 0\n"
+        "bone_head.mesh 500 0 0\n"               // farther than kMaxOffset
+        "bone_spine1.mesh 9 9 9\n"               // named twice: the first wins
+        "bone_a/../b.mesh 1 1 1\n"
+        "bone_neck.mesh 12.18 -1.25 0\n");
+    CHECK(p.bad_lines == 9);
+    REQUIRE(p.joints.size() == 2);
+    CHECK(p.joints[0].name == "bone_spine1.mesh");
+    CHECK(p.joints[0].x == doctest::Approx(3.35f));
+    CHECK(p.joints[1].name == "bone_neck.mesh");
+}
+
+TEST_CASE("custom character lengths: numbers") {
+    auto j = ParseLine("bone_x.mesh 1e1 -2.5E-1 +.5");
+    REQUIRE(j);
+    CHECK(j->x == doctest::Approx(10.0f));
+    CHECK(j->y == doctest::Approx(-0.25f));
+    CHECK(j->z == doctest::Approx(0.5f));
+    CHECK_FALSE(ParseLine("bone_x.mesh . 0 0"));
+    CHECK_FALSE(ParseLine("bone_x.mesh 1e 0 0"));
+    CHECK_FALSE(ParseLine("bone_x.mesh 1.2.3 0 0"));
+    CHECK(ParseLine("bone_x.mesh\t1\t2\t3"));
+}
+
+TEST_CASE("custom character lengths: joint names") {
+    CHECK(IsJointName("bone_L-upperArm.mesh"));
+    CHECK(IsJointName("bone_pelvis.mesh"));
+    CHECK_FALSE(IsJointName("bone_.mesh"));
+    CHECK_FALSE(IsJointName("pelvis.mesh"));
+    CHECK_FALSE(IsJointName("bone_pelvis"));
+    CHECK_FALSE(IsJointName("bone_pel vis.mesh"));
+    CHECK_FALSE(IsJointName(std::string("bone_") + std::string(39, 'a') + ".mesh"));
+    CHECK(IsJointName(std::string("bone_") + std::string(38, 'a') + ".mesh"));
+}
+
+TEST_CASE("custom character lengths: at most kMaxJoints") {
+    std::string text = "band3-lengths 1\n";
+    for (size_t i = 0; i < kMaxJoints + 5; i++) text += "bone_j" + std::to_string(i) + ".mesh 1 0 0\n";
+    const auto p = Parse(text);
+    CHECK(p.joints.size() == kMaxJoints);
+    CHECK(p.bad_lines == 5);
+}
+
+TEST_CASE("custom character lengths: the sidecar's path") {
+    CHECK(SidecarPath("char/main/custom/characters", "prefab_gh3_axel_1") ==
+          "char/main/custom/characters/gen/prefab_gh3_axel_1.lengths");
+}
