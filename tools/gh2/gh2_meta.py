@@ -16,7 +16,7 @@ of the pipeline. Nothing it writes belongs in the repo: it's all from the disc.
 
 - Names: GH2's ui/eng locale names each character (its symbol from config/gh2.dtb's
   `characters`) and each outfit (`<dir>_outfit`). `display_name()` decides the name shown
-  (today "<Character> (GH2) <Outfit>", the outfit only for characters with two); `NAMES`
+  ("[GH2] <Character>" for GH2's default outfit, "[GH2] <Character> 2" for the other); `NAMES`
   overrides it per outfit dir. Deluxe's Characters list cuts names off at about
   `NAME_FIT` characters; longer ones are flagged.
 - Portraits: GH2's select-screen photo `photo_<dir>0` (the first of the outfit's four colours;
@@ -60,7 +60,9 @@ def display_name(r):
     has one outfit), outfit_index (0-based), outfit_count."""
     if r["dir"] in NAMES:
         return NAMES[r["dir"]]
-    return f"{r['character']} (GH2)" + (f" {r['outfit']}" if r["outfit_count"] > 1 else "")
+    # "[GH2] Axel Steel" for GH2's default outfit, "[GH2] Axel Steel 2" for the other (user's
+    # choice, 2026-11-19): fits Deluxe's list and groups like its other "[Source] Name" customs.
+    return f"[GH2] {r['character']}" + (f" {r['outfit_index'] + 1}" if r["outfit_index"] else "")
 
 # Rock Band 3's stock instruments, as Deluxe's whole-body characters (prefab_gh_casey) have them
 INSTRUMENTS = (("guitar", "51squier_paint"), ("bass", "precision01_paint"),
