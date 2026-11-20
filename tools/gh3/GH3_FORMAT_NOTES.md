@@ -224,11 +224,76 @@ of 127.8 MB free, char 21.6-22.9 of 30.5 MB (as with the GH2 characters).
 
 A Deluxe `mod_nohud` 1 in the test profile's `dx_modifiers.dta` takes the track off for shots.
 
+## Deluxe's GH3 characters as references
+
+Rock Band 3 Deluxe ships two GH3 characters made by its authors, `[GH3] Casey` (prefab
+`prefab_gh_casey`, female) and `[GH3] Grim Ripper` (`prefab_grim`, male), as whole-body scenes
+in the earrings slot: `char/main/earrings/female/gen/case.milo_xbox` and
+`.../male/gen/grim.milo_xbox` in `patch_xbox_0.ark` (read 2026-11-19 with
+`tools/gh2/milo2glb.py`, which turns such a milo back into a skinned glb for `render.py`;
+`milo.py` now reads RB3's Mesh rev 37/38 and Tex rev 11).
+
+Format: uncompressed Milo v28 (magic CABEDEAF) with a `Character` root, Mesh rev 38 with
+mesh-local bone lists and offsets, compressed next-gen vertices (36 bytes, type 1; layout in
+`milo.read_ng_vertices`): the same layout glTFMilo writes, and the names (`Body.011_3.mesh`:
+a second primitive gets `_n`) say it was made with glTFMilo or its predecessor from a Blender
+import of GH3's meshes. No `gltf_` prefix (the head is hidden by the prefab's description).
+Textures at most 512 (DXT1/DXT5, normal maps BC5, a few `_spec`), materials not pre-lit, cull
+off, alpha cut on hair and lashes.
+
+| | Casey | Grim Ripper |
+|---|---|---|
+| source | GH3 `Casey_1` (8704 vertices vs 8701; face and eyes match ours vertex for vertex after a uniform x0.991 and 1.04 in back) | GH3 `Ripper_1` (10855 triangles vs 10873; head = ours x1.042), unwelded (3 vertices per triangle) |
+| bind | its own: joints at hand-placed positions, oriented as RB3's rest (0-5° off except arms 18°); legs moved in to RB3's hip width, arms posed 61° down (GH3 45°), GH3's narrow shoulders kept | **RB3's rest skeleton exactly** (every joint within 0.001 in after the Y-up to Z-up swap); the mesh posed and stretched onto it |
+| eyes | separate eye mesh (130 vertices) weighted **half to `bone_L/R-eye`, half to `bone_head`**; eye joints 0.35 in from GH3's eyeball centres, with the head joint placed so that RB3's head-to-eye offset (0.24 in off) lands there | no eyes (skull) |
+| lids | upper lid weights on `bone_X-lid` (not `-blink`), lower on `bone_X-eyelid-low`; lashes rigid on `bone_X-lid` | - |
+| face | GH3's weights carried over: jaw, lips (`liptop_*`, `lowlip_*`, `lipcorner`), brows; cheeks and nostrils folded into the head; face joints near RB3's head-relative offsets (0.2-0.6 in), not at GH3's face bones (lips 0.9-1.2 in from them) | jaw only (head, jaw, neck, collars) |
+| hands | separate hand meshes, every finger segment weighted (1-4 influences); finger joints in the hand's own layout | the same, every segment |
+| body | RB3 names incl. `bone_X-collar`, `shoulderTwist2-4`, `deltoid`, `foreTwist1/2`; arm and leg segments keep GH3's sizes | posed onto RB3's proportions |
+| hair | one merged rigid mesh on `bone_head` (some `spine3`); no CharHair, no hair bones | cowl on head/neck/shoulders |
+
+How that differs from ours (gh3 bind before 2026-11-19): our face joints sat at RB3's offsets
+from GH3's head joint, so RB3's eye joints were 0.9 in (Casey) to 2.3 in (Johnny) from the
+eyeball centres (Axel 1.8) and the eyeballs, all on the eye joints, swung out of their sockets
+when the game turned the eyes. Deluxe instead moves the head joint so the eye offsets fit,
+and halves the eye rotation. Our hands kept GH3's finger joints while the game puts RB3's
+fingers at RB3's (smaller) offsets from the hand: each finger segment landed 1.5-2.5 in inside
+the palm and the knuckles folded (the jagged hands); on RB3's rest skeleton the old export
+already shows the steps (`render.py --rb3-rest --focus bone_R-hand.mesh:7`). Grim avoids that
+by being bound at RB3's rest; Casey's hands are close to RB3's size. Deluxe's materials and
+textures are simpler than ours (512 cap; ours keep 1024 and the normal maps).
+
+## Fixes (2026-11-19)
+
+`gh3gltf.py` defaults now:
+- `--face-fit eyes`: the head joint is bound where RB3's head-to-eye offsets put the eye
+  joints on GH3's eye bones (the eyeball centres); every face joint at RB3's offsets from it, so
+  the face is still rigid with the head at rest. The cost: the head sits that much lower and
+  back on the neck in game (Axel 1.8 in, Casey 0.8, Judy 1.3, Lars 1.9, Johnny 2.3).
+  `--face-fit rb3` is the old placement.
+- `--eye-weight 0.5`: half of each eyeball's weight moved to the head, as Deluxe's Casey (1 = old).
+- hand fit (`--no-hand-fit` for the old): each hand's vertices are scaled about the hand joint
+  so the knuckle line reaches RB3's (along the palm by the finger roots' distance, across by
+  the knuckle spread), each finger segment moved onto RB3's joint (hand-relative, carried by
+  GH3's hand) and scaled along its bone to RB3's length, and the finger joints bound there. Axel:
+  palm x0.74 long, x0.69 wide. Shared with gh2gltf (`gh2gltf.hand_fit_transforms`).
+
+In game (Axel 1, `[GH3] Axel new` beside `[GH3] Axel old`, 20th Century Boy on vocals twice
+and on guitar, `--test_random_seed=21`, worktree build; the guitar runs' cameras gave no
+fret-hand close-ups, so the hands were judged on the mic hand): the old eyes bulge out of the sockets as
+white rings with the irises rolled away; the new ones sit in the sockets, irises visible
+under the lids (the singing squint). The old mic hand is a fist of blocky, stepped finger
+segments; the new hand wraps the mic with separate fingers (smaller than GH3's). The head sits
+lower on the jacket collar (expected, 1.6 in) without looking wrong in the close-ups.
+
 ## Open
 
-- Eye pivots (above); hair as `bone_hair_*` chains for glTFMilo's
-  CharHair instead of rigid; eye pivots sit at RB3's eye positions while GH3's eyeballs are
-  ~1.5 in higher/forward (eyes may orbit a little when RB3 turns them).
+- Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
+  rigid too).
+- The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);
+  the new Axel's lids look low in the singing close-ups (squint or offset, unchecked).
+- Jaw and lip joints stay at RB3's offsets, 0.3-2.4 in from GH3's (Lars 1 the most): the
+  mouth's pivots are off; `gh2gltf --lip-damp` has no GH3 twin yet.
 - BoneMan_* skins use guitar/IK bones (another bone layout?); Skeleton_1's skeleton; template
   f650e1a3 (Judy) and Judy's dark face; NaN UVs in some of Judy's vertices (render warning).
 - The character `.qb` compression, if names/portrait paths are wanted from it.

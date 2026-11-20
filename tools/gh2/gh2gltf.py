@@ -177,13 +177,19 @@ def orthonormal(m):
 
 
 class Exporter:
-    def __init__(self, milo_path, skel, bind="gh2", alpha="mask", lod=0, log=None):
+    def __init__(self, milo_path, skel, bind="gh2", alpha="mask", lod=0, log=None, face="rb3",
+                 lip_damp=0.5, hand_fit=True):
         self.path = milo_path
         self.d = milo.MiloDir(milo_path)
         self.skel = skel
         self.bind = bind
         self.alpha = alpha
         self.lod = lod
+        self.face = face
+        self.lip_damp = lip_damp
+        self.hand_fit = hand_fit
+        self.head_shift = np.zeros(3)
+        self.face_twins = {}
         self.log = log if log is not None else []
         self.dirname = self.d.dir_name or os.path.basename(milo_path).split(".")[0]
         # The outfit's folder name (metal1, punk1): material names use it, as the milo's own
@@ -261,15 +267,65 @@ class Exporter:
             n = self.objs[n]["parent"]
         return n if n in self.objs else None
 
+    def prepare_face(self):
+        """face_twins: RB3 face joint -> mean position of the GH2 bones mapped onto it. With
+        face "fit", head_shift moves the head joint (and with it every face joint at RB3's
+        offsets) so RB3's face joints land on GH2's on average (least squares)."""
+        twins = defaultdict(list)
+        for n, o in self.objs.items():
+            if not n.startswith("bone_") or o["class"] != "Trans":
+                continue
+            t = self.bone_target(n)
+            if t and self.skel.under_head(t):
+                twins[t].append(o["world"][3, :3])
+        self.face_twins = {}
+        self.head_shift = np.zeros(3)
+        twins = {t: np.mean(ps, axis=0) for t, ps in twins.items()}
+        diffs = {t: p - self.joint_world(t)[3, :3] for t, p in twins.items()}
+        self.face_twins = twins
+        if self.face == "fit" and diffs and "bone_head.mesh" in self.objs:
+            self.head_shift = np.mean(list(diffs.values()), axis=0)
+            res = {t: np.linalg.norm(d - self.head_shift) for t, d in diffs.items()}
+            self.note(f"face fit: head joint bound {np.round(self.head_shift, 2).tolist()} in off GH2's; "
+                      f"face joints then {min(res.values()):.2f}-{max(res.values()):.2f} in from their GH2 twins "
+                      f"(before: {min(np.linalg.norm(d) for d in diffs.values()):.2f}-"
+                      f"{max(np.linalg.norm(d) for d in diffs.values()):.2f})")
+        elif self.face == "gh2":
+            self.note("face: RB3 face joints bound at their GH2 twins' positions: " +
+                      ", ".join(f"{t[5:-5]} {np.linalg.norm(d):.2f} in from RB3's offset"
+                                for t, d in sorted(diffs.items())))
+
+    LIP_PARENT = {"bone_liptop_left.mesh": "bone_head.mesh", "bone_liptop_mid.mesh": "bone_head.mesh",
+                  "bone_liptop_right.mesh": "bone_head.mesh", "bone_L-lipcorner.mesh": "bone_head.mesh",
+                  "bone_R-lipcorner.mesh": "bone_head.mesh", "bone_lowlip_left.mesh": "bone_jaw.mesh",
+                  "bone_lowlip_mid.mesh": "bone_jaw.mesh", "bone_lowlip_right.mesh": "bone_jaw.mesh"}
+
+    def damp_lips(self, acc, stats):
+        """Move lip_damp of each lip joint's weight to its RB3 parent (head or jaw)."""
+        for j, p in self.LIP_PARENT.items():
+            if j in acc and acc[j] > 0:
+                moved = acc[j] * self.lip_damp
+                acc[j] -= moved
+                acc[p] = acc.get(p, 0.0) + moved
+                stats[f"lip damp: {self.lip_damp:.2f} of {j} moved to {p}"] += 1
+        return acc
+
     def joint_world(self, joint):
         """Bind world matrix for an exported joint (row-vector convention)."""
         rb3 = self.skel.world[joint]
         if self.bind == "rb3":
             return orthonormal(rb3)
         gh2_name = joint if joint in self.objs else None
+        if joint == "bone_head.mesh" and gh2_name:
+            out = orthonormal(self.objs[joint]["world"])
+            out[3, :3] += self.head_shift
+            return out
         if self.skel.under_head(joint) and "bone_head.mesh" in self.objs:
             rel = rb3 @ np.linalg.inv(self.skel.world["bone_head.mesh"])
-            return orthonormal(rel @ self.objs["bone_head.mesh"]["world"])
+            out = orthonormal(rel @ self.joint_world("bone_head.mesh"))
+            if self.face == "gh2" and joint in self.face_twins:
+                out[3, :3] = self.face_twins[joint]
+            return out
         if gh2_name:
             return orthonormal(self.objs[gh2_name]["world"])
         # RB3 joint GH2 lacks (only reachable via FACE_MAP, handled above); carry along
@@ -356,6 +412,8 @@ class Exporter:
             p["pos"].append(pos[:, :3])
             p["nrm"].append(nrm)
             p["uv"].append(o["uv"])
+            if self.lip_damp > 0:
+                infl = [self.damp_lips(acc, stats) for acc in infl]
             p["inf"] += infl
             p["n"] += len(pos)
         for k, v in weighted_props.items():
@@ -385,7 +443,13 @@ class Exporter:
         jparent = {}
         for j in joints:
             jparent[j] = next((a for a in self.skel.ancestors(j) if a in jindex), None)
+        self.prepare_face()
         jworld = {j: self.joint_world(j) for j in joints}
+        if self.hand_fit and self.bind == "gh2":
+            hxf, htarget = hand_fit_transforms(self.skel, joints, jworld, self.note)
+            if hxf:
+                deform_prims(prims, hxf)
+                jworld.update(htarget)
 
         g = GlbWriter()
         nodes = []
@@ -587,6 +651,126 @@ def tangents(pos, nrm, uv, tris):
     return np.c_[T, w]
 
 
+def swing(a, b):
+    """Row-vector 3x3 rotation taking direction a onto direction b (shortest arc)."""
+    a = a / np.linalg.norm(a)
+    b = b / np.linalg.norm(b)
+    v = np.cross(a, b)
+    c = float(np.dot(a, b))
+    if np.linalg.norm(v) < 1e-9:
+        if c > 0:
+            return np.eye(3)
+        axis = np.cross(a, [1.0, 0, 0] if abs(a[0]) < 0.9 else [0, 1.0, 0])
+        axis /= np.linalg.norm(axis)
+        r = 2 * np.outer(axis, axis) - np.eye(3)
+        return r.T
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    r = np.eye(3) + k + k @ k * (1.0 / (1.0 + c))   # column-vector form
+    return r.T
+
+
+def deform_prims(prims, xf):
+    """Linear blend skinning of every primitive's vertices by per-joint transforms (joints
+    missing from xf stay put), normals by the blended inverse transpose."""
+    for p in prims.values():
+        newpos, newnrm = [], []
+        k = 0
+        for pos, nrm in zip(p["pos"], p["nrm"]):
+            n = len(pos)
+            infl = p["inf"][k:k + n]
+            k += n
+            M = np.zeros((n, 4, 4))
+            for v, acc in enumerate(infl):
+                s = sum(acc.values()) or 1.0
+                for j, w in acc.items():
+                    M[v] += (w / s) * xf.get(j, np.eye(4))
+            p4 = np.c_[pos, np.ones(n)]
+            newpos.append(np.einsum("vi,vij->vj", p4, M)[:, :3])
+            nn = np.einsum("vi,vij->vj", nrm, np.linalg.inv(M[:, :3, :3]).transpose(0, 2, 1))
+            newnrm.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9))
+        p["pos"], p["nrm"] = newpos, newnrm
+
+
+def hand_fit_transforms(skel, joints, worlds, note=print):
+    """Fit each hand to RB3's hand layout. In game the finger joints sit at RB3's offsets from
+    the hand joint. GH2's and GH3's finger roots sit 1.5-2.5 in farther from the hand joint
+    than RB3's (bigger hands, or the hand joint farther up the wrist), so with the fingers
+    bound at their own knuckles each finger segment lands inside the palm in game and the
+    blended vertices at the knuckles fold (the jagged, creased hands). Here the hand's vertices
+    are scaled about the hand joint so the knuckle line reaches RB3's, and each finger segment
+    is moved onto RB3's joint (hand-relative, carried by the character's hand) and scaled along
+    its bone to RB3's length, its thickness with the palm.
+    worlds: {joint: bind world} (row-vector). Returns ({joint: vertex transform},
+    {joint: new bind world}) for the hand and finger joints."""
+    jset = set(joints)
+    xf, target = {}, {}
+    for side in ("L", "R"):
+        hand = f"bone_{side}-hand.mesh"
+        if hand not in jset:
+            continue
+        G = worlds
+        fingers = [j for j in joints if hand in skel.ancestors(j)]
+        if not fingers:
+            continue
+        rbh = orthonormal(skel.world[hand])
+        rbw = {j: orthonormal(skel.world[j]) for j in fingers}
+        ratios = []
+        for f in ("index01", "middlefinger01", "ringfinger01", "pinky01"):   # thumb excluded
+            j = f"bone_{side}-{f}.mesh"
+            if j in jset:
+                lg = np.linalg.norm(G[j][3, :3] - G[hand][3, :3])
+                lr = np.linalg.norm(rbw[j][3, :3] - rbh[3, :3])
+                if lg > 1e-3:
+                    ratios.append(lr / lg)
+        if not ratios:
+            continue
+        s = float(np.mean(ratios))
+        # width: the knuckle spread (index to pinky) against RB3's; the palm is scaled by s
+        # along its length and by this across, the fingers' thickness by it too
+        wide = s
+        i1, p1 = f"bone_{side}-index01.mesh", f"bone_{side}-pinky01.mesh"
+        if i1 in jset and p1 in jset:
+            sg = np.linalg.norm(G[i1][3, :3] - G[p1][3, :3])
+            if sg > 1e-3:
+                wide = float(np.linalg.norm(rbw[i1][3, :3] - rbw[p1][3, :3]) / sg)
+        h = G[hand][3, :3]
+        mid = f"bone_{side}-middlefinger01.mesh"
+        axis = (G[mid][3, :3] - h) if mid in jset else np.array([1.0, 0, 0])
+        axis /= np.linalg.norm(axis)
+        m = np.eye(4)
+        m[:3, :3] = s * np.outer(axis, axis) + wide * (np.eye(3) - np.outer(axis, axis))
+        m[3, :3] = h - h @ m[:3, :3]
+        xf[hand] = m
+        for j in fingers:
+            target[j] = orthonormal((rbw[j] @ np.linalg.inv(rbh)) @ G[hand])
+
+        def parent_of(j):
+            return next((a for a in skel.ancestors(j) if a in jset), None)
+
+        def child_of(j):
+            kids = [k for k in fingers if parent_of(k) == j]
+            return kids[0] if len(kids) == 1 else None
+
+        seg = []
+        for j in fingers:
+            c = child_of(j)
+            a, b = (j, c) if c else (parent_of(j), j)
+            dg = G[b][3, :3] - G[a][3, :3]
+            dr = target[b][3, :3] - target[a][3, :3]
+            lg, lr = np.linalg.norm(dg), np.linalg.norm(dr)
+            r = lr / lg if lg > 1e-3 else s
+            ag = dg @ np.linalg.inv(G[j][:3, :3])          # own bone direction, joint-local
+            ar = dr @ np.linalg.inv(target[j][:3, :3])     # RB3's, in the new joint's frame
+            ag /= np.linalg.norm(ag)
+            S = r * np.outer(ag, ag) + wide * (np.eye(3) - np.outer(ag, ag))
+            M = np.eye(4)
+            M[:3, :3] = S @ swing(ag, ar)
+            xf[j] = np.linalg.inv(G[j]) @ M @ target[j]
+            seg.append(f"{j[5:-5]} x{r:.2f}")
+        note(f"hand fit {side}: palm length x{s:.2f}, width x{wide:.2f}; fingers " + ", ".join(seg))
+    return xf, target
+
+
 def clean_affine(m):
     m = m.copy()
     m[:3, 3] = 0.0
@@ -649,9 +833,19 @@ def main():
     ap.add_argument("--lod", type=int, default=0)
     ap.add_argument("--extract", default=DEFAULT_EXTRACT)
     ap.add_argument("--skeleton", default=DEFAULT_SKELETON)
+    ap.add_argument("--face", choices=("rb3", "gh2", "fit"), default="rb3",
+                    help="gh2 bind's face joints: rb3 = RB3's offsets from GH2's head (default); "
+                         "gh2 = at the GH2 bones they replace; fit = RB3's offsets from a head "
+                         "joint moved so they best match GH2's face bones")
+    ap.add_argument("--lip-damp", type=float, default=0.5,
+                    help="share of each lip joint's weight moved to the head (upper lip, corners) "
+                         "or the jaw (lower lip); default 0.5, 0 = before 2026-11-19")
+    ap.add_argument("--no-hand-fit", action="store_true",
+                    help="keep GH2's hands and finger joints as they are (before 2026-11-19)")
     a = ap.parse_args()
     skel = Skeleton(a.skeleton)
-    ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod)
+    ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod, face=a.face,
+                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

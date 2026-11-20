@@ -265,3 +265,40 @@ count changes.
   `char_hook.dta`; not loaded at all with a head-hidden BandCharDesc.
 - Heaps at the song's start: main 59.1 of 127.8 MB free, char 24.1 of 30.5 MB free, the same
   with the 1024x1024 texture (59.2 / 24.1) and with the description (59.1 / 24.2).
+
+## Face and hands in game (2026-11-19)
+
+What the game does with a custom character's face and finger joints, and what `gh2gltf.py`
+does about it (the GH3 side: [GH3_FORMAT_NOTES.md](../gh3/GH3_FORMAT_NOTES.md), "Deluxe's GH3
+characters as references" and "Fixes").
+
+- In game every RB3-named joint is put where RB3's skeleton and animations put it: the face
+  joints at RB3's offsets from `bone_head`, the finger joints at RB3's offsets from
+  `bone_X-hand`. A vertex is carried rigidly by its joints from where it was bound, so a joint
+  bound anywhere else displaces its vertices by the difference, at rest already.
+- Hands: GH2's finger roots sit 1.4-2.4 in farther from the hand joint than RB3's (GH2's palms
+  measure 4.8-6.0 in to the knuckles, RB3's 2.3-3.4; the knuckle spread 4.0 vs 2.9). Bound at
+  GH2's own knuckles, every finger landed inside the palm in game: the stubby, creased,
+  folded fingers (the mic poking through the hand). `hand_fit_transforms` now scales the hand
+  about the hand joint to RB3's palm (Lars: x0.60 long, x0.72 wide), moves each finger segment
+  onto RB3's hand-relative joint, scales it along the bone to RB3's length, and binds the finger
+  joints there (default for `--bind gh2`; `--no-hand-fit` for the old). The hands come out
+  smaller, with RB3's finger proportions.
+- Face: GH2's lip and lid bones sit 1.5-3 in (metal1) and 2-4.4 in (deathmetal1) from where
+  RB3's offsets put their RB3 twins (GH2's faces are bigger and higher on the head joint).
+  The face joints stay at RB3's offsets (exact at rest: `--face rb3`, the default). The two other
+  placements were tried and dropped, on RB3's rest skeleton (`render.py --rb3-rest --rest-only
+  --focus bone_neck.mesh:12`): `--face gh2` (each RB3 face joint at its GH2 bone, as asked)
+  tears the face at rest (lids pulled into the eyes, the mouth hanging open on its teeth),
+  since the game moves those joints back to RB3's offsets; `--face fit` (the head joint moved
+  so the offsets best match GH2's bones) keeps the face whole but sinks the head 2.6 in
+  (Lars) into the shoulders and still leaves the face joints 0.5-3.2 in off.
+- What does help: `--lip-damp 0.5` (default; 0 = old) moves half of each lip joint's weight to
+  its RB3 parent (upper lip and corners to `bone_head`, lower lip to `bone_jaw`), so the lip
+  joints' motion about pivots that are inches off moves the lips half as far. GH2's eyes are
+  rigid meshes on the head (no eye joints), so the eyes need nothing.
+- In game (2026-11-19, `[GH2] Lars`/`[GH2] Axel` new beside old, 20th Century Boy on vocals,
+  `--test_random_seed=21`): the old mic hands are stubby folded fists, the mic poking through;
+  the new ones close around the mic with separate fingers. Old Axel's mouth tore in some
+  frames (the lower lip folded in, the gums showing beside the teeth); the new mouths opened as
+  clean shapes in every close-up. Lars's old mouth showed only a crease along the upper lip.

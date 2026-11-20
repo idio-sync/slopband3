@@ -20,8 +20,12 @@ Bind modes:
             of its GH3 twin, its orientation RB3's rest orientation swung so that the bone
             points where GH3's does (joint -> main child). In game RB3's skeleton then pulls
             each part to RB3's joint positions; parts keep GH3's sizes. Face joints (RB3
-            descendants of bone_head) sit at RB3's head-relative offsets carried by GH3's
-            head, so the face is rigid with the head at rest.
+            descendants of bone_head) sit at RB3's head-relative offsets carried by the head,
+            so the face is rigid with the head at rest; with --face-fit eyes (default) the
+            head joint is bound where those offsets put the eye joints on GH3's eyeball
+            centres. Hands are fitted to RB3's finger layout (gh2gltf.hand_fit_transforms;
+            --no-hand-fit for GH3's own) and half of the eyeballs' weight goes to the head
+            (--eye-weight). GH3_FORMAT_NOTES.md, "Fixes".
   rb3       joints at RB3's rest pose, mesh unchanged (GH3's shape bending at RB3's pivots).
   retarget  the mesh deformed into RB3's rest pose: each GH3 limb segment is moved onto RB3's
             and scaled along its bone to RB3's length (linear blend skinning with the gh3
@@ -44,12 +48,13 @@ import pak  # noqa: E402
 import skeleton as gh3skel  # noqa: E402
 import skin as gh3skin  # noqa: E402
 import tex as gh3tex  # noqa: E402
-from gh2gltf import (DEFAULT_SKELETON, GlbWriter, Skeleton, clean_affine, mat_list,  # noqa: E402
-                     mesh_node_name, orthonormal, tangents)
+from gh2gltf import (DEFAULT_SKELETON, GlbWriter, Skeleton, clean_affine, deform_prims,  # noqa: E402
+                     hand_fit_transforms, mat_list, mesh_node_name, orthonormal, swing, tangents)
 
 DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
 BONE_MAP = os.path.join(HERE, "bone_map.json")
 HEAD = "bone_head.mesh"
+EYES = ("bone_L-eye.mesh", "bone_R-eye.mesh")
 
 # Character material templates whose texture list starts (normal, diffuse, specular): hair,
 # SkinShader, SkinShader_VertexColor, SkinShaderEnvMap (+ _VertexColor), SkinShader_VertexColor_Pass1
@@ -98,24 +103,6 @@ def find_pak(arg, extract):
     raise FileNotFoundError(f"{want} not in {d}")
 
 
-def swing(a, b):
-    """Row-vector 3x3 rotation taking direction a onto direction b (shortest arc)."""
-    a = a / np.linalg.norm(a)
-    b = b / np.linalg.norm(b)
-    v = np.cross(a, b)
-    c = float(np.dot(a, b))
-    if np.linalg.norm(v) < 1e-9:
-        if c > 0:
-            return np.eye(3)
-        axis = np.cross(a, [1.0, 0, 0] if abs(a[0]) < 0.9 else [0, 1.0, 0])
-        axis /= np.linalg.norm(axis)
-        r = 2 * np.outer(axis, axis) - np.eye(3)
-        return r.T
-    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    r = np.eye(3) + k + k @ k * (1.0 / (1.0 + c))   # column-vector form
-    return r.T
-
-
 def with_rot(rot, pos):
     m = np.eye(4)
     m[:3, :3] = rot
@@ -125,11 +112,14 @@ def with_rot(rot, pos):
 
 class Exporter:
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
-                 names=None, log=None):
+                 names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True):
         self.path = pak_path
         self.rb3 = rb3
         self.bind = bind
         self.alpha = alpha
+        self.face_fit = face_fit
+        self.eye_weight = eye_weight
+        self.hand_fit = hand_fit
         self.log = log if log is not None else []
         self.names = names or {}
         self.outfit = os.path.basename(pak_path).split(".")[0].lower()
@@ -241,12 +231,35 @@ class Exporter:
                 continue
             out[j] = with_rot(rbw[j][:3, :3] @ s, pos)
         if HEAD in out:
+            if self.face_fit == "eyes":
+                # In game every face joint sits at RB3's offset from the head joint, so RB3's eye
+                # joints can only turn the eyeballs about their own centres if the head joint is
+                # bound where RB3's eye offsets put the eyes on GH3's (as Deluxe's GH3 Casey does).
+                # GH3's eye bones sit at the eyeball centres. The head mesh then sits that much
+                # lower/back on the neck in game.
+                ds = []
+                for e in ("bone_L-eye.mesh", "bone_R-eye.mesh"):
+                    if e in gpos:
+                        rel = rbw[e] @ np.linalg.inv(rbw[HEAD])
+                        ds.append(gpos[e] - (rel @ out[HEAD])[3, :3])
+                if ds:
+                    d = np.mean(ds, axis=0)
+                    out[HEAD] = out[HEAD].copy()
+                    out[HEAD][3, :3] += d
+                    self.note(f"face fit: head joint bound {np.round(d, 2).tolist()} in "
+                              f"(|{np.linalg.norm(d):.2f}|) off GH3's head so RB3's eye joints land on "
+                              f"GH3's eyeball centres (left/right residual "
+                              f"{np.linalg.norm(ds[0] - d):.2f} in)")
             for j in joints:
                 if self.rb3.under_head(j):
                     rel = rbw[j] @ np.linalg.inv(rbw[HEAD])
                     out[j] = orthonormal(rel @ out[HEAD])
         self.swings = swings
         return out
+
+    def hand_fit_transforms(self, gh3_worlds, joints):
+        """GH3 hands are bigger than RB3's (Axel's +42%): see gh2gltf.hand_fit_transforms."""
+        return hand_fit_transforms(self.rb3, joints, gh3_worlds, self.note)
 
     def retarget_transforms(self, gh3_worlds, joints):
         """Per joint: GH3-bind -> RB3-rest; limb segments also scaled along the bone to RB3's
@@ -319,6 +332,13 @@ class Exporter:
                     if b in face_bones:
                         fw += w
                     acc[self.resolve(b, stats)] += float(w)
+                if self.eye_weight < 1.0:
+                    for e in EYES:
+                        if e in acc:
+                            moved = acc[e] * (1.0 - self.eye_weight)
+                            acc[e] -= moved
+                            acc[HEAD] += moved
+                            stats[f"{e}: {1 - self.eye_weight:.2f} of its weight moved to {HEAD}"] += 1
                 infl.append(acc)
             if m.vertex_count > 300 and fw / m.vertex_count > 0.3:   # head and hands, not eyes/lashes
                 self.skin_like[m.material] += 1
@@ -360,29 +380,17 @@ class Exporter:
         jparent = {j: next((a for a in self.rb3.ancestors(j) if a in jindex), None) for j in joints}
 
         gh3w = self.gh3_joint_worlds(joints)
+        if self.hand_fit and self.bind != "rb3":
+            hxf, htarget = self.hand_fit_transforms(gh3w, joints)
+            if hxf:
+                deform_prims(prims, hxf)
+                gh3w.update(htarget)
         if self.bind == "gh3":
             jworld = gh3w
         else:
             jworld = {j: orthonormal(self.rb3.world[j]) for j in joints}
         if self.bind == "retarget":
-            xf = self.retarget_transforms(gh3w, joints)
-            for p in prims.values():
-                newpos, newnrm = [], []
-                k = 0
-                for pos, nrm in zip(p["pos"], p["nrm"]):
-                    n = len(pos)
-                    infl = p["inf"][k:k + n]
-                    k += n
-                    M = np.zeros((n, 4, 4))
-                    for v, acc in enumerate(infl):
-                        s = sum(acc.values()) or 1.0
-                        for j, w in acc.items():
-                            M[v] += (w / s) * xf[j]
-                    p4 = np.c_[pos, np.ones(n)]
-                    newpos.append(np.einsum("vi,vij->vj", p4, M)[:, :3])
-                    nn = np.einsum("vi,vij->vj", nrm, np.linalg.inv(M[:, :3, :3]).transpose(0, 2, 1))
-                    newnrm.append(nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9))
-                p["pos"], p["nrm"] = newpos, newnrm
+            deform_prims(prims, self.retarget_transforms(gh3w, joints))
 
         g = GlbWriter()
         nodes = []
@@ -542,11 +550,20 @@ def main():
     ap.add_argument("--extract", default=DEFAULT_EXTRACT)
     ap.add_argument("--rb3-skeleton", default=DEFAULT_SKELETON)
     ap.add_argument("--names", help="QB key -> name list (outside the repo), for the report")
+    ap.add_argument("--face-fit", choices=("eyes", "rb3"), default="eyes",
+                    help="eyes (default): head joint bound so RB3's eye joints sit on GH3's eyeball "
+                         "centres; rb3: face joints at RB3's offsets from GH3's head (before 2026-11-19)")
+    ap.add_argument("--eye-weight", type=float, default=0.5,
+                    help="share of the eyeballs' weight left on the eye joints, the rest moved to "
+                         "the head (Deluxe's GH3 Casey: 0.5; 1 = before)")
+    ap.add_argument("--no-hand-fit", action="store_true",
+                    help="keep GH3's hands and finger joints as they are (before 2026-11-19)")
     a = ap.parse_args()
     rb3 = Skeleton(a.rb3_skeleton)
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
-                  gh3skel.load_names(a.names))
+                  gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,
+                  hand_fit=not a.no_hand_fit)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:
