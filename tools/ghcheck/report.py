@@ -21,7 +21,7 @@ PARTS = ("face", "hands", "shoulders", "arms", "torso", "legs")
 
 def load(out):
     res = []
-    for p in glob.glob(os.path.join(out, "*", "result.json")):
+    for p in glob.glob(os.path.join(out, "prefab_*", "result.json")):
         with open(p, encoding="utf-8") as f:
             res.append(json.load(f))
     return sorted(res, key=lambda r: -r["score"]["score"])
@@ -38,7 +38,8 @@ def write_md(res, out):
          "posed on each converted milo as the game poses it (gender deform, viseme Base, twist "
          "servos; no IK, no look-at, no hair physics) and skinned like the game. A triangle is "
          "flagged when an edge stretches past 1.8x or shrinks under 0.35x, its area triples, it "
-         "flips, or a corner drifts over 2 in from where its main bone alone would put it.", "",
+         "flips, or a corner drifts over 2 in from where its main bone alone would put it "
+         "(drift alone counts a quarter in the severity).", "",
          "Score = mean + 0.25 x 95th percentile over poses of the summed (severity x bind area) "
          "of flagged triangles. Per part: each region's worst severity x its area. Rest = flagged "
          "area (in2) in the game's rest before any clip: the tearing the bind itself causes.", "",

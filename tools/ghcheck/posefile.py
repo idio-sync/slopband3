@@ -56,6 +56,10 @@ def write_worst(ch, rig, pose_list, worst, regions, odir):
     pdir = os.path.join(odir, "poses")
     os.makedirs(pdir, exist_ok=True)
     idx = [0] + [w["index"] for w in worst] + [r["worst_pose"]["index"] for r in regions[:4]]
+    for cat in ("face", "hands", "shoulders"):
+        r = next((g for g in regions if g.get("category") == cat), None)
+        if r is not None:
+            idx.append(r["worst_pose"]["index"])
     seen, out = set(), []
     for i in idx:
         if i in seen:

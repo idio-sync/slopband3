@@ -214,7 +214,12 @@ def closeups(ch, rig, pose_list, run, regions, worst, odir, n_poses=2):
         path = os.path.join(odir, f"worstpose_{len(out)}.png")
         Image.fromarray(img).save(path)
         out[f"worstpose_{len(out)}"] = path
-    for ri, reg in enumerate(regions[:4]):
+    picks = list(regions[:4])
+    for cat in ("face", "hands", "shoulders"):     # the worst of each, if not among them
+        r = next((g for g in regions if g.get("category") == cat), None)
+        if r is not None and r not in picks:
+            picks.append(r)
+    for ri, reg in enumerate(picks):
         pose = pose_list[reg["worst_pose"]["index"]]
         worlds, masks = flag_masks_for(ch, rig, pose, rests)
         mi = next(i for i, m in enumerate(ch.meshes) if m.name == reg["mesh"])
@@ -234,9 +239,10 @@ def closeups(ch, rig, pose_list, run, regions, worst, odir, n_poses=2):
         rest_side = rest_view(ch, rig, rests, mi, cen_bind=np.array(reg["bind_centre"]), dist=dist,
                               rad=max(6.0, 2.0 * ext))
         img = np.concatenate([np.concatenate(rowsr, 1), rest_side], 0)
-        path = os.path.join(odir, f"region_{ri}.png")
+        name = f"region_{ri}_{reg.get('category', 'x')}"
+        path = os.path.join(odir, name + ".png")
         Image.fromarray(img).save(path)
-        out[f"region_{ri}"] = path
+        out[name] = path
     return out
 
 

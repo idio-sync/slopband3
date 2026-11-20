@@ -89,10 +89,12 @@ def check(ch, rig):
         if m.bones:
             bpos = np.stack([np.linalg.inv(o)[3, :3] @ np.eye(3) for o in m.offsets])  # bone pos in mesh space
             bpos_w = (np.c_[bpos, np.ones(len(bpos))] @ m.world)[:, :3]
+            ddom = np.linalg.norm(p - bpos_w[m.dominant()], axis=1)
             for k in range(4):
                 w = m.weights[:, k]
                 d = np.linalg.norm(p - bpos_w[m.slots[:, k]], axis=1)
-                sel = (w > 0.05) & (d > FAR_WEIGHT_IN)
+                # far, and much farther than the bone the vertex mostly follows
+                sel = (w > 0.05) & (d > FAR_WEIGHT_IN) & (d > 2.0 * ddom + 4.0)
                 far += int(sel.sum())
                 for s in np.unique(m.slots[sel, k]):
                     far_bones[m.bones[s]] = far_bones.get(m.bones[s], 0) + int((m.slots[sel, k] == s).sum())
@@ -124,7 +126,7 @@ def check(ch, rig):
         if far:
             fb = ", ".join(f"{b.replace('bone_', '').replace('.mesh', '')} {n}"
                            for b, n in sorted(far_bones.items(), key=lambda kv: -kv[1])[:5])
-            findings.append(f"{nm}: {far} influences >5% on bones over {FAR_WEIGHT_IN:.0f} in away ({fb})")
+            findings.append(f"{nm}: {far} influences >5% on bones over {FAR_WEIGHT_IN:.0f} in away and over twice as far as the main bone ({fb})")
         if not mt.get("diffuse"):
             findings.append(f"{nm}: material {m.mat} has no diffuse texture")
         if mt.get("prelit"):

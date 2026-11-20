@@ -16,7 +16,8 @@ STRETCH = 1.8
 COMPRESS = 0.35
 AREA = 3.0
 DRIFT = 2.0
-MIN_EDGE = 0.02       # inches; shorter bind edges are left out of the ratios
+DRIFT_WEIGHT = 0.25
+MIN_EDGE = 0.02      # inches; shorter bind edges are left out of the ratios
 
 
 class MeshRest:
@@ -79,7 +80,9 @@ def measure(rest, posed_p, S):
                              np.log2(np.maximum(COMPRESS / np.maximum(rmin, 1e-3), 1)),
                              np.log2(np.maximum(ar / AREA, 1)) * 0.5,
                              (flip & v) * 1.0,
-                             np.maximum(tdrift - DRIFT, 0) / DRIFT])
+                             # drift alone (no stretch) is a smooth swing of a part weighted
+                             # to distant bones (wings, robes); it counts a quarter
+                             DRIFT_WEIGHT * np.maximum(tdrift - DRIFT, 0) / DRIFT])
     return {"rmax": rmax, "rmin": rmin, "aratio": ar, "flip": flip & v, "drift": tdrift,
             "vdrift": drift, "flags": flags, "sev": sev}
 

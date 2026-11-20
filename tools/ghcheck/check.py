@@ -3,7 +3,7 @@ on each converted character milo the way the game poses and skins it, and report
 mesh deforms badly. No game launch.
 
 usage: check.py [prefab ...] [--out DIR] [--quick] [--no-render] [--write-poses N]
-                [--game-rest-only]
+                [--milo FILE --gender G] [--static-only]
 
 Prefabs default to every converted character (tools/ghcheck/character.roster()). For each:
 the poses of poses.all_poses (the game's rest, body clips of four instruments and their
@@ -175,6 +175,8 @@ def main():
     ap.add_argument("--write-poses", type=int, default=6, help="worst poses written per character")
     ap.add_argument("--milo", help="check this milo file instead (needs one prefab name)")
     ap.add_argument("--gender", choices=("male", "female"), help="override the description's")
+    ap.add_argument("--static-only", action="store_true",
+                    help="only redo the static checks in existing result.json files")
     a = ap.parse_args()
     rig = rig_mod.Rig()
     cache = poses_mod.ClipCache()
@@ -196,6 +198,16 @@ def main():
         ch = character.Character(path, game, prefab, desc)
         if a.gender:
             ch.gender = a.gender
+        if a.static_only:
+            rp = os.path.join(a.out, prefab, "result.json")
+            if os.path.exists(rp):
+                with open(rp, encoding="utf-8") as f:
+                    res = json.load(f)
+                res["static"] = static.check(ch, rig)
+                with open(rp, "w", encoding="utf-8") as f:
+                    json.dump(res, f, indent=1)
+                print(f"{prefab}: static checks refreshed ({len(res['static']['findings'])} findings)")
+            continue
         if ch.gender not in pose_sets:
             pose_sets[ch.gender] = poses_mod.all_poses(ch.gender, rig, cache, quick=a.quick)
         pl = pose_sets[ch.gender]

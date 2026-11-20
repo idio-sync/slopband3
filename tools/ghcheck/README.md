@@ -9,14 +9,15 @@ is in this folder; it reads them from `Desktop\rb-imports`.
 python -I tools/ghcheck/verify.py --png <out.png>       # reader/rig checks, stick figures
 python -I tools/ghcheck/check.py [prefab|suffix ...]    # all 42 by default, ~1 min each
 python -I tools/ghcheck/check.py x --milo <file.milo_xbox> --gender female --out <dir>
+python -I tools/ghcheck/check.py --static-only           # redo only the static checks
 python -I tools/ghcheck/report.py                       # report.md + contact_sheet.png
 python -I tools/ghcheck/rb3clip.py <clipset.milo_xbox> [--clip NAME --dump]
 ```
 
 Output (default `C:\Users\Virtual\Desktop\rb-imports\ghcheck`): `<prefab>/result.json`,
 `<prefab>/worstpose_N.png` (face, hands, shoulders in the worst poses; plain | flagged red),
-`<prefab>/region_N.png` (each top region in its worst pose from two sides, and at the bind and
-the game's rest), `<prefab>/poses/*.json` (below), `report.md`, `contact_sheet.png`.
+`<prefab>/region_N_<part>.png` (the top four regions and the worst face, hands and shoulders
+region, each in its worst pose from two sides, and at the bind and the game's rest), `<prefab>/poses/*.json` (below), `report.md`, `contact_sheet.png`.
 
 ## Files
 
@@ -89,10 +90,12 @@ itself (CharLipSync, per song) isn't read; its visemes are what it blends.
 Per triangle against the bind shape: edge ratios (flag > 1.8 or < 0.35), area ratio (> 3),
 flip (posed normal against the bind normal carried by the triangle's own skin rotation), and
 per corner the drift between the blended position and the dominant bone's alone (> 2 in).
-Severity grows with how far past those limits. Regions = flagged triangles grouped by mesh
+Severity grows with how far past those limits; drift counts a quarter (a part weighted
+half to two distant bones, like Grim Ripper's wings, swings smoothly without tearing). Regions = flagged triangles grouped by mesh
 and the bones their corners follow; each with its worst clip and frame. Static: degenerate
 triangles, NaN/far UVs, short or inverted normals, weights over 1, bad bone slots, influences
-over 5% on bones more than 10 in away, vertex colours (all white means glTFMilo's AO flag
+over 5% on bones more than 10 in away and over twice (+4 in) as far as the vertex's main
+bone, vertex colours (all white means glTFMilo's AO flag
 dropped them, or there were none), material flags, the converter report's trimmed
 influences and folded bones, and the joint misfit: each bound joint's offset from its parent
 in the bind vs in the game's rest (parent frames), i.e. how far the game pulls it.
