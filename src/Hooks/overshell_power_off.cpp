@@ -177,6 +177,8 @@ void PowerOffHandler(PPCContext& ctx, uint8_t* base) {
     ReturnInt(ctx, base, count > 0 ? 1 : 0);
 }
 
+uint32_t SlotUpdatingView() { return g_updating_slot; }
+
 }  // namespace band3::overshell_power_off
 
 using namespace band3::overshell_power_off;
