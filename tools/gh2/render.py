@@ -2,6 +2,11 @@
 
 usage: render.py <in.glb> <out.png> [--size 640] [--bend <joint>:<deg> ...] [--flat]
                  [--views front,side,back] [--rb3-rest <RB3 skeleton.milo_xbox>]
+                 [--focus <joint>[:radius]] [--rest-only]
+
+--focus draws a close-up: only the triangles within radius (default 4) of that joint in each
+pose, e.g. `--rb3-rest <skel> --rest-only --focus bone_R-hand.mesh:7` shows a hand as the game
+puts it on RB3's rest skeleton (the triangles at the radius are cut, so the edge looks ragged).
 
 Assumes Milo space (Z up, character facing +Y). Skinning is linear blend:
 v' = sum_j w_j * v * IBM_j * World_j (row vectors), with World from the node hierarchy, so
@@ -266,6 +271,10 @@ def main():
     ap.add_argument("--views", default="front,side")
     ap.add_argument("--rb3-rest", metavar="SKELETON_MILO",
                     help="also render with the joints at RB3's rest pose (as in game)")
+    ap.add_argument("--focus", metavar="JOINT[:RADIUS]",
+                    help="close-up: only triangles within RADIUS (default 4) of that joint, "
+                         "in each pose")
+    ap.add_argument("--rest-only", action="store_true", help="skip the bind-pose panels")
     a = ap.parse_args()
     js, binc = load_glb(a.glb)
     rest = gather(js, binc)
@@ -273,15 +282,37 @@ def main():
            for p in js["meshes"][nd["mesh"]]["primitives"]]
     dev = max(float(np.abs(t[0] - r).max()) for t, r in zip(rest, raw))
     print(f"bind-pose skinning reproduces POSITION within {dev:.2e} units")
-    sets = [("bind", rest)]
+    names = {nd.get("name"): i for i, nd in enumerate(js["nodes"])}
+    sets = [("bind", rest, world_matrices(js)[0])]
     if a.bend:
-        sets.append(("bent " + " ".join(a.bend), gather(js, binc, bend_overrides(js, a.bend))))
+        ov = bend_overrides(js, a.bend)
+        sets.append(("bent " + " ".join(a.bend), gather(js, binc, ov), world_matrices(js, ov)[0]))
     if a.rb3_rest:
-        sets.append(("on RB3 rest skeleton", gather(js, binc, worlds=rest_worlds(js, a.rb3_rest))))
+        rw = rest_worlds(js, a.rb3_rest)
+        sets.append(("on RB3 rest skeleton", gather(js, binc, worlds=rw), rw))
+    if a.rest_only and len(sets) > 1:
+        sets = sets[1:]
+    if a.focus:
+        jn, _, rad = a.focus.partition(":")
+        rad = float(rad or 4.0)
+        focused = []
+        for title, tris, worlds in sets:
+            c = worlds[names[jn]][3, :3]
+            keep = []
+            for sp, sn, uv, idx, img, cutoff in tris:
+                cen = sp[idx].mean(1)
+                sel = np.linalg.norm(cen - c, axis=1) < rad
+                if sel.any():
+                    keep.append((sp, sn, uv, idx[sel], img, cutoff))
+            focused.append((f"{title} ({jn})", keep, worlds))
+        sets = focused
     panels = []
-    for title, tris in sets:
+    for title, tris, _ in sets:
         for view in a.views.split(","):
-            allp = np.concatenate([project(t[0], view) for t in rest + (tris if tris is not rest else [])])
+            if a.focus:
+                allp = np.concatenate([project(t[0][np.unique(t[3])], view) for t in tris])
+            else:
+                allp = np.concatenate([project(t[0], view) for t in rest + (tris if tris is not rest else [])])
             bounds = ((allp[:, 0].min(), allp[:, 0].max()), (allp[:, 1].min(), allp[:, 1].max()))
             panels.append(label(render(tris, view, a.size, bounds, a.flat), f"{title} / {view}"))
     h = max(p.shape[0] for p in panels)

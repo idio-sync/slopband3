@@ -5,8 +5,9 @@ is little-endian. RB3's are v28 big-endian (0xCDBEDEAF). Every object's data end
 marker AD DE AD DE and objects follow the table in order, so the stream is split on the
 marker and each class parser must consume its chunk exactly (checked by `parse_object`).
 
-Classes read (GH2 360 revisions in brackets): Trans [9], Mesh [28], Mat [28, read up to the
-maps], Tex [10] with its embedded Bitmap, Group [12] (member names only). Format notes come
+Classes read (GH2 360 revisions in brackets): Trans [9], Mesh [28; also RB3's 37/38 with
+compressed next-gen vertices, as glTFMilo writes them], Mat [28, read up to the maps], Tex
+[10] with its embedded Bitmap, Group [12] (member names only). Format notes come
 from reading MiloLib / Mackiloha as references; no code is copied.
 
 usage: milo.py <file.milo_xbox> [--objects] [--check]
@@ -183,10 +184,76 @@ def read_drawable(r, dir_ver):
     return d
 
 
+def _half(u16):
+    return np.frombuffer(np.asarray(u16, dtype=np.uint16).tobytes(), dtype=np.float16).astype(np.float64)
+
+
+def _s10(x, shift):
+    q = (x >> shift) & 0x3FF
+    return np.where(q >= 512, q - 1024, q)
+
+
+def read_ng_vertices(r, n):
+    """RB3's next-gen vertex table (Mesh rev >= 36): bool next-gen, u32 vertex size, u32
+    compression type, then the vertices. Only the Xbox compressed layout (type 1, 36 bytes)
+    is read: f32 x, y, z; u32 colour; half u, v; u32 normal and u32 tangent (10:10:10 signed,
+    x in the low bits, /511; the tangent's top 2 bits its sign); u32 weights (10:10:10
+    unsigned /1023, w0 in the low bits, w3 = 1 - the rest); u8[4] bone indices into the mesh's
+    bone list, bone k in byte k counted from the low end (so it pairs with weight k)."""
+    ng = r.boolean()
+    if not ng:
+        raise ValueError("old-gen RB3 vertices not supported")
+    size, ctype = r.u32(), r.u32()
+    if size != 36 or ctype != 1:
+        raise ValueError(f"vertex layout size {size} type {ctype} not supported")
+    raw = r.raw(n * 36)
+    f = np.frombuffer(raw, dtype=r.e + "f4").reshape(n, 9)
+    u = np.frombuffer(raw, dtype=r.e + "u4").reshape(n, 9).astype(np.int64)
+    out = {"pos": f[:, 0:3].astype(np.float64), "color": u[:, 3]}
+    uv = u[:, 4]
+    out["uv"] = np.c_[_half(uv >> 16), _half(uv & 0xFFFF)]
+    out["normal"] = np.c_[_s10(u[:, 5], 0), _s10(u[:, 5], 10), _s10(u[:, 5], 20)] / 511.0
+    out["tangent"] = np.c_[_s10(u[:, 6], 0), _s10(u[:, 6], 10), _s10(u[:, 6], 20)] / 511.0
+    w = np.c_[(u[:, 7]) & 0x3FF, (u[:, 7] >> 10) & 0x3FF, (u[:, 7] >> 20) & 0x3FF] / 1023.0
+    out["weights"] = np.c_[w, np.clip(1.0 - w.sum(1), 0.0, 1.0)]
+    out["bone_idx"] = np.c_[u[:, 8] & 255, (u[:, 8] >> 8) & 255, (u[:, 8] >> 16) & 255, (u[:, 8] >> 24) & 255]
+    return out
+
+
+def read_mesh_rb3(r, dir_ver, rev, alt):
+    """RB3 Mesh (rev 37/38, as glTFMilo writes it): bone list of any length, each bone a name
+    and its offset matrix (mesh space -> bone space at bind), next-gen compressed vertices."""
+    m = {"mesh_rev": rev}
+    m.update(object_fields(r, dir_ver))
+    m.update(read_trans(r, dir_ver, standalone=False))
+    m.update(read_drawable(r, dir_ver))
+    m["mat"] = r.sym()
+    m["geom_owner"] = r.sym()
+    m["mutable"] = r.u32()
+    m["volume"] = r.u32()
+    stack = 1
+    while stack:
+        stack -= 1
+        if r.u8():
+            r.floats(4)
+            stack += 2
+    n = r.u32()
+    m.update(read_ng_vertices(r, n))
+    nf = r.u32()
+    m["faces"] = np.frombuffer(r.raw(nf * 6), dtype=r.e + "u2").reshape(nf, 3).astype(np.int64)
+    ng = r.u32()
+    m["group_sizes"] = list(r.raw(ng))
+    m["bones"] = [(r.sym(), r.matrix()) for _ in range(r.u32())]
+    m["tail"] = r.raw(r.left())
+    return m
+
+
 def read_mesh(r, dir_ver):
     rev, alt = revision(r)
+    if rev in (37, 38):
+        return read_mesh_rb3(r, dir_ver, rev, alt)
     if not (23 < rev < 33):
-        raise ValueError(f"Mesh rev {rev} not supported (GH2 360 is 28)")
+        raise ValueError(f"Mesh rev {rev} not supported (GH2 360 is 28; RB3's 37/38)")
     m = {"mesh_rev": rev}
     m.update(object_fields(r, dir_ver))
     m.update(read_trans(r, dir_ver, standalone=False))
@@ -286,8 +353,8 @@ def read_bitmap(r):
 
 def read_tex(r, dir_ver):
     rev, _ = revision(r)
-    if rev not in (9, 10):
-        raise ValueError(f"Tex rev {rev} not supported (GH2 360 is 10)")
+    if rev not in (9, 10, 11):
+        raise ValueError(f"Tex rev {rev} not supported (GH2 360 is 10, RB3's 11)")
     t = {"tex_rev": rev}
     t.update(object_fields(r, dir_ver))
     t["width"], t["height"], t["bpp"] = r.u32(), r.u32(), r.u32()
@@ -295,6 +362,8 @@ def read_tex(r, dir_ver):
     t["mipmap_k"] = r.f32()
     t["tex_type"] = r.u32()
     t["use_external"] = r.u8()
+    if rev >= 11:   # one more byte before the bitmap (0 in glTFMilo's output)
+        t["rev11_byte"] = r.u8()
     t["bitmap"] = read_bitmap(r) if r.left() else None
     return t
 
