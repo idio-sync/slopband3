@@ -507,9 +507,10 @@ def smooth_weights(faces, inf, joints, iters=2, keep=0.5, pos=None):
             for j in list(acc):
                 if j in joints:
                     del acc[j]
+            new = {j: w for j, w in new.items() if w > 1e-4}
+            norm = sum(new.values())       # the set's share stays exactly what it was
             for j, w in new.items():
-                if w > 1e-4:
-                    acc[j] = tot * w
+                acc[j] = tot * w / norm
     return inf
 
 
