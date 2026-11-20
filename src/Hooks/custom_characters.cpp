@@ -6,6 +6,7 @@
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -34,6 +35,10 @@
 extern "C" void __imp__BandCharDesc__MakeOutfitPath(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__DirLoader__LoadObjects(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GetPrefabPortraitPath(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__BandCharacter__DeformHead(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(ObjectDir__Find_RndMesh);
+REX_EXTERN(ObjectDir__Find_CharClip);
+REX_EXTERN(CharClip__PoseMeshes);
 REX_EXTERN(FilePath__Set);
 REX_EXTERN(FileExists);
 REX_EXTERN(Symbol__Symbol);
@@ -65,6 +70,15 @@ constexpr uint32_t kBinStream_SeekImpl = 10;
 constexpr uint32_t kBinStream_LittleEndian = 4;
 constexpr uint32_t kFileStream_Size = 40;
 constexpr uint32_t kFileStream_Fail = 28;
+
+// BandCharacter, as its DeformHead reads them
+constexpr uint32_t kBandCharacter_Gender = 632;      // Symbol: male, female
+constexpr uint32_t kBandCharacter_OutfitDir = 1424;  // ObjectDir*, the outfit's meshes
+// BandHeadShaper's head dirs (gHeadMale, gHeadFemale: char/main/shared/head_<gender>.milo,
+// loaded at boot), as its Start picks them by gender
+constexpr uint32_t kHeadShaperMale = 0x82CBCDB8;
+constexpr uint32_t kHeadShaperFemale = 0x82CBCDBC;
+constexpr uint32_t kCharClip_Range = 56;  // -> the clip's start beat (its first float)
 
 constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
@@ -144,6 +158,7 @@ void SetOutfitPath(PPCContext& ctx, uint8_t* base, uint32_t out, const std::stri
 }
 
 std::atomic<bool> g_head_logged[2];
+std::atomic<bool> g_shape_logged[2];
 
 // the custom characters added to the prefabs, each with a guest copy of its
 // portrait's path, made once and kept
@@ -420,6 +435,51 @@ extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
         }
     }
     __imp__BandCharDesc__MakeOutfitPath(ctx, base);
+}
+
+// BandCharacter::DeformHead(SyncMeshCB*): the head shape (BandHeadShaper: the
+// description's eye, nose, mouth, chin and brow sliders on the head mesh and on
+// the face bones they move: the eyes' and lids' pivots, the brows' and teeth's).
+// The game shapes only an outfit with a head.mesh, so a prefab that hides its
+// head (the custom characters, Rock Band 3 Deluxe's whole-body ones) keeps the
+// shape its pooled BandCharacter last had: the skeleton's when fresh, else the
+// last stock head's, either gender's. Native view captures showed male
+// characters' eyes 0.9 in low and their lids torn under a female head's shape.
+// Such a character gets its gender's neutral shape here (the head clips' "base",
+// what BandHeadShaper gives sliders at 0.5), the rest tools/gh2 and tools/gh3
+// bind the Guitar Hero characters against.
+extern "C" REX_FUNC(BandCharacter__DeformHead) {
+    const uint32_t self = ctx.r3.u32;
+    __imp__BandCharacter__DeformHead(ctx, base);
+    const uint32_t outfit = self ? Load32(base, self + kBandCharacter_OutfitDir) : 0;
+    if (!outfit) return;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = outfit;
+    call.r4.u64 = StackString(ctx, base, 0x300, "head.mesh");
+    call.r5.u64 = 0;
+    ObjectDir__Find_RndMesh(call, base);
+    if (call.r3.u32) return;  // the game shaped it
+    const char* gender = GuestStr(base, Load32(base, self + kBandCharacter_Gender));
+    const bool female = gender && std::strcmp(gender, "female") == 0;
+    const uint32_t head = Load32(base, female ? kHeadShaperFemale : kHeadShaperMale);
+    if (!head) return;
+    call = CallContext(ctx, 0x400);
+    call.r3.u64 = head;
+    call.r4.u64 = StackString(ctx, base, 0x300, "base");
+    call.r5.u64 = 0;
+    ObjectDir__Find_CharClip(call, base);
+    const uint32_t clip = call.r3.u32;
+    if (!clip) return;
+    const uint32_t range = Load32(base, clip + kCharClip_Range);
+    const float start = range ? std::bit_cast<float>(Load32(base, range)) : 0.0f;
+    call = CallContext(ctx, 0x400);
+    call.r3.u64 = clip;
+    call.r4.u64 = self;
+    call.f1.f64 = double(start);
+    CharClip__PoseMeshes(call, base);
+    if (!g_shape_logged[female].exchange(true)) {
+        REXLOG_INFO("Headless character: given the {} neutral head shape", female ? "female" : "male");
+    }
 }
 
 // DirLoader::LoadObjects(FilePath*, callback, BinStream*): a scene loaded
