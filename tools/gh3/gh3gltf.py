@@ -3,7 +3,7 @@
 usage: gh3gltf.py <character pak, e.g. axel_1 | path to axel_1.pak.xen> <out.glb>
                   [--bind gh3|rb3|retarget] [--alpha mask|blend] [--skeleton-name NAME]
                   [--extract <x_gh3 dir>] [--rb3-skeleton <RB3 skeleton.milo_xbox>]
-                  [--names <QB key name list, kept outside the repo>]
+                  [--names <QB key name list, kept outside the repo>] [--reweight PRESET|RULES.json]
 
 The glb follows tools/gh2/GLTFMILO_NOTES.md like gh2gltf.py does: Milo space (inches, Z up,
 facing +Y, the character's left at -X), joint nodes named exactly like RB3's bones and
@@ -51,7 +51,8 @@ import skeleton as gh3skel  # noqa: E402
 import skin as gh3skin  # noqa: E402
 import tex as gh3tex  # noqa: E402
 from gh2gltf import (DEFAULT_SKELETON, GlbWriter, Skeleton, clean_affine, deform_prims,  # noqa: E402
-                     hand_fit_transforms, mat_list, mesh_node_name, orthonormal, swing, tangents)
+                     hand_fit_transforms, mat_list, mesh_node_name, orthonormal, retarget_transforms,
+                     swing, tangents)
 from gh2gltf import Exporter as _Gh2Exporter  # noqa: E402
 
 # lip joint -> the RB3 parent that takes --lip-damp of its weight (upper lip and corners the
@@ -90,13 +91,6 @@ NO_SWING = {"head", "L-ankle", "R-ankle", "L-toe", "R-toe"}
 # Helpers whose GH3 twin sits somewhere else (GH3's buttock bones are at the hip joints, RB3's
 # behind the pelvis): bound at RB3's offset from their parent, like the face joints.
 PARENT_RELATIVE = {"L-butt", "R-butt"}
-# Retarget: segments scaled along their bone to RB3's length; twist joints take their limb's.
-SCALE_BONES = {"L-clavicle", "R-clavicle", "L-upperArm", "R-upperArm", "L-foreArm", "R-foreArm",
-               "L-thigh", "R-thigh", "L-knee", "R-knee"}
-SCALE_LIKE = {"L-upperTwist1": "L-upperArm", "L-upperTwist2": "L-upperArm",
-              "R-upperTwist1": "R-upperArm", "R-upperTwist2": "R-upperArm",
-              "L-foreTwist1": "L-foreArm", "L-foreTwist2": "L-foreArm",
-              "R-foreTwist1": "R-foreArm", "R-foreTwist2": "R-foreArm"}
 
 
 def rb3name(short):
@@ -123,8 +117,10 @@ def with_rot(rot, pos):
 
 class Exporter:
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
-                 names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5):
+                 names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
+                 reweight=None):
         self.path = pak_path
+        self.reweight = reweight
         self.rb3 = rb3
         self.bind = bind
         self.alpha = alpha
@@ -284,33 +280,8 @@ class Exporter:
 
     def retarget_transforms(self, gh3_worlds, joints):
         """Per joint: GH3-bind -> RB3-rest; limb segments also scaled along the bone to RB3's
-        length (about the joint), so they meet RB3's next joint."""
-        jset = set(joints)
-        ratio = {}
-        for b in SCALE_BONES:
-            j, c = rb3name(b), rb3name(DIR_CHILD[b])
-            if j in jset and c in jset:
-                lg = np.linalg.norm(gh3_worlds[c][3, :3] - gh3_worlds[j][3, :3])
-                lr = np.linalg.norm(self.rb3.world[c][3, :3] - self.rb3.world[j][3, :3])
-                axis = self.rb3.world[c][3, :3] - self.rb3.world[j][3, :3]
-                ratio[b] = (lr / lg, axis / np.linalg.norm(axis))
-                self.note(f"retarget {j}: length {lg:.2f} -> {lr:.2f} in (x{lr / lg:.2f})")
-        out = {}
-        for j in joints:
-            rb = orthonormal(self.rb3.world[j])
-            m = np.linalg.inv(gh3_worlds[j]) @ rb
-            short = j[len("bone_"):-len(".mesh")]
-            key = SCALE_LIKE.get(short, short)
-            if key in ratio:
-                r, axis = ratio[key]
-                sc = np.eye(4)
-                sc[:3, :3] = np.eye(3) + (r - 1.0) * np.outer(axis, axis)
-                t1, t2 = np.eye(4), np.eye(4)
-                t1[3, :3] = -rb[3, :3]
-                t2[3, :3] = rb[3, :3]
-                m = m @ t1 @ sc @ t2
-            out[j] = m
-        return out
+        length (about the joint), so they meet RB3's next joint (gh2gltf.retarget_transforms)."""
+        return retarget_transforms(self.rb3, joints, gh3_worlds, self.note)
 
     # ------------------------------------------------------------ textures
     def texture(self, checksum):
@@ -414,6 +385,12 @@ class Exporter:
             if hxf:
                 deform_prims(prims, hxf)
                 gh3w.update(htarget)
+        if self.reweight:
+            import reweight
+            names = {}
+            for i, (c, p) in enumerate(sorted(prims.items(), key=lambda kv: kv[1]["meshes"][0])):
+                names[c] = self.material_name(c, i)
+            reweight.apply(prims, gh3w, reweight.load(self.reweight), names, self.note)
         if self.bind == "gh3":
             jworld = gh3w
         else:
@@ -574,6 +551,7 @@ def main():
     ap.add_argument("source")
     ap.add_argument("out")
     ap.add_argument("--bind", choices=("gh3", "rb3", "retarget"), default="gh3")
+    ap.add_argument("--reweight", help="tools/gh2/reweight.py preset or rules file, before the bind")
     ap.add_argument("--alpha", choices=("mask", "blend"), default="mask")
     ap.add_argument("--skeleton-name")
     ap.add_argument("--extract", default=DEFAULT_EXTRACT)
@@ -602,7 +580,7 @@ def main():
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
                   gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,
-                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp)
+                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

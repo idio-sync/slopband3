@@ -1,6 +1,7 @@
 """Export a Guitar Hero II (Xbox 360) character milo as a skinned .glb for glTFMilo.
 
-usage: gh2gltf.py <outfit dir name | path to <dir>.milo_xbox> <out.glb> [--bind gh2|rb3]
+usage: gh2gltf.py <outfit dir name | path to <dir>.milo_xbox> <out.glb> [--bind gh2|rb3|retarget]
+                  [--reweight PRESET|RULES.json]
                   [--extract <x_gh2 dir>] [--skeleton <RB3 skeleton.milo_xbox>]
                   [--alpha mask|blend] [--lod 0|1]
 
@@ -25,6 +26,12 @@ Bind modes:
        offset carried along with GH2's head, so the face moves rigidly with the head at
        rest instead of being pulled toward RB3's smaller face rig.
   rb3  joints at RB3's rest pose (the mesh keeps GH2's shape, bends at RB3's pivots).
+  retarget  the mesh deformed into RB3's rest pose (linear blend skinning from the gh2 bind's
+       joints to RB3's rest), the clavicle, upper arm, forearm, thigh and shin scaled along
+       their bones to RB3's lengths, then bound at RB3's rest: as gh3gltf.py's.
+
+--reweight PRESET|RULES.json moves weights before the bind (reweight.py: sleeves onto the
+arms, hair onto the head, wings onto the upper back).
 
 GH2-only bones: lips/lids map to RB3's face bones, hair/bangs fold into bone_head, guitar
 and prop bones are dropped (their weight goes to the nearest kept ancestor, reported).
@@ -196,8 +203,9 @@ def orthonormal(m):
 
 class Exporter:
     def __init__(self, milo_path, skel, bind="gh2", alpha="mask", lod=0, log=None, face="rb3",
-                 lip_damp=0.5, hand_fit=True):
+                 lip_damp=0.5, hand_fit=True, reweight=None):
         self.path = milo_path
+        self.reweight = reweight
         self.d = milo.MiloDir(milo_path)
         self.skel = skel
         self.bind = bind
@@ -463,11 +471,18 @@ class Exporter:
             jparent[j] = next((a for a in self.skel.ancestors(j) if a in jindex), None)
         self.prepare_face()
         jworld = {j: self.joint_world(j) for j in joints}
-        if self.hand_fit and self.bind == "gh2":
+        if self.hand_fit and self.bind in ("gh2", "retarget"):
             hxf, htarget = hand_fit_transforms(self.skel, joints, jworld, self.note)
             if hxf:
                 deform_prims(prims, hxf)
                 jworld.update(htarget)
+        if self.reweight:
+            import reweight
+            reweight.apply(prims, jworld, reweight.load(self.reweight),
+                           {k: k[0] for k in prims}, self.note)
+        if self.bind == "retarget":
+            deform_prims(prims, retarget_transforms(self.skel, joints, jworld, self.note))
+            jworld = {j: orthonormal(self.skel.world[j]) for j in joints}
 
         g = GlbWriter()
         nodes = []
@@ -687,6 +702,48 @@ def swing(a, b):
     return r.T
 
 
+# retarget: segments scaled along their bone to RB3's length (joint -> the child that ends it);
+# twist joints take their limb's
+RETARGET_SCALE = {"L-clavicle": "L-upperArm", "R-clavicle": "R-upperArm", "L-upperArm": "L-foreArm",
+                  "R-upperArm": "R-foreArm", "L-foreArm": "L-hand", "R-foreArm": "R-hand",
+                  "L-thigh": "L-knee", "R-thigh": "R-knee", "L-knee": "L-ankle", "R-knee": "R-ankle"}
+RETARGET_LIKE = {"L-upperTwist1": "L-upperArm", "L-upperTwist2": "L-upperArm",
+                 "R-upperTwist1": "R-upperArm", "R-upperTwist2": "R-upperArm",
+                 "L-foreTwist1": "L-foreArm", "L-foreTwist2": "L-foreArm",
+                 "R-foreTwist1": "R-foreArm", "R-foreTwist2": "R-foreArm"}
+
+
+def retarget_transforms(skel, joints, worlds, note=print):
+    """Per joint: bind world -> RB3's rest; limb segments also scaled along the bone to RB3's
+    length (about the joint), so they meet RB3's next joint. For deform_prims."""
+    jset = set(joints)
+    ratio = {}
+    for short, child in RETARGET_SCALE.items():
+        j, c = f"bone_{short}.mesh", f"bone_{child}.mesh"
+        if j in jset and c in jset:
+            lg = np.linalg.norm(worlds[c][3, :3] - worlds[j][3, :3])
+            axis = skel.world[c][3, :3] - skel.world[j][3, :3]
+            lr = np.linalg.norm(axis)
+            ratio[short] = (lr / lg, axis / lr)
+            note(f"retarget {j}: length {lg:.2f} -> {lr:.2f} in (x{lr / lg:.2f})")
+    out = {}
+    for j in joints:
+        rb = orthonormal(skel.world[j])
+        m = np.linalg.inv(worlds[j]) @ rb
+        short = j[len("bone_"):-len(".mesh")]
+        key = RETARGET_LIKE.get(short, short)
+        if key in ratio:
+            r, axis = ratio[key]
+            sc = np.eye(4)
+            sc[:3, :3] = np.eye(3) + (r - 1.0) * np.outer(axis, axis)
+            t1, t2 = np.eye(4), np.eye(4)
+            t1[3, :3] = -rb[3, :3]
+            t2[3, :3] = rb[3, :3]
+            m = m @ t1 @ sc @ t2
+        out[j] = m
+    return out
+
+
 def deform_prims(prims, xf):
     """Linear blend skinning of every primitive's vertices by per-joint transforms (joints
     missing from xf stay put), normals by the blended inverse transpose."""
@@ -846,7 +903,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source")
     ap.add_argument("out")
-    ap.add_argument("--bind", choices=("gh2", "rb3"), default="gh2")
+    ap.add_argument("--bind", choices=("gh2", "rb3", "retarget"), default="gh2")
+    ap.add_argument("--reweight", help="reweight.py preset or rules file, applied before the bind")
     ap.add_argument("--alpha", choices=("mask", "blend"), default="mask")
     ap.add_argument("--lod", type=int, default=0)
     ap.add_argument("--extract", default=DEFAULT_EXTRACT)
@@ -872,7 +930,7 @@ def main():
         a.gender = "female" if re.sub(r"\d+$", "", stem) in gh2_meta.FEMALE else "male"
     skel = Skeleton(a.skeleton, None if a.gender == "skeleton" else a.gender)
     ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod, face=a.face,
-                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit)
+                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit, reweight=a.reweight)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:
