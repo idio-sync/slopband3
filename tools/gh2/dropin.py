@@ -7,13 +7,13 @@ Per outfit (default: all 19): gh2gltf.py's gh2-bind export to prefab_gh2_<dir>.g
 glTFMilo (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits
 --report true, run in the outfit's own scratch folder) to prefab_gh2_<dir>.milo_xbox. A
 conversion counts only if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on
-errors). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names.txt.
+errors). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
 
 <out>/game/ is laid out as it goes into band3's game folder:
   char/main/custom/characters/gen/prefab_gh2_<dir>.milo_xbox   the scene (glTFMilo)
   char/main/custom/characters/gen/prefab_gh2_<dir>.bmp_xbox    portrait (band3)
   char/main/custom/characters/gen/prefab_gh2_<dir>             BandCharDesc, head hidden
-  char/main/custom/characters/names.txt                        names shown
+  char/main/custom/characters/names_gh2.txt                    names shown
   char/prefab/images/gen/prefab_gh2_<dir>_keep.bmp_xbox        portrait (Rock Band 3 Deluxe)
 <out>/build/<dir>/ holds the glb, its PNGs and report, glTFMilo's log and the RB3-rest render;
 <out>/report.md the static checks (glTFMilo warnings and counts, milo size and what's in it,
@@ -240,9 +240,9 @@ def why_big(r):
     return "; ".join(parts)
 
 
-def report(results, val, rows, out):
+def report(results, val, rows, out, title="GH2 drop-in build"):
     names = {r["dir"]: r["name"] for r in rows}
-    L = ["# GH2 drop-in build", "",
+    L = [f"# {title}", "",
          "| outfit | name | milo MB | glb MB | meshes | mats | texs | glTFMilo warnings | validator | "
          "RB3-rest bbox (min / max) | status |",
          "|---|---|---:|---:|---:|---:|---:|---|---|---|---|"]
@@ -333,13 +333,13 @@ def main():
     if not a.outfits:
         gh2_meta.write(os.path.join(out, "gh2_meta.json"),
                        json.dumps(rows, indent=1, ensure_ascii=False).encode("utf-8"))
-    else:  # names.txt must list every outfit installed, not just this run's
+    else:  # names_gh2.txt must list every outfit installed, not just this run's
         allrows = gh2_meta.table(a.meta_extract)
         have = {r["prefab"] for r in allrows
                 if os.path.isfile(os.path.join(game, *CUSTOM, "gen", r["prefab"]))}
         names = "# prefab<TAB>name shown (band3: docs/integrations.md, Custom characters)\n"
         names += "".join(f"{r['prefab']}\t{r['name']}\n" for r in allrows if r["prefab"] in have)
-        gh2_meta.write(os.path.join(game, *CUSTOM, "names.txt"), names.encode("utf-8"))
+        gh2_meta.write(os.path.join(game, *CUSTOM, gh2_meta.NAMES_FILE), names.encode("utf-8"))
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet}

@@ -517,7 +517,9 @@ them.
   needed (band3 can't run it from files anyway). A character shows its prefab's
   name unless `char/main/custom/characters/names.txt` names it: one line per character,
   `prefab_<name>`, a tab, then the name shown (UTF-8, up to 100 bytes, no quotes or braces);
-  lines starting with `#` are comments. A few large characters on stage
+  lines starting with `#` are comments. A pack of characters can bring its own
+  `names_<pack>.txt` in the same folder instead, so two packs don't overwrite each other's
+  names; `names.txt` is read first and wins over them. A few large characters on stage
   at once may not fit in the game's memory (`main_heap_size`, `char_heap_size` in the
   [settings reference](settings-reference.md)).
 

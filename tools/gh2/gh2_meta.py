@@ -9,7 +9,9 @@ user's own GH2 disc (a GoD copy) and writes, under <out>/game (a drop-in for ban
   char/prefab/images/gen/prefab_gh2_<dir>_keep.bmp_xbox      the same, for Rock Band 3 Deluxe's list
   char/main/custom/characters/gen/prefab_gh2_<dir>           BandCharDesc: gender, head hidden,
                                                              Rock Band 3's stock instruments
-  char/main/custom/characters/names.txt                      the names shown (band3 reads it)
+  char/main/custom/characters/names_gh2.txt                  the names shown (band3 reads
+                                                             names.txt and every names_*.txt,
+                                                             so GH3's names_gh3.txt sits beside it)
 
 and <out>/gh2_meta.json, the table (dir, prefab, character, outfit, gender, name) for the rest
 of the pipeline. Nothing it writes belongs in the repo: it's all from the disc.
@@ -48,6 +50,7 @@ PATTERNS = ["ui/eng/gen/locale.dtb", "config/gen/gh2.dtb", "ui/image/ng/gen/phot
 OUTFITS = gh2_extract.OUTFITS
 FEMALE = {"alterna", "goth", "rock"}  # GH2 character symbols
 PREFAB = "prefab_gh2_{}"
+NAMES_FILE = "names_gh2.txt"  # band3 reads names.txt and every names_*.txt beside it
 
 # ---- the name shown: change the style here ---------------------------------------------------
 NAME_FIT = 25  # about what Rock Band 3 Deluxe's Characters list shows before cutting a name off
@@ -315,7 +318,7 @@ def write(path, data):
 
 
 def write_game(rows, extract_root, game):
-    """Portraits (both), BandCharDescs and names.txt for rows, under a game folder."""
+    """Portraits (both), BandCharDescs and names_gh2.txt for rows, under a game folder."""
     custom = os.path.join(game, "char", "main", "custom", "characters")
     deluxe = os.path.join(game, "char", "prefab", "images", "gen")
     for r in rows:
@@ -328,7 +331,7 @@ def write_game(rows, extract_root, game):
         print(f"{r['dir']:<12} {r['prefab']:<24} {r['gender']:<7} {r['name']}{long}")
     names = "# prefab<TAB>name shown (band3: docs/integrations.md, Custom characters)\n"
     names += "".join(f"{r['prefab']}\t{r['name']}\n" for r in rows)
-    write(os.path.join(custom, "names.txt"), names.encode("utf-8"))
+    write(os.path.join(custom, NAMES_FILE), names.encode("utf-8"))
 
 
 def main():

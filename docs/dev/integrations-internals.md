@@ -627,8 +627,10 @@ needs none of this: it lists every source either way.
 - A custom character's name must start with `prefab_`, as the game's prefabs do, and have only
   letters, digits, `_` and `-`, up to 63 of them. A name the game's prefabs already have is
   skipped, with a warning. Each one added is logged as `Custom character: <name>`.
-- `names.txt` is read once the custom characters are added (`Custom character: <n> named by
-  char/main/custom/characters/names.txt`); lines that aren't a name, a tab and the text are
+- `names.txt`, then every `names_*.txt` in the folder by name, are read once the custom
+  characters are added (`Custom character: <n> named by
+  char/main/custom/characters/{names_gh2.txt, names_gh3.txt}`); the first name for a character
+  wins. Lines that aren't a name, a tab and the text are
   skipped with a warning, and names of characters that weren't added are ignored. The names
   are the Locale::Localize hook's fallback (`src/Hooks/modifiers.cpp`), so a locale string for
   the prefab still wins. Parsing: `src/Game/custom_character_names_model.h`.

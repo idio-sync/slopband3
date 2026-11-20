@@ -66,3 +66,41 @@ TEST_CASE("custom character names: a file skips comments and blanks, keeps the f
     // a BOM before the first entry
     CHECK(Parse("\xEF\xBB\xBFprefab_a\tA").names.at("prefab_a") == "A");
 }
+
+TEST_CASE("custom character names: names.txt and names_*.txt are the names files") {
+    CHECK(IsNamesFile("names.txt"));
+    CHECK(IsNamesFile("NAMES.TXT"));
+    CHECK(IsNamesFile("names_gh2.txt"));
+    CHECK(IsNamesFile("Names_GH3.TXT"));
+    CHECK(IsNamesFile("names_x.txt"));
+    CHECK_FALSE(IsNamesFile("names_.txt"));
+    CHECK_FALSE(IsNamesFile("names.txt.bak"));
+    CHECK_FALSE(IsNamesFile("names_gh2.txt.old"));
+    CHECK_FALSE(IsNamesFile("mynames_gh2.txt"));
+    CHECK_FALSE(IsNamesFile("names-gh2.txt"));
+    CHECK_FALSE(IsNamesFile("names"));
+    CHECK_FALSE(IsNamesFile("prefab_gh2_metal1.milo_xbox"));
+}
+
+TEST_CASE("custom character names: names.txt is read first, then names_*.txt by name") {
+    const auto order = NamesFilesInOrder(
+        {"names_gh3.txt", "readme.txt", "Names_B.txt", "names.txt", "names_gh2.txt", "gen"});
+    REQUIRE(order.size() == 4);
+    CHECK(order[0] == "names.txt");
+    CHECK(order[1] == "Names_B.txt");
+    CHECK(order[2] == "names_gh2.txt");
+    CHECK(order[3] == "names_gh3.txt");
+    CHECK(NamesFilesInOrder({"names_gh2.txt"}).size() == 1);
+    CHECK(NamesFilesInOrder({"other.txt"}).empty());
+}
+
+TEST_CASE("custom character names: an earlier file's name wins over a later one's") {
+    auto all = Parse("prefab_one\tHand-written\nprefab_two\tTwo\n");
+    MergeInto(all, Parse("prefab_one\t[GH2] One\nprefab_three\t[GH2] Three\nbad line\n"));
+    MergeInto(all, Parse("prefab_four\t[GH3] Four\n"));
+    REQUIRE(all.names.size() == 4);
+    CHECK(all.names.at("prefab_one") == "Hand-written");
+    CHECK(all.names.at("prefab_three") == "[GH2] Three");
+    CHECK(all.names.at("prefab_four") == "[GH3] Four");
+    CHECK(all.bad_lines == 1);
+}

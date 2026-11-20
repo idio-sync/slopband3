@@ -150,7 +150,7 @@ std::atomic<bool> g_head_logged[2];
 std::mutex g_mutex;
 std::vector<std::string> g_characters;
 std::unordered_map<std::string, uint32_t> g_portraits;
-// the names shown for them, from the folder's names.txt
+// the names shown for them, from the folder's names.txt and names_*.txt
 // (custom_character_names_model.h), each text kept for good: Locale::Localize's
 // hook copies a text into guest memory once per pointer
 std::set<std::string, std::less<>> g_name_texts;
@@ -161,16 +161,24 @@ bool IsCustomCharacter(const char* name) {
     return std::find(g_characters.begin(), g_characters.end(), name) != g_characters.end();
 }
 
-// The names the folder's names.txt gives the custom characters added, if
-// there is one.
+// The names the folder's names.txt and names_*.txt give the custom characters
+// added, if there are any (custom_character_names_model.h: names.txt first,
+// the first name for a character wins).
 void LoadCustomCharacterNames() {
     namespace names = band3::custom_character_names;
-    const auto bytes = band3::ReadGameFile(names::kNamesFile);
-    const auto parsed = bytes ? names::Parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()))
-                              : names::Parsed{};
-    if (parsed.bad_lines) {
-        REXLOG_WARN("Custom character: {} lines of {} aren't \"prefab_name<TAB>name\", so they're skipped",
-                    parsed.bad_lines, names::kNamesFile);
+    names::Parsed parsed;
+    std::string read;
+    for (const std::string& file : names::NamesFilesInOrder(band3::GameFolderFiles(names::kFolder))) {
+        const std::string path = std::string(names::kFolder) + "/" + file;
+        const auto bytes = band3::ReadGameFile(path);
+        if (!bytes) continue;
+        const auto one = names::Parse(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+        if (one.bad_lines) {
+            REXLOG_WARN("Custom character: {} lines of {} aren't \"prefab_name<TAB>name\", so they're skipped",
+                        one.bad_lines, path);
+        }
+        names::MergeInto(parsed, one);
+        read += (read.empty() ? "" : ", ") + file;
     }
     std::lock_guard lock(g_mutex);
     g_names.clear();
@@ -178,7 +186,10 @@ void LoadCustomCharacterNames() {
         if (std::find(g_characters.begin(), g_characters.end(), prefab) == g_characters.end()) continue;
         g_names.emplace(prefab, g_name_texts.insert(text).first->c_str());
     }
-    if (!g_names.empty()) REXLOG_INFO("Custom character: {} named by {}", g_names.size(), names::kNamesFile);
+    if (!g_names.empty()) {
+        REXLOG_INFO("Custom character: {} named by {}/{}", g_names.size(), names::kFolder,
+                    read.find(',') == std::string::npos ? read : "{" + read + "}");
+    }
 }
 
 // Reads a saved BandCharDesc (RB3E's optional gen/<name> beside the scene)

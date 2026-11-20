@@ -11,7 +11,7 @@ std::vector<std::string> CustomCharacters();
 // or null for another; the text lasts
 const char* ClassicCharacterName(const char* prefab);
 
-// the name the custom characters folder's names.txt gives a custom character's
+// the name the custom characters folder's names.txt (or names_*.txt) gives a custom character's
 // prefab (custom_character_names_model.h), or null; the text lasts until the
 // prefabs load again
 const char* CustomCharacterDisplayName(const char* prefab);
