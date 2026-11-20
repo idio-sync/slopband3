@@ -340,6 +340,21 @@ class Exporter:
                 continue
             hairphys.smooth_weights(np.concatenate(p["idx"]), p["inf"], jset, iters=hairphys.SMOOTH_ITERS,
                                     keep=hairphys.SMOOTH_KEEP, pos=np.concatenate(p["pos"]))
+            # at most 4 influences reach the glb, and the export's cut (the 4 largest,
+            # renormalised) would shift weight between the head/strands and a body joint where a
+            # vertex has both (Izzy's hair keeps some on spine3 and the clavicles): fold the
+            # smallest strand/head shares into the largest instead, so the body's share stands
+            # (and slivers under 2%, which glTFMilo may drop and renormalise)
+            for acc in p["inf"]:
+                if all(j in jset for j in acc):
+                    continue
+                while True:
+                    mine = sorted((w, j) for j, w in acc.items() if j in jset)
+                    if len(mine) < 2 or (len(acc) <= 4 and mine[0][0] >= 0.02):
+                        break
+                    w, j = mine[0]
+                    del acc[j]
+                    acc[mine[-1][1]] += w
         self.note(f"hair strands: weights over the strands and the head smoothed across mesh neighbours "
                   f"({hairphys.SMOOTH_ITERS} passes, {hairphys.SMOOTH_KEEP:.0%} own)")
 
