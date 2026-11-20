@@ -15,7 +15,18 @@ python -I tools/ghcheck/report.py                       # report.md + contact_sh
 python -I tools/ghcheck/rb3clip.py <clipset.milo_xbox> [--clip NAME --dump]
 python -I tools/ghcheck/check.py --lengths sidecar|full|partial --out <dir>   # on the character's own bone lengths
 python -I tools/ghcheck/ownlen.py measure|sheets|report  # own lengths: hands, feet, before/after sheets
+python -I tools/ghcheck/ownlen.py floor [prefab ...] [--write]  # stand each sidecar's pelvis on the floor
 ```
+
+`floor` skins the meshes with a foot joint over every third frame of the standing body clips
+(guitar, keyboard, mic) on the drop-in's sidecar, with CharIKScale's pelvis height, and takes
+the median lowest vertex; more than 1 in off the floor, `--write` sets the sidecar's
+`bone_pelvis` z (the pelvis height scale is it over RB3's) to stand it on the floor, with a
+comment line saying so. tools/gh2/dropin.py (and so tools/gh3/dropin.py) runs it on each
+sidecar it writes. Of the 42 three move: Lou and Lou 2 (hooves 6.2 in under the stage, 7 in
+in the venue captures) and GH2 Pandora (her boots reach 2.4 in under the bind's floor; -2.1
+in); the rest are within 0.7 in. Drummers aren't affected: band3 keeps RB3's pelvis height
+on drums.
 
 `--lengths` poses each character on its own joint offsets (tools/gh2/lengths.py) in place of
 the deform rest's local translations, as band3 does for a custom character that ships a

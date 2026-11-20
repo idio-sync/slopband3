@@ -16,8 +16,10 @@ errors). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.t
   char/main/custom/characters/gen/prefab_gh2_<dir>.bmp_xbox    portrait (band3)
   char/main/custom/characters/gen/prefab_gh2_<dir>             BandCharDesc, head hidden
   char/main/custom/characters/gen/prefab_gh2_<dir>.lengths     its own bone lengths (lengths.py,
-                                                               --lengths full|partial|none)
-  char/main/custom/characters/names_gh2.txt                    names shown
+                                                               --lengths full|partial|none; its
+                                                               pelvis height stood on the floor by
+                                                               tools/ghcheck/ownlen.py's floor)
+  char/main/custom/characters/names_gh2.txt                   names shown
   char/prefab/images/gen/prefab_gh2_<dir>_keep.bmp_xbox        portrait (Rock Band 3 Deluxe)
 <out>/build/<dir>/ holds the glb, its PNGs and report, glTFMilo's log and the RB3-rest render;
 <out>/report.md the static checks (glTFMilo warnings and counts, milo size and what's in it,
@@ -94,7 +96,31 @@ def write_lengths(glb, prefab, gender_, skel_path, how, out):
                                      skel.world)
     dst = os.path.join(out, "game", *CUSTOM, "gen", prefab + lengths.EXT)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    return lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest")
+    lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest")
+    floor_pelvis(dst, prefab, gender_)
+    return dst
+
+
+def floor_pelvis(sidecar, prefab, gender_):
+    """tools/ghcheck/ownlen.py's floor: if RB3's standing clips would put the character's
+    lowest vertex more than 1 in off the floor on the sidecar's pelvis height (Lou's hooves: 6 in
+    under it), the bone_pelvis z that stands it on it. Needs RB3's clips (tools/ghcheck);
+    without them the sidecar is left as it is, with a note."""
+    milo_path = sidecar[:-len(".lengths")] + ".milo_xbox"
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ghcheck_ownlen", os.path.join(os.path.dirname(HERE), "ghcheck", "ownlen.py"))
+        ownlen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ownlen)
+        r = ownlen.floor(sidecar, milo_path, prefab, gender_, write=True)
+    except Exception as e:  # noqa: BLE001 - optional step
+        print(f"  {prefab}: floor check skipped ({type(e).__name__}: {e})", flush=True)
+        return None
+    if r and r["new_z"] is not None:
+        print(f"  {prefab}: standing {r['median']:+.2f} in off the floor; pelvis z {r['z']:.3f} -> "
+              f"{r['new_z']:.3f}", flush=True)
+    return r
 
 
 def gender(dn):

@@ -5,6 +5,7 @@ the deform rest's local translations, against RB3's lengths. Where the hands and
 usage: python -I tools/ghcheck/ownlen.py measure [prefab ...] [--out DIR] [--jobs N]
        python -I tools/ghcheck/ownlen.py sheets PREFAB ... [--out DIR] [--base DIR]
        python -I tools/ghcheck/ownlen.py report [--out DIR] [--base DIR]
+       python -I tools/ghcheck/ownlen.py floor [prefab ...] [--write]
 
 The tearing itself is check.py's (check.py --lengths full|partial --out <out>/full|partial);
 `measure` adds, per body clip frame (poses.body_poses, the four instruments and their dircut
@@ -20,6 +21,9 @@ sets), with CharIKScale's pelvis height scale (rig.Rig.ikscale) in both:
    floats, - sinks). Drums (feet IK'd onto the pedals): the leg's reach short to RB3's ankle,
    and the seat (pelvis) height change.
 Worst over the clip frames (and the median). <out>/measure.json, <out>/ownlen.md.
+`floor`: the lowest posed vertex over the standing clips on each drop-in sidecar; with
+--write, a sidecar whose median is more than 1 in off the floor gets the bone_pelvis z that
+stands it on it (tools/gh2/dropin.py runs this on each sidecar it writes).
 """
 import argparse
 import concurrent.futures as cf
@@ -385,15 +389,97 @@ def cmd_report(a):
     print(path)
 
 
+# ---- floor: the standing pelvis height a sidecar gives ---------------------------------------
+
+FOOT_BONES = tuple(b(f"{s}-{j}") for s in "LR" for j in ("ankle", "toe"))
+FLOOR_TOLERANCE = 1.0   # inches the standing soles may sit off the floor before floor() moves them
+FLOOR_STEP = 3          # every nth standing body clip frame
+
+
+def standing_floor(milo, prefab, gender, lengths, step=FLOOR_STEP, rig=None):
+    """Where the character's lowest vertex lands in RB3's standing body clips (guitar, keyboard,
+    mic) on `lengths` with CharIKScale's pelvis height: (median, 5th, 95th percentile) in inches
+    (0 = on the floor, - = under it), and the clips' pelvis heights over the scale used (median).
+    Only the meshes with a foot joint are skinned."""
+    rig = rig or rig_mod.Rig()
+    ch = character.Character(milo, prefab=prefab)
+    feet = [m for m in ch.meshes if any(bn in FOOT_BONES for bn in m.bones)] or ch.meshes
+    rest = rb3clip.apply_channels(rig.rest, rig._deform[gender].channel_values(0))
+    s = rig.ikscale(gender, rig.with_lengths(rest, lengths))
+    lows, clip_z = [], []
+    for i, (kind, cid, fr, vals, _, _) in enumerate(poses_mod.body_poses(gender, poses_mod.ClipCache())):
+        if cid.split("/")[0] not in STANDING or i % step:
+            continue
+        w = posed(rig, gender, vals, lengths)
+        lows.append(min(float(np.min(m.skin(w)[0][:, 2])) for m in feet if len(m.pos)))
+        clip_z.append(float(w[b("pelvis")][3, 2]) / s)
+    a = np.array(lows)
+    return (float(np.median(a)), float(np.percentile(a, 5)), float(np.percentile(a, 95)),
+            float(np.median(clip_z)), s)
+
+
+def floor(sidecar, milo, prefab, gender, tolerance=FLOOR_TOLERANCE, write=False, rig=None):
+    """The sidecar's bone_pelvis z that stands the character on the floor. Its pelvis height
+    scale (CharIKScale: z over RB3's) sets how high the clips carry the body; a character whose
+    bind legs differ from RB3's (Lou's hooves: 6 in under the stage) stands off the floor. If
+    the median lowest vertex over the standing clips is more than `tolerance` off, z moves by
+    that over the clips' pelvis height (raising the scale by d lifts the pelvis, and everything
+    under it, by d x that height). Seated drummers keep RB3's scale in band3 either way.
+    Returns {"median", "p5", "p95", "z", "new_z" (None: left alone)}; `write` rewrites the
+    sidecar's line, noting why."""
+    lm = lengths_mod()
+    L = lm.read(sidecar)
+    pj = b("pelvis")
+    if pj not in L:
+        return None
+    med, p5, p95, clip_z, s = standing_floor(milo, prefab, gender, L, rig=rig)
+    z = float(L[pj][2])
+    out = {"median": round(med, 2), "p5": round(p5, 2), "p95": round(p95, 2), "z": round(z, 4), "new_z": None}
+    if abs(med) <= tolerance or clip_z <= 0:
+        return out
+    new_z = z * (s - med / clip_z) / s
+    out["new_z"] = round(new_z, 4)
+    if write:
+        with open(sidecar, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        text = []
+        for line in lines:
+            parts = line.split()
+            if parts and parts[0] == pj and len(parts) == 4:
+                text.append(f"# {pj} z {z:.4f} -> {new_z:.4f}: its lowest vertex sat {med:+.2f} in off the floor "
+                            "in RB3's standing clips (tools/ghcheck/ownlen.py floor)")
+                text.append(f"{pj} {parts[1]} {parts[2]} {new_z:.4f}")
+            else:
+                text.append(line)
+        with open(sidecar, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(text) + "\n")
+    return out
+
+
+def cmd_floor(a):
+    rig = rig_mod.Rig()
+    for game, prefab, milo, desc in character.roster():
+        if a.prefab and not any(prefab == p or prefab.endswith("_" + p) for p in a.prefab):
+            continue
+        sidecar = milo[:-len(".milo_xbox")] + ".lengths"
+        if not os.path.isfile(sidecar):
+            continue
+        r = floor(sidecar, milo, prefab, character.gender_of(desc), write=a.write, rig=rig)
+        moved = (f"pelvis z {r['z']:.3f} -> {r['new_z']:.3f}" + (" (written)" if a.write else "")
+                 if r["new_z"] is not None else "left alone")
+        print(f"{prefab:24s} lowest vertex {r['median']:+.2f} [{r['p5']:+.2f}..{r['p95']:+.2f}]: {moved}", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("measure", "sheets", "report"))
+    ap.add_argument("cmd", choices=("measure", "sheets", "report", "floor"))
     ap.add_argument("prefab", nargs="*")
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--base", default=DEFAULT_BASE, help="check.py's results on RB3's lengths")
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--write", action="store_true", help="floor: rewrite the sidecars it would move")
     a = ap.parse_args()
-    {"measure": cmd_measure, "sheets": cmd_sheets, "report": cmd_report}[a.cmd](a)
+    {"measure": cmd_measure, "sheets": cmd_sheets, "report": cmd_report, "floor": cmd_floor}[a.cmd](a)
 
 
 if __name__ == "__main__":
