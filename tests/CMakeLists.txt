@@ -77,6 +77,7 @@ add_executable(band3_tests
     capture_file_test.cpp
     shade_model_test.cpp
     soft_raster_test.cpp
+    char_inspect_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
     deluxe_own_player_test.cpp
