@@ -299,8 +299,12 @@ def chardesc(prefab, gender):
     3's stock instruments, average build."""
     out = struct.pack(">II", 0x11, 2) + bstr("") + b"\0" + bstr("")   # rev; Hmx::Object, no note
     out += bstr(prefab) + bstr(gender) + struct.pack(">i", 1)          # skin color
-    out += b"\1" + struct.pack(">iiiffffiffifffiffff", 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0,
-                                0, 0, 0, 0, 0, 0, 0, 0)               # head: hidden
+    # head: hidden; eye colour, shape, chin, chin w/h, jaw w/h, nose, nose w/h, eye, eye
+    # separation/height/rotation, mouth, mouth w/h, brow separation/height. The sliders at
+    # 0.5, BandHeadShaper's neutral (0 is each one's far end: eyes 0.24 in low and 0.2 in
+    # closer together, should the game shape a head on it)
+    out += b"\1" + struct.pack(">iiiffffiffifffiffff", 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5,
+                                0, 0.5, 0.5, 0.5, 0, 0.5, 0.5, 0.5, 0.5)
     for _ in OUTFIT_PIECES:
         out += bstr("") + bytes(3)
     out += struct.pack(">fff", 0.5, 0.5, 0.5)                          # height, weight, muscle

@@ -95,10 +95,11 @@ class Skeleton:
     skeleton.milo's: BandCharacter::SetDeformation poses the gender's deform clip (bone
     lengths: a female's thighs 5.3 in longer, upper arms set 2.8 in nearer the neck, other
     finger and hand offsets) and the face servo puts the face joints at the gender's viseme
-    Base (a female's 1-1.8 in off skeleton.milo's). skeleton.milo is the male deform's frame
-    0, so a male rest moves only by the male Base (< 0.6 in). Computed by
-    tools/ghcheck/rig.py (which reads deform.milo and viseme_<gender>.milo beside the
-    skeleton's char/main)."""
+    Base (a female's 1-1.8 in off skeleton.milo's), and the head shape sets the eyes' and
+    lids' pivots (bone_X-eye-base, -lid-blink, -eyelid-low-blink: the male's 0.49 in forward
+    of skeleton.milo's, the female's 0.9 in lower), the gender's neutral shape, as band3 gives
+    a headless character. Computed by tools/ghcheck/rig.py (which reads deform.milo,
+    viseme_<gender>.milo and head_<gender>_clips.milo beside the skeleton's char/main)."""
 
     def __init__(self, path, gender=None):
         d = milo.MiloDir(path)

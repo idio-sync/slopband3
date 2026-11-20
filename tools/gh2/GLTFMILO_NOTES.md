@@ -302,3 +302,13 @@ characters as references" and "Fixes").
   the new ones close around the mic with separate fingers. Old Axel's mouth tore in some
   frames (the lower lip folded in, the gums showing beside the teeth); the new mouths opened as
   clean shapes in every close-up. Lars's old mouth showed only a crease along the upper lip.
+
+## Head shape (2026-11-20)
+
+The game shapes a character's head (`BandCharacter::DeformHead`, BandHeadShaper) only when its
+outfit has a `head.mesh`: a prefab that hides its head kept the face bones (the eyes' and
+lids' pivots, brows, teeth) of whatever head its pooled BandCharacter last had, the other
+gender's too. band3 gives such a character its gender's neutral head shape
+(`src/Hooks/custom_characters.cpp`), and the converters bind against it (tools/ghcheck/rig.py;
+[GH3_FORMAT_NOTES.md](../gh3/GH3_FORMAT_NOTES.md), "Head shape and the eyes"). `gh2_meta.py`'s
+descriptions set the head sliders to 0.5, BandHeadShaper's neutral.

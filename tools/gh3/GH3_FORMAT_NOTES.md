@@ -342,6 +342,33 @@ the shoulders tear where the game pulls the upper arm 2.4 in (and knees 4.2 in, 
 are 5.3 in longer than skeleton.milo's); the top's sleeves are weighted to spine3 (torso
 accessories folded) and the upper-arm twists.
 
+## Head shape and the eyes (2026-11-20)
+
+The venue captures (native view, 4 venues) showed torn lids and eye whites through the face on
+male characters (Axel 1, Johnny Napalm, Lars) that ghcheck didn't flag. In the captures their
+eye pivots (`bone_X-eye-base`, which carries the eye and the upper lid) sat 0.98 in from the
+rest they were bound at: at the female head shape's place, while Judy and Casey sat at the
+male's and Xavier at skeleton.milo's. RB3's `BandCharacter::DeformHead` shapes the head
+(`BandHeadShaper`: `head_<gender>_clips.milo` `base` plus the description's eye, nose, mouth,
+chin and brow sliders, on the head mesh and on the eye-base, lid-blink, eyelid-low-blink,
+brow eyeshape, jaw_base and teeth bones) only for an outfit with a `head.mesh`, so a headless
+prefab kept whatever its pooled BandCharacter last had.
+
+- band3 (`src/Hooks/custom_characters.cpp`) now gives a headless character its gender's
+  neutral shape after DeformHead (checked in game: Axel's and Judy's eye pivots on it to
+  0.00 in).
+- `tools/ghcheck/rig.py` poses that shape in the rest, and so the converters bind against it
+  (`gh2gltf.Skeleton`): GH3 face fits put the eye joints on the eyeballs at the shaped
+  offsets; GH2 lids are bound at them.
+- The descriptions' head sliders are 0.5 (BandHeadShaper's neutral; 0 is each one's far end,
+  e.g. the eyes 0.24 in low), in case the game shapes a head over them (a user's
+  `head_custom.milo`).
+- ghcheck now runs CharEyes (the eye look-at within the eye shape's limits, the game's lid
+  tracking and clamping, read from its code) and flags eyeballs poking through the skin.
+  Left after the rebuild (`Desktopb-imports\ghcheckefore_after.md`): blinks (GH2 lids
+  turn about RB3's eye pivot, inches off GH2's eyeballs; GH3 lids half on their lid bones) and
+  sideways looks on half-weighted GH3 eyeballs (pokes 0.1 in).
+
 ## Open
 
 - Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
