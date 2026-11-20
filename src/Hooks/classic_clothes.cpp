@@ -105,6 +105,17 @@ std::string DirName(uint8_t* base, uint32_t dir) {
 
 std::set<uint32_t> g_classic_dirs;  // outfit files being merged that are classic items
 
+// An outfit's own bones (bone_torso_*, bone_legs_*, bone_hair-*: cloth, straps,
+// ponytails), which the merge keeps for the outfit; the skeleton has none of
+// these (its bone_hair.mesh excepted). Pointing them at a same-named bone
+// already in the character would bind a re-merged item (the closet re-merges on
+// a colour change) to the previous merge's leftovers: the leggings came apart.
+bool OwnBone(std::string_view name) {
+    for (std::string_view p : {"bone_torso", "bone_legs", "bone_hands", "bone_feet", "bone_hair-", "bone_hair_"})
+        if (name.substr(0, p.size()) == p) return true;
+    return false;
+}
+
 // Whether an object comes from a classic item's file. The file's dir is named
 // for the item until the merge takes the dir object itself, then nameless; so a
 // dir seen with a classic item's name is remembered, and forgotten when the same
@@ -139,7 +150,7 @@ extern "C" REX_FUNC(BandCharacter__Filter) {
     if (obj) {
         const std::string name = ReadCString(base, Load32(base, obj + kObject_Name));
         const bool classic = FromClassicItem(base, Load32(base, obj + kObject_Dir));
-        if (classic && (name.rfind("bone_", 0) == 0 || name.rfind("exo_", 0) == 0)) {
+        if (classic && (name.rfind("bone_", 0) == 0 || name.rfind("exo_", 0) == 0) && !OwnBone(name)) {
             PPCContext find = ctx;
             find.r3.u64 = self - kFilter_ToCharacter;
             find.r4.u64 = Load32(base, obj + kObject_Name);
