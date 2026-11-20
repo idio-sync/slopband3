@@ -495,6 +495,16 @@ their milos are byte-identical to the rigid build's.
   captures (a strand across the eye, the fringe flipped up), swing up to 24.7 in, stretch
   5.67x; re-rooted + smoothed: 0 over the face in 17 captures, swing up to 18.8 in (the hair
   still visibly swings), stretch max 3.04x (one draw, 2 faces). `axel_before_after_headframe.png`.
+  Same song with the cast (only the ten hair characters and RB3's own visible, player 1 on
+  vocals, the band random; `out/hair_caps3`): Axel 2 0 over the face, swing 14 in, stretch
+  2.2x; Casey 1 1-3 vertices of her face-framing locks at the jaw in 6 of 15 captures, swing
+  10.5 in, 2.1x; Midori 1 0, 6.3 in, one draw 4.2x (a pigtail end kinking); God of Rock 0,
+  10.9 in, 2.2x. Song-start heaps the same as rigid (main 58.9-59.2 MB free, char 23.6-24.3
+  MB, across all runs). Not yet seen in game with the final build: Casey 2, Judy 1, Midori 2,
+  Slash, Izzy 1, and Axel 1 after the body-share fold (the session's RDP disconnected).
+- **ghcheck** (own lengths, 23 GH3 outfits, before = the rigid drop-in): unchanged but Izzy 1
+  128.60 -> 128.74 (his hair mixes body and strand weights; up to 0.013 in in the check's
+  poses).
 
 - **Not done**: Grim Ripper's wings and cape (104-113 on the clavicles; the same mechanism
   could simulate them from `bone_L/R-clavicle` with the back/shoulder collides). The GH2
