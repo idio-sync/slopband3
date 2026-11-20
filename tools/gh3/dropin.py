@@ -8,8 +8,9 @@ usage: python -I dropin.py [pak ...] [--work DIR] [--out DIR] [--no-extract] [--
 The GH3 twin of tools/gh2/dropin.py (whose conversion, milo check, rest render, report and
 contact sheet it uses). Per outfit (default: gh3_meta.ROSTER, 23 outfits, each in its default
 colour, i.e. the base pak): gh3gltf.py's export with its defaults (gh3 bind, --face-fit eyes,
---eye-weight 0.5, the hand fit, --lip-damp 0.5) and reweight.py's "auto" weights (hair rigid on
-the head, Grim Ripper's wings on spine3) to prefab_gh3_<pak>.glb, then glTFMilo
+--eye-weight 0.5, the hand fit, --lip-damp 0.5), reweight.py's "auto" weights (hair rigid on
+the head, Grim Ripper's wings on spine3) and --hair physics (hanging hair simulated; --hair
+rigid for none) to prefab_gh3_<pak>.glb, then glTFMilo
 (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits --report true,
 run in the outfit's own scratch folder) to prefab_gh3_<pak>.milo_xbox. A conversion counts only
 if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors). Then
@@ -255,11 +256,11 @@ def main():
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
                     help="write tools/gh2/lengths.py's <prefab>.lengths sidecar (band3 poses the character on "
                          "its own bone lengths): the full or partial joint set, or none")
-    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid",
-                    help="rigid (default): hair strand bones folded into the head; physics: GH3's hair "
-                         "strands simulated (gh3gltf.py --hair physics, then tools/gh2/hairphys.py's patch: "
-                         "RB3's long-hair physics and collides fitted to the body); outfits without "
-                         "weighted hair bones stay rigid")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="physics",
+                    help="physics (default): GH3's hanging hair simulated (gh3gltf.py --hair physics: "
+                         "strands re-rooted below the crown as RB3's hang, then tools/gh2/hairphys.py's "
+                         "patch: RB3's long-hair physics and collides fitted to the body); outfits without "
+                         "hanging hair chains stay rigid. rigid: every hair bone folded into the head")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))

@@ -402,14 +402,15 @@ bones do), so the game can pose each character on its own lengths instead:
   longer tear; hands on the neck, strings, sticks and mic for Axel, Lars, Judy, Lou, God of
   Rock, GH2 Izzy, GH3 Izzy and Slash. Deluxe's GH3 Casey and stock characters aren't touched.
 
-## Hair physics (2026-11-20, `--hair physics`, default off)
+## Hair physics (2026-11-20; `dropin.py`'s default since the re-rooting below)
 
-`gh3gltf.py --hair physics` / `dropin.py --hair physics` keep the accessory bones that hang
-off GH3's head as `bone_hair_<where>-<n>` chains under RB3's `bone_hair.mesh` (where RB3's own
-hair strands hang; it sits on the head joint), bound with Y along the strand as
-CharHair::Simulate sets them, and write `<prefab>.hair.json`; after glTFMilo,
-`tools/gh2/hairphys.py patch` rewrites its `hair.hair` (physics, hookups, radii, tip lengths)
-and adds CharCollides. Outfits without weighted head accessory bones stay rigid.
+`gh3gltf.py --hair physics` / `dropin.py` (default; `--hair rigid` for none) turn the
+accessory bones that hang off GH3's head into simulated `bone_hair_<where>-<n>` chains under
+RB3's `bone_hair.mesh` (where RB3's own hair strands hang; it sits on the head joint), bound
+with Y along the strand as CharHair::Simulate sets them, and write `<prefab>.hair.json`;
+after glTFMilo, `tools/gh2/hairphys.py patch` rewrites its `hair.hair` (physics, hookups,
+radii, tip lengths) and adds CharCollides. Outfits without hanging hair stay rigid, and
+their milos are byte-identical to the rigid build's.
 
 - **The accessory bones are per character.** All guitarist skeletons have the same 15
   (ACC_01..15, bone_map.json's "hair ..." and "torso accessory ..."), but each character
@@ -442,37 +443,62 @@ and adds CharCollides. Outfits without weighted head accessory bones stay rigid.
   the bone leads; for the clavicles, those nearest the clavicle segment) on RB3's mesh
   against ours give a per-axis scale and centre. Then `fit_to_rest` shrinks a collide (to
   60% at most) that holds a hair point of a strand hooked to it at the bind, since the hair
-  rests where it was modelled. Female characters get the head's collides alone so far (the
-  female naked torso has none; the jackets' inlined ones don't read yet).
-- **Axel 1**: 5 strands (L side and R side 2 points, back 3, two single-point fringes), 12
-  collides (head set ~0.9x RB3's, torso 1.3-1.9x: his shoulders and jacket), physics as
-  RB3's male long hair. Two tip points still sit 1.2 and 0.4 in inside the arm cigars at
-  the bind (his hair tips lie on the shoulders). Milo +9 KB.
-- **In game** (2026-11-20, worktree build, small_club_15, 20th Century Boy, Axel on vocals,
-  `--test_random_seed=21`, A rigid / B physics, 6 points x 4 captures 5 frames apart,
-  `out/hair_caps`, `AB_hair_bursts.png`): loads and plays; the hair hangs and swings with
-  the head (when he bends forward the rigid hair sticks out level, the simulated one falls),
-  settles back between bursts, no explosion or jitter seen. It stays off the shoulders and
-  jacket. Problem: in hard head throws (the song's start, burst 1) strands fly across the
-  face and a fringe card flips over the forehead (stretched edges up to 6.4x in the hair
-  mesh, 4 of 20 hair draws past 3x, all in head throws; rigid: none). GH3 roots its strands
-  at the crown with 5-7 in segments where RB3's start low on the head, so a strand can swing
-  over the head; the back strand doesn't hook the face/forehead collides (as RB3's back
-  strands don't). Heaps at song start: main 59.1 / 59.0 MB free, char 24.2 / 24.2 MB (B / A).
-  Game thread work per frame (32 Hz offscreen window, interval less the cap's wait) 4.9 ms
-  in both: the simulation (9 points, 12 collides) is below what the harness resolves.
-  ghcheck (which carries the milo's own joints rigidly on their parents) scores the same.
+  rests where it was modelled; before that `clear_tips` pulls a strand's last point in along
+  its bone (to 40% at most; the bone keeps its direction, so nothing changes at rest) when
+  it rests inside a collide it hooks (hair lying on the shoulders). The female naked torso
+  has no collides, but every female top carries the same inlined set (back, chest, both
+  breasts on spine3, shoulders, arms; `rb3_collides` reads inlined subdirs): the tube top's,
+  fitted against the female naked torso. (Female collars are chest-flagged and few: none.)
+- **First try (779db48), in game**: GH3 roots its strands at the crown with 5-7 in bones
+  where RB3's start low on the head, so in hard head throws (20th Century Boy's start) a
+  strand swung over the top and across the face and a fringe card flipped over the
+  forehead (hair-mesh edges up to 6.4x; `out/hair_caps`).
+- **Re-rooting** (`hairphys.reroot`, `gh3gltf.Exporter.resample_hair`): each chain's line
+  (its GH3 bones and the tip past the last, from the vertices that bone leads) starts its
+  simulation where it comes down to 1 in below GH3's eyes (RB3's roots sit 0.7-2.6 in
+  below the eyes) and is split there into points of ~3 in (`SEG`); the part above is rigid
+  on the head. The mesh's weight on the old chain moves to the new joints by where each
+  vertex lies along the line (projected; the head's above the root, blended over 0.75 in
+  either side; neighbouring joints blended over a quarter spacing), then
+  `smooth_weights` blends the strands' and the head's weights over each hair mesh's
+  neighbouring vertices (2 passes, half own; coincident seam vertices count as neighbours)
+  so cards that bridge two strands don't tear where the strands part. Weight changes don't
+  change the simulation, so this was tried offline first: the 19 captures of the first
+  re-rooted build re-skinned with their own bone matrices (`venue_hair.py`'s dumps): hair
+  stretch 4.65x -> 2.84x, draws over 3x 6 -> 0 of 57.
+- **What stays rigid** (noted per chain in the glb's report): a chain that starts below the
+  root level (beards: Axel 2's, God of Rock's, Lou's; Lars 2's beard and moustache), never
+  reaches it (fringes on the brow, horns, Johnny's mohawks, Xavier 2's quiff, Izzy 2's
+  spikes, Midori 2's big pigtails), hangs less than 3 in below it (Judy's short locks),
+  sticks out more than it hangs (drop under 60% of its length: Judy 2's lock, Midori 2's
+  pigtail end), hangs in front of the face, or leads under 8 units of skin weight (Lars 1,
+  Lars 2: their hair hardly follows the chain in GH3 either). A chain mostly in
+  hair-template meshes loses the last bones that aren't (Slash's third bones lead his
+  jacket's lapels). Hair-template share alone doesn't tell hair (Izzy 1's hair uses a skin
+  template), so it isn't a test of its own.
+- **Simulated** (final drop-in): Axel 1 (side L/R 2 points, back 4), Axel 2 (the same under
+  his cap), Casey 1 (sides 3, back 4), Casey 2 (side locks 2, ponytail 6), Judy 1 (one
+  front lock, 2), Midori 1 (pigtail ends 2, side locks 2), Midori 2 (side locks 2), Slash
+  (3 strands), God of Rock (sides 2, back 4), Izzy 1 (sides 2, back 3). Rigid: Izzy 2,
+  Johnny 1/2, Judy 2, Lars 1/2, Xavier 1/2, Tom Morello, Grim Ripper, Lou 1/2, Skeleton
+  (their milos are byte-identical to the rigid build's). Remaining bind overlaps (radius
+  included): Casey 1's tips 0.5 in into the arm cigars, Izzy 1's 0.5, Slash's 0.6 (pushed
+  out on the first frame; the arms move away in play).
+- **Checking it in game** (`tools/ghvenue/venue_hair.py`): from venue_closeups' draw dumps,
+  every posed vertex moved into the head's bind frame (the inverse of the head bone's
+  skinning matrix), so what's rigid on the head lands where it was bound; reports hair
+  vertices that come in front of the face (`cover`), how far the hair swings, the hair
+  meshes' stretched edges, and draws the head from the front and side flat-lit, hair
+  coloured, stretched faces red: venue lighting (black-outs, colour washes) made the
+  close-ups unreliable for this. Axel 1, same venue/song/seed, 6 points x 4 captures 5
+  frames apart (`out/hair_caps2`): first try 54 hair vertices over the face in 18 of 19
+  captures (a strand across the eye, the fringe flipped up), swing up to 24.7 in, stretch
+  5.67x; re-rooted + smoothed: 0 over the face in 17 captures, swing up to 18.8 in (the hair
+  still visibly swings), stretch max 3.04x (one draw, 2 faces). `axel_before_after_headframe.png`.
 
-- **Roll-out survey** (`gh3gltf.py --hair physics` on 12 outfits, no glTFMilo): head chains
-  found on Casey 1 (5 strands), Judy 1 (5), Midori 1 (5), Slash (3), God of Rock (4), Lars 2
-  (4), Izzy 1 (3; 1.3 in into the shoulder cigar at the bind), all clear of the collides but
-  Izzy. Not hair: Lou (`satan`: two single bones, 13 and 9 in long, his beard and horn
-  pieces), Johnny 2 and Xavier 2 (single 10-14 in bones on non-hair meshes): the chain finder
-  needs a "leads mostly hair-template meshes" test before a batch. Grim Ripper and Tom
-  Morello: no head chains (Grim's 104-113 are wing/cape chains on the clavicles, which the
-  same mechanism could simulate from `bone_L/R-clavicle` with the back/shoulder collides;
-  untried). Female characters lack the torso collides (above). The GH2 outfits are a
-  different case: every one ships its own CharHair objects (hair, bangs, ponytails, chains,
+- **Not done**: Grim Ripper's wings and cape (104-113 on the clavicles; the same mechanism
+  could simulate them from `bone_L/R-clavicle` with the back/shoulder collides). The GH2
+  outfits are a different case: every one ships its own CharHair objects (hair, bangs, ponytails, chains,
   coats, skirts, sleeves; Grim's `lantern.hair`), with GH2's physics per object and hair
   bones (`bone_hair01..04`, `bone_bangL/R`, `bone_hair-L/R0n`, `bone_chain0n`, ...) that
   `gh2gltf.py` folds today; GH2 Grim's wings (`bone_L/R-wing01..03`) are animated by a
@@ -481,13 +507,13 @@ and adds CharCollides. Outfits without weighted head accessory bones stay rigid.
 
 ## Open
 
-- Hair physics: strands crossing the face in head throws (hook the face/forehead to every
-  strand, shorter or stiffer crown segments, or move the roots down the head as RB3's); the
-  simulation runs one step per game frame at band3's frame rate (at 32 Hz in the harness).
+- Hair physics: the simulation runs one step per game frame at band3's frame rate (at 32 Hz
+  in the harness; faster frame rates untested). Cards next to a strand's root can flare out
+  at the temples in a hard swing (Axel); Midori 1's pigtail ends kink where the rigid upper
+  pigtail meets the simulated end (one draw 4.2x). The back strands don't hook the face
+  collides (as RB3's don't); with the roots below the eyes they don't reach it.
 - Drummers' seat height with the pelvis scale (above); the neck/collar band under Axel's chin
   still flags at the game's rest with own lengths (the neck's rest turn against the bind's).
-- Hair as `bone_hair_*` chains for glTFMilo's CharHair instead of rigid (Deluxe keeps it
-  rigid too).
 - The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);
   the new Axel's lids look low in the singing close-ups (squint or offset, unchecked).
 - Jaw and lip joints stay at RB3's offsets, 0.3-2.4 in from GH3's (Lars 1 the most): the

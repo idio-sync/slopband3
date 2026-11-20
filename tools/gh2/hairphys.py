@@ -5,6 +5,14 @@ glTFMilo turns joints named `bone_hair_*` that weight a mesh into one CharHair (
 but leaves every strand's hookup flags at 0, so the hair collides with nothing, tapers the
 points' radii to 0, and writes only empty sphere CharCollides. This module does the rest:
 
+0. Where the strands hang (`reroot`, `strand_weights`, `smooth_weights`): a GH chain rooted at
+   the crown swings over the head and across the face, so the simulation starts where the
+   chain's line comes down past the eyes (as RB3's roots sit), in RB3-sized points, the
+   part above rigid on the head; the mesh's weight on the chain moves to the new joints by
+   where each vertex lies along the line, then blends over mesh neighbours so cards that
+   bridge two strands don't tear. Chains that start below that level (beards), never reach
+   it (horns, mohawks, fringes), stick out more than they hang, hang over the face or barely
+   lead the mesh stay rigid.
 1. Strand frames for the exporter (`chain_frames`): each hair joint bound with its Y axis
    along its segment (the next joint, or the tip's mesh for the last), as CharHair::Simulate
    sets the bones (Y along the strand, Z = previous X x Y, X = Y x Z), so the simulated bones
@@ -69,17 +77,20 @@ PHYSICS = {"stiffness": 0.1, "torsion": 0.8, "inertia": 0.5, "gravity": 1.0, "we
 WIND = "world.wind"
 
 # RB3's collide sources per gender, files under char/main: (collides' file, which of them (None:
-# all), the file and mesh they're fitted against). The torso's are the naked torso's; a
+# all), the file and mesh they're fitted against). The male torso's are the naked torso's; a
 # jacket adds the collar (on spine3, the back and neck strands' 0x81). The female naked torso
-# has no collides and her jackets' inlined ones don't read yet: female characters get the
-# head's alone for now.
+# has none, but every female top carries the same set (back, chest and both breasts on spine3,
+# shoulders, arms; read from the top's inlined subdir): the tube top's, fitted against the
+# naked torso. (Female collars are chest-flagged 0x02 and few: left out.)
 SOURCES = {
     "male": [("head/male/gen/head.milo_xbox", None, "head/male/gen/head.milo_xbox", "head.mesh"),
              ("torso/male/gen/male_torso_naked.milo_xbox", None,
               "torso/male/gen/male_torso_naked.milo_xbox", "torso_naked.1.mesh"),
              ("torso/male/gen/alexjacket_leather.milo_xbox", ("collar.coll",),
               "torso/male/gen/male_torso_naked.milo_xbox", "torso_naked.1.mesh")],
-    "female": [("head/female/gen/head.milo_xbox", None, "head/female/gen/head.milo_xbox", "head.mesh")],
+    "female": [("head/female/gen/head.milo_xbox", None, "head/female/gen/head.milo_xbox", "head.mesh"),
+               ("torso/female/gen/tubetop_solid.milo_xbox", None,
+                "torso/female/gen/female_torso_naked.milo_xbox", "torso_naked.1.mesh")],
 }
 
 
@@ -333,6 +344,175 @@ def fit_collides(templates, rb3_world, ancestors_rb3, char_world, points, domina
     return out
 
 
+# ---------------------------------------------------------------- re-rooting
+
+# RB3's long hair hangs from roots on the head's surface 0.7-2.6 in below the eyes (back
+# strands 2-3 in behind, side strands at the ears) in points 2.3-3.4 in apart. GH3 roots its
+# strands at the crown with 4-8 in bones, so a strand simulated from there swings over the
+# top of the head and across the face in a head throw. `reroot` starts the simulation where
+# the strand's line (its bones and the tip past the last) comes down to ROOT_BELOW_EYES under
+# the eyes and splits the rest into SEG-long points; what lies above stays rigid on the head.
+SEG = 3.0
+ROOT_BELOW_EYES = 1.0
+MIN_FREE = 3.0          # less hanging below the root: the strand stays rigid
+MIN_DROP = 0.6          # the part below the root must fall at least this much of its length
+MIN_STRAND_WEIGHT = 8.0     # less skin weight on the strand (summed over vertices): not worth simulating
+ROOT_BLEND = 0.75       # in either side of the root: the head's weight fades into the strand's
+JOINT_BLEND = 0.25      # of a point's spacing either side of a joint: neighbours' weights blend
+SMOOTH_ITERS, SMOOTH_KEEP = 2, 0.5     # smooth_weights over the hair meshes (cards across strands)
+
+
+def _cum(poly):
+    return np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(poly, axis=0), axis=1))]
+
+
+def point_at(poly, s):
+    """The point at arc length s along a polyline (clamped to its ends)."""
+    cum = _cum(poly)
+    s = float(np.clip(s, 0.0, cum[-1]))
+    k = min(int(np.searchsorted(cum, s, side="right")) - 1, len(poly) - 2)
+    t = (s - cum[k]) / max(cum[k + 1] - cum[k], 1e-9)
+    return poly[k] + t * (poly[k + 1] - poly[k])
+
+
+def project(poly, pts):
+    """Arc length of each point's nearest place on the polyline, and its distance from it."""
+    cum = _cum(poly)
+    best_d = np.full(len(pts), np.inf)
+    best_s = np.zeros(len(pts))
+    for k in range(len(poly) - 1):
+        a, b = poly[k], poly[k + 1]
+        d = b - a
+        ln2 = max(float(d @ d), 1e-9)
+        t = np.clip(((pts - a) @ d) / ln2, 0.0, 1.0)
+        dist = np.linalg.norm(pts - (a + t[:, None] * d), axis=1)
+        better = dist < best_d
+        best_d[better] = dist[better]
+        best_s[better] = cum[k] + t[better] * np.sqrt(ln2)
+    return best_s, best_d
+
+
+def reroot(poly, level, seg=SEG, min_free=MIN_FREE):
+    """Where a strand's simulation starts and its points: poly = root joint, the other joints
+    and the tip's end (crown first); level = the height (Z) the simulated part starts at.
+    Returns {s_root, s_joints, s_end, joints (positions), tip} or (None, reason)."""
+    poly = np.asarray(poly, float)
+    cum = _cum(poly)
+    if poly[0, 2] <= level:
+        return None, f"starts {level - poly[0, 2]:.1f} in below the root level (not on the scalp: a beard, a tail?)"
+    s_root = None
+    for k in range(len(poly) - 1):
+        z0, z1 = poly[k, 2], poly[k + 1, 2]
+        if z0 > level >= z1:
+            s_root = cum[k] + (z0 - level) / (z0 - z1) * (cum[k + 1] - cum[k])
+            break
+    if s_root is None:
+        return None, f"never comes down to the root level (lowest {poly[:, 2].min() - level:+.1f} in): stands up or out"
+    free = cum[-1] - s_root
+    if free < min_free:
+        return None, f"only {free:.1f} in hang below the root level"
+    drop = float(point_at(poly, s_root)[2] - poly[-1, 2])
+    if drop < MIN_DROP * free:
+        return None, (f"sticks out more than it hangs ({drop:.1f} in drop over {free:.1f} in below the root "
+                      f"level: a stiff pigtail or lock)")
+    n = max(1, int(round(free / seg)))
+    step = free / n
+    s_joints = [s_root + k * step for k in range(n)]
+    joints = [point_at(poly, s) for s in s_joints]
+    tip = poly[-1] - joints[-1]       # the last point: straight on from the last joint
+    return {"s_root": s_root, "s_joints": s_joints, "s_end": float(cum[-1]), "step": step,
+            "joints": joints, "tip": float(np.linalg.norm(tip)), "tip_dir": tip / np.linalg.norm(tip),
+            "free": free, "drop": drop}, None
+
+
+def over_face(poly, s_from, eyes, step=0.25):
+    """Whether the polyline past arc length s_from passes in front of the face: between the
+    eyes' outer corners (eye centres 0.5 in out), from 1.5 in above them to 4.5 in below, no
+    more than 1 in behind them (character facing +Y)."""
+    e = np.asarray(eyes, float)
+    x0, x1 = e[:, 0].min() - 0.5, e[:, 0].max() + 0.5
+    y0 = e[:, 1].mean() - 1.0
+    z0, z1 = e[:, 2].mean() - 4.5, e[:, 2].mean() + 1.5
+    for s in np.arange(s_from, _cum(poly)[-1] + 1e-6, step):
+        p = point_at(poly, s)
+        if x0 <= p[0] <= x1 and p[1] >= y0 and z0 <= p[2] <= z1:
+            return True
+    return False
+
+
+def _smooth(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
+
+
+def strand_weights(s, plan, root_blend=ROOT_BLEND, joint_blend=JOINT_BLEND):
+    """Per vertex at arc length s: the head's share and each new joint's (rows sum to 1 less
+    the head's). Above the root (blended over root_blend either side) the head; past it the
+    joint whose segment holds the vertex, blended with the next over joint_blend of a spacing
+    either side of each joint (the joint itself stays put as its parent turns, so the blend is
+    seamless)."""
+    s = np.asarray(s, float)
+    head = 1.0 - _smooth((s - (plan["s_root"] - root_blend)) / (2 * root_blend))
+    n = len(plan["s_joints"])
+    u = (s - plan["s_root"]) / plan["step"]
+    a = [np.ones_like(u)] + [_smooth((u - (j - joint_blend)) / (2 * joint_blend)) for j in range(1, n)] + \
+        [np.zeros_like(u)]
+    w = np.stack([a[k] - a[k + 1] for k in range(n)], axis=1)
+    return head, w
+
+
+def smooth_weights(faces, inf, joints, iters=2, keep=0.5, pos=None):
+    """Hair cards that bridge two strands tear where the strands part (a triangle with corners
+    on the side strand and on the back strand). Each pass moves every vertex's weight on
+    `joints` (the strands' joints and the head) toward its mesh neighbours' mix: its share on
+    that set stays as it was, only how the share splits between them changes (keep = own
+    mix's part). inf: [{joint: weight}] per vertex, edited in place; faces: (n, 3) indices;
+    pos: positions, so vertices split at a UV seam count as neighbours of each other's."""
+    joints = set(joints)
+    n = len(inf)
+    nb = [set() for _ in range(n)]
+    for a, b, c in np.asarray(faces, int):
+        nb[a].update((b, c))
+        nb[b].update((a, c))
+        nb[c].update((a, b))
+    if pos is not None:
+        groups = {}
+        for v, key in enumerate(map(tuple, np.round(np.asarray(pos, float), 3))):
+            groups.setdefault(key, []).append(v)
+        for g in groups.values():
+            if len(g) > 1:
+                ring = set().union(*(nb[v] for v in g))
+                for v in g:
+                    nb[v] |= ring - {v}
+    for _ in range(iters):
+        mix = []
+        for acc in inf:
+            tot = sum(w for j, w in acc.items() if j in joints)
+            mix.append({j: w / tot for j, w in acc.items() if j in joints} if tot > 0 else None)
+        for v in range(n):
+            own = mix[v]
+            if own is None:
+                continue
+            others = [mix[u] for u in sorted(nb[v]) if mix[u] is not None]
+            if not others:
+                continue
+            avg = {}
+            for o in others:
+                for j, w in sorted(o.items()):
+                    avg[j] = avg.get(j, 0.0) + w / len(others)
+            # sorted: a set of names iterates in a per-process order, and the build must repeat
+            new = {j: keep * own.get(j, 0.0) + (1 - keep) * avg.get(j, 0.0) for j in sorted(set(own) | set(avg))}
+            acc = inf[v]
+            tot = sum(w for j, w in acc.items() if j in joints)
+            for j in list(acc):
+                if j in joints:
+                    del acc[j]
+            for j, w in new.items():
+                if w > 1e-4:
+                    acc[j] = tot * w
+    return inf
+
+
 # ---------------------------------------------------------------- strands
 
 def chain_frames(positions, tip_dir, x_ref=(1.0, 0.0, 0.0)):
@@ -422,9 +602,43 @@ def build_spec(chains, worlds, root_parent, tips, head_world, collides, physics=
     spec = {"format": "band3-hair-1", "physics": phys, "wind": WIND, "strands": strands,
             "collides": [{k: (np.asarray(v).reshape(-1).tolist() if k in ("local", "world") else v)
                           for k, v in c.items()} for c in collides]}
+    clear_tips(spec, worlds, rp_inv, note)
     fit_to_rest(spec, note)
     clearance(spec, note)
     return spec
+
+
+def clear_tips(spec, worlds, rp_inv, note=print, floor=0.4):
+    """A strand's last point lies straight on from its last joint (along the bone's Y), so
+    pulling it in along that line changes nothing at rest (the bone keeps its direction; the
+    mesh past the point still follows the bone) but where the point is: a tip that rests
+    inside a collide its strand hooks (hair lying on a shoulder) is pulled in until it clears,
+    to no less than `floor` of its length, before any collide is shrunk for it."""
+    for s in spec["strands"]:
+        p = s["points"][-1]
+        w = worlds[p["bone"]]
+        joint, y = w[3, :3], w[1, :3] / np.linalg.norm(w[1, :3])
+        hooked = [(c, np.asarray(c["world"], float).reshape(4, 4)) for c in spec["collides"]
+                  if c["flags"] & s["hookup"]]
+
+        def depth(ln):
+            q = (joint + y * ln)[None]
+            return max([0.0] + [p["radius"] - float(surface_distance(c, cw, q)[0]) for c, cw in hooked])
+        ln0 = p["length"]
+        d0 = depth(ln0)
+        if d0 <= 0:
+            continue
+        best = ln0 * floor
+        for f in np.linspace(1.0, floor, 31):
+            if depth(ln0 * f) <= 0:
+                best = ln0 * f
+                break
+        q = joint + y * best
+        note(f"hair strand {s['root']}: tip point pulled in {ln0:.2f} -> {best:.2f} in along its bone "
+             f"(it rested {d0:.2f} in inside a collide, radius included; now {depth(best):.2f})")
+        p["length"] = float(best)
+        p["pos"] = [float(x) for x in q]
+        p["reset"] = [float(x) for x in (np.r_[q, 1.0] @ rp_inv)[:3]]
 
 
 def fit_to_rest(spec, note=print, floor=0.6, margin=0.05):
