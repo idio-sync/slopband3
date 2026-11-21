@@ -9,7 +9,8 @@ hair rigid on the head) to prefab_gh2_<dir>.glb, then
 glTFMilo (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits
 --report true, run in the outfit's own scratch folder) to prefab_gh2_<dir>.milo_xbox. A
 conversion counts only if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on
-errors). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
+errors). matlight.py then writes the Mats' specular, rim and hair sheen from the exporter's
+<prefab>.light.json. Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
 
 <out>/game/ is laid out as it goes into band3's game folder:
   char/main/custom/characters/gen/prefab_gh2_<dir>.milo_xbox   the scene (glTFMilo)
@@ -141,6 +142,19 @@ def convert(exe, glb, out_milo, cwd):
     return os.path.isfile(out_milo) and last.startswith("[SUCCESS]"), log
 
 
+def light_patch(ex, milo_out, res):
+    """matlight.patch with the exporter's <stem>.light.json: the Mats' specular colour and
+    power, rim and hair sheen, which glTF can't carry to glTFMilo."""
+    if not ex.light_spec:
+        return
+    import matlight
+    with open(ex.light_spec, encoding="utf-8") as f:
+        mats = json.load(f)
+    plog = []
+    matlight.patch(milo_out, mats, note=plog.append)
+    res["light_patch"] = plog
+
+
 def milo_contents(path):
     """What milo.py reads back: object counts per class, bytes per class, and texture bytes
     that are exact copies of another texture in the same milo (glTFMilo gives each material
@@ -239,6 +253,7 @@ def build_outfit(dn, cfg):
                 res["problems"].append(f"milo is v{mc['version']} {mc['root']}")
         except Exception as e:  # report and carry on
             res["problems"].append(f"milo.py can't read it: {e}")
+        light_patch(ex, milo_out, res)
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)

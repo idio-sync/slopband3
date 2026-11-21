@@ -9,8 +9,11 @@ The glb follows tools/gh2/GLTFMILO_NOTES.md like gh2gltf.py does: Milo space (in
 facing +Y, the character's left at -X), joint nodes named exactly like RB3's bones and
 parented along RB3's skeleton, one skin, bind pose = the joints' node world matrices (with
 matching inverseBindMatrices), mesh nodes named gltf_* at identity, one material per GH3
-material with a unique name, at most 4 influences, tangents, base colour + normal map. PNGs
-are written beside the glb as well. <out>.report.txt lists what was mapped and folded.
+material with a unique name, at most 4 influences, tangents, base colour, normal and specular
+maps (the specular as KHR_materials_specular's colour texture). PNGs are written beside the glb
+as well; <out>.light.json each Mat's specular colour and power, diffuse colour, rim and hair
+sheen from the GH3 material's constants, for matlight.py after glTFMilo. <out>.report.txt lists
+what was mapped and folded.
 
 GH3 bones map to RB3's through tools/gh3/bone_map.json; bones with no RB3 twin (hair,
 accessories, twist helpers) fold their weights into the nearest mapped ancestor.
@@ -46,6 +49,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "gh2"))
+import matlight  # noqa: E402
 import pak  # noqa: E402
 import skeleton as gh3skel  # noqa: E402
 import skin as gh3skin  # noqa: E402
@@ -132,6 +136,7 @@ class Exporter:
             raise ValueError("--hair physics needs the gh3 bind")
         self.hair = hair
         self.hair_spec = None       # the hairphys spec written beside the glb (--hair physics)
+        self.light_spec = None      # matlight's sidecar written beside the glb
         self.rb3 = rb3
         self.bind = bind
         self.alpha = alpha
@@ -598,6 +603,24 @@ class Exporter:
             kind = "_skin"
         return f"gh3_{self.outfit}_m{index:02d}{kind}"
 
+    def light_entry(self, name, m, has_spec, gloss=1.0):
+        """matlight's entry from the GH3 material's pixel-shader constants. The character
+        templates (TEMPLATE_NDS) share one layout: [1] the diffuse colour, [7] the specular power,
+        [8] the specular colour (times the map). The hair template's: [1] the diffuse colour,
+        [2] a broad and [4] a tight highlight colour ([3] and [5] their powers, 90 and 100,
+        written for GH3's own model; the tight one goes in RB3's specular at RB3's hair power,
+        the broad one in its specular2)."""
+        ps = m.ps if m is not None and m.template in TEMPLATE_NDS else None
+        if ps is None:
+            return matlight.entry(name, has_spec)
+        color = [*ps[1][:3], 1.0] if len(ps) > 1 else None
+        if m.template == TEMPLATE_HAIR and len(ps) > 4:
+            return matlight.entry(name, has_spec, specular=[*ps[4][:3], matlight.RB3_HAIR_SPECULAR[3]],
+                                  specular2=[*ps[2][:3], matlight.RB3_HAIR_SPECULAR2[3]], color=color)
+        if len(ps) > 8:
+            return matlight.entry(name, has_spec, specular=[*ps[8][:3], ps[7][0]], color=color, gloss=gloss)
+        return matlight.entry(name, has_spec, color=color)
+
     def export(self, out_glb):
         prims = self.build()
         if self.hair == "physics":
@@ -677,6 +700,7 @@ class Exporter:
                 "inverseBindMatrices": ibm_acc, "skeleton": roots[0]}
 
         img_index, textures, images, materials, mat_index = {}, [], [], [], {}
+        self.light = {}     # Mat name -> matlight's entry: <stem>.light.json beside the glb
         from PIL import Image
 
         def add_image(key, arr):
@@ -739,10 +763,15 @@ class Exporter:
                 gm["normalTexture"] = {"index": add_image(f"{normal_c:08x}", np.ascontiguousarray(nm[..., :3]))}
             elif normal_c:
                 self.note(f"material {checksum:08x}: normal slot {normal_c:08x} is not a DXN texture; skipped")
+            has_spec, gloss = False, 1.0
             if spec_c:
                 st, sp = decoded(spec_c)
                 if sp is not None:
-                    Image.fromarray(sp).save(os.path.join(out_dir, f"{stem}_{spec_c:08x}_spec.png"))
+                    # the specular map (alpha: RB3's gloss, its power's multiplier), for glTFMilo
+                    sp = matlight.spec_map_image(sp)
+                    gm["extensions"] = matlight.specular_extension(add_image(f"{spec_c:08x}_spec", sp))
+                    has_spec, gloss = True, matlight.gloss_of(sp)
+            self.light[name + ".mat"] = self.light_entry(name, m, has_spec, gloss)
             gm["doubleSided"] = bool(m is not None and m.flags & 0x1 and m.blend == BLEND_ALPHA)
             materials.append(gm)
             mat_index[checksum] = len(materials) - 1
@@ -805,8 +834,11 @@ class Exporter:
             "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
             "extras": {"gh3_source": os.path.basename(self.path), "bind": self.bind},
         }
+        if any("extensions" in gm for gm in materials):
+            gltf["extensionsUsed"] = ["KHR_materials_specular"]
         g.write(out_glb, gltf)
         self.note(f"joints {len(joints)}; wrote {out_glb}")
+        self.light_spec = matlight.write(os.path.splitext(out_glb)[0] + matlight.EXT, self.light)
         if hair_parent:
             self.write_hair_spec(out_glb, prims, jworld, mat_names, hair_tips)
         return out_glb

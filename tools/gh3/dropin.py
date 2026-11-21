@@ -13,8 +13,10 @@ the head, Grim Ripper's wings on spine3) and --hair physics (hanging hair simula
 rigid for none) to prefab_gh3_<pak>.glb, then glTFMilo
 (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits --report true,
 run in the outfit's own scratch folder) to prefab_gh3_<pak>.milo_xbox. A conversion counts only
-if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors). Then
-gh3_meta.py's portraits (the pak's magazine photo), head-hidden BandCharDescs and names.
+if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors), hairphys.py
+patches its CharHair and matlight.py its Mats' lighting (the GH3 materials' specular colour and
+power, diffuse colour, rim, hair sheen). Then gh3_meta.py's portraits (the pak's magazine
+photo), head-hidden BandCharDescs and names.
 
 <out>/game/ is laid out as it goes into band3's game folder:
   char/main/custom/characters/gen/prefab_gh3_<pak>.milo_xbox   the scene (glTFMilo)
@@ -153,7 +155,8 @@ def build_outfit(pak_name, cfg):
             res["hair_patch"] = plog
             res["hair_rest_overlaps"] = spec.get("rest_overlaps", [])
             res["milo_bytes"] = os.path.getsize(milo_out)
-        dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
+        gh2d.light_patch(ex, milo_out, res)
+        dst =os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
         res["lengths"] = gh2d.write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
