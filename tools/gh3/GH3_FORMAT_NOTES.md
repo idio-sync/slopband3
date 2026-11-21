@@ -525,6 +525,38 @@ their milos are byte-identical to the rigid build's.
   `wings.drv` CharDriver, not simulated, and his robe has no bones of its own (a
   CharPosConstraint on the hems; cloak bones exist only in his animations).
 
+## Lighting (2026-11-20)
+
+In the venues every converted character (GH2 and GH3) looked flat and evenly lit next to
+RB3's own. Not pre-lighting: glTFMilo's Mats read `use_environ` true and `prelit` false, as
+RB3's do, and the native view's captures show the game drawing them without PRELIT, with the
+same lights (one point light in the small club, no ambient box) as the stock band. The cause
+was glTFMilo's specular, (1, 1, 1) at power 0 with no map, which RB3 floors at 0.5: each
+point light added ~0.4 of its colour over the whole lit side (GLTFMILO_NOTES.md, "Materials
+and textures"). The option words of the stock characters' draws differed in SPECULAR_MAP (and
+RIM_LIGHT on skin, NORM_DETAIL on skin and hair).
+
+The fix gives each Mat its game's specular (tools/gh2/matlight.py): the GH3 material's
+specular map (the third texture of the character templates), and from its pixel-shader
+constants, which share one layout across the character templates (852105c8, acd09a98,
+96a8d9b5, f650e1a3, dd4d7730, 9c2d3c81): `ps[1]` the diffuse colour (mostly 1, 0.85-0.9 on
+some clothes, 0.58 on God of Rock's beard), `ps[7]` the specular power (2-255), `ps[8]` the
+specular colour; the hair template's `ps[1]` diffuse colour (0.36-0.81), `ps[2]`/`ps[4]` a
+broad and a tight highlight colour (powers 90 and 100 in `ps[3]`/`ps[5]`). GH2 Mats (rev 28)
+have specular maps and powers (30-100) with a zero colour; their maps carry it. Powers are
+capped at 60 and the colour scaled so RB3's normalised peak is no more than at power 10 (GH's
+highlights aren't normalised; at 60-100 GH3 skin shone like wet plastic); skin gets RB3's skin
+rim (0.925, 0.157, 0.027) power 3, hair RB3's hair power with GH3's colours (or RB3's).
+
+A/B in game (small_club_15 and arena_04, God of Rock, Judy 1, GH2 Johnny Napalm, Deluxe's
+Casey and the stock filler band member): the lit side now falls off with the light's angle,
+the far side goes dark as the stock characters' do, coloured stage lights tint them, leather
+and vinyl get narrow highlights; God of Rock's white hair and the GH skin no longer glow.
+The drop-ins grew 51 MB in all (spec maps at 512 a side at most, DXT5, one per material);
+every other object is byte-identical. Still different from RB3's own: no pore/hair detail
+normal maps, no AO in the vertex colours (glTFMilo writes them white with a normal map), GH2's
+chrome has no environment map.
+
 ## Open
 
 - Hair physics: the simulation runs one step per game frame at band3's frame rate (at 32 Hz

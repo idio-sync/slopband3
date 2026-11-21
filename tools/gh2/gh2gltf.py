@@ -16,8 +16,11 @@ What it writes:
   transform, so the bone transforms glTFMilo derives are plain inverse(joint world).
 - Joint nodes named exactly like RB3's bones (`bone_pelvis.mesh`, ...), parented along
   RB3's skeleton, one skin shared by all meshes, correct inverseBindMatrices.
-- PNG textures embedded in the glb and also written beside it (plus the specular maps,
-  which glTFMilo's base-colour/normal pipeline doesn't use).
+- PNG textures embedded in the glb and also written beside it; the specular maps (at most
+  512 a side) as KHR_materials_specular colour textures, which glTFMilo writes as RB3 specular
+  maps.
+- <out>.light.json: each Mat's specular colour and power (GH2's own power; glTF can't carry
+  it), rim and hair sheen, for matlight.patch after glTFMilo (matlight.py).
 - <out>.report.txt: meshes exported/skipped, bone remaps, influence stats.
 
 Bind modes:
@@ -48,6 +51,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import matlight  # noqa: E402
 import milo  # noqa: E402
 import xtex  # noqa: E402
 
@@ -206,6 +210,7 @@ class Exporter:
                  lip_damp=0.5, hand_fit=True, reweight=None):
         self.path = milo_path
         self.reweight = reweight
+        self.light_spec = None      # matlight's sidecar written beside the glb
         self.d = milo.MiloDir(milo_path)
         self.skel = skel
         self.bind = bind
@@ -502,6 +507,7 @@ class Exporter:
         # materials / textures
         tex_cache, img_index, materials, mat_index = {}, {}, [], {}
         textures, images = [], []
+        light = {}      # Mat name -> matlight's entry: <stem>.light.json beside the glb
 
         def add_image(key, arr):
             if key in img_index:
@@ -560,9 +566,15 @@ class Exporter:
             if nm is not None:
                 gm["normalTexture"] = {"index": add_image(tex_key(m["normal_map"]), np.ascontiguousarray(nm[..., :3]))}
             spec = self.texture(m.get("specular_map", ""), tex_cache)
-            if spec is not None:  # written beside the glb for reference only
-                from PIL import Image
-                Image.fromarray(spec).save(os.path.join(out_dir, f"{stem}_{tex_key(m['specular_map'])}.png"))
+            gloss = 1.0
+            if spec is not None:
+                # GH2's specular map (alpha: the gloss, as RB3's) for glTFMilo; GH2's specular
+                # colour is 0 in every Mat (rev 28), its maps carry the colour
+                spec = matlight.spec_map_image(spec)
+                gm["extensions"] = matlight.specular_extension(add_image(tex_key(m["specular_map"]), spec))
+                gloss = matlight.gloss_of(spec)
+            light[name + ".mat"] = matlight.entry(
+                name, spec is not None, specular=[1.0, 1.0, 1.0, m.get("specular_power", 10.0)], gloss=gloss)
             gm["doubleSided"] = not m["cull"]
             materials.append(gm)
             mat_index[mat_name] = len(materials) - 1
@@ -631,8 +643,11 @@ class Exporter:
             "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
             "extras": {"gh2_source": os.path.basename(self.path), "bind": self.bind},
         }
+        if any("extensions" in gm for gm in materials):
+            gltf["extensionsUsed"] = ["KHR_materials_specular"]
         g.write(out_glb, gltf)
         self.note(f"joints {len(joints)}; wrote {out_glb}")
+        self.light_spec = matlight.write(os.path.splitext(out_glb)[0] + matlight.EXT, light)
         return out_glb
 
 

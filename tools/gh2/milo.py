@@ -6,7 +6,8 @@ marker AD DE AD DE and objects follow the table in order, so the stream is split
 marker and each class parser must consume its chunk exactly (checked by `parse_object`).
 
 Classes read (GH2 360 revisions in brackets): Trans [9], Mesh [28; also RB3's 37/38 with
-compressed next-gen vertices, as glTFMilo writes them], Mat [28, read up to the maps], Tex
+compressed next-gen vertices, as glTFMilo writes them], Mat [28 read up to the maps; RB3's
+68 whole], Tex
 [10] with its embedded Bitmap, Group [12] (member names only). Format notes come
 from reading MiloLib / Mackiloha as references; no code is copied.
 
@@ -297,13 +298,16 @@ def read_mesh(r, dir_ver):
 
 
 def read_mat(r, dir_ver):
-    """Mat rev 22..68: read the fields up to the texture maps; the lighting tail is skipped."""
+    """Mat rev 22..68: the fields up to the texture maps; for rev 68 (RB3's, glTFMilo's) the
+    lighting tail too. `_at` holds each patchable field's offset in the chunk (matlight.py)."""
     rev, _ = revision(r)
     if not (21 < rev < 69):
         raise ValueError(f"Mat rev {rev} not supported")
     m = {"mat_rev": rev}
+    at = m["_at"] = {}
     m.update(object_fields(r, dir_ver))
     m["blend"] = r.i32()
+    at["color"] = r.p
     m["color"] = r.floats(4)
     m["use_environ"] = r.boolean()
     m["prelit"] = r.boolean()
@@ -320,7 +324,9 @@ def read_mat(r, dir_ver):
     m["intensify"] = r.boolean()
     m["cull"] = r.boolean()
     m["emissive_mult"] = r.f32()
+    at["specular_rgb"] = r.p
     m["specular_rgb"] = r.floats(3)
+    at["specular_power"] = r.p
     m["specular_power"] = r.f32()
     m["normal_map"] = r.sym()
     m["emissive_map"] = r.sym()
@@ -328,7 +334,34 @@ def read_mat(r, dir_ver):
     if rev < 51:
         m["unk_sym"] = r.sym()
     m["environ_map"] = r.sym()
-    m["_partial"] = True  # remaining lighting fields not parsed
+    if rev != 68:
+        m["_partial"] = True  # remaining lighting fields not parsed
+        return m
+    # Rev 68's tail. The order is inferred from RB3's own character Mats, glTFMilo's and
+    # Deluxe's: the values land where their names say (RB3's skin rim (0.925, 0.157, 0.027)
+    # power 3, its hair's specular2 (0.204, 0.118, 0.180) power 10, shader variation 1 on skin
+    # and 2 on hair, glTFMilo's rim power 4). Bytes whose meaning isn't pinned are kept raw.
+    m["tail_unk0"] = r.raw(2)
+    m["per_pixel_lit"] = r.boolean()
+    m["stencil_mode"] = r.i32()
+    m["fur"] = r.sym()
+    m["de_normal"], m["anisotropy"] = r.f32(), r.f32()
+    m["normal_detail_tiling"], m["normal_detail_strength"] = r.f32(), r.f32()
+    m["normal_detail_map"] = r.sym()
+    m["point_lights"] = r.boolean()
+    m["tail_unk1"] = r.raw(3)
+    at["rim_rgb"] = r.p
+    m["rim_rgb"] = r.floats(3)
+    at["rim_power"] = r.p
+    m["rim_power"] = r.f32()
+    m["rim_map"] = r.sym()
+    m["tail_unk2"] = r.raw(2)
+    m["shader_variation"] = r.i32()
+    at["specular2_rgb"] = r.p
+    m["specular2_rgb"] = r.floats(3)
+    at["specular2_power"] = r.p
+    m["specular2_power"] = r.f32()
+    m["tail_rest"] = r.raw(r.left())
     return m
 
 

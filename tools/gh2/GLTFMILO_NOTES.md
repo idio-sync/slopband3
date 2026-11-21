@@ -30,8 +30,12 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
 
 - `--type` is compared case-sensitively in places: write `character` in lower case.
 - `--game` defaults to `rb3` (others: `rb2`, `tbrb`).
-- `--prelit` defaults to empty, which makes every material **pre-lit** (`preLit` true); only
-  `--prelit false` turns that off. Material extras can set it instead (below).
+- `--prelit` defaults to empty, which by its source makes every material **pre-lit** (`preLit`
+  true); only `--prelit false` turns that off. Material extras can set it instead (below). But
+  the Mats it writes read back `use_environ` true and `prelit` false (milo.py, in RB3's field
+  order: blend, colour, use_environ, prelit, ...), as RB3's own character Mats do, and the game
+  draws them without PRELIT (native view captures' option words, 2026-11-20). The dropins don't
+  pass it.
 - `--report true` prints the meshes, materials, textures and each mesh's influencing bones.
 - `--outfit_config <json>` adds an OutfitConfig (not needed here). `--disable-splitting` is a
   hair debug flag.
@@ -133,6 +137,20 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
 - Mat settings: per-pixel lit, point and projected lights on, fog off, pre-lit (see
   `--prelit`), `cull` = not `doubleSided`, wrap from the sampler (clamp / mirror / repeat).
   A material whose name contains `_skin` gets the skin shader variation, `_hair` the hair one.
+- **Specular: (1, 1, 1) at power 0**, specular2 (1, 1, 1) at 0, no specular map, rim black.
+  RB3 floors the power at 0.5 (PS c2.w), so every point light adds about 0.4 of its colour
+  over the whole side of the mesh facing it, nearly regardless of angle: in the venues the
+  converted characters looked flat and evenly lit next to RB3's own (whose clothes have
+  specular maps and powers 10-50, skin a rim). glTF can't carry a power over 1
+  (`KHR_materials_specular`'s `specularFactor`, which glTFMilo takes as the power; SharpGLTF
+  rejects more), so `matlight.py` writes the specular colour and power, rim and hair sheen into
+  the milo after glTFMilo, from a `<prefab>.light.json` the exporters write; the specular map
+  goes through glTF (`KHR_materials_specular`'s `specularColorTexture`, written as
+  `<material>_spec.tex`, DXT5, alpha kept: RB3 multiplies the power by it). `milo.read_mat`
+  reads rev 68's whole Mat (the tail's order inferred from RB3's, glTFMilo's and Deluxe's Mats).
+  Deluxe's own GH3 Casey and Grim Ripper have the same kind of broad specular (Casey white at
+  power 0-1, half her Mats with a map; Grim 0.63 at power 2, mostly without): Casey's sheen
+  shows in the same venues.
 - Alpha: `alphaMode MASK` gives an alpha cut at `alphaCutoff`; otherwise a texture with any
   transparency becomes DXT5 with alpha blending and alpha write; an opaque one DXT1. Hair cards
   probably want MASK (untested; blended alpha may sort badly).
