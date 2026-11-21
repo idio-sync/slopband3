@@ -38,6 +38,16 @@ arms, hair onto the head, wings onto the upper back).
 
 GH2-only bones: lips/lids map to RB3's face bones, hair/bangs fold into bone_head, guitar
 and prop bones are dropped (their weight goes to the nearest kept ancestor, reported).
+
+--hair physics (gh2 bind; tools/gh2/dropin.py's default): GH2's own CharHair objects (hair,
+bangs, ponytails, chains, coat tails, skirts, collars, sleeves...) keep their bones as
+bone_hair_* strands for glTFMilo's CharHair, and <out>.hair.json tells tools/gh2/hairphys.py's
+patch how to make one RB3 CharHair per GH2 object (GH2's physics, hookups, RB3's collides
+fitted to the body). Hair on the head is re-rooted below the eyes as the GH3 converter does;
+cloth keeps GH2's own joints and weights. What would swing across the face, stands up or out,
+hangs too long or hardly leads the mesh stays rigid (folded as in the rigid build); an outfit
+where nothing is left to simulate is the rigid build byte for byte. Exporter.strand_lines
+says per strand what happened and why.
 """
 import argparse
 import json
@@ -91,6 +101,31 @@ HAIR_BONES = {"bone_hair01.mesh", "bone_hair02.mesh", "bone_hair03.mesh",
 PROP_BONES = {"bone_fret.mesh", "bone_strum.mesh", "bone_fret_hand.mesh",
               "bone_strum_hand.mesh", "bone_pos_guitar.mesh", "bone_door.mesh"}
 BLEND_SRC_ALPHA = 3
+HEAD = "bone_head.mesh"
+HAIR_ROOT = "bone_hair.mesh"     # RB3's hair strands hang off it (on the head joint, unturned)
+HAIR_BONE = re.compile(r"hair|bang", re.I)     # a GH2 strand of these bones on the head is hair
+LIDS = ("bone_L-upperlid.mesh", "bone_R-upperlid.mesh")     # GH2 has no eye bones; the lids stand in
+CLOTH_PREFIX = "bone_hair_cloth_"   # cloth strands: still bone_hair_* for glTFMilo, told apart by tools
+# cloth points: radius, outer radius (RB3's skirts, coat tails and chains: 0.25-2)
+# (tried in game, 2026-11-21: skirts and coats at 1.5 / 2.5 and chains at 0.75 / 1 with the neck
+# hooked: fit_to_rest shrank the thigh and chest collides to let them rest, and Judy 2's skirt
+# and chain sank into her thighs and chest in every capture, 1043 vertices against 166)
+CLOTH_RADIUS = {"low": (1.0, 0.0), "chest": (0.5, 0.0), "head": (0.5, 0.0), "limb": (0.75, 0.0)}
+CLOTH_MIN_DROP = 0.2    # cloth falling less than this share of its length points up or out (collars,
+                        # wings, lapels): gravity would fold it; a flared skirt or coat falls 0.44-0.56
+CLOTH_MAX_LEN = 18.0    # RB3's capes hang 3 x 11-13 in; GH2's longest coat tail is 15.6 in
+NAPE_ABOVE = 0.5        # a hair root at most this far above the root level, behind the ears: kept as GH2 has it
+HAIR_MAX_BODY = 0.25    # hair whose weight sits this much on vertices the body also holds stays rigid
+SHARED_VERTICES = 10    # GH2 objects whose strands share this many vertices become one CharHair
+HAIR_MAX_FORE = 0.35    # hair with this share of its weight in front of the ears stays rigid
+# objects that went into the body more than the rigid build in game (venue_cloth.py's `inside`,
+# 2026-11-21): worse than rigid stays rigid
+RIGID_IN_GAME = {
+    "alterna2": {"chain.hair": "in game it sank into her neck and chest in big kicks (213 vertices inside "
+                               "against the rigid build's 126; 142 in one capture)"},
+    "grim": {"lantern.hair": "in game the hourglass hung into his lap on drums (399 vertices inside against "
+                             "the rigid build's 197)"},
+}
 
 
 def find_milo(arg, extract):
@@ -193,6 +228,10 @@ def character_objects(d, log=None):
     return objs
 
 
+def _cum_len(poly):
+    return np.sum(np.linalg.norm(np.diff(np.asarray(poly, float), axis=0), axis=1))
+
+
 def orthonormal(m):
     """Remove any scale/shear from a row-vector world matrix's 3x3 (polar decomposition)."""
     u, _, vt = np.linalg.svd(m[:3, :3])
@@ -207,9 +246,19 @@ def orthonormal(m):
 
 class Exporter:
     def __init__(self, milo_path, skel, bind="gh2", alpha="mask", lod=0, log=None, face="rb3",
-                 lip_damp=0.5, hand_fit=True, reweight=None):
+                 lip_damp=0.5, hand_fit=True, reweight=None, hair="rigid"):
         self.path = milo_path
         self.reweight = reweight
+        if hair not in ("rigid", "physics"):
+            raise ValueError(f"hair {hair!r}: rigid or physics")
+        if hair == "physics" and bind != "gh2":
+            raise ValueError("--hair physics needs the gh2 bind")
+        self.hair = hair
+        self.hair_spec = None       # the hairphys spec written beside the glb (--hair physics)
+        self.strand_objects = []    # GH2's CharHair objects and their strands (--hair physics)
+        self.strand_joint = {}      # GH2 strand bone -> its gh2hair_* name while reading the skin
+        self.strand_lines = []      # per strand: simulated or rigid, and why
+        self.strand_vertices = set()    # id() of the influence dicts a GH2 strand led
         self.light_spec = None      # matlight's sidecar written beside the glb
         self.d = milo.MiloDir(milo_path)
         self.skel = skel
@@ -227,9 +276,350 @@ class Exporter:
         # dir name can be shared (punk1 and punk2 are both "punk").
         self.outfit = os.path.basename(milo_path).split(".")[0]
         self.objs = character_objects(self.d, self.log)
+        if hair == "physics":
+            self.find_strands()
 
     def note(self, s):
         self.log.append(s)
+
+    # ------------------------------------------------------------ GH2's CharHairs (--hair physics)
+    def rigid_target(self, gh2_bone):
+        """Where the rigid build puts a GH2 bone's weight: its own RB3 twin, the head for the
+        hair and bangs bones, else the nearest mapped ancestor."""
+        saved, self.strand_joint = self.strand_joint, {}
+        try:
+            return self.resolve(gh2_bone, Counter())
+        finally:
+            self.strand_joint = saved
+
+    def find_strands(self):
+        """Every GH2 CharHair object and its strands (GH2's points: the root bone first, each
+        point's bone the next in its chain). A strand's bones are named gh2hair_<tag>-<n> while
+        the skin is read (so their weight stays theirs); resample_strands then decides what
+        simulates. Hair: a strand of hair/bang bones hanging off the head; anything else is
+        cloth (chains, coat tails, skirts, collars, earrings, sleeves, the lantern)."""
+        import hairphys
+        for name in self.d.names("CharHair"):
+            h = hairphys.read_gh2_hair(self.d.data[name], self.d.e)
+            base = re.sub(r"[^A-Za-z0-9]+", "_", name.rsplit(".", 1)[0]).strip("_") or "hair"
+            obj = {"name": name, "base": base, "physics": hairphys.physics_from_gh2(h), "gh2": h, "strands": []}
+            for k, s in enumerate(h["strands"]):
+                bones = [p["bone"] for p in s["points"]]
+                why = None
+                if not bones or any(b not in self.objs for b in bones):
+                    why = "a bone not in the milo"
+                elif bones[0] != s["root"] or any(self.objs[bones[i + 1]]["parent"] != bones[i]
+                                                  for i in range(len(bones) - 1)):
+                    why = "its points aren't a chain of bones from the root"
+                elif any(b in self.strand_joint for b in bones):
+                    why = "a bone already on another strand"
+                elif any(b in self.skel.world and b != HAIR_ROOT for b in bones):
+                    # (GH2's own bone_hair, the punks' and the rockabillies' quiffs, Judy's
+                    # ponytail, is a strand bone; RB3's stays the hair's root on the head)
+                    why = "a bone of RB3's skeleton"
+                gh2_parent = self.objs[bones[0]]["parent"] if bones and bones[0] in self.objs else None
+                parent = self.rigid_target(gh2_parent) if gh2_parent else None
+                on_head = parent == HEAD or (parent is not None and self.skel.under_head(parent))
+                hair = on_head and all(HAIR_BONE.search(b) for b in bones)
+                tag = base if len(h["strands"]) == 1 else f"{base}{k + 1}"
+                st = {"tag": tag, "bones": bones, "gh2_parent": gh2_parent, "parent": parent, "hair": hair,
+                      "gh2_points": s["points"], "why": why}
+                obj["strands"].append(st)
+                if why:
+                    self.note(f"strand {name} {k + 1} ({' > '.join(bones)}): left to the rigid build: {why}")
+                    continue
+                for i, b in enumerate(bones):
+                    self.strand_joint[b] = f"gh2hair_{tag}-{i + 1:02d}"
+            self.strand_objects.append(obj)
+            self.note(f"GH2 CharHair {name}: " + ", ".join(f"{k} {v:.3g}" for k, v in
+                                                          zip(("stiffness", "torsion", "inertia", "gravity", "weight",
+                                                               "friction"),
+                                                              [h[x] for x in ("stiffness", "torsion", "inertia",
+                                                                              "gravity", "weight", "friction")]))
+                      + "; strands: " + "; ".join(f"{' > '.join(st['bones'])} on {st['gh2_parent']}"
+                                                  for st in obj["strands"]))
+        if not self.strand_joint:
+            self.note("strands (--hair physics): no CharHair strand to keep; rigid")
+            self.hair = "rigid"
+
+    def resample_strands(self, prims):
+        """Decide per GH2 strand what simulates, and move the mesh's weight onto the joints that
+        will. Hair (on the head) is re-rooted as tools/gh3/gh3gltf.py's resample_hair does (the
+        simulation starts where the strand comes down past the lids; SEG-long points; the part
+        above rigid on the head) with the same rules for what stays rigid (_hair_plan). Cloth
+        keeps GH2's own joints, skin weights and lengths (its root on the RB3 bone GH2 hangs it
+        from; the last point past the last joint from the vertices it leads) and stays rigid
+        when it barely leads the mesh, points up or out more than it hangs (collars, wings,
+        lapels) or hangs longer than CLOTH_MAX_LEN; a cloth object simulates whole or not at all
+        (a jacket's two lapels alike), and a strand whose mirror twin stays rigid stays rigid
+        (metal1's bangs). A rigid strand's weight goes where the rigid build puts
+        it. Sets each kept strand's names/plan; returns whether anything simulates."""
+        import hairphys
+        allpos = np.concatenate([np.concatenate(p["pos"]) for p in prims.values()])
+        allinf = [acc for p in prims.values() for acc in p["inf"]]
+        in_hair_mesh = np.concatenate([np.full(len(p["inf"]), "hair" in f"{k[0]} {k[1]}".lower())
+                                       for k, p in prims.items()])
+        # reweight's rigid rule (the drop-ins' "hair") moves the spine and neck's weight in the
+        # hair meshes onto the head after this: that weight isn't the body's
+        to_head = [set() for _ in allinf]
+        if self.reweight:
+            import reweight
+            i = 0
+            for k, p in prims.items():
+                for rule in reweight.load(self.reweight):
+                    if rule["rule"] == "rigid" and rule.get("to", HEAD) == HEAD and \
+                            rule.get("match", "hair") in str(k[0]).lower():
+                        src = set(rule.get("from", ["bone_spine3.mesh", "bone_spine2.mesh", "bone_neck.mesh"]))
+                        for v in range(i, i + len(p["inf"])):
+                            to_head[v] |= src
+                i += len(p["inf"])
+        temp = set(self.strand_joint.values())
+        # the vertices any CharHair strand leads (hair, cloth; kept or not): not the body the
+        # collides are fitted to (write_hair_spec)
+        self.strand_vertices = {id(acc) for acc in allinf if any(j in temp for j in acc)}
+        lids = [self.objs[n]["world"][3, :3] for n in LIDS if n in self.objs]
+        level = float(np.mean([e[2] for e in lids])) - hairphys.ROOT_BELOW_EYES if len(lids) == 2 else None
+
+        # 1. decide
+        for obj in self.strand_objects:
+            for st in obj["strands"]:
+                st["plan"], st["line"] = None, None
+                if st["why"]:
+                    self.strand_lines.append({"object": obj["name"], "tag": st["tag"], "kind": "-", "why": st["why"]})
+                    continue
+                old = [self.strand_joint[b] for b in st["bones"]]
+                pos = [self.objs[b]["world"][3, :3] for b in st["bones"]]
+                share = np.array([sum(acc.get(o, 0.0) for o in old) for acc in allinf])
+                sel = np.nonzero(share > 0)[0]
+                w_tip = np.array([acc.get(old[-1], 0.0) for acc in allinf])
+                # past the last joint: GH2's bones point their Y down the strand (as RB3's
+                # CharHair sets them); the vertices the last bone leads say how far
+                ydir = self.objs[st["bones"][-1]]["world"][1, :3]
+                d, ln = hairphys.tip_extent(pos[-1], ydir, allpos, w_tip)
+                poly = np.array(pos + [pos[-1] + d * ln])
+                length = float(_cum_len(poly))
+                drop = float(poly[0, 2] - poly[-1, 2])
+                tot = float(share.sum())
+                hshare = float((share * in_hair_mesh).sum() / tot) if tot else 0.0
+                # of the strand's weight, the part on vertices the body also holds (>= 10% on a
+                # body joint: not a strand's, not the head or the face, not what reweight moves
+                # to the head): those tear where the strand and the body part (GH3 Izzy 1's hair)
+                held = np.array([sum(w for j, w in allinf[v].items() if j not in temp and j != HEAD
+                                     and not self.skel.under_head(j) and j != st["parent"] and j not in to_head[v])
+                                 / max(sum(allinf[v].values()), 1e-9) for v in sel])
+                body = float(share[sel][held >= 0.1].sum() / max(share[sel].sum(), 1e-9)) if len(sel) else 0.0
+                plan, why = None, None
+                # of the strand's weight, the part on vertices in front of the ears (the hair
+                # it leads wrapping round to the sides and front of the head)
+                fore = 0.0
+                if len(lids) == 2 and len(sel):
+                    ear_y = float(np.mean([e[1] for e in lids])) - hairphys.EAR_BEHIND_EYES
+                    fore = float(share[sel][allpos[sel, 1] > ear_y].sum() / max(share[sel].sum(), 1e-9))
+                if obj["name"] in RIGID_IN_GAME.get(self.outfit, {}):
+                    why = RIGID_IN_GAME[self.outfit][obj["name"]]
+                elif st["hair"]:
+                    plan, why = self._hair_plan(st, poly, level, lids, share, body, fore, hshare)
+                elif tot < hairphys.MIN_STRAND_WEIGHT:
+                    why = f"leads only {tot:.1f} of skin weight (the mesh hardly follows it)"
+                elif drop < CLOTH_MIN_DROP * length:
+                    why = (f"points up or out more than it hangs ({drop:+.1f} in drop over {length:.1f} in: a "
+                           f"collar, a wing, a lapel)")
+                elif length > CLOTH_MAX_LEN:
+                    why = f"{length:.1f} in long, longer than RB3's longest cloth strands"
+                elif len(lids) == 2 and hairphys.over_face(poly, 0.0, lids):
+                    why = "hangs in front of the face"
+                else:
+                    plan = {"own": True, "joints": pos, "tip_dir": d, "tip": ln, "free": length, "drop": drop}
+                st.update(old=old, share=share, sel=sel, poly=poly, length=length, tot=tot, body=body)
+                st["plan"], st["why_rigid"] = plan, why
+                st["line"] = {"object": obj["name"], "tag": st["tag"], "kind": "hair" if st["hair"] else "cloth",
+                              "bones": st["bones"], "parent": st["parent"], "poly": poly.tolist(),
+                              "length": round(length, 2), "drop": round(drop, 2), "weight": round(tot, 1),
+                              "hair_share": round(hshare, 2), "body_held": round(body, 2),
+                              "ahead_of_ears": round(fore, 2),
+                              "wide": round(float(share[sel][np.abs(allpos[sel, 0] - poly[:, 0].mean()) > 3.5].sum()
+                                                  / max(share[sel].sum(), 1e-9)) if len(sel) else 0.0, 2),
+                              "why": why}
+                self.strand_lines.append(st["line"])
+            # a cloth object (one garment) simulates whole or not at all, and a strand's mirror
+            # twin (bangs L and R, a pair of side locks) does what it does
+            def demote(st, other):
+                st["plan"] = None
+                st["why_rigid"] = f"as its {other['tag']} (rigid: {other['why_rigid']})"
+                st["line"]["why"] = st["why_rigid"]
+            cloth = [st for st in obj["strands"] if not st["hair"] and st.get("line")]
+            bad = [st for st in cloth if st["plan"] is None]
+            if bad:
+                for st in cloth:
+                    if st["plan"] is not None:
+                        demote(st, bad[0])
+            live = [st for st in obj["strands"] if st.get("line")]
+            for a_ in live:
+                for b_ in live:
+                    pa, pb = self.objs[a_["bones"][0]]["world"][3, :3], self.objs[b_["bones"][0]]["world"][3, :3]
+                    if a_ is not b_ and abs(pa[0]) > 0.5 and abs(pa[0] + pb[0]) < 1.0 and \
+                            np.all(np.abs(pa[1:] - pb[1:]) < 1.0) and a_["plan"] is None and b_["plan"] is not None:
+                        demote(b_, a_)
+
+        # 2. move the weights
+        any_kept = False
+        for obj in self.strand_objects:
+            for st in obj["strands"]:
+                if not st.get("line"):
+                    continue
+                old, share, sel, plan = st["old"], st["share"], st["sel"], st["plan"]
+                kind, length, tot, body = st["line"]["kind"], st["length"], st["tot"], st["body"]
+                if plan is None:
+                    for v in sel:
+                        acc = allinf[v]
+                        for o, b in zip(old, st["bones"]):
+                            w = acc.pop(o, 0.0)
+                            if w:
+                                t = self.rigid_target(b)
+                                acc[t] = acc.get(t, 0.0) + w
+                    self.note(f"strand {obj['name']} {st['tag']} ({kind}, {len(st['bones'])} GH2 bones, {length:.1f} in, "
+                              f"{tot:.1f} weight): rigid: {st['why_rigid']}")
+                    continue
+                any_kept = True
+                if plan.get("own"):
+                    prefix = "bone_hair_" if st["hair"] else CLOTH_PREFIX
+                    names = [f"{prefix}{st['tag']}-{k + 1:02d}" for k in range(len(old))]
+                    for v in sel:
+                        acc = allinf[v]
+                        for o, n in zip(old, names):
+                            w = acc.pop(o, 0.0)
+                            if w:
+                                acc[n] = acc.get(n, 0.0) + w
+                    where = (f"hair rooted at the nape, {plan['ahead']:+.1f} in from the lids" if st["hair"]
+                             else f"cloth on {st['parent']}")
+                    self.note(f"strand {obj['name']} {st['tag']} ({where}): GH2's {len(old)} joints and weights, "
+                              f"{length:.1f} in ({plan['drop']:.1f} in drop), tip {plan['tip']:.2f} in; {tot:.1f} weight, "
+                              f"{body:.0%} body-held")
+                else:
+                    names = [f"bone_hair_{st['tag']}-{k + 1:02d}" for k in range(len(plan["joints"]))]
+                    s, _ = hairphys.project(st["poly"], allpos[sel])
+                    hw, W = hairphys.strand_weights(s, plan)
+                    for r, v in enumerate(sel):
+                        acc = allinf[v]
+                        for o in old:
+                            acc.pop(o, None)
+                        c = float(share[v])
+                        if hw[r] > 0:
+                            acc[HEAD] = acc.get(HEAD, 0.0) + c * float(hw[r])
+                        for k, n in enumerate(names):
+                            if W[r, k] > 0:
+                                acc[n] = acc.get(n, 0.0) + c * (1.0 - float(hw[r])) * float(W[r, k])
+                    moved = float(np.sum(share[sel] * (1 - hw)))
+                    self.note(f"strand {obj['name']} {st['tag']} (hair): {len(st['bones'])} GH2 bones, {length:.1f} in; "
+                              f"simulated from {plan['s_root']:.1f} in down ({plan['free']:.1f} in hanging, "
+                              f"{plan['drop']:.1f} in drop, {plan['ahead']:+.1f} in from the lids) in {len(names)} "
+                              f"points of {plan['step']:.2f} in; {moved:.1f} of {tot:.1f} weight on the strand, "
+                              f"{body:.0%} body-held")
+                    st["rerooted"] = True
+                st["names"] = names
+                st["line"]["names"] = names
+        for obj in self.strand_objects:
+            for st in obj["strands"]:
+                for k in ("old", "share", "sel", "poly"):
+                    st.pop(k, None)
+        if not any_kept:
+            return False
+        # rerooted hair: cards bridging two strands (or a strand and the scalp) tear where they
+        # part; blend the strands' and the head's weights over each mesh's neighbours, then keep
+        # at most 4 influences without moving the body's share (as gh3gltf's resample_hair)
+        hset = {HEAD} | {n for o in self.strand_objects for st in o["strands"] if st.get("rerooted")
+                         for n in st["names"]}
+        if len(hset) > 1:
+            for p in prims.values():
+                if not any(j in hset and j != HEAD for acc in p["inf"] for j in acc):
+                    continue
+                hairphys.smooth_weights(np.concatenate(p["idx"]), p["inf"], hset, iters=hairphys.SMOOTH_ITERS,
+                                        keep=hairphys.SMOOTH_KEEP, pos=np.concatenate(p["pos"]))
+                for acc in p["inf"]:
+                    if all(j in hset for j in acc):
+                        continue
+                    while True:
+                        mine = sorted((w, j) for j, w in acc.items() if j in hset)
+                        if len(mine) < 2 or (len(acc) <= 4 and mine[0][0] >= 0.02):
+                            break
+                        w, j = mine[0]
+                        del acc[j]
+                        acc[mine[-1][1]] += w
+            self.note(f"hair strands: weights over the strands and the head smoothed across mesh neighbours "
+                      f"({hairphys.SMOOTH_ITERS} passes, {hairphys.SMOOTH_KEEP:.0%} own)")
+        return True
+
+    def _hair_plan(self, st, poly, level, lids, share, body, fore=0.0, hshare=1.0):
+        """gh3gltf's resample_hair rules for one GH2 hair strand: (plan, None) or (None, why).
+        A strand that starts above the root level (GH2 roots most at the crown, with 4-5 in
+        bones) is re-rooted there; one whose root already sits at or below it behind the ears
+        (a nape or a tie: Lars's and Johnny's back hair) keeps GH2's own joints and weights.
+        Then the GH3 rules; GH2 has no hair
+        template (its hair shares the head's and body's Mats), so a strand the body also holds
+        (body >= HAIR_MAX_BODY of its weight) stands for GH3's skin-shaded hair rule."""
+        import hairphys
+        if level is None:
+            return None, "no lids to set the root level by"
+        ear_y = float(np.mean([e[1] for e in lids])) - hairphys.EAR_BEHIND_EYES
+        if poly[0, 2] <= level + NAPE_ABOVE and poly[0, 1] < ear_y:
+            free = float(_cum_len(poly))
+            drop = float(poly[0, 2] - poly[-1, 2])
+            if drop < hairphys.MIN_DROP * free:
+                return None, (f"sticks out more than it hangs ({drop:.1f} in drop over {free:.1f} in from its "
+                              f"root at the nape)")
+            plan = {"own": True, "s_root": 0.0, "free": free, "drop": drop, "step": free / max(len(poly) - 1, 1),
+                    "joints": [p for p in poly[:-1]], "tip_dir": (poly[-1] - poly[-2]) / np.linalg.norm(poly[-1] - poly[-2]),
+                    "tip": float(np.linalg.norm(poly[-1] - poly[-2]))}
+        else:
+            plan, why = hairphys.reroot(poly, level)
+            if plan is None:
+                return None, why
+            # (re-rooting a longer strand lower so only its last 13.4 in swing was tried in game,
+            # 2026-11-21: Pandora 2's ponytail still swung 22 in, over her shoulder and in front
+            # of her chest, torn at the neck where the rigid part met it: the MAX_FREE rule holds)
+        free = np.array(list(plan["joints"]) + [poly[-1]])
+        plan["ahead"] = float(np.mean(free[:, 1]) - np.mean([e[1] for e in lids]))
+        plan["body"] = body
+        if hairphys.over_face(poly, plan["s_root"], lids):
+            return None, "hangs in front of the face"
+        if plan["ahead"] > -hairphys.EAR_BEHIND_EYES:
+            return None, (f"hangs beside the face, {plan['ahead']:+.1f} in from the lids, ahead of the ears "
+                          f"(a face-framing lock swings across the face)")
+        if fore >= HAIR_MAX_FORE:
+            return None, (f"{fore:.0%} of its weight is on hair in front of the ears (it frames the face; "
+                          f"Axel 2's side hair tore against the back's strand behind his ear in game)")
+        if hshare < hairphys.MIN_HAIR_SHARE:
+            return None, (f"leads {hshare:.0%} of its weight in hair meshes: hair in the head's or body's own "
+                          f"mesh (Clive's swung in chunks over his shoulders in game; GH3 Izzy 1's tore)")
+        if body >= HAIR_MAX_BODY:
+            return None, (f"{body:.0%} of its weight is on vertices the body also holds (they tear between the "
+                          f"strand and the body, as GH3 Izzy 1's skin-shaded hair did)")
+        if plan["s_root"] > hairphys.MAX_RIGID_RATIO * plan["free"]:
+            return None, (f"{plan['s_root']:.1f} in of it stays rigid above only {plan['free']:.1f} in that would "
+                          f"swing (a tied pigtail: its end hinges sideways at the root)")
+        if plan["free"] > hairphys.MAX_FREE:
+            return None, f"{plan['free']:.1f} in hang below the root level, longer than RB3's longest strands"
+        if share.sum() < hairphys.MIN_STRAND_WEIGHT:
+            return None, f"leads only {share.sum():.1f} of skin weight (the mesh hardly follows it)"
+        return plan, None
+
+    def strand_worlds(self):
+        """Bind worlds of the kept strands' joints (Y along the strand as CharHair simulates
+        it: hairphys.chain_frames), each strand's length past its last joint, and each joint's
+        parent (bone_hair for hair roots, the RB3 bone a cloth strand hangs from)."""
+        import hairphys
+        worlds, tips, parent = {}, {}, {}
+        for o in self.strand_objects:
+            for st in o["strands"]:
+                if not st.get("plan"):
+                    continue
+                names, plan = st["names"], st["plan"]
+                for n, m in zip(names, hairphys.chain_frames(plan["joints"], plan["tip_dir"])):
+                    worlds[n] = m
+                tips[names[-1]] = plan["tip"]
+                for k, n in enumerate(names):
+                    parent[n] = names[k - 1] if k else (HAIR_ROOT if st["hair"] else st["parent"])
+        return worlds, tips, parent
 
     # ------------------------------------------------------------ mesh selection
     def select_meshes(self):
@@ -265,6 +655,8 @@ class Exporter:
     # ------------------------------------------------------------ bones
     def bone_target(self, gh2_bone):
         """Map a GH2 bone to an exported RB3 joint name, or None when it must fold upward."""
+        if self.strand_joint and gh2_bone in self.strand_joint:
+            return self.strand_joint[gh2_bone]
         if gh2_bone in FACE_MAP:
             return FACE_MAP[gh2_bone]
         if gh2_bone in HAIR_BONES:
@@ -453,7 +845,18 @@ class Exporter:
         return prims
 
     def export(self, out_glb):
+        n_log = len(self.log)
         prims = self.build()
+        if self.hair == "physics" and not self.resample_strands(prims):
+            # nothing left to simulate: the rigid build, byte for byte (its notes, then the
+            # strands' verdicts)
+            verdicts = self.log[n_log:]
+            verdicts = [s for s in verdicts if s.startswith("strand")]
+            del self.log[n_log:]
+            self.hair, self.strand_joint = "rigid", {}
+            prims = self.build()
+            self.log += verdicts
+            self.note("strands (--hair physics): none simulates; the rigid build")
         out_dir = os.path.dirname(os.path.abspath(out_glb))
         os.makedirs(out_dir, exist_ok=True)
         stem = self.dirname  # PNGs are shared by the gh2 and rb3 bind glbs
@@ -467,15 +870,26 @@ class Exporter:
         for n in self.objs:
             if n.startswith("bone_") and self.bone_target(n) == n:
                 joints.add(n)
+        strand_parent, strand_w, strand_tips = {}, {}, {}
+        if self.hair == "physics":
+            strand_w, strand_tips, strand_parent = self.strand_worlds()
+            joints.update(strand_parent)
+            if any(p == HAIR_ROOT for p in strand_parent.values()):
+                joints.add(HAIR_ROOT)
+            missing = {p for p in strand_parent.values() if p not in joints and p not in strand_parent}
+            joints.update(missing)
+
+        def depth(j):
+            return depth(strand_parent[j]) + 1 if j in strand_parent else len(self.skel.ancestors(j))
         # order parents before children along RB3's hierarchy
-        depth = {j: len(self.skel.ancestors(j)) for j in joints}
-        joints = sorted(joints, key=lambda j: (depth[j], j))
+        joints = sorted(joints, key=lambda j: (depth(j), j))
         jindex = {j: i for i, j in enumerate(joints)}
         jparent = {}
         for j in joints:
-            jparent[j] = next((a for a in self.skel.ancestors(j) if a in jindex), None)
+            jparent[j] = strand_parent.get(j) or next((a for a in self.skel.ancestors(j) if a in jindex), None)
         self.prepare_face()
-        jworld = {j: self.joint_world(j) for j in joints}
+        jworld = {j: self.joint_world(j) for j in joints if j not in strand_parent}
+        jworld.update(strand_w)
         if self.hand_fit and self.bind in ("gh2", "retarget"):
             hxf, htarget = hand_fit_transforms(self.skel, joints, jworld, self.note)
             if hxf:
@@ -498,6 +912,14 @@ class Exporter:
         for j in joints:
             if jparent[j]:
                 nodes[jindex[jparent[j]]].setdefault("children", []).append(jindex[j])
+        if strand_parent:
+            import hairphys
+            # glTFMilo reads the CharHair's physics from the first hair joint's extras;
+            # hairphys.patch sets each object's again with the rest
+            first = min((j for j in strand_parent if strand_parent[j] not in strand_parent), key=jindex.get)
+            nodes[jindex[first]]["extras"] = {f"milo_hair_{k}": v for k, v in hairphys.PHYSICS.items()
+                                              if k in ("stiffness", "torsion", "inertia", "gravity",
+                                                       "friction", "weight")}
         ibm = np.stack([clean_affine(np.linalg.inv(jworld[j])) for j in joints]).astype(np.float32)
         ibm_acc = g.accessor(ibm.reshape(len(joints), 16), "MAT4", 5126)
         roots = [jindex[j] for j in joints if not jparent[j]]
@@ -650,7 +1072,140 @@ class Exporter:
         g.write(out_glb, gltf)
         self.note(f"joints {len(joints)}; wrote {out_glb}")
         self.light_spec = matlight.write(os.path.splitext(out_glb)[0] + matlight.EXT, light)
+        if strand_parent:
+            self.write_hair_spec(out_glb, prims, jworld, strand_tips)
         return out_glb
+
+    def write_hair_spec(self, out_glb, prims, jworld, tips):
+        """<stem>.hair.json for hairphys.patch: one object per GH2 CharHair with a kept strand
+        (GH2's physics: hairphys.physics_from_gh2), each strand's hookups, and RB3's collides
+        fitted to this body (head, torso; the hips and thighs when a strand hangs that low):
+        the bind's vertices, hair meshes and every vertex a GH2 strand led left out (GH2 keeps
+        hair and coats in the body's own meshes: Clive's hair is in his body mesh, and leaving
+        that mesh out lost his arms and shoulders), each led by its heaviest joint."""
+        import hairphys
+        pts, dom = [], []
+        for (fam, mat), p in prims.items():
+            if "hair" in f"{fam} {mat}".lower():
+                continue
+            keep = np.array([id(acc) not in self.strand_vertices for acc in p["inf"]], bool)
+            if not keep.any():
+                continue
+            pts.append(np.concatenate(p["pos"])[keep])
+            dom += [max(acc.items(), key=lambda kv: kv[1])[0] if acc else "" for acc, k in zip(p["inf"], keep) if k]
+        pts = np.concatenate(pts)
+        gender = self.skel.gender or "male"
+        pelvis_z = jworld["bone_pelvis.mesh"][3, 2]
+        objects, need_legs = [], False
+        for o in self.strand_objects:
+            kept = []
+            for st in o["strands"]:
+                if not st.get("plan"):
+                    continue
+                names = st["names"]
+                if st["hair"]:
+                    kind = hairphys.strand_kind([jworld[n][3, :3] for n in names], jworld[HEAD])
+                    hook = hairphys.HOOKUP[kind]
+                    r, out = hairphys.POINT_RADIUS[kind.split("_")[0]]
+                else:
+                    kind, hook, (r, out) = self.cloth_hookup(st, jworld, pelvis_z)
+                    need_legs |= bool(hook & hairphys.F_LEGS)
+                kept.append({"joints": names, "parent": HAIR_ROOT if st["hair"] else st["parent"], "kind": kind,
+                             "hookup": hook, "radius": r, "outer": out})
+            if kept:
+                objects.append({"name": o["name"], "physics": o["physics"], "strands": kept})
+        objects = self.merge_shared(objects, prims)
+        # the object that goes in glTFMilo's hair.hair first: GH2's own hair.hair if it is one
+        objects.sort(key=lambda o: o["name"] != "hair.hair")
+        templates = hairphys.rb3_templates(gender)
+        if need_legs:
+            templates += hairphys.rb3_leg_templates(gender)
+        collides = hairphys.fit_collides(templates, self.skel.world, self.skel.ancestors, jworld, pts, dom,
+                                         self.skel.ancestors, self.note)
+        spec = hairphys.build_spec_objects(objects, jworld, tips, jworld[HEAD], collides, note=self.note)
+        spec["prefab"] = os.path.splitext(os.path.basename(out_glb))[0]
+        spec["gender"] = gender
+        spec["strand_lines"] = self.strand_lines
+        path = os.path.splitext(out_glb)[0] + ".hair.json"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(spec, f, indent=1)
+        self.hair_spec = path
+        self.note(f"wrote {path}")
+
+    def merge_shared(self, objects, prims, least=SHARED_VERTICES):
+        """GH2 objects whose strands lead the same vertices (>= 10% on each, at least `least`
+        of them: Xavier's coat is one mesh hung on coat_LR and coat_C) become one CharHair
+        with the physics of the one leading the most weight: with their own (coat_C 0.04
+        stiffness, coat_LR 0.12 and 0.4 torsion) the pieces swung apart in game and the
+        coat's inside showed through its back."""
+        if len(objects) < 2:
+            return objects
+        owner = {j: k for k, o in enumerate(objects) for st in o["strands"] for j in st["joints"]}
+        weight = [0.0] * len(objects)
+        shared = Counter()
+        for p in prims.values():
+            for acc in p["inf"]:
+                on = {}
+                for j, w in acc.items():
+                    if j in owner:
+                        on[owner[j]] = on.get(owner[j], 0.0) + w
+                for k, w in on.items():
+                    weight[k] += w
+                big = sorted(k for k, w in on.items() if w >= 0.1)
+                for a in range(len(big)):
+                    for b in range(a + 1, len(big)):
+                        shared[big[a], big[b]] += 1
+        group = list(range(len(objects)))
+
+        def find(k):
+            while group[k] != k:
+                k = group[k]
+            return k
+        for (a, b), n in sorted(shared.items()):
+            if n >= least:
+                group[find(a)] = find(b)
+        out = []
+        for g in sorted({find(k) for k in range(len(objects))}):
+            members = [k for k in range(len(objects)) if find(k) == g]
+            if len(members) == 1:
+                out.append(objects[members[0]])
+                continue
+            lead = max(members, key=lambda k: weight[k])
+            merged = {"name": objects[lead]["name"], "physics": objects[lead]["physics"],
+                      "strands": [st for k in members for st in objects[k]["strands"]]}
+            self.note(f"objects {', '.join(objects[k]['name'] for k in members)} lead the same vertices "
+                      f"({', '.join(str(n) for (a, b), n in sorted(shared.items()) if a in members and b in members)}"
+                      f"): one CharHair {merged['name']} with its physics")
+            self.strand_lines.append({"object": merged["name"], "tag": "+".join(objects[k]["name"] for k in members),
+                                      "kind": "merged", "why": None, "names": []})
+            out.append(merged)
+        return out
+
+    def cloth_hookup(self, st, jworld, pelvis_z):
+        """A cloth strand's kind, hookup flags and point radii (RB3's own: skirts and coat
+        tails hook the hips and thighs 0xF00, chest chains and ties the chest and arms 0x32
+        (the neck's cigar too pushed Judy 2's chain into her chest in game), a back piece the
+        back and arms, earrings neck + face + head + their shoulder, sleeves and
+        trouser bells nothing (RB3 has no forearm or shin collides))."""
+        import hairphys as hp
+        par = st["parent"]
+        pts = np.array([jworld[n][3, :3] for n in st["names"]] + [st["plan"]["joints"][-1] + st["plan"]["tip_dir"]
+                                                                 * st["plan"]["tip"]])
+        if par == HEAD or self.skel.under_head(par):
+            side = hp.F_LEFT if pts[:, 0].mean() < jworld[HEAD][3, 0] else hp.F_RIGHT
+            return "cloth_head", hp.F_NECK | hp.F_FACE | hp.F_HEAD | side, CLOTH_RADIUS["head"]
+        if any(k in par for k in ("Arm", "foreArm", "Twist", "hand", "knee", "ankle")):
+            return "cloth_limb", 0, CLOTH_RADIUS["limb"]
+        if "spine2" in par or "spine3" in par or "clavicle" in par or "neck" in par:
+            front = pts[:, 1].mean() > jworld[par][3, 1]
+            hook = (hp.F_CHEST if front else hp.F_BACK) | hp.F_LEFT | hp.F_RIGHT
+            # what hangs within a foot of the pelvis hooks the hips and thighs too (Grim's
+            # hourglass sank into his lap on the drums)
+            if float(pts[:, 2].min()) < pelvis_z + 12.0:
+                hook |= hp.F_LEGS
+            return ("cloth_chest" if front else "cloth_back"), hook, CLOTH_RADIUS["chest"]
+        # pelvis, spine1, thighs: skirts, coat tails, a chain on the hip
+        return "cloth_low", hp.F_LEGS, CLOTH_RADIUS["low"]
 
 
 def material_name(dirname, base):
@@ -939,6 +1494,10 @@ def main():
                     help="bind against the game's rest for this gender (Skeleton); default: "
                          "gh2_meta.FEMALE of the source's name; 'skeleton' = skeleton.milo's rest "
                          "as before 2026-11-20")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid",
+                    help="rigid (default here; tools/gh2/dropin.py defaults to physics): every CharHair bone "
+                         "folded; physics: GH2's CharHair strands kept as bone_hair_* joints for glTFMilo's "
+                         "CharHair, with <out>.hair.json for tools/gh2/hairphys.py patch")
     a = ap.parse_args()
     if a.gender is None:
         import re
@@ -947,7 +1506,7 @@ def main():
         a.gender = "female" if re.sub(r"\d+$", "", stem) in gh2_meta.FEMALE else "male"
     skel = Skeleton(a.skeleton, None if a.gender == "skeleton" else a.gender)
     ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod, face=a.face,
-                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit, reweight=a.reweight)
+                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit, reweight=a.reweight, hair=a.hair)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

@@ -3,7 +3,7 @@ with their skinning checked for glitches.
 
     python tools/ghvenue/venue_closeups.py <out_dir> <capture.cap>... [--label venue] [--jobs 3]
         [--gen <dir with prefab_gh*.milo_xbox>] [--replay out/native_view_replay.exe]
-        [--size 900] [--prefix gh]
+        [--size 900] [--prefix gh] [--white-vc]
 
 For each capture: native_view_replay --dump-draws lists its skinned draws; each band member's
 draws (the capture's mesh owners) are matched to the converted characters' milo meshes by vertex
@@ -42,6 +42,7 @@ DEFAULT_REPLAY = os.path.join(ROOT, "out", "native_view_replay.exe")
 
 FACE = re.compile(r"(nose|brow|cheek|lid|lip|jaw|eye)", re.I)
 SHOTS = ("face", "hand_L", "hand_R", "upper")
+CLOTH = "hair_cloth_"   # bone_hair_cloth_* (tools/gh2/gh2gltf.py's cloth strands) as bone_name() leaves them
 
 
 def bone_name(n):
@@ -192,13 +193,21 @@ def targets(char, cam_eye):
         shots["upper"] = (c, r * 1.1, turn(fwd, 15, 5), fwd)
     # the hair (its meshes, named *_hair, or what bone_hair_* strands lead) with the head, from
     # behind and from the side: aimed at the head joint, so rigid and simulated hair compare
-    hair = points(char, lambda b, m: b.startswith("hair_") or "_hair" in m.lower())
+    hair = points(char, lambda b, m: (b.startswith("hair_") and not b.startswith(CLOTH)) or "_hair" in m.lower())
     if len(hair) >= 20 and head is not None:
         r = float(np.percentile(np.linalg.norm(hair - head, axis=1), 90))
         c = head + np.array([0.0, 0.0, -0.25 * r])
         shots["hair_back"] = (c, r * 1.25, turn(fwd, 160, 12), fwd)
         shots["hair_side"] = (c, r * 1.25, turn(fwd, 90, 5), fwd)
         shots["hair_front"] = (c, r * 1.25, turn(fwd, 20, 5), fwd)
+    # the simulated cloth (GH2's skirts, coat tails, chains: bone_hair_cloth_* strands), from the
+    # front and from behind, wide enough to take in the legs it swings against
+    cloth = points(char, lambda b, m: b.startswith(CLOTH))
+    if len(cloth) >= 20:
+        c = np.median(cloth, axis=0)
+        r = max(float(np.percentile(np.linalg.norm(cloth - c, axis=1), 90)) * 1.6, 8.0)
+        shots["cloth_front"] = (c, r, turn(fwd, 25, 8), fwd)
+        shots["cloth_back"] = (c, r, turn(fwd, 155, 8), fwd)
     return shots
 
 
@@ -255,7 +264,11 @@ def main():
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--stretch", type=float, default=3.0, help="mark edges stretched past this")
     ap.add_argument("--shots", default=",".join(SHOTS),
-                    help="which close-ups: face, hand_L, hand_R, upper, hair_back, hair_side, hair_front")
+                    help="which close-ups: face, hand_L, hand_R, upper, hair_back, hair_side, hair_front, "
+                         "cloth_front, cloth_back")
+    ap.add_argument("--white-vc", action="store_true",
+                    help="draw the GH characters' meshes with white vertex colours (replay's --white-vc): "
+                         "the same frame without tools/gh2/ao.py's occlusion, for an A/B")
     a = ap.parse_args()
     shots_wanted = a.shots.split(",")
 
@@ -271,6 +284,9 @@ def main():
         dump = json.load(open(dump_path, encoding="utf-8"))
         cam_eye = dump.get("camera", {}).get("eye", [0, -500, 60])
         chars = identify(dump, meshes)
+        # --white-vc: the GH characters' draws as glTFMilo wrote them (white vertex colours),
+        # the same frame without tools/gh2/ao.py's occlusion
+        white = sorted({d["mesh"] for ch in chars.values() for d, _ in ch["draws"]})
         for owner, ch in chars.items():
             prefab = ch["prefab"]
             meshes_report = []
@@ -308,6 +324,8 @@ def main():
                 cmd = [a.replay, cap, base + ".png", "--size", f"{a.size}x{a.size}", "--look",
                        ",".join(f"{v:.4f}" for v in eye), ",".join(f"{v:.4f}" for v in center),
                        "--fov", str(fov)]
+                if a.white_vc and white:
+                    cmd += ["--white-vc", ",".join(white)]
                 jobs.append((cmd, base, spots))
             print(f"{name}: {prefab} (owner {owner}, {len(ch['draws'])} meshes, "
                   f"{ch['unmatched']} other draws); worst stretch "

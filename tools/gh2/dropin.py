@@ -5,12 +5,15 @@ usage: python -I dropin.py [outfit dir ...] [--work DIR] [--out DIR] [--no-extra
                            [--validator validate.js]
 
 Per outfit (default: all 19): gh2gltf.py's gh2-bind export (with reweight.py's "auto" weights:
-hair rigid on the head) to prefab_gh2_<dir>.glb, then
+hair rigid on the head; --hair physics, the default: GH2's own CharHair strands kept) to
+prefab_gh2_<dir>.glb, then
 glTFMilo (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits
 --report true, run in the outfit's own scratch folder) to prefab_gh2_<dir>.milo_xbox. A
 conversion counts only if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on
-errors). matlight.py then writes the Mats' specular, rim and hair sheen from the exporter's
-<prefab>.light.json. Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
+errors). hairphys.py's patch makes glTFMilo's CharHair one RB3 CharHair per GH2 object (with
+GH2's physics, hookups and RB3's collides). matlight.py then writes the Mats' specular, rim and hair sheen from the exporter's
+<prefab>.light.json and ao.py bakes the ambient occlusion into the vertex colours (--no-ao:
+glTFMilo's white). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
 
 <out>/game/ is laid out as it goes into band3's game folder:
   char/main/custom/characters/gen/prefab_gh2_<dir>.milo_xbox   the scene (glTFMilo)
@@ -157,6 +160,15 @@ def light_patch(ex, milo_out, res):
     res["milo_bytes"] = os.path.getsize(milo_out)
 
 
+def ao_bake(milo_out, glb, res):
+    """ao.bake: the whole character's ambient occlusion in its meshes' vertex colours, as RB3's
+    own carry it (the eyeballs left white), with the glb's alpha for the hair cards."""
+    import ao
+    alog = []
+    res["ao"] = ao.bake(milo_out, glb, note=alog.append)
+    res["ao_log"] = alog
+
+
 def milo_contents(path):
     """What milo.py reads back: object counts per class, bytes per class, and texture bytes
     that are exact copies of another texture in the same milo (glTFMilo gives each material
@@ -221,8 +233,11 @@ def build_outfit(dn, cfg):
         res["gender"] = gender(dn)
         res["reweight"] = reweight_for(res["prefab"], cfg["reweight"])
         ex = gh2gltf.Exporter(gh2gltf.find_milo(dn, cfg["extract"]),
-                              skeleton(cfg["skeleton"], res["gender"]), "gh2", reweight=res["reweight"])
+                              skeleton(cfg["skeleton"], res["gender"]), "gh2", reweight=res["reweight"],
+                              hair=cfg.get("hair", "rigid"))
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
+        res["hair"] = ex.hair
+        res["strands"] = ex.strand_lines
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
             f.write("\n".join(ex.log) + "\n")
         res["glb"] = glb
@@ -255,7 +270,20 @@ def build_outfit(dn, cfg):
                 res["problems"].append(f"milo is v{mc['version']} {mc['root']}")
         except Exception as e:  # report and carry on
             res["problems"].append(f"milo.py can't read it: {e}")
+        if ex.hair_spec:
+            # glTFMilo's CharHair becomes one RB3 CharHair per GH2 object, with GH2's physics,
+            # hookups and RB3's collides fitted to the body
+            import hairphys
+            with open(ex.hair_spec, encoding="utf-8") as f:
+                spec = json.load(f)
+            plog = []
+            hairphys.patch(milo_out, spec, note=plog.append)
+            res["hair_patch"] = plog
+            res["hair_rest_overlaps"] = spec.get("rest_overlaps", [])
+            res["milo_bytes"] = os.path.getsize(milo_out)
         light_patch(ex, milo_out, res)
+        if cfg.get("ao", True):
+            ao_bake(milo_out, glb, res)
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
@@ -373,6 +401,13 @@ def report(results, val, rows, out, title="GH2 drop-in build"):
                          ", ".join(f"{a} = {o} ({mb(n)} MB)" for a, o, n in mc["dup_tex"]))
         for s in r.get("export_notes", []):
             L.append(f"- exporter: {s}")
+        for s in r.get("strands", []):
+            what = (f"rigid: {s['why']}" if s.get("why") else "one CharHair (they lead the same vertices)"
+                    if s["kind"] == "merged" else f"simulated ({len(s.get('names', []))} joints)")
+            L.append(f"- strand {s['object']} {s['tag']} ({s['kind']}): {what}")
+        for s in r.get("hair_patch", []):
+            if s.startswith("patched"):
+                L.append(f"- {s}")
         for s in r.get("gltfmilo_errors", []):
             L.append(f"- glTFMilo: {s}")
         v = val.get(os.path.normcase(os.path.abspath(r.get("glb", ""))))
@@ -412,6 +447,14 @@ def main():
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
                     help="write lengths.py's <prefab>.lengths sidecar (band3 poses the character on its own "
                          "bone lengths): the full or partial joint set, or none")
+    ap.add_argument("--no-ao", action="store_true", help="leave glTFMilo's white vertex colours (ao.py)")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="physics",
+                    help="physics (default): GH2's own CharHair objects simulated (gh2gltf.py --hair physics: "
+                         "hair re-rooted below the crown as RB3's hangs, cloth on GH2's own joints; then "
+                         "hairphys.py's patch: one RB3 CharHair per GH2 object, GH2's physics, RB3's collides "
+                         "fitted to the body); what would cross the face, stands up or barely leads the mesh "
+                         "stays rigid, and an outfit with nothing left is the rigid build. rigid: every "
+                         "CharHair bone folded (the drop-in before 2026-11-21)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -442,7 +485,8 @@ def main():
         gh2_meta.write(os.path.join(game, *CUSTOM, gh2_meta.NAMES_FILE), names.encode("utf-8"))
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
-           "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths}
+           "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths, "ao": not a.no_ao,
+           "hair": a.hair}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, d, cfg): d for d in outfits}

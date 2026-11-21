@@ -110,7 +110,9 @@ def analyse(dump_path, meshes, gen, prefab, size):
                 W = np.linalg.inv(np.asarray(m["offsets"][j], float).reshape(4, 4)) @ M
                 J.setdefault(vc.bone_name(b), (np.r_[W[3, :3], 1.0] @ Sinv)[:3])
         # hair: a hair-template mesh, or one the strands lead (Izzy's hair uses a skin template)
-        on_strand = np.isin(inf[:, :4].astype(int), [k for k, nm in enumerate(names) if nm.startswith("hair_")])
+        # (not the cloth strands, bone_hair_cloth_*: tools/ghvenue/venue_cloth.py)
+        on_strand = np.isin(inf[:, :4].astype(int), [k for k, nm in enumerate(names)
+                                                     if nm.startswith("hair_") and not nm.startswith(vc.CLOTH)])
         is_hair = "_hair" in m["mesh"].lower() or float(np.mean((on_strand & (inf[:, 4:8] > 0)).any(1))) > 0.2
         if is_hair:
             hair_now.append(local)
@@ -151,7 +153,8 @@ def analyse(dump_path, meshes, gen, prefab, size):
         # the eyes' draw not in this frame (or not matched): the eye joints' bind places from
         # any of the character's meshes (the head's bind frame is the bind)
         # (no eyeball weights, e.g. Slash behind his glasses: the lower lids stand in)
-        for pair in (("L-eye", "R-eye"), ("L-eyelid-low-blink", "R-eyelid-low-blink")):
+        # (GH2's characters: no eye bones, their upper lids are bound to L/R-lid-blink)
+        for pair in (("L-eye", "R-eye"), ("L-eyelid-low-blink", "R-eyelid-low-blink"), ("L-lid-blink", "R-lid-blink")):
             eyes = [J[e] for e in pair if e in J]
             if len(eyes) == 2:
                 break

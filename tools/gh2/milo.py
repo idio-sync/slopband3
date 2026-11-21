@@ -239,12 +239,16 @@ def read_mesh_rb3(r, dir_ver, rev, alt):
             r.floats(4)
             stack += 2
     n = r.u32()
+    m["_verts_at"] = r.p + 9      # after the next-gen flag, vertex size and compression type
     m.update(read_ng_vertices(r, n))
     nf = r.u32()
     m["faces"] = np.frombuffer(r.raw(nf * 6), dtype=r.e + "u2").reshape(nf, 3).astype(np.int64)
     ng = r.u32()
     m["group_sizes"] = list(r.raw(ng))
     m["bones"] = [(r.sym(), r.matrix()) for _ in range(r.u32())]
+    # rev 38: keep_mesh_data, has_ao_calculation (RndMesh::Load); the shader's ENABLE_AO needs
+    # the second (ao.py)
+    m["_tail_at"] = r.p
     m["tail"] = r.raw(r.left())
     return m
 
