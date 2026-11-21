@@ -41,6 +41,16 @@ std::optional<size_t> PcMenuIndex(std::span<const std::string_view> entries);
 // the label for a locale token the game has none for, or null
 const char* FallbackName(std::string_view token);
 
+// How many rows the options list shows, given the scene's own count for it
+// (num_display, 6): all of them over the track (a song's pause), whose frame
+// holds 6, and at most 5 elsewhere (Start on a menu), where the slot rises
+// just enough for RB3's own 5 options and a 6th row lies under the
+// overshell's bottom bar. Past what it shows the list scrolls, as in a song,
+// so the entries band3 adds (PC Menu, LAN Play, Turn Off Controller) stay in
+// reach.
+inline constexpr int kMenuOptionsRows = 5;
+int OptionsRows(int scene_rows, bool in_track_mode);
+
 // PC Menu picked: the hook (the game thread) asks, and the in-game dialog
 // (the UI thread) takes the request each frame, which clears it
 void RequestPcMenu();

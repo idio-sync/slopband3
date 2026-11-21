@@ -32,6 +32,10 @@ const char* FallbackName(std::string_view token) {
     return token == kPcMenu ? kPcMenuLabel : nullptr;
 }
 
+int OptionsRows(int scene_rows, bool in_track_mode) {
+    return in_track_mode ? scene_rows : std::min(scene_rows, kMenuOptionsRows);
+}
+
 void RequestPcMenu() { g_requested = true; }
 
 bool PcMenuRequested() { return g_requested.exchange(false); }

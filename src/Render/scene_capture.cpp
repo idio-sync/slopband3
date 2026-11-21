@@ -40,6 +40,7 @@
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 #include "src/Render/target_premake.h"
+#include "src/Render/texture_cache.h"
 #include "src/fast_clock.h"
 #include "src/settings.h"
 #include "src/stall_watch.h"
@@ -463,10 +464,8 @@ struct GeomEntry {
     std::shared_ptr<const Geometry> geom;
 };
 
-struct TexEntry {
-    uint64_t key;
-    std::shared_ptr<const Texture> tex;  // empty rgba: not decoded
-};
+// decoded loaded textures (texture_cache.h); an empty rgba: not decoded
+using DecodedTexs = TexCache<std::shared_ptr<const Texture>>;
 
 using ShadeIndex = std::unordered_multimap<uint64_t, int32_t>;  // by a hash of the inputs
 
@@ -528,8 +527,7 @@ struct State {
     uint64_t frame = 0;
     uint64_t game_frame = 0;  // Present calls so far
     std::unordered_map<uint32_t, GeomEntry> geoms;
-    std::unordered_map<uint32_t, TexEntry> texs;      // by D3D texture
-    std::unordered_map<uint32_t, TexEntry> map_texs;  // by base address
+    TexCaches<std::shared_ptr<const Texture>> texs;  // by D3D texture and base address
     // the building frame's shades, render targets sampled, and those its
     // passes made whose draws were all left out (AllLeftOut)
     ShadeIndex shades;
@@ -872,7 +870,8 @@ std::shared_ptr<Texture> CopyForLater(const Guest& g, const uint8_t* src, const 
 }
 
 // `f`'s texture, decoded again only when its texel fields (kFetchTexelBits)
-// or first bytes change, or with `whole` any base-level byte: for a movie
+// or first bytes change, or DxTex::SyncBitmap makes a texture at `where`
+// (TexCaches::Made), or with `whole` any base-level byte: for a movie
 // plane, which the CPU rewrites in place (Movie.cpp's BeginFrame) and whose
 // first rows often stay black. Hashing every texture whole cost 5-11 ms a
 // frame in the music library. With `defer`, new or changed bytes are only
@@ -881,8 +880,8 @@ std::shared_ptr<Texture> CopyForLater(const Guest& g, const uint8_t* src, const 
 // undecoded format, except deferred ones, whose rgba the game's thread
 // mustn't read (HasPixels).
 std::shared_ptr<const Texture> DecodeCached(const Guest& g, const uint32_t f[6], uint32_t where,
-                                            std::unordered_map<uint32_t, TexEntry>& cache,
-                                            FrameCapture& fc, bool whole = false,
+                                            DecodedTexs& cache, FrameCapture& fc,
+                                            bool whole = false,
                                             bool defer = false) {
     const uint32_t base_address = f[1] & 0xfffff000u;
     const uint8_t* src = base_address ? GpuHost(g, base_address) : nullptr;
@@ -895,12 +894,11 @@ std::shared_ptr<const Texture> DecodeCached(const Guest& g, const uint32_t f[6],
     for (int i = 0; i < 6; i++) k[i] = f[i] & kFetchTexelBits[i];
     const uint64_t key =
         Key({k[0], k[1], k[2], k[3], k[4], k[5], uint32_t(texels), uint32_t(texels >> 32)});
-    auto it = cache.find(where);
     State& s = S();
-    if (it != cache.end() && it->second.key == key) {
+    if (const auto* cached = cache.Find(where, key)) {
         fc.tex_cached++;
         Lap(s, CaptureProfile::kStepTexLookup);
-        return it->second.tex;
+        return *cached;
     }
     Lap(s, CaptureProfile::kStepTexLookup);
     std::shared_ptr<const Texture> tex = defer ? CopyForLater(g, src, f) : nullptr;
@@ -912,7 +910,7 @@ std::shared_ptr<const Texture> DecodeCached(const Guest& g, const uint32_t f[6],
         for (const auto& level : tex->mips) bytes += level.size() * 4;
         s.profile.tex_decode_bytes += bytes;
     }
-    cache[where] = TexEntry{key, tex};
+    cache.Store(where, key, tex);
     s.profile.allocs++;
     Lap(s, CaptureProfile::kStepTexDecode);
     return tex;
@@ -939,7 +937,7 @@ std::shared_ptr<const Texture> GuestPixels(const Guest& g, uint32_t tex_obj, Fra
     // render targets are copied on this thread (CaptureTexture), so decode
     // them here
     std::shared_ptr<const Texture> tex =
-        DecodeCached(g, f, d3d, S().texs, fc, movie, !IsRenderedType(type));
+        DecodeCached(g, f, d3d, S().texs.by_texture, fc, movie, !IsRenderedType(type));
     if (!HasPixels(*tex)) {
         fc.untextured_format++;
         return nullptr;
@@ -1149,7 +1147,7 @@ std::shared_ptr<const Texture> CaptureMap(const Guest& g, const uint32_t f[6],
         return nullptr;
     }
     std::shared_ptr<const Texture> tex =
-        DecodeCached(g, f, f[1] & 0xfffff000u, S().map_texs, fc, whole, true);
+        DecodeCached(g, f, f[1] & 0xfffff000u, S().texs.by_base, fc, whole, true);
     if (!tex || !HasPixels(*tex)) {
         fc.maps_other_format++;
         return nullptr;
@@ -2407,7 +2405,7 @@ void CaptureNoise(const Guest& g, FrameCapture& fc) {
     std::shared_ptr<const Texture> tex;
     TexSampler sampler;
     if (const uint32_t base = pc.noise_fetch[1] & 0xfffff000u) {
-        tex = DecodeCached(g, pc.noise_fetch, base, S().map_texs, fc);
+        tex = DecodeCached(g, pc.noise_fetch, base, S().texs.by_base, fc);
         sampler = guest_format::DecodeSampler(pc.noise_fetch, aniso);
     } else if (fc.post.noise_map) {
         // unbound (never seen): the proc's map with CheckNoise's filter and
@@ -2700,8 +2698,8 @@ std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
     s.cam_counted = false;
     // a venue change leaves stale entries behind; start over now and then
     if (s.geoms.size() > 50000) s.geoms.clear();
-    if (s.texs.size() > 20000) s.texs.clear();
-    if (s.map_texs.size() > 20000) s.map_texs.clear();
+    if (s.texs.by_texture.size() > 20000) s.texs.by_texture.clear();
+    if (s.texs.by_base.size() > 20000) s.texs.by_base.clear();
     Lap(s, CaptureProfile::kStepReset);
     return done;
 }
@@ -2936,8 +2934,8 @@ CaptureProfile GetCaptureProfile() {
     p.steps_on = g_profile_steps.load(std::memory_order_relaxed);
     p.rts = s.rts.size();
     p.geoms = s.geoms.size();
-    p.texs = s.texs.size();
-    p.map_texs = s.map_texs.size();
+    p.texs = s.texs.by_texture.size();
+    p.map_texs = s.texs.by_base.size();
     p.deferred_decodes = g_deferred_decode.decodes.load(std::memory_order_relaxed);
     p.deferred_decode_us = g_deferred_decode.ns.load(std::memory_order_relaxed) / 1000;
     p.deferred_decode_bytes = g_deferred_decode.bytes.load(std::memory_order_relaxed);
@@ -3263,7 +3261,10 @@ extern "C" REX_FUNC(RndTex__dt) {
     __imp__RndTex__dt(ctx, base);
 }
 
-// and, once it has its surfaces, it's announced (target_premake.h)
+// and, once it has its surfaces, it's announced (target_premake.h). The D3D
+// texture it made may sit where a freed one was, with the same key: what was
+// decoded at its addresses is forgotten (texture_cache.h), with capture on or
+// off, as the caches outlast capture going off.
 extern "C" REX_FUNC(DxTex__SyncBitmap) {
     const uint32_t tex = ctx.r3.u32;
     if (Active()) {
@@ -3272,6 +3273,13 @@ extern "C" REX_FUNC(DxTex__SyncBitmap) {
         ForgetTexture(tex);
     }
     __imp__DxTex__SyncBitmap(ctx, base);
+    {
+        const Guest g{base};
+        const uint32_t d3d = g.U32(tex + kDxTex_Texture);
+        const uint32_t texels = d3d ? g.U32(d3d + kD3DBaseTexture_Fetch + 4) & 0xfffff000u : 0;
+        std::lock_guard lock(g_state_mutex);
+        S().texs.Made(d3d, texels);
+    }
     if (Active()) AnnounceTexture(Guest{base}, tex);
 }
 

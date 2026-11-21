@@ -6,19 +6,23 @@
 #include <cstdint>
 #include <cstring>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
+#include "src/Hooks/overshell_power_off.h"
 #include "src/Net/lan_play.h"
 #include "src/Net/online_hooks.h"
 
 // The overshell's PC Menu (src/Game/overshell_pc_menu.h) and LAN Play
 // (src/Game/overshell_lan_play.h): added to a player's options as the script
 // hands them to options.lst, and answered when picked, in the game's code, so
-// RB3's scripts and Rock Band 3 Deluxe's need nothing.
+// RB3's scripts and Rock Band 3 Deluxe's need nothing. The list then shows as
+// many rows as the slot's frame holds and scrolls past them
+// (overshell::OptionsRows).
 // rb3-xenon, src/system/ui/UIList.cpp (OnSetData) and
 // src/band3/meta_band/OvershellSlot.cpp (OnMsg(const UIComponentSelectMsg&)).
 
@@ -28,6 +32,10 @@ REX_EXTERN(DataArray__Insert);
 REX_EXTERN(UIList__SelectedSym);
 REX_EXTERN(RTDynamicCast);
 REX_EXTERN(Synth__Play);
+REX_EXTERN(Hmx__Object__Property_8275AE40);
+// UIList::SetNumDisplay, unnamed in the symbol map
+extern "C" void rex_sub_827F7F70(PPCContext& ctx, uint8_t* base);
+#define UIList__SetNumDisplay rex_sub_827F7F70
 
 namespace {
 
@@ -44,6 +52,11 @@ constexpr uint32_t kType_UIList = 0x82C6C530;
 // TheSynth, and "overshell_select.cue", as OnMsg(UIComponentSelectMsg) plays it
 constexpr uint32_t kTheSynth = 0x82E036FC;
 constexpr uint32_t kSelectCue = 0x82CB4DA0;
+// OvershellSlot::mDir, its OvershellDir (OvershellSlot::SetInTrackMode)
+constexpr uint32_t kOvershellSlot_Dir = 92;
+// UIList::mListState and UIListState::mNumDisplay (src/Hooks/mouse_hover.cpp)
+constexpr uint32_t kUIList_ListState = 0x188;
+constexpr uint32_t kListState_NumDisplay = 0x4;
 
 PPCContext CallContext(const PPCContext& ctx) {
     PPCContext call{};
@@ -62,13 +75,14 @@ std::string_view ObjectName(uint8_t* base, uint32_t object) {
     return object ? GuestString(base, REX_LOAD_U32(object + kObject_Name)) : std::string_view{};
 }
 
-// A UIList's Hmx::Object, its virtual base: the list's vbtable pointer (after
-// its vtable) points at the base's offset from it, second, as UIList::Handle
-// finds the object for PathName
-uint32_t ListObject(uint8_t* base, uint32_t list) {
+// A UIList's or an ObjectDir's Hmx::Object, its virtual base: its vbtable
+// pointer (after its vtable) points at the base's offset from it, second, as
+// UIList::Handle finds the object for PathName and OvershellSlot::
+// SetInTrackMode its dir's
+uint32_t ObjectOf(uint8_t* base, uint32_t object) {
     constexpr uint32_t kVbtablePtr = 4;
-    const uint32_t vbtable = REX_LOAD_U32(list + kVbtablePtr);
-    return vbtable ? list + kVbtablePtr + REX_LOAD_U32(vbtable + 4) : 0;
+    const uint32_t vbtable = REX_LOAD_U32(object + kVbtablePtr);
+    return vbtable ? object + kVbtablePtr + REX_LOAD_U32(vbtable + 4) : 0;
 }
 
 const band3::DataNode* Nodes(uint8_t* base, uint32_t array) {
@@ -123,6 +137,13 @@ uint32_t LanPlaySymbol(PPCContext& ctx, uint8_t* base) {
     return symbol;
 }
 
+// the OvershellDir property the options list's rows go by
+uint32_t TrackModeSymbol(PPCContext& ctx, uint8_t* base) {
+    static uint32_t symbol = 0;
+    if (!symbol) symbol = band3::Symbol(ctx, base, "in_track_mode").value(base);
+    return symbol;
+}
+
 // A symbol into the array at `index`; false when it couldn't be
 bool InsertSymbol(PPCContext& ctx, uint8_t* base, uint32_t array, size_t index, uint32_t symbol) {
     const uint32_t node = Scratch();
@@ -138,8 +159,47 @@ bool InsertSymbol(PPCContext& ctx, uint8_t* base, uint32_t array, size_t index, 
     return true;
 }
 
+// The slot's OvershellDir's in_track_mode, as OvershellSlot::SetInTrackMode
+// sets it: true while the slot sits over a song's track
+bool InTrackMode(PPCContext& ctx, uint8_t* base, uint32_t slot) {
+    const uint32_t dir = REX_LOAD_U32(slot + kOvershellSlot_Dir);
+    const uint32_t object = dir ? ObjectOf(base, dir) : 0;
+    if (!object) return false;
+    // DataNode* Hmx::Object::Property(this, Symbol, bool fail)
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = object;
+    call.r4.u64 = TrackModeSymbol(ctx, base);
+    call.r5.u64 = 0;
+    Hmx__Object__Property_8275AE40(call, base);
+    const uint32_t node = call.r3.u32;
+    return node && REX_LOAD_U32(node + 4) == band3::kDataInt && REX_LOAD_U32(node) != 0;
+}
+
+// Shows as many of the options list's rows as its frame holds
+// (overshell::OptionsRows), past which the list scrolls; the scene's own
+// count, kept from the first time each list is seen, comes back over the
+// track. Only as a slot updates its view, which knows where it sits; the
+// overshell also sets the lists as it loads.
+void FitRows(PPCContext& ctx, uint8_t* base, uint32_t list) {
+    const uint32_t slot = band3::overshell_power_off::SlotUpdatingView();
+    if (!slot) return;
+    static std::unordered_map<uint32_t, int> scene_rows;
+    const int shown = static_cast<int32_t>(REX_LOAD_U32(list + kUIList_ListState + kListState_NumDisplay));
+    const int scene = scene_rows.try_emplace(list, shown).first->second;
+    const int rows = band3::overshell::OptionsRows(scene, InTrackMode(ctx, base, slot));
+    if (rows == shown || rows <= 0) return;
+
+    // UIList::SetNumDisplay(this, int): the state's count, then the list's
+    // Update, which lays its rows out again
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = list;
+    call.r4.s64 = rows;
+    UIList__SetNumDisplay(call, base);
+    REXLOG_DEBUG("overshell: options list shows {} rows (was {})", rows, shown);
+}
+
 void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
-    const std::string_view name = ObjectName(base, ListObject(base, list));
+    const std::string_view name = ObjectName(base, ObjectOf(base, list));
     if (name != band3::overshell::kOptionsList) return;
     const uint32_t array = SetDataArray(base, msg);
     if (!array) return;
@@ -164,6 +224,7 @@ void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
             REXLOG_INFO("overshell: PC Menu added to the players' options");
         }
     }
+    FitRows(ctx, base, list);
 }
 
 // __RTDynamicCast(object, vfdelta, from, to, is_reference): the object as
