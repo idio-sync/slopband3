@@ -292,9 +292,21 @@ static void EraVenue(PPCContext& ctx, uint8_t* base) {
     }
 }
 
-// reports the venue actually being set (r4 = venue Symbol) as an RB3E event
-// and to GameState, for the test harness and Home Assistant
+// reports the venue actually being set (r4 = venue Symbol) in the log, as an
+// RB3E event and to GameState, for the test harness and Home Assistant
 static void SetVenueAndReport(PPCContext& ctx, uint8_t* base) {
+    if (ctx.r4.u32) {
+        // once per venue and song, so a player can name the venue a problem was in
+        static std::string last;
+        const std::string venue(reinterpret_cast<const char*>(base + ctx.r4.u32));
+        const std::string song = UpcomingSong(ctx, base);
+        std::string line = "Venue: " + venue;
+        if (!song.empty()) line += " for " + song;
+        if (line != last) {
+            REXLOG_INFO("{}", line);
+            last = std::move(line);
+        }
+    }
     if (band3::events::Enabled() && ctx.r4.u32)
         band3::events::SendString(band3::events::kVenueName,
                                   reinterpret_cast<const char*>(base + ctx.r4.u32));
