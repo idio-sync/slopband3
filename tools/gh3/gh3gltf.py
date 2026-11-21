@@ -292,8 +292,35 @@ class Exporter:
             share = np.array([sum(acc.get(o, 0.0) for o in old) for acc in allinf])
             sel = np.nonzero(share > 0)[0]
             plan, why = hairphys.reroot(poly, level)
+            if plan is not None:
+                # how the hanging part sits: its mean ahead of the eyes (Y; the ears are ~3 in
+                # behind them), and how much of the mesh it leads is also held by the body
+                free = np.array(plan["joints"] + [poly[-1]])
+                ahead = float(np.mean(free[:, 1]) - np.mean([e[1] for e in eyes]))
+                # of the weight that would swing (below the root), the part on vertices the body
+                # also holds (>= 10% on a body joint): those tear where strand and body part
+                hw0, _ = hairphys.strand_weights(hairphys.project(poly, allpos[sel])[0], plan)
+                swing = share[sel] * (1.0 - hw0)
+                held = np.array([sum(w for j, w in allinf[v].items() if j not in old and j != HEAD
+                                     and not self.rb3.under_head(j)) / max(sum(allinf[v].values()), 1e-9)
+                                 for v in sel])
+                body = float(swing[held >= 0.1].sum() / max(swing.sum(), 1e-9))
+                plan["ahead"], plan["body"] = ahead, body
             if plan is not None and hairphys.over_face(poly, plan["s_root"], eyes):
                 plan, why = None, "hangs in front of the face"
+            elif plan is not None and plan["ahead"] > -hairphys.EAR_BEHIND_EYES:
+                plan, why = None, (f"hangs beside the face, {plan['ahead']:+.1f} in from the eyes, ahead of "
+                                   f"the ears (a face-framing lock swings across the face)")
+            elif plan is not None and self.hair_share[tag] < hairphys.MIN_HAIR_SHARE:
+                plan, why = None, (f"leads {self.hair_share[tag]:.0%} hair-template weight: a skin-shaded "
+                                   f"mesh the body also holds ({plan['body']:.0%} of its swing; Izzy 1's tore "
+                                   f"at the shoulders)")
+            elif plan is not None and plan["s_root"] > hairphys.MAX_RIGID_RATIO * plan["free"]:
+                plan, why = None, (f"{plan['s_root']:.1f} in of it stays rigid above only {plan['free']:.1f} in that "
+                                   f"would swing (a tied pigtail: its end hinges sideways at the root)")
+            elif plan is not None and plan["free"] > hairphys.MAX_FREE:
+                plan, why = None, (f"{plan['free']:.1f} in hang below the root level, longer than RB3's "
+                                   f"longest strands (it whips round the neck)")
             if plan is not None and share.sum() < hairphys.MIN_STRAND_WEIGHT:
                 plan, why = None, f"leads only {share.sum():.1f} of skin weight (the mesh hardly follows it)"
             self.hair_lines.append({"tag": tag, "poly": poly, "plan": plan, "why": why, "level": level})
@@ -324,7 +351,8 @@ class Exporter:
                         "tip": plan["tip"]})
             self.note(f"hair chain {tag}: {len(ch)} GH3 bones, {float(_cum_len(poly)):.1f} in; simulated from "
                       f"{plan['s_root']:.1f} in down (at {plan['joints'][0][2] - hp[2]:+.1f} in from the head joint, "
-                      f"{plan['free']:.1f} in hanging, {plan['drop']:.1f} in drop) in {len(names)} points of "
+                      f"{plan['free']:.1f} in hanging, {plan['drop']:.1f} in drop, {plan['ahead']:+.1f} in from the "
+                      f"eyes, {plan['body']:.0%} body-held) in {len(names)} points of "
                       f"{plan['step']:.2f} in; {len(sel)} vertices, {moved:.1f} of {float(share.sum()):.1f} weight "
                       f"on the strand, the rest on the head")
         self.hair_chains = out
