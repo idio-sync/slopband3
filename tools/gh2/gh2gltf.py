@@ -118,6 +118,14 @@ NAPE_ABOVE = 0.5        # a hair root at most this far above the root level, beh
 HAIR_MAX_BODY = 0.25    # hair whose weight sits this much on vertices the body also holds stays rigid
 SHARED_VERTICES = 10    # GH2 objects whose strands share this many vertices become one CharHair
 HAIR_MAX_FORE = 0.35    # hair with this share of its weight in front of the ears stays rigid
+# objects that went into the body more than the rigid build in game (venue_cloth.py's `inside`,
+# 2026-11-21): worse than rigid stays rigid
+RIGID_IN_GAME = {
+    "alterna2": {"chain.hair": "in game it sank into her neck and chest in big kicks (213 vertices inside "
+                               "against the rigid build's 126; 142 in one capture)"},
+    "grim": {"lantern.hair": "in game the hourglass hung into his lap on drums (399 vertices inside against "
+                             "the rigid build's 197)"},
+}
 
 
 def find_milo(arg, extract):
@@ -407,7 +415,9 @@ class Exporter:
                 if len(lids) == 2 and len(sel):
                     ear_y = float(np.mean([e[1] for e in lids])) - hairphys.EAR_BEHIND_EYES
                     fore = float(share[sel][allpos[sel, 1] > ear_y].sum() / max(share[sel].sum(), 1e-9))
-                if st["hair"]:
+                if obj["name"] in RIGID_IN_GAME.get(self.outfit, {}):
+                    why = RIGID_IN_GAME[self.outfit][obj["name"]]
+                elif st["hair"]:
                     plan, why = self._hair_plan(st, poly, level, lids, share, body, fore, hshare)
                 elif tot < hairphys.MIN_STRAND_WEIGHT:
                     why = f"leads only {tot:.1f} of skin weight (the mesh hardly follows it)"

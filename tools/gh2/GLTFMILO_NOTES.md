@@ -424,12 +424,18 @@ strands and `hairphys.py patch` writes one RB3 CharHair (rev 11) per GH2 object.
   capture, 1043 vertices against 166); earrings neck, face, head and their shoulder; sleeves and trouser bells nothing (RB3 has no
   forearm or shin collides). `patch` renames glTFMilo's `hair.hair` after the first object and
   adds the others (`band3-hair-2` specs; GH3's single-object specs patch as before).
-- **Simulated in the drop-in** (15 outfits change; goth1, punk2, alterna1 and rockabill1 are
-  the rigid build byte for byte): metal1 pony; metal2 pony, chain; punk1 chain; glam1 back
+- **Simulated in the drop-in** (14 outfits change; goth1, punk2, alterna1, rockabill1 and grim
+  are the rigid build byte for byte): metal1 pony; metal2 pony, chain; punk1 chain; glam1 back
   hair; glam2 back hair; goth2 coat tails, coat front; rock1 back hair, chain; rock2 back and
-  side hair (one CharHair), chain, earrings; alterna2 skirt (4 strands), chain; deathmetal1/2
-  back hair (on GH2's own nape joints); funk1 coat (3 strands, one CharHair); rockabill2
-  wallet chain; classic trouser bells, sleeves, necklace and scarf; grim's hourglass.
+  side hair (one CharHair), chain, earrings; alterna2 skirt (4 strands); deathmetal1/2 back
+  hair (on GH2's own nape joints); funk1 coat (3 strands, one CharHair); rockabill2 wallet
+  chain; classic trouser bells, sleeves, necklace and scarf.
+- **Worse than rigid stays rigid** (`RIGID_IN_GAME`, from the in-game counts below): Judy 2's
+  chain (213 vertices into her neck and chest against the rigid build's 126) and Grim's
+  hourglass (399 into his lap on drums against 197). Checked in game after (Grim guitar,
+  Judy 2 drums, Pandora bass, all three on stage): Judy 2's skirt 124 vertices inside against
+  the rigid build's 125 (seated, its sides lie in her thighs in both), swing 1.2 in; Pandora's
+  coat tails 3 against 6, swinging up to 12.4 in in her turns, stretch 2.6x (rigid 1.7x).
 - **In game** (2026-11-21; the worktree's build, small_club_15, 20th Century Boy, seed 21,
   players 1-3 on guitar, drums and bass picking the GH2 characters, 6 points x 3 captures 5
   frames apart; `tools/ghvenue/venue_hair.py` in the head's frame and the new
