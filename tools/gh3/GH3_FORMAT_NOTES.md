@@ -518,12 +518,11 @@ their milos are byte-identical to the rigid build's.
 
 - **Not done**: Grim Ripper's wings and cape (104-113 on the clavicles; the same mechanism
   could simulate them from `bone_L/R-clavicle` with the back/shoulder collides). The GH2
-  outfits are a different case: every one ships its own CharHair objects (hair, bangs, ponytails, chains,
-  coats, skirts, sleeves; Grim's `lantern.hair`), with GH2's physics per object and hair
-  bones (`bone_hair01..04`, `bone_bangL/R`, `bone_hair-L/R0n`, `bone_chain0n`, ...) that
-  `gh2gltf.py` folds today; GH2 Grim's wings (`bone_L/R-wing01..03`) are animated by a
-  `wings.drv` CharDriver, not simulated, and his robe has no bones of its own (a
-  CharPosConstraint on the hems; cloak bones exist only in his animations).
+  outfits ship their own CharHair objects; `gh2gltf.py --hair physics` (2026-11-21) keeps
+  them, with these rules: [GLTFMILO_NOTES.md](../gh2/GLTFMILO_NOTES.md), "GH2's own hair and
+  cloth physics". GH2 Grim's wings (`bone_L/R-wing01..03`) are animated by a `wings.drv`
+  CharDriver, not simulated, and his robe has no bones of its own (a CharPosConstraint on the
+  hems; cloak bones exist only in his animations): both stay as they were.
 
 ## Lighting (2026-11-20)
 

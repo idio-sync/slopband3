@@ -349,6 +349,113 @@ skeleton and deform rest decide). The converters write the bind's joint offsets 
 mesh isn't pulled to RB3's proportions. Details and results: [GH3_FORMAT_NOTES.md](../gh3/GH3_FORMAT_NOTES.md),
 "Own bone lengths".
 
+## GH2's own hair and cloth physics (2026-11-21)
+
+Every GH2 outfit ships its own `CharHair` objects; `gh2gltf.py --hair physics` (the drop-in's
+default since 2026-11-21; `dropin.py --hair rigid` for the build before) keeps their bones as
+strands and `hairphys.py patch` writes one RB3 CharHair (rev 11) per GH2 object.
+
+- **GH2's CharHair** (rev 2, `hairphys.read_gh2_hair`): Object fields, stiffness, torsion,
+  inertia, gravity, weight, friction (RB3 reads the same six first, then slack), strands laid
+  out as RB3's (root, angle, points, base and root matrices; no hookup), simulate; no wind. A
+  point is RB3's pos (where GH2's simulation left it: stale in the outfits saved with a moved
+  root), bone, length (to the next point; the last one's past its bone, 5 = never measured),
+  then GH2's own collision where RB3 has radii: a shape number (0 none, 1-3), the Trans it's on
+  (a bone or a `spot_*.trans` placed for it) and two distances. RB3's loader skips the number
+  and name of a rev < 3 point. GH2's strand bones point their **Y down the strand**, as RB3's
+  CharHair sets them. GH2 milos hold no CharCollide.
+- **Inventory** (object: strands, root's parent; GH2 stiffness/torsion/inertia/weight):
+  metal1 pony (hair01-03, head; .06/.3/.6/1), bangs (bangL, bangR); metal2 the same plus chain
+  (chain01-02, spine3); punk1 hair (its bone_hair: the mohawk), chain, CharHair.hair (patches on
+  the L thigh); punk2 hair (mohawk); glam1 hair (bangL01-02, bangR01-02, hair01-02); glam2 hair
+  (hair01, bangL, bangR); goth1 bangs, wings (wing-L/R, spine3), pony_tail (hair01-04); goth2
+  hair_bangs, coat_front (spine3), hair_long (hair01-03), coat_tail (coat-L01-02, coat-R01-02,
+  pelvis), collar (collarL/R, spine3); rock1 chain, hair_front (L/R-hair01-03), hair_back
+  (hair01-04); rock2 chain, hair_front (hair-front, R/L-hair01-02), jacket (jacket-L/R,
+  spine2), hair_back (hair01-04), earrings (earring-L/R, head); alterna1 ponytail (its
+  bone_hair), bangs (hair-L, bangs, hair-R); alterna2 chain, skirt (skirt-BL/BR/sideL/sideR,
+  pelvis; FL/FC/FR exist but lead nothing), pony (hair-R01-03, hair-L01-03); deathmetal1
+  hair_front (hair-L/R01-02), hair_back (hair01-03); deathmetal2 hair_back; funk1 hair (afro),
+  CharHair.hair (chain01-02, leads nothing), coat_LR (coat-L/R, pelvis), coat_C (pelvis);
+  rockabill1 hair (quiff); rockabill2 chain (chain01-03 on the pelvis: the wallet chain), hair;
+  classic pants (R/L-bell on the knees), sleeves (L/R-sleeve on the forearms), hair (hair01-03),
+  necklace (necklace01-02, scarf01-02, spine3); grim lantern (spine3; his robe has no bones and
+  his wings are wings.drv's, neither a CharHair).
+- **Physics** (`hairphys.physics_from_gh2`): RB3's CharHair is GH2's grown up (the same values,
+  order, inches and frames), so stiffness, torsion, inertia, gravity and weight carry over as
+  GH2 has them (weight isn't read by RB3's simulation at all). Friction goes to 0: RB3 damps the
+  force change by it, and none of RB3's ~700 CharHairs (hair, coats, skirts, chains, earrings:
+  scanned in x_rb3) sets it. No slack, wind as RB3's hair. GH2's values sit inside RB3's own
+  ranges (hair 0.04-0.33 stiffness, cloth 0.04-0.12; RB3's coats and skirts 0.04-0.25).
+- **Which bones**: a strand's GH2 bones are named `gh2hair_*` while the skin is read, then
+  `Exporter.resample_strands` decides. Hair (hair/bang bones on the head) is re-rooted as the
+  GH3 converter does (below the lids, GH2 having no eye bones; ~3 in points; weights projected
+  and smoothed) into `bone_hair_<tag>-NN` under RB3's `bone_hair.mesh`, unless its root already
+  sits at the nape behind the ears (Lars's back hair): then GH2's joints and weights stand.
+  Cloth keeps GH2's joints and weights as `bone_hair_cloth_<tag>-NN` under the RB3 bone GH2
+  hangs it from (pelvis, spine3, head, a knee, a forearm). A strand's last point lies past its
+  last joint along the bone's Y, as far as the vertices it leads reach.
+- **What stays rigid** (the GH3 rules, `_hair_plan`, plus): hair that hangs beside or in front
+  of the face, stands up (mohawks, quiffs, the afro, Judy's high ponytail, fringes), leads
+  little weight, is a tied pigtail (Judy 2's), sits on vertices the body holds too
+  (reweight's "hair" moves to the head first), has a third or more of its weight on hair in
+  front of the ears (Axel 2's and Izzy 2's side hair: Axel 2's tore against the back strand
+  behind his ear in game), leads mostly vertices outside hair-named meshes (GH3's skin-shaded
+  rule; Clive's hair is in his head and body meshes and swung in chunks over his shoulders in
+  game) or hangs more than 15 in below
+  the root (Pandora 2's 21 in ponytail: re-rooted lower so only 13.4 in swung, it still swung
+  22 in in game, over her shoulder and in front of her chest, torn at the neck). Cloth that falls less than a fifth of its
+  length (collars, wings, lapels), is longer than 18 in or barely leads the mesh. A cloth object
+  simulates whole or not at all, and a strand whose mirror twin stays rigid stays rigid (metal1's
+  bangs). Rigid strands fold where the rigid build puts them; an outfit left with nothing is
+  the rigid build byte for byte. GH2 objects whose strands lead the same vertices (10 or more
+  at >= 10% each) become one CharHair with the physics of the one leading the most weight
+  (`merge_shared`): Xavier's coat is one mesh on coat_LR (0.12 stiffness, 0.4 torsion) and
+  coat_C (0.04, 0.1), and simulated apart its pieces parted in game and the coat's inside
+  showed through its back; Axel 2's pony and bangs and Casey's front and back hair merge too.
+- **Hookups and collides**: hair as the GH3 converter's (RB3's long hair by where it hangs).
+  Skirts and coat tails hook RB3's legs collides (0xF00: hips 0x400/0x800 on the pelvis, thigh
+  cigars 0x100/0x200, from a plain pair of RB3 trousers per gender on their exo_ bones, which
+  sit on the pelvis and thighs; fitted like the head's and torso's), point radius 1; chest
+  chains and the lantern the chest and shoulders/arms (0x32; with the legs' too when they hang
+  within a foot of the pelvis: Grim's hourglass sank into his lap on drums), radius 0.5 (1.5 / 2.5 and 0.75 /
+  1 with the neck hooked were tried: `fit_to_rest` shrank the thigh and chest collides so the
+  cloth could rest, and Judy 2's skirt and chain sank into her thighs and chest in every
+  capture, 1043 vertices against 166); earrings neck, face, head and their shoulder; sleeves and trouser bells nothing (RB3 has no
+  forearm or shin collides). `patch` renames glTFMilo's `hair.hair` after the first object and
+  adds the others (`band3-hair-2` specs; GH3's single-object specs patch as before).
+- **Simulated in the drop-in** (15 outfits change; goth1, punk2, alterna1 and rockabill1 are
+  the rigid build byte for byte): metal1 pony; metal2 pony, chain; punk1 chain; glam1 back
+  hair; glam2 back hair; goth2 coat tails, coat front; rock1 back hair, chain; rock2 back and
+  side hair (one CharHair), chain, earrings; alterna2 skirt (4 strands), chain; deathmetal1/2
+  back hair (on GH2's own nape joints); funk1 coat (3 strands, one CharHair); rockabill2
+  wallet chain; classic trouser bells, sleeves, necklace and scarf; grim's hourglass.
+- **In game** (2026-11-21; the worktree's build, small_club_15, 20th Century Boy, seed 21,
+  players 1-3 on guitar, drums and bass picking the GH2 characters, 6 points x 3 captures 5
+  frames apart; `tools/ghvenue/venue_hair.py` in the head's frame and the new
+  `venue_cloth.py`, whose `inside` counts cloth vertices gone into the body against where the
+  rigid build has them in the same frame; sheets in `Desktop\rb-imports\gh2-work\phys_ab`):
+  hair over the face 0-3 vertices a capture (rock2's side locks touch her jaw in some, as GH3
+  Casey 1's), swing 3-11 in, hair stretch under 2.6x but metal2 3.4x (one draw); skirts and
+  coats into the legs about as the rigid build (funk1 16 / 16, goth2 6 / 10, classic 249 /
+  261, rockabill2 215 / 238), Judy 2 213 / 126 (her chain sinks into her neck in big kicks:
+  142 vertices in one capture), Grim's hourglass better standing (243 / 402) and worse on
+  drums (399 / 197: it hangs into his lap; hooking the thigh collides didn't change it). What
+  the captures showed and the rules above came from: first tries with bigger cloth radii and
+  the neck hooked (Judy 2 1043 / 166), Pandora 2's ponytail capped at 13.4 in, Clive's and
+  Axel 2's side hair, Xavier's coat as two CharHairs.
+- **Cost** (Casey, Clive and Judy 2 on stage: the most strands, 15; physics, rigid,
+  physics, rigid, the same song and seed, `venue_run.py --stats`, an RDP session): game frame
+  mean 31.45 / 31.46 / 31.47 / 31.45 ms, p95 32.71 / 32.76 / 32.81 / 32.77 (the session's
+  display cap holds it at ~31.7 fps, so a small cost wouldn't show); heaps at the song's
+  start main 59.1 / 58.9 / 58.9 / 59.1 MB free, char 23.3 / 23.5 / 23.4 / 23.3: none
+  measurable.
+- **ghcheck** (own lengths, the 19, before = the rigid drop-in): scores change only where
+  cloth got its own joints (glTFMilo's influence trimming with one more bone): alterna2 61.09
+  -> 62.36, classic 22.24 -> 22.22, goth2 14.15 -> 14.14; total 1332.13 -> 1333.38. Classic's,
+  funk1's and goth2's meshes went over 40 bones and glTFMilo cut them into chunks differently
+  (the same vertices; ao.py's colours differ at the new seams).
+
 ## Head shape (2026-11-20)
 
 The game shapes a character's head (`BandCharacter::DeformHead`, BandHeadShaper) only when its

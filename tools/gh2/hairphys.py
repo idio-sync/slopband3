@@ -25,6 +25,13 @@ points' radii to 0, and writes only empty sphere CharCollides. This module does 
    character from RB3's own (`fit_collides`).
 3. `patch` (CLI `patch <milo> <spec>`): rewrites glTFMilo's `hair.hair` from the spec and adds
    the CharCollides to the milo.
+4. GH2's own CharHair objects (`read_gh2_hair`, `physics_from_gh2`, `build_spec_objects`: the
+   GH2 converter's --hair physics): a `band3-hair-2` spec lists several objects, each with
+   GH2's physics and its strands (each under its own parent: bone_hair for hair, the body
+   bone a cloth strand hangs from); `patch` writes the first into glTFMilo's hair.hair,
+   renamed after it, and each other as a CharHair of its own. Skirts and coat tails hook RB3's
+   legs collides (`rb3_leg_templates`). tools/gh2/GLTFMILO_NOTES.md, "GH2's own hair and cloth
+   physics".
 
 How the game uses them (the public decompilation github.com/DarkRTA/rb3 as a reference, and
 band3's recompiled CharHair::Hookup at 0x823A6B00): BandCharacter::AddObject gathers every
@@ -245,6 +252,128 @@ def rb3_templates(gender, rb3_char=RB3_CHAR):
         for nm, c in sorted(cs.items()):
             out.append((nm, c, pts, dom))
     return out
+
+
+# RB3's legs collides (every legs milo but a few carries the same four, for its skirts, coat
+# tails and chains: hips 0x400/0x800 spheres on the pelvis, thigh 0x100/0x200 cigars down the
+# thighs), from a plain pair of trousers per gender, fitted against the naked legs. They hang
+# off exo_pelvis / exo_X-thigh, which sit on bone_pelvis / bone_X-thigh unturned (skeleton.milo:
+# identity locals), so they go on those bones.
+F_L_THIGH, F_R_THIGH, F_L_HIP, F_R_HIP = 0x100, 0x200, 0x400, 0x800
+F_LEGS = F_L_THIGH | F_R_THIGH | F_L_HIP | F_R_HIP
+LEG_SOURCES = {
+    "male": ("legs/male/gen/basictightpants_jeans.milo_xbox", "legs/male/gen/male_legs_naked.milo_xbox",
+             "legs_naked.2.mesh"),
+    "female": ("legs/female/gen/armorleggings_nylon.milo_xbox", "legs/female/gen/female_legs_naked.milo_xbox",
+               "legs_naked.2.mesh"),
+}
+LEG_COLLIDES = ("left_hip.coll", "right_hip.coll", "left_thigh.coll", "right_thigh.coll")
+
+
+def _exo(n):
+    return "bone_" + n[4:] if n.startswith("exo_") else n
+
+
+def rb3_leg_templates(gender, rb3_char=RB3_CHAR):
+    """RB3's hip and thigh collides for this gender, as rb3_templates' entries (parents and the
+    reference mesh's dominant bones moved off the exo_ bones onto the bones they sit on)."""
+    rel, mrel, mesh = LEG_SOURCES[gender]
+    cs = rb3_collides(os.path.join(rb3_char, *rel.split("/")), LEG_COLLIDES)
+    d = milo.MiloDir(os.path.join(rb3_char, *mrel.split("/")))
+    pts, dom = _old_gen_points(d.data[mesh])
+    dom = [_exo(j) for j in dom]
+    out = []
+    for nm, c in sorted(cs.items()):
+        c = dict(c, parent=_exo(c["parent"]))
+        out.append((nm, c, pts, dom))
+    return out
+
+
+# ---------------------------------------------------------------- GH2's own CharHairs
+
+def read_gh2_hair(chunk, e="<"):
+    """GH2's CharHair (rev 2; GH2's milos are v25, little-endian): Object fields, the six
+    physics values RB3 still reads first (stiffness, torsion, inertia, gravity, weight,
+    friction; no slack), strands laid out as RB3's (root, angle, points, base and root
+    matrices, no hookup flags), simulate; no wind. A point is RB3's pos (where the simulation
+    left it: stale in the outfits saved with a moved root), bone and length (to the next
+    point; the last one's past its bone, 5 when GH2 never measured it), then GH2's own
+    collision in place of RB3's radii: a shape number, the Trans it's on (a bone, or a
+    spot_*.trans placed for it), a distance and an align distance. RB3's loader skips the
+    number and the name of a rev < 3 point (CharHair's Point loader in the decompilation)."""
+    r = milo.Reader(chunk, e)
+    rev, alt = milo.revision(r)
+    if rev > 2:
+        raise ValueError(f"GH2 CharHair rev {rev}: only rev 2 is known")
+    milo.object_fields(r, 25)
+    h = {"rev": rev, "strands": []}
+    for k in ("stiffness", "torsion", "inertia", "gravity", "weight", "friction"):
+        h[k] = r.f32()
+    for _ in range(r.u32()):
+        s = {"root": r.sym(), "angle": r.f32(), "points": []}
+        for _ in range(r.u32()):
+            s["points"].append({"pos": r.floats(3), "bone": r.sym(), "length": r.f32(), "shape": r.u32(),
+                                "collide": r.sym(), "dist": r.f32(), "align": r.f32()})
+        s["base"], s["root_mat"] = r.floats(9), r.floats(9)
+        h["strands"].append(s)
+    h["simulate"] = r.boolean()
+    if r.left():
+        raise ValueError(f"{r.left()} bytes left after a GH2 CharHair")
+    return h
+
+
+def physics_from_gh2(h):
+    """RB3's physics for a GH2 CharHair. RB3's CharHair is GH2's grown up: the same six values
+    in the same order and units (inches, Milo frames), read the same way by its loader, so
+    stiffness, torsion, inertia, gravity and weight carry over as they are (weight isn't read
+    by RB3's simulation at all). Friction goes to 0: RB3 damps each frame's force change by it,
+    and none of RB3's ~700 CharHairs (hair, coats, skirts, chains, earrings) sets it, so a GH2
+    value (0.15-0.6) would run the simulation where RB3 never tuned it. No slack (GH2's strands
+    have no side links), wind as RB3's hair."""
+    return {"stiffness": float(h["stiffness"]), "torsion": float(h["torsion"]), "inertia": float(h["inertia"]),
+            "gravity": float(h["gravity"]), "weight": float(h["weight"]), "friction": 0.0,
+            "min_slack": 0.0, "max_slack": 0.0}
+
+
+def build_spec_objects(objects, worlds, tips, head_world, collides, note=print):
+    """build_spec for several CharHairs (GH2's own objects): objects = [{name, physics,
+    strands: [{joints, parent, kind, hookup, radius, outer}]}], each strand's joints root
+    first under its own parent (bone_hair.mesh for hair, the body bone a cloth strand hangs
+    from); worlds = bind world of every joint and parent; tips = {last joint: length past it}.
+    The spec lists every strand with its object's name; patch() writes one CharHair per object."""
+    strands = []
+    for o in objects:
+        for st in o["strands"]:
+            ch = st["joints"]
+            rp_inv = np.linalg.inv(worlds[st["parent"]])
+            pts = []
+            for k, j in enumerate(ch):
+                w = worlds[j]
+                if k + 1 < len(ch):
+                    p = worlds[ch[k + 1]][3, :3]
+                    ln = float(np.linalg.norm(p - w[3, :3]))
+                else:
+                    ln = tips[j]
+                    p = w[3, :3] + w[1, :3] * ln
+                pts.append({"bone": j, "pos": p, "length": ln})
+            root_local = worlds[ch[0]] @ rp_inv
+            strands.append({
+                "object": o["name"], "kind": st["kind"], "root": ch[0], "parent": st["parent"],
+                "hookup": int(st["hookup"]), "root_mat": [float(x) for x in root_local[:3, :3].reshape(-1)],
+                "points": [{"bone": q["bone"], "pos": [float(x) for x in q["pos"]], "length": q["length"],
+                            "radius": st["radius"], "outer": st["outer"],
+                            "reset": [float(x) for x in (np.r_[q["pos"], 1.0] @ rp_inv)[:3]]} for q in pts]})
+            note(f"strand {ch[0]} ({o['name']}, {st['kind']} on {st['parent']}, hookup {st['hookup']:#05x}): "
+                 f"{len(ch)} points, lengths " + ", ".join(f"{q['length']:.2f}" for q in pts))
+    spec = {"format": "band3-hair-2", "objects": [{"name": o["name"], "physics": dict(PHYSICS, **o["physics"])}
+                                                  for o in objects],
+            "wind": WIND, "strands": strands,
+            "collides": [{k: (np.asarray(v).reshape(-1).tolist() if k in ("local", "world") else v)
+                          for k, v in c.items()} for c in collides]}
+    clear_tips(spec, worlds, None, note)
+    fit_to_rest(spec, note)
+    clearance(spec, note)
+    return spec
 
 
 # ---------------------------------------------------------------- fitting
@@ -627,8 +756,10 @@ def clear_tips(spec, worlds, rp_inv, note=print, floor=0.4):
     pulling it in along that line changes nothing at rest (the bone keeps its direction; the
     mesh past the point still follows the bone) but where the point is: a tip that rests
     inside a collide its strand hooks (hair lying on a shoulder) is pulled in until it clears,
-    to no less than `floor` of its length, before any collide is shrunk for it."""
+    to no less than `floor` of its length, before any collide is shrunk for it. rp_inv: the
+    strands' root parent's inverse bind world, or None for each strand's own ("parent")."""
     for s in spec["strands"]:
+        inv = rp_inv if rp_inv is not None else np.linalg.inv(worlds[s["parent"]])
         p = s["points"][-1]
         w = worlds[p["bone"]]
         joint, y = w[3, :3], w[1, :3] / np.linalg.norm(w[1, :3])
@@ -652,7 +783,7 @@ def clear_tips(spec, worlds, rp_inv, note=print, floor=0.4):
              f"(it rested {d0:.2f} in inside a collide, radius included; now {depth(best):.2f})")
         p["length"] = float(best)
         p["pos"] = [float(x) for x in q]
-        p["reset"] = [float(x) for x in (np.r_[q, 1.0] @ rp_inv)[:3]]
+        p["reset"] = [float(x) for x in (np.r_[q, 1.0] @ inv)[:3]]
 
 
 def fit_to_rest(spec, note=print, floor=0.6, margin=0.05):
@@ -836,20 +967,38 @@ def patch(milo_path, spec, out_path=None, note=print):
     want = {s["root"]: [p["bone"] for p in s["points"]] for s in spec["strands"]}
     if have != want:
         raise ValueError(f"glTFMilo's strands {have} are not the spec's {want}")
-    for k, v in spec["physics"].items():
-        h[k] = float(v)
-    h["wind"] = spec.get("wind", h["wind"])
-    h["simulate"] = True
-    h["strands"] = []
-    for s in spec["strands"]:
-        h["strands"].append({
-            "root": s["root"], "angle": 0.0, "base": s["root_mat"], "root_mat": s["root_mat"],
-            "hookup": s["hookup"],
-            "points": [{"pos": p["pos"], "bone": p["bone"], "length": p["length"], "radius": p["radius"],
-                        "outer": p["outer"], "side": -1.0, "reset": p["reset"]} for p in s["points"]]})
-    hair_bytes = write_hair(h, e) + milo.MARKER
-    check = read_hair(milo.Reader(hair_bytes[:-4], e))
-    assert [len(s["points"]) for s in check["strands"]] == [len(s["points"]) for s in spec["strands"]]
+
+    def hair_object(physics, strands):
+        o = dict(h)
+        for k, v in physics.items():
+            o[k] = float(v)
+        o["wind"] = spec.get("wind", h["wind"])
+        o["simulate"] = True
+        o["strands"] = []
+        for s in strands:
+            o["strands"].append({
+                "root": s["root"], "angle": 0.0, "base": s["root_mat"], "root_mat": s["root_mat"],
+                "hookup": s["hookup"],
+                "points": [{"pos": p["pos"], "bone": p["bone"], "length": p["length"], "radius": p["radius"],
+                            "outer": p["outer"], "side": -1.0, "reset": p["reset"]} for p in s["points"]]})
+        out = write_hair(o, e) + milo.MARKER
+        check = read_hair(milo.Reader(out[:-4], e))
+        assert [len(s["points"]) for s in check["strands"]] == [len(s["points"]) for s in strands]
+        return out
+
+    # band3-hair-2 (GH2's own objects, build_spec_objects): the first object's strands go in
+    # glTFMilo's hair.hair (renamed after it), each other object is a CharHair of its own
+    # (added like the collides)
+    objects = spec.get("objects") or [{"name": names[hi], "physics": spec["physics"]}]
+    groups = [[s for s in spec["strands"] if s.get("object", objects[0]["name"]) == o["name"]] for o in objects]
+    if sum(len(g) for g in groups) != len(spec["strands"]) or not all(groups):
+        raise ValueError("every strand must belong to exactly one of the spec's objects, every object have one")
+    hair_bytes = hair_object(objects[0]["physics"], groups[0])
+    extra_hairs = []
+    for o, g in zip(objects[1:], groups[1:]):
+        if o["name"] in names:
+            raise ValueError(f"{o['name']} already in the milo")
+        extra_hairs.append((o["name"], hair_object(o["physics"], g)))
 
     # Object fields and Trans layout as the milo's own (glTFMilo's) Trans objects have them
     tname = next(nm for t, nm in ents if t == "Trans")
@@ -863,6 +1012,9 @@ def patch(milo_path, spec, out_path=None, note=print):
     t = milo.read_trans(milo.Reader(tchunk, e), 28, standalone=True)
     trans = (t["trans_rev"], t.get("constraint", 0), t.get("target", ""), t.get("preserve_scale", False))
     new_ents, new_objs = [], bytearray()
+    for nm, hb_ in extra_hairs:
+        new_ents.append(("CharHair", nm))
+        new_objs += hb_
     for c in spec["collides"]:
         nm = c["name"]
         if nm in names:
@@ -874,22 +1026,35 @@ def patch(milo_path, spec, out_path=None, note=print):
         new_ents.append(("CharCollide", nm))
         new_objs += cb + milo.MARKER
 
+    # glTFMilo's hair.hair takes the first object's name (GH2's pony.hair, coat_C.hair...)
+    first = objects[0]["name"]
+    old_table = b[count_at + 12:table_end]
     w = Writer(e)
+    if first != names[hi]:
+        if first in names:
+            raise ValueError(f"{first} already in the milo")
+        for i, (t_, nm) in enumerate(ents):
+            w.sym(t_)
+            w.sym(first if i == hi else nm)
+    else:
+        w.b += old_table
     for t_, nm in new_ents:
         w.sym(t_)
         w.sym(nm)
-    table_add = bytes(w.b)
+    table = bytes(w.b)
     total = n + len(new_ents)
     counts = struct.pack(e + "III", 2 * total + 4, struct.unpack_from(e + "I", b, count_at + 4)[0], total)
-    body = (b[:count_at] + counts + b[count_at + 12:table_end] + table_add + b[table_end:ha] + hair_bytes
+    body = (b[:count_at] + counts + table + b[table_end:ha] + hair_bytes
             + b[hb:] + bytes(new_objs))
-    d_table, d_hair = len(table_add), len(hair_bytes) - (hb - ha)
+    d_table, d_hair = len(table) - len(old_table), len(hair_bytes) - (hb - ha)
 
     def moved(x):
         if x >= hb:
             return x + d_table + d_hair
         if x > ha:          # a block boundary inside the CharHair: move it to its end
             return hb + d_table + d_hair
+        if first != names[hi] and count_at < x < table_end:
+            raise ValueError("a block boundary inside the object table (the renamed entry would move it)")
         return x + (d_table if x >= table_end else 0)
 
     ends, acc = [], 0
@@ -915,10 +1080,11 @@ def patch(milo_path, spec, out_path=None, note=print):
     # read it back as the tools read milos
     d = milo.MiloDir(out_path)
     got = d.names("CharCollide")
-    hb2 = read_hair(milo.Reader(d.data["hair.hair"], e))
-    note(f"patched {os.path.basename(out_path)}: hair.hair {len(hb2['strands'])} strands "
-         f"(hookups {', '.join(hex(s['hookup']) for s in hb2['strands'])}; stiffness {hb2['stiffness']}, "
-         f"torsion {hb2['torsion']}, inertia {hb2['inertia']}), {len(got)} CharCollides")
+    for hn in d.names("CharHair"):
+        hb2 = read_hair(milo.Reader(d.data[hn], e))
+        note(f"patched {os.path.basename(out_path)}: {hn} {len(hb2['strands'])} strands "
+             f"(hookups {', '.join(hex(s['hookup']) for s in hb2['strands'])}; stiffness {hb2['stiffness']}, "
+             f"torsion {hb2['torsion']}, inertia {hb2['inertia']}), {len(got)} CharCollides")
     return out_path
 
 
