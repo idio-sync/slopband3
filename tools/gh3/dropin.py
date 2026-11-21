@@ -15,7 +15,8 @@ rigid for none) to prefab_gh3_<pak>.glb, then glTFMilo
 run in the outfit's own scratch folder) to prefab_gh3_<pak>.milo_xbox. A conversion counts only
 if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors), hairphys.py
 patches its CharHair and matlight.py its Mats' lighting (the GH3 materials' specular colour and
-power, diffuse colour, rim, hair sheen). Then gh3_meta.py's portraits (the pak's magazine
+power, diffuse colour, rim, hair sheen), and tools/gh2/ao.py bakes the ambient occlusion into
+the vertex colours (--no-ao: glTFMilo's white). Then gh3_meta.py's portraits (the pak's magazine
 photo), head-hidden BandCharDescs and names.
 
 <out>/game/ is laid out as it goes into band3's game folder:
@@ -156,7 +157,9 @@ def build_outfit(pak_name, cfg):
             res["hair_rest_overlaps"] = spec.get("rest_overlaps", [])
             res["milo_bytes"] = os.path.getsize(milo_out)
         gh2d.light_patch(ex, milo_out, res)
-        dst =os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
+        if cfg.get("ao", True):
+            gh2d.ao_bake(milo_out, glb, res)
+        dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
         res["lengths"] = gh2d.write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
@@ -264,6 +267,7 @@ def main():
                          "strands re-rooted below the crown as RB3's hang, then tools/gh2/hairphys.py's "
                          "patch: RB3's long-hair physics and collides fitted to the body); outfits without "
                          "hanging hair chains stay rigid. rigid: every hair bone folded into the head")
+    ap.add_argument("--no-ao", action="store_true", help="leave glTFMilo's white vertex colours (tools/gh2/ao.py)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -288,7 +292,7 @@ def main():
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "reweight": a.reweight,
-           "lengths": a.lengths, "hair": a.hair}
+           "lengths": a.lengths, "hair": a.hair, "ao": not a.no_ao}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, p, cfg): p for p in paks}

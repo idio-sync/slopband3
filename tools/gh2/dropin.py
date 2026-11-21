@@ -10,7 +10,8 @@ glTFMilo (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_l
 --report true, run in the outfit's own scratch folder) to prefab_gh2_<dir>.milo_xbox. A
 conversion counts only if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on
 errors). matlight.py then writes the Mats' specular, rim and hair sheen from the exporter's
-<prefab>.light.json. Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
+<prefab>.light.json and ao.py bakes the ambient occlusion into the vertex colours (--no-ao:
+glTFMilo's white). Then gh2_meta.py's portraits, head-hidden BandCharDescs and names_gh2.txt.
 
 <out>/game/ is laid out as it goes into band3's game folder:
   char/main/custom/characters/gen/prefab_gh2_<dir>.milo_xbox   the scene (glTFMilo)
@@ -157,6 +158,15 @@ def light_patch(ex, milo_out, res):
     res["milo_bytes"] = os.path.getsize(milo_out)
 
 
+def ao_bake(milo_out, glb, res):
+    """ao.bake: the whole character's ambient occlusion in its meshes' vertex colours, as RB3's
+    own carry it (the eyeballs left white), with the glb's alpha for the hair cards."""
+    import ao
+    alog = []
+    res["ao"] = ao.bake(milo_out, glb, note=alog.append)
+    res["ao_log"] = alog
+
+
 def milo_contents(path):
     """What milo.py reads back: object counts per class, bytes per class, and texture bytes
     that are exact copies of another texture in the same milo (glTFMilo gives each material
@@ -256,6 +266,8 @@ def build_outfit(dn, cfg):
         except Exception as e:  # report and carry on
             res["problems"].append(f"milo.py can't read it: {e}")
         light_patch(ex, milo_out, res)
+        if cfg.get("ao", True):
+            ao_bake(milo_out, glb, res)
         dst = os.path.join(cfg["out"], "game", *CUSTOM, "gen", res["prefab"] + ".milo_xbox")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
@@ -412,6 +424,7 @@ def main():
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full",
                     help="write lengths.py's <prefab>.lengths sidecar (band3 poses the character on its own "
                          "bone lengths): the full or partial joint set, or none")
+    ap.add_argument("--no-ao", action="store_true", help="leave glTFMilo's white vertex colours (ao.py)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
@@ -442,7 +455,7 @@ def main():
         gh2_meta.write(os.path.join(game, *CUSTOM, gh2_meta.NAMES_FILE), names.encode("utf-8"))
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
-           "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths}
+           "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths, "ao": not a.no_ao}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, d, cfg): d for d in outfits}

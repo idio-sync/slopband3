@@ -3,7 +3,7 @@ with their skinning checked for glitches.
 
     python tools/ghvenue/venue_closeups.py <out_dir> <capture.cap>... [--label venue] [--jobs 3]
         [--gen <dir with prefab_gh*.milo_xbox>] [--replay out/native_view_replay.exe]
-        [--size 900] [--prefix gh]
+        [--size 900] [--prefix gh] [--white-vc]
 
 For each capture: native_view_replay --dump-draws lists its skinned draws; each band member's
 draws (the capture's mesh owners) are matched to the converted characters' milo meshes by vertex
@@ -256,6 +256,9 @@ def main():
     ap.add_argument("--stretch", type=float, default=3.0, help="mark edges stretched past this")
     ap.add_argument("--shots", default=",".join(SHOTS),
                     help="which close-ups: face, hand_L, hand_R, upper, hair_back, hair_side, hair_front")
+    ap.add_argument("--white-vc", action="store_true",
+                    help="draw the GH characters' meshes with white vertex colours (replay's --white-vc): "
+                         "the same frame without tools/gh2/ao.py's occlusion, for an A/B")
     a = ap.parse_args()
     shots_wanted = a.shots.split(",")
 
@@ -271,6 +274,9 @@ def main():
         dump = json.load(open(dump_path, encoding="utf-8"))
         cam_eye = dump.get("camera", {}).get("eye", [0, -500, 60])
         chars = identify(dump, meshes)
+        # --white-vc: the GH characters' draws as glTFMilo wrote them (white vertex colours),
+        # the same frame without tools/gh2/ao.py's occlusion
+        white = sorted({d["mesh"] for ch in chars.values() for d, _ in ch["draws"]})
         for owner, ch in chars.items():
             prefab = ch["prefab"]
             meshes_report = []
@@ -308,6 +314,8 @@ def main():
                 cmd = [a.replay, cap, base + ".png", "--size", f"{a.size}x{a.size}", "--look",
                        ",".join(f"{v:.4f}" for v in eye), ",".join(f"{v:.4f}" for v in center),
                        "--fov", str(fov)]
+                if a.white_vc and white:
+                    cmd += ["--white-vc", ",".join(white)]
                 jobs.append((cmd, base, spots))
             print(f"{name}: {prefab} (owner {owner}, {len(ch['draws'])} meshes, "
                   f"{ch['unmatched']} other draws); worst stretch "

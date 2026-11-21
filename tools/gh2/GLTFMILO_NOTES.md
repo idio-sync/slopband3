@@ -112,7 +112,10 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
 - Xbox meshes are written in RB3's compressed 36-byte vertex format (compression type 1).
 - Needs NORMAL (an error if missing or all zero: "will likely appear black") and TEXCOORD_0
   (an error if missing or all zero). TANGENT is copied if present. COLOR_0 is copied unless the
-  material has a normal map, which forces vertex colours to white (the AO flag).
+  material has a normal map, which forces vertex colours to white and sets the Mesh's
+  `has_ao_calculation`: the game then reads the white as baked occlusion (spherical harmonics,
+  direction (1, 1, 1)). `ao.py` writes real occlusion there after glTFMilo
+  (GH3_FORMAT_NOTES.md, "Ambient occlusion").
 
 ## Meshes and the `gltf_` prefix
 
@@ -159,7 +162,7 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
   transparency becomes DXT5 with alpha blending and alpha write; an opaque one DXT1. Hair cards
   probably want MASK (untested; blended alpha may sort badly).
 - Normal map (`normalTexture`): BC5/ATI2 on Xbox, and it turns on the AO flag (vertex colours
-  white). Emissive (`emissiveTexture`, DXT1) and specular (KHR_materials_specular's colour
+  white; see Skinning limits). Emissive (`emissiveTexture`, DXT1) and specular (KHR_materials_specular's colour
   texture, DXT5; colour and factor too) are handled in this commit's code: untested here.
 - **Material extras** (`milo_z_mode`, `milo_blend_mode`, `milo_alpha_cut`,
   `milo_alpha_threshold`, `milo_alpha_write`, `milo_use_environ`, `milo_emissive_multiplier`,

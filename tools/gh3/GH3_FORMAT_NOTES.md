@@ -554,8 +554,8 @@ the far side goes dark as the stock characters' do, coloured stage lights tint t
 and vinyl get narrow highlights; God of Rock's white hair and the GH skin no longer glow.
 The drop-ins grew 51 MB in all (spec maps at 512 a side at most, DXT5, one per material);
 every other object is byte-identical. Still different from RB3's own: no AO in the vertex
-colours (glTFMilo writes them white with a normal map). The pore/hair detail and the chrome's
-environment map came next (below).
+colours (glTFMilo writes them white with a normal map; baked since, "Ambient occlusion" below).
+The pore/hair detail and the chrome's environment map came next (below).
 
 ### Detail normal maps and environment maps (2026-11-21)
 
@@ -598,6 +598,82 @@ only in highlights, and is as faint on the GH faces as on a stock RB3 face in th
 **The native renderer doesn't draw environment cubes** (shade.hlsli leaves them out; stock
 instruments don't reflect either), so the chrome looks as before there; with
 `--renderer=emulated` punk1's studs and belt reflect, neither blown out nor missing.
+
+### Ambient occlusion (2026-11-21)
+
+How RB3 does it (rb3-xenon `rndobj/AmbientOcclusion.cpp`, `Shader.cpp`, `rnddx9/Mesh.cpp`;
+`out/research/m2_shader_ucode.md` 3): the Milo tools bake each character mesh's occlusion into
+its vertex colours as spherical harmonics of the cosine-weighted visibility: R the constant term
+(0.886 where nothing is in the way), A, G, B the linear x, y, z terms as 0.5 + 0.5 t (in the
+file's next-gen vertices the colour is a big-endian ARGB word, so the bytes are x, R, y, z).
+Rays over the hemisphere (300 stratified directions over the sphere), a hit within 48 in counting
+(d / 48)^2 of its light, front faces only, then each vertex averaged half and half with its
+faces' centres. The shader's ENABLE_AO is on for a Mat that isn't prelit when the mesh's
+`has_ao_calculation` (the Mesh's last byte, rev 38) is set and the venue's environment has AO
+on: the ambient and point light 1 are dimmed by sat(1 + s (R / 0.886 - 1)), point light 0 by the
+SH visibility toward it over a bare surface's (s = the environment's AO strength). No Mat setting
+is involved. Stock meshes: every outfit, skin, hair and teeth mesh has it (hair is fairly dark,
+R median 0.4-0.6; teeth 0.08, their fronts 0.66-0.86); the eyes and tongue are white with the
+flag off.
+
+glTFMilo set `has_ao_calculation` on every mesh with a normal map (all of ours) and wrote the
+colours white, so A, G, B read as the direction (1, 1, 1): point light 0 was dimmed or not by
+where it stood, which is what left some GH hands and faces black in the venue captures (same
+frame with the colours white: `venue_closeups.py --white-vc`).
+
+`tools/gh2/ao.py` (run by both drop-ins after matlight) bakes the same quantities for the whole
+character in its bind pose: every mesh casts, rays pass the back of single-sided faces and the
+texels an alpha-cut Mat cuts (the glb's alpha), a vertex's own faces are skipped (a coarse mesh
+clips its own grazing rays), 1024 directions turned at random per point, welded across UV seams,
+glTFMilo's splits and mesh boundaries, then RB3's face/vertex smoothing. The eyeballs stay white
+with the flag off (GH3's by their eye weights, GH2's by name), eyeballs inside a head mesh
+(Izzy 2, Morello) get the unoccluded values. The bind has the mouth shut, and baked that way
+the lips left an open mouth black (the teeth and the mouth's insides that are part of the head
+mesh, as in Axel's). So the character is baked a second time with the jaw open: every vertex
+weighted to `bone_jaw` and the lower lip (`bone_lowlip_*` fully, the lip corners half) is turned
+20 degrees down about the jaw joint, linear-blend by those weights, and after the bake the jaw
+vertices' linear (direction) terms are turned back by the same blend so they read in the bind's
+frame. Each vertex keeps the less occluded of the two bakes (R and direction terms together):
+the open-jaw bake alone lit the teeth but creased what doesn't follow the jaw (God of Rock's
+beard under the lip went from 0.67 to 0.45, a dark band in game; Axel's and Judy's chins
+darkened by up to 0.3), so the second bake can only brighten. And the mouth's own
+meshes (teeth and tongue by name, or meshes of at most 600 vertices and 7 in across whose
+weights are on average at least 0.3 on the jaw and lip joints: GH3's teeth and mouth bags,
+Rockabilly's; never a
+moustache, beard or hair) only take occlusion from each other, so the back teeth are still shaded
+by the front ones and the mouth bag but not by the lips. About 5-20 s a character (Embree through `embreex` in the venv). Only the
+vertex colours and that flag change; ghcheck reads neither.
+
+### Base colours (2026-11-21)
+
+`ps[1]`, which matlight applies as each Mat's colour, checked against GH3 itself:
+
+- **The shaders.** `DATA/COMPRESSED/FXFILES/MaterialLibrary.bin.xen` (raw deflate, 7.6 MB) holds
+  GH3's compiled shaders with their D3DX constant tables. SkinShader's pixel shader: c1
+  `m_psPass0MaterialColor`, c2 `m_psTansitionColor`, c3 `m_psDarkColor`, c4/c5 the transition's
+  width and position, c6 `m_normalMapBumpinessPass0`, c7 `m_psSpecularPower`, c8
+  `m_psPass0SpecularColor`, c9-c11 the edge colour, power and amount; HairShader's: c0
+  `m_psLightWrapping`, c1 `m_psDiffuseColor`, c2/c4 `m_psRColor`/`m_psTRTColor`, c3/c5 their
+  widths, c6 `m_psAmbientCutoff`, c7 `m_psMapInfluence`. Disassembled (Xenos microcode), both
+  multiply the diffuse texture by c1 (rgb, and alpha) and use it nowhere else, with no x2 or other
+  brightening: albedo = tex x c1, then a fresnel blend toward the edge colour, times the light
+  (ambient + SH + directional light 0; the skin's lit/terminator/dark ramp multiplies the light,
+  not the albedo). MapInfluence is the hair's normal-map strength, not a colour lerp. The
+  VertexColor templates' pixel shader is the same; their vertex colour only shades light 0's
+  shadow and the alpha.
+- **GH3's pictures** (the paks' magazine photos, the portraits). God of Rock: hair texture 0.78
+  mean x 0.36 = 0.28 albedo; the photo's hair is 0.72-0.86 (not clipped) while his skin (albedo
+  0.34/0.23/0.17) is clipped at 0.96/0.92/0.87: the photo's light is about 2.8x, and hair and skin
+  keep the ratio c1 gives (without it the hair would clip white like the skin). Slash's hat:
+  a 0.5 grey texture x 0.10 = black, as in the photo; Lou's horns: 0.41-0.5 x 0.30, dark grey as
+  in the photo; Axel's hair (0.44/0.81 on a dark brown texture) and Midori's purple hair
+  (0.24-0.42) likewise read as in their photos.
+
+So the multiply stays (no change to matlight's colours): God of Rock's hair is grey-white in
+GH3's own model, made white in its pictures by GH3's brighter lights. What RB3 has no twin for:
+the skin template's dark/transition ramp (`m_psDarkColor` 0.3-0.9 on the unlit side) and its
+strong edge colour (`m_psEdgeColor` near white, amount up to 1.2: a white fresnel rim on skin and
+clothes), which is part of why GH3's characters look brighter in their own game.
 
 ## Open
 

@@ -607,12 +607,15 @@ class Exporter:
         return f"gh3_{self.outfit}_m{index:02d}{kind}"
 
     def light_entry(self, name, m, has_spec, gloss=1.0):
-        """matlight's entry from the GH3 material's pixel-shader constants. The character
-        templates (TEMPLATE_NDS) share one layout: [1] the diffuse colour, [7] the specular power,
-        [8] the specular colour (times the map). The hair template's: [1] the diffuse colour,
-        [2] a broad and [4] a tight highlight colour ([3] and [5] their powers, 90 and 100,
-        written for GH3's own model; the tight one goes in RB3's specular at RB3's hair power,
-        the broad one in its specular2)."""
+        """matlight's entry from the GH3 material's pixel-shader constants (the registers of
+        GH3's compiled shaders in FXFILES/MaterialLibrary.bin, by their constant tables). The
+        character templates (TEMPLATE_NDS) share one layout: [1] m_psPass0MaterialColor, which the
+        shader multiplies into the diffuse texture (rgb and alpha; GH3_FORMAT_NOTES.md, "Base
+        colours"), [7] m_psSpecularPower, [8] m_psPass0SpecularColor (times the map). The hair
+        template's: [1] m_psDiffuseColor (the same multiply), [2] m_psRColor and [4] m_psTRTColor,
+        the broad and tight highlight colours ([3] and [5] their widths, 90 and 100, written for
+        GH3's own model; the tight one goes in RB3's specular at RB3's hair power, the broad one
+        in its specular2; [7] m_psMapInfluence is the normal map's strength)."""
         ps = m.ps if m is not None and m.template in TEMPLATE_NDS else None
         env = m is not None and m.template in TEMPLATE_ENV
         if ps is None:
