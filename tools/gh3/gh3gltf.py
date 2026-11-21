@@ -78,6 +78,9 @@ EYES =("bone_L-eye.mesh", "bone_R-eye.mesh")
 TEMPLATE_NDS = {0x6F3F03F3, 0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, 0x185E808F,
                 0xF650E1A3, 0xDD4D7730}
 TEMPLATE_HAIR = 0x6F3F03F3
+# SkinShaderEnvMap and SkinShaderEnvMap_VertexColor (QB keys of the names): GH3's metal, with a
+# small reflection map as a fourth texture (Judy 1 and 2's, Slash's; 3 of the 23 outfits)
+TEMPLATE_ENV = {0x96A8D9B5, 0x9C2D3C81}
 BLEND_ALPHA = 3
 
 # Main child that sets a joint's direction (RB3 names without bone_/.mesh); other joints
@@ -611,15 +614,17 @@ class Exporter:
         written for GH3's own model; the tight one goes in RB3's specular at RB3's hair power,
         the broad one in its specular2)."""
         ps = m.ps if m is not None and m.template in TEMPLATE_NDS else None
+        env = m is not None and m.template in TEMPLATE_ENV
         if ps is None:
-            return matlight.entry(name, has_spec)
+            return matlight.entry(name, has_spec, environ=env)
         color = [*ps[1][:3], 1.0] if len(ps) > 1 else None
         if m.template == TEMPLATE_HAIR and len(ps) > 4:
             return matlight.entry(name, has_spec, specular=[*ps[4][:3], matlight.RB3_HAIR_SPECULAR[3]],
                                   specular2=[*ps[2][:3], matlight.RB3_HAIR_SPECULAR2[3]], color=color)
         if len(ps) > 8:
-            return matlight.entry(name, has_spec, specular=[*ps[8][:3], ps[7][0]], color=color, gloss=gloss)
-        return matlight.entry(name, has_spec, color=color)
+            return matlight.entry(name, has_spec, specular=[*ps[8][:3], ps[7][0]], color=color, gloss=gloss,
+                                  environ=env)
+        return matlight.entry(name, has_spec, color=color, environ=env)
 
     def export(self, out_glb):
         prims = self.build()

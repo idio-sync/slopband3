@@ -333,6 +333,7 @@ def read_mat(r, dir_ver):
     m["specular_map"] = r.sym()
     if rev < 51:
         m["unk_sym"] = r.sym()
+    at["environ_map"] = r.p          # a symbol's offset is its length word's
     m["environ_map"] = r.sym()
     if rev != 68:
         m["_partial"] = True  # remaining lighting fields not parsed
@@ -341,12 +342,17 @@ def read_mat(r, dir_ver):
     # Deluxe's: the values land where their names say (RB3's skin rim (0.925, 0.157, 0.027)
     # power 3, its hair's specular2 (0.204, 0.118, 0.180) power 10, shader variation 1 on skin
     # and 2 on hair, glTFMilo's rim power 4). Bytes whose meaning isn't pinned are kept raw.
+    # tail_unk0 is environ_map_falloff and environ_map_specmask (RndMat +0x11f/+0x120): 1, 0 on
+    # every RB3 instrument Mat with instruments.cube, 0, 0 with drum_shell.cube.
+    at["tail_unk0"] = r.p
     m["tail_unk0"] = r.raw(2)
     m["per_pixel_lit"] = r.boolean()
     m["stencil_mode"] = r.i32()
     m["fur"] = r.sym()
     m["de_normal"], m["anisotropy"] = r.f32(), r.f32()
+    at["normal_detail_tiling"] = r.p
     m["normal_detail_tiling"], m["normal_detail_strength"] = r.f32(), r.f32()
+    at["normal_detail_map"] = r.p
     m["normal_detail_map"] = r.sym()
     m["point_lights"] = r.boolean()
     m["tail_unk1"] = r.raw(3)

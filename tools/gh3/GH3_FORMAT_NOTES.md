@@ -553,9 +553,51 @@ Casey and the stock filler band member): the lit side now falls off with the lig
 the far side goes dark as the stock characters' do, coloured stage lights tint them, leather
 and vinyl get narrow highlights; God of Rock's white hair and the GH skin no longer glow.
 The drop-ins grew 51 MB in all (spec maps at 512 a side at most, DXT5, one per material);
-every other object is byte-identical. Still different from RB3's own: no pore/hair detail
-normal maps, no AO in the vertex colours (glTFMilo writes them white with a normal map), GH2's
-chrome has no environment map.
+every other object is byte-identical. Still different from RB3's own: no AO in the vertex
+colours (glTFMilo writes them white with a normal map). The pore/hair detail and the chrome's
+environment map came next (below).
+
+### Detail normal maps and environment maps (2026-11-21)
+
+How RB3 does it: the skin Mats (char_shared's `head_naked`, `torso_naked`, `legs_skin`,
+`feet_*_skin`: shader variation 1) name `poredetail_norm.tex` as their normal detail map,
+tiling 9, strength 1; nearly every hair resource milo's hair Mat (variation 2) names
+`hair_detail_normals.tex`, tiling 7, strength 0.3-0.4 (buzzcuts and dreads `fro_detail_norm.tex`,
+which those milos carry themselves). Neither texture is in any outfit milo: both live in
+`char/main/shared/gen/colorpalettes.milo` (a RndDir of shared textures and cubes) and the Mats
+find them by name. Environment cubes are on the instruments only (no RB3 clothing Mat has one):
+`instruments.cube` (colorpalettes too) with tail bytes 1, 0, i.e. environ_map_falloff on,
+specmask off (RndMat +0x11f/+0x120; `milo.read_mat`'s `tail_unk0`); the trash kit's
+`drum_shell.cube` (in its own milo) with 0, 0. The shader adds `cube.rgb x cube.a`, times
+(1 - N.V) with the falloff, to the diffuse texture before lighting (out/research/m2_shader_ucode.md 6).
+
+What `matlight.patch` now does (nothing copied: the Mats only name RB3's objects, +50 to +200
+bytes a milo): every skin Mat (variation 1) and hair Mat (2) with a normal map gets RB3's detail
+map, at a tiling that keeps the detail the size it is on RB3's: RB3's tiling times the Mat's own
+inches of surface per UV unit (sqrt(world area / UV area) over its meshes) over RB3's (17.4 on
+its heads, 33.1 on its hair). GH skins come out at 6-35 (the body atlases' UVs are coarser), GH
+hair at 1-12 (its cards repeat a strip of texture). A hair Mat gets it only where its cards'
+strands run down v, as RB3's hair and the detail map's do (area-weighted over the cards that
+hang); GH2 rock1 hair2 and GH3 casey_2 m06, lars_2 m16, midori_2 m06/m07/m08 don't and are
+left without. In all: 74 skin and 40 hair Mats over the 42 (GH2 Grim and GH3 Casey 1, Ripper
+and Skeleton have no skin Mat). Metal
+gets `instruments.cube` with RB3's instrument flags: GH2's Mats that have an environment cube
+in the source and a mesh using them (punk1 chrome, glam1 spikes, metal1 spikes, alterna1 belt,
+alterna2 chrome and chrome2, deathmetal1 chrome; rock2's belt mesh uses its body Mat, so its
+`rocker2_belt.mat` isn't exported), and GH3's materials on the SkinShaderEnvMap
+(96a8d9b5) and SkinShaderEnvMap_VertexColor (9c2d3c81) templates (Judy 1 and 2's m06, Slash's
+m13). The symbols change a Mat's length, so the patch rebuilds the Mats and the block table;
+every other object keeps its bytes (checked after writing).
+
+In game (small_club_15 and arena_04, Johnny Napalm GH2, Judy 1, Slash, stock band members): the
+game resolves every name (native view captures: NORM_DETAIL on the GH skin and hair draws with
+c106 = strength, the computed tiling; ENVIRON_MAP and ENVIRON_FALLOFF on the chrome). Compared on
+the same frame with the option bit cleared in a copy of the capture: the hair gets fine strand
+striations in its highlights; the skin detail only bends the skin shader's specular, so it shows
+only in highlights, and is as faint on the GH faces as on a stock RB3 face in the same frame.
+**The native renderer doesn't draw environment cubes** (shade.hlsli leaves them out; stock
+instruments don't reflect either), so the chrome looks as before there; with
+`--renderer=emulated` punk1's studs and belt reflect, neither blown out nor missing.
 
 ## Open
 

@@ -144,7 +144,8 @@ def convert(exe, glb, out_milo, cwd):
 
 def light_patch(ex, milo_out, res):
     """matlight.patch with the exporter's <stem>.light.json: the Mats' specular colour and
-    power, rim and hair sheen, which glTF can't carry to glTFMilo."""
+    power, rim and hair sheen, environment cube (metal), which glTF can't carry to glTFMilo,
+    and RB3's detail normal maps on skin and hair."""
     if not ex.light_spec:
         return
     import matlight
@@ -153,6 +154,7 @@ def light_patch(ex, milo_out, res):
     plog = []
     matlight.patch(milo_out, mats, note=plog.append)
     res["light_patch"] = plog
+    res["milo_bytes"] = os.path.getsize(milo_out)
 
 
 def milo_contents(path):

@@ -148,6 +148,10 @@ MiloGLTFUtils.exe --input_path <model.glb> --output_path <prefab_name>.milo_xbox
   goes through glTF (`KHR_materials_specular`'s `specularColorTexture`, written as
   `<material>_spec.tex`, DXT5, alpha kept: RB3 multiplies the power by it). `milo.read_mat`
   reads rev 68's whole Mat (the tail's order inferred from RB3's, glTFMilo's and Deluxe's Mats).
+  The same patch names RB3's skin/hair detail normal maps and its instruments' environment cube
+  (on metal) in the Mats; those live in RB3's `colorpalettes.milo` and resolve by name, nothing
+  is copied (GH3_FORMAT_NOTES.md, "Detail normal maps and environment maps"). glTFMilo's own
+  `milo_normal_detail_map` extra isn't used: any material extra resets all the others.
   Deluxe's own GH3 Casey and Grim Ripper have the same kind of broad specular (Casey white at
   power 0-1, half her Mats with a map; Grim 0.63 at power 2, mostly without): Casey's sheen
   shows in the same venues.

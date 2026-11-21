@@ -573,8 +573,10 @@ class Exporter:
                 spec = matlight.spec_map_image(spec)
                 gm["extensions"] = matlight.specular_extension(add_image(tex_key(m["specular_map"]), spec))
                 gloss = matlight.gloss_of(spec)
+            # GH2's metal (chrome, studs, spikes, buckles) is the Mats with an environment cube
             light[name + ".mat"] = matlight.entry(
-                name, spec is not None, specular=[1.0, 1.0, 1.0, m.get("specular_power", 10.0)], gloss=gloss)
+                name, spec is not None, specular=[1.0, 1.0, 1.0, m.get("specular_power", 10.0)], gloss=gloss,
+                environ=bool(m.get("environ_map")))
             gm["doubleSided"] = not m["cull"]
             materials.append(gm)
             mat_index[mat_name] = len(materials) - 1
