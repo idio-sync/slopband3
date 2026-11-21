@@ -150,15 +150,22 @@ def analyse(dump_path, meshes, gen, prefab, size):
     if len(eyes) < 2:
         # the eyes' draw not in this frame (or not matched): the eye joints' bind places from
         # any of the character's meshes (the head's bind frame is the bind)
-        eyes = []
-        for e in ("L-eye", "R-eye"):
-            for m in meshes:
-                if m["prefab"] != prefab:
-                    continue
-                k = next((i for i, b in enumerate(m["bones"]) if vc.bone_name(b) == e), None)
-                if k is not None:
-                    eyes.append(np.linalg.inv(np.asarray(m["offsets"][k], float).reshape(4, 4))[3, :3])
-                    break
+        # (no eyeball weights, e.g. Slash behind his glasses: the lower lids stand in)
+        for pair in (("L-eye", "R-eye"), ("L-eyelid-low-blink", "R-eyelid-low-blink")):
+            eyes = [J[e] for e in pair if e in J]
+            if len(eyes) == 2:
+                break
+            eyes = []
+            for e in pair:
+                for m in meshes:
+                    if m["prefab"] != prefab:
+                        continue
+                    k = next((i for i, b in enumerate(m["bones"]) if vc.bone_name(b) == e), None)
+                    if k is not None:
+                        eyes.append(np.linalg.inv(np.asarray(m["offsets"][k], float).reshape(4, 4))[3, :3])
+                        break
+            if len(eyes) == 2:
+                break
     if len(eyes) < 2:
         return None
     ex0, ex1 = sorted([eyes[0][0], eyes[1][0]])

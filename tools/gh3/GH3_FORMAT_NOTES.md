@@ -474,16 +474,22 @@ their milos are byte-identical to the rigid build's.
   pigtail end), hangs in front of the face, or leads under 8 units of skin weight (Lars 1,
   Lars 2: their hair hardly follows the chain in GH3 either). A chain mostly in
   hair-template meshes loses the last bones that aren't (Slash's third bones lead his
-  jacket's lapels). Hair-template share alone doesn't tell hair (Izzy 1's hair uses a skin
-  template), so it isn't a test of its own.
+  jacket's lapels).
+- **Rigid after the in-game check** (rules added from what the head-frame views showed):
+  face-framing locks whose hanging part lies less than 2 in behind the eyes, i.e. in front
+  of the ears (Judy 1's long lock, Casey 2's and Midori 1/2's side locks, Slash's right
+  front curtain: they swung across the mouth and cheeks); strands hanging more than 15 in
+  below the root (Casey 2's 17 in ponytail whipped round in front of her neck; RB3's
+  longest hang ~13.4 in); chains whose rigid part is over 1.5x the swinging part (Midori
+  1's tied pigtails: the end hinged sideways); chains in mostly non-hair-template meshes
+  (Izzy 1's skin-shaded hair, also weighted to his neck, spine and clavicles, tore at the
+  shoulders: 15 of 40 hair draws past 3x).
 - **Simulated** (final drop-in): Axel 1 (side L/R 2 points, back 4), Axel 2 (the same under
-  his cap), Casey 1 (sides 3, back 4), Casey 2 (side locks 2, ponytail 6), Judy 1 (one
-  front lock, 2), Midori 1 (pigtail ends 2, side locks 2), Midori 2 (side locks 2), Slash
-  (3 strands), God of Rock (sides 2, back 4), Izzy 1 (sides 2, back 3). Rigid: Izzy 2,
-  Johnny 1/2, Judy 2, Lars 1/2, Xavier 1/2, Tom Morello, Grim Ripper, Lou 1/2, Skeleton
-  (their milos are byte-identical to the rigid build's). Remaining bind overlaps (radius
-  included): Casey 1's tips 0.5 in into the arm cigars, Izzy 1's 0.5, Slash's 0.6 (pushed
-  out on the first frame; the arms move away in play).
+  his cap), Casey 1 (sides 3, back 4), Slash (left side 3, back 4; his right front curtain
+  stays rigid, as GH3 hangs it in front of his face), God of Rock (sides 2, back 4). The
+  other 18 are byte-identical to the rigid build. Remaining bind overlaps (radius
+  included): Casey 1's tips 0.5 in into the arm cigars, Slash's 0.6 (pushed out on the
+  first frame; the arms move away in play).
 - **Checking it in game** (`tools/ghvenue/venue_hair.py`): from venue_closeups' draw dumps,
   every posed vertex moved into the head's bind frame (the inverse of the head bone's
   skinning matrix), so what's rigid on the head lands where it was bound; reports hair
@@ -498,13 +504,17 @@ their milos are byte-identical to the rigid build's.
   Same song with the cast (only the ten hair characters and RB3's own visible, player 1 on
   vocals, the band random; `out/hair_caps3`): Axel 2 0 over the face, swing 14 in, stretch
   2.2x; Casey 1 1-3 vertices of her face-framing locks at the jaw in 6 of 15 captures, swing
-  10.5 in, 2.1x; Midori 1 0, 6.3 in, one draw 4.2x (a pigtail end kinking); God of Rock 0,
-  10.9 in, 2.2x. Song-start heaps the same as rigid (main 58.9-59.2 MB free, char 23.6-24.3
-  MB, across all runs). Not yet seen in game with the final build: Casey 2, Judy 1, Midori 2,
-  Slash, Izzy 1, and Axel 1 after the body-share fold (the session's RDP disconnected).
-- **ghcheck** (own lengths, 23 GH3 outfits, before = the rigid drop-in): unchanged but Izzy 1
-  128.60 -> 128.74 (his hair mixes body and strand weights; up to 0.013 in in the check's
-  poses).
+  10.5 in, 2.1x; God of Rock 0, 10.9 in, 2.2x; Axel 1 (final) 1 vertex at the cheek in 1 of
+  21 captures, 15 in, 2.6x; Slash (final) 1 vertex in 11 of 20 (his rigid front curtain's
+  edge), 14.2 in, 2.7x. Before the rules above: Judy 1 60 vertices over the face (all 21
+  captures), Casey 2 74 (18 of 20), Midori 2 49 (4 of 21, 3.7x), Slash 38 (13 of 19),
+  Izzy 1 29 (16 of 20, 4.1x), Midori 1 a pigtail end at 4.2x. Song-start heaps the same as
+  rigid (main 58.8-59.2 MB free, char 23.6-24.3 MB, across all runs). Frame cost (Slash as
+  player 1, the same stage, `venue_run.py --stats` over the captures, 120 Hz console
+  session): game frame mean 9.19 / 9.17 ms, p50 8.24 / 8.24, p95 10.17 / 10.09 (physics /
+  rigid): none measurable.
+- **ghcheck** (own lengths, 23 GH3 outfits, before = the rigid drop-in): every score
+  unchanged (total 3742.25).
 
 - **Not done**: Grim Ripper's wings and cape (104-113 on the clavicles; the same mechanism
   could simulate them from `bone_L/R-clavicle` with the back/shoulder collides). The GH2
@@ -519,9 +529,11 @@ their milos are byte-identical to the rigid build's.
 
 - Hair physics: the simulation runs one step per game frame at band3's frame rate (at 32 Hz
   in the harness; faster frame rates untested). Cards next to a strand's root can flare out
-  at the temples in a hard swing (Axel); Midori 1's pigtail ends kink where the rigid upper
-  pigtail meets the simulated end (one draw 4.2x). The back strands don't hook the face
-  collides (as RB3's don't); with the roots below the eyes they don't reach it.
+  at the temples in a hard swing (Axel). Face-framing locks, pigtails, ponytails and Izzy 1
+  stay rigid (above); simulating them would need face/neck collisions that hold a card's
+  width, a ponytail-specific stiffness, or Izzy's body weights moved to the head. Slash's
+  sides are asymmetric (left swings, right front curtain rigid). The back strands don't
+  hook the face collides (as RB3's don't); with the roots below the eyes they don't reach it.
 - Drummers' seat height with the pelvis scale (above); the neck/collar band under Axel's chin
   still flags at the game's rest with own lengths (the neck's rest turn against the bind's).
 - The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);

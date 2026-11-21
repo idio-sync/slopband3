@@ -11,8 +11,10 @@ points' radii to 0, and writes only empty sphere CharCollides. This module does 
    part above rigid on the head; the mesh's weight on the chain moves to the new joints by
    where each vertex lies along the line, then blends over mesh neighbours so cards that
    bridge two strands don't tear. Chains that start below that level (beards), never reach
-   it (horns, mohawks, fringes), stick out more than they hang, hang over the face or barely
-   lead the mesh stay rigid.
+   it (horns, mohawks, fringes), stick out more than they hang, hang over or beside the face
+   (in front of the ears), hang longer than RB3's strands, are mostly rigid above the root
+   (tied pigtails), lead mostly non-hair-template meshes, or barely lead the mesh stay
+   rigid (the GH3 converter's resample_hair; the last four from what failed in game).
 1. Strand frames for the exporter (`chain_frames`): each hair joint bound with its Y axis
    along its segment (the next joint, or the tip's mesh for the last), as CharHair::Simulate
    sets the bones (Y along the strand, Z = previous X x Y, X = Y x Z), so the simulated bones
@@ -357,6 +359,17 @@ ROOT_BELOW_EYES = 1.0
 MIN_FREE = 3.0          # less hanging below the root: the strand stays rigid
 MIN_DROP = 0.6          # the part below the root must fall at least this much of its length
 MIN_STRAND_WEIGHT = 8.0     # less skin weight on the strand (summed over vertices): not worth simulating
+# found in game (2026-11-20): strands that stay rigid even though they hang
+EAR_BEHIND_EYES = 2.0   # a hanging part whose mean lies less than this behind the eyes hangs
+                        # in front of the ears, beside the face, and swings across it
+MIN_HAIR_SHARE = 0.5    # a chain leading mostly non-hair-template meshes (Izzy 1's skin-shaded
+                        # hair, also weighted to his neck, spine and clavicles, which the
+                        # converter's hair reweighting doesn't touch) tore at the shoulders
+MAX_RIGID_RATIO = 1.5   # a chain whose rigid part above the root is this many times longer than
+                        # what swings (Midori 1's pigtails, 8.7 in tied, 5.3 in swinging):
+                        # the end hinged sideways at the root in game
+MAX_FREE = 15.0        # RB3's longest strands hang ~13.4 in; Casey 2's 17 in ponytail whips
+                        # round her neck
 ROOT_BLEND = 0.75       # in either side of the root: the head's weight fades into the strand's
 JOINT_BLEND = 0.25      # of a point's spacing either side of a joint: neighbours' weights blend
 SMOOTH_ITERS, SMOOTH_KEEP = 2, 0.5     # smooth_weights over the hair meshes (cards across strands)
