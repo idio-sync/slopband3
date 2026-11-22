@@ -71,6 +71,7 @@ add_executable(band3_tests
     steam_pads_test.cpp
     xbox360_wireless_test.cpp
     character_list_test.cpp
+    character_sections_test.cpp
     test_commands_test.cpp
     ui_round_trip_test.cpp
     test_inputs_test.cpp
@@ -230,6 +231,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
+    ${BAND3_ROOT}/src/Content/character_sections.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp

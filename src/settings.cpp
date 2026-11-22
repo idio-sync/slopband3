@@ -505,6 +505,11 @@ REXCVAR_DEFINE_STRING(hidden_characters, "", "Band3/Game",
     "replaced in a slot saved with one. Their names, separated by ';'. The Characters screen "
     "in Settings > Game sets it. The game's own 19 can't be hidden");
 
+REXCVAR_DEFINE_STRING(favorite_characters, "", "Band3/Game",
+    "Characters listed under Favorites at the top of the overshell's character list, as well "
+    "as in their own section. Their names, separated by ';'. The Characters screen in "
+    "Settings > Game sets it (X on a character). A hidden character stays hidden");
+
 REXCVAR_DEFINE_STRING(left_out_controllers, "", "Band3/Controllers",
     "Controllers that play no part in the band, as name|guid, separated by ';': they feed no "
     "player, as if they weren't connected, and the other controllers take the players. For a "

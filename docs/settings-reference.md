@@ -41,6 +41,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `hidden_characters` | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
+| `favorite_characters` | *(empty)* | text | Characters listed under Favorites at the top of the overshell's character list, as well as in their own section. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it (X on a character). A hidden character stays hidden |
 
 ## Gameplay
 

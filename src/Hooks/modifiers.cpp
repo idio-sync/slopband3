@@ -14,6 +14,7 @@
 #include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/character_sections.h"
 #include "src/Hooks/classic_clothes.h"
 #include "src/Hooks/custom_characters.h"
 #include "src/Hooks/head_to_head.h"
@@ -169,6 +170,8 @@ extern "C" REX_FUNC(Locale__Localize)
     if (!label) label = band3::CustomCharacterDisplayName(name);
     // and a classic clothing item's name or description (classic_clothes.h)
     if (!label) label = band3::ClassicClothesText(name);
+    // the character list's section titles (character_sections.h)
+    if (!label) label = band3::character_sections::FallbackName(name);
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 

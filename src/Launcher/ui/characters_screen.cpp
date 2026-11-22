@@ -21,7 +21,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 // the portrait's room in the panel, in layout pixels
 constexpr float kPortraitHeight = 300;
 
-constexpr const char* kFilterNames[] = {"Every character", "Shown", "Hidden"};
+constexpr const char* kFilterNames[] = {"Every character", "Shown", "Hidden", "Favorites"};
 
 std::string Lower(std::string_view text) {
     std::string out(text);
@@ -35,7 +35,13 @@ bool Matches(const content::ListedCharacter& character, const std::string& searc
 }
 
 const char* SourceName(std::string_view source) {
-    return source == content::kSourceCustom ? "Custom characters" : "Rock Band 3 Deluxe";
+    return source == content::kSourceCustom  ? "Custom characters"
+           : source == content::kSourceStock ? "Rock Band 3"
+                                             : "Rock Band 3 Deluxe";
+}
+
+bool Contains(const std::vector<std::string>& names, const std::string& name) {
+    return std::ranges::find(names, name) != names.end();
 }
 
 const char* Characters(size_t count) { return count == 1 ? "character" : "characters"; }
@@ -60,12 +66,11 @@ void CharactersScreen::Show() {
     selected_ = 0;
     scroll_ = 0;
     characters_ = content::LastCharacters();
-    // Deluxe's first, then the custom folder's, each by name
+    // by name: the sections keep this order
     std::ranges::sort(characters_, [](const content::ListedCharacter& a, const content::ListedCharacter& b) {
-        const bool a_custom = a.source == content::kSourceCustom, b_custom = b.source == content::kSourceCustom;
-        if (a_custom != b_custom) return b_custom;
         return Lower(a.title) < Lower(b.title);
     });
+    rules_ = content::LoadSectionRules();
 }
 
 void CharactersScreen::ShowBox(Box box) {
@@ -74,23 +79,38 @@ void CharactersScreen::ShowBox(Box box) {
 }
 
 bool CharactersScreen::IsHidden(const std::string& name) const {
-    const std::vector<std::string> hidden = content::SplitHiddenCharacters(host_.hidden ? host_.hidden() : "");
-    return std::ranges::find(hidden, name) != hidden.end();
+    return Contains(content::SplitHiddenCharacters(host_.hidden ? host_.hidden() : ""), name);
+}
+
+bool CharactersScreen::IsFavorite(const std::string& name) const {
+    return Contains(content::SplitFavoriteCharacters(host_.favorites ? host_.favorites() : ""), name);
 }
 
 std::vector<int> CharactersScreen::Listed() const {
     const std::vector<std::string> hidden = content::SplitHiddenCharacters(host_.hidden ? host_.hidden() : "");
+    const std::vector<std::string> favorites =
+        content::SplitFavoriteCharacters(host_.favorites ? host_.favorites() : "");
     const std::string search = Lower(search_);
     std::vector<int> out;
     for (int i = 0; i < int(characters_.size()); i++) {
         const content::ListedCharacter& c = characters_[size_t(i)];
         if (!Matches(c, search)) continue;
-        const bool is_hidden = std::ranges::find(hidden, c.name) != hidden.end();
+        const bool is_hidden = Contains(hidden, c.name);
         if (filter_ == Filter::kShown && is_hidden) continue;
         if (filter_ == Filter::kHidden && !is_hidden) continue;
+        if (filter_ == Filter::kFavorites && !Contains(favorites, c.name)) continue;
         out.push_back(i);
     }
     return out;
+}
+
+std::string CharactersScreen::SectionOf(int index) const {
+    std::vector<content::SectionedCharacter> all;
+    for (const content::ListedCharacter& c : characters_) all.push_back({c.name, c.title});
+    for (const content::Section& s : content::Sections(all, rules_)) {
+        if (std::ranges::find(s.members, size_t(index)) != s.members.end()) return s.title;
+    }
+    return {};
 }
 
 std::vector<CharactersScreen::Item> CharactersScreen::Items() const {
@@ -100,26 +120,17 @@ std::vector<CharactersScreen::Item> CharactersScreen::Items() const {
     const std::vector<int> listed = Listed();
     out.push_back({Item::kHideListed, "Hide every character listed"});
     out.push_back({Item::kShowListed, "Show every character listed"});
-    size_t band = SIZE_MAX;
-    int in_band = 0;
-    std::string source;
-    const auto close_band = [&] {
-        if (band < out.size()) out[band].right = std::to_string(in_band);
-    };
-    for (const int i : listed) {
-        const content::ListedCharacter& c = characters_[size_t(i)];
-        const std::string name = SourceName(c.source);
-        if (name != source) {
-            close_band();
-            source = name;
-            band = out.size();
-            in_band = 0;
-            out.push_back({Item::kBand, name});
-        }
-        in_band++;
-        out.push_back({Item::kCharacter, c.title, i});
+    // a band for each section of the overshell's list
+    std::vector<content::SectionedCharacter> sectioned;
+    for (const int i : listed) sectioned.push_back({characters_[size_t(i)].name, characters_[size_t(i)].title});
+    for (const content::Section& s : content::Sections(sectioned, rules_)) {
+        Item band{Item::kBand, s.title};
+        band.right = std::to_string(s.members.size());
+        for (const size_t m : s.members) band.members.push_back(listed[m]);
+        const std::vector<int> members = band.members;
+        out.push_back(std::move(band));
+        for (const int i : members) out.push_back({Item::kCharacter, characters_[size_t(i)].title, i});
     }
-    close_band();
     if (characters_.empty()) {
         out.push_back({Item::kEmpty, "None yet: start the game once, and band3 lists them"});
     } else if (listed.empty()) {
@@ -128,15 +139,29 @@ std::vector<CharactersScreen::Item> CharactersScreen::Items() const {
     return out;
 }
 
-void CharactersScreen::SetListed(bool hide) {
+void CharactersScreen::SetListed(bool hide) { SetHidden(Listed(), hide); }
+
+void CharactersScreen::SetHidden(const std::vector<int>& which, bool hide) {
     std::vector<std::string> hidden = content::SplitHiddenCharacters(host_.hidden ? host_.hidden() : "");
-    for (const int i : Listed()) {
+    for (const int i : which) {
         const std::string& name = characters_[size_t(i)].name;
         const auto found = std::ranges::find(hidden, name);
-        if (hide && found == hidden.end()) hidden.push_back(name);
+        // the game's own can't be hidden (JoinHiddenCharacters' list drops them too)
+        if (hide && found == hidden.end() && !content::IsStockCharacter(name)) hidden.push_back(name);
         if (!hide && found != hidden.end()) hidden.erase(found);
     }
     if (host_.set_hidden) host_.set_hidden(content::JoinHiddenCharacters(std::move(hidden)));
+}
+
+void CharactersScreen::SetFavorite(const std::vector<int>& which, bool favorite) {
+    std::vector<std::string> favorites = content::SplitFavoriteCharacters(host_.favorites ? host_.favorites() : "");
+    for (const int i : which) {
+        const std::string& name = characters_[size_t(i)].name;
+        const auto found = std::ranges::find(favorites, name);
+        if (favorite && found == favorites.end()) favorites.push_back(name);
+        if (!favorite && found != favorites.end()) favorites.erase(found);
+    }
+    if (host_.set_favorites) host_.set_favorites(content::JoinFavoriteCharacters(std::move(favorites)));
 }
 
 void CharactersScreen::Activate(const Item& item) {
@@ -163,12 +188,28 @@ void CharactersScreen::Activate(const Item& item) {
         break;
     }
     case Item::kCharacter:
-        if (host_.set_hidden) {
+        if (host_.set_hidden && characters_[size_t(item.index)].source != content::kSourceStock) {
             host_.set_hidden(content::ToggleHiddenCharacter(host_.hidden ? host_.hidden() : "",
                                                             characters_[size_t(item.index)].name));
         }
         break;
-    case Item::kBand:
+    case Item::kBand: {
+        const std::vector<int> members = item.members;
+        const size_t count = members.size();
+        if (count == 0) break;
+        ShowBox(Box{.title = std::format("{}: {} {}", item.label, count, Characters(count)),
+                    .lines = {"Hidden characters stop appearing in the game. Favorites are listed at the top of "
+                              "the overshell's character list too."},
+                    .options = {"Hide them", "Show them", "Make them favorites", "Take them out of favorites",
+                                "Cancel"},
+                    .selected = 4,
+                    .cancel = 4,
+                    .chosen = [this, members](int choice) {
+                        if (choice == 0 || choice == 1) SetHidden(members, choice == 0);
+                        if (choice == 2 || choice == 3) SetFavorite(members, choice == 2);
+                    }});
+        break;
+    }
     case Item::kEmpty: break;
     }
 }
@@ -219,6 +260,12 @@ void CharactersScreen::Handle(Action action) {
         break;
     case Action::kSelect:
         if (item) Activate(*item);
+        break;
+    case Action::kSecondary:
+        if (item && item->kind == Item::kCharacter && host_.set_favorites) {
+            host_.set_favorites(content::ToggleFavoriteCharacter(host_.favorites ? host_.favorites() : "",
+                                                                 characters_[size_t(item->index)].name));
+        }
         break;
     case Action::kBack:
         if (host_.back) host_.back();
@@ -310,13 +357,16 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
     const Item* current = pickable.empty() ? nullptr : &items[size_t(pickable[size_t(selected_)])];
     const bool free = !box_ && !typing_;
     const std::vector<std::string> hidden = content::SplitHiddenCharacters(host_.hidden ? host_.hidden() : "");
+    const std::vector<std::string> favorites =
+        content::SplitFavoriteCharacters(host_.favorites ? host_.favorites() : "");
 
     const Page page = PageFor(io);
     ImDrawList* dl = BeginScreen("band3##characters", io, skin_, over_game);
     DrawTitle(dl, page.At(70, 14), "Characters");
     ui::DrawStrip(dl, page.At(0, 96), page.At(890, 132), skin_);
     PaintText(dl, page.At(40, 100), kCaps(text::kStrip), color::kStripText,
-              std::format("{} {} - {} hidden", characters_.size(), Characters(characters_.size()), hidden.size()));
+              std::format("{} {} - {} hidden - {} {}", characters_.size(), Characters(characters_.size()),
+                          hidden.size(), favorites.size(), favorites.size() == 1 ? "favorite" : "favorites"));
 
     // the list: what's in sight of it
     std::vector<float> ys;
@@ -348,7 +398,8 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
     Rect bar;
     if (current && free) {
         const float sy = ys[size_t(pickable[size_t(selected_)])];
-        bar = glide_.Follow(ToRect(page.At(kLeft, kTop + sy), page.At(kRight, kTop + sy + kRowHeight)), ImGui::GetTime(),
+        const float h = current->kind == Item::kBand ? kBandHeight : kRowHeight;
+        bar = glide_.Follow(ToRect(page.At(kLeft, kTop + sy), page.At(kRight, kTop + sy + h)), ImGui::GetTime(),
                             page.At(0, -scroll_).y - page.At(0, 0).y);
     } else {
         glide_.Reset();
@@ -363,8 +414,15 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
         if (top > kBottom || top + kBandHeight + 8 < kTop) continue;
         const bool selected = Pickable(item.kind) && pick == selected_ && free;
         if (item.kind == Item::kBand) {
-            DrawBand(dl, page.At(kLeft, top), page.At(kRight, top + kBandHeight), item.label, BandKind::kSection, skin_,
-                     false, item.right);
+            const ImVec2 min = page.At(kLeft, top), max = page.At(kRight, top + kBandHeight);
+            DrawBand(dl, min, max, item.label, BandKind::kSection, skin_, selected, item.right);
+            if (free && ImGui::IsMouseHoveringRect(min, max) && ImGui::IsMouseHoveringRect(amin, amax)) {
+                if (input_.MouseMoved()) selected_ = pick;
+                if (input_.Clicked()) {
+                    selected_ = pick;
+                    Activate(item);
+                }
+            }
             continue;
         }
         if (item.kind == Item::kEmpty) {
@@ -395,8 +453,9 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
             look.dim = listed == 0;
             break;
         default: {
-            const bool is_hidden = std::ranges::find(hidden, characters_[size_t(item.index)].name) != hidden.end();
-            look.value = is_hidden ? "Hidden" : "Shown";
+            const std::string& name = characters_[size_t(item.index)].name;
+            const bool is_hidden = Contains(hidden, name);
+            look.value = is_hidden ? "Hidden" : Contains(favorites, name) ? "Favorite" : "Shown";
             look.value_caps = true;
             look.on = !is_hidden;
             look.dim = is_hidden;
@@ -430,8 +489,15 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
     } else if (box_) {
         help = {{HelpButton::kA, "Select"}, {HelpButton::kB, "Back"}};
     } else if (current && current->kind == Item::kCharacter) {
-        const bool is_hidden = std::ranges::find(hidden, characters_[size_t(current->index)].name) != hidden.end();
-        help = {{HelpButton::kA, is_hidden ? "Show" : "Hide"}, {HelpButton::kB, back}};
+        const content::ListedCharacter& c = characters_[size_t(current->index)];
+        const bool favorite = Contains(favorites, c.name);
+        if (c.source != content::kSourceStock) {
+            help.push_back({HelpButton::kA, Contains(hidden, c.name) ? "Show" : "Hide"});
+        }
+        help.push_back({HelpButton::kX, favorite ? "Unfavorite" : "Favorite"});
+        help.push_back({HelpButton::kB, back});
+    } else if (current && current->kind == Item::kBand) {
+        help = {{HelpButton::kA, "Whole section"}, {HelpButton::kB, back}};
     } else {
         const char* a = current && current->kind == Item::kSearch   ? "Type"
                         : current && current->kind == Item::kFilter ? "Change"
@@ -528,7 +594,7 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
         heading("Hide every character listed");
         rule();
         para("Hides everyone the search and Show leave in the list: search a name, then hide that group. The game's "
-             "own 19 characters can't be hidden, and aren't listed.",
+             "own 19 characters can't be hidden.",
              color::kBody);
         break;
     case Item::kShowListed:
@@ -549,16 +615,28 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
             y += h + 10;
         }
         const bool is_hidden = IsHidden(c.name);
+        const bool stock = c.source == content::kSourceStock;
         kv("In the game", is_hidden ? "Hidden" : "Shown", is_hidden ? color::kWarn : color::kGood);
+        kv("Favorite", IsFavorite(c.name) ? "Yes" : "No", color::kText);
+        kv("Section", SectionOf(item->index), color::kText);
         kv("From", SourceName(c.source), color::kText);
         y += 10;
         para(is_hidden ? "Not in the character lists, and not picked at random. A slot saved with this character shows "
                          "a stand-in, and comes back when you show it again."
-                       : "Hide it to keep it out of the game. Nothing is deleted.",
+                 : stock ? "One of the game's own: it can't be hidden. X lists it under Favorites at the top of the "
+                           "overshell's character list."
+                         : "Hide it to keep it out of the game; nothing is deleted. X lists it under Favorites at the "
+                           "top of the overshell's character list.",
              color::kMuted);
         break;
     }
     case Item::kBand:
+        heading(item->label);
+        rule();
+        para("A section of the overshell's character list, where Left and Right jump between sections. A hides, "
+             "shows or makes favorites of everyone listed in it.",
+             color::kBody);
+        break;
     case Item::kEmpty: break;
     }
 }

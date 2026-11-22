@@ -19,14 +19,17 @@
 #include "screen_kit.h"
 #include "skin.h"
 #include "src/Content/character_list.h"
+#include "src/Content/character_sections.h"
 #include "src/Launcher/launcher_settings.h"
 #include "src/Net/album_art.h"
 
-// The Characters screen, laid out as Music Videos: the characters a player can
-// hide (character_list.h) under a band for where they come from, each shown or
-// hidden, with rows at the top to search them, show only those shown or
-// hidden, and hide or show every character listed. The panel has the character
-// picked, with its portrait. A hides or shows a character at once, and saves.
+// The Characters screen, laid out as Music Videos: the game's characters
+// (character_list.h) under a band for each section of the overshell's list
+// (character_sections.h), each shown or hidden and maybe a favorite, with rows
+// at the top to search them, show only some, and hide or show every character
+// listed. The panel has the character picked, with its portrait. A hides or
+// shows a character at once, X makes it a favorite or not, and both save; A on
+// a section's band does either for the whole section.
 
 namespace band3::launcher::ui {
 
@@ -35,6 +38,10 @@ struct CharactersHost {
     std::function<std::string()> hidden;
     // sets it and saves
     std::function<void(const std::string&)> set_hidden;
+    // favorite_characters, as set now
+    std::function<std::string()> favorites;
+    // sets it and saves
+    std::function<void(const std::string&)> set_favorites;
     // the game data folder, for the portraits
     std::function<std::filesystem::path()> game_data_root;
     std::function<void()> back;
@@ -56,7 +63,7 @@ public:
     void Back() { Handle(Action::kBack); }
 
 private:
-    enum class Filter { kAll, kShown, kHidden };
+    enum class Filter { kAll, kShown, kHidden, kFavorites };
     struct Item {
         enum Kind { kSearch, kFilter, kHideListed, kShowListed, kBand, kCharacter, kEmpty } kind;
         std::string label;
@@ -64,16 +71,23 @@ private:
         int index = -1;
         // a band's count
         std::string right;
+        // a band's characters, into characters_
+        std::vector<int> members;
     };
-    static bool Pickable(Item::Kind kind) { return kind != Item::kBand && kind != Item::kEmpty; }
+    static bool Pickable(Item::Kind kind) { return kind != Item::kEmpty; }
     std::vector<Item> Items() const;
     // into characters_: those the search and the filter leave
     std::vector<int> Listed() const;
     bool IsHidden(const std::string& name) const;
+    bool IsFavorite(const std::string& name) const;
     void Handle(Action action);
     void Activate(const Item& item);
     void Step(const Item& item, int delta);
     void SetListed(bool hide);
+    void SetHidden(const std::vector<int>& which, bool hide);
+    void SetFavorite(const std::vector<int>& which, bool favorite);
+    // the band of the section a character is in
+    std::string SectionOf(int index) const;
     void ShowBox(Box box);
     void DrawPanel(ImDrawList* dl, const Page& page, const Item* item);
 
@@ -85,6 +99,7 @@ private:
     Skin& skin_;
     CharactersHost host_;
     std::vector<content::ListedCharacter> characters_;
+    content::SectionRules rules_;
     ScreenInput input_;
     Filter filter_ = Filter::kAll;
     std::string search_;

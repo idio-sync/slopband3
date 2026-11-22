@@ -5,9 +5,9 @@
 #include <string_view>
 #include <vector>
 
-// The characters a player can hide (hidden_characters): those Rock Band 3
-// Deluxe and the custom characters folder add to the game's 19, as the game
-// last listed them, kept in the user data root as band3_characters.json so
+// The game's characters as it last listed them: its own 19 and those Rock
+// Band 3 Deluxe and the custom characters folder add, which a player can hide
+// (hidden_characters). Kept in the user data root as band3_characters.json so
 // the launcher knows them before the game boots
 // (src/Hooks/hidden_characters.cpp writes it as the game starts):
 // {"version": 1, "characters": [{"name":, "title":, "source":}]}.
@@ -17,8 +17,10 @@ namespace band3::content {
 struct ListedCharacter {
     std::string name;   // the prefab's: prefab_fn_fry
     std::string title;  // as the game shows it
-    std::string source;  // kSourceDeluxe or kSourceCustom
+    std::string source;  // kSourceStock, kSourceDeluxe or kSourceCustom
 };
+// the game's own (can't be hidden; older files don't list them)
+inline constexpr std::string_view kSourceStock = "stock";
 inline constexpr std::string_view kSourceDeluxe = "deluxe";
 inline constexpr std::string_view kSourceCustom = "custom";
 

@@ -517,6 +517,11 @@ void InGameSettingsDialog::EnsureModel() {
                         [this](const std::string& list) {
                             if (model_->Set("hidden_characters", list)) Save();
                         },
+                    .favorites = [this] { return model_->Value("favorite_characters"); },
+                    .set_favorites =
+                        [this](const std::string& list) {
+                            if (model_->Set("favorite_characters", list)) Save();
+                        },
                     .game_data_root = host_.game_data_root,
                     .back =
                         [this] {

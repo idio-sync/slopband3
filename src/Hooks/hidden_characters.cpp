@@ -168,15 +168,14 @@ uint32_t StandInFor(uint8_t* base, uint32_t mgr, uint32_t prefab, const char* na
     return same[band3::content::StandInIndex(name, same.size())];
 }
 
-// the characters the launcher lists: all but the game's own, by the name the
-// game shows, kept in the user data root
+// the characters the launcher lists, by the name the game shows, kept in the
+// user data root
 void ListCharacters(PPCContext& ctx, uint8_t* base, const std::vector<uint32_t>& prefabs) {
     namespace content = band3::content;
     const std::vector<std::string> custom = band3::CustomCharacters();
     std::vector<content::ListedCharacter> listed;
     for (const uint32_t prefab : prefabs) {
         const std::string name = NameOf(base, prefab);
-        if (content::IsStockCharacter(name)) continue;
         // Locale::Localize(Locale*, Symbol, bool fail) -> const char*, null for none
         const uint32_t symbol = band3::Symbol(ctx, base, name.c_str()).value(base);
         PPCContext call = CallContext(ctx, 0x100);
@@ -186,9 +185,10 @@ void ListCharacters(PPCContext& ctx, uint8_t* base, const std::vector<uint32_t>&
         Locale__Localize(call, base);
         const std::string title =
             call.r3.u32 ? content::CleanCharacterTitle(GuestStr(base, call.r3.u32)) : std::string();
-        listed.push_back({name, title.empty() ? content::TidyCharacterName(name) : title,
-                          std::string(std::ranges::find(custom, name) != custom.end() ? content::kSourceCustom
-                                                                                       : content::kSourceDeluxe)});
+        const std::string_view source = content::IsStockCharacter(name)                ? content::kSourceStock
+                                        : std::ranges::find(custom, name) != custom.end() ? content::kSourceCustom
+                                                                                          : content::kSourceDeluxe;
+        listed.push_back({name, title.empty() ? content::TidyCharacterName(name) : title, std::string(source)});
     }
     content::KeepCharacters(listed);
     REXLOG_INFO("Characters: {} of {} listed, kept for the launcher", listed.size(), prefabs.size());
