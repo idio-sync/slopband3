@@ -10,7 +10,9 @@ What glTFMilo does with `--type character`, read from its source and checked in 
   from commit `3c02a5497ede1a5d61023fb066cc8bfbe2e8a8e4` ("Add support for auto mesh splitting,
   hair bones"), which is also the repo's head on 2026-11-19. The exe reports
   `MiloGLTFUtils 1.0.0+3c02a5497ede1a5d61023fb066cc8bfbe2e8a8e4`.
-- Kept outside the repo, in the worktree's `out/thirdparty/gltfmilo/` (git-ignored):
+- Kept outside the repo, in the checkout's `out/thirdparty/gltfmilo/` (git-ignored; the tools'
+  default path), beside the glTF validator in `out/gltfval/` and the Python venv `out/gh2venv`
+  (numpy, pillow, pygltflib, embreex):
   `release/` (the zip unpacked), `src/glTFMilo-3c02a54.../` (the source at that commit, for
   reading), and both zips.
 - It's a framework-dependent .NET 8 app (`MiloGLTFUtils.runtimeconfig.json`: Microsoft.NETCore.App
