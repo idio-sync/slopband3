@@ -297,7 +297,11 @@ Xbox Live blocked.
   servers (GoCentral and Liveless Rooms) are for RB3Enhanced on real consoles and the
   emulators they approve, and band3 is neither: ask them before connecting to one.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
-  logs in as you. band3 won't connect while player 1's profile is named "User", the first
-  profile's name until you change it.
+  logs in as you, posting scores and changing your bands and setlists. Pick a name nobody
+  else is likely to use. band3 won't connect while player 1's profile is named "User", the
+  first profile's name until you change it.
+- So that players can find each other, GoCentral gives your internet address (and your
+  address on your home network) to other players logged in to the same server, as Xbox Live
+  did.
 - To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Logging): the
   log then has each of the game's network calls and each step of its Rock Central login.
