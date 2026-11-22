@@ -624,9 +624,9 @@ REXCVAR_DEFINE_BOOL(gocentral, false, "Band3/Online",
     "account there, with no password, so pick one nobody else uses")
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_STRING(gocentral_address, "", "Band3/Online",
-    "The GoCentral server to connect to: one you run, or one whose operator lets band3 "
-    "connect. None is set by default")
+REXCVAR_DEFINE_STRING(gocentral_address, "rockband.idiosynchronic.com", "Band3/Online",
+    "The GoCentral server to connect to. By default band3's own, rockband.idiosynchronic.com; "
+    "or one you run")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(liveless, false, "Band3/Online",

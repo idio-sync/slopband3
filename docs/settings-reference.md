@@ -375,7 +375,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, battles and setlist sharing. Needs gocentral_address, and player 1's profile named: the name is your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
-| `gocentral_address`<br>Server | *(empty)* | text | The GoCentral server to connect to: one you run, or one whose operator lets band3 connect. None is set by default *Applies at the next start.* |
+| `gocentral_address`<br>Server | `rockband.idiosynchronic.com` | text | The GoCentral server to connect to. By default band3's own, rockband.idiosynchronic.com; or one you run *Applies at the next start.* |
 
 ## Other Apps
 

@@ -120,8 +120,8 @@ bool StartGoCentral() {
                      "first, it's your account on GoCentral", band3::settings::Username());
         return false;
     }
-    // no server by default: RBEnhanced's are for RB3Enhanced on consoles and the
-    // emulators they approve, so the player picks one that lets band3 in
+    // band3's own server by default; an empty setting means none (RBEnhanced's
+    // are for RB3Enhanced on consoles and the emulators they approve)
     const std::string& address = startup.gocentral_address;
     if (address.empty()) {
         REXLOG_ERROR("gocentral: no gocentral_address set: enter the GoCentral server you'll use");

@@ -287,15 +287,15 @@ Central's goals) talked to Harmonix's Rock Central, which closed.
 [GoCentral](https://github.com/ihatecompvir/GoCentral) is a fan-run, open source replacement.
 
 **Setup:** name the profile player 1 starts with after yourself ([Profiles](settings.md#profiles)),
-turn on **Leaderboards and battles** (`gocentral`), set **Server** (`gocentral_address`) to
-the server you'll use, then restart, or do it in the [launcher](settings.md#the-launcher) and
-press Play. band3 then sends the game's Rock Central traffic to that server, as RB3Enhanced
-does on a console with Xbox Live blocked.
+turn on **Leaderboards and battles** (`gocentral`), then restart, or do it in the
+[launcher](settings.md#the-launcher) and press Play. **Server** (`gocentral_address`) is
+band3's own, `rockband.idiosynchronic.com`, unless you change it to one you run. band3
+sends the game's Rock Central traffic to that server, as RB3Enhanced does on a console with
+Xbox Live blocked.
 
-- band3 doesn't come with a server set. Use one you run yourself, from GoCentral's source, or
-  one whose operator has said band3 may connect. RBEnhanced's servers (GoCentral and Liveless
-  Rooms) are for RB3Enhanced on real consoles and the emulators they approve, and band3 is
-  neither: ask them before connecting to one.
+- To run your own, build GoCentral from its source; it needs a MongoDB database. RBEnhanced's
+  servers (GoCentral and Liveless Rooms) are for RB3Enhanced on real consoles and the
+  emulators they approve, and band3 is neither: ask them before connecting to one.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
   logs in as you. band3 won't connect while player 1's profile is named "User", the first
   profile's name until you change it.

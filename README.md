@@ -58,7 +58,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
   player's overshell), and the host's speakers play the song for everyone, the other PCs'
   notes kept in step with them
 - Leaderboards and Battles through a [GoCentral](https://github.com/ihatecompvir/GoCentral)
-  server
+  server: band3's own, `rockband.idiosynchronic.com`, by default, or one you run
 
 <img src="docs/images/discord-join-request.png" alt="A friend's request over the main menu, in the pause menu's style: JOIN REQUEST, Stagehand wants to join your band, with ACCEPT and DECLINE" width="400"> <img src="docs/images/rooms-menu.png" alt="The Rooms menu: YOUR CODE HOST0001 in large type, then JOIN A FRIEND and CLOSE" width="400">
 

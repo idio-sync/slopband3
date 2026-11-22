@@ -929,7 +929,8 @@ constexpr Setting kSettings[] = {
               "there."},
     {.cvar = "gocentral_address", .category = kOnline, .section = "GoCentral", .label = "Server",
      .widget = kText, .shown_when = kWithGoCentral,
-     .about = "The GoCentral server: one you run, or one whose operator lets band3 connect."},
+     .about = "The GoCentral server: band3's own, rockband.idiosynchronic.com, unless you run "
+              "one."},
 
     // Other Apps
     {.cvar = "http_enabled", .category = kOtherApps, .section = "Web song browser",
