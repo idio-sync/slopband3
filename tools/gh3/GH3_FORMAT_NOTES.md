@@ -300,7 +300,10 @@ lower on the jacket collar (expected, 1.6 in) without looking wrong in the close
 outfits, Slash, Tom Morello, Grim Ripper, God Of Rock, Lou (`Satan`) and Lou 2 (`Satan_2`, GH3's
 "Thick Izzy" puppet), and Skeleton. Names come from GH3's character profiles in qb.pak (QB
 `name` + `fullname` strings, outfits as wide `name` + `id`): GH3 spells them "Lars Umlaut" and
-"God Of Rock"; Lou's two outfits are `satan` and `satan_puppet`. All converted with
+"God Of Rock"; Lou's two outfits are `satan` and `satan_puppet`. `gh3_meta.NAMES` overrides
+four (the user's choice, 2026-11-21): "[GH3] Grim Ripper 2" (apart from Deluxe's own
+`prefab_grim`, "[GH3] Grim Ripper"), "[GH3] Lars Ümlaüt" / "... 2" (GH2's spelling, so both games'
+Lars match) and "[GH3] God of Rock". All converted with
 `[SUCCESS]`, 0 validator errors; 141 MB of milos (1.1-12.7 MB; the big ones are glTFMilo's
 per-material texture copies). BoneMan_* are left out (debug bone figures, not characters).
 
@@ -691,5 +694,4 @@ clothes), which is part of why GH3's characters look brighter in their own game.
   mouth's pivots are off; `gh2gltf --lip-damp` has no GH3 twin yet.
 - Lip damping wasn't A/B tested on GH3 in game (on by default as for GH2; `--lip-damp 0` for
   the old weights).
-- Our "[GH3] Grim Ripper" has the same name as Deluxe's (`prefab_grim`).
 - The character `.qb` compression, if names/portrait paths are wanted from it.

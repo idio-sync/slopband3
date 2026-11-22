@@ -96,7 +96,15 @@ SKELETON = {"skeleton_1": "gh3_guitarist_judy"}
 # the model itself, rendered from the front on RB3's rest skeleton (dropin.py)
 RENDER_PORTRAIT = {"skeleton_1"}
 NAME_FIT = gm.NAME_FIT
-NAMES = {}  # pak (lower case) -> name shown, overriding display_name()
+# pak (lower case) -> name shown, overriding display_name(). The user's choices (2026-11-21):
+# our Grim Ripper apart from Deluxe's own "[GH3] Grim Ripper" (prefab_grim); Lars spelt as
+# GH2 spells him, so both games' entries match; "God of Rock" in title case (GH3: "God Of Rock").
+NAMES = {
+    "ripper_1": "[GH3] Grim Ripper 2",
+    "lars_1": "[GH3] Lars Ümlaüt",
+    "lars_2": "[GH3] Lars Ümlaüt 2",
+    "rockgod_1": "[GH3] God of Rock",
+}
 
 
 def display_name(r):
