@@ -376,6 +376,31 @@ females' and deathmetal's hardly closed (16-35% of the eyeball hidden).
   The men shut (deathmetal 1.00, metal 0.98, punk 1.00, glam 1.00, funk 0.97, rockabill
   0.9-0.99); the women's 16° blink still only half-closes (50-64%, against 22-67% before, the
   old rock lids getting there by swinging out in front of the eye).
+- **Women (2026-11-23, second pass): band3 scales their blink.** Blink and CharEyes' lid tracking
+  both turn the same joint, `bone_X-lid`, about the same pivot (the Blink viseme's only upper
+  lid channels are `bone_X-lid.quat`; tracking rotates `bone_X-lid` too), so no converter-only
+  split of the blink's lever from tracking's exists, and weights can't help (a lever is a
+  pivot). The sidecar's `blink_scale <s>` (lengths.py) makes band3 add the Blink viseme at s
+  times the blink weight (hook on `CharFaceServo::ApplyProceduralWeights`; quaternions add as
+  w x q and `CharBones::ScaleAddIdentity` fills 1 - w unclamped, so s x 16° about; the lower
+  lid rises s times as far too, on a joint no GH2 vertex follows). A long turn needs the lid's
+  arc on the eyeball: about goth2's pivot 1.5 radii back the closing lid sank into the eyeball
+  and the iris showed through (scale 2: 33% hidden), and about a pivot 0.23 in above its centre
+  likewise. So:
+  - `EYE_DOWN` (goths): pivot at GH2's upperlid bone (no `EYE_BACK`), 0.6/0.65 eyeball radii
+    down, about the eyeball's centre; tracking falls from 0.27/0.30 to 0.13/0.10.
+  - `LID_STOP` (alternas): CharEyes closes the lids to their midpoint once the upper `-blink`
+    joint passes the lower one, which sits at RB3's offset, high on their big eyeballs
+    (alterna2 stalled at 72% hidden; 99% with the clamp off). The sidecar puts
+    `bone_X-eyelid-low-blink` (no vertices on it in any outfit) at the eyeball's centre +
+    r * (-1 up, 0.3 forward), so the clamp only stops a shut lid.
+  - `BLINK_SCALE`: alterna1 2, alterna2 3, goth1/goth2 3.5, rock1/rock2 2.5, the middle of the
+    range hiding >= 95% (`blink.py --sweep ... --scales --down --stop`).
+  Covers (blink.py, old -> new): alterna1 0.64 -> 0.97, alterna2 0.50 -> 1.00, goth1 0.55 ->
+  0.99, goth2 0.57 -> 1.00, rock1 0.52 -> 1.00, rock2 0.50 -> 0.99; tracking and poke the same
+  or lower; the men's files byte-identical. Needs a band3 with the hook: an older one skips
+  the line with a warning and the women blink as before (the goths' pivot is then near the
+  eyeball's centre, so they close less than the previous drop-in: goth1 0.28, goth2 0.25).
 - `--eye-pivot eyeball` (the fitted centre) hid less than GH2's own pivot everywhere (alterna1
   21% against 42%, metal1 68% against 80%).
 - Grim (a skull: lid bones, no eyeballs, nothing on the lids) keeps RB3's offsets; classic's eyes

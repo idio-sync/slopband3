@@ -328,10 +328,12 @@ def quat_mul(a, b):
                      aw * bw - ax * bx - ay * by - az * bz])
 
 
-def blend_relative(base_values, rel_list, order="base_first"):
+def blend_relative(base_values, rel_list, order="base_first", extrapolate=False):
     """Face servo: identity + sum(w * relative) then rotated by Base. rel_list: [(values, w)].
     Positions and angles add; quats: sum of w * q over identity (0,0,0,1) * (1 - sum w),
-    normalised, then composed with Base's quat."""
+    normalised, then composed with Base's quat. The game's CharBones::ScaleAddIdentity
+    doesn't clamp 1 - sum w at 0; here it's clamped unless extrapolate (a sum past 1 then
+    turns the channel further than its clips, about sum w times as far)."""
     acc = {}
     wsum = {}
     for vals, w in rel_list:
@@ -343,7 +345,7 @@ def blend_relative(base_values, rel_list, order="base_first"):
         t = channel_type(ch)
         base = base_values.get(ch)
         if t == 2:
-            q = v + np.array([0, 0, 0, 1.0]) * max(0.0, 1.0 - wsum[ch])
+            q = v + np.array([0, 0, 0, 1.0]) * (1.0 - wsum[ch] if extrapolate else max(0.0, 1.0 - wsum[ch]))
             q = q / max(np.linalg.norm(q), 1e-9)
             if base is None:
                 out[ch] = q
