@@ -107,6 +107,8 @@ REXCVAR_DECLARE(bool, keyboard_search);
 REXCVAR_DECLARE(std::string, joypad_lag);
 REXCVAR_DECLARE(std::string, hidden_characters);
 REXCVAR_DECLARE(std::string, favorite_characters);
+REXCVAR_DECLARE(bool, party_mode);
+REXCVAR_DECLARE(std::string, party_hidden_items);
 REXCVAR_DECLARE(std::string, left_out_controllers);
 REXCVAR_DECLARE(bool, leave_out_deck_controls);
 REXCVAR_DECLARE(bool, steam_input_direct);

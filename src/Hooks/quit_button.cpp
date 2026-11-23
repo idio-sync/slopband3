@@ -3,10 +3,19 @@
 #include <rex/types.h>
 #include <cstdint>
 #include <cstring>
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Script.h"
+#include "src/Game/Symbol.h"
+#include "src/Game/party_mode.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/quit_button.h"
+#include "src/Test/game_state.h"
+#include "src/settings.h"
 
 // A Quit button on the main menu, under its bottom button (Play a Show on
 // Rock Band 3 Deluxe, Music Store on the game as it shipped), with a screen
@@ -24,11 +33,14 @@
 // out. rb3-xenon, src/band3/meta_band/MainHubPanel.cpp for the panel.
 //
 // The play menu's Head to Head button rides the same three hooks
-// (src/Hooks/head_to_head.cpp).
+// (src/Hooks/head_to_head.cpp), as does party mode (src/Game/party_mode.h),
+// which hides the top menu's buttons its list names: disabled, so the menu's
+// up and down pass over them and they can't be picked, and hidden.
 
 extern "C" void __imp__MainHubPanel__Enter(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__UpdateStateView(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__Handle_82622F20(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(DataVariable);
 
 namespace {
 
@@ -100,7 +112,90 @@ const char* SelectedComponent(uint8_t* base, uint32_t msg) {
     return component ? GuestString(base, REX_LOAD_U32(component + kObject_Name)) : nullptr;
 }
 
+// Rock Band 3 Deluxe, by the variable its dx_ui_init.dta sets to the platform
+// as the game starts (a symbol: platform_xbox_rb3e and the like); the game as
+// it shipped has none. Asked only with party mode hiding something, after the
+// game has started.
+bool IsDeluxe(PPCContext& ctx, uint8_t* base) {
+    static int deluxe = -1;
+    if (deluxe < 0) {
+        const band3::Symbol name(ctx, base, "dx_detected_platform");
+        PPCContext call{};
+        call.r1.u64 = ctx.r1.u32 - 0x100;
+        call.r13 = ctx.r13;
+        call.r3.u64 = name.value(base);
+        DataVariable(call, base);
+        const uint32_t node = call.r3.u32;
+        deluxe = node && REX_LOAD_U32(node + 4) == band3::kDataSymbol ? 1 : 0;
+        REXLOG_INFO("Party mode: the main menu is {}", deluxe ? "Rock Band 3 Deluxe's" : "the game's");
+    }
+    return deluxe == 1;
+}
+
+// party mode's buttons have been hidden, and may need showing again (game thread)
+bool g_party_applied = false;
+
+// the top menu's buttons party mode hides now; none while it's off, without
+// asking the game anything
+std::vector<std::string_view> PartyHiddenButtons(PPCContext& ctx, uint8_t* base) {
+    const band3::party::Hidden hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items));
+    if (!hidden.Any()) return {};
+    return band3::party::HiddenMainButtons(hidden, IsDeluxe(ctx, base));
+}
+
+// Hides them, and shows again those it hid that aren't hidden any more; with
+// party mode never having hidden one, runs nothing. `top_menu`: the menu is
+// on its top level, where showing them again is done.
+void ApplyParty(PPCContext& ctx, uint8_t* base, const std::vector<std::string_view>& buttons, bool top_menu) {
+    if (buttons.empty() && !g_party_applied) return;
+    band3::RunScriptInMainDir(ctx, base, "{with main_hub_panel " + band3::party::MainMenuScript(buttons) + "}");
+    if (!buttons.empty() && !g_party_applied) {
+        REXLOG_INFO("Party mode: {} main menu button(s) hidden", buttons.size());
+    }
+    g_party_applied = !buttons.empty() || (g_party_applied && !top_menu);
+}
+
+bool Contains(const std::vector<std::string_view>& buttons, std::string_view button) {
+    return std::find(buttons.begin(), buttons.end(), button) != buttons.end();
+}
+
+// BandUI's current screen, for RunFrame (keyboard_search.cpp has the same)
+constexpr uint32_t kTheBandUI = 0x82DFD2B0;       // BandUI object
+constexpr uint32_t kBandUI_CurrentScreen = 0x2C;  // UIScreen*
+constexpr uint32_t kUIScreen_Name = 0x18;         // Symbol (char*)
+
+bool MainMenuShowing(uint8_t* base) {
+    const uint32_t screen = REX_LOAD_U32(kTheBandUI + kBandUI_CurrentScreen);
+    const char* name = screen ? GuestString(base, REX_LOAD_U32(screen + kUIScreen_Name)) : nullptr;
+    return name && std::strcmp(name, "main_hub_screen") == 0;
+}
+
 }  // namespace
+
+namespace band3::quit_button {
+
+void RunFrame(PPCContext& ctx, uint8_t* base) {
+    // the settings as last seen; the first frame only takes them in, as the
+    // menu's Enter applies them when it first shows
+    static bool seen = false;
+    static bool last_on = false;
+    static std::string last_items;
+    const bool on = REXCVAR_GET(party_mode);
+    const std::string& items = REXCVAR_GET(party_hidden_items);
+    if (seen && on == last_on && items == last_items) return;
+    const bool first = !seen;
+    seen = true;
+    last_on = on;
+    last_items = items;
+    if (first || !MainMenuShowing(base)) return;
+    // top_menu false: on a submenu the buttons shown again come back with the
+    // panel's next UpdateStateView to its top level (MainMenuScript shows them
+    // only there)
+    ApplyParty(ctx, base, PartyHiddenButtons(ctx, base), false);
+    REXLOG_INFO("Party mode: changed while the main menu shows; its buttons follow");
+}
+
+}  // namespace band3::quit_button
 
 // MainHubPanel::Enter(MainHubPanel*)
 extern "C" REX_FUNC(MainHubPanel__Enter) {
@@ -113,6 +208,7 @@ extern "C" REX_FUNC(MainHubPanel__Enter) {
     }
     RunInMainDir(ctx, base, kButton);
     band3::head_to_head::OnMainHubEnter(ctx, base);
+    ApplyParty(ctx, base, PartyHiddenButtons(ctx, base), false);
 }
 
 // MainHubPanel::UpdateStateView(this, MainHubState new, MainHubState old,
@@ -122,11 +218,14 @@ extern "C" REX_FUNC(MainHubPanel__UpdateStateView) {
     const uint32_t state = ctx.r4.u32;
     PPCContext after = ctx;
     __imp__MainHubPanel__UpdateStateView(ctx, base);
+    // and not while party mode hides it
+    const std::vector<std::string_view> party = PartyHiddenButtons(after, base);
     RunInMainDir(after, base,
-                 state == kMainHubState_Main
+                 state == kMainHubState_Main && !Contains(party, "mb_exit.btn")
                      ? "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 1}}}"
                      : "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 0}}}");
     band3::head_to_head::OnMainHubState(after, base, state);
+    ApplyParty(after, base, party, state == kMainHubState_Main);
 }
 
 // DataNode MainHubPanel::Handle(this, DataArray* msg, bool warn): r3 is the
@@ -137,7 +236,10 @@ extern "C" REX_FUNC(MainHubPanel__Handle_82622F20) {
     const uint32_t ret = ctx.r3.u32;
     const uint32_t msg = ctx.r5.u32;
     const char* component = msg ? SelectedComponent(base, msg) : nullptr;
-    if (component && std::strcmp(component, "mb_exit.btn") == 0) {
+    if (component && Contains(PartyHiddenButtons(ctx, base), component)) {
+        // disabled, so it shouldn't come to this: nothing happens
+        REXLOG_INFO("Main menu: {} selected while party mode hides it; ignored", component);
+    } else if (component && std::strcmp(component, "mb_exit.btn") == 0) {
         REXLOG_INFO("Main menu: Quit selected; asking to confirm");
         RunInMainDir(ctx, base, "{ui push_screen confirm_exit_game_screen}");
     } else if (!component || !band3::head_to_head::OnMainHubSelect(ctx, base, component)) {

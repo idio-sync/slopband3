@@ -11,6 +11,7 @@
 #include "src/Hooks/keyboard_search.h"
 #include "src/Hooks/music_video.h"
 #include "src/Hooks/mouse_hover.h"
+#include "src/Hooks/quit_button.h"
 #include "src/Hooks/vr_view.h"
 #include "src/Net/home_assistant.h"
 #include "src/Net/http_server.h"
@@ -23,8 +24,9 @@
 // the keys typed into Deluxe's search (keyboard_search.h), hovers the
 // mouse over the focused list's rows (mouse_hover.h), and tells Discord's Ask
 // to Join how many are in the band (band_size.h), writes Head to Head's
-// readouts by the highways (head_to_head.h), and applies the harness's
-// per-player autoplay mid-song (autoplay.h).
+// readouts by the highways (head_to_head.h), applies the harness's
+// per-player autoplay mid-song (autoplay.h), and has the main menu follow
+// party mode's settings as they change (quit_button.h).
 // App::DrawRegular runs once per frame; profiling builds also give it its zone
 // here, next to the others in profile_zones.cpp.
 
@@ -74,5 +76,6 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::band_size::RunFrame(ctx, base);
     band3::head_to_head::RunFrame(ctx, base);
     band3::autoplay::RunFrame(ctx, base);
+    band3::quit_button::RunFrame(ctx, base);
     __imp__App__DrawRegular(ctx, base);
 }

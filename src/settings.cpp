@@ -2,6 +2,7 @@
 #include "src/Content/profiles.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
+#include "Game/party_mode.h"
 #include "Hooks/frame_pacing.h"
 #include "Lights/hotspot_plan.h"
 #include "Render/renderer_mode.h"
@@ -509,6 +510,20 @@ REXCVAR_DEFINE_STRING(favorite_characters, "", "Band3/Game",
     "Characters listed under Favorites at the top of the overshell's character list, as well "
     "as in their own section. Their names, separated by ';'. The Characters screen in "
     "Settings > Game sets it (X on a character). A hidden character stays hidden");
+
+REXCVAR_DEFINE_BOOL(party_mode, false, "Band3/Game",
+    "For a party or an event, where guests play with instruments and the host has the "
+    "keyboard: hides the menu items party_hidden_items lists (by default Career, Training, "
+    "Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller "
+    "chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. "
+    "Main menu buttons change at once, the Start menu's entries the next time it opens. Off "
+    "shows everything again, and keeps the list");
+
+REXCVAR_DEFINE_STRING(party_hidden_items, band3::party::kDefaultList, "Band3/Game",
+    "The menu items party_mode hides, separated by ';': career, training, play_a_show, "
+    "music_store, options, quit, head_to_head, pc_menu, lan_play, power_off, quit_song, "
+    "restart_song, deluxe_settings. The Party mode items screen in Settings > Game sets it. "
+    "An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing");
 
 REXCVAR_DEFINE_STRING(left_out_controllers, "", "Band3/Controllers",
     "Controllers that play no part in the band, as name|guid, separated by ';': they feed no "

@@ -447,6 +447,14 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 section.rows.insert(on + 1, ControlRow(Control::kRequestsBot, "Request bot"));
             }
         }
+        // under the switch, the screen of what it hides
+        if (category == Category::kGame && name == "Party mode") {
+            const auto on = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "party_mode";
+            });
+            section.rows.insert(on == section.rows.end() ? on : on + 1,
+                                ControlRow(Control::kPartyItems, "Party mode items"));
+        }
         if (category == Category::kGame && name == "Profile") {
             // the profiles first, then New profile
             if (options.profiles_shown) {

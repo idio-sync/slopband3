@@ -101,7 +101,11 @@ const Section* Named(const std::vector<Section>& sections, std::string_view name
 TEST_CASE("a category lists its sections' visible rows, under their labels") {
     Screen s;
     const auto game = s.Rows(Category::kGame);
-    REQUIRE(game.size() == 3);
+    REQUIRE(game.size() == 4);
+    // party mode's switch, with the screen of what it hides under it
+    CHECK(game[3].name == "Party mode");
+    CHECK(Labels(game[3]) == std::vector<std::string>{"Party mode", "Party mode items"});
+    CHECK(game[3].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Folders");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Song folders",
                                                       "User data folder",

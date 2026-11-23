@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include "src/Content/profiles.h"
+#include "src/Game/party_mode.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -207,6 +208,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kSettings:
     case View::kVideos:
     case View::kCharacters:
+    case View::kPartyItems:
     case View::kRooms:
     case View::kProfiles:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
@@ -484,6 +486,11 @@ void InGameSettingsDialog::EnsureModel() {
                     characters_->Show();
                     SetView(View::kCharacters);
                 },
+            .party_items =
+                [this] {
+                    party_items_->Show();
+                    SetView(View::kPartyItems);
+                },
             .restart = host_.restart,
         });
     videos_ = std::make_unique<ui::VideosScreen>(
@@ -523,6 +530,24 @@ void InGameSettingsDialog::EnsureModel() {
                             if (model_->Set("favorite_characters", list)) Save();
                         },
                     .game_data_root = host_.game_data_root,
+                    .back =
+                        [this] {
+                            screen_->Show();
+                            SetView(View::kSettings);
+                        },
+                });
+    party_items_ = std::make_unique<ui::PartyItemsScreen>(
+        *skin_, ui::PartyItemsHost{
+                    .on = [this] { return AsBool(model_->Value("party_mode")); },
+                    .set_on =
+                        [this](bool on) {
+                            if (model_->Set("party_mode", on ? "true" : "false")) Save();
+                        },
+                    .list = [this] { return model_->Value("party_hidden_items"); },
+                    .set_list =
+                        [this](const std::string& list) {
+                            if (model_->Set("party_hidden_items", list)) Save();
+                        },
                     .back =
                         [this] {
                             screen_->Show();
@@ -645,9 +670,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             io.ClearInputKeys();
             io.ClearInputMouse();
         } else {
-            // the menu shortcut's chords, which the game can't see while it's blocked
-            const input::MenuShortcutAction chord =
-                shortcut_.Update(pads.chord_buttons, input::MenuShortcut::Clock::now());
+            // the menu shortcut's chords, which the game can't see while it's
+            // blocked; none while party mode hides PC Menu (Escape still works)
+            const bool chord_allowed =
+                party::ChordAllowed(party::Hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items)));
+            const input::MenuShortcutAction chord = shortcut_.Update(
+                chord_allowed ? pads.chord_buttons : uint16_t(0), input::MenuShortcut::Clock::now());
             if (chord == input::MenuShortcutAction::kPauseMenu) {
                 TogglePause();
             } else if (chord == input::MenuShortcutAction::kInstrumentLab && host_.open_instrument_lab) {
@@ -680,6 +708,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 characters_->Back();
             }
             if (view_ == View::kCharacters) characters_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kPartyItems) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                party_items_->Back();
+            }
+            if (view_ == View::kPartyItems) party_items_->Draw(io, pads.nav, true);
         } else if (view_ == View::kRooms) {
             if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
                 ImGui::GetFrameCount() > view_frame_ + 1) {

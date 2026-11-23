@@ -22,6 +22,7 @@
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/guest_layout.h"
+#include "src/Game/party_mode.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/head_to_head_gauge.h"
@@ -208,8 +209,13 @@ bool g_screen_made = false;
 // The button (and the mode screen it opens) made once the setting is on, and
 // shown or hidden. With the setting off and no button ever made, nothing runs:
 // the menu is the game's.
+// party mode hides it (src/Game/party_mode.h)
+bool PartyHides() {
+    return band3::party::Hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items))("head_to_head");
+}
+
 void ShowButton(PPCContext& ctx, uint8_t* base, uint32_t state) {
-    if (REXCVAR_GET(head_to_head) && state == kMainHubState_PlayNow) {
+    if (REXCVAR_GET(head_to_head) && state == kMainHubState_PlayNow && !PartyHides()) {
         if (!g_screen_made) {
             g_screen_made = true;
             band3::RunScriptInMainDir(ctx, base, kModeScreen);
@@ -273,6 +279,10 @@ void band3::head_to_head::OnMainHubState(PPCContext& ctx, uint8_t* base, uint32_
 
 bool band3::head_to_head::OnMainHubSelect(PPCContext& ctx, uint8_t* base, const char* component) {
     if (std::strcmp(component, "pn_h2h.btn") != 0) return false;
+    if (PartyHides()) {
+        REXLOG_INFO("Head to Head: selected while party mode hides it; ignored");
+        return true;
+    }
     if (!REXCVAR_GET(head_to_head) || !g_modes_added) {
         REXLOG_WARN("Head to Head: selected while {}", g_modes_added ? "off" : "its modes are missing");
         return true;
