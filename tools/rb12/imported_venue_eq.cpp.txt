@@ -1,0 +1,62 @@
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/ppc/func.h>
+#include <rex/types.h>
+#include <cstdint>
+#include "src/Game/Script.h"
+#include "src/Game/imported_venues.h"
+
+// The moving EQ displays in imported RB1/RB2 arenas (arena_02, arena_04). Each
+// is a character (world/venue/rbN/shared/fx/eq/eq.milo) whose CharDriverMidi
+// drivers play bar clips on messages from MIDI parsers named eq_bass_parser,
+// eq_guitar_parser, eq_kick_parser, eq_snare_parser, eq_cymbal_parser and
+// eq_vocal_parser, looked up by name when the venue enters. RB1 built them in
+// its config/midi_parsers.dta; RB2 kept them as objects in eq_parsers.milo,
+// which RB3 can't load in a venue (MidiParser is registered only once a song's
+// MidiParserMgr exists). RB3 builds its own parsers in MidiParserMgr's
+// constructor from midi_parsers.dta's init block; these are added right after,
+// from RB1's definitions in RB3's form (RB1's idle_* settings are RB3's
+// insert_idle arguments: message, shortest idle, gap after the previous event,
+// gap before the next). A drum gem's value is its pads as bits (kMPGem1..5 =
+// 1, 2, 4, 8, 16: kick, snare, then the three cymbal pads); RB1 matched single
+// pads, these test the bits, so a kick with a cymbal moves both. Track names
+// are one symbol with a space ('PART BASS'), and RunScript has no macros (TRUE).
+
+extern "C" void __imp__MidiParserMgr__MidiParserMgr(PPCContext& ctx, uint8_t* base);
+
+namespace {
+
+#define EQ_PARSER(name, track, idle, max_gap, min_gap, handler)                      \
+    "{new MidiParser " name " (track_name " track ") (inverted 1)"                 \
+    " (message_type midi_parser) (append_length 1)"                                \
+    " (init {set [max_gap] " max_gap "} {set [min_gap] " min_gap "})"                 \
+    " (idle {$this insert_idle still " idle "}) " handler "}"
+
+constexpr const char* kParsers =
+    "{do "
+    EQ_PARSER("eq_bass_parser", "'PART BASS'", "0.1 0.3 0.2", "0.24", "0.2",
+              "(gem {$this add_message bass})")
+    EQ_PARSER("eq_guitar_parser", "'PART GUITAR'", "0.1 0.3 0.2", "0.24", "0.2",
+              "(gem {$this add_message guitar})")
+    EQ_PARSER("eq_kick_parser", "'PART DRUMS'", "0.1 0.1 0.1", "0.24", "0.2",
+              "(gem {if {& $mp.val 1} {$this add_message kick}})")
+    EQ_PARSER("eq_snare_parser", "'PART DRUMS'", "0.1 0.1 0.1", "0.24", "0.2",
+              "(gem {if {& $mp.val 2} {$this add_message snare}})")
+    EQ_PARSER("eq_cymbal_parser", "'PART DRUMS'", "0.075 0.075 0.075", "0.15", "0.125",
+              "(gem {if {& $mp.val 28} {$this add_message cymbal}})")
+    EQ_PARSER("eq_vocal_parser", "'PART VOCALS'", "0.1 0.3 0.2", "0.24", "0.2",
+              "(midi {$this add_message vocal})")
+    "}";
+
+#undef EQ_PARSER
+
+}  // namespace
+
+// MidiParserMgr::MidiParserMgr(r3 = this, r4 = GemListInterface*, r5 = song): one per song
+extern "C" REX_FUNC(MidiParserMgr__MidiParserMgr) {
+    PPCContext saved = ctx;
+    __imp__MidiParserMgr__MidiParserMgr(ctx, base);
+    if (band3::imported_venues::Found().empty()) return;
+    REXLOG_DEBUG("Imported venues: EQ display parsers added");
+    band3::RunScriptInMainDir(saved, base, kParsers);
+}
