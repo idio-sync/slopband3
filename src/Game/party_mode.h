@@ -121,8 +121,19 @@ std::vector<std::string_view> NavOrder(std::span<const std::string_view> hidden_
 // $band3_party_<button> remembers it; one remembered that isn't hidden any
 // more is enabled and shown again on the top menu (MainHubState 1). Quit is
 // hidden with its group too, mb_exit.grp, since Deluxe's poll shows the
-// button again every frame. Nothing else of the menu is touched.
+// button again every frame. Then the gaps close: each shown button's group
+// below Play Now (mb_<name>.grp, the button's transform parent) goes
+// kMainRowHeight up its local z for each hidden button above it, from its z
+// as first seen ($band3_party_z_<name>), so with none hidden every button is
+// back where it was. The groups move, not the buttons: the menu's transition
+// animations key the buttons' positions and restore them on every change of
+// menu level. Nothing else of the menu is touched.
 std::string MainMenuScript(std::span<const std::string_view> hidden_buttons);
+
+// the top menu's row spacing, in z: the buttons sit about 29 apart (Play Now
+// 72, Career 43, Training 14.3, Customize -14.8, Play a Show -43.3, Quit
+// -72.8, as read from the running game on Rock Band 3 Deluxe)
+inline constexpr int kMainRowHeight = 29;
 
 // The overshell ------------------------------------------------------------
 

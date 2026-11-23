@@ -198,6 +198,29 @@ std::string MainMenuScript(std::span<const std::string_view> hidden_buttons) {
             out += "}";
         }
     }
+    // close the gaps: each shown button's group rises a row for each hidden
+    // button above it, from the group's height as first seen (Play Now, the
+    // top one, never moves). The group, not the button: the menu's transition
+    // animations key the buttons' own positions, and put them back on every
+    // change of menu level.
+    int above = 0;
+    for (const std::string_view button : kMainButtons) {
+        const bool hidden = std::ranges::find(hidden_buttons, button) != hidden_buttons.end();
+        if (button != kPlayNow) {
+            const std::string name(button.substr(0, button.find('.')));
+            const std::string g = name + ".grp";
+            const std::string z = "$band3_party_z_" + name;
+            const std::string seen = "$band3_party_zseen_" + name;
+            out += " {if {exists " + g + "} {if {! " + seen + "} {set " + z + " {" + g +
+                   " get_local_pos_index 2}} {set " + seen + " 1}}";
+            if (!hidden) {
+                out += " {" + g + " set_local_pos_index 2 {+ " + z + " " + std::to_string(above * kMainRowHeight) +
+                       "}}";
+            }
+            out += "}";
+        }
+        if (hidden) above++;
+    }
     return out + "}";
 }
 

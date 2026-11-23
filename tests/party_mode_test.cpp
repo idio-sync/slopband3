@@ -138,9 +138,30 @@ TEST_CASE("The main menu's script hides, and shows again only what it hid") {
     CHECK(script.find("{if {&& $band3_party_mb_trainers {== {$this get_state} 1}} {set $band3_party_mb_trainers "
                       "0} {if {exists mb_trainers.btn} {$this enable mb_trainers.btn} {mb_trainers.btn "
                       "set_showing 1}}}") != std::string::npos);
-    // Play Now and Customize are never touched
+    // Play Now is never touched; Customize is never hidden or disabled
     CHECK(script.find("mb_playnow.btn") == std::string::npos);
-    CHECK(script.find("mb_shop.btn") == std::string::npos);
+    CHECK(script.find("disable mb_shop.btn") == std::string::npos);
+    CHECK(script.find("mb_shop.btn set_showing") == std::string::npos);
+    // the gaps close: a shown button's group rises a row per hidden button
+    // above it, from its first-seen z; a hidden one only has its z remembered
+    CHECK(script.find("{set $band3_party_z_mb_shop {mb_shop.grp get_local_pos_index 2}}") != std::string::npos);
+    CHECK(script.find("{mb_trainers.grp set_local_pos_index 2 {+ $band3_party_z_mb_trainers 29}}") !=
+          std::string::npos);
+    CHECK(script.find("{mb_shop.grp set_local_pos_index 2 {+ $band3_party_z_mb_shop 29}}") != std::string::npos);
+    CHECK(script.find("{mb_musicstore.grp set_local_pos_index 2 {+ $band3_party_z_mb_musicstore 29}}") !=
+          std::string::npos);
+    CHECK(script.find("mb_career.grp set_local_pos_index") == std::string::npos);
+    CHECK(script.find("mb_exit.grp set_local_pos_index") == std::string::npos);
+    // the buttons themselves never move (their animations would put them back)
+    CHECK(script.find(".btn set_local_pos_index") == std::string::npos);
+    CHECK(script.find("mb_playnow.grp") == std::string::npos);
+    // nothing hidden: every button goes back to where it was
+    const std::string none = MainMenuScript({});
+    CHECK(none.find("{mb_exit.grp set_local_pos_index 2 {+ $band3_party_z_mb_exit 0}}") != std::string::npos);
+    // the default list leaves Customize a row under Play Now
+    const Names defaults = {"mb_career.btn", "mb_trainers.btn", "mb_musicstore.btn", "mb_exit.btn"};
+    CHECK(MainMenuScript(defaults).find("{mb_shop.grp set_local_pos_index 2 {+ $band3_party_z_mb_shop 58}}") !=
+          std::string::npos);
     // braces balance
     int depth = 0;
     for (const char c : script) {
