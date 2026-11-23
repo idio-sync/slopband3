@@ -536,6 +536,11 @@ them.
   The pelvis line's height is what stands the character on the floor, so a model whose feet
   reach below its bind's leg joints (hooves) can carry a taller one. A character without the
   file is posed as before.
+- **A custom character's blink.** A `blink_scale <s>` line in the same file (after the
+  `band3-lengths 1` line; s from 0.1 to 6) makes the character's blinks turn the eyelids s
+  times as far as Rock Band 3's (16 degrees for women, 27 for men), for lids that open wider
+  than Rock Band 3's. Without it the character blinks as the game's. Older band3 builds skip
+  the line with a warning in the log.
 
 Name rules and log lines: [internals](dev/integrations-internals.md#scene-objects-and-custom-characters).
 

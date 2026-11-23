@@ -15,9 +15,16 @@
 //
 // The first line that isn't blank or a comment is the magic line; after it,
 // each line is a joint and its local translation x y z (inches, in its
-// parent's frame). A malformed line is skipped and counted; a file without the
-// magic line gives nothing. Pure logic, tested in
-// tests/custom_character_lengths_test.cpp.
+// parent's frame), or
+//
+//   blink_scale 2.5000
+//
+// the character's blink scale: the game adds its Blink viseme at that many
+// times the blink weight, so the lids turn about that much further (RB3's
+// female blink turns the upper lids 16 degrees, too little to shut the Guitar
+// Hero II women's wide-open lids). Without the line it's 1, the game's blink.
+// A malformed line is skipped and counted; a file without the magic line
+// gives nothing. Pure logic, tested in tests/custom_character_lengths_test.cpp.
 
 #include <cmath>
 #include <cstddef>
@@ -36,6 +43,10 @@ inline constexpr size_t kMaxJoints = 96;
 inline constexpr size_t kMaxJointName = 48;
 // an offset farther than this (inches) from its parent isn't a body's
 inline constexpr float kMaxOffset = 120.0f;
+inline constexpr std::string_view kBlinkScale = "blink_scale";
+// a blink scale outside these isn't one (6 turns RB3's female blink 96 degrees)
+inline constexpr float kMinBlinkScale = 0.1f;
+inline constexpr float kMaxBlinkScale = 6.0f;
 
 struct Joint {
     std::string name;  // a skeleton Trans, e.g. bone_L-upperArm.mesh
@@ -45,6 +56,7 @@ struct Joint {
 struct Parsed {
     bool magic = false;
     std::vector<Joint> joints;
+    std::optional<float> blink_scale;  // the blink_scale line's, if there is one
     size_t bad_lines = 0;
 };
 
@@ -126,8 +138,24 @@ inline std::optional<Joint> ParseLine(std::string_view line) {
     return j;
 }
 
+// one "blink_scale s" line's scale, if it is one with a scale in range
+inline std::optional<float> ParseBlinkScale(std::string_view line) {
+    std::string_view rest = line;
+    if (detail::Word(rest) != kBlinkScale) return std::nullopt;
+    const auto v = detail::Number(detail::Word(rest));
+    if (!v || *v < kMinBlinkScale || *v > kMaxBlinkScale || !detail::Trim(rest).empty()) return std::nullopt;
+    return v;
+}
+
+// the blink weight the game's Blink viseme is added at for a character with
+// this blink scale (none: the game's own)
+inline float ScaledBlinkWeight(float weight, std::optional<float> blink_scale) {
+    return blink_scale ? weight * *blink_scale : weight;
+}
+
 // a whole file; a joint named twice keeps its first line (the later ones
-// count as bad), and at most kMaxJoints are kept
+// count as bad), as does a second blink_scale line, and at most kMaxJoints
+// are kept
 inline Parsed Parse(std::string_view text) {
     Parsed p;
     while (!text.empty()) {
@@ -139,6 +167,15 @@ inline Parsed Parse(std::string_view text) {
         if (!p.magic) {
             if (line != kMagic) return Parsed{};
             p.magic = true;
+            continue;
+        }
+        if (line.starts_with(kBlinkScale)) {
+            const auto s = ParseBlinkScale(line);
+            if (!s || p.blink_scale) {
+                p.bad_lines++;
+            } else {
+                p.blink_scale = s;
+            }
             continue;
         }
         auto j = ParseLine(line);

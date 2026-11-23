@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -41,6 +42,9 @@ extern "C" void __imp__BandCharacter__DeformHead(PPCContext& ctx, uint8_t* base)
 extern "C" void __imp__CharIKScale__CaptureAfter(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__CharIKScale__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__CharIKScale__dt(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharFaceServo__ApplyProceduralWeights(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CharFaceServo__dt(PPCContext& ctx, uint8_t* base);
+REX_EXTERN(ObjectDir__Find_CharEyes);
 REX_EXTERN(ObjectDir__Find_RndMesh);
 REX_EXTERN(ObjectDir__Find_RndTransformable);
 REX_EXTERN(RndTransformable__SetDirty_Force);
@@ -104,6 +108,11 @@ constexpr uint32_t kCharIKScale_Pollable = 24;
 constexpr uint32_t kCharIKScale_Dtor = 84;
 // BandCharacter::SetInstrumentType's Symbol (the part it plays: drum, ...)
 constexpr uint32_t kBandCharacter_InstrumentType = 1516;
+// CharEyes::ProceduralBlinkUpdate: its face servo (a CharFaceServo*) and the
+// blink weight it writes there, which CharFaceServo::ApplyProceduralWeights
+// adds the Blink clip at
+constexpr uint32_t kCharEyes_FaceServo = 80;
+constexpr uint32_t kCharFaceServo_BlinkWeight = 220;
 
 constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
@@ -405,16 +414,21 @@ void AddClassicCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
     if (added) REXLOG_INFO("Classic characters: {} added to the game's characters", added);
 }
 
-// A custom character's own bone lengths (custom_character_lengths_model.h),
-// read from its gen/<name>.lengths once; null when it has none.
+// A custom character's sidecar (custom_character_lengths_model.h): its own
+// bone lengths and blink scale, read from its gen/<name>.lengths once; null
+// when it has neither.
+struct Sidecar {
+    std::vector<band3::custom_character_lengths::Joint> joints;
+    std::optional<float> blink_scale;
+};
 std::mutex g_lengths_mutex;
-std::map<std::string, std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>>> g_lengths;
+std::map<std::string, std::shared_ptr<const Sidecar>> g_lengths;
 
-std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>> CharacterLengths(const std::string& name) {
+std::shared_ptr<const Sidecar> CharacterSidecar(const std::string& name) {
     namespace lengths = band3::custom_character_lengths;
     std::lock_guard lock(g_lengths_mutex);
     if (auto it = g_lengths.find(name); it != g_lengths.end()) return it->second;
-    std::shared_ptr<const std::vector<lengths::Joint>> joints;
+    std::shared_ptr<const Sidecar> sidecar;
     std::string folder(kCustomFolder);
     folder.pop_back();  // its trailing /
     const std::string path = lengths::SidecarPath(folder, name);
@@ -424,30 +438,38 @@ std::shared_ptr<const std::vector<band3::custom_character_lengths::Joint>> Chara
             REXLOG_WARN("Custom character: {} doesn't start with \"{}\", so it's not used", path, lengths::kMagic);
         } else {
             if (parsed.bad_lines) {
-                REXLOG_WARN("Custom character: {} lines of {} aren't \"bone_<name>.mesh x y z\", so they're skipped",
-                            parsed.bad_lines, path);
+                REXLOG_WARN("Custom character: {} lines of {} aren't \"bone_<name>.mesh x y z\" or \"{} <{}..{}>\", "
+                            "so they're skipped",
+                            parsed.bad_lines, path, lengths::kBlinkScale, lengths::kMinBlinkScale,
+                            lengths::kMaxBlinkScale);
             }
-            if (!parsed.joints.empty()) {
-                joints = std::make_shared<const std::vector<lengths::Joint>>(std::move(parsed.joints));
+            if (!parsed.joints.empty() || parsed.blink_scale) {
+                sidecar = std::make_shared<const Sidecar>(Sidecar{std::move(parsed.joints), parsed.blink_scale});
             }
         }
     }
-    g_lengths.emplace(name, joints);
-    return joints;
+    g_lengths.emplace(name, sidecar);
+    return sidecar;
+}
+
+// the custom character's name, if the BandCharacter wears one
+const char* CustomCharacterOf(uint8_t* base, uint32_t character) {
+    const uint32_t desc = character + kBandCharacter_Desc;
+    const char* name = GuestStr(base, Load32(base, desc + kBandCharDesc_Parts + kOutfitPiece_Name));
+    return name && *name && IsCustomCharacter(name) ? name : nullptr;
 }
 
 // Gives a custom character that ships them its own bone lengths: each listed
 // joint's local translation, as CharBonesMeshes::PoseMeshes sets a bone's.
 // True if it had any.
 bool ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
-    const uint32_t desc = character + kBandCharacter_Desc;
-    const char* name = GuestStr(base, Load32(base, desc + kBandCharDesc_Parts + kOutfitPiece_Name));
-    if (!name || !*name || !IsCustomCharacter(name)) return false;
-    const auto joints = CharacterLengths(name);
-    if (!joints) return false;
+    const char* name = CustomCharacterOf(base, character);
+    if (!name) return false;
+    const auto sidecar = CharacterSidecar(name);
+    if (!sidecar || sidecar->joints.empty()) return false;
     size_t set = 0;
     std::string missing;
-    for (const auto& j : *joints) {
+    for (const auto& j : sidecar->joints) {
         PPCContext call = CallContext(ctx, 0x400);
         call.r3.u64 = character;
         call.r4.u64 = StackString(ctx, base, 0x300, j.name);
@@ -503,6 +525,52 @@ bool InIKScaleList(uint8_t* base, uint32_t character, uint32_t scale) {
         node = Load32(base, node + 4);
     }
     return false;
+}
+
+// The blink scale of each CharFaceServo whose character's sidecar has one
+// (see CharFaceServo::ApplyProceduralWeights below), set for every
+// BandCharacter as its outfit is deformed (a pooled character's servo changes
+// hands) and dropped with the servo.
+std::mutex g_blink_mutex;
+std::unordered_map<uint32_t, float> g_blink_scales;
+
+// The character's face servo (main.milo's face.faceservo), as its CharEyes
+// (CharEyes.eyes) holds it and hands it the procedural blink weight.
+uint32_t FaceServo(PPCContext& ctx, uint8_t* base, uint32_t character) {
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = character;
+    call.r4.u64 = StackString(ctx, base, 0x300, "CharEyes.eyes");
+    call.r5.u64 = 0;
+    ObjectDir__Find_CharEyes(call, base);
+    return call.r3.u32 ? Load32(base, call.r3.u32 + kCharEyes_FaceServo) : 0;
+}
+
+void SetBlinkScale(PPCContext& ctx, uint8_t* base, uint32_t character) {
+    const char* name = CustomCharacterOf(base, character);
+    const auto sidecar = name ? CharacterSidecar(name) : nullptr;
+    const std::optional<float> scale = sidecar ? sidecar->blink_scale : std::nullopt;
+    const uint32_t servo = FaceServo(ctx, base, character);
+    {
+        std::lock_guard lock(g_blink_mutex);
+        if (!servo) {
+            if (!scale) return;
+        } else if (scale) {
+            g_blink_scales[servo] = *scale;
+        } else {
+            g_blink_scales.erase(servo);
+            return;
+        }
+    }
+    static std::mutex logged_mutex;
+    static std::set<std::string> logged;
+    std::lock_guard lock(logged_mutex);
+    if (logged.insert(name).second) {
+        if (servo) {
+            REXLOG_INFO("Custom character: {} blinks at {:g} times the game's blink", name, *scale);
+        } else {
+            REXLOG_WARN("Custom character: {} has a blink scale but no face servo, so it blinks as the game's", name);
+        }
+    }
 }
 
 }  // namespace
@@ -632,6 +700,7 @@ extern "C" REX_FUNC(CharIKScale__CaptureAfter) {
     const float before = LoadF32(base, scale + kCharIKScale_Scale);
     const float deformed = dest ? LoadF32(base, dest + kTrans_LocalPos + 8) : 0.0f;
     const bool own = ApplyOwnLengths(ctx, base, character);
+    SetBlinkScale(ctx, base, character);
     __imp__CharIKScale__CaptureAfter(ctx, base);
     std::lock_guard lock(g_seat_mutex);
     if (own && dest && before != 0.0f) {
@@ -678,6 +747,45 @@ extern "C" REX_FUNC(CharIKScale__dt) {
         g_seat_scales.erase(ctx.r3.u32 - kCharIKScale_Dtor);
     }
     __imp__CharIKScale__dt(ctx, base);
+}
+
+// CharFaceServo::ApplyProceduralWeights(): CharLipSyncDriver::Poll calls it
+// once a frame; it adds the Blink clip(s) to the face's bones at the blink
+// weight CharEyes::ProceduralBlinkUpdate gave it (mBlinkWeight). The upper
+// lids' rotations add as weight x quaternion, and the servo's Poll then fills
+// each with the identity at 1 - the summed weight (CharBones::
+// ScaleAddIdentity, which lets it go negative), so a weight past 1 turns the
+// lids further than the clip. RB3's female Blink turns the upper lids 16
+// degrees (the male's 27), too little for the Guitar Hero II women's wide-open
+// lids: a custom character whose sidecar has a blink_scale gets the clip at
+// that many times the weight (its lower lids rise that much more too). The
+// weight is put back afterwards, so nothing else sees the scaled one. Every
+// other character's servo isn't in the map, so it blinks as the game's.
+extern "C" REX_FUNC(CharFaceServo__ApplyProceduralWeights) {
+    const uint32_t servo = ctx.r3.u32;
+    std::optional<float> scale;
+    if (servo) {
+        std::lock_guard lock(g_blink_mutex);
+        if (const auto it = g_blink_scales.find(servo); it != g_blink_scales.end()) scale = it->second;
+    }
+    if (!scale) {
+        __imp__CharFaceServo__ApplyProceduralWeights(ctx, base);
+        return;
+    }
+    const uint32_t weight_addr = servo + kCharFaceServo_BlinkWeight;
+    const uint32_t weight = Load32(base, weight_addr);
+    Store32(base, weight_addr, std::bit_cast<uint32_t>(
+        band3::custom_character_lengths::ScaledBlinkWeight(std::bit_cast<float>(weight), scale)));
+    __imp__CharFaceServo__ApplyProceduralWeights(ctx, base);
+    Store32(base, weight_addr, weight);
+}
+
+extern "C" REX_FUNC(CharFaceServo__dt) {
+    {
+        std::lock_guard lock(g_blink_mutex);
+        g_blink_scales.erase(ctx.r3.u32);
+    }
+    __imp__CharFaceServo__dt(ctx, base);
 }
 
 // DirLoader::LoadObjects(FilePath*, callback, BinStream*): a scene loaded
