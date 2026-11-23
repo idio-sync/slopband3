@@ -21,19 +21,30 @@ class VirtualFileSystem;
 // A file the game data already has is copied there the first time the game
 // writes it (Deluxe's dx_values.dta, which it ships), and the copy is what the
 // game sees from then on; the game data itself is never changed.
+//
+// Between the two, read-only like the game data: the imports folder,
+// assets\imports beside band3.exe, laid out as game:\ is (char\, world\,
+// videos\...), for add-ons such as converted Rock Band 1/2 or Guitar Hero
+// content kept with the install rather than in the user data. The writes
+// folder's files win over its, and its over the game data's.
 
 namespace band3 {
 
 // the folder game:\ writes go to
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root);
 
+// the imports folder: assets\imports beside band3.exe (it needn't exist)
+std::filesystem::path GameImportsFolder();
+
 // Call after the runtime is set up and before the game starts. Leaves game:\ as
 // the SDK mounted it if the folder can't be created.
 bool MountGameWrites(rex::Runtime& runtime);
-// the same over game_data_root, with writes going to writes_folder
+// the same over game_data_root, with writes going to writes_folder and
+// imports_folder (if not empty and it exists) read between them
 bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
                      const std::filesystem::path& game_data_root,
-                     const std::filesystem::path& writes_folder);
+                     const std::filesystem::path& writes_folder,
+                     const std::filesystem::path& imports_folder = {});
 
 // Whether game:\ has a file at path (relative to it, '\' or '/' between
 // folders), as the game would open it: in the writes folder or the game data.

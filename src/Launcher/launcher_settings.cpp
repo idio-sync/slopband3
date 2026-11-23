@@ -1455,14 +1455,16 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
 }
 
 imported_content::Found SettingsModel::ImportedContent() const {
-    // the user data's game folder (loose files) and the game data, as the settings have them
+    // the user data's game folder (loose files), the imports folder and the game
+    // data, as the settings have them
     auto folder = [this](std::string_view cvar) {
         std::string v = Value(cvar);
         if (v.empty()) v = EffectiveDefault(cvar);
         return v.empty() ? std::filesystem::path() : paths::Resolve(v, env_.anchor);
     };
     std::filesystem::path user = folder("user_data_root");
-    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", folder("game_data_root")};
+    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", env_.imports_folder,
+                                             folder("game_data_root")};
     // read again at most every few seconds: the rows are built as the screen draws
     static std::mutex mutex;
     static std::filesystem::path last_user, last_data;

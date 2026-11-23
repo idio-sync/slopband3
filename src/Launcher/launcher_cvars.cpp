@@ -9,6 +9,7 @@
 #include "config_file.h"
 #include "settings_reference.h"
 #include "src/config.h"
+#include "src/game_writes.h"
 #include "src/paths.h"
 #include "src/Hooks/frame_pacing.h"
 #include "src/Render/renderer_switch.h"
@@ -169,6 +170,7 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     Environment env;
     env.steam_deck = steam_deck::IsSteamDeck();
     env.anchor = anchor;
+    env.imports_folder = GameImportsFolder();
     env.in_game = where == Where::kInGame;
     // the GPU was chosen before the launcher showed (Band3App::OnPreSetup)
     env.emulated_gpu_running = !render::sync_gpu::NativeOnly();

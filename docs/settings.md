@@ -404,6 +404,11 @@ or `game_data_root`) at its path inside the ARK, with its Xbox name (`gen` folde
 extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders included.
 
 - Files in the user data root's `game` folder ([Folders](#folders)) replace ARK files too.
+- So do files in `assets\imports` beside `band3.exe`, laid out like the `game` folder
+  (`assets\imports\char\...`, `assets\imports\world\...`): a place for add-ons, such as converted
+  Rock Band 1/2 or Guitar Hero content, that go with the install rather than the user data. When
+  two folders have the same file, the user data's `game` folder wins, then `assets\imports`, then
+  the game data.
 - band3 lists these folders as it starts: a new file is used from the next launch, a changed
   one the next time the game loads it.
 - A path over 250 characters is left out, with a warning, since the game can't open it.

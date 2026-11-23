@@ -95,25 +95,29 @@ private:
 };
 
 // A directory of game:\, made of the writes folder's directory at the same path
-// (which needn't exist until something is written in it) and the game data's,
-// if it has one. Its children are the writes folder's entries and, where the
-// writes folder has none of the same name, the game data's, which are copied to
-// the writes folder when the game first changes them (GameDataFileEntry).
+// (which needn't exist until something is written in it) and the read-only
+// folders' (the imports folder's, then the game data's), where they have one.
+// Its children are the writes folder's entries and, where the writes folder has
+// none of the same name, the read-only folders', the first one's winning; those
+// are copied to the writes folder when the game first changes them
+// (GameDataFileEntry).
 //
 // Not a HostPathEntry: the VFS drops a HostPathEntry's child when the file
 // isn't in that entry's host directory, which the game data's files aren't.
 class GameDirEntry : public fs::Entry {
 public:
     GameDirEntry(fs::Device* device, fs::Entry* parent, std::string_view path,
-                 const std::filesystem::path& writes_path, const std::filesystem::path& data_path,
-                 fs::HostPathDevice* data_device)
+                 const std::filesystem::path& writes_path,
+                 std::vector<std::filesystem::path> data_paths, fs::HostPathDevice* data_device,
+                 const std::filesystem::path& skip_path = {})
         : Entry(device, parent, path),
           writes_path_(writes_path),
-          data_path_(data_path),
-          data_device_(data_device) {
+          data_paths_(std::move(data_paths)),
+          data_device_(data_device),
+          skip_path_(skip_path) {
         attributes_ = fs::kFileAttributeDirectory;
         fs::FileInfo info;
-        if (fs::GetInfo(data_path_.empty() ? writes_path_ : data_path_, &info)) {
+        if (fs::GetInfo(data_paths_.empty() ? writes_path_ : data_paths_.back(), &info)) {
             create_timestamp_ = info.create_timestamp;
             access_timestamp_ = info.access_timestamp;
             write_timestamp_ = info.write_timestamp;
@@ -122,8 +126,25 @@ public:
 
     void Populate() {
         std::error_code ec;
-        std::vector<fs::FileInfo> data_infos;
-        if (!data_path_.empty()) data_infos = fs::ListFiles(data_path_);
+        // each read-only folder's listing, in the order they win
+        std::vector<std::vector<fs::FileInfo>> data_infos;
+        for (const auto& data_path : data_paths_) data_infos.push_back(fs::ListFiles(data_path));
+
+        // the read-only folders' directories named `name`, in order
+        auto data_dirs = [&](const std::string& name) {
+            std::vector<std::filesystem::path> dirs;
+            for (size_t i = 0; i < data_paths_.size(); ++i) {
+                for (const auto& data_info : data_infos[i]) {
+                    if (data_info.type == fs::FileInfo::Type::kDirectory &&
+                        rex::string::utf8_equal_case(rex::path_to_utf8(data_info.name), name)) {
+                        const auto dir = data_paths_[i] / data_info.name;
+                        if (!IsSkipped(dir)) dirs.push_back(dir);
+                        break;
+                    }
+                }
+            }
+            return dirs;
+        };
 
         if (std::filesystem::is_directory(writes_path_, ec)) {
             for (const auto& info : fs::ListFiles(writes_path_)) {
@@ -133,29 +154,23 @@ public:
                     children_.emplace_back(fs::HostPathEntry::Create(device_, this, full_path, info));
                     continue;
                 }
-                // the game data's directory of the same name, under the writes one
-                std::filesystem::path data_dir;
-                for (const auto& data_info : data_infos) {
-                    if (data_info.type == fs::FileInfo::Type::kDirectory &&
-                        rex::string::utf8_equal_case(rex::path_to_utf8(data_info.name), name)) {
-                        data_dir = data_path_ / data_info.name;
-                        break;
-                    }
-                }
-                AddDirectory(name, full_path, data_dir);
+                AddDirectory(name, full_path, data_dirs(name));
             }
         }
 
-        for (const auto& info : data_infos) {
-            const auto name = rex::path_to_utf8(info.name);
-            if (GetChild(name)) continue;
-            const auto full_path = data_path_ / info.name;
-            if (info.type == fs::FileInfo::Type::kDirectory) {
-                AddDirectory(name, writes_path_ / info.name, full_path);
-            } else {
-                children_.push_back(std::make_unique<GameDataFileEntry>(
-                    device_, this, rex::string::utf8_join_guest_paths(path(), name),
-                    fs::HostPathEntry::Create(data_device_, this, full_path, info)));
+        for (size_t i = 0; i < data_paths_.size(); ++i) {
+            for (const auto& info : data_infos[i]) {
+                const auto name = rex::path_to_utf8(info.name);
+                if (GetChild(name)) continue;
+                const auto full_path = data_paths_[i] / info.name;
+                if (info.type == fs::FileInfo::Type::kDirectory) {
+                    if (IsSkipped(full_path)) continue;
+                    AddDirectory(name, writes_path_ / info.name, data_dirs(name));
+                } else {
+                    children_.push_back(std::make_unique<GameDataFileEntry>(
+                        device_, this, rex::string::utf8_join_guest_paths(path(), name),
+                        fs::HostPathEntry::Create(data_device_, this, full_path, info)));
+                }
             }
         }
     }
@@ -202,11 +217,19 @@ public:
     }
 
 private:
+    // the imports folder, when it sits inside the game data (assets\imports with
+    // the game data in assets): not shown as game:\imports as well
+    bool IsSkipped(const std::filesystem::path& dir) const {
+        if (skip_path_.empty()) return false;
+        std::error_code ec;
+        return std::filesystem::equivalent(dir, skip_path_, ec);
+    }
+
     void AddDirectory(const std::string& name, const std::filesystem::path& writes_path,
-                      const std::filesystem::path& data_path) {
+                      std::vector<std::filesystem::path> data_paths) {
         auto dir = std::make_unique<GameDirEntry>(
             device_, this, rex::string::utf8_join_guest_paths(path(), name), writes_path,
-            data_path, data_device_);
+            std::move(data_paths), data_device_);
         dir->Populate();
         children_.push_back(std::move(dir));
     }
@@ -223,7 +246,7 @@ private:
             if (!std::filesystem::is_directory(full_path, ec)) return nullptr;
             return std::make_unique<GameDirEntry>(
                 device_, this, rex::string::utf8_join_guest_paths(path(), name), full_path,
-                std::filesystem::path(), data_device_);
+                std::vector<std::filesystem::path>(), data_device_);
         }
         auto file = fs::OpenFile(full_path, "wb");
         if (!file) return nullptr;
@@ -251,7 +274,7 @@ private:
         }
         std::filesystem::path full_path;
         if (auto* dir = dynamic_cast<GameDirEntry*>(entry)) {
-            if (!dir->data_path_.empty()) return false;
+            if (!dir->data_paths_.empty()) return false;
             full_path = dir->writes_path_;
         } else {
             full_path = static_cast<fs::HostPathEntry*>(entry)->host_path();
@@ -262,8 +285,12 @@ private:
     }
 
     std::filesystem::path writes_path_;
-    std::filesystem::path data_path_;  // empty when the game data has no such directory
+    // the read-only folders' directories at this path, the winning one first;
+    // empty when none has one
+    std::vector<std::filesystem::path> data_paths_;
     fs::HostPathDevice* data_device_;
+    // the root's only: the imports folder, never listed as a child
+    std::filesystem::path skip_path_;
     // game data files copied up or deleted, which the SDK may still hold
     std::vector<std::unique_ptr<fs::Entry>> retired_;
 };
@@ -320,16 +347,24 @@ void GameDataFileEntry::update() {
 // read-only device of its own that owns its files' entries; the VFS never sees it.
 class GameDevice : public fs::HostPathDevice {
 public:
-    GameDevice(const std::filesystem::path& game_data, const std::filesystem::path& writes)
+    GameDevice(const std::filesystem::path& game_data, const std::filesystem::path& writes,
+               const std::filesystem::path& imports)
         : HostPathDevice(kMountPath, writes, false, true),
-          data_device_(kMountPath, game_data, true) {}
+          data_device_(kMountPath, game_data, true),
+          imports_(imports) {}
 
     bool Initialize() override {
         std::error_code ec;
         std::filesystem::create_directories(host_path(), ec);
         if (!std::filesystem::is_directory(host_path(), ec)) return false;
+        std::vector<std::filesystem::path> data_paths;
+        if (!imports_.empty() && std::filesystem::is_directory(imports_, ec)) {
+            data_paths.push_back(imports_);
+            REXLOG_INFO("game:\\ also reads {}", rex::path_to_utf8(imports_));
+        }
+        data_paths.push_back(data_device_.host_path());
         root_ = std::make_unique<GameDirEntry>(this, nullptr, "", host_path(),
-                                               data_device_.host_path(), &data_device_);
+                                               std::move(data_paths), &data_device_, imports_);
         root_->Populate();
         return true;
     }
@@ -363,6 +398,7 @@ public:
 private:
     // before root_, which holds entries of it
     fs::HostPathDevice data_device_;
+    std::filesystem::path imports_;
     std::unique_ptr<GameDirEntry> root_;
 };
 
@@ -447,20 +483,27 @@ std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_ro
     return user_data_root / "game";
 }
 
+std::filesystem::path GameImportsFolder() {
+    return rex::filesystem::GetExecutableFolder() / "assets" / "imports";
+}
+
 bool MountGameWrites(rex::Runtime& runtime) {
     auto* vfs = runtime.file_system();
     if (!vfs || runtime.game_data_root().empty()) return false;
     return MountGameWrites(*vfs, runtime.game_data_root(),
-                           GameWritesFolder(runtime.user_data_root()));
+                           GameWritesFolder(runtime.user_data_root()), GameImportsFolder());
 }
 
 bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
                      const std::filesystem::path& game_data_root,
-                     const std::filesystem::path& writes_folder) {
+                     const std::filesystem::path& writes_folder,
+                     const std::filesystem::path& imports_folder) {
     const auto game_data = std::filesystem::absolute(game_data_root);
     const auto writes = std::filesystem::absolute(writes_folder);
+    const auto imports =
+        imports_folder.empty() ? imports_folder : std::filesystem::absolute(imports_folder);
 
-    auto device = std::make_unique<GameDevice>(game_data, writes);
+    auto device = std::make_unique<GameDevice>(game_data, writes, imports);
     if (!device->Initialize()) {
         REXLOG_ERROR("game:\\ stays read-only: can't create {}", rex::path_to_utf8(writes));
         return false;

@@ -281,6 +281,7 @@ void CharactersScreen::PortraitThread() {
     const GameFiles game(portrait_root_);
     // the custom folder's, in the user data's game folder
     const GameFiles writes(GameWritesFolder(UserDataRoot()));
+    const GameFiles imports(GameImportsFolder());
     for (;;) {
         PortraitJob job;
         {
@@ -293,6 +294,7 @@ void CharactersScreen::PortraitThread() {
         const std::string path = job.custom ? "char/main/custom/characters/gen/" + job.name + ".bmp_xbox"
                                             : "char/prefab/images/gen/" + job.name + "_keep.bmp_xbox";
         std::optional<std::string> file = writes.Read(path);
+        if (!file) file = imports.Read(path);
         if (!file) file = game.Read(path);
         std::optional<http::Image> image = file ? http::DecodeXboxBitmap(*file) : std::nullopt;
         std::lock_guard lock(portrait_mutex_);

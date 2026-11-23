@@ -342,6 +342,9 @@ struct Environment {
 #endif
     // what relative folders are relative to (IniAnchor)
     std::filesystem::path anchor;
+    // assets\imports beside band3.exe (GameImportsFolder), read between the
+    // user data's game folder and the game data
+    std::filesystem::path imports_folder;
     // this run has the emulated GPU (renderer emulated or both at startup),
     // so its own settings exist; with renderer native they don't until a
     // restart (SectionNote)
