@@ -202,7 +202,7 @@ def build(entry, mapper, number_in_role, source="RB2"):
 def rb1_prefabs(ext):
     """The stock characters Rock Band 1 already had: the names in its config/gen/characters.dtb
     (prefab ...) list (RB1 names none of them; the shown name is "[RB1] <Role> N", else "[RB2]")."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     import read_game_config as rgc
     tree = rgc.parse_dtb(rgc.decrypt(open(os.path.join(ext, "x_rb1", "config", "gen", "characters.dtb"), "rb").read()))
     for node in tree:
