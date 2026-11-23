@@ -115,14 +115,16 @@ EYE_PIVOTS = ("rb3", "lid", "eyeball")
 # too little to shut GH2's wide-open lids about their own pivot (goth2 22% of the eyeball hidden,
 # rock1 52%, deathmetal1 56%, metal1 80%). A pivot further back along the head's forward axis
 # turns the lid on a longer lever: it travels further down while still sliding close over the
-# eyeball (its distance from the eyeball's centre changes by < 0.15 in). Per outfit, in eyeball
-# radii: the least that hides >= 95% of the eyeball's front with the eyeball poking through the
-# skin no more than 0.1 in, else the most hidden within that (tools/ghcheck/blink.py --sweep
-# 0,0.25,...,3 on the --eye-pivot lid build, 2026-11-23; past the pick the lid overshoots and
-# shows the eyeball again). Unlisted: 0.
-EYE_BACK = {"alterna1": 2.0, "alterna2": 1.5, "deathmetal1": 1.0, "deathmetal2": 1.0, "glam1": 0.25,
-            "glam2": 0.25, "goth1": 2.25, "goth2": 2.0, "metal1": 0.5, "metal2": 0.25, "punk1": 0.25,
-            "rock1": 1.75, "rock2": 1.5}
+# eyeball (its distance from the eyeball's centre changes by < 0.15 in). The lever turns CharEyes'
+# lid tracking up as much: looking down at the look-at's limit the open lids hid up to 59% of
+# the eyeball at 2 radii back (sleepy eyes in game; GH2's eyeballs don't look down with them).
+# Per outfit, in eyeball radii: the least that hides >= 95% of the eyeball's front, else the
+# most hidden, with the eyeball poking through the skin no more than 0.1 in and the tracking
+# hiding (or baring, looking up) no more than 30% (tools/ghcheck/blink.py --sweep
+# 0,0.25,...,2.25 on the --eye-pivot lid build, 2026-11-23; past the pick the lid also
+# overshoots and shows the eyeball again). Unlisted: 0.
+EYE_BACK = {"alterna1": 0.75, "alterna2": 0.5, "deathmetal1": 1.0, "deathmetal2": 1.0, "glam1": 0.25,
+            "glam2": 0.25, "goth1": 1.0, "goth2": 1.5, "metal1": 0.5, "metal2": 0.25, "punk1": 0.25}
 EYE_BASE = "bone_{}-eye-base.mesh"
 EYE_MESH = re.compile(r"^(?:eye-?([LR])|([LR])-?eye)\.mesh$", re.I)
 CLOTH_PREFIX = "bone_hair_cloth_"   # cloth strands: still bone_hair_* for glTFMilo, told apart by tools

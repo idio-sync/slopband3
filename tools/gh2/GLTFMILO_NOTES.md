@@ -366,9 +366,16 @@ females' and deathmetal's hardly closed (16-35% of the eyeball hidden).
   band3 without the own-lengths hook would show the lids an inch or more off.
 - The blink angle is the game's and too small for GH2's wide-open lids turning about the eyeball
   (goth2 22% hidden, rock1 52%, deathmetal1 56%, metal1 80%). `EYE_BACK` moves each outfit's pivot
-  back along the head's forward axis (0.25-2.25 eyeball radii) so the lid travels further on a
-  longer lever while still sliding over the eyeball, picked by `tools/ghcheck/blink.py --sweep`
-  (the least that hides 95% within a 0.1 in eyeball poke; further back the lid overshoots).
+  back along the head's forward axis (0.25-1.5 eyeball radii) so the lid travels further on a
+  longer lever while still sliding over the eyeball, picked by `tools/ghcheck/blink.py --sweep`.
+  The lever turns CharEyes' lid tracking up just as much, and GH2's eyeballs (rigid on the
+  head) don't look down with the lid: at 2 radii back the open lids hid up to 59% of the
+  eyeball looking down at the look-at's limit, and in game goth2 sang with sleepy half-shut
+  eyes. So the pick is the least offset that hides 95% of the eyeball, else the most hidden,
+  within a 0.1 in eyeball poke and 30% tracking either way (the old drop-in's worst, rock1 32%).
+  The men shut (deathmetal 1.00, metal 0.98, punk 1.00, glam 1.00, funk 0.97, rockabill
+  0.9-0.99); the women's 16° blink still only half-closes (50-64%, against 22-67% before, the
+  old rock lids getting there by swinging out in front of the eye).
 - `--eye-pivot eyeball` (the fitted centre) hid less than GH2's own pivot everywhere (alterna1
   21% against 42%, metal1 68% against 80%).
 - Grim (a skull: lid bones, no eyeballs, nothing on the lids) keeps RB3's offsets; classic's eyes

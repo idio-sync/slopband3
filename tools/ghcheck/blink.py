@@ -236,6 +236,13 @@ def measure(ch, rig, lengths, back=0.0):
                 cut.append(render.render(items_with_eyes(ch, worlds, eye_meshes, focus=(cl, 1.8), no_hair=True),
                                          scam, SIZE,
                                          fov=26.0, title=f"L eye cut-away, blink {b:g}"))
+        # CharEyes' lid tracking turns the same lid when the eyes look down or up (GH2's eyeballs
+        # don't turn): how much of the eyeball the open lid hides at the pitch limits
+        cfg = rig.eye_settings(ch.gender)
+        for key, p in (("track_down", cfg["min_pitch"]), ("track_up", cfg["max_pitch"])):
+            ids = render.render(items_with_eyes(ch, posed_by[f"pitch{p:+.0f}_blink0"][0], eye_meshes,
+                                                focus=(cen, 6.0)), cam, SIZE, fov=26.0)
+            res[key] = round(1.0 - int(eye_pixels(ids).sum()) / vis[0.0], 3) if vis[0.0] else None
         res["cover"] = round(1.0 - vis[1.0] / vis[0.0], 3) if vis[0.0] else None
         res["cover_half"] = round(1.0 - vis[0.5] / vis[0.0], 3) if vis[0.0] else None
         res["visible_px"] = vis
@@ -246,12 +253,19 @@ def measure(ch, rig, lengths, back=0.0):
 
 COVER_ENOUGH = 0.95   # a blink that hides this much of the eyeball is shut
 POKE_MAX = 0.10       # in: the largest eyeball poke through the skin a pivot may cost
+TRACK_MAX = 0.30      # the share of the eyeball lid tracking may hide (or bare, looking up) with the
+                      # eyes open: the longer lever turns the tracking up too, and GH2's eyeballs
+                      # don't look down with the lid, so more reads as sleepy (the old drop-in's
+                      # worst was 0.32)
 
 
 def pick_back(rows):
-    """rows: [(back, cover, poke)]. The smallest offset that shuts the eye without poking more
-    than POKE_MAX, else the one that hides the most within it."""
-    ok = [r for r in rows if r[1] is not None and r[2] <= POKE_MAX]
+    """rows: [(back, cover, poke, track_down, track_up)]. The smallest offset that shuts the eye
+    without poking more than POKE_MAX or tracking more than TRACK_MAX, else the one that hides
+    the most within them."""
+    ok = [r for r in rows if r[1] is not None and r[2] <= POKE_MAX
+          and (len(r) < 4 or r[3] is None or (r[3] <= TRACK_MAX and -r[4] <= TRACK_MAX))]
+    ok = [r[:3] for r in ok]
     if not ok:
         return 0.0
     shut = [r for r in ok if r[1] >= COVER_ENOUGH]
@@ -271,10 +285,11 @@ def sweep(a):
         rows = []
         for k in backs:
             r = measure(ch, rig, lengths, back=k)
-            rows.append((k, r.get("cover"), round(r["poke"], 3), r.get("cover_half")))
-        best = pick_back([x[:3] for x in rows])
+            rows.append((k, r.get("cover"), round(r["poke"], 3), r.get("track_down"), r.get("track_up")))
+        best = pick_back(rows)
         out[prefab] = {"rows": rows, "pick": best}
-        print(f"{prefab:24s} pick {best:<5g} " + "  ".join(f"{k:g}:{c}/{p:.2f}" for k, c, p, _ in rows), flush=True)
+        print(f"{prefab:24s} pick {best:<5g} " + "  ".join(f"{k:g}:{c}/{p:.2f}/{d}/{u}" for k, c, p, d, u in rows),
+              flush=True)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, f"sweep_{label}.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
@@ -326,22 +341,24 @@ def main():
          "Per eye: pivot = the game's lid pivot from the eyeball's centre; slide = mean |change| of the upper "
          "lid's distance from the eyeball centre, open to closed (signed: - into the eyeball); cover = share of "
          "the eyeball's front pixels hidden when closed (half blink in brackets); poke = largest eyeball poke "
-         "through the skin over blink and look poses. Inches.", "",
-         "| character | " + " | ".join(f"{l} pivot L/R | {l} slide L/R (signed) | {l} cover (half) | {l} poke"
-                                       for l in labels) + " |",
-         "|---|" + "---:|---:|---:|---:|" * len(labels)]
+         "through the skin over blink and look poses; track = share of the eyeball the open lids hide "
+         "looking down / up at the look-at's pitch limits (CharEyes' lid tracking; - = bared). Inches.", "",
+         "| character | " + " | ".join(f"{l} pivot L/R | {l} slide L/R (signed) | {l} cover (half) | {l} poke | "
+                                       f"{l} track down/up" for l in labels) + " |",
+         "|---|" + "---:|---:|---:|---:|---:|" * len(labels)]
     for prefab in sorted(results):
         cells = []
         for l in labels:
             r = results[prefab].get(l)
             if not r:
-                cells += ["", "", "", ""]
+                cells += ["", "", "", "", ""]
                 continue
             e = r["eyes"]
             piv = "/".join(f"{e[s]['pivot']:.2f}" for s in "LR" if s in e)
             sl = "/".join(f"{e[s]['slide']:.2f} ({e[s]['slide_signed']:+.2f})" for s in "LR" if s in e and "slide" in e[s])
             cv = f"{r['cover']:.2f} ({r['cover_half']:.2f})" if r.get("cover") is not None else "-"
-            cells += [piv or "-", sl or "-", cv, f"{r['poke']:.2f}"]
+            tr = f"{r['track_down']:.2f}/{r['track_up']:.2f}" if r.get("track_down") is not None else "-"
+            cells += [piv or "-", sl or "-", cv, f"{r['poke']:.2f}", tr]
         L.append(f"| {prefab} | " + " | ".join(cells) + " |")
     with open(os.path.join(a.out, "blink.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
