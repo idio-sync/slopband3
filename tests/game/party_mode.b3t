@@ -5,12 +5,19 @@
 #   python tools/band3ctl.py --port <n> launch --fresh
 #   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
 #   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+#   python tools/band3ctl.py window --pid <band3's pid> offscreen
 #   python tools/band3ctl.py --port <n> run tests/game/party_mode.b3t
-# (Continue, not Customize Band, on the welcome hint.)
+# (Continue, not Customize Band, on the welcome hint.) The pause menu only
+# draws, and only closes again, in a restored window, hence `window offscreen`:
+# minimized, the second `bind pause_menu` leaves it open over the rest of the
+# run (the log has "Pause menu: opened" but no "Pause menu: closed").
 #
 # What to look for:
 # - party-off-*: the menus as without party mode: six main menu buttons, and
 #   PC Menu (and LAN Play while Liveless is on) in the Start menu.
+# - party-on-live: right as party mode turns on, with the cursor on Training:
+#   Play Now and Customize only, the cursor on one of them. The log says
+#   "Party mode: changed while the main menu shows; its buttons follow".
 # - party-on-main: Play Now and Customize only; the cursor on Play Now.
 # - party-on-bottom: five downs end on Customize (its menu opened by the green
 #   after them, still main_hub_screen), never on a hidden button: no Career,
@@ -19,12 +26,14 @@
 #   PC Menu or LAN Play. The log says "overshell: party mode takes out of
 #   options.lst: ..." with the entries taken out, and "Party mode: the main
 #   menu is Rock Band 3 Deluxe's" and "Party mode: 4 main menu button(s) hidden".
-# - party-again-main: everything back once party mode is off and the menu
-#   shows again.
+# - party-again-live, party-again-main: everything back right as party mode
+#   turns off, and still once the menu shows again.
 # Not covered here (the harness has no stick clicks): the controller chord
 # (both stick clicks) doing nothing while party mode is on, and still opening
 # the pause menu with it off. Escape (bind pause_menu) is checked: it still
-# opens band3's pause menu with party mode on.
+# opens band3's pause menu with party mode on: the log has "Pause menu: opened"
+# then "Pause menu: closed" (the harness's screenshot is the game's picture,
+# without the pause menu; `window shot <png>` has it).
 
 set party_mode false
 expect screen=main_hub_screen
@@ -66,10 +75,23 @@ sleep 300ms
 press up
 sleep 600ms
 
-# on, with the default list; the main menu changes as it next shows: into
-# Play Now's choices and back out
+# on, with the default list, with the cursor on Training: the main menu
+# changes at once, and the cursor leaves Training
+press down
+sleep 300ms
+press down
+sleep 600ms
 set party_hidden_items career;training;play_a_show;music_store;options;quit;pc_menu;lan_play
 set party_mode true
+sleep 1s
+screenshot party-on-live
+# and stays so as it shows again: up to Play Now, into its choices and back
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 600ms
 press green
 sleep 1500ms
 press red
@@ -122,8 +144,10 @@ screenshot party-on-pause-menu
 bind pause_menu
 sleep 1s
 
-# off again: everything back as the menu next shows
+# off again: everything back at once, and as the menu shows again
 set party_mode false
+sleep 1s
+screenshot party-again-live
 press green
 sleep 1500ms
 press red

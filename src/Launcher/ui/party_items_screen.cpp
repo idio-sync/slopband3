@@ -17,9 +17,8 @@ const char* Items(size_t count) { return count == 1 ? "item" : "items"; }
 
 // when a change to the item shows, for the panel
 std::string_view WhenItShows(std::string_view where) {
-    if (where == "Main menu" || where == "Play Now") {
-        return "A change shows the next time the main menu shows, or its menu changes.";
-    }
+    if (where == "Main menu") return "A change shows at once.";
+    if (where == "Play Now") return "A change shows the next time Play Now's choices open.";
     if (where == "Song pause") return "A change shows the next time a player opens the pause menu.";
     return "A change shows the next time a player opens their Start menu.";
 }

@@ -40,7 +40,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change the next time the main menu shows, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
+| `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
 
 ### More settings
 

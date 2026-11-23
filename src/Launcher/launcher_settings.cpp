@@ -307,8 +307,8 @@ constexpr Setting kSettings[] = {
      .about = "For a party or an event, where guests play and you have the keyboard: hides the "
               "menu items Party mode items lists, such as Career, Options, Quit and PC Menu, "
               "and stops the controller chord opening the pause menu while PC Menu is hidden. "
-              "Escape still opens the pause menu. Main menu buttons change the next time the "
-              "main menu shows; the players' Start menus the next time they open."},
+              "Escape still opens the pause menu. Main menu buttons change at once; the "
+              "players' Start menus the next time they open."},
 
     // Gameplay
     {.cvar = "song_speed", .category = kGameplay, .section = "Speed", .label = "Song speed",

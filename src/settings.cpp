@@ -516,8 +516,8 @@ REXCVAR_DEFINE_BOOL(party_mode, false, "Band3/Game",
     "keyboard: hides the menu items party_hidden_items lists (by default Career, Training, "
     "Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller "
     "chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. "
-    "Main menu buttons change the next time the main menu shows, the Start menu's entries "
-    "the next time it opens. Off shows everything again, and keeps the list");
+    "Main menu buttons change at once, the Start menu's entries the next time it opens. Off "
+    "shows everything again, and keeps the list");
 
 REXCVAR_DEFINE_STRING(party_hidden_items, band3::party::kDefaultList, "Band3/Game",
     "The menu items party_mode hides, separated by ';': career, training, play_a_show, "

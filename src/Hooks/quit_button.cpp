@@ -13,6 +13,8 @@
 #include "src/Game/Symbol.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/quit_button.h"
+#include "src/Test/game_state.h"
 #include "src/settings.h"
 
 // A Quit button on the main menu, under its bottom button (Play a Show on
@@ -157,7 +159,43 @@ bool Contains(const std::vector<std::string_view>& buttons, std::string_view but
     return std::find(buttons.begin(), buttons.end(), button) != buttons.end();
 }
 
+// BandUI's current screen, for RunFrame (keyboard_search.cpp has the same)
+constexpr uint32_t kTheBandUI = 0x82DFD2B0;       // BandUI object
+constexpr uint32_t kBandUI_CurrentScreen = 0x2C;  // UIScreen*
+constexpr uint32_t kUIScreen_Name = 0x18;         // Symbol (char*)
+
+bool MainMenuShowing(uint8_t* base) {
+    const uint32_t screen = REX_LOAD_U32(kTheBandUI + kBandUI_CurrentScreen);
+    const char* name = screen ? GuestString(base, REX_LOAD_U32(screen + kUIScreen_Name)) : nullptr;
+    return name && std::strcmp(name, "main_hub_screen") == 0;
+}
+
 }  // namespace
+
+namespace band3::quit_button {
+
+void RunFrame(PPCContext& ctx, uint8_t* base) {
+    // the settings as last seen; the first frame only takes them in, as the
+    // menu's Enter applies them when it first shows
+    static bool seen = false;
+    static bool last_on = false;
+    static std::string last_items;
+    const bool on = REXCVAR_GET(party_mode);
+    const std::string& items = REXCVAR_GET(party_hidden_items);
+    if (seen && on == last_on && items == last_items) return;
+    const bool first = !seen;
+    seen = true;
+    last_on = on;
+    last_items = items;
+    if (first || !MainMenuShowing(base)) return;
+    // top_menu false: on a submenu the buttons shown again come back with the
+    // panel's next UpdateStateView to its top level (MainMenuScript shows them
+    // only there)
+    ApplyParty(ctx, base, PartyHiddenButtons(ctx, base), false);
+    REXLOG_INFO("Party mode: changed while the main menu shows; its buttons follow");
+}
+
+}  // namespace band3::quit_button
 
 // MainHubPanel::Enter(MainHubPanel*)
 extern "C" REX_FUNC(MainHubPanel__Enter) {
