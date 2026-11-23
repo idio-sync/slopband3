@@ -458,6 +458,13 @@ strands and `hairphys.py patch` writes one RB3 CharHair (rev 11) per GH2 object.
   display cap holds it at ~31.7 fps, so a small cost wouldn't show); heaps at the song's
   start main 59.1 / 58.9 / 58.9 / 59.1 MB free, char 23.3 / 23.5 / 23.4 / 23.3: none
   measurable.
+- **At the console's rate** (2026-11-23): band3's `console_hair_physics` steps every CharHair
+  at the console's 30 a second (f = 30) at any frame rate; before, the in-game checks above ran
+  at up to 210 steps a second, which swings more. tools/ghcheck/clothsim.py at 30 against 60
+  for the 14 simulated outfits (`Desktop\rb-imports\physics_fix\gh_rate_table.txt`): inside,
+  ahead, swing and stretch within a few percent, faces past 3x 0-12 either way (glam1, goth2
+  and metal1 drums one or two more, glam2 and rockabill2 half as many). No outfit gets worse
+  than the rigid build where it wasn't already at 60, so the rules and physics stand.
 - **ghcheck** (own lengths, the 19, before = the rigid drop-in): scores change only where
   cloth got its own joints (glTFMilo's influence trimming with one more bone): alterna2 61.09
   -> 62.36, classic 22.24 -> 22.22, goth2 14.15 -> 14.14; total 1332.13 -> 1333.38. Classic's,
