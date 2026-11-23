@@ -53,6 +53,8 @@ enum class Control {
     kTestControllers,
     kVideosList,
     kCharactersList,
+    // the Party mode items screen (party_hidden_items), under party_mode
+    kPartyItems,
     // the Lights' test rows: which kit, then what to send it
     kLightsDevice,
     kLightsCheck,

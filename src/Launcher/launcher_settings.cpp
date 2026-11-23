@@ -302,6 +302,13 @@ constexpr Setting kSettings[] = {
               "only from the game's options menu."},
     {.cvar = "disable_metamusic", .category = kGame, .section = "Startup", .label = "Menu music",
      .widget = kCombo, .choices = kOnWhenFalse, .about = "The music behind the game's menus."},
+    {.cvar = "party_mode", .category = kGame, .section = "Party mode", .label = "Party mode",
+     .widget = kCheckbox,
+     .about = "For a party or an event, where guests play and you have the keyboard: hides the "
+              "menu items Party mode items lists, such as Career, Options, Quit and PC Menu, "
+              "and stops the controller chord opening the pause menu while PC Menu is hidden. "
+              "Escape still opens the pause menu. Main menu buttons change the next time the "
+              "main menu shows; the players' Start menus the next time they open."},
 
     // Gameplay
     {.cvar = "song_speed", .category = kGameplay, .section = "Speed", .label = "Song speed",

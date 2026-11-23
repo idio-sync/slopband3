@@ -1,0 +1,137 @@
+# Party mode (src/Game/party_mode.h): the main menu and the overshell with it
+# off, then on with its default list, then off again. Starts on the main menu
+# (main_hub_screen), with player 1 joined, the cursor on Play Now and no menu
+# open, as quit_button.b3t, on Rock Band 3 Deluxe:
+#   python tools/band3ctl.py --port <n> launch --fresh
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> "press down; sleep 500ms; press green until screen=main_hub_screen timeout=20s"
+#   python tools/band3ctl.py --port <n> run tests/game/party_mode.b3t
+# (Continue, not Customize Band, on the welcome hint.)
+#
+# What to look for:
+# - party-off-*: the menus as without party mode: six main menu buttons, and
+#   PC Menu (and LAN Play while Liveless is on) in the Start menu.
+# - party-on-main: Play Now and Customize only; the cursor on Play Now.
+# - party-on-bottom: five downs end on Customize (its menu opened by the green
+#   after them, still main_hub_screen), never on a hidden button: no Career,
+#   Training or Play a Show menu, no Quit screen.
+# - party-on-overshell: the Start menu without Options (overshell_game_options),
+#   PC Menu or LAN Play. The log says "overshell: party mode takes out of
+#   options.lst: ..." with the entries taken out, and "Party mode: the main
+#   menu is Rock Band 3 Deluxe's" and "Party mode: 4 main menu button(s) hidden".
+# - party-again-main: everything back once party mode is off and the menu
+#   shows again.
+# Not covered here (the harness has no stick clicks): the controller chord
+# (both stick clicks) doing nothing while party mode is on, and still opening
+# the pause menu with it off. Escape (bind pause_menu) is checked: it still
+# opens band3's pause menu with party mode on.
+
+set party_mode false
+expect screen=main_hub_screen
+sleep 1s
+screenshot party-off-main
+
+# off: down five times is Quit, which asks first; Keep Rockin' goes back
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+press green until screen=confirm_exit_game_screen timeout=10s
+sleep 1s
+press down
+sleep 500ms
+press green until screen=main_hub_screen timeout=10s
+sleep 1s
+# the Start menu, with PC Menu
+press start
+sleep 1500ms
+screenshot party-off-overshell
+press red
+sleep 1s
+# back to Play Now
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 600ms
+
+# on, with the default list; the main menu changes as it next shows: into
+# Play Now's choices and back out
+set party_hidden_items career;training;play_a_show;music_store;options;quit;pc_menu;lan_play
+set party_mode true
+press green
+sleep 1500ms
+press red
+sleep 2s
+expect screen=main_hub_screen
+screenshot party-on-main
+
+# down past every hidden button: the bottom shown one is Customize, and up
+# again is Play Now
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 600ms
+screenshot party-on-bottom
+press green
+sleep 2s
+expect screen=main_hub_screen
+screenshot party-on-bottom-picked
+press red
+sleep 1500ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 600ms
+screenshot party-on-top
+
+# the Start menu, without Options, PC Menu or LAN Play
+press start
+sleep 1500ms
+screenshot party-on-overshell
+press red
+sleep 1s
+
+# the host's way in: Escape still opens band3's pause menu
+bind pause_menu
+sleep 1500ms
+screenshot party-on-pause-menu
+bind pause_menu
+sleep 1s
+
+# off again: everything back as the menu next shows
+set party_mode false
+press green
+sleep 1500ms
+press red
+sleep 2s
+expect screen=main_hub_screen
+screenshot party-again-main
+press start
+sleep 1500ms
+screenshot party-again-overshell
+press red
+sleep 1s

@@ -5,6 +5,9 @@
 #include <rex/types.h>
 #include <cstdint>
 #include <cstring>
+#include <algorithm>
+#include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -13,22 +16,29 @@
 #include "src/Game/Symbol.h"
 #include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
+#include "src/Game/party_mode.h"
 #include "src/Hooks/overshell_power_off.h"
 #include "src/Net/lan_play.h"
 #include "src/Net/online_hooks.h"
+#include "src/settings.h"
 
 // The overshell's PC Menu (src/Game/overshell_pc_menu.h) and LAN Play
 // (src/Game/overshell_lan_play.h): added to a player's options as the script
 // hands them to options.lst, and answered when picked, in the game's code, so
 // RB3's scripts and Rock Band 3 Deluxe's need nothing. The list then shows as
 // many rows as the slot's frame holds and scrolls past them
-// (overshell::OptionsRows).
+// (overshell::OptionsRows). Party mode (src/Game/party_mode.h) takes the
+// entries it hides out of the same arrays first, and out of game_options.lst's.
 // rb3-xenon, src/system/ui/UIList.cpp (OnSetData) and
 // src/band3/meta_band/OvershellSlot.cpp (OnMsg(const UIComponentSelectMsg&)).
 
 extern "C" void __imp__UIList__OnSetData(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__OvershellSlot__OnMsg_825DAD58(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(DataArray__Insert);
+// DataArray::Remove(this, int index): its other overload, Remove(const
+// DataNode&) at 0x8274C4E0, finds the node and branches here with its index
+REX_EXTERN(DataArray__Remove_8274C368);
+#define DataArray__Remove DataArray__Remove_8274C368
 REX_EXTERN(UIList__SelectedSym);
 REX_EXTERN(RTDynamicCast);
 REX_EXTERN(Synth__Play);
@@ -95,11 +105,12 @@ int Size(uint8_t* base, uint32_t array) {
 }
 
 // the array a (<list> set_data <array> ...) message gives: a literal one, or
-// a variable's ($options, as both scripts have it), without running anything
-uint32_t SetDataArray(uint8_t* base, uint32_t msg) {
+// a variable's ($options, as both scripts have it), without running anything;
+// `variable_only`: only a variable's, which the script made afresh
+uint32_t SetDataArray(uint8_t* base, uint32_t msg, bool variable_only = false) {
     if (Size(base, msg) < 3) return 0;
     const band3::DataNode& node = Nodes(base, msg)[2];
-    if (node.type == band3::kDataArray) return node.value;
+    if (node.type == band3::kDataArray) return variable_only ? 0u : static_cast<uint32_t>(node.value);
     if (node.type != band3::kDataVar || !node.value) return 0;
     auto* var = reinterpret_cast<const band3::DataNode*>(REX_RAW_ADDR(node.value));
     return var->type == band3::kDataArray ? static_cast<uint32_t>(var->value) : 0;
@@ -198,18 +209,57 @@ void FitRows(PPCContext& ctx, uint8_t* base, uint32_t list) {
     REXLOG_DEBUG("overshell: options list shows {} rows (was {})", rows, shown);
 }
 
+// Party mode's entries out of a list the script built for this set_data
+// ($options, made afresh each time, so the script's own arrays stay whole)
+void RemovePartyEntries(PPCContext& ctx, uint8_t* base, std::string_view name, uint32_t array,
+                        const band3::party::Hidden& hidden) {
+    const std::vector<std::string_view> entries = Entries(base, array);
+    const std::vector<size_t> remove = band3::party::EntriesToRemove(name, entries, hidden);
+    // said once for each list's set of entries taken out, not every update
+    static std::unordered_map<std::string, std::string> said;
+    std::string taken;
+    for (const size_t index : remove) taken += (taken.empty() ? "" : " ") + std::string(entries[index]);
+    if (std::string& last = said[std::string(name)]; last != taken) {
+        last = taken;
+        if (!taken.empty()) REXLOG_INFO("overshell: party mode takes out of {}: {}", name, taken);
+    }
+    for (const size_t index : remove) {
+        // DataArray::Remove(this, int index)
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = array;
+        call.r4.u64 = index;
+        DataArray__Remove(call, base);
+    }
+}
+
+// the Options the overshell's Options entry opens: game_options.lst, with one
+// of setup_game_options_list's own entries
+bool IsGameOptions(std::string_view name, std::span<const std::string_view> entries) {
+    return name == "game_options.lst" &&
+           std::ranges::find(entries, std::string_view("overshell_av_settings")) != entries.end();
+}
+
 void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
     const std::string_view name = ObjectName(base, ObjectOf(base, list));
+    const band3::party::Hidden hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items));
+    if (name == "game_options.lst" && hidden.Any()) {
+        const uint32_t array = SetDataArray(base, msg, true);
+        if (array && IsGameOptions(name, Entries(base, array))) {
+            RemovePartyEntries(ctx, base, name, array, hidden);
+        }
+        return;
+    }
     if (name != band3::overshell::kOptionsList) return;
     const uint32_t array = SetDataArray(base, msg);
     if (!array) return;
     if (!band3::overshell::IsOvershellOptions(name, Entries(base, array))) return;
+    if (hidden.Any() && SetDataArray(base, msg, true)) RemovePartyEntries(ctx, base, name, array, hidden);
 
     // LAN Play below Play Online first, then PC Menu above Leave, each placed
-    // in the array as it is by then
+    // in the array as it is by then; neither while party mode hides it
     const bool lan_running = band3::online::Liveless() && band3::lan::Running();
     if (const auto index = band3::overshell_lan_play::LanPlayIndex(Entries(base, array), lan_running);
-        index && InsertSymbol(ctx, base, array, *index, LanPlaySymbol(ctx, base))) {
+        index && !hidden("lan_play") && InsertSymbol(ctx, base, array, *index, LanPlaySymbol(ctx, base))) {
         static bool logged = false;
         if (!logged) {
             logged = true;
@@ -217,7 +267,7 @@ void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
         }
     }
     if (const auto index = band3::overshell::PcMenuIndex(Entries(base, array));
-        index && InsertSymbol(ctx, base, array, *index, PcMenuSymbol(ctx, base))) {
+        index && !hidden("pc_menu") && InsertSymbol(ctx, base, array, *index, PcMenuSymbol(ctx, base))) {
         static bool logged = false;
         if (!logged) {
             logged = true;

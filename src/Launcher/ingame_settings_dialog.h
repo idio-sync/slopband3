@@ -24,6 +24,7 @@
 #include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
+#include "ui/party_items_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 
@@ -162,6 +163,8 @@ private:
         // the Music Videos screen, over the game
         kVideos,
         kCharacters,
+        // the Party mode items screen
+        kPartyItems,
         // the Liveless Rooms menu
         kRooms,
         // the sign-in screen the game asked for, or the pause menu's Profiles
@@ -229,6 +232,7 @@ private:
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
+    std::unique_ptr<ui::PartyItemsScreen> party_items_;
     std::unique_ptr<ui::RoomsScreen> rooms_;
     std::unique_ptr<ui::ProfilesScreen> profiles_;
     // the profiles were opened by the game's Sign In, not the pause menu

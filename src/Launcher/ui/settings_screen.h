@@ -68,6 +68,7 @@ struct SettingsScreenHost {
     std::function<void()> test_controllers;
     std::function<void()> videos_list;
     std::function<void()> characters_list;
+    std::function<void()> party_items;
     // the Game data folder row opens Find Rock Band 3 (the launcher's)
     std::function<void()> find_game;
     // in game: restarts band3 now, for changes that wait for the next start

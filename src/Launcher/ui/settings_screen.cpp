@@ -256,6 +256,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
+        case Control::kPartyItems:
         case Control::kSdkSettings: return "Open";
         case Control::kLightsDevice: {
             if (!lights_target_) return "All kits";
@@ -609,6 +610,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kCharactersList:
         if (delta == 0 && host_.characters_list) host_.characters_list();
+        break;
+    case Control::kPartyItems:
+        if (delta == 0 && host_.party_items) host_.party_items();
         break;
     case Control::kSdkSettings:
         if (delta == 0) AskSdkPage();
@@ -1596,6 +1600,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         const bool action = r.kind == RowKind::kControl &&
                             (r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
+                             r.control == Control::kPartyItems ||
                              r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
@@ -1812,6 +1817,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kCharactersList:
             about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
                     "want appearing in the game.";
+            break;
+        case Control::kPartyItems:
+            about = "Which menu items party mode hides: main menu buttons, entries in the players' "
+                    "Start menus, and the song pause's Quit and Restart. Kept for next time.";
             break;
         case Control::kProfile:
             about = row.label + "'s band, career and characters are in a save of its own. A renames "

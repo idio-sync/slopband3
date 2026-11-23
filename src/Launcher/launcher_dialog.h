@@ -20,6 +20,7 @@
 #include "ui/hub_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
+#include "ui/party_items_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 #include "ui/widget_gallery.h"
@@ -108,6 +109,7 @@ private:
         kTestControllers,
         kVideos,
         kCharacters,
+        kPartyItems,
     };
     void ShowHub();
     // shows a screen (Settings at `category`)
@@ -199,6 +201,7 @@ private:
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
+    std::unique_ptr<ui::PartyItemsScreen> party_items_;
     std::unique_ptr<ui::WidgetGallery> gallery_;
     bool show_gallery_ = false;
 

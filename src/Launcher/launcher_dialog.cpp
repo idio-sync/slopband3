@@ -157,6 +157,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .test_controllers = [this] { Pick(ui::HubItem::kTestControllers); },
             .videos_list = [this] { Pick(ui::HubItem::kMusicVideos); },
             .characters_list = [this] { Open(View::kCharacters); },
+            .party_items = [this] { Open(View::kPartyItems); },
             .find_game = [this] { Pick(ui::HubItem::kFindGame); },
             .go_back_commit = [this] { return go_back_commit_; },
             .go_back = [this] { AskGoBack(); },
@@ -221,6 +222,22 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .game_data_root = host_.game_data_root,
                     .back = [this] { Back(View::kCharacters); },
                     .back_label = [this] { return BackLabel(View::kCharacters); },
+                    .play = [this] { Play(); },
+                });
+    party_items_ = std::make_unique<ui::PartyItemsScreen>(
+        *skin_, ui::PartyItemsHost{
+                    .on = [this] { return AsBool(model_.Value("party_mode")); },
+                    .set_on =
+                        [this](bool on) {
+                            if (model_.Set("party_mode", on ? "true" : "false")) Save();
+                        },
+                    .list = [this] { return model_.Value("party_hidden_items"); },
+                    .set_list =
+                        [this](const std::string& list) {
+                            if (model_.Set("party_hidden_items", list)) Save();
+                        },
+                    .back = [this] { Back(View::kPartyItems); },
+                    .back_label = [this] { return BackLabel(View::kPartyItems); },
                     .play = [this] { Play(); },
                 });
     gallery_ = std::make_unique<ui::WidgetGallery>(*skin_);
@@ -532,6 +549,7 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
     case View::kTestControllers: controllers_->Show(); break;
     case View::kVideos: videos_->Show(); break;
     case View::kCharacters: characters_->Show(); break;
+    case View::kPartyItems: party_items_->Show(); break;
     }
     view_ = view;
 }
@@ -555,6 +573,7 @@ std::string LauncherDialog::BackLabel(View from) const {
     case View::kSettings: return "Back to Settings";
     case View::kVideos: return "Back to Music Videos";
     case View::kCharacters: return "Back to Characters";
+    case View::kPartyItems: return "Back to Party mode items";
     case View::kTestControllers: return "Back to Test Controllers";
     case View::kFindGame: return "Back to Find Rock Band 3";
     case View::kHub: break;
@@ -664,6 +683,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kTestControllers: controllers_->Draw(io, pads); break;
             case View::kVideos: videos_->Draw(io, pads, false); break;
             case View::kCharacters: characters_->Draw(io, pads, false); break;
+            case View::kPartyItems: party_items_->Draw(io, pads, false); break;
             }
         } else {
             // nothing of the launcher's records once Play is pressed: the

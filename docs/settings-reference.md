@@ -36,12 +36,19 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `autosave`<br>Autosave | `true` | `true`, `false` | Let the game autosave profiles, after songs and setlist edits. Off, they're only saved from the options menu, e.g. to test with autoplay without touching your profile |
 | `disable_metamusic`<br>Menu music | `false` | `true`, `false` | Disable the background menu music *Applies at the next start.* |
 
+### Party mode
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change the next time the main menu shows, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
+
 ### More settings
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `favorite_characters` | *(empty)* | text | Characters listed under Favorites at the top of the overshell's character list, as well as in their own section. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it (X on a character). A hidden character stays hidden |
 | `hidden_characters` | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
+| `party_hidden_items` | `career;training;play_a_show;music_store;options;quit;pc_menu;lan_play` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, lan_play, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
 
 ## Gameplay
 
