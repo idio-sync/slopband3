@@ -41,6 +41,12 @@ constexpr std::string_view kBand3OwnedSdkSettings[] = {
     "query_occlusion_fake_sample_count",
 };
 
+// band3's settings a screen of their own sets (lists of names, no use as a text
+// field): the Characters screen (Game > Characters) and the Party mode items
+// screen (under party_mode)
+constexpr std::string_view kScreenOwnedSettings[] = {"hidden_characters", "favorite_characters",
+                                                     "party_hidden_items"};
+
 // where a registry category's rows go: the first that starts it
 struct RegistryPlace {
     std::string_view prefix;
@@ -129,6 +135,8 @@ GeneratedRows::GeneratedRows(std::span<const RegistryCvar> registry,
         if (FindSetting(table, cvar.name)) continue;
         if (std::ranges::find(kDroppedBinds, cvar.name) != std::end(kDroppedBinds)) continue;
         if (std::ranges::find(kBand3OwnedSdkSettings, cvar.name) != std::end(kBand3OwnedSdkSettings))
+            continue;
+        if (std::ranges::find(kScreenOwnedSettings, cvar.name) != std::end(kScreenOwnedSettings))
             continue;
         if (auto place = PlaceFor(cvar.category)) placed.push_back({&cvar, std::move(*place)});
     }
