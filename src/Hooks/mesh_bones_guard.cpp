@@ -17,6 +17,7 @@
 #include <string>
 
 extern "C" void __imp__DxMesh__SetTransforms(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__RndMesh__SetKeepMeshData(PPCContext& ctx, uint8_t* base);
 
 namespace {
 
@@ -81,4 +82,24 @@ extern "C" REX_FUNC(DxMesh__SetTransforms) {
         }
     }
     __imp__DxMesh__SetTransforms(ctx, base);
+}
+
+// RndMesh::SetKeepMeshData(RndMesh*, bool). BandCharacter::SyncObjects, out of
+// the closet, empties the character's MeshDeform list (BandCharacter +0x684),
+// calling deform->Mesh()->SetKeepMeshData(false) and deleting each deform, and
+// never checks the mesh. A deform whose mesh is gone (its ObjPtr nulled) read
+// guest 0x135 there (crash 2026-11-23, prefab_classic_vocals18 loading from the
+// overshell character list). A null mesh is skipped instead; the deform is
+// still deleted after. The caller is logged once.
+extern "C" REX_FUNC(RndMesh__SetKeepMeshData) {
+    if (!ctx.r3.u32) {
+        static std::mutex mutex;
+        static std::set<uint32_t> logged;
+        std::lock_guard lock(mutex);
+        if (logged.insert(static_cast<uint32_t>(ctx.lr)).second)
+            REXLOG_WARN("RndMesh::SetKeepMeshData on no mesh (a MeshDeform whose mesh is gone), called from {:08X}; skipped",
+                        static_cast<uint32_t>(ctx.lr));
+        return;
+    }
+    __imp__RndMesh__SetKeepMeshData(ctx, base);
 }
