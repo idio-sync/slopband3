@@ -420,6 +420,7 @@ void AddClassicCharacters(PPCContext& ctx, uint8_t* base, uint32_t prefabs) {
 struct Sidecar {
     std::vector<band3::custom_character_lengths::Joint> joints;
     std::optional<float> blink_scale;
+    std::optional<band3::custom_character_lengths::DrumSeat> drum_seat;
 };
 std::mutex g_lengths_mutex;
 std::map<std::string, std::shared_ptr<const Sidecar>> g_lengths;
@@ -438,13 +439,14 @@ std::shared_ptr<const Sidecar> CharacterSidecar(const std::string& name) {
             REXLOG_WARN("Custom character: {} doesn't start with \"{}\", so it's not used", path, lengths::kMagic);
         } else {
             if (parsed.bad_lines) {
-                REXLOG_WARN("Custom character: {} lines of {} aren't \"bone_<name>.mesh x y z\" or \"{} <{}..{}>\", "
-                            "so they're skipped",
+                REXLOG_WARN("Custom character: {} lines of {} aren't \"bone_<name>.mesh x y z\", \"{} <{}..{}>\" or "
+                            "\"{} <forward> <down>\", so they're skipped",
                             parsed.bad_lines, path, lengths::kBlinkScale, lengths::kMinBlinkScale,
-                            lengths::kMaxBlinkScale);
+                            lengths::kMaxBlinkScale, lengths::kDrumSeat);
             }
-            if (!parsed.joints.empty() || parsed.blink_scale) {
-                sidecar = std::make_shared<const Sidecar>(Sidecar{std::move(parsed.joints), parsed.blink_scale});
+            if (!parsed.joints.empty() || parsed.blink_scale || parsed.drum_seat) {
+                sidecar = std::make_shared<const Sidecar>(
+                    Sidecar{std::move(parsed.joints), parsed.blink_scale, parsed.drum_seat});
             }
         }
     }
@@ -506,10 +508,20 @@ bool ApplyOwnLengths(PPCContext& ctx, uint8_t* base, uint32_t character) {
 // `rb3`: the throne doesn't move with leg length, so the own factor sank short-
 // legged characters into it (Pandora, 5.3 in) and floated long-legged ones over
 // it (Grim Ripper, 4.8 in); the pedal IK takes the feet down to the pedals.
+// But the kick foot stays where the drum clips' FK leg puts it (the hi-hat foot
+// is IK'd onto its pedal): from RB3's seat a short-legged character's kick foot
+// hovered over the pedal (GH3 Midori's toe 3.45 in up, RB3-length legs' 1.3).
+// Its sidecar's drum_seat moves it forward and down by that much (`seat`).
+// The clips set the pelvis every frame and CharIKScale::Poll scales it in
+// place; `written` is the position the move last left, so a frame no clip set
+// it isn't moved twice.
 struct SeatScale {
     uint32_t character;
     float own;
     float rb3;
+    std::optional<band3::custom_character_lengths::DrumSeat> seat;
+    std::optional<band3::custom_character_lengths::Vec3> written;
+    band3::custom_character_lengths::Vec3 unmoved;
 };
 std::mutex g_seat_mutex;
 std::unordered_map<uint32_t, SeatScale> g_seat_scales;
@@ -702,9 +714,12 @@ extern "C" REX_FUNC(CharIKScale__CaptureAfter) {
     const bool own = ApplyOwnLengths(ctx, base, character);
     SetBlinkScale(ctx, base, character);
     __imp__CharIKScale__CaptureAfter(ctx, base);
+    const char* name = own ? CustomCharacterOf(base, character) : nullptr;
+    const auto sidecar = name ? CharacterSidecar(name) : nullptr;
     std::lock_guard lock(g_seat_mutex);
     if (own && dest && before != 0.0f) {
-        g_seat_scales[scale] = {character, LoadF32(base, scale + kCharIKScale_Scale), deformed / before};
+        g_seat_scales[scale] = {character, LoadF32(base, scale + kCharIKScale_Scale), deformed / before,
+                                sidecar ? sidecar->drum_seat : std::nullopt, std::nullopt, {}};
     } else {
         g_seat_scales.erase(scale);
     }
@@ -724,6 +739,23 @@ extern "C" REX_FUNC(CharIKScale__Poll) {
             found = true;
         }
     }
+    namespace lengths = band3::custom_character_lengths;
+    const uint32_t dest = found ? Load32(base, scale + kCharIKScale_Dest) : 0;
+    auto load_pos = [&](uint32_t t) {
+        return lengths::Vec3{LoadF32(base, t + kTrans_LocalPos), LoadF32(base, t + kTrans_LocalPos + 4),
+                             LoadF32(base, t + kTrans_LocalPos + 8)};
+    };
+    auto store_pos = [&](uint32_t t, const lengths::Vec3& v) {
+        Store32(base, t + kTrans_LocalPos, std::bit_cast<uint32_t>(v.x));
+        Store32(base, t + kTrans_LocalPos + 4, std::bit_cast<uint32_t>(v.y));
+        Store32(base, t + kTrans_LocalPos + 8, std::bit_cast<uint32_t>(v.z));
+    };
+    auto same = [](const lengths::Vec3& a, const lengths::Vec3& b) {
+        return std::bit_cast<uint32_t>(a.x) == std::bit_cast<uint32_t>(b.x) &&
+               std::bit_cast<uint32_t>(a.y) == std::bit_cast<uint32_t>(b.y) &&
+               std::bit_cast<uint32_t>(a.z) == std::bit_cast<uint32_t>(b.z);
+    };
+    bool move_seat = false;
     if (found && InIKScaleList(base, seat.character, scale)) {
         const char* part = GuestStr(base, Load32(base, seat.character + kBandCharacter_InstrumentType));
         const bool seated = part && std::strcmp(part, "drum") == 0;
@@ -737,8 +769,39 @@ extern "C" REX_FUNC(CharIKScale__Poll) {
             }
         }
         Store32(base, scale + kCharIKScale_Scale, std::bit_cast<uint32_t>(seated ? seat.rb3 : seat.own));
+        move_seat = seated && seat.seat && dest;
+        if (dest && seat.written && same(load_pos(dest), *seat.written)) {
+            // no clip set the pelvis since the last move: put it back as the game left it
+            store_pos(dest, seat.unmoved);
+        }
     }
     __imp__CharIKScale__Poll(ctx, base);
+    if (!found) return;
+    std::lock_guard lock(g_seat_mutex);
+    const auto it = g_seat_scales.find(scale);
+    if (it == g_seat_scales.end()) return;
+    if (!move_seat) {
+        it->second.written.reset();
+        return;
+    }
+    const lengths::Vec3 unmoved = load_pos(dest);
+    const lengths::Vec3 moved = lengths::SeatedPelvis(unmoved, *seat.seat);
+    store_pos(dest, moved);
+    if (!base[dest + kTrans_Dirty]) {
+        PPCContext call = CallContext(ctx, 0x400);
+        call.r3.u64 = dest;
+        RndTransformable__SetDirty_Force(call, base);
+    }
+    it->second.unmoved = unmoved;
+    it->second.written = moved;
+    static std::mutex logged_mutex;
+    static std::set<uint32_t> logged;
+    std::lock_guard log_lock(logged_mutex);
+    if (logged.insert(seat.character).second) {
+        const char* name = CustomCharacterOf(base, seat.character);
+        REXLOG_INFO("Custom character: {} sits {:g} in forward and {:g} in down on drums, so its kick foot reaches the pedal",
+                    name ? name : "?", seat.seat->forward, seat.seat->down);
+    }
 }
 
 extern "C" REX_FUNC(CharIKScale__dt) {

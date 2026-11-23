@@ -22,7 +22,8 @@ glTFMilo's white). Then gh2_meta.py's portraits, head-hidden BandCharDescs and n
   char/main/custom/characters/gen/prefab_gh2_<dir>.lengths     its own bone lengths (lengths.py,
                                                                --lengths full|partial|none; its
                                                                pelvis height stood on the floor by
-                                                               tools/ghcheck/ownlen.py's floor), then
+                                                               tools/ghcheck/ownlen.py's floor; a
+                                                               drum_seat from its pedals), then
                                                                the eye-bases' offsets (--eye-pivot:
                                                                the lids turn about GH2's own pivot)
   char/main/custom/characters/names_gh2.txt                   names shown
@@ -108,7 +109,33 @@ def write_lengths(glb, prefab, gender_, skel_path, how, out, extra=None, blink_s
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest", blink_scale=blink_scale)
     floor_pelvis(dst, prefab, gender_)
+    drum_seat(dst, prefab, gender_)
     return dst
+
+
+def _ownlen():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "ghcheck_ownlen", os.path.join(os.path.dirname(HERE), "ghcheck", "ownlen.py"))
+    ownlen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ownlen)
+    return ownlen
+
+
+def drum_seat(sidecar, prefab, gender_):
+    """tools/ghcheck/ownlen.py's pedals: if from RB3's seat (band3 keeps it on drums) the kick
+    foot, which stays where the clips' FK leg puts it, lands off the pedal, the sidecar's
+    drum_seat line (band3 moves the seated drummer that far forward and down). Needs RB3's clips;
+    without them nothing is added."""
+    try:
+        r = _ownlen().pedals(sidecar, gender_, write=True)
+    except Exception as e:  # noqa: BLE001 - optional step
+        print(f"  {prefab}: pedal check skipped ({type(e).__name__}: {e})", flush=True)
+        return None
+    if r and r["seat"]:
+        print(f"  {prefab}: RB3's FK kick toe - its own {r['offset']}; drum seat {r['seat'][0]:+.2f} in forward, "
+              f"{r['seat'][1]:+.2f} in down", flush=True)
+    return r
 
 
 def floor_pelvis(sidecar, prefab, gender_):

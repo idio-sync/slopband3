@@ -6,6 +6,7 @@ usage: python -I tools/ghcheck/ownlen.py measure [prefab ...] [--out DIR] [--job
        python -I tools/ghcheck/ownlen.py sheets PREFAB ... [--out DIR] [--base DIR]
        python -I tools/ghcheck/ownlen.py report [--out DIR] [--base DIR]
        python -I tools/ghcheck/ownlen.py floor [prefab ...] [--write]
+       python -I tools/ghcheck/ownlen.py pedals [prefab ...] [--write]
 
 The tearing itself is check.py's (check.py --lengths full|partial --out <out>/full|partial);
 `measure` adds, per body clip frame (poses.body_poses, the four instruments and their dircut
@@ -24,6 +25,9 @@ Worst over the clip frames (and the median). <out>/measure.json, <out>/ownlen.md
 `floor`: the lowest posed vertex over the standing clips on each drop-in sidecar; with
 --write, a sidecar whose median is more than 1 in off the floor gets the bone_pelvis z that
 stands it on it (tools/gh2/dropin.py runs this on each sidecar it writes).
+`pedals`: where a seated drummer's FK kick foot lands against RB3's (band3 keeps RB3's seat); with
+--write, a sidecar whose kick foot lands off it gets the drum_seat line (forward, down) band3 moves its
+seat by (tools/gh2/dropin.py runs this too).
 """
 import argparse
 import concurrent.futures as cf
@@ -456,6 +460,101 @@ def floor(sidecar, milo, prefab, gender, tolerance=FLOOR_TOLERANCE, write=False,
     return out
 
 
+# ---- pedals: where a seated drummer sits so its kick foot lands on the pedal -----------------
+#
+# band3 keeps RB3's pelvis height on drums (the throne doesn't move with leg length). Measured in
+# game (2026-11-23, band3 with the sidecars, small_club_15, 20th Century Boy, the drummer's bones
+# and the drum rigging's toe targets read through /execute 40 times a second for 20-25 s): the
+# hi-hat foot sits on its target (left_foot.ikhand), but the kick foot stays where the clips' FK
+# leg puts it (knee bent 123-143 degrees; right_foot.ikhand has weight 1 and stretch on, yet the
+# drum_kick clips' own R thigh/knee/ankle channels leave it there). On GH3 Midori's short legs
+# the kick toe hovered 3.45 in over the pedal and 0.9 in behind it; GH3 Casey's (her legs RB3's
+# length) 1.3 in over it (the toe joint lies inside the shoe) and 0.5 in in front.
+# So the kick foot has to come down as far as RB3's own FK foot does from the seat: the seat moves
+# down by the height of the character's FK kick toe over RB3's (median over RB3's seated drum
+# clip frames, its own lengths, RB3's seat): Midori 2.1 in (the game asks 3.45 less the toe
+# joint's 1.3 = 2.15), Casey 0.1 (game: 0). Only down, and at most SEAT_DOWN_MAX: the
+# short-legged hover was the quirk, and a seat moved up would float the hips over the throne;
+# lowering it sinks them into it, which RB3 itself does to its shorter builds (CharIKScale
+# scales the drum clips' pelvis height too) and which the seat kept at RB3's height was against
+# (Pandora 5.3 in on her own legs' scale). Forward is left alone: the offline model's
+# forward/back offsets (RB3's FK toe 4.8-6.4 in ahead of the pedal for the two women measured)
+# don't hold across characters, and the game put both toes within 0.9 in of the pedal that way.
+SEATED_Z = 33.0          # a drum clip frame with the pelvis higher than this stands (no pedals)
+SEAT_DOWN_MAX = 3.0      # inches the seat may sink
+SEAT_MIN = 0.5           # less than this isn't written
+
+
+def kick_offset(gender, lengths, rig=None, cache=None):
+    """Median over RB3's seated drum clip frames of RB3's FK kick toe less the character's on
+    `lengths`, both at RB3's seat (character root frame: x right, y forward, z up); None without
+    seated frames."""
+    rig = rig or rig_mod.Rig()
+    cache = cache or poses_mod.ClipCache()
+    rest = rb3clip.apply_channels(rig.rest, rig._deform[gender].channel_values(0))
+    own = rig.with_lengths(rest, lengths)
+    d = []
+    for _, _, _, vals, _, _ in poses_mod.body_poses(gender, cache, sets_per_inst=40, clips_per_set=4,
+                                                     frames_per_clip=4, dircut_files=0, instruments=("drum",)):
+        wr = rig.worlds(rb3clip.apply_channels(rest, vals))
+        if wr[b("pelvis")][3, 2] > SEATED_Z:
+            continue
+        wo = rig.worlds(rb3clip.apply_channels(own, vals))
+        d.append(wr[b("R-toe")][3, :3] - wo[b("R-toe")][3, :3])
+    return np.median(np.array(d), axis=0) if d else None
+
+
+def seat_for(offset):
+    """(forward, down) for a kick toe offset (kick_offset): down by how much higher the
+    character's toe is, at most SEAT_DOWN_MAX; None under SEAT_MIN (or a lower toe)."""
+    d = float(min(-offset[2], SEAT_DOWN_MAX))
+    if d < SEAT_MIN:
+        return None
+    return 0.0, round(d, 2)
+
+
+def pedals(sidecar, gender, write=False, rig=None):
+    """The sidecar's drum_seat (band3 moves a seated drummer by it): {"offset" (kick_offset),
+    "seat" ((forward, down) or None)}; `write` puts the line in (or takes an old one out)."""
+    lm = lengths_mod()
+    L = lm.read(sidecar)
+    if b("pelvis") not in L:
+        return None
+    off = kick_offset(gender, L, rig)
+    if off is None:
+        return None
+    seat = seat_for(off)
+    out = {"offset": [round(float(x), 2) for x in off], "seat": seat}
+    if write:
+        with open(sidecar, encoding="utf-8") as f:
+            lines = [ln for ln in f.read().splitlines()
+                     if not ln.startswith(("drum_seat ", "# drum_seat"))]
+        if seat:
+            k = next(i for i, ln in enumerate(lines) if ln.strip() == lm.MAGIC) + 1
+            lines[k:k] = [f"# drum_seat: RB3's FK kick toe lies {off[1]:+.2f} in ahead of and {off[2]:+.2f} in above this "
+                          f"character's from RB3's seat (tools/ghcheck/ownlen.py pedals)",
+                          f"drum_seat {seat[0]:.4f} {seat[1]:.4f}"]
+        with open(sidecar, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+    return out
+
+
+def cmd_pedals(a):
+    rig = rig_mod.Rig()
+    for game, prefab, milo, desc in character.roster():
+        if a.prefab and not any(prefab == p or prefab.endswith("_" + p) for p in a.prefab):
+            continue
+        sidecar = milo[:-len(".milo_xbox")] + ".lengths"
+        if not os.path.isfile(sidecar):
+            continue
+        r = pedals(sidecar, character.gender_of(desc), write=a.write, rig=rig)
+        if r is None:
+            continue
+        moved = (f"seat {r['seat'][0]:+.2f} in forward, {r['seat'][1]:+.2f} in down"
+                 + (" (written)" if a.write else "") if r["seat"] else "left at RB3's seat")
+        print(f"{prefab:24s} RB3's kick toe - its own {r['offset']}: {moved}", flush=True)
+
+
 def cmd_floor(a):
     rig = rig_mod.Rig()
     for game, prefab, milo, desc in character.roster():
@@ -472,14 +571,15 @@ def cmd_floor(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("measure", "sheets", "report", "floor"))
+    ap.add_argument("cmd", choices=("measure", "sheets", "report", "floor", "pedals"))
     ap.add_argument("prefab", nargs="*")
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--base", default=DEFAULT_BASE, help="check.py's results on RB3's lengths")
     ap.add_argument("--jobs", type=int, default=6)
-    ap.add_argument("--write", action="store_true", help="floor: rewrite the sidecars it would move")
+    ap.add_argument("--write", action="store_true", help="floor, pedals: rewrite the sidecars it would move")
     a = ap.parse_args()
-    {"measure": cmd_measure, "sheets": cmd_sheets, "report": cmd_report, "floor": cmd_floor}[a.cmd](a)
+    {"measure": cmd_measure, "sheets": cmd_sheets, "report": cmd_report, "floor": cmd_floor,
+     "pedals": cmd_pedals}[a.cmd](a)
 
 
 if __name__ == "__main__":

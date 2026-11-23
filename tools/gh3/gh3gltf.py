@@ -99,6 +99,19 @@ NO_SWING = {"head", "L-ankle", "R-ankle", "L-toe", "R-toe"}
 # Helpers whose GH3 twin sits somewhere else (GH3's buttock bones are at the hip joints, RB3's
 # behind the pelvis): bound at RB3's offset from their parent, like the face joints.
 PARENT_RELATIVE = {"L-butt", "R-butt"}
+# Per skeleton, bone_map.json targets changed by the bone's "what" (None: fold into the ancestor).
+# Lou (gh3_guitarist_satan) stands on hooves: GH3's ankle is his hock, 14 in up the leg, and his
+# toe bone the pastern, 3.3 in above the hoof's sole, with the hoof hanging below it. RB3's clips
+# turn the ankle for a foot whose toe joint lies on the sole 7 in ahead: on Lou's 11.7 in hock to
+# pastern they swung the hoof 3-6 in under the stage when the heel lifts (tools/ghcheck/ownlen.py
+# floor: his lowest vertex spread -2.8..+1.2 in about the floor against the cast's -1.3..+0.2).
+# So the hock folds into the knee (the shin and cannon bone rigid, the hock's angle as modelled),
+# RB3's ankle is bound at the pastern and RB3's toe joint at RB3's offset from it (nothing on it):
+# the hoof turns about the pastern, low as RB3's ankle, as an RB3 foot does.
+MAP_OVERRIDE = {
+    "gh3_guitarist_satan": {"left ankle": None, "right ankle": None,
+                            "left toe": "bone_L-ankle.mesh", "right toe": "bone_R-ankle.mesh"},
+}
 
 # --cloth physics: accessory chains hung off the body (Grim Ripper's wings) as simulated
 # CharHair strands. GH3_FORMAT_NOTES.md, "Wings".
@@ -223,6 +236,13 @@ class Exporter:
                     raise ValueError(f"bone map target {b['rb3']} not in RB3's skeleton")
                 self.map[k] = b["rb3"]
         self.what = {int(b["key"], 16): b["what"] for b in bm["bones"]}
+        for what, target in MAP_OVERRIDE.get(skel_name, {}).items():
+            k = next(k for k, w in self.what.items() if w == what)
+            if target is None:
+                self.map.pop(k, None)
+            else:
+                self.map[k] = target
+            self.note(f"bone map for {skel_name}: {what} -> {target or 'folded into its ancestor'}")
         self.hair_joint = {}        # GH3 hair bone index -> its gh3hair_* name while reading the skin
         self.hair_chains = []       # [(tag, [GH3 bone index, ...] root first)]; after resample_hair
                                     # [{tag, names, joints, tip_dir, tip}] (--hair physics)
@@ -321,7 +341,7 @@ class Exporter:
     def resample_hair(self, prims):
         """Each GH3 hair chain (its bones and the tip past the last, from the vertices that bone
         leads) re-rooted as RB3's strands hang (hairphys.reroot): the simulation starts where
-        the strand comes down to hairphys.ROOT_BELOW_EYES under GH3's eyes, in SEG-long
+        the strand comes down to hairphys.ROOT_BELOW_EYES under GH3's eyes, in GH3_SEG-long
         bone_hair_<tag>-<n> joints; the chain's weight on each vertex moves to those joints by
         where the vertex lies along the strand (hairphys.strand_weights), above the root to the
         head. A chain that isn't hair (mostly outside hair-template meshes; not starting on the
@@ -347,7 +367,7 @@ class Exporter:
             poly = np.array(pos + [pos[-1] + d * ln])
             share = np.array([sum(acc.get(o, 0.0) for o in old) for acc in allinf])
             sel = np.nonzero(share > 0)[0]
-            plan, why = hairphys.reroot(poly, level)
+            plan, why = hairphys.reroot(poly, level, seg=hairphys.GH3_SEG)
             if plan is not None:
                 # how the hanging part sits: its mean ahead of the eyes (Y; the ears are ~3 in
                 # behind them), and how much of the mesh it leads is also held by the body
@@ -422,7 +442,7 @@ class Exporter:
         for p in prims.values():
             if not any(j in jset and j != HEAD for acc in p["inf"] for j in acc):
                 continue
-            hairphys.smooth_weights(np.concatenate(p["idx"]), p["inf"], jset, iters=hairphys.SMOOTH_ITERS,
+            hairphys.smooth_weights(np.concatenate(p["idx"]), p["inf"], jset, iters=hairphys.GH3_SMOOTH_ITERS,
                                     keep=hairphys.SMOOTH_KEEP, pos=np.concatenate(p["pos"]))
             # at most 4 influences reach the glb, and the export's cut (the 4 largest,
             # renormalised) would shift weight between the head/strands and a body joint where a
@@ -440,7 +460,7 @@ class Exporter:
                     del acc[j]
                     acc[mine[-1][1]] += w
         self.note(f"hair strands: weights over the strands and the head smoothed across mesh neighbours "
-                  f"({hairphys.SMOOTH_ITERS} passes, {hairphys.SMOOTH_KEEP:.0%} own)")
+                  f"({hairphys.GH3_SMOOTH_ITERS} passes, {hairphys.SMOOTH_KEEP:.0%} own)")
 
     # ------------------------------------------------------------ wings and capes (--cloth physics)
     def _fold_target(self, i):

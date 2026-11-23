@@ -16,6 +16,7 @@ python -I tools/ghcheck/rb3clip.py <clipset.milo_xbox> [--clip NAME --dump]
 python -I tools/ghcheck/check.py --lengths sidecar|full|partial --out <dir>   # on the character's own bone lengths
 python -I tools/ghcheck/ownlen.py measure|sheets|report  # own lengths: hands, feet, before/after sheets
 python -I tools/ghcheck/ownlen.py floor [prefab ...] [--write]  # stand each sidecar's pelvis on the floor
+python -I tools/ghcheck/ownlen.py pedals [prefab ...] [--write] # lower a seated drummer onto the kick pedal
 ```
 
 `floor` skins the meshes with a foot joint over every third frame of the standing body clips
@@ -26,7 +27,15 @@ comment line saying so. tools/gh2/dropin.py (and so tools/gh3/dropin.py) runs it
 sidecar it writes. Of the 42 three move: Lou and Lou 2 (hooves 6.2 in under the stage, 7 in
 in the venue captures) and GH2 Pandora (her boots reach 2.4 in under the bind's floor; -2.1
 in); the rest are within 0.7 in. Drummers aren't affected: band3 keeps RB3's pelvis height
-on drums.
+on drums. (Lou's hooves since 2026-11-23: his hoof turns about the pastern, see
+tools/gh3/GH3_FORMAT_NOTES.md, "Lou's hooves"; he moves 1.7 in now.)
+
+`pedals` (also run by the drop-ins on each sidecar): band3 keeps RB3's seat on drums, and in
+game the kick foot stays where the drum clips' FK leg puts it (the hi-hat foot is IK'd onto its
+pedal; measured through /execute, the constants and findings are in ownlen.py). It plays RB3's
+seated drum clip frames on RB3's lengths and on the sidecar's at RB3's seat, and where the
+character's FK kick toe sits higher than RB3's (median) by 0.5 in or more, `--write` adds
+`drum_seat 0 <down>` (at most 3 in down, never up), which band3 moves the seated pelvis by.
 
 `--lengths` poses each character on its own joint offsets (tools/gh2/lengths.py) in place of
 the deform rest's local translations, as band3 does for a custom character that ships a

@@ -368,7 +368,8 @@ prefab kept whatever its pooled BandCharacter last had.
   `head_custom.milo`).
 - ghcheck now runs CharEyes (the eye look-at within the eye shape's limits, the game's lid
   tracking and clamping, read from its code) and flags eyeballs poking through the skin.
-  Left after the rebuild (`Desktopb-imports\ghcheckefore_after.md`): blinks (GH2 lids
+  Left after the rebuild (`Desktop
+b-imports\ghcheckefore_after.md`): blinks (GH2 lids
   turn about RB3's eye pivot, inches off GH2's eyeballs; GH3 lids half on their lid bones) and
   sideways looks on half-weighted GH3 eyeballs (pokes 0.1 in).
 
@@ -519,6 +520,27 @@ their milos are byte-identical to the rigid build's.
 - **ghcheck** (own lengths, 23 GH3 outfits, before = the rigid drop-in): every score
   unchanged (total 3742.25).
 
+- **Flaring and folding cards** (2026-11-23): GH3's hair cards are coarse, so one triangle often
+  spans the scalp and a strand point 3 in down, or two points; in hard head throws the points
+  turned apart and the cards flared and folded over. Measured offline at the console's 30 steps
+  a second over clothsim.py's clips (guitar and drums, fast_spazz/fast_banger/medium_rocker),
+  counting adjacent hair faces whose normals turn from facing the same way (dot > 0.5 at the
+  bind) to opposite (< -0.2), faces stretched past 2.5x/3x their rest edges, and hair vertices
+  that come into the face's box in the head's frame. Stiffness, inertia or torsion changed the
+  folds by under 20% (Axel 1: 5110 fold events at 0.1/0.5/0.8, 4058 at stiffness 0.2), a wider
+  root or joint blend not at all; fewer, longer points and wider weight smoothing did:
+  `hairphys.GH3_SEG` 4.5 in (was SEG, 3) and `GH3_SMOOTH_ITERS` 8 (was 2), GH3 only (GH2's
+  re-rooted hair keeps SEG/SMOOTH_ITERS). Before -> after (fold events / faces past 3x / hair
+  verts into the face / swing p99 mean, max in): Axel 1 5110 / 4 / 0 / 5.5, 19.1 -> 670 / 0 /
+  0 / 3.4, 14.0; Axel 2 4374 / 2 / 0 / 4.1, 17.9 -> 300 / 0 / 0 / 2.6, 13.5; Casey 1 922 / 0 /
+  107 / 5.4, 13.7 -> 148 / 0 / 50 / 4.0, 13.0; Slash 1784 / 0 / 546 / 6.9, 17.1 -> 330 / 0 /
+  554 / 5.3, 14.2; God of Rock 3062 / 1 / 7 / 7.1, 21.0 -> 606 / 0 / 3 / 5.5, 18.5. The hair
+  swings a quarter to a third less, still up to 13-18 in. The rigid/simulated choices don't
+  change (the rules don't depend on the spacing); the 18 rigid outfits are byte-identical.
+- **Slash's right front curtain stays rigid** (2026-11-23): simulated (EAR_BEHIND_EYES relaxed
+  for it) it brought 34% more hair vertices into the face's box offline (743 against 554), and
+  in a CharHair of its own at stiffness 0.3/0.5/0.7 (inertia 0.4/0.3/0.2) still 731/693/718: a
+  lock hanging 0.7 in behind the eyes stays put while the head turns into it, however stiff.
 - Grim Ripper's wings: "Wings" below. The GH2
   outfits ship their own CharHair objects; `gh2gltf.py --hair physics` (2026-11-21) keeps
   them, with these rules: [GLTFMILO_NOTES.md](../gh2/GLTFMILO_NOTES.md), "GH2's own hair and
@@ -752,16 +774,41 @@ the skin template's dark/transition ramp (`m_psDarkColor` 0.3-0.9 on the unlit s
 strong edge colour (`m_psEdgeColor` near white, amount up to 1.2: a white fresnel rim on skin and
 clothes), which is part of why GH3's characters look brighter in their own game.
 
+## Lou's hooves (2026-11-23)
+
+Lou (`gh3_guitarist_satan`, Lou and Lou 2) stands on hooves: GH3's ankle bone is his hock, 14 in
+up the leg, and his toe bone the pastern, 3.3 in above the hoof's sole with the hoof hanging
+below it. On RB3's ankle and toe that 11.7 in hock-to-pastern lever swung the hoof 3-6 in under
+the stage whenever a clip lifts the heel (stand_solo_norm clips; the lowest vertex over RB3's
+standing clips spread -2.8..+1.2 in about the floor against the cast's -1.3..+0.2, the median
+floored by `ownlen.py floor`). `gh3gltf.MAP_OVERRIDE` folds his hock into the knee (shin and
+cannon bone rigid, the hock's angle as modelled), binds RB3's ankle at the pastern and leaves
+RB3's toe at RB3's offset (nothing on it), so the hoof turns about the pastern, low as RB3's
+ankle. Lowest vertex over the standing clips: p5/median/p95 -3.04/-0.04/+1.23 -> -1.01/-0.03/
++0.47 in, worst frame -6.3 -> -1.9 (`ownlen.py floor` raises the pelvis 1.7 in, not 6.2).
+ghcheck's leg score: see the commit. Lou 2 shares the skeleton.
+
+## Drummers' kick foot (2026-11-23)
+
+The drum seat stays RB3's (band3), and in game the kick foot stays where the clips' FK leg puts
+it while the hi-hat foot is IK'd onto its pedal (tools/ghcheck/ownlen.py, "pedals"): GH3 Midori's
+kick toe hovered 3.35-3.45 in over the pedal. The sidecar's `drum_seat <forward> <down>` (band3
+moves the seated pelvis by it) lowers the seat by how much higher the character's FK kick toe
+sits than RB3's (median over RB3's seated drum frames), at most 3 in, never up: 21 of the 42
+(Midori 2.1, Judy 3.0, Axel and God of Rock 2.5, Pandora/Judy GH2 2.5, ...).
+
 ## Open
 
 - Hair physics: the simulation runs one step per game frame at band3's frame rate (at 32 Hz
-  in the harness; faster frame rates untested). Cards next to a strand's root can flare out
-  at the temples in a hard swing (Axel). Face-framing locks, pigtails, ponytails and Izzy 1
+  in the harness; faster frame rates untested). Cards next to a strand's root flared out
+  at the temples in hard swings (Axel): much reduced since GH3_SEG/GH3_SMOOTH_ITERS (above),
+  not yet checked in game. Face-framing locks, pigtails, ponytails and Izzy 1
   stay rigid (above); simulating them would need face/neck collisions that hold a card's
   width, a ponytail-specific stiffness, or Izzy's body weights moved to the head. Slash's
   sides are asymmetric (left swings, right front curtain rigid). The back strands don't
   hook the face collides (as RB3's don't); with the roots below the eyes they don't reach it.
-- Drummers' seat height with the pelvis scale (above); the neck/collar band under Axel's chin
+- Drummers: the kick foot's forward/back placement on the pedal (only its height is matched,
+  "Drummers' kick foot"); the neck/collar band under Axel's chin
   still flags at the game's rest with own lengths (the neck's rest turn against the bind's).
 - The lids: GH3's upper lid → `bone_X-lid-blink` at RB3's offset (Deluxe uses `bone_X-lid`);
   the new Axel's lids look low in the singing close-ups (squint or offset, unchecked).
