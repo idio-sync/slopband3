@@ -21,7 +21,8 @@ Sidecar: char/main/custom/characters/gen/<prefab>.lengths beside the milo, plain
     bone_spine1.mesh 3.1000 0.0000 0.0100
     ...
 
-one joint per line, its local translation x y z (inches, Milo axes). band3
+one joint per line, its local translation x y z (inches, Milo axes), and optionally a
+"blink_scale <s>" line (BLINK_SCALE below). band3
 (src/Hooks/custom_characters.cpp) sets them after the game's deform and before
 CharIKScale::CaptureAfter / CharIKHand::MeasureLengths, so the pelvis height scale and the
 hand IK use the character's own lengths.
@@ -55,6 +56,10 @@ PARTIAL = [b(f"{s}-{j}") for s in SIDES for j in ("clavicle", "upperArm", "upper
 SETS = {"full": FULL, "partial": PARTIAL}
 MAGIC = "band3-lengths 1"
 EXT = ".lengths"
+# "blink_scale <s>": band3 adds the Blink viseme at s times the blink weight for this character
+# (the lids turn about s times as far: RB3's female blink is too short for GH2's women's lids);
+# written only when s != 1, so other sidecars stay as they were
+BLINK_SCALE = "blink_scale"
 
 
 def orthonormal_rot(m):
@@ -106,19 +111,40 @@ def local_translations(worlds, parent_of, joints=FULL, rest_worlds=None):
     return out
 
 
-def text(locals_, note=""):
+def text(locals_, note="", blink_scale=None):
     lines = [f"# {note}"] if note else []
     lines.append("# joint local translation (x y z, inches) in its RB3 parent's frame: tools/gh2/lengths.py")
     lines.append(MAGIC)
+    if blink_scale is not None and blink_scale != 1.0:
+        lines.append(f"{BLINK_SCALE} {blink_scale:.4f}")
     for j, t in locals_.items():
         lines.append(f"{j} {t[0]:.4f} {t[1]:.4f} {t[2]:.4f}")
     return "\n".join(lines) + "\n"
 
 
-def write(path, locals_, note=""):
+def write(path, locals_, note="", blink_scale=None):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text(locals_, note))
+        f.write(text(locals_, note, blink_scale))
     return path
+
+
+def read_blink_scale(path):
+    """The sidecar's blink_scale (1.0 without one; band3 takes the first such line)."""
+    seen_magic = False
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if not seen_magic:
+                if s != MAGIC:
+                    raise ValueError(f"{path}: not a {MAGIC!r} file")
+                seen_magic = True
+                continue
+            parts = s.split()
+            if len(parts) == 2 and parts[0] == BLINK_SCALE:
+                return float(parts[1])
+    return 1.0
 
 
 def read(path):

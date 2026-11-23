@@ -660,6 +660,19 @@ needs none of this: it lists every source either way.
   (`SetInstrumentType`'s Symbol at +1516) is `drum`, else its own; the destructor hook (its
   `this` is +84) forgets the scale. Logged once per instrument type seen: `Custom character on
   its own lengths plays "<type>"`.
+- The sidecar's `blink_scale` (also from the CaptureAfter hook, for every BandCharacter shaped,
+  so a pooled character's servo changes hands): the character's face servo is the
+  CharFaceServo* its `CharEyes.eyes` holds at +80 (`ObjectDir::Find<CharEyes>`), kept in a map
+  with the scale, or dropped from it for a character without one. `CharEyes::
+  ProceduralBlinkUpdate` writes the blink weight to the servo's +220, and `CharLipSyncDriver::
+  Poll` calls `CharFaceServo::ApplyProceduralWeights`, which adds the Blink clip(s) at it
+  (CharClip::ScaleAdd: quaternions add as weight x q, the bone's weight sums); the servo's Poll
+  then fills each quaternion with the identity at 1 - the summed weight (`CharBones::
+  ScaleAddIdentity`, unclamped), so a weight past 1 extrapolates. The hook on
+  ApplyProceduralWeights writes weight x scale for a servo in the map, calls the game's, and
+  puts the weight back (nothing else sees the scaled one); `CharFaceServo::dt` (the same
+  pointer) drops the servo. Logged once per character: `Custom character: <name> blinks at <s>
+  times the game's blink`.
 
 ### Hiding characters
 

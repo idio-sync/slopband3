@@ -86,6 +86,47 @@ TEST_CASE("custom character lengths: at most kMaxJoints") {
     CHECK(p.bad_lines == 5);
 }
 
+TEST_CASE("custom character lengths: a blink scale") {
+    const auto p = Parse(
+        "# prefab_gh2_goth2: full set, female rest\n"
+        "band3-lengths 1\n"
+        "blink_scale 2.5000\n"
+        "bone_pelvis.mesh 0 1 36\n");
+    CHECK(p.bad_lines == 0);
+    REQUIRE(p.blink_scale);
+    CHECK(*p.blink_scale == doctest::Approx(2.5f));
+    REQUIRE(p.joints.size() == 1);
+    CHECK(ScaledBlinkWeight(0.4f, p.blink_scale) == doctest::Approx(1.0f));
+}
+
+TEST_CASE("custom character lengths: no blink scale, the game's blink") {
+    const auto p = Parse("band3-lengths 1\nbone_pelvis.mesh 0 1 36\n");
+    CHECK_FALSE(p.blink_scale);
+    CHECK(ScaledBlinkWeight(0.4f, p.blink_scale) == 0.4f);
+    // before the magic line it isn't read
+    CHECK_FALSE(Parse("blink_scale 2\nband3-lengths 1\n").blink_scale);
+}
+
+TEST_CASE("custom character lengths: bad blink scales are skipped and counted") {
+    const auto p = Parse(
+        "band3-lengths 1\n"
+        "blink_scale\n"            // no scale
+        "blink_scale 0\n"          // below kMinBlinkScale
+        "blink_scale -2\n"
+        "blink_scale 7\n"          // above kMaxBlinkScale
+        "blink_scale nan\n"
+        "blink_scale 2 3\n"        // two numbers
+        "blink_scales 2\n"         // not the key
+        "blink_scale 1.75\n"
+        "blink_scale 3\n");        // a second one: the first wins
+    CHECK(p.bad_lines == 8);
+    REQUIRE(p.blink_scale);
+    CHECK(*p.blink_scale == doctest::Approx(1.75f));
+    CHECK(ParseBlinkScale("blink_scale\t6"));
+    CHECK(ParseBlinkScale("blink_scale 0.1"));
+    CHECK_FALSE(ParseBlinkScale("bone_x.mesh 1 2 3"));
+}
+
 TEST_CASE("custom character lengths: the sidecar's path") {
     CHECK(SidecarPath("char/main/custom/characters", "prefab_gh3_axel_1") ==
           "char/main/custom/characters/gen/prefab_gh3_axel_1.lengths");

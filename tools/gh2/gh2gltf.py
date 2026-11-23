@@ -124,7 +124,23 @@ EYE_PIVOTS = ("rb3", "lid", "eyeball")
 # 0,0.25,...,2.25 on the --eye-pivot lid build, 2026-11-23; past the pick the lid also
 # overshoots and shows the eyeball again). Unlisted: 0.
 EYE_BACK = {"alterna1": 0.75, "alterna2": 0.5, "deathmetal1": 1.0, "deathmetal2": 1.0, "glam1": 0.25,
-            "glam2": 0.25, "goth1": 1.0, "goth2": 1.5, "metal1": 0.5, "metal2": 0.25, "punk1": 0.25}
+            "glam2": 0.25, "metal1": 0.5, "metal2": 0.25, "punk1": 0.25}
+# The women still only half-closed (50-64%: the female blink is 16 deg), so band3 scales their
+# blink (the sidecar's blink_scale: the Blink viseme added at that many times the blink weight,
+# the lids turning about that many times as far; src/Hooks/custom_characters.cpp). A long turn
+# needs the lid's arc on the eyeball: about a pivot behind or above the eyeball's centre the
+# closing lid sinks into it and the iris shows through (goth2 at 1.5 radii back, scale 2: 33%
+# hidden). So the goths' pivots are GH2's own lid bone (no EYE_BACK) moved EYE_DOWN eyeball
+# radii down the head's up axis, to about the eyeball's centre, which also halves their lid
+# tracking (0.27-0.30 -> 0.13). And CharEyes stops a closing upper lid where its -blink joint
+# passes the lower lid's (both go to their midpoint), which sits at RB3's offset, high on the
+# alternas' big eyeballs (alterna2 stalled at 72% hidden): LID_STOP puts bone_X-eyelid-low-blink
+# (no vertices on it) at the eyeball's centre + r * (-a up + b forward), via the sidecar.
+# Picked with tools/ghcheck/blink.py --sweep --scales/--down/--stop (2026-11-23): the scale in
+# the middle of the range that hides >= 95%, within the poke and tracking limits. Men: none.
+EYE_DOWN = {"goth1": 0.6, "goth2": 0.65}
+LID_STOP = {"alterna1": (1.0, 0.3), "alterna2": (1.0, 0.3)}
+BLINK_SCALE = {"alterna1": 2.0, "alterna2": 3.0, "goth1": 3.5, "goth2": 3.5, "rock1": 2.5, "rock2": 2.5}
 EYE_BASE = "bone_{}-eye-base.mesh"
 EYE_MESH = re.compile(r"^(?:eye-?([LR])|([LR])-?eye)\.mesh$", re.I)
 CLOTH_PREFIX = "bone_hair_cloth_"   # cloth strands: still bone_hair_* for glTFMilo, told apart by tools
@@ -274,6 +290,8 @@ class Exporter:
             raise ValueError(f"eye pivot {eye_pivot!r}: one of {EYE_PIVOTS}")
         self.eye_pivot = eye_pivot
         self.eye_back = None        # the lid pivot this many eyeball radii back; None: EYE_BACK's
+        self.blink_scale = None     # the sidecar's blink_scale; None: BLINK_SCALE's
+        self.sidecar_blink_scale = None   # what the sidecar gets (prepare_eye_pivots; None: no line)
         self.eye_shift = {}        # side -> how far the eye-base (lid pivot) is bound off RB3's offset
         self.own_lengths = {}       # joint -> local translation the sidecar must give it (eye pivots)
         self.reweight = reweight
@@ -769,7 +787,7 @@ class Exporter:
         eye-base and everything under it (the eye, lid and lid-blink joints) is bound that much
         moved, and the sidecar gives the game the eye-base's offset from the head, so the lids
         turn about GH2's own pivot, moved EYE_BACK eyeball radii back (self.eye_back for all)."""
-        self.eye_shift, self.own_lengths = {}, {}
+        self.eye_shift, self.own_lengths, self.sidecar_blink_scale = {}, {}, None
         if self.eye_pivot == "rb3" or self.bind != "gh2" or HEAD not in self.objs:
             return
         balls = self.eyeball_centres()
@@ -788,11 +806,17 @@ class Exporter:
             else:
                 target, what = balls[s][0], f"the eyeball's centre (r {balls[s][1]:.2f})"
             back = EYE_BACK.get(self.outfit, 0.0) if self.eye_back is None else self.eye_back
+            fwd = head[1, :3] / np.linalg.norm(head[1, :3])
+            up = head[0, :3] / np.linalg.norm(head[0, :3])
             if back:
                 # behind it along the head's forward axis (its local Y), in eyeball radii
-                fwd = head[1, :3] / np.linalg.norm(head[1, :3])
                 target = target - fwd * back * balls[s][1]
                 what += f", {back:g} eyeball radii back"
+            down = EYE_DOWN.get(self.outfit, 0.0) if self.eye_back is None else 0.0
+            if down:
+                # below it along the head's up axis (its local X)
+                target = target - up * down * balls[s][1]
+                what += f", {down:g} down"
             # the lid turns about bone_X-lid, which the viseme Base puts at an offset from the
             # eye-base (0 for males, 0.42 in for females): that joint goes onto the target
             pivot = f"bone_{s}-lid.mesh" if f"bone_{s}-lid.mesh" in self.skel.world else eb
@@ -805,6 +829,23 @@ class Exporter:
                       f"{np.linalg.norm(self.eye_shift[s]):.2f} in "
                       f"({np.round(self.eye_shift[s], 2).tolist()}) off RB3's offset{extra}; sidecar offset "
                       f"{np.round(self.own_lengths[eb], 4).tolist()}")
+            stop = LID_STOP.get(self.outfit) if self.eye_pivot == "lid" and self.eye_back is None else None
+            low = f"bone_{s}-eyelid-low-blink.mesh"
+            if stop and low in self.skel.world:
+                # where CharEyes stops the closing upper lid: the sidecar's offset of the lower
+                # lid's -blink joint (no vertices on it) from bone_X-eyelid-low, which the viseme
+                # Base keeps at RB3's offset from the head
+                P = self.joint_world(f"bone_{s}-eyelid-low.mesh")
+                T = balls[s][0] + balls[s][1] * (-stop[0] * up + stop[1] * fwd)
+                self.own_lengths[low] = (T - P[3, :3]) @ np.linalg.inv(P[:3, :3])
+                self.note(f"lid stop {s}: {low[5:-5]} at the eyeball's centre + r * ({-stop[0]:g} up, "
+                          f"{stop[1]:g} forward); sidecar offset {np.round(self.own_lengths[low], 4).tolist()}")
+        if self.eye_pivot == "lid" and self.own_lengths:
+            # BLINK_SCALE's values were picked on the lid pivot with EYE_BACK's offsets
+            s = BLINK_SCALE.get(self.outfit) if self.blink_scale is None else self.blink_scale
+            if s and s != 1.0:
+                self.sidecar_blink_scale = float(s)
+                self.note(f"blink scale {s:g}: band3 adds the Blink viseme at {s:g} times the blink weight")
 
     LIP_PARENT = {"bone_liptop_left.mesh": "bone_head.mesh", "bone_liptop_mid.mesh": "bone_head.mesh",
                   "bone_liptop_right.mesh": "bone_head.mesh", "bone_L-lipcorner.mesh": "bone_head.mesh",

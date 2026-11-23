@@ -91,10 +91,11 @@ def reweight_for(prefab, spec):
     return spec
 
 
-def write_lengths(glb, prefab, gender_, skel_path, how, out, extra=None):
+def write_lengths(glb, prefab, gender_, skel_path, how, out, extra=None, blink_scale=None):
     """lengths.py's sidecar for the outfit (--lengths full|partial), from the glb's bind, into
     <out>/game/.../gen/<prefab>.lengths; returns its path or None (--lengths none). extra:
-    {joint: local translation} after the set's (the exporter's own_lengths: the eye pivots)."""
+    {joint: local translation} after the set's (the exporter's own_lengths: the eye pivots);
+    blink_scale: its blink_scale line (the exporter's sidecar_blink_scale; None: none)."""
     if how in (None, "", "none"):
         return None
     import lengths
@@ -105,7 +106,7 @@ def write_lengths(glb, prefab, gender_, skel_path, how, out, extra=None):
         loc[j] = t
     dst = os.path.join(out, "game", *CUSTOM, "gen", prefab + lengths.EXT)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest")
+    lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest", blink_scale=blink_scale)
     floor_pelvis(dst, prefab, gender_)
     return dst
 
@@ -241,6 +242,7 @@ def build_outfit(dn, cfg):
                               skeleton(cfg["skeleton"], res["gender"]), "gh2", reweight=res["reweight"],
                               hair=cfg.get("hair", "rigid"), eye_pivot=cfg.get("eye_pivot", "rb3"))
         ex.eye_back = cfg.get("eye_back")
+        ex.blink_scale = cfg.get("blink_scale")
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         res["hair"] = ex.hair
         res["strands"] = ex.strand_lines
@@ -294,7 +296,7 @@ def build_outfit(dn, cfg):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
         res["lengths"] = write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
-                                       cfg["out"], extra=ex.own_lengths)
+                                       cfg["out"], extra=ex.own_lengths, blink_scale=ex.sidecar_blink_scale)
         res["ok"] = True
         if cfg["sheet"]:
             res["rest_png"] = os.path.join(build, f"rest_{dn}.png")
@@ -470,6 +472,10 @@ def main():
                     help="the lid pivot this many eyeball radii back along the head's forward axis for every "
                          "outfit (default: gh2gltf.EYE_BACK's per outfit, picked with tools/ghcheck/blink.py "
                          "--sweep: a longer lever shuts the eye in the game's fixed blink angle)")
+    ap.add_argument("--blink-scale", type=float,
+                    help="the sidecar's blink_scale for every outfit (band3 adds the Blink viseme at that many "
+                         "times the blink weight; 1 = none; default: gh2gltf.BLINK_SCALE's per outfit, picked "
+                         "with tools/ghcheck/blink.py --sweep --scales; needs --eye-pivot lid)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     if a.lengths == "none" and a.eye_pivot != "rb3":
@@ -504,7 +510,7 @@ def main():
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths, "ao": not a.no_ao,
-           "hair": a.hair, "eye_pivot": a.eye_pivot, "eye_back": a.eye_back}
+           "hair": a.hair, "eye_pivot": a.eye_pivot, "eye_back": a.eye_back, "blink_scale": a.blink_scale}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, d, cfg): d for d in outfits}

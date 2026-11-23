@@ -64,6 +64,17 @@ def load_lengths(milo_path):
     return mod.read(p) if os.path.isfile(p) else None
 
 
+def load_blink_scale(milo_path):
+    """The sidecar's blink_scale (1 without one)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "gh2_lengths", os.path.join(os.path.dirname(HERE), "gh2", "lengths.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    p = milo_path[:-len(".milo_xbox")] + ".lengths"
+    return mod.read_blink_scale(p) if os.path.isfile(p) else 1.0
+
+
 def sphere_fit(p):
     A = np.c_[2 * p, np.ones(len(p))]
     x, *_ = np.linalg.lstsq(A, (p ** 2).sum(1), rcond=None)
@@ -133,22 +144,33 @@ def eye_pixels(img):
     return (g < 6) & (r > 40) & (b > 40) & (np.abs(r - b) < 4)
 
 
-def moved_back(ch, rig, lengths, eyes, back):
+def moved_back(ch, rig, lengths, eyes, back, down=0.0, stop=None):
     """(lengths, {side: head-local offset}) for a lid pivot `back` eyeball radii further back
-    than the drop-in's (along the head's local Y), as gh2gltf's --eye-back would bind it: the
-    sidecar's eye-base moves by the offset, the lid joints are bound that much moved."""
-    if not back or not lengths:
+    (along the head's local Y) and `down` radii further down (its local -X) than the drop-in's,
+    as gh2gltf's EYE_BACK / EYE_DOWN would bind it: the sidecar's eye-base moves by the offset,
+    the lid joints are bound that much moved. stop: (a, b) puts bone_X-eyelid-low-blink (no
+    vertices on it; CharEyes stops the upper lid where their -blink joints cross) at the
+    eyeball's centre + r * (-a up + b forward) at rest, as gh2gltf's LID_STOP would."""
+    if not lengths or (not back and not down and stop is None):
         return lengths, {}
     rig.lengths = lengths
+    bs, rig.blink_scale = getattr(rig, "blink_scale", 1.0), 1.0
     w = rig.pose(ch.gender)
     posed = {i: (m.skin(w)[0], None) for i, m in enumerate(ch.meshes)}
     lengths, off = dict(lengths), {}
+    H = w["bone_head.mesh"][:3, :3]
     for s in "LR":
         eb = f"bone_{s}-eye-base.mesh"
         if eyes[s] and eb in lengths:
-            r = sphere_fit(gather(posed, eyes[s]))[1]
-            off[s] = np.array([0.0, -back * r, 0.0])
+            C, r = sphere_fit(gather(posed, eyes[s]))
+            off[s] = np.array([-down * r, -back * r, 0.0])
             lengths[eb] = np.asarray(lengths[eb], float) + off[s]
+            low = f"bone_{s}-eyelid-low-blink.mesh"
+            if stop is not None and low in w:
+                T = C + (np.array([-stop[0], stop[1], 0.0]) * r) @ H
+                P = w[rig.parent[low]]
+                lengths[low] = (T - P[3, :3]) @ np.linalg.inv(P[:3, :3])
+    rig.blink_scale = bs
     return lengths, off
 
 
@@ -171,13 +193,15 @@ def skin_worlds(worlds, off, rest):
     return w
 
 
-def measure(ch, rig, lengths, back=0.0):
+def measure(ch, rig, lengths, back=0.0, blink_scale=1.0, down=0.0, stop=None):
     eyes, lids = eye_parts(ch)
-    lengths, off = moved_back(ch, rig, lengths, eyes, back)
+    rig.blink_scale = 1.0
+    lengths, off = moved_back(ch, rig, lengths, eyes, back, down, stop)
     rig.lengths = lengths
+    rig.blink_scale = blink_scale
     rests = [metrics.MeshRest(m) for m in ch.meshes]
     cover = metrics.EyeCover(ch.meshes, rests)
-    res = {"gender": ch.gender, "eyes": {}, "poke": 0.0, "images": {}}
+    res = {"gender": ch.gender, "eyes": {}, "poke": 0.0, "images": {}, "blink_scale": blink_scale}
     eye_meshes = {i for s in "LR" for i, _ in eyes[s]}
     if not eyes["L"] or not eyes["R"]:
         res["note"] = "no eyeballs"
@@ -272,9 +296,29 @@ def pick_back(rows):
     return min(shut)[0] if shut else max(ok, key=lambda r: (r[1], -r[0]))[0]
 
 
+SLIDE_MAX = 0.15     # in: the mean change of the upper lid's distance from the eyeball's centre a
+                     # blink may cost (more and the lid lifts off the eyeball or sinks into it)
+
+
+def pick_scale(rows):
+    """rows: [(back, scale, cover, poke, track_down, track_up, slide)]. The smallest blink scale
+    (then pivot offset) that shuts the eye within POKE_MAX, TRACK_MAX and SLIDE_MAX, else the
+    one that hides the most within them; None if none fits."""
+    ok = [r for r in rows if r[2] is not None and r[3] <= POKE_MAX and (r[6] is None or r[6] <= SLIDE_MAX)
+          and (r[4] is None or (r[4] <= TRACK_MAX and -r[5] <= TRACK_MAX))]
+    if not ok:
+        return None
+    shut = [r for r in ok if r[2] >= COVER_ENOUGH]
+    best = min(shut, key=lambda r: (r[1], r[0])) if shut else max(ok, key=lambda r: (r[2], -r[1], -r[0]))
+    return best[0], best[1]
+
+
 def sweep(a):
     rig = rig_mod.Rig()
     backs = [float(x) for x in a.sweep.split(",")]
+    scales = [float(x) for x in a.scales.split(",")]
+    down = a.down
+    stop = tuple(float(x) for x in a.stop.split(",")) if a.stop else None
     label, root = (a.dropin[0].split("=", 1) if a.dropin else ["current", character.DROPINS["gh2"]])
     out = {}
     for game, prefab, path, desc in character.roster({"gh2": root}):
@@ -284,13 +328,21 @@ def sweep(a):
         lengths = load_lengths(path)
         rows = []
         for k in backs:
-            r = measure(ch, rig, lengths, back=k)
-            rows.append((k, r.get("cover"), round(r["poke"], 3), r.get("track_down"), r.get("track_up")))
-        best = pick_back(rows)
-        out[prefab] = {"rows": rows, "pick": best}
-        print(f"{prefab:24s} pick {best:<5g} " + "  ".join(f"{k:g}:{c}/{p:.2f}/{d}/{u}" for k, c, p, d, u in rows),
-              flush=True)
+            for s in scales:
+                r = measure(ch, rig, lengths, back=k, blink_scale=s, down=down, stop=stop)
+                sl = [v["slide"] for v in r["eyes"].values() if "slide" in v]
+                rows.append((k, s, r.get("cover"), round(r["poke"], 3), r.get("track_down"), r.get("track_up"),
+                             round(max(sl), 3) if sl else None))
+        if len(scales) == 1 and scales[0] == 1.0:
+            best = pick_back([(k, c, p, d, u) for k, _, c, p, d, u, _ in rows])
+        else:
+            best = pick_scale(rows)
+        out[prefab] = {"down": down, "stop": stop, "rows": rows, "pick": best}
+        print(f"{prefab:24s} down {down:g} stop {stop} pick {best} " + "  ".join(
+            f"{k:g}x{s:g}:{c}/{p:.2f}/{d}/{u}/{sl}" for k, s, c, p, d, u, sl in rows), flush=True)
     os.makedirs(a.out, exist_ok=True)
+    if a.down or stop:
+        label += f"_d{a.down:g}" + (f"_stop{stop[0]:g}-{stop[1]:g}" if stop else "")
     with open(os.path.join(a.out, f"sweep_{label}.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
 
@@ -313,6 +365,16 @@ def main():
     ap.add_argument("--sweep", help="comma list of lid pivot offsets (eyeball radii back, as gh2gltf's "
                                     "--eye-back would bind them) tried on each drop-in milo; prints cover and "
                                     "poke per offset and the one picked (sweep.json)")
+    ap.add_argument("--scales", default="1",
+                    help="with --sweep: comma list of blink scales (the sidecar's blink_scale: band3 adds "
+                         "the Blink clip at that many times the blink weight) tried at each offset; the "
+                         "pick is then the smallest scale (then offset) that shuts the eye")
+    ap.add_argument("--down", type=float, default=0.0,
+                    help="with --sweep: the lid pivot this many eyeball radii further down too (gh2gltf's "
+                         "EYE_DOWN)")
+    ap.add_argument("--stop", help="with --sweep: A,B puts the lower lid's -blink joint, where CharEyes stops "
+                                   "the closing upper lid, at the eyeball's centre + radius * (-A up + B "
+                                   "forward) (gh2gltf's LID_STOP)")
     a = ap.parse_args()
     if a.sweep:
         return sweep(a)
@@ -326,7 +388,7 @@ def main():
             if a.prefab and not any(prefab == p or prefab.endswith(p) for p in a.prefab):
                 continue
             ch = character.Character(path, game, prefab, desc)
-            r = measure(ch, rig, load_lengths(path))
+            r = measure(ch, rig, load_lengths(path), blink_scale=load_blink_scale(path))
             results.setdefault(prefab, {})[label] = r
             e = r["eyes"]
             print(f"{label:10s} {prefab:24s} " + "  ".join(

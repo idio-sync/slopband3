@@ -240,12 +240,13 @@ class Rig:
             self._eye_cfg[key] = cfg
         return self._eye_cfg[key]
 
-    def face(self, locals_, gender, visemes):
-        """visemes: [(clip name, frame, weight)] relative clips, composed as the face servo."""
+    def face(self, locals_, gender, visemes, extrapolate=False):
+        """visemes: [(clip name, frame, weight)] relative clips, composed as the face servo
+        (extrapolate: the identity's weight 1 - sum may go negative, as the game's is)."""
         vs = self.visemes(gender)
         base = vs["Base"].channel_values(0)
         rel = [(vs[nm].channel_values(fr), w) for nm, fr, w in visemes if w > 0]
-        vals = rb3clip.blend_relative(base, rel) if rel else base
+        vals = rb3clip.blend_relative(base, rel, extrapolate=extrapolate) if rel else base
         return rb3clip.apply_channels(locals_, vals)
 
     # ------------------------------------------------------------ servos
@@ -336,7 +337,17 @@ class Rig:
                 m = loc[p].copy()
                 m[3, 2] *= s
                 loc[p] = m
-        loc = self.face(loc, gender, list(face))
+        bs = float(getattr(self, "blink_scale", 1.0) or 1.0)
+        if bs != 1.0:
+            # band3's per-character blink scale (the sidecar's blink_scale line;
+            # src/Hooks/custom_characters.cpp): CharFaceServo::ApplyProceduralWeights adds the
+            # Blink clip at bs times the blink weight, and ScaleAddIdentity's 1 - weight goes
+            # negative past 1 (unclamped in the game), so the lid turns about bs times as far;
+            # CharEyes keeps the unscaled weight
+            loc = self.face(loc, gender, [(nm, fr, w * bs if nm == "Blink" else w) for nm, fr, w in face],
+                            extrapolate=True)
+        else:
+            loc = self.face(loc, gender, list(face))
         blink = sum(w for nm, _, w in face if nm == "Blink")
         loc = self.eyes(loc, gender, eye.get("look") or (0.0, 0.0), min(blink, 1.0))
         return self.servos(loc)
