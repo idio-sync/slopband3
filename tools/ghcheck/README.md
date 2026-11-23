@@ -59,6 +59,7 @@ region, each in its worst pose from two sides, and at the bind and the game's re
 | `posefile.py` | pose files |
 | `check.py`, `report.py` | the run and the ranked report |
 | `verify.py` | the reader's and rig's checks against the game's own data |
+| `clothsim.py` | the milo's CharHairs simulated as RB3 does (the decompilation's SimulateInternal) over body clips played back to back, with its collides: strand vertices inside the body against the rigid placement (venue_cloth's measure), coming round the front, swing, stretch, jerk; `--set` tries other physics, `--rate` the game's frame rate (band3 steps once per game frame) |
 
 ## How the game poses a character (what rig.py reproduces)
 

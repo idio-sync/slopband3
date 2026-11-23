@@ -100,6 +100,41 @@ NO_SWING = {"head", "L-ankle", "R-ankle", "L-toe", "R-toe"}
 # behind the pelvis): bound at RB3's offset from their parent, like the face joints.
 PARENT_RELATIVE = {"L-butt", "R-butt"}
 
+# --cloth physics: accessory chains hung off the body (Grim Ripper's wings) as simulated
+# CharHair strands. GH3_FORMAT_NOTES.md, "Wings".
+CLOTH_PREFIX = "bone_hair_cloth_"   # still bone_hair_* for glTFMilo, told apart by the tools (as gh2gltf's)
+CLOTH_ROOT = "bone_spine3.mesh"     # the strands' RB3 parent: the clavicles turn with the arms, and the
+                                    # wing roots on them tore at the shoulders (reweight.py's "far" rule)
+# the body bones a wing/cape vertex may share with its strand; weight a strand leads on a vertex
+# that holds 10% or more on any other body bone (a sleeve, the robe's front) stays where the
+# rigid build puts it
+CLOTH_SHARE_OK = {"bone_spine3.mesh", "bone_L-clavicle.mesh", "bone_R-clavicle.mesh"}
+CLOTH_BODY_HELD = 0.1
+CLOTH_MIN_WEIGHT = 8.0     # a strand leading less skin weight than this stays rigid
+CLOTH_WING_DROP = 0.8      # a strand falling less than this share of its length sticks out (a wing:
+                           # Grim's upper wing arms fall 0.68, at ~45 deg; his feather layer and
+                           # RB3's capes 0.87-1.0)
+CLOTH_LEGS_WITHIN = 12.0   # a strand reaching this far above the pelvis hooks the legs' collides too
+# CharHair physics per kind. RB3's CharHair (the decompilation's SimulateInternal) pulls each
+# point by `stiffness` towards straight on from its parent segment (the first point towards the
+# bind direction in the root's parent's frame), keeps `inertia` of the last step's motion and
+# drops gravity 3.86 in/s^2 * gravity a step: a point sags gravity * 0.064 / stiffness in off its
+# rest. RB3's own strands that stick out hold with stiffness 0.3 (feathers) to 0.7 (a scarf),
+# its capes hang at 0.04 / inertia 0.7.
+# Chosen with tools/ghcheck/clothsim.py over RB3's guitar and drum clips (2026-11-22): wings at
+# 0.15 / inertia 0.6 swung round in front of the body in the jumps (7 vertices ahead of
+# spine3; rigid 0) and stretched faces past 3x; 0.3 / 0.4 keeps them behind and still swings
+# (p99 3.5 in a frame, up to 18.8 in); the feather layer 0.12 / 0.5.
+CLOTH_PHYSICS = {
+    "wing": {"stiffness": 0.3, "torsion": 0.8, "inertia": 0.4, "gravity": 1.0, "weight": 0.7,
+             "friction": 0.0, "min_slack": 0.0, "max_slack": 0.0},
+    "cape": {"stiffness": 0.12, "torsion": 0.5, "inertia": 0.5, "gravity": 1.0, "weight": 0.7,
+             "friction": 0.0, "min_slack": 0.0, "max_slack": 0.0},
+}
+CLOTH_RADIUS = {"wing": (1.0, 0.0), "cape": (1.0, 0.0)}
+# outfits whose accessory chains simulate in tools/gh3/dropin.py (--cloth auto)
+CLOTH_DEFAULT = {"ripper_1"}
+
 
 def rb3name(short):
     return f"bone_{short}.mesh"
@@ -130,14 +165,19 @@ def with_rot(rot, pos):
 class Exporter:
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
-                 reweight=None, hair="rigid"):
+                 reweight=None, hair="rigid", cloth="rigid"):
         self.path = pak_path
         self.reweight = reweight
         if hair not in ("rigid", "physics"):
             raise ValueError(f"hair {hair!r}: rigid or physics")
         if hair == "physics" and bind != "gh3":
             raise ValueError("--hair physics needs the gh3 bind")
+        if cloth not in ("rigid", "physics"):
+            raise ValueError(f"cloth {cloth!r}: rigid or physics")
+        if cloth == "physics" and bind != "gh3":
+            raise ValueError("--cloth physics needs the gh3 bind")
         self.hair = hair
+        self.cloth = cloth
         self.hair_spec = None       # the hairphys spec written beside the glb (--hair physics)
         self.light_spec = None      # matlight's sidecar written beside the glb
         self.rb3 = rb3
@@ -188,8 +228,16 @@ class Exporter:
                                     # [{tag, names, joints, tip_dir, tip}] (--hair physics)
         self.hair_share = {}
         self.hair_lines = []        # each chain's line, its re-rooting or why it stays rigid
+        self.cloth_joint = {}       # GH3 accessory bone index -> its gh3cloth_* name while reading the skin
+        self.cloth_fold = {}        # gh3cloth_* name -> the RB3 joint the rigid build folds it into
+        self.cloth_chains = []      # [{tag, kind, bones, temp, ...}]; after resample_cloth the kept ones
+                                    # [{tag, kind, names, joints, tip_dir, tip, parent}]
+        self.cloth_lines = []       # each chain, simulated or why it stays rigid
+        self.acc_vertices = set()   # id() of the influence dicts with accessory weight (--cloth physics)
         if hair == "physics":
             self.find_hair_chains()
+        if cloth == "physics":
+            self.find_cloth_chains()
 
     # ------------------------------------------------------------ hair strands
     def is_accessory_bone(self, i):
@@ -394,12 +442,166 @@ class Exporter:
         self.note(f"hair strands: weights over the strands and the head smoothed across mesh neighbours "
                   f"({hairphys.SMOOTH_ITERS} passes, {hairphys.SMOOTH_KEEP:.0%} own)")
 
+    # ------------------------------------------------------------ wings and capes (--cloth physics)
+    def _fold_target(self, i):
+        """The RB3 joint the rigid build folds GH3 bone i into (its first mapped ancestor)."""
+        n = self.gsk.parent[i]
+        while n >= 0:
+            t = self.map.get(self.gsk.keys[n])
+            if t:
+                return t
+            n = self.gsk.parent[n]
+        return "bone_pelvis.mesh"
+
+    def find_cloth_chains(self):
+        """The accessory bones this character hangs off its body rather than its head (Grim
+        Ripper's wings: ACC_01/02 on the collars, each branching into an upper wing arm
+        ACC_07>08 / 09>10 and a lower, hanging feather layer ACC_03>04 / 05>06). An accessory
+        root on a body bone that has children stays rigid (it folds where the rigid build puts
+        it) and each child starts a chain down to its leaf; a root without children is a chain
+        of its own. RB3's CharHair pulls each point towards straight on from its parent
+        segment, so the chain's own bends would be straightened: a chain of more than two
+        bones stays rigid, and a two-bone chain's tip lies straight on (the mesh rests as
+        bound). The chains' bones are named gh3cloth_<n>-<k> while the skin is read;
+        resample_cloth decides which simulate."""
+        weight = Counter()
+        for m in self.skin.meshes:
+            for b, w in zip(m.bones.reshape(-1), m.weights.reshape(-1)):
+                if w > 0:
+                    weight[int(b)] += float(w)
+        head = next((i for i in range(self.gsk.n) if self.map.get(self.gsk.keys[i]) == HEAD), None)
+        acc = {i for i in range(self.gsk.n) if self.is_accessory_bone(i)}
+
+        def anchor(i):
+            p = self.gsk.parent[i]
+            while p in acc:
+                p = self.gsk.parent[p]
+            return p
+
+        def on_head(i):
+            a = anchor(i)
+            t = self.map.get(self.gsk.keys[a]) if a >= 0 else None
+            return a == head or (t is not None and (t == HEAD or self.rb3.under_head(t)))
+        body = sorted(i for i in acc if not on_head(i))
+        kids = defaultdict(list)
+        for i in body:
+            if self.gsk.parent[i] in acc:
+                kids[self.gsk.parent[i]].append(i)
+        starts = []
+        for root in (i for i in body if self.gsk.parent[i] not in acc):
+            starts += kids[root] if kids[root] else [root]
+        for s in starts:
+            chain, ok = [s], True
+            while kids.get(chain[-1]):
+                if len(kids[chain[-1]]) > 1:
+                    ok = False
+                    break
+                chain.append(kids[chain[-1]][0])
+            label = " > ".join(self.bone_label(i) for i in chain)
+            if not ok:
+                self.note(f"cloth chain from {self.bone_label(s)} branches; rigid")
+                continue
+            if not sum(weight[i] for i in chain):
+                continue
+            n = len(self.cloth_chains) + 1
+            temp = [f"gh3cloth_{n}-{k + 1:02d}" for k in range(len(chain))]
+            for i, t in zip(chain, temp):
+                self.cloth_joint[i] = t
+                self.cloth_fold[t] = self._fold_target(i)
+            self.cloth_chains.append({"bones": chain, "temp": temp, "anchor": anchor(s), "label": label})
+        if not self.cloth_chains:
+            self.note("cloth (--cloth physics): no weighted accessory chain on the body; rigid")
+            self.cloth = "rigid"
+            return
+        self.note("cloth chains (--cloth physics): " + "; ".join(
+            f"{ch['label']} (on {self.bone_label(ch['anchor'])}, {sum(weight[i] for i in ch['bones']):.1f} weight)"
+            for ch in self.cloth_chains))
+
+    def resample_cloth(self, prims):
+        """Each body accessory chain as a CharHair strand of its own GH3 joints and weights
+        under CLOTH_ROOT (spine3), or folded where the rigid build puts it. A strand's weight on
+        a vertex the body also holds (10% or more on a bone other than spine3 and the
+        clavicles: GH3 hangs part of Grim's robe sleeve on his right lower feathers) stays where
+        the rigid build has it, so the sleeve doesn't follow the wing. A strand falling less
+        than CLOTH_WING_DROP of its length is a wing (stiff), the rest capes (soft). Sets
+        self.cloth_chains to [{tag, kind, names, joints, tip_dir, tip, parent}]."""
+        import hairphys
+        allpos = np.concatenate([np.concatenate(p["pos"]) for p in prims.values()])
+        allinf = [acc for p in prims.values() for acc in p["inf"]]
+        temps = {t for ch in self.cloth_chains for t in ch["temp"]}
+        out, used = [], Counter()
+        for ch in self.cloth_chains:
+            temp, bones = ch["temp"], ch["bones"]
+            pos = [self.gsk.milo_pos(i) for i in bones]
+            share = np.array([sum(acc.get(t, 0.0) for t in temp) for acc in allinf])
+            sel = np.nonzero(share > 0)[0]
+            held = np.array([sum(w for j, w in allinf[v].items() if j not in temps and j not in CLOTH_SHARE_OK)
+                             / max(sum(allinf[v].values()), 1e-9) >= CLOTH_BODY_HELD for v in sel], bool)
+            kept = float(share[sel][~held].sum()) if len(sel) else 0.0
+            w_tip = np.array([acc.get(temp[-1], 0.0) for acc in allinf])
+            w_tip[sel[held]] = 0.0
+            if len(bones) > 1:
+                # straight on from the last segment, as far as the vertices the strand leads reach
+                # along it (Grim's lower feathers hang 9 in past ACC_04, which leads nothing of them)
+                d = pos[-1] - pos[-2]
+                d = d / np.linalg.norm(d)
+                w_all = share.copy()
+                w_all[sel[held]] = 0.0
+                lead = w_all >= 0.3
+                ln = float(np.percentile((allpos[lead] - pos[-1]) @ d, 90)) if lead.sum() >= 3 else 1.0
+            else:
+                d, ln = hairphys.tip_extent(pos[-1], pos[-1] - self.gsk.milo_pos(ch["anchor"]), allpos, w_tip)
+            ln = max(ln, 1.0)
+            poly = np.array(pos + [pos[-1] + d * ln])
+            length = float(_cum_len(poly))
+            drop = float(poly[0][2] - poly[-1][2]) / length
+            kind = "cape" if drop >= CLOTH_WING_DROP else "wing"
+            side = "L" if float(np.mean(poly[:, 0])) < 0 else "R"
+            why = None
+            if len(bones) > 2:
+                why = f"{len(bones)} bones: CharHair would straighten its bends"
+            elif kept < CLOTH_MIN_WEIGHT:
+                why = f"leads only {kept:.1f} of skin weight off the body (the mesh hardly follows it)"
+            line = {"label": ch["label"], "kind": kind, "poly": poly, "length": length, "drop": drop,
+                    "weight": float(share.sum()), "kept": kept, "held_vertices": int(held.sum()), "why": why}
+            self.cloth_lines.append(line)
+            # weight on body-held vertices (or the whole chain's) goes where the rigid build puts it
+            fold_v = sel if why else sel[held]
+            for v in fold_v:
+                a = allinf[v]
+                for t in temp:
+                    if t in a:
+                        w = a.pop(t)
+                        a[self.cloth_fold[t]] = a.get(self.cloth_fold[t], 0.0) + w
+            if why:
+                self.note(f"cloth chain {ch['label']} ({kind}, {length:.1f} in): rigid: {why}")
+                continue
+            used[kind, side] += 1
+            tag = f"{kind}_{side}" + (str(used[kind, side]) if used[kind, side] > 1 else "")
+            names = [f"{CLOTH_PREFIX}{tag}-{k + 1:02d}" for k in range(len(bones))]
+            for v in sel[~held]:
+                a = allinf[v]
+                for t, n in zip(temp, names):
+                    if t in a:
+                        a[n] = a.get(n, 0.0) + a.pop(t)
+            line["names"] = names
+            out.append({"tag": tag, "kind": kind, "names": names, "joints": pos, "tip_dir": d, "tip": ln,
+                        "parent": CLOTH_ROOT, "poly": poly})
+            self.note(f"cloth chain {ch['label']}: {kind} {tag}, {len(bones)} joints, {length:.1f} in "
+                      f"(drop {drop:.2f}, tip {ln:.1f} in past the last joint), on {CLOTH_ROOT}; "
+                      f"{len(sel) - int(held.sum())} vertices, {kept:.1f} of {float(share.sum()):.1f} weight on the "
+                      f"strand ({int(held.sum())} body-held vertices keep the rigid build's weights)")
+        self.cloth_chains = out
+        if not out:
+            self.note("cloth (--cloth physics): no chain simulates; rigid")
+            self.cloth = "rigid"
+
     def hair_worlds(self):
-        """Bind worlds of the hair joints (Y along the strand as CharHair simulates it:
-        hairphys.chain_frames) and each strand's length past its last joint."""
+        """Bind worlds of the hair and cloth joints (Y along the strand as CharHair simulates
+        it: hairphys.chain_frames) and each strand's length past its last joint."""
         import hairphys
         out, tips = {}, {}
-        for ch in self.hair_chains:
+        for ch in self.hair_chains + self.cloth_chains:
             for n, m in zip(ch["names"], hairphys.chain_frames(ch["joints"], ch["tip_dir"])):
                 out[n] = m
             tips[ch["names"][-1]] = ch["tip"]
@@ -417,6 +619,8 @@ class Exporter:
         """GH3 bone index -> RB3 joint, following GH3's parents to the first mapped bone."""
         if i in self.hair_joint:
             return self.hair_joint[i]
+        if i in self.cloth_joint:
+            return self.cloth_joint[i]
         n, first = i, True
         while n >= 0:
             t = self.map.get(self.gsk.keys[n])
@@ -558,6 +762,7 @@ class Exporter:
             fw = 0.0
             for v in range(m.vertex_count):
                 acc = defaultdict(float)
+                accw = 0.0
                 for k in range(4):
                     w = m.weights[v, k]
                     if w <= 0:
@@ -565,7 +770,12 @@ class Exporter:
                     b = int(m.bones[v, k])
                     if b in face_bones:
                         fw += w
+                    if self.cloth == "physics" and self.is_accessory_bone(b):
+                        accw += float(w)
                     acc[self.resolve(b, stats)] += float(w)
+                if accw >= 0.1:
+                    # wing/cape vertices: not the body the collides are fitted to
+                    self.acc_vertices.add(id(acc))
                 if self.eye_weight < 1.0:
                     for e in EYES:
                         if e in acc:
@@ -633,6 +843,8 @@ class Exporter:
         prims = self.build()
         if self.hair == "physics":
             self.resample_hair(prims)
+        if self.cloth == "physics":
+            self.resample_cloth(prims)
         out_dir = os.path.dirname(os.path.abspath(out_glb))
         os.makedirs(out_dir, exist_ok=True)
         stem = f"gh3_{self.outfit}"
@@ -652,6 +864,13 @@ class Exporter:
                 joints.update(names)
                 for k, n in enumerate(names):
                     hair_parent[n] = names[k - 1] if k else HAIR_ROOT
+        if self.cloth == "physics":
+            # wings and capes hang off their body bone (spine3) as RB3's capes do
+            for ch in self.cloth_chains:
+                names = ch["names"]
+                joints.update(names)
+                for k, n in enumerate(names):
+                    hair_parent[n] = names[k - 1] if k else ch["parent"]
 
         def depth(j):
             return depth(hair_parent[j]) + 1 if j in hair_parent else len(self.rb3.ancestors(j))
@@ -697,8 +916,11 @@ class Exporter:
             import hairphys
             # glTFMilo reads the CharHair's physics from the first hair joint's extras;
             # hairphys.patch sets them again with the rest
-            first = self.hair_chains[0]["names"][0]
-            nodes[jindex[first]]["extras"] = {f"milo_hair_{k}": v for k, v in hairphys.PHYSICS.items()
+            if self.hair_chains:
+                first, phys = self.hair_chains[0]["names"][0], hairphys.PHYSICS
+            else:
+                first, phys = self.cloth_chains[0]["names"][0], CLOTH_PHYSICS[self.cloth_chains[0]["kind"]]
+            nodes[jindex[first]]["extras"] = {f"milo_hair_{k}": v for k, v in phys.items()
                                               if k in ("stiffness", "torsion", "inertia", "gravity",
                                                        "friction", "weight")}
         ibm = np.stack([clean_affine(np.linalg.inv(jworld[j])) for j in joints]).astype(np.float32)
@@ -856,22 +1078,60 @@ class Exporter:
         body (the bind's vertices, hair meshes left out, each led by its heaviest joint)."""
         import hairphys
         pts, dom = [], []
-        strand = {n for ch in self.hair_chains for n in ch["names"]}
+        strand = {n for ch in self.hair_chains + self.cloth_chains for n in ch["names"]}
         for c, p in prims.items():
             # hair meshes (by template, or led in good part by the strands: Izzy's hair uses a
             # skin template) aren't the body the collides stand for
             on_strand = np.mean([any(j in strand for j in acc) for acc in p["inf"]]) if p["inf"] else 0.0
             if "_hair" in mat_names[c] or on_strand > 0.2:
                 continue
-            pts.append(np.concatenate(p["pos"]))
-            dom += [max(acc.items(), key=lambda kv: kv[1])[0] if acc else "" for acc in p["inf"]]
+            keep = np.array([id(acc) not in self.acc_vertices for acc in p["inf"]], bool)
+            if not keep.any():
+                continue
+            pts.append(np.concatenate(p["pos"])[keep])
+            dom += [max(acc.items(), key=lambda kv: kv[1])[0] if acc else ""
+                    for acc, k in zip(p["inf"], keep) if k]
         pts = np.concatenate(pts)
         gender = self.rb3.gender or "male"
         templates = hairphys.rb3_templates(gender)
+        pelvis_z = float(jworld["bone_pelvis.mesh"][3, 2])
+        low = [ch for ch in self.cloth_chains if float(ch["poly"][:, 2].min()) < pelvis_z + CLOTH_LEGS_WITHIN]
+        if low:
+            templates += hairphys.rb3_leg_templates(gender)
         collides = hairphys.fit_collides(templates, self.rb3.world, self.rb3.ancestors, jworld, pts, dom,
                                          self.rb3.ancestors, self.note)
-        chains = [ch["names"] for ch in self.hair_chains]
-        spec = hairphys.build_spec(chains, jworld, HAIR_ROOT, tips, jworld[HEAD], collides, note=self.note)
+        if self.cloth_chains:
+            # several CharHairs (band3-hair-2): the hair (if any) in glTFMilo's hair.hair, then
+            # one per cloth kind with its own physics
+            objects = []
+            if self.hair_chains:
+                hs = []
+                for ch in self.hair_chains:
+                    kind = hairphys.strand_kind([jworld[n][3, :3] for n in ch["names"]], jworld[HEAD])
+                    r, o = hairphys.POINT_RADIUS[kind.split("_")[0]]
+                    hs.append({"joints": ch["names"], "parent": HAIR_ROOT, "kind": kind,
+                               "hookup": hairphys.HOOKUP[kind], "radius": r, "outer": o})
+                objects.append({"name": "hair.hair", "physics": dict(hairphys.PHYSICS), "strands": hs})
+            for kind, oname in (("wing", "wings.hair"), ("cape", "cape.hair")):
+                st = []
+                for ch in self.cloth_chains:
+                    if ch["kind"] != kind:
+                        continue
+                    side = hairphys.F_LEFT if ch["tag"].split("_")[1].startswith("L") else hairphys.F_RIGHT
+                    hook = hairphys.F_BACK | side
+                    if any(ch is c for c in low):
+                        hook |= hairphys.F_LEGS
+                    r, o = CLOTH_RADIUS[kind]
+                    st.append({"joints": ch["names"], "parent": ch["parent"], "kind": f"cloth_{kind}",
+                               "hookup": hook, "radius": r, "outer": o})
+                if st:
+                    objects.append({"name": oname, "physics": dict(CLOTH_PHYSICS[kind]), "strands": st})
+            spec = hairphys.build_spec_objects(objects, jworld, tips, jworld[HEAD], collides, note=self.note)
+            spec["cloth_lines"] = [{k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in ln.items()}
+                                   for ln in self.cloth_lines]
+        else:
+            chains = [ch["names"] for ch in self.hair_chains]
+            spec = hairphys.build_spec(chains, jworld, HAIR_ROOT, tips, jworld[HEAD], collides, note=self.note)
         spec["prefab"] = os.path.splitext(os.path.basename(out_glb))[0]
         spec["gender"] = gender
         path = os.path.splitext(out_glb)[0] + ".hair.json"
@@ -913,6 +1173,11 @@ def main():
                          "they come down past the eyes, as RB3's strands hang, as bone_hair_* chains for "
                          "glTFMilo's CharHair (the part above rigid on the head), with <out>.hair.json for "
                          "tools/gh2/hairphys.py patch (RB3's long-hair physics and collides)")
+    ap.add_argument("--cloth", choices=("rigid", "physics"), default="rigid",
+                    help="rigid (default here; tools/gh3/dropin.py simulates gh3gltf.CLOTH_DEFAULT's outfits): "
+                         "accessory chains on the body folded into their parents; physics: each simulated as a "
+                         "CharHair strand of its own GH3 joints under spine3 (Grim Ripper's wings stiff, his "
+                         "hanging feather layer soft), RB3's back, arm and leg collides fitted to the body")
     a = ap.parse_args()
     if a.gender is None:
         import gh3_meta
@@ -921,7 +1186,8 @@ def main():
     gpak = os.path.join(a.extract, "DATA", "COMPRESSED", "ZONES", "global.pak.xen")
     ex = Exporter(find_pak(a.source, a.extract), rb3, gpak, a.bind, a.alpha, a.skeleton_name,
                   gh3skel.load_names(a.names), face_fit=a.face_fit, eye_weight=a.eye_weight,
-                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight, hair=a.hair)
+                  hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight, hair=a.hair,
+                  cloth=a.cloth)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

@@ -519,13 +519,79 @@ their milos are byte-identical to the rigid build's.
 - **ghcheck** (own lengths, 23 GH3 outfits, before = the rigid drop-in): every score
   unchanged (total 3742.25).
 
-- **Not done**: Grim Ripper's wings and cape (104-113 on the clavicles; the same mechanism
-  could simulate them from `bone_L/R-clavicle` with the back/shoulder collides). The GH2
+- Grim Ripper's wings: "Wings" below. The GH2
   outfits ship their own CharHair objects; `gh2gltf.py --hair physics` (2026-11-21) keeps
   them, with these rules: [GLTFMILO_NOTES.md](../gh2/GLTFMILO_NOTES.md), "GH2's own hair and
   cloth physics". GH2 Grim's wings (`bone_L/R-wing01..03`) are animated by a `wings.drv`
   CharDriver, not simulated, and his robe has no bones of its own (a CharPosConstraint on the
   hems; cloak bones exist only in his animations): both stay as they were.
+
+## Wings (2026-11-22; `dropin.py --cloth auto`, the default: Grim Ripper only)
+
+`gh3gltf.py --cloth physics` simulates the accessory chains a character hangs off its body
+rather than its head (`find_cloth_chains`, `resample_cloth`); `dropin.py --cloth auto`
+turns it on for `gh3gltf.CLOTH_DEFAULT` (`ripper_1`), `--cloth rigid` for the build before.
+
+- **Grim Ripper's chains** (Ripper_1, `gh3_guitarist_ripper`): ACC_01 / ACC_02 (104/105) sit
+  on the collars at the upper back, 2.7 in either side of the spine, and lead the wing bases
+  (~107 weight each, shared about half with Chest = spine3). Each branches into an upper wing
+  arm ACC_07 > ACC_08 / ACC_09 > ACC_10 (up and out to the wing's top edge at z 70, then out
+  and down 45 deg; it leads the big outer feather fan out to x 43 in: ~53 weight) and a lower,
+  hanging feather layer ACC_03 > ACC_04 / ACC_05 > ACC_06 (behind the arms, down to z 42;
+  ~22 weight, ACC_04/06 leading next to nothing). No accessory bone leads his robe or the
+  tan back panel (Stomach, Pelvis, Thighs); ACC_11..15 on Stomach_Lower lead nothing. GH3
+  hangs part of his right robe sleeve on ACC_05 (vertices shared with Forearm_R, the bicep
+  twists and Stomach): the left side doesn't.
+- **Rooting**: a root that branches stays rigid (ACC_01/02 fold onto the clavicles, then
+  reweight.py's "far" rule moves the far part to spine3, as before); each branch is a strand
+  of GH3's own joints and weights, `bone_hair_cloth_wing_L/R-01..02` and
+  `bone_hair_cloth_cape_L/R-01..02`, parented to **spine3** (`CLOTH_ROOT`; the clavicles turn
+  with the arms, which is what tore the shoulders before), hinged at ACC_07 / ACC_03.
+  RB3's CharHair pulls each point towards straight on from its parent segment (the
+  decompilation's SimulateInternal), so a chain's own bends would be straightened: chains of
+  more than two joints stay rigid, and the last joint's tip lies straight on from its segment
+  (so the mesh rests as bound), as far as the strand's vertices reach (wings 17 in past
+  ACC_08, the feathers 4-6 in past ACC_04). Weight a strand leads on a vertex the body also
+  holds (>= 10% on a bone other than spine3 and the clavicles: the sleeve on ACC_05, 141
+  vertices with little weight) stays where the rigid build has it.
+- **Kind and physics** (`CLOTH_PHYSICS`, two CharHairs `wings.hair` and `cape.hair`): a strand
+  falling less than 0.8 of its length is a wing (the upper arms fall 0.68), the rest capes
+  (the feather layer 0.87; RB3's capes 0.9-1.0). Wings stiffness 0.3, torsion 0.8, inertia
+  0.4; feathers 0.12, 0.5, 0.5; gravity 1, friction 0, no slack. RB3's own: strands that stick
+  out hold at 0.3 (feathers) to 0.7 (a windbreaker scarf), capes 0.04 / inertia 0.7 on
+  exo_spine3 (`capedracula_silk`: 5 strands of 3 points, hookup 0xF39, radius 4).
+- **Collides and hookups**: hairphys's fitted RB3 head/torso set plus the legs' (the feathers
+  reach within a foot of the pelvis; the hips were skipped, too few pelvis vertices under the
+  robe), wing/cape vertices left out of the fit. Every strand hooks the back and its own
+  side's shoulder and arm (0x11 / 0x21) and the legs (0xF00); point radius 1. No point rests
+  inside a collide at the bind.
+- **Offline**: ghcheck (own lengths; it carries strands rigidly on their parent): score
+  267.09 -> 266.91, shoulders 524.6 -> 505.9, torso 190.0 -> 200.6 (the wing base's spine3
+  region). `tools/ghcheck/clothsim.py` (new: RB3's CharHair step over guitar and drum body
+  clips, the milo's collides) chose the physics: wings at 0.15 / inertia 0.6 came round in
+  front of the body in the jumps (7 vertices more than 3 in ahead of spine3; rigid 0) and
+  stretched faces past 3x; 0.3 / 0.4: none ahead, guitar stretch 2.9x, strand vertices in the
+  body 0.08 a frame (rigid placement 0.07; max 5 against 4), swing p99 3.5 in a frame (max
+  18.8) at RB3's 60 steps a second. band3 steps CharHair once per game frame with RB3's 60 fps
+  step and the game ran capped at 240 fps in the console session, so in game the strands
+  settle four times faster: `--rate 240` gives swing p99 1.35 in (max 8.1), inside 0.08 vs
+  0.07, none ahead. Drums: nothing inside or ahead; 3-4 faces at 3.7x come from the seated
+  body pose (the same with the strands near-rigid).
+- **In game** (2026-11-22, main's build, Deluxe mod_nohud, native post effects off, ¡Olé!
+  from Quickplay, player 1 Grim on guitar and drums, small_club_15 and arena_04, 10 points x
+  4 screenshots 4 frames apart; `Desktop\rb-imports\gh3-work\wings_ab`, v2_* = the final
+  physics): the camera cuts differ between runs (seed 21 doesn't fix them), so shots are
+  compared by kind. Wings move between a burst's frames in the guitar and drum close-ups; no
+  tear at the wing roots or shoulders, the raised drumstick arm passes in front of the far
+  wing, nothing through the body. The arena hardly frames the drummer. Heaps at the song's
+  start the same as rigid (main 50.4/45.9 MB free in club/arena, char 24.1/22.9). Frame cost
+  none: both builds hold the 240 fps cap (game frame p50 4.05 / 4.08 ms, p95 6.05 / 5.84).
+  The replay tool in main's out\ predates `--dump-draws`, so venue_closeups/venue_cloth
+  couldn't count vertices in game; clothsim stands in for that.
+- **Open**: CharHair at the game's frame rate (above) applies to all the simulated hair; a
+  60 Hz substep in band3 would make it RB3's. The wings are cards round a two-joint strand: a
+  wide fan can't fold. Lou's tail (ACC on the pelvis) would go through the same path
+  (`--cloth physics`), untried.
 
 ## Lighting (2026-11-20)
 

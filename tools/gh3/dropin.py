@@ -2,15 +2,16 @@
 
 usage: python -I dropin.py [pak ...] [--work DIR] [--out DIR] [--no-extract] [--jobs N]
                            [--no-sheet] [--lip-damp X] [--reweight auto|none|PRESET]
-                           [--hair rigid|physics]
+                           [--hair rigid|physics] [--cloth auto|rigid|physics]
                            [--gltfmilo EXE] [--validator validate.js]
 
 The GH3 twin of tools/gh2/dropin.py (whose conversion, milo check, rest render, report and
 contact sheet it uses). Per outfit (default: gh3_meta.ROSTER, 23 outfits, each in its default
 colour, i.e. the base pak): gh3gltf.py's export with its defaults (gh3 bind, --face-fit eyes,
 --eye-weight 0.5, the hand fit, --lip-damp 0.5), reweight.py's "auto" weights (hair rigid on
-the head, Grim Ripper's wings on spine3) and --hair physics (hanging hair simulated; --hair
-rigid for none) to prefab_gh3_<pak>.glb, then glTFMilo
+the head, Grim Ripper's wing bases on spine3), --hair physics (hanging hair simulated; --hair
+rigid for none) and --cloth auto (Grim Ripper's wings and feather layer simulated from spine3,
+gh3gltf.CLOTH_DEFAULT; GH3_FORMAT_NOTES.md, "Wings") to prefab_gh3_<pak>.glb, then glTFMilo
 (MiloGLTFUtils.exe --type character --platform xbox --ignore_tex_size_limits --report true,
 run in the outfit's own scratch folder) to prefab_gh3_<pak>.milo_xbox. A conversion counts only
 if the milo exists and the log ends in [SUCCESS] (glTFMilo exits 0 on errors), hairphys.py
@@ -85,6 +86,13 @@ def rb3_skeleton(path, gender=None):
     return _RB3[path, gender]
 
 
+def cloth_for(dn, mode):
+    """--cloth auto: physics for gh3gltf.CLOTH_DEFAULT's outfits (Grim Ripper's wings), else rigid."""
+    if mode == "auto":
+        return "physics" if dn in gh3gltf.CLOTH_DEFAULT else "rigid"
+    return mode
+
+
 def build_outfit(pak_name, cfg):
     t0 = time.time()
     dn = pak_name.lower()
@@ -99,8 +107,9 @@ def build_outfit(pak_name, cfg):
                               gpak, bind="gh3", skel_name=gh3_meta.SKELETON.get(dn), face_fit="eyes",
                               eye_weight=0.5, hand_fit=True, lip_damp=cfg["lip_damp"],
                               reweight=gh2d.reweight_for(res["prefab"], cfg["reweight"]),
-                              hair=cfg["hair"])
+                              hair=cfg["hair"], cloth=cloth_for(dn, cfg["cloth"]))
         res["hair"] = ex.hair
+        res["cloth"] = ex.cloth
         res["reweight"] = ex.reweight
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         with open(os.path.splitext(glb)[0] + ".report.txt", "w", encoding="utf-8") as f:
@@ -267,6 +276,10 @@ def main():
                          "strands re-rooted below the crown as RB3's hang, then tools/gh2/hairphys.py's "
                          "patch: RB3's long-hair physics and collides fitted to the body); outfits without "
                          "hanging hair chains stay rigid. rigid: every hair bone folded into the head")
+    ap.add_argument("--cloth", choices=("auto", "rigid", "physics"), default="auto",
+                    help="auto (default): accessory chains on the body (Grim Ripper's wings) simulated for "
+                         "gh3gltf.CLOTH_DEFAULT's outfits, rigid for the rest; rigid: all folded (the build "
+                         "before); physics: every outfit that has such chains (gh3gltf.py --cloth)")
     ap.add_argument("--no-ao", action="store_true", help="leave glTFMilo's white vertex colours (tools/gh2/ao.py)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
@@ -292,7 +305,7 @@ def main():
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "reweight": a.reweight,
-           "lengths": a.lengths, "hair": a.hair, "ao": not a.no_ao}
+           "lengths": a.lengths, "hair": a.hair, "cloth": a.cloth, "ao": not a.no_ao}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, p, cfg): p for p in paks}
