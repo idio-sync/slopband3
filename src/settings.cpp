@@ -956,6 +956,16 @@ REXCVAR_DEFINE_BOOL(native_camera_shake, true, "Band3/Advanced/Game code",
     "Use the frame-rate independent camera shake replacement")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(console_hair_physics, true, "Band3/Advanced/Game code",
+    "Run the characters' hair and cloth physics (hair, beards, coats, skirts, chains, wings) "
+    "as on a console at any frame rate: 30 steps a second of game time, each the size the "
+    "game was tuned for, whatever frame_cap, background_fps or Rock Band 3 Deluxe's Venue FPS "
+    "are, with the pose drawn between the last two steps so it moves smoothly at the frame "
+    "rate shown. Also times the characters' look-at and head filters as the console's 30 "
+    "polls a second. Off steps the hair once each time the game polls the venue, as before: "
+    "at 120 or 240 fps that's up to 210 smaller steps a second, and the hair drags and swings "
+    "about twice as far as on a console");
+
 REXCVAR_DEFINE_BOOL(vr_show_all, false, "Band3/Advanced/Game code",
     "Experimental, for VR: draw the whole world in every camera shot, ignoring what each "
     "shot hides and what lies outside the game's camera")

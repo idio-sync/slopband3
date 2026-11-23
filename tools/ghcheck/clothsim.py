@@ -1,23 +1,27 @@
 """Offline CharHair simulation of a converted character's simulated strands (hair, GH2 cloth,
-GH3 Grim Ripper's wings) over RB3's own body clips, played back to back at 60 steps a second
-on the character's own bone lengths: what the in-game venue captures show, without a game.
+GH3 Grim Ripper's wings) over RB3's own body clips, played back to back at the console's 30
+steps a second, each sized for 30 fps (a 30 fps venue on a 60 Hz console; band3 steps hair the
+same with console_hair_physics, at any frame rate), on the character's own bone lengths: what
+the in-game venue captures show, without a game.
 
 usage: clothsim.py <prefab.milo_xbox> [--gender male] [--lengths <prefab.lengths>]
                    [--inst guitar,drum] [--sets fast_spazz,fast_banger,medium_rocker]
-                   [--clips 2] [--every 4] [--out DIR] [--label NAME]
+                   [--clips 2] [--every 4] [--out DIR] [--label NAME] [--rate 30] [--fps F]
 
 Each step poses RB3's skeleton (rig.Rig.pose: the gender's deform rest, the character's
 <prefab>.lengths beside the milo, the clip frame, CharIKScale's pelvis height) and runs every
-CharHair of the milo once, as RB3's CharHair::SimulateInternal does at 60 fps (read from the
+CharHair of the milo once, as RB3's CharHair::SimulateInternal(f) does (read from the
 public decompilation github.com/DarkRTA/rb3, no code copied): each strand's root pinned to
 its parent bone at its bind local; per point, the last step's carried motion and gravity
-(3.858 in x gravity / 60 a step), the length to the previous point, the rest target (straight
+(3.858 in x gravity x 60/f^2 a step), the length to the previous point, the rest target (straight
 on from the previous segment; the first point along the root's RootMat in the parent's
 frame), torsion carrying the twist, the push out of every CharCollide whose flags meet the
 strand's hookup (sphere, or cigar along its X with radii r0..r1), then the bone's frame (Y to
-the point) and the motion carried to the next step: stiffness x (rest - pos) + inertia x the
-step's move. The collides are the milo's own (hairphys's fitted RB3 shapes) on their bones.
-The first pose is settled for 60 steps without inertia, as CharHair::DoReset does.
+the point) and the motion carried to the next step: (1 - (1 - stiffness)^((60/f)^2)) x (rest -
+pos) + inertia x the step's move (inertia isn't scaled by f: the step count matters). f is
+the step's fps, 30 by default (--fps; the rate's own when given only --rate). The collides are
+the milo's own (hairphys's fitted RB3 shapes) on their bones. The first pose is settled for 60
+steps without inertia, as CharHair::DoReset does.
 
 Every --every steps the meshes are skinned with the simulated strand bones and measured
 against the rigid placement of the same vertices (each strand bone carried by its parent at
@@ -54,8 +58,8 @@ import poses as poses_mod  # noqa: E402
 import rig as rig_mod  # noqa: E402
 import venue_cloth as vcl  # noqa: E402
 
-STEPS_PER_S = 60.0
-GRAVITY = 3.858268      # in / step at 60 fps per unit of gravity (SimulateInternal)
+STEPS_PER_S = 30.0      # the console's: a 30 fps venue on a 60 Hz console polls hair 30 times a second
+GRAVITY = 3.858268      # in / step at 60 fps per unit of gravity (SimulateInternal: x 60 / f^2)
 AHEAD = 3.0             # in in front of spine3: a back piece (wings, a cape) come round to the front
 
 
@@ -74,7 +78,8 @@ def unit(v):
 class Strands:
     """The milo's CharHairs, simulated."""
 
-    def __init__(self, path, extras):
+    def __init__(self, path, extras, fps=STEPS_PER_S):
+        self.fps = fps
         d = milo.MiloDir(path)
         self.hairs = [hairphys.read_hair(milo.Reader(d.data[n], d.e)) for n in d.names("CharHair")]
         self.names = d.names("CharHair")
@@ -111,14 +116,16 @@ class Strands:
             self.step(worlds, inertia_off=True)
 
     def step(self, worlds, inertia_off=False):
-        """One SimulateInternal at 60 fps; returns {bone: world} of every strand bone."""
+        """One SimulateInternal(f) at self.fps; returns {bone: world} of every strand bone."""
         cws = self.collide_worlds(worlds)
         bones = {}
         g = np.zeros(3)
         for h, hs in zip(self.hairs, self.state):
-            stiff = h["stiffness"]
+            sixty = 60.0 / self.fps
+            # the spring's share a step: 1 - (1 - stiffness)^((60/f)^2), stiffness itself at 60
+            stiff = 1.0 - (1.0 - h["stiffness"]) ** (sixty * sixty)
             inertia = 0.0 if inertia_off else h["inertia"]
-            g = np.array([0.0, 0.0, -GRAVITY * h["gravity"] / STEPS_PER_S])
+            g = np.array([0.0, 0.0, -GRAVITY * h["gravity"] * sixty / self.fps])
             for s, pts in zip(h["strands"], hs):
                 rw, parent = self.root_world(s, worlds)
                 rm = np.asarray(s["root_mat"], float).reshape(3, 3) @ worlds[parent][:3, :3]
@@ -171,7 +178,7 @@ class Strands:
 
 
 def sequence(gender, insts, sets, nclips, rate=STEPS_PER_S):
-    """[(label, clip, frame)] at 60 steps a second: each set's first clips back to back."""
+    """[(label, clip, frame)] at `rate` steps a second: each set's first clips back to back."""
     out = []
     for inst in insts:
         for st in sets:
@@ -301,9 +308,12 @@ def main():
     ap.add_argument("--out", default=".")
     ap.add_argument("--label", default="clothsim")
     ap.add_argument("--rate", type=float, default=STEPS_PER_S,
-                    help="simulation steps per second of clip time (default 60, RB3's). band3 runs CharHair "
-                         "once per game frame with the same 60 fps step, so at a 240 fps cap pass 240 to see "
-                         "what the game shows (the strands settle that many times faster)")
+                    help="simulation steps per second of clip time (default 30, the console's for a 30 fps "
+                         "venue, which band3 keeps at any frame rate with console_hair_physics). 60 is a "
+                         "console with Deluxe's Venue FPS 60; console_hair_physics off steps once per venue "
+                         "poll (up to 210 a second at 240 Hz) with the poll rate as f")
+    ap.add_argument("--fps", type=float,
+                    help="each step's size, as CharHair::GetFPS gives it (default: --rate)")
     ap.add_argument("--set", action="append", default=[],
                     help="override a CharHair's physics for a trial: <hair name>.<key>=<value>, e.g. "
                          "wings.hair.stiffness=0.3 (key also hookup=0x.. for every strand of it)")
@@ -313,7 +323,7 @@ def main():
     lp = a.lengths or a.milo[:-len(".milo_xbox")] + ".lengths"
     lengths = load_lengths(lp) if os.path.isfile(lp) else {}
     rig = rig_mod.Rig()
-    sim = Strands(a.milo, extras)
+    sim = Strands(a.milo, extras, a.fps or a.rate)
     for s in a.set:
         key, val = s.split("=", 1)
         hname, prop = key.rsplit(".", 1)

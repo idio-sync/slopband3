@@ -167,6 +167,7 @@ add_executable(band3_tests
     native_socket_test.cpp
     frame_pacing_test.cpp
     world_poll_test.cpp
+    char_physics_test.cpp
     fast_clock_test.cpp
     cpu_check_test.cpp
     xapo_params_test.cpp
