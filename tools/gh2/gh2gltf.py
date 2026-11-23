@@ -105,6 +105,28 @@ HEAD = "bone_head.mesh"
 HAIR_ROOT = "bone_hair.mesh"     # RB3's hair strands hang off it (on the head joint, unturned)
 HAIR_BONE = re.compile(r"hair|bang", re.I)     # a GH2 strand of these bones on the head is hair
 LIDS = ("bone_L-upperlid.mesh", "bone_R-upperlid.mesh")     # GH2 has no eye bones; the lids stand in
+# Where the game turns the upper lids (bone_X-eye-base, which carries bone_X-lid): "rb3" = RB3's
+# offset from the head joint, like every face joint (before 2026-11-23); "lid" = GH2's own lid
+# pivot (its upperlid bone, which sits at the eyeball's centre); "eyeball" = the centre of a
+# sphere fitted to the eyeball mesh. Anything but "rb3" needs the <prefab>.lengths sidecar to
+# carry bone_X-eye-base's offset (Exporter.own_lengths): band3 sets it after the head shape.
+EYE_PIVOTS = ("rb3", "lid", "eyeball")
+# The game's blink turns the upper lid a fixed angle (male 27 deg, female 16: the Blink viseme),
+# too little to shut GH2's wide-open lids about their own pivot (goth2 22% of the eyeball hidden,
+# rock1 52%, deathmetal1 56%, metal1 80%). A pivot further back along the head's forward axis
+# turns the lid on a longer lever: it travels further down while still sliding close over the
+# eyeball (its distance from the eyeball's centre changes by < 0.15 in). The lever turns CharEyes'
+# lid tracking up as much: looking down at the look-at's limit the open lids hid up to 59% of
+# the eyeball at 2 radii back (sleepy eyes in game; GH2's eyeballs don't look down with them).
+# Per outfit, in eyeball radii: the least that hides >= 95% of the eyeball's front, else the
+# most hidden, with the eyeball poking through the skin no more than 0.1 in and the tracking
+# hiding (or baring, looking up) no more than 30% (tools/ghcheck/blink.py --sweep
+# 0,0.25,...,2.25 on the --eye-pivot lid build, 2026-11-23; past the pick the lid also
+# overshoots and shows the eyeball again). Unlisted: 0.
+EYE_BACK = {"alterna1": 0.75, "alterna2": 0.5, "deathmetal1": 1.0, "deathmetal2": 1.0, "glam1": 0.25,
+            "glam2": 0.25, "goth1": 1.0, "goth2": 1.5, "metal1": 0.5, "metal2": 0.25, "punk1": 0.25}
+EYE_BASE = "bone_{}-eye-base.mesh"
+EYE_MESH = re.compile(r"^(?:eye-?([LR])|([LR])-?eye)\.mesh$", re.I)
 CLOTH_PREFIX = "bone_hair_cloth_"   # cloth strands: still bone_hair_* for glTFMilo, told apart by tools
 # cloth points: radius, outer radius (RB3's skirts, coat tails and chains: 0.25-2)
 # (tried in game, 2026-11-21: skirts and coats at 1.5 / 2.5 and chains at 0.75 / 1 with the neck
@@ -246,8 +268,14 @@ def orthonormal(m):
 
 class Exporter:
     def __init__(self, milo_path, skel, bind="gh2", alpha="mask", lod=0, log=None, face="rb3",
-                 lip_damp=0.5, hand_fit=True, reweight=None, hair="rigid"):
+                 lip_damp=0.5, hand_fit=True, reweight=None, hair="rigid", eye_pivot="rb3"):
         self.path = milo_path
+        if eye_pivot not in EYE_PIVOTS:
+            raise ValueError(f"eye pivot {eye_pivot!r}: one of {EYE_PIVOTS}")
+        self.eye_pivot = eye_pivot
+        self.eye_back = None        # the lid pivot this many eyeball radii back; None: EYE_BACK's
+        self.eye_shift = {}        # side -> how far the eye-base (lid pivot) is bound off RB3's offset
+        self.own_lengths = {}       # joint -> local translation the sidecar must give it (eye pivots)
         self.reweight = reweight
         if hair not in ("rigid", "physics"):
             raise ValueError(f"hair {hair!r}: rigid or physics")
@@ -717,6 +745,66 @@ class Exporter:
             self.note("face: RB3 face joints bound at their GH2 twins' positions: " +
                       ", ".join(f"{t[5:-5]} {np.linalg.norm(d):.2f} in from RB3's offset"
                                 for t, d in sorted(diffs.items())))
+        self.prepare_eye_pivots()
+
+    def eyeball_centres(self):
+        """{side: (centre, radius)} of a sphere fitted to each GH2 eyeball mesh (eye-L/eye-R or
+        L-eye/R-eye: rigid on the head)."""
+        out = {}
+        for n, o in self.objs.items():
+            m = EYE_MESH.match(n)
+            if not m or o["class"] != "Mesh" or not len(o.get("pos", ())):
+                continue
+            p = (np.c_[o["pos"], np.ones(len(o["pos"]))] @ o["world"])[:, :3]
+            A = np.c_[2 * p, np.ones(len(p))]
+            x, *_ = np.linalg.lstsq(A, (p ** 2).sum(1), rcond=None)
+            out[(m.group(1) or m.group(2)).upper()] = (x[:3], float(np.sqrt(max(x[3] + x[:3] @ x[:3], 0.0))))
+        return out
+
+    def prepare_eye_pivots(self):
+        """eye_shift and own_lengths for --eye-pivot lid|eyeball: GH2's lids turn about the
+        eyeball's centre (the upperlid bone sits there), but the game turns bone_X-lid (blinks,
+        CharEyes' lid tracking) about bone_X-eye-base, at RB3's offset from the head joint: 0.4
+        to 3.5 in off GH2's eyeballs, so the lids swung off or into them and barely closed. The
+        eye-base and everything under it (the eye, lid and lid-blink joints) is bound that much
+        moved, and the sidecar gives the game the eye-base's offset from the head, so the lids
+        turn about GH2's own pivot, moved EYE_BACK eyeball radii back (self.eye_back for all)."""
+        self.eye_shift, self.own_lengths = {}, {}
+        if self.eye_pivot == "rb3" or self.bind != "gh2" or HEAD not in self.objs:
+            return
+        balls = self.eyeball_centres()
+        head = self.joint_world(HEAD)
+        for s in "LR":
+            eb = EYE_BASE.format(s)
+            if eb not in self.skel.world:
+                continue
+            lid = f"bone_{s}-upperlid.mesh"
+            if s not in balls:
+                # Grim (a skull) has lid bones but no eyeballs, and nothing weighted to the lids
+                self.note(f"eye pivot {s}: no GH2 eyeball; RB3's offset kept")
+                continue
+            if self.eye_pivot == "lid" and lid in self.objs:
+                target, what = self.objs[lid]["world"][3, :3].copy(), "GH2's upperlid bone"
+            else:
+                target, what = balls[s][0], f"the eyeball's centre (r {balls[s][1]:.2f})"
+            back = EYE_BACK.get(self.outfit, 0.0) if self.eye_back is None else self.eye_back
+            if back:
+                # behind it along the head's forward axis (its local Y), in eyeball radii
+                fwd = head[1, :3] / np.linalg.norm(head[1, :3])
+                target = target - fwd * back * balls[s][1]
+                what += f", {back:g} eyeball radii back"
+            # the lid turns about bone_X-lid, which the viseme Base puts at an offset from the
+            # eye-base (0 for males, 0.42 in for females): that joint goes onto the target
+            pivot = f"bone_{s}-lid.mesh" if f"bone_{s}-lid.mesh" in self.skel.world else eb
+            shift = target - self.joint_world(pivot)[3, :3]
+            self.own_lengths[eb] = (self.joint_world(eb)[3, :3] + shift - head[3, :3]) @ np.linalg.inv(head[:3, :3])
+            self.eye_shift[s] = shift
+            extra = (f", {np.linalg.norm(target - balls[s][0]):.2f} in from the eyeball's centre"
+                     if self.eye_pivot == "lid" else "")
+            self.note(f"eye pivot {s}: {pivot[5:-5]} (with {eb[5:-5]}) bound at {what}, "
+                      f"{np.linalg.norm(self.eye_shift[s]):.2f} in "
+                      f"({np.round(self.eye_shift[s], 2).tolist()}) off RB3's offset{extra}; sidecar offset "
+                      f"{np.round(self.own_lengths[eb], 4).tolist()}")
 
     LIP_PARENT = {"bone_liptop_left.mesh": "bone_head.mesh", "bone_liptop_mid.mesh": "bone_head.mesh",
                   "bone_liptop_right.mesh": "bone_head.mesh", "bone_L-lipcorner.mesh": "bone_head.mesh",
@@ -748,6 +836,10 @@ class Exporter:
             out = orthonormal(rel @ self.joint_world("bone_head.mesh"))
             if self.face == "gh2" and joint in self.face_twins:
                 out[3, :3] = self.face_twins[joint]
+            for s, d in self.eye_shift.items():
+                eb = EYE_BASE.format(s)
+                if joint == eb or eb in self.skel.ancestors(joint):
+                    out[3, :3] += d
             return out
         if gh2_name:
             return orthonormal(self.objs[gh2_name]["world"])
@@ -1498,6 +1590,11 @@ def main():
                     help="rigid (default here; tools/gh2/dropin.py defaults to physics): every CharHair bone "
                          "folded; physics: GH2's CharHair strands kept as bone_hair_* joints for glTFMilo's "
                          "CharHair, with <out>.hair.json for tools/gh2/hairphys.py patch")
+    ap.add_argument("--eye-pivot", choices=EYE_PIVOTS, default="rb3",
+                    help="where the game turns the upper lids: rb3 = RB3's offset from the head (default "
+                         "here); lid = GH2's upperlid bone (tools/gh2/dropin.py's default), eyeball = the "
+                         "eyeball's centre: these need the eye-base offsets (Exporter.own_lengths, printed) "
+                         "in the <prefab>.lengths sidecar")
     a = ap.parse_args()
     if a.gender is None:
         import re
@@ -1506,7 +1603,8 @@ def main():
         a.gender = "female" if re.sub(r"\d+$", "", stem) in gh2_meta.FEMALE else "male"
     skel = Skeleton(a.skeleton, None if a.gender == "skeleton" else a.gender)
     ex = Exporter(find_milo(a.source, a.extract), skel, a.bind, a.alpha, a.lod, face=a.face,
-                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit, reweight=a.reweight, hair=a.hair)
+                  lip_damp=a.lip_damp, hand_fit=not a.no_hand_fit, reweight=a.reweight, hair=a.hair,
+                  eye_pivot=a.eye_pivot)
     ex.export(a.out)
     rep = os.path.splitext(a.out)[0] + ".report.txt"
     with open(rep, "w", encoding="utf-8") as f:

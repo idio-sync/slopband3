@@ -343,6 +343,44 @@ characters as references" and "Fixes").
   frames (the lower lip folded in, the gums showing beside the teeth); the new mouths opened as
   clean shapes in every close-up. Lars's old mouth showed only a crease along the upper lip.
 
+## Blinks (2026-11-23)
+
+GH2's upper lids are weighted to `bone_X-upperlid`, which sits at the eyeball's centre (0.1-0.3 in
+from a sphere fitted to `eye-L`/`eye-R`; alterna1's 0.7 in behind it) and GH2 turns the lid
+about it. The converter gives that weight to `bone_X-lid-blink`, and the game turns the lid
+(the Blink viseme: male 27°, female 16°, plus CharEyes' lid tracking) about `bone_X-lid` on
+`bone_X-eye-base`, at RB3's offset from the head joint and the gender's head shape: 0.4 in
+(glam) to 3.5 in (deathmetal) from GH2's eyeballs (metal 1.6, goth 2.2, rock 1.4, punk 1.3,
+funk 1.4, classic 1.5, alterna 0.6-0.8, rockabill 0.5; mostly GH2's eyes sitting higher on the
+head). So the lids swung off the eyeball (beaked out in front of it, 0.3-1.0 in) and the
+females' and deathmetal's hardly closed (16-35% of the eyeball hidden).
+
+- `--eye-pivot lid` (the drop-in's default; `gh2gltf.py` keeps `rb3`): `bone_X-lid` (and with it
+  the eye-base, eye and lid-blink joints) is bound at GH2's upperlid bone, and the
+  `<prefab>.lengths` sidecar carries `bone_X-eye-base`'s offset from the head joint. band3 sets
+  the sidecar's joints in CharIKScale::CaptureAfter, after the head shape (BandHeadShaper's
+  `base` sets the eye-base once; no viseme or clip touches it): checked in game, the eye-base sat
+  at the sidecar's offset in the hub and in a song. Nothing else of the face moves: the head
+  joint, jaw, lips, brows and the lower lid stay at RB3's offsets, so the head stays on the neck
+  (no drop) and the mouth is as before. Needs the sidecar: `--lengths none` keeps `rb3`, and a
+  band3 without the own-lengths hook would show the lids an inch or more off.
+- The blink angle is the game's and too small for GH2's wide-open lids turning about the eyeball
+  (goth2 22% hidden, rock1 52%, deathmetal1 56%, metal1 80%). `EYE_BACK` moves each outfit's pivot
+  back along the head's forward axis (0.25-1.5 eyeball radii) so the lid travels further on a
+  longer lever while still sliding over the eyeball, picked by `tools/ghcheck/blink.py --sweep`.
+  The lever turns CharEyes' lid tracking up just as much, and GH2's eyeballs (rigid on the
+  head) don't look down with the lid: at 2 radii back the open lids hid up to 59% of the
+  eyeball looking down at the look-at's limit, and in game goth2 sang with sleepy half-shut
+  eyes. So the pick is the least offset that hides 95% of the eyeball, else the most hidden,
+  within a 0.1 in eyeball poke and 30% tracking either way (the old drop-in's worst, rock1 32%).
+  The men shut (deathmetal 1.00, metal 0.98, punk 1.00, glam 1.00, funk 0.97, rockabill
+  0.9-0.99); the women's 16° blink still only half-closes (50-64%, against 22-67% before, the
+  old rock lids getting there by swinging out in front of the eye).
+- `--eye-pivot eyeball` (the fitted centre) hid less than GH2's own pivot everywhere (alterna1
+  21% against 42%, metal1 68% against 80%).
+- Grim (a skull: lid bones, no eyeballs, nothing on the lids) keeps RB3's offsets; classic's eyes
+  are behind his sunglasses.
+
 ## Own bone lengths (2026-11-20)
 
 glTFMilo's milo can't say how long the bones are (RB3-named joints get no object; the game's

@@ -22,7 +22,9 @@ glTFMilo's white). Then gh2_meta.py's portraits, head-hidden BandCharDescs and n
   char/main/custom/characters/gen/prefab_gh2_<dir>.lengths     its own bone lengths (lengths.py,
                                                                --lengths full|partial|none; its
                                                                pelvis height stood on the floor by
-                                                               tools/ghcheck/ownlen.py's floor)
+                                                               tools/ghcheck/ownlen.py's floor), then
+                                                               the eye-bases' offsets (--eye-pivot:
+                                                               the lids turn about GH2's own pivot)
   char/main/custom/characters/names_gh2.txt                   names shown
   char/prefab/images/gen/prefab_gh2_<dir>_keep.bmp_xbox        portrait (Rock Band 3 Deluxe)
 <out>/build/<dir>/ holds the glb, its PNGs and report, glTFMilo's log and the RB3-rest render;
@@ -89,15 +91,18 @@ def reweight_for(prefab, spec):
     return spec
 
 
-def write_lengths(glb, prefab, gender_, skel_path, how, out):
+def write_lengths(glb, prefab, gender_, skel_path, how, out, extra=None):
     """lengths.py's sidecar for the outfit (--lengths full|partial), from the glb's bind, into
-    <out>/game/.../gen/<prefab>.lengths; returns its path or None (--lengths none)."""
+    <out>/game/.../gen/<prefab>.lengths; returns its path or None (--lengths none). extra:
+    {joint: local translation} after the set's (the exporter's own_lengths: the eye pivots)."""
     if how in (None, "", "none"):
         return None
     import lengths
     skel = skeleton(skel_path, gender_)
     loc = lengths.local_translations(lengths.glb_worlds(glb), lengths.parent_fn(skel), lengths.SETS[how],
                                      skel.world)
+    for j, t in (extra or {}).items():
+        loc[j] = t
     dst = os.path.join(out, "game", *CUSTOM, "gen", prefab + lengths.EXT)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     lengths.write(dst, loc, f"{prefab}: {how} set, {gender_} rest")
@@ -234,7 +239,8 @@ def build_outfit(dn, cfg):
         res["reweight"] = reweight_for(res["prefab"], cfg["reweight"])
         ex = gh2gltf.Exporter(gh2gltf.find_milo(dn, cfg["extract"]),
                               skeleton(cfg["skeleton"], res["gender"]), "gh2", reweight=res["reweight"],
-                              hair=cfg.get("hair", "rigid"))
+                              hair=cfg.get("hair", "rigid"), eye_pivot=cfg.get("eye_pivot", "rb3"))
+        ex.eye_back = cfg.get("eye_back")
         glb = ex.export(os.path.join(build, res["prefab"] + ".glb"))
         res["hair"] = ex.hair
         res["strands"] = ex.strand_lines
@@ -288,7 +294,7 @@ def build_outfit(dn, cfg):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(milo_out, dst)
         res["lengths"] = write_lengths(glb, res["prefab"], res["gender"], cfg["skeleton"], cfg["lengths"],
-                                       cfg["out"])
+                                       cfg["out"], extra=ex.own_lengths)
         res["ok"] = True
         if cfg["sheet"]:
             res["rest_png"] = os.path.join(build, f"rest_{dn}.png")
@@ -455,8 +461,20 @@ def main():
                          "fitted to the body); what would cross the face, stands up or barely leads the mesh "
                          "stays rigid, and an outfit with nothing left is the rigid build. rigid: every "
                          "CharHair bone folded (the drop-in before 2026-11-21)")
+    ap.add_argument("--eye-pivot", choices=gh2gltf.EYE_PIVOTS, default="lid",
+                    help="where the game turns the upper lids (gh2gltf.py --eye-pivot): lid (default) = GH2's "
+                         "own lid pivot at the eyeball's centre, its offset from the head in the sidecar; "
+                         "eyeball = the fitted eyeball centre; rb3 = RB3's offset (before 2026-11-23). "
+                         "--lengths none keeps rb3")
+    ap.add_argument("--eye-back", type=float,
+                    help="the lid pivot this many eyeball radii back along the head's forward axis for every "
+                         "outfit (default: gh2gltf.EYE_BACK's per outfit, picked with tools/ghcheck/blink.py "
+                         "--sweep: a longer lever shuts the eye in the game's fixed blink angle)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
+    if a.lengths == "none" and a.eye_pivot != "rb3":
+        print("--lengths none: no sidecar to carry the eye pivots, so --eye-pivot rb3")
+        a.eye_pivot = "rb3"
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
     outfits = a.outfits or list(gh2_extract.OUTFITS)
     bad = [d for d in outfits if d not in gh2_extract.OUTFITS]
@@ -486,7 +504,7 @@ def main():
 
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "reweight": a.reweight, "lengths": a.lengths, "ao": not a.no_ao,
-           "hair": a.hair}
+           "hair": a.hair, "eye_pivot": a.eye_pivot, "eye_back": a.eye_back}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         futs = {pool.submit(build_outfit, d, cfg): d for d in outfits}
