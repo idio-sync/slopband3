@@ -1,6 +1,7 @@
 #include <cmath>
 #include <rex/hook.h>
 #include "src/settings.h"
+#include "src/Hooks/char_physics_hooks.h"
 
 // Like REX_HOOK, but runs the recompiled original when native_math is off.
 #define BAND3_MATH_HOOK(subroutine, function)                         \
@@ -115,6 +116,9 @@ static void Interp_Vector3(mapped_f32 a, mapped_f32 b, f64 t, mapped_f32 dst) {
 // I think it tries to use f3 instead of f1.
 extern "C" void __imp___Interp_Vector3(PPCContext& ctx, uint8_t* base);
 REX_HOOK_RAW(_Interp_Vector3) {
+	// a character filter's per-poll blend, timed as the console's polls
+	// (console_hair_physics, char_physics.cpp)
+	ctx.f1.f64 = band3::char_physics::FilterShare(ctx.r6.u32, ctx.f1.f64);
 	if (!REXCVAR_GET(native_math)) {
 		__imp___Interp_Vector3(ctx, base);
 		return;

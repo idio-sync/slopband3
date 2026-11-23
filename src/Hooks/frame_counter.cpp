@@ -7,6 +7,7 @@
 #include "generated/band3_init.h"
 #include "src/Hooks/autoplay.h"
 #include "src/Hooks/band_size.h"
+#include "src/Hooks/char_physics_hooks.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/keyboard_search.h"
 #include "src/Hooks/music_video.h"
@@ -26,7 +27,8 @@
 // to Join how many are in the band (band_size.h), writes Head to Head's
 // readouts by the highways (head_to_head.h), applies the harness's
 // per-player autoplay mid-song (autoplay.h), and has the main menu follow
-// party mode's settings as they change (quit_button.h).
+// party mode's settings as they change (quit_button.h), and counts the
+// unpaused frames character physics steps by (char_physics_hooks.h).
 // App::DrawRegular runs once per frame; profiling builds also give it its zone
 // here, next to the others in profile_zones.cpp.
 
@@ -65,6 +67,7 @@ extern "C" REX_FUNC(App__DrawRegular)
     SCOPE_profile_cpu_f("RB3 App::DrawRegular");
 #endif
     band3::test::GameState::Get().CountFrame();
+    band3::char_physics::CountFrame(base);
     if (band3::test::Enabled() || band3::http::Enabled() || band3::ha::Configured()) {
         RecordSongTime(base);
     }

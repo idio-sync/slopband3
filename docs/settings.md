@@ -106,6 +106,10 @@ style** picks what it shows:
 
 After changing any of these, run the game's calibration again (in its Options).
 
+None of these change how the characters' hair and clothes move: band3 runs their physics at the
+console's 30 steps a second whatever the frame rate, and draws the pose between steps so it
+stays smooth (Advanced > Game code > `console_hair_physics`, on by default).
+
 ## Pause menu and in-game settings
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a

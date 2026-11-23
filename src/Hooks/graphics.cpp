@@ -107,6 +107,7 @@ extern "C" REX_FUNC(BandCamShot__StartAnim)
 extern "C" void __imp__ProcCounter__ProcCommands(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(ProcCounter__ProcCommands)
 {
+    band3::pacing::g_proc_counter.store(ctx.r3.u32, std::memory_order_relaxed);
     if (REXCVAR_GET(disable_even_odd_rendering)) {
         band3::pacing::g_world_period.store(0, std::memory_order_relaxed);
         ctx.r3.u64 = 7;

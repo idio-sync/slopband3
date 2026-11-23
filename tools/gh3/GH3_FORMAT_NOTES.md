@@ -588,8 +588,17 @@ turns it on for `gh3gltf.CLOTH_DEFAULT` (`ripper_1`), `--cloth rigid` for the bu
   none: both builds hold the 240 fps cap (game frame p50 4.05 / 4.08 ms, p95 6.05 / 5.84).
   The replay tool in main's out\ predates `--dump-draws`, so venue_closeups/venue_cloth
   couldn't count vertices in game; clothsim stands in for that.
-- **Open**: CharHair at the game's frame rate (above) applies to all the simulated hair; a
-  60 Hz substep in band3 would make it RB3's. The wings are cards round a two-joint strand: a
+- **At the console's rate** (2026-11-23): the "once per game frame" above was wrong for
+  venue characters (band3 stepped hair once per venue poll, up to 210 a second at 240 Hz,
+  with the step rescaled) and is gone: `console_hair_physics` (on by default) steps every
+  CharHair at the console's 30 a second of f = 30 at any frame rate, and clothsim now does the
+  same by default. Re-checked with clothsim at 30 against 60 (one clip per set, guitar and
+  drums; `Desktop\rb-imports\physics_fix\gh_rate_table.txt`): Axel 1/2, Casey 1, Slash, God
+  of Rock and the wings within a few percent of the 60-step numbers they were picked at (inside,
+  ahead, swing, stretch); nothing new goes into the body, comes round in front or tears, so
+  the rules and physics stand (Slash's strands sit in the body about twice the rigid build's,
+  at 60 as at 30, as accepted in game).
+- **Open**: The wings are cards round a two-joint strand: a
   wide fan can't fold. Lou's tail (ACC on the pelvis) would go through the same path
   (`--cloth physics`), untried.
 

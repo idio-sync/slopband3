@@ -202,6 +202,7 @@ REXCVAR_DECLARE(int32_t, max_song_count);
 // Band3/Advanced/Game code
 REXCVAR_DECLARE(bool, native_math);
 REXCVAR_DECLARE(bool, native_camera_shake);
+REXCVAR_DECLARE(bool, console_hair_physics);
 REXCVAR_DECLARE(bool, vr_show_all);
 REXCVAR_DECLARE(bool, audio_xapo_nonblocking);
 REXCVAR_DECLARE(bool, audio_idle_bypass);
