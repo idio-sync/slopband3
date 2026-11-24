@@ -45,7 +45,9 @@ TAIL_MAGIC = b"\x02\x14\x00\xfe"
 # slider values outside their group's min..max (Axel's MouthPosition -1 on a 0..1 group): clamp
 # (the editor's reading, cas_get_bone_slider_value) or extrapolate the linear map
 CLAMP = True
-HAIR_GAIN = 2.0
+# albedo gains fitted by colourfit.py (medians over the 17 preset photos; see its docstring)
+HAIR_GAIN = 1.9
+SKIN_GAIN = 1.12
 k = wtqb.qbkey
 
 
@@ -462,7 +464,15 @@ class Assembly:
         db = self.db
         out = {}
         for pt in self.parts:
-            cm = pt.item.get("chosen_materials")
+            # the option's own chosen_materials are its defaults (F_Rock_Hair_Bass's purple, Judy's
+            # red/purple-blue); the preset's override them key by key
+            cm = wtqb.Struct()
+            own = pt.item.get("chosen_materials") or []
+            keys = {int(kk) for kk, _ in own}
+            for kk, v in (pt.opt.get("chosen_materials") or []):
+                if int(kk) not in keys:
+                    cm.append((kk, v))
+            cm.extend(own)
             if not cm:
                 continue
             mats = pt.file.skin.materials
@@ -754,6 +764,17 @@ class CarExporter(ghwtgltf.Exporter):
         import copy
         chosen = self.asm.chosen_colours()
         self._synth = {}
+        self._kind = {}
+        db = self.asm.db
+        for pt in self.asm.parts:
+            if pt.slot.endswith("Hair"):
+                for m in pt.file.skin.materials:
+                    self._kind[m.checksum] = "hair"
+            elif pt.slot == "cas_body":
+                for g in pt.opt.get("material_groups") or []:
+                    if str(db.name(g.get("desc_id"))).lower() == "skin":
+                        for n in g.get("materials") or []:
+                            self._kind[int(n) if isinstance(n, wtqb.Key) else k(str(n))] = "skin"
         # the hair shader cuts by the diffuse's alpha whatever the material's blend says (Johnny's
         # mohawk, blend 0 and no alpha-test bit, drew as solid planks): hair materials get the
         # cutout (the exporter's MASK, which only applies where the texture has alpha)
@@ -778,13 +799,17 @@ class CarExporter(ghwtgltf.Exporter):
             overlay = None
             if len(m.textures) >= 4 and m.textures[3] in self.asm.swaps:
                 overlay = self._swapped[m.textures[3]]
-            if np.allclose(rgb, 1.0) and overlay is None:
+            if np.allclose(rgb, 1.0) and overlay is None and self._kind.get(m.checksum) is None:
                 continue
             img = base.decode().astype(np.float64)
-            # CAR hair textures are grey maps a little under mid grey; GHWT's preset photos show
-            # the colours at about twice what texture x colour gives (Casey/Izzy/Marcus blond,
-            # Johnny's red mohawk), so hair is tinted 2x (HAIR_GAIN; not from the shader code)
-            gain = HAIR_GAIN if m.template == gh3gltf.TEMPLATE_HAIR else 1.0
+            # albedo = texture x colour register (GHWT's SkinShader/HairShader, as GH3's: the same
+            # shader names and constants; GH3's were disassembled). GHWT shows them under brighter
+            # lights than RB3's, so one gain per kind, fitted by colourfit.py against all 17 preset
+            # photos (medians), brings them to GHWT's look: hair parts HAIR_GAIN, the body's skin
+            # materials SKIN_GAIN
+            kind = self._kind.get(m.checksum)
+            gain = HAIR_GAIN if kind == "hair" else SKIN_GAIN if kind == "skin" else 1.0
+            why += f", gain {gain:g}" if gain != 1.0 else ""
             img[..., :3] *= rgb * gain
             if gain > 1:
                 # past white: scale the texel down whole (keeps a red mohawk red, not orange)
@@ -848,6 +873,75 @@ class CarExporter(ghwtgltf.Exporter):
         self.note(f"tattoo overlay on {m.checksum:08x}: {int(hit.sum())} texels covered, "
                   f"{int((al[..., 0] > 0.05).sum())} inked")
         return out
+
+    WRIST_PASSES = 4
+
+    def build(self):
+        prims = super().build()
+        self._smooth_wrists(prims)
+        return prims
+
+    def _smooth_wrists(self, prims):
+        """Cuffs and gloves (Clive's jacket cuff 34x, Casey's glove 17x in game): their vertices
+        go from the forearm twist to the hand across a triangle or two, and RB3's wrist twist
+        tears that edge. On the materials that aren't skin, the forearm/twist/hand weights of
+        every vertex that has some are spread over its mesh neighbours (WRIST_PASSES passes, half
+        own, each vertex keeps its share on that set; fingers untouched), as _smooth_panels does
+        for the legs."""
+        moved = 0
+        for side in ("L", "R"):
+            joints = {f"bone_{side}-foreArm.mesh", f"bone_{side}-foreTwist1.mesh", f"bone_{side}-foreTwist2.mesh",
+                      f"bone_{side}-hand.mesh"}
+            for ck, p in prims.items():
+                if self.skin_like.get(ck) or self.material_name(ck, 0).endswith("_skin"):
+                    continue
+                inf = p["inf"]
+                has = np.array([any(j in acc for j in joints) for acc in inf])
+                if not has.any():
+                    continue
+                hand = np.array([acc.get(f"bone_{side}-hand.mesh", 0.0) > 0 for acc in inf])
+                if not hand.any() or hand.all():
+                    continue
+                faces = np.concatenate(p["idx"])
+                nb = [set() for _ in inf]
+                for a, b, c in np.asarray(faces, int):
+                    nb[a].update((b, c))
+                    nb[b].update((a, c))
+                    nb[c].update((a, b))
+                groups = {}
+                for v, key in enumerate(map(tuple, np.round(np.concatenate(p["pos"]), 3))):
+                    groups.setdefault(key, []).append(v)
+                for g in groups.values():
+                    if len(g) > 1:
+                        ring = set().union(*(nb[v] for v in g)) | set(g)
+                        for v in g:
+                            nb[v] |= ring - {v}
+                sel = np.nonzero(has)[0]
+                for _ in range(self.WRIST_PASSES):
+                    mix = []
+                    for acc in inf:
+                        tot = sum(w for j, w in acc.items() if j in joints)
+                        mix.append({j: w / tot for j, w in acc.items() if j in joints} if tot > 0 else None)
+                    for v in sel:
+                        own = mix[v]
+                        others = [mix[u] for u in sorted(nb[v]) if mix[u] is not None]
+                        if own is None or not others:
+                            continue
+                        avg = {}
+                        for o in others:
+                            for j, w in o.items():
+                                avg[j] = avg.get(j, 0.0) + w / len(others)
+                        acc = inf[v]
+                        tot = sum(w for j, w in acc.items() if j in joints)
+                        for j in [j for j in acc if j in joints]:
+                            del acc[j]
+                        for j in sorted(set(own) | set(avg)):
+                            w = 0.5 * own.get(j, 0.0) + 0.5 * avg.get(j, 0.0)
+                            if w > 0:
+                                acc[j] = acc.get(j, 0.0) + tot * w
+                moved += len(sel)
+        self.note(f"wrist smoothing: forearm/twist/hand weights spread over {moved} cuff and glove vertices "
+                  f"({self.WRIST_PASSES} passes)")
 
     def texture(self, checksum):
         t = getattr(self, "_synth", {}).get(checksum)

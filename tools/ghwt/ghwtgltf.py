@@ -58,8 +58,12 @@ gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_HANDS}
 # starts one register later than GH3's (ps[0] = GH3's c1 m_psPass0MaterialColor, ps[6] the
 # specular power, ps[7] the specular colour; inferred from the values: 11 entries against GH3's
 # 12, the power at [6] = 5..100, edge colour/power/amount at [8]..[10] as GH3's [9]..[11]).
-PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS}
-SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS}
+# (MaterialLibrary.bin.xen's names: 852105c8 SkinShader, acd09a98 SkinShader_VertexColor, 96a8d9b5
+# SkinShaderEnvMap, 4ec03414 SkinShader_Pass1, 185e808f SkinShader_VertexColor_Pass1 (the CAR
+# female head), 6f3f03f3 HairShader)
+TEMPLATE_SKIN_VC_PASS1 = 0x185E808F
+PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
+SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
 
 TALENT_GENDER = {"hayleywilliams": "female"}
 

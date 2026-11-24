@@ -37,7 +37,7 @@ def one(slug, work, extract):
     for b in batch.BENDS:
         bends += ["--bend", b]
     batch.render(glb, os.path.join(d, "bends.png"), "--views", "front,side", *bends)
-    batch.render(glb, os.path.join(d, "face.png"), "--views", "front,side", "--focus", "bone_head.mesh:6",
+    batch.render(glb, os.path.join(d, "face.png"), "--views", "front,side", "--focus", "bone_head.mesh:10",
                  "--bend", "bone_jaw.mesh:-20", "--size", "800")
     batch.render(glb, os.path.join(d, "rb3rest.png"), "--views", "front,side", "--rb3-rest", batch.RB3_REST,
                  "--rest-only")

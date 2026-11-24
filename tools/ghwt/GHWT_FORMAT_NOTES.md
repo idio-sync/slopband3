@@ -395,3 +395,25 @@ sorted by name, minus those taken), 6 native captures each, venue_closeups
 to 34x (Clive's left jacket cuff at the wrist); Casey's right glove 16.6x; the women's lash cards
 8-14x; legs/crotch 8-16x as the talents'. ghcheck (own lengths) 16 (Clive) to 186 (Pandora);
 blink.py covers 0.72-1.0 (Clive and Riki: glasses hide the eyeballs, not measured).
+
+### Colour and scalp pass (2026-11-24)
+
+- Judy's "bare crown" was the sheets' renderer: `render.py --focus bone_head.mesh:6` cuts every
+  triangle past 6 in from the head joint, and her hair cards reach further. At 10 in (carbatch
+  now) and in game (s7) the hair is whole. Top-down coverage of the scalp by each hair's opaque
+  texels matches the other CAR hairs.
+- Shaders: MaterialLibrary.bin.xen names the templates (SkinShader 852105c8, SkinShader_Pass1
+  4ec03414, SkinShader_VertexColor_Pass1 185e808f = the CAR female head, HairShader 6f3f03f3)
+  with GH3's constant names; GHWT keeps no constant tables, so not disassembled. The female
+  head's own colour register (185e808f wasn't in the exporter's skin set) and the option's
+  default `chosen_materials` (F_Rock_Hair_Bass: purple; preset colours override them key by
+  key) are now applied.
+- Gains: `colourfit.py` measures albedo (texture x register) against GHWT's 17 preset photos:
+  skin x1.12 (IQR 1.05-1.23), hair x1.9 (IQR 1.56-3.17): one median per kind, applied to all
+  (carbuild HAIR_GAIN 1.9, SKIN_GAIN 1.12, hue kept past white). A fit to lit photos, not the
+  shader's math. Pandora's blue and Rina's dark hair in their photos are the photos' light
+  (skin_pandora is white; Rina's orange_1 reads brown in the venue's warm light).
+- Wrists: `CarExporter._smooth_wrists` spreads forearm/twist/hand weights over non-skin cuff
+  and glove vertices (4 passes): ghcheck Clive 16.3 -> 15.2, Casey 69.7 -> 56.1.
+- Floor: feet/full venue_closeups shots (new `feet`, `full` shots) of Axel, Casey, Midori,
+  Pandora, Marcus, Nick: feet on the stage, none floating or sunk; the raise stays.
