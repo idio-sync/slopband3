@@ -35,6 +35,7 @@ sys.path.insert(0, HERE)
 import car  # noqa: E402
 import chnk  # noqa: E402
 import ghwtgltf  # noqa: E402
+import gh3gltf  # noqa: E402  (tools/gh3 is on the path through ghwtgltf)
 import wtqb  # noqa: E402
 import wtskel  # noqa: E402
 import wtskin  # noqa: E402
@@ -44,6 +45,7 @@ TAIL_MAGIC = b"\x02\x14\x00\xfe"
 # slider values outside their group's min..max (Axel's MouthPosition -1 on a 0..1 group): clamp
 # (the editor's reading, cas_get_bone_slider_value) or extrapolate the linear map
 CLAMP = True
+HAIR_GAIN = 2.0
 k = wtqb.qbkey
 
 
@@ -181,13 +183,24 @@ def add_edit(edits, db, bone_info, slider, group, note):
         e.sources.append(f"{kind} {np.round(v, 4).tolist()}{'' if prop else ' np'}")
 
 
-def slider_edits(db, table, values, note):
-    """Edits from a slider table (CAR_Bones_Male_Face, ...) and a preset's `bones` struct."""
+MOUTH_WORDS = ("mouth", "lip")
+
+
+def group_touches_mouth(db, group):
+    return any(any(w in db.name(bi.get("bone")).lower() for w in MOUTH_WORDS) for bi in group.get("bones") or [])
+
+
+def slider_edits(db, table, values, note, keep=None):
+    """Edits from a slider table (CAR_Bones_Male_Face, ...) and a preset's `bones` struct.
+    keep(group) -> False drops a group."""
     edits = {}
     vals = {int(kk): v for kk, v in values} if values else {}
     for group in db.roots[k(table)]:
         g = int(group.get("group_name"))
         if g not in vals:
+            continue
+        if keep is not None and not keep(group):
+            note(f"slider {db.name(g)} = {float(vals[g]):g}: left out (--face nomouth)")
             continue
         lo, hi = group.get("min", 0.0), group.get("max", 1.0)
         s = float(vals[g])
@@ -329,6 +342,20 @@ class SwappedTexture:
         return f"<swap {self.checksum:08x} <- {self._t!r}>"
 
 
+class _ImgTexture:
+    """A baked diffuse (RGBA array) standing in for a texture."""
+
+    def __init__(self, checksum, rgba, like):
+        self.checksum = checksum
+        self._a = rgba
+        self.gpu_format = like.gpu_format
+        self.format_name = like.format_name + "+baked"
+        self.height, self.width = rgba.shape[:2]
+
+    def decode(self):
+        return self._a
+
+
 def swap_keys(path):
     p = str(path)
     out = set()
@@ -338,8 +365,11 @@ def swap_keys(path):
 
 
 class Assembly:
-    def __init__(self, preset, extract=car.DEFAULT_EXTRACT, face=True, physique=True, removal=True, log=None):
+    def __init__(self, preset, extract=car.DEFAULT_EXTRACT, face="nomouth", physique=True, removal=True, log=None):
         self.log = log if log is not None else []
+        if face is True:
+            face = "all"
+        self.face_mode = face or "none"
         self.db = db = car.Db(extract)
         self.p = db.preset(preset)
         self.preset = str(self.p.get("name"))
@@ -365,20 +395,63 @@ class Assembly:
                 self.note(f"part {slot}: {d!r} -> {pt.name} ({len(pt.file.skin.meshes)} meshes, mask "
                           f"{pt.file.removal.mask:016x}, {len(pt.file.removal.tri)} removable tris"
                           f"{', deform mesh' if pt.deform else ''})")
-            if item.get("chosen_materials") or item.get("cap"):
-                self.note(f"  {slot}: colour swaps/cap layers present: NOT applied yet")
+            if item.get("cap"):
+                self.note(f"  {slot}: cap layers present: NOT applied")
         self.skel_name = str(self.body_opt.get("skeleton"))
         self.gsk = wtskel.load(name=self.skel_name)
         self.deform_skel = wtskel.load(name=db.name(self.body_opt.get("deform_skel")))
         self.keep = self.removal() if removal else {}
         self.baked = {}     # (part index, mesh index) -> (pos, normal)
-        if face:
+        if self.face_mode != "none":
             self.bake_face()
+        self.note(f"face mode: {self.face_mode}")
         if physique:
             self.bake_physique()
 
     def note(self, s):
         self.log.append(s)
+
+    def chosen_colours(self):
+        """material checksum -> 0..1 RGB from the preset's chosen_materials: on the body by
+        material group (`skin`, `Eyes`: the body's material_groups), on a part `materialN` is
+        the Nth name of the option's `materials` list (all its materials when the option says
+        modify_all_materials or lists none). The colour's `diffuse` replaces the material's
+        diffuse colour register (car_shaders.qb: m_psPass0MaterialColor, the hair's
+        m_psDiffuseColor)."""
+        db = self.db
+        out = {}
+        for pt in self.parts:
+            cm = pt.item.get("chosen_materials")
+            if not cm:
+                continue
+            mats = pt.file.skin.materials
+            by_name = {m.name_checksum: m for m in mats}
+            for kk, colour in cm:
+                slot = db.name(kk)
+                rgb = db.color(colour)
+                if rgb is None:
+                    self.note(f"colour {slot}={colour!r} on {pt.name}: not in color_lookup_table")
+                    continue
+                targets = []
+                if pt.slot == "cas_body":
+                    for g in pt.opt.get("material_groups") or []:
+                        if db.name(g.get("desc_id")).lower() == slot.lower() or str(g.get("desc_id")).lower() == slot.lower():
+                            targets = [by_name.get(int(k(str(n))) if not isinstance(n, wtqb.Key) else int(n))
+                                       for n in g.get("materials")]
+                else:
+                    names = pt.opt.get("materials") or []
+                    allm = "modify_all_materials" in [db.name(f) for f in pt.opt.flags()] or not names
+                    if allm:
+                        targets = list(mats)
+                    elif slot.startswith("material") and slot[8:].isdigit() and int(slot[8:]) <= len(names):
+                        n = names[int(slot[8:]) - 1]
+                        targets = [by_name.get(int(n) if isinstance(n, wtqb.Key) else k(str(n)))]
+                targets = [m for m in targets if m is not None]
+                for m in targets:
+                    out[m.checksum] = (rgb, f"{slot}={colour!r}")
+                self.note(f"colour {pt.name} {slot}={colour!r} {np.round(rgb, 3).tolist()} -> "
+                          f"{len(targets)} materials")
+        return out
 
     def _add_swaps(self, opt, label):
         for kk in ("replace", "replace2", "replace3", "replace4", "replace5"):
@@ -426,11 +499,14 @@ class Assembly:
         db = self.db
         body_item = self.parts[0].item
         table = db.name(self.body_opt.get("deform_bones"))
-        edits = slider_edits(db, table, body_item.get("bones"), self.note)
+        dsk = self.deform_skel
+        keep = None
+        if self.face_mode == "nomouth":
+            keep = self._nomouth_filter(table)
+        edits = slider_edits(db, table, body_item.get("bones"), self.note, keep)
         if not edits:
             self.note("face: no sliders")
             return
-        dsk = self.deform_skel
         for bk, e in edits.items():
             self.note(f"  deform {db.name(bk)}: " + "; ".join(e.sources))
         K, _ = pose(dsk, edits)
@@ -464,6 +540,43 @@ class Assembly:
         # bones without a twin under the head (accessories) ride with the head's twin
         self._set_worlds(worlds)
         self.note(f"face: {moved} main-skeleton bones moved with their deform-rig twins")
+
+    CORNER_LIMIT = 0.04     # inches a group may change distances round the lip corners
+
+    def _nomouth_filter(self, table):
+        """--face nomouth: drop the groups on mouth/lip helper bones, and any other group that
+        (at this preset's value) changes distances among the head mesh's vertices within 1.2 cm
+        of the mouth corners by more than CORNER_LIMIT (the corners part otherwise)."""
+        db, dsk = self.db, self.deform_skel
+        body = self.parts[0]
+        dmeshes = body.deform.skin.meshes
+        head = max(dmeshes, key=lambda m: len(set(m.bones[m.weights > 0].tolist())))
+        corners = [self.gsk.world[self.gsk.index[k(b)]][3, :3] for b in ("Bone_Mouth_L", "Bone_Mouth_R")]
+        sel = np.zeros(len(head.pos), bool)
+        for c in corners:
+            sel |= np.linalg.norm(head.pos - c, axis=1) < 0.012
+        P = head.pos[sel]
+        D0 = np.linalg.norm(P[:, None] - P[None], axis=-1)
+        vals = {int(kk): v for kk, v in (body.item.get("bones") or [])}
+
+        def keep(group):
+            name = db.name(group.get("group_name"))
+            if group_touches_mouth(db, group):
+                self.note(f"  nomouth: {name} moves mouth/lip bones")
+                return False
+            sub = wtqb.Struct([(int(group.get("group_name")), vals[int(group.get("group_name"))])])
+            e = slider_edits(db, table, sub, lambda s: None)
+            K, _ = pose(dsk, e)
+            hp, _ = skin_vertices(head.pos[sel], head.normal[sel], head.bones[sel], head.weights[sel], K)
+            D1 = np.linalg.norm(hp[:, None] - hp[None], axis=-1)
+            off = D0 > 1e-4
+            s = float(np.median(D1[off] / D0[off])) if off.any() else 1.0
+            d = float(np.abs(D1 - s * D0).max()) * 39.37      # a uniform scale doesn't count
+            if d > self.CORNER_LIMIT:
+                self.note(f"  nomouth: {name} stretches the lip corners {d:.3f} in")
+                return False
+            return True
+        return keep
 
     def _set_worlds(self, worlds):
         """New bind worlds for the main skeleton (pose() takes the locals from the worlds)."""
@@ -570,15 +683,120 @@ class CarExporter(ghwtgltf.Exporter):
             self._swapped[key] = SwappedTexture(key, wttex.load_img(f))
         self.note(f"assembled {asm.preset}: {len(self.skin.meshes)} meshes, {len(self.skin.materials)} materials "
                   f"from {', '.join(pt.name for pt in asm.parts)}")
+        self._bake_colours()
+
+    def _colour_register(self, m):
+        if m.ps is None:
+            return None
+        if m.template == gh3gltf.TEMPLATE_HAIR:
+            return 1 if len(m.ps) > 1 else None
+        if m.template in ghwtgltf.PS_SHIFT_TEMPLATES:
+            return 0
+        return None
+
+    def _bake_colours(self):
+        """Each material's diffuse colour (its own register, or the preset's chosen colour) and
+        tattoo overlay (a swapped 4th texture, read through UV set 3) baked into a copy of its
+        diffuse texture; the register then set to white so the Mat doesn't tint it again."""
+        import copy
+        chosen = self.asm.chosen_colours()
+        self._synth = {}
+        for i, m in enumerate(self.skin.materials):
+            reg = self._colour_register(m)
+            if reg is None or len(m.textures) < 2:
+                continue
+            base = self.texture(m.textures[1])
+            if base is None:
+                continue
+            rgb = np.array(m.ps[reg][:3], float)
+            why = "own"
+            if m.checksum in chosen:
+                rgb, why = np.array(chosen[m.checksum][0]), chosen[m.checksum][1]
+            overlay = None
+            if len(m.textures) >= 4 and m.textures[3] in self.asm.swaps:
+                overlay = self._swapped[m.textures[3]]
+            if np.allclose(rgb, 1.0) and overlay is None:
+                continue
+            img = base.decode().astype(np.float64)
+            # CAR hair textures are grey maps a little under mid grey; GHWT's preset photos show
+            # the colours at about twice what texture x colour gives (Casey/Izzy/Marcus blond,
+            # Johnny's red mohawk), so hair is tinted 2x (HAIR_GAIN; not from the shader code)
+            gain = HAIR_GAIN if m.template == gh3gltf.TEMPLATE_HAIR else 1.0
+            img[..., :3] *= rgb * gain
+            if gain > 1:
+                # past white: scale the texel down whole (keeps a red mohawk red, not orange)
+                mx = img[..., :3].max(-1, keepdims=True)
+                img[..., :3] *= np.where(mx > 255, 255 / np.maximum(mx, 1e-6), 1.0)
+            if overlay is not None:
+                img = self._overlay(m, img, overlay.decode())
+            key = (k(f"car_tint_{self.outfit}_{m.checksum:08x}") & 0xFFFFFFFF)
+            self._synth[key] = _ImgTexture(key, np.clip(img + 0.5, 0, 255).astype(np.uint8), base)
+            nm = copy.copy(m)
+            nm.textures = list(m.textures)
+            nm.textures[1] = key
+            nm.ps = m.ps.copy()
+            nm.ps[reg][:3] = 1.0
+            self.skin.materials[i] = nm
+            self.skin.mat_by_checksum[m.checksum] = nm
+            self.note(f"colour baked: {m.checksum:08x} diffuse {m.textures[1]:08x} x {np.round(rgb, 3).tolist()} ({why})"
+                      + (f" + tattoo overlay {m.textures[3]:08x}" if overlay is not None else ""))
+
+    def _overlay(self, m, img, tat):
+        """Composite the tattoo layer (A8R8G8B8, alpha = ink) over the diffuse: every triangle of
+        the material's meshes rasterised in the diffuse's UV layout (set 1 = set 0), the tattoo
+        sampled at the same point through UV set 3."""
+        H, W = img.shape[:2]
+        th, tw = tat.shape[:2]
+        tatf = tat.astype(np.float64)
+        acc = np.zeros((H, W, 4))
+        hit = np.zeros((H, W), bool)
+        for am in self.skin.meshes:
+            if am.material != m.checksum or len(am.uv_sets) < 4:
+                continue
+            uv0, uv3 = am.uv_sets[1], am.uv_sets[3]
+            for a, b, c in am.triangles():
+                P = (uv0[[a, b, c]] % 1.0) * [W, H]
+                if np.ptp(P[:, 0]) > W / 2 or np.ptp(P[:, 1]) > H / 2:
+                    continue
+                x0, y0 = np.floor(P.min(0)).astype(int)
+                x1, y1 = np.ceil(P.max(0)).astype(int)
+                xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1 + 1, W)), np.arange(max(y0, 0), min(y1 + 1, H)))
+                q = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], 1)
+                v0, v1 = P[1] - P[0], P[2] - P[0]
+                den = v0[0] * v1[1] - v1[0] * v0[1]
+                if abs(den) < 1e-9:
+                    continue
+                d = q - P[0]
+                l1 = (d[:, 0] * v1[1] - v1[0] * d[:, 1]) / den
+                l2 = (v0[0] * d[:, 1] - d[:, 0] * v0[1]) / den
+                l0 = 1 - l1 - l2
+                ins = (l0 >= -0.01) & (l1 >= -0.01) & (l2 >= -0.01)
+                if not ins.any():
+                    continue
+                s = (l0[ins, None] * uv3[a] + l1[ins, None] * uv3[b] + l2[ins, None] * uv3[c]) % 1.0
+                sx = np.clip((s[:, 0] * tw).astype(int), 0, tw - 1)
+                sy = np.clip((s[:, 1] * th).astype(int), 0, th - 1)
+                px, py = q[ins, 0].astype(int), q[ins, 1].astype(int)
+                acc[py, px] = tatf[sy, sx]
+                hit[py, px] = True
+        al = acc[..., 3:4] / 255.0
+        out = img.copy()
+        out[..., :3] = np.where(hit[..., None], img[..., :3] * (1 - al) + acc[..., :3] * al, img[..., :3])
+        self.note(f"tattoo overlay on {m.checksum:08x}: {int(hit.sum())} texels covered, "
+                  f"{int((al[..., 0] > 0.05).sum())} inked")
+        return out
 
     def texture(self, checksum):
+        t = getattr(self, "_synth", {}).get(checksum)
+        if t is not None:
+            return t
         t = getattr(self, "_swapped", {}).get(checksum)
         if t is not None:
             return t
         return super().texture(checksum)
 
 
-def export(preset, out, extract=car.DEFAULT_EXTRACT, rb3_skeleton=ghwtgltf.DEFAULT_SKELETON, face=True,
+def export(preset, out, extract=car.DEFAULT_EXTRACT, rb3_skeleton=ghwtgltf.DEFAULT_SKELETON, face="nomouth",
            physique=True, removal=True, **kw):
     log = []
     asm = Assembly(preset, extract, face=face, physique=physique, removal=removal, log=log)
@@ -599,7 +817,7 @@ def main():
     ap.add_argument("preset")
     ap.add_argument("out")
     ap.add_argument("--extract", default=car.DEFAULT_EXTRACT)
-    ap.add_argument("--no-face", action="store_true")
+    ap.add_argument("--face", choices=("all", "nomouth", "none"), default="nomouth")
     ap.add_argument("--no-physique", action="store_true")
     ap.add_argument("--no-removal", action="store_true")
     ap.add_argument("--reweight")
@@ -607,7 +825,7 @@ def main():
     a = ap.parse_args()
     global CLAMP
     CLAMP = not a.extrapolate
-    ex = export(a.preset, a.out, a.extract, face=not a.no_face, physique=not a.no_physique,
+    ex = export(a.preset, a.out, a.extract, face=a.face, physique=not a.no_physique,
                 removal=not a.no_removal, reweight=a.reweight)
     print("\n".join(ex.log))
 

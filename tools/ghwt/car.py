@@ -31,6 +31,7 @@ QB_FILES = [
     r"scripts\create_a_rocker\car_shaders.qb",
     r"scripts\game\cas\cas_globals.qb",
     r"scripts\game\cas\cas_parts.qb",
+    r"scripts\engine\menu\colorwheel_lookup.qb",
 ] + [rf"scripts\create_a_rocker\car_{g}_rocker_{p}.qb" for g in ("male", "female")
      for p in ("acc", "head", "legs", "shoes", "torso")]
 # slots that are animations, instruments or highways: not part of the body
@@ -51,6 +52,15 @@ class Db:
         for f in QB_FILES:
             self.roots.update(wtqb.load(f, qb_pak))
         self.extract = extract
+
+    def color(self, name):
+        """A colour of color_lookup_table (colorwheel_lookup.qb) -> its `diffuse` as 0..1 RGB."""
+        t = self.roots[wtqb.qbkey("color_lookup_table")]
+        e = t.get(int(name)) if isinstance(name, wtqb.Key) else t.get(str(name))
+        if e is None:
+            return None
+        d = e.get("diffuse")
+        return [float(x) / 255.0 for x in d] if d else None
 
     def name(self, key):
         return self.names.get(int(key), f"0x{int(key):08x}")
