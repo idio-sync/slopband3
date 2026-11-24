@@ -101,7 +101,9 @@ def eye_parts(ch):
                     continue
                 k = m.bones.index(bone)
                 w = (m.weights * (m.slots == k)).sum(1)
-                idx = np.nonzero(w >= 0.5)[0]
+                # 0.49: the GH3/GHWT eyeballs carry exactly half their weight on the eye joint
+                # (--eye-weight 0.5), which the milo's quantised weights put either side of 0.5
+                idx = np.nonzero(w >= 0.49)[0]
                 if len(idx) and not any(j == i for j, _ in store[s]):
                     store[s].append((i, idx))
     return eyes, lids

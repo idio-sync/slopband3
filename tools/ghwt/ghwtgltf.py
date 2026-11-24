@@ -63,6 +63,16 @@ SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS}
 
 TALENT_GENDER = {"hayleywilliams": "female"}
 
+# --brows: where GHWT's outer and inner brow bones go (bone_map.json's `what` -> RB3 joint).
+# outer3: by nearest position (bone_map.json as written); outer2: as Deluxe's Ozzy (brow2 outer,
+# brow1 inner; brow3 unweighted).
+BROWS = {
+    "outer3": {},
+    "outer2": {"left brow, outer": "bone_L-brow2.mesh", "right brow, outer": "bone_R-brow2.mesh"},
+}
+DEFAULT_BROWS = "outer3"
+DEFAULT_COAT_PELVIS = 0.0
+
 
 def find_skin(arg, extract):
     if os.path.isfile(arg):
@@ -89,8 +99,10 @@ class Exporter(gh3gltf.Exporter):
 
     def __init__(self, skin_path, rb3, ghwt_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
-                 reweight=None, global_tex=wttex.DEFAULT_GLOBAL_TEX):
+                 reweight=None, global_tex=wttex.DEFAULT_GLOBAL_TEX, brows=DEFAULT_BROWS,
+                 coat_pelvis=DEFAULT_COAT_PELVIS):
         self.path = skin_path
+        self.coat_pelvis = coat_pelvis
         self.reweight = reweight
         self.hair = "rigid"
         self.cloth = "rigid"
@@ -129,6 +141,10 @@ class Exporter(gh3gltf.Exporter):
                 if b.get("fold"):
                     self.folds.add(k)
         self.what = {int(b["key"], 16): b["what"] for b in bm["bones"]}
+        for what, target in BROWS[brows].items():
+            k = next(k for k, w in self.what.items() if w == what)
+            self.map[k] = target
+            self.note(f"brows {brows}: {what} -> {target}")
         if list(self.gsk.keys) != [int(b["key"], 16) for b in bm["bones"]]:
             raise ValueError(f"{skel_name}: bone keys differ from bone_map.json's")
         self.hair_joint, self.hair_chains, self.hair_share, self.hair_lines = {}, [], {}, []
@@ -151,6 +167,8 @@ class Exporter(gh3gltf.Exporter):
         weighted mostly to the head joint, and takes his chain-and-rings mesh. Here: a skin-shader
         mesh of over 600 vertices with most of its weight on the head, face, hands or fingers."""
         prims = super().build()
+        if self.coat_pelvis > 0:
+            self._coat_to_pelvis(prims)
         rb3_part = {}
         for i, k in enumerate(self.gsk.keys):
             t = self.map.get(k)
@@ -168,6 +186,40 @@ class Exporter(gh3gltf.Exporter):
             if part / tot > 0.5:
                 self.skin_like[m.material] += 1
         return prims
+
+    def _coat_to_pelvis(self, prims):
+        """--coat-pelvis S: of the weight GHWT's torso accessory bones (ACC_Torso_*: Ozzy's coat
+        tails, which hang off the thighs) fold into their thigh, a share S goes to the pelvis
+        instead. Folded wholly into the thighs, a coat panel follows a raised knee and the cloth
+        between it and the other panel tears (ghcheck: ozzy_m09 [L-butt, L-thigh] in the guitar
+        clips; in game the jeans/coat crotch edges stretched 12-22x)."""
+        acc = {i for i, k in enumerate(self.gsk.keys) if self.what.get(k, "").startswith("torso accessory")}
+        moved = 0
+        for p in prims.values():
+            k0 = 0
+            for mi in p["meshes"]:
+                m = self.skin.meshes[mi]
+                for v in range(m.vertex_count):
+                    w = sum(float(m.weights[v, s]) for s in range(4)
+                            if m.weights[v, s] > 0 and int(m.bones[v, s]) in acc)
+                    if w <= 0:
+                        continue
+                    inf = p["inf"][k0 + v]
+                    # each accessory folds into the thigh it hangs from (its mapped ancestor)
+                    for s in range(4):
+                        b = int(m.bones[v, s])
+                        if m.weights[v, s] <= 0 or b not in acc:
+                            continue
+                        t = self.resolve(b, Counter())
+                        share = float(m.weights[v, s]) * self.coat_pelvis
+                        share = min(share, inf.get(t, 0.0))
+                        if share > 0:
+                            inf[t] -= share
+                            inf["bone_pelvis.mesh"] += share
+                            moved += 1
+                k0 += m.vertex_count
+        self.note(f"coat to pelvis: {self.coat_pelvis:.2f} of the torso accessories' thigh weight moved to "
+                  f"the pelvis ({moved} influences)")
 
     def _skin_part(self, i, rb3_part):
         while i >= 0:
@@ -240,10 +292,14 @@ def main():
     ap.add_argument("--lip-damp", type=float, default=0.5)
     ap.add_argument("--no-hand-fit", action="store_true")
     ap.add_argument("--reweight")
+    ap.add_argument("--brows", choices=sorted(BROWS), default=DEFAULT_BROWS)
+    ap.add_argument("--coat-pelvis", type=float, default=DEFAULT_COAT_PELVIS,
+                    help="share of the torso accessories' (coat tails') thigh weight moved to the pelvis")
     a = ap.parse_args()
     ex = export(a.source, a.out, a.extract, "gh3" if a.bind == "gh" else a.bind, a.rb3_skeleton, a.gender,
                 a.names, alpha=a.alpha, skel_name=a.skeleton_name, face_fit=a.face_fit,
-                eye_weight=a.eye_weight, hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight)
+                eye_weight=a.eye_weight, hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight,
+                brows=a.brows, coat_pelvis=a.coat_pelvis)
     print("\n".join(ex.log))
 
 

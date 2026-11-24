@@ -20,6 +20,8 @@ own debug pak at run time and are cached outside the repo.
 | `bone_map.json` | GHWT -> RB3 bone map (keys and our descriptions; no names) |
 | `ghwtgltf.py` | glb exporter (subclass of `gh3gltf.Exporter`; `--bind gh|rb3|retarget`) |
 | `batch.py` | all ten talents: glb + render sheets + contact sheet + report |
+| `ghwt_meta.py` | names (`[GHWT] Ozzy`, ...), genders, head-hidden BandCharDescs, portraits, `names_ghwt.txt` |
+| `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `Desktop\rb-imports\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
 
 Module names carry a `wt` prefix so they don't shadow tools/gh3's `pak`/`skin`/`tex`/`skeleton`,
 which gh3gltf imports by bare name.
@@ -193,3 +195,35 @@ eye colour) from `DATA/PAK/CAS/cas_male_*pak` and `MODELS/CAR/*`. So a story cha
 face sliders + parts; there are no per-character heads. Porting one needs the deform rig applied
 to the CAR body skin, the parts assembled, and the CAR texture layers (`cag_layers.qb`, tattoos)
 composited.
+
+## Ozzy in game (milestone 2, 2026-11-24)
+
+`python -I tools/ghwt/dropin.py ozzy` (gh bind, reweight "hair", AO, matlight, own lengths, a
+portrait rendered from the model, head-hidden description, `names_ghwt.txt` "[GHWT] Ozzy"):
+5.8 MB milo, 15 meshes / 15 Mats / 45 Texs, no glTFMilo warnings, validator clean. The
+`.lengths` sidecar has 28 joints; band3 logs "posed on its own bone lengths (28 joints)".
+
+Checked in main's build (rebuilt for the drop-in hooks), a test profile of its own
+(`out/ghwt_test_user_data`), small_club_15, ¡Olé! on guitar and on vocals (autoplay), 14 native
+view captures each, `tools/ghvenue/venue_closeups.py` face/hand/upper close-ups
+(`Desktop\rb-imports\ghwt-work\ingame`):
+
+- Eyes sit in the sockets with irises showing, the lids blink (ghcheck/blink.py: pivot 0.32-0.40
+  in from the eyeball centre, slide 0.01-0.02 in, the closed lids hide 72% of the eyeball, no
+  poke). The mouth opens straight with teeth and the mouth bag textured (the shared
+  global_model_tex maps) on vocals. The jaw-open skew in `render.py --bend bone_jaw.mesh` sheets
+  is the render tool's: it aims a bend at the first largest child, bone_lowlip_left, so its
+  axis tilts ~8 degrees.
+- Hands: on the neck and strings, round the mic and stand; rings follow the fingers.
+- Coat tails: GHWT hangs them on accessory bones off the thighs, folded into the thighs here;
+  when a knee lifts the panel follows the thigh and the cloth between the legs stretches
+  (ghcheck's worst regions, ozzy_m09 [pelvis/spine1], [L-butt/L-thigh]; in game the jeans
+  crotch and coat edges reach 12-22x). Moving that weight to the pelvis (`--coat-pelvis`) made
+  it worse (ghcheck 286 -> 311 at 0.5, 451 at 1.0: the legs pass through the coat); left at 0.
+  Needs the coat simulated (GHWT's own .rag ragdolls).
+- Brows: outer3 (nearest position) and Deluxe's outer2 score the same in ghcheck (face 14.9);
+  kept outer3. The brow card's alpha reads as speckle above the eyes, as in GHWT.
+- The necklace (a chain card round the neck, alpha-cut, env-mapped) reads as a wide metal band
+  in low close-ups.
+- The first portrait (gh3_meta's 32-row top) stood out over the Characters list's frame; the
+  head now starts at row ~130 (`dropin.PORTRAIT_TOP`).
