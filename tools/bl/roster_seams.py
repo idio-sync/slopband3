@@ -5,7 +5,10 @@ import numpy as np
 TARGETS = {
     # Doviculus's skin (7, 8) tears at the armpits (~45 edges past 3x in venue captures). 1.5 in
     # took ghcheck 59.5 -> 45.2, but in game the upper arms then stretched along their length
-    # (~237 edges past 3x, p99 10x, twice; bone palettes unchanged, cause not found), so not.
+    # (~237 edges past 3x, p99 10x, twice); smoothing only within 9 in of the shoulders did the
+    # same (160-173). Both reorder mesh 7's bone list (L-clavicle slot 10 -> 1; indices in range,
+    # weights sum to 1), which no other smoothed mesh did: suspect the game's or the native
+    # renderer's handling of that palette, not the weights. Left unsmoothed (2026-11-24).
     "doviculus": {7: .28, 8: .55, 10: .28},
     "drowned_ophelia": {12: .90},
     # Kage's thick legs (2, 5) and arms (7, 9) tore at the knees and elbows: a wide blend
@@ -15,6 +18,8 @@ TARGETS = {
     # Ozzy's hood (16) and robe (17) tore at the armpits and over the clavicles (16 edges past
     # 3x in a venue capture): ghcheck 88 -> 27.5, shoulders 411 -> 181, rest tear 4.9 -> 0 in2
     "ozzy": {16: 3.0, 17: 3.0},
+    # Ophelia (Robed)'s robe (13) at the arms: ghcheck 131 -> 95; in game 0 edges past 3x twice
+    "ophelia_robed": {13: 3.0},
 }
 
 

@@ -345,6 +345,78 @@ def configure_parts(character, names, parents, worlds, parts, materials, source)
     return eyes
 
 
+AXIS = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], np.float64)  # build_dropin.fit's
+
+
+def eye_map(names):
+    """{source joint: RB3 joint} for the eyes and upper lids the rig has. Folded into the head,
+    the eyes never followed RB3's look-at and the lids never blinked. Eyeballs go on bone_X-eye,
+    upper lids on bone_X-lid-blink (the game blinks it about bone_X-lid, at the eye-base: the
+    eyeball's centre once fit_eyes puts the eye-base there). Lower lids stay on the head: RB3's
+    bone_X-eyelid-low sits at its own head's place and they hardly move in a blink."""
+    out = {}
+    for src, rb3 in (("Lf", "L"), ("Rt", "R")):
+        for name, target in ((f"{src}_Eye", "eye"), (f"{src}_Tp_EyeLid", "lid-blink"),
+                             (f"{src}_TopEyeLid", "lid-blink")):
+            if name in names:
+                out[name] = f"bone_{rb3}-{target}.mesh"
+    return out
+
+
+# RB3's blink turns the upper lid a fixed angle (male 27 deg, female 16), too little to shut most
+# of these eyes; band3 multiplies it by the sidecar's blink_scale. Picked with tools/ghcheck/
+# blink.py --sweep --scales --stop 1.0,0.3 (2026-11-24): the smallest scale hiding >= 95% of the
+# eyeball (past it the lid swings on and the eye opens again: Kill Master 47% at 2). Ophelia
+# tops out at 85%, Ophelia (Robed) at 92%; the Baron and Ozzy (sunglasses) couldn't be
+# measured and take the men's 1.5. Doviculus's rig has no eyes or lids (a masked face).
+BLINK_SCALE = {"eddie": 1.5, "lars": 1.5, "kage": 1.5, "lionwhyte": 1.5, "lita": 1.5, "mangus": 2.0,
+               "drowned_ophelia": 2.0, "ophelia": 2.0, "ophelia_robed": 1.5, "baron": 1.5, "ozzy": 1.5}
+# CharEyes stops a closing upper lid where its -blink joint passes the lower lid's, which sits
+# at RB3's face (high on the women's eyes: Ophelia stalled at 64% at any scale). The lower
+# lid's -blink joint (no vertices on it) goes to the eyeball's centre + radius * (-a up + b
+# forward) through the sidecar, as gh2gltf.LID_STOP does for GH2's alternas.
+LID_STOP = (1.0, 0.3)
+
+
+def fit_eyes(names, worlds, joints, fitted, rig, scale, parts):
+    """Put each bone_X-eye-base at the source eyeball's centre and its eye, lid and lid-blink at
+    RB3's offsets from it (the bind); return the .lengths sidecar's extra lines: each
+    eye-base's local translation in the head's frame, so band3 puts it there in game too (as
+    tools/gh2 does for GH2's lid pivots), and each lower lid's -blink joint at LID_STOP."""
+    from gh2gltf import orthonormal
+    from lengths import orthonormal_rot
+    index = {j: i for i, j in enumerate(joints)}
+    head = fitted[index["bone_head.mesh"]]
+    up, fwd = (orthonormal_rot(head)[k] for k in (0, 1))  # the head's local X is up, Y forward
+    extra = {}
+    for src, rb3 in (("Lf", "L"), ("Rt", "R")):
+        base = f"bone_{rb3}-eye-base.mesh"
+        if f"{src}_Eye" not in names or base not in index:
+            continue
+        centre = worlds[names.index(f"{src}_Eye"), 3, :3] @ AXIS * scale
+        fitted[index[base]] = orthonormal(rig.world[base])
+        fitted[index[base]][3, :3] = centre
+        for child, parent in ((f"bone_{rb3}-eye.mesh", base), (f"bone_{rb3}-lid.mesh", base),
+                              (f"bone_{rb3}-lid-blink.mesh", f"bone_{rb3}-lid.mesh")):
+            if child in index:
+                rel = orthonormal(rig.world[child]) @ np.linalg.inv(orthonormal(rig.world[parent]))
+                fitted[index[child]] = rel @ fitted[index[parent]]
+        extra[base] = (centre - head[3, :3]) @ np.linalg.inv(orthonormal_rot(head))
+        eye = index.get(f"bone_{rb3}-eye.mesh")
+        low = f"bone_{rb3}-eyelid-low.mesh"
+        verts = [p.positions[p.joints[np.arange(len(p.joints)), p.weights.argmax(1)] == eye]
+                 for p in parts if len(p.faces)] if eye is not None else []
+        verts = np.concatenate(verts) if verts else np.zeros((0, 3))
+        if len(verts) < 8 or low not in rig.world:
+            continue
+        radius = float(np.median(np.linalg.norm(verts - centre, axis=1)))
+        # bone_X-eyelid-low stays at RB3's offset from the head; its -blink child moves
+        lid = orthonormal(rig.world[low]) @ np.linalg.inv(orthonormal(rig.world["bone_head.mesh"])) @ head
+        stop = centre + radius * (-LID_STOP[0] * up + LID_STOP[1] * fwd)
+        extra[f"bone_{rb3}-eyelid-low-blink.mesh"] = (stop - lid[3, :3]) @ np.linalg.inv(orthonormal_rot(lid))
+    return extra
+
+
 def bake_and_patch(path, glb, material_writer, eye_parts, mesh_tag):
     from shade_lita import bake_character_ao
     d = milo.MiloDir(str(path))
@@ -372,7 +444,8 @@ def build(character):
     eye_parts = configure_parts(character, names, parents, worlds, parts, materials, source=False)
     rig = Skeleton(DEFAULT_SKELETON, character.gender)
     joints, hierarchy, fitted = fit(names, parents, worlds, parts, rig,
-                                    stable_torso=True, scale=character.scale)
+                                    stable_torso=True, scale=character.scale, extra_map=eye_map(names))
+    eye_bases = fit_eyes(names, worlds, joints, fitted, rig, character.scale, parts)
     for subset, radius in roster_seams.TARGETS.get(character.id, {}).items():
         roster_seams.smooth(parts[subset], len(joints), radius)
     physics_log = []
@@ -389,7 +462,8 @@ def build(character):
     (work / "gltfmilo.log").write_text(log, encoding="utf-8")
     if not ok:
         raise ValueError(f"glTFMilo failed for {character.id}")
-    write_lengths(str(glb), character.prefab, character.gender, DEFAULT_SKELETON, "full", str(OUT / "dropin"))
+    write_lengths(str(glb), character.prefab, character.gender, DEFAULT_SKELETON, "full", str(OUT / "dropin"),
+                  extra=eye_bases, blink_scale=BLINK_SCALE.get(character.id))
     (folder / character.prefab).write_bytes(chardesc(character.prefab, character.gender))
     bake_and_patch(target, glb, surfaces, eye_parts, character.id)
     if physics:

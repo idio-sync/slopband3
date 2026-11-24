@@ -38,9 +38,11 @@ def direct_map():
     return {source: rb3(target) for source, target in names.items()}
 
 
-def fit(names, parents, worlds, parts, rig, stable_torso=False, scale=35.0):
+def fit(names, parents, worlds, parts, rig, stable_torso=False, scale=35.0, extra_map=None):
+    """extra_map: more {source joint: RB3 joint} (build_roster's eyes and lids)."""
     axis = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], np.float64)
     direct = direct_map()
+    direct.update(extra_map or {})
     unknown = set(direct.values()) - rig.world.keys()
     if unknown:
         raise ValueError(f"Unknown RB3 bones: {sorted(unknown)}")

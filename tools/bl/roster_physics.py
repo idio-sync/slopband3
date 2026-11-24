@@ -6,12 +6,13 @@ import hairphys
 import numpy as np
 
 
+# Ozzy's ((?:Lf|Rt)_Bk_Hair) and Drowned Ophelia's ((?:Lf|Rt)_Hair[A-Z]) hair stay rigid: in
+# tools/ghcheck/clothsim.py over RB3's clips Ozzy's stretched 7.5x (16 faces past 3x; rigid
+# 1.3x) and Drowned Ophelia's went into her face more than rigid (31 vertices to 17) (2026-11-24)
 HAIR = {
     "ophelia": r"([A-I]Hair|WhispyHair)(\d+)",
     "lars": r"(HairChunk[A-I])(\d+)",
     "kill_master": r"((?:Lf|Md|Rt)_Hair)(\d+)",
-    "ozzy": r"((?:Lf|Rt)_Bk_Hair)(\d+)",
-    "drowned_ophelia": r"((?:Lf|Rt)_Hair[A-Z])(\d+)",
     "eddie": r"(Fr_Hair|Hair[A-E])(\d+)",
     "lita": r"(Hair[A-N]Chunk)(\d+)",
 }
@@ -20,6 +21,11 @@ CLOTH = {
     "lionwhyte": (r"((?:Lf|Rt)_Sash)(\d+)", "pelvis"),
     "doviculus": (r"((?:Bk|Ft)_Skirt)(\d+)", "pelvis"),
 }
+
+
+# How far Ozzy's sleeve tassels follow their strands: at .55 they flapped out 19 in and
+# jittered in clothsim; at .25 they swing up to 8.7 in
+TASSEL_WEIGHT = .25
 
 
 def add_physics(character, source_names, source_world, original, parts, rig, joints, parents, fitted, note):
@@ -86,7 +92,7 @@ def add_physics(character, source_names, source_world, original, parts, rig, joi
             transfer = np.clip((projection - .25) / (length * .55), 0, 1) * weight
             weight_limit = .27 if name == "ozzy" and hair else .82
             if kind != "hair":
-                weight_limit = .24 if name == "ophelia_robed" else .55 if kind == "tassels" else .66
+                weight_limit = .24 if name == "ophelia_robed" else TASSEL_WEIGHT if kind == "tassels" else .66
             transfer *= weight_limit
             if transfer.max() < .06:
                 continue
