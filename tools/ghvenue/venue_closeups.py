@@ -3,7 +3,7 @@ with their skinning checked for glitches.
 
     python tools/ghvenue/venue_closeups.py <out_dir> <capture.cap>... [--label venue] [--jobs 3]
         [--gen <dir with prefab_gh*.milo_xbox>] [--replay out/native_view_replay.exe]
-        [--size 900] [--prefix gh] [--white-vc]
+        [--size 900] [--prefab-prefix prefab_gh] [--white-vc]
 
 For each capture: native_view_replay --dump-draws lists its skinned draws; each band member's
 draws (the capture's mesh owners) are matched to the converted characters' milo meshes by vertex
@@ -52,10 +52,10 @@ def bone_name(n):
 
 # --- the characters' meshes ---
 
-def milo_index(gen, cache):
+def milo_index(gen, cache, prefab_prefix="prefab_gh"):
     """Every mesh of every prefab_gh*.milo_xbox: vertex and face counts, its first vertices,
     its bones' names and bind offsets. Cached by the milos' sizes and times."""
-    milos = sorted(f for f in os.listdir(gen) if f.startswith("prefab_gh") and f.endswith(".milo_xbox"))
+    milos = sorted(f for f in os.listdir(gen) if f.startswith(prefab_prefix) and f.endswith(".milo_xbox"))
     stamp = [[f, os.path.getsize(os.path.join(gen, f)), int(os.path.getmtime(os.path.join(gen, f)))]
              for f in milos]
     if os.path.exists(cache):
@@ -259,6 +259,7 @@ def main():
     ap.add_argument("captures", nargs="+")
     ap.add_argument("--label", default="venue")
     ap.add_argument("--gen", default=DEFAULT_GEN)
+    ap.add_argument("--prefab-prefix", default="prefab_gh", help="index Milo files whose names start with this prefix")
     ap.add_argument("--replay", default=DEFAULT_REPLAY)
     ap.add_argument("--size", type=int, default=900)
     ap.add_argument("--jobs", type=int, default=3)
@@ -273,7 +274,7 @@ def main():
     shots_wanted = a.shots.split(",")
 
     os.makedirs(os.path.join(a.out, a.label), exist_ok=True)
-    meshes = milo_index(a.gen, os.path.join(a.out, "milo_index.json"))
+    meshes = milo_index(a.gen, os.path.join(a.out, "milo_index.json"), a.prefab_prefix)
     report_path = os.path.join(a.out, "report.json")
     report = json.load(open(report_path, encoding="utf-8")) if os.path.exists(report_path) else {}
     jobs = []
