@@ -209,10 +209,10 @@ TEST_CASE("the mics and the per-type delays open into a row each") {
     const auto audio = s.Rows(Category::kAudio);
     const Section* mics = Named(audio, "Microphones");
     REQUIRE(mics);
-    CHECK(Labels(*mics) == std::vector<std::string>{"PC microphones", "Mic 1", "Mic 2", "Mic 3",
-                                                    "Hear yourself sooner"});
-    CHECK(mics->rows[1].kind == RowKind::kMicSlot);
-    CHECK(mics->rows[3].index == 2);
+    // PC microphones itself is Advanced's
+    CHECK(Labels(*mics) == std::vector<std::string>{"Mic 1", "Mic 2", "Mic 3", "Hear yourself sooner"});
+    CHECK(mics->rows[0].kind == RowKind::kMicSlot);
+    CHECK(mics->rows[2].index == 2);
 
     const auto controllers = s.Rows(Category::kControllers);
     const Section* delay = Named(controllers, "Delay");

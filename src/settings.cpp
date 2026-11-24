@@ -450,8 +450,8 @@ REXCVAR_DEFINE_STRING(emulated_gpu_while_native, "skip_draws", "Band3/Graphics/E
 
 // Band3/Audio
 
-REXCVAR_DEFINE_BOOL(usb_mics, false, "Band3/Audio",
-    "Experimental: sing through microphones on this PC, as Xbox 360 USB microphones")
+REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
+    "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(usb_mic_devices, "", "Band3/Audio",
@@ -483,8 +483,8 @@ REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     .allowed({"auto", "rock_band", "guitar_hero"})
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_BOOL(hid_instruments, false, "Band3/Controllers",
-    "Experimental: play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the "
+REXCVAR_DEFINE_BOOL(hid_instruments, true, "Band3/Controllers",
+    "Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the "
     "MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones "
     "through GameInput 3, as Xbox 360 instruments")
     .lifecycle(Lifecycle::kRequiresRestart);
@@ -706,7 +706,9 @@ REXCVAR_DEFINE_BOOL(lan_guest_audio, false, "Band3/Online",
 
 REXCVAR_DEFINE_BOOL(events_enabled, false, "Band3/Online",
     "Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue "
-    "and screen info, and RB3 Deluxe's rb3e_send_event_string data");
+    "and screen info, and RB3 Deluxe's rb3e_send_event_string data. Off, they're still sent "
+    "while a wireless Stage Kit (pico_discovery) is found, as the kits follow the game "
+    "through them");
 
 REXCVAR_DEFINE_STRING(events_target, "255.255.255.255", "Band3/Online",
     "Where events are sent. 255.255.255.255 broadcasts to the local network; if receivers "

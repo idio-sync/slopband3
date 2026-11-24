@@ -31,12 +31,6 @@ TEST_CASE("the USB kits are listed, then the Picos") {
                                "192.168.1.41  no kit  offline", false});
 }
 
-TEST_CASE("the events hint shows only for Picos with the events off") {
-    CHECK_FALSE(PicosNeedEvents({}, false));
-    CHECK(PicosNeedEvents({Pico(40, "Connected", true)}, false));
-    CHECK_FALSE(PicosNeedEvents({Pico(40, "Connected", true)}, true));
-}
-
 TEST_CASE("a row's key names the device a test command is for") {
     CHECK(ParseTarget(std::nullopt) == Target{});
     CHECK(ParseTarget(std::string("usb:xinput:2")) ==

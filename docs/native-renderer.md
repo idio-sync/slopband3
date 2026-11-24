@@ -35,8 +35,8 @@ scale, FXAA, vsync) appear after band3 restarts on Emulated.
 
 In Settings > Display and Settings > Graphics:
 
-- **Fill the window** (`native_fill_window`, on): draws at the window's shape, with no black
-  bars ([below](#filling-the-window)).
+- **Picture shape** **Fill** (`native_fill_window`, the default): draws at the window's shape,
+  with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
 - **Render size cap** (`native_max_height`, 0): the most lines drawn; a taller window's picture
   is scaled up. 0 draws at the window's size.
 - **Bloom, depth of field, motion blur** (`native_post_effects`, on).
@@ -53,7 +53,8 @@ defaults. The [settings reference](settings-reference.md#native-renderer) descri
 
 ## Filling the window
 
-RB3 draws 16:9. With **Fill the window** on, the native renderer draws at the window's shape:
+RB3 draws 16:9. With **Picture shape** at **Fill**, the native renderer draws at the window's
+shape:
 
 - A wider window (21:9, 32:9) shows more of the venue to the sides.
 - A taller one (16:10, 4:3) shows more above and below.

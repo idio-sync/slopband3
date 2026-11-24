@@ -901,8 +901,8 @@ struct GraphicsTab {
 };
 
 const std::set<std::string> kEveryRenderer = {
-    "monitor", "fullscreen", "resolution", "present_letterbox", "frame_cap", "renderer",
-    "background_fps", "disable_hair_shader", "disable_approximate_lights",
+    "monitor", "fullscreen", "resolution", "frame_cap", "renderer",
+    "background_fps", "disable_approximate_lights",
     "debug_overlay", "force_self_shadow", "launcher_style"};
 const std::set<std::string> kNativeRows = {
     "native_fill_window",       "native_view_msaa",        "native_anisotropic",
@@ -910,8 +910,7 @@ const std::set<std::string> kNativeRows = {
     "native_world_ahead_auto",  "native_post_effects",     "crt_output",
     "vr"};
 const std::set<std::string> kEmulatedRows = {"resolution_scale", "swap_post_effect",
-                                             "anisotropic_override", "vsync",
-                                             "compress_character_textures"};
+                                             "anisotropic_override", "vsync"};
 
 std::set<std::string> Union(std::initializer_list<std::set<std::string>> sets) {
     std::set<std::string> out;
@@ -923,7 +922,8 @@ std::set<std::string> Union(std::initializer_list<std::set<std::string>> sets) {
 
 TEST_CASE("Display and Graphics show each group only for the renderers it applies to") {
     CHECK(GraphicsTab("native").Shown() == Union({kEveryRenderer, kNativeRows}));
-    CHECK(GraphicsTab("emulated").Shown() == Union({kEveryRenderer, kEmulatedRows}));
+    // the emulated GPU alone has Picture shape's two (with the native renderer it's Fill's row)
+    CHECK(GraphicsTab("emulated").Shown() == Union({kEveryRenderer, kEmulatedRows, {"present_letterbox"}}));
     // both: everything (what the emulated GPU does while the native picture
     // shows is Advanced's)
     CHECK(GraphicsTab("both").Shown() == Union({kEveryRenderer, kNativeRows, kEmulatedRows}));
@@ -976,7 +976,7 @@ TEST_CASE("the Lowest latency cap is the most whole refreshes' worth up to 240")
 TEST_CASE("the emulated GPU's own settings, chosen in a run without it, wait for the restart") {
     // renderer native at startup: the plugin's settings don't exist
     GraphicsTab tab("emulated", false);
-    CHECK(tab.Shown() == Union({kEveryRenderer, {"compress_character_textures"}}));
+    CHECK(tab.Shown() == Union({kEveryRenderer, {"present_letterbox"}}));
     const auto note = tab.model->SectionNote(Category::kGraphics, "Quality");
     REQUIRE(note);
     CHECK(note->find("Play restarts band3") != std::string::npos);
@@ -1138,7 +1138,11 @@ TEST_CASE("the launcher's table is consistent") {
         INFO(s.cvar);
         CHECK(std::set<std::string_view>{"allow_game_relative_writes", "input_backend", "rnd_sync",
                                          "emulated_gpu_while_native", "native_deferred_decode_threads",
-                                         "http_allow_cors", "deluxe_settings_taken"}
+                                         "http_allow_cors", "deluxe_settings_taken", "hid_instruments",
+                                         "left_stick_deadzone_percentage",
+                                         "right_stick_deadzone_percentage", "usb_mics",
+                                         "disable_hair_shader", "compress_character_textures",
+                                         "rb3e_mode"}
                   .contains(s.cvar));
     }
     for (const char* wanted : {"game_data_root", "user_data_root", "content_folders",
@@ -1684,7 +1688,9 @@ TEST_CASE("a pair split at its bar, a missing side any value") {
 TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'") {
     for (const char* cvar : {"allow_game_relative_writes", "input_backend", "rnd_sync",
                              "emulated_gpu_while_native", "native_deferred_decode_threads",
-                             "http_allow_cors"}) {
+                             "http_allow_cors", "hid_instruments", "usb_mics", "disable_hair_shader",
+                             "compress_character_textures", "left_stick_deadzone_percentage",
+                             "right_stick_deadzone_percentage", "rb3e_mode"}) {
         INFO(cvar);
         const Setting* row = FindSetting(SettingTable(), cvar);
         REQUIRE(row);
@@ -1712,4 +1718,17 @@ TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'"
             if (!twin) CHECK(labels.insert(s.label).second);
         }
     }
+}
+
+TEST_CASE("Song source icons shows only with Rock Band 3 Deluxe") {
+    PairTab with({{"game_origin_icons", Facts(ValueType::kBool, "true")}});
+    const Setting& row = with.Row("game_origin_icons");
+    CHECK(row.deluxe_only);
+    // where it couldn't be told, it shows
+    CHECK(with.model->Visible(row));
+    Fixture f;
+    f.env.cvars["game_origin_icons"] = Facts(ValueType::kBool, "true");
+    f.env.deluxe = false;
+    SettingsModel without(SettingTable(), f.env, f.store);
+    CHECK_FALSE(without.Visible(row));
 }

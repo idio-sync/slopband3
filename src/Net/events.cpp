@@ -23,6 +23,7 @@
 #include <vector>
 #include <rex/logging.h>
 #include "broadcast_addresses.h"
+#include "src/Lights/lights.h"
 #include "src/settings.h"
 
 namespace band3::events {
@@ -141,7 +142,9 @@ void SendLocked(EventType type, const void* data, size_t size) {
 }
 
 bool Enabled() {
-    return REXCVAR_GET(events_enabled);
+    // the wireless Stage Kits follow the game through the events, so they go
+    // out whenever one has been found
+    return REXCVAR_GET(events_enabled) || lights::PicosFound();
 }
 
 void SendString(EventType type, const char* str) {

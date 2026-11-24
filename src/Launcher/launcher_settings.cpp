@@ -110,7 +110,12 @@ constexpr Choice kResolutions[] = {
     {"1920x1440", "1920 x 1440 (4:3)"},
 };
 
+// events_enabled: off still sends them for the wireless kits (events::Enabled)
+constexpr Choice kSendEvents[] = {{"false", "Auto"}, {"true", "On"}};
 constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
+// native_fill_window and present_letterbox (kComboPair)
+constexpr Choice kPictureShapes[] = {
+    {"true|*", "Fill"}, {"false|true", "Keep 16:9"}, {"false|false", "Stretch"}};
 
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
@@ -352,9 +357,10 @@ constexpr Setting kSettings[] = {
      .about = "Gold stars can be earned on every difficulty, not only Expert. From the next "
               "song."},
     {.cvar = "game_origin_icons", .category = kGameplay, .section = "Song list",
-     .label = "Song source icons", .widget = kCheckbox,
-     .about = "Shows an icon in the song list for the game or pack each song came from. "
-              "Needs Rock Band 3 Deluxe's icons; shows the next time the song list opens."},
+     .label = "Song source icons", .widget = kCheckbox, .deluxe_only = true,
+     .about = "Shows an icon in the song list for the game or pack each song came from, from "
+              "Rock Band 3 Deluxe's icons (so only with Deluxe). Shows the next time the song "
+              "list opens."},
     {.cvar = "forced_venue", .category = kGameplay, .section = "Venue", .label = "Venue",
      .widget = kComboText, .choices = kVenues,
      .about = "Plays every song in this venue instead of the one the game picks, from the "
@@ -393,15 +399,20 @@ constexpr Setting kSettings[] = {
               "A 4:3 size makes a 4:3 window: with Fill the window on, the game is laid out "
               "for 4:3 as on a CRT, its menus and tracks rearranged to fill it; off, it's "
               "16:9 with bars above and below."},
+    // what a screen that isn't 16:9 shows: with the native renderer, filling
+    // it (native_fill_window) or present_letterbox's two; the emulated GPU's
+    // has only those two
+    {.cvar = "native_fill_window", .category = kDisplay, .section = "Screen",
+     .label = "Picture shape", .widget = kComboPair, .choices = kPictureShapes,
+     .renderers = kWithNative, .companion = "present_letterbox",
+     .about = "On a screen that isn't 16:9. Fill draws the game at the window's shape: a wider "
+              "screen shows more to the sides, the tracks and HUD in the middle, and a 4:3 "
+              "window gets the CRT output's 4:3 layouts, menus and tracks rearranged. Keep "
+              "16:9 adds bars at the edges; Stretch stretches the picture to the screen."},
     {.cvar = "present_letterbox", .category = kDisplay, .section = "Screen",
-     .label = "Picture shape", .widget = kCombo, .choices = kAspect,
+     .label = "Picture shape", .widget = kCombo, .choices = kAspect, .renderers = kForEmulated,
      .about = "On a screen that isn't 16:9, keep the picture's shape with bars at the edges, "
               "or stretch it to fill the screen."},
-    {.cvar = "native_fill_window", .category = kDisplay, .section = "Screen",
-     .label = "Fill the window", .widget = kCheckbox, .renderers = kWithNative,
-     .about = "Draws the game at the window's shape rather than 16:9 with bars: a wider "
-              "screen shows more to the sides, the tracks and HUD in the middle. A 4:3 "
-              "window gets the CRT output's 4:3 layouts, menus and tracks rearranged."},
     {.cvar = "steam_deck_defaults", .category = kDisplay, .section = "Screen",
      .label = "Steam Deck settings", .widget = kCheckbox, .deck_only = true,
      .about = "Settings that suit the Deck are the defaults (fullscreen, letterboxed, 60 Hz, "
@@ -486,9 +497,6 @@ constexpr Setting kSettings[] = {
      .renderers = kWithEmulatedGpu,
      .about = "The emulated GPU draws this many times the console's 1280 x 720 each way. "
               "Each step asks much more of the graphics card."},
-    {.cvar = "disable_hair_shader", .category = kGraphics, .section = "Effects",
-     .label = "Hair shader", .widget = kCombo, .choices = kOnWhenFalse,
-     .about = "The shading on characters' hair. Applies to characters loaded afterwards."},
     {.cvar = "disable_approximate_lights", .category = kGraphics, .section = "Effects",
      .label = "Approximate lighting", .widget = kCombo, .choices = kOnWhenFalse,
      .about = "The game's approximate lighting on characters. Off, the default, works around "
@@ -497,11 +505,6 @@ constexpr Setting kSettings[] = {
      .label = "Self-shadows in every shot", .widget = kCheckbox,
      .about = "Characters shadow themselves in every camera shot, also the ones that turn it "
               "off. A few shots may show flaws the game avoided there."},
-    // ignored with renderer native (Hooks/graphics.cpp)
-    {.cvar = "compress_character_textures", .category = kGraphics, .section = "Effects",
-     .label = "Compress character textures", .widget = kCheckbox,
-     .renderers = kWithEmulatedGpu,
-     .about = "Saves graphics memory on characters. Applies to characters loaded afterwards."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",
@@ -631,10 +634,6 @@ constexpr Setting kSettings[] = {
               "overdrive, the count-in clicks. Classic is Rock Band 1 and 2's, and needs their "
               "sounds in the game folder's sfx\\classic; what the older games didn't have stays "
               "Rock Band 3's. From the next launch."},
-    {.cvar = "usb_mics", .category = kAudio, .section = "Microphones",
-     .label = "PC microphones", .widget = kCheckbox,
-     .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
-              "as the console's USB mics. Turn it on to pick them."},
     {.cvar = "usb_mic_devices", .category = kAudio, .section = "Microphones",
      .label = "Microphones", .widget = kMicSlots, .shown_when = kWithUsbMics,
      .about = "The microphone each singer uses. With none picked, the first singer uses the "
@@ -653,10 +652,6 @@ constexpr Setting kSettings[] = {
      .label = "Guitars play as", .widget = kCombo, .choices = kGuitarTypes,
      .about = "Rock Band guitars pick the overdrive effect with their switch; Guitar Hero "
               "guitars have none. Auto goes by what each guitar says it is."},
-    {.cvar = "hid_instruments", .category = kControllers, .section = "Instruments",
-     .label = "Other consoles' instruments", .widget = kCheckbox,
-     .about = "Plays PlayStation, Wii and Xbox One Rock Band instruments through their USB "
-              "dongles, as Xbox 360 ones."},
     {.cvar = "mouse_menus", .category = kControllers, .section = "Menus",
      .label = "Mouse in menus", .widget = kCheckbox,
      .about = "Point at a button to highlight it: left click picks, right click goes back, "
@@ -669,12 +664,6 @@ constexpr Setting kSettings[] = {
      .label = "Stick-click shortcut", .widget = kCheckbox,
      .about = "Hold both stick clicks for a second to open the pause menu in game, or both "
               "stick clicks and LB for the Instrument Lab."},
-    {.cvar = "left_stick_deadzone_percentage", .category = kControllers, .section = "Sticks",
-     .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
-     .about = "How far the stick moves before it counts."},
-    {.cvar = "right_stick_deadzone_percentage", .category = kControllers, .section = "Sticks",
-     .label = "Right stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
-     .about = "How far the stick moves before it counts."},
     {.cvar = "joypad_lag", .category = kControllers, .section = "Delay",
      .label = "Delay per controller type", .widget = kJoypadLag, .unit = "ms",
      .about = "The delay the game allows each kind of controller, for one that lags behind "
@@ -845,16 +834,17 @@ constexpr Setting kSettings[] = {
     {.cvar = "pico_discovery", .category = kLights, .section = "Stage Kits",
      .label = "Wireless Stage Kits", .widget = kCheckbox,
      .about = "Finds the RB3E Dashboard's wireless Stage Kits (Pico W) on the network. They "
-              "follow the game through the RB3E events, so turn on Send events below too. "
-              "Turn it off while the RB3E Dashboard runs."},
+              "follow the game through the RB3E events, which go out while one is found. Turn "
+              "it off while the RB3E Dashboard runs."},
     {.cvar = "black_background_lights", .category = kLights, .section = "Stage Kits",
      .label = "Black background", .widget = kCheckbox,
      .about = "With the Black Background modifier, keeps a venue drawn black, so its lights "
               "still reach the Stage Kits."},
     {.cvar = "events_enabled", .category = kLights, .section = "RB3E events",
-     .label = "Send events", .widget = kCheckbox,
-     .about = "Sends RB3E's events (song, score, lights) over the network: the wireless "
-              "Stage Kits follow the game through them, and stream overlays read them too."},
+     .label = "Send events", .widget = kCombo, .choices = kSendEvents,
+     .about = "Sends RB3E's events (song, score, lights) over the network. The wireless Stage "
+              "Kits follow the game through them, so Auto sends them while one is found; On "
+              "sends them always, for stream overlays and other apps that read them."},
     {.cvar = "events_target", .category = kLights, .section = "RB3E events",
      .label = "Send to", .widget = kText, .shown_when = kWithEvents,
      .about = "Where the events go. 255.255.255.255 is everyone on your network."},
@@ -990,10 +980,6 @@ constexpr Setting kSettings[] = {
      .label = "ListenBrainz token", .widget = kPassword, .shown_when = kWithListenBrainz,
      .about = "Your user token, from listenbrainz.org/settings. Check token, below, asks "
               "ListenBrainz whose it is."},
-    {.cvar = "rb3e_mode", .category = kOtherApps, .section = "RB3Enhanced",
-     .label = "RB3E mode", .widget = kCheckbox,
-     .about = "Tells the game's scripts RB3Enhanced is running, so Rock Band 3 Deluxe turns "
-              "on its RB3E features."},
     {.cvar = "ha_mqtt_host", .category = kOtherApps, .section = "Home Assistant",
      .label = "MQTT broker", .widget = kText,
      .about = "Your Home Assistant's MQTT broker (MQTT is how Home Assistant hears from "
@@ -1041,6 +1027,21 @@ constexpr Setting kSettings[] = {
      .label = "Controller reading", .widget = kCombo, .choices = kInputBackends,
      .windows_only = true,
      .about = "What reads the controllers. Change it only if one isn't found."},
+    {.cvar = "hid_instruments", .category = kAdvanced, .section = "Controllers",
+     .label = "Other consoles' instruments", .widget = kCheckbox,
+     .about = "Plays PlayStation, Wii and Xbox One Rock Band instruments through their USB "
+              "dongles, as Xbox 360 ones. On unless you're tracking down a problem with them."},
+    {.cvar = "left_stick_deadzone_percentage", .category = kAdvanced, .section = "Controllers",
+     .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
+     .about = "How far the stick moves before it counts."},
+    {.cvar = "right_stick_deadzone_percentage", .category = kAdvanced, .section = "Controllers",
+     .label = "Right stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
+     .about = "How far the stick moves before it counts."},
+    {.cvar = "usb_mics", .category = kAdvanced, .section = "Audio",
+     .label = "PC microphones", .widget = kCheckbox,
+     .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
+              "as the console's USB mics, picked in Audio > Microphones. On unless you're tracking "
+              "down a problem with them."},
     {.cvar = "rnd_sync", .category = kAdvanced, .section = "Graphics", .label = "Game frame sync",
      .widget = kCombo, .choices = kFrameSync,
      .about = "The game's own vertical sync, which waits for each frame's turn. The frame rate "
@@ -1051,6 +1052,14 @@ constexpr Setting kSettings[] = {
      .about = "With the renderer set to both (a comparison, F8 switching between their "
               "pictures): what the emulated GPU still draws while the native picture shows. "
               "Only what's needed keeps F8 back to its picture right."},
+    {.cvar = "disable_hair_shader", .category = kAdvanced, .section = "Graphics",
+     .label = "Hair shader", .widget = kCombo, .choices = kOnWhenFalse,
+     .about = "The shading on characters' hair. Applies to characters loaded afterwards."},
+    // ignored with renderer native (Hooks/graphics.cpp)
+    {.cvar = "compress_character_textures", .category = kAdvanced, .section = "Graphics",
+     .label = "Compress character textures", .widget = kCheckbox,
+     .renderers = kWithEmulatedGpu,
+     .about = "Saves graphics memory on characters. Applies to characters loaded afterwards."},
     {.cvar = "native_deferred_decode_threads", .category = kAdvanced, .section = "Native renderer",
      .label = "Texture decode threads", .widget = kIntStepper, .choices = kDecodeThreads,
      .range = Range{0, 3, 1}, .renderers = kWithNative,
@@ -1061,6 +1070,10 @@ constexpr Setting kSettings[] = {
      .label = "Other sites (CORS)", .widget = kCheckbox, .shown_when = kWithHttp,
      .about = "Lets web pages from other sites use the web song browser's API (cross-origin "
               "requests, CORS)."},
+    {.cvar = "rb3e_mode", .category = kAdvanced, .section = "RB3Enhanced",
+     .label = "RB3E mode", .widget = kCheckbox,
+     .about = "Tells the game's scripts RB3Enhanced is running, so Rock Band 3 Deluxe turns "
+              "on its RB3E features."},
     // set by band3 once Deluxe's own were carried over (src/Hooks/deluxe_settings.cpp)
     {.cvar = "deluxe_settings_taken", .category = kAdvanced, .section = "Startup",
      .label = "Deluxe's settings carried over", .widget = kNone, .saved_by_band3 = true},
@@ -1397,6 +1410,7 @@ bool SettingsModel::Available(const Setting& setting) const {
 bool SettingsModel::Visible(const Setting& setting) const {
     if (!Available(setting) || setting.widget == Widget::kNone) return false;
     if (setting.deck_only && !env_.steam_deck) return false;
+    if (setting.deluxe_only && !env_.deluxe) return false;
     // a Deck running Linux, or Windows not on a Deck (not through Proton)
     if (setting.hotspot && env_.windows == env_.steam_deck) return false;
     if (!ForRenderer(setting.renderers)) return false;

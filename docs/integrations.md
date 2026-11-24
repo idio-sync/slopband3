@@ -13,7 +13,7 @@ the test tools: [Integrations internals](dev/integrations-internals.md).
 
 ## Network events (Stage Kit, song and venue info)
 
-Turn on **Send events** (`events_enabled`, Settings > Lights > RB3E events) to send RB3Enhanced-compatible
+Set **Send events** (`events_enabled`, Settings > Lights > RB3E events) to **On** to send RB3Enhanced-compatible
 events over UDP: Stage Kit lighting, the song, band, venue and screen, and Rock Band 3 Deluxe's
 `rb3e_send_event_string` data. Existing receivers (Stage Kit lighting bridges, RB3E
 dashboards) work unchanged.
@@ -38,7 +38,7 @@ song's next lighting command.
 - **Wireless, Pico W** (**Wireless Stage Kits**, `pico_discovery`, on by default): the
   [RB3E Dashboard's](https://github.com/idio-sync/rb3e-stagekit-networked) Pico W firmware.
   Picos follow the game through the [network events](#network-events-stage-kit-song-and-venue-info),
-  so turn on **Send events** too, just below in Settings > Lights (it says so while it's off). A Pico answers
+  which band3 sends while a Pico is found (**Send events**' **Auto**, the default). A Pico answers
   whichever program found it last, so turn this off while the dashboard itself runs.
 
 **Wi-Fi hotspot:** where there's no Wi-Fi for the Picos to join, band3 can run its own network
@@ -453,7 +453,7 @@ song's tracks and gems, relaunching the game and clearing its song cache. The fu
 ### Rock Band 3 Deluxe
 
 Rock Band 3 Deluxe only uses those functions when its scripts see `RB3E` defined, as RB3E's
-loader does. With **RB3E mode** (`rb3e_mode`, on by default) band3 defines `RB3E` and
+loader does. With **RB3E mode** (`rb3e_mode`, on by default, in Settings > Advanced) band3 defines `RB3E` and
 `RB3E_HAS_VERSION`: Deluxe then shows its RB3E version line, offers its party mode (which shows
 this PC's address for the [web page](#web-server)) and looks songs up through these functions,
 and its "Clear and reboot game" after a Deluxe update clears the song cache and restarts band3.
@@ -563,7 +563,7 @@ you only. More: [internals](dev/integrations-internals.md#hiding-characters).
 As RB3E does (its `GameOriginIcons`), band3 shows an icon at the left of each song in the song
 list for the game or pack it came from: Rock Band 3, Rock Band 2, The Beatles, a track pack,
 customs and so on. It's on unless **Song source icons** (`game_origin_icons`, Settings >
-Gameplay) is off, and needs two things band3 doesn't ship:
+Gameplay, shown only with Rock Band 3 Deluxe) is off, and needs two things band3 doesn't ship:
 
 - the icons, `ui/resource/game_origins/<origin>.png`, which Rock Band 3 Deluxe has (over a
   hundred of them). A song whose origin has no icon shows none.

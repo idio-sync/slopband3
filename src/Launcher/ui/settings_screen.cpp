@@ -92,11 +92,6 @@ bool Slider(const Row& row) {
     }
 }
 
-// wireless kits found while RB3E's events are off (lights::PicosNeedEvents)
-constexpr const char* kPicosNeedEvents =
-    "Wireless kits follow the game through the RB3E events, which are off: turn on Send events, "
-    "in Lights' RB3E events.";
-
 // the Lights' test rows' choices
 constexpr const char* kFogNames[] = {"Off", "On"};
 constexpr const char* kStrobeNames[] = {"Off", "Slow", "Medium", "Fast", "Fastest"};
@@ -1959,9 +1954,6 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         if (const auto it = problems_.find(cvar); it != problems_.end()) note(it->second, color::kBad);
         if (const auto warning = model_.Warning(cvar)) note(*warning, color::kWarn);
         if (!s.note.empty()) note(s.note, color::kWarn);
-        if ((s.cvar == "pico_discovery" || s.cvar == "events_enabled") && lights::PicosNeedEvents()) {
-            note(kPicosNeedEvents, color::kWarn);
-        }
         if (host_.where == Where::kInGame && !model_.ReadOnly(cvar) &&
             (model_.NextStartOnly(cvar) || model_.WaitsForNextStart(cvar))) {
             chip("Applies when band3 restarts", ChipKind::kInfo);
@@ -2136,9 +2128,6 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         }
         if (row.control >= Control::kLightsDevice && row.control <= Control::kLightsOff) {
             if (const std::string problem = lights::PicoProblem(); !problem.empty()) note(problem, color::kWarn);
-            if (lights::PicosNeedEvents()) {
-                note(kPicosNeedEvents, color::kWarn);
-            }
             const std::vector<lights::DeviceRow> devices = lights::Devices();
             y += 12;
             if (devices.empty()) {

@@ -181,6 +181,9 @@ struct Setting {
     bool windows_only = false;
     // shown only on a Steam Deck (steam_deck_defaults)
     bool deck_only = false;
+    // shown only with Rock Band 3 Deluxe in the game data (Environment::deluxe):
+    // a setting that does nothing without it (game_origin_icons)
+    bool deluxe_only = false;
     // the Wi-Fi hotspot's rows (src/Lights/hotspot.h): on a Steam Deck
     // running Linux (NetworkManager), or on Windows but not on a Deck, where
     // the Windows build runs through Proton, which has no Wi-Fi Direct
@@ -372,6 +375,9 @@ struct Environment {
     // the settings are edited in game (Where::kInGame): the game has started
     // with the values in started_with
     bool in_game = false;
+    // the game data has Rock Band 3 Deluxe (its dx_version.dtb); true where
+    // that couldn't be told, so its rows show
+    bool deluxe = true;
 };
 
 // the cvars' live values; the game's sets them with SetFlagByName

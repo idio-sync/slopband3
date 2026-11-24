@@ -85,18 +85,19 @@ TEST_CASE("each category's sections are the redesign's, in order") {
           Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "VR (experimental)",
                 "CRT TV (MiSTer)"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
-    CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
+    CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Delay", "Players"});
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Game movies", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
     CHECK(Sections(Category::kOnline) ==
           Names{"Online play", "Connect by address", "Discord song requests", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
-          Names{"Web song browser", "Scrobbling", "RB3Enhanced", "Home Assistant", "Discord"});
+          Names{"Web song browser", "Scrobbling", "Home Assistant", "Discord"});
     // the table's few rows for troubleshooting go first; the registry's join
     // these sections where they share a name, or follow
     CHECK(Sections(Category::kAdvanced) ==
-          Names{"Folders", "Controllers", "Graphics", "Native renderer", "Web song browser", "Startup"});
+          Names{"Folders", "Controllers", "Audio", "Graphics", "Native renderer", "Web song browser",
+                "RB3Enhanced", "Startup"});
 }
 
 TEST_CASE("the settings once generated into More settings have places of their own") {
@@ -143,7 +144,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"gocentral", Category::kOnline},
         {"http_enabled", Category::kOtherApps},
         {"lastfm_enabled", Category::kOtherApps},
-        {"rb3e_mode", Category::kOtherApps},
+        {"rb3e_mode", Category::kAdvanced},
         {"ha_mqtt_host", Category::kOtherApps},
         {"discord_enabled", Category::kOtherApps},
     };

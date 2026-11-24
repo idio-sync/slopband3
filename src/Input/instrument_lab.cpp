@@ -213,7 +213,7 @@ void DrawConnectedInstruments() {
     if (!REXCVAR_GET(hid_instruments)) {
         ImGui::TextWrapped("PlayStation, Wii and Xbox One Rock Band instruments are read when "
                            "the hid_instruments setting is on (Escape > Settings > "
-                           "Controllers, Other consoles' instruments). It takes a restart.");
+                           "Advanced, Other consoles' instruments). It takes a restart.");
         return;
     }
     if (!HidInstrumentsActive()) {

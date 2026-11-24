@@ -23,10 +23,6 @@ struct DeviceRow {
 std::vector<DeviceRow> DeviceRows(const std::vector<KitInfo>& kits,
                                   const std::vector<PicoFleet::Pico>& picos);
 
-// Picos follow the game through the RB3Enhanced events: whether to say
-// they're off while a Pico is listed
-bool PicosNeedEvents(const std::vector<PicoFleet::Pico>& picos, bool events_enabled);
-
 // the device a test command is for, from its row's key; nullopt is all of them
 struct Target {
     enum class Kind { kAll, kUsb, kPico } kind = Kind::kAll;

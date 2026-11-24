@@ -61,8 +61,8 @@ A few settings worth knowing about:
 - **Settings > Graphics > Renderer** is Native (the default on Windows and on a Steam Deck) or
   Emulated (the default on other Linux machines). Changing to or from Native restarts band3 at
   Play. See [which settings apply](native-renderer.md#which-settings-apply).
-- **Settings > Display > Fill the window** (on by default) draws the game at the window's shape
-  with no black bars ([details](native-renderer.md#filling-the-window)).
+- **Settings > Display > Picture shape** at **Fill** (the default) draws the game at the
+  window's shape with no black bars ([details](native-renderer.md#filling-the-window)).
 - **Settings > Display > Smoothness** has the settings that trade lag ([Playing with the least
   lag](#playing-with-the-least-lag)).
 - **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).

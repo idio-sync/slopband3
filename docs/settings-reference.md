@@ -94,8 +94,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `fullscreen`<br>Window mode | `false` | `true`, `false` | Start the window in fullscreen mode |
 | `fullscreen_exclusive`<br>Exclusive fullscreen | `false` | `true`, `false` | Switch the display mode in fullscreen instead of going borderless at the desktop mode |
 | `resolution`<br>Window size | *(empty)* | text; *(empty)* Default, `720p` 1280 x 720, `1080p` 1920 x 1080, `1440p` 2560 x 1440, `4k` 3840 x 2160, `960x720` 960 x 720 (4:3), `1440x1080` 1440 x 1080 (4:3), `1920x1440` 1920 x 1440 (4:3) | Common resolution preset for both guest video mode and window (for example: 720p, 1080p, 1440p, 4k, 1280x720) |
+| `native_fill_window`<br>Picture shape | `true` | `true`, `false` | Native renderer (renderer native or both): draw the game at the window's shape rather than 16:9 with black bars. A wider window (21:9) shows more to the sides, a taller one (16:10) more above and below, with the HUD and tracks at their size in the middle 16:9. A 4:3 window (5:4 to a little over 4:3) is laid out as crt_aspect relayout lays out the CRT's picture: the scene's middle 4:3, the menus, HUD and tracks rearranged in it. The emulated GPU's picture stays 16:9 |
 | `present_letterbox`<br>Picture shape | `true` | `true`, `false` | Enable letterboxing for non-native aspect ratios |
-| `native_fill_window`<br>Fill the window | `true` | `true`, `false` | Native renderer (renderer native or both): draw the game at the window's shape rather than 16:9 with black bars. A wider window (21:9) shows more to the sides, a taller one (16:10) more above and below, with the HUD and tracks at their size in the middle 16:9. A 4:3 window (5:4 to a little over 4:3) is laid out as crt_aspect relayout lays out the CRT's picture: the scene's middle 4:3, the menus, HUD and tracks rearranged in it. The emulated GPU's picture stays 16:9 |
 | `steam_deck_defaults`<br>Steam Deck settings | `true` | `true`, `false` | On a Steam Deck, start fullscreen and letterboxed at the console's 60 Hz with vsync on and the FPS counter off, unless band3.toml or the command line set those *Applies at the next start.* |
 
 ### Smoothness
@@ -140,10 +140,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `disable_hair_shader`<br>Hair shader | `false` | `true`, `false` | Don't use the hair shader variation on materials. Applies to materials loaded afterwards |
 | `disable_approximate_lights`<br>Approximate lighting | `true` | `true`, `false` | Disable approximate lighting; works around a graphical bug in current ReXGlue |
 | `force_self_shadow`<br>Self-shadows in every shot | `false` | `true`, `false` | Draw the band's self-shadows in every camera shot, also the ones that turn them off. Characters far from the camera and the crowd still draw without them. Some of those shots may show shadow artifacts the game avoided there. Applies from the next shot |
-| `compress_character_textures`<br>Compress character textures | `false` | `true`, `false` | Compress character textures. Needs the emulated GPU (renderer emulated or both): it's ignored with renderer native, where nothing composes the outfits to read back and they'd show black. Needs readback resolve, or the textures appear bugged. Applies to characters loaded afterwards |
 
 ### Timing
 
@@ -206,7 +204,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `usb_mics`<br>PC microphones | `false` | `true`, `false` | Experimental: sing through microphones on this PC, as Xbox 360 USB microphones *Applies at the next start.* |
 | `usb_mic_devices`<br>Microphones | *(empty)* | text | Microphones to sing through, or part of their names, comma separated, one per mic slot (up to 3). Empty uses the system's default recording device *Applies at the next start.* |
 | `usb_mic_monitor`<br>Hear yourself sooner | `false` | `true`, `false` | band3 plays the microphones to the speakers itself, with the game's mic EQ and compressor at its mic volume, and the game adds only its reverb and overdrive echo: you hear yourself in roughly 30 ms instead of 80. The game's gentle pitch correction (Solo vocals) isn't heard |
 
@@ -218,7 +215,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `controller_type`<br>Gamepads play as | `7` | `-1` Game's pick, `1` Vocals, `7` Guitar, `8` Drums | Instrument gamepads and the keyboard play as: -1 = don't override, 1 = vocals, 7 = guitar, 8 = drums. Instruments that report their own type (Xbox 360 instruments with input_backend = xinput, the virtual instrument) keep it *Applies at the next start.* |
 | `guitar_type`<br>Guitars play as | `auto` | `auto` Auto, `rock_band` Rock Band guitars, `guitar_hero` Guitar Hero guitars | What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero guitars, which have no effect switch. A Guitar Hero guitar played as a Rock Band one changes the effect when it's turned face up. auto can't tell on Linux, or for a guitar that isn't an Xbox 360 one; choose guitar_hero for a Guitar Hero guitar there *Applies at the next start.* |
-| `hid_instruments`<br>Other consoles' instruments | `false` | `true`, `false` | Experimental: play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
 
 ### Menus
 
@@ -227,13 +223,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `mouse_menus`<br>Mouse in menus | `true` | `true`, `false` | Use the mouse in the game's menus: pointing at a button or a list's row highlights it, left click selects (A), right click goes back (B), and the wheel moves up and down. Off during songs, where A and B are frets |
 | `keyboard_search`<br>Type to search | `true` | `true`, `false` | Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock Band 3 Deluxe with keyboard search. There the keys that type stop pressing their controller buttons, and while the search is typed in, the arrows, Enter and Backspace edit it. Off during songs |
 | `menu_shortcut`<br>Stick-click shortcut | `true` | `true`, `false` | Open menus from a controller: hold both stick clicks for a second for this settings menu, or both stick clicks and the left bumper for the Instrument Lab |
-
-### Sticks
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `1` | Deadzone applied to the left stick, as a fraction of its range |
-| `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `1` | Deadzone applied to the right stick, as a fraction of its range |
 
 ### Delay
 
@@ -333,7 +322,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `events_enabled`<br>Send events | `false` | `true`, `false` | Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue and screen info, and RB3 Deluxe's rb3e_send_event_string data |
+| `events_enabled`<br>Send events | `false` | `true`, `false` | Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue and screen info, and RB3 Deluxe's rb3e_send_event_string data. Off, they're still sent while a wireless Stage Kit (pico_discovery) is found, as the kits follow the game through them |
 | `events_target`<br>Send to | `255.255.255.255` | text | Where events are sent. 255.255.255.255 broadcasts to the local network; if receivers see nothing, use your subnet's broadcast address or one device's IP *Applies at the next start.* |
 | `events_port`<br>Events port | `21070` | `1` to `65535` | UDP port events are sent to *Applies at the next start.* |
 
@@ -408,12 +397,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `listenbrainz_enabled`<br>ListenBrainz | `false` | `true`, `false` | Submit the songs played to ListenBrainz, with the user token from listenbrainz.org/settings *Applies at the next start.* |
 | `listenbrainz_token`<br>ListenBrainz token | *(empty)* | text | Your ListenBrainz user token (listenbrainz.org/settings). band3 never writes it to its log *Applies at the next start.* |
 
-### RB3Enhanced
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `rb3e_mode`<br>RB3E mode | `true` | `true`, `false` | Tell the game's scripts RB3Enhanced is running (they see RB3E and RB3E_HAS_VERSION defined), so Rock Band 3 Deluxe turns on its RB3E features: its version line, party mode, song lookups, and clearing the song cache and restarting after an update *Applies at the next start.* |
-
 ### Home Assistant
 
 | Setting | Default | Takes | What it does |
@@ -447,6 +430,15 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
+| `hid_instruments`<br>Other consoles' instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
+| `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `1` | Deadzone applied to the left stick, as a fraction of its range |
+| `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `1` | Deadzone applied to the right stick, as a fraction of its range |
+
+### Audio
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `usb_mics`<br>PC microphones | `true` | `true`, `false` | Sing through microphones on this PC, as Xbox 360 USB microphones *Applies at the next start.* |
 
 ### Graphics
 
@@ -454,6 +446,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `rnd_sync`<br>Game frame sync | `1` | `-1` Game's pick, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
 | `emulated_gpu_while_native`<br>Emulated GPU's work | `skip_draws` | `full` Everything, `skip_draws` Only what's needed, `swap_only` What the game waits on (test) | Renderer both only: what the emulated GPU still does while the native picture shows: skip_draws leaves out the game's draws nobody sees (the native renderer draws them), keeping what RB3 draws once (outfits) so F8 back shows the game's picture; full draws everything, as with the emulated picture shown. swap_only also skips clears, resolves, the flares' occlusion-test quads and the passes RB3 draws once, leaving only what the game waits on: a test and performance mode, after which F8 back to emulated may show black outfits, portraits and other stale pictures until RB3 draws them again |
+| `disable_hair_shader`<br>Hair shader | `false` | `true`, `false` | Don't use the hair shader variation on materials. Applies to materials loaded afterwards |
+| `compress_character_textures`<br>Compress character textures | `false` | `true`, `false` | Compress character textures. Needs the emulated GPU (renderer emulated or both): it's ignored with renderer native, where nothing composes the outfits to read back and they'd show black. Needs readback resolve, or the textures appear bugged. Applies to characters loaded afterwards |
 | `disable_even_odd_rendering` | `false` | `true`, `false` | Process every render command each frame instead of alternating even/odd frames |
 | `fullbright` | `false` | `true`, `false` | Force materials to not use an environ, making most things fullbright. Applies to materials loaded afterwards |
 
@@ -537,6 +531,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `http_allow_cors`<br>Other sites (CORS) | `false` | `true`, `false` | Let web pages from other sites use the web server's API (Access-Control-Allow-Origin) |
+
+### RB3Enhanced
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `rb3e_mode`<br>RB3E mode | `true` | `true`, `false` | Tell the game's scripts RB3Enhanced is running (they see RB3E and RB3E_HAS_VERSION defined), so Rock Band 3 Deluxe turns on its RB3E features: its version line, party mode, song lookups, and clearing the song cache and restarting after an update *Applies at the next start.* |
 
 ### Startup
 

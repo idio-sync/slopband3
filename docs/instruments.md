@@ -27,10 +27,11 @@ described below.
 
 <img src="images/instrument-lab.png" alt="The Instrument Lab's virtual guitar: green, yellow and orange held, whammy at 0.6, and the XInput bytes it sends" width="600">
 
-## PlayStation and Wii instruments (experimental)
+## PlayStation and Wii instruments
 
-Turn on `hid_instruments` (**Other consoles' instruments** in Settings > Controllers, on the launcher or in game, then restart) to play Rock Band guitars and
-drum kits through their USB dongles:
+band3 plays Rock Band guitars and drum kits through their USB dongles (`hid_instruments`, on
+by default; **Other consoles' instruments** in Settings > Advanced turns it off, after a
+restart):
 
 - PS3 and Wii guitars and drum kits, and a PS3 or Wii MIDI Pro Adapter in drum mode
 - PS4 guitars (MadCatz Stratocaster, PDP Jaguar) and drum kits (MadCatz, PDP)
@@ -214,10 +215,11 @@ Controllers screen shows the strings too. For a first try, check:
 If something is wrong, a screenshot of the tab and the log (in `logs/`, next to the executable)
 help most.
 
-## Microphones (experimental)
+## Microphones
 
-Turn on `usb_mics` (**PC microphones** in Settings > Audio, on the launcher or in game, then restart) to sing through microphones on
-this PC as Xbox 360 USB microphones. The first mic slot uses the system's default
+You can sing through microphones on this PC as Xbox 360 USB microphones (`usb_mics`, on by
+default; **PC microphones** in Settings > Advanced turns it off, after a restart). Pick them
+in Settings > Audio > Microphones. The first mic slot uses the system's default
 recording device unless `usb_mic_devices` names microphones (or parts of their names),
 comma separated, one per slot, for harmonies. Microphones plugged in after the game starts
 are picked up.
