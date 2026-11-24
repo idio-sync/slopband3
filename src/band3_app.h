@@ -46,6 +46,7 @@
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
+#include "Content/content_import.h"
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
 #include "Game/overshell_pc_menu.h"
@@ -439,6 +440,8 @@ class Band3App : public rex::ReXApp {
     }
 
     resume_ = std::move(resume);
+    // apply any content import swap/removal staged in game before the launcher reads manifests
+    ApplyPendingContentImports(paths.user_data_root);
     // the input system the game will take over (OnPreSetup), built now so the
     // launcher lists and tests the devices the game will read
     band3::input::PrepareInputSystem(window());
@@ -630,6 +633,8 @@ class Band3App : public rex::ReXApp {
     band3::song_cache::DeletePending(runtime()->user_data_root());
     // a save imported or restored in the settings, before the game loads its saves
     ApplyImportedSave(runtime()->user_data_root());
+    // content imports staged in game (swaps/removals), before mounts and live content scan
+    ApplyPendingContentImports(runtime()->user_data_root());
     // band3's own files the game reads, there before game:\ lists its folders
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(runtime()->user_data_root()))) {
       REXLOG_WARN("Music video marks: can't write the icon");
@@ -922,6 +927,18 @@ class Band3App : public rex::ReXApp {
   // as the window's close button: RequestClose skips the close request the
   // button makes (OnWindowCloseRequested), so online play lets go of the
   // router's port mapping and the Rooms server here first
+  static void ApplyPendingContentImports(const std::filesystem::path& user_data) {
+    const auto result = band3::content_import::ApplyPending(user_data);
+    if (result.nothing) return;
+    if (result.applied > 0) {
+      REXLOG_INFO("Content import: applied {} pending change(s)", result.applied);
+    }
+    if (result.failed > 0) {
+      REXLOG_ERROR("Content import: {} pending change(s) failed and remain staged: {}",
+                   result.failed, result.problem);
+    }
+  }
+
   // a save the settings staged (save_import.h) in place of the current one
   static void ApplyImportedSave(const std::filesystem::path& user_data) {
     const auto result = band3::save_import::ApplyPending(user_data, band3::save_import::NowStamp());
