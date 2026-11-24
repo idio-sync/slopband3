@@ -515,6 +515,44 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         if (!section.rows.empty() || section.note) out.push_back(std::move(section));
     }
 
+    if (category == Category::kImport) {
+        Section copies;
+        copies.name = "Xbox 360 copies";
+        if (!options.content_import) {
+            copies.note = "Set a user data folder in Game settings before importing content.";
+            out.push_back(std::move(copies));
+            return out;
+        }
+        if (options.import_groups.empty()) {
+            copies.note =
+                "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
+                "Rock Band 1 or 2. Nothing is searched without asking.";
+        }
+        copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
+        if (options.import_all) {
+            copies.rows.push_back(ControlRow(Control::kImportAll, "Import all"));
+        }
+        out.push_back(std::move(copies));
+
+        for (size_t g = 0; g < options.import_groups.size(); ++g) {
+            const ImportRowGroup& grp = options.import_groups[g];
+            Section sec;
+            sec.name = grp.header;
+            if (!grp.status.empty()) sec.note = grp.status;
+            for (size_t t = 0; t < grp.type_labels.size(); ++t) {
+                Row r = ControlRow(Control::kImportGameType, grp.type_labels[t]);
+                r.index = (int(g) << 8) | int(t);
+                sec.rows.push_back(std::move(r));
+            }
+            Row act = ControlRow(Control::kImportGameAction,
+                                 grp.action_label.empty() ? "Import" : grp.action_label);
+            act.index = int(g);
+            sec.rows.push_back(std::move(act));
+            out.push_back(std::move(sec));
+        }
+        return out;
+    }
+
     if (category == Category::kLights) {
         out.push_back(Section{.name = "Try the lights",
                               .note = model.SectionNote(category, "Try the lights"),

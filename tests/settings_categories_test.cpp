@@ -57,13 +57,14 @@ using Names = std::vector<std::string_view>;
 
 }
 
-TEST_CASE("there are twelve categories, in the redesign's order") {
+TEST_CASE("there are thirteen categories, in the redesign's order") {
     const std::span<const Category> all = Categories();
-    REQUIRE(all.size() == 12);
+    REQUIRE(all.size() == 13);
     std::vector<std::string_view> names;
     for (const Category c : all) names.push_back(CategoryName(c));
     CHECK(names == Names{"Game", "Gameplay", "Display", "Graphics", "Audio", "Controllers", "MIDI",
-                         "Music Videos", "Lights", "Online", "Other Apps", "Advanced"});
+                         "Music Videos", "Lights", "Online", "Other Apps", "Content Import",
+                         "Advanced"});
 }
 
 TEST_CASE("each category says in a line what it's for") {

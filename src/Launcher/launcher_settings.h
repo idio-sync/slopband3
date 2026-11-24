@@ -40,6 +40,8 @@ enum class Category {
     kLights,
     kOnline,
     kOtherApps,
+    // Content Import (src/Content/content_import.h)
+    kImport,
     // Band3/Advanced's settings, generated from the registry
     kAdvanced,
     // the SDK's own settings, generated from the registry: a page of their

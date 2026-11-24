@@ -41,6 +41,8 @@ struct Box {
     // Y's, with the choice selected, the box left open; none without a label
     std::string secondary_label;
     std::function<void(int selected)> secondary;
+    // optional 0..1 progress bar drawn between the body lines and the choices
+    std::optional<float> progress;
     // the selection bar, gliding to the choice picked (drawing moves it)
     mutable Glide glide;
 };

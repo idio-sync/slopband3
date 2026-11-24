@@ -453,8 +453,7 @@ GameStatus EvaluateStatus(const std::optional<Manifest>& manifest,
     }
     bool any_built = false;
     for (const auto& [_, rec] : manifest->types) {
-        if (rec.enabled &&
-            (!rec.built_time.empty() || !rec.items_built.empty() || !rec.items_skipped.empty())) {
+        if (!rec.built_time.empty() || !rec.items_built.empty() || !rec.items_skipped.empty()) {
             any_built = true;
             break;
         }

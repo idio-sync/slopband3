@@ -38,7 +38,7 @@ constexpr float kBandHeight = 34, kBandGap = 6, kRowHeight = 40, kRowPitch = 41;
 constexpr float kSearchHeight = 46;
 constexpr float kPanelLeft = 906, kPanelTop = 30, kPanelRight = 1256, kPanelBottom = 650;
 constexpr float kBodyLeft = 932, kBodyWidth = 298, kBodyTop = 56, kBodyBottom = 628;
-constexpr float kCategoriesLeft = 40, kCategoriesTop = 146, kCategoryPitch = 38;
+constexpr float kCategoriesLeft = 40, kCategoriesTop = 144, kCategoryPitch = 36;
 constexpr float kDropLeft = 560, kDropWidth = 340, kDropItem = 36;
 constexpr int kDropVisible = 11;
 constexpr float kHelpTop = 664;
@@ -111,6 +111,8 @@ constexpr std::pair<const char*, uint8_t> kPatterns[] = {
 
 // the file dialog's target for the save import, apart from the settings' names
 constexpr std::string_view kSaveImportPick = "save_import";
+constexpr std::string_view kContentImportPickFolder = "content_import_folder";
+constexpr std::string_view kContentImportPickFile = "content_import_file";
 
 int Wrap(int value, int delta, int count) { return ((value + delta) % count + count) % count; }
 
@@ -141,6 +143,34 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
                            })
                          : std::function<void()>(),
           .profiles = [] { return profiles::Live().Snapshot(); },
+      }),
+      content_import_(ContentImportHost{
+          .where = host_.where,
+          .user_data_root = host_.user_data_root,
+          .content_folders =
+              [this] {
+                  std::vector<std::filesystem::path> out;
+                  std::vector<std::string> entries = paths::SplitList(model_.Value("content_folders"));
+                  if (entries.empty()) entries.push_back("songs");
+                  for (const auto& entry : entries) {
+                      out.push_back(paths::Resolve(entry, model_.Env().anchor));
+                  }
+                  return out;
+              },
+          .show_box = [this](Box box) { ShowBox(std::move(box)); },
+          .current_box = [this] { return CurrentBox(); },
+          .close_box = [this] { CloseBox(); },
+          .note = [this](std::string text, bool good) { Note(std::move(text), good ? color::kGood : color::kBad); },
+          .pick_folder = [this] { picker_.Start(std::string(kContentImportPickFolder), ""); },
+          .pick_file = [this] { picker_.StartFile(std::string(kContentImportPickFile)); },
+          .open_log = [](const std::filesystem::path& p) { OpenFolder(p); },
+          .restart = host_.where == Where::kInGame && host_.restart
+                         ? std::function<void()>([this] {
+                               if (model_.HasUnsavedChanges() && host_.save) host_.save();
+                               host_.restart();
+                           })
+                         : std::function<void()>(),
+          .on_songs_added = host_.on_songs_added,
       }) {}
 
 SettingsScreen::~SettingsScreen() {
@@ -240,6 +270,10 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kLowestDelay: return "Apply";
         case Control::kImportSave: return save_import_.ImportValue();
         case Control::kRestoreSave: return save_import_.RestoreValue();
+        case Control::kImportAddCopy: return content_import_.AddCopyValue();
+        case Control::kImportGameType: return content_import_.TypeValue(row.index);
+        case Control::kImportGameAction: return content_import_.ActionValue(row.index);
+        case Control::kImportAll: return content_import_.ImportAllValue();
         case Control::kProfile: {
             auto& live = profiles::Live();
             const profiles::Store store = live.Snapshot();
@@ -622,6 +656,18 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kRestoreSave:
         if (delta == 0) save_import_.Restore();
+        break;
+    case Control::kImportAddCopy:
+        if (delta == 0) content_import_.AddCopy();
+        break;
+    case Control::kImportGameType:
+        content_import_.ToggleType(row.index);
+        break;
+    case Control::kImportGameAction:
+        if (delta == 0) content_import_.ActivateGameAction(row.index);
+        break;
+    case Control::kImportAll:
+        if (delta == 0) content_import_.ImportAll();
         break;
     case Control::kProfile:
         if (delta == 0) ProfileBox(row.index);
@@ -1174,6 +1220,17 @@ void SettingsScreen::Leave(After after) {
     drop_.reset();
     typing_.reset();
     if (capture_) EndCapture();
+    if (content_import_.IsRunning()) {
+        content_import_.ConfirmLeaveWhileRunning([this, after] {
+            if (!model_.HasUnsavedChanges()) {
+                Finish(after);
+                return;
+            }
+            if (host_.save) host_.save();
+            Finish(after);
+        });
+        return;
+    }
     if (!model_.HasUnsavedChanges()) {
         Finish(after);
         return;
@@ -1250,6 +1307,15 @@ void SettingsScreen::TakeFolderPick() {
         }
         return;
     }
+    if (answer->target == kContentImportPickFolder || answer->target == kContentImportPickFile) {
+        if (!answer->error.empty()) {
+            REXLOG_WARN("Content import: picker failed: {}", answer->error);
+            Note("The picker window didn't open: " + answer->error, color::kBad);
+        } else if (answer->folder) {
+            content_import_.Picked(rex::to_path(*answer->folder));
+        }
+        return;
+    }
     if (!answer->error.empty()) {
         REXLOG_WARN("Launcher: the folder dialog failed: {}", answer->error);
         problems_[answer->target] = "The folder window didn't open: " + answer->error;
@@ -1286,6 +1352,8 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
         save_import_.Refresh();
         options_.save_backups = save_import_.HasBackups();
     }
+    content_import_.Refresh();
+    content_import_.FillRowOptions(options_);
     EnsureProfiles();
     options_.go_back = host_.go_back && host_.go_back_commit ? host_.go_back_commit() : "";
     devices_.Refresh(model_, category_);
@@ -1602,6 +1670,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
                              r.control == Control::kPartyItems ||
                              r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
+                             r.control == Control::kImportAddCopy || r.control == Control::kImportGameAction ||
+                             r.control == Control::kImportAll ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
         look.value_caps = toggle || action;
@@ -1837,6 +1907,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
+        case Control::kImportAddCopy: about = content_import_.AddCopyAbout(); break;
+        case Control::kImportGameType: about = content_import_.TypeAbout(row.index); break;
+        case Control::kImportGameAction: about = content_import_.ActionAbout(row.index); break;
+        case Control::kImportAll: about = content_import_.ImportAllAbout(); break;
         case Control::kSdkSettings:
             about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
                     "They save as these do: only what you change.";
