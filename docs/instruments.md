@@ -37,8 +37,7 @@ restart):
 - PS4 guitars (MadCatz Stratocaster, PDP Jaguar) and drum kits (MadCatz, PDP)
 - PDP Riffmaster and CRKD Gibson SG, in PS4 or PS5 mode
 
-They show up as Xbox 360 instruments, each as its own player. This is new and hasn't been
-tried on every model yet. The Instrument Lab's **Connected instruments** tab shows each
+They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected instruments** tab shows each
 one's raw reports next to what the game receives; if one misbehaves, press **Save a 5
 second capture** while playing the part that goes wrong, and include the file it writes
 to `logs/` (next to the executable) with the report.
@@ -46,7 +45,7 @@ to `logs/` (next to the executable) with the report.
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
 
-## Xbox One instruments (experimental)
+## Xbox One instruments
 
 On Windows, the same `hid_instruments` setting also plays Rock Band 4's Xbox One instruments:
 

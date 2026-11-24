@@ -15,6 +15,7 @@
 #include "virtual_instrument.h"
 #include "src/Audio/mic_mapping_status.h"
 #include "src/Audio/usb_mic_capture.h"
+#include "src/Launcher/launcher_style.h"
 #include "src/settings.h"
 
 namespace band3::input {
@@ -129,9 +130,9 @@ void DrawKeys(KeysInputs& k, uint8_t velocity) {
         char label[8];
         std::snprintf(label, sizeof(label), "%s%d", kNoteNames[note], key / 12 + 1);
         bool sharp = note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
-        if (sharp) ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.45f, 0.30f, 0.60f, 1.0f));
+        if (sharp) ImGui::PushStyleColor(ImGuiCol_Header, launcher::kAccentDim);
         bool held = k.keys[key] != 0;
-        if (ImGui::Selectable(label, held, 0, ImVec2(30, 36))) {
+        if (ImGui::Selectable(label, held, 0, ImVec2(launcher::Px(34), launcher::Px(40)))) {
             k.keys[key] = held ? 0 : velocity;
         }
         if (sharp) ImGui::PopStyleColor();
@@ -148,7 +149,7 @@ void DrawProGuitar(ProGuitarInputs& g, InstrumentKind kind, uint8_t velocity) {
     for (int s = 0; s < kStringCount; s++) {
         ImGui::PushID(s);
         int fret = g.frets[s];
-        ImGui::SetNextItemWidth(220);
+        ImGui::SetNextItemWidth(launcher::Px(240));
         if (ImGui::SliderInt(kStringNames[s], &fret, 0, max_fret)) {
             g.frets[s] = static_cast<uint8_t>(fret);
         }
@@ -223,7 +224,7 @@ void DrawConnectedInstruments() {
     }
 
     for (const auto& wrong : HidInstrumentsOnOtherDrivers()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, launcher::kWarn);
         ImGui::TextWrapped("%s", WrongDriverMessage(wrong).c_str());
         ImGui::PopStyleColor();
         ImGui::Spacing();
@@ -549,7 +550,7 @@ void DrawProInstruments() {
             for (uint8_t b : s.data) n += std::snprintf(hex + n, sizeof(hex) - n, "%02x ", b);
             ImGui::TextUnformatted(hex);
             if (!GameReadsProData(s.game_type)) {
-                ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f),
+                ImGui::TextColored(launcher::kWarn,
                                    "the game doesn't read these for this type");
             }
         }
@@ -724,7 +725,7 @@ void DrawLag() {
                     ImGui::TextDisabled("-");
                 } else if (lag->used[c] != lag->game[c]) {
                     overridden = true;
-                    ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "%.0f*", lag->used[c]);
+                    ImGui::TextColored(launcher::kAccent, "%.0f*", lag->used[c]);
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetTooltip("joypad_lag; the game's is %.0f", lag->game[c]);
                     }
@@ -740,7 +741,25 @@ void DrawLag() {
 
 }
 
-void InstrumentLabDialog::OnDraw(ImGuiIO&) {
+// in band3's look (launcher_style.h): its colours and font, scaled with the
+// window as band3's menus are, over the SDK's style for the length of the Lab
+void InstrumentLabDialog::OnDraw(ImGuiIO& io) {
+    if (!visible_) {
+        DrawLab();
+        return;
+    }
+    ImGuiStyle& style = ImGui::GetStyle();
+    const ImGuiStyle sdk_style = style;
+    launcher::SetScale(launcher::ScaleFor(io.DisplaySize));
+    launcher::ApplyStyle(style, launcher::Scale());
+    {
+        launcher::FontScope font(launcher::kSmallSize);
+        DrawLab();
+    }
+    style = sdk_style;
+}
+
+void InstrumentLabDialog::DrawLab() {
     auto& instrument = VirtualInstrument::FromSettings();
     // the Lab's buttons are held only while its Virtual instrument tab shows: let
     // go of them once when it stops showing, and otherwise leave the instrument
@@ -757,7 +776,7 @@ void InstrumentLabDialog::OnDraw(ImGuiIO&) {
         stop_showing();
         return;
     }
-    ImGui::SetNextWindowSize(ImVec2(620, 0), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(launcher::Px(980), 0), ImGuiCond_FirstUseEver);
     // End pairs with every Begin, whatever Begin returns
     if (!ImGui::Begin("Instrument Lab", &visible_)) {
         ImGui::End();
@@ -767,7 +786,8 @@ void InstrumentLabDialog::OnDraw(ImGuiIO&) {
 
     InstrumentInputs in = instrument.Held();
     bool virtual_tab = false;
-    if (ImGui::BeginTabBar("tabs")) {
+    // whole tab names, scrolling past the window's edge rather than cut short
+    if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
         if (ImGui::BeginTabItem("Virtual instrument")) {
             virtual_tab = true;
             DrawVirtualInstrument(in);
@@ -821,7 +841,7 @@ void InstrumentLabDialog::DrawVirtualInstrument(InstrumentInputs& in) {
     }
     ImGui::SameLine();
     int player = REXCVAR_GET(virtual_instrument_player);
-    ImGui::SetNextItemWidth(120);
+    ImGui::SetNextItemWidth(launcher::Px(140));
     if (ImGui::SliderInt("Player", &player, 1, 4)) {
         rex::cvar::SetFlagByName("virtual_instrument_player", std::to_string(player));
     }
