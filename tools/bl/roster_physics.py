@@ -12,6 +12,8 @@ HAIR = {
     "kill_master": r"((?:Lf|Md|Rt)_Hair)(\d+)",
     "ozzy": r"((?:Lf|Rt)_Bk_Hair)(\d+)",
     "drowned_ophelia": r"((?:Lf|Rt)_Hair[A-Z])(\d+)",
+    "eddie": r"(Fr_Hair|Hair[A-E])(\d+)",
+    "lita": r"(Hair[A-N]Chunk)(\d+)",
 }
 CLOTH = {
     "ophelia_robed": (r"(?:Lf|Rt)_(Bk_Robe|Fr_Robe)(\d+)", "pelvis"),

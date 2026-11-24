@@ -56,6 +56,9 @@ CAST = (
     Character("lionwhyte", "General Lionwhyte", "l01_lionwhyte", "male", 34),
     Character("drowned_ophelia", "Drowned Ophelia", "b01_avatar", "female"),
     Character("doviculus", "Emperor Doviculus", "d01_avatar", "male", 31),
+    # Eddie is the human avatar rig (build_eddie.py's), Lita the probe's (lita_probe.py's)
+    Character("eddie", "Eddie Riggs", "a01_avatar", "male"),
+    Character("lita", "Lita Halford", "a20_lita", "female"),
 )
 OUT = WORK / "roster"
 CUSTOM = OUT / "dropin/game/char/main/custom/characters"
@@ -291,6 +294,9 @@ def configure_parts(character, names, parents, worlds, parts, materials, source)
         if short in {"eyes", "eye", "irises", "pupils", "eyecolor"} or "eyecolor" in short or short.endswith("_eyes"):
             eyes.append(i)
         if short in {"corneas", "avatarcornea", "eyecornea", "chrome_stagerig", "nomaterial"}:
+            part.faces = part.faces[:0]
+        if character.id == "eddie" and short in {"wing_structure", "wingwebbing"}:
+            # the avatar rig carries Eddie's demon wings, hidden as build_eddie.py did
             part.faces = part.faces[:0]
         if source:
             continue

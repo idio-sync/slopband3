@@ -9,24 +9,20 @@ Set `BAND3_BL_PACKS` to use another Steam pack directory. Set `BAND3_BL_WORK` to
 ## Build
 
 ```powershell
-# The 11-character roster, with the names file and Band3 drop-in
+# The 13-character roster (Eddie Riggs and Lita included), with the names file and Band3 drop-in
 python -B tools/bl/build_roster.py --jobs 3
 
 # Rebuild selected characters in an existing roster
 python -B tools/bl/build_roster.py kage ozzy
 
-# Eddie Riggs
-python -B tools/bl/build_eddie.py
-python -B tools/bl/build_eddie.py --shade-only
-
-# Lita
-python -B tools/bl/package_probe.py
-python -B tools/bl/lita_probe.py
-python -B tools/bl/build_dropin.py
-python -B tools/bl/shade_lita.py
+# Portraits (band3 running with http_allow_scripts on the main menu; see portraits.py)
+python -B tools/bl/portraits.py take <user data game dir> --http <port>
+python -B tools/bl/portraits.py convert <user data game dir>
 ```
 
-Under the work directory, the ready-to-use `game` trees are in `roster/dropin`, `eddie/dropin`, and `dropin` for Lita. The roster's source GLBs are in `roster/source_glb` and its Band3 GLBs are in `roster/build`.
+Under the work directory, the ready-to-use `game` tree is `roster/dropin`. The roster's source GLBs are in `roster/source_glb` and its Band3 GLBs are in `roster/build`.
+
+`build_eddie.py` and the Lita scripts (`lita_probe.py`, `build_dropin.py`, `shade_lita.py`) are the first probes, kept for their history: Eddie and Lita now build in the roster, which gives them its layer masks, materials, hair physics and portraits. `build_roster.py` still imports helpers from `lita_probe.py` and `build_dropin.py`.
 
 ## Verify
 
