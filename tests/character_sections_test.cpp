@@ -51,14 +51,17 @@ TEST_CASE("characters fall into the fixed sections, the tags' and Other") {
         {"prefab_michael", "[GTA:V] Michael"},
         {"prefab_gh3_axel", "[GH3] Axel"},         // 10: Guitar Hero
         {"prefab_untagged", "Someone"},            // 11: Other
+        {"prefab_bl_eddie", "[BL] Eddie Riggs"},   // 12: Brütal Legend, one is enough (fixed)
     };
     const std::vector<Section> sections = Sections(characters, DefaultSectionRules());
-    CHECK(Titles(sections) == std::vector<std::string>{"Rock Band 3", "Rock Band 1 & 2", "Guitar Hero", "Fortnite",
-                                                       "Grand Theft Auto", "Pok\xC3\xA9mon", "Other"});
-    CHECK(sections[4].members == std::vector<size_t>{7, 8, 9});
-    CHECK(sections[5].members == std::vector<size_t>{4, 5, 6});
+    CHECK(Titles(sections) == std::vector<std::string>{"Rock Band 3", "Rock Band 1 & 2", "Guitar Hero",
+                                                       "Br\xC3\xBCtal Legend", "Fortnite", "Grand Theft Auto",
+                                                       "Pok\xC3\xA9mon", "Other"});
+    CHECK(sections[3].members == std::vector<size_t>{12});
+    CHECK(sections[5].members == std::vector<size_t>{7, 8, 9});
+    CHECK(sections[6].members == std::vector<size_t>{4, 5, 6});
     // in the order given
-    CHECK(sections[6].members == std::vector<size_t>{0, 11});
+    CHECK(sections[7].members == std::vector<size_t>{0, 11});
 }
 
 TEST_CASE("section rules from a file") {
