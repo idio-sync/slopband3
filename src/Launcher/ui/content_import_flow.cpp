@@ -248,12 +248,12 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
 
         if (running && active_game == e.game) {
             grp.status = ProgressSummary();
-            grp.action_label = "View progress";
+            grp.action_label = "Import running";
         } else {
             switch (e.status.kind) {
             case ci::GameStatusKind::kNotImported:
                 grp.status = "Not imported yet.";
-                grp.action_label = "Import";
+                grp.action_label = "Import now";
                 break;
             case ci::GameStatusKind::kUpToDate: {
                 const auto it = e.manifest.types.find("songs");
@@ -269,24 +269,24 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
                     }
                 }
                 grp.status = detail + " \xC2\xB7 up to date.";
-                grp.action_label = "Rebuild / Remove";
+                grp.action_label = "Manage";
                 break;
             }
             case ci::GameStatusKind::kNewerBuildAvailable:
                 grp.status = "Newer importer available (Songs). Rebuild to update.";
-                grp.action_label = "Rebuild / Remove";
+                grp.action_label = "Manage";
                 break;
             case ci::GameStatusKind::kCopyNotFound:
                 grp.status = "Not found at " + e.manifest.copy.path + ": pick it again.";
-                grp.action_label = "Pick again / Remove";
+                grp.action_label = "Manage";
                 break;
             case ci::GameStatusKind::kLastImportFailed:
                 grp.status = "Last import failed: " + e.status.detail;
-                grp.action_label = "Retry / Remove";
+                grp.action_label = "Manage";
                 break;
             case ci::GameStatusKind::kPendingApply:
                 grp.status = e.status.detail + ".";
-                grp.action_label = "Restart / Options";
+                grp.action_label = "Manage";
                 break;
             }
         }
@@ -318,9 +318,9 @@ std::string ContentImportFlow::ActionValue(int game_index) const {
     if (!e) return "";
     if (IsRunning()) {
         std::lock_guard lock(job_->mutex);
-        if (job_->active_game == e->game) return "Open";
+        if (job_->active_game == e->game) return "Progress";
     }
-    if (e->status.kind == ci::GameStatusKind::kNotImported) return "Import";
+    if (e->status.kind == ci::GameStatusKind::kNotImported) return "Start";
     return "Options";
 }
 
