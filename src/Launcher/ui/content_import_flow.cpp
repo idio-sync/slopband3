@@ -763,11 +763,18 @@ void ContentImportFlow::CommitToggle(const std::string& game, const std::string&
             if (i) deps += " and ";
             deps += TypeLabel(game, out.blocking_dependents[i]);
         }
+        const std::string target_label = TypeLabel(game, type_id);
         Box box;
-        box.title = "Turn off " + TypeLabel(game, type_id) + "?";
-        box.lines = {deps + " requires " + TypeLabel(game, type_id) +
-                     " so characters wear their original outfits."};
-        box.options = {"Turn off both", "Keep on"};
+        box.title = "Turn off " + target_label + " and " + deps + "?";
+        if (type_id == "clothes" && out.blocking_dependents.size() == 1 &&
+            out.blocking_dependents[0] == "characters") {
+            box.lines = {"The classic characters wear these clothes, so turning off Clothes "
+                         "turns off Characters too."};
+        } else {
+            box.lines = {deps + " need " + target_label + ", so turning off " + target_label +
+                         " turns off " + deps + " too."};
+        }
+        box.options = {"Turn off " + target_label + " and " + deps, "Cancel"};
         box.cancel = 1;
         box.chosen = [this, game, type_id](int c) {
             if (c == 0) CommitToggle(game, type_id, false, true);
@@ -783,7 +790,7 @@ void ContentImportFlow::CommitToggle(const std::string& game, const std::string&
     if (!err.empty()) {
         if (host_.note) host_.note(err, false);
     } else if (!out.auto_enabled.empty() && host_.note) {
-        host_.note(TypeLabel(game, out.auto_enabled[0]) + " turned on (required by " +
+        host_.note("Turned on " + TypeLabel(game, out.auto_enabled[0]) + " too (needed for " +
                        TypeLabel(game, type_id) + ")",
                    true);
     }
