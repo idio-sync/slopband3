@@ -23,6 +23,15 @@
 // times the blink weight, so the lids turn about that much further (RB3's
 // female blink turns the upper lids 16 degrees, too little to shut the Guitar
 // Hero II women's wide-open lids). Without the line it's 1, the game's blink.
+//
+//   drum_seat 2.5000 1.2500
+//
+// where the character sits on drums, from RB3's seat: that far forward (towards
+// the kit) and down (inches). A seated drummer keeps RB3's pelvis height (the
+// throne doesn't move), and the kick foot stays where the drum clips' FK leg
+// puts it, so a short-legged character's kick foot hovered over the pedal (GH3
+// Midori's 3.45 in); tools/ghcheck/ownlen.py's pedals lowers the seat of a
+// leg that can't reach the pedal. Without the line it sits at RB3's seat.
 // A malformed line is skipped and counted; a file without the magic line
 // gives nothing. Pure logic, tested in tests/custom_character_lengths_test.cpp.
 
@@ -47,16 +56,27 @@ inline constexpr std::string_view kBlinkScale = "blink_scale";
 // a blink scale outside these isn't one (6 turns RB3's female blink 96 degrees)
 inline constexpr float kMinBlinkScale = 0.1f;
 inline constexpr float kMaxBlinkScale = 6.0f;
+inline constexpr std::string_view kDrumSeat = "drum_seat";
+// a drum seat move past this (inches, either way) isn't one: the throne is a
+// foot across
+inline constexpr float kMaxDrumSeat = 8.0f;
 
 struct Joint {
     std::string name;  // a skeleton Trans, e.g. bone_L-upperArm.mesh
     float x = 0, y = 0, z = 0;
 };
 
+// where a seated drummer sits, from RB3's seat (inches)
+struct DrumSeat {
+    float forward = 0;  // towards the kit: the character's facing (+Y)
+    float down = 0;
+};
+
 struct Parsed {
     bool magic = false;
     std::vector<Joint> joints;
     std::optional<float> blink_scale;  // the blink_scale line's, if there is one
+    std::optional<DrumSeat> drum_seat;  // the drum_seat line's, if there is one
     size_t bad_lines = 0;
 };
 
@@ -147,6 +167,30 @@ inline std::optional<float> ParseBlinkScale(std::string_view line) {
     return v;
 }
 
+// one "drum_seat forward down" line's move, if it is one with both in range
+inline std::optional<DrumSeat> ParseDrumSeat(std::string_view line) {
+    std::string_view rest = line;
+    if (detail::Word(rest) != kDrumSeat) return std::nullopt;
+    DrumSeat s;
+    for (float* o : {&s.forward, &s.down}) {
+        const auto v = detail::Number(detail::Word(rest));
+        if (!v || std::fabs(*v) > kMaxDrumSeat) return std::nullopt;
+        *o = *v;
+    }
+    if (!detail::Trim(rest).empty()) return std::nullopt;
+    return s;
+}
+
+// The seated pelvis's local translation (its parent is the character's root:
+// x to its right, y forward, z up) with the drum seat move applied to the one
+// the clip and CharIKScale gave it.
+struct Vec3 {
+    float x = 0, y = 0, z = 0;
+};
+inline Vec3 SeatedPelvis(Vec3 pelvis, const DrumSeat& seat) {
+    return {pelvis.x, pelvis.y + seat.forward, pelvis.z - seat.down};
+}
+
 // the blink weight the game's Blink viseme is added at for a character with
 // this blink scale (none: the game's own)
 inline float ScaledBlinkWeight(float weight, std::optional<float> blink_scale) {
@@ -154,7 +198,7 @@ inline float ScaledBlinkWeight(float weight, std::optional<float> blink_scale) {
 }
 
 // a whole file; a joint named twice keeps its first line (the later ones
-// count as bad), as does a second blink_scale line, and at most kMaxJoints
+// count as bad), as does a second blink_scale or drum_seat line, and at most kMaxJoints
 // are kept
 inline Parsed Parse(std::string_view text) {
     Parsed p;
@@ -175,6 +219,15 @@ inline Parsed Parse(std::string_view text) {
                 p.bad_lines++;
             } else {
                 p.blink_scale = s;
+            }
+            continue;
+        }
+        if (line.starts_with(kDrumSeat)) {
+            const auto s = ParseDrumSeat(line);
+            if (!s || p.drum_seat) {
+                p.bad_lines++;
+            } else {
+                p.drum_seat = s;
             }
             continue;
         }

@@ -127,6 +127,45 @@ TEST_CASE("custom character lengths: bad blink scales are skipped and counted") 
     CHECK_FALSE(ParseBlinkScale("bone_x.mesh 1 2 3"));
 }
 
+TEST_CASE("custom character lengths: a drum seat") {
+    const auto p = Parse(
+        "# prefab_gh3_midori_1: full set, female rest\n"
+        "band3-lengths 1\n"
+        "# drum_seat: RB3's FK kick toe lies +7.25 in ahead of and -2.09 in above this character's\n"
+        "drum_seat 3.2500 1.5000\n"
+        "bone_pelvis.mesh 0 0 39.33\n");
+    CHECK(p.bad_lines == 0);
+    REQUIRE(p.drum_seat);
+    CHECK(p.drum_seat->forward == doctest::Approx(3.25f));
+    CHECK(p.drum_seat->down == doctest::Approx(1.5f));
+    REQUIRE(p.joints.size() == 1);
+    const auto moved = SeatedPelvis({0.5f, -0.4f, 30.2f}, *p.drum_seat);
+    CHECK(moved.x == doctest::Approx(0.5f));
+    CHECK(moved.y == doctest::Approx(2.85f));
+    CHECK(moved.z == doctest::Approx(28.7f));
+    CHECK_FALSE(Parse("band3-lengths 1\nbone_pelvis.mesh 0 1 36\n").drum_seat);
+}
+
+TEST_CASE("custom character lengths: bad drum seats are skipped and counted") {
+    const auto p = Parse(
+        "band3-lengths 1\n"
+        "drum_seat\n"              // no numbers
+        "drum_seat 2\n"            // one
+        "drum_seat 2 1 0\n"        // three
+        "drum_seat 9 1\n"          // past kMaxDrumSeat
+        "drum_seat 2 -9\n"
+        "drum_seat nan 1\n"
+        "drum_seats 2 1\n"         // not the key
+        "drum_seat -1.5 0.75\n"
+        "drum_seat 3 3\n");        // a second one: the first wins
+    CHECK(p.bad_lines == 8);
+    REQUIRE(p.drum_seat);
+    CHECK(p.drum_seat->forward == doctest::Approx(-1.5f));
+    CHECK(p.drum_seat->down == doctest::Approx(0.75f));
+    CHECK(ParseDrumSeat("drum_seat\t8\t-8"));
+    CHECK_FALSE(ParseDrumSeat("blink_scale 2"));
+}
+
 TEST_CASE("custom character lengths: the sidecar's path") {
     CHECK(SidecarPath("char/main/custom/characters", "prefab_gh3_axel_1") ==
           "char/main/custom/characters/gen/prefab_gh3_axel_1.lengths");

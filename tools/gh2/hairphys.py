@@ -502,6 +502,15 @@ MAX_FREE = 15.0        # RB3's longest strands hang ~13.4 in; Casey 2's 17 in po
 ROOT_BLEND = 0.75       # in either side of the root: the head's weight fades into the strand's
 JOINT_BLEND = 0.25      # of a point's spacing either side of a joint: neighbours' weights blend
 SMOOTH_ITERS, SMOOTH_KEEP = 2, 0.5     # smooth_weights over the hair meshes (cards across strands)
+# GH3's hair cards are coarse: one triangle often spans the scalp and a strand point 3 in down, or
+# two points, so in a hard head throw (the strand points turning apart by 90 degrees or more)
+# cards flared and folded over (offline at the console's 30 steps a second, tools/ghcheck/
+# clothsim.py's clips: Axel 1 5110 folded face pairs over 518 samples, 4 faces past 3x). Fewer,
+# longer points (one bend fewer per strand) with the weights smoothed further across the cards:
+# folds -75..-90%, no face past 3x, the hair still swinging 13-18 in at most (2026-11-23,
+# tools/gh3/GH3_FORMAT_NOTES.md "Hair physics"). GH2's re-rooted hair keeps SEG/SMOOTH_ITERS.
+GH3_SEG = 4.5
+GH3_SMOOTH_ITERS = 8
 
 
 def _cum(poly):
