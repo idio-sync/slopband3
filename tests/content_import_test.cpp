@@ -325,3 +325,48 @@ TEST_CASE("content_import CollectExistingSongs reads STFS packages and formats s
     CHECK(CheckDiskSpace(tmp.path, 1024).ok);
     CHECK_FALSE(CheckDiskSpace(tmp.path, UINT64_MAX).ok);
 }
+
+TEST_CASE("content_import FindShadowedFiles and BackupShadowedFiles move only shadowed files") {
+    TempRoot tmp("band3_ci_shadowing");
+    const fs::path legacy = tmp.path / "legacy_imports";
+
+    Manifest m;
+    m.game = "rb2";
+    m.copy.game = "rb2";
+    TypeRecord venues;
+    venues.enabled = true;
+    venues.recipe_version = 1;
+    venues.files = {
+        ManifestFile{"game/world/venue/arena/arena_01_rb2/gen/arena_01_rb2.milo_xbox", "aa", 10},
+        ManifestFile{"game/sfx/classic/gen/ingame_bank.milo_xbox", "bb", 20},
+    };
+    m.types["venues"] = venues;
+    REQUIRE(WriteManifest(ManifestPath(tmp.path, "rb2"), m).empty());
+
+    // Create shadowed files in both <user_data>/game/ and legacy assets/imports,
+    // plus an unrelated player write (dx_settings.dta) that MUST stay untouched.
+    const fs::path write_shadow =
+        tmp.path / "game" / "world" / "venue" / "arena" / "arena_01_rb2" / "gen" / "arena_01_rb2.milo_xbox";
+    const fs::path write_keep = tmp.path / "game" / "dx_settings.dta";
+    const fs::path legacy_shadow = legacy / "sfx" / "classic" / "gen" / "ingame_bank.milo_xbox";
+    const fs::path legacy_keep = legacy / "char" / "main" / "custom" / "keep.txt";
+    WriteText(write_shadow, "old-venue");
+    WriteText(write_keep, "(dx_settings)");
+    WriteText(legacy_shadow, "old-sfx");
+    WriteText(legacy_keep, "keep-me");
+
+    const auto shadowed = FindShadowedFiles(tmp.path, legacy);
+    REQUIRE(shadowed.size() == 2);
+
+    fs::path backup_dir;
+    REQUIRE(BackupShadowedFiles(tmp.path, shadowed, "20261124_120000", &backup_dir).empty());
+    CHECK_FALSE(fs::exists(write_shadow));
+    CHECK_FALSE(fs::exists(legacy_shadow));
+    CHECK(fs::exists(write_keep));
+    CHECK(fs::exists(legacy_keep));
+    CHECK(fs::exists(backup_dir / "game" / "world" / "venue" / "arena" / "arena_01_rb2" / "gen" /
+                     "arena_01_rb2.milo_xbox"));
+    CHECK(fs::exists(backup_dir / "legacy_imports" / "sfx" / "classic" / "gen" /
+                     "ingame_bank.milo_xbox"));
+    CHECK(FindShadowedFiles(tmp.path, legacy).empty());
+}

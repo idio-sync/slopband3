@@ -279,9 +279,14 @@ void CharactersScreen::Handle(Action action) {
 
 void CharactersScreen::PortraitThread() {
     const GameFiles game(portrait_root_);
-    // the custom folder's, in the user data's game folder
-    const GameFiles writes(GameWritesFolder(UserDataRoot()));
-    const GameFiles imports(GameImportsFolder());
+    // the custom folder's, in the user data's game folder, then managed import
+    // layers (rb2 -> rb1 -> gh3 -> gh2) and legacy assets\imports, then game data
+    const fs::path user_data = UserDataRoot();
+    const GameFiles writes(GameWritesFolder(user_data));
+    std::vector<GameFiles> import_layers;
+    for (const auto& layer : GameImportLayers(user_data)) {
+        import_layers.emplace_back(layer);
+    }
     for (;;) {
         PortraitJob job;
         {
@@ -294,7 +299,10 @@ void CharactersScreen::PortraitThread() {
         const std::string path = job.custom ? "char/main/custom/characters/gen/" + job.name + ".bmp_xbox"
                                             : "char/prefab/images/gen/" + job.name + "_keep.bmp_xbox";
         std::optional<std::string> file = writes.Read(path);
-        if (!file) file = imports.Read(path);
+        for (const auto& layer : import_layers) {
+            if (file) break;
+            file = layer.Read(path);
+        }
         if (!file) file = game.Read(path);
         std::optional<http::Image> image = file ? http::DecodeXboxBitmap(*file) : std::nullopt;
         std::lock_guard lock(portrait_mutex_);

@@ -13,7 +13,6 @@ Textures are Xbox DXT (16-bit words byte-swapped, linear block order); see decod
 import struct
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 import outfitmilo
 import rb2mesh
@@ -228,11 +227,37 @@ def closest_on_triangles(p, a, b, c):
     return pts, bary
 
 
+def _nearest_centroids(points, cent, k, chunk_size=256):
+    """Exact k nearest centroid indices for each point using vectorized NumPy (no scipy)."""
+    n = len(points)
+    m = len(cent)
+    kk = min(k, m)
+    if kk <= 0 or n == 0:
+        return np.empty((n, 0), dtype=np.int64)
+    cent_sq = (cent * cent).sum(1)  # (m,)
+    out = np.empty((n, kk), dtype=np.int64)
+    for start in range(0, n, chunk_size):
+        chunk = points[start:start + chunk_size]  # (c, 3)
+        chunk_sq = (chunk * chunk).sum(1)[:, None]  # (c, 1)
+        # Squared Euclidean distances via ||a||^2 + ||b||^2 - 2 a.b
+        d2 = chunk_sq + cent_sq[None, :] - 2.0 * (chunk @ cent.T)
+        if kk < m:
+            idx = np.argpartition(d2, kk - 1, axis=1)[:, :kk]
+            # Sort the k candidates deterministically by distance then index
+            rows = np.arange(len(chunk))[:, None]
+            cand_d2 = d2[rows, idx]
+            order = np.lexsort((idx, cand_d2), axis=1)
+            out[start:start + len(chunk)] = idx[rows, order]
+        else:
+            order = np.argsort(d2, axis=1, kind="stable")
+            out[start:start + len(chunk)] = order
+    return out
+
+
 def garment_uv(points, gpos, guv, gfaces, k=24):
     """Each point's garment UV, at the nearest point of the garment's surface."""
     cent = gpos[gfaces].mean(1)
-    tree = cKDTree(cent)
-    _, cand = tree.query(points, k=min(k, len(cent)))
+    cand = _nearest_centroids(points, cent, k)
     out = np.zeros((len(points), 2))
     dist = np.zeros(len(points))
     for i, p in enumerate(points):

@@ -1,6 +1,7 @@
 #include "content_import_flow.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <fstream>
 #include <thread>
@@ -9,6 +10,7 @@
 #include "src/Content/content_import_fetch.h"
 #include "src/Content/save_import.h"
 #include "src/Launcher/game_search.h"
+#include "src/Net/sha256.h"
 
 namespace band3::launcher::ui {
 
@@ -17,8 +19,11 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr uint64_t kEstimatedSongsBytesRb1 = 2600ull << 20;
-constexpr uint64_t kEstimatedSongsBytesRb2 = 3800ull << 20;
+struct UiTypeMeta {
+    ci::TypeSpec spec;
+    std::string label;
+    std::string description;
+};
 
 std::string DisplayNameForGame(std::string_view game) {
     if (game == "rb1") return "Rock Band";
@@ -28,13 +33,118 @@ std::string DisplayNameForGame(std::string_view game) {
     return std::string(game);
 }
 
+std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
+    if (game == "rb1") {
+        return {
+            {ci::TypeSpec{"songs", 1, {}, false, false, 2400ull << 20, 120},
+             "Songs",
+             "Imports Rock Band 1's disc songs into band3's library as individual packages. "
+             "Songs you already have in your song folders (such as an official export pack) "
+             "are skipped automatically."},
+            {ci::TypeSpec{"venues", 1, {}, true, true, 650ull << 20, 45},
+             "Venues",
+             "41 Rock Band 1 venues (small clubs, big clubs, arenas, and 9 theaters) with their "
+             "crowd reactions, theater crowd loops, and band-name sign fonts."},
+            {ci::TypeSpec{"sounds", 1, {}, true, true, 5ull << 20, 5},
+             "In-game sounds",
+             "Classic misses, overdrive, fail-outs, and count-in sounds (Settings > Audio > "
+             "In-game sounds: Classic). When Rock Band 2 is also added, Rock Band 2 supplies them."},
+            {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
+             "Intro & credits movies",
+             "Rock Band 1's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
+        };
+    }
+    if (game == "rb2") {
+        return {
+            {ci::TypeSpec{"songs", 1, {}, false, false, 3500ull << 20, 180},
+             "Songs",
+             "Imports Rock Band 2's disc songs into band3's library as individual packages. "
+             "Songs you already have in your song folders (such as an official export pack) "
+             "are skipped automatically."},
+            {ci::TypeSpec{"venues", 1, {}, true, false, 950ull << 20, 60},
+             "Venues",
+             "56 Rock Band 2 venues (small clubs, big clubs, arenas, and 11 theaters) with their "
+             "crowd reactions, theater crowd loops, and band-name sign fonts."},
+            {ci::TypeSpec{"characters", 1, {"clothes"}, true, false, 5ull << 20, 5},
+             "Characters",
+             "99 classic Rock Band 1 & 2 stock characters selectable in Rock Band 3. Requires "
+             "Clothes to be enabled so they wear their original outfits."},
+            {ci::TypeSpec{"clothes", 1, {}, true, false, 180ull << 20, 90},
+             "Clothes",
+             "241 classic Rock Band 2 tops, hair, hats, bandanas, and gloves added to the "
+             "character creator's shops."},
+            {ci::TypeSpec{"sounds", 1, {}, true, false, 5ull << 20, 5},
+             "In-game sounds",
+             "Classic misses, overdrive, fail-outs, and count-in sounds (Settings > Audio > "
+             "In-game sounds: Classic)."},
+            {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
+             "Intro & credits movies",
+             "Rock Band 2's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
+        };
+    }
+    return {};
+}
+
 std::vector<ci::TypeSpec> SpecsForGame(std::string_view game) {
-    ci::TypeSpec songs;
-    songs.id = "songs";
-    songs.recipe_version = 1;
-    songs.estimated_bytes = game == "rb1" ? kEstimatedSongsBytesRb1 : kEstimatedSongsBytesRb2;
-    songs.estimated_seconds = game == "rb1" ? 120 : 180;
-    return {songs};
+    std::vector<ci::TypeSpec> out;
+    for (auto& m : MetaForGame(game)) out.push_back(std::move(m.spec));
+    return out;
+}
+
+std::string TypeLabel(std::string_view game, std::string_view type_id) {
+    for (const auto& m : MetaForGame(game)) {
+        if (m.spec.id == type_id) return m.label;
+    }
+    return std::string(type_id);
+}
+
+std::string Sha256File(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return {};
+    band3::net::Sha256 h;
+    std::array<uint8_t, 65536> buf{};
+    while (in) {
+        in.read(reinterpret_cast<char*>(buf.data()), std::streamsize(buf.size()));
+        const auto got = size_t(in.gcount());
+        if (got > 0) h.Update({buf.data(), got});
+    }
+    if (!in.eof()) return {};
+    return band3::net::Hex(h.Finish());
+}
+
+// Matches tools/content_import/sources/rb3.py's fingerprint exactly so staleness
+// checks work instantly in C++ without launching Python.
+std::string ComputeRb3Fingerprint(const fs::path& game_data_root) {
+    if (game_data_root.empty()) return {};
+    std::error_code ec;
+    const fs::path gen = game_data_root / "gen";
+    if (!fs::is_directory(gen, ec)) return {};
+
+    auto find_hdr = [&](std::string_view want) -> fs::path {
+        const fs::path direct = gen / rex::to_path(std::string(want));
+        if (fs::is_regular_file(direct, ec)) return direct;
+        for (const auto& e : fs::directory_iterator(gen, ec)) {
+            if (!e.is_regular_file(ec)) continue;
+            std::string name = rex::path_to_utf8(e.path().filename());
+            std::string lower = name;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return char(std::tolower(c)); });
+            if (lower == want) return e.path();
+        }
+        return {};
+    };
+
+    const fs::path main_hdr = find_hdr("main_xbox.hdr");
+    if (main_hdr.empty()) return {};
+    const std::string main_sha = Sha256File(main_hdr);
+    if (main_sha.empty()) return {};
+
+    const fs::path patch_hdr = find_hdr("patch_xbox.hdr");
+    const std::string patch_sha = patch_hdr.empty() ? std::string() : Sha256File(patch_hdr);
+
+    const std::string payload =
+        "rb3-main:" + main_sha + "|patch:" + (patch_sha.empty() ? "none" : patch_sha);
+    return band3::net::Sha256Hex(payload);
 }
 
 std::string FormatMb(uint64_t bytes) {
@@ -91,6 +201,15 @@ std::filesystem::path FindLatestLog(const fs::path& user_data, std::string_view 
     return best;
 }
 
+std::string JoinCsv(const std::vector<std::string>& items) {
+    std::string out;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i) out.push_back(',');
+        out += items[i];
+    }
+    return out;
+}
+
 }  // namespace
 
 struct ContentImportFlow::Job {
@@ -104,6 +223,7 @@ struct ContentImportFlow::Job {
     std::mutex mutex;
     std::string title;
     std::string active_game;
+    std::string active_type;
     std::string stage_line;
     std::string detail_line;
     int item_done = 0;
@@ -119,9 +239,10 @@ struct ContentImportFlow::Job {
 
     struct GameBuildOutcome {
         std::string game;
-        int built = 0;
-        int skipped = 0;
-        int failed = 0;
+        int built_total = 0;
+        int skipped_total = 0;
+        int failed_total = 0;
+        std::vector<std::string> type_summaries;
         bool staged_for_restart = false;
         std::filesystem::path log_path;
         std::vector<std::filesystem::path> added_song_files;
@@ -138,8 +259,11 @@ ContentImportFlow::~ContentImportFlow() {
 
 void ContentImportFlow::Refresh() {
     const fs::path folder = host_.user_data_root ? host_.user_data_root() : fs::path();
-    if (!loaded_ || folder != folder_) {
+    const fs::path game_data = host_.game_data_root ? host_.game_data_root() : fs::path();
+    if (!loaded_ || folder != folder_ || game_data != game_data_folder_) {
         folder_ = folder;
+        game_data_folder_ = game_data;
+        rb3_fingerprint_ = ComputeRb3Fingerprint(game_data_folder_);
         Reload();
     }
     PollJob();
@@ -148,8 +272,15 @@ void ContentImportFlow::Refresh() {
 void ContentImportFlow::Reload() {
     loaded_ = true;
     entries_.clear();
+    shadowed_.clear();
     pending_ = folder_.empty() ? ci::PendingState{} : ci::ReadPending(folder_);
     if (folder_.empty()) return;
+
+    // Read RB2 fingerprint first so RB1 staleness reflects whether RB2 was added/changed.
+    std::string current_rb2_fp;
+    if (const auto rb2_m = ci::ReadGameManifest(folder_, "rb2")) {
+        current_rb2_fp = rb2_m->copy.fingerprint;
+    }
 
     std::error_code ec;
     for (std::string_view game : ci::GameLayerOrder()) {
@@ -164,11 +295,20 @@ void ContentImportFlow::Reload() {
         for (const auto& op : pending_.ops) {
             if (op.game == game) pend = op.kind;
         }
-        entry.status = ci::EvaluateStatus(entry.manifest, SpecsForGame(game), "", "",
-                                          entry.copy_exists, pend);
+        auto specs = SpecsForGame(game);
+        // When RB2 is present, RB1 doesn't need to build sounds (RB2 supplies them).
+        if (game == "rb1" && !current_rb2_fp.empty()) {
+            std::erase_if(specs, [](const ci::TypeSpec& s) { return s.id == "sounds"; });
+        }
+        entry.status = ci::EvaluateStatus(
+            entry.manifest, specs, rb3_fingerprint_, game == "rb1" ? current_rb2_fp : "",
+            entry.copy_exists, pend);
         entry.last_log = FindLatestLog(folder_, game);
         entries_.push_back(std::move(entry));
     }
+
+    const fs::path legacy = host_.legacy_imports_folder ? host_.legacy_imports_folder() : fs::path();
+    shadowed_ = ci::FindShadowedFiles(folder_, legacy);
 }
 
 bool ContentImportFlow::IsRunning() const {
@@ -185,12 +325,49 @@ ContentImportFlow::GameEntry* ContentImportFlow::EntryAt(int game_index) {
     return &entries_[size_t(game_index)];
 }
 
+bool ContentImportFlow::Rb2ProvidesSounds() const {
+    for (const auto& e : entries_) {
+        if (e.game != "rb2") continue;
+        const auto it = e.manifest.types.find("sounds");
+        return it == e.manifest.types.end() || it->second.enabled;
+    }
+    return false;
+}
+
+std::string ContentImportFlow::CurrentRb2Fingerprint() const {
+    for (const auto& e : entries_) {
+        if (e.game == "rb2") return e.manifest.copy.fingerprint;
+    }
+    return {};
+}
+
+std::vector<std::string> ContentImportFlow::TypesToBuildFor(const GameEntry& entry,
+                                                            bool force_rebuild_all) const {
+    std::vector<std::string> out;
+    const auto specs = SpecsForGame(entry.game);
+    const std::string cur_rb2_fp = entry.game == "rb1" ? CurrentRb2Fingerprint() : "";
+    const bool skip_rb1_sounds = entry.game == "rb1" && Rb2ProvidesSounds();
+    for (const auto& spec : specs) {
+        if (skip_rb1_sounds && spec.id == "sounds") continue;
+        const auto it = entry.manifest.types.find(spec.id);
+        const bool enabled = (it != entry.manifest.types.end()) ? it->second.enabled : false;
+        if (!enabled) continue;
+        if (force_rebuild_all) {
+            out.push_back(spec.id);
+        } else if (it == entry.manifest.types.end() ||
+                   ci::IsTypeStale(it->second, spec, entry.manifest.rb3_fingerprint, rb3_fingerprint_,
+                                   entry.manifest.rb2_fingerprint, cur_rb2_fp)) {
+            out.push_back(spec.id);
+        }
+    }
+    return out;
+}
+
 std::vector<std::string> ContentImportFlow::PendingGames() const {
     std::vector<std::string> out;
     for (const auto& e : entries_) {
-        const auto it = e.manifest.types.find("songs");
-        if (it == e.manifest.types.end() || !it->second.enabled) continue;
         if (!e.copy_exists) continue;
+        if (TypesToBuildFor(e, false).empty()) continue;
         if (e.status.kind == ci::GameStatusKind::kNotImported ||
             e.status.kind == ci::GameStatusKind::kNewerBuildAvailable ||
             e.status.kind == ci::GameStatusKind::kLastImportFailed) {
@@ -212,8 +389,9 @@ std::string ContentImportFlow::ProgressSummary() const {
     }
     if (job_->kind == Job::Kind::kIdentify) return "Scanning copy...";
     if (job_->item_total > 0) {
-        return "Importing songs " + std::to_string(job_->item_done) + "/" +
-               std::to_string(job_->item_total);
+        const std::string label =
+            job_->active_type.empty() ? "Importing" : TypeLabel(job_->active_game, job_->active_type);
+        return label + " " + std::to_string(job_->item_done) + "/" + std::to_string(job_->item_total);
     }
     return job_->stage_line.empty() ? "Starting import..." : job_->stage_line;
 }
@@ -233,6 +411,7 @@ float ContentImportFlow::ProgressFraction() const {
 void ContentImportFlow::FillRowOptions(RowOptions& options) const {
     options.content_import = !folder_.empty();
     options.import_groups.clear();
+    options.import_shadowed_count = int(shadowed_.size());
     const bool running = IsRunning();
     std::string active_game;
     if (running) {
@@ -256,26 +435,56 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
                 grp.action_label = "Import now";
                 break;
             case ci::GameStatusKind::kUpToDate: {
-                const auto it = e.manifest.types.find("songs");
-                std::string detail = "Imported";
-                if (it != e.manifest.types.end()) {
-                    if (!it->second.built_time.empty()) detail += " " + StampDate(it->second.built_time);
-                    detail += " \xC2\xB7 " + std::to_string(it->second.items_built.size()) + " songs";
-                    if (!it->second.items_skipped.empty()) {
-                        detail += " (" + std::to_string(it->second.items_skipped.size()) + " skipped)";
+                std::string latest_date;
+                std::vector<std::string> parts;
+                for (const auto& m : MetaForGame(e.game)) {
+                    const auto it = e.manifest.types.find(m.spec.id);
+                    if (it == e.manifest.types.end() || !it->second.enabled ||
+                        it->second.recipe_version == 0) {
+                        continue;
                     }
-                    if (!it->second.items_failed.empty()) {
-                        detail += " (" + std::to_string(it->second.items_failed.size()) + " failed)";
+                    if (!it->second.built_time.empty() && it->second.built_time > latest_date) {
+                        latest_date = it->second.built_time;
+                    }
+                    if (m.spec.id == "songs") {
+                        parts.push_back(std::to_string(it->second.items_built.size()) + " songs");
+                    } else if (m.spec.id == "venues") {
+                        parts.push_back(std::to_string(it->second.items_built.size()) + " venues");
+                    } else if (m.spec.id == "clothes") {
+                        parts.push_back(std::to_string(it->second.items_built.size()) + " clothes");
+                    } else if (m.spec.id == "characters") {
+                        parts.push_back(std::to_string(it->second.items_built.size()) + " characters");
+                    } else if (m.spec.id == "sounds") {
+                        parts.push_back("sounds");
+                    } else if (m.spec.id == "movies") {
+                        parts.push_back("movies");
+                    }
+                }
+                std::string detail = "Imported";
+                if (!latest_date.empty()) detail += " " + StampDate(latest_date);
+                if (!parts.empty()) {
+                    detail += " \xC2\xB7 ";
+                    for (size_t i = 0; i < parts.size(); ++i) {
+                        if (i) detail += ", ";
+                        detail += parts[i];
                     }
                 }
                 grp.status = detail + " \xC2\xB7 up to date.";
                 grp.action_label = "Manage";
                 break;
             }
-            case ci::GameStatusKind::kNewerBuildAvailable:
-                grp.status = "Newer importer available (Songs). Rebuild to update.";
+            case ci::GameStatusKind::kNewerBuildAvailable: {
+                std::string stale_list;
+                for (size_t i = 0; i < e.status.stale_types.size(); ++i) {
+                    if (i) stale_list += ", ";
+                    stale_list += TypeLabel(e.game, e.status.stale_types[i]);
+                }
+                grp.status = "Updates available (" +
+                             (stale_list.empty() ? "content" : stale_list) +
+                             "). Open Manage to rebuild.";
                 grp.action_label = "Manage";
                 break;
+            }
             case ci::GameStatusKind::kCopyNotFound:
                 grp.status = "Not found at " + e.manifest.copy.path + ": pick it again.";
                 grp.action_label = "Manage";
@@ -290,7 +499,9 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
                 break;
             }
         }
-        grp.type_labels = {"Songs"};
+        for (const auto& m : MetaForGame(e.game)) {
+            grp.type_labels.push_back(m.label);
+        }
         options.import_groups.push_back(std::move(grp));
     }
     options.import_all = !running && PendingGames().size() >= 2;
@@ -306,10 +517,21 @@ std::string ContentImportFlow::ImportAllValue() const {
     return n == 1 ? "1 game" : std::to_string(n) + " games";
 }
 
+std::string ContentImportFlow::ShadowedValue() const {
+    return shadowed_.size() == 1 ? "1 file" : std::to_string(shadowed_.size()) + " files";
+}
+
 std::string ContentImportFlow::TypeValue(int encoded_index) const {
     const GameEntry* e = EntryAt(encoded_index >> 8);
     if (!e) return "Off";
-    const auto it = e->manifest.types.find("songs");
+    const int type_idx = encoded_index & 0xFF;
+    const auto metas = MetaForGame(e->game);
+    if (type_idx < 0 || size_t(type_idx) >= metas.size()) return "Off";
+    const std::string& type_id = metas[size_t(type_idx)].spec.id;
+    if (e->game == "rb1" && type_id == "sounds" && Rb2ProvidesSounds()) {
+        return "From RB2";
+    }
+    const auto it = e->manifest.types.find(type_id);
     return (it != e->manifest.types.end() && it->second.enabled) ? "On" : "Off";
 }
 
@@ -331,15 +553,22 @@ std::string ContentImportFlow::AddCopyAbout() const {
 }
 
 std::string ContentImportFlow::ImportAllAbout() const {
-    return "Imports every added copy that hasn't been imported yet or has a newer recipe available.";
+    return "Imports every added copy that has unbuilt or updated content types enabled.";
+}
+
+std::string ContentImportFlow::ShadowedAbout() const {
+    return "Your user-data game folder or assets\\imports holds older hand-copied files at the "
+           "same paths as your managed imports. Moving just those files to a backup lets band3 "
+           "read the managed imports while keeping your settings and unrelated mods intact.";
 }
 
 std::string ContentImportFlow::TypeAbout(int encoded_index) const {
     const GameEntry* e = EntryAt(encoded_index >> 8);
-    const std::string name = e ? DisplayNameForGame(e->game) : "Rock Band";
-    return "Imports " + name +
-           "'s disc songs into band3's library as individual packages. Songs you already have "
-           "in your song folders (such as an official export pack) are skipped automatically.";
+    if (!e) return "";
+    const int type_idx = encoded_index & 0xFF;
+    const auto metas = MetaForGame(e->game);
+    if (type_idx < 0 || size_t(type_idx) >= metas.size()) return "";
+    return metas[size_t(type_idx)].description;
 }
 
 std::string ContentImportFlow::ActionAbout(int game_index) const {
@@ -349,8 +578,9 @@ std::string ContentImportFlow::ActionAbout(int game_index) const {
     if (!e->manifest.copy.title_id.empty()) about += " (Title ID " + e->manifest.copy.title_id + ")";
     about += ".";
     if (host_.where == Where::kInGame) {
-        about += "\n\nIn game, new disc songs appear in Quickplay right away without restarting. "
-                 "Rebuilding or removing an existing import applies at the next start.";
+        about += "\n\nIn game, newly imported disc songs appear in Quickplay right away without "
+                 "restarting. Venues, movies, sounds, clothes, characters, and rebuilds apply at "
+                 "the next start.";
     }
     if (!pending_.last_problem.empty()) {
         about += "\n\nLast start couldn't apply a pending change: " + pending_.last_problem;
@@ -378,6 +608,49 @@ void ContentImportFlow::AddCopy() {
             host_.pick_folder();
         } else if (choice == 2 && host_.pick_file) {
             host_.pick_file();
+        }
+    };
+    if (host_.show_box) host_.show_box(std::move(box));
+}
+
+void ContentImportFlow::ResolveShadowed() {
+    Refresh();
+    if (shadowed_.empty()) return;
+
+    const size_t n = shadowed_.size();
+    Box box;
+    box.title = "Move shadowed files to backup?";
+    box.lines = {
+        std::to_string(n) + " file(s) in your game folder or assets\\imports shadow files provided "
+                            "by Content Import.",
+        "band3 will move only those exact files into imports\\shadowed_backup_<date>\\. Your "
+        "settings and unrelated files stay untouched.",
+    };
+    box.options = {"Move to backup", "Cancel"};
+    box.cancel = 1;
+    box.chosen = [this](int choice) {
+        if (choice != 0) return;
+        fs::path backup_dir;
+        const std::string err =
+            ci::BackupShadowedFiles(folder_, shadowed_, save_import::NowStamp(), &backup_dir);
+        if (!err.empty()) {
+            if (host_.note) host_.note(err, false);
+            return;
+        }
+        Reload();
+        if (host_.where == Where::kInGame && host_.restart && host_.show_box) {
+            Box done;
+            done.title = "Shadowed files backed up";
+            done.lines = {"Moved to " + rex::path_to_utf8(backup_dir) + ".",
+                          "Restart band3 for the game to load the managed imports."};
+            done.options = {"Restart band3 now", "Later"};
+            done.cancel = 1;
+            done.chosen = [this](int c) {
+                if (c == 0 && host_.restart) host_.restart();
+            };
+            host_.show_box(std::move(done));
+        } else if (host_.note) {
+            host_.note("Moved shadowed files to " + ShortLeaf(rex::path_to_utf8(backup_dir)), true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));
@@ -467,18 +740,81 @@ void ContentImportFlow::Picked(const fs::path& path) {
     EnsureRuntimeThen([this, path] { StartIdentify(path); });
 }
 
+void ContentImportFlow::CommitToggle(const std::string& game, const std::string& type_id,
+                                     bool turn_on, bool cascade_off) {
+    GameEntry* target = nullptr;
+    for (auto& e : entries_) {
+        if (e.game == game) {
+            target = &e;
+            break;
+        }
+    }
+    if (!target) return;
+
+    std::set<std::string> cur;
+    for (const auto& [k, rec] : target->manifest.types) {
+        if (rec.enabled) cur.insert(k);
+    }
+    const auto specs = SpecsForGame(game);
+    const ci::ToggleOutcome out = ci::ApplyToggle(cur, specs, type_id, turn_on, cascade_off);
+    if (!turn_on && !cascade_off && !out.blocking_dependents.empty() && host_.show_box) {
+        std::string deps;
+        for (size_t i = 0; i < out.blocking_dependents.size(); ++i) {
+            if (i) deps += " and ";
+            deps += TypeLabel(game, out.blocking_dependents[i]);
+        }
+        const std::string target_label = TypeLabel(game, type_id);
+        Box box;
+        box.title = "Turn off " + target_label + " and " + deps + "?";
+        if (type_id == "clothes" && out.blocking_dependents.size() == 1 &&
+            out.blocking_dependents[0] == "characters") {
+            box.lines = {"The classic characters wear these clothes, so turning off Clothes "
+                         "turns off Characters too."};
+        } else {
+            box.lines = {deps + " need " + target_label + ", so turning off " + target_label +
+                         " turns off " + deps + " too."};
+        }
+        box.options = {"Turn off " + target_label + " and " + deps, "Cancel"};
+        box.cancel = 1;
+        box.chosen = [this, game, type_id](int c) {
+            if (c == 0) CommitToggle(game, type_id, false, true);
+        };
+        host_.show_box(std::move(box));
+        return;
+    }
+
+    for (const auto& spec : specs) {
+        target->manifest.types[spec.id].enabled = out.enabled.contains(spec.id);
+    }
+    const std::string err = ci::WriteManifest(ci::ManifestPath(folder_, game), target->manifest);
+    if (!err.empty()) {
+        if (host_.note) host_.note(err, false);
+    } else if (!out.auto_enabled.empty() && host_.note) {
+        host_.note("Turned on " + TypeLabel(game, out.auto_enabled[0]) + " too (needed for " +
+                       TypeLabel(game, type_id) + ")",
+                   true);
+    }
+    Reload();
+}
+
 void ContentImportFlow::ToggleType(int encoded_index) {
     Refresh();
     if (IsRunning()) return;
     GameEntry* e = EntryAt(encoded_index >> 8);
     if (!e) return;
-    auto& rec = e->manifest.types["songs"];
-    rec.enabled = !rec.enabled;
-    const std::string err = ci::WriteManifest(ci::ManifestPath(folder_, e->game), e->manifest);
-    if (!err.empty() && host_.note) {
-        host_.note(err, false);
+    const int type_idx = encoded_index & 0xFF;
+    const auto metas = MetaForGame(e->game);
+    if (type_idx < 0 || size_t(type_idx) >= metas.size()) return;
+    const std::string type_id = metas[size_t(type_idx)].spec.id;
+    if (e->game == "rb1" && type_id == "sounds" && Rb2ProvidesSounds()) {
+        if (host_.note) {
+            host_.note("Classic in-game sounds are supplied by your Rock Band 2 copy", true);
+        }
+        return;
     }
-    Reload();
+    const auto it = e->manifest.types.find(type_id);
+    const bool currently_on = (it != e->manifest.types.end() && it->second.enabled);
+    CommitToggle(e->game, type_id, !currently_on, false);
 }
 
 void ContentImportFlow::ActivateGameAction(int game_index) {
@@ -492,7 +828,7 @@ void ContentImportFlow::ActivateGameAction(int game_index) {
     }
 
     if (e->status.kind == ci::GameStatusKind::kNotImported) {
-        ConfirmAndStartBuild({e->game});
+        ConfirmAndStartBuild({e->game}, false);
         return;
     }
 
@@ -501,6 +837,7 @@ void ContentImportFlow::ActivateGameAction(int game_index) {
     const fs::path last_log = e->last_log;
     const bool copy_exists = e->copy_exists;
     const bool pending = e->status.kind == ci::GameStatusKind::kPendingApply;
+    const bool has_updates = !TypesToBuildFor(*e, false).empty();
 
     Box box;
     box.title = name;
@@ -512,8 +849,12 @@ void ContentImportFlow::ActivateGameAction(int game_index) {
         actions.push_back([this] { host_.restart(); });
     }
     if (copy_exists) {
-        box.options.push_back("Rebuild songs");
-        actions.push_back([this, game] { ConfirmAndStartBuild({game}); });
+        if (has_updates) {
+            box.options.push_back("Import pending / updated types");
+            actions.push_back([this, game] { ConfirmAndStartBuild({game}, false); });
+        }
+        box.options.push_back("Rebuild all enabled types");
+        actions.push_back([this, game] { ConfirmAndStartBuild({game}, true); });
     } else {
         box.options.push_back("Pick copy again\xE2\x80\xA6");
         actions.push_back([this] { AddCopy(); });
@@ -548,7 +889,7 @@ void ContentImportFlow::ImportAll() {
     }
     const auto games = PendingGames();
     if (games.empty()) return;
-    ConfirmAndStartBuild(games);
+    ConfirmAndStartBuild(games, false);
 }
 
 void ContentImportFlow::EnsureRuntimeThen(std::function<void()> after_ready) {
@@ -570,9 +911,10 @@ void ContentImportFlow::EnsureRuntimeThen(std::function<void()> after_ready) {
     Box box;
     box.title = "Download Python runtime";
     box.lines = {
-        "Content Import needs a one-time download of Python " + artifact->python_version + " (" +
-            FormatMb(artifact->size) + " from " + artifact->source + ").",
-        "band3 verifies its SHA-256 and keeps it in your user data folder.",
+        "Content Import needs a one-time download of Python " + artifact->python_version +
+            (artifact->wheels.empty() ? "" : " and NumPy") + " (" +
+            FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source + ").",
+        "band3 verifies every SHA-256 and keeps it in your user data folder.",
     };
     box.options = {"Download and continue", "Cancel"};
     box.cancel = 1;
@@ -590,7 +932,7 @@ void ContentImportFlow::StartRuntimeDownload(std::function<void()> after_ready) 
     job->kind = Job::Kind::kRuntime;
     job->title = "Downloading Python runtime";
     job->stage_line = "Connecting to " + artifact->source + "...";
-    job->dl_total = int64_t(artifact->size);
+    job->dl_total = int64_t(artifact->TotalDownloadBytes());
     job_ = job;
     after_runtime_ready_ = std::move(after_ready);
     ShowProgressBox();
@@ -664,22 +1006,46 @@ void ContentImportFlow::StartIdentify(const fs::path& path) {
     }).detach();
 }
 
-void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& games) {
+void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& games,
+                                             bool force_rebuild_all) {
     std::vector<std::string> enabled_games;
     uint64_t required = 0;
+    bool needs_rb3 = false;
     std::vector<std::string> untested;
+
     for (const std::string& g : games) {
         for (const auto& e : entries_) {
             if (e.game != g) continue;
-            const auto it = e.manifest.types.find("songs");
-            if (it == e.manifest.types.end() || !it->second.enabled) continue;
+            const auto types = TypesToBuildFor(e, force_rebuild_all);
+            if (types.empty()) continue;
             enabled_games.push_back(g);
-            required += (g == "rb1") ? kEstimatedSongsBytesRb1 : kEstimatedSongsBytesRb2;
+            const auto specs = SpecsForGame(g);
+            for (const std::string& tid : types) {
+                for (const auto& s : specs) {
+                    if (s.id == tid) {
+                        required += s.estimated_bytes;
+                        if (s.uses_rb3) needs_rb3 = true;
+                    }
+                }
+            }
             if (!e.manifest.copy.tested) untested.push_back(DisplayNameForGame(g));
         }
     }
     if (enabled_games.empty()) {
-        if (host_.note) host_.note("Turn on Songs before importing", false);
+        if (host_.note) host_.note("Turn on at least one content type before importing", false);
+        return;
+    }
+
+    if (needs_rb3 && rb3_fingerprint_.empty()) {
+        if (host_.show_box) {
+            host_.show_box(Box{
+                .title = "Rock Band 3 game data needed",
+                .lines = {"Venues, sounds, clothes, and characters need your Rock Band 3 game data "
+                          "folder set in Settings > Game > Folders (gen\\main_xbox.hdr)."},
+                .options = {"OK"},
+                .cancel = 0,
+            });
+        }
         return;
     }
 
@@ -697,7 +1063,11 @@ void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& gam
         return;
     }
 
-    auto launch = [this, enabled_games] { EnsureRuntimeThen([this, enabled_games] { StartBuild(enabled_games); }); };
+    auto launch = [this, enabled_games, force_rebuild_all] {
+        EnsureRuntimeThen([this, enabled_games, force_rebuild_all] {
+            StartBuild(enabled_games, force_rebuild_all);
+        });
+    };
 
     if (!untested.empty() && host_.show_box) {
         std::string names;
@@ -722,7 +1092,7 @@ void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& gam
     launch();
 }
 
-void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
+void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool force_rebuild_all) {
     const auto artifact = ci::PinnedRuntimeForCurrentPlatform();
     const auto python_exe = artifact ? ci::FindInstalledPython(folder_, *artifact) : std::nullopt;
     const auto scripts = ci::FindScriptsParent(rex::filesystem::GetExecutableFolder());
@@ -731,21 +1101,49 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
         return;
     }
 
-    // Snapshot manifests + content folders on UI thread before spawning worker.
+    // Snapshot manifests + peer copy paths on UI thread before spawning worker.
     struct Target {
         std::string game;
         ci::Manifest manifest;
+        std::vector<std::string> build_types;
+        std::set<std::string> preserved_types;
+        std::string peer_copy_path;
         bool had_existing_songs = false;
+        bool had_existing_game = false;
     };
     std::vector<Target> targets;
     std::error_code ec;
+
+    auto find_peer_path = [&](std::string_view other_game) -> std::string {
+        for (const auto& e : entries_) {
+            if (e.game == other_game && e.copy_exists) return e.manifest.copy.path;
+        }
+        return {};
+    };
+
     for (const std::string& g : games) {
         for (const auto& e : entries_) {
-            if (e.game == g) {
-                const bool has_songs = fs::is_directory(ci::GameFolder(folder_, g) / "songs", ec);
-                targets.push_back({g, e.manifest, has_songs});
-                break;
+            if (e.game != g) continue;
+            const auto build_types = TypesToBuildFor(e, force_rebuild_all);
+            if (build_types.empty()) continue;
+            const std::set<std::string> build_set(build_types.begin(), build_types.end());
+            std::set<std::string> preserved;
+            for (const auto& [tid, rec] : e.manifest.types) {
+                if (rec.enabled && rec.recipe_version > 0 && !build_set.contains(tid)) {
+                    preserved.insert(tid);
+                }
             }
+            const fs::path cur_root = ci::GameFolder(folder_, g);
+            Target t;
+            t.game = g;
+            t.manifest = e.manifest;
+            t.build_types = build_types;
+            t.preserved_types = std::move(preserved);
+            t.peer_copy_path = find_peer_path(g == "rb1" ? "rb2" : "rb1");
+            t.had_existing_songs = fs::is_directory(cur_root / "songs", ec);
+            t.had_existing_game = fs::is_directory(cur_root / "game", ec);
+            targets.push_back(std::move(t));
+            break;
         }
     }
     if (targets.empty()) return;
@@ -754,6 +1152,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
         host_.content_folders ? host_.content_folders() : std::vector<fs::path>{};
     const bool in_game = host_.where == Where::kInGame;
     const fs::path user_data = folder_;
+    const fs::path rb3_dir = game_data_folder_;
     const fs::path py = *python_exe;
     const fs::path sc = *scripts;
     const std::string lock_hash = artifact->lock_hash;
@@ -763,19 +1162,27 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
     job->title = targets.size() == 1 ? ("Importing " + DisplayNameForGame(targets[0].game))
                                      : "Importing Rock Band content";
     job->active_game = targets[0].game;
-    job->stage_line = "Checking existing song library...";
+    job->stage_line = "Preparing import...";
     job_ = job;
     ShowProgressBox();
 
-    std::thread([job, targets = std::move(targets), content_folders, in_game, user_data, py, sc,
-                 lock_hash] {
-        // Scan player's existing content_folders once so already-owned exports are skipped.
-        const ci::ExistingSongs existing =
-            ci::CollectExistingSongs(content_folders, ci::ImportsRoot(user_data));
+    std::thread([job, targets = std::move(targets), content_folders, in_game, user_data, rb3_dir,
+                 py, sc, lock_hash] {
+        // Scan player's existing content_folders once if any target builds songs.
+        bool any_songs = false;
+        for (const auto& t : targets) {
+            if (std::ranges::find(t.build_types, "songs") != t.build_types.end()) any_songs = true;
+        }
         const fs::path skip_file = ci::ImportsRoot(user_data) / "skip_songs.tmp.json";
         std::error_code ec;
-        fs::create_directories(skip_file.parent_path(), ec);
-        {
+        if (any_songs) {
+            {
+                std::lock_guard lock(job->mutex);
+                job->stage_line = "Checking existing song library...";
+            }
+            const ci::ExistingSongs existing =
+                ci::CollectExistingSongs(content_folders, ci::ImportsRoot(user_data));
+            fs::create_directories(skip_file.parent_path(), ec);
             std::ofstream out(skip_file, std::ios::binary | std::ios::trunc);
             const std::string skip_json = ci::FormatSkipSongsJson(existing);
             out.write(skip_json.data(), std::streamsize(skip_json.size()));
@@ -788,17 +1195,35 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
             const std::string stamp = save_import::NowStamp();
             const fs::path log_path = ci::ImportLogPath(user_data, target.game, stamp);
             const fs::path staged = ci::StagingFolder(user_data, target.game);
+            const fs::path current_dir = ci::GameFolder(user_data, target.game);
             fs::remove_all(staged, ec);
             fs::create_directories(staged, ec);
 
             {
                 std::lock_guard lock(job->mutex);
                 job->active_game = target.game;
+                job->active_type.clear();
                 job->title = "Importing " + DisplayNameForGame(target.game);
-                job->stage_line = "Reading disc catalog...";
+                job->stage_line = "Starting " + DisplayNameForGame(target.game) + "...";
                 job->detail_line.clear();
                 job->item_done = 0;
                 job->item_total = 0;
+            }
+
+            Job::GameBuildOutcome outcome;
+            outcome.game = target.game;
+            outcome.log_path = log_path;
+
+            // Preserve untouched enabled types into staged folder before running partial build.
+            if (!target.preserved_types.empty()) {
+                const std::string copy_err = ci::CopyUntouchedFiles(
+                    current_dir, staged, target.manifest, target.preserved_types);
+                if (!copy_err.empty()) {
+                    fs::remove_all(staged, ec);
+                    outcome.error = "Could not preserve unchanged content: " + copy_err;
+                    job->outcomes.push_back(std::move(outcome));
+                    continue;
+                }
             }
 
             ci::RunnerCall call;
@@ -808,33 +1233,56 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
                 "build",
                 "--copy", target.manifest.copy.path,
                 "--game", target.game,
-                "--types", "songs",
+                "--types", JoinCsv(target.build_types),
                 "--out", rex::path_to_utf8(staged),
-                "--skip-songs", rex::path_to_utf8(skip_file),
                 "--jobs", std::to_string(jobs_arg),
             };
+            if (!rb3_dir.empty()) {
+                call.args.push_back("--rb3");
+                call.args.push_back(rex::path_to_utf8(rb3_dir));
+            }
+            if (!target.peer_copy_path.empty()) {
+                call.args.push_back("--peer-copy");
+                call.args.push_back(target.peer_copy_path);
+            }
+            if (std::ranges::find(target.build_types, "songs") != target.build_types.end()) {
+                call.args.push_back("--skip-songs");
+                call.args.push_back(rex::path_to_utf8(skip_file));
+            }
+            const fs::path existing_clothes =
+                current_dir / "game" / "char" / "main" / "classic" / "clothes.txt";
+            if (std::ranges::find(target.build_types, "characters") != target.build_types.end() &&
+                std::ranges::find(target.build_types, "clothes") == target.build_types.end() &&
+                fs::is_regular_file(existing_clothes, ec)) {
+                call.args.push_back("--existing-clothes");
+                call.args.push_back(rex::path_to_utf8(existing_clothes));
+            }
+
             call.log_path = log_path;
             call.below_normal_priority = in_game;
             call.cancel = &job->cancel;
-            call.on_event = [job](const ci::RunnerEvent& ev) {
+            const std::string active_game = target.game;
+            call.on_event = [job, active_game](const ci::RunnerEvent& ev) {
                 std::lock_guard lock(job->mutex);
-                if (ev.stage == "progress") {
+                if (ev.stage == "type_start") {
+                    job->active_type = ev.type;
+                    job->item_done = 0;
+                    job->item_total = 0;
+                    job->stage_line = "Importing " + TypeLabel(active_game, ev.type) + "...";
+                    job->detail_line.clear();
+                } else if (ev.stage == "progress") {
+                    job->active_type = ev.type;
                     job->item_done = ev.done;
                     job->item_total = ev.total;
-                    job->stage_line = "Songs " + std::to_string(ev.done) + "/" + std::to_string(ev.total);
+                    job->stage_line = TypeLabel(active_game, ev.type) + " " +
+                                      std::to_string(ev.done) + "/" + std::to_string(ev.total);
                     job->detail_line = ev.item;
                     if (!ev.skipped_reason.empty()) job->detail_line += " (skipped)";
                     if (!ev.error.empty()) job->detail_line += " (failed)";
-                } else if (ev.stage == "type_start") {
-                    job->stage_line = "Importing songs...";
                 }
             };
 
             const ci::RunnerResult res = ci::RunImportCommand(call);
-            Job::GameBuildOutcome outcome;
-            outcome.game = target.game;
-            outcome.log_path = log_path;
-
             if (res.cancelled) {
                 fs::remove_all(staged, ec);
                 job->cancelled = true;
@@ -855,23 +1303,47 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
             // Build updated manifest inside staged folder.
             ci::Manifest next = target.manifest;
             if (res.done_event->copy) next.copy = *res.done_event->copy;
+            if (!res.done_event->rb3_fingerprint.empty()) {
+                next.rb3_fingerprint = res.done_event->rb3_fingerprint;
+            }
+            if (target.game == "rb1") {
+                next.rb2_fingerprint = res.done_event->rb2_fingerprint;
+            }
             next.runtime_lock_hash = lock_hash;
             next.last_error.clear();
             next.last_error_time.clear();
-            if (const auto it = res.done_event->type_summaries.find("songs");
-                it != res.done_event->type_summaries.end()) {
+
+            bool built_any_game_asset = false;
+            for (const auto& [tid, summary] : res.done_event->type_summaries) {
                 ci::TypeRecord rec;
                 rec.enabled = true;
-                rec.recipe_version = it->second.recipe_version;
+                rec.recipe_version = summary.recipe_version;
                 rec.built_time = stamp;
-                rec.items_built = it->second.built;
-                rec.items_skipped = it->second.skipped;
-                rec.items_failed = it->second.failed;
-                rec.files = it->second.files;
-                outcome.built = int(rec.items_built.size());
-                outcome.skipped = int(rec.items_skipped.size());
-                outcome.failed = int(rec.items_failed.size());
-                next.types["songs"] = std::move(rec);
+                rec.items_built = summary.built;
+                rec.items_skipped = summary.skipped;
+                rec.items_failed = summary.failed;
+                rec.files = summary.files;
+                outcome.built_total += int(rec.items_built.size());
+                outcome.skipped_total += int(rec.items_skipped.size());
+                outcome.failed_total += int(rec.items_failed.size());
+                std::string part = std::to_string(rec.items_built.size()) + " " + tid;
+                if (!rec.items_failed.empty()) {
+                    part += " (" + std::to_string(rec.items_failed.size()) + " failed)";
+                }
+                outcome.type_summaries.push_back(std::move(part));
+                if (tid != "songs" && !rec.files.empty()) built_any_game_asset = true;
+                next.types[tid] = std::move(rec);
+            }
+
+            // Clear file lists of any types that were turned off so the staged layer stays accurate.
+            for (auto& [tid, rec] : next.types) {
+                if (!rec.enabled) {
+                    rec.recipe_version = 0;
+                    rec.items_built.clear();
+                    rec.items_skipped.clear();
+                    rec.items_failed.clear();
+                    rec.files.clear();
+                }
             }
 
             const std::string write_err = ci::WriteManifest(staged / "manifest.json", next);
@@ -882,10 +1354,13 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
                 continue;
             }
 
-            // Launcher swaps immediately. In game: a fresh songs-only import swaps
-            // immediately and hot-adds via AddLivePackages; a rebuild over an
-            // already-listed songs folder stages for next restart.
-            if (in_game && target.had_existing_songs) {
+            // Launcher swaps immediately. In game: a fresh songs-only import with no
+            // game-layer assets swaps immediately and hot-adds via AddLivePackages;
+            // any game-layer assets or rebuild over existing content stages for restart.
+            const bool fresh_songs_only =
+                !built_any_game_asset && !target.had_existing_songs && !target.had_existing_game &&
+                target.preserved_types.empty();
+            if (in_game && !fresh_songs_only) {
                 const std::string st_err = ci::StagePendingSwap(user_data, target.game);
                 if (!st_err.empty()) {
                     outcome.error = st_err;
@@ -908,7 +1383,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games) {
             job->outcomes.push_back(std::move(outcome));
         }
 
-        fs::remove(skip_file, ec);
+        if (any_songs) fs::remove(skip_file, ec);
         job->done.store(true, std::memory_order_release);
     }).detach();
 }
@@ -1058,10 +1533,12 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
             m.schema_version = ci::kSchemaVersion;
             m.game = info.game;
             m.copy = info;
-            if (!m.types.contains("songs")) {
-                ci::TypeRecord songs;
-                songs.enabled = true;
-                m.types["songs"] = std::move(songs);
+            for (const auto& spec : SpecsForGame(info.game)) {
+                if (!m.types.contains(spec.id)) {
+                    ci::TypeRecord rec;
+                    rec.enabled = true;
+                    m.types[spec.id] = std::move(rec);
+                }
             }
             const std::string err = ci::WriteManifest(ci::ManifestPath(folder_, info.game), m);
             if (!err.empty()) {
@@ -1085,7 +1562,6 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
         return;
     }
 
-    // Hot-add any newly imported songs when running in game.
     std::vector<fs::path> hot_files;
     bool any_staged = false;
     std::vector<std::string> summary_lines;
@@ -1099,9 +1575,12 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
         if (!o.error.empty()) {
             summary_lines.push_back(name + ": " + o.error);
         } else {
-            std::string line = name + ": " + std::to_string(o.built) + " songs imported";
-            if (o.skipped > 0) line += ", " + std::to_string(o.skipped) + " skipped";
-            if (o.failed > 0) line += ", " + std::to_string(o.failed) + " failed (see log)";
+            std::string line = name + ": ";
+            for (size_t i = 0; i < o.type_summaries.size(); ++i) {
+                if (i) line += ", ";
+                line += o.type_summaries[i];
+            }
+            if (o.type_summaries.empty()) line += "up to date";
             summary_lines.push_back(line + ".");
         }
     }
@@ -1109,7 +1588,12 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
         host_.on_songs_added(std::move(hot_files));
         summary_lines.push_back("New songs were added to Quickplay and are ready without restarting.");
     } else if (any_staged) {
-        summary_lines.push_back("Rebuilt songs apply at the next start.");
+        summary_lines.push_back("New or rebuilt game content applies at the next start.");
+    }
+    if (!shadowed_.empty()) {
+        summary_lines.push_back(std::to_string(shadowed_.size()) +
+                                " older loose file(s) shadow this import. Use 'Resolve shadowed "
+                                "files' to back them up.");
     }
 
     if (summary_lines.empty()) return;

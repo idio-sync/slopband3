@@ -523,7 +523,12 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             out.push_back(std::move(copies));
             return out;
         }
-        if (options.import_groups.empty()) {
+        if (options.import_shadowed_count > 0) {
+            copies.note =
+                "Older files in your game folder or assets\\imports shadow " +
+                std::to_string(options.import_shadowed_count) +
+                " imported file(s). Move them to a backup so band3 loads your managed imports.";
+        } else if (options.import_groups.empty()) {
             copies.note =
                 "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
                 "Rock Band 1 or 2. Nothing is searched without asking.";
@@ -531,6 +536,9 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
         if (options.import_all) {
             copies.rows.push_back(ControlRow(Control::kImportAll, "Import all"));
+        }
+        if (options.import_shadowed_count > 0) {
+            copies.rows.push_back(ControlRow(Control::kImportShadowed, "Resolve shadowed files"));
         }
         out.push_back(std::move(copies));
 

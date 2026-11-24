@@ -33,14 +33,24 @@ namespace band3 {
 // the folder game:\ writes go to
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root);
 
-// the imports folder: assets\imports beside band3.exe (it needn't exist)
+// the legacy imports folder: assets\imports beside band3.exe (it needn't exist)
 std::filesystem::path GameImportsFolder();
+
+// All read-only import layers mounted between GameWritesFolder and GameDataRoot,
+// in precedence order: managed <user_data>/imports/<game>/game layers
+// (rb2 -> rb1 -> gh3 -> gh2) followed by legacy assets\imports if present.
+std::vector<std::filesystem::path> GameImportLayers(const std::filesystem::path& user_data_root);
 
 // Call after the runtime is set up and before the game starts. Leaves game:\ as
 // the SDK mounted it if the folder can't be created.
 bool MountGameWrites(rex::Runtime& runtime);
 // the same over game_data_root, with writes going to writes_folder and
-// imports_folder (if not empty and it exists) read between them
+// import_layers (highest priority first) read between them
+bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
+                     const std::filesystem::path& game_data_root,
+                     const std::filesystem::path& writes_folder,
+                     std::vector<std::filesystem::path> import_layers);
+// single-folder convenience overload
 bool MountGameWrites(rex::filesystem::VirtualFileSystem& vfs,
                      const std::filesystem::path& game_data_root,
                      const std::filesystem::path& writes_folder,
