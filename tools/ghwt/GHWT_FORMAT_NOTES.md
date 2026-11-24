@@ -243,3 +243,40 @@ Travis 159, Ozzy 286, Zakk 552, Billy 691: the high ones are all clothes between
 close on every face (cover 0.82-1.0; Jimi's 0 is the metric: his eyeballs are in the head mesh,
 the renders close); Hayley 0.92 on the female rest, no blink_scale needed. Rockbot and Skeleton
 have no eyes or face weights and load and play normally.
+
+## Hair and cloth physics (milestone 4, 2026-11-24)
+
+`dropin.py` defaults (`--hair/--cloth auto`, `--leg-smooth -1`): `HAIR_AUTO` {Ozzy, Hayley, Ted},
+`CLOTH_AUTO` {Ted}, `LEG_SMOOTH` {Billy 2, Ozzy 7, Travis 12, Zakk 7}. Everything else rigid.
+
+- **Hair** reuses gh3gltf's `--hair physics` (strands re-rooted 1 in below the eyes, crown
+  rigid, GH3_SEG / smoothing, face-framing locks rigid). Simulated back strands: Ozzy 2, Hayley 2,
+  Ted 2; their side locks stay rigid (in front of the ears). Jimi (afro on skin-template meshes,
+  never below the root), Sting/Travis (short, stands up), Rockbot (metal, skin-shaded),
+  Zakk (beard and hair start below the root level: beard chains) stay rigid by the GH3 rules.
+  clothsim (30 steps/s): strand vertices inside the body vs rigid Ozzy 70/99 (guitar), 93/109
+  (drums); Hayley 31/29, 67/85; Ted 21/23, 23/30; stretch max 2-4x, faces > 3x 0-3, no
+  hair ahead of the face beyond the rigid build's.
+- **Cloth as CharHair strands** (`ghwtgltf.resample_cloth`: panel chains on the pelvis/legs,
+  waist joints for knee-hung panels, strands on the pelvis, CLOTH_KIND_PHYSICS cape 0.15/0.45):
+  tried on Billy, Zakk, Ozzy, Jimi, Sting. The panels hang by the thighs and knees in GHWT and
+  their vertices are blended with the legs, so a pelvis-rooted strand pulls them off the leg:
+  ghcheck Ozzy 286 -> 451, Billy 691 -> 1227, Zakk 552 -> 596. Off for all but Ted's
+  loincloth/back panel (ACC_Legs chain on the pelvis: 22 -> 24, clothsim inside 21/23 vs rigid).
+  Chest/stomach accessory chains (Jimi, Sting, Ted, Zakk necklaces and lapels) stay rigid
+  (`CLOTH_ON`).
+- **Leg smoothing** (`--leg-smooth N`, `_smooth_panels`): what fixed the tearing. The pelvis,
+  spine1, thigh and knee weights spread over the panel vertices and 3 rings round them (N
+  passes, half own, each vertex keeps its share on that set). ghcheck (rigid hair/cloth):
+  Billy 691 -> 506 (2 passes), Ozzy 286 -> 182 (7), Travis 159 -> 79 (12), Zakk 552 -> 451
+  (7). Travis's shorts needed only this, as asked.
+
+In game (main's build, `out\ghwt_test_user_data`, small_club_15, three 3-player songs with
+native captures, `Desktop\rb-imports\ghwt-work\ingame\m4`): edges past 3x (venue_closeups,
+all captures): Billy 402 -> 174 on drums / 47 on bass (worst 6.3x -> 3.9x/4.8x), Travis on
+drums 693 -> 133, Ozzy 510 -> 207-446 (worst still 18-28x at the coat's thigh edge in a few
+frames), Hayley 259 -> 324 (her mesh m07 at the pelvis, as before; hair fine), Ted 33 -> 22.
+Zakk on drums 1092 (most on his hands mesh m07_skin holding sticks, and beard at the mouth; his
+kilt edges were not the worst). Song-start heaps with physics characters: main 50.3/48.6 of
+127.8 MB, char 23.2/22.9 of 30.5 MB (as rigid); window pacing 32 fps paint, mean 31.3 ms
+(the harness's 32 Hz), same as milestone 3; no measurable frame cost.

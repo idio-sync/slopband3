@@ -179,6 +179,14 @@ class Exporter:
     # names of the glb's stem, Mats and mesh nodes (<PREFIX>_<outfit>_m00...); GHWT's exporter
     # (tools/ghwt/ghwtgltf.py) subclasses this with "ghwt"
     PREFIX = "gh3"
+    CLOTH_ROOT = CLOTH_ROOT
+    CLOTH_SHARE_OK = CLOTH_SHARE_OK
+    CLOTH_BODY_HELD = CLOTH_BODY_HELD
+    CLOTH_MIN_WEIGHT = CLOTH_MIN_WEIGHT
+    CLOTH_WING_DROP = CLOTH_WING_DROP
+    CLOTH_LEGS_WITHIN = CLOTH_LEGS_WITHIN
+    CLOTH_PHYSICS = CLOTH_PHYSICS
+    CLOTH_RADIUS = CLOTH_RADIUS
 
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
@@ -551,11 +559,11 @@ class Exporter:
 
     def resample_cloth(self, prims):
         """Each body accessory chain as a CharHair strand of its own GH3 joints and weights
-        under CLOTH_ROOT (spine3), or folded where the rigid build puts it. A strand's weight on
+        under self.CLOTH_ROOT (spine3), or folded where the rigid build puts it. A strand's weight on
         a vertex the body also holds (10% or more on a bone other than spine3 and the
         clavicles: GH3 hangs part of Grim's robe sleeve on his right lower feathers) stays where
         the rigid build has it, so the sleeve doesn't follow the wing. A strand falling less
-        than CLOTH_WING_DROP of its length is a wing (stiff), the rest capes (soft). Sets
+        than self.CLOTH_WING_DROP of its length is a wing (stiff), the rest capes (soft). Sets
         self.cloth_chains to [{tag, kind, names, joints, tip_dir, tip, parent}]."""
         import hairphys
         allpos = np.concatenate([np.concatenate(p["pos"]) for p in prims.values()])
@@ -567,8 +575,8 @@ class Exporter:
             pos = [self.gsk.milo_pos(i) for i in bones]
             share = np.array([sum(acc.get(t, 0.0) for t in temp) for acc in allinf])
             sel = np.nonzero(share > 0)[0]
-            held = np.array([sum(w for j, w in allinf[v].items() if j not in temps and j not in CLOTH_SHARE_OK)
-                             / max(sum(allinf[v].values()), 1e-9) >= CLOTH_BODY_HELD for v in sel], bool)
+            held = np.array([sum(w for j, w in allinf[v].items() if j not in temps and j not in self.CLOTH_SHARE_OK)
+                             / max(sum(allinf[v].values()), 1e-9) >= self.CLOTH_BODY_HELD for v in sel], bool)
             kept = float(share[sel][~held].sum()) if len(sel) else 0.0
             w_tip = np.array([acc.get(temp[-1], 0.0) for acc in allinf])
             w_tip[sel[held]] = 0.0
@@ -587,12 +595,12 @@ class Exporter:
             poly = np.array(pos + [pos[-1] + d * ln])
             length = float(_cum_len(poly))
             drop = float(poly[0][2] - poly[-1][2]) / length
-            kind = "cape" if drop >= CLOTH_WING_DROP else "wing"
+            kind = "cape" if drop >= self.CLOTH_WING_DROP else "wing"
             side = "L" if float(np.mean(poly[:, 0])) < 0 else "R"
             why = None
             if len(bones) > 2:
                 why = f"{len(bones)} bones: CharHair would straighten its bends"
-            elif kept < CLOTH_MIN_WEIGHT:
+            elif kept < self.CLOTH_MIN_WEIGHT:
                 why = f"leads only {kept:.1f} of skin weight off the body (the mesh hardly follows it)"
             line = {"label": ch["label"], "kind": kind, "poly": poly, "length": length, "drop": drop,
                     "weight": float(share.sum()), "kept": kept, "held_vertices": int(held.sum()), "why": why}
@@ -618,9 +626,9 @@ class Exporter:
                         a[n] = a.get(n, 0.0) + a.pop(t)
             line["names"] = names
             out.append({"tag": tag, "kind": kind, "names": names, "joints": pos, "tip_dir": d, "tip": ln,
-                        "parent": CLOTH_ROOT, "poly": poly})
+                        "parent": self.CLOTH_ROOT, "poly": poly})
             self.note(f"cloth chain {ch['label']}: {kind} {tag}, {len(bones)} joints, {length:.1f} in "
-                      f"(drop {drop:.2f}, tip {ln:.1f} in past the last joint), on {CLOTH_ROOT}; "
+                      f"(drop {drop:.2f}, tip {ln:.1f} in past the last joint), on {self.CLOTH_ROOT}; "
                       f"{len(sel) - int(held.sum())} vertices, {kept:.1f} of {float(share.sum()):.1f} weight on the "
                       f"strand ({int(held.sum())} body-held vertices keep the rigid build's weights)")
         self.cloth_chains = out
@@ -951,7 +959,7 @@ class Exporter:
             if self.hair_chains:
                 first, phys = self.hair_chains[0]["names"][0], hairphys.PHYSICS
             else:
-                first, phys = self.cloth_chains[0]["names"][0], CLOTH_PHYSICS[self.cloth_chains[0]["kind"]]
+                first, phys = self.cloth_chains[0]["names"][0], self.CLOTH_PHYSICS[self.cloth_chains[0]["kind"]]
             nodes[jindex[first]]["extras"] = {f"milo_hair_{k}": v for k, v in phys.items()
                                               if k in ("stiffness", "torsion", "inertia", "gravity",
                                                        "friction", "weight")}
@@ -1127,7 +1135,7 @@ class Exporter:
         gender = self.rb3.gender or "male"
         templates = hairphys.rb3_templates(gender)
         pelvis_z = float(jworld["bone_pelvis.mesh"][3, 2])
-        low = [ch for ch in self.cloth_chains if float(ch["poly"][:, 2].min()) < pelvis_z + CLOTH_LEGS_WITHIN]
+        low = [ch for ch in self.cloth_chains if float(ch["poly"][:, 2].min()) < pelvis_z + self.CLOTH_LEGS_WITHIN]
         if low:
             templates += hairphys.rb3_leg_templates(gender)
         collides = hairphys.fit_collides(templates, self.rb3.world, self.rb3.ancestors, jworld, pts, dom,
@@ -1153,11 +1161,11 @@ class Exporter:
                     hook = hairphys.F_BACK | side
                     if any(ch is c for c in low):
                         hook |= hairphys.F_LEGS
-                    r, o = CLOTH_RADIUS[kind]
+                    r, o = self.CLOTH_RADIUS[kind]
                     st.append({"joints": ch["names"], "parent": ch["parent"], "kind": f"cloth_{kind}",
                                "hookup": hook, "radius": r, "outer": o})
                 if st:
-                    objects.append({"name": oname, "physics": dict(CLOTH_PHYSICS[kind]), "strands": st})
+                    objects.append({"name": oname, "physics": dict(self.CLOTH_PHYSICS[kind]), "strands": st})
             spec = hairphys.build_spec_objects(objects, jworld, tips, jworld[HEAD], collides, note=self.note)
             spec["cloth_lines"] = [{k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in ln.items()}
                                    for ln in self.cloth_lines]

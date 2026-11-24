@@ -96,16 +96,31 @@ class _PsShifted:
 
 class Exporter(gh3gltf.Exporter):
     PREFIX = "ghwt"
+    # --cloth physics: GHWT hangs coat tails, skirts and kilts on accessory bones off the pelvis,
+    # thighs and knees; the strands hang off the pelvis, which doesn't turn with either leg
+    CLOTH_ROOT = "bone_pelvis.mesh"
+    CLOTH_SHARE_OK = {"bone_pelvis.mesh", "bone_spine1.mesh"}
+
+    def is_accessory_bone(self, i):
+        """GHWT's 17 accessory bones (ACC_Head_01..09, ACC_Torso_01..04, ACC_Legs_01..04): each
+        talent hangs its own things on them (hair strands, coat tails, skirts, a beard)."""
+        w = self.what.get(self.gsk.keys[i], "")
+        return w.startswith(("head accessory", "torso accessory", "legs accessory"))
 
     def __init__(self, skin_path, rb3, ghwt_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
                  reweight=None, global_tex=wttex.DEFAULT_GLOBAL_TEX, brows=DEFAULT_BROWS,
-                 coat_pelvis=DEFAULT_COAT_PELVIS):
+                 coat_pelvis=DEFAULT_COAT_PELVIS, hair="rigid", cloth="rigid", leg_smooth=0):
         self.path = skin_path
         self.coat_pelvis = coat_pelvis
+        self.leg_smooth = leg_smooth
         self.reweight = reweight
-        self.hair = "rigid"
-        self.cloth = "rigid"
+        if hair not in ("rigid", "physics") or cloth not in ("rigid", "physics"):
+            raise ValueError("hair/cloth: rigid or physics")
+        if "physics" in (hair, cloth) and bind != "gh3":
+            raise ValueError("hair/cloth physics needs the gh bind")
+        self.hair = hair
+        self.cloth = cloth
         self.hair_spec = None
         self.light_spec = None
         self.rb3 = rb3
@@ -150,6 +165,112 @@ class Exporter(gh3gltf.Exporter):
         self.hair_joint, self.hair_chains, self.hair_share, self.hair_lines = {}, [], {}, []
         self.cloth_joint, self.cloth_fold, self.cloth_chains, self.cloth_lines = {}, {}, [], []
         self.acc_vertices = set()
+        if self.hair == "physics":
+            self.find_hair_chains()
+        if self.cloth == "physics":
+            self.find_cloth_chains()
+
+    # ------------------------------------------------------------ coat tails, skirts (--cloth physics)
+    CLOTH_KIND_PHYSICS = {
+        # a coat tail, kilt or skirt panel: soft, slow (RB3's capes 0.04 / inertia 0.7; GH3's
+        # feather layer 0.12 / 0.5)
+        "cape": {"stiffness": 0.15, "torsion": 0.5, "inertia": 0.45, "gravity": 1.0, "weight": 0.7,
+                 "friction": 0.0, "min_slack": 0.0, "max_slack": 0.0},
+        "wing": gh3gltf.CLOTH_PHYSICS["wing"],
+    }
+    CLOTH_PHYSICS = CLOTH_KIND_PHYSICS
+    WAIST_BELOW = 2.0       # a panel bone further than this below the pelvis joint gets a waist joint above it
+    MAX_BEND = 30.0         # a chain bending more than this (degrees) at a joint stays rigid
+    # panels hang from these (their first mapped ancestor); accessory bones on the chest or
+    # stomach (necklaces, lapels: Jimi, Sting, Ted, Zakk) stay rigid where they are
+    CLOTH_ON = {"bone_pelvis.mesh", "bone_L-thigh.mesh", "bone_R-thigh.mesh", "bone_L-knee.mesh",
+                "bone_R-knee.mesh"}
+
+    def resample_cloth(self, prims):
+        """GHWT's own cloth: the accessory bones on the pelvis, thighs and knees are the panels
+        its ragdoll (the talent's .rag) swings, and the mesh is blended between them and the leg
+        they hang by. Folded into the legs (the rigid build) the cloth between the legs tears. Here
+        each panel chain becomes a CharHair strand on the pelvis: a panel bone well below the
+        waist (Billy's skirt bones at the knees) gets a waist joint straight above it, so the
+        panel swings from the waist; the vertices keep their blend between the panel and the leg
+        (no body-held rule, unlike Grim's wings: the blend is GHWT's design), so a leg's thigh
+        and knee collides push the panel's joints and the blend follows. Chains that bend more
+        than MAX_BEND at a joint stay rigid (CharHair straightens a strand)."""
+        import hairphys
+        allpos = np.concatenate([np.concatenate(p["pos"]) for p in prims.values()])
+        allinf = [acc for p in prims.values() for acc in p["inf"]]
+        twin = self.gh3_twin()
+        pelvis_z = float(self.gsk.milo_pos(twin[self.CLOTH_ROOT])[2])
+        out, used = [], Counter()
+        for ch in self.cloth_chains:
+            temp, bones = ch["temp"], ch["bones"]
+            pos = [self.gsk.milo_pos(i) for i in bones]
+            share = np.array([sum(acc.get(t, 0.0) for t in temp) for acc in allinf])
+            sel = np.nonzero(share > 0)[0]
+            waist = None
+            if pos[0][2] < pelvis_z - self.WAIST_BELOW:
+                waist = np.array([pos[0][0], pos[0][1], pelvis_z])
+            joints = ([waist] if waist is not None else []) + pos
+            # the tip: straight on from the last segment (or down from a lone joint) as far as the
+            # vertices the last bone leads reach along it
+            if len(joints) > 1:
+                d = joints[-1] - joints[-2]
+            else:
+                d = np.array([0.0, 0.0, -1.0])
+            d = d / np.linalg.norm(d)
+            w_last = np.array([acc.get(temp[-1], 0.0) for acc in allinf])
+            lead = w_last >= 0.3
+            ln = float(np.percentile((allpos[lead] - joints[-1]) @ d, 90)) if lead.sum() >= 3 else 1.0
+            ln = max(ln, 1.0)
+            poly = np.array(joints + [joints[-1] + d * ln])
+            segs = np.diff(poly, axis=0)
+            segs /= np.linalg.norm(segs, axis=1, keepdims=True)
+            bends = [float(np.degrees(np.arccos(np.clip(segs[k] @ segs[k + 1], -1, 1))))
+                     for k in range(len(segs) - 1)]
+            length = float(gh3gltf._cum_len(poly))
+            drop = float(poly[0][2] - poly[-1][2]) / length
+            kind = "cape" if drop >= self.CLOTH_WING_DROP else "wing"
+            side = "L" if float(np.mean(poly[:, 0])) < 0 else "R"
+            why = None
+            on = self._fold_target(bones[0])
+            if on not in self.CLOTH_ON:
+                why = f"hangs from {on[5:-5]}, not the hips or legs (a necklace, lapel or chest piece)"
+            elif bends and max(bends) > self.MAX_BEND:
+                why = f"bends {max(bends):.0f} deg at a joint: CharHair would straighten it"
+            elif share.sum() < self.CLOTH_MIN_WEIGHT:
+                why = f"leads only {share.sum():.1f} of skin weight (the mesh hardly follows it)"
+            elif kind == "wing":
+                why = f"sticks out (drop {drop:.2f} of its length): not a hanging panel"
+            line = {"label": ch["label"], "kind": kind, "poly": poly, "length": length, "drop": drop,
+                    "weight": float(share.sum()), "kept": float(share.sum()), "held_vertices": 0, "why": why}
+            self.cloth_lines.append(line)
+            if why:
+                for v in sel:
+                    a = allinf[v]
+                    for t in temp:
+                        if t in a:
+                            a[self.cloth_fold[t]] = a.get(self.cloth_fold[t], 0.0) + a.pop(t)
+                self.note(f"cloth chain {ch['label']} ({length:.1f} in): rigid: {why}")
+                continue
+            used[kind, side] += 1
+            tag = f"{kind}_{side}" + (str(used[kind, side]) if used[kind, side] > 1 else "")
+            names = [f"{gh3gltf.CLOTH_PREFIX}{tag}-{k + 1:02d}" for k in range(len(joints))]
+            bone_names = names[1:] if waist is not None else names
+            for v in sel:
+                a = allinf[v]
+                for t, n in zip(temp, bone_names):
+                    if t in a:
+                        a[n] = a.get(n, 0.0) + a.pop(t)
+            line["names"] = names
+            out.append({"tag": tag, "kind": kind, "names": names, "joints": joints, "tip_dir": d, "tip": ln,
+                        "parent": self.CLOTH_ROOT, "poly": poly})
+            self.note(f"cloth chain {ch['label']}: {kind} {tag}, {len(names)} joints"
+                      f"{' (a waist joint added above)' if waist is not None else ''}, {length:.1f} in "
+                      f"(drop {drop:.2f}), on {self.CLOTH_ROOT}; {len(sel)} vertices, {float(share.sum()):.1f} weight")
+        self.cloth_chains = out
+        if not out:
+            self.note("cloth (--cloth physics): no chain simulates; rigid")
+            self.cloth = "rigid"
 
     def gh3_twin(self):
         """RB3 joint -> GHWT bone that places it: bone_map's `fold` entries (tongue, lip corners)
@@ -169,6 +290,18 @@ class Exporter(gh3gltf.Exporter):
         prims = super().build()
         if self.coat_pelvis > 0:
             self._coat_to_pelvis(prims)
+        if self.leg_smooth > 0:
+            panel = {i for i in range(self.gsk.n)
+                     if self.is_accessory_bone(i) and self._fold_target(i) in self.CLOTH_ON}
+            masks = {}
+            for p in prims.values():
+                parts = []
+                for mi in p["meshes"]:
+                    m = self.skin.meshes[mi]
+                    parts.append(np.array([any(m.weights[v, s] > 0 and int(m.bones[v, s]) in panel
+                                               for s in range(4)) for v in range(m.vertex_count)], bool))
+                masks[id(p)] = np.concatenate(parts)
+            self._smooth_panels(prims, masks)
         rb3_part = {}
         for i, k in enumerate(self.gsk.keys):
             t = self.map.get(k)
@@ -186,6 +319,76 @@ class Exporter(gh3gltf.Exporter):
             if part / tot > 0.5:
                 self.skin_like[m.material] += 1
         return prims
+
+    LEG_JOINTS = ("bone_pelvis.mesh", "bone_spine1.mesh", "bone_L-thigh.mesh", "bone_R-thigh.mesh",
+                  "bone_L-knee.mesh", "bone_R-knee.mesh")
+
+    def _smooth_panels(self, prims, panel_v):
+        """--cloth smooth: GHWT blends coat tails, kilts and skirts between their panel bones and
+        the legs; folded into the legs (the rigid build) the cloth between the legs goes from one
+        leg's weights to the other's over a triangle or two and tears when they part. Here the
+        legs' and pelvis' weights are spread over the panel vertices' mesh neighbours
+        (leg_smooth passes, half own; each vertex keeps its share on that set, only the split
+        changes), within PANEL_RINGS rings of the vertices GHWT put on a panel bone."""
+        joints = set(self.LEG_JOINTS)
+        moved = 0
+        for p in prims.values():
+            mask0 = panel_v.get(id(p))
+            if mask0 is None or not mask0.any():
+                continue
+            faces = np.concatenate(p["idx"])
+            pos = np.concatenate(p["pos"])
+            inf = p["inf"]
+            n = len(inf)
+            nb = [set() for _ in range(n)]
+            for a, b, c in np.asarray(faces, int):
+                nb[a].update((b, c))
+                nb[b].update((a, c))
+                nb[c].update((a, b))
+            groups = {}
+            for v, key in enumerate(map(tuple, np.round(pos, 3))):
+                groups.setdefault(key, []).append(v)
+            for g in groups.values():
+                if len(g) > 1:
+                    ring = set().union(*(nb[v] for v in g))
+                    for v in g:
+                        nb[v] |= ring - {v}
+            mask = mask0.copy()
+            for _ in range(self.PANEL_RINGS):
+                grow = mask.copy()
+                for v in np.nonzero(mask)[0]:
+                    grow[list(nb[v])] = True
+                mask = grow
+            for _ in range(self.leg_smooth):
+                mix = []
+                for v, acc in enumerate(inf):
+                    tot = sum(w for j, w in acc.items() if j in joints)
+                    mix.append({j: w / tot for j, w in acc.items() if j in joints} if tot > 0 else None)
+                for v in np.nonzero(mask)[0]:
+                    own = mix[v]
+                    if own is None:
+                        continue
+                    others = [mix[u] for u in sorted(nb[v]) if mix[u] is not None]
+                    if not others:
+                        continue
+                    avg = {}
+                    for o in others:
+                        for j, w in sorted(o.items()):
+                            avg[j] = avg.get(j, 0.0) + w / len(others)
+                    acc = inf[v]
+                    tot = sum(w for j, w in acc.items() if j in joints)
+                    for j in list(acc):
+                        if j in joints:
+                            del acc[j]
+                    for j in sorted(set(own) | set(avg)):
+                        w = 0.5 * own.get(j, 0.0) + 0.5 * avg.get(j, 0.0)
+                        if w > 0:
+                            acc[j] = acc.get(j, 0.0) + tot * w
+            moved += int(mask.sum())
+        self.note(f"cloth smooth: legs' and pelvis' weights spread over {moved} panel-region vertices "
+                  f"({self.leg_smooth} passes, {self.PANEL_RINGS} rings round the panel vertices)")
+
+    PANEL_RINGS = 3
 
     def _coat_to_pelvis(self, prims):
         """--coat-pelvis S: of the weight GHWT's torso accessory bones (ACC_Torso_*: Ozzy's coat
@@ -293,13 +496,15 @@ def main():
     ap.add_argument("--no-hand-fit", action="store_true")
     ap.add_argument("--reweight")
     ap.add_argument("--brows", choices=sorted(BROWS), default=DEFAULT_BROWS)
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid")
+    ap.add_argument("--cloth", choices=("rigid", "physics"), default="rigid")
     ap.add_argument("--coat-pelvis", type=float, default=DEFAULT_COAT_PELVIS,
                     help="share of the torso accessories' (coat tails') thigh weight moved to the pelvis")
     a = ap.parse_args()
     ex = export(a.source, a.out, a.extract, "gh3" if a.bind == "gh" else a.bind, a.rb3_skeleton, a.gender,
                 a.names, alpha=a.alpha, skel_name=a.skeleton_name, face_fit=a.face_fit,
                 eye_weight=a.eye_weight, hand_fit=not a.no_hand_fit, lip_damp=a.lip_damp, reweight=a.reweight,
-                brows=a.brows, coat_pelvis=a.coat_pelvis)
+                brows=a.brows, coat_pelvis=a.coat_pelvis, hair=a.hair, cloth=a.cloth)
     print("\n".join(ex.log))
 
 

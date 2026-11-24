@@ -65,6 +65,20 @@ CUSTOM = gh2d.CUSTOM
 DELUXE_IMAGES = gh2d.DELUXE_IMAGES
 
 
+# --hair/--cloth auto: the talents whose chains simulate (GHWT_FORMAT_NOTES.md, "Hair and cloth
+# physics"); everyone else stays rigid
+HAIR_AUTO = {"ozzy", "hayleywilliams", "tednugent"}
+CLOTH_AUTO = {"tednugent"}
+# ghwtgltf --leg-smooth passes per talent (--leg-smooth -1, the default, uses this)
+LEG_SMOOTH = {"billy": 2, "ozzy": 7, "travisbarker": 12, "zakkwylde": 7}
+
+
+def physics_for(talent, what, mode):
+    if mode == "auto":
+        return "physics" if talent in (HAIR_AUTO if what == "hair" else CLOTH_AUTO) else "rigid"
+    return mode
+
+
 def build_talent(talent, cfg):
     t0 = time.time()
     r0 = ghwt_meta.row(talent)
@@ -75,7 +89,10 @@ def build_talent(talent, cfg):
         glb = os.path.join(build, r0["prefab"] + ".glb")
         ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
                              reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
-                             coat_pelvis=cfg["coat_pelvis"])
+                             coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
+                             cloth=physics_for(talent, "cloth", cfg["cloth"]),
+                             leg_smooth=cfg["leg_smooth"] if cfg["leg_smooth"] >= 0 else LEG_SMOOTH.get(talent, 0))
+        res["hair"], res["cloth"] = ex.hair, ex.cloth
         res["glb"] = glb
         res["glb_bytes"] = os.path.getsize(glb)
         res["export_notes"] = [s for s in ex.log if "not known" in s or "no diffuse" in s or "not a DXN" in s
@@ -117,6 +134,15 @@ def build_talent(talent, cfg):
                 res["problems"].append(f"milo is v{mc['version']} {mc['root']}")
         except Exception as e:  # noqa: BLE001
             res["problems"].append(f"milo.py can't read it: {e}")
+        if ex.hair_spec:
+            # glTFMilo's CharHair gets RB3's physics, hookups and the collides fitted to the body
+            import hairphys
+            with open(ex.hair_spec, encoding="utf-8") as f:
+                spec = json.load(f)
+            plog = []
+            hairphys.patch(milo_out, spec, note=plog.append)
+            res["hair_patch"] = plog
+            res["milo_bytes"] = os.path.getsize(milo_out)
         gh2d.light_patch(ex, milo_out, res)
         if cfg["ao"]:
             gh2d.ao_bake(milo_out, glb, res)
@@ -169,6 +195,10 @@ def main():
     ap.add_argument("--brows", choices=sorted(ghwtgltf.BROWS), default=ghwtgltf.DEFAULT_BROWS)
     ap.add_argument("--coat-pelvis", type=float, default=ghwtgltf.DEFAULT_COAT_PELVIS,
                     help="ghwtgltf.py --coat-pelvis: share of the coat tails' thigh weight on the pelvis")
+    ap.add_argument("--leg-smooth", type=int, default=-1,
+                    help="ghwtgltf's leg weight smoothing passes round the coat/skirt panels (-1: per talent)")
+    ap.add_argument("--hair", choices=("auto", "rigid", "physics"), default="auto")
+    ap.add_argument("--cloth", choices=("auto", "rigid", "physics"), default="auto")
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full")
     ap.add_argument("--no-ao", action="store_true")
     ap.add_argument("--no-sheet", action="store_true")
@@ -189,7 +219,8 @@ def main():
     ghwt_meta.write_names(rows, game)
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "lengths": a.lengths, "ao": not a.no_ao,
-           "brows": a.brows, "coat_pelvis": a.coat_pelvis}
+           "brows": a.brows, "coat_pelvis": a.coat_pelvis, "hair": a.hair, "cloth": a.cloth,
+           "leg_smooth": a.leg_smooth}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, min(a.jobs, len(talents)))) as pool:
         futs = {pool.submit(build_talent, t, cfg): t for t in talents}
