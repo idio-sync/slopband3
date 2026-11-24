@@ -33,6 +33,7 @@ ap.add_argument("--no-return", action="store_true")
 ap.add_argument("--speed", default="1")
 ap.add_argument("--multi", action="store_true")
 ap.add_argument("--fdelay", type=int, default=1200)
+ap.add_argument("--min-play", type=float, default=0, help="stay in the song at least this many s before returning")
 a = ap.parse_args()
 HTTP = a.port + 1
 runs = os.path.join(HERE, "runs")
@@ -80,6 +81,7 @@ wait in_game timeout=90s
 sleep {a.wait}s
 """)
 print("start", ok, out[-200:], flush=True)
+t_start = time.time()
 if not ok:
     raise SystemExit(1)
 t = threading.Thread(target=poll, daemon=True)
@@ -108,6 +110,8 @@ try:
 finally:
     stop.set()
     time.sleep(0.6)
+if a.min_play and time.time() - t_start < a.min_play:
+    time.sleep(a.min_play - (time.time() - t_start))
 if not a.no_return:
     ok, out = run("""press start
 wait paused timeout=10s

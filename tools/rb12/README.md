@@ -53,6 +53,11 @@ All of these drive band3 through `tools/band3ctl.py`, minimized and muted:
 - `camfix/` is the forced-shot camera kit that produced `shotfix.py`'s lists.
   `camsession.py` forces shots through `$banddirector`. Querying `$venue current_shot`
   crashes the game.
+  - `camfix/cc/` holds the batch runner used for the clubs and arenas: `plan.py` (shot lists),
+    `ccrun.py` (two games in parallel, waits out remote-desktop disconnects), `ccana.py` and
+    `review.py` (compare against the RB3 host at the same song moment), `build7.py`,
+    `ccverify.py` (a full song per changed venue). It writes its working files (status,
+    scores, JPEGs) next to itself, so run it from a copy under `out/rb12_probe/camfix/cc`.
 - `live/` holds older one-off live-script probes: band-name labels and the RB2
   camera-shot experiments.
 

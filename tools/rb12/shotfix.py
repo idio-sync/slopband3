@@ -163,6 +163,26 @@ THEATER_EXTRA = {
 for _v, _x in THEATER_EXTRA.items():
     DISABLE[_v] = THEATER_FRONT + _x
 
+# The other 76 clubs/arenas (2026-11-23, camfix/cc: forced pass of every gameplay shot of the host,
+# re-forced in the same order as the RB3 host control so both share the song's lighting, then a
+# 3-frame pass): only these show no band member (wall / solid colour / black) in repeated captures
+# where the host shows the band. The other 67 are clean.
+CLUB_ARENA = {
+    "small_club_07_rb1": ("coop_all_b01.shot",),   # dark brown wall
+    "small_club_07_rb2": ("coop_all_b01.shot",),
+    # big_club_08_rb1 also shows ~0.7 s of the set's wall while the camera blends INTO
+    # coop_bigclub_g01 / coop_bigclub_d06 at full speed; both shots themselves show the band, so
+    # they stay on (switching off one blend target just moves the problem).
+    "big_club_08_rb1": ("coop_bv_n02.shot", "coop_dg_n01.shot", "coop_dg_n02.shot", "coop_g_n01.shot"),
+    "arena_01_rb1": ("coop_z06.shot",),
+    "arena_07_rb1": ("coop_arena_z06.shot", "coop_bs_d_n09.shot"),   # bs_d: drifts into the set
+    "arena_07_rb2": ("coop_arena_z06.shot", "coop_bs_d_n07.shot"),
+    "arena_08_rb1": ("coop_fs_all_b00.shot", "coop_bs_d_n18.shot"),  # solid dark green
+    "arena_08_rb2": ("coop_fs_all_b00.shot", "coop_bs_d_n18.shot"),
+    "arena_09_rb2": ("coop_fs_front_b08.shot", "coop_bs_d_n08.shot"),
+}
+DISABLE.update(CLUB_ARENA)
+
 # RB3's shot categories start with one of these (BandDirector / BandCamShot categories)
 CAT = re.compile(rb"(coop|directed|area|dircut|intro|outro|win|lose|stagedive|crowd_surf|shot_5|bftb|solo|world)"
                  rb"[a-z0-9_]*$")
