@@ -97,6 +97,8 @@ enum class Control {
     kImportGameAction,
     // imports every game copy that has pending work
     kImportAll,
+    // moves shadowing files in <user data>/game or assets/imports to a backup folder
+    kImportShadowed,
 };
 
 struct Row {
@@ -135,6 +137,7 @@ struct RowOptions {
     bool content_import = false;
     std::vector<ImportRowGroup> import_groups;
     bool import_all = false;
+    int import_shadowed_count = 0;
     // the commit update/previous/ holds while going back to it is offered
     // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
     // "" for none

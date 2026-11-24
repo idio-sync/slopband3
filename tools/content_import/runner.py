@@ -4,24 +4,29 @@ Commands:
   identify <path> [--max-depth N] [--include-rb3]
       Emit a JSON object listing discovered copies in <path>.
 
+  rb3-info --rb3 <dir>
+      Emit a JSON object with RB3/Deluxe fingerprint and whether Deluxe is present.
+
   describe [--game rb1|rb2]
       Emit JSON metadata for supported games, content types, recipe versions,
       and disk/duration estimates.
 
   build --copy <path> --game <rb1|rb2> --types <csv> --out <dir>
+        [--rb3 <dir>] [--peer-copy <path>] [--existing-clothes <file>]
         [--skip-songs <json>] [--song <name>...] [--reference <pkg>]
-        [--rb3 <dir>] [--jobs N]
+        [--jobs N]
       Build the requested content types into <dir>, emitting `@@IMPORT {...}`
       JSON progress lines and a final `@@IMPORT {"stage": "done", ...}` summary.
 """
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import sys
 
 from . import PROTOCOL_PREFIX, SCHEMA_VERSION
 from .games import GAMES
-from .sources import SourceError, discover_copies, open_copy
+from .sources import Rb3Source, SourceError, discover_copies, open_copy
 
 
 def emit(event: dict, stream=None) -> None:
@@ -45,6 +50,24 @@ def _load_skip_songs(path: Path | None) -> tuple[set[int], set[str]]:
     return ids, names
 
 
+def _order_types(spec, types: list[str]) -> list[str]:
+    """Ensure dependencies (e.g. clothes before characters) always build first."""
+    ordered: list[str] = []
+    remaining = list(dict.fromkeys(types))
+    while remaining:
+        progressed = False
+        for t in list(remaining):
+            ct = spec.content_type(t)
+            if all(dep not in remaining for dep in ct.depends_on):
+                ordered.append(t)
+                remaining.remove(t)
+                progressed = True
+        if not progressed:
+            ordered.extend(remaining)
+            break
+    return ordered
+
+
 def cmd_identify(args) -> int:
     try:
         copies = discover_copies(
@@ -60,6 +83,21 @@ def cmd_identify(args) -> int:
     }
     emit(payload)
     return 0
+
+
+def cmd_rb3_info(args) -> int:
+    try:
+        with Rb3Source(args.rb3) as rb3:
+            emit({
+                "stage": "rb3_info",
+                "schema_version": SCHEMA_VERSION,
+                "rb3_fingerprint": rb3.fingerprint,
+                "is_deluxe": rb3.is_deluxe,
+            })
+            return 0
+    except SourceError as exc:
+        emit({"stage": "error", "error": str(exc)})
+        return 1
 
 
 def cmd_describe(args) -> int:
@@ -88,6 +126,12 @@ def cmd_build(args) -> int:
         if t not in spec.builders:
             emit({"stage": "error", "error": f"unknown content type {t!r} for {game_id}"})
             return 1
+    types = _order_types(spec, types)
+
+    needs_rb3 = any(spec.content_type(t).requires_rb3 for t in types)
+    if needs_rb3 and not args.rb3:
+        emit({"stage": "error", "error": "Rock Band 3 game data folder (--rb3) is required for these types"})
+        return 1
 
     try:
         skip_ids, skip_names = _load_skip_songs(args.skip_songs)
@@ -95,13 +139,34 @@ def cmd_build(args) -> int:
         emit({"stage": "error", "error": f"could not read --skip-songs: {exc}"})
         return 1
 
-    try:
-        copy = open_copy(args.copy, game_hint=game_id)
-    except SourceError as exc:
-        emit({"stage": "error", "error": str(exc)})
-        return 1
+    with ExitStack() as stack:
+        try:
+            copy = stack.enter_context(open_copy(args.copy, game_hint=game_id))
+        except SourceError as exc:
+            emit({"stage": "error", "error": str(exc)})
+            return 1
 
-    with copy:
+        rb3_source: Rb3Source | None = None
+        if args.rb3:
+            try:
+                rb3_source = stack.enter_context(Rb3Source(args.rb3))
+            except SourceError as exc:
+                emit({"stage": "error", "error": str(exc)})
+                return 1
+
+        peer_copy = None
+        peer_fp = ""
+        if args.peer_copy:
+            peer_hint = "rb2" if game_id == "rb1" else "rb1"
+            try:
+                peer_copy = stack.enter_context(open_copy(args.peer_copy, game_hint=peer_hint))
+                peer_info = peer_copy.identify()
+                if peer_info.game == "rb2":
+                    peer_fp = peer_info.fingerprint
+            except SourceError:
+                # Peer copy is optional (e.g. RB2 fonts for RB1 or RB1 prefab tags for RB2)
+                peer_copy = None
+
         info = copy.identify()
         if info.game != game_id:
             emit({
@@ -115,6 +180,8 @@ def cmd_build(args) -> int:
             "game": game_id,
             "copy": info.to_dict(),
             "types": types,
+            "rb3_fingerprint": rb3_source.fingerprint if rb3_source else "",
+            "rb2_fingerprint": peer_fp if game_id == "rb1" else "",
         })
 
         type_summaries: dict[str, dict] = {}
@@ -133,6 +200,9 @@ def cmd_build(args) -> int:
                 res = builder(
                     copy,
                     args.out,
+                    rb3_source=rb3_source,
+                    peer_copy=peer_copy,
+                    existing_clothes_txt=args.existing_clothes,
                     only_songs=args.song or None,
                     skip_song_ids=skip_ids,
                     skip_shortnames=skip_names,
@@ -178,6 +248,8 @@ def cmd_build(args) -> int:
             "schema_version": SCHEMA_VERSION,
             "game": game_id,
             "copy": info.to_dict(),
+            "rb3_fingerprint": rb3_source.fingerprint if rb3_source else "",
+            "rb2_fingerprint": peer_fp if game_id == "rb1" else "",
             "types": type_summaries,
         })
         if had_fatal and not any_built_or_skipped:
@@ -198,6 +270,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_id.add_argument("--include-rb3", action="store_true", help="also report Rock Band 3 copies")
     p_id.set_defaults(func=cmd_identify)
 
+    p_rb3 = sub.add_parser("rb3-info", help="fingerprint a Rock Band 3 game data directory")
+    p_rb3.add_argument("--rb3", type=Path, required=True, help="Rock Band 3 game data directory")
+    p_rb3.set_defaults(func=cmd_rb3_info)
+
     p_desc = sub.add_parser("describe", help="describe supported games and content types")
     p_desc.add_argument("--game", help="limit output to one game (rb1, rb2)")
     p_desc.set_defaults(func=cmd_describe)
@@ -205,9 +281,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_build = sub.add_parser("build", help="build selected content types for a copy")
     p_build.add_argument("--copy", type=Path, required=True, help="path to GoD, .iso, or extracted copy")
     p_build.add_argument("--game", required=True, help="game id (rb1, rb2)")
-    p_build.add_argument("--types", required=True, help="comma-separated content types (e.g. songs)")
+    p_build.add_argument("--types", required=True, help="comma-separated content types")
     p_build.add_argument("--out", type=Path, required=True, help="output directory (e.g. imports/rb2.new)")
     p_build.add_argument("--rb3", type=Path, help="Rock Band 3 game data folder (used by asset types)")
+    p_build.add_argument("--peer-copy", type=Path, help="optional companion RB1/RB2 copy")
+    p_build.add_argument("--existing-clothes", type=Path, help="optional existing clothes.txt for partial character rebuild")
     p_build.add_argument("--skip-songs", type=Path, help="JSON file of {song_ids:[], shortnames:[]} to skip")
     p_build.add_argument("--song", action="append", default=[], help="build only specific song shortname(s)")
     p_build.add_argument("--reference", type=Path, help="optional export STFS package for metadata")

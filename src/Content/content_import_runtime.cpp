@@ -21,7 +21,14 @@ namespace {
 
 constexpr std::string_view kReadyMarker = ".ready";
 constexpr std::string_view kBootstrapCode =
-    "import sys; sys.path.insert(0, sys.argv[1]); "
+    "import os, sys; "
+    "d = os.path.dirname(os.path.abspath(sys.executable)); "
+    "\nfor _ in range(4):\n"
+    " sp = os.path.join(d, 'site-packages')\n"
+    " if os.path.isdir(sp):\n"
+    "  sys.path.insert(0, sp); break\n"
+    " d = os.path.dirname(d)\n"
+    "sys.path.insert(0, sys.argv[1]); "
     "from content_import.runner import main; "
     "sys.exit(main(sys.argv[2:]))";
 
@@ -43,10 +50,13 @@ std::string LowerAscii(std::string_view s) {
 }
 
 std::string ComputeLockHash(const RuntimeArtifact& a) {
-    // Stable 12-hex lock hash covering platform, version, URL, size, and SHA-256.
-    // Adding wheels in Phase 5/6 updates this hash automatically.
-    const std::string spec = a.platform + "|" + a.python_version + "|" + a.sha256 + "|" +
-                             std::to_string(a.size) + "|wheels:";
+    // Stable 12-hex lock hash covering platform, version, Python archive, and
+    // every pinned wheel so upgrading wheels automatically replaces old runtimes.
+    std::string spec = a.platform + "|" + a.python_version + "|" + a.sha256 + "|" +
+                       std::to_string(a.size) + "|wheels:";
+    for (const auto& w : a.wheels) {
+        spec += w.name + "=" + w.sha256 + ":" + std::to_string(w.size) + ";";
+    }
     return band3::net::Sha256Hex(spec).substr(0, 12);
 }
 
@@ -141,11 +151,19 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
         a.python_version = "3.11.9";
         a.archive_kind = "zip";
         a.name = "python-3.11.9-embed-amd64.zip";
-        a.source = "python.org";
+        a.source = "python.org and PyPI";
         a.url = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip";
         a.sha256 = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b";
         a.size = 11249023;
         a.python_rel = "python.exe";
+        a.wheels.push_back(RuntimeWheel{
+            "numpy-2.1.3-cp311-cp311-win_amd64.whl",
+            "https://files.pythonhosted.org/packages/1e/48/"
+            "a9a4b538e28f854bfb62e1dea3c8fea12e90216a276c7777ae5345ff29a7/"
+            "numpy-2.1.3-cp311-cp311-win_amd64.whl",
+            "d89dd2b6da69c4fff5e39c28a382199ddedc3a5be5390115608345dec660b9e2",
+            12869487,
+        });
         a.lock_hash = ComputeLockHash(a);
         return a;
     }
@@ -155,13 +173,21 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
         a.python_version = "3.11.10";
         a.archive_kind = "tar.gz";
         a.name = "cpython-3.11.10+20241016-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz";
-        a.source = "github.com/astral-sh/python-build-standalone";
+        a.source = "github.com/astral-sh/python-build-standalone and PyPI";
         a.url =
             "https://github.com/astral-sh/python-build-standalone/releases/download/20241016/"
             "cpython-3.11.10%2B20241016-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz";
         a.sha256 = "03f15e19e2452641b6375b59ba094ff6cf2fc118315d24a6ca63ce60e4d4a6e0";
         a.size = 21205300;
         a.python_rel = "python/bin/python3";
+        a.wheels.push_back(RuntimeWheel{
+            "numpy-2.1.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "https://files.pythonhosted.org/packages/7a/f0/"
+            "80811e836484262b236c684a75dfc4ba0424bc670e765afaa911468d9f39/"
+            "numpy-2.1.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+            "bc6f24b3d1ecc1eebfbf5d6051faa49af40b03be1aaa781ebdadcbc090b4539b",
+            16339644,
+        });
         a.lock_hash = ComputeLockHash(a);
         return a;
     }
@@ -268,12 +294,21 @@ std::string VerifyArchive(const fs::path& archive_path,
 
 std::string InstallRuntimeFromArchive(const fs::path& archive_path,
                                       const fs::path& user_data,
-                                      const RuntimeArtifact& artifact) {
+                                      const RuntimeArtifact& artifact,
+                                      const std::vector<fs::path>& wheel_paths) {
     if (artifact.lock_hash.empty() || artifact.python_rel.empty()) {
         return "Invalid runtime artifact specification";
     }
+    if (wheel_paths.size() != artifact.wheels.size()) {
+        return "Missing wheel archives for runtime installation";
+    }
     const std::string verify_err = VerifyArchive(archive_path, artifact.sha256, artifact.size);
     if (!verify_err.empty()) return verify_err;
+    for (size_t i = 0; i < artifact.wheels.size(); ++i) {
+        const auto& w = artifact.wheels[i];
+        const std::string w_err = VerifyArchive(wheel_paths[i], w.sha256, w.size);
+        if (!w_err.empty()) return w.name + ": " + w_err;
+    }
 
     std::error_code ec;
     const fs::path final_dir = RuntimeFolder(user_data, artifact.lock_hash);
@@ -294,6 +329,17 @@ std::string InstallRuntimeFromArchive(const fs::path& archive_path,
     if (!unpack_err.empty()) {
         fs::remove_all(staging, ec);
         return unpack_err;
+    }
+
+    if (!wheel_paths.empty()) {
+        const fs::path site_packages = staging / "site-packages";
+        for (size_t i = 0; i < wheel_paths.size(); ++i) {
+            const std::string w_unpack = ExtractZipToDir(wheel_paths[i], site_packages);
+            if (!w_unpack.empty()) {
+                fs::remove_all(staging, ec);
+                return artifact.wheels[i].name + ": " + w_unpack;
+            }
+        }
     }
 
     const fs::path staged_py = staging / PathFromUtf8(artifact.python_rel);

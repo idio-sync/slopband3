@@ -9,10 +9,12 @@ from .copy import (
     open_copy,
     read_xex_title_id,
 )
+from .rb3 import Rb3Source
 
 __all__ = [
     "Copy",
     "CopyInfo",
+    "Rb3Source",
     "SourceError",
     "TESTED_FINGERPRINTS",
     "TITLE_IDS",

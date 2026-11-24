@@ -37,6 +37,7 @@ def make_ark(
     *,
     part_limit: int | None = None,
     seed: int = 0x13572468,
+    ark_base: str = "main_xbox",
 ) -> tuple[bytes, dict[str, bytes]]:
     """Build an encrypted Harmonix ARK v3/v5/v6 header + part files.
 
@@ -59,7 +60,7 @@ def make_ark(
     else:
         parts = [bytes(blob)]
 
-    part_names = [f"gen/main_xbox_{i}.ark" for i in range(len(parts))]
+    part_names = [f"gen/{ark_base}_{i}.ark" for i in range(len(parts))]
     part_sizes = [len(p) for p in parts]
 
     # Build string table + offsets
@@ -105,7 +106,7 @@ def make_ark(
             hdr += struct.pack("<IIIII", off, nm_i, d_i, sz, 0)
 
     raw_hdr = encrypt(bytes(hdr), seed=seed)
-    part_map = {f"main_xbox_{i}.ark": p for i, p in enumerate(parts)}
+    part_map = {f"{ark_base}_{i}.ark": p for i, p in enumerate(parts)}
     return raw_hdr, part_map
 
 

@@ -285,6 +285,7 @@ def build_songs(
     overwrite: bool = True,
     flat_out: bool = False,
     on_progress: Callable[[dict], None] | None = None,
+    **_kwargs,
 ) -> SongBuildResult:
     """Build single-song STFS packages for RB1 or RB2 from `copy`.
 

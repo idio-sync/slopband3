@@ -147,6 +147,13 @@ SettingsScreen::SettingsScreen(SettingsModel& model, Skin& skin, SettingsScreenH
       content_import_(ContentImportHost{
           .where = host_.where,
           .user_data_root = host_.user_data_root,
+          .game_data_root =
+              [this] {
+                  std::string v = model_.Value("game_data_root");
+                  if (v.empty()) v = model_.EffectiveDefault("game_data_root");
+                  return v.empty() ? std::filesystem::path() : paths::Resolve(v, model_.Env().anchor);
+              },
+          .legacy_imports_folder = [this] { return model_.Env().imports_folder; },
           .content_folders =
               [this] {
                   std::vector<std::filesystem::path> out;
@@ -274,6 +281,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kImportGameType: return content_import_.TypeValue(row.index);
         case Control::kImportGameAction: return content_import_.ActionValue(row.index);
         case Control::kImportAll: return content_import_.ImportAllValue();
+        case Control::kImportShadowed: return content_import_.ShadowedValue();
         case Control::kProfile: {
             auto& live = profiles::Live();
             const profiles::Store store = live.Snapshot();
@@ -668,6 +676,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kImportAll:
         if (delta == 0) content_import_.ImportAll();
+        break;
+    case Control::kImportShadowed:
+        if (delta == 0) content_import_.ResolveShadowed();
         break;
     case Control::kProfile:
         if (delta == 0) ProfileBox(row.index);
@@ -1671,7 +1682,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                              r.control == Control::kPartyItems ||
                              r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
                              r.control == Control::kImportAddCopy || r.control == Control::kImportGameAction ||
-                             r.control == Control::kImportAll ||
+                             r.control == Control::kImportAll || r.control == Control::kImportShadowed ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
         look.value_caps = toggle || action;
@@ -1911,6 +1922,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kImportGameType: about = content_import_.TypeAbout(row.index); break;
         case Control::kImportGameAction: about = content_import_.ActionAbout(row.index); break;
         case Control::kImportAll: about = content_import_.ImportAllAbout(); break;
+        case Control::kImportShadowed: about = content_import_.ShadowedAbout(); break;
         case Control::kSdkSettings:
             about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
                     "They save as these do: only what you change.";

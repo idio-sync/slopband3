@@ -812,6 +812,8 @@ std::optional<RunnerEvent> ParseRunnerLine(std::string_view line) {
     ev.item = obj["item"].Text();
     if (obj["skipped"].IsString()) ev.skipped_reason = obj["skipped"].Text();
     ev.error = obj["error"].Text();
+    ev.rb3_fingerprint = obj["rb3_fingerprint"].Text();
+    ev.rb2_fingerprint = obj["rb2_fingerprint"].Text();
 
     if (obj["copy"].IsObject()) ev.copy = ParseCopyObject(obj["copy"]);
     if (obj["copies"].IsArray()) {
@@ -876,6 +878,85 @@ std::string FormatSkipSongsJson(const ExistingSongs& songs) {
     }
     out += "]}\n";
     return out;
+}
+
+std::vector<ShadowedFile> FindShadowedFiles(const fs::path& user_data,
+                                            const fs::path& legacy_imports_dir) {
+    std::vector<ShadowedFile> out;
+    if (user_data.empty()) return out;
+
+    std::error_code ec;
+    const fs::path writes_dir = user_data / "game";
+    const bool has_writes = fs::is_directory(writes_dir, ec);
+    const bool has_legacy = !legacy_imports_dir.empty() && fs::is_directory(legacy_imports_dir, ec);
+    if (!has_writes && !has_legacy) return out;
+
+    // Collect relative paths under game:\ provided by active managed imports,
+    // keeping first (highest-precedence) owning game for each relpath.
+    std::map<std::string, std::string> provided;
+    for (std::string_view game : GameLayerOrder()) {
+        const auto m = ReadGameManifest(user_data, game);
+        if (!m) continue;
+        for (const auto& [type_id, rec] : m->types) {
+            if (!rec.enabled) continue;
+            for (const auto& f : rec.files) {
+                if (!f.path.starts_with("game/")) continue;
+                const std::string rel = f.path.substr(5);
+                if (!rel.empty()) provided.emplace(rel, std::string(game));
+            }
+        }
+    }
+
+    for (const auto& [rel, game] : provided) {
+        const fs::path rel_fs = PathFromUtf8(rel);
+        if (has_writes) {
+            const fs::path p = writes_dir / rel_fs;
+            if (fs::is_regular_file(p, ec)) {
+                out.push_back(ShadowedFile{"game", p, rel, game});
+            }
+        }
+        if (has_legacy) {
+            const fs::path p = legacy_imports_dir / rel_fs;
+            if (fs::is_regular_file(p, ec)) {
+                out.push_back(ShadowedFile{"legacy_imports", p, rel, game});
+            }
+        }
+    }
+    return out;
+}
+
+std::string BackupShadowedFiles(const fs::path& user_data,
+                                std::span<const ShadowedFile> files,
+                                std::string_view stamp,
+                                fs::path* out_backup_dir) {
+    if (files.empty()) return {};
+    if (user_data.empty()) return "User data folder is not set";
+
+    const std::string dir_name =
+        "shadowed_backup_" + (stamp.empty() ? std::string("backup") : std::string(stamp));
+    const fs::path backup_root = ImportsRoot(user_data) / PathFromUtf8(dir_name);
+    std::error_code ec;
+    fs::create_directories(backup_root, ec);
+    if (ec) return "Could not create backup folder: " + ec.message();
+
+    for (const auto& item : files) {
+        if (!fs::is_regular_file(item.source_path, ec)) continue;
+        const std::string origin = item.origin.empty() ? "game" : item.origin;
+        const fs::path dst = backup_root / PathFromUtf8(origin) / PathFromUtf8(item.relpath);
+        fs::create_directories(dst.parent_path(), ec);
+        if (ec) return "Could not create backup subfolder for " + item.relpath + ": " + ec.message();
+        fs::rename(item.source_path, dst, ec);
+        if (ec) {
+            // Cross-device fallback (e.g. legacy assets\imports on another drive)
+            ec.clear();
+            fs::copy_file(item.source_path, dst, fs::copy_options::overwrite_existing, ec);
+            if (ec) return "Could not move " + item.relpath + " to backup: " + ec.message();
+            fs::remove(item.source_path, ec);
+            if (ec) return "Could not remove moved file " + item.relpath + ": " + ec.message();
+        }
+    }
+    if (out_backup_dir) *out_backup_dir = backup_root;
+    return {};
 }
 
 }  // namespace band3::content_import

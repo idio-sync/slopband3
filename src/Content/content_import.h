@@ -230,6 +230,8 @@ struct RunnerEvent {
     std::string item;
     std::string skipped_reason;
     std::string error;
+    std::string rb3_fingerprint;
+    std::string rb2_fingerprint;
     std::optional<CopyInfo> copy;
     std::vector<CopyInfo> copies;
     std::map<std::string, RunnerTypeSummary> type_summaries;
@@ -237,6 +239,29 @@ struct RunnerEvent {
 
 // Returns nullopt for non-protocol log lines (stray warnings/tracebacks).
 std::optional<RunnerEvent> ParseRunnerLine(std::string_view line);
+
+// Shadowing check: files under <user data>/game/ or legacy assets/imports that
+// sit at the same relative game:\ path as files provided by active imports
+// (for example, an older hand-copied drop-in). Because writes win over import
+// layers, those files would silently shadow the managed import.
+struct ShadowedFile {
+    std::string origin;                  // "game" or "legacy_imports"
+    std::filesystem::path source_path;   // full host path to the shadowing file
+    std::string relpath;                 // relative POSIX path under game:\ (e.g. "world/venue/...")
+    std::string game;                    // active import game id shadowed (e.g. "rb2")
+};
+
+std::vector<ShadowedFile> FindShadowedFiles(const std::filesystem::path& user_data,
+                                            const std::filesystem::path& legacy_imports_dir = {});
+
+// Moves ONLY the listed shadowed files into
+// <user data>/imports/shadowed_backup_<stamp>/<origin>/<relpath>, leaving every
+// other file in <user data>/game/ (such as dx_settings.dta) untouched.
+// Returns "" on success or an error message.
+std::string BackupShadowedFiles(const std::filesystem::path& user_data,
+                                std::span<const ShadowedFile> files,
+                                std::string_view stamp,
+                                std::filesystem::path* out_backup_dir = nullptr);
 
 // Existing songs across the player's content_folders, used to skip songs the
 // player already owns (e.g. official RB1/RB2 Export DLC) by either song_id or

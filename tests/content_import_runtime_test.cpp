@@ -69,6 +69,16 @@ TEST_CASE("content_import_runtime compiled lock matches runtime_lock.json") {
         CHECK(compiled->size == uint64_t(json_plat["size"].Number(0)));
         CHECK(compiled->python_rel == json_plat["python_rel"].Text());
         CHECK(compiled->lock_hash.size() == 12);
+        const auto& json_wheels = json_plat["wheels"];
+        REQUIRE(json_wheels.IsArray());
+        REQUIRE(compiled->wheels.size() == json_wheels.Items().size());
+        for (size_t i = 0; i < compiled->wheels.size(); ++i) {
+            const auto& jw = json_wheels.Items()[i];
+            CHECK(compiled->wheels[i].name == jw["name"].Text());
+            CHECK(compiled->wheels[i].url == jw["url"].Text());
+            CHECK(compiled->wheels[i].sha256 == jw["sha256"].Text());
+            CHECK(compiled->wheels[i].size == uint64_t(jw["size"].Number(0)));
+        }
     }
 }
 
@@ -102,12 +112,30 @@ TEST_CASE("content_import_runtime verifies, unpacks zip, rejects bad archives, a
     WriteFile(RuntimeFolder(tmp.path, "000000000000") / "old.txt", "old");
     WriteFile(RuntimeRoot(tmp.path) / "keep-other" / "note.txt", "keep");
 
-    // Valid archive installs cleanly, marks ready, and prunes only old python-* folders
-    CHECK(InstallRuntimeFromArchive(archive, tmp.path, art).empty());
+    // Synthetic wheel unpacked alongside Python into site-packages/
+    const std::string whl_bytes = test_zip::StoredZip({
+        {"fake_pkg/__init__.py", "VALUE = 42\n"},
+    });
+    const fs::path whl_path = tmp.path / "fake_pkg-1.0.whl";
+    WriteFile(whl_path, whl_bytes);
+    art.wheels.push_back(RuntimeWheel{
+        "fake_pkg-1.0.whl",
+        "https://example.invalid/fake_pkg-1.0.whl",
+        band3::net::Sha256Hex(whl_bytes),
+        whl_bytes.size(),
+    });
+
+    // Missing wheel fails cleanly
+    CHECK_FALSE(InstallRuntimeFromArchive(archive, tmp.path, art).empty());
+
+    // Valid archive + wheel installs cleanly, unpacks site-packages, marks ready, and prunes old
+    CHECK(InstallRuntimeFromArchive(archive, tmp.path, art, {whl_path}).empty());
     const auto py = FindInstalledPython(tmp.path, art);
     REQUIRE(py.has_value());
     CHECK(*py == RuntimeFolder(tmp.path, art.lock_hash) / "python.exe");
     CHECK(ReadFile(*py) == "fake-python-binary");
+    CHECK(ReadFile(RuntimeFolder(tmp.path, art.lock_hash) / "site-packages" / "fake_pkg" / "__init__.py") ==
+          "VALUE = 42\n");
     CHECK_FALSE(fs::exists(RuntimeFolder(tmp.path, "000000000000")));
     CHECK(fs::exists(RuntimeRoot(tmp.path) / "keep-other" / "note.txt"));
 
@@ -119,6 +147,7 @@ TEST_CASE("content_import_runtime verifies, unpacks zip, rejects bad archives, a
     const fs::path evil_path = tmp.path / "evil.zip";
     WriteFile(evil_path, evil_zip);
     RuntimeArtifact evil_art = art;
+    evil_art.wheels.clear();
     evil_art.lock_hash = "112233445566";
     evil_art.sha256 = band3::net::Sha256Hex(evil_zip);
     evil_art.size = evil_zip.size();

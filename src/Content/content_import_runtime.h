@@ -18,17 +18,31 @@
 
 namespace band3::content_import {
 
+struct RuntimeWheel {
+    std::string name;
+    std::string url;
+    std::string sha256;          // 64 lowercase hex digits
+    uint64_t size = 0;           // exact byte size
+};
+
 struct RuntimeArtifact {
     std::string platform;        // "win-amd64" or "linux-amd64"
     std::string python_version;  // e.g. "3.11.9"
     std::string archive_kind;    // "zip" or "tar.gz"
     std::string name;            // archive filename
-    std::string source;          // human-readable host for the consent box
+    std::string source;          // human-readable host(s) for the consent box
     std::string url;
     std::string sha256;          // 64 lowercase hex digits
-    uint64_t size = 0;           // exact byte size
+    uint64_t size = 0;           // exact byte size of the Python archive
     std::string python_rel;      // relative path to python binary inside unpacked dir
-    std::string lock_hash;       // 12-char hash identifying this platform's runtime set
+    std::vector<RuntimeWheel> wheels;
+    std::string lock_hash;       // 12-char hash identifying this platform's runtime + wheels
+
+    uint64_t TotalDownloadBytes() const {
+        uint64_t total = size;
+        for (const auto& w : wheels) total += w.size;
+        return total;
+    }
 };
 
 // Pinned runtime lock matching tools/content_import/runtime_lock.json.
@@ -61,12 +75,15 @@ std::string VerifyArchive(const std::filesystem::path& archive_path,
                           uint64_t expected_size = 0);
 
 // Extracts a verified runtime archive (.zip via zip_reader, or .tar.gz via
-// system `tar` on POSIX) into a staging dir, verifies `python_rel` exists,
-// writes `.ready`, and swaps atomically into `RuntimeFolder(user_data, artifact.lock_hash)`.
+// system `tar` on POSIX) plus any pinned `.whl` archives (into `site-packages/`)
+// into a staging dir, verifies `python_rel` exists, writes `.ready`, and swaps
+// atomically into `RuntimeFolder(user_data, artifact.lock_hash)`.
+// `wheel_paths` must have the same length and order as `artifact.wheels`.
 // Returns "" on success or an error message.
 std::string InstallRuntimeFromArchive(const std::filesystem::path& archive_path,
                                       const std::filesystem::path& user_data,
-                                      const RuntimeArtifact& artifact);
+                                      const RuntimeArtifact& artifact,
+                                      const std::vector<std::filesystem::path>& wheel_paths = {});
 
 // Builds isolated-mode arguments (`python -I -c ... <scripts_parent> <args...>`)
 // so both Windows embeddable Python (regardless of `._pth`) and Linux standalone

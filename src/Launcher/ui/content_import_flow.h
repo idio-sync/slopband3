@@ -16,15 +16,19 @@
 #include "src/Launcher/launcher_settings.h"
 
 // The Settings screen's Content Import category (Category::kImport): adding
-// Xbox 360 copies of Rock Band 1 & 2, downloading the pinned Python runtime on
-// first use, importing/rebuilding/removing disc songs with live progress and
-// cancel, and hot-adding newly imported songs in game.
+// Xbox 360 copies of Rock Band 1 & 2, downloading the pinned Python + NumPy
+// runtime on first use, importing/rebuilding/removing disc songs and game
+// assets (venues, movies, sounds, clothes, characters) with live progress and
+// cancel, hot-adding newly imported songs in game, and backing up shadowed
+// hand-copied drop-in files.
 
 namespace band3::launcher::ui {
 
 struct ContentImportHost {
     Where where = Where::kLauncher;
     std::function<std::filesystem::path()> user_data_root;
+    std::function<std::filesystem::path()> game_data_root;
+    std::function<std::filesystem::path()> legacy_imports_folder;
     // resolved content_folders (excluding imports/), for skipping already-owned export songs
     std::function<std::vector<std::filesystem::path>()> content_folders;
     std::function<void(Box)> show_box;
@@ -59,17 +63,20 @@ public:
     // Row value / detail text for SettingsScreen.
     std::string AddCopyValue() const;
     std::string ImportAllValue() const;
+    std::string ShadowedValue() const;
     std::string TypeValue(int encoded_index) const;
     std::string ActionValue(int game_index) const;
 
     std::string AddCopyAbout() const;
     std::string ImportAllAbout() const;
+    std::string ShadowedAbout() const;
     std::string TypeAbout(int encoded_index) const;
     std::string ActionAbout(int game_index) const;
 
     // Row activations (A / left / right).
     void AddCopy();
     void ImportAll();
+    void ResolveShadowed();
     void ToggleType(int encoded_index);
     void ActivateGameAction(int game_index);
 
@@ -106,12 +113,17 @@ private:
 
     // Background job launchers
     void StartIdentify(const std::filesystem::path& path);
-    void StartBuild(const std::vector<std::string>& games);
-    void ConfirmAndStartBuild(const std::vector<std::string>& games);
+    void StartBuild(const std::vector<std::string>& games, bool force_rebuild_all);
+    void ConfirmAndStartBuild(const std::vector<std::string>& games, bool force_rebuild_all);
     void ShowProgressBox();
     void AskRemove(const GameEntry& entry);
     void ExecuteRemove(const std::string& game);
+    void CommitToggle(const std::string& game, const std::string& type_id, bool turn_on,
+                      bool cascade_off);
 
+    bool Rb2ProvidesSounds() const;
+    std::string CurrentRb2Fingerprint() const;
+    std::vector<std::string> TypesToBuildFor(const GameEntry& entry, bool force_rebuild_all) const;
     std::vector<std::string> PendingGames() const;
     const GameEntry* EntryAt(int game_index) const;
     GameEntry* EntryAt(int game_index);
@@ -120,8 +132,11 @@ private:
 
     ContentImportHost host_;
     std::filesystem::path folder_;
+    std::filesystem::path game_data_folder_;
+    std::string rb3_fingerprint_;
     bool loaded_ = false;
     std::vector<GameEntry> entries_;
+    std::vector<content_import::ShadowedFile> shadowed_;
     content_import::PendingState pending_;
     std::shared_ptr<Job> job_;
     bool progress_box_open_ = false;

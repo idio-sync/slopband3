@@ -1,4 +1,5 @@
 #include "launcher_settings.h"
+#include "src/Content/content_import.h"
 #include "src/Content/profiles.h"
 #include "src/from_chars.h"
 #include <algorithm>
@@ -1552,27 +1553,34 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
 }
 
 imported_content::Found SettingsModel::ImportedContent() const {
-    // the user data's game folder (loose files), the imports folder and the game
-    // data, as the settings have them
+    // the user data's game folder (loose files), managed import layers
+    // (rb2 -> rb1 -> gh3 -> gh2), the legacy imports folder and the game data
     auto folder = [this](std::string_view cvar) {
         std::string v = Value(cvar);
         if (v.empty()) v = EffectiveDefault(cvar);
         return v.empty() ? std::filesystem::path() : paths::Resolve(v, env_.anchor);
     };
-    std::filesystem::path user = folder("user_data_root");
-    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", env_.imports_folder,
-                                             folder("game_data_root")};
+    const std::filesystem::path user = folder("user_data_root");
+    const std::filesystem::path game_data = folder("game_data_root");
+    std::vector<std::filesystem::path> folders;
+    folders.push_back(user.empty() ? user : user / "game");
+    if (!user.empty()) {
+        for (auto& layer : content_import::ImportedGameLayers(user)) {
+            folders.push_back(std::move(layer));
+        }
+    }
+    if (!env_.imports_folder.empty()) folders.push_back(env_.imports_folder);
+    folders.push_back(game_data);
     // read again at most every few seconds: the rows are built as the screen draws
     static std::mutex mutex;
-    static std::filesystem::path last_user, last_data;
+    static std::vector<std::filesystem::path> last_folders;
     static std::chrono::steady_clock::time_point last_time;
     static imported_content::Found last;
     std::lock_guard lock(mutex);
     const auto now = std::chrono::steady_clock::now();
-    if (folders[0] != last_user || folders[1] != last_data || now - last_time > std::chrono::seconds(3)) {
+    if (folders != last_folders || now - last_time > std::chrono::seconds(3)) {
         last = imported_content::Scan(folders);
-        last_user = folders[0];
-        last_data = folders[1];
+        last_folders = folders;
         last_time = now;
     }
     return last;

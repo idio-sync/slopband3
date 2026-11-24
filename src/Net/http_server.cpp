@@ -151,13 +151,17 @@ bool RunOnGameThread(GameJob run) {
 }
 
 // a file at game:\, found as the game finds it: what it wrote (in the user data
-// root) first, then the imports folder, then the game data
+// root) first, then managed import layers and legacy assets\imports, then the game data
 std::optional<std::string> ReadGameFile(const char* name) {
     std::vector<std::filesystem::path> roots;
+    std::filesystem::path user_data;
     if (auto* runtime = rex::Runtime::instance()) {
-        roots.push_back(band3::GameWritesFolder(runtime->user_data_root()));
+        user_data = runtime->user_data_root();
+        roots.push_back(band3::GameWritesFolder(user_data));
     }
-    roots.push_back(band3::GameImportsFolder());
+    for (auto& layer : band3::GameImportLayers(user_data)) {
+        roots.push_back(std::move(layer));
+    }
     roots.push_back(band3::GameDataRoot());
     for (const auto& root : roots) {
         std::error_code ec;

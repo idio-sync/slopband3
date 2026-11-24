@@ -430,6 +430,54 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 - A loose file can also replace one object inside a scene, and add custom characters and heads:
   see [Integrations](integrations.md#scene-objects-old-meshes-and-custom-characters).
 
+## Content Import
+
+**Settings > Content Import** (available in both the launcher and in-game settings) converts
+content from your own Xbox 360 copies of **Rock Band 1** and **Rock Band 2** right on your PC,
+without sharing or downloading any game files.
+
+### Adding copies
+
+Pick **Add a copy…** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
+or `<hash>.data`), a `.iso` disc image, or an extracted Xbox 360 disc folder. Picking a folder
+holding both games adds them together. band3 never searches your drives on its own.
+
+The first time you add or import a copy, band3 asks before doing a one-time download of a pinned
+Python 3.11 runtime and NumPy (verified by SHA-256 and kept in `<user data>\runtime\`).
+
+### What each game imports
+
+- **Songs** (Rock Band 1 & 2): builds individual disc-song packages under
+  `<user data>\imports\<game>\songs\`. Any song you already have in `content_folders` (such as an
+  official Export Pack) is skipped automatically. Newly imported songs added in game appear in
+  Quickplay right away without restarting.
+- **Venues** (Rock Band 1: 41 venues including 9 theaters; Rock Band 2: 56 venues including 11
+  theaters): converts the clubs, arenas, and theaters with their crowd reactions, theater crowd
+  loops, and band-name sign fonts. Use **Settings > Gameplay > Venue** (**Venues from** and
+  **Venue**) to pick them.
+- **Characters** (Rock Band 2, requires **Clothes**): adds the 99 classic stock Rock Band 1 & 2
+  characters to the character roster (**Settings > Gameplay > Characters** and in-game).
+- **Clothes** (Rock Band 2): adds 241 classic Rock Band 2 tops, hair, hats, bandanas, and gloves
+  to the character creator's shops.
+- **In-game sounds** (Rock Band 1 & 2): builds the classic misses, overdrive, fail-out, and
+  count-in sound bank (**Settings > Audio > In-game sounds: Classic**). When both games are added,
+  Rock Band 2 supplies the shared bank.
+- **Intro & credits movies** (Rock Band 1 & 2): copies the intro cinematic and end credits videos
+  (**Settings > Videos > Game movies**).
+
+### Rebuilding, removing, and shadowed files
+
+- Each game's converted files stay isolated under `<user data>\imports\<game>\` (mounted read-only
+  between `<user data>\game\` and your Rock Band 3 game data). **Manage > Remove** deletes only
+  band3's converted folder and never touches your Xbox 360 copy.
+- When you change game-layer imports (venues, movies, sounds, clothes, characters) or rebuild
+  existing imports while the game is running, band3 stages the change and applies it cleanly at the
+  next start.
+- If you previously copied a manual drop-in into `<user data>\game\` or `assets\imports`, Content
+  Import detects those overlapping files and offers **Resolve shadowed files**, moving only the
+  shadowing files to `<user data>\imports\shadowed_backup_<date>\` while leaving your settings and
+  other mods untouched.
+
 ## Laptops and other low-powered systems
 
 An integrated GPU shares the system's memory, and its power, with the CPU. band3 does what it
