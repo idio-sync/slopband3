@@ -227,3 +227,19 @@ view captures each, `tools/ghvenue/venue_closeups.py` face/hand/upper close-ups
   in low close-ups.
 - The first portrait (gh3_meta's 32-row top) stood out over the Characters list's frame; the
   head now starts at row ~130 (`dropin.PORTRAIT_TOP`).
+
+## The ten in game (milestone 3, 2026-11-24)
+
+`dropin.py all`: 46.8 MB game folder, every glTFMilo [SUCCESS]; Rockbot's and Skeleton's
+big meshes split in two chunks (over 40 bones), Rockbot's pelvis raised 3.2 in by ownlen's floor
+check, no drum_seat needed (Travis reaches the pedal). Four 3-player songs in small_club_15
+(`Desktop\rb-imports\ghwt-work\ingame\m3`): Hayley vocals / Travis drums / Zakk guitar; Sting
+vocals / Ted bass / Jimi guitar; Billy vocals / Rockbot bass / Skeleton guitar; Jimi bass.
+Song-start heaps: main 50.5 / 48.7 / 48.6 of 127.8 MB free, char 23.3-23.6 of 30.5 MB.
+
+ghcheck (own lengths) scores: Skeleton 10, Ted 22, Jimi 38, Rockbot 39, Sting 50, Hayley 74,
+Travis 159, Ozzy 286, Zakk 552, Billy 691: the high ones are all clothes between the legs
+(Billy's skirt, Zakk's kilt/coat, Travis's shorts when seated, Ozzy's coat). blink.py: lids
+close on every face (cover 0.82-1.0; Jimi's 0 is the metric: his eyeballs are in the head mesh,
+the renders close); Hayley 0.92 on the female rest, no blink_scale needed. Rockbot and Skeleton
+have no eyes or face weights and load and play normally.
