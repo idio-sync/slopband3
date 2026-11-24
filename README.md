@@ -28,7 +28,10 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 **Playing**
 - Up to four local players, each with their own profile, band, career and save as on console
 - Two players on the same part (two guitarists, two drummers) in Quickplay
+- [Head to Head](docs/instruments.md#head-to-head-experimental) (experimental): Rock Band 1's
+  Score Duel and Tug of War for two players on the same part
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
+- Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
 - Rock Band 3 Deluxe support and built in RB3Enhanced functionality
 - Mouse and keyboard in menus: point and click, and type on the song list to search it
@@ -41,6 +44,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 **Instruments** ([details](docs/instruments.md))
 - Xbox 360 instruments and gamepads
 - PS3, Wii, PS4 and PS5 guitars, drums, keyboards and Pro Guitars through their USB dongles
+- Xbox One instruments (Windows)
 - Controllers natively detected as Rock Band or Guitar Hero, etc.
 - Electronic drum kits and MIDI keyboards, played as pro drums and keys
 - USB microphones, harmonies included
@@ -66,7 +70,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - A web page for your phone: browse the library, queue the next song, see score history, and
   download custom songs from [RhythmVerse](https://rhythmverse.co) without a restart
 - Song requests from a Discord server
-- A karaoke web page you can pull op on a second screen, tablet, etc.
+- A karaoke web page you can pull up on a second screen, tablet, etc.
 - Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Home Assistant integrations
 
 <img src="docs/images/web-song-browser.png" alt="band3's web song browser: the library with album art and part difficulties, and the song now playing" width="400"> <img src="docs/images/web-rhythmverse.png" alt="The web page's RhythmVerse tab: custom songs with their part difficulties and Download buttons" width="400">
@@ -83,9 +87,14 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 
 ![20th Century Boy in a 21:9 window: the crowd and the lit stage fill the sides, the highway and HUD at their usual size in the middle](docs/images/ultrawide.jpg)
 
-**Extra Content**
-- Missing venues, premade characters, clothing items and intro videos from Rock Band 1 and 2 importable via tools
-- Support for Guitar Hero 2 and 3 characters with more coming
+**Extra Content** ([details](docs/settings.md#content-import))
+- **Content Import** (Settings): convert your own Xbox 360 copies of Rock Band 1 and 2 on your
+  PC: their disc songs, venues (theaters included), 99 classic characters, 241 classic clothing
+  items, classic in-game sounds, and intro and credits movies
+- A character list in sections, with Recent and Favorites at the top, and any character can be
+  hidden
+- Custom characters as drop-ins, with tools for Guitar Hero II, III, Aerosmith and World Tour
+  characters (more coming)
 - Auto install option for Beatles and Green Day Rock Band venue background videos per song
 
 **Settings** ([details](docs/settings.md))
@@ -95,7 +104,6 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Optional auto update when new releases are published
 
 **Experimental**
-- Xbox One instruments (Windows)
 - Real guitars with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), played as a Pro
   Guitar
 - [VR](docs/vr.md) through OpenXR (Windows)
@@ -106,9 +114,9 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 
 | Page | Covers |
 |---|---|
-| [Settings, folders and songs](docs/settings.md) | the launcher and pause menu, folders, profiles, DLC and custom songs, music videos, mods, Steam Deck |
+| [Settings, folders and songs](docs/settings.md) | the launcher and pause menu, folders, profiles, DLC and custom songs, music videos, mods, Content Import, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting, its default and what it does |
-| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums, keyboards and guitars, mics, controller lag |
+| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums, keyboards and guitars, mics, controller lag, Head to Head |
 | [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
 | [Integrations](docs/integrations.md) | Stage Kits, the web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
