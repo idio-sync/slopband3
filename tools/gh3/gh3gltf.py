@@ -207,9 +207,17 @@ class Exporter:
         self.outfit = os.path.basename(pak_path).split(".")[0].lower()
         self.pak = pak.Pak(pak_path)
         skins = self.pak.by_ext(".skin")
-        if len(skins) != 1:
-            raise ValueError(f"{len(skins)} .skin files in {pak_path}")
+        if not skins:
+            raise ValueError(f"no .skin in {pak_path}")
+        # GH3's character paks hold one skin; Guitar Hero: Aerosmith's can add props as skins of
+        # their own (Joe Perry's talk-box tube from his mouth to the floor, JoeP_2's guitars on
+        # the guitar bones). The body is the biggest: the rest are left out.
+        skins = sorted(skins, key=lambda e: len(e.data), reverse=True)
         self.skin = gh3skin.Skin(skins[0].data)
+        for e in skins[1:]:
+            extra = gh3skin.Skin(e.data)
+            self.note(f"left out skin {e.full:#010x}: {len(extra.meshes)} meshes, "
+                      f"{sum(m.vertex_count for m in extra.meshes)} vertices (a prop beside the body)")
         self.texdicts = [gh3tex.TexDict(e.data) for e in self.pak.by_ext(".tex")]
         if skel_name:
             self.gsk = gh3skel.load(gh3_global, skel_name)

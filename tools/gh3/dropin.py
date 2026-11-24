@@ -94,6 +94,7 @@ def cloth_for(dn, mode):
 
 
 def build_outfit(pak_name, cfg):
+    gh3_meta.use(cfg["game"])       # a worker process starts on GH3's tables
     t0 = time.time()
     dn = pak_name.lower()
     res = {"dir": dn, "pak": pak_name, "prefab": gh3_meta.PREFAB.format(dn), "ok": False, "problems": []}
@@ -255,10 +256,14 @@ def face_section(results):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paks", nargs="*", help="paks from gh3_meta.ROSTER (any case); default all")
-    ap.add_argument("--work", default=DEFAULT_WORK)
+    ap.add_argument("--game", choices=sorted(gh3_meta.GAMES), default="gh3",
+                    help="gh3 (default) or gha: Guitar Hero: Aerosmith's six new characters "
+                         "(gh3_meta.GHA: prefab_gha_*, names_gha.txt, \"[GHA] Name\", its own GoD, "
+                         "extract and work folders)")
+    ap.add_argument("--work", help=f"default {DEFAULT_WORK} (gh3), gh3_meta.GHA's work (gha)")
     ap.add_argument("--out", help="default <work>/dropin")
-    ap.add_argument("--god", default=gh3_extract.DEFAULT_GOD)
-    ap.add_argument("--extract", default=gh3gltf.DEFAULT_EXTRACT)
+    ap.add_argument("--god", help="default the game's GoD")
+    ap.add_argument("--extract", help="default the game's extract folder")
     ap.add_argument("--no-extract", action="store_true", help="use what's in --extract")
     ap.add_argument("--skeleton", default=gh3gltf.DEFAULT_SKELETON, help="RB3's skeleton.milo_xbox")
     ap.add_argument("--gltfmilo", default=gh2d.DEFAULT_GLTFMILO)
@@ -283,6 +288,10 @@ def main():
     ap.add_argument("--no-ao", action="store_true", help="leave glTFMilo's white vertex colours (tools/gh2/ao.py)")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
+    g = gh3_meta.use(a.game)
+    a.work = a.work or g["work"]
+    a.god = a.god or g["god"] or gh3_extract.DEFAULT_GOD
+    a.extract = a.extract or g["extract"]
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
     roster = {p.lower(): p for p in gh3_meta.ROSTER}
     bad = [p for p in a.paks if p.lower() not in roster]
@@ -296,14 +305,18 @@ def main():
         shutil.rmtree(game)
 
     if not a.no_extract:
-        gh3_extract.extract(a.god, a.extract, gh3_extract.patterns())
+        pats = gh3_extract.patterns()
+        if g["paks"] is not None:   # the game's own character paks, then the QB and zone paks
+            pats = [f"data/compressed/pak/{p}.pak.xen" for p in g["paks"]] + \
+                   [p for p in pats if not p.startswith("data/compressed/pak/") or "/qb" in p or "/dbg" in p]
+        gh3_extract.extract(a.god, a.extract, pats)
     rows = gh3_meta.table(a.extract, paks)
     gh3_meta.write_game(rows, game, a.extract)
     if not a.paks:
-        gh2d.gh2_meta.write(os.path.join(out, "gh3_meta.json"),
+        gh2d.gh2_meta.write(os.path.join(out, f"{a.game}_meta.json"),
                             json.dumps(rows, indent=1, ensure_ascii=False).encode("utf-8"))
 
-    cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
+    cfg = {"game": a.game, "out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "reweight": a.reweight,
            "lengths": a.lengths, "hair": a.hair, "cloth": a.cloth, "ao": not a.no_ao}
     results = {}
@@ -320,9 +333,10 @@ def main():
     for r in results:
         if r["dir"] in gh3_meta.RENDER_PORTRAIT and r["ok"]:
             render_portrait(r, out, a.skeleton)
-            print(f"{r['dir']:<12} portrait rendered from the model (its photo is someone else's)")
+            print(f"{r['dir']:<12} portrait rendered from the model (its photo is someone else's, or it "
+                  f"has none)")
     val = gh2d.validate(a.validator, [r["glb"] for r in results if r.get("glb")])
-    total = gh2d.report(results, val, rows, out, title="GH3 drop-in build")
+    total = gh2d.report(results, val, rows, out, title=f"{gh3_meta.TAG} drop-in build")
     with open(os.path.join(out, "report.md"), "a", encoding="utf-8") as f:
         f.write("\n".join(face_section(results)) + "\n")
     if not a.no_sheet:

@@ -829,3 +829,24 @@ Throne side views in game: no visible sinking at 2.1-3 in (the skirt or trousers
 - Lip damping wasn't A/B tested on GH3 in game (on by default as for GH2; `--lip-damp 0` for
   the old weights).
 - The character `.qb` compression, if names/portrait paths are wanted from it.
+
+## Guitar Hero: Aerosmith (2026-11-23)
+
+Same engine and formats; `tools/gh3/dropin.py --game gha` builds its six new characters
+(gh3_meta.GHA: prefab_gha_*, names_gha.txt, "[GHA] Name"; work folder Desktop\rb-imports\gha-work,
+extract extract\x_gha). Differences found:
+
+- Skeletons: the u32 at 4 holds 0x3760 in its high half; the bone count is the low u16.
+  New skeletons (by hashed name): gh3_guitarist_joep / _bradw / _dmc, gh3_bassist_tomh,
+  gh3_singer_steventyler (128 bones), gh3_drummer_joeyk (127), gh3_singer_dmc. Unnamed: 0xcf40f9b9,
+  0xd8b66aa0 (guitarist-sized).
+- Paks can hold several skins: JoeP_1 adds his talk-box tube (mouth to floor; jaw/spine/pelvis
+  weights), JoeP_2 is JoeP_1's body plus two guitars on the guitar bones. The exporter keeps the
+  biggest skin and logs the rest.
+- The band's colour/era paks (JoeP_1_color2..6, BradW_1_*, TomH_1_*, Aero_Singer_JPPlay / _MaxKC /
+  _Nine_Lives / _Nipmuc / _Orpheum, Aero_Drummer_*) are the same mesh with other textures;
+  Singer_DMC = DMC_1's mesh, Bassist_TomH = TomH's. Aero_Singer/Aero_Drummer have no .img photo
+  (portraits rendered from the model).
+- Material template 0xa0ce5538 (Joey Kramer x3, DMC x1) and 0x4ec03414 (Joe Perry x1) are not
+  known; diffuse/normal guessed.
+- GH3's rockers are on the disc again, repacked with colours 5-7 added: not rebuilt.
