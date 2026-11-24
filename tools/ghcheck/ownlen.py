@@ -465,21 +465,31 @@ def floor(sidecar, milo, prefab, gender, tolerance=FLOOR_TOLERANCE, write=False,
 # band3 keeps RB3's pelvis height on drums (the throne doesn't move with leg length). Measured in
 # game (2026-11-23, band3 with the sidecars, small_club_15, 20th Century Boy, the drummer's bones
 # and the drum rigging's toe targets read through /execute 40 times a second for 20-25 s): the
-# hi-hat foot sits on its target (left_foot.ikhand), but the kick foot stays where the clips' FK
-# leg puts it (knee bent 123-143 degrees; right_foot.ikhand has weight 1 and stretch on, yet the
-# drum_kick clips' own R thigh/knee/ankle channels leave it there). On GH3 Midori's short legs
-# the kick toe hovered 3.45 in over the pedal and 0.9 in behind it; GH3 Casey's (her legs RB3's
-# length) 1.3 in over it (the toe joint lies inside the shoe) and 0.5 in in front.
-# So the kick foot has to come down as far as RB3's own FK foot does from the seat: the seat moves
-# down by the height of the character's FK kick toe over RB3's (median over RB3's seated drum
-# clip frames, its own lengths, RB3's seat): Midori 2.1 in (the game asks 3.45 less the toe
-# joint's 1.3 = 2.15), Casey 0.1 (game: 0). Only down, and at most SEAT_DOWN_MAX: the
-# short-legged hover was the quirk, and a seat moved up would float the hips over the throne;
-# lowering it sinks them into it, which RB3 itself does to its shorter builds (CharIKScale
-# scales the drum clips' pelvis height too) and which the seat kept at RB3's height was against
-# (Pandora 5.3 in on her own legs' scale). Forward is left alone: the offline model's
-# forward/back offsets (RB3's FK toe 4.8-6.4 in ahead of the pedal for the two women measured)
-# don't hold across characters, and the game put both toes within 0.9 in of the pedal that way.
+# hi-hat foot sits on its target (left_foot.ikhand, 0.00 in); the kick toe sits over its target
+# by the toe joint's height in the shoe on RB3-length legs (GH3 Casey 1.3 in), and also on GH3
+# Judy 1 (1.32) and Axel 1 (-0.63), but GH3 Midori's hovered 3.35-3.45 in over the pedal with
+# her leg at its full reach (hip to ankle 29.2 in throughout). The kick foot is the drum
+# rigging's pedal_right clips over the body clips, and neither an FK model of those nor of the
+# body clips reproduced the game's heights (Judy, Axel off by 2-5 in), so the move is gated on
+# reach: KICK_TOE (the kick toe target in the character's root frame, x right, y forward, z up,
+# as measured) less the toe's offset along KICK_TOE_DIR (how the game turned Midori's foot) is
+# where the ankle has to go; the leg reaches 0.95 of thigh + shin (Midori's measured), from the
+# hip as RB3's seated drum clip frames put it on the character's lengths. That over-estimates
+# the game by REACH_BIAS (Midori: median 4.9 in short offline, 3.2 from her measured hip), so
+# a character whose median shortfall less REACH_BIAS is over REACH_GATE gets the seat lowered by
+# how much higher its FK kick toe sits than RB3's on the body clips (median), at most
+# SEAT_DOWN_MAX. Offline shortfalls (less REACH_BIAS): Midori 1/2 3.04, GH2 Judy Nails 1/2 2.57,
+# GH2 Pandora 1/2 -0.30, GH3 Judy -0.35, the rest less. In game: Midori lowered 2.09 in went from
+# +3.40 to +1.35 over the pedal (RB3's own height); GH2 Judy Nails 2 lowered 2.54 in sat 0.72 in
+# under it (so she had hovered only ~0.5 in: left alone); GH3 Judy 1 lowered 3.0 and Axel 1 2.48
+# put their kick toes 1.7 and 3.1 in under it (they reach: left alone). Hence REACH_GATE between
+# Judy Nails and Midori: only Midori 1/2 move. Only down, never up or forward (a forward move put
+# GH3 Casey's toe 5.8 in past the pedal in game).
+KICK_TOE = np.array([7.2, 26.4, 1.5])
+KICK_TOE_DIR = np.array([0.13, 0.99, -0.07])
+LEG_REACH = 0.95
+REACH_BIAS = 1.6
+REACH_GATE = 2.8
 SEATED_Z = 33.0          # a drum clip frame with the pelvis higher than this stands (no pedals)
 SEAT_DOWN_MAX = 3.0      # inches the seat may sink
 SEAT_MIN = 0.5           # less than this isn't written
@@ -493,7 +503,10 @@ def kick_offset(gender, lengths, rig=None, cache=None):
     cache = cache or poses_mod.ClipCache()
     rest = rb3clip.apply_channels(rig.rest, rig._deform[gender].channel_values(0))
     own = rig.with_lengths(rest, lengths)
-    d = []
+    leg = {j: (lengths[j] if j in lengths else rest[j][3, :3]) for j in (b("R-knee"), b("R-ankle"), b("R-toe"))}
+    ankle = KICK_TOE - np.linalg.norm(leg[b("R-toe")]) * KICK_TOE_DIR / np.linalg.norm(KICK_TOE_DIR)
+    reach = LEG_REACH * (np.linalg.norm(leg[b("R-knee")]) + np.linalg.norm(leg[b("R-ankle")]))
+    d, short = [], []
     for _, _, _, vals, _, _ in poses_mod.body_poses(gender, cache, sets_per_inst=40, clips_per_set=4,
                                                      frames_per_clip=4, dircut_files=0, instruments=("drum",)):
         wr = rig.worlds(rb3clip.apply_channels(rest, vals))
@@ -501,12 +514,18 @@ def kick_offset(gender, lengths, rig=None, cache=None):
             continue
         wo = rig.worlds(rb3clip.apply_channels(own, vals))
         d.append(wr[b("R-toe")][3, :3] - wo[b("R-toe")][3, :3])
-    return np.median(np.array(d), axis=0) if d else None
+        short.append(np.linalg.norm(ankle - wo[b("R-thigh")][3, :3]) - reach)
+    if not d:
+        return None
+    return np.median(np.array(d), axis=0), float(np.median(short))
 
 
-def seat_for(offset):
-    """(forward, down) for a kick toe offset (kick_offset): down by how much higher the
-    character's toe is, at most SEAT_DOWN_MAX; None under SEAT_MIN (or a lower toe)."""
+def seat_for(offset, short):
+    """(forward, down) for a kick toe offset and reach shortfall (kick_offset): None if the leg
+    reaches the kick pedal (shortfall less REACH_BIAS under REACH_GATE); else down by how much
+    higher the character's toe is, at most SEAT_DOWN_MAX, None under SEAT_MIN."""
+    if short - REACH_BIAS <= REACH_GATE:
+        return None
     d = float(min(-offset[2], SEAT_DOWN_MAX))
     if d < SEAT_MIN:
         return None
@@ -520,19 +539,20 @@ def pedals(sidecar, gender, write=False, rig=None):
     L = lm.read(sidecar)
     if b("pelvis") not in L:
         return None
-    off = kick_offset(gender, L, rig)
-    if off is None:
+    k = kick_offset(gender, L, rig)
+    if k is None:
         return None
-    seat = seat_for(off)
-    out = {"offset": [round(float(x), 2) for x in off], "seat": seat}
+    off, short = k
+    seat = seat_for(off, short)
+    out = {"offset": [round(float(x), 2) for x in off], "short": round(short, 2), "seat": seat}
     if write:
         with open(sidecar, encoding="utf-8") as f:
             lines = [ln for ln in f.read().splitlines()
                      if not ln.startswith(("drum_seat ", "# drum_seat"))]
         if seat:
             k = next(i for i, ln in enumerate(lines) if ln.strip() == lm.MAGIC) + 1
-            lines[k:k] = [f"# drum_seat: RB3's FK kick toe lies {off[1]:+.2f} in ahead of and {off[2]:+.2f} in above this "
-                          f"character's from RB3's seat (tools/ghcheck/ownlen.py pedals)",
+            lines[k:k] = [f"# drum_seat: the kick pedal {short:.2f} in out of the leg's reach (offline); its FK kick toe {-off[2]:.2f} in over RB3's "
+                          "(tools/ghcheck/ownlen.py pedals)",
                           f"drum_seat {seat[0]:.4f} {seat[1]:.4f}"]
         with open(sidecar, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
@@ -552,7 +572,7 @@ def cmd_pedals(a):
             continue
         moved = (f"seat {r['seat'][0]:+.2f} in forward, {r['seat'][1]:+.2f} in down"
                  + (" (written)" if a.write else "") if r["seat"] else "left at RB3's seat")
-        print(f"{prefab:24s} RB3's kick toe - its own {r['offset']}: {moved}", flush=True)
+        print(f"{prefab:24s} kick pedal {r['short']:+.2f} in out of reach, RB3's toe - its own {r['offset']}: {moved}", flush=True)
 
 
 def cmd_floor(a):

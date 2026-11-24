@@ -32,10 +32,11 @@ tools/gh3/GH3_FORMAT_NOTES.md, "Lou's hooves"; he moves 1.7 in now.)
 
 `pedals` (also run by the drop-ins on each sidecar): band3 keeps RB3's seat on drums, and in
 game the kick foot stays where the drum clips' FK leg puts it (the hi-hat foot is IK'd onto its
-pedal; measured through /execute, the constants and findings are in ownlen.py). It plays RB3's
-seated drum clip frames on RB3's lengths and on the sidecar's at RB3's seat, and where the
-character's FK kick toe sits higher than RB3's (median) by 0.5 in or more, `--write` adds
-`drum_seat 0 <down>` (at most 3 in down, never up), which band3 moves the seated pelvis by.
+pedal; measured through /execute, the constants and findings are in ownlen.py). Over RB3's seated
+drum clip frames on the sidecar's lengths at RB3's seat it measures how far the kick pedal lies
+out of the leg's reach (calibrated on GH3 Midori in game); a leg that can't reach it (only Midori
+1/2) gets `drum_seat 0 <down>` from `--write`, down by how much higher its FK kick toe sits than
+RB3's (at most 3 in, never up), which band3 moves the seated pelvis by.
 
 `--lengths` poses each character on its own joint offsets (tools/gh2/lengths.py) in place of
 the deform rest's local translations, as band3 does for a custom character that ships a

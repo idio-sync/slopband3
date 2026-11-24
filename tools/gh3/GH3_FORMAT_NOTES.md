@@ -537,6 +537,10 @@ their milos are byte-identical to the rigid build's.
   554 / 5.3, 14.2; God of Rock 3062 / 1 / 7 / 7.1, 21.0 -> 606 / 0 / 3 / 5.5, 18.5. The hair
   swings a quarter to a third less, still up to 13-18 in. The rigid/simulated choices don't
   change (the rules don't depend on the spacing); the 18 rigid outfits are byte-identical.
+  In game (venue_hair.py on native view captures, 20th Century Boy): Axel 1 stretch max 2.71x
+  -> 2.30x (swing max 15.7 -> 10.5 in, nothing over the face); after: Casey 1 2.86x, 4 vertices
+  of her face-framing locks at the jaw in 3 of 12 captures (as before); Slash 1.92x, 1 vertex
+  (the rigid curtain's edge) in 8 of 10; God of Rock 2.37x, none; no draw past 3x.
 - **Slash's right front curtain stays rigid** (2026-11-23): simulated (EAR_BEHIND_EYES relaxed
   for it) it brought 34% more hair vertices into the face's box offline (743 against 554), and
   in a CharHair of its own at stiffness 0.3/0.5/0.7 (inertia 0.4/0.3/0.2) still 731/693/718: a
@@ -786,16 +790,24 @@ cannon bone rigid, the hock's angle as modelled), binds RB3's ankle at the paste
 RB3's toe at RB3's offset (nothing on it), so the hoof turns about the pastern, low as RB3's
 ankle. Lowest vertex over the standing clips: p5/median/p95 -3.04/-0.04/+1.23 -> -1.01/-0.03/
 +0.47 in, worst frame -6.3 -> -1.9 (`ownlen.py floor` raises the pelvis 1.7 in, not 6.2).
-ghcheck's leg score: see the commit. Lou 2 shares the skeleton.
+ghcheck (own lengths): Lou's score 206.6 -> 224.5 (new flagged regions at the pastern), area
+flagged at rest 65.7 -> 36.9 in2; Lou 2 298.0 -> 295.4. Lou 2 shares the skeleton. In game
+(after, native view captures, lowest hoof vertex against the stage): Lou -0.78..+0.45 in over
+10 captures, Lou 2 -0.91..+0.03 but -2.56 in one.
 
 ## Drummers' kick foot (2026-11-23)
 
-The drum seat stays RB3's (band3), and in game the kick foot stays where the clips' FK leg puts
-it while the hi-hat foot is IK'd onto its pedal (tools/ghcheck/ownlen.py, "pedals"): GH3 Midori's
-kick toe hovered 3.35-3.45 in over the pedal. The sidecar's `drum_seat <forward> <down>` (band3
-moves the seated pelvis by it) lowers the seat by how much higher the character's FK kick toe
-sits than RB3's (median over RB3's seated drum frames), at most 3 in, never up: 21 of the 42
-(Midori 2.1, Judy 3.0, Axel and God of Rock 2.5, Pandora/Judy GH2 2.5, ...).
+The drum seat stays RB3's (band3). In game (/execute, small_club_15, 20th Century Boy) the hi-hat
+foot sits on its IK target, and the kick toe over its target by the toe joint's height in the shoe
+on RB3-length legs (GH3 Casey 1.3 in), GH3 Judy 1 1.32 and Axel 1 -0.63; only GH3 Midori's
+hovered (3.35-3.45 in), her leg at full reach. No offline FK model reproduced those heights, so
+`tools/ghcheck/ownlen.py pedals` gates on the kick pedal's reach (calibrated on Midori) and lowers
+only legs that can't reach it, by how much higher the FK kick toe sits than RB3's: the sidecar's
+`drum_seat 0 <down>`, which band3 moves the seated pelvis by. Only Midori 1/2 (2.09/1.98 in): in
+game Midori's kick toe +3.40 -> +1.35 in. Tried and dropped: lowering everyone whose FK toe sits
+higher than RB3's (GH3 Judy 1 3.0 in and Axel 1 2.48 put their toes 1.7 and 3.1 in under the
+pedal; GH2 Judy Nails 2 2.54 in, 0.7 under), and moving forward (Casey's toe 5.8 in past it).
+Throne side views in game: no visible sinking at 2.1-3 in (the skirt or trousers cover the seat).
 
 ## Open
 

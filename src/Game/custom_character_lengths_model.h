@@ -30,9 +30,8 @@
 // the kit) and down (inches). A seated drummer keeps RB3's pelvis height (the
 // throne doesn't move), and the kick foot stays where the drum clips' FK leg
 // puts it, so a short-legged character's kick foot hovered over the pedal (GH3
-// Midori's 3.45 in); tools/ghcheck/ownlen.py's pedals lowers the seat by how
-// much higher its FK kick toe sits than RB3's. Without the line it sits at
-// RB3's seat.
+// Midori's 3.45 in); tools/ghcheck/ownlen.py's pedals lowers the seat of a
+// leg that can't reach the pedal. Without the line it sits at RB3's seat.
 // A malformed line is skipped and counted; a file without the magic line
 // gives nothing. Pure logic, tested in tests/custom_character_lengths_test.cpp.
 
