@@ -88,12 +88,15 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Game movies", "Finding videos"});
-    CHECK(Sections(Category::kLights) == Names{"Stage Kits", "Wi-Fi hotspot"});
-    CHECK(Sections(Category::kOnline) == Names{"Online play", "Discord song requests", "GoCentral"});
+    CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
+    CHECK(Sections(Category::kOnline) ==
+          Names{"Online play", "Connect by address", "Discord song requests", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
           Names{"Web song browser", "Scrobbling", "RB3Enhanced", "Home Assistant", "Discord"});
-    // the table has none of Advanced's: they're generated from the registry
-    CHECK(Sections(Category::kAdvanced).empty());
+    // the table's few rows for troubleshooting go first; the registry's join
+    // these sections where they share a name, or follow
+    CHECK(Sections(Category::kAdvanced) ==
+          Names{"Folders", "Controllers", "Graphics", "Native renderer", "Web song browser", "Startup"});
 }
 
 TEST_CASE("the settings once generated into More settings have places of their own") {
@@ -107,7 +110,7 @@ TEST_CASE("the settings once generated into More settings have places of their o
         {"liveless_rooms", {Category::kOnline, "Online play"}},
         {"liveless_rooms_server", {Category::kOnline, "Online play"}},
         {"http_address", {Category::kOtherApps, "Web song browser"}},
-        {"http_allow_cors", {Category::kOtherApps, "Web song browser"}},
+        {"http_allow_cors", {Category::kAdvanced, "Web song browser"}},
         {"http_allow_scripts", {Category::kOtherApps, "Web song browser"}},
     };
     for (const auto& [cvar, place] : places) {
@@ -131,7 +134,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"debug_overlay", Category::kDisplay},
         {"steam_deck_defaults", Category::kDisplay},
         {"renderer", Category::kGraphics},
-        {"vsync", Category::kGraphics},
+        {"vsync", Category::kDisplay},
         {"midi_drums", Category::kMidi},
         {"midi_keys_base_note", Category::kMidi},
         {"midi_guitar_tuning", Category::kMidi},

@@ -4,6 +4,8 @@
 #include <atomic>
 #include <bit>
 #include <cstdint>
+#include <utility>
+#include <vector>
 #include "generated/band3_init.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/settings.h"
@@ -70,6 +72,22 @@ void KeepOverrides(uint8_t* base) {
     }
 }
 
+}
+
+std::vector<std::pair<uint32_t, float>> band3::input::ScriptMovedGameLags(uint8_t* base) {
+    std::vector<std::pair<uint32_t, float>> out;
+    const uint32_t profile_mgr = g_profile_mgr.load(std::memory_order_relaxed);
+    if (!profile_mgr) return out;
+    const uint32_t rows = REX_LOAD_U32(profile_mgr + kProfileMgr_JoypadExtraLag);
+    if (!rows) return out;
+    for (uint32_t type = 0; type < kLagJoypadTypes; type++) {
+        const auto built = JoypadLagFor(type);
+        const uint32_t row = REX_LOAD_U32(rows + type * 4);
+        if (!built || !row) continue;
+        const float now = std::bit_cast<float>(REX_LOAD_U32(row + kLagGame * 4));
+        if (now != built->used[kLagGame]) out.emplace_back(type, now);
+    }
+    return out;
 }
 
 // float ProfileMgr::GetJoypadExtraLagInits(this, JoypadType, LagContext) const

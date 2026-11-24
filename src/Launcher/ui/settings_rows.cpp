@@ -265,6 +265,16 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
         if (out.empty()) out.push_back({.label = "No controllers found", .value = value});
         break;
     }
+    case Widget::kComboPair: {
+        const int current = model.PairIndex(s);
+        for (size_t i = 0; i < s.choices.size(); i++) {
+            const Choice& c = s.choices[i];
+            if (!model.Offered(c) && int(i) != current) continue;
+            out.push_back({.label = std::string(c.label), .value = std::string(c.value),
+                           .current = int(i) == current});
+        }
+        break;
+    }
     case Widget::kWindowMode: {
         const WindowMode mode = model.GetWindowMode();
         for (const auto& [m, label] : {std::pair{WindowMode::kWindowed, "Windowed"},
@@ -295,6 +305,7 @@ std::string SettingValue(const SettingsModel& model, const Setting& s, const Dev
     case Widget::kMonitor:
     case Widget::kResolution:
     case Widget::kMidiPort:
+    case Widget::kComboPair:
     case Widget::kWindowMode: return chosen().value_or(value);
     case Widget::kIntStepper:
     case Widget::kIntSlider: {
@@ -766,6 +777,7 @@ bool ApplyValue(SettingsModel& model, const Row& row, std::string_view value) {
             if (value == "borderless") return model.SetWindowMode(WindowMode::kBorderless);
             return model.SetWindowMode(WindowMode::kWindowed);
         }
+        if (s.widget == Widget::kComboPair) return model.SetPair(s, value);
         return model.Set(s.cvar, value);
     case RowKind::kControl: break;
     }

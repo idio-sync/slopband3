@@ -6,7 +6,9 @@
 //
 // The old movies sit in the game folder at videos/rb1/ and videos/rb2/, new
 // paths, as the RB1/RB2 discs name them. A setting is one of:
-//   game    the movie the game picked (Deluxe's intro setting still decides it)
+//   game    the movie the game picked (Deluxe's, which band3 has it pick)
+//   rb3     Rock Band 3's, which band3 has Deluxe pick (deluxe_settings.h)
+//   none    none, which band3 has Deluxe pick
 //   rb2     Rock Band 2's, when it's there
 //   rb1     Rock Band 1's, when it's there
 //   random  one of the game's and those there, at random

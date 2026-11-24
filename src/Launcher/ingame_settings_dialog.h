@@ -58,10 +58,9 @@ struct OnlineHost {
     // Liveless' join from outside the game's menus (liveless_join::GetStatus):
     // a LAN join's banners follow its wait for the game to go online
     std::function<ui::JoinWait()> join_wait;
-    // the overshell's LAN Play asked for LAN GAMES (true once a request), and
-    // what it does first: whether the game is online, and taking it online
-    // (online::GoOnline: an error, or empty once asked)
-    std::function<bool()> lan_play_requested;
+    // what LAN Play does first (the pause menu's, and Rooms' LAN GAMES):
+    // whether the game is online, and taking it online (online::GoOnline: an
+    // error, or empty once asked)
     std::function<bool()> game_online;
     std::function<std::string()> go_online;
     // the port this game plays online on (liveless_port)
@@ -186,7 +185,12 @@ private:
     void CloseRooms();
     // the overshell's LAN Play: the game taken online if it isn't, then the
     // Rooms menu on LAN GAMES, its Back to the game
-    void OpenLanPlay(ui::OnlineClock::time_point now);
+    // LAN GAMES' list, the game taken online first; `from_pause`: Back goes
+    // back to the pause menu
+    void OpenLanPlay(ui::OnlineClock::time_point now, bool from_pause);
+    // takes the game online for LAN Play if it isn't: true once asked; an
+    // error shows as a banner
+    bool TakeOnlineForLan(ui::OnlineClock::time_point now);
     // Discord's and Rooms' status this frame: banners, and the request box
     void PollOnline(ui::OnlineClock::time_point now);
     void SyncRequestBox(const discord_join::Status& status);

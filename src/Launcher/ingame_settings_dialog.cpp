@@ -63,7 +63,21 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             const OnlineHost& online = host_.online;
                             return (online.rooms_on && online.rooms_on()) || (online.lan_on && online.lan_on());
                         },
-                    .rooms = [this] { OpenRooms(true); },
+                    // LAN Play alone: its games, as the overshell's LAN Play did
+                    .lan_only =
+                        [this] {
+                            const OnlineHost& online = host_.online;
+                            return !(online.rooms_on && online.rooms_on()) && online.lan_on && online.lan_on();
+                        },
+                    .rooms =
+                        [this] {
+                            const OnlineHost& online = host_.online;
+                            if (!(online.rooms_on && online.rooms_on())) {
+                                OpenLanPlay(ui::OnlineClock::now(), true);
+                            } else {
+                                OpenRooms(true);
+                            }
+                        },
                     // the web page on this PC, at its RhythmVerse tab while that's on
                     .web_page_label =
                         []() -> std::string {
@@ -187,6 +201,7 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                                 CloseRooms();
                             }
                         },
+                    .go_online = [this] { return TakeOnlineForLan(ui::OnlineClock::now()); },
                     .back = [this] { CloseRooms(); },
                 });
 }
@@ -239,24 +254,25 @@ void InGameSettingsDialog::OpenRooms(bool from_pause) {
     REXLOG_INFO("Rooms menu: opened");
 }
 
-void InGameSettingsDialog::OpenLanPlay(ui::OnlineClock::time_point now) {
+bool InGameSettingsDialog::TakeOnlineForLan(ui::OnlineClock::time_point now) {
     const OnlineHost& online = host_.online;
-    if (!online.lan_on || !online.lan_on()) return;
     // as a join from the list goes online first: the overshell's Play Online,
     // which takes a moment, so the list's top line says it's on its way
-    bool going_online = false;
-    if (online.game_online && !online.game_online() && online.go_online) {
-        const std::string error = online.go_online();
-        REXLOG_INFO("LAN Play: taking the game online{}", error.empty() ? "" : ": " + error);
-        if (error.empty()) {
-            going_online = true;
-        } else {
-            banners_.Show({.key = "lan", .title = "LAN Play", .line = error, .error = true}, now);
-        }
-    }
+    if (!online.game_online || online.game_online() || !online.go_online) return false;
+    const std::string error = online.go_online();
+    REXLOG_INFO("LAN Play: taking the game online{}", error.empty() ? "" : ": " + error);
+    if (error.empty()) return true;
+    banners_.Show({.key = "lan", .title = "LAN Play", .line = error, .error = true}, now);
+    return false;
+}
+
+void InGameSettingsDialog::OpenLanPlay(ui::OnlineClock::time_point now, bool from_pause) {
+    const OnlineHost& online = host_.online;
+    if (!online.lan_on || !online.lan_on()) return;
+    const bool going_online = TakeOnlineForLan(now);
     if (screen_) screen_->CloseMeters();
     rooms_->ShowLan(view_ == View::kClosed, going_online);
-    rooms_from_pause_ = false;
+    rooms_from_pause_ = from_pause;
     SetView(View::kRooms);
     REXLOG_INFO("Rooms menu: opened on LAN games");
 }
@@ -291,8 +307,6 @@ void InGameSettingsDialog::PollOnline(ui::OnlineClock::time_point now) {
     }
     // the overshell's Invite Friends, pressed on the game thread
     if (online.rooms_requested && online.rooms_requested() && view_ != View::kRooms) OpenRooms(false);
-    // the overshell's LAN Play, likewise
-    if (online.lan_play_requested && online.lan_play_requested() && view_ == View::kClosed) OpenLanPlay(now);
 }
 
 void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {

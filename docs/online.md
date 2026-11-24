@@ -160,7 +160,8 @@ joins its band, through [Liveless](#liveless-online-play) as any other join does
 [profile](settings.md#profiles) (the name others see in the list), then restart. **Rooms**
 can stay off. **Show this game on the LAN** (`lan_play_announce`) is on by default.
 
-**Hosting:** take your game online (**LAN Play** or **Play Online** in the overshell) and
+**Hosting:** take your game online (**Play Online** in the overshell, or **LAN Play** in the
+pause menu) and
 stay in the menus. LAN Play's list says on its top line whether others can join you ("Others
 on this network can join you as <name>"), or why not. While you're online with room in your band, band3 tells the network about
 your game once a second, under player 1's name. You don't have to pick Find Online Players.
@@ -173,12 +174,11 @@ others' games then.
 **To join a game:**
 
 1. Be in the menus, not in a song.
-2. Press Start for your overshell and pick **LAN Play**, right below **Play Online** (or
-   below **Online Options** once you're online). It takes your game online if it isn't and
+2. Open the pause menu (Escape, or **PC Menu** in your overshell) and pick **LAN Play** (with
+   Rooms on, it's **Rooms**, then **LAN GAMES**). It takes your game online if it isn't and
    opens the **LAN GAMES** list. Each game shows its player's name, how many are in the
-   band and its address. **F10**, **Rooms** in the pause menu (Escape) and **Online
-   Options** → **Invite Friends** open the same Rooms menu, where it's **LAN GAMES**; with
-   Rooms off, that menu is only the LAN's.
+   band and its address. **F10** and **Online Options** → **Invite Friends** open the same
+   Rooms menu.
 3. Pick the game. A banner at the top of the screen follows the join ("Going online to
    join...", "Joining host..."). With Rock Band 3 Deluxe the join needs its standard four
    slots, as [Rooms](#liveless-rooms-joining-by-code) does.

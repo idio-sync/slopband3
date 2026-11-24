@@ -27,7 +27,7 @@ Names Without(Names entries, const std::vector<size_t>& indices) {
 
 TEST_CASE("The default list is the by-default items") {
     CHECK(DefaultList() == kDefaultList);
-    CHECK(DefaultList() == "career;training;play_a_show;music_store;options;quit;pc_menu;lan_play");
+    CHECK(DefaultList() == "career;training;play_a_show;music_store;options;quit;pc_menu");
     for (const std::string& id : SplitList(kDefaultList)) CHECK(FindItem(id) != nullptr);
     // the Deluxe-only side door found while checking names is off by default
     REQUIRE(FindItem("deluxe_settings"));
@@ -172,10 +172,10 @@ TEST_CASE("The main menu's script hides, and shows again only what it hid") {
 }
 
 TEST_CASE("The overshell's entries come out of the lists they're in") {
-    const Hidden all(true, "options;pc_menu;lan_play;power_off;quit_song;restart_song;deluxe_settings");
+    const Hidden all(true, "options;pc_menu;power_off;quit_song;restart_song;deluxe_settings");
     // a menu's options, with band3's entries in
-    const Names menu = {"overshell_return",       "overshell_register_online", "overshell_band3_lan_play",
-                        "overshell_change_character", "overshell_game_options",   "overshell_band3_pc_menu",
+    const Names menu = {"overshell_return",           "overshell_register_online", "overshell_change_character",
+                        "overshell_game_options",     "overshell_band3_pc_menu",
                         "overshell_leave",        "band3_power_off_controller"};
     CHECK(Without(menu, EntriesToRemove("options.lst", menu, all)) ==
           Names{"overshell_return", "overshell_register_online", "overshell_change_character", "overshell_leave"});

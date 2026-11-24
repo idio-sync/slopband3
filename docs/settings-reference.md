@@ -16,7 +16,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `game_data_root`<br>Game data folder | *(empty)* | text | Override game data path *Applies at the next start.* |
 | `content_folders`<br>Song folders | `songs` | text | Folders RB3 reads DLC and custom songs from, without installing them, separated by '\|'. Subfolders count too. A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) *Applies at the next start.* |
 | `user_data_root`<br>User data folder | *(empty)* | text | Override user data path *Applies at the next start.* |
-| `allow_game_relative_writes`<br>Allow writes to the game folder | `true` | `true`, `false` | Not useful to non-developers. Allows code to write to paths relative to game://. Used for generating test data to compare with original hardware. |
 
 ### Profile
 
@@ -40,15 +39,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
-
-### More settings
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `favorite_characters` | *(empty)* | text | Characters listed under Favorites at the top of the overshell's character list, as well as in their own section. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it (X on a character). A hidden character stays hidden |
-| `hidden_characters` | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
-| `party_hidden_items` | `career;training;play_a_show;music_store;options;quit;pc_menu;lan_play` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, lan_play, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
+| `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
 
 ## Gameplay
 
@@ -113,6 +104,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `frame_cap`<br>Frame rate cap | `display` | text; `display` Match the display, `auto` Just under the display, `off` Off (the console's 60), `60` 60 fps, `120` 120 fps, `144` 144 fps, `180` 180 fps, `240` 240 fps | What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their range; on a fixed-refresh display a cap under the refresh rate shows a frame twice every 1/(refresh - cap) seconds. A number of Hz (24 to 240), e.g. 117. off: the emulated console's vertical blank, paced by vsync and video_mode_refresh_rate (60 unless set). With the cap on, vsync is turned off and an unset video_mode_refresh_rate follows the cap. Without a display whose rate can be told, display and auto are off |
 | `native_present_pacing`<br>Smooth frame pacing | `true` | `true`, `false` | With the native picture shown, publish each frame to the window a steady delay after the game presented it (about the slowest recent frame's), so frames that draw quickly (with even/odd rendering, every other one) don't reach a paint together with the one before; off publishes each as soon as it's drawn, to compare. Only while the game runs under 1.5 times the display's refresh rate, frame_cap isn't auto and native_phase_lock isn't steering the cap on a display of 100 Hz or more: faster, each refresh shows the newest frame anyway, auto's variable refresh display shows each as it comes, and there the phase lock already has each frame reach the window before its paint, so the delay would only add lag. Below 100 Hz the lock keeps it, as frames vary more against the refresh |
+| `vsync`<br>VSync | `true` | `true`, `false` | Enable vertical sync |
 | `debug_overlay`<br>FPS counter | `false` | `true`, `false` | Show band3's FPS counter in a corner of the window: the game's frame rate (what frame_cap paces, and hit timing follows), coloured amber or red when it falls short of the cap's |
 | `fps_counter_style`<br>FPS counter style | `simple` | `simple` Simple, `detailed` Detailed | The FPS counter's look: simple, the game's frame rate alone; detailed, also its frame time, the rate it should hold, the window's rate (which the display's refresh rate holds back), with the native renderer how long a frame waits before it's shown, and the computer's: band3's CPU (of every core) and memory, and the GPU's load and memory (band3's on Windows, the whole GPU's on Linux) |
 | `fps_counter_corner`<br>FPS counter position | `top_left` | `top_left` Top left, `top_right` Top right, `bottom_left` Bottom left, `bottom_right` Bottom right | Which corner of the window the FPS counter sits in: top_left, top_right, bottom_left or bottom_right |
@@ -130,7 +122,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `renderer`<br>Renderer | `native` | `native` Native, `emulated` Emulated, `both` Both (debug) | What draws the picture. native: band3's own renderer alone, no emulated Xbox 360 GPU (the default on Windows, and on a Steam Deck through its presets). emulated: the emulated GPU alone (the default elsewhere). both, Native + emulated (debug): the two, F8 switching between their pictures. Native to or from the others applies at the next start. Band3/Graphics/Native applies to native and both; Band3/Graphics/Emulated and the emulated GPU's own (under GPU, there only in a run with it) to emulated and both |
-| `emulated_gpu_while_native`<br>Emulated GPU's work | `skip_draws` | `full` Everything, `skip_draws` Only what's needed, `swap_only` What the game waits on (test) | Renderer both only: what the emulated GPU still does while the native picture shows: skip_draws leaves out the game's draws nobody sees (the native renderer draws them), keeping what RB3 draws once (outfits) so F8 back shows the game's picture; full draws everything, as with the emulated picture shown. swap_only also skips clears, resolves, the flares' occlusion-test quads and the passes RB3 draws once, leaving only what the game waits on: a test and performance mode, after which F8 back to emulated may show black outfits, portraits and other stale pictures until RB3 draws them again |
 | `emulated_gpu`<br>Emulated GPU | *(empty)* | *(empty)*, `on`, `off` | Retired: set renderer instead. Read at startup for one more release: off is renderer native, on with renderer native is renderer both, on with renderer emulated stays emulated (a renderer set on the command line, or already both, wins). Then cleared *Applies at the next start.* |
 
 ### Quality
@@ -158,18 +149,15 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `rnd_sync`<br>Game frame sync | `1` | `-1` Game's pick, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
-| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue's own | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most, or Rock Band 3 Deluxe's Venue FPS), whatever the game's refresh rate, or that many fps (at most the refresh rate), over Deluxe's Venue FPS. RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
-| `vsync`<br>VSync | `true` | `true`, `false` | Enable vertical sync |
+| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue's own | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), whatever the game's refresh rate, or that many fps (at most the refresh rate), 60 for what Rock Band 3 Deluxe's Venue FPS did (band3 takes that out of Deluxe's menu and keeps Deluxe's at 30). RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
 
 ### Performance
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `native_post_effects`<br>Bloom, depth of field, motion blur | `true` | `true`, `false` | Native renderer (renderer native or both): the camera's post-processing effects, bloom (and glare), depth of field and motion blur. Off leaves them out for a slower GPU; the venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon 680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to 10.7 ms). Applies from the next frame |
-| `native_world_ahead_auto`<br>Draw ahead on integrated GPUs | `true` | `true`, `false` | Draw the world ahead (native_world_ahead) by itself on an integrated GPU (one that shares the system's memory, as a laptop's does) and on a Steam Deck: on a Radeon 680M at 1920x1200, 60 Hz, a song's post frames went from 11.1 to 6.2 ms, latency from 22.5 to 17.5 ms and repeated frames fell by a sixth, the picture the same. Not on other GPUs: a fast desktop one at 120 Hz did worse with it. native_world_ahead on draws it ahead on any GPU either way; with this off, only that does. On Linux neither does while native_upload_pipeline is on, its default. The log says which applied, with the GPU's name *Windows only.* |
-| `native_world_ahead`<br>Draw ahead on every GPU | `false` | `true`, `false` | Experimental: with RB3's even/odd rendering, draw each world frame's venue on the GPU right after that frame, without waiting for it, so the post frame after it only post-processes it and draws the track and HUD. The world's GPU time moves into the world frame's half of the pair: on a 60 Hz laptop post frames went from 14 to 8 ms and the picture's latency fell 3 to 6 ms, the picture the same. Where post frames drawn this way still run about a frame's time it skips more frames than without, so it measures both every few seconds and keeps the one that skips fewer. On draws it ahead on any GPU; off leaves it to native_world_ahead_auto, which does on an integrated GPU or a Steam Deck (a laptop's Radeon 680M at 60 Hz: 5 ms less latency, a sixth fewer repeated frames) and not on other GPUs, as on a fast desktop GPU at 120 Hz it made things worse. It sends GPU work it doesn't wait for, as the setup that once hung AMD GPUs did (not seen with this one). Not with native_present_pipeline on, or on Linux native_upload_pipeline (on by default), which wait differently *Windows only.* |
-| `native_deferred_decode_threads`<br>Texture decode threads | `2` | `0` to `3`; `0` Off | How many threads help the native renderer decode the textures and meshes a song's first frames and a camera cut show for the first time (over 4 MB of them), so it holds the last frame for less time; they sleep the rest of the time. 0 decodes them on the renderer's own thread, as before. The picture is the same either way |
+| `native_world_ahead_auto`<br>Draw ahead | `true` | `true`, `false` | Draw the world ahead (native_world_ahead) by itself on an integrated GPU (one that shares the system's memory, as a laptop's does) and on a Steam Deck: on a Radeon 680M at 1920x1200, 60 Hz, a song's post frames went from 11.1 to 6.2 ms, latency from 22.5 to 17.5 ms and repeated frames fell by a sixth, the picture the same. Not on other GPUs: a fast desktop one at 120 Hz did worse with it. native_world_ahead on draws it ahead on any GPU either way; with this off, only that does. On Linux neither does while native_upload_pipeline is on, its default. The log says which applied, with the GPU's name *Windows only.* |
+| `native_world_ahead`<br>Draw ahead on every GPU | `false` | `true`, `false` | Experimental: with RB3's even/odd rendering, draw each world frame's venue on the GPU right after that frame, without waiting for it, so the post frame after it only post-processes it and draws the track and HUD. The world's GPU time moves into the world frame's half of the pair: on a 60 Hz laptop post frames went from 14 to 8 ms and the picture's latency fell 3 to 6 ms, the picture the same. Where post frames drawn this way still run about a frame's time it skips more frames than without, so it measures both every few seconds and keeps the one that skips fewer. On draws it ahead on any GPU; off leaves it to native_world_ahead_auto, which does on an integrated GPU or a Steam Deck (a laptop's Radeon 680M at 60 Hz: 5 ms less latency, a sixth fewer repeated frames) and not on other GPUs, as on a fast desktop GPU at 120 Hz it made things worse. It sends GPU work it doesn't wait for, as the setup that once hung AMD GPUs did (not seen with this one). Not with native_present_pipeline on, or on Linux native_upload_pipeline (on by default), which wait differently |
 
 ### VR (experimental)
 
@@ -231,7 +219,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `controller_type`<br>Gamepads play as | `7` | `-1` Game's pick, `1` Vocals, `7` Guitar, `8` Drums | Instrument gamepads and the keyboard play as: -1 = don't override, 1 = vocals, 7 = guitar, 8 = drums. Instruments that report their own type (Xbox 360 instruments with input_backend = xinput, the virtual instrument) keep it *Applies at the next start.* |
 | `guitar_type`<br>Guitars play as | `auto` | `auto` Auto, `rock_band` Rock Band guitars, `guitar_hero` Guitar Hero guitars | What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero guitars, which have no effect switch. A Guitar Hero guitar played as a Rock Band one changes the effect when it's turned face up. auto can't tell on Linux, or for a guitar that isn't an Xbox 360 one; choose guitar_hero for a Guitar Hero guitar there *Applies at the next start.* |
 | `hid_instruments`<br>Other consoles' instruments | `false` | `true`, `false` | Experimental: play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
-| `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
 
 ### Menus
 
@@ -252,7 +239,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `joypad_lag`<br>Delay per controller type | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. The numbers it sets win over Rock Band 3 Deluxe's Controller Input Offsets. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
+| `joypad_lag`<br>Delay per controller type | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. It takes the place of Rock Band 3 Deluxe's Controller Input Offsets, which band3 takes out of Deluxe's menu (the offsets saved there were carried into this the first time); the numbers it sets win over any a script sets. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
 
 ### Players
 
@@ -318,7 +305,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `intro_movie`<br>Intro movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder) or random (one of those there and the game's) |
+| `intro_movie`<br>Intro movie | `game` | `game` The game's, `rb3` Rock Band 3's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them, `none` None | The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random (one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own intro setting, which band3 takes out of its menu |
 | `credits_movie`<br>End credits movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
 
 ### Finding videos
@@ -342,6 +329,14 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `pico_discovery`<br>Wireless Stage Kits | `true` | `true`, `false` | Find the RB3E Dashboard's wireless Stage Kits (Pico W) on the network, to list and test them in Settings &gt; Lights. A Pico answers whichever program found it last, so turn this off while the RB3E Dashboard runs. They follow the game through the RB3Enhanced events. Under the test harness nothing is broadcast, so the network's Picos are left alone |
 | `black_background_lights`<br>Black background | `false` | `true`, `false` | With RB3Enhanced's Black Background modifier, play in a video venue drawn black with the band hidden instead of in no venue, so the venue's lights still reach the Stage Kits. The venue still loads and draws, which costs what a venue costs |
 
+### RB3E events
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `events_enabled`<br>Send events | `false` | `true`, `false` | Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue and screen info, and RB3 Deluxe's rb3e_send_event_string data |
+| `events_target`<br>Send to | `255.255.255.255` | text | Where events are sent. 255.255.255.255 broadcasts to the local network; if receivers see nothing, use your subnet's broadcast address or one device's IP *Applies at the next start.* |
+| `events_port`<br>Events port | `21070` | `1` to `65535` | UDP port events are sent to *Applies at the next start.* |
+
 ### Wi-Fi hotspot
 
 | Setting | Default | Takes | What it does |
@@ -357,15 +352,20 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `liveless`<br>Play online | `false` | `true`, `false` | Play online with other band3 and RB3Enhanced players without Xbox Live, as RB3Enhanced's Liveless does: searching for an online game joins liveless_connect's *Applies at the next start.* |
-| `liveless_connect`<br>Game to join | `127.0.0.1` | text | The game to join when searching online: its player's address, and :port if it isn't 9103. 127.0.0.1 to host *Applies at the next start.* |
-| `liveless_external_ip`<br>Your address | *(empty)* | text | This PC's address as players joining you reach it: your public IP for players over the internet. Empty uses this PC's address on the local network *Applies at the next start.* |
-| `liveless_port`<br>Online play port | `9103` | `1024` to `65000` | The UDP port this game plays online on, which players joining you need open. RB3Enhanced's is 9103; another (9203, say) lets a second band3 on this PC join the first *Applies at the next start.* |
-| `liveless_port_mapping`<br>Open the port on the router | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP) while the game is online, as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. At start band3 only asks the router its public address; the port opens when the game goes online, and closes when it leaves online or band3 closes *Applies at the next start.* |
 | `liveless_rooms`<br>Rooms | `false` | `true`, `false` | Join friends by a room code (1-8 letters and digits) through a Liveless Rooms server (RB3Enhanced's), instead of typing an address. Needs liveless *Applies at the next start.* |
 | `liveless_rooms_server`<br>Rooms server | `rockband.idiosynchronic.com` | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). By default band3's own, rockband.idiosynchronic.com; everyone joining each other needs the same one. Logging in registers your username there *Applies at the next start.* |
 | `lan_play_announce`<br>Show this game on the LAN | `true` | `true`, `false` | Show this game on the LAN: while it's online with room in its band, band3s on the same network list it (with player 1's name) and can join it without a code. Only sent from a private address (10.x, 172.16-31.x, 192.168.x, 100.64-127.x). Needs liveless *Applies at the next start.* |
 | `lan_guest_audio`<br>LAN guests play the song too | `false` | `true`, `false` | LAN guests play the song too: a game that joined from the LAN list plays the song's audio itself instead of listening to the host's speakers. Needs liveless *Applies at the next start.* |
 | `discord_join`<br>Let Discord friends ask to join | `false` | `true`, `false` | Let Discord friends ask to join your game from your Discord profile, and join theirs: you say yes or no to each in band3. Needs discord_enabled and liveless, a public address and UDP liveless_port reachable; the friend's band3 has to be running *Applies at the next start.* |
+| `liveless_port`<br>Online play port | `9103` | `1024` to `65000` | The UDP port this game plays online on, which players joining you need open. RB3Enhanced's is 9103; another (9203, say) lets a second band3 on this PC join the first *Applies at the next start.* |
+| `liveless_port_mapping`<br>Open the port on the router | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP) while the game is online, as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. At start band3 only asks the router its public address; the port opens when the game goes online, and closes when it leaves online or band3 closes *Applies at the next start.* |
+
+### Connect by address
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `liveless_connect`<br>Game to join | `127.0.0.1` | text | The game to join when searching online: its player's address, and :port if it isn't 9103. 127.0.0.1 to host *Applies at the next start.* |
+| `liveless_external_ip`<br>Your address | *(empty)* | text | This PC's address as players joining you reach it: your public IP for players over the internet. Empty uses this PC's address on the local network *Applies at the next start.* |
 
 ### Discord song requests
 
@@ -396,7 +396,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `http_rhythmverse`<br>RhythmVerse downloads | `true` | `true`, `false` | Let the web page search RhythmVerse (rhythmverse.co) for custom songs and download the ones it hosts, or that are on MediaFire, Google Drive, Dropbox or dingorb, into a rhythmverse folder in the first of content_folders. Downloaded songs join the game without a restart, as songs bought from the Xbox store did, and band3 checks RhythmVerse for newer versions of them when it starts |
 | `http_qr_code`<br>QR code in the Music Library | `true` | `true`, `false` | Show a QR code for the web page, and its address, at the top of the Music Library, so a phone can open it by scanning the screen |
 | `http_address`<br>Who can reach it | `0.0.0.0` | text; `0.0.0.0` Your network, `127.0.0.1` This PC only | Address the web server listens on: 0.0.0.0 for the local network, 127.0.0.1 for this PC only *Applies at the next start.* |
-| `http_allow_cors`<br>Other sites (CORS) | `false` | `true`, `false` | Let web pages from other sites use the web server's API (Access-Control-Allow-Origin) |
 | `http_allow_scripts`<br>Scripts from the page | `false` | `true`, `false` | Let the web server's /execute run DTA scripts sent to it. Anyone on the local network could then run any script in the game |
 
 ### Scrobbling
@@ -414,9 +413,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `rb3e_mode`<br>RB3E mode | `true` | `true`, `false` | Tell the game's scripts RB3Enhanced is running (they see RB3E and RB3E_HAS_VERSION defined), so Rock Band 3 Deluxe turns on its RB3E features: its version line, party mode, song lookups, and clearing the song cache and restarting after an update *Applies at the next start.* |
-| `events_enabled`<br>Send events | `false` | `true`, `false` | Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue and screen info, and RB3 Deluxe's rb3e_send_event_string data |
-| `events_target`<br>Send to | `255.255.255.255` | text | Where events are sent. 255.255.255.255 broadcasts to the local network; if receivers see nothing, use your subnet's broadcast address or one device's IP *Applies at the next start.* |
-| `events_port`<br>Events port | `21070` | `1` to `65535` | UDP port events are sent to *Applies at the next start.* |
 
 ### Home Assistant
 
@@ -440,54 +436,32 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 ## Advanced
 
-### Game code
+### Folders
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `audio_idle_bypass` | `true` | `true`, `false` | Skip the game's audio effects while all they do is process silence: the microphones' pitch correction, EQ, compressor and echo while no microphone is connected, and the reverb and the other effects while nothing reaches them. Each is skipped once what it plays has stayed below -144 dB for 5 seconds (a compressor's gain must have stopped moving too: the microphones' takes about 20 seconds), runs again on the first sound that reaches it, and none is skipped while a microphone is connected. On a Ryzen 6850U laptop it saves about 1.5-1.8 ms of the audio thread's CPU a frame in a song (of 2.6-2.8) and 2 ms paused (of 2.4). Off runs every effect all the time, as the game does on a console |
-| `audio_xapo_nonblocking` | `true` | `true`, `false` | Answer the game's checks of whether each sound effect is still playing (dozens a frame, through its voice's effect parameters) with the newest result the audio thread set, instead of waiting for the audio thread's next pass to reach a sound that's starting or fading out: up to about 10 ms here, more than a frame at 120 Hz. Off waits, as the game does on a console (up to 5 ms there) |
-| `console_hair_physics` | `true` | `true`, `false` | Run the characters' hair and cloth physics (hair, beards, coats, skirts, chains, wings) as on a console at any frame rate: 30 steps a second of game time, each the size the game was tuned for, whatever frame_cap, background_fps or Rock Band 3 Deluxe's Venue FPS are, with the pose drawn between the last two steps so it moves smoothly at the frame rate shown. Also times the characters' look-at and head filters as the console's 30 polls a second. Off steps the hair once each time the game polls the venue, as before: at 120 or 240 fps that's up to 210 smaller steps a second, and the hair drags and swings about twice as far as on a console |
-| `fast_heap_search` | `true` | `true`, `false` | Linux: find where the game's memory allocations go in the guest heap by skipping each allocated region whole, rather than one page at a time as the SDK does, then let the SDK allocate there: the same place, found faster. The game's physical allocations search 512 MB of 4 KB pages mostly full near the top; on a Steam Deck that was about 40 ms of the game thread in 28 s of a song, in bursts (0.4 ms of the frame a song starts in) |
-| `fast_heap_search_check` | `false` | `true`, `false` | Linux, with fast_heap_search: run the SDK's own search for each allocation instead, and log any place it chose that fast_heap_search wouldn't have (none should). For checking fast_heap_search |
-| `fix_array_leak` | `true` | `true`, `false` | Free the copy the game's script command {array X} makes of an array X once nothing uses it. The game keeps one reference too many to each, so every copy stays in memory for good; Rock Band 3 Deluxe makes them every song (in its lyric and overdrive parsers and its settings saver), about 120 KB a song into the small-object pool and 100 KB into the main heap, which over a few hours fills the pool and splits up the main heap until a venue can't load. Off keeps every copy, as the game does on a console |
-| `fix_gold_star_leak` | `true` | `true`, `false` | Make Rock Band 3 Deluxe's gold star flash once for the track panel instead of again every song. Deluxe makes its objects (a group, two materials, an animation and two meshes for each star) the first time each song reaches five stars, and the old ones stay in the track panel for good: about 10 blocks of the main heap a song that never go away, splitting up its free space. Off makes them every song, as Deluxe does on a console |
-| `fix_ifdef_leak` | `true` | `true`, `false` | Free what a data file holds in a false #ifdef or #ifndef branch as the game skips it. The game drops those nodes without freeing them, so every read of such a file leaves one empty array behind for each array in the branch: Rock Band 3 Deluxe reads the disc's songs.dta at every song's start for its music videos, about 450 arrays (7 KB of the small-object pool) a song. Off keeps them, as the game does on a console |
-| `native_camera_shake` | `true` | `true`, `false` | Use the frame-rate independent camera shake replacement *Applies at the next start.* |
-| `native_math` | `true` | `true`, `false` | Use native C++ replacements for the game's math functions (sin, cos, pow, vector/matrix ops) |
-| `native_vorbis` | `true` | `true`, `false` | Run two parts of the game's Vorbis decoder as native code: the inverse MDCT, which turns each block of a song's audio into samples and is about a third of the decoding, and the codebook decoding, which reads the packed values each block is made from and is about a quarter. Both compute exactly what the game's own do, every sample the same. On a Ryzen 6850U laptop the inverse MDCT saves about 0.35 ms of the decode thread's CPU a frame in a song (of 1.3) and the codebook decoding about 0.25 ms more (1.0 to 0.75). Off runs the game's own |
-| `native_vorbis_check` | `false` | `true`, `false` | Run both the game's and native_vorbis's inverse MDCT and codebook decoding on every block of the songs' audio, play the game's, and log every 5 seconds how many samples and decoded values came out different and by how much (none should). For checking native_vorbis; it costs more CPU than either |
-| `preload_song_start_resources` | `true` | `true`, `false` | Keep ui/resource/fonts/instruments_icons_rings.milo loaded for the whole session, as the game keeps its other fonts from boot. Otherwise the game reads it again as each song starts, in that song's slowest frame (2.3 ms of the game's thread on a Steam Deck), which could then miss its paint. Costs one small font's memory |
-| `vr_show_all` | `false` | `true`, `false` | Experimental, for VR: draw the whole world in every camera shot, ignoring what each shot hides and what lies outside the game's camera |
+| `allow_game_relative_writes`<br>Allow writes to the game folder | `true` | `true`, `false` | Not useful to non-developers. Allows code to write to paths relative to game://. Used for generating test data to compare with original hardware. |
+
+### Controllers
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
 
 ### Graphics
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `rnd_sync`<br>Game frame sync | `1` | `-1` Game's pick, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
+| `emulated_gpu_while_native`<br>Emulated GPU's work | `skip_draws` | `full` Everything, `skip_draws` Only what's needed, `swap_only` What the game waits on (test) | Renderer both only: what the emulated GPU still does while the native picture shows: skip_draws leaves out the game's draws nobody sees (the native renderer draws them), keeping what RB3 draws once (outfits) so F8 back shows the game's picture; full draws everything, as with the emulated picture shown. swap_only also skips clears, resolves, the flares' occlusion-test quads and the passes RB3 draws once, leaving only what the game waits on: a test and performance mode, after which F8 back to emulated may show black outfits, portraits and other stale pictures until RB3 draws them again |
 | `disable_even_odd_rendering` | `false` | `true`, `false` | Process every render command each frame instead of alternating even/odd frames |
 | `fullbright` | `false` | `true`, `false` | Force materials to not use an environ, making most things fullbright. Applies to materials loaded afterwards |
-
-### Logging
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `dred` | `false` | `true`, `false` | Turn on Direct3D 12's Device Removed Extended Data at startup (Windows): if the GPU hangs, the crash trace says which command list and op it stopped at. Costs the GPU a small write per op; the test harness (band3ctl launch) turns it on |
-| `game_stall_log_ms` | `100` | `0` to `100000` | Log each of the game's frames that takes longer than this many milliseconds, with samples of the game thread's stack and what else was going on (src/stall_watch.h); at most one every two seconds. 0 = off |
-| `log_net_calls` | `false` | `true`, `false` | Log each of the game's network calls (sockets, XNet) and what it returned |
-| `log_shake_timing` | `false` | `true`, `false` | Log the game's frame time against the wall clock once a second while the camera shake runs |
-| `perf_log` | `false` | `true`, `false` | Write a performance log while it's on: a line a second to logs/perf-&lt;date&gt;-&lt;time&gt;.csv beside the executable (the window's paints, the native picture's repeated and skipped frames, the game's frame times, the renderer's worker and GPU times, and on Linux the busiest threads, CPU and GPU load, clocks, power and temperature), and each second that dropped a frame's frames to a -frames.csv beside it, to look at a session played away from the test harness, such as in a Steam Deck's Game Mode (tools/perf_log_summary.py). Turning it on starts a new log |
-
-### Memory
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `char_heap_size` | `0` | `0` to `134000000` | Character heap size in bytes, 0 = mem.dta's 32000000. At most 134000000 *Applies at the next start.* |
-| `main_heap_size` | `0` | `0` to `134000000` | Main heap size in bytes, 0 = 134000000, the most a heap can be (mem.dta's is 105000000, or 113000000 with Rock Band 3 Deluxe) *Applies at the next start.* |
-| `max_song_count` | `32000` | `3000` to `32000` | The most songs the game loads, DLC and custom songs included (Rock Band 3's is 3000, Rock Band 3 Deluxe's 8000, and 32000 Deluxe's on a PS3 with more memory) *Applies at the next start.* |
 
 ### Native renderer
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `native_deferred_decode_threads`<br>Texture decode threads | `2` | `0` to `3`; `0` Off | How many threads help the native renderer decode the textures and meshes a song's first frames and a camera cut show for the first time (over 4 MB of them), so it holds the last frame for less time; they sleep the rest of the time. 0 decodes them on the renderer's own thread, as before. The picture is the same either way |
 | `native_bc_textures` | `true` | `true`, `false` | Keep RB3's compressed textures (DXT1, DXT3, DXT5, DXN) compressed on the GPU, as BC1, BC2, BC3 and BC5, where it has those formats: the native renderer decodes a song's or a shot's new textures in a fraction of the time, and they take a quarter to an eighth of the video memory, upload and bandwidth. The picture differs only by the GPU's decoder rounding a colour by a step or two. Off decodes them to RGBA as before, to compare; applies to textures seen after the change |
 | `native_gpu_draw_profile` | `false` | `true`, `false` | With native_gpu_timestamps, also time each world draw on the GPU (a timestamp before every one) and log every 10 seconds the meshes and materials that took the most, for finding what makes the world slow. Its timestamps cost GPU time of their own, so it's off unless profiling |
 | `native_gpu_timestamps` | `false` | `true`, `false` | Time each native renderer frame's parts on the GPU (the world, its texture passes, post-processing, the overlay...) with GPU timestamps, for the slow-frame log and the test harness's numbers. Direct3D 12 and Vulkan. On costs a few dozen timestamps a frame, 0.1 to 0.2 ms of the frame's wait for the GPU, so it's off unless measuring |
@@ -558,6 +532,60 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `vr_window_quads` | `false` | `true`, `false` | With vr: the dark around the game camera's window, and the fade at each cut, as the headset compositor's layers over the eyes' picture, as before the 3D track, to compare. Off, the eyes draw them under the track, which can then reach past the window's edge and doesn't fade at cuts. Takes effect at once |
 | `vr_world_scale` | `1` | `0.1` to `100` | With vr: how much smaller the venue looks than life size, so a head's movement goes this many times as far in it. 1 = life size |
 
+### Web song browser
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `http_allow_cors`<br>Other sites (CORS) | `false` | `true`, `false` | Let web pages from other sites use the web server's API (Access-Control-Allow-Origin) |
+
+### Startup
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `deluxe_settings_taken`<br>Deluxe's settings carried over | `false` | `true`, `false` | Set by band3 the first time it starts with Rock Band 3 Deluxe after taking Deluxe's Venue FPS, FPS counter, Controller Input Offsets, intro movie and song speed out of Deluxe's menu: the ones you had changed went into background_fps, debug_overlay, joypad_lag and intro_movie then, and aren't read again |
+| `launcher` | `false` | `true`, `false` | Show the launcher at this start whatever show_launcher says. Meant for the command line (--launcher), e.g. in Steam's launch options, or the environment; a value in band3.toml is ignored, and it's cleared once read, so no save keeps it *Read as band3 starts.* |
+| `pipewire_audio` | `false` | `true`, `false` | Linux, experimental: play the game's sound and record the USB mics through PipeWire itself, in its realtime thread, instead of through SDL, with short buffers (pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about one buffer a side after it's recorded. Without PipeWire, SDL plays as before *Applies at the next start.* |
+| `pipewire_audio_frames` | `256` | `32` to `4096` | With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is 5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS) *Applies at the next start.* |
+| `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
+| `settings_reference` | *(empty)* | text | Write the settings reference (docs/settings-reference.md: every setting, its default, values and description, from this build) to this file and quit without starting the game. tools/settings_reference.py runs it *Read as band3 starts.* |
+
+### Game code
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `audio_idle_bypass` | `true` | `true`, `false` | Skip the game's audio effects while all they do is process silence: the microphones' pitch correction, EQ, compressor and echo while no microphone is connected, and the reverb and the other effects while nothing reaches them. Each is skipped once what it plays has stayed below -144 dB for 5 seconds (a compressor's gain must have stopped moving too: the microphones' takes about 20 seconds), runs again on the first sound that reaches it, and none is skipped while a microphone is connected. On a Ryzen 6850U laptop it saves about 1.5-1.8 ms of the audio thread's CPU a frame in a song (of 2.6-2.8) and 2 ms paused (of 2.4). Off runs every effect all the time, as the game does on a console |
+| `audio_xapo_nonblocking` | `true` | `true`, `false` | Answer the game's checks of whether each sound effect is still playing (dozens a frame, through its voice's effect parameters) with the newest result the audio thread set, instead of waiting for the audio thread's next pass to reach a sound that's starting or fading out: up to about 10 ms here, more than a frame at 120 Hz. Off waits, as the game does on a console (up to 5 ms there) |
+| `console_hair_physics` | `true` | `true`, `false` | Run the characters' hair and cloth physics (hair, beards, coats, skirts, chains, wings) as on a console at any frame rate: 30 steps a second of game time, each the size the game was tuned for, whatever frame_cap, background_fps or Rock Band 3 Deluxe's Venue FPS are, with the pose drawn between the last two steps so it moves smoothly at the frame rate shown. Also times the characters' look-at and head filters as the console's 30 polls a second. Off steps the hair once each time the game polls the venue, as before: at 120 or 240 fps that's up to 210 smaller steps a second, and the hair drags and swings about twice as far as on a console |
+| `fast_heap_search` | `true` | `true`, `false` | Linux: find where the game's memory allocations go in the guest heap by skipping each allocated region whole, rather than one page at a time as the SDK does, then let the SDK allocate there: the same place, found faster. The game's physical allocations search 512 MB of 4 KB pages mostly full near the top; on a Steam Deck that was about 40 ms of the game thread in 28 s of a song, in bursts (0.4 ms of the frame a song starts in) |
+| `fast_heap_search_check` | `false` | `true`, `false` | Linux, with fast_heap_search: run the SDK's own search for each allocation instead, and log any place it chose that fast_heap_search wouldn't have (none should). For checking fast_heap_search |
+| `fix_array_leak` | `true` | `true`, `false` | Free the copy the game's script command {array X} makes of an array X once nothing uses it. The game keeps one reference too many to each, so every copy stays in memory for good; Rock Band 3 Deluxe makes them every song (in its lyric and overdrive parsers and its settings saver), about 120 KB a song into the small-object pool and 100 KB into the main heap, which over a few hours fills the pool and splits up the main heap until a venue can't load. Off keeps every copy, as the game does on a console |
+| `fix_gold_star_leak` | `true` | `true`, `false` | Make Rock Band 3 Deluxe's gold star flash once for the track panel instead of again every song. Deluxe makes its objects (a group, two materials, an animation and two meshes for each star) the first time each song reaches five stars, and the old ones stay in the track panel for good: about 10 blocks of the main heap a song that never go away, splitting up its free space. Off makes them every song, as Deluxe does on a console |
+| `fix_ifdef_leak` | `true` | `true`, `false` | Free what a data file holds in a false #ifdef or #ifndef branch as the game skips it. The game drops those nodes without freeing them, so every read of such a file leaves one empty array behind for each array in the branch: Rock Band 3 Deluxe reads the disc's songs.dta at every song's start for its music videos, about 450 arrays (7 KB of the small-object pool) a song. Off keeps them, as the game does on a console |
+| `native_camera_shake` | `true` | `true`, `false` | Use the frame-rate independent camera shake replacement *Applies at the next start.* |
+| `native_math` | `true` | `true`, `false` | Use native C++ replacements for the game's math functions (sin, cos, pow, vector/matrix ops) |
+| `native_vorbis` | `true` | `true`, `false` | Run two parts of the game's Vorbis decoder as native code: the inverse MDCT, which turns each block of a song's audio into samples and is about a third of the decoding, and the codebook decoding, which reads the packed values each block is made from and is about a quarter. Both compute exactly what the game's own do, every sample the same. On a Ryzen 6850U laptop the inverse MDCT saves about 0.35 ms of the decode thread's CPU a frame in a song (of 1.3) and the codebook decoding about 0.25 ms more (1.0 to 0.75). Off runs the game's own |
+| `native_vorbis_check` | `false` | `true`, `false` | Run both the game's and native_vorbis's inverse MDCT and codebook decoding on every block of the songs' audio, play the game's, and log every 5 seconds how many samples and decoded values came out different and by how much (none should). For checking native_vorbis; it costs more CPU than either |
+| `preload_song_start_resources` | `true` | `true`, `false` | Keep ui/resource/fonts/instruments_icons_rings.milo loaded for the whole session, as the game keeps its other fonts from boot. Otherwise the game reads it again as each song starts, in that song's slowest frame (2.3 ms of the game's thread on a Steam Deck), which could then miss its paint. Costs one small font's memory |
+| `vr_show_all` | `false` | `true`, `false` | Experimental, for VR: draw the whole world in every camera shot, ignoring what each shot hides and what lies outside the game's camera |
+
+### Logging
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `dred` | `false` | `true`, `false` | Turn on Direct3D 12's Device Removed Extended Data at startup (Windows): if the GPU hangs, the crash trace says which command list and op it stopped at. Costs the GPU a small write per op; the test harness (band3ctl launch) turns it on |
+| `game_stall_log_ms` | `100` | `0` to `100000` | Log each of the game's frames that takes longer than this many milliseconds, with samples of the game thread's stack and what else was going on (src/stall_watch.h); at most one every two seconds. 0 = off |
+| `log_net_calls` | `false` | `true`, `false` | Log each of the game's network calls (sockets, XNet) and what it returned |
+| `log_shake_timing` | `false` | `true`, `false` | Log the game's frame time against the wall clock once a second while the camera shake runs |
+| `perf_log` | `false` | `true`, `false` | Write a performance log while it's on: a line a second to logs/perf-&lt;date&gt;-&lt;time&gt;.csv beside the executable (the window's paints, the native picture's repeated and skipped frames, the game's frame times, the renderer's worker and GPU times, and on Linux the busiest threads, CPU and GPU load, clocks, power and temperature), and each second that dropped a frame's frames to a -frames.csv beside it, to look at a session played away from the test harness, such as in a Steam Deck's Game Mode (tools/perf_log_summary.py). Turning it on starts a new log |
+
+### Memory
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `char_heap_size` | `0` | `0` to `134000000` | Character heap size in bytes, 0 = mem.dta's 32000000. At most 134000000 *Applies at the next start.* |
+| `main_heap_size` | `0` | `0` to `134000000` | Main heap size in bytes, 0 = 134000000, the most a heap can be (mem.dta's is 105000000, or 113000000 with Rock Band 3 Deluxe) *Applies at the next start.* |
+| `max_song_count` | `32000` | `3000` to `32000` | The most songs the game loads, DLC and custom songs included (Rock Band 3's is 3000, Rock Band 3 Deluxe's 8000, and 32000 Deluxe's on a PS3 with more memory) *Applies at the next start.* |
+
 ### Scrobbling
 
 | Setting | Default | Takes | What it does |
@@ -566,16 +594,6 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `lastfm_api_secret` | *(empty)* | text | lastfm_api_key's shared secret. band3 never writes it to its log *Applies at the next start.* |
 | `lastfm_api_url` | `https://ws.audioscrobbler.com/2.0/` | text | Last.fm's API address, which scrobbling calls (lastfm_enabled) *Applies at the next start.* |
 | `listenbrainz_api_url` | `https://api.listenbrainz.org` | text | ListenBrainz's API address, which scrobbling calls (listenbrainz_enabled) *Applies at the next start.* |
-
-### Startup
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `launcher` | `false` | `true`, `false` | Show the launcher at this start whatever show_launcher says. Meant for the command line (--launcher), e.g. in Steam's launch options, or the environment; a value in band3.toml is ignored, and it's cleared once read, so no save keeps it *Read as band3 starts.* |
-| `pipewire_audio` | `false` | `true`, `false` | Linux, experimental: play the game's sound and record the USB mics through PipeWire itself, in its realtime thread, instead of through SDL, with short buffers (pipewire_audio_frames). A monitored mic (usb_mic_monitor) reaches the speakers about one buffer a side after it's recorded. Without PipeWire, SDL plays as before *Applies at the next start.* |
-| `pipewire_audio_frames` | `256` | `32` to `4096` | With pipewire_audio, the buffer band3 asks PipeWire for, in frames at 48 kHz (256 is 5.3 ms). PipeWire won't go below its clock.min-quantum (256 on SteamOS) *Applies at the next start.* |
-| `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
-| `settings_reference` | *(empty)* | text | Write the settings reference (docs/settings-reference.md: every setting, its default, values and description, from this build) to this file and quit without starting the game. tools/settings_reference.py runs it *Read as band3 starts.* |
 
 ### Test harness
 
@@ -771,7 +789,7 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `protect_on_release` | `false` | `true`, `false` | Protect released memory to prevent accesses |
 | `protect_zero` | `true` | `true`, `false` | Protect the zero page from reads and writes *Applies at the next start.* |
 | `scribble_heap` | `false` | `true`, `false` | Scribble 0xCD into all allocated heap memory |
-| `writable_executable_memory` | `true` | `true`, `false` | Allow executable memory to be writable *Applies at the next start.* |
+| `writable_code_segments` | `false` | `true`, `false` | Enables a program to write to its own code segments in memory *Applies at the next start.* |
 
 ### Perf
 

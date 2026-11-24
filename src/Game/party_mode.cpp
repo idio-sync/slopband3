@@ -31,7 +31,6 @@ constexpr Item kItems[] = {
      "that opens the pause menu or the Instrument Lab. Escape on the keyboard still opens the "
      "pause menu.",
      true},
-    {"lan_play", "LAN Play", "Overshell", "band3's LAN Play in each player's Start menu.", true},
     {"power_off", "Turn Off Controller", "Overshell",
      "band3's Turn Off Controller in each player's Start menu, for Xbox 360 wireless "
      "controllers."},
@@ -228,7 +227,6 @@ std::string_view EntryItem(std::string_view list, std::string_view entry) {
     if (list == "options.lst") {
         if (entry == "overshell_game_options") return "options";
         if (entry == kPcMenuEntry) return "pc_menu";
-        if (entry == kLanPlayEntry) return "lan_play";
         if (entry == kPowerOffEntry) return "power_off";
         if (entry == "overshell_restart") return "restart_song";
         // the song's quit tokens (config/modes.dta's pause_menu_quit_token:

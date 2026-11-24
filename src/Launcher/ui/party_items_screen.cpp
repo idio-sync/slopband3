@@ -349,7 +349,7 @@ void PartyItemsScreen::DrawPanel(ImDrawList* dl, const Page& page, const Row* ro
         heading("Back to the default list");
         rule();
         para("Hides what party mode hides at first: Career, Training, Play a Show, the Music Store, Options, "
-             "Quit, PC Menu and LAN Play.",
+             "Quit and PC Menu.",
              color::kBody);
         break;
     case Row::kBand: break;

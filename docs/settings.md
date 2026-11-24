@@ -88,10 +88,10 @@ Settings > Display > **Smoothness** has the settings that trade lag:
   on a 60 or 120 Hz display, 144 on a 144 Hz one), and over 160 Hz turns smooth frame pacing
   off too; Y (R) then undoes it. If the game can't hold that rate, lower the cap.
 
-The **FPS counter** (`debug_overlay`, off by default) sits in a corner of the window
-(**FPS counter position**). It shows the game's frame rate, the one hit timing follows, and turns
-amber when the game falls more than 5% short of its frame rate cap, red past 20%. **FPS counter
-style** picks what it shows:
+The **FPS counter** (`debug_overlay` and `fps_counter_style`, off by default) sits in a corner
+of the window (**FPS counter position**). It shows the game's frame rate, the one hit timing
+follows, and turns amber when the game falls more than 5% short of its frame rate cap, red past
+20%. Pick what it shows:
 
 - **Simple:** the game's frame rate alone.
 - **Detailed:** also the frame time, the rate the game should hold (**Target**), the window's
@@ -115,7 +115,8 @@ stays smooth (Advanced > Game code > `console_hair_physics`, on by default).
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
 player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
 3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Instrument Lab**,
-**Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on), **RhythmVerse**
+**Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on; **LAN Play**, the
+[LAN's games](online.md#lan-play-joining-on-the-local-network), with only Play online on), **RhythmVerse**
 or **Song Browser** (with the [web page](integrations.md#web-server) on: opens it in the browser,
 at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
 
@@ -246,6 +247,14 @@ user_data` makes a portable install.
 Files the game writes to its own folder (`game:\`) go to `game` in the user data root. Rock Band
 3 Deluxe keeps its settings, modifiers and playlists there (`dx_settings.dta` and so on), so
 deleting that folder resets them.
+
+A few of Deluxe's settings are band3's instead, and band3 takes them out of Deluxe's settings
+menu so each is in one place: **Venue FPS** (band3's **Venue frame rate**, Settings > Graphics),
+Deluxe's **FPS counter** (band3's **FPS counter**, Settings > Display), **Controller Input
+Offsets** (**Delay per controller type**, Settings > Controllers), the **intro movie** (**Intro
+movie**, Settings > Music Videos) and **Song speed** (**Song speed**, Settings > Gameplay).
+Deluxe's per-instrument track speeds stay in Deluxe. The first time band3 starts with Deluxe,
+what you had changed in those Deluxe settings is carried into band3's.
 
 ## Profiles
 

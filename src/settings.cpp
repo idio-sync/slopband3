@@ -52,9 +52,11 @@ REXCVAR_DEFINE_STRING(venue_era, "mixed", "Band3/Game",
     "Applies from the next venue the game picks");
 
 REXCVAR_DEFINE_STRING(intro_movie, "game", "Band3/Videos",
-    "The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or "
-    "rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik "
-    "in the game folder) or random (one of those there and the game's)");
+    "The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's "
+    "without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from "
+    "videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random "
+    "(one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own "
+    "intro setting, which band3 takes out of its menu");
 
 REXCVAR_DEFINE_STRING(ingame_sounds, "rb3", "Band3/Audio",
     "The sounds while playing (misses, a player failing out and being saved, overdrive, the "
@@ -270,10 +272,11 @@ REXCVAR_DEFINE_BOOL(compress_character_textures, false, "Band3/Graphics",
     "characters loaded afterwards");
 
 REXCVAR_DEFINE_INT32(background_fps, 0, "Band3/Graphics",
-    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most, or "
-    "Rock Band 3 Deluxe's Venue FPS), whatever the game's refresh rate, or that many fps (at "
-    "most the refresh rate), over Deluxe's Venue FPS. RB3 counts it as if the game ran at 60, "
-    "so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60")
+    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), "
+    "whatever the game's refresh rate, or that many fps (at most the refresh rate), 60 for "
+    "what Rock Band 3 Deluxe's Venue FPS did (band3 takes that out of Deluxe's menu and keeps "
+    "Deluxe's at 30). RB3 counts it as if the game ran at 60, so at a "
+    "video_mode_refresh_rate of 120 a venue's 30 drew at 60")
     .range(0, 240);
 
 // src/Hooks/frame_pacing.h says what the cap does in place of the vblank
@@ -514,14 +517,14 @@ REXCVAR_DEFINE_STRING(favorite_characters, "", "Band3/Game",
 REXCVAR_DEFINE_BOOL(party_mode, false, "Band3/Game",
     "For a party or an event, where guests play with instruments and the host has the "
     "keyboard: hides the menu items party_hidden_items lists (by default Career, Training, "
-    "Play a Show, the Music Store, Options, Quit, PC Menu and LAN Play), and the controller "
+    "Play a Show, the Music Store, Options, Quit and PC Menu), and the controller "
     "chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. "
     "Main menu buttons change at once, the Start menu's entries the next time it opens. Off "
     "shows everything again, and keeps the list");
 
 REXCVAR_DEFINE_STRING(party_hidden_items, band3::party::kDefaultList, "Band3/Game",
     "The menu items party_mode hides, separated by ';': career, training, play_a_show, "
-    "music_store, options, quit, head_to_head, pc_menu, lan_play, power_off, quit_song, "
+    "music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, "
     "restart_song, deluxe_settings. The Party mode items screen in Settings > Game sets it. "
     "An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing");
 
@@ -551,8 +554,10 @@ REXCVAR_DEFINE_BOOL(xbox360_wireless_adapter, true, "Band3/Controllers",
 REXCVAR_DEFINE_STRING(joypad_lag, "", "Band3/Controllers",
     "Change the extra lag the game builds in per controller type, as type=ms, comma "
     "separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; "
-    "a blank part keeps the game's. The numbers it sets win over Rock Band 3 Deluxe's "
-    "Controller Input Offsets. The Instrument Lab's Lag tab shows each player's type")
+    "a blank part keeps the game's. It takes the place of Rock Band 3 Deluxe's Controller "
+    "Input Offsets, which band3 takes out of Deluxe's menu (the offsets saved there were "
+    "carried into this the first time); the numbers it sets win over any a script sets. The "
+    "Instrument Lab's Lag tab shows each player's type")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 // Band3/Controllers/MIDI drums
@@ -1747,6 +1752,12 @@ REXCVAR_DEFINE_INT32(relaunch_wait_pid, 0, "Band3/Advanced/Startup",
     "Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for "
     "this process to close before starting. Cleared once it has")
     .lifecycle(Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(deluxe_settings_taken, false, "Band3/Advanced/Startup",
+    "Set by band3 the first time it starts with Rock Band 3 Deluxe after taking Deluxe's Venue "
+    "FPS, FPS counter, Controller Input Offsets, intro movie and song speed out of Deluxe's "
+    "menu: the ones you had changed went into background_fps, debug_overlay, joypad_lag and "
+    "intro_movie then, and aren't read again");
 
 REXCVAR_DEFINE_STRING(settings_reference, "", "Band3/Advanced/Startup",
     "Write the settings reference (docs/settings-reference.md: every setting, its default, "

@@ -16,7 +16,8 @@ For contributors: [internals](dev/native-renderer-internals.md) and
 - **Emulated**: the emulated GPU. The default on other Linux machines, where the native renderer
   is untested (it runs on the Deck's Vulkan driver, RADV).
 - **Both (debug)**: both, with **F8** switching pictures. For comparing them; it costs the GPU
-  both.
+  both. It isn't in the list: set `renderer = "both"` in band3.toml, or start band3 with
+  `--renderer=both`. Settings > Advanced > Graphics then has **Emulated GPU's work**.
 
 Changing to or from Native restarts band3 at Play.
 
@@ -41,9 +42,10 @@ In Settings > Display and Settings > Graphics:
 - **Bloom, depth of field, motion blur** (`native_post_effects`, on).
 - **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
   RB3 does).
-- **Draw ahead on integrated GPUs** (`native_world_ahead_auto`, on): draws the venue ahead on
-  laptops and the Steam Deck, which cuts latency and repeated frames. **Draw ahead on every GPU**
-  (`native_world_ahead`) forces it on; on a fast discrete GPU it made things worse.
+- **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`): **Auto** (the default)
+  draws the venue ahead on a laptop's or handheld's graphics and the Steam Deck, which cuts
+  latency and repeated frames, and not on other graphics cards. **On** does it on any graphics
+  card; on a fast discrete GPU it made things worse. **Off** never does.
 
 Settings > Advanced > Native renderer has the rest, mostly for measuring: leave them at their
 defaults. The [settings reference](settings-reference.md#native-renderer) describes each, and

@@ -13,7 +13,7 @@ the test tools: [Integrations internals](dev/integrations-internals.md).
 
 ## Network events (Stage Kit, song and venue info)
 
-Turn on **Send events** (`events_enabled`, Settings > Other Apps) to send RB3Enhanced-compatible
+Turn on **Send events** (`events_enabled`, Settings > Lights > RB3E events) to send RB3Enhanced-compatible
 events over UDP: Stage Kit lighting, the song, band, venue and screen, and Rock Band 3 Deluxe's
 `rb3e_send_event_string` data. Existing receivers (Stage Kit lighting bridges, RB3E
 dashboards) work unchanged.
@@ -38,7 +38,7 @@ song's next lighting command.
 - **Wireless, Pico W** (**Wireless Stage Kits**, `pico_discovery`, on by default): the
   [RB3E Dashboard's](https://github.com/idio-sync/rb3e-stagekit-networked) Pico W firmware.
   Picos follow the game through the [network events](#network-events-stage-kit-song-and-venue-info),
-  so turn on **Send events** too (Settings > Lights says so while it's off). A Pico answers
+  so turn on **Send events** too, just below in Settings > Lights (it says so while it's off). A Pico answers
   whichever program found it last, so turn this off while the dashboard itself runs.
 
 **Wi-Fi hotspot:** where there's no Wi-Fi for the Picos to join, band3 can run its own network

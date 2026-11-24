@@ -46,7 +46,7 @@ const char* FallbackName(std::string_view token);
 // holds 6, and at most 5 elsewhere (Start on a menu), where the slot rises
 // just enough for RB3's own 5 options and a 6th row lies under the
 // overshell's bottom bar. Past what it shows the list scrolls, as in a song,
-// so the entries band3 adds (PC Menu, LAN Play, Turn Off Controller) stay in
+// so the entries band3 adds (PC Menu, Turn Off Controller) stay in
 // reach.
 inline constexpr int kMenuOptionsRows = 5;
 int OptionsRows(int scene_rows, bool in_track_mode);

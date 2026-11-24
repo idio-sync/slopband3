@@ -27,7 +27,7 @@
 //   _freestyle) and overshell_end_game (Skip Song and Quit, where songs can be
 //   skipped); Deluxe's overshell_rb3esettings ("Deluxe Settings", its
 //   dx_locale_updates.dta) in game_options.lst
-// - band3's own: PC Menu, LAN Play, Turn Off Controller
+// - band3's own: PC Menu, Turn Off Controller
 //
 // This is the part kept apart from the game, so it can be unit tested; the
 // hooks are in src/Hooks/quit_button.cpp (the main menu),
@@ -60,7 +60,7 @@ std::string DefaultList();
 // the same, spelled out for the setting's definition (src/settings.cpp);
 // the tests check it is DefaultList()
 inline constexpr const char* kDefaultList =
-    "career;training;play_a_show;music_store;options;quit;pc_menu;lan_play";
+    "career;training;play_a_show;music_store;options;quit;pc_menu";
 
 // The ids in a list, as party_hidden_items holds them: separated by ';',
 // spaces around each trimmed, empty ones and repeats dropped. Unknown ids are
@@ -137,10 +137,8 @@ inline constexpr int kMainRowHeight = 29;
 
 // The overshell ------------------------------------------------------------
 
-// band3's own entries' symbols (overshell_pc_menu.h, overshell_lan_play.h,
-// overshell_power_off.cpp)
+// band3's own entries' symbols (overshell_pc_menu.h, overshell_power_off.cpp)
 inline constexpr std::string_view kPcMenuEntry = "overshell_band3_pc_menu";
-inline constexpr std::string_view kLanPlayEntry = "overshell_band3_lan_play";
 inline constexpr std::string_view kPowerOffEntry = "band3_power_off_controller";
 
 // The item an overshell list's entry belongs to, or empty for one party mode

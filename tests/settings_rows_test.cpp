@@ -108,9 +108,7 @@ TEST_CASE("a category lists its sections' visible rows, under their labels") {
     CHECK(game[3].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Folders");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Song folders",
-                                                      "User data folder",
-                                                      "Allow writes to the game folder",
-                                                      "Settings file"});
+                                                      "User data folder", "Settings file"});
     CHECK(game[0].rows.back().kind == RowKind::kControl);
     CHECK(game[0].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on
@@ -512,15 +510,20 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
     // Advanced ends with the way there, in the launcher and in game
     for (const Where where : {Where::kLauncher, Where::kInGame}) {
         const auto advanced = CategoryRows(model, Category::kAdvanced, RowOptions{.where = where, .sdk_settings = true});
-        REQUIRE(advanced.size() == 2);
-        CHECK(advanced.front().name == "Logging");
+        // the table's own Advanced sections first (Folders, Controllers...),
+        // then the registry's Logging, then the way to the SDK's page
+        REQUIRE(advanced.size() >= 2);
+        CHECK(advanced.front().name == "Folders");
+        CHECK(advanced[advanced.size() - 2].name == "Logging");
         CHECK(advanced.back().name == "SDK");
         REQUIRE(advanced.back().rows.size() == 1);
         CHECK(advanced.back().rows[0].kind == RowKind::kControl);
         CHECK(advanced.back().rows[0].control == Control::kSdkSettings);
         CHECK(advanced.back().rows[0].label == "Every SDK setting");
         // and B from the page goes back to that row
-        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == int(advanced.front().rows.size()));
+        int before = 0;
+        for (size_t i = 0; i + 1 < advanced.size(); i++) before += int(advanced[i].rows.size());
+        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == before);
     }
     CHECK(RowIndexOf(page, Control::kSdkSettings) == -1);
 

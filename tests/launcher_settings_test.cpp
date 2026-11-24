@@ -866,8 +866,12 @@ struct GraphicsTab {
     std::optional<SettingsModel> model;
 
     GraphicsTab(const char* renderer, bool plugin = true) {
+        // and Advanced's, where the rarely needed of them went
         for (const Setting& s : SettingTable()) {
-            if (s.category != Category::kGraphics && s.category != Category::kDisplay) continue;
+            if (s.category != Category::kGraphics && s.category != Category::kDisplay &&
+                s.category != Category::kAdvanced) {
+                continue;
+            }
             f.env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
         }
         f.env.cvars["renderer"].registry_default = band3::settings::kDefaultRenderer;
@@ -898,13 +902,13 @@ struct GraphicsTab {
 
 const std::set<std::string> kEveryRenderer = {
     "monitor", "fullscreen", "resolution", "present_letterbox", "frame_cap", "renderer",
-    "rnd_sync", "background_fps", "disable_hair_shader", "disable_approximate_lights",
+    "background_fps", "disable_hair_shader", "disable_approximate_lights",
     "debug_overlay", "force_self_shadow", "launcher_style"};
 const std::set<std::string> kNativeRows = {
     "native_fill_window",       "native_view_msaa",        "native_anisotropic",
     "native_max_height",        "native_view_shadow_scale", "native_present_pacing",
-    "native_world_ahead_auto",  "native_world_ahead",      "native_deferred_decode_threads",
-    "native_post_effects",      "crt_output",              "vr"};
+    "native_world_ahead_auto",  "native_post_effects",     "crt_output",
+    "vr"};
 const std::set<std::string> kEmulatedRows = {"resolution_scale", "swap_post_effect",
                                              "anisotropic_override", "vsync",
                                              "compress_character_textures"};
@@ -920,9 +924,9 @@ std::set<std::string> Union(std::initializer_list<std::set<std::string>> sets) {
 TEST_CASE("Display and Graphics show each group only for the renderers it applies to") {
     CHECK(GraphicsTab("native").Shown() == Union({kEveryRenderer, kNativeRows}));
     CHECK(GraphicsTab("emulated").Shown() == Union({kEveryRenderer, kEmulatedRows}));
-    // both: everything, and what the emulated GPU does while the native picture shows
-    CHECK(GraphicsTab("both").Shown() ==
-          Union({kEveryRenderer, kNativeRows, kEmulatedRows, {"emulated_gpu_while_native"}}));
+    // both: everything (what the emulated GPU does while the native picture
+    // shows is Advanced's)
+    CHECK(GraphicsTab("both").Shown() == Union({kEveryRenderer, kNativeRows, kEmulatedRows}));
     // the groups have their own sections
     CHECK(SectionsOf(SettingTable(), Category::kDisplay) ==
           std::vector<std::string_view>{"Screen", "Smoothness", "Menus"});
@@ -982,18 +986,19 @@ TEST_CASE("the emulated GPU's own settings, chosen in a run without it, wait for
     CHECK_FALSE(tab.model->SectionNote(Category::kGraphics, "Effects"));
 }
 
-TEST_CASE("renderer offers native, emulated and both on Windows and Linux") {
+TEST_CASE("renderer offers native and emulated on Windows and Linux, both only once set") {
     const Setting* row = FindSetting(SettingTable(), "renderer");
     REQUIRE(row);
     REQUIRE(row->choices.size() == 3);
     GraphicsTab windows("emulated");
-    for (const Choice& c : row->choices) CHECK(windows.model->Offered(c));
     Fixture f;
     f.env.windows = false;
     SettingsModel elsewhere(SettingTable(), f.env, f.store);
     for (const Choice& c : row->choices) {
         INFO(c.value);
-        CHECK(elsewhere.Offered(c));
+        // Both, a comparison for debugging, is set in band3.toml or with --renderer
+        CHECK(windows.model->Offered(c) == (c.value != "both"));
+        CHECK(elsewhere.Offered(c) == (c.value != "both"));
     }
 }
 
@@ -1003,7 +1008,7 @@ TEST_CASE("drawing the world ahead shows on Windows only") {
     GraphicsTab linux_tab("native");
     linux_tab.f.env.windows = false;
     linux_tab.model.emplace(SettingTable(), linux_tab.f.env, linux_tab.f.store);
-    for (const char* cvar : {"native_world_ahead_auto", "native_world_ahead"}) {
+    for (const char* cvar : {"native_world_ahead_auto"}) {
         INFO(cvar);
         const Setting* row = FindSetting(SettingTable(), cvar);
         REQUIRE(row);
@@ -1127,7 +1132,15 @@ TEST_CASE("the launcher's table is consistent") {
                               "virtual_instrument", "main_heap_size", "char_heap_size"}) {
         CHECK_FALSE(FindSetting(table, debug));
     }
-    for (const auto& s : table) CHECK(s.category != Category::kAdvanced);
+    // Advanced's table rows are the few for troubleshooting, the rest generated
+    for (const auto& s : table) {
+        if (s.category != Category::kAdvanced) continue;
+        INFO(s.cvar);
+        CHECK(std::set<std::string_view>{"allow_game_relative_writes", "input_backend", "rnd_sync",
+                                         "emulated_gpu_while_native", "native_deferred_decode_threads",
+                                         "http_allow_cors", "deluxe_settings_taken"}
+                  .contains(s.cvar));
+    }
     for (const char* wanted : {"game_data_root", "user_data_root", "content_folders",
                                "show_launcher", "steam_deck_defaults", "joypad_lag"}) {
         CHECK(FindSetting(table, wanted));
@@ -1585,4 +1598,118 @@ TEST_CASE("saving adds only the SDK keys the player changed to band3.toml") {
     CHECK_FALSE(saved.contains("video_mode_refresh_rate"));
     CHECK_FALSE(saved.contains("song_speed"));
     fs::remove(file);
+}
+
+namespace {
+
+// the real table's rows for these cvars, each registered as a bool or a string
+struct PairTab {
+    Fixture f;
+    std::optional<SettingsModel> model;
+
+    explicit PairTab(std::initializer_list<std::pair<const char*, CvarFacts>> cvars) {
+        for (const auto& [name, facts] : cvars) {
+            f.env.cvars[name] = facts;
+            f.store.values[name] = facts.registry_default;
+        }
+        model.emplace(SettingTable(), f.env, f.store);
+    }
+    const Setting& Row(const char* cvar) const {
+        const Setting* row = FindSetting(SettingTable(), cvar);
+        REQUIRE(row);
+        return *row;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("the FPS counter is one choice over its two settings") {
+    PairTab tab({{"debug_overlay", Facts(ValueType::kBool, "false")},
+                 {"fps_counter_style", Facts(ValueType::kString, "simple")}});
+    const Setting& row = tab.Row("debug_overlay");
+    CHECK(row.widget == Widget::kComboPair);
+    CHECK(row.companion == "fps_counter_style");
+    CHECK(tab.Row("fps_counter_style").widget == Widget::kNone);
+    SettingsModel& m = *tab.model;
+    // off, whatever the style
+    CHECK(row.choices[size_t(m.PairIndex(row))].label == "Off");
+    tab.f.store.values["fps_counter_style"] = "detailed";
+    CHECK(row.choices[size_t(m.PairIndex(row))].label == "Off");
+    // Simple sets both; Off leaves the style as it is
+    CHECK(m.SetPair(row, "true|simple"));
+    CHECK(tab.f.store.values["debug_overlay"] == "true");
+    CHECK(tab.f.store.values["fps_counter_style"] == "simple");
+    CHECK(row.choices[size_t(m.PairIndex(row))].label == "Simple");
+    CHECK(m.SetPair(row, "true|detailed"));
+    CHECK(row.choices[size_t(m.PairIndex(row))].label == "Detailed");
+    CHECK(m.SetPair(row, "false|*"));
+    CHECK(tab.f.store.values["debug_overlay"] == "false");
+    CHECK(tab.f.store.values["fps_counter_style"] == "detailed");
+    // changed while the style isn't the default, and Reset takes both back
+    CHECK(m.IsChanged("debug_overlay"));
+    CHECK(m.Reset("debug_overlay"));
+    CHECK(tab.f.store.values["fps_counter_style"] == "simple");
+}
+
+TEST_CASE("Draw ahead is one choice over its two settings") {
+    PairTab tab({{"native_world_ahead_auto", Facts(ValueType::kBool, "true")},
+                 {"native_world_ahead", Facts(ValueType::kBool, "false")},
+                 {"renderer", Facts(ValueType::kString, "native")}});
+    const Setting& row = tab.Row("native_world_ahead_auto");
+    CHECK(row.widget == Widget::kComboPair);
+    CHECK(tab.Row("native_world_ahead").widget == Widget::kNone);
+    SettingsModel& m = *tab.model;
+    const auto label = [&] { return row.choices[size_t(m.PairIndex(row))].label; };
+    CHECK(label() == "Auto");
+    CHECK(m.SetPair(row, "false|false"));
+    CHECK(label() == "Off");
+    // On leaves the integrated setting as it is: it draws ahead either way
+    CHECK(m.SetPair(row, "*|true"));
+    CHECK(tab.f.store.values["native_world_ahead_auto"] == "false");
+    CHECK(label() == "On");
+    tab.f.store.values["native_world_ahead_auto"] = "true";
+    CHECK(label() == "On");
+    CHECK(m.SetPair(row, "true|false"));
+    CHECK(tab.f.store.values["native_world_ahead"] == "false");
+    CHECK(label() == "Auto");
+}
+
+TEST_CASE("a pair split at its bar, a missing side any value") {
+    CHECK(SplitPair("true|detailed").value == "true");
+    CHECK(SplitPair("true|detailed").companion == "detailed");
+    CHECK(SplitPair("*|true").value == kAnyValue);
+    CHECK(SplitPair("false").companion == kAnyValue);
+}
+
+TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'") {
+    for (const char* cvar : {"allow_game_relative_writes", "input_backend", "rnd_sync",
+                             "emulated_gpu_while_native", "native_deferred_decode_threads",
+                             "http_allow_cors"}) {
+        INFO(cvar);
+        const Setting* row = FindSetting(SettingTable(), cvar);
+        REQUIRE(row);
+        CHECK(row->category == Category::kAdvanced);
+    }
+    for (const char* cvar : {"events_enabled", "events_target", "events_port"}) {
+        INFO(cvar);
+        const Setting* row = FindSetting(SettingTable(), cvar);
+        REQUIRE(row);
+        CHECK(row->category == Category::kLights);
+    }
+    const Setting* vsync = FindSetting(SettingTable(), "vsync");
+    REQUIRE(vsync);
+    CHECK(vsync->section == "Smoothness");
+    CHECK(SectionsOf(SettingTable(), Category::kOnline) ==
+          std::vector<std::string_view>{"Online play", "Connect by address", "Discord song requests",
+                                        "GoCentral"});
+    // labels stay unique within a category, the table's Advanced rows included
+    for (const Category category : Categories()) {
+        std::set<std::string_view> labels;
+        for (const Setting& s : SettingTable()) {
+            if (s.category != category || s.widget == Widget::kNone) continue;
+            INFO(s.cvar);
+            const bool twin = s.renderers != kForAnyRenderer;
+            if (!twin) CHECK(labels.insert(s.label).second);
+        }
+    }
 }

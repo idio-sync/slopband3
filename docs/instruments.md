@@ -390,9 +390,9 @@ separated. It's per type, so a real Xbox instrument of the same type changes too
 | `type=ms/video/audio` | also sets the lag the calibration tests assume |
 | `8=/30/` | a blank part keeps the game's number |
 
-Rock Band 3 Deluxe's **Controller Input Offsets** (in its settings) change the same lag. Where
-`joypad_lag` sets a type's lag, it wins: Deluxe's menu shows band3's number and can't change
-it. Types `joypad_lag` leaves out are still Deluxe's to change.
+Rock Band 3 Deluxe's **Controller Input Offsets** changed the same lag. band3 takes them out of
+Deluxe's settings so there's one place for it: the first time band3 starts with Deluxe, the
+offsets you had saved there are carried into `joypad_lag`.
 
 **SDL or XInput:** through SDL (the default `input_backend`) a controller can be up to a display
 refresh behind (16.7 ms at 60 Hz; about 30 ms over Remote Desktop), since the SDK reads SDL

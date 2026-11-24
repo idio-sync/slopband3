@@ -14,17 +14,13 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Symbol.h"
-#include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/overshell_power_off.h"
-#include "src/Net/lan_play.h"
-#include "src/Net/online_hooks.h"
 #include "src/settings.h"
 
-// The overshell's PC Menu (src/Game/overshell_pc_menu.h) and LAN Play
-// (src/Game/overshell_lan_play.h): added to a player's options as the script
-// hands them to options.lst, and answered when picked, in the game's code, so
+// The overshell's PC Menu (src/Game/overshell_pc_menu.h): added to a player's
+// options as the script hands them to options.lst, and answered when picked, in the game's code, so
 // RB3's scripts and Rock Band 3 Deluxe's need nothing. The list then shows as
 // many rows as the slot's frame holds and scrolls past them
 // (overshell::OptionsRows). Party mode (src/Game/party_mode.h) takes the
@@ -135,16 +131,10 @@ uint32_t Scratch() {
     return scratch;
 }
 
-// PC Menu's and LAN Play's symbols (the interned strings), made once each
+// PC Menu's symbol (the interned string), made once
 uint32_t PcMenuSymbol(PPCContext& ctx, uint8_t* base) {
     static uint32_t symbol = 0;
     if (!symbol) symbol = band3::Symbol(ctx, base, band3::overshell::kPcMenu.data()).value(base);
-    return symbol;
-}
-
-uint32_t LanPlaySymbol(PPCContext& ctx, uint8_t* base) {
-    static uint32_t symbol = 0;
-    if (!symbol) symbol = band3::Symbol(ctx, base, band3::overshell_lan_play::kLanPlay.data()).value(base);
     return symbol;
 }
 
@@ -255,17 +245,8 @@ void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
     if (!band3::overshell::IsOvershellOptions(name, Entries(base, array))) return;
     if (hidden.Any() && SetDataArray(base, msg, true)) RemovePartyEntries(ctx, base, name, array, hidden);
 
-    // LAN Play below Play Online first, then PC Menu above Leave, each placed
-    // in the array as it is by then; neither while party mode hides it
-    const bool lan_running = band3::online::Liveless() && band3::lan::Running();
-    if (const auto index = band3::overshell_lan_play::LanPlayIndex(Entries(base, array), lan_running);
-        index && !hidden("lan_play") && InsertSymbol(ctx, base, array, *index, LanPlaySymbol(ctx, base))) {
-        static bool logged = false;
-        if (!logged) {
-            logged = true;
-            REXLOG_INFO("overshell: LAN Play added to the players' options");
-        }
-    }
+    // PC Menu above Leave, unless party mode hides it. LAN Play is PC Menu's
+    // (the pause menu's LAN Play, or Rooms' LAN Games), not an entry here.
     if (const auto index = band3::overshell::PcMenuIndex(Entries(base, array));
         index && !hidden("pc_menu") && InsertSymbol(ctx, base, array, *index, PcMenuSymbol(ctx, base))) {
         static bool logged = false;
@@ -344,9 +325,7 @@ extern "C" REX_FUNC(UIList__OnSetData) {
 
 // DataNode OvershellSlot::OnMsg(this, const UIComponentSelectMsg&): r3 is the
 // DataNode it returns, r4 this, r5 the message. PC Menu opens band3's pause
-// menu, LAN Play the Rooms menu's LAN GAMES (the UI thread takes the game
-// online first, as a join from that list does: online::GoOnline waits for
-// this thread), each with the overshell's select sound; the overshell stays
+// menu, with the overshell's select sound; the overshell stays
 // as it is, so in a song the song stays paused under it. Other picks go to
 // the slot's state as before.
 extern "C" REX_FUNC(OvershellSlot__OnMsg_825DAD58) {
@@ -356,9 +335,6 @@ extern "C" REX_FUNC(OvershellSlot__OnMsg_825DAD58) {
     if (picked == band3::overshell::kPcMenu) {
         REXLOG_INFO("overshell: PC Menu picked; opening the pause menu");
         band3::overshell::RequestPcMenu();
-    } else if (picked == band3::overshell_lan_play::kLanPlay) {
-        REXLOG_INFO("overshell: LAN Play picked; opening the LAN games");
-        band3::overshell_lan_play::RequestLanPlay();
     } else {
         __imp__OvershellSlot__OnMsg_825DAD58(ctx, base);
         return;

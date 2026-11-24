@@ -48,10 +48,10 @@
 #include "Content/live_content.h"
 #include "Content/save_import.h"
 #include "Game/SongCache.h"
-#include "Game/overshell_lan_play.h"
 #include "Game/overshell_pc_menu.h"
 #include "Groovy/groovy_sender.h"
 #include "History/score_history.h"
+#include "Hooks/deluxe_settings.h"
 #include "Hooks/frame_pacing.h"
 #include "Input/input_system.h"
 #include "Input/instrument_lab.h"
@@ -653,6 +653,8 @@ class Band3App : public rex::ReXApp {
     band3::content::StartGameSongSnapshot();
     band3::discord::Start();
     band3::scrobble::Start(path_defaults_.config_path);
+    // where Deluxe's settings band3 takes over are saved, the first start
+    band3::deluxe_settings::SetConfigPath(path_defaults_.config_path);
     // Discord song requests: running already if the launcher's settings
     // looked for bots; polls for requests from now on
     band3::requests::Start(path_defaults_.config_path);
@@ -891,7 +893,6 @@ class Band3App : public rex::ReXApp {
                       const band3::liveless_join::Status join = band3::liveless_join::GetStatus();
                       return band3::launcher::ui::JoinWait{.waiting = join.waiting, .error = join.error};
                     },
-                    .lan_play_requested = [] { return band3::overshell_lan_play::LanPlayRequested(); },
                     .game_online = [] { return band3::liveless_join::GameOnline(); },
                     .go_online = [] { return band3::online::GoOnline(); },
                     .liveless_port = [] { return band3::settings::Startup().liveless_port; },

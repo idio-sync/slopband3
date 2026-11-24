@@ -329,6 +329,7 @@ REXCVAR_DECLARE(std::string, discord_test_ipc);
 // Band3/Advanced/Startup
 REXCVAR_DECLARE(bool, launcher);
 REXCVAR_DECLARE(int32_t, relaunch_wait_pid);
+REXCVAR_DECLARE(bool, deluxe_settings_taken);
 REXCVAR_DECLARE(std::string, settings_reference);
 
 // Band3/Advanced/Retired
