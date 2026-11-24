@@ -83,9 +83,10 @@ class Entry:
 
 
 class Pak:
-    def __init__(self, path):
+    def __init__(self, path, data=None):
+        """`data`: the pak's decompressed bytes when the caller has them (GHWT's CHNK files)."""
         self.path = path
-        self.data = load(path)
+        self.data = load(path) if data is None else data
         self.entries = []
         p, i = 0, 0
         while p + 32 <= len(self.data):

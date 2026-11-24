@@ -176,6 +176,10 @@ def with_rot(rot, pos):
 
 
 class Exporter:
+    # names of the glb's stem, Mats and mesh nodes (<PREFIX>_<outfit>_m00...); GHWT's exporter
+    # (tools/ghwt/ghwtgltf.py) subclasses this with "ghwt"
+    PREFIX = "gh3"
+
     def __init__(self, pak_path, rb3, gh3_global, bind="gh3", alpha="mask", skel_name=None,
                  names=None, log=None, face_fit="eyes", eye_weight=0.5, hand_fit=True, lip_damp=0.5,
                  reweight=None, hair="rigid", cloth="rigid"):
@@ -842,7 +846,7 @@ class Exporter:
             kind = "_hair"
         elif self.skin_like.get(checksum):
             kind = "_skin"
-        return f"gh3_{self.outfit}_m{index:02d}{kind}"
+        return f"{self.PREFIX}_{self.outfit}_m{index:02d}{kind}"
 
     def light_entry(self, name, m, has_spec, gloss=1.0):
         """matlight's entry from the GH3 material's pixel-shader constants (the registers of
@@ -875,7 +879,7 @@ class Exporter:
             self.resample_cloth(prims)
         out_dir = os.path.dirname(os.path.abspath(out_glb))
         os.makedirs(out_dir, exist_ok=True)
-        stem = f"gh3_{self.outfit}"
+        stem = f"{self.PREFIX}_{self.outfit}"
 
         used = set()
         for p in prims.values():
@@ -1056,7 +1060,7 @@ class Exporter:
                     J[i, k] = jindex[j]
                     Wt[i, k] = w / s
             mi = material(checksum)
-            short = materials[mi]["name"][len(f"gh3_{self.outfit}_"):]
+            short = materials[mi]["name"][len(f"{self.PREFIX}_{self.outfit}_"):]
             node_name = mesh_node_name(f"{self.outfit}_{short}")
             attrs = {
                 "POSITION": g.accessor(pos, "VEC3", 5126, minmax=True),
@@ -1080,7 +1084,7 @@ class Exporter:
         for s, c in sorted(self.stats.items()):
             self.note(f"remap {s}: {c} influences")
         gltf = {
-            "asset": {"version": "2.0", "generator": "band3 tools/gh3/gh3gltf.py"},
+            "asset": {"version": "2.0", "generator": f"band3 tools/{self.PREFIX}/{self.PREFIX}gltf.py"},
             "scene": 0,
             "scenes": [{"name": stem, "nodes": roots + mesh_nodes}],
             "nodes": nodes,
