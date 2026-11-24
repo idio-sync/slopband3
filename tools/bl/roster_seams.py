@@ -5,6 +5,10 @@ import numpy as np
 TARGETS = {
     "doviculus": {7: .28, 8: .55, 10: .28},
     "drowned_ophelia": {12: .90},
+    # Kage's thick legs (2, 5) and arms (7, 9) tore at the knees and elbows: a wide blend
+    # took ghcheck 512 -> 371 and the rest-pose tear 89 -> 37 in2. Smoothing Mangus, or
+    # splitting the Sleeve helpers onto the clavicles, made him worse (2026-11-24).
+    "kage": {2: 3.0, 5: 3.0, 7: 3.0, 9: 3.0},
 }
 
 
