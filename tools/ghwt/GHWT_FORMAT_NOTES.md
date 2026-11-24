@@ -1,0 +1,298 @@
+# Guitar Hero World Tour (Xbox 360) characters: format notes
+
+Survey of 2026-11-23 for the GHWT half of the Guitar Hero characters pipeline (milestone 1: the ten
+whole-body "talent" models to glb; no milos, no install). GHWT is the engine generation after GH3
+(GH3_FORMAT_NOTES.md in tools/gh3); most formats are GH3's with small changes, so the readers here
+subclass or call tools/gh3's. Notes only: no GHWT data in this repo; bone names come from GHWT's
+own debug pak at run time and are cached outside the repo.
+
+## Tools (all `python -I`, venv `out/gh2venv`)
+
+| file | does |
+|---|---|
+| `extract.py` | talents, global.pak/.pab (skeletons), global_model_tex.pak (shared textures), qb.pak/.pab, dbg.pak, the shader library into `Desktop\rb-imports\extract\x_ghwt` (`--car` adds the Create-A-Rocker paks) |
+| `chnk.py` | the CHNK container (most files on the disc) |
+| `wtpak.py` | paks: GH3's reader on CHNK data, with GHWT's .pak/.pab join |
+| `names.py` | QB key -> name from dbg.pak, cached at `Desktop\rb-imports\ghwt-work\ghwt_names.txt` |
+| `wtskel.py` | skeletons (GH3's .ske), talent -> skeleton table |
+| `wtskin.py` | skinned models (.skin.xen) |
+| `wttex.py` | texture dictionaries / images; `load_global()` for global_model_tex |
+| `bone_map.json` | GHWT -> RB3 bone map (keys and our descriptions; no names) |
+| `ghwtgltf.py` | glb exporter (subclass of `gh3gltf.Exporter`; `--bind gh|rb3|retarget`) |
+| `batch.py` | all ten talents: glb + render sheets + contact sheet + report |
+| `ghwt_meta.py` | names (`[GHWT] Ozzy`, ...), genders, head-hidden BandCharDescs, portraits, `names_ghwt.txt` |
+| `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `Desktop\rb-imports\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
+
+Module names carry a `wt` prefix so they don't shadow tools/gh3's `pak`/`skin`/`tex`/`skeleton`,
+which gh3gltf imports by bare name.
+
+```
+python -I tools/ghwt/extract.py
+python -I tools/ghwt/ghwtgltf.py ozzy <work>/ozzy/prefab_ghwt_ozzy.glb
+python -I tools/ghwt/batch.py            # every talent into Desktop\rb-imports\ghwt-work
+python -I tools/gh2/render.py <glb> <png> --views front,side --focus bone_head.mesh:6 --bend bone_jaw.mesh:-20
+```
+
+## The disc
+
+GoD `4156081A\00007000\C6748DA8162BF8D77AE7.data`, 6635 loose files. Every file is padded to a
+multiple of 32 KB (the padding is zero). Talent models: `DATA/COMPRESSED/MODELS/TALENT/<name>.skin.xen`
++ `.tex.xen` for billy, hayleywilliams, jimi, ozzy, rockbot, skeleton, sting, tednugent,
+travisbarker, zakkwylde. Create-A-Rocker parts: `MODELS/CAR/MALE|FEMALE/*` (1280 files) and the
+part paks `DATA/PAK/CAS/*` (20-29 MB each).
+
+## CHNK
+
+Most files (skins, textures, paks) are a run of chunks, each 0x800-aligned in the file:
+`"CHNK"`, u32 header size 0x80, u32 compressed size, u32 offset of the next chunk from this one
+(0xFFFFFFFF on the last), u32 the next chunk's length in the file, u32 decompressed size (0x80000
+for all but the last), u32 this chunk's offset in the output, zero to 0x80. Each chunk is an
+independent raw-deflate stream (wbits -15) of at most 512 KB. Files without the magic are stored
+plain: small paks, the .pak half of a .pak/.pab pair, a few textures. Found inside
+`PAK/cas_globalpak.pak` too: `.tex` entries starting "GZ" (475A0000 ...), another wrapper, not
+looked into.
+
+## Paks
+
+GH3's 32-byte entry table unchanged (tools/gh3/pak.py). With a .pab, the pab's bytes follow the
+pak's *header* (the table, 0x1000-aligned: it runs to the first entry's data offset, 0x2000 for
+global.pak), not the stored pak file (padded to 32 KB).
+
+## Names (dbg.pak)
+
+`PAK/dbg.pak.xen`: 2680 `.dbg` files, ~97,000 `0x<key> <name>` lines: file paths, QB symbols and,
+unlike GH3's, every skeleton bone name (except the 10 finger tips). Some keys are also listed under
+names that don't hash to them (`GH_Rocker_Male_Ozzy_original` for the key of
+`c:/gh4/data/skeletons/gh_rocker_male_ozzy.ske.xen`); names.py prefers names that hash right.
+Texture keys of the talents' own textures are not listed; the shared ones hash
+`tex\...\name.dds` paths (`tex\_______Default_M_____.dds`).
+
+## QB
+
+GHWT's QB files (`PAK/qb.pak` + `.pab`, 1036 entries) are plain, not GH3's compressed character
+qb: keys and strings read directly. `scripts\create_a_rocker\car_rocker_full_body.qb` defines each
+talent: `desc_id`, `mesh 'models/Talent/Ozzy.skin'`, `skeleton GH_Rocker_Male_Ozzy`,
+`ragdoll Rag_GH_Rocker_Male_Ozzy` (the .rag in global.pak: accessory-bone physics),
+`accessory_bones Rocker_accessory_bones`, IK params per instrument, `is_female`, anim structs. The
+Skeleton talent uses the plain `GH_Rocker_Male`. (Also there: `BoneMan_Female` and
+`Debug_Face_Reskin`, the latter with `deform_mesh`, `deform_skel GH_Male_Deform` and child part
+slots: hat, hair, facial hair, face/ear accessories.)
+
+## Skeletons
+
+In `ZONES/global.pak` (+ .pab): 54 .ske, found by their short name key (`e.name`): rocker
+skeletons `GH_Rocker_Male`, `GH_Rocker_Female`, one per talent (`GH_Rocker_Male_Ozzy`, `_Billy`,
+`_Jimi`, `_Ted`, `_Travis`, `_Zakk`, `_Sting`, `_Rockbot`, `GH_Rocker_Female_Hayley`), drummer
+variants (`GH_Rocker_Male/Female_Drummer`, `_Travis_`, `_Billy_`, `_Rockbot_Drummer`), the CAR
+slider rigs `Face_deform` / `GH_Male_Deform` (78 bones: Trans/Scale/Rot helpers over a body and
+face subset), `gh3_ped(_skinny)`, a camera, a buffalo and encore props. Not in highway_skeleton.pak
+(a texture) or perm_anims (animations only).
+
+Format: GH3's (tools/gh3/skeleton.py reads it unchanged): u16 1, u16 0x30, **u16 file size**, u16
+bone count (Guitar Hero: Aerosmith's "0x3760" high half is the same size field), then the eight
+tables (names, parents, mirror keys/indices, flags, inverse binds, local translations, rotations).
+
+Rocker skeletons: 128 bones, same keys and order in all. 0 Control_Root; 1-62 body: pelvis (no
+pelvis master, unlike GH3), stomach lower/upper, chest, neck, head, collars, biceps, forearms,
+palms, thighs, knees, ankles, toes, bicep twists (top, mid), wrist twists, buttocks, thigh twists,
+fingers × 3 (tips unnamed); 63-92 face (30 bones, all parented to the head): jaw, eyes, upper and
+lower lids, mouth corners, upper lip mid/L/R/corners, lower lip mid/L/R/corners, brows (outer
+L/R, inner L/R, mid), cheeks and upper cheeks, nostrils, tongue; 93-94 foot IK; 95-111 accessories
+(ACC_Head_01..09, ACC_Torso_01..04, ACC_Legs_01..04); 112-121 guitar (body, fret, hand IK, six
+strings); 122-127 mic stand and hand IK. **The body joints are identical in every rocker
+skeleton** (male and female; positions to 0.00 in); the face bones (0.7-1.2 in apart between
+talents), the accessories' positions and parents differ per talent (Ozzy's ACC_Head_02..09 are
+four hair strands of two bones off the head; his ACC_Torso_01..04 hang off the thighs: coat
+tails). Space as GH3: metres, Y up, facing +Z, left at +X. Rest pose arms ~45° down.
+
+## Skin (.skin.xen)
+
+GH3's scene format (tools/gh3/skin.py) with three changes:
+
+- **Material**: 0x30 bytes shorter before the template: u32 key, u32 name key, 104 zero bytes,
+  +0x70 template, u32 0, +0x78 vs count/offset, ps count/offset, texture count/offset, u32 0,
+  size; +0x9C flags, +0xA4 draw order, blend (3 = alpha blend), bloom; **+0xB8 u32: bit 31 =
+  alpha test** (0x80020000 on hair cards and punch-through DXT1 parts, blend 0; the others
+  0x00020000). wtskin reports alpha-test materials as blend 3 (raw value in `blend_raw`).
+- **sMesh**: 0x70 bytes, not 0x80: sphere, +0x10 uv block, -1, -1, uv length (= vertex count ×
+  stride, header excluded), 0, +0x24 flags, +0x2B u8 uv stride, +0x2C 0x00020040, 0, +0x34
+  material, 0, +0x3C single bone (0xFF skinned), 0, +0x44 u16 index count, u16 vertex count,
+  +0x50 unknown (0x1Exx00), +0x58 index block, +0x5C vertex block, +0x64 primitive.
+- **Triangle lists** (primitive 4) on every talent mesh, no strips.
+
+uv/index/vertex blocks are GH3's (32-byte headers; colour before the UVs with flag 0x10; flag
+0x800000: a fourth UV set, stride 16, on the hands; CAFEBAB4 pieces of 1/2/3 weights with bone
+indices into the skeleton; 32-byte vertices ending BAADF00D). Winding agrees with the normals on
+99.6-100% of Ozzy's triangles. The talents: 8-16 meshes, 7.7-12.7 k vertices, 9.7-18.7 k triangles (Ozzy
+15 meshes, 12,729 vertices, 18,686 triangles). No skeleton reference in the skin; the QB assigns it.
+
+Templates (QB keys, GH3's names): SkinShader 852105c8 (72 materials over the ten), _VertexColor
+acd09a98 (24), SkinShaderEnvMap 96a8d9b5 (18), its _VertexColor 9c2d3c81 (2, Rockbot), hair
+6f3f03f3 (10), and 4ec03414 (2: Ozzy's and Jimi's hands; also Joe Perry's in GHA). All list
+normal (DXN), diffuse, specular first (checked on Ozzy's decoded maps); EnvMap adds the env
+texture 7a3dd394, the hands a 64x64 DXT5. The skin templates' pixel constants have 11 (EnvMap 14)
+entries; from the values they look like GH3's registers starting at c1 (ps[0] the material
+colour, ps[6] the specular power 5-100, ps[7] the specular colour): ghwtgltf shifts them for
+matlight. Unverified against the shader library (DATA/FXFILES/MaterialLibrary.bin.xen holds the
+effects' parameter names, no D3DX constant tables). The hair template's constants are GH3's.
+
+## Textures
+
+`.tex.xen` = GH3's dictionary in CHNK; tools/gh3/tex.py reads it (mip chains of small textures
+sit before their mip 0; the reader's rule copes). Talent dictionaries hold their own textures
+only: **the shared ones are in `PAK/global_model_tex.pak.xen`** (35 textures): the mouth/teeth set
+(3fcc8b60 normal, 757c93c1 diffuse, d729d3b1 specular), lash/brow normal 0c927993 and specular
+fd99221e / dec273cb, the eyes' normal 82ad1725 and specular 1add4416, the env "cube" 7a3dd394
+(32x32 ARGB), and further skin/mouth sets (0d30597d/478041dc/95400a4e, 84a30674/ce131ed5/1cd35547).
+One entry there (f82ce939) has a fetch constant GH3's reader can't size (a cube map): skipped.
+Only Travis's 9fc3e78d (an env slot) isn't found anywhere searched.
+
+## Bone map (bone_map.json)
+
+85 of the 128 bones map (80 on weights per talent with faces; Rockbot 53, Skeleton 58): body
+as GH3's (Stomach_Lower/Upper/Chest → spine1/2/3, Collar → clavicle, Bicep → upperArm, bicep
+twists top/mid → upperTwist1/2, wrist twist → foreTwist2, Split_Ass → butt, fingers Base/Mid/tip
+→ 01/02/03), thigh twists fold into the thighs. Face, by the user's rules (2026-11-23):
+
+| GHWT | RB3 |
+|---|---|
+| Jaw, Eye L/R, Head, Neck | jaw, L/R-eye, head, neck |
+| Eyelid_Upper / _Lower L/R | L/R-lid-blink / L/R-eyelid-low-blink (as GH3's map) |
+| Mouth L/R | L/R-lipcorner |
+| Lip_Upper_Corner L/R (fold) | L/R-lipcorner (nearest upper-lip neighbour: the mouth corner 0.42-0.47 in, the lip side 0.37-0.52; a near tie, the corner on 8 of 11 skeletons) |
+| Lip_Upper L/R, Lip_Upper_Mid | liptop_left/right, liptop_mid |
+| Lip_Lower_Corner L/R (fold) | lowlip_left/right (its lower-lip neighbour) |
+| Lip_Lower L/R, Lip_Lower_Mid | lowlip_left/right, lowlip_mid |
+| Brow L/R (outer) | L/R-brow3 |
+| Brow_Mid L/R (inner) | L/R-brow1 |
+| Brow_Mid | brow-mid |
+| — | L/R-brow2 unweighted |
+| Tongue (fold) | jaw |
+| Cheek, Cheek_Upper L/R, Nostrils | not ported: folded into the head (RB3's cheek, cheek2, crease, nose stay unweighted) |
+
+Brows by nearest position with the faces scaled to RB3's eye spacing (GHWT eyes are 2.1-2.75 in
+apart, RB3's 2.78): outer → brow3 on 8 of 11 rocker skeletons (brow2 on the rest), inner → brow1
+on 7 (brow2 on 4). `fold` bones don't place their RB3 joint (`Exporter.gh3_twin` skips them).
+Accessory bones fold into their mapped ancestor (head hair into the head, Ozzy's coat tails into
+the thighs); guitar, mic and IK bones carry no weight.
+
+## Binds
+
+`gh` (gh3gltf's "gh3" bind, its defaults): face fit eyes (head joint moves 0.13-1.13 in: Ozzy 0.62,
+Hayley 1.13), eye weight 0.5, lip damp 0.5, hand fit (Ozzy's palm x1.04 long, x1.07 wide: GHWT
+hands are close to RB3's). Gender rest: Hayley female, the rest male. Hair/cloth rigid.
+
+## Create-A-Rocker / story characters (not ported)
+
+The GH3-era rockers (Axel, Judy, Lars, ...) are no longer whole-body models: they are presets in
+`scripts\guitar\guitar_band_preset_profiles.qb` (`Preset_Musician_Profiles_*`): `cas_body
+GH4_CAR_Male` (the shared CAR body/head, `MODELS/CAR/MALE/car_male_body.skin` + `_def.skin`), the
+head-shape slider values (FaceFullness, JawScale, ChinSize, NoseTip, EyeDistance, BrowPosition,
+...: applied through Face_deform / GH_Male_Deform's bones), `additional_bone_transforms` (scale
+and translation of neck, chest, stomach, collars, biceps, forearms, palms, ankles), and parts by
+`desc_id` (`M_Metl_Hair_Axel`, `M_Metl_Torso_Axel2`, `M_Metl_Legs_Axel2`, shoes, wrist accessories,
+eye colour) from `DATA/PAK/CAS/cas_male_*pak` and `MODELS/CAR/*`. So a story character = CAR head +
+face sliders + parts; there are no per-character heads. Porting one needs the deform rig applied
+to the CAR body skin, the parts assembled, and the CAR texture layers (`cag_layers.qb`, tattoos)
+composited.
+
+## Ozzy in game (milestone 2, 2026-11-24)
+
+`python -I tools/ghwt/dropin.py ozzy` (gh bind, reweight "hair", AO, matlight, own lengths, a
+portrait rendered from the model, head-hidden description, `names_ghwt.txt` "[GHWT] Ozzy"):
+5.8 MB milo, 15 meshes / 15 Mats / 45 Texs, no glTFMilo warnings, validator clean. The
+`.lengths` sidecar has 28 joints; band3 logs "posed on its own bone lengths (28 joints)".
+
+Checked in main's build (rebuilt for the drop-in hooks), a test profile of its own
+(`out/ghwt_test_user_data`), small_club_15, ¡Olé! on guitar and on vocals (autoplay), 14 native
+view captures each, `tools/ghvenue/venue_closeups.py` face/hand/upper close-ups
+(`Desktop\rb-imports\ghwt-work\ingame`):
+
+- Eyes sit in the sockets with irises showing, the lids blink (ghcheck/blink.py: pivot 0.32-0.40
+  in from the eyeball centre, slide 0.01-0.02 in, the closed lids hide 72% of the eyeball, no
+  poke). The mouth opens straight with teeth and the mouth bag textured (the shared
+  global_model_tex maps) on vocals. The jaw-open skew in `render.py --bend bone_jaw.mesh` sheets
+  is the render tool's: it aims a bend at the first largest child, bone_lowlip_left, so its
+  axis tilts ~8 degrees.
+- Hands: on the neck and strings, round the mic and stand; rings follow the fingers.
+- Coat tails: GHWT hangs them on accessory bones off the thighs, folded into the thighs here;
+  when a knee lifts the panel follows the thigh and the cloth between the legs stretches
+  (ghcheck's worst regions, ozzy_m09 [pelvis/spine1], [L-butt/L-thigh]; in game the jeans
+  crotch and coat edges reach 12-22x). Moving that weight to the pelvis (`--coat-pelvis`) made
+  it worse (ghcheck 286 -> 311 at 0.5, 451 at 1.0: the legs pass through the coat); left at 0.
+  Needs the coat simulated (GHWT's own .rag ragdolls).
+- Brows: outer3 (nearest position) and Deluxe's outer2 score the same in ghcheck (face 14.9);
+  kept outer3. The brow card's alpha reads as speckle above the eyes, as in GHWT.
+- The necklace (a chain card round the neck, alpha-cut, env-mapped) reads as a wide metal band
+  in low close-ups.
+- The first portrait (gh3_meta's 32-row top) stood out over the Characters list's frame; the
+  head now starts at row ~130 (`dropin.PORTRAIT_TOP`).
+
+## The ten in game (milestone 3, 2026-11-24)
+
+`dropin.py all`: 46.8 MB game folder, every glTFMilo [SUCCESS]; Rockbot's and Skeleton's
+big meshes split in two chunks (over 40 bones), Rockbot's pelvis raised 3.2 in by ownlen's floor
+check, no drum_seat needed (Travis reaches the pedal). Four 3-player songs in small_club_15
+(`Desktop\rb-imports\ghwt-work\ingame\m3`): Hayley vocals / Travis drums / Zakk guitar; Sting
+vocals / Ted bass / Jimi guitar; Billy vocals / Rockbot bass / Skeleton guitar; Jimi bass.
+Song-start heaps: main 50.5 / 48.7 / 48.6 of 127.8 MB free, char 23.3-23.6 of 30.5 MB.
+
+ghcheck (own lengths) scores: Skeleton 10, Ted 22, Jimi 38, Rockbot 39, Sting 50, Hayley 74,
+Travis 159, Ozzy 286, Zakk 552, Billy 691: the high ones are all clothes between the legs
+(Billy's skirt, Zakk's kilt/coat, Travis's shorts when seated, Ozzy's coat). blink.py: lids
+close on every face (cover 0.82-1.0; Jimi's 0 is the metric: his eyeballs are in the head mesh,
+the renders close); Hayley 0.92 on the female rest, no blink_scale needed. Rockbot and Skeleton
+have no eyes or face weights and load and play normally.
+
+## Hair and cloth physics (milestone 4, 2026-11-24)
+
+`dropin.py` defaults (`--hair/--cloth auto`, `--leg-smooth -1`): `HAIR_AUTO` {Ozzy, Hayley, Ted},
+`CLOTH_AUTO` {Ted}, `LEG_SMOOTH` {Billy 2, Ozzy 7, Travis 12, Zakk 7}. Everything else rigid.
+
+- **Hair** reuses gh3gltf's `--hair physics` (strands re-rooted 1 in below the eyes, crown
+  rigid, GH3_SEG / smoothing, face-framing locks rigid). Simulated back strands: Ozzy 2, Hayley 2,
+  Ted 2; their side locks stay rigid (in front of the ears). Jimi (afro on skin-template meshes,
+  never below the root), Sting/Travis (short, stands up), Rockbot (metal, skin-shaded),
+  Zakk (beard and hair start below the root level: beard chains) stay rigid by the GH3 rules.
+  clothsim (30 steps/s): strand vertices inside the body vs rigid Ozzy 70/99 (guitar), 93/109
+  (drums); Hayley 31/29, 67/85; Ted 21/23, 23/30; stretch max 2-4x, faces > 3x 0-3, no
+  hair ahead of the face beyond the rigid build's.
+- **Cloth as CharHair strands** (`ghwtgltf.resample_cloth`: panel chains on the pelvis/legs,
+  waist joints for knee-hung panels, strands on the pelvis, CLOTH_KIND_PHYSICS cape 0.15/0.45):
+  tried on Billy, Zakk, Ozzy, Jimi, Sting. The panels hang by the thighs and knees in GHWT and
+  their vertices are blended with the legs, so a pelvis-rooted strand pulls them off the leg:
+  ghcheck Ozzy 286 -> 451, Billy 691 -> 1227, Zakk 552 -> 596. Off for all but Ted's
+  loincloth/back panel (ACC_Legs chain on the pelvis: 22 -> 24, clothsim inside 21/23 vs rigid).
+  Chest/stomach accessory chains (Jimi, Sting, Ted, Zakk necklaces and lapels) stay rigid
+  (`CLOTH_ON`).
+- **Leg smoothing** (`--leg-smooth N`, `_smooth_panels`): what fixed the tearing. The pelvis,
+  spine1, thigh and knee weights spread over the panel vertices and 3 rings round them (N
+  passes, half own, each vertex keeps its share on that set). ghcheck (rigid hair/cloth):
+  Billy 691 -> 506 (2 passes), Ozzy 286 -> 182 (7), Travis 159 -> 79 (12), Zakk 552 -> 451
+  (7). Travis's shorts needed only this, as asked.
+
+In game (main's build, `out\ghwt_test_user_data`, small_club_15, three 3-player songs with
+native captures, `Desktop\rb-imports\ghwt-work\ingame\m4`): edges past 3x (venue_closeups,
+all captures): Billy 402 -> 174 on drums / 47 on bass (worst 6.3x -> 3.9x/4.8x), Travis on
+drums 693 -> 133, Ozzy 510 -> 207-446 (worst still 18-28x at the coat's thigh edge in a few
+frames), Hayley 259 -> 324 (her mesh m07 at the pelvis, as before; hair fine), Ted 33 -> 22.
+Zakk on drums 1092 (most on his hands mesh m07_skin holding sticks, and beard at the mouth; his
+kilt edges were not the worst). Song-start heaps with physics characters: main 50.3/48.6 of
+127.8 MB, char 23.2/22.9 of 30.5 MB (as rigid); window pacing 32 fps paint, mean 31.3 ms
+(the harness's 32 Hz), same as milestone 3; no measurable frame cost.
+
+## Second UV set (2026-11-24)
+
+The skin shaders sample the diffuse and specular maps through UV set 1 and the normal map through
+set 0. The sets are equal on every talent mesh but one: Travis Barker's torso (mesh 1, material
+59a26744), whose set 0 is mirrored (one half of the body's normal map for both sides) and whose
+set 1 lays out the tattoos (chest piece: "Can I Say" banner, Cadillac crest, boombox, "Lover";
+back panels, sleeves). Read through set 0 (milestone 1-4 builds) his chest showed plain skin
+from the mirrored layout and his back the chest piece, mirrored. There is no selector in the
+material, sMesh or UV block; the role is fixed by the shader (the specular map's layout matches
+set 1's, the normal map's set 0's). `wtskin.Mesh.uv_sets` keeps every set;
+`ghwtgltf._second_uv_set` exports such a mesh with set 1 and rebakes its normal map from set 0
+into set 1's layout (per triangle: tangent frames of both sets, the normal taken through object
+space). Only Travis changes (checked all ten; the hands template's fourth set is for its fourth
+texture, not exported). ghcheck 79.43 before and after. Meshes 0/2 of Travis are his two hands
+(mirrored geometry, own materials), not layers.
