@@ -85,6 +85,19 @@ def find_skin(arg, extract):
     raise FileNotFoundError(f"{want} not in {d}")
 
 
+class _Baked:
+    """A texture whose decode() returns a rebaked image (the normal map in UV set 1's layout)."""
+
+    def __init__(self, t, rgb):
+        self.__dict__.update({k: getattr(t, k) for k in ("checksum", "gpu_format", "format_name")
+                              if hasattr(t, k)})
+        self.height, self.width = rgb.shape[:2]
+        self._rgba = np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
+
+    def decode(self):
+        return self._rgba
+
+
 class _PsShifted:
     """A material seen through GH3's register numbering (ps[0] -> ps[1], ...)."""
 
@@ -165,10 +178,125 @@ class Exporter(gh3gltf.Exporter):
         self.hair_joint, self.hair_chains, self.hair_share, self.hair_lines = {}, [], {}, []
         self.cloth_joint, self.cloth_fold, self.cloth_chains, self.cloth_lines = {}, {}, [], []
         self.acc_vertices = set()
+        self.baked_normals = {}     # normal texture key -> RGB array rebaked into UV set 1
+        self._second_uv_set()
         if self.hair == "physics":
             self.find_hair_chains()
         if self.cloth == "physics":
             self.find_cloth_chains()
+
+    # ------------------------------------------------------------ second UV set
+    def _second_uv_set(self):
+        """GHWT's skin shaders sample the diffuse and specular maps with UV set 1 and the normal
+        map with set 0. On almost every mesh the sets are equal; Travis Barker's torso (59a26744)
+        has a mirrored set 0 (one half of the body's normal map serves both sides) and its own
+        set 1 for the tattoos: read with set 0, his chest showed the plain skin of the mirrored
+        layout and his back the chest piece. Such a mesh is exported with set 1 (glTFMilo reads
+        one UV set) and its normal map rebaked from set 0 into set 1's layout."""
+        for i, m in enumerate(self.skin.meshes):
+            sets = getattr(m, "uv_sets", [m.uv])
+            mat = self.skin.mat_by_checksum.get(m.material)
+            if (len(sets) < 2 or np.allclose(sets[0], sets[1], atol=1e-3) or mat is None
+                    or mat.template not in SKIN_TEMPLATES or len(mat.textures) < 2):
+                continue
+            others = [j for j, o in enumerate(self.skin.meshes) if o.material == m.material and j != i]
+            if others:
+                raise ValueError(f"material {m.material:08x} shared by meshes {[i] + others} with a second UV set")
+            uv0, uv1 = sets[0], sets[1]
+            m.uv = uv1
+            nt = self.texture(mat.textures[0])
+            if nt is not None and nt.gpu_format == wttex.GPU_DXN:
+                self.baked_normals[mat.textures[0]] = self._rebake_normal(m, nt.decode()[..., :3], uv0, uv1)
+            self.note(f"mesh {i} ({m.material:08x}): diffuse/specular on UV set 1; normal map "
+                      f"{mat.textures[0]:08x} rebaked from set 0 into set 1's layout")
+
+    @staticmethod
+    def _frames(pos, nrm, uv, tri):
+        """Per triangle: tangent and bitangent (the dP/du, dP/dv directions, as the exporter's
+        tangents() derives them), orthonormalised against the face's mean normal."""
+        p0, p1, p2 = pos[tri[:, 0]], pos[tri[:, 1]], pos[tri[:, 2]]
+        t0, t1, t2 = uv[tri[:, 0]], uv[tri[:, 1]], uv[tri[:, 2]]
+        e1, e2 = p1 - p0, p2 - p0
+        d1, d2 = t1 - t0, t2 - t0
+        r = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+        r = np.where(np.abs(r) < 1e-12, 1e-12, r)
+        T = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / r[:, None]
+        B = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / r[:, None]
+        N = nrm[tri].mean(1)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        T = T - N * (T * N).sum(1, keepdims=True)
+        T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+        B = B - N * (B * N).sum(1, keepdims=True) - T * (B * T).sum(1, keepdims=True)
+        B /= np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-9)
+        return T, B, N
+
+    def _rebake_normal(self, m, src, uv0, uv1, size=None):
+        """The tangent-space normal map, read through UV set 0, written into UV set 1's layout:
+        each set-1 texel's triangle gives its set-0 coordinate (barycentric), the source normal
+        is taken to object space in set 0's per-triangle frame and back out in set 1's."""
+        tri = m.triangles()
+        pos, nrm = m.pos, m.normal
+        H0, W0 = src.shape[:2]
+        H, W = size or (H0, W0 * 2 if W0 == H0 else W0)
+        T0, B0, N = self._frames(pos, nrm, uv0, tri)
+        T1, B1, _ = self._frames(pos, nrm, uv1, tri)
+        out = np.zeros((H, W, 3), np.float64)
+        out[...] = (0.5, 0.5, 1.0)
+        filled = np.zeros((H, W), bool)
+        srcf = src.astype(np.float64) / 255.0 * 2.0 - 1.0
+        u1 = (uv1 % 1.0) * [W, H]
+        for k, (a, b, c) in enumerate(tri):
+            P = u1[[a, b, c]]
+            if np.ptp(P[:, 0]) > W / 2 or np.ptp(P[:, 1]) > H / 2:
+                continue            # spans the wrap: not in this layout
+            x0, y0 = np.floor(P.min(0)).astype(int)
+            x1, y1 = np.ceil(P.max(0)).astype(int)
+            xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1 + 1, W)), np.arange(max(y0, 0), min(y1 + 1, H)))
+            q = np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], 1)
+            v0, v1 = P[1] - P[0], P[2] - P[0]
+            den = v0[0] * v1[1] - v1[0] * v0[1]
+            if abs(den) < 1e-9:
+                continue
+            d = q - P[0]
+            l1 = (d[:, 0] * v1[1] - v1[0] * d[:, 1]) / den
+            l2 = (v0[0] * d[:, 1] - d[:, 0] * v0[1]) / den
+            l0 = 1 - l1 - l2
+            ins = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)
+            if not ins.any():
+                continue
+            s0 = (l0[ins, None] * uv0[a] + l1[ins, None] * uv0[b] + l2[ins, None] * uv0[c]) % 1.0
+            sx = np.clip((s0[:, 0] * W0).astype(int), 0, W0 - 1)
+            sy = np.clip((s0[:, 1] * H0).astype(int), 0, H0 - 1)
+            n_ts = srcf[sy, sx]
+            n_obj = n_ts[:, 0:1] * T0[k] + n_ts[:, 1:2] * B0[k] + n_ts[:, 2:3] * N[k]
+            n1 = np.stack([n_obj @ T1[k], n_obj @ B1[k], n_obj @ N[k]], 1)
+            n1 /= np.maximum(np.linalg.norm(n1, axis=1, keepdims=True), 1e-9)
+            px, py = q[ins, 0].astype(int), q[ins, 1].astype(int)
+            out[py, px] = n1 * 0.5 + 0.5
+            filled[py, px] = True
+        # bleed the filled texels a few pixels outward (mip/seam safety)
+        for _ in range(4):
+            grow = filled.copy()
+            acc = np.zeros_like(out)
+            cnt = np.zeros((H, W))
+            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                sh = np.roll(np.roll(filled, dy, 0), dx, 1)
+                shv = np.roll(np.roll(out, dy, 0), dx, 1)
+                take = sh & ~filled
+                acc[take] += shv[take]
+                cnt[take] += 1
+                grow |= take
+            new = grow & ~filled
+            out[new] = acc[new] / cnt[new][:, None]
+            filled = grow
+        return np.clip(out * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+    def texture(self, checksum):
+        t = super().texture(checksum)
+        baked = getattr(self, "baked_normals", {}).get(checksum)
+        if baked is not None and t is not None:
+            return _Baked(t, baked)
+        return t
 
     # ------------------------------------------------------------ coat tails, skirts (--cloth physics)
     CLOTH_KIND_PHYSICS = {

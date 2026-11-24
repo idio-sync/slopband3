@@ -216,7 +216,9 @@ def main():
     rows = [ghwt_meta.row(t) for t in talents]
     for r in rows:
         ghwt_meta.write_desc(r, game)
-    ghwt_meta.write_names(rows, game)
+    # every talent's name, whichever were built: the file replaces an installed names_ghwt.txt,
+    # and a one-talent rebuild must not leave the others showing their prefab names
+    ghwt_meta.write_names([ghwt_meta.row(t) for t in ghwt_meta.ROSTER], game)
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "lengths": a.lengths, "ao": not a.no_ao,
            "brows": a.brows, "coat_pelvis": a.coat_pelvis, "hair": a.hair, "cloth": a.cloth,

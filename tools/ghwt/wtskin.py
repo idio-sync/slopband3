@@ -91,6 +91,10 @@ class Mesh(gh3skin.Mesh):
             uv = raw[:, at:at + 4].copy().view(">f2").reshape(n, 2).astype(np.float64)
             if at:
                 self.colors = raw[:, :4].copy()
+            self.uv_sets = [raw[:, k:k + 4].copy().view(">f2").reshape(n, 2).astype(np.float64)
+                            for k in range(at, self.uv_stride - 3, 4)]
+        else:
+            self.uv_sets = [uv]
         self.uv = uv
         self.indices = np.zeros(0, np.int64)
         if idx_off >= 0:

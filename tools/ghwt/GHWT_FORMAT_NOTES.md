@@ -280,3 +280,19 @@ Zakk on drums 1092 (most on his hands mesh m07_skin holding sticks, and beard at
 kilt edges were not the worst). Song-start heaps with physics characters: main 50.3/48.6 of
 127.8 MB, char 23.2/22.9 of 30.5 MB (as rigid); window pacing 32 fps paint, mean 31.3 ms
 (the harness's 32 Hz), same as milestone 3; no measurable frame cost.
+
+## Second UV set (2026-11-24)
+
+The skin shaders sample the diffuse and specular maps through UV set 1 and the normal map through
+set 0. The sets are equal on every talent mesh but one: Travis Barker's torso (mesh 1, material
+59a26744), whose set 0 is mirrored (one half of the body's normal map for both sides) and whose
+set 1 lays out the tattoos (chest piece: "Can I Say" banner, Cadillac crest, boombox, "Lover";
+back panels, sleeves). Read through set 0 (milestone 1-4 builds) his chest showed plain skin
+from the mirrored layout and his back the chest piece, mirrored. There is no selector in the
+material, sMesh or UV block; the role is fixed by the shader (the specular map's layout matches
+set 1's, the normal map's set 0's). `wtskin.Mesh.uv_sets` keeps every set;
+`ghwtgltf._second_uv_set` exports such a mesh with set 1 and rebakes its normal map from set 0
+into set 1's layout (per triangle: tangent frames of both sets, the normal taken through object
+space). Only Travis changes (checked all ten; the hands template's fourth set is for its fourth
+texture, not exported). ghcheck 79.43 before and after. Meshes 0/2 of Travis are his two hands
+(mirrored geometry, own materials), not layers.
