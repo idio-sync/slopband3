@@ -326,6 +326,15 @@ car_male/female_rocker_*.qb, `cas_body`/`cas_physique`/`CAS_Eyes` in car_rocker_
 `mesh`, `deform_mesh`, `materials`, swaps (`replace`/`with`, up to 5). Per-character heads are
 hidden `cas_body` options (`GH4_CAR_Lars`: head D/N + body N swaps).
 
+### Accessory skeletons
+
+A part with accessory bones (hair strands, coat tails, skirt panels) names `acc_skeleton`
+(`Skel_M_Metl_Hair_Axel`) and `acc_bones`: a full 128-bone .ske in `PAK/cas_acc_bones.pak`
+(174 .ske + 174 .rag), wrapped "GZ\0\0", u32 size, u32, u32 0, then raw deflate (the same wrapper
+as cas_globalpak's .tex). Those bones take its parents and binds; GH_Rocker_Male's own accessory
+bones hang elsewhere, and folded through them Axel's hair followed his pelvis (ghcheck's first
+run: hair meshes on [head, pelvis] for every character; fixed before the in-game songs).
+
 ### Polygon removal
 
 Every CAR skin ends, right after its last vertex block, in a table: `02 14 00 FE`, u32 count, u32

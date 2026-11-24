@@ -399,6 +399,7 @@ class Assembly:
                 self.note(f"  {slot}: cap layers present: NOT applied")
         self.skel_name = str(self.body_opt.get("skeleton"))
         self.gsk = wtskel.load(name=self.skel_name)
+        self._acc_skeletons(extract)
         self.deform_skel = wtskel.load(name=db.name(self.body_opt.get("deform_skel")))
         self.keep = self.removal() if removal else {}
         self.baked = {}     # (part index, mesh index) -> (pos, normal)
@@ -410,6 +411,46 @@ class Assembly:
 
     def note(self, s):
         self.log.append(s)
+
+    def _acc_skeletons(self, extract):
+        """A part with accessory bones (hair strands, coat tails, skirt panels) names its own
+        skeleton (`acc_skeleton`, PAK/cas_acc_bones.pak: a full 128-bone .ske in a GZ wrapper,
+        "GZ\\0\\0", u32 size, u32, u32 0, raw deflate). Its `acc_bones` take that skeleton's parents
+        and binds: GH_Rocker_Male's own accessory bones hang elsewhere (folded into the pelvis,
+        Axel's hair moved with his hips)."""
+        import zlib
+        import wtpak
+        sys.path.insert(0, os.path.join(HERE, "..", "gh3"))
+        import skeleton as gh3skel
+        pak = None
+        for pt in self.parts:
+            name = pt.opt.get("acc_skeleton")
+            bones = pt.opt.get("acc_bones") or []
+            if not name or not bones:
+                continue
+            if pak is None:
+                pak = {e.full: e for e in wtpak.Pak(os.path.join(extract, "DATA", "COMPRESSED", "PAK",
+                                                                 "cas_acc_bones.pak.xen")).entries if e.ext() == ".ske"}
+            e = pak.get(int(name) if isinstance(name, wtqb.Key) else k(str(name)))
+            if e is None:
+                self.note(f"{pt.name}: accessory skeleton {self.db.name(name)} not found")
+                continue
+            d = e.data
+            if d[:2] == b"GZ":
+                d = zlib.decompressobj(-15).decompress(d[16:])
+            ask = gh3skel.Skeleton(d, self.db.name(name))
+            moved = []
+            for b in bones:
+                i = self.gsk.index.get(int(b))
+                j = ask.index.get(int(b))
+                if i is None or j is None:
+                    continue
+                pj = ask.parent[j]
+                self.gsk.parent[i] = self.gsk.index.get(ask.keys[pj], -1) if pj >= 0 else -1
+                self.gsk.world[i] = ask.world[j]
+                self.gsk.ibm[i] = ask.ibm[j]
+                moved.append(f"{self.db.name(b)}<{self.db.name(ask.keys[pj]) if pj >= 0 else '-'}")
+            self.note(f"{pt.name}: accessory bones from {self.db.name(name)}: " + ", ".join(moved))
 
     def chosen_colours(self):
         """material checksum -> 0..1 RGB from the preset's chosen_materials: on the body by
@@ -425,7 +466,8 @@ class Assembly:
             if not cm:
                 continue
             mats = pt.file.skin.materials
-            by_name = {m.name_checksum: m for m in mats}
+            by_name = {m.checksum: m for m in mats}     # a material's key is its name's
+            n_given = len([1 for kk, _ in cm if db.name(kk).startswith("material")])
             for kk, colour in cm:
                 slot = db.name(kk)
                 rgb = db.color(colour)
@@ -440,12 +482,23 @@ class Assembly:
                                        for n in g.get("materials")]
                 else:
                     names = pt.opt.get("materials") or []
-                    allm = "modify_all_materials" in [db.name(f) for f in pt.opt.flags()] or not names
-                    if allm:
-                        targets = list(mats)
-                    elif slot.startswith("material") and slot[8:].isdigit() and int(slot[8:]) <= len(names):
-                        n = names[int(slot[8:]) - 1]
+                    idx = int(slot[8:]) if slot.startswith("material") and slot[8:].isdigit() else None
+                    if not names:
+                        # no list (hair, modify_all_materials): one colour takes every material,
+                        # several go to the skin's materials in order
+                        if n_given <= 1:
+                            targets = list(mats)
+                        elif idx is not None and idx <= len(mats):
+                            targets = [mats[idx - 1]]
+                    elif idx is not None and idx <= len(names):
+                        n = names[idx - 1]
                         targets = [by_name.get(int(n) if isinstance(n, wtqb.Key) else k(str(n)))]
+                    elif idx is not None:
+                        # past the list (Judy's skirt material3): <part>_Primary's sibling by name
+                        first = db.name(names[0]) if isinstance(names[0], wtqb.Key) else str(names[0])
+                        suff = {1: "_Primary", 2: "_Secondary", 3: "_Tertiary", 4: "_Quaternary"}.get(idx)
+                        if suff and first.endswith("_Primary"):
+                            targets = [by_name.get(k(first[:-len("_Primary")] + suff))]
                 targets = [m for m in targets if m is not None]
                 for m in targets:
                     out[m.checksum] = (rgb, f"{slot}={colour!r}")
@@ -701,6 +754,16 @@ class CarExporter(ghwtgltf.Exporter):
         import copy
         chosen = self.asm.chosen_colours()
         self._synth = {}
+        # the hair shader cuts by the diffuse's alpha whatever the material's blend says (Johnny's
+        # mohawk, blend 0 and no alpha-test bit, drew as solid planks): hair materials get the
+        # cutout (the exporter's MASK, which only applies where the texture has alpha)
+        for i, m in enumerate(self.skin.materials):
+            if m.template == gh3gltf.TEMPLATE_HAIR and m.blend != gh3gltf.BLEND_ALPHA:
+                nm = copy.copy(m)
+                nm.blend = gh3gltf.BLEND_ALPHA
+                self.skin.materials[i] = nm
+                self.skin.mat_by_checksum[m.checksum] = nm
+                self.note(f"hair material {m.checksum:08x}: blend {m.blend} -> cutout")
         for i, m in enumerate(self.skin.materials):
             reg = self._colour_register(m)
             if reg is None or len(m.textures) < 2:
