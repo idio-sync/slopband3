@@ -731,6 +731,8 @@ class Assembly:
 class CarExporter(ghwtgltf.Exporter):
     def __init__(self, asm, rb3, ghwt_global, bind="gh3", global_tex=wttex.DEFAULT_GLOBAL_TEX, **kw):
         body = asm.parts[0].file.path
+        # hair physics needs the assembled skin and skeleton: found after they're in place
+        hair = kw.pop("hair", "rigid")
         super().__init__(body, rb3, ghwt_global, bind, skel_name=asm.skel_name, global_tex=global_tex,
                          log=asm.log, **kw)
         self.asm = asm
@@ -747,6 +749,10 @@ class CarExporter(ghwtgltf.Exporter):
         self.note(f"assembled {asm.preset}: {len(self.skin.meshes)} meshes, {len(self.skin.materials)} materials "
                   f"from {', '.join(pt.name for pt in asm.parts)}")
         self._bake_colours()
+        if hair == "physics":
+            self.hair = "physics"
+            self.hair_joint, self.hair_chains, self.hair_share, self.hair_lines = {}, [], {}, []
+            self.find_hair_chains()
 
     def _colour_register(self, m):
         if m.ps is None:
@@ -979,11 +985,12 @@ def main():
     ap.add_argument("--no-removal", action="store_true")
     ap.add_argument("--reweight")
     ap.add_argument("--extrapolate", action="store_true", help="slider values past min..max extrapolate")
+    ap.add_argument("--hair", choices=("rigid", "physics"), default="rigid")
     a = ap.parse_args()
     global CLAMP
     CLAMP = not a.extrapolate
     ex = export(a.preset, a.out, a.extract, face=a.face, physique=not a.no_physique,
-                removal=not a.no_removal, reweight=a.reweight)
+                removal=not a.no_removal, reweight=a.reweight, hair=a.hair)
     print("\n".join(ex.log))
 
 

@@ -361,6 +361,16 @@ changes distances round the mouth corners by more than 0.04 in beyond a uniform 
 head size and the eye, nose, brow, cheekbone and chin-width groups (drops face fullness, jaw
 scale, chin size and the mouth/lip ones) and his mouth closes and opens cleanly.
 
+Mouth experiment (2026-11-24, time-boxed): cas_part_reskin_create_object plays
+`<deform_skel>_default` (perm_anims.pak: `anims/gh_male_deform/gh_male_deform_default.ska`,
+`face_deform_default.ska`) on the rig before the tweaks. Its layout: 78 rotations (x, y, z, w) at
+0x100, then (after 32 bytes) 78 translations (x, y, z, w). It equals the bind: GH_Male_Deform's to
+1e-6; Face_deform's within 0.023 in and 0.0034 quaternion (nose bridge, ear tips, cheeks, legs).
+So it isn't the cause of the parted corners. Translations in model space vs the parent's frame
+change the corner spread by 0.002 in (0.569 vs 0.571 in for Axel), and non-propagating scales by
+nothing; the stretch comes from the scaling groups (FaceFullness, MouthScale, UpperLipThickness)
+on the deform mesh's own weights. `nomouth` stays the default.
+
 ### Physique
 
 `additional_bone_transforms` (+ Height/Physique sliders) on the main skeleton (cas_main_skel_scale),

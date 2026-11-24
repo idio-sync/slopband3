@@ -72,6 +72,9 @@ STORY = {
 STORY_ROSTER = list(STORY)
 # carbuild --face per character (default nomouth: the sliders that don't move or tear the lips)
 STORY_FACE = {}
+# hair physics (dropin --hair auto): the story characters whose back/side strands simulate by
+# gh3gltf's hair rules (GHWT_FORMAT_NOTES.md, "Story characters' hair physics"); the rest rigid
+STORY_HAIR = {"axel", "marcus", "izzy", "viper", "riki", "casey", "rina"}
 
 
 def is_story(name):

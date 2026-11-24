@@ -91,7 +91,9 @@ def build_talent(talent, cfg):
             import carbuild
             ex = carbuild.export(r0["preset"], glb, cfg["extract"], cfg["skeleton"],
                                  face=ghwt_meta.STORY_FACE.get(talent, "nomouth"), reweight="hair",
-                                 lip_damp=cfg["lip_damp"], brows=cfg["brows"])
+                                 lip_damp=cfg["lip_damp"], brows=cfg["brows"],
+                                 hair=("physics" if talent in ghwt_meta.STORY_HAIR else "rigid")
+                                 if cfg["hair"] == "auto" else cfg["hair"])
         else:
             ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
                                  reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
