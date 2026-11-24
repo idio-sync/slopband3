@@ -107,12 +107,72 @@ NAMES = {
 }
 
 
+TAG = "GH3"              # "[GH3] Name"
+
+# ---- Guitar Hero: Aerosmith ---------------------------------------------------------------------
+# The same engine and formats (GH3_FORMAT_NOTES.md, "Guitar Hero: Aerosmith"). Its disc carries
+# GH3's rockers again (repacked, colours 5-7 added; already in the GH3 set) and six new
+# characters, one model each: the band's "colour" and era paks (JoeP_1_color2..6, BradW_1_*,
+# TomH_1_*, Aero_Singer_JPPlay / _MaxKC / _Nine_Lives / _Nipmuc / _Orpheum, Aero_Drummer_*) are
+# the same mesh with other textures, JoeP_2 is JoeP_1 with guitars as extra skins, Singer_DMC
+# and Bassist_TomH are DMC_1's and TomH's meshes. Each in its default look.
+GHA = {
+    "tag": "GHA",
+    "prefab": "prefab_gha_{}",
+    "names_file": "names_gha.txt",
+    "extract": r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gha",
+    "god": (r"C:\Users\Virtual\Desktop\rb-imports\Guitar Hero Aerosmith\41560819\00007000"
+            r"\164E316F5E60920CBAF1.data"),
+    "work": r"C:\Users\Virtual\Desktop\rb-imports\gha-work",
+    # character paks for extract.py (lower case, full disc path), besides the QB and zone paks
+    "paks": ["joep_*", "bradw*", "tomh*", "aero_singer*", "aero_drummer*", "dmc_*", "singer_dmc*",
+             "bassist_tomh*"],
+    "roster": {
+        "JoeP_1": ("JoeP", "joep_01"), "BradW": ("BradW", "bradw_01"), "TomH": ("TomH", "tomh_01"),
+        "Aero_Singer": ("Aero_Singer", None), "Aero_Drummer": ("Aero_Drummer", None),
+        "DMC_1": ("DMC", None),
+    },
+    "no_profile": {},
+    # GHA's skeletons, found by hashing names: none is named after its pak
+    "skeleton": {"joep_1": "gh3_guitarist_joep", "bradw": "gh3_guitarist_bradw",
+                 "tomh": "gh3_bassist_tomh", "aero_singer": "gh3_singer_steventyler",
+                 "aero_drummer": "gh3_drummer_joeyk", "dmc_1": "gh3_guitarist_dmc"},
+    # the band's singer and drummer paks have no magazine photo
+    "render_portrait": {"aero_singer", "aero_drummer"},
+    # GHA's profiles call these two by their pak names
+    "names": {"aero_singer": "[GHA] Steven Tyler", "aero_drummer": "[GHA] Joey Kramer"},
+    "female": set(),
+    "crop_x": {},
+}
+GH3 = {
+    "tag": TAG, "prefab": PREFAB, "names_file": NAMES_FILE, "extract": DEFAULT_EXTRACT,
+    "god": None, "work": r"C:\Users\Virtual\Desktop\rb-imports\gh3-work", "paks": None,
+    "roster": ROSTER, "no_profile": NO_PROFILE, "skeleton": SKELETON,
+    "render_portrait": RENDER_PORTRAIT, "names": NAMES, "female": FEMALE, "crop_x": CROP_X,
+}
+GAMES = {"gh3": GH3, "gha": GHA}
+GAME = "gh3"
+
+
+def use(game):
+    """Switch this module's tables (ROSTER, NAMES, PREFAB, ...) to another game's: "gh3" (the
+    default) or "gha". tools/gh3/dropin.py --game calls it, in each worker process too."""
+    global GAME, TAG, PREFAB, NAMES_FILE, DEFAULT_EXTRACT, ROSTER, NO_PROFILE, SKELETON
+    global RENDER_PORTRAIT, NAMES, FEMALE, CROP_X
+    g = GAMES[game]
+    GAME = game
+    TAG, PREFAB, NAMES_FILE, DEFAULT_EXTRACT = g["tag"], g["prefab"], g["names_file"], g["extract"]
+    ROSTER, NO_PROFILE, SKELETON = g["roster"], g["no_profile"], g["skeleton"]
+    RENDER_PORTRAIT, NAMES, FEMALE, CROP_X = g["render_portrait"], g["names"], g["female"], g["crop_x"]
+    return g
+
+
 def display_name(r):
     """"[GH3] <full name>" for the default outfit, "[GH3] <full name> 2" for the second (the
-    user's choice, 2026-11-19, the GH2 rule)."""
+    user's choice, 2026-11-19, the GH2 rule); "[GHA] ..." for Guitar Hero: Aerosmith."""
     if r["pak"].lower() in NAMES:
         return NAMES[r["pak"].lower()]
-    return f"[GH3] {r['character']}" + (f" {r['outfit_index'] + 1}" if r["outfit_index"] else "")
+    return f"[{TAG}] {r['character']}" + (f" {r['outfit_index'] + 1}" if r["outfit_index"] else "")
 
 
 QB_STRING, QB_WSTRING = 0x83, 0x84
@@ -303,9 +363,12 @@ def write_game(rows, game, extract=DEFAULT_EXTRACT, crop_x=None):
     for r in rows:
         pak_path = find_pak(r["pak"], extract)
         g = r.get("gender") or gender(pak_stem(pak_path))
-        mine, dx = portrait(pak_path, crop_x)
-        gm.write(os.path.join(custom, "gen", r["prefab"] + ".bmp_xbox"), mine)
-        gm.write(os.path.join(deluxe, r["prefab"] + "_keep.bmp_xbox"), dx)
+        if pak_stem(pak_path).lower() in RENDER_PORTRAIT and not gh3pak.Pak(pak_path).by_ext(".img"):
+            pass    # no photo: dropin.py renders the portrait from the model
+        else:
+            mine, dx = portrait(pak_path, crop_x)
+            gm.write(os.path.join(custom, "gen", r["prefab"] + ".bmp_xbox"), mine)
+            gm.write(os.path.join(deluxe, r["prefab"] + "_keep.bmp_xbox"), dx)
         gm.write(os.path.join(custom, "gen", r["prefab"]), gm.chardesc(r["prefab"], g))
         long = f"  (over {gm.NAME_FIT} characters)" if len(r["name"]) > gm.NAME_FIT else ""
         print(f"{r['prefab']:<24} {pak_stem(pak_path):<16} {g:<7} {r['name']}{long}")

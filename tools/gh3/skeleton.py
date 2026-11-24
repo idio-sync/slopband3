@@ -88,7 +88,9 @@ def skeleton_candidates(char_name):
 class Skeleton:
     def __init__(self, data, name=""):
         self.name = name
-        ver, _, n = struct.unpack_from(">HHI", data, 0)
+        # the count is the low half of the u32 at 4: GH3 leaves the high half 0, Guitar Hero:
+        # Aerosmith puts 0x3760 there (meaning unknown)
+        ver, _, _, n = struct.unpack_from(">HHHH", data, 0)
         if ver != 1:
             raise ValueError(f"skeleton version {ver}")
         o_names, o_par, o_mir, o_miri, o_flags, o_ibm, o_tr, o_rot = struct.unpack_from(">8I", data, 0x10)
