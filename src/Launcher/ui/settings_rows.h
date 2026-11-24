@@ -89,6 +89,14 @@ enum class Control {
     // goes back to the build before the last in-place update (the
     // launcher's only: update_apply.h's GoBack), then restarts band3
     kGoBack,
+    // Content Import (src/Content/content_import.h)
+    kImportAddCopy,
+    // per-game content type toggle; Row::index = (game_idx << 8) | type_idx
+    kImportGameType,
+    // per-game Import / Rebuild / Remove / View progress; Row::index = game_idx
+    kImportGameAction,
+    // imports every game copy that has pending work
+    kImportAll,
 };
 
 struct Row {
@@ -107,6 +115,13 @@ struct Section {
     std::vector<Row> rows;
 };
 
+struct ImportRowGroup {
+    std::string header;                    // e.g. "Rock Band 2 — D:\Xbox\RB2.iso"
+    std::string status;                    // section note under the header
+    std::vector<std::string> type_labels;  // e.g. {"Songs"}
+    std::string action_label;              // e.g. "Import", "Rebuild / Remove", "View progress"
+};
+
 struct RowOptions {
     Where where = Where::kLauncher;
     // Advanced's last row, Every SDK setting (Control::kSdkSettings), which
@@ -116,6 +131,10 @@ struct RowOptions {
     // a backup only once there's a backup
     bool save_import = false;
     bool save_backups = false;
+    // Content Import rows (Category::kImport), where the host knows the user data folder
+    bool content_import = false;
+    std::vector<ImportRowGroup> import_groups;
+    bool import_all = false;
     // the commit update/previous/ holds while going back to it is offered
     // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
     // "" for none

@@ -20,6 +20,7 @@
 #include "src/config.h"
 #include "src/paths.h"
 #include "src/settings.h"
+#include "content_import.h"
 #include "stfs_device.h"
 
 namespace band3::content {
@@ -115,7 +116,7 @@ std::vector<std::filesystem::path> Folders(const std::string& setting, std::stri
     return folders;
 }
 
-void RunScan(std::string setting) {
+void RunScan(std::string setting, std::filesystem::path user_data) {
     const auto start = std::chrono::steady_clock::now();
     std::string names;
     auto folders = Folders(setting, names);
@@ -125,6 +126,15 @@ void RunScan(std::string setting) {
     if (setting == "songs" && folders.size() == 1 && !std::filesystem::is_directory(folders[0], ec)) {
         REXLOG_DEBUG("content: no folder {}", names);
         folders.clear();
+        names.clear();
+    }
+
+    // Imported disc songs (<user data>/imports/<game>/songs) come after
+    // content_folders so any official export DLC the player already owns wins.
+    for (const auto& imported : content_import::ImportedSongFolders(user_data)) {
+        if (!names.empty()) names += " | ";
+        names += rex::path_to_utf8(imported);
+        folders.push_back(imported);
     }
 
     std::vector<std::string> problems;
@@ -168,7 +178,7 @@ std::vector<std::filesystem::path> ContentFolders(std::string_view setting) {
 void StartLiveContent(rex::filesystem::VirtualFileSystem* vfs) {
     g_vfs = vfs;
     // an unreachable network share can take tens of seconds to give up on
-    std::thread(RunScan, REXCVAR_GET(content_folders)).detach();
+    std::thread(RunScan, REXCVAR_GET(content_folders), UserDataRoot()).detach();
 }
 
 std::vector<Package> LivePackages() {

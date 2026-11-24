@@ -1161,7 +1161,8 @@ std::span<const Category> Categories() {
     static constexpr Category kOrder[] = {
         Category::kGame,     Category::kGameplay, Category::kDisplay,     Category::kGraphics,
         Category::kAudio,    Category::kControllers, Category::kMidi,     Category::kVideos,
-        Category::kLights,   Category::kOnline,   Category::kOtherApps,   Category::kAdvanced,
+        Category::kLights,   Category::kOnline,   Category::kOtherApps,   Category::kImport,
+        Category::kAdvanced,
     };
     return kOrder;
 }
@@ -1179,6 +1180,7 @@ std::string_view CategoryName(Category category) {
     case Category::kLights: return "Lights";
     case Category::kOnline: return "Online";
     case Category::kOtherApps: return "Other Apps";
+    case Category::kImport: return "Content Import";
     case Category::kAdvanced: return "Advanced";
     case Category::kSdk: return "SDK settings";
     }
@@ -1198,6 +1200,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kLights: return "Stage Kits, plugged in or over the network, and a way to try them.";
     case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
+    case Category::kImport: return "Bring songs and content from your own Xbox 360 copies of Rock Band 1 and 2.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
     case Category::kSdk:
         return "The recompiler's low-level settings, for testing and troubleshooting: some can stop "

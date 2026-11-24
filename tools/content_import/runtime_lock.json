@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "phase": "songs-stdlib",
+  "platforms": {
+    "win-amd64": {
+      "python_version": "3.11.9",
+      "archive_kind": "zip",
+      "name": "python-3.11.9-embed-amd64.zip",
+      "source": "python.org",
+      "url": "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
+      "size": 11249023,
+      "sha256": "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b",
+      "python_rel": "python.exe",
+      "wheels": []
+    },
+    "linux-amd64": {
+      "python_version": "3.11.10",
+      "archive_kind": "tar.gz",
+      "name": "cpython-3.11.10+20241016-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "source": "github.com/astral-sh/python-build-standalone",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20241016/cpython-3.11.10%2B20241016-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "size": 21205300,
+      "sha256": "03f15e19e2452641b6375b59ba094ff6cf2fc118315d24a6ca63ce60e4d4a6e0",
+      "python_rel": "python/bin/python3",
+      "wheels": []
+    }
+  }
+}

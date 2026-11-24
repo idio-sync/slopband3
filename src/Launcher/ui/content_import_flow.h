@@ -1,0 +1,131 @@
+#pragma once
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+#include "box.h"
+#include "settings_rows.h"
+#include "src/Content/content_import.h"
+#include "src/Content/content_import_runtime.h"
+#include "src/Launcher/launcher_settings.h"
+
+// The Settings screen's Content Import category (Category::kImport): adding
+// Xbox 360 copies of Rock Band 1 & 2, downloading the pinned Python runtime on
+// first use, importing/rebuilding/removing disc songs with live progress and
+// cancel, and hot-adding newly imported songs in game.
+
+namespace band3::launcher::ui {
+
+struct ContentImportHost {
+    Where where = Where::kLauncher;
+    std::function<std::filesystem::path()> user_data_root;
+    // resolved content_folders (excluding imports/), for skipping already-owned export songs
+    std::function<std::vector<std::filesystem::path>()> content_folders;
+    std::function<void(Box)> show_box;
+    std::function<Box*()> current_box;
+    std::function<void()> close_box;
+    // a line on the screen's strip; good or bad
+    std::function<void(std::string, bool good)> note;
+    // native folder / file dialogs (answers come back through Picked)
+    std::function<void()> pick_folder;
+    std::function<void()> pick_file;
+    // opens a log file or folder in the OS
+    std::function<void(const std::filesystem::path&)> open_log;
+    // in game: restarts band3 now (empty in launcher)
+    std::function<void()> restart;
+    // in game: announces newly imported STFS packages to live_content without restarting
+    std::function<void(std::vector<std::filesystem::path>)> on_songs_added;
+};
+
+class ContentImportFlow {
+public:
+    explicit ContentImportFlow(ContentImportHost host);
+    ~ContentImportFlow();
+    ContentImportFlow(const ContentImportFlow&) = delete;
+    ContentImportFlow& operator=(const ContentImportFlow&) = delete;
+
+    // Polls background jobs and reloads manifests when the user data folder changes.
+    void Refresh();
+
+    // Builds the current RowOptions snapshot for Category::kImport.
+    void FillRowOptions(RowOptions& options) const;
+
+    // Row value / detail text for SettingsScreen.
+    std::string AddCopyValue() const;
+    std::string ImportAllValue() const;
+    std::string TypeValue(int encoded_index) const;
+    std::string ActionValue(int game_index) const;
+
+    std::string AddCopyAbout() const;
+    std::string ImportAllAbout() const;
+    std::string TypeAbout(int encoded_index) const;
+    std::string ActionAbout(int game_index) const;
+
+    // Row activations (A / left / right).
+    void AddCopy();
+    void ImportAll();
+    void ToggleType(int encoded_index);
+    void ActivateGameAction(int game_index);
+
+    // Native folder/file picker callback.
+    void Picked(const std::filesystem::path& path);
+
+    bool IsRunning() const;
+    // Prompts when leaving Settings or pressing Play while an import is active.
+    // Calls `proceed` if the user chooses to keep it running in the background or
+    // after cancelling.
+    void ConfirmLeaveWhileRunning(std::function<void()> proceed);
+
+    struct Job;
+
+private:
+    struct GameEntry {
+        std::string game;
+        content_import::Manifest manifest;
+        bool copy_exists = false;
+        content_import::GameStatus status;
+        std::filesystem::path last_log;
+    };
+
+    void Reload();
+    void PollJob();
+    void FinishJob(std::shared_ptr<Job> done);
+
+    // Controller-friendly in-app browser over drives, folders, and .iso files
+    void OpenDriveBrowser(std::optional<std::filesystem::path> folder);
+
+    // Runtime check + consent before running identify or build
+    void EnsureRuntimeThen(std::function<void()> after_ready);
+    void StartRuntimeDownload(std::function<void()> after_ready);
+
+    // Background job launchers
+    void StartIdentify(const std::filesystem::path& path);
+    void StartBuild(const std::vector<std::string>& games);
+    void ConfirmAndStartBuild(const std::vector<std::string>& games);
+    void ShowProgressBox();
+    void AskRemove(const GameEntry& entry);
+    void ExecuteRemove(const std::string& game);
+
+    std::vector<std::string> PendingGames() const;
+    const GameEntry* EntryAt(int game_index) const;
+    GameEntry* EntryAt(int game_index);
+    std::string ProgressSummary() const;
+    float ProgressFraction() const;
+
+    ContentImportHost host_;
+    std::filesystem::path folder_;
+    bool loaded_ = false;
+    std::vector<GameEntry> entries_;
+    content_import::PendingState pending_;
+    std::shared_ptr<Job> job_;
+    bool progress_box_open_ = false;
+    std::function<void()> after_runtime_ready_;
+};
+
+}  // namespace band3::launcher::ui

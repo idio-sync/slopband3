@@ -580,6 +580,52 @@ TEST_CASE("the category list has the SDK page after Advanced only while it's ope
     for (const Category c : Categories()) CHECK(CategoryOnShow(c) == c);
 }
 
+TEST_CASE("Content Import shows Add a copy, per-game sections, and Import all") {
+    Environment env;
+    MapStore store;
+    const SettingsModel model(SettingTable(), env, store);
+
+    // Without user_data_root (content_import = false): note only
+    const auto unavailable = CategoryRows(model, Category::kImport, RowOptions{.content_import = false});
+    REQUIRE(unavailable.size() == 1);
+    CHECK(unavailable[0].rows.empty());
+    CHECK(unavailable[0].note.has_value());
+
+    // Empty copy list: Add a copy row + intro note
+    const auto empty = CategoryRows(model, Category::kImport, RowOptions{.content_import = true});
+    REQUIRE(empty.size() == 1);
+    REQUIRE(empty[0].rows.size() == 1);
+    CHECK(empty[0].rows[0].control == Control::kImportAddCopy);
+
+    // Two copies + Import all
+    RowOptions opts;
+    opts.content_import = true;
+    opts.import_all = true;
+    opts.import_groups = {
+        {.header = "Rock Band 2 — D:\\RB2.iso",
+         .status = "Not imported yet.",
+         .type_labels = {"Songs"},
+         .action_label = "Import"},
+        {.header = "Rock Band — E:\\RB1.iso",
+         .status = "Imported 2026-11-24 · 58 songs · up to date.",
+         .type_labels = {"Songs"},
+         .action_label = "Rebuild / Remove"},
+    };
+    const auto filled = CategoryRows(model, Category::kImport, opts);
+    REQUIRE(filled.size() == 3);
+    REQUIRE(filled[0].rows.size() == 2);
+    CHECK(filled[0].rows[0].control == Control::kImportAddCopy);
+    CHECK(filled[0].rows[1].control == Control::kImportAll);
+    CHECK(filled[1].name == "Rock Band 2 — D:\\RB2.iso");
+    REQUIRE(filled[1].rows.size() == 2);
+    CHECK(filled[1].rows[0].control == Control::kImportGameType);
+    CHECK(filled[1].rows[0].index == ((0 << 8) | 0));
+    CHECK(filled[1].rows[1].control == Control::kImportGameAction);
+    CHECK(filled[1].rows[1].index == 0);
+    CHECK(filled[2].rows[0].index == ((1 << 8) | 0));
+    CHECK(filled[2].rows[1].index == 1);
+}
+
 TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {
     RegistryCvar pause{.name = "bind_pause_menu", .category = "Keybinds", .type = ValueType::kString};
     RegistryCvar lab{.name = "bind_instrument_lab", .category = "Keybinds", .type = ValueType::kString};

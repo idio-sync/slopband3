@@ -550,7 +550,8 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     const float choices_h = std::max(options_h, pictured ? pic_h + Px(2) : 0.0f);
     const float title_h = Px(text::kBoxTitle + 2) * float(title_lines.size());
     const float body_h = Px(text::kBodyLine) * float(body_lines.size());
-    const float h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + Px(20) + choices_h + Px(24);
+    const float prog_h = box.progress ? Px(22) : 0.0f;
+    const float h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + prog_h + Px(20) + choices_h + Px(24);
     const ImVec2 bmin(std::round((min.x + max.x - w) * 0.5f),
                       std::round(std::max(min.y + Px(30), (min.y + max.y - h) * 0.5f)));
     const ImVec2 bmax(bmin.x + w, bmin.y + h);
@@ -569,6 +570,19 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
                       line);
             y += Px(text::kBodyLine);
         }
+    }
+    if (box.progress) {
+        y += Px(10);
+        const float frac = std::clamp(*box.progress, 0.0f, 1.0f);
+        const ImVec2 pmin(bmin.x + Px(35), y);
+        const ImVec2 pmax(bmax.x - Px(35), y + Px(12));
+        dl->AddRectFilled(pmin, pmax, IM_COL32(15, 22, 34, 220), Px(3));
+        if (frac > 0.0f) {
+            const float fill_x = pmin.x + std::round((pmax.x - pmin.x) * frac);
+            dl->AddRectFilled(pmin, ImVec2(std::max(pmin.x + Px(3), fill_x), pmax.y), color::kYellow, Px(3));
+        }
+        dl->AddRect(pmin, pmax, color::kMuted, Px(3), 0, Px(1));
+        y += Px(12);
     }
     y += Px(20);
     // the choices' column, and the picture's right of it

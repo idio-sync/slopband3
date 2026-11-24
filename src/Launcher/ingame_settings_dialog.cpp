@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
+#include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/song_pause.h"
@@ -506,6 +508,12 @@ void InGameSettingsDialog::EnsureModel() {
                     SetView(View::kPartyItems);
                 },
             .restart = host_.restart,
+            .on_songs_added =
+                [](std::vector<std::filesystem::path> files) {
+                    std::thread([files = std::move(files)] {
+                        band3::content::AddLivePackages(files);
+                    }).detach();
+                },
         });
     videos_ = std::make_unique<ui::VideosScreen>(
         *skin_, ui::VideosHost{

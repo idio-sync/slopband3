@@ -312,6 +312,16 @@ def main(argv):
                 z.writestr(info, src.read())
         z.write(settings_reference.REFERENCE, "band3/settings-reference.md")
         z.write(os.path.join(REPO, "LICENSE.md"), "band3/LICENSE.md")
+        # Content Import Python package (shipped beside band3 so recipes match the build)
+        ci_root = os.path.join(REPO, "tools", "content_import")
+        for root, dirs, found in sorted(os.walk(ci_root)):
+            dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", "tests"))
+            for fn in sorted(found):
+                if fn.endswith((".pyc", ".pyo")):
+                    continue
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, ci_root).replace(os.sep, "/")
+                z.write(full, f"band3/content_import/{rel}")
         for license_name, text in third_party_licenses(build_dir).items():
             write_text(z, f"band3/licenses/{license_name}", text)
         system, processor = target_platform(build_dir)
