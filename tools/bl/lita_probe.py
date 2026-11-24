@@ -24,6 +24,10 @@ class Part:
     weights: np.ndarray
     faces: np.ndarray
     uv_detail: np.ndarray | None = None
+    # Where the material's Layer1 decal shows, 0..1 per vertex: byte 42 of the 48-byte vertex,
+    # 255 = none. It traces Ozzy's stubbled jaw, Lionwhyte's chest hair, Lars's and Mangus's
+    # tattoos and Kage's shirt logo; without it a layer covers the whole material.
+    layer_mask: np.ndarray | None = None
 
 
 def read_rig(raw):
@@ -106,7 +110,8 @@ def read_mesh(raw, content_size, joint_count):
         smooth[length[:, 0] < 1e-10] = (0, 1, 0)
         normals[missing] = (smooth / np.linalg.norm(smooth, axis=1, keepdims=True))[missing]
         uv_detail = np.ndarray((nv, 2), "<f2", raw, data + 20, (48, 2)).astype(np.float32)
-        parts.append(Part(material, positions, normals, uv, joints, weights, faces, uv_detail))
+        layer_mask = 1 - np.ndarray((nv,), "u1", raw, data + 42, (48,)).astype(np.float32) / 255
+        parts.append(Part(material, positions, normals, uv, joints, weights, faces, uv_detail, layer_mask))
         data += nv * 48 + ni * 2
     if data != len(raw):
         raise ValueError("Mesh payload length differs from subset layout")

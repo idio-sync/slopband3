@@ -21,6 +21,7 @@ from PIL import Image, ImageFilter
 import matlight
 import milo
 import numpy as np
+import roster_hair
 import roster_layers
 import roster_physics
 import roster_seams
@@ -82,6 +83,55 @@ def rgb(fields, key, default=(1.0, 1.0, 1.0)):
     return tuple(float(v) for v in value.strip("<>").split(",")) if value else default
 
 
+# Skin stays on RB3's generic shader (variation 0): its skin shader (1) drew every Brütal
+# Legend skin black under --renderer=emulated (the game's own shaders), whatever the Mat's
+# specular, rim or blend, although the Guitar Hero skins draw (2026-11-24, cause not found).
+# The generic shader's highlight and its ambient sheen both scale with the specular: at the
+# old 0.12 / power 36 (peak 0.7) skin read as wet plastic in venue close-ups; this is a quarter.
+SKIN_SPECULAR = [0.06, 0.06, 0.06, 16.0]
+
+
+def material_kind(short, fields):
+    """"skin", "eye" (eyes, corneas, teeth, lenses: they keep their sharp catchlights) or "".
+
+    Every material stays on RB3's generic shader: its hair shader (2) drew Brütal Legend hair
+    without a normal map black under --renderer=emulated, and its skin shader (1) all of their
+    skin (see SKIN_SPECULAR). Hair takes the generic highlight cap below."""
+    if fields.get("ShaderName") == "RenderHair":
+        return ""
+    if re.search(r"skin|face$", short) or short in {"body", "hands"}:
+        return "skin"
+    if re.search(r"eye|cornea|iris|pupil|teeth|lens|tear", short):
+        return "eye"
+    return ""
+
+
+def lighting(kind, fields, color, alpha):
+    """A material's matlight entry, set to sit beside Rock Band 3's own characters.
+
+    RB3's generic shader (variation 0) adds the ambient box's reflection over a whole surface
+    facing the camera, at a quarter fresnel times the specular's (power + 2) / 2pi; at the
+    powers Brütal Legend's roughness gave (30-41) that read as wet plastic on skin and cloth.
+    Skin gets a low broad sheen (SKIN_SPECULAR); everything else's highlight is held to its
+    peak at power 10, as tools/gh2/matlight.entry does for the Guitar Hero characters, eyes
+    excepted. No rim (a glTFMilo rim at power 0 lit whole untextured Mats white)."""
+    roughness = float(fields.get("Roughness", "0.5"))
+    specular = float(fields.get("SpecularIntensity", "0"))
+    entry = {"color": [max(v, 0.0) for v in color] + [alpha], "specular2": [0, 0, 0, 20],
+             "rim": [0, 0, 0, 4]}
+    if kind == "skin":
+        entry["specular"] = list(SKIN_SPECULAR)
+        return entry
+    power = max(10.0, min(55.0, 16 + 25 * (1 - roughness)))
+    strength = min(.24, specular * .23)
+    spec = [max(0.0, min(1.0, v * strength)) for v in rgb(fields, "SpecularColor")]
+    if kind != "eye":
+        k = min(1.0, matlight.normalisation(matlight.PEAK_POWER) / matlight.normalisation(power))
+        spec = [v * k for v in spec]
+    entry["specular"] = spec + [power]
+    return entry
+
+
 class Materials:
     def __init__(self, paths, parts):
         raw = resources("Material", paths)
@@ -90,11 +140,19 @@ class Materials:
             raise ValueError(f"Missing materials: {sorted(missing)}")
         self.defs = [source_fields(raw[p]) for p in paths]
         self.names = []
+        self.kinds = []
         counts = Counter()
-        for path in paths:
+        for path, fields in zip(paths, self.defs):
             short = path.rsplit("/", 1)[-1]
             counts[short] += 1
-            self.names.append(short if counts[short] == 1 else f"{short}_{counts[short]}")
+            name = short if counts[short] == 1 else f"{short}_{counts[short]}"
+            kind = material_kind(short, fields)
+            # glTFMilo picks RB3's skin (1) and hair (2) shaders from these name parts; a source
+            # name with one by chance (Kage's a25_kage_skin, Mangus's avatar_hairsheet) would
+            # get them, and every material stays generic (see material_kind)
+            name = name.replace("_skin", "-skin").replace("_hair", "-hair")
+            self.names.append(name)
+            self.kinds.append(kind)
         self.parts = parts
         self.layers = [ref(f, "Layer1Texture") if float(f.get("Layer1Strength", "0")) > 0
                        else "" for f in self.defs]
@@ -111,11 +169,15 @@ class Materials:
     def __call__(self, doc, writer, paths):
         textures = {}
 
-        def texture(key, image):
+        def texture(key, image, opaque=False):
+            # Skin's alpha goes: glTFMilo alpha-blends a Mat whose texture has alpha (blend 3),
+            # which opaque skin doesn't need (and RB3's skin shader drew it black, emulated)
+            if opaque:
+                key = (*key, "rgb")
             if key in textures:
                 return textures[key]
             png = BytesIO()
-            image.save(png, format="PNG")
+            (image.convert("RGB") if opaque else image).save(png, format="PNG")
             textures[key] = len(doc["textures"])
             doc["textures"].append({"source": len(doc["images"])})
             doc["images"].append({"name": key[0].rsplit("/", 1)[-1],
@@ -161,14 +223,24 @@ class Materials:
                         [p for p in self.parts if p.material == i], color,
                         float(fields.get("Layer1Strength", "0")), float(fields.get("Layer1Tiling", "1")),
                         fields.get("Layer1SecondUV") == "1", fields.get("Layer1Blend"))
-                props["baseColorTexture"] = {"index": texture((name, "baked"), self.baked[i])}
+                props["baseColorTexture"] = {"index": texture((name, "baked"), self.baked[i],
+                                                              opaque=self.kinds[i] == "skin")}
                 color = (1., 1., 1.)
                 props["baseColorFactor"] = [*color, alpha]
             elif image:
                 source_image = self.images[image]
                 if ramp:
                     source_image = hair_diffuse(source_image, self.images[ramp])
-                props["baseColorTexture"] = {"index": texture((image, ramp), source_image)}
+                props["baseColorTexture"] = {"index": texture((image, ramp), source_image,
+                                                              opaque=self.kinds[i] == "skin")}
+            elif ramp:
+                # An untextured RenderHair (Lionwhyte's scalp): the ramp's colour as the
+                # character's textured hair shows it on average, under that hair's tint. Its own
+                # darker tint (roots) read as a brown cap under the few strands left over it.
+                swatch, tint = self.ramp_fill(ramp)
+                props["baseColorTexture"] = {"index": texture((name, "ramp"), swatch)}
+                color = tint or color
+                props["baseColorFactor"] = [min(1.0, max(0.0, v)) for v in color] + [alpha]
             elif blend == "kBLEND_Alpha":
                 solid = Image.new("RGBA", (4, 4), (255, 255, 255, round(min(alpha, .68) * 255)))
                 props["baseColorTexture"] = {"index": texture((name, "translucent"), solid)}
@@ -184,11 +256,26 @@ class Materials:
             if normal and abs(tile - 1) < .05 and float(fields.get("Normal1Scale", "1")) > 0:
                 mat["normalTexture"] = {"index": texture((normal, "normal"), unpack_normal(self.images[normal]))}
             doc["materials"].append(mat)
-            power = max(10.0, min(55.0, 16 + 25 * (1 - roughness)))
-            strength = min(.12 if hair else .24, specular * .23)
-            spec = [max(0.0, min(1.0, v * strength)) for v in rgb(fields, "SpecularColor")]
-            self.lighting[name + ".mat"] = {"color": [max(v, 0.0) for v in color] + [alpha],
-                                             "specular": spec + [power], "specular2": [0, 0, 0, 20]}
+            self.lighting[name + ".mat"] = lighting(self.kinds[i], fields, color, alpha)
+
+    def ramp_fill(self, ramp):
+        """(a small opaque swatch, tint): the mean colour the character's textured hair gets
+        from this ramp (over its strands' coverage) and that hair's DiffuseColor; the ramp's
+        own mean and None without such hair."""
+        texels, tint = [], None
+        for f in self.defs:
+            image = ref(f, "DiffuseTexture")
+            if f.get("ShaderName") == "RenderHair" and image and ref(f, "Ramp1Texture") == ramp:
+                px = np.asarray(hair_diffuse(self.images[image], self.images[ramp]), np.float32)
+                cover = px[..., 3] > 128
+                if cover.any():
+                    texels.append(px[cover][:, :3])
+                    tint = tint or rgb(f, "DiffuseColor")
+        if texels:
+            mean = np.concatenate(texels).mean(0)
+        else:
+            mean = np.asarray(self.images[ramp].convert("RGB"), np.float32).reshape(-1, 3).mean(0)
+        return Image.new("RGBA", (4, 4), tuple(int(round(v)) for v in mean) + (255,)), tint
 
 
 def configure_parts(character, names, parents, worlds, parts, materials, source):
@@ -246,6 +333,9 @@ def configure_parts(character, names, parents, worlds, parts, materials, source)
         if character.id == "doviculus" and short in {"d01_avatar_wing", "d01_avatar_wing_web"}:
             center = worlds[names.index("Wings"), 3, :3]
             part.positions[:] = center + (part.positions - center) * [.58, .70, .8]
+    if character.id == "lionwhyte" and not source:
+        # The kept top strands bind spread out like the wings they belong to; hang them.
+        roster_hair.drape(names, parents, worlds, parts, r"((?:Lf|Rt)_Tp_(?:[A-Z][a-z]?_)*)Hair(\d)")
     return eyes
 
 
@@ -253,6 +343,7 @@ def bake_and_patch(path, glb, material_writer, eye_parts, mesh_tag):
     from shade_lita import bake_character_ao
     d = milo.MiloDir(str(path))
     materials = {name: data for name, data in material_writer.lighting.items() if name in d.names("Mat")}
+    # RB3's detail maps go only on its skin and hair shaders, which these Mats don't use
     matlight.patch(str(path), materials, detail=False)
     eyes = "|".join(f"{i:02d}" for i in eye_parts) or "never"
     bake_character_ao(path, glb, set(materials), rf"gltf_{mesh_tag}_({eyes})\.mesh$")

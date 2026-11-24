@@ -58,6 +58,47 @@ def remap(layer, size, parts, tile):
     return image
 
 
+def mask_image(size, parts):
+    """Rasterize the parts' per-vertex layer masks (Part.layer_mask) through their base UVs,
+    padded like remap(); 0 where no triangle of these parts lies, or None without masks."""
+    if not parts or any(p.layer_mask is None for p in parts):
+        return None
+    w, h = size
+    image = np.zeros((h, w), np.float32)
+    covered = np.zeros((h, w), bool)
+    for part in parts:
+        for face in part.faces:
+            target = part.uv[face] * (w, h) - .5
+            a, b, c = target
+            edge = np.array([b - a, c - a])
+            if abs(np.linalg.det(edge)) < 1e-6:
+                continue
+            lo = np.ceil(target.min(0)).astype(int)
+            hi = np.floor(target.max(0)).astype(int)
+            xx, yy = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+            coords = np.column_stack((xx.ravel(), yy.ravel()))
+            bary = (coords - a) @ np.linalg.inv(edge)
+            keep = (bary.min(1) >= -1e-6) & (bary.sum(1) <= 1 + 1e-6)
+            x, y = coords[keep].T % [[w], [h]]
+            m = part.layer_mask[face]
+            values = m[0] + bary[keep] @ (m[1:] - m[0])
+            # where UV islands overlap (mirrored halves), the stronger mask wins
+            image[y, x] = np.where(covered[y, x], np.maximum(image[y, x], values), values)
+            covered[y, x] = True
+    for _ in range(4):
+        padded = covered.copy()
+        for axis, shift in ((0, -1), (0, 1), (1, -1), (1, 1)):
+            pad = np.roll(covered, shift, axis) & ~padded
+            yy, xx = np.nonzero(pad)
+            if axis == 0:
+                image[yy, xx] = image[(yy - shift) % h, xx]
+            else:
+                image[yy, xx] = image[yy, (xx - shift) % w]
+            padded |= pad
+        covered = padded
+    return image
+
+
 def bake(base, overlay, parts, color, strength, tile, detail_uv, mode):
     size = base.size if base else overlay.size
     if not base:
@@ -78,5 +119,8 @@ def bake(base, overlay, parts, color, strength, tile, detail_uv, mode):
     if mode == "kLBM_LinearLightDecal":
         rgb = np.clip(base_rgb + 2 * rgb - 1, 0, 1)
     alpha = np.clip(detail[..., 3:] * strength, 0, 1)
+    mask = mask_image(size, parts)
+    if mask is not None:
+        alpha = alpha * mask[..., None]
     src[..., :3] = (1 - alpha) * base_rgb + alpha * rgb
     return Image.fromarray(np.round(np.clip(src, 0, 1) * 255).astype(np.uint8))

@@ -3,12 +3,18 @@ import numpy as np
 
 
 TARGETS = {
+    # Doviculus's skin (7, 8) tears at the armpits (~45 edges past 3x in venue captures). 1.5 in
+    # took ghcheck 59.5 -> 45.2, but in game the upper arms then stretched along their length
+    # (~237 edges past 3x, p99 10x, twice; bone palettes unchanged, cause not found), so not.
     "doviculus": {7: .28, 8: .55, 10: .28},
     "drowned_ophelia": {12: .90},
     # Kage's thick legs (2, 5) and arms (7, 9) tore at the knees and elbows: a wide blend
     # took ghcheck 512 -> 371 and the rest-pose tear 89 -> 37 in2. Smoothing Mangus, or
     # splitting the Sleeve helpers onto the clavicles, made him worse (2026-11-24).
     "kage": {2: 3.0, 5: 3.0, 7: 3.0, 9: 3.0},
+    # Ozzy's hood (16) and robe (17) tore at the armpits and over the clavicles (16 edges past
+    # 3x in a venue capture): ghcheck 88 -> 27.5, shoulders 411 -> 181, rest tear 4.9 -> 0 in2
+    "ozzy": {16: 3.0, 17: 3.0},
 }
 
 
