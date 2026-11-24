@@ -37,8 +37,12 @@ GAME_NAMES: dict[str, str] = {
 
 # Verified SHA-256 fingerprints of ARK headers (hashes only; never game bytes).
 TESTED_FINGERPRINTS: dict[str, set[str]] = {
-    "rb1": set(),
-    "rb2": set(),
+    "rb1": {
+        "0752db944b7c923674c69238f230590097afc14f8b9331cb3a086816dba37389",  # Rock Band (Xbox 360)
+    },
+    "rb2": {
+        "09235dcd51dc5dc10fa137dae1145ed0b1b8288994f5b8c632fd90ffcb9fc905",  # Rock Band 2 (Xbox 360)
+    },
 }
 
 # XEX2 optional header key for Execution Info (media id, version, base version, title id).
