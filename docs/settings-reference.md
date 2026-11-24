@@ -24,6 +24,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `lang`<br>Language | *(empty)* | *(empty)* Default, `eng` English, `esl` Spanish, `fre` French, `ita` Italian, `deu` German | Force a language: eng, esl (Spanish), fre, ita or deu. Empty uses the default *Applies at the next start.* |
 | `skip_profile_prompt`<br>Guests without a profile | `true` | `true`, `false` | Players who join while every profile is signed in join as guests, without the game asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or off, it asks, as on a console |
 | `score_history`<br>Score history | `true` | `true`, `false` | Keep every finished song's results (score, stars, notes hit, streak, overdrive) in score_history.jsonl in the user data folder, for the web page's History tab and its played and stars filters. Songs played on autoplay aren't kept |
+| `hidden_characters`<br>Hidden characters | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
+| `favorite_characters`<br>Favorite characters | *(empty)* | text | Characters listed under Favorites at the top of the overshell's character list, as well as in their own section. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it (X on a character). A hidden character stays hidden |
 
 ### Startup
 
@@ -40,6 +42,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
+| `party_hidden_items`<br>Party mode items | `career;training;play_a_show;music_store;options;quit;pc_menu` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
 
 ## Gameplay
 

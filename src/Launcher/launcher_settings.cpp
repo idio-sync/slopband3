@@ -301,6 +301,12 @@ constexpr Setting kSettings[] = {
      .widget = kCheckbox,
      .about = "Keeps every finished song's results (score, stars, notes hit) for the web "
               "page's History tab. Songs played on autoplay aren't kept."},
+    // set by the Characters screen (Profile's Characters screen row), not
+    // drawn as rows: here so the settings reference has them
+    {.cvar = "hidden_characters", .category = kGame, .section = "Profile",
+     .label = "Hidden characters", .widget = kNone},
+    {.cvar = "favorite_characters", .category = kGame, .section = "Profile",
+     .label = "Favorite characters", .widget = kNone},
     {.cvar = "show_launcher", .category = kGame, .section = "Startup",
      .label = "Open the launcher at startup", .widget = kCheckbox,
      .about = "Off starts the game straight away. To see the launcher again, hold Shift as "
@@ -328,6 +334,9 @@ constexpr Setting kSettings[] = {
               "and stops the controller chord opening the pause menu while PC Menu is hidden. "
               "Escape still opens the pause menu. Main menu buttons change at once; the "
               "players' Start menus the next time they open."},
+    // set by the Party mode items screen, under the switch
+    {.cvar = "party_hidden_items", .category = kGame, .section = "Party mode",
+     .label = "Party mode items", .widget = kNone},
 
     // Gameplay
     {.cvar = "song_speed", .category = kGameplay, .section = "Speed", .label = "Song speed",
