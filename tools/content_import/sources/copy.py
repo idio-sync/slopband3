@@ -25,23 +25,45 @@ TITLE_IDS: dict[int, str] = {
     0x45410829: "rb1",
     0x45410869: "rb2",
     0x45410914: "rb3",
+    0x415607E7: "gh2",
+    0x415607F7: "gh3",
+    0x41560819: "gha",
 }
 
-IMPORTABLE_GAMES = ("rb1", "rb2")
+IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha")
 
 GAME_NAMES: dict[str, str] = {
     "rb1": "Rock Band",
     "rb2": "Rock Band 2",
     "rb3": "Rock Band 3",
+    "gh2": "Guitar Hero II",
+    "gh3": "Guitar Hero III",
+    "gha": "Guitar Hero: Aerosmith",
 }
 
-# Verified SHA-256 fingerprints of ARK headers (hashes only; never game bytes).
+# Fixed set of Neversoft paks hashed to fingerprint GH3 / GH:A discs (fast, ~1.2-1.4 MB).
+GH3_FINGERPRINT_PAKS = (
+    "data/compressed/pak/qb.pak.xen",
+    "data/compressed/pak/qb.pab.xen",
+    "data/compressed/zones/global.pak.xen",
+)
+
+# Verified SHA-256 fingerprints of ARK headers / GH3 pak sets (hashes only; never game bytes).
 TESTED_FINGERPRINTS: dict[str, set[str]] = {
     "rb1": {
         "0752db944b7c923674c69238f230590097afc14f8b9331cb3a086816dba37389",  # Rock Band (Xbox 360)
     },
     "rb2": {
         "09235dcd51dc5dc10fa137dae1145ed0b1b8288994f5b8c632fd90ffcb9fc905",  # Rock Band 2 (Xbox 360)
+    },
+    "gh2": {
+        "2f414294916aa872c9efe5a4011b18aa71e7de7f974e18852d3ef4db9ba4491e",  # Guitar Hero II (Xbox 360)
+    },
+    "gh3": {
+        "49c35d688ba8aa144470fec6a5563246e452e2534214fa0cd5c053517ce1b4c7",  # Guitar Hero III (Xbox 360)
+    },
+    "gha": {
+        "8a737c6f373a17b945e3b652b34ca7b25ff45bb8244a613831bcbe90f74fe737",  # Guitar Hero: Aerosmith (Xbox 360)
     },
 }
 
@@ -153,6 +175,8 @@ def _find_main_hdr(names: list[str]) -> str | None:
 def _guess_game_from_ark(version: int, paths: set[str], title_id: int | None) -> str | None:
     if title_id in TITLE_IDS:
         return TITLE_IDS[title_id]
+    if "config/gen/gh2.dtb" in paths:
+        return "gh2"
     has_songs_dtb = "songs/gen/songs.dtb" in paths
     if version == 3 and has_songs_dtb:
         return "rb1"
@@ -161,6 +185,36 @@ def _guess_game_from_ark(version: int, paths: set[str], title_id: int | None) ->
     if version == 6 and has_songs_dtb:
         return "rb3"
     return None
+
+
+def _guess_gh3_family(disc_lower: set[str], title_id: int | None, game_hint: str | None) -> str | None:
+    if title_id in TITLE_IDS and TITLE_IDS[title_id] in ("gh3", "gha"):
+        return TITLE_IDS[title_id]
+    if "data/compressed/pak/qb.pak.xen" not in disc_lower:
+        return None
+    if "data/compressed/zones/global.pak.xen" not in disc_lower:
+        return None
+    if game_hint in ("gh3", "gha"):
+        return game_hint
+    if "data/compressed/pak/joep_1.pak.xen" in disc_lower or "data/compressed/pak/aero_singer.pak.xen" in disc_lower:
+        return "gha"
+    if "data/compressed/pak/axel_1.pak.xen" in disc_lower:
+        return "gh3"
+    return None
+
+
+def _fingerprint_gh3_paks(read_fn, disc_lower: set[str]) -> str:
+    h = hashlib.sha256()
+    h.update(b"gh-paks:")
+    for pak_rel in GH3_FINGERPRINT_PAKS:
+        if pak_rel in disc_lower:
+            h.update(
+                pak_rel.encode("ascii")
+                + b"="
+                + hashlib.sha256(read_fn(pak_rel)).hexdigest().encode("ascii")
+                + b"|"
+            )
+    return h.hexdigest()
 
 
 def _guess_game_from_extracted_ark(root: Path, dtb_bytes: bytes, game_hint: str | None) -> str | None:
@@ -212,6 +266,7 @@ class Copy:
         self._disc_files = disc_files or {}
         self._disc_files_lower = {k.lower(): k for k in self._disc_files}
         self._disc_dir = disc_dir
+        self._disc_dir_index: dict[str, Path] | None = None
         self._extracted_files = extracted_files
 
     def __enter__(self):
@@ -255,17 +310,34 @@ class Copy:
             return self._extracted_files[key].read_bytes()
         raise FileNotFoundError(path)
 
+    def _ensure_disc_dir_index(self) -> dict[str, Path]:
+        if self._disc_dir_index is None:
+            idx: dict[str, Path] = {}
+            if self._disc_dir is not None:
+                for p in self._disc_dir.rglob("*"):
+                    if p.is_file():
+                        idx[p.relative_to(self._disc_dir).as_posix().lower()] = p
+            self._disc_dir_index = idx
+        return self._disc_dir_index
+
     def list_disc(self) -> list[str]:
-        """List loose files on the disc filesystem (e.g. `videos/...`, `default.xex`)."""
+        """List loose files on the disc filesystem (e.g. `videos/...`, `default.xex`, GH3 paks)."""
         if self._disc_files:
             return sorted(self._disc_files_lower)
         if self._disc_dir is not None:
-            out = []
-            for p in self._disc_dir.rglob("*"):
-                if p.is_file():
-                    out.append(p.relative_to(self._disc_dir).as_posix().lower())
-            return sorted(out)
+            return sorted(self._ensure_disc_dir_index())
         return []
+
+    def exists_disc(self, path: str) -> bool:
+        key = path.replace("\\", "/").lstrip("./").lower()
+        if self._disc_files:
+            return key in self._disc_files_lower
+        if self._disc_dir is not None:
+            candidate = self._disc_dir / Path(*key.split("/"))
+            if candidate.is_file():
+                return True
+            return key in self._ensure_disc_dir_index()
+        return False
 
     def read_disc(self, path: str) -> bytes:
         """Read a loose file from the disc filesystem (outside the ARK)."""
@@ -277,6 +349,9 @@ class Copy:
             candidate = self._disc_dir / Path(*key.split("/"))
             if candidate.is_file():
                 return candidate.read_bytes()
+            idx = self._ensure_disc_dir_index()
+            if key in idx:
+                return idx[key].read_bytes()
         raise FileNotFoundError(path)
 
 
@@ -303,7 +378,26 @@ def _open_xdvdfs_copy(
                 title_id = xex_tid
         hdr_path = _find_main_hdr(list(disc_files))
         if hdr_path is None:
-            raise SourceError(f"no Harmonix ARK header (gen/*.hdr) in {reported_path}")
+            # Neversoft loose-pak discs (Guitar Hero III, Guitar Hero: Aerosmith)
+            gh_game = _guess_gh3_family(set(disc_lower), title_id, game_hint)
+            if gh_game is not None:
+                def _read_stream(rel: str) -> bytes:
+                    off, sz = disc_files[disc_lower[rel]]
+                    return stream.read(off, sz)
+
+                fingerprint = _fingerprint_gh3_paks(_read_stream, set(disc_lower))
+                info = CopyInfo(
+                    game=gh_game,
+                    display_name=GAME_NAMES.get(gh_game, gh_game.upper()),
+                    format=fmt,
+                    path=str(reported_path.resolve()),
+                    title_id=f"{title_id:08X}" if title_id is not None else None,
+                    fingerprint=fingerprint,
+                    tested=fingerprint in TESTED_FINGERPRINTS.get(gh_game, set()),
+                    ark_version=None,
+                )
+                return Copy(info, stream=stream, disc_files=disc_files)
+            raise SourceError(f"no supported Xbox 360 game archive in {reported_path}")
         ark = StreamArk(stream, disc_files, hdr_path)
         game = _guess_game_from_ark(ark.version, set(ark.entries), title_id) or game_hint
         if not game:
@@ -390,7 +484,69 @@ def open_copy(path: Path | str, *, game_hint: str | None = None) -> Copy:
             )
             return Copy(info, ark=ark, disc_dir=target)
 
-    # 4. Extracted ARK root (unpacked files with songs/gen/songs.dtb)
+    # 4. Extracted GH3 / GH:A disc folder (contains DATA/COMPRESSED/PAK/qb.pak.xen)
+    data_comp = None
+    for child_name in ("DATA", "data"):
+        cand = target / child_name
+        if cand.is_dir():
+            for sub_name in ("COMPRESSED", "compressed"):
+                if (cand / sub_name).is_dir():
+                    data_comp = cand / sub_name
+                    break
+            if data_comp is not None:
+                break
+    if data_comp is not None:
+        disc_map = {
+            p.relative_to(target).as_posix().lower(): p
+            for p in target.rglob("*")
+            if p.is_file()
+        }
+        title_id = None
+        if "default.xex" in disc_map:
+            try:
+                with open(disc_map["default.xex"], "rb") as f:
+                    title_id = read_xex_title_id(f.read(_XEX_MAX_HEADER))
+            except OSError:
+                pass
+        gh_game = _guess_gh3_family(set(disc_map), title_id, game_hint)
+        if gh_game is not None:
+            fingerprint = _fingerprint_gh3_paks(lambda rel: disc_map[rel].read_bytes(), set(disc_map))
+            info = CopyInfo(
+                game=gh_game,
+                display_name=GAME_NAMES.get(gh_game, gh_game.upper()),
+                format="extracted_disc",
+                path=str(target.resolve()),
+                title_id=f"{title_id:08X}" if title_id is not None else None,
+                fingerprint=fingerprint,
+                tested=fingerprint in TESTED_FINGERPRINTS.get(gh_game, set()),
+                ark_version=None,
+            )
+            c = Copy(info, disc_dir=target)
+            c._disc_dir_index = disc_map
+            return c
+
+    # 5. Extracted ARK root (unpacked files with songs/gen/songs.dtb or full GH2 char/ + config/gen/gh2.dtb)
+    gh2_dtb = target / "config" / "gen" / "gh2.dtb"
+    if gh2_dtb.is_file() and (target / "char" / "metal1").is_dir():
+        dtb_bytes = gh2_dtb.read_bytes()
+        extracted = {
+            p.relative_to(target).as_posix().lower(): p
+            for p in target.rglob("*")
+            if p.is_file()
+        }
+        fingerprint = "dtb:" + hashlib.sha256(dtb_bytes).hexdigest()
+        info = CopyInfo(
+            game="gh2",
+            display_name=GAME_NAMES["gh2"],
+            format="extracted_ark",
+            path=str(target.resolve()),
+            title_id=None,
+            fingerprint=fingerprint,
+            tested=False,
+            ark_version=None,
+        )
+        return Copy(info, extracted_files=extracted, disc_dir=target)
+
     catalog_path = target / "songs" / "gen" / "songs.dtb"
     if catalog_path.is_file():
         dtb_bytes = catalog_path.read_bytes()

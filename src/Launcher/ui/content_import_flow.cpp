@@ -30,6 +30,7 @@ std::string DisplayNameForGame(std::string_view game) {
     if (game == "rb2") return "Rock Band 2";
     if (game == "gh2") return "Guitar Hero II";
     if (game == "gh3") return "Guitar Hero III";
+    if (game == "gha") return "Guitar Hero: Aerosmith";
     return std::string(game);
 }
 
@@ -80,6 +81,30 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
             {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
              "Intro & credits movies",
              "Rock Band 2's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
+        };
+    }
+    if (game == "gh2") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 65ull << 20, 180},
+             "Characters",
+             "19 Guitar Hero II characters with portraits, hair/cloth physics, and baked lighting "
+             "(selectable in the Characters list)."},
+        };
+    }
+    if (game == "gh3") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 130ull << 20, 240},
+             "Characters",
+             "23 Guitar Hero III characters with portraits, hair/wing physics, and baked lighting "
+             "(selectable in the Characters list)."},
+        };
+    }
+    if (game == "gha") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 40ull << 20, 90},
+             "Characters",
+             "6 Guitar Hero: Aerosmith characters (Aerosmith and DMC) with portraits and baked "
+             "lighting (selectable in the Characters list)."},
         };
     }
     return {};
@@ -284,7 +309,6 @@ void ContentImportFlow::Reload() {
 
     std::error_code ec;
     for (std::string_view game : ci::GameLayerOrder()) {
-        if (game != "rb1" && game != "rb2") continue;
         const auto m = ci::ReadGameManifest(folder_, game);
         if (!m) continue;
         GameEntry entry;
@@ -548,8 +572,9 @@ std::string ContentImportFlow::ActionValue(int game_index) const {
 
 std::string ContentImportFlow::AddCopyAbout() const {
     return "Pick a Games on Demand folder, an Xbox 360 .iso disc image, or an extracted copy of "
-           "Rock Band 1 or 2. A folder holding several copies adds them all at once. Nothing is "
-           "searched on your drives without asking.";
+           "Rock Band 1, Rock Band 2, Guitar Hero II, Guitar Hero III, or Guitar Hero: Aerosmith. "
+           "A folder holding several copies adds them all at once. Nothing is searched on your "
+           "drives without asking.";
 }
 
 std::string ContentImportFlow::ImportAllAbout() const {
@@ -666,7 +691,7 @@ void ContentImportFlow::OpenDriveBrowser(std::optional<fs::path> folder) {
 
     if (!folder) {
         box.title = "Pick a drive or folder";
-        box.lines = {"Browse to your Rock Band 1 or 2 copy (GoD folder, .iso, or extracted disc)."};
+        box.lines = {"Browse to your Rock Band or Guitar Hero copy (GoD folder, .iso, or extracted disc)."};
         for (const fs::path& root : SearchRoots()) {
             box.options.push_back(DescribeRoot(root));
             box.details.push_back(rex::path_to_utf8(root));
@@ -681,7 +706,7 @@ void ContentImportFlow::OpenDriveBrowser(std::optional<fs::path> folder) {
         box.lines = {rex::path_to_utf8(*folder)};
 
         box.options.push_back("Use this folder");
-        box.details.push_back("Scan this folder for Rock Band 1 / 2 copies");
+        box.details.push_back("Scan this folder for supported Xbox 360 copies");
         items->push_back({Entry::kUseHere, *folder});
 
         const fs::path parent = folder->parent_path();
@@ -912,7 +937,7 @@ void ContentImportFlow::EnsureRuntimeThen(std::function<void()> after_ready) {
     box.title = "Download Python runtime";
     box.lines = {
         "Content Import needs a one-time download of Python " + artifact->python_version +
-            (artifact->wheels.empty() ? "" : " and NumPy") + " (" +
+            (artifact->wheels.empty() ? "" : " and required packages (NumPy, Pillow, Embree)") + " (" +
             FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source + ").",
         "band3 verifies every SHA-256 and keeps it in your user data folder.",
     };
@@ -1139,7 +1164,8 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool f
             t.manifest = e.manifest;
             t.build_types = build_types;
             t.preserved_types = std::move(preserved);
-            t.peer_copy_path = find_peer_path(g == "rb1" ? "rb2" : "rb1");
+            t.peer_copy_path =
+                (g == "rb1") ? find_peer_path("rb2") : (g == "rb2" ? find_peer_path("rb1") : std::string());
             t.had_existing_songs = fs::is_directory(cur_root / "songs", ec);
             t.had_existing_game = fs::is_directory(cur_root / "game", ec);
             targets.push_back(std::move(t));
@@ -1160,7 +1186,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool f
     auto job = std::make_shared<Job>();
     job->kind = Job::Kind::kBuild;
     job->title = targets.size() == 1 ? ("Importing " + DisplayNameForGame(targets[0].game))
-                                     : "Importing Rock Band content";
+                                     : "Importing game content";
     job->active_game = targets[0].game;
     job->stage_line = "Preparing import...";
     job_ = job;
@@ -1518,9 +1544,10 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
         if (done->identified.empty()) {
             if (host_.show_box) {
                 host_.show_box(Box{
-                    .title = "No Rock Band 1 or 2 copy found",
+                    .title = "No supported Xbox 360 copy found",
                     .lines = {"Nothing in " + ShortLeaf(rex::path_to_utf8(done->picked_path)) +
-                              " was recognized as an Xbox 360 copy of Rock Band 1 or 2."},
+                              " was recognized as an Xbox 360 copy of Rock Band 1, Rock Band 2, "
+                              "Guitar Hero II, Guitar Hero III, or Guitar Hero: Aerosmith."},
                     .options = {"OK"},
                     .cancel = 0,
                 });

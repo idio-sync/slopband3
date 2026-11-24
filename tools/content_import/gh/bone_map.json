@@ -1,0 +1,918 @@
+{
+ "_about": [
+  "GH3 -> RB3 bone map for Guitar Hero III's guitarist skeleton (gh3_guitarist_*.ske: 125 bones,",
+  "same keys and order in every guitarist skeleton, gh3_guitar and gh3_bassist). Matched by",
+  "hierarchy and rest position against RB3's char/main/gen/skeleton.milo_xbox; `key` is the bone",
+  "name's QB key; `what` is our own description. rb3 null: the bone's weights fold into the",
+  "nearest ancestor that maps (hair and accessories into bone_head / the spine), prop and IK",
+  "bones carry no weights and are dropped. Left/right is the character's own side."
+ ],
+ "skeleton": "gh3_guitarist",
+ "bones": [
+  {
+   "index": 0,
+   "key": "0x1be55811",
+   "parent": -1,
+   "what": "skeleton root at the feet",
+   "rb3": null,
+   "note": "no weights; dropped"
+  },
+  {
+   "index": 1,
+   "key": "0xe6aca48e",
+   "parent": 0,
+   "what": "pelvis master (root child at the hips)",
+   "rb3": "bone_pelvis.mesh"
+  },
+  {
+   "index": 2,
+   "key": "0x63540a6d",
+   "parent": 1,
+   "what": "pelvis",
+   "rb3": "bone_pelvis.mesh"
+  },
+  {
+   "index": 3,
+   "key": "0x2703ed42",
+   "parent": 2,
+   "what": "left thigh",
+   "rb3": "bone_L-thigh.mesh"
+  },
+  {
+   "index": 4,
+   "key": "0x1ae90707",
+   "parent": 3,
+   "what": "left knee",
+   "rb3": "bone_L-knee.mesh"
+  },
+  {
+   "index": 5,
+   "key": "0xdd0cd021",
+   "parent": 2,
+   "what": "right thigh",
+   "rb3": "bone_R-thigh.mesh"
+  },
+  {
+   "index": 6,
+   "key": "0xe0e63a64",
+   "parent": 5,
+   "what": "right knee",
+   "rb3": "bone_R-knee.mesh"
+  },
+  {
+   "index": 7,
+   "key": "0x897b494b",
+   "parent": 2,
+   "what": "lower spine",
+   "rb3": "bone_spine1.mesh"
+  },
+  {
+   "index": 8,
+   "key": "0xe9beedf4",
+   "parent": 7,
+   "what": "upper spine",
+   "rb3": "bone_spine2.mesh"
+  },
+  {
+   "index": 9,
+   "key": "0x96ec22f2",
+   "parent": 8,
+   "what": "chest",
+   "rb3": "bone_spine3.mesh"
+  },
+  {
+   "index": 10,
+   "key": "0xf1c35735",
+   "parent": 9,
+   "what": "left clavicle",
+   "rb3": "bone_L-clavicle.mesh"
+  },
+  {
+   "index": 11,
+   "key": "0x1addb5f1",
+   "parent": 10,
+   "what": "left upper arm",
+   "rb3": "bone_L-upperArm.mesh"
+  },
+  {
+   "index": 12,
+   "key": "0x9bbb8ddd",
+   "parent": 11,
+   "what": "left forearm",
+   "rb3": "bone_L-foreArm.mesh"
+  },
+  {
+   "index": 13,
+   "key": "0x82b37cbc",
+   "parent": 12,
+   "what": "left hand",
+   "rb3": "bone_L-hand.mesh"
+  },
+  {
+   "index": 14,
+   "key": "0x0bcc6a56",
+   "parent": 9,
+   "what": "right clavicle",
+   "rb3": "bone_R-clavicle.mesh"
+  },
+  {
+   "index": 15,
+   "key": "0xe0d28892",
+   "parent": 14,
+   "what": "right upper arm",
+   "rb3": "bone_R-upperArm.mesh"
+  },
+  {
+   "index": 16,
+   "key": "0x61b4b0be",
+   "parent": 15,
+   "what": "right forearm",
+   "rb3": "bone_R-foreArm.mesh"
+  },
+  {
+   "index": 17,
+   "key": "0x78bc41df",
+   "parent": 16,
+   "what": "right hand",
+   "rb3": "bone_R-hand.mesh"
+  },
+  {
+   "index": 18,
+   "key": "0x5a0e0860",
+   "parent": 9,
+   "what": "neck",
+   "rb3": "bone_neck.mesh"
+  },
+  {
+   "index": 19,
+   "key": "0xddec28af",
+   "parent": 18,
+   "what": "head",
+   "rb3": "bone_head.mesh"
+  },
+  {
+   "index": 20,
+   "key": "0x3ddd9ccb",
+   "parent": 11,
+   "what": "left upper arm twist at the shoulder",
+   "rb3": "bone_L-upperTwist1.mesh"
+  },
+  {
+   "index": 21,
+   "key": "0xc7d2a1a8",
+   "parent": 15,
+   "what": "right upper arm twist at the shoulder",
+   "rb3": "bone_R-upperTwist1.mesh"
+  },
+  {
+   "index": 22,
+   "key": "0x6e693d48",
+   "parent": 11,
+   "what": "left upper arm twist, middle",
+   "rb3": "bone_L-upperTwist2.mesh"
+  },
+  {
+   "index": 23,
+   "key": "0x9466002b",
+   "parent": 15,
+   "what": "right upper arm twist, middle",
+   "rb3": "bone_R-upperTwist2.mesh"
+  },
+  {
+   "index": 24,
+   "key": "0x61a5fa04",
+   "parent": 4,
+   "what": "left ankle",
+   "rb3": "bone_L-ankle.mesh"
+  },
+  {
+   "index": 25,
+   "key": "0xf3a6a221",
+   "parent": 24,
+   "what": "left toe",
+   "rb3": "bone_L-toe.mesh"
+  },
+  {
+   "index": 26,
+   "key": "0x9baac767",
+   "parent": 6,
+   "what": "right ankle",
+   "rb3": "bone_R-ankle.mesh"
+  },
+  {
+   "index": 27,
+   "key": "0x09a99f42",
+   "parent": 26,
+   "what": "right toe",
+   "rb3": "bone_R-toe.mesh"
+  },
+  {
+   "index": 28,
+   "key": "0x431a672c",
+   "parent": 12,
+   "what": "left forearm twist, middle",
+   "rb3": "bone_L-foreTwist2.mesh"
+  },
+  {
+   "index": 29,
+   "key": "0xb9155a4f",
+   "parent": 16,
+   "what": "right forearm twist, middle",
+   "rb3": "bone_R-foreTwist2.mesh"
+  },
+  {
+   "index": 30,
+   "key": "0x52ab3197",
+   "parent": 2,
+   "what": "left buttock",
+   "rb3": "bone_L-butt.mesh"
+  },
+  {
+   "index": 31,
+   "key": "0xa8a40cf4",
+   "parent": 2,
+   "what": "right buttock",
+   "rb3": "bone_R-butt.mesh"
+  },
+  {
+   "index": 32,
+   "key": "0x1af8c690",
+   "parent": 3,
+   "what": "left thigh twist",
+   "rb3": null,
+   "note": "folds into its parent"
+  },
+  {
+   "index": 33,
+   "key": "0xe0f7fbf3",
+   "parent": 5,
+   "what": "right thigh twist",
+   "rb3": null,
+   "note": "folds into its parent"
+  },
+  {
+   "index": 34,
+   "key": "0xbb33fdc5",
+   "parent": 3,
+   "what": "left knee helper (child of the thigh, at the knee)",
+   "rb3": "bone_L-knee.mesh"
+  },
+  {
+   "index": 35,
+   "key": "0x413cc0a6",
+   "parent": 5,
+   "what": "right knee helper (child of the thigh, at the knee)",
+   "rb3": "bone_R-knee.mesh"
+  },
+  {
+   "index": 36,
+   "key": "0xadeebcfb",
+   "parent": 11,
+   "what": "left elbow helper (child of the upper arm, at the elbow)",
+   "rb3": "bone_L-foreTwist1.mesh"
+  },
+  {
+   "index": 37,
+   "key": "0x57e18198",
+   "parent": 15,
+   "what": "right elbow helper (child of the upper arm, at the elbow)",
+   "rb3": "bone_R-foreTwist1.mesh"
+  },
+  {
+   "index": 38,
+   "key": "0x7f8c4cd6",
+   "parent": 13,
+   "what": "left index finger 1",
+   "rb3": "bone_L-index01.mesh"
+  },
+  {
+   "index": 39,
+   "key": "0x22b5d884",
+   "parent": 38,
+   "what": "left index finger 2",
+   "rb3": "bone_L-index02.mesh"
+  },
+  {
+   "index": 40,
+   "key": "0x71017907",
+   "parent": 39,
+   "what": "left index finger 3",
+   "rb3": "bone_L-index03.mesh"
+  },
+  {
+   "index": 41,
+   "key": "0x858371b5",
+   "parent": 17,
+   "what": "right index finger 1",
+   "rb3": "bone_R-index01.mesh"
+  },
+  {
+   "index": 42,
+   "key": "0xd8bae5e7",
+   "parent": 41,
+   "what": "right index finger 2",
+   "rb3": "bone_R-index02.mesh"
+  },
+  {
+   "index": 43,
+   "key": "0x8b0e4464",
+   "parent": 42,
+   "what": "right index finger 3",
+   "rb3": "bone_R-index03.mesh"
+  },
+  {
+   "index": 44,
+   "key": "0x68ec1dda",
+   "parent": 13,
+   "what": "left middle finger 1",
+   "rb3": "bone_L-middlefinger01.mesh"
+  },
+  {
+   "index": 45,
+   "key": "0xf55a971a",
+   "parent": 44,
+   "what": "left middle finger 2",
+   "rb3": "bone_L-middlefinger02.mesh"
+  },
+  {
+   "index": 46,
+   "key": "0xa6ee3699",
+   "parent": 45,
+   "what": "left middle finger 3",
+   "rb3": "bone_L-middlefinger03.mesh"
+  },
+  {
+   "index": 47,
+   "key": "0x92e320b9",
+   "parent": 17,
+   "what": "right middle finger 1",
+   "rb3": "bone_R-middlefinger01.mesh"
+  },
+  {
+   "index": 48,
+   "key": "0x0f55aa79",
+   "parent": 47,
+   "what": "right middle finger 2",
+   "rb3": "bone_R-middlefinger02.mesh"
+  },
+  {
+   "index": 49,
+   "key": "0x5ce10bfa",
+   "parent": 48,
+   "what": "right middle finger 3",
+   "rb3": "bone_R-middlefinger03.mesh"
+  },
+  {
+   "index": 50,
+   "key": "0xd3dd2e3d",
+   "parent": 13,
+   "what": "left ring finger 1",
+   "rb3": "bone_L-ringfinger01.mesh"
+  },
+  {
+   "index": 51,
+   "key": "0xcf2e73af",
+   "parent": 50,
+   "what": "left ring finger 2",
+   "rb3": "bone_L-ringfinger02.mesh"
+  },
+  {
+   "index": 52,
+   "key": "0x9c9ad22c",
+   "parent": 51,
+   "what": "left ring finger 3",
+   "rb3": "bone_L-ringfinger03.mesh"
+  },
+  {
+   "index": 53,
+   "key": "0x29d2135e",
+   "parent": 17,
+   "what": "right ring finger 1",
+   "rb3": "bone_R-ringfinger01.mesh"
+  },
+  {
+   "index": 54,
+   "key": "0x35214ecc",
+   "parent": 53,
+   "what": "right ring finger 2",
+   "rb3": "bone_R-ringfinger02.mesh"
+  },
+  {
+   "index": 55,
+   "key": "0x6695ef4f",
+   "parent": 54,
+   "what": "right ring finger 3",
+   "rb3": "bone_R-ringfinger03.mesh"
+  },
+  {
+   "index": 56,
+   "key": "0x0fd44a48",
+   "parent": 13,
+   "what": "left little finger 1",
+   "rb3": "bone_L-pinky01.mesh"
+  },
+  {
+   "index": 57,
+   "key": "0x1047c981",
+   "parent": 56,
+   "what": "left little finger 2",
+   "rb3": "bone_L-pinky02.mesh"
+  },
+  {
+   "index": 58,
+   "key": "0x43f36802",
+   "parent": 57,
+   "what": "left little finger 3",
+   "rb3": "bone_L-pinky03.mesh"
+  },
+  {
+   "index": 59,
+   "key": "0xf5db772b",
+   "parent": 17,
+   "what": "right little finger 1",
+   "rb3": "bone_R-pinky01.mesh"
+  },
+  {
+   "index": 60,
+   "key": "0xea48f4e2",
+   "parent": 59,
+   "what": "right little finger 2",
+   "rb3": "bone_R-pinky02.mesh"
+  },
+  {
+   "index": 61,
+   "key": "0xb9fc5561",
+   "parent": 60,
+   "what": "right little finger 3",
+   "rb3": "bone_R-pinky03.mesh"
+  },
+  {
+   "index": 62,
+   "key": "0x9b410faa",
+   "parent": 13,
+   "what": "left thumb 1",
+   "rb3": "bone_L-thumb01.mesh"
+  },
+  {
+   "index": 63,
+   "key": "0xe139af08",
+   "parent": 62,
+   "what": "left thumb 2",
+   "rb3": "bone_L-thumb02.mesh"
+  },
+  {
+   "index": 64,
+   "key": "0xb28d0e8b",
+   "parent": 63,
+   "what": "left thumb 3",
+   "rb3": "bone_L-thumb03.mesh"
+  },
+  {
+   "index": 65,
+   "key": "0x614e32c9",
+   "parent": 17,
+   "what": "right thumb 1",
+   "rb3": "bone_R-thumb01.mesh"
+  },
+  {
+   "index": 66,
+   "key": "0x1b36926b",
+   "parent": 65,
+   "what": "right thumb 2",
+   "rb3": "bone_R-thumb02.mesh"
+  },
+  {
+   "index": 67,
+   "key": "0x488233e8",
+   "parent": 66,
+   "what": "right thumb 3",
+   "rb3": "bone_R-thumb03.mesh"
+  },
+  {
+   "index": 68,
+   "key": "0x7268c230",
+   "parent": 19,
+   "what": "jaw",
+   "rb3": "bone_jaw.mesh"
+  },
+  {
+   "index": 69,
+   "key": "0xdb541450",
+   "parent": 19,
+   "what": "left eye",
+   "rb3": "bone_L-eye.mesh"
+  },
+  {
+   "index": 70,
+   "key": "0x215b2933",
+   "parent": 19,
+   "what": "right eye",
+   "rb3": "bone_R-eye.mesh"
+  },
+  {
+   "index": 71,
+   "key": "0x91e24d11",
+   "parent": 19,
+   "what": "left upper eyelid",
+   "rb3": "bone_L-lid-blink.mesh"
+  },
+  {
+   "index": 72,
+   "key": "0x6bed7072",
+   "parent": 19,
+   "what": "right upper eyelid",
+   "rb3": "bone_R-lid-blink.mesh"
+  },
+  {
+   "index": 73,
+   "key": "0x2ffc8615",
+   "parent": 19,
+   "what": "left mouth corner",
+   "rb3": "bone_L-lipcorner.mesh"
+  },
+  {
+   "index": 74,
+   "key": "0xd5f3bb76",
+   "parent": 19,
+   "what": "right mouth corner",
+   "rb3": "bone_R-lipcorner.mesh"
+  },
+  {
+   "index": 75,
+   "key": "0x2d0f83f3",
+   "parent": 19,
+   "what": "lower lip, middle",
+   "rb3": "bone_lowlip_mid.mesh"
+  },
+  {
+   "index": 76,
+   "key": "0x4d506ad0",
+   "parent": 19,
+   "what": "upper lip, middle",
+   "rb3": "bone_liptop_mid.mesh"
+  },
+  {
+   "index": 77,
+   "key": "0xe8e9bb36",
+   "parent": 19,
+   "what": "left brow, outer",
+   "rb3": "bone_L-brow3.mesh"
+  },
+  {
+   "index": 78,
+   "key": "0x12e68655",
+   "parent": 19,
+   "what": "right brow, outer",
+   "rb3": "bone_R-brow3.mesh"
+  },
+  {
+   "index": 79,
+   "key": "0x2a8d0c00",
+   "parent": 19,
+   "what": "brow, middle",
+   "rb3": "bone_brow-mid.mesh"
+  },
+  {
+   "index": 80,
+   "key": "0x70910a4e",
+   "parent": 19,
+   "what": "left brow, inner",
+   "rb3": "bone_L-brow2.mesh"
+  },
+  {
+   "index": 81,
+   "key": "0x8a9e372d",
+   "parent": 19,
+   "what": "right brow, inner",
+   "rb3": "bone_R-brow2.mesh"
+  },
+  {
+   "index": 82,
+   "key": "0xe8c5d4d1",
+   "parent": 19,
+   "what": "left cheek, lower",
+   "rb3": "bone_L-cheek2.mesh"
+  },
+  {
+   "index": 83,
+   "key": "0x12cae9b2",
+   "parent": 19,
+   "what": "right cheek, lower",
+   "rb3": "bone_R-cheek2.mesh"
+  },
+  {
+   "index": 84,
+   "key": "0x61696acb",
+   "parent": 19,
+   "what": "left cheek, upper",
+   "rb3": "bone_L-cheek.mesh"
+  },
+  {
+   "index": 85,
+   "key": "0x9b6657a8",
+   "parent": 19,
+   "what": "right cheek, upper",
+   "rb3": "bone_R-cheek.mesh"
+  },
+  {
+   "index": 86,
+   "key": "0x2304f852",
+   "parent": 19,
+   "what": "left lower eyelid",
+   "rb3": "bone_L-eyelid-low-blink.mesh"
+  },
+  {
+   "index": 87,
+   "key": "0xd90bc531",
+   "parent": 19,
+   "what": "right lower eyelid",
+   "rb3": "bone_R-eyelid-low-blink.mesh"
+  },
+  {
+   "index": 88,
+   "key": "0x7c73f6cf",
+   "parent": 19,
+   "what": "left lower lip corner",
+   "rb3": "bone_lowlip_left.mesh"
+  },
+  {
+   "index": 89,
+   "key": "0x867ccbac",
+   "parent": 19,
+   "what": "right lower lip corner",
+   "rb3": "bone_lowlip_right.mesh"
+  },
+  {
+   "index": 90,
+   "key": "0x76139575",
+   "parent": 19,
+   "what": "left lower lip, side",
+   "rb3": "bone_lowlip_left.mesh"
+  },
+  {
+   "index": 91,
+   "key": "0x8c1ca816",
+   "parent": 19,
+   "what": "right lower lip, side",
+   "rb3": "bone_lowlip_right.mesh"
+  },
+  {
+   "index": 92,
+   "key": "0x5378af83",
+   "parent": 19,
+   "what": "left upper lip corner",
+   "rb3": "bone_liptop_left.mesh"
+  },
+  {
+   "index": 93,
+   "key": "0xa97792e0",
+   "parent": 19,
+   "what": "right upper lip corner",
+   "rb3": "bone_liptop_right.mesh"
+  },
+  {
+   "index": 94,
+   "key": "0xc4f52036",
+   "parent": 19,
+   "what": "left upper lip, side",
+   "rb3": "bone_liptop_left.mesh"
+  },
+  {
+   "index": 95,
+   "key": "0x3efa1d55",
+   "parent": 19,
+   "what": "right upper lip, side",
+   "rb3": "bone_liptop_right.mesh"
+  },
+  {
+   "index": 96,
+   "key": "0xe36af2cc",
+   "parent": 19,
+   "what": "nostrils",
+   "rb3": "bone_nose.mesh"
+  },
+  {
+   "index": 97,
+   "key": "0x173bb91a",
+   "parent": 19,
+   "what": "tongue",
+   "rb3": "bone_tongue1.mesh"
+  },
+  {
+   "index": 98,
+   "key": "0xb363058f",
+   "parent": 0,
+   "what": "left foot IK master",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 99,
+   "key": "0xa1d36249",
+   "parent": 98,
+   "what": "left foot IK slave",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 100,
+   "key": "0x496c38ec",
+   "parent": 0,
+   "what": "right foot IK master",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 101,
+   "key": "0x5bdc5f2a",
+   "parent": 100,
+   "what": "right foot IK slave",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 102,
+   "key": "0x5996b31e",
+   "parent": 0,
+   "what": "left hand IK slave",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 103,
+   "key": "0xa3998e7d",
+   "parent": 0,
+   "what": "right hand IK slave",
+   "rb3": null,
+   "note": "prop/IK: dropped"
+  },
+  {
+   "index": 104,
+   "key": "0xb8ca856b",
+   "parent": 19,
+   "what": "hair strand 1, root (left side)",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 105,
+   "key": "0x21c3d4d1",
+   "parent": 104,
+   "what": "hair strand 1, tip",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 106,
+   "key": "0x56c4e447",
+   "parent": 19,
+   "what": "hair strand 2, root (back)",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 107,
+   "key": "0xc8a071e4",
+   "parent": 106,
+   "what": "hair strand 2, middle",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 108,
+   "key": "0xbfa74172",
+   "parent": 19,
+   "what": "hair strand 3, root (right side)",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 109,
+   "key": "0x26ae10c8",
+   "parent": 108,
+   "what": "hair strand 3, tip",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 110,
+   "key": "0x51a9205e",
+   "parent": 19,
+   "what": "hair, front right",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 111,
+   "key": "0xc1163dcf",
+   "parent": 19,
+   "what": "hair, front left",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 112,
+   "key": "0xb6110d59",
+   "parent": 9,
+   "what": "torso accessory, upper chest right",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 113,
+   "key": "0xd6d684bc",
+   "parent": 9,
+   "what": "torso accessory, lower chest right",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 114,
+   "key": "0xa1d1b42a",
+   "parent": 8,
+   "what": "torso accessory, belly right",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 115,
+   "key": "0x38d8e590",
+   "parent": 9,
+   "what": "torso accessory, upper chest left",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 116,
+   "key": "0x4fdfd506",
+   "parent": 9,
+   "what": "torso accessory, lower chest left",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 117,
+   "key": "0xd1bb40a5",
+   "parent": 8,
+   "what": "torso accessory, belly left",
+   "rb3": null,
+   "note": "accessory: folds into its parent"
+  },
+  {
+   "index": 118,
+   "key": "0xa6bc7033",
+   "parent": 107,
+   "what": "hair strand 2, tip",
+   "rb3": null,
+   "note": "hair: folds into bone_head"
+  },
+  {
+   "index": 119,
+   "key": "0x3bb7ee74",
+   "parent": 0,
+   "what": "guitar body",
+   "rb3": null,
+   "note": "prop: dropped"
+  },
+  {
+   "index": 120,
+   "key": "0xc00e3395",
+   "parent": 119,
+   "what": "guitar neck",
+   "rb3": null,
+   "note": "prop: dropped"
+  },
+  {
+   "index": 121,
+   "key": "0x00d7df90",
+   "parent": 120,
+   "what": "guitar fret position",
+   "rb3": null,
+   "note": "prop: dropped"
+  },
+  {
+   "index": 122,
+   "key": "0x69ea96b6",
+   "parent": 121,
+   "what": "left hand IK target on the guitar",
+   "rb3": null,
+   "note": "prop: dropped"
+  },
+  {
+   "index": 123,
+   "key": "0xa2a3f6df",
+   "parent": 120,
+   "what": "guitar strum position",
+   "rb3": null,
+   "note": "prop: dropped"
+  },
+  {
+   "index": 124,
+   "key": "0x93e5abd5",
+   "parent": 123,
+   "what": "right hand IK target on the guitar",
+   "rb3": null,
+   "note": "prop: dropped"
+  }
+ ]
+}

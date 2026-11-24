@@ -165,10 +165,18 @@ def gender(dn):
     return "female" if re.sub(r"\d+$", "", dn) in gh2_meta.FEMALE else "male"
 
 
-def convert(exe, glb, out_milo, cwd):
-    """Run glTFMilo; (ok, log text). It writes output_<n>.dds into cwd and deletes them."""
+def convert(exe, glb, out_milo, cwd, skeleton_path=None):
+    """Run our pure-Python milo writer (when exe == 'python' or glTFMilo is absent) or glTFMilo."""
     if os.path.exists(out_milo):
         os.remove(out_milo)
+    if exe == "python" or not exe or not os.path.isfile(exe):
+        tools_root = os.path.dirname(HERE)
+        if tools_root not in sys.path:
+            sys.path.insert(0, tools_root)
+        from content_import.gh.milo_writer import convert_glb_to_milo, load_rb3_bone_names
+        skel = skeleton_path or gh2gltf.DEFAULT_SKELETON
+        convert_glb_to_milo(glb, out_milo, load_rb3_bone_names(skel), ignore_tex_size_limits=True)
+        return os.path.isfile(out_milo), f"[SUCCESS] Python milo_writer created {out_milo}\n"
     p = subprocess.run([exe, "--input_path", glb, "--output_path", out_milo, "--platform", "xbox",
                         "--type", "character", "--ignore_tex_size_limits", "--report", "true"],
                        cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
