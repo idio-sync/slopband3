@@ -9,6 +9,34 @@ band3's side of each feature lives in `src/` (theater venues, venue_era, classic
 clothes, classic characters, band-name labels, classic sounds). Every script's own
 docstring gives its usage.
 
+## Disc songs
+
+Run the script for your Xbox 360 game. The source can be its Games on Demand
+`.data` directory or an extracted ARK root containing `songs/gen/songs.dtb`
+and the song files. The destination is a folder under band3's
+[`content_folders`](../../docs/settings.md#dlc-and-custom-songs).
+
+```text
+python tools/rb12/import_rb1_songs.py "<RB1 .data directory>" --list
+python tools/rb12/import_rb1_songs.py "<RB1 .data directory>" "songs/rb1-imports" --song maps
+python tools/rb12/import_rb2_songs.py "<RB2 .data directory>" "songs/rb2-imports" --song hellothere
+```
+
+Repeat `--song` to pick several songs or omit it to import all songs with MIDI
+and audio in the source. Each song gets its own STFS package, and reruns skip
+existing output files. Start band3 with the destination in its song folders and
+look for the imports in Quickplay.
+
+The scripts copy the original song assets, including the MIDI venue cues, audio,
+and vocal animation files. They generate `songs.dta` from the disc catalog. For
+RB2, the importer can derive missing durations from the MIDI and assign stable
+IDs to songs without a numeric ID on disc. If you already have
+an export package and want its catalog metadata and IDs for matching songs, pass
+`--reference "<package>"`. A matching reference entry supplies metadata when
+its audio and chart paths agree with the disc. The disc supplies the chart,
+audio, and other assets. Choose the reference before importing if you want
+scores to use the export's song ID.
+
 ## Folders
 
 - **Extract root:** the files pulled from each game's archive into `x_rb1`, `x_rb2` and
