@@ -380,3 +380,18 @@ textures are grey: Axel's brown comes from his hair material's own ps[1]. Tattoo
 materials' fourth texture (`CAR_female_*_tat_O_dnc`, A8R8G8B8, alpha = ink) is read through UV set
 3; a swapped one (Johnny, Eddie, Casey) is composited over the diffuse (rasterised in the diffuse's
 UV layout). `cap` layers (instrument art) aren't applied (no body cap in the story presets).
+
+### The 18 in game (2026-11-24)
+
+`dropin.py story` (gh bind, reweight "hair", --face nomouth, hair and cloth rigid, own lengths,
+AO, portraits from the model, "[GHWT] <preset fullname>" in the one names_ghwt.txt with the
+talents): 128 MB game folder, every glTFMilo [SUCCESS], 0 warnings; ownlen's floor check raised
+most pelvises 1.7-3.1 in (feet under the floor on RB3's lengths). Main's build, profile
+`out\ghwt_story_test_user_data`, small_club_15, six 3-player Quickplay songs (p1/p2 guitar, p3
+drums; picks through the overshell with `favorite_characters` = the three, which the list shows
+sorted by name, minus those taken), 6 native captures each, venue_closeups
+(`ghwt-work\story\ingame\s1..s6`): every character on stage and animating, drummers on the kit
+(Matty, Johnny, Lars, Nick, Rina, Shirley). Worst in-game edge stretch per character 7.4x (Izzy)
+to 34x (Clive's left jacket cuff at the wrist); Casey's right glove 16.6x; the women's lash cards
+8-14x; legs/crotch 8-16x as the talents'. ghcheck (own lengths) 16 (Clive) to 186 (Pandora);
+blink.py covers 0.72-1.0 (Clive and Riki: glasses hide the eyeballs, not measured).
