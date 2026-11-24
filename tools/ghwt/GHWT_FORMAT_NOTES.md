@@ -406,6 +406,26 @@ to 34x (Clive's left jacket cuff at the wrist); Casey's right glove 16.6x; the w
 8-14x; legs/crotch 8-16x as the talents'. ghcheck (own lengths) 16 (Clive) to 186 (Pandora);
 blink.py covers 0.72-1.0 (Clive and Riki: glasses hide the eyeballs, not measured).
 
+### Story characters' hair physics (2026-11-24)
+
+`carbuild --hair physics` (dropin `--hair auto`: `ghwt_meta.STORY_HAIR`) runs gh3gltf's hair rules on
+the assembled skin with each hair part's own accessory skeleton (cas_acc_bones.pak). Simulated
+back/side strands: Axel (2 back), Marcus (2 back), Izzy (2 back), Viper (2 side), Riki (2 side),
+Casey and Rina (the ponytail, 1). Face-framing locks in front of the ears stay rigid on all of
+them. Rigid by the rules: Clive, Nick (strands hang under 3 in below the root), Shirley, Judy
+(short, standing pieces), Midori (tied pigtails, 6.8 in rigid above 4.5 in that would swing),
+Pandora (the long piece is skin-shaded and body-held: 0% hair-template weight), Aaron (no weighted
+hair bones); Johnny, Eddie, Matty, Lars, Viper's/Riki's fronts as built. clothsim at 30 steps/s
+(guitar, drum clips), mean strand vertices inside the body sim/rigid: Axel 32/45, 39/48; Marcus
+10/37, 29/45; Izzy 50/69, 61/84; Casey 2.3/2.1, 3.3/22; Rina 1.7/1.5, 2.7/19; Viper 16/16, 21/21;
+Riki 39/44, 56/59; stretch max 1.4-3.1x, jerk 14-21 in/step^2 (the talents' 18-20). Riki's
+hair ahead of the face peaks at 259 vertices on guitar against 226 rigid (his side curtains;
+not seen crossing the face in game). In game (three 3-player songs h1-h3, small_club_15) no hair
+crossed the face beyond the rigid locks, folded, tore or jittered in the captures. Song start
+with three physics characters (Axel, Casey, Marcus): main 50.2 of 127.8 MB free, char 23.2 of
+30.5 MB (rigid story trio earlier: 49.6 / 22.6); game 59.3 fps, 16.84 ms mean, same as the song
+with one (16.87).
+
 ### Colour and scalp pass (2026-11-24)
 
 - Judy's "bare crown" was the sheets' renderer: `render.py --focus bone_head.mesh:6` cuts every
