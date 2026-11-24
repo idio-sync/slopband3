@@ -21,6 +21,7 @@ from PIL import Image, ImageFilter
 import matlight
 import milo
 import numpy as np
+import roster_fill
 import roster_hair
 import roster_layers
 import roster_physics
@@ -281,6 +282,43 @@ class Materials:
         return Image.new("RGBA", (4, 4), tuple(int(round(v)) for v in mean) + (255,)), tint
 
 
+# Where a continuous skirt's leg weights go: "pelvis" (the hem hangs straight whatever the legs
+# do), or a share (0..1) to the thigh of the leg it was on, the rest to the pelvis, so the skirt
+# opens with a wide stance but not with the knees.
+SKIRT_MODE = {"doviculus": "pelvis", "drowned_ophelia": "pelvis"}
+# Hips the source never modelled under a pinned skirt (roster_fill.hips), in that material.
+# Following the legs instead tore the tabard (ghcheck 59.5 -> 549 at the thigh, 1063 half).
+HIP_FILL = {"doviculus": "characters/bipeds/d01_avatar/materials/d01_avatar_leather"}
+
+
+def skirt_to(part, names, leg_joints, pelvis, mode):
+    """Move a part's weights on leg-chain joints to the pelvis, or `mode` of each to its side's
+    thigh (Lf_Leg / Rt_Leg) and the rest to the pelvis; keep the top four, normalised."""
+    if mode == "pelvis":
+        part.joints[leg_joints[part.joints]] = pelvis
+        return
+    thigh = {side: names.index(f"{side}_Leg") for side in ("Lf", "Rt")}
+    for v in range(len(part.joints)):
+        row = {}
+        for j, w in zip(part.joints[v], part.weights[v]):
+            if w <= 0:
+                continue
+            if leg_joints[j]:
+                side = names[j][:2] if names[j][:2] in thigh else None
+                if side:
+                    row[thigh[side]] = row.get(thigh[side], 0) + w * mode
+                row[pelvis] = row.get(pelvis, 0) + w * (1 - mode if side else 1)
+            else:
+                row[j] = row.get(j, 0) + w
+        top = sorted(row.items(), key=lambda kv: -kv[1])[:4]
+        total = sum(w for _, w in top)
+        part.joints[v] = 0
+        part.weights[v] = 0
+        for k, (j, w) in enumerate(top):
+            part.joints[v, k] = j
+            part.weights[v, k] = w / total
+
+
 def configure_parts(character, names, parents, worlds, parts, materials, source):
     eyes = []
     seen = set()
@@ -323,11 +361,11 @@ def configure_parts(character, names, parents, worlds, parts, materials, source)
             # Keep the continuous lower robe on one attachment; shoulder and
             # sleeve weights still follow their original arm bones.
             part.joints[np.asarray(leg_joints)[part.joints]] = pelvis
-        if character.id in {"doviculus", "drowned_ophelia"} and (
+        if character.id in SKIRT_MODE and (
                 short == "d01_avatar_cloth" or character.id == "drowned_ophelia" and i in {11, 20}):
             # The continuous skirt crosses both legs. Its hem must stay on a
             # common attachment while the legs bend independently inside it.
-            part.joints[np.asarray(leg_joints)[part.joints]] = pelvis
+            skirt_to(part, names, np.asarray(leg_joints), pelvis, SKIRT_MODE[character.id])
         if character.id == "kage" and short in {"a25_kage_leather", "a09_girl_chrome"}:
             for side in ("Lf", "Rt"):
                 links = [names.index(f"{side}_{link}") for link in ("Elbow", "Forearm", "Wrist")]
@@ -446,6 +484,8 @@ def build(character):
     joints, hierarchy, fitted = fit(names, parents, worlds, parts, rig,
                                     stable_torso=True, scale=character.scale, extra_map=eye_map(names))
     eye_bases = fit_eyes(names, worlds, joints, fitted, rig, character.scale, parts)
+    if character.id in HIP_FILL:
+        roster_fill.hips(parts, joints, fitted, materials, HIP_FILL[character.id])
     for subset, radius in roster_seams.TARGETS.get(character.id, {}).items():
         roster_seams.smooth(parts[subset], len(joints), radius)
     physics_log = []
