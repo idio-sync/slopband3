@@ -182,7 +182,9 @@ the thighs); guitar, mic and IK bones carry no weight.
 Hayley 1.13), eye weight 0.5, lip damp 0.5, hand fit (Ozzy's palm x1.04 long, x1.07 wide: GHWT
 hands are close to RB3's). Gender rest: Hayley female, the rest male. Hair/cloth rigid.
 
-## Create-A-Rocker / story characters (not ported)
+## Create-A-Rocker / story characters
+
+(Survey kept below; the assembly is in "Create-A-Rocker assembly".)
 
 The GH3-era rockers (Axel, Judy, Lars, ...) are no longer whole-body models: they are presets in
 `scripts\guitar\guitar_band_preset_profiles.qb` (`Preset_Musician_Profiles_*`): `cas_body
@@ -296,3 +298,152 @@ into set 1's layout (per triangle: tangent frames of both sets, the normal taken
 space). Only Travis changes (checked all ten; the hands template's fourth set is for its fourth
 texture, not exported). ghcheck 79.43 before and after. Meshes 0/2 of Travis are his two hands
 (mirrored geometry, own materials), not layers.
+
+## Create-A-Rocker assembly (story characters, 2026-11-24)
+
+Tools: `wtqb.py` (QB reader; script bodies LZSS), `car.py` (presets, `survey` ->
+`ghwt-work\story\presets.md`), `carbuild.py` (one preset -> glb), `carbatch.py` (all 18 + sheets,
+contact sheet beside GHWT's preset photos `photo_<name>` from `PAK/cas_ui.pak`), `ghwt_meta.STORY`
+(names from the presets' `fullname` strings in `PAK/qs.pak`), `dropin.py story|everyone`.
+
+### QB
+
+Root item `0x0020TT00`, name key, file key, value/offset, 0; struct header `0x100` + first item;
+item `0x00FFTT00` (FF 01 in a struct), name key (0 = bare flag or included struct), value/offset,
+next. Types: 01 int, 02 float, 03 string, 04 wide, 05/06 vec2/3 (offset to `0x00010000` + floats),
+07 script (offset: u32 crc, u32 size, u32 stored size, bytes; LZSS when sizes differ), 0A struct,
+0C array (type word, count, values or offset), 0D/1A/1B/1C keys. A bare key naming a global
+struct includes it (`CAS_Male_Hair_Common_Settings`).
+
+### Presets and parts
+
+`guitar_band_preset_profiles.qb`: `Preset_Musician_Profiles_Modifiable` (Axel, Casey, Izzy, Judy,
+Johnny, Lars, Midori, Clive, Pandora, Eddie, and the band members Matty Cannz, Shirley Crowley,
+Marcus Fretshreder, Riki Lee) and `_Locked` (Nick the Best Buy kid, Aaron Steele, Rina, Johnny Viper
+Thorne the contest winner; the talents; random/worst-case placeholders). No Xavier. Each slot's
+`desc_id` names an option in the slot's global array (`CAS_Male_Hair`, ... in
+car_male/female_rocker_*.qb, `cas_body`/`cas_physique`/`CAS_Eyes` in car_rocker_body.qb) with
+`mesh`, `deform_mesh`, `materials`, swaps (`replace`/`with`, up to 5). Per-character heads are
+hidden `cas_body` options (`GH4_CAR_Lars`: head D/N + body N swaps).
+
+### Accessory skeletons
+
+A part with accessory bones (hair strands, coat tails, skirt panels) names `acc_skeleton`
+(`Skel_M_Metl_Hair_Axel`) and `acc_bones`: a full 128-bone .ske in `PAK/cas_acc_bones.pak`
+(174 .ske + 174 .rag), wrapped "GZ\0\0", u32 size, u32, u32 0, then raw deflate (the same wrapper
+as cas_globalpak's .tex). Those bones take its parents and binds; GH_Rocker_Male's own accessory
+bones hang elsewhere, and folded through them Axel's hair followed his pelvis (ghcheck's first
+run: hair meshes on [head, pelvis] for every character; fixed before the in-game songs).
+
+### Polygon removal
+
+Every CAR skin ends, right after its last vertex block, in a table: `02 14 00 FE`, u32 count, u32
+0x14, u64 this skin's mask, then per removable triangle u64 mask, u32 mesh<<16 | v0, u32 v1<<16 | v2,
+u32 index offset (checked: all 10,198 body triangles decode to real triangles). A triangle goes
+when its mask meets another equipped part's mask: hair bit 0 takes the scalp; Axel's shorts (bits
+10, 13, 14) take 1,616 body leg triangles; his vest (bit 24) takes the shorts' waistband (other
+parts carry tables too); shoes take trouser hems. Body torsos under vests are not removed
+(enclosed). Talent skins have empty tables.
+
+### Face sliders (deform rig)
+
+`CAR_Bones_<Sex>_Face` / `_Body` (car_rocker_bones.qb): groups of {bone, scaling/translation/
+rotation {from, to, [min, max], [no_propagate]}}. cas_get_slider_linearmap_values: `from` at min,
+`to` at max, min/max from the entry, the group, else **0..1** (cas_get_min/max_bone_slider's inline
+defaults). Applied (cas_part_reskin) to GH_Male_Deform / Face_deform, whose `_def` meshes hold the
+body/hair/face-part vertices (same positions, another order) weighted to it;
+modelupdatemainrigforreskinning moves the main rig's face bones. Face helpers' frames: X = left,
+Y = back, Z = up. Not settled (C side): translation frame, propagated non-uniform scale (plain
+matrix inheritance here), Euler order, the `<deform_skel>_default` animation played first, values
+past min..max (clamped here; presets hold e.g. -4). With all sliders the lip corners part
+(Axel); `--face nomouth` (default) drops groups on Mouth/Lip bones and any other group that
+changes distances round the mouth corners by more than 0.04 in beyond a uniform scale; Axel keeps
+head size and the eye, nose, brow, cheekbone and chin-width groups (drops face fullness, jaw
+scale, chin size and the mouth/lip ones) and his mouth closes and opens cleanly.
+
+Mouth experiment (2026-11-24, time-boxed): cas_part_reskin_create_object plays
+`<deform_skel>_default` (perm_anims.pak: `anims/gh_male_deform/gh_male_deform_default.ska`,
+`face_deform_default.ska`) on the rig before the tweaks. Its layout: 78 rotations (x, y, z, w) at
+0x100, then (after 32 bytes) 78 translations (x, y, z, w). It equals the bind: GH_Male_Deform's to
+1e-6; Face_deform's within 0.023 in and 0.0034 quaternion (nose bridge, ear tips, cheeks, legs).
+So it isn't the cause of the parted corners. Translations in model space vs the parent's frame
+change the corner spread by 0.002 in (0.569 vs 0.571 in for Axel), and non-propagating scales by
+nothing; the stretch comes from the scaling groups (FaceFullness, MouthScale, UpperLipThickness)
+on the deform mesh's own weights. `nomouth` stays the default.
+
+### Physique
+
+`additional_bone_transforms` (+ Height/Physique sliders) on the main skeleton (cas_main_skel_scale),
+baked in the bind: scale in the bone's frame (X along the bone), `no_propagate` = own vertices only,
+else children inherit (matrix product: Axel's palm scale stretches his thumb ~1 in); translation
+added to the local translation; the moved joints are the bind (RB3 joints follow via the gh bind).
+
+### Colours, swaps, tattoos
+
+`chosen_materials` (`material1..N` = the option's `materials` names, all of them with
+`modify_all_materials`; on the body `skin`/`Eyes` = its `material_groups`) pick a
+`color_lookup_table` entry (colorwheel_lookup.qb): `diffuse` (0-255 RGB) replaces the material's
+diffuse colour register (car_shaders.qb: skin templates' m_psPass0MaterialColor = raw ps[0], hair's
+m_psDiffuseColor = ps[1]); transition/dark/edge (the skin shader's ramp) aren't used. carbuild bakes
+every material's colour (own or chosen) into its diffuse and sets the register white. CAR hair
+textures are grey: Axel's brown comes from his hair material's own ps[1]. Tattoos: the body
+materials' fourth texture (`CAR_female_*_tat_O_dnc`, A8R8G8B8, alpha = ink) is read through UV set
+3; a swapped one (Johnny, Eddie, Casey) is composited over the diffuse (rasterised in the diffuse's
+UV layout). `cap` layers (instrument art) aren't applied (no body cap in the story presets).
+
+### The 18 in game (2026-11-24)
+
+`dropin.py story` (gh bind, reweight "hair", --face nomouth, hair and cloth rigid, own lengths,
+AO, portraits from the model, "[GHWT] <preset fullname>" in the one names_ghwt.txt with the
+talents): 128 MB game folder, every glTFMilo [SUCCESS], 0 warnings; ownlen's floor check raised
+most pelvises 1.7-3.1 in (feet under the floor on RB3's lengths). Main's build, profile
+`out\ghwt_story_test_user_data`, small_club_15, six 3-player Quickplay songs (p1/p2 guitar, p3
+drums; picks through the overshell with `favorite_characters` = the three, which the list shows
+sorted by name, minus those taken), 6 native captures each, venue_closeups
+(`ghwt-work\story\ingame\s1..s6`): every character on stage and animating, drummers on the kit
+(Matty, Johnny, Lars, Nick, Rina, Shirley). Worst in-game edge stretch per character 7.4x (Izzy)
+to 34x (Clive's left jacket cuff at the wrist); Casey's right glove 16.6x; the women's lash cards
+8-14x; legs/crotch 8-16x as the talents'. ghcheck (own lengths) 16 (Clive) to 186 (Pandora);
+blink.py covers 0.72-1.0 (Clive and Riki: glasses hide the eyeballs, not measured).
+
+### Story characters' hair physics (2026-11-24)
+
+`carbuild --hair physics` (dropin `--hair auto`: `ghwt_meta.STORY_HAIR`) runs gh3gltf's hair rules on
+the assembled skin with each hair part's own accessory skeleton (cas_acc_bones.pak). Simulated
+back/side strands: Axel (2 back), Marcus (2 back), Izzy (2 back), Viper (2 side), Riki (2 side),
+Casey and Rina (the ponytail, 1). Face-framing locks in front of the ears stay rigid on all of
+them. Rigid by the rules: Clive, Nick (strands hang under 3 in below the root), Shirley, Judy
+(short, standing pieces), Midori (tied pigtails, 6.8 in rigid above 4.5 in that would swing),
+Pandora (the long piece is skin-shaded and body-held: 0% hair-template weight), Aaron (no weighted
+hair bones); Johnny, Eddie, Matty, Lars, Viper's/Riki's fronts as built. clothsim at 30 steps/s
+(guitar, drum clips), mean strand vertices inside the body sim/rigid: Axel 32/45, 39/48; Marcus
+10/37, 29/45; Izzy 50/69, 61/84; Casey 2.3/2.1, 3.3/22; Rina 1.7/1.5, 2.7/19; Viper 16/16, 21/21;
+Riki 39/44, 56/59; stretch max 1.4-3.1x, jerk 14-21 in/step^2 (the talents' 18-20). Riki's
+hair ahead of the face peaks at 259 vertices on guitar against 226 rigid (his side curtains;
+not seen crossing the face in game). In game (three 3-player songs h1-h3, small_club_15) no hair
+crossed the face beyond the rigid locks, folded, tore or jittered in the captures. Song start
+with three physics characters (Axel, Casey, Marcus): main 50.2 of 127.8 MB free, char 23.2 of
+30.5 MB (rigid story trio earlier: 49.6 / 22.6); game 59.3 fps, 16.84 ms mean, same as the song
+with one (16.87).
+
+### Colour and scalp pass (2026-11-24)
+
+- Judy's "bare crown" was the sheets' renderer: `render.py --focus bone_head.mesh:6` cuts every
+  triangle past 6 in from the head joint, and her hair cards reach further. At 10 in (carbatch
+  now) and in game (s7) the hair is whole. Top-down coverage of the scalp by each hair's opaque
+  texels matches the other CAR hairs.
+- Shaders: MaterialLibrary.bin.xen names the templates (SkinShader 852105c8, SkinShader_Pass1
+  4ec03414, SkinShader_VertexColor_Pass1 185e808f = the CAR female head, HairShader 6f3f03f3)
+  with GH3's constant names; GHWT keeps no constant tables, so not disassembled. The female
+  head's own colour register (185e808f wasn't in the exporter's skin set) and the option's
+  default `chosen_materials` (F_Rock_Hair_Bass: purple; preset colours override them key by
+  key) are now applied.
+- Gains: `colourfit.py` measures albedo (texture x register) against GHWT's 17 preset photos:
+  skin x1.12 (IQR 1.05-1.23), hair x1.9 (IQR 1.56-3.17): one median per kind, applied to all
+  (carbuild HAIR_GAIN 1.9, SKIN_GAIN 1.12, hue kept past white). A fit to lit photos, not the
+  shader's math. Pandora's blue and Rina's dark hair in their photos are the photos' light
+  (skin_pandora is white; Rina's orange_1 reads brown in the venue's warm light).
+- Wrists: `CarExporter._smooth_wrists` spreads forearm/twist/hand weights over non-skin cuff
+  and glove vertices (4 passes): ghcheck Clive 16.3 -> 15.2, Casey 69.7 -> 56.1.
+- Floor: feet/full venue_closeups shots (new `feet`, `full` shots) of Axel, Casey, Midori,
+  Pandora, Marcus, Nick: feet on the stage, none floating or sunk; the raise stays.

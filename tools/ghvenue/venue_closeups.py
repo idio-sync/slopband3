@@ -191,6 +191,18 @@ def targets(char, cam_eye):
         c = np.median(upper, axis=0)
         r = float(np.percentile(np.linalg.norm(upper - c, axis=1), 95))
         shots["upper"] = (c, r * 1.1, turn(fwd, 15, 5), fwd)
+    # the feet on the stage (from in front, just above the floor) and the whole body: is the
+    # character standing on the floor, not floating or sunk
+    feet = points(char, lambda b, m: bool(re.match(r"[LR]-(ankle|toe)", b)))
+    if len(feet) >= 20:
+        c = np.median(feet, axis=0)
+        r = max(float(np.percentile(np.linalg.norm(feet - c, axis=1), 95)) * 1.6, 10.0)
+        shots["feet"] = (c, r, turn(fwd, 25, 6), fwd)
+    body = points(char, lambda b, m: True)
+    if len(body) >= 50:
+        lo, hi = body.min(0), body.max(0)
+        c = (lo + hi) / 2
+        shots["full"] = (c, float(np.linalg.norm(hi - lo)) * 0.55, turn(fwd, 20, 4), fwd)
     # the hair (its meshes, named *_hair, or what bone_hair_* strands lead) with the head, from
     # behind and from the side: aimed at the head joint, so rigid and simulated hair compare
     hair = points(char, lambda b, m: (b.startswith("hair_") and not b.startswith(CLOTH)) or "_hair" in m.lower())

@@ -45,15 +45,56 @@ NAMES = {
 ROSTER = list(NAMES)
 FEMALE = {"hayleywilliams"}   # car_rocker_full_body.qb's is_female
 
+# Create-A-Rocker presets (story characters; tools/ghwt/carbuild.py): slug -> (preset name in
+# guitar_band_preset_profiles.qb, name shown: the preset's own `fullname` string from qs.pak,
+# female). The four band members (drummer, bassist, Guitarist, singer) carry GHWT's names for
+# them; "Nick" is the Best Buy kid preset, Johnny Viper Thorne the 2008 Rock Icon contest winner.
+STORY = {
+    "axel": ("axel", "[GHWT] Axel Steel", False),
+    "casey": ("Casey", "[GHWT] Casey Lynch", True),
+    "izzy": ("Izzy", "[GHWT] Izzy Sparks", False),
+    "judy": ("judy", "[GHWT] Judy Nails", True),
+    "johnny": ("Johnny", "[GHWT] Johnny Napalm", False),
+    "lars": ("Lars", "[GHWT] Lars Umlaut", False),
+    "midori": ("Midori", "[GHWT] Midori", True),
+    "clive": ("Clive", "[GHWT] Clive Winston", False),
+    "pandora": ("Pandora", "[GHWT] Pandora", True),
+    "eddie": ("Eddie", "[GHWT] Eddie Knox", False),
+    "matty": ("drummer", "[GHWT] Matty Cannz", False),
+    "shirley": ("bassist", "[GHWT] Shirley Crowley", True),
+    "marcus": ("Guitarist", "[GHWT] Marcus Fretshreder", False),
+    "riki": ("singer", "[GHWT] Riki Lee", False),
+    "nick": ("NickArnold", "[GHWT] Nick", False),
+    "aaron": ("Aaron Steele", "[GHWT] Aaron Steele", False),
+    "rina": ("Rina", "[GHWT] Rina", True),
+    "viper": ("GH4_CAR_Winner", "[GHWT] Johnny Viper Thorne", False),
+}
+STORY_ROSTER = list(STORY)
+# carbuild --face per character (default nomouth: the sliders that don't move or tear the lips)
+STORY_FACE = {}
+# hair physics (dropin --hair auto): the story characters whose back/side strands simulate by
+# gh3gltf's hair rules (GHWT_FORMAT_NOTES.md, "Story characters' hair physics"); the rest rigid
+STORY_HAIR = {"axel", "marcus", "izzy", "viper", "riki", "casey", "rina"}
+
+
+def is_story(name):
+    return name.lower() in STORY
+
 
 def gender(talent):
-    return "female" if talent.lower() in FEMALE else "male"
+    t = talent.lower()
+    if t in STORY:
+        return "female" if STORY[t][2] else "male"
+    return "female" if t in FEMALE else "male"
 
 
 def row(talent):
     t = talent.lower()
+    if t in STORY:
+        return {"talent": t, "dir": t, "prefab": PREFAB.format(t), "name": STORY[t][1], "gender": gender(t),
+                "preset": STORY[t][0], "story": True}
     if t not in wtskel.TALENT_SKELETON:
-        raise KeyError(f"not a GHWT talent: {talent}")
+        raise KeyError(f"not a GHWT talent or story character: {talent}")
     return {"talent": t, "dir": t, "prefab": PREFAB.format(t), "name": NAMES[t], "gender": gender(t)}
 
 

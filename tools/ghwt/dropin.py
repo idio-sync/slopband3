@@ -87,11 +87,20 @@ def build_talent(talent, cfg):
     os.makedirs(build, exist_ok=True)
     try:
         glb = os.path.join(build, r0["prefab"] + ".glb")
-        ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
-                             reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
-                             coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
-                             cloth=physics_for(talent, "cloth", cfg["cloth"]),
-                             leg_smooth=cfg["leg_smooth"] if cfg["leg_smooth"] >= 0 else LEG_SMOOTH.get(talent, 0))
+        if r0.get("story"):
+            import carbuild
+            ex = carbuild.export(r0["preset"], glb, cfg["extract"], cfg["skeleton"],
+                                 face=ghwt_meta.STORY_FACE.get(talent, "nomouth"), reweight="hair",
+                                 lip_damp=cfg["lip_damp"], brows=cfg["brows"],
+                                 hair=("physics" if talent in ghwt_meta.STORY_HAIR else "rigid")
+                                 if cfg["hair"] == "auto" else cfg["hair"])
+        else:
+            ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
+                                 reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
+                                 coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
+                                 cloth=physics_for(talent, "cloth", cfg["cloth"]),
+                                 leg_smooth=(cfg["leg_smooth"] if cfg["leg_smooth"] >= 0
+                                             else LEG_SMOOTH.get(talent, 0)))
         res["hair"], res["cloth"] = ex.hair, ex.cloth
         res["glb"] = glb
         res["glb_bytes"] = os.path.getsize(glb)
@@ -205,7 +214,11 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
-    talents = ghwt_meta.ROSTER if a.talents == ["all"] else ([t.lower() for t in a.talents] or ["ozzy"])
+    groups = {"all": ghwt_meta.ROSTER, "story": ghwt_meta.STORY_ROSTER,
+              "everyone": ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER}
+    talents = []
+    for t in [t.lower() for t in a.talents] or ["ozzy"]:
+        talents += groups.get(t, [t])
     if not os.path.isfile(a.gltfmilo):
         sys.exit(f"glTFMilo not found: {a.gltfmilo}")
     if not a.no_extract:
@@ -218,7 +231,8 @@ def main():
         ghwt_meta.write_desc(r, game)
     # every talent's name, whichever were built: the file replaces an installed names_ghwt.txt,
     # and a one-talent rebuild must not leave the others showing their prefab names
-    ghwt_meta.write_names([ghwt_meta.row(t) for t in ghwt_meta.ROSTER], game)
+    # (the ten talents and the 18 story characters: one names_ghwt.txt holds all 28)
+    ghwt_meta.write_names([ghwt_meta.row(t) for t in ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER], game)
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "lengths": a.lengths, "ao": not a.no_ao,
            "brows": a.brows, "coat_pelvis": a.coat_pelvis, "hair": a.hair, "cloth": a.cloth,
