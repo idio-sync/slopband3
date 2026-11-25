@@ -93,10 +93,33 @@ def play(conn, data, prefab, venue, prefix, frames, shots):
         run(conn, "capture " + name)
         keep(name, shots)
         run(conn, "wait frames=240 timeout=30s")
-    for seq in ("press start", "sleep 950ms", "press down", "press down", "press down", "press down",
-                "press green", "sleep 1400ms", "press green until screen=song_select_screen timeout=25s",
-                "sleep 750ms", "press red until screen=main_hub_screen timeout=12s", "sleep 800ms"):
-        run(conn, seq)
+    leave_song(conn)
+
+
+def screen_of(conn):
+    return conn.command("state").get("state", {}).get("screen", "")
+
+
+def leave_song(conn):
+    """Back to the main hub: through the pause menu, or, if the song already ended, through the
+    results screen (autoplay blocks the presses there, so it goes off for the press)."""
+    if screen_of(conn) == "game_screen":
+        for seq in ("press start", "sleep 950ms", "press down", "press down", "press down", "press down",
+                    "press green", "sleep 1400ms"):
+            run(conn, seq)
+    for _ in range(30):
+        s = screen_of(conn)
+        if s in ("song_select_screen", "main_hub_screen"):
+            break
+        if s == "coop_endgame_screen":
+            run(conn, "set autoplay false")
+        conn.command("press green")
+        run(conn, "sleep 1200ms")
+    run(conn, "set autoplay true")
+    run(conn, "sleep 750ms")
+    if screen_of(conn) != "main_hub_screen":
+        run(conn, "press red until screen=main_hub_screen timeout=12s")
+    run(conn, "sleep 800ms")
 
 
 def main():
@@ -148,8 +171,20 @@ def main():
                 run(conn, seq)
         data = json.loads((profile / "band3_characters.json").read_text(encoding="utf-8"))
         run(conn, "set autoplay true")
+        failed = []
         for prefab in a.prefabs:
-            play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+            try:
+                play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+            except RuntimeError as e:
+                # one character failing doesn't stop the rest: note it, get back to the hub
+                print(f"FAILED {prefab}: {e}", flush=True)
+                failed.append(prefab)
+                try:
+                    leave_song(conn)
+                except RuntimeError as e2:
+                    print(f"can't get back to the hub: {e2}", flush=True)
+                    break
+        print("failed:", failed or "none", flush=True)
     finally:
         conn.close()
         if pid:
