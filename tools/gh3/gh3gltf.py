@@ -1113,6 +1113,16 @@ class Exporter:
             self.write_hair_spec(out_glb, prims, jworld, mat_names, hair_tips)
         return out_glb
 
+    def cloth_hookup(self, ch, low):
+        """A cloth strand's CharCollide flags: the back and its side's shoulder; a strand reaching
+        down to the legs (`low`) the hips and thighs too."""
+        import hairphys
+        side = hairphys.F_LEFT if ch["tag"].split("_")[1].startswith("L") else hairphys.F_RIGHT
+        hook = hairphys.F_BACK | side
+        if low:
+            hook |= hairphys.F_LEGS
+        return hook
+
     def write_hair_spec(self, out_glb, prims, jworld, mat_names, tips):
         """<stem>.hair.json for hairphys.patch: the strands and RB3's collides fitted to this
         body (the bind's vertices, hair meshes left out, each led by its heaviest joint)."""
@@ -1157,10 +1167,7 @@ class Exporter:
                 for ch in self.cloth_chains:
                     if ch["kind"] != kind:
                         continue
-                    side = hairphys.F_LEFT if ch["tag"].split("_")[1].startswith("L") else hairphys.F_RIGHT
-                    hook = hairphys.F_BACK | side
-                    if any(ch is c for c in low):
-                        hook |= hairphys.F_LEGS
+                    hook = self.cloth_hookup(ch, any(ch is c for c in low))
                     r, o = self.CLOTH_RADIUS[kind]
                     st.append({"joints": ch["names"], "parent": ch["parent"], "kind": f"cloth_{kind}",
                                "hookup": hook, "radius": r, "outer": o})

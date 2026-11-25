@@ -71,12 +71,36 @@ HAIR_AUTO = {"ozzy", "hayleywilliams", "tednugent"}
 CLOTH_AUTO = {"tednugent"}
 # ghwtgltf --leg-smooth passes per talent (--leg-smooth -1, the default, uses this)
 LEG_SMOOTH = {"billy": 2, "ozzy": 7, "travisbarker": 12, "zakkwylde": 7}
+# ghwtgltf's --panels / --panel-field / --crotch / simulated chains per talent (--panels auto,
+# the default; GHWT_FORMAT_NOTES.md, "Per-thigh cloth"): talent -> ghwtgltf.Exporter keywords.
+# Talents not listed keep milestone 4's (smooth, LEG_SMOOTH). Chosen 2026-11-24 with
+# tools/ghcheck/legcloth.py over guitar, seated drum and walk/kick clips (the notes have the
+# table): per-thigh strands (sim, hybrid) scored as the rigid build or worse for both; Ozzy's
+# coat keeps the smoothed GHWT blend (the RB3 coat field let his thighs through the coat when
+# seated) and gets the crotch; Zakk's kilt is weighted as RB3's kilt.
+PANELS = {
+    "ozzy": {"panels": "smooth", "leg_smooth": 7, "crotch": {}},
+    "zakkwylde": {"panels": "thigh", "leg_smooth": 0,
+                  "panel_field": {"W": 4.5, "p_front": 0.2, "p_back": 0.6, "knee": 0.0}},
+}
 
 
 def physics_for(talent, what, mode):
     if mode == "auto":
         return "physics" if talent in (HAIR_AUTO if what == "hair" else CLOTH_AUTO) else "rigid"
     return mode
+
+
+def panels_for(talent, cfg):
+    """ghwtgltf keywords for the talent's coat/kilt panels: PANELS[talent] (--panels auto), or
+    the command line's --panels/--panel-field/--crotch/--cloth-bones/--cloth-physics."""
+    if cfg["panels"] == "auto":
+        return dict(PANELS.get(talent, {}))
+    out = {"panels": cfg["panels"]}
+    for k in ("panel_field", "crotch", "cloth_bones", "cloth_physics"):
+        if cfg.get(k) is not None:
+            out[k] = cfg[k]
+    return out
 
 
 def build_talent(talent, cfg):
@@ -95,12 +119,14 @@ def build_talent(talent, cfg):
                                  hair=("physics" if talent in ghwt_meta.STORY_HAIR else "rigid")
                                  if cfg["hair"] == "auto" else cfg["hair"])
         else:
+            pk = panels_for(talent, cfg)
             ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
                                  reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
                                  coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
                                  cloth=physics_for(talent, "cloth", cfg["cloth"]),
                                  leg_smooth=(cfg["leg_smooth"] if cfg["leg_smooth"] >= 0
-                                             else LEG_SMOOTH.get(talent, 0)))
+                                             else pk.pop("leg_smooth", LEG_SMOOTH.get(talent, 0))),
+                                 **{k: v for k, v in pk.items() if k != "leg_smooth"})
         res["hair"], res["cloth"] = ex.hair, ex.cloth
         res["glb"] = glb
         res["glb_bytes"] = os.path.getsize(glb)
@@ -206,6 +232,12 @@ def main():
                     help="ghwtgltf.py --coat-pelvis: share of the coat tails' thigh weight on the pelvis")
     ap.add_argument("--leg-smooth", type=int, default=-1,
                     help="ghwtgltf's leg weight smoothing passes round the coat/skirt panels (-1: per talent)")
+    ap.add_argument("--panels", choices=("auto",) + ghwtgltf.PANEL_MODES, default="auto",
+                    help="coat/kilt panels: auto = PANELS per talent; else ghwtgltf's mode for every talent built")
+    ap.add_argument("--panel-field", type=json.loads, help="JSON: ghwtgltf.PANEL_FIELD overrides (not with auto)")
+    ap.add_argument("--crotch", type=json.loads, help="JSON: ghwtgltf.CROTCH overrides, {} for its defaults (not with auto)")
+    ap.add_argument("--cloth-bones", help="comma list of accessory `what`s to simulate (not with auto)")
+    ap.add_argument("--cloth-physics", type=json.loads, help="JSON: per-thigh strand physics overrides (not with auto)")
     ap.add_argument("--hair", choices=("auto", "rigid", "physics"), default="auto")
     ap.add_argument("--cloth", choices=("auto", "rigid", "physics"), default="auto")
     ap.add_argument("--lengths", choices=("full", "partial", "none"), default="full")
@@ -236,7 +268,8 @@ def main():
     cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "lengths": a.lengths, "ao": not a.no_ao,
            "brows": a.brows, "coat_pelvis": a.coat_pelvis, "hair": a.hair, "cloth": a.cloth,
-           "leg_smooth": a.leg_smooth}
+           "leg_smooth": a.leg_smooth, "panels": a.panels, "panel_field": a.panel_field, "crotch": a.crotch,
+           "cloth_bones": a.cloth_bones.split(",") if a.cloth_bones else None, "cloth_physics": a.cloth_physics}
     results = {}
     with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, min(a.jobs, len(talents)))) as pool:
         futs = {pool.submit(build_talent, t, cfg): t for t in talents}
