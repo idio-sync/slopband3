@@ -62,8 +62,18 @@ gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_HANDS}
 # SkinShaderEnvMap, 4ec03414 SkinShader_Pass1, 185e808f SkinShader_VertexColor_Pass1 (the CAR
 # female head), 6f3f03f3 HairShader)
 TEMPLATE_SKIN_VC_PASS1 = 0x185E808F
-PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
-SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
+# Guitar Hero: Metallica / Van Halen (unnamed, by their textures and constant counts):
+# db49c07a James Hetfield's head: normal, a second DXN normal, diffuse, specular (11 constants,
+# the skin layout; wtskin.Material reorders the list to normal, diffuse, specular, normal 2);
+# 15dae507 Wolfgang's alternate outfit: SkinShaderEnvMap's maps (normal, diffuse, specular, cube)
+# plus a fifth DXT1 (14 constants, the env layout).
+TEMPLATE_SKIN_N2 = 0xDB49C07A
+TEMPLATE_ENV_5 = 0x15DAE507
+gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
+gh3gltf.TEMPLATE_ENV = gh3gltf.TEMPLATE_ENV | {TEMPLATE_ENV_5}
+PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1,
+                      TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
+SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1, TEMPLATE_SKIN_N2}
 
 TALENT_GENDER = {"hayleywilliams": "female"}
 
@@ -236,10 +246,57 @@ class Exporter(gh3gltf.Exporter):
         self.field_prims = set()    # id() of the prims --panels thigh's field weighted
         self.baked_normals = {}     # normal texture key -> RGB array rebaked into UV set 1
         self._second_uv_set()
+        self.acc_override = {}
+        self._misplaced_accessories()
         if self.hair == "physics":
             self.find_hair_chains()
         if self.cloth == "physics":
             self.find_cloth_chains()
+
+    # ------------------------------------------------------------ misplaced accessory bones
+    MISPLACED_IN = 15.0
+
+    def _misplaced_accessories(self):
+        """Accessory bones whose vertices sit far from the bone (more than MISPLACED_IN inches,
+        median) fold into the mapped body bone nearest those vertices, not into the bone's
+        ancestor. Guitar Hero: Metallica's zombie Kirk: GH_Rocker_Male_Kirk_ZomB hangs
+        ACC_Legs_03 on the head (74.6 in) while the mesh's vertices on it are at the knee
+        (22.8 in; the game's other Kirk skeleton, _ZmB2, hangs it off the right thigh), so the
+        ancestor fold tied a knee patch to the head (24x stretch in game)."""
+        if not hasattr(self.gsk, "milo_pos"):
+            return
+        pts = {}
+        for m in self.skin.meshes:
+            for i in set(int(b) for b in np.unique(m.bones)):
+                if not self.is_accessory_bone(i):
+                    continue
+                sel = ((m.bones == i) & (m.weights > 0.5)).any(1)
+                if sel.any():
+                    pts.setdefault(i, []).append(wtskel.points_to_milo(m.pos[sel]))
+        body = [j for j in range(self.gsk.n) if self.gsk.keys[j] in self.map and not self.is_accessory_bone(j)]
+        bpos = np.array([self.gsk.milo_pos(j) for j in body])
+        for i, ps in sorted(pts.items()):
+            p = np.vstack(ps)
+            d = float(np.median(np.linalg.norm(p - self.gsk.milo_pos(i), axis=1)))
+            if d <= self.MISPLACED_IN:
+                continue
+            c = np.median(p, axis=0)
+            j = body[int(np.argmin(np.linalg.norm(bpos - c, axis=1)))]
+            self.acc_override[i] = self.map[self.gsk.keys[j]]
+            self.note(f"accessory {self.bone_label(i)}: its {len(p)} vertices sit {d:.1f} in from the bone "
+                      f"(z {c[2]:.1f} vs {self.gsk.milo_pos(i)[2]:.1f}); folded into {self.acc_override[i]} "
+                      f"(nearest body bone) instead of its ancestor")
+
+    def resolve(self, i, stats):
+        if i in self.acc_override and i not in self.hair_joint and i not in self.cloth_joint:
+            stats[f"{self.bone_label(i)} -> {self.acc_override[i]} (misplaced accessory: nearest body bone)"] += 1
+            return self.acc_override[i]
+        return super().resolve(i, stats)
+
+    def _fold_target(self, i):
+        if i in self.acc_override:
+            return self.acc_override[i]
+        return super()._fold_target(i)
 
     # ------------------------------------------------------------ second UV set
     def _second_uv_set(self):

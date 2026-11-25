@@ -23,6 +23,9 @@ own debug pak at run time and are cached outside the repo.
 | `ghwt_meta.py` | names (`[GHWT] Ozzy`, ...), genders, head-hidden BandCharDescs, portraits, `names_ghwt.txt` |
 | `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `Desktop\rb-imports\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
 
+| `games.py` | Guitar Hero: Metallica (`ghm`) and Van Halen (`ghvh`): disc, tag, roster (talent -> name, skeleton); `extract <game>` |
+| `ingame_check.py` | play prefabs in a private profile (band3ctl, minimized, muted, own port) and save screenshots + native captures |
+
 Module names carry a `wt` prefix so they don't shadow tools/gh3's `pak`/`skin`/`tex`/`skeleton`,
 which gh3gltf imports by bare name.
 
@@ -503,3 +506,42 @@ with one (16.87).
   and glove vertices (4 passes): ghcheck Clive 16.3 -> 15.2, Casey 69.7 -> 56.1.
 - Floor: feet/full venue_closeups shots (new `feet`, `full` shots) of Axel, Casey, Midori,
   Pandora, Marcus, Nick: feet on the stage, none floating or sunk; the raise stays.
+
+## Metallica and Van Halen (2026-11-24)
+
+Guitar Hero: Metallica (GoD 41560830) and Guitar Hero: Van Halen (4156083D) run World Tour's
+engine; the same tools read them, switched with `--game ghm|ghvh` (games.py has the rosters):
+
+```
+python -I tools/ghwt/games.py extract ghm          # paks + talents into extract\x_ghm
+python -I tools/ghwt/dropin.py --game ghm all      # rb-imports\ghm-work\dropin\game
+python -I tools/ghwt/dropin.py --game ghvh all
+```
+
+Differences from World Tour:
+
+- **No loose talent files.** The band members and guests are entries of
+  `DATA/PAK/CAS/cas_full_parts.pak.xen` (named by full path in the pak, e.g.
+  `c:/gh4_1_burn/data/models/talent/jameshetfield.skin.xen`). `games.extract` writes them to
+  `MODELS/TALENT/` so the World Tour code paths find them.
+- **"GZ" entries.** Each entry of those paks is `"GZ\0\0"`, u32 decompressed size, 8 zero bytes,
+  raw deflate (chnk.gunzip; chnk.load handles CHNK, GZ and plain).
+- **sMesh 0x90 bytes** (World Tour 0x70): an index-block descriptor (i32 offset, -1, -1, u32
+  length, 0, 0x102) inserted at +0x2C moves the rest 0x18 on; the vertex block offset moves to
+  +0x7C, the primitive to +0x84. wtskin tells them apart by where 0x00020040 sits.
+- **New shader templates.** db49c07a (James Hetfield's head): normal, a second DXN normal,
+  diffuse, specular (wtskin reorders to N, D, S, N2). 15dae507 (Wolfgang's alternate):
+  SkinShaderEnvMap's four maps plus a DXT1. Three more on the drill outfits only (not built).
+- **Skeletons** in ZONES/global.pak as World Tour's, one per talent (128 bones, same keys as
+  bone_map.json); car_rocker_full_body.qb pairs each mesh with one. The `_2`/`AL2` skeletons are
+  second-slot variants of the same rocker.
+
+Rosters (one per mesh, the first skeleton the game pairs it with): Metallica 16 (James, Kirk,
+Robert, Lars × modern / `_ALT` / `_ZomB`, Lemmy, King Diamond, Zach Harmon × 2); Van Halen 8
+(Eddie, Alex, David Lee Roth, Wolfgang × 2). Left out: the drill outfits, GH_VH_David (bare
+body) and BoneMan_Female.
+
+Probe in game 2026-11-24 (main's band3 rebuilt 2026-11-24 14:38, profile
+`ghm-work\ingame\p1`, port 21263, small_club_15, guitar, autoplay): James and Eddie listed under
+OTHER with portraits and names, both play, both "posed on its own bone lengths (28 joints)". A
+fresh save plays the career van cutscene after the first pick (ingame_check skips it).

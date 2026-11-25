@@ -43,6 +43,7 @@ def _load(name, path):
 
 gh2d = _load("gh2_dropin", os.path.join(GH2, "dropin.py"))
 sys.path.insert(0, HERE)
+import games  # noqa: E402
 import ghwt_meta  # noqa: E402
 import ghwtgltf  # noqa: E402
 
@@ -95,6 +96,9 @@ def panels_for(talent, cfg):
     """ghwtgltf keywords for the talent's coat/kilt panels: PANELS[talent] (--panels auto), or
     the command line's --panels/--panel-field/--crotch/--cloth-bones/--cloth-physics."""
     if cfg["panels"] == "auto":
+        g = games.GAMES.get(cfg.get("game", "ghwt"))
+        if g:
+            return dict(g.panels.get(talent, g.panels_default))
         return dict(PANELS.get(talent, {}))
     out = {"panels": cfg["panels"]}
     for k in ("panel_field", "crotch", "cloth_bones", "cloth_physics"):
@@ -105,7 +109,7 @@ def panels_for(talent, cfg):
 
 def build_talent(talent, cfg):
     t0 = time.time()
-    r0 = ghwt_meta.row(talent)
+    r0 = ghwt_meta.row(talent, cfg["game"])
     res = dict(r0, ok=False, problems=[])
     build = os.path.join(cfg["out"], "build", r0["dir"])
     os.makedirs(build, exist_ok=True)
@@ -121,6 +125,7 @@ def build_talent(talent, cfg):
         else:
             pk = panels_for(talent, cfg)
             ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
+                                 names_path=r0.get("names_cache"), skel_name=r0.get("skeleton"),
                                  reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
                                  coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
                                  cloth=physics_for(talent, "cloth", cfg["cloth"]),
@@ -218,10 +223,12 @@ def render_portrait(r, out, skel_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("talents", nargs="*", help="talents (ghwt_meta.ROSTER), `all`; default ozzy")
-    ap.add_argument("--work", default=ghwt_meta.WORK)
+    ap.add_argument("talents", nargs="*", help="talents (ghwt_meta.ROSTER / games.py), `all`; default the first")
+    ap.add_argument("--game", choices=("ghwt",) + tuple(games.GAMES), default="ghwt",
+                    help="ghwt (World Tour), ghm (Metallica), ghvh (Van Halen); games.py")
+    ap.add_argument("--work", help="default the game's work folder (rb-imports\\<game>-work)")
     ap.add_argument("--out", help="default <work>/dropin")
-    ap.add_argument("--extract", default=ghwt_meta.EXTRACT)
+    ap.add_argument("--extract", help="default rb-imports\\extract\\x_<game>")
     ap.add_argument("--no-extract", action="store_true", help="use what's in --extract")
     ap.add_argument("--skeleton", default=ghwtgltf.DEFAULT_SKELETON, help="RB3's skeleton.milo_xbox")
     ap.add_argument("--gltfmilo", default=DEFAULT_GLTFMILO)
@@ -245,27 +252,40 @@ def main():
     ap.add_argument("--no-sheet", action="store_true")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
+    g = games.GAMES.get(a.game)
+    a.work = a.work or (g.work if g else ghwt_meta.WORK)
+    a.extract = a.extract or (g.extract_dir if g else ghwt_meta.EXTRACT)
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
-    groups = {"all": ghwt_meta.ROSTER, "story": ghwt_meta.STORY_ROSTER,
-              "everyone": ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER}
+    if g:
+        roster = list(g.talents)
+        groups = {"all": roster, "everyone": roster}
+    else:
+        roster = ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER
+        groups = {"all": ghwt_meta.ROSTER, "story": ghwt_meta.STORY_ROSTER, "everyone": roster}
     talents = []
-    for t in [t.lower() for t in a.talents] or ["ozzy"]:
+    for t in [t.lower() for t in a.talents] or [roster[0]]:
         talents += groups.get(t, [t])
     if not os.path.isfile(a.gltfmilo):
         sys.exit(f"glTFMilo not found: {a.gltfmilo}")
     if not a.no_extract:
         sys.path.insert(0, HERE)
-        import extract as wtextract  # tools/ghwt/extract.py (HERE is first on the path)
-        wtextract.gh3extract.extract(wtextract.DEFAULT_GOD, a.extract, wtextract.PATTERNS)
+        if g:
+            games.extract(g)
+        else:
+            import extract as wtextract  # tools/ghwt/extract.py (HERE is first on the path)
+            wtextract.gh3extract.extract(wtextract.DEFAULT_GOD, a.extract, wtextract.PATTERNS)
     game = os.path.join(out, "game")
-    rows = [ghwt_meta.row(t) for t in talents]
+    rows = [ghwt_meta.row(t, a.game) for t in talents]
     for r in rows:
         ghwt_meta.write_desc(r, game)
-    # every talent's name, whichever were built: the file replaces an installed names_ghwt.txt,
+    # every talent's name, whichever were built: the file replaces an installed names_<game>.txt,
     # and a one-talent rebuild must not leave the others showing their prefab names
-    # (the ten talents and the 18 story characters: one names_ghwt.txt holds all 28)
-    ghwt_meta.write_names([ghwt_meta.row(t) for t in ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER], game)
-    cfg = {"out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
+    # (World Tour: the ten talents and the 18 story characters, all 28 in one names_ghwt.txt)
+    if g:
+        ghwt_meta.write_names([ghwt_meta.row(t, a.game) for t in roster], game, g.names_file)
+    else:
+        ghwt_meta.write_names([ghwt_meta.row(t) for t in roster], game)
+    cfg = {"game": a.game, "out": out, "extract": a.extract, "skeleton": a.skeleton, "gltfmilo": a.gltfmilo,
            "sheet": not a.no_sheet, "lip_damp": a.lip_damp, "lengths": a.lengths, "ao": not a.no_ao,
            "brows": a.brows, "coat_pelvis": a.coat_pelvis, "hair": a.hair, "cloth": a.cloth,
            "leg_smooth": a.leg_smooth, "panels": a.panels, "panel_field": a.panel_field, "crotch": a.crotch,
@@ -287,7 +307,7 @@ def main():
         if r["ok"]:
             render_portrait(r, out, a.skeleton)
     val = gh2d.validate(a.validator, [r["glb"] for r in results if r.get("glb")])
-    gh2d.report(results, val, rows, out, title="GHWT drop-in build")
+    gh2d.report(results, val, rows, out, title=f"{g.tag if g else 'GHWT'} drop-in build")
     with open(os.path.join(out, "results.json"), "w", encoding="utf-8") as f:
         json.dump(results, f, indent=1, default=str)
     failed = [r["dir"] for r in results if not r["ok"] or r["problems"]]
