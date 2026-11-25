@@ -167,12 +167,12 @@ REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
     "asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or "
     "off, it asks, as on a console");
 
-REXCVAR_DEFINE_BOOL(duplicate_parts, false, "Band3/Game",
+REXCVAR_DEFINE_BOOL(duplicate_parts, true, "Band3/Game",
     "Let more than one player pick the same part, two guitarists or two drummers, in "
     "Quickplay songs and setlists. Any instrument joins any player slot. Not while the "
     "band is online, in a battle, in career or tour, or in training");
 
-REXCVAR_DEFINE_BOOL(head_to_head, false, "Band3/Game",
+REXCVAR_DEFINE_BOOL(head_to_head, true, "Band3/Game",
     "Rock Band 1's Head to Head: a Head to Head entry in Play Now's choices, where two "
     "players on one part play Score Duel or Tug of War against each other. Not while the "
     "band is online. Off hides the entry");
