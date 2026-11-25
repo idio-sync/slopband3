@@ -202,7 +202,20 @@ def main():
     finally:
         conn.close()
         if pid:
-            subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
+            stop_pid(pid)
+
+
+def stop_pid(pid):
+    """Stop our own game by PID and wait until it's gone (a single taskkill sometimes left it
+    running, holding the port, and the next launch failed)."""
+    import time
+    for _ in range(20):
+        subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
+        time.sleep(1)
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        if pid not in out:
+            return
+    print(f"band3 PID {pid} still running after 20 tries", flush=True)
 
 
 if __name__ == "__main__":
