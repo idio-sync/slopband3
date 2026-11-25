@@ -1,8 +1,15 @@
-"""The Guitar Hero games on World Tour's engine that tools/ghwt converts: World Tour itself,
-Guitar Hero: Metallica and Guitar Hero: Van Halen.
+"""The Guitar Hero games tools/ghwt converts: World Tour itself, Guitar Hero: Metallica and
+Guitar Hero: Van Halen on World Tour's engine, and (family "gh5") Guitar Hero 5, Warriors of Rock
+and Band Hero on Guitar Hero 5's (GH5_FORMAT_NOTES.md).
 
-usage: python -I games.py extract <ghm|ghvh>     (the disc's paks + the talent models unpacked)
-       python -I games.py list                   (every game's roster)
+usage: python -I games.py extract <ghm|ghvh|gh5|ghwor|bh>  (the disc's paks + the talent models unpacked)
+       python -I games.py unpack <game>                    (only the unpacking, from an extract)
+       python -I games.py list                             (every game's roster)
+
+Guitar Hero 5's family keeps every character in DATA/PAK/ARCHIVE/cas_pieces (g5pak.py);
+`unpack_g5` writes the whole-body models (models/gh_rockers, models/talent) to the same
+MODELS/TALENT place and the rocker skeletons to DATA/COMPRESSED/SKELETONS, so the rest of the
+pipeline reads them as World Tour's talents.
 
 Metallica and Van Halen keep World Tour's formats (GHWT_FORMAT_NOTES.md, "Metallica and Van
 Halen") with three differences the readers handle: the talent models live inside
@@ -46,10 +53,12 @@ class Game:
     tag: str
     god: str
     talents: dict = field(default_factory=dict)   # file stem -> (name shown, skeleton, gender)
+    family: str = "wt"       # "wt": World Tour's engine; "gh5": Guitar Hero 5's (g5pak archives)
+    work_dir: str = ""       # default rb-imports\<key>-work
 
     @property
     def work(self):
-        return os.path.join(RB_IMPORTS, f"{self.key}-work")
+        return self.work_dir or os.path.join(RB_IMPORTS, f"{self.key}-work")
 
     @property
     def extract_dir(self):
@@ -99,7 +108,120 @@ GHVH = Game("ghvh", "GHVH",
                 "wolf_van_halen_alt": ("[GHVH] Wolfgang (Alt)", "GH_Rocker_Male_WolfAlt", "male"),
             })
 
-GAMES = {"ghm": GHM, "ghvh": GHVH}
+GH5_WORK = os.path.join(RB_IMPORTS, "gh5-work")
+
+
+def _outfits(tag, people, outfits):
+    """{stem: (name, skeleton, gender)} for the story characters' whole-body outfits: the first
+    listed outfit by full name, the others by first name and the game's own outfit name."""
+    out = {}
+    for who, (full, female) in people.items():
+        for i, (n, title) in enumerate(outfits[who]):
+            stem = f"{who}_{n}"
+            name = f"[{tag}] {full}" if i == 0 else f"[{tag}] {full.split()[0]} ({title})"
+            out[stem] = (name, f"GH_Rocker_{who.capitalize()}_{n}", "female" if female else "male")
+    return out
+
+
+# Guitar Hero 5's story characters (car_rocker_full_body.qb's CAS_Full_Body: desc_id, mesh,
+# skeleton, is_female; the outfit names are each entry's frontend_desc string in qs.pak)
+GH5_PEOPLE = {"axel": ("Axel Steel", False), "casey": ("Casey Lynch", True), "clive": ("Clive Winston", False),
+              "eddie": ("Eddie Knox", False), "izzy": ("Izzy Sparks", False), "johnny": ("Johnny Napalm", False),
+              "judy": ("Judy Nails", True), "lars": ("Lars Umlaut", False), "pandora": ("Pandora", True)}
+GH5_OUTFITS = {
+    "axel": [(1, "Stormbringer"), (2, "Shoulder Blades"), (3, "Hog Wild"), (4, "Battlescar")],
+    "casey": [(1, "Sharp Shooter"), (2, "Flying Trapeze"), (3, "Monochrome Maiden"), (4, "Daredevil")],
+    "clive": [(1, "Slick Rags"), (2, "The Persuader"), (3, "Sugar Daddy"), (4, "Deer Scout")],
+    "eddie": [(1, "On Lockdown"), (2, "Casual Wednesday"), (3, "Sueded Spade"), (4, "The Cruiser")],
+    "izzy": [(1, "Glam Tease"), (2, "The Impresario"), (3, "Stiki"), (4, "Sideshow")],
+    "johnny": [(1, "Klobber"), (2, "Suburban Snot Punk"), (3, "Generation Zzyzx"), (4, "1976")],
+    "judy": [(1, "Big Knee Pin"), (2, "Mall Chic"), (3, "Combat Girl"), (4, "The Riot Starts Here")],
+    "lars": [(1, "Tundra Beast"), (2, "Grendel"), (3, "Soldier of Faroe"), (4, "Valhalla Battledress")],
+    "pandora": [(1, "Ringmistress"), (2, "Gretel"), (3, "Strapped"), (4, "State of Fluxus")],
+}
+
+GH5 = Game("gh5", "GH5",
+           os.path.join(RB_IMPORTS, "Guitar Hero 5", "41560840", "00007000", "917C62C97DEC2E704F71.data"), {
+               "johnnycash_1": ("[GH5] Johnny Cash", "GH_Rocker_JohnnyCash_1", "male"),
+               "santana_1": ("[GH5] Carlos Santana", "GH_Rocker_Santana_1", "male"),
+               "m_bellamy": ("[GH5] Matt Bellamy", "GH_Rocker_M_Bellamy_1", "male"),
+               "kurtcobain": ("[GH5] Kurt Cobain", "GH_Rocker_Kurt_1", "male"),
+               "shirleymanson": ("[GH5] Shirley Manson", "GH_Rocker_ShirleyManson_1", "female"),
+               "frankenrocker": ("[GH5] FrankenRocker", "GH_Rocker_FrankenRocker_1", "male"),
+               **_outfits("GH5", GH5_PEOPLE, GH5_OUTFITS),
+           }, family="gh5", work_dir=os.path.join(GH5_WORK, "gh5"))
+
+# Warriors of Rock: the eight warriors in their street clothes (_1), as warriors (_2) and as
+# spirits (_2_ghost: the warrior's mesh with one hair-template material on everything), the guest
+# figures, and the WoR versions of Izzy, Eddie and Clive (guitar_band_ghrocker_profiles.qb's
+# fullname strings). The GH5 outfits WoR carries over (_3/_4, re-exported) are left to GH5's roster.
+GHWOR = Game("ghwor", "GHWoR",
+             os.path.join(RB_IMPORTS, "Guitar Hero Warriors of Rock", "41560883", "00007000",
+                          "FD9DA0D4100B014A9208.data"), {
+                 "axel_1": ("[GHWoR] Axel Steel", "GH_Rocker_Axel_1", "male"),
+                 "axel_2": ("[GHWoR] Warrior Axel", "GH_Rocker_Axel_2", "male"),
+                 "axel_2_ghost": ("[GHWoR] Spirit Axel", "GH_Rocker_Axel_2", "male"),
+                 "casey_1": ("[GHWoR] Casey Lynch", "GH_Rocker_Casey_1", "female"),
+                 "casey_2": ("[GHWoR] Warrior Casey", "GH_Rocker_Casey_2", "female"),
+                 "casey_2_ghost": ("[GHWoR] Spirit Casey", "GH_Rocker_Casey_2", "female"),
+                 "2009_1": ("[GHWoR] Echo Tesla", "GH_Rocker_2009_1", "female"),
+                 "2009_2": ("[GHWoR] Warrior Echo", "GH_Rocker_2009_2", "female"),
+                 "2009_2_ghost": ("[GHWoR] Spirit Echo", "GH_Rocker_2009_2", "female"),
+                 "newmale_1": ("[GHWoR] Austin Tejas", "GH_Rocker_NewMale_1", "male"),
+                 "newmale_2": ("[GHWoR] Warrior Austin", "GH_Rocker_NewMale_2", "male"),
+                 "newmale_2_ghost": ("[GHWoR] Spirit Austin", "GH_Rocker_NewMale_2", "male"),
+                 "johnny_1": ("[GHWoR] Johnny Napalm", "GH_Rocker_Johnny_1", "male"),
+                 "johnny_2": ("[GHWoR] Warrior Johnny", "GH_Rocker_Johnny_2", "male"),
+                 "johnny_2_ghost": ("[GHWoR] Spirit Johnny", "GH_Rocker_Johnny_2", "male"),
+                 "judy_1": ("[GHWoR] Judy Nails", "GH_Rocker_Judy_1", "female"),
+                 "judy_2": ("[GHWoR] Warrior Judy", "GH_Rocker_Judy_2", "female"),
+                 "judy_2_ghost": ("[GHWoR] Spirit Judy", "GH_Rocker_Judy_2", "female"),
+                 "lars_1": ("[GHWoR] Lars Umlaut", "GH_Rocker_Lars_1", "male"),
+                 "lars_2": ("[GHWoR] Warrior Lars", "GH_Rocker_Lars_2", "male"),
+                 "lars_2_ghost": ("[GHWoR] Spirit Lars", "GH_Rocker_Lars_2", "male"),
+                 "pandora_1": ("[GHWoR] Pandora", "GH_Rocker_Pandora_1", "female"),
+                 "pandora_2": ("[GHWoR] Warrior Pandora", "GH_Rocker_Pandora_2", "female"),
+                 "pandora_2_ghost": ("[GHWoR] Spirit Pandora", "GH_Rocker_Pandora_2", "female"),
+                 "izzy_1": ("[GHWoR] Izzy Sparks", "GH_Rocker_Izzy_1", "male"),
+                 "eddie_1": ("[GHWoR] Eddie Knox", "GH_Rocker_Eddie_1", "male"),
+                 "clive_1": ("[GHWoR] Clive Winston", "GH_Rocker_Clive_1", "male"),
+                 "demigod": ("[GHWoR] Demigod of Rock", "GH_Rocker_DemiGod_1", "male"),
+                 "demigod_ghost": ("[GHWoR] Demigod Spirit", "GH_Rocker_DemiGod_1", "male"),
+                 "minotaur_1": ("[GHWoR] Minotaur", "GH_Rocker_Minotaur_1", "male"),
+                 "arthas_1": ("[GHWoR] Arthas", "GH_Rocker_Arthas_1", "male"),
+             }, family="gh5", work_dir=os.path.join(GH5_WORK, "ghwor"))
+
+# Band Hero: what it adds to GH5's whole-body set (the GH5 outfits it also ships, _1.._4, are
+# GH5's: some byte-identical, some re-exported, e.g. Axel_1 12,643 -> 13,369 vertices; left to
+# GH5's roster): Quinton (its new rocker), Midori, a fifth
+# outfit for each GH5 character, the guest stars, and Electrika Steel (VBot, on Casey_5's skeleton).
+BH_OUTFITS = {
+    "quinton": [(1, "Uptown Vintage"), (2, "Spanish Harlem"), (3, "Prep Skool Style"), (4, "In The Key Of Q")],
+    "midori": [(4, "Kandy"), (3, "Tweeny Bopper"), (2, "Nurse M"), (1, "Kat Bella")],
+}
+BH = Game("bh", "BH",
+          os.path.join(RB_IMPORTS, "Band Hero", "4156085C", "00007000", "A121A450AD4D3EDD4532.data"), {
+              "taylorswift": ("[BH] Taylor Swift", "GH_Rocker_TaylorSwift_1", "female"),
+              "taylorswift2": ("[BH] Taylor Swift (Dress)", "GH_Rocker_TaylorSwift_1", "female"),
+              "adamlevine": ("[BH] Adam Levine", "GH_Rocker_AdamLevine_1", "male"),
+              "gwenstefani": ("[BH] Gwen Stefani", "GH_Rocker_GwenStefani", "female"),
+              "gwenstefani2": ("[BH] Gwen Stefani (Alt)", "GH_Rocker_GwenStefani", "female"),
+              "tomdumont": ("[BH] Tom Dumont", "GH_Rocker_TomDumont_1", "male"),
+              "tonykanal": ("[BH] Tony Kanal", "GH_Rocker_TonyKanal_1", "male"),
+              "adrianyoung": ("[BH] Adrian Young", "GH_Rocker_AdrianYoung_1", "male"),
+              "vbot": ("[BH] Electrika Steel", "GH_Rocker_Casey_5", "female"),
+              **_outfits("BH", {"quinton": ("Quinton", False), "midori": ("Midori", True)}, BH_OUTFITS),
+              "axel_5": ("[BH] Axel (Gilded Skully)", "GH_Rocker_Axel_5", "male"),
+              "casey_5": ("[BH] Casey (Electric Melrose)", "GH_Rocker_Casey_5", "female"),
+              "clive_5": ("[BH] Clive (Strawberry Hill)", "GH_Rocker_Clive_5", "male"),
+              "eddie_5": ("[BH] Eddie (Flywheel)", "GH_Rocker_Eddie_5", "male"),
+              "izzy_5": ("[BH] Izzy (10 Min To Pluto)", "GH_Rocker_Izzy_5", "male"),
+              "johnny_5": ("[BH] Johnny (Burnt Udon)", "GH_Rocker_Johnny_5", "male"),
+              "judy_5": ("[BH] Judy (Telegraph Ave)", "GH_Rocker_Judy_5", "female"),
+              "pandora_5": ("[BH] Pandora (Luna Bleue)", "GH_Rocker_Pandora_5", "female"),
+          }, family="gh5", work_dir=os.path.join(GH5_WORK, "bh"))
+
+GAMES = {"ghm": GHM, "ghvh": GHVH, "gh5": GH5, "ghwor": GHWOR, "bh": BH}
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [
@@ -134,8 +256,69 @@ def unpack_talents(g, names=None):
     return n
 
 
+# Guitar Hero 5 / Warriors of Rock / Band Hero: the characters are entries of the archive paks
+# (g5pak.py); the rocker skeletons are in PAK/global_rag_skel.pak (GH5, BH; "GZ" entries) or the
+# archives (WoR)
+G5_PATTERNS = [
+    "data/pak/archive/cas_pieces.pa?.xen",
+    "data/pak/archive/cas_globalarchive.pa?.xen",
+    "data/compressed/zones/global.pak.xen",
+    "data/compressed/pak/global_model_tex.pak.xen",
+    "data/compressed/pak/global_rag_skel.pak.xen",
+    "data/compressed/pak/qb.pa?.xen",
+    "data/compressed/pak/qs.pak.xen",
+    "data/compressed/pak/dbg.pak.xen",
+    "data/compressed/fxfiles/materiallibrary.bin.xen",
+]
+
+
+def unpack_g5(g, names=None):
+    """The archives' whole-body models (models/gh_rockers/..., models/talent/...) ->
+    <extract>/DATA/COMPRESSED/MODELS/TALENT/<stem>.skin.xen / .tex.xen, and the rocker skeletons
+    -> <extract>/DATA/COMPRESSED/SKELETONS/<name>.ske.xen (where wtskel.load looks after
+    ZONES/global.pak), all inflated."""
+    import chnk
+    import g5pak
+    import names as wtnames
+    import wtpak
+    comp = os.path.join(g.extract_dir, "DATA", "COMPRESSED")
+    nm = names if names is not None else wtnames.load(g.names_cache, os.path.join(comp, "PAK", "dbg.pak.xen"))
+    talent = os.path.join(comp, "MODELS", "TALENT")
+    skel = os.path.join(comp, "SKELETONS")
+    os.makedirs(talent, exist_ok=True)
+    os.makedirs(skel, exist_ok=True)
+    n = 0
+
+    def put(d, fn, data):
+        nonlocal n
+        with open(os.path.join(d, fn), "wb") as f:
+            f.write(data)
+        n += 1
+
+    arch = os.path.join(g.extract_dir, "DATA", "PAK", "ARCHIVE")
+    for pak in ("cas_pieces.pak.xen", "cas_globalarchive.pak.xen"):
+        for e in g5pak.Archive(os.path.join(arch, pak)).entries:
+            fn = nm.get(e.full, "").replace("\\", "/").lower()
+            base = os.path.basename(fn)
+            if e.ext() in (".skin", ".tex") and ("/gh_rockers/" in fn or "/talent/" in fn):
+                put(talent, base, e.read())
+            elif e.ext() == ".ske" and "/skeletons/gh_" in fn:
+                put(skel, base, e.read())
+    rag = os.path.join(comp, "PAK", "global_rag_skel.pak.xen")
+    if os.path.isfile(rag):
+        for e in wtpak.Pak(rag).entries:
+            fn = nm.get(e.full, "").replace("\\", "/").lower()
+            if e.ext() == ".ske" and "/skeletons/gh_" in fn:
+                put(skel, os.path.basename(fn), chnk.decompress(e.data))
+    return n
+
+
 def extract(g):
     import extract as wtextract     # tools/ghwt/extract.py (HERE is first on the path)
+    if g.family == "gh5":
+        wtextract.gh3extract.extract(g.god, g.extract_dir, G5_PATTERNS)
+        print(f"{unpack_g5(g)} talent and skeleton files unpacked")
+        return
     wtextract.gh3extract.extract(g.god, g.extract_dir, PATTERNS)
     print(f"{unpack_talents(g)} talent files unpacked")
 
@@ -144,6 +327,9 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "extract":
         extract(GAMES[sys.argv[2]])
+    elif cmd == "unpack":
+        g = GAMES[sys.argv[2]]
+        print(f"{unpack_g5(g) if g.family == 'gh5' else unpack_talents(g)} files unpacked")
     else:
         for g in GAMES.values():
             print(f"{g.key}: {len(g.talents)} talents")

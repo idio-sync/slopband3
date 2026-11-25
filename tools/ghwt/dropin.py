@@ -222,7 +222,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("talents", nargs="*", help="talents (ghwt_meta.ROSTER / games.py), `all`; default the first")
     ap.add_argument("--game", choices=("ghwt",) + tuple(games.GAMES), default="ghwt",
-                    help="ghwt (World Tour), ghm (Metallica), ghvh (Van Halen); games.py")
+                    help="ghwt (World Tour), ghm (Metallica), ghvh (Van Halen), gh5 (Guitar Hero 5), "
+                         "ghwor (Warriors of Rock), bh (Band Hero); games.py")
     ap.add_argument("--work", help="default the game's work folder (rb-imports\\<game>-work)")
     ap.add_argument("--out", help="default <work>/dropin")
     ap.add_argument("--extract", help="default rb-imports\\extract\\x_<game>")

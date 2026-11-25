@@ -39,6 +39,29 @@ def header_size(data):
     return low
 
 
+def pab_absolute(data):
+    """Guitar Hero 5 / Warriors of Rock / Band Hero .pak+.pab pairs (qb.pak, global_textures.pak)
+    store each entry's offset from the start of the .pab, not from the entry: the first entry's
+    offset is 0. World Tour's first offset is at least the table's length."""
+    return len(data) >= 32 and struct.unpack_from(">I", data, 4)[0] == 0
+
+
+def rebase(table, pab):
+    """A GH5-style pair as one World Tour-style pak: offsets made relative to each entry, the
+    pab's bytes after the table."""
+    t = bytearray(table)
+    last = qbkey(".last")
+    p = 0
+    while p + 32 <= len(t):
+        typ, off = struct.unpack_from(">2I", t, p)
+        flags = struct.unpack_from(">I", t, p + 28)[0]
+        if typ == last:
+            break
+        struct.pack_into(">I", t, p + 4, len(t) + off - p)
+        p += 32 + (0xA0 if flags & 0x20 else 0)
+    return bytes(t) + pab
+
+
 def load(path):
     data = chnk.load(path)
     low = path.lower()
@@ -46,7 +69,10 @@ def load(path):
         base = path[:-8]
         for c in (base + ".pab.xen", base + ".PAB.xen"):
             if os.path.isfile(c):
-                data = data[:header_size(data)] + chnk.load(c)
+                if pab_absolute(data):
+                    data = rebase(data, chnk.load(c))
+                else:
+                    data = data[:header_size(data)] + chnk.load(c)
                 break
     return data
 

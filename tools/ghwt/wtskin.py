@@ -74,14 +74,29 @@ class Material(gh3skin.Material):
                    if self.ps_count else None)
 
 
+SMESH_G5 = 0x91    # Guitar Hero 5's 0x90-byte sMesh (a layout key, not a size: see smesh_layout)
+SMESH_WOR = 0x92   # Warriors of Rock's 0x90-byte sMesh (layout key)
+
+
 def smesh_layout(b, smesh):
     """0x70 (GHWT) or 0x90 (Guitar Hero: Metallica / Van Halen): the later sMesh has a second
     block descriptor (the index block: i32 offset, -1, -1, u32 length, u32 0, u32 0x102) inserted
-    at +0x2C, so everything after moves 0x18 on, and the vertex block's offset moves to +0x7C."""
+    at +0x2C, so everything after moves 0x18 on, and the vertex block's offset moves to +0x7C.
+    SMESH_G5 (Guitar Hero 5, Warriors of Rock, Band Hero): also 0x90 bytes, with one more u32
+    (0x111 on every mesh seen) at +0x28, moving the uv stride byte to +0x2F, the index block
+    descriptor to +0x30 and the rest 4 on (material +0x50, single bone +0x58, counts +0x60);
+    the vertex block offset sits at +0x74 and the primitive at +0x7C (the tail is 4 shorter).
+    SMESH_WOR (Warriors of Rock): 0x90 bytes, rearranged: +0x10 u32 0, 0, +0x18 i32 uv block,
+    +0x1C u8 uv stride, u8 0, u16 vertex count (no uv length), +0x24 flags, +0x28 0x111, +0x30
+    the index block descriptor, +0x48 0x00020040, +0x50 material, -1, -1, +0x64 primitive,
+    +0x68 i32 vertex block, +0x78 u32 index count, +0x7C u16 vertex count, +0x82 u8 single bone
+    (0xFF skinned). The blocks themselves are GH5's."""
     if struct.unpack_from(">I", b, smesh + 0x2C)[0] == 0x00020040:
         return 0x70
     if struct.unpack_from(">I", b, smesh + 0x44)[0] == 0x00020040:
         return 0x90
+    if struct.unpack_from(">I", b, smesh + 0x48)[0] == 0x00020040:
+        return SMESH_G5 if struct.unpack_from(">i", b, smesh + 0x14)[0] == -1 else SMESH_WOR
     raise ValueError(f"unknown sMesh layout at {smesh:#x}")
 
 
@@ -91,12 +106,31 @@ class Mesh(gh3skin.Mesh):
         self.size = size
         self.sphere = struct.unpack_from(">4f", b, p)
         uv_off, _, _, self.uv_len, _, self.flags = struct.unpack_from(">iiiIII", b, p + 0x10)
-        self.uv_stride = b[p + 0x2B]
-        s = 0x18 if size == 0x90 else 0
+        self.uv_stride = b[p + 0x2F] if size == SMESH_G5 else b[p + 0x2B]
+        s = {0x90: 0x18, SMESH_G5: 0x1C}.get(size, 0)
         self.material = struct.unpack_from(">I", b, p + 0x34 + s)[0]
         self.single_bone = struct.unpack_from(">I", b, p + 0x3C + s)[0] & 0xFF
         self.index_count, self.vertex_count = struct.unpack_from(">HH", b, p + 0x44 + s)
-        if size == 0x90:
+        if size == SMESH_WOR:
+            uv_off = struct.unpack_from(">i", b, p + 0x18)[0]
+            self.uv_stride = b[p + 0x1C]
+            self.material = struct.unpack_from(">I", b, p + 0x50)[0]
+            self.single_bone = b[p + 0x82]
+            self.index_count = struct.unpack_from(">I", b, p + 0x78)[0]
+            self.vertex_count = struct.unpack_from(">H", b, p + 0x7C)[0]
+            if struct.unpack_from(">H", b, p + 0x1E)[0] != self.vertex_count:
+                raise ValueError(f"sMesh at {p:#x}: vertex counts disagree")
+            self.uv_len = self.vertex_count * self.uv_stride
+            idx_off = struct.unpack_from(">i", b, p + 0x30)[0]
+            vtx_off = struct.unpack_from(">i", b, p + 0x68)[0]
+            self.prim = struct.unpack_from(">I", b, p + 0x64)[0]
+            self.size = size = 0x90
+        elif size == SMESH_G5:
+            idx_off = struct.unpack_from(">i", b, p + 0x30)[0]
+            vtx_off = struct.unpack_from(">i", b, p + 0x74)[0]
+            self.prim = struct.unpack_from(">I", b, p + 0x7C)[0]
+            self.size = size = 0x90
+        elif size == 0x90:
             idx_off = struct.unpack_from(">i", b, p + 0x2C)[0]
             vtx_off = struct.unpack_from(">i", b, p + 0x7C)[0]
             self.prim = struct.unpack_from(">I", b, p + 0x84)[0]
@@ -137,24 +171,33 @@ class Mesh(gh3skin.Mesh):
 class Skin(gh3skin.Skin):
     def __init__(self, b):
         self.b = b
-        ver, _, count, size = struct.unpack_from(">BBHI", b, 0x20)
+        # the material list header: at 0x20 (World Tour, Metallica, Van Halen) or 0x80 (Guitar
+        # Hero 5, Warriors of Rock, Band Hero: 0x60 more zero bytes after the file header)
+        head = 0x20 if b[0x20] else 0x80
+        ver, _, count, size = struct.unpack_from(">BBHI", b, head)
         if ver != 4:
             raise ValueError(f"material list version {ver}")
+        self.head = head
         self.materials = []
-        p = 0x30
+        p = head + 0x10
         for _ in range(count):
             m = Material(b, p)
             self.materials.append(m)
             p += m.size
-        p = 0x20 + size
+        p = head + size
         if struct.unpack_from(">I", b, p)[0] == 0xBABEFACE:
             p += 8 + struct.unpack_from(">I", b, p + 4)[0]
+        if head == 0x80 and struct.unpack_from(">I", b, p + 0x30)[0] != 0x000E0090:
+            # Guitar Hero 5's scene starts at the next 0x80 boundary (zero padding before it)
+            p = (p + 0x7F) & ~0x7F
         self.scene = scene = p
         self.bounds = (struct.unpack_from(">3f", b, scene), struct.unpack_from(">3f", b, scene + 16))
         nmesh = struct.unpack_from(">I", b, scene + 0x4C)[0]
         smesh = scene + struct.unpack_from(">I", b, scene + 0x80)[0]
-        self.smesh_size = size = smesh_layout(b, smesh) if nmesh else SMESH_SIZE
-        self.meshes = [Mesh(b, scene, smesh + size * i, size) for i in range(nmesh)]
+        layout = smesh_layout(b, smesh) if nmesh else SMESH_SIZE
+        step = 0x90 if layout in (SMESH_G5, SMESH_WOR) else layout
+        self.smesh_size = step
+        self.meshes = [Mesh(b, scene, smesh + step * i, layout) for i in range(nmesh)]
         self.mat_by_checksum = {m.checksum: m for m in self.materials}
 
 
