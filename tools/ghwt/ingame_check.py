@@ -60,7 +60,17 @@ def keep(name, shots):
             s.unlink()
 
 
-def play(conn, data, prefab, venue, prefix, frames, shots):
+def loaded_count(log_path, prefab):
+    """How many times band3.log says the prefab was posed in a song so far."""
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            return f.read().count(f"Custom character: {prefab} posed on its own bone lengths")
+    except OSError:
+        return 0
+
+
+def play(conn, data, prefab, venue, prefix, frames, shots, log_path=None):
+    before = loaded_count(log_path, prefab) if log_path else 0
     hidden = [c["name"] for c in data["characters"] if c["source"] != "stock" and c["name"] != prefab]
     run(conn, "set hidden_characters " + ";".join(hidden))
     run(conn, "set favorite_characters " + prefab)
@@ -99,6 +109,12 @@ def play(conn, data, prefab, venue, prefix, frames, shots):
                 "press green", "sleep 650ms", "press green", "wait in_game timeout=80s",
                 "wait screen=game_screen timeout=35s", f"wait frames={frames} timeout=110s"):
         run(conn, seq)
+    if log_path and loaded_count(log_path, prefab) <= before:
+        # the pick landed on another character (2026-11-25: the profile's recent character sat
+        # last in the list, where the pick goes): the song is on, but not with this prefab
+        run(conn, f"screenshot {prefix}{prefab}_wrongpick")
+        keep(f"{prefix}{prefab}_wrongpick", shots)
+        raise RuntimeError(f"{prefab} isn't in the song (band3.log has no 'posed' line for it)")
     for i in range(3):
         name = f"{prefix}{prefab}_{i}"
         run(conn, "screenshot " + name)
@@ -163,6 +179,8 @@ def main():
                 shutil.copytree(src, profile / name, dirs_exist_ok=True)
             else:
                 shutil.copy2(src, profile / name)
+        # the last run's pick would be listed (and can't be hidden) as a recent character
+        (profile / "band3_recent_characters.json").unlink(missing_ok=True)
         if (profile / "game").exists():
             shutil.rmtree(profile / "game")
         shutil.copytree(a.game, profile / "game")
@@ -196,7 +214,7 @@ def main():
         failed = []
         for prefab in a.prefabs:
             try:
-                play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+                play(conn, data, prefab, a.venue, a.prefix, a.frames, shots, profile / "band3.log")
             except RuntimeError as e:
                 # one character failing doesn't stop the rest: note it, get back to the hub
                 print(f"FAILED {prefab}: {e}", flush=True)
