@@ -88,13 +88,16 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 ![20th Century Boy in a 21:9 window: the crowd and the lit stage fill the sides, the highway and HUD at their usual size in the middle](docs/images/ultrawide.jpg)
 
 **Extra Content** ([details](docs/settings.md#content-import))
-- **Content Import** (Settings): convert your own Xbox 360 copies of Rock Band 1 and 2 on your
-  PC: their disc songs, venues (theaters included), 99 classic characters, 241 classic clothing
-  items, classic in-game sounds, and intro and credits movies
+- **Content Import** (Settings, in the launcher and in game): convert your own Xbox 360 copies on
+  your PC, with nothing downloaded or shared:
+  - Rock Band 1 and 2: their disc songs, venues (theaters included), 99 classic characters, 241
+    classic clothing items, classic in-game sounds, and intro and credits movies
+  - Guitar Hero II, III and Aerosmith: their characters (19, 23 and 6) as selectable band
+    members, with their own proportions, lighting, hair and cloth physics, and portraits
 - A character list in sections, with Recent and Favorites at the top, and any character can be
   hidden
-- Custom characters as drop-ins, with tools for Guitar Hero II, III, Aerosmith and World Tour
-  characters (more coming)
+- Custom characters as drop-ins; Guitar Hero World Tour's 28 characters (10 guest stars, 18
+  Create-A-Rocker characters) are built with the tools in `tools/ghwt` for now (more coming)
 - Auto install option for Beatles and Green Day Rock Band venue background videos per song
 
 **Settings** ([details](docs/settings.md))
