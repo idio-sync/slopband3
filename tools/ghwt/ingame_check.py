@@ -102,7 +102,10 @@ def play(conn, data, prefab, venue, prefix, frames, shots):
     for i in range(3):
         name = f"{prefix}{prefab}_{i}"
         run(conn, "screenshot " + name)
-        run(conn, "capture " + name)
+        if i == 1:
+            # one native capture (~150 MB) per character: the middle one, which the close-up
+            # check (tools/ghvenue/venue_closeups.py) reads
+            run(conn, "capture " + name)
         keep(name, shots)
         run(conn, "wait frames=240 timeout=30s")
     leave_song(conn)
