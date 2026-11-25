@@ -46,6 +46,10 @@ class Game:
     tag: str
     god: str
     talents: dict = field(default_factory=dict)   # file stem -> (name shown, skeleton, gender)
+    # dropin.py --panels auto: ghwtgltf keywords for every talent of the game (`panels_default`)
+    # and per talent (`panels`, replacing the default)
+    panels_default: dict = field(default_factory=dict)
+    panels: dict = field(default_factory=dict)
 
     @property
     def work(self):
@@ -100,6 +104,16 @@ GHVH = Game("ghvh", "GHVH",
             })
 
 GAMES = {"ghm": GHM, "ghvh": GHVH}
+
+# The crotch on the pelvis (ghwtgltf --crotch, World Tour's Ozzy fix) for Metallica and Van Halen,
+# chosen 2026-11-25 with tools/ghcheck/legcloth.py over guitar, seated drum and walk/kick clips
+# (worst leg-region stretch, base -> crotch): Zach Harmon 74 -> 3.4, Lars (Classic) 22.6 -> 4.9,
+# Eddie 12.3 -> 3.9, David 10.9 -> 3.7, James 18.8 -> 15.1 (edges past 3x 75.6 -> 28.3 a sample);
+# 17 of 24 better, the rest unchanged. Lemmy scored a little worse (3.1 -> 3.9 edges past 3x a
+# sample) and keeps the plain build. Wolfgang (Alt) stays at 20.8 either way (another cause).
+for _g in (GHM, GHVH):
+    _g.panels_default = {"panels": "smooth", "crotch": {}}
+GHM.panels["lemmykilmister"] = {}
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [

@@ -96,6 +96,9 @@ def panels_for(talent, cfg):
     """ghwtgltf keywords for the talent's coat/kilt panels: PANELS[talent] (--panels auto), or
     the command line's --panels/--panel-field/--crotch/--cloth-bones/--cloth-physics."""
     if cfg["panels"] == "auto":
+        g = games.GAMES.get(cfg.get("game", "ghwt"))
+        if g:
+            return dict(g.panels.get(talent, g.panels_default))
         return dict(PANELS.get(talent, {}))
     out = {"panels": cfg["panels"]}
     for k in ("panel_field", "crotch", "cloth_bones", "cloth_physics"):
