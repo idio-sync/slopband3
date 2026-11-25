@@ -432,6 +432,8 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 
 ## Content Import
 
+![Settings > Content Import showing imported Guitar Hero World Tour, Guitar Hero: Aerosmith, and Guitar Hero III copies](images/content-import.png)
+
 **Settings > Content Import** (available in both the launcher and in-game settings) converts
 content from your own Xbox 360 copies of **Rock Band 1**, **Rock Band 2**, **Guitar Hero II**,
 **Guitar Hero III**, **Guitar Hero: Aerosmith**, and **Guitar Hero World Tour** right on your PC,
