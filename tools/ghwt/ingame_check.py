@@ -49,10 +49,15 @@ def run(conn, command):
 
 
 def keep(name, shots):
+    """Move this run's shot and capture out of the shared screenshots folder into <profile>/shots;
+    the renderer's debug variants (<name>.gpu.<kind>.png) are deleted (on 2026-11-25 copies
+    left behind there filled the disk: 28 GB)."""
     shots.mkdir(exist_ok=True)
     for s in SHOTS.glob(name + ".*"):
-        if s.suffix in (".png", ".cap"):
-            shutil.copy2(s, shots / s.name)
+        if s.name in (name + ".png", name + ".cap", name + ".gpu.png"):
+            shutil.move(str(s), str(shots / s.name))
+        elif s.name.startswith(name + ".gpu."):
+            s.unlink()
 
 
 def play(conn, data, prefab, venue, prefix, frames, shots):
