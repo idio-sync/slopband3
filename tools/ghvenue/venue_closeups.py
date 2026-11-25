@@ -203,6 +203,17 @@ def targets(char, cam_eye):
         lo, hi = body.min(0), body.max(0)
         c = (lo + hi) / 2
         shots["full"] = (c, float(np.linalg.norm(hi - lo)) * 0.55, turn(fwd, 20, 4), fwd)
+    # the hips, thighs and knees (coat tails, kilts, skirts, the trousers' crotch) from the front
+    # and from the side: the leg-hung cloth tears there when the legs part (a kick, a seated
+    # drummer's spread knees)
+    legs = points(char, lambda b, m: b in ("pelvis", "L-thigh", "R-thigh", "L-knee", "R-knee", "L-butt", "R-butt")
+                  or b.startswith(CLOTH))
+    if len(legs) >= 50:
+        lo, hi = np.percentile(legs, 3, axis=0), np.percentile(legs, 97, axis=0)
+        c = (lo + hi) / 2
+        r = max(float(np.linalg.norm(hi - lo)) * 0.5, 8.0)
+        shots["legs"] = (c, r, turn(fwd, 15, 6), fwd)
+        shots["legs_side"] = (c, r, turn(fwd, 90, 6), fwd)
     # the hair (its meshes, named *_hair, or what bone_hair_* strands lead) with the head, from
     # behind and from the side: aimed at the head joint, so rigid and simulated hair compare
     hair = points(char, lambda b, m: (b.startswith("hair_") and not b.startswith(CLOTH)) or "_hair" in m.lower())
@@ -278,7 +289,7 @@ def main():
     ap.add_argument("--stretch", type=float, default=3.0, help="mark edges stretched past this")
     ap.add_argument("--shots", default=",".join(SHOTS),
                     help="which close-ups: face, hand_L, hand_R, upper, hair_back, hair_side, hair_front, "
-                         "cloth_front, cloth_back")
+                         "cloth_front, cloth_back, legs, legs_side, feet, full")
     ap.add_argument("--white-vc", action="store_true",
                     help="draw the GH characters' meshes with white vertex colours (replay's --white-vc): "
                          "the same frame without tools/gh2/ao.py's occlusion, for an A/B")

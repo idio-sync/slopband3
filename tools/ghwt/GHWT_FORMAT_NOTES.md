@@ -283,6 +283,62 @@ kilt edges were not the worst). Song-start heaps with physics characters: main 5
 127.8 MB, char 23.2/22.9 of 30.5 MB (as rigid); window pacing 32 fps paint, mean 31.3 ms
 (the harness's 32 Hz), same as milestone 3; no measurable frame cost.
 
+## Per-thigh cloth (2026-11-24)
+
+How Rock Band 3 rigs its own (read with tools/gh2/milo.py from `char/main`): the long coat
+(`torso/male/longjacket_faceshirt`) has four CharHair strands on `exo_L/R-thigh` (stiffness 0.10,
+torsion 0.10, inertia 0.70, hips hookups), but no mesh weights them: the skirt is skinned
+rigidly, each half wholly on its own thigh from ~7 in below the pelvis joint, the pelvis only in
+the waist band, split at a back vent. The kilt (`legs/male/kilt_plaid`) has no CharHair: sides on
+their thigh, the front middle blended L/R over ~±4.5 in with 0.1-0.3 pelvis, the back 0.4-0.7
+pelvis blending sideways; no knees. The trousers (`basictightpants_jeans`) hang the crotch on the
+pelvis (0.7-1.0 within 3 in of the midline).
+
+What tore: Ozzy's worst in-game edges were not the coat but his jeans' crotch seam (mesh m06:
+R-thigh 0.83 next to L-thigh 0.79, 0.15 in apart; 19-34x on every frame). Zakk's were the kilt
+front (m03) spanning the spread knees on drums.
+
+`ghwtgltf --panels smooth|thigh|sim|hybrid` (+ `--panel-field`, `--crotch`; dropin `PANELS` per
+talent, `--panels/--panel-field/--crotch/--cloth-bones/--cloth-physics` to override):
+`thigh` = the RB3 field above (`PANEL_FIELD`: side blend W, pelvis share front/back/side, waist
+band, knee share kept) on garments hung from the thighs/knees; `sim` = each leg-hung GHWT
+accessory chain a CharHair strand parented to its thigh/knee (RB3 coat physics, hookup hips +
+the other thigh; `gh3gltf.cloth_hookup` is the hook, GH3 exports byte-identical); `hybrid` =
+sim rooted a third down, the top on the leg; `--crotch` (`CROTCH`) moves thigh weight to the
+pelvis near the midline below it on non-garment meshes.
+
+Scored with `tools/ghcheck/legcloth.py` (guitar fast_spazz/medium_rocker + kneel; seated drums
+fast_banger/medium_rocker + cam_sit_raisefist_b; walk/kick dircuts; 30 steps/s; leg-region edges
+past 3x, mean per sample, and coat/kilt vertices inside the legs):
+
+| build | Ozzy gtr / drum / walk | inside | Zakk gtr / drum / walk | inside |
+|---|---|---|---|---|
+| milestone 4 (smooth 7) | 25.6 / 33.8 / 21.6 | 7 / 6 / 4 | 34.0 / 24.3 / 21.6 | 56 / 38 / 37 |
+| + crotch | 2.9 / 4.4 / 1.1 | 6 / 6 / 5 | 31.3 / 19.1 / 19.0 | 55 / 35 / 33 |
+| sim (per-thigh strands) | 3.0 / 5.2 / 1.3 | 7 / 6 / 6 | 32.4 / 18.6 / 20.5 | 56 / 36 / 34 |
+| hybrid | 2.6 / 4.4 / 0.9 (inside max 166) | 7 / 6 / 6 | 32.5 / 18.7 / 20.5 | 56 / 36 / 34 |
+| thigh field (RB3 coat/kilt) | 7.1 / 0.9 / 3.2 | 27 / 80 / 19 | 20.9 / 8.0 / 9.7 | 24 / 20 / 16 |
+| **chosen** | **2.6 / 2.6 / 0.9** | 6 / 6 / 5 | **21.2 / 8.0 / 9.8** | 34 / 34 / 25 |
+
+Per-thigh strands scored like the rigid build: CharHair pulls each point back to its bind
+direction in the thigh's frame (sag ~0.7 in at 0.10), so a thigh-rooted panel is the rigid
+thigh-folded panel plus lag. The RB3 field cut Ozzy's coat stretch but let his thighs through the
+coat when seated (`--mark inside` pictures); kept the smoothed GHWT blend for him. Chosen
+(`dropin.PANELS`): Ozzy smooth 7 + crotch (coat skipped by the crotch rule); Zakk thigh field
+W 4.5, p_front 0.2, p_back 0.6, knee 0 (pelvis-hung accessories, his shirt hem, left out of the
+field). Kilt variants with more front pelvis (0.4) stretched less but thighs came through the
+kilt; narrower centre blends tore more. ghcheck: Ozzy 182 -> 178, Zakk 451 -> 559 (worse: drift,
+compress and flip flags on the pelvis/thigh-blended kilt in mic dircuts, its torso-category
+pelvis region; the in-game-style stretch is what fell).
+
+In game (main's build, `out\ghwt_cloth_test_user_data`, small_club_15, two-player Quickplay,
+12 captures per song, `venue_closeups --shots legs,legs_side` + `tools/ghvenue/venue_legs.py`):
+leg-region edges past 3x per capture, before -> after: Ozzy guitar 17.4 (max 39, worst 29x) -> 1.0
+(9, 3.9x); Ozzy drums 48.8 (70, 34x) -> 6.0 (26, 4.4x); Zakk drums 37.6 (58, 11x) -> 19.3 (34,
+4.8x); Zakk guitar 1.9 (9, 4.2x) -> 1.5 (9, 4.1x). Open: Zakk's kilt still stretches 4-5x on
+drums and in high kicks/kneels (offline walk/guitar worst frames 56/80 edges); the venue's dark
+close-ups don't show whether his thighs clip the kilt front on drums (offline they don't).
+
 ## Second UV set (2026-11-24)
 
 The skin shaders sample the diffuse and specular maps through UV set 1 and the normal map through
