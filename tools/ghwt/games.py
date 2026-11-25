@@ -12,6 +12,10 @@ templates (ghwtgltf.TEMPLATE_SKIN_N2, TEMPLATE_ENV_5). `extract` writes the tale
 World Tour keeps them (<extract>/DATA/COMPRESSED/MODELS/TALENT/<name>.skin.xen + .tex.xen), so
 ghwtgltf.py and dropin.py read every game the same way.
 
+Names: the default outfit by full name, the others by first name and look (Classic = the
+1980s outfits, Zombie = the `_ZomB` monster versions, Vintage = Van Halen's `_Alt`), all within
+the ~25 characters Deluxe's Characters list shows.
+
 Talents (car_rocker_full_body.qb's CAS_Full_Body: mesh, skeleton): one entry per mesh with the
 first skeleton the game pairs it with. The `_2` skeletons (James_2, LarsU_2, Lemmy_2, ...) are
 the same rocker with other accessory/face bones for a second slot; not needed for Rock Band 3.
@@ -66,33 +70,33 @@ class Game:
 GHM = Game("ghm", "GHM",
            os.path.join(RB_IMPORTS, "Guitar Hero Metallica", "41560830", "00007000", "C391346EB8AC5F62A66A.data"), {
                "jameshetfield": ("[GHM] James Hetfield", "GH_Rocker_Male_James", "male"),
-               "jameshetfield_alt": ("[GHM] James Hetfield 2", "GH_Rocker_Male_James_ALT", "male"),
-               "jameshetfield_zomb": ("[GHM] James Hetfield 3", "GH_Rocker_Male_James", "male"),
+               "jameshetfield_alt": ("[GHM] James (Classic)", "GH_Rocker_Male_James_ALT", "male"),
+               "jameshetfield_zomb": ("[GHM] James (Zombie)", "GH_Rocker_Male_James", "male"),
                "kirkhammett": ("[GHM] Kirk Hammett", "GH_Rocker_Male_Kirk", "male"),
-               "kirkhammett_alt": ("[GHM] Kirk Hammett 2", "GH_Rocker_Male_Kirk_Alt", "male"),
-               "kirkhammett_zomb": ("[GHM] Kirk Hammett 3", "GH_Rocker_Male_Kirk_ZomB", "male"),
+               "kirkhammett_alt": ("[GHM] Kirk (Classic)", "GH_Rocker_Male_Kirk_Alt", "male"),
+               "kirkhammett_zomb": ("[GHM] Kirk (Zombie)", "GH_Rocker_Male_Kirk_ZomB", "male"),
                "robtrujillo": ("[GHM] Robert Trujillo", "GH_Rocker_Male_Rob", "male"),
-               "robtrujillo_alt": ("[GHM] Robert Trujillo 2", "GH_Rocker_Male_Rob_ALT", "male"),
-               "robtrujillo_zomb": ("[GHM] Robert Trujillo 3", "GH_Rocker_Male_Rob", "male"),
+               "robtrujillo_alt": ("[GHM] Robert (Classic)", "GH_Rocker_Male_Rob_ALT", "male"),
+               "robtrujillo_zomb": ("[GHM] Robert (Zombie)", "GH_Rocker_Male_Rob", "male"),
                "larsulrich": ("[GHM] Lars Ulrich", "GH_Rocker_Male_LarsUlrich", "male"),
-               "larsulrich_alt": ("[GHM] Lars Ulrich 2", "GH_Rocker_Male_LarsU_ALT", "male"),
-               "larsulrich_zomb": ("[GHM] Lars Ulrich 3", "GH_Rocker_Male_LarsUlrich", "male"),
+               "larsulrich_alt": ("[GHM] Lars (Classic)", "GH_Rocker_Male_LarsU_ALT", "male"),
+               "larsulrich_zomb": ("[GHM] Lars (Zombie)", "GH_Rocker_Male_LarsUlrich", "male"),
                "lemmykilmister": ("[GHM] Lemmy", "GH_Rocker_Male_Lemmy", "male"),
                "kingdiamond": ("[GHM] King Diamond", "GH_Rocker_Male_KingD", "male"),
                "zachharmon": ("[GHM] Zach Harmon", "GH_Rocker_Male_ZachHarmon", "male"),
-               "zachharmon_alt": ("[GHM] Zach Harmon 2", "GH_Rocker_Male_ZachHarmon", "male"),
+               "zachharmon_alt": ("[GHM] Zach Harmon (Camo)", "GH_Rocker_Male_ZachHarmon", "male"),
            })
 
 GHVH = Game("ghvh", "GHVH",
             os.path.join(RB_IMPORTS, "Guitar Hero Van Halen", "4156083D", "00007000", "F4DA4AFDDDB2919D3271.data"), {
                 "eddie_van_halen": ("[GHVH] Eddie Van Halen", "GH_Rocker_Male_EddieVH", "male"),
-                "eddie_van_halen_alt": ("[GHVH] Eddie Van Halen 2", "GH_Rocker_Male_EddieAlt", "male"),
+                "eddie_van_halen_alt": ("[GHVH] Eddie (Vintage)", "GH_Rocker_Male_EddieAlt", "male"),
                 "alex_van_halen": ("[GHVH] Alex Van Halen", "GH_Rocker_Male_AlexVH", "male"),
-                "alex_van_halen_alt": ("[GHVH] Alex Van Halen 2", "GH_Rocker_Male_AlexAlt", "male"),
+                "alex_van_halen_alt": ("[GHVH] Alex (Vintage)", "GH_Rocker_Male_AlexAlt", "male"),
                 "david_lee_roth": ("[GHVH] David Lee Roth", "GH_Rocker_Male_DLR", "male"),
-                "david_lee_roth_alt": ("[GHVH] David Lee Roth 2", "GH_Rocker_Male_DLRAlt", "male"),
+                "david_lee_roth_alt": ("[GHVH] David (Vintage)", "GH_Rocker_Male_DLRAlt", "male"),
                 "wolf_van_halen": ("[GHVH] Wolfgang Van Halen", "GH_Rocker_Male_WolfVH", "male"),
-                "wolf_van_halen_alt": ("[GHVH] Wolfgang Van Halen 2", "GH_Rocker_Male_WolfAlt", "male"),
+                "wolf_van_halen_alt": ("[GHVH] Wolfgang (Alt)", "GH_Rocker_Male_WolfAlt", "male"),
             })
 
 GAMES = {"ghm": GHM, "ghvh": GHVH}
