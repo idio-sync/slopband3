@@ -30,6 +30,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Two players on the same part (two guitarists, two drummers) in Quickplay
 - [Head to Head](docs/instruments.md#head-to-head-experimental) (experimental): Rock Band 1's
   Score Duel and Tug of War for two players on the same part
+- Picking Harmony for a song without harmonies sings its lead vocals instead of refusing the
+  part, and Harmony stays your pick for the next song that has them
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
 - Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
