@@ -119,6 +119,59 @@ class GhSourcesTests(unittest.TestCase):
             self.assertEqual(formats["iso"].display_name, "Guitar Hero World Tour")
             self.assertIsNone(formats["extracted_disc"].title_id)
 
+    def test_gh5_ghwor_bh_isos_extracted_and_slice_reads(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pab_payload = b"HEADER__" + b"SLICE_TARGET_BYTES" + b"__TRAILER"
+            for slug, tid, zone in (
+                ("gh5", 0x41560840, "DATA/COMPRESSED/ZONES/z_carhenge.pak.xen"),
+                ("ghwor", 0x41560883, "DATA/COMPRESSED/ZONES/z_barbarian.pak.xen"),
+                ("bh", 0x4156085C, "DATA/COMPRESSED/ZONES/z_awardshow.pak.xen"),
+            ):
+                write_iso_copy(
+                    root / f"{slug}.iso",
+                    make_xdvdfs(
+                        {
+                            "default.xex": make_xex2(tid),
+                            "DATA/COMPRESSED/PAK/qb.pak.xen": f"{slug}-qb".encode(),
+                            "DATA/COMPRESSED/PAK/qb.pab.xen": f"{slug}-pab".encode(),
+                            "DATA/COMPRESSED/ZONES/global.pak.xen": f"{slug}-global".encode(),
+                            "DATA/PAK/ARCHIVE/cas_pieces.pak.xen": b"pak-hdr",
+                            "DATA/PAK/ARCHIVE/cas_pieces.pab.xen": pab_payload,
+                            zone: b"zone-data",
+                        }
+                    ),
+                )
+                ext_dir = root / f"{slug}_extracted"
+                for rel, data in {
+                    "DATA/COMPRESSED/PAK/qb.pak.xen": f"{slug}-qb-e".encode(),
+                    "DATA/COMPRESSED/ZONES/global.pak.xen": f"{slug}-global-e".encode(),
+                    "DATA/PAK/ARCHIVE/cas_pieces.pak.xen": b"pak-hdr",
+                    "DATA/PAK/ARCHIVE/cas_pieces.pab.xen": pab_payload,
+                    zone: b"zone-data",
+                }.items():
+                    p = ext_dir / Path(*rel.split("/"))
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(data)
+
+            found = discover_copies(root)
+            self.assertEqual(len(found), 6)
+            iso_by_game = {c.game: c for c in found if c.format == "iso"}
+            ext_by_game = {c.game: c for c in found if c.format == "extracted_disc"}
+            self.assertEqual(set(iso_by_game), {"gh5", "ghwor", "bh"})
+            self.assertEqual(set(ext_by_game), {"gh5", "ghwor", "bh"})
+            self.assertEqual(iso_by_game["gh5"].title_id, "41560840")
+            self.assertEqual(iso_by_game["ghwor"].title_id, "41560883")
+            self.assertEqual(iso_by_game["bh"].title_id, "4156085C")
+
+            # Verify read_disc_slice works identically on ISO and extracted disc
+            for target in (root / "gh5.iso", root / "gh5_extracted"):
+                with open_copy(target) as c:
+                    self.assertEqual(
+                        c.read_disc_slice("data/pak/archive/cas_pieces.pab.xen", 8, 18),
+                        b"SLICE_TARGET_BYTES",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

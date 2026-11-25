@@ -52,19 +52,25 @@ TEST_CASE("characters fall into the fixed sections, the tags' and Other") {
         {"prefab_gh3_axel", "[GH3] Axel"},         // 10: Guitar Hero
         {"prefab_gha_joep", "[GHA] Joe Perry"},    // 11: Guitar Hero
         {"prefab_ghwt_ozzy", "[GHWT] Ozzy"},       // 12: Guitar Hero
-        {"prefab_untagged", "Someone"},            // 13: Other
-        {"prefab_bl_eddie", "[BL] Eddie Riggs"},   // 14: Brütal Legend, one is enough (fixed)
+        {"prefab_gh5_cash", "[GH5] Johnny Cash"},  // 13: Guitar Hero
+        {"prefab_ghwor_axel", "[GHWoR] Axel"},     // 14: Guitar Hero
+        {"prefab_bh_taylor", "[BH] Taylor Swift"}, // 15..17: Band Hero (3 -> own section)
+        {"prefab_bh_adam", "[BH] Adam Levine"},
+        {"prefab_bh_gwen", "[BH] Gwen Stefani"},
+        {"prefab_untagged", "Someone"},            // 18: Other
+        {"prefab_bl_eddie", "[BL] Eddie Riggs"},   // 19: Brütal Legend, one is enough (fixed)
     };
     const std::vector<Section> sections = Sections(characters, DefaultSectionRules());
     CHECK(Titles(sections) == std::vector<std::string>{"Rock Band 3", "Rock Band 1 & 2", "Guitar Hero",
-                                                       "Br\xC3\xBCtal Legend", "Fortnite", "Grand Theft Auto",
-                                                       "Pok\xC3\xA9mon", "Other"});
-    CHECK(sections[2].members == std::vector<size_t>{10, 11, 12});
-    CHECK(sections[3].members == std::vector<size_t>{14});
-    CHECK(sections[5].members == std::vector<size_t>{7, 8, 9});
-    CHECK(sections[6].members == std::vector<size_t>{4, 5, 6});
+                                                       "Br\xC3\xBCtal Legend", "Fortnite", "Band Hero",
+                                                       "Grand Theft Auto", "Pok\xC3\xA9mon", "Other"});
+    CHECK(sections[2].members == std::vector<size_t>{10, 11, 12, 13, 14});
+    CHECK(sections[3].members == std::vector<size_t>{19});
+    CHECK(sections[5].members == std::vector<size_t>{15, 16, 17});
+    CHECK(sections[6].members == std::vector<size_t>{7, 8, 9});
+    CHECK(sections[7].members == std::vector<size_t>{4, 5, 6});
     // in the order given
-    CHECK(sections[7].members == std::vector<size_t>{0, 13});
+    CHECK(sections[8].members == std::vector<size_t>{0, 18});
 }
 
 TEST_CASE("section rules from a file") {

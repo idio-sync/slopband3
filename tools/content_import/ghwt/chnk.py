@@ -42,8 +42,29 @@ def is_chnk(b):
     return b[:4] == MAGIC
 
 
+GZ_MAGIC = b"GZ\0\0"
+
+
+def is_gz(b):
+    return b[:4] == GZ_MAGIC
+
+
+def gunzip(b):
+    """A "GZ" entry (Guitar Hero: Metallica and Van Halen compress each entry of their
+    DATA/PAK/CAS paks this way): "GZ\\0\\0", u32 decompressed size, 8 zero bytes, raw deflate."""
+    size = struct.unpack_from(">I", b, 4)[0]
+    d = zlib.decompressobj(-15)
+    out = d.decompress(b[16:]) + d.flush()
+    if len(out) != size:
+        raise ValueError(f"GZ entry: {len(out)} bytes, header says {size}")
+    return out
+
+
 def decompress(b):
-    """The file's bytes: CHNK chunks inflated and placed, anything else returned as is."""
+    """The file's bytes: CHNK chunks inflated and placed, a GZ entry inflated, anything else
+    returned as is."""
+    if is_gz(b):
+        return gunzip(b)
     if not is_chnk(b):
         return bytes(b)
     table = chunks(b)

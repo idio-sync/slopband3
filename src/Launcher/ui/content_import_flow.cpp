@@ -32,6 +32,9 @@ std::string DisplayNameForGame(std::string_view game) {
     if (game == "gh3") return "Guitar Hero III";
     if (game == "gha") return "Guitar Hero: Aerosmith";
     if (game == "ghwt") return "Guitar Hero World Tour";
+    if (game == "gh5") return "Guitar Hero 5";
+    if (game == "ghwor") return "Guitar Hero: Warriors of Rock";
+    if (game == "bh") return "Band Hero";
     return std::string(game);
 }
 
@@ -122,6 +125,32 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
              "Characters",
              "28 Guitar Hero World Tour characters (10 guest rockers and 18 story characters) with "
              "portraits, hair/cloth physics, and baked lighting (selectable in the Characters list)."},
+        };
+    }
+    if (game == "gh5") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 90ull << 20, 150},
+             "Characters",
+             "15 Guitar Hero 5 characters (guest stars and story rockers) with portraits and baked "
+             "lighting (selectable in the Characters list)."},
+        };
+    }
+    if (game == "ghwor") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 130ull << 20, 200},
+             "Characters",
+             "22 Guitar Hero: Warriors of Rock characters (warriors, street outfits, Demigod, "
+             "Minotaur, and Arthas) with portraits and baked lighting (selectable in the "
+             "Characters list)."},
+        };
+    }
+    if (game == "bh") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 100ull << 20, 160},
+             "Characters",
+             "17 Band Hero characters (Taylor Swift, Adam Levine, No Doubt, Electrika Steel, "
+             "Quinton, Midori, and story outfits) with portraits and baked lighting (selectable "
+             "in the Characters list)."},
         };
     }
     return {};
@@ -590,9 +619,9 @@ std::string ContentImportFlow::ActionValue(int game_index) const {
 
 std::string ContentImportFlow::AddCopyAbout() const {
     return "Pick a Games on Demand folder, an Xbox 360 .iso disc image, or an extracted copy of "
-           "Rock Band 1, Rock Band 2, Guitar Hero II, Guitar Hero III, Guitar Hero: Aerosmith, "
-           "or Guitar Hero World Tour. A folder holding several copies adds them all at once. "
-           "Nothing is searched on your drives without asking.";
+           "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of "
+           "Rock, or Band Hero. A folder holding several copies adds them all at once. Nothing is "
+           "searched on your drives without asking.";
 }
 
 std::string ContentImportFlow::ImportAllAbout() const {
@@ -1565,8 +1594,8 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
                     .title = "No supported Xbox 360 copy found",
                     .lines = {"Nothing in " + ShortLeaf(rex::path_to_utf8(done->picked_path)) +
                               " was recognized as an Xbox 360 copy of Rock Band 1, Rock Band 2, "
-                              "Guitar Hero II, Guitar Hero III, Guitar Hero: Aerosmith, or "
-                              "Guitar Hero World Tour."},
+                              "Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of Rock, "
+                              "or Band Hero."},
                     .options = {"OK"},
                     .cancel = 0,
                 });

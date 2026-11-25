@@ -2,7 +2,7 @@
 from dataclasses import asdict, dataclass, field
 from typing import Callable
 
-from . import gh2, gh3, gha, ghwt, rb1, rb2
+from . import bh, gh2, gh3, gh5, gha, ghwor, ghwt, rb1, rb2
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,9 @@ GAMES: dict[str, GameSpec] = {
     "gh3": gh3.make_spec(ContentTypeSpec, GameSpec),
     "gha": gha.make_spec(ContentTypeSpec, GameSpec),
     "ghwt": ghwt.make_spec(ContentTypeSpec, GameSpec),
+    "gh5": gh5.make_spec(ContentTypeSpec, GameSpec),
+    "ghwor": ghwor.make_spec(ContentTypeSpec, GameSpec),
+    "bh": bh.make_spec(ContentTypeSpec, GameSpec),
 }
 
 __all__ = ["ContentTypeSpec", "GAMES", "GameSpec"]

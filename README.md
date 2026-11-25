@@ -94,9 +94,9 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
   your PC, with nothing downloaded or shared:
   - Rock Band 1 and 2: their disc songs, venues (theaters included), 99 classic characters, 241
     classic clothing items, classic in-game sounds, and intro and credits movies
-  - Guitar Hero II, III, Aerosmith and World Tour: their characters (19, 23, 6 and 28 — including
-    World Tour's 10 guest rockers and 18 story characters) as selectable band members, with their
-    own proportions, lighting, hair and cloth physics, and portraits
+  - Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of Rock and Band Hero: their
+    characters (19, 23, 6, 28, 15, 22 and 17) as selectable band members, with their own
+    proportions, lighting, hair and cloth physics, and portraits
 - A character list in sections, with Recent and Favorites at the top, and any character can be
   hidden
 - Custom characters as drop-ins (more games coming)

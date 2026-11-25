@@ -29,9 +29,12 @@ TITLE_IDS: dict[int, str] = {
     0x415607F7: "gh3",
     0x41560819: "gha",
     0x4156081A: "ghwt",
+    0x41560840: "gh5",
+    0x41560883: "ghwor",
+    0x4156085C: "bh",
 }
 
-IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha", "ghwt")
+IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha", "ghwt", "gh5", "ghwor", "bh")
 
 GAME_NAMES: dict[str, str] = {
     "rb1": "Rock Band",
@@ -41,6 +44,9 @@ GAME_NAMES: dict[str, str] = {
     "gh3": "Guitar Hero III",
     "gha": "Guitar Hero: Aerosmith",
     "ghwt": "Guitar Hero World Tour",
+    "gh5": "Guitar Hero 5",
+    "ghwor": "Guitar Hero: Warriors of Rock",
+    "bh": "Band Hero",
 }
 
 # Fixed set of Neversoft paks hashed to fingerprint GH3 / GH:A discs (fast, ~1.2-1.4 MB).
@@ -69,6 +75,15 @@ TESTED_FINGERPRINTS: dict[str, set[str]] = {
     },
     "ghwt": {
         "c0e35515a57c31f17578cbae8ed8cef40ffe41e914e00a3c7b7c9028dd4e4e42",  # Guitar Hero World Tour (Xbox 360)
+    },
+    "gh5": {
+        "72b93a6bf3ed6f3bbb29a93aa84a534d83626273537331216336fa6f329a60e2",  # Guitar Hero 5 (Xbox 360)
+    },
+    "ghwor": {
+        "7b4a1d2ed5479e11b1a8bfc2d256e72107260c6f5693e9f72d6b6daba415514e",  # Guitar Hero: Warriors of Rock (Xbox 360)
+    },
+    "bh": {
+        "cbec4175cad423550d8b7d572c3368da27043e5f2059a04ddc2d62608d6c4ffc",  # Band Hero (Xbox 360)
     },
 }
 
@@ -192,16 +207,27 @@ def _guess_game_from_ark(version: int, paths: set[str], title_id: int | None) ->
     return None
 
 
+_NEVERSOFT_GAMES = ("gh3", "gha", "ghwt", "gh5", "ghwor", "bh")
+
+
 def _guess_gh3_family(disc_lower: set[str], title_id: int | None, game_hint: str | None) -> str | None:
     if title_id is not None:
         g = TITLE_IDS.get(title_id)
-        return g if g in ("gh3", "gha", "ghwt") else None
+        return g if g in _NEVERSOFT_GAMES else None
     if "data/compressed/pak/qb.pak.xen" not in disc_lower:
         return None
     if "data/compressed/zones/global.pak.xen" not in disc_lower:
         return None
-    if game_hint in ("gh3", "gha", "ghwt"):
+    if game_hint in _NEVERSOFT_GAMES:
         return game_hint
+    if "data/pak/archive/cas_pieces.pak.xen" in disc_lower:
+        if "data/compressed/zones/z_barbarian.pak.xen" in disc_lower:
+            return "ghwor"
+        if "data/compressed/zones/z_awardshow.pak.xen" in disc_lower:
+            return "bh"
+        if "data/compressed/zones/z_carhenge.pak.xen" in disc_lower:
+            return "gh5"
+        return None
     if (
         "data/compressed/models/talent/ozzy.skin.xen" in disc_lower
         and "data/compressed/models/talent/hayleywilliams.skin.xen" in disc_lower
@@ -363,6 +389,23 @@ class Copy:
             idx = self._ensure_disc_dir_index()
             if key in idx:
                 return idx[key].read_bytes()
+        raise FileNotFoundError(path)
+
+    def read_disc_slice(self, path: str, offset: int, size: int) -> bytes:
+        """Read `[offset : offset + size]` of a loose disc file without reading the whole file."""
+        key = path.replace("\\", "/").lstrip("./").lower()
+        if self._stream is not None and key in self._disc_files_lower:
+            base_off, file_size = self._disc_files[self._disc_files_lower[key]]
+            if offset < 0 or offset + size > file_size:
+                raise ValueError(f"slice {offset}+{size} out of bounds for {path} ({file_size} bytes)")
+            return self._stream.read(base_off + offset, size)
+        if self._disc_dir is not None:
+            candidate = self._disc_dir / Path(*key.split("/"))
+            target = candidate if candidate.is_file() else self._ensure_disc_dir_index().get(key)
+            if target is not None:
+                with open(target, "rb") as f:
+                    f.seek(offset)
+                    return f.read(size)
         raise FileNotFoundError(path)
 
 
