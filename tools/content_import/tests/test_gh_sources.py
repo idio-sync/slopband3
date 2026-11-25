@@ -1,0 +1,74 @@
+"""Synthetic unit tests for GH2, GH3, and GH:A copy identification & discovery."""
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from content_import.sources.copy import discover_copies, open_copy
+from content_import.tests.fixtures import make_ark, make_xex2, make_xdvdfs, write_iso_copy
+
+
+class GhSourcesTests(unittest.TestCase):
+    def test_gh2_iso_and_extracted_disc(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            hdr, parts = make_ark(3, {"config/gen/gh2.dtb": b"\x00" * 16}, ark_base="main")
+            disc_files = {
+                "default.xex": make_xex2(0x415607E7),
+                "gen/main.hdr": hdr,
+            }
+            for name, data in parts.items():
+                disc_files[name if name.startswith("gen/") else f"gen/{name}"] = data
+            iso = write_iso_copy(root / "gh2.iso", make_xdvdfs(disc_files))
+            with open_copy(iso) as c:
+                info = c.identify()
+                self.assertEqual(info.game, "gh2")
+                self.assertEqual(info.display_name, "Guitar Hero II")
+                self.assertEqual(info.title_id, "415607E7")
+                self.assertEqual(info.ark_version, 3)
+                self.assertTrue(c.exists("config/gen/gh2.dtb"))
+
+    def test_gh3_and_gha_extracted_discs_and_isos(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # GH3 ISO
+            write_iso_copy(
+                root / "gh3.iso",
+                make_xdvdfs(
+                    {
+                        "default.xex": make_xex2(0x415607F7),
+                        "DATA/COMPRESSED/PAK/qb.pak.xen": b"gh3-qb-pak",
+                        "DATA/COMPRESSED/PAK/qb.pab.xen": b"gh3-qb-pab",
+                        "DATA/COMPRESSED/ZONES/global.pak.xen": b"gh3-global",
+                        "DATA/COMPRESSED/PAK/axel_1.pak.xen": b"axel-data",
+                    }
+                ),
+            )
+            # GH:A extracted disc folder
+            gha_dir = root / "gha_disc"
+            for rel, data in {
+                "default.xex": make_xex2(0x41560819),
+                "DATA/COMPRESSED/PAK/qb.pak.xen": b"gha-qb-pak",
+                "DATA/COMPRESSED/PAK/qb.pab.xen": b"gha-qb-pab",
+                "DATA/COMPRESSED/ZONES/global.pak.xen": b"gha-global",
+                "DATA/COMPRESSED/PAK/JoeP_1.pak.xen": b"joep-data",
+            }.items():
+                p = gha_dir / Path(*rel.split("/"))
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+
+            found = discover_copies(root)
+            by_game = {c.game: c for c in found}
+            self.assertIn("gh3", by_game)
+            self.assertIn("gha", by_game)
+            self.assertEqual(by_game["gh3"].title_id, "415607F7")
+            self.assertEqual(by_game["gha"].title_id, "41560819")
+            self.assertNotEqual(by_game["gh3"].fingerprint, by_game["gha"].fingerprint)
+
+            # Case-insensitive disc read on extracted GH:A disc
+            with open_copy(gha_dir) as c:
+                self.assertEqual(c.read_disc("data/compressed/pak/joep_1.pak.xen"), b"joep-data")
+
+
+if __name__ == "__main__":
+    unittest.main()

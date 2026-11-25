@@ -164,6 +164,22 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "d89dd2b6da69c4fff5e39c28a382199ddedc3a5be5390115608345dec660b9e2",
             12869487,
         });
+        a.wheels.push_back(RuntimeWheel{
+            "pillow-13.0.0-cp311-cp311-win_amd64.whl",
+            "https://files.pythonhosted.org/packages/7d/f6/"
+            "6e2d96413e4c9dbec12ea584d9e646d602877d4cce3ea669099f959deac6/"
+            "pillow-13.0.0-cp311-cp311-win_amd64.whl",
+            "d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3",
+            7278471,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "embreex-4.4.0.post1-cp311-cp311-win_amd64.whl",
+            "https://files.pythonhosted.org/packages/f7/c1/"
+            "ed524ec57b4e621932da5b10ffea7a67b43ba1fdc6f4648154f0258ff601/"
+            "embreex-4.4.0.post1-cp311-cp311-win_amd64.whl",
+            "3df27becf6a12b59f5a469bc5271622e26387d52a15880edd29aa564246e7176",
+            13124357,
+        });
         a.lock_hash = ComputeLockHash(a);
         return a;
     }
@@ -187,6 +203,22 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "numpy-2.1.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
             "bc6f24b3d1ecc1eebfbf5d6051faa49af40b03be1aaa781ebdadcbc090b4539b",
             16339644,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "https://files.pythonhosted.org/packages/36/46/"
+            "f509b74787f40ce0627501089d630b2c741b63b244c1f40b640b3b01e181/"
+            "pillow-13.0.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c",
+            7140667,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "embreex-4.4.0.post1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "https://files.pythonhosted.org/packages/26/60/"
+            "3d959f55100ce829620c132cc5c5413e71d2fbcc2ffdede251c269a5a9ef/"
+            "embreex-4.4.0.post1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+            "2cd0f7d5c6342e6247e31f700761689cae7829454d8c6de0c41e62124a023e1f",
+            14540499,
         });
         a.lock_hash = ComputeLockHash(a);
         return a;

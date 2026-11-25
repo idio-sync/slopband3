@@ -433,17 +433,19 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 ## Content Import
 
 **Settings > Content Import** (available in both the launcher and in-game settings) converts
-content from your own Xbox 360 copies of **Rock Band 1** and **Rock Band 2** right on your PC,
-without sharing or downloading any game files.
+content from your own Xbox 360 copies of **Rock Band 1**, **Rock Band 2**, **Guitar Hero II**,
+**Guitar Hero III**, and **Guitar Hero: Aerosmith** right on your PC, without sharing or
+downloading any game files.
 
 ### Adding copies
 
 Pick **Add a copy…** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
 or `<hash>.data`), a `.iso` disc image, or an extracted Xbox 360 disc folder. Picking a folder
-holding both games adds them together. band3 never searches your drives on its own.
+holding several copies adds them together. band3 never searches your drives on its own.
 
 The first time you add or import a copy, band3 asks before doing a one-time download of a pinned
-Python 3.11 runtime and NumPy (verified by SHA-256 and kept in `<user data>\runtime\`).
+Python 3.11 runtime and its required packages (NumPy, Pillow, and Embree — verified by SHA-256
+and kept in `<user data>\runtime\`).
 
 ### What each game imports
 
@@ -464,6 +466,10 @@ Python 3.11 runtime and NumPy (verified by SHA-256 and kept in `<user data>\runt
   Rock Band 2 supplies the shared bank.
 - **Intro & credits movies** (Rock Band 1 & 2): copies the intro cinematic and end credits videos
   (**Settings > Videos > Game movies**).
+- **Characters** (Guitar Hero II: 19 characters; Guitar Hero III: 23 characters; Guitar Hero:
+  Aerosmith: 6 characters): converts each character's model, textures, hair/cloth physics, baked
+  lighting, bone-length sidecar, and portrait into selectable custom characters (**Settings >
+  Game > Profile > Characters screen** and in-game).
 
 ### Rebuilding, removing, and shadowed files
 
