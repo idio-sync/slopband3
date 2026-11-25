@@ -36,6 +36,7 @@ import skin as gh3skin  # noqa: E402
 
 FLAG_VERTEX_COLOR = gh3skin.FLAG_VERTEX_COLOR
 SMESH_SIZE = 0x70
+TEMPLATE_SKIN_N2 = 0xDB49C07A   # ghwtgltf.TEMPLATE_SKIN_N2
 gh3skin_BLEND_ALPHA = 3
 
 
@@ -65,20 +66,43 @@ class Material(gh3skin.Material):
         if not (0 < self.size < 0x1000 and tex_off + 4 * self.tex_count <= self.size):
             raise ValueError(f"material at {p:#x}: size {self.size:#x}, textures at {tex_off:#x}")
         self.textures = list(struct.unpack_from(f">{self.tex_count}I", b, p + tex_off))
+        if self.template == TEMPLATE_SKIN_N2 and len(self.textures) == 4:
+            # Guitar Hero: Metallica's two-normal-map head: N, N2, D, S -> N, D, S, N2
+            n, n2, d, s = self.textures
+            self.textures = [n, d, s, n2]
         self.ps = (np.frombuffer(b, ">f4", self.ps_count * 4, p + ps_off).reshape(-1, 4)
                    if self.ps_count else None)
 
 
+def smesh_layout(b, smesh):
+    """0x70 (GHWT) or 0x90 (Guitar Hero: Metallica / Van Halen): the later sMesh has a second
+    block descriptor (the index block: i32 offset, -1, -1, u32 length, u32 0, u32 0x102) inserted
+    at +0x2C, so everything after moves 0x18 on, and the vertex block's offset moves to +0x7C."""
+    if struct.unpack_from(">I", b, smesh + 0x2C)[0] == 0x00020040:
+        return 0x70
+    if struct.unpack_from(">I", b, smesh + 0x44)[0] == 0x00020040:
+        return 0x90
+    raise ValueError(f"unknown sMesh layout at {smesh:#x}")
+
+
 class Mesh(gh3skin.Mesh):
-    def __init__(self, b, scene, p):
+    def __init__(self, b, scene, p, size=SMESH_SIZE):
         self.offset = p
+        self.size = size
         self.sphere = struct.unpack_from(">4f", b, p)
         uv_off, _, _, self.uv_len, _, self.flags = struct.unpack_from(">iiiIII", b, p + 0x10)
         self.uv_stride = b[p + 0x2B]
-        self.material = struct.unpack_from(">I", b, p + 0x34)[0]
-        self.single_bone = struct.unpack_from(">I", b, p + 0x3C)[0] & 0xFF
-        self.index_count, self.vertex_count = struct.unpack_from(">HH", b, p + 0x44)
-        idx_off, vtx_off, _, self.prim = struct.unpack_from(">iiII", b, p + 0x58)
+        s = 0x18 if size == 0x90 else 0
+        self.material = struct.unpack_from(">I", b, p + 0x34 + s)[0]
+        self.single_bone = struct.unpack_from(">I", b, p + 0x3C + s)[0] & 0xFF
+        self.index_count, self.vertex_count = struct.unpack_from(">HH", b, p + 0x44 + s)
+        if size == 0x90:
+            idx_off = struct.unpack_from(">i", b, p + 0x2C)[0]
+            vtx_off = struct.unpack_from(">i", b, p + 0x7C)[0]
+            self.prim = struct.unpack_from(">I", b, p + 0x84)[0]
+        else:
+            idx_off, vtx_off, _, self.prim = struct.unpack_from(">iiII", b, p + 0x58)
+        self.idx_off, self.vtx_off = idx_off, vtx_off
         n = self.vertex_count
         if uv_off >= 0 and self.uv_len != n * self.uv_stride:
             raise ValueError(f"sMesh at {p:#x}: uv length {self.uv_len} != {n} x {self.uv_stride}")
@@ -129,7 +153,8 @@ class Skin(gh3skin.Skin):
         self.bounds = (struct.unpack_from(">3f", b, scene), struct.unpack_from(">3f", b, scene + 16))
         nmesh = struct.unpack_from(">I", b, scene + 0x4C)[0]
         smesh = scene + struct.unpack_from(">I", b, scene + 0x80)[0]
-        self.meshes = [Mesh(b, scene, smesh + SMESH_SIZE * i) for i in range(nmesh)]
+        self.smesh_size = size = smesh_layout(b, smesh) if nmesh else SMESH_SIZE
+        self.meshes = [Mesh(b, scene, smesh + size * i, size) for i in range(nmesh)]
         self.mat_by_checksum = {m.checksum: m for m in self.materials}
 
 

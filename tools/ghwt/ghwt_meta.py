@@ -88,8 +88,16 @@ def gender(talent):
     return "female" if t in FEMALE else "male"
 
 
-def row(talent):
+def row(talent, game="ghwt"):
     t = talent.lower()
+    if game != "ghwt":
+        import games
+        g = games.GAMES[game]
+        if t not in g.talents:
+            raise KeyError(f"not a {g.tag} talent: {talent}")
+        name, skel, gen = g.talents[t]
+        return {"talent": t, "dir": t, "prefab": g.prefab(t), "name": name, "gender": gen,
+                "game": game, "skeleton": skel, "names_cache": g.names_cache}
     if t in STORY:
         return {"talent": t, "dir": t, "prefab": PREFAB.format(t), "name": STORY[t][1], "gender": gender(t),
                 "preset": STORY[t][0], "story": True}
@@ -110,6 +118,6 @@ def write_portrait(r, game, rgba):
     gm.write(os.path.join(game, "char", "prefab", "images", "gen", r["prefab"] + "_keep.bmp_xbox"), dx)
 
 
-def write_names(rows, game):
-    gh3_meta.NAMES_FILE = NAMES_FILE
-    gh3_meta.write_names(os.path.join(game, "char", "main", "custom", "characters", NAMES_FILE), rows)
+def write_names(rows, game, names_file=NAMES_FILE):
+    gh3_meta.NAMES_FILE = names_file
+    gh3_meta.write_names(os.path.join(game, "char", "main", "custom", "characters", names_file), rows)

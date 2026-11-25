@@ -62,8 +62,18 @@ gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_HANDS}
 # SkinShaderEnvMap, 4ec03414 SkinShader_Pass1, 185e808f SkinShader_VertexColor_Pass1 (the CAR
 # female head), 6f3f03f3 HairShader)
 TEMPLATE_SKIN_VC_PASS1 = 0x185E808F
-PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
-SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1}
+# Guitar Hero: Metallica / Van Halen (unnamed, by their textures and constant counts):
+# db49c07a James Hetfield's head: normal, a second DXN normal, diffuse, specular (11 constants,
+# the skin layout; wtskin.Material reorders the list to normal, diffuse, specular, normal 2);
+# 15dae507 Wolfgang's alternate outfit: SkinShaderEnvMap's maps (normal, diffuse, specular, cube)
+# plus a fifth DXT1 (14 constants, the env layout).
+TEMPLATE_SKIN_N2 = 0xDB49C07A
+TEMPLATE_ENV_5 = 0x15DAE507
+gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
+gh3gltf.TEMPLATE_ENV = gh3gltf.TEMPLATE_ENV | {TEMPLATE_ENV_5}
+PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1,
+                      TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
+SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1, TEMPLATE_SKIN_N2}
 
 TALENT_GENDER = {"hayleywilliams": "female"}
 

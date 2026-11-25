@@ -1,0 +1,160 @@
+"""Play converted Guitar Hero characters in a private band3 profile and save native captures.
+
+usage: python -I ingame_check.py <port> <profile dir> <game folder> <prefab> [<prefab> ...]
+                                 [--launch] [--venue small_club_15] [--prefix ghchk_] [--frames 690]
+                                 [--base-profile <user data to copy the save from>]
+
+With --launch: makes <profile dir> (the save and profiles.toml copied from --base-profile, the
+drop-in <game folder> copied to <profile dir>/game), starts main's band3 through band3ctl
+(minimized, muted, on <port>, DLC folders empty), and stops that PID at the end. Then per
+prefab: every other custom character hidden, the prefab made the only favourite, picked from
+the top of the Characters list, a Quickplay song on guitar with autoplay in --venue, a
+screenshot of the picker and a `capture` (native view capture for tools/ghvenue) after
+--frames frames. Shots land in main's out/build/win-amd64-release/screenshots and are copied to
+<profile dir>/shots. The flow is tools/bl/venue_roster_check.py's.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+parts = REPO.parts
+MAIN = Path(*parts[:parts.index(".claude")]) if ".claude" in parts else REPO
+sys.path.insert(0, str(MAIN / "tools"))
+from band3ctl import Connection  # noqa: E402
+
+EXE = MAIN / "out" / "build" / "win-amd64-release" / "band3.exe"
+SHOTS = EXE.parent / "screenshots"
+BASE_PROFILE = MAIN / "out" / "ghwt_test_user_data"
+
+
+def run(conn, command):
+    r = conn.command(command)
+    print(command[:90], "" if r.get("ok") else r, flush=True)
+    if not r.get("ok"):
+        raise RuntimeError(f"{command}: {r.get('error')}")
+    return r
+
+
+def keep(name, shots):
+    shots.mkdir(exist_ok=True)
+    for s in SHOTS.glob(name + ".*"):
+        if s.suffix in (".png", ".cap"):
+            shutil.copy2(s, shots / s.name)
+
+
+def play(conn, data, prefab, venue, prefix, frames, shots):
+    hidden = [c["name"] for c in data["characters"] if c["source"] != "stock" and c["name"] != prefab]
+    run(conn, "set hidden_characters " + ";".join(hidden))
+    run(conn, "set favorite_characters " + prefab)
+    for seq in ("sleep 700ms", "press start", "sleep 900ms", "press down", "sleep 250ms",
+                "press down", "sleep 250ms", "press green", "sleep 1100ms", "hold down",
+                "sleep 5800ms", "release all", "sleep 400ms"):
+        run(conn, seq)
+    run(conn, f"screenshot {prefix}{prefab}_picker")
+    keep(f"{prefix}{prefab}_picker", shots)
+    run(conn, "press green")
+    run(conn, "sleep 1300ms")
+    run(conn, "set forced_venue " + venue)
+    # a fresh save plays the career's van cutscene after the first pick: skip it
+    for _ in range(60):
+        screen = conn.command("state").get("state", {}).get("screen", "")
+        if screen == "main_hub_screen":
+            break
+        if screen.startswith("campaign_"):
+            run(conn, "press start")
+        run(conn, "sleep 1000ms")
+    run(conn, "sleep 1500ms")
+    for _ in range(10):
+        if conn.command("mouse target 0").get("ok"):
+            break
+        run(conn, "sleep 350ms")
+    else:
+        print(conn.command("state"), flush=True)
+        run(conn, f"screenshot {prefix}{prefab}_stuck")
+        keep(f"{prefix}{prefab}_stuck", shots)
+        raise RuntimeError("hub buttons not available after the picker")
+    for seq in ("mouse click", "sleep 1000ms", "press green", "sleep 750ms",
+                "press green until screen=song_select_screen timeout=22s",
+                "sleep 600ms", "press down", "press down", "sleep 400ms",
+                "press green until screen=part_difficulty_screen timeout=22s", "sleep 950ms",
+                "press up", "sleep 180ms", "press up", "sleep 180ms", "press up", "sleep 220ms",
+                "press green", "sleep 650ms", "press green", "wait in_game timeout=80s",
+                "wait screen=game_screen timeout=35s", f"wait frames={frames} timeout=110s"):
+        run(conn, seq)
+    for i in range(3):
+        name = f"{prefix}{prefab}_{i}"
+        run(conn, "screenshot " + name)
+        run(conn, "capture " + name)
+        keep(name, shots)
+        run(conn, "wait frames=240 timeout=30s")
+    for seq in ("press start", "sleep 950ms", "press down", "press down", "press down", "press down",
+                "press green", "sleep 1400ms", "press green until screen=song_select_screen timeout=25s",
+                "sleep 750ms", "press red until screen=main_hub_screen timeout=12s", "sleep 800ms"):
+        run(conn, seq)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("port", type=int)
+    ap.add_argument("profile")
+    ap.add_argument("game")
+    ap.add_argument("prefabs", nargs="+")
+    ap.add_argument("--launch", action="store_true")
+    ap.add_argument("--venue", default="small_club_15")
+    ap.add_argument("--prefix", default="ghchk_")
+    ap.add_argument("--frames", type=int, default=690)
+    ap.add_argument("--base-profile", default=str(BASE_PROFILE))
+    a = ap.parse_args()
+    profile = Path(a.profile).resolve()
+    shots = profile / "shots"
+    ctl = [sys.executable, "-B", str(MAIN / "tools" / "band3ctl.py"), "--port", str(a.port)]
+    pid = None
+    if a.launch:
+        profile.mkdir(parents=True, exist_ok=True)
+        base = Path(a.base_profile)
+        for name in ("B13EBABEBABEBABE", "profiles.toml"):
+            src = base / name
+            if src.is_dir():
+                shutil.copytree(src, profile / name, dirs_exist_ok=True)
+            else:
+                shutil.copy2(src, profile / name)
+        if (profile / "game").exists():
+            shutil.rmtree(profile / "game")
+        shutil.copytree(a.game, profile / "game")
+        empty = profile / "empty_dlc"
+        empty.mkdir(exist_ok=True)
+        out = subprocess.check_output([*ctl, "launch", "--exe", str(EXE), "--cwd", str(MAIN),
+                                       "--user-data", str(profile), "--",
+                                       "--test_random_seed=21", "--renderer=native", "--events_enabled=false",
+                                       "--stagekit_usb=false", "--discord_enabled=false",
+                                       f"--content_folders={empty}", f"--log_file={profile / 'band3.log'}"],
+                                      text=True)
+        print(out, flush=True)
+        pid = str(json.loads(out.splitlines()[-1])["pid"])
+    conn = Connection(a.port, timeout=150)
+    try:
+        if pid:
+            run(conn, "wait screen=splash_screen timeout=60s")
+            run(conn, "press start until screen=main_hub_screen timeout=60s")
+            run(conn, "sleep 2s")
+            subprocess.run([*ctl, "window", "offscreen", "--pid", pid], check=True)
+            for seq in ("press green", "sleep 1s", "press green", "sleep 2s"):
+                run(conn, seq)
+        data = json.loads((profile / "band3_characters.json").read_text(encoding="utf-8"))
+        run(conn, "set autoplay true")
+        for prefab in a.prefabs:
+            play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+    finally:
+        conn.close()
+        if pid:
+            subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
+
+
+if __name__ == "__main__":
+    main()
