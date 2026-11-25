@@ -195,7 +195,10 @@ def main():
         for listing in (profile / "band3_characters.json", base / "band3_characters.json"):
             if listing.is_file():
                 chars = json.loads(listing.read_text(encoding="utf-8"))["characters"]
-                boot_hidden = [c["name"] for c in chars if c["source"] != "stock" and c["name"] not in a.prefabs]
+                # the prefabs under test too: drawn into the backup band at boot (1 in 5 runs
+                # with only the 20 stock characters beside it), one is already on stage before
+                # the pick; play() shows each again just before picking it
+                boot_hidden = [c["name"] for c in chars if c["source"] != "stock"]
                 break
         extra_args = [f"--hidden_characters={';'.join(boot_hidden)}"] if boot_hidden else []
         out = subprocess.check_output([*ctl, "launch", "--exe", str(EXE), "--cwd", str(MAIN),
