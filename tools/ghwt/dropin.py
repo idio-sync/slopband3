@@ -256,7 +256,7 @@ def main():
     out = os.path.abspath(a.out or os.path.join(a.work, "dropin"))
     if g:
         roster = list(g.talents)
-        groups = {"all": roster, "everyone": roster}
+        groups = {"all": roster, "everyone": roster, "curated": list(g.curated or roster)}
     else:
         roster = ghwt_meta.ROSTER + ghwt_meta.STORY_ROSTER
         groups = {"all": ghwt_meta.ROSTER, "story": ghwt_meta.STORY_ROSTER, "everyone": roster}

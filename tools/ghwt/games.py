@@ -55,6 +55,7 @@ class Game:
     talents: dict = field(default_factory=dict)   # file stem -> (name shown, skeleton, gender)
     family: str = "wt"       # "wt": World Tour's engine; "gh5": Guitar Hero 5's (g5pak archives)
     work_dir: str = ""       # default rb-imports\<key>-work
+    curated: tuple = ()      # dropin.py's `curated` group (empty: the whole roster)
 
     @property
     def work(self):
@@ -222,6 +223,21 @@ BH = Game("bh", "BH",
           }, family="gh5", work_dir=os.path.join(GH5_WORK, "bh"))
 
 GAMES = {"ghm": GHM, "ghvh": GHVH, "gh5": GH5, "ghwor": GHWOR, "bh": BH}
+
+# The set installed (user's choice, 2026-11-25): every one-of-a-kind character once, plus each
+# story character's main outfit per game. Left out: GH5's outfits 2-4, the WoR spirit forms
+# (Spirit Johnny is Warrior Johnny's mesh with the ghost material) and Demigod Spirit, Taylor
+# Swift's and Gwen Stefani's second outfits. Band Hero's main outfit for the returning story
+# characters is its own `_5` (its `_1`..`_4` are GH5's); Midori's main is `_4` (named plain).
+STORY = ("axel", "casey", "clive", "eddie", "izzy", "johnny", "judy", "lars", "pandora")
+GH5.curated = ("johnnycash_1", "santana_1", "m_bellamy", "kurtcobain", "shirleymanson", "frankenrocker") + \
+    tuple(f"{s}_1" for s in STORY)
+GHWOR.curated = tuple(f"{s}_{n}" for s in ("axel", "casey", "2009", "newmale", "johnny", "judy", "lars", "pandora")
+                      for n in (1, 2)) + ("izzy_1", "eddie_1", "clive_1", "demigod", "minotaur_1", "arthas_1")
+BH.curated = ("taylorswift", "adamlevine", "gwenstefani", "tomdumont", "tonykanal", "adrianyoung", "vbot",
+              "quinton_1", "midori_4") + tuple(f"{s}_5" for s in STORY if s != "lars")
+for _g in (GH5, GHWOR, BH):
+    assert all(t in _g.talents for t in _g.curated), _g.key
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [
