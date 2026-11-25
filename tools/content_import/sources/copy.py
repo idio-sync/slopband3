@@ -28,9 +28,10 @@ TITLE_IDS: dict[int, str] = {
     0x415607E7: "gh2",
     0x415607F7: "gh3",
     0x41560819: "gha",
+    0x4156081A: "ghwt",
 }
 
-IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha")
+IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha", "ghwt")
 
 GAME_NAMES: dict[str, str] = {
     "rb1": "Rock Band",
@@ -39,6 +40,7 @@ GAME_NAMES: dict[str, str] = {
     "gh2": "Guitar Hero II",
     "gh3": "Guitar Hero III",
     "gha": "Guitar Hero: Aerosmith",
+    "ghwt": "Guitar Hero World Tour",
 }
 
 # Fixed set of Neversoft paks hashed to fingerprint GH3 / GH:A discs (fast, ~1.2-1.4 MB).
@@ -64,6 +66,9 @@ TESTED_FINGERPRINTS: dict[str, set[str]] = {
     },
     "gha": {
         "8a737c6f373a17b945e3b652b34ca7b25ff45bb8244a613831bcbe90f74fe737",  # Guitar Hero: Aerosmith (Xbox 360)
+    },
+    "ghwt": {
+        "c0e35515a57c31f17578cbae8ed8cef40ffe41e914e00a3c7b7c9028dd4e4e42",  # Guitar Hero World Tour (Xbox 360)
     },
 }
 
@@ -188,14 +193,20 @@ def _guess_game_from_ark(version: int, paths: set[str], title_id: int | None) ->
 
 
 def _guess_gh3_family(disc_lower: set[str], title_id: int | None, game_hint: str | None) -> str | None:
-    if title_id in TITLE_IDS and TITLE_IDS[title_id] in ("gh3", "gha"):
-        return TITLE_IDS[title_id]
+    if title_id is not None:
+        g = TITLE_IDS.get(title_id)
+        return g if g in ("gh3", "gha", "ghwt") else None
     if "data/compressed/pak/qb.pak.xen" not in disc_lower:
         return None
     if "data/compressed/zones/global.pak.xen" not in disc_lower:
         return None
-    if game_hint in ("gh3", "gha"):
+    if game_hint in ("gh3", "gha", "ghwt"):
         return game_hint
+    if (
+        "data/compressed/models/talent/ozzy.skin.xen" in disc_lower
+        and "data/compressed/models/talent/hayleywilliams.skin.xen" in disc_lower
+    ):
+        return "ghwt"
     if "data/compressed/pak/joep_1.pak.xen" in disc_lower or "data/compressed/pak/aero_singer.pak.xen" in disc_lower:
         return "gha"
     if "data/compressed/pak/axel_1.pak.xen" in disc_lower:

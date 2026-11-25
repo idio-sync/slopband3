@@ -142,6 +142,7 @@ add_executable(band3_tests
     classic_sounds_test.cpp
     mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
+    main_hub_anim_test.cpp
     party_mode_test.cpp
     pc_text_test.cpp
     online_test.cpp
@@ -243,6 +244,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
+    ${BAND3_ROOT}/src/Game/main_hub_anim.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp

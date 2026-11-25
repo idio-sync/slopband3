@@ -32,7 +32,7 @@ SectionRules MakeDefaultRules() {
         {.title = "Rock Band 3", .stock = true},
         {.title = "Rock Band 1 & 2", .prefixes = {"prefab_classic_"}},
         {.title = "The Beatles & Green Day", .tags = {"TBRB", "GDRB"}},
-        {.title = "Guitar Hero", .tags = {"GH", "GH2", "GH3", "GH:WT", "GH:M", "GH5", "GH:WoR", "GH:A"}},
+        {.title = "Guitar Hero", .tags = {"GH", "GH2", "GH3", "GHA", "GH:A", "GHWT", "GH:WT", "GH:M", "GH5", "GH:WoR"}},
         {.title = "Br\xC3\xBCtal Legend", .tags = {"BL"}, .prefixes = {"prefab_bl_"}},
         {.title = "Fortnite", .tags = {"FN", "FF"}},
     };

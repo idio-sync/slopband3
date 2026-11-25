@@ -56,6 +56,10 @@ class Game:
     family: str = "wt"       # "wt": World Tour's engine; "gh5": Guitar Hero 5's (g5pak archives)
     work_dir: str = ""       # default rb-imports\<key>-work
     curated: tuple = ()      # dropin.py's `curated` group (empty: the whole roster)
+    # dropin.py --panels auto: ghwtgltf keywords for every talent of the game (`panels_default`)
+    # and per talent (`panels`, replacing the default)
+    panels_default: dict = field(default_factory=dict)
+    panels: dict = field(default_factory=dict)
 
     @property
     def work(self):
@@ -238,6 +242,31 @@ BH.curated = ("taylorswift", "adamlevine", "gwenstefani", "tomdumont", "tonykana
               "quinton_1", "midori_4") + tuple(f"{s}_5" for s in STORY if s != "lars")
 for _g in (GH5, GHWOR, BH):
     assert all(t in _g.talents for t in _g.curated), _g.key
+
+# The crotch on the pelvis (ghwtgltf --crotch, World Tour's Ozzy fix) for Metallica and Van Halen,
+# chosen 2026-11-25 with tools/ghcheck/legcloth.py over guitar, seated drum and walk/kick clips
+# (worst leg-region stretch, base -> crotch): Zach Harmon 74 -> 3.4, Lars (Classic) 22.6 -> 4.9,
+# Eddie 12.3 -> 3.9, David 10.9 -> 3.7, James 18.8 -> 15.1 (edges past 3x 75.6 -> 28.3 a sample);
+# 17 of 24 better, the rest unchanged. Lemmy scored a little worse (3.1 -> 3.9 edges past 3x a
+# sample) and keeps the plain build. Wolfgang (Alt) stays at 20.8 either way (another cause).
+for _g in (GHM, GHVH):
+    _g.panels_default = {"panels": "smooth", "crotch": {}}
+GHM.panels["lemmykilmister"] = {}
+
+# GH5 / WoR / Band Hero: the crotch per character (legcloth, curated sets, 2026-11-25), where the
+# worst leg stretch fell by a fifth or more, or held while edges past 3x fell by 30% or more:
+# Bellamy 143.5 -> 4.3, Santana 24.1 -> 7.5, Kurt Cobain 18.3 -> 3.5, Quinton 17.5 -> 5.9,
+# Adrian Young 19.5 -> 5.2, WoR Axel edges 55.6 -> 21.5 a sample, ... It made 10 worse (Adam Levine,
+# Shirley Manson, WoR Casey, GH5 Izzy, ...): those keep the plain build.
+_CROTCH = {"panels": "smooth", "crotch": {}}
+for _g, _stems in ((GH5, ("axel_1", "casey_1", "frankenrocker", "kurtcobain", "m_bellamy", "pandora_1",
+                          "santana_1")),
+                   (GHWOR, ("2009_1", "axel_1", "eddie_1", "izzy_1", "johnny_1", "judy_1", "judy_2", "newmale_2",
+                            "pandora_1")),
+                   (BH, ("adrianyoung", "izzy_5", "johnny_5", "midori_4", "quinton_1", "tomdumont", "vbot"))):
+    for _s in _stems:
+        assert _s in _g.talents, (_g.key, _s)
+        _g.panels[_s] = dict(_CROTCH)
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [

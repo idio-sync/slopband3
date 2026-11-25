@@ -23,8 +23,10 @@ from .rb12_assets import AssetBuildResult, _emit_progress, _record_files
 GH2_CHARACTERS_RECIPE_VERSION = 1
 GH3_CHARACTERS_RECIPE_VERSION = 1
 GHA_CHARACTERS_RECIPE_VERSION = 1
+GHWT_CHARACTERS_RECIPE_VERSION = 1
 
 _GH_DIR = str(Path(__file__).resolve().parents[1] / "gh")
+_GHWT_DIR = str(Path(__file__).resolve().parents[1] / "ghwt")
 _CUSTOM_REL = ("char", "main", "custom", "characters")
 _DELUXE_IMG_REL = ("char", "prefab", "images", "gen")
 
@@ -32,6 +34,12 @@ _DELUXE_IMG_REL = ("char", "prefab", "images", "gen")
 def _ensure_gh_path() -> None:
     if _GH_DIR not in sys.path:
         sys.path.insert(0, _GH_DIR)
+
+
+def _ensure_ghwt_path() -> None:
+    _ensure_gh_path()
+    if _GHWT_DIR not in sys.path:
+        sys.path.insert(0, _GHWT_DIR)
 
 
 # ------------------------------------------------------------------ RB3 extraction
@@ -668,6 +676,357 @@ def build_gh3_family_characters(
         result.items_built.sort()
 
         # 5. Floor & drum seat sidecar adjustments
+        if result.items_built:
+            _apply_floor_and_seat_pass(rows, set(result.items_built), x_rb3, skel_path, game_dir)
+
+    written = sorted(p for p in game_dir.rglob("*") if p.is_file())
+    result.files = _record_files(out_root, written)
+    return result
+
+
+# ------------------------------------------------------------------ GHWT (10 talents + 18 story chars)
+
+_GHWT_HAIR_AUTO = {"ozzy", "hayleywilliams", "tednugent"}
+_GHWT_CLOTH_AUTO = {"tednugent"}
+_GHWT_LEG_SMOOTH = {"billy": 2, "ozzy": 7, "travisbarker": 12, "zakkwylde": 7}
+_GHWT_PANELS = {
+    "ozzy": {"panels": "smooth", "leg_smooth": 7, "crotch": {}},
+    "zakkwylde": {
+        "panels": "thigh",
+        "leg_smooth": 0,
+        "panel_field": {"W": 4.5, "p_front": 0.2, "p_back": 0.6, "knee": 0.0},
+    },
+}
+_GHWT_PORTRAIT_TOP = 96
+
+
+def _render_ghwt_portrait(glb_path: Path, skel_path: Path, row: dict, game_dir: Path) -> None:
+    """Render a front-view portrait matching tools/ghwt/dropin.py (`PORTRAIT_TOP = 96`)."""
+    import numpy as np
+    from PIL import Image
+
+    _ensure_ghwt_path()
+    import ghwt_meta
+    import render
+
+    js, binc = render.load_glb(str(glb_path))
+    tris = render.gather(js, binc, worlds=render.rest_worlds(js, str(skel_path)))
+    img = render.render(tris, "front", 520, ((-20.0, 20.0), (-2.0, 78.0)))
+    rgba = np.dstack([img, np.where((img == 235).all(-1), 0, 255).astype(np.uint8)])
+    pic = Image.fromarray(rgba, "RGBA").resize((256, 480), Image.LANCZOS)
+    canvas = np.zeros((512, 256, 4), np.uint8)
+    canvas[_GHWT_PORTRAIT_TOP:] = np.asarray(pic)[:512 - _GHWT_PORTRAIT_TOP]
+    ghwt_meta.write_portrait(row, str(game_dir), canvas)
+
+
+def _collect_ghwt_car_disc_paths(db, story_slugs: list[str], disc_set: set[str]) -> set[str]:
+    """Collect the exact subset of CAR `.skin.xen`, `.tex.xen`, and swap `.img.xen` disc paths
+    referenced by the 18 GHWT story presets so we don't extract hundreds of unused CAS files."""
+    import car
+    import ghwt_meta
+
+    wanted: set[str] = set()
+
+    def add_mesh(mesh_val) -> None:
+        if not mesh_val:
+            return
+        rel = str(mesh_val).replace("\\", "/").lstrip("/")
+        skin_rel = f"data/compressed/{rel}.xen".lower()
+        if skin_rel in disc_set:
+            wanted.add(skin_rel)
+        if skin_rel.endswith(".skin.xen"):
+            tex_rel = skin_rel[:-len(".skin.xen")] + ".tex.xen"
+            if tex_rel in disc_set:
+                wanted.add(tex_rel)
+
+    def add_swaps(opt) -> None:
+        if opt is None:
+            return
+        for kk in ("replace", "replace2", "replace3", "replace4", "replace5"):
+            if not opt.get(kk):
+                continue
+            w = opt.get("with" + kk[7:])
+            if not w:
+                continue
+            p = str(w).replace("\\", "/").lstrip("/")
+            for ext in (".dds", ".img", ".tga", ".png"):
+                if p.lower().endswith(ext):
+                    p = p[:-len(ext)]
+            img_rel = f"data/compressed/{p}.img.xen".lower()
+            if img_rel in disc_set:
+                wanted.add(img_rel)
+
+    for slug in story_slugs:
+        preset_name = ghwt_meta.STORY[slug][0]
+        p = db.preset(preset_name)
+        app = p.get("appearance")
+        body_item = app.get("cas_body")
+        if body_item is not None:
+            bopt = db.option("cas_body", body_item.get("desc_id"))
+            if bopt is not None:
+                add_mesh(bopt.get("mesh"))
+                add_mesh(bopt.get("deform_mesh"))
+                add_swaps(bopt)
+        for slot, d, opt, _item in car.appearance_rows(db, p):
+            if slot in ("cas_body", "cas_physique") or d is None or str(d) == "None" or opt is None:
+                continue
+            add_mesh(opt.get("mesh"))
+            add_mesh(opt.get("deform_mesh"))
+            add_swaps(opt)
+    return wanted
+
+
+def _build_one_ghwt_worker(args: tuple) -> tuple[str, str | None]:
+    """Convert one GHWT talent or story character into game_dir; returns (prefab, error_or_None)."""
+    (
+        row,
+        extract_dir_s,
+        skel_path_s,
+        rb3_bones,
+        build_dir_s,
+        game_dir_s,
+        names,
+        db,
+        acc_pak,
+        global_tex_dicts,
+    ) = args
+    prefab = row["prefab"]
+    talent = row["talent"]
+    dn = row["dir"]
+    gender = row["gender"]
+    try:
+        _ensure_ghwt_path()
+        import ao
+        import carbuild
+        import gh2gltf
+        import ghwt_meta
+        import ghwtgltf
+        import hairphys
+        import lengths as lengths_mod
+        import matlight
+        from content_import.gh.milo_writer import convert_glb_to_milo
+
+        build_dir = Path(build_dir_s) / dn
+        build_dir.mkdir(parents=True, exist_ok=True)
+        glb = build_dir / f"{prefab}.glb"
+        milo_tmp = build_dir / f"{prefab}.milo_xbox"
+
+        if row.get("story"):
+            ex = carbuild.export(
+                row["preset"],
+                str(glb),
+                extract_dir_s,
+                skel_path_s,
+                face=ghwt_meta.STORY_FACE.get(talent, "nomouth"),
+                reweight="hair",
+                lip_damp=0.5,
+                brows=ghwtgltf.DEFAULT_BROWS,
+                hair="physics" if talent in ghwt_meta.STORY_HAIR else "rigid",
+                db=db,
+                names=names,
+                acc_pak=acc_pak,
+                global_tex_dicts=global_tex_dicts,
+            )
+        else:
+            pk = dict(_GHWT_PANELS.get(talent, {}))
+            leg_smooth = pk.pop("leg_smooth", _GHWT_LEG_SMOOTH.get(talent, 0))
+            ex = ghwtgltf.export(
+                talent,
+                str(glb),
+                extract_dir_s,
+                "gh3",
+                skel_path_s,
+                gender,
+                names=names,
+                global_tex_dicts=global_tex_dicts,
+                reweight="hair",
+                lip_damp=0.5,
+                brows=ghwtgltf.DEFAULT_BROWS,
+                coat_pelvis=ghwtgltf.DEFAULT_COAT_PELVIS,
+                hair="physics" if talent in _GHWT_HAIR_AUTO else "rigid",
+                cloth="physics" if talent in _GHWT_CLOTH_AUTO else "rigid",
+                leg_smooth=leg_smooth,
+                **pk,
+            )
+
+        convert_glb_to_milo(glb, milo_tmp, rb3_bones, ignore_tex_size_limits=True)
+
+        if ex.hair_spec:
+            hairphys.patch(
+                str(milo_tmp),
+                json.loads(Path(ex.hair_spec).read_text(encoding="utf-8")),
+                note=lambda *_: None,
+            )
+        if ex.light_spec:
+            matlight.patch(
+                str(milo_tmp),
+                json.loads(Path(ex.light_spec).read_text(encoding="utf-8")),
+                note=lambda *_: None,
+            )
+        ao.bake(str(milo_tmp), str(glb), note=lambda *_: None)
+
+        game_dir = Path(game_dir_s)
+        gen_dir = game_dir.joinpath(*_CUSTOM_REL, "gen")
+        gen_dir.mkdir(parents=True, exist_ok=True)
+        dst_milo = gen_dir / f"{prefab}.milo_xbox"
+        shutil.copyfile(milo_tmp, dst_milo)
+
+        rb3 = gh2gltf.Skeleton(skel_path_s, gender)
+        loc = lengths_mod.local_translations(
+            lengths_mod.glb_worlds(str(glb)),
+            lengths_mod.parent_fn(rb3),
+            lengths_mod.SETS["full"],
+            rb3.world,
+        )
+        dst_len = gen_dir / f"{prefab}{lengths_mod.EXT}"
+        lengths_mod.write(str(dst_len), loc, f"{prefab}, full set ({gender} rest)")
+
+        _render_ghwt_portrait(glb, Path(skel_path_s), row, game_dir)
+        return prefab, None
+    except Exception as exc:  # noqa: BLE001
+        return prefab, f"{type(exc).__name__}: {exc}"
+
+
+def build_ghwt_characters(
+    copy: Copy,
+    out_root: Path,
+    *,
+    rb3_source: Rb3Source,
+    jobs: int = 1,
+    on_progress: Callable[[dict], None] | None = None,
+    **_kwargs,
+) -> AssetBuildResult:
+    """Build all 28 Guitar Hero World Tour characters (10 talents + 18 story chars) into `<out_root>/game/`."""
+    _ensure_ghwt_path()
+    import car
+    import ghwt_meta
+    import names as wtnames
+    import wtpak
+    import wtskel
+    import wttex
+    from content_import.gh.milo_writer import load_rb3_bone_names
+
+    out_root = Path(out_root)
+    game_dir = out_root / "game"
+    result = AssetBuildResult()
+
+    with tempfile.TemporaryDirectory(prefix="band3_ghwt_") as tmp_s:
+        tmp = Path(tmp_s)
+        x_ghwt = tmp / "x_ghwt"
+        x_rb3 = tmp / "x_rb3"
+        build_dir = tmp / "build"
+
+        disc_list = copy.list_disc()
+        disc_set = set(disc_list)
+
+        def materialize(rel_lower: str) -> None:
+            parts = rel_lower.split("/")
+            # Preserve uppercase DATA/COMPRESSED/{PAK,ZONES,MODELS/TALENT,...} expected by ghwt tools
+            parts_fixed = [p.upper() if i < 2 else p for i, p in enumerate(parts)]
+            if len(parts_fixed) >= 3 and parts_fixed[2] in ("pak", "zones", "models", "tex"):
+                parts_fixed[2] = parts_fixed[2].upper()
+            if len(parts_fixed) >= 4 and parts_fixed[2] == "MODELS" and parts_fixed[3] in ("talent", "car"):
+                parts_fixed[3] = parts_fixed[3].upper()
+            dst = x_ghwt / Path(*parts_fixed)
+            if not dst.is_file():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(copy.read_disc(rel_lower))
+
+        # 1. Stage A: core paks + 10 talent skins/textures
+        core_exact = {
+            "data/compressed/pak/qb.pak.xen",
+            "data/compressed/pak/qb.pab.xen",
+            "data/compressed/zones/global.pak.xen",
+            "data/compressed/zones/global.pab.xen",
+            "data/compressed/pak/global_model_tex.pak.xen",
+            "data/compressed/pak/dbg.pak.xen",
+            "data/compressed/pak/cas_acc_bones.pak.xen",
+        }
+        for rel in sorted(core_exact & disc_set):
+            materialize(rel)
+        for rel in sorted(p for p in disc_list if p.startswith("data/compressed/models/talent/")):
+            materialize(rel)
+
+        # Parse dbg names, CAR QB database, global textures, accessory skeletons, and global.pak ONCE
+        dbg_pak = str(x_ghwt / "DATA" / "COMPRESSED" / "PAK" / "dbg.pak.xen")
+        gpak = str(x_ghwt / "DATA" / "COMPRESSED" / "ZONES" / "global.pak.xen")
+        gtex = str(x_ghwt / "DATA" / "COMPRESSED" / "PAK" / "global_model_tex.pak.xen")
+        acc_pak_path = str(x_ghwt / "DATA" / "COMPRESSED" / "PAK" / "cas_acc_bones.pak.xen")
+
+        wt_names = wtnames.from_dbg(dbg_pak) if os.path.isfile(dbg_pak) else {}
+        db = car.Db(str(x_ghwt), names=wt_names)
+        global_tex_dicts = wttex.load_global(gtex) if os.path.isfile(gtex) else []
+        acc_pak = (
+            {e.full: e for e in wtpak.Pak(acc_pak_path).entries if e.ext() == ".ske"}
+            if os.path.isfile(acc_pak_path)
+            else {}
+        )
+        # Pre-warm wtskel pak cache on main thread before spawning workers
+        wtskel._pak(gpak)
+
+        # 2. Stage B: materialize only the exact CAR meshes, textures, and swaps used by the 18 story presets
+        car_files = _collect_ghwt_car_disc_paths(db, list(ghwt_meta.STORY_ROSTER), disc_set)
+        for rel in sorted(car_files):
+            materialize(rel)
+
+        # 3. Metadata (BandCharDesc + names_ghwt.txt for all 28 characters)
+        all_talents = list(ghwt_meta.ROSTER) + list(ghwt_meta.STORY_ROSTER)
+        rows = [ghwt_meta.row(t) for t in all_talents]
+        for r in rows:
+            ghwt_meta.write_desc(r, str(game_dir))
+        ghwt_meta.write_names(rows, str(game_dir))
+
+        # 4. Materialize RB3 skeleton, collides, and animation clips
+        genders = {r["gender"] for r in rows}
+        skel_path = _materialize_rb3(rb3_source, x_rb3, genders)
+        rb3_bones = load_rb3_bone_names(skel_path)
+
+        # 5. Convert all 28 characters
+        total = len(rows)
+        tasks = [
+            (
+                r,
+                str(x_ghwt),
+                str(skel_path),
+                rb3_bones,
+                str(build_dir),
+                str(game_dir),
+                wt_names,
+                db,
+                acc_pak,
+                global_tex_dicts,
+            )
+            for r in rows
+        ]
+        workers = max(1, int(jobs))
+        done = 0
+        if workers == 1:
+            for t in tasks:
+                prefab, err = _build_one_ghwt_worker(t)
+                done += 1
+                if err:
+                    result.items_failed[prefab] = err
+                    _emit_progress(on_progress, "characters", done, total, prefab, error=err)
+                else:
+                    result.items_built.append(prefab)
+                    _emit_progress(on_progress, "characters", done, total, prefab)
+        else:
+            import ao, carbuild, gh2gltf, ghwtgltf, hairphys, lengths, matlight, rb3clip, render  # noqa: F401
+            with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {ex.submit(_build_one_ghwt_worker, t): t[0]["prefab"] for t in tasks}
+                for fut in cf.as_completed(futs):
+                    prefab, err = fut.result()
+                    done += 1
+                    if err:
+                        result.items_failed[prefab] = err
+                        _emit_progress(on_progress, "characters", done, total, prefab, error=err)
+                    else:
+                        result.items_built.append(prefab)
+                        _emit_progress(on_progress, "characters", done, total, prefab)
+
+        result.items_built.sort()
+
+        # 6. Floor & drum seat sidecar adjustments
         if result.items_built:
             _apply_floor_and_seat_pass(rows, set(result.items_built), x_rb3, skel_path, game_dir)
 

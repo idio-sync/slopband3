@@ -33,7 +33,14 @@ SHOTS = EXE.parent / "screenshots"
 BASE_PROFILE = MAIN / "out" / "ghwt_test_user_data"
 
 
+NAV = {}   # --instrument drums: the kit has no fret buttons; green/red are its nav a/b
+
+
 def run(conn, command):
+    w = command.split(" ")
+    if NAV and w[0] in ("press", "hold") and len(w) > 1 and w[1] in NAV:
+        w[1] = NAV[w[1]]
+        command = " ".join(w)
     r = conn.command(command)
     print(command[:90], "" if r.get("ok") else r, flush=True)
     if not r.get("ok"):
@@ -42,10 +49,15 @@ def run(conn, command):
 
 
 def keep(name, shots):
+    """Move this run's shot and capture out of the shared screenshots folder into <profile>/shots;
+    the renderer's debug variants (<name>.gpu.<kind>.png) are deleted (on 2026-11-25 copies
+    left behind there filled the disk: 28 GB)."""
     shots.mkdir(exist_ok=True)
     for s in SHOTS.glob(name + ".*"):
-        if s.suffix in (".png", ".cap"):
-            shutil.copy2(s, shots / s.name)
+        if s.name in (name + ".png", name + ".cap", name + ".gpu.png"):
+            shutil.move(str(s), str(shots / s.name))
+        elif s.name.startswith(name + ".gpu."):
+            s.unlink()
 
 
 def play(conn, data, prefab, venue, prefix, frames, shots):
@@ -93,10 +105,33 @@ def play(conn, data, prefab, venue, prefix, frames, shots):
         run(conn, "capture " + name)
         keep(name, shots)
         run(conn, "wait frames=240 timeout=30s")
-    for seq in ("press start", "sleep 950ms", "press down", "press down", "press down", "press down",
-                "press green", "sleep 1400ms", "press green until screen=song_select_screen timeout=25s",
-                "sleep 750ms", "press red until screen=main_hub_screen timeout=12s", "sleep 800ms"):
-        run(conn, seq)
+    leave_song(conn)
+
+
+def screen_of(conn):
+    return conn.command("state").get("state", {}).get("screen", "")
+
+
+def leave_song(conn):
+    """Back to the main hub: through the pause menu, or, if the song already ended, through the
+    results screen (autoplay blocks the presses there, so it goes off for the press)."""
+    if screen_of(conn) == "game_screen":
+        for seq in ("press start", "sleep 950ms", "press down", "press down", "press down", "press down",
+                    "press green", "sleep 1400ms"):
+            run(conn, seq)
+    for _ in range(30):
+        s = screen_of(conn)
+        if s in ("song_select_screen", "main_hub_screen"):
+            break
+        if s == "coop_endgame_screen":
+            run(conn, "set autoplay false")
+        conn.command("press " + NAV.get("green", "green"))
+        run(conn, "sleep 1200ms")
+    run(conn, "set autoplay true")
+    run(conn, "sleep 750ms")
+    if screen_of(conn) != "main_hub_screen":
+        run(conn, "press red until screen=main_hub_screen timeout=12s")
+    run(conn, "sleep 800ms")
 
 
 def main():
@@ -110,6 +145,7 @@ def main():
     ap.add_argument("--prefix", default="ghchk_")
     ap.add_argument("--frames", type=int, default=690)
     ap.add_argument("--base-profile", default=str(BASE_PROFILE))
+    ap.add_argument("--instrument", help="the harness's virtual instrument for the run (e.g. drums; default guitar)")
     a = ap.parse_args()
     profile = Path(a.profile).resolve()
     shots = profile / "shots"
@@ -141,6 +177,12 @@ def main():
     try:
         if pid:
             run(conn, "wait screen=splash_screen timeout=60s")
+            if a.instrument:
+                # a type change empties the slot, so the game reads the new type
+                run(conn, "instrument " + a.instrument)
+                run(conn, "sleep 1500ms")
+                if a.instrument == "drums":
+                    NAV.update({"green": "a", "red": "b"})
             run(conn, "press start until screen=main_hub_screen timeout=60s")
             run(conn, "sleep 2s")
             subprocess.run([*ctl, "window", "offscreen", "--pid", pid], check=True)
@@ -148,12 +190,37 @@ def main():
                 run(conn, seq)
         data = json.loads((profile / "band3_characters.json").read_text(encoding="utf-8"))
         run(conn, "set autoplay true")
+        failed = []
         for prefab in a.prefabs:
-            play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+            try:
+                play(conn, data, prefab, a.venue, a.prefix, a.frames, shots)
+            except RuntimeError as e:
+                # one character failing doesn't stop the rest: note it, get back to the hub
+                print(f"FAILED {prefab}: {e}", flush=True)
+                failed.append(prefab)
+                try:
+                    leave_song(conn)
+                except RuntimeError as e2:
+                    print(f"can't get back to the hub: {e2}", flush=True)
+                    break
+        print("failed:", failed or "none", flush=True)
     finally:
         conn.close()
         if pid:
-            subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
+            stop_pid(pid)
+
+
+def stop_pid(pid):
+    """Stop our own game by PID and wait until it's gone (a single taskkill sometimes left it
+    running, holding the port, and the next launch failed)."""
+    import time
+    for _ in range(20):
+        subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
+        time.sleep(1)
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        if pid not in out:
+            return
+    print(f"band3 PID {pid} still running after 20 tries", flush=True)
 
 
 if __name__ == "__main__":

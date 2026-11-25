@@ -94,12 +94,11 @@ void OnGaugeLabelDrawn(uint32_t label, float u0, float v0, float u1, float v1);
 
 // MainHubPanel's hooks (src/Hooks/quit_button.cpp), which Quit shares: the
 // play menu's Head to Head button and its mode screen.
-// MainHubPanel::Enter, after the game's: makes them, only while the setting
-// is on (with it off the menu is the game's own)
-void OnMainHubEnter(PPCContext& ctx, uint8_t* base);
-// MainHubPanel::UpdateStateView, after the game's: the button shows in the
-// play menu (Play Now's choices) only
-void OnMainHubState(PPCContext& ctx, uint8_t* base, uint32_t state);
+// MainHubPanel::UpdateStateView, before the game's: makes the button and
+// attaches its PropAnim transition tracks while the setting is on (with it off
+// the menu is the game's own), so the state's trigger animates it alongside
+// Quickplay and Tour.
+void OnMainHubBeforeState(PPCContext& ctx, uint8_t* base, uint32_t state, uint32_t old_state);
 // MainHubPanel::Handle's component_select of `component`: true when it was
 // the Head to Head button, which opens the mode screen
 bool OnMainHubSelect(PPCContext& ctx, uint8_t* base, const char* component);

@@ -22,8 +22,10 @@
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/guest_layout.h"
+#include "src/Game/main_hub_anim.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/duplicate_parts.h"
+#include "src/Hooks/harmony_fallback.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
@@ -161,14 +163,15 @@ constexpr const char* kModeScreen = R"({if {! {exists head_to_head_screen}}
 // the step being Quickplay's to Tour's in main_hub.milo (which Deluxe uses
 // as shipped): Quickplay is at (75.70, 50.40), Tour at (77.03, 27.13). Tour
 // stays where it is: the menu's animations (main_to_playnow.trg and the rest)
-// put it back wherever it's moved, so Head to Head goes under it. Those
-// animations also fade Play Now's buttons in and out (alpha), and the copy
-// would keep Tour's 0 from the top menu, so it's made opaque; it shows and
-// hides at once instead of fading. Made hidden, and only once the setting is
-// on: with it off the menu is the game's own. kShow and kHide follow the
-// setting and the menu's state. $band3_h2h_tour_down says Tour's nav_down
-// points at the button, its own (a button below, or none) kept in
-// $band3_h2h_tour_down_was; a fresh button is in a fresh menu, so neither.
+// put it back wherever it's moved, so Head to Head goes under it. Made only
+// once the setting is on (with it off the menu is the game's own), starting at
+// alpha 0 and showing 1 so the PropAnim tracks injected by
+// main_hub_anim::HeadToHeadScript() swing it in and fade it out alongside
+// Quickplay and Tour. kEnable / kHide toggle `showing` and Tour's nav_down
+// only when the setting or party mode turns the button on or off.
+// $band3_h2h_tour_down says Tour's nav_down points at the button, its own (a
+// button below, or none) kept in $band3_h2h_tour_down_was; a fresh button is
+// in a fresh menu, so neither.
 constexpr const char* kButton = R"({with main_hub_panel
    {if {&& {! {exists pn_h2h.btn}} {exists pn_tour.btn} {exists playnow.grp}}
       {new BandButton pn_h2h.btn}
@@ -178,13 +181,13 @@ constexpr const char* kButton = R"({with main_hub_panel
       {pn_h2h.btn set_local_pos_index 0 78.3547}
       {pn_h2h.btn set_local_pos_index 2 3.854}
       {pn_h2h.btn set edit_text "Head to Head"}
-      {pn_h2h.btn set alpha 1}
-      {pn_h2h.btn set_showing 0}
+      {pn_h2h.btn set alpha 0}
+      {pn_h2h.btn set_showing 1}
       {set $band3_h2h_tour_down 0}}})";
 
-// in the play menu with the setting on: shown, and between Tour and whatever
-// was down from Tour
-constexpr const char* kShow = R"({with main_hub_panel
+// with the setting on (and not hidden by party mode): showing stays 1 so the
+// menu's PropAnims drive alpha and rotation, and Tour's nav_down reaches it
+constexpr const char* kEnable = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 1}
       {if {! $band3_h2h_tour_down}
@@ -194,7 +197,8 @@ constexpr const char* kShow = R"({with main_hub_panel
          {pn_tour.btn set nav_down pn_h2h.btn}
          {set $band3_h2h_tour_down 1}}}})";
 
-// elsewhere, or with the setting off: hidden, and Tour's nav_down its own again
+// with the setting off or party mode hiding it: hidden, and Tour's nav_down
+// its own again
 constexpr const char* kHide = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 0}
@@ -206,29 +210,39 @@ constexpr const char* kHide = R"({with main_hub_panel
 bool g_button_made = false;
 bool g_screen_made = false;
 
-// The button (and the mode screen it opens) made once the setting is on, and
-// shown or hidden. With the setting off and no button ever made, nothing runs:
-// the menu is the game's.
 // party mode hides it (src/Game/party_mode.h)
 bool PartyHides() {
     return band3::party::Hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items))("head_to_head");
 }
 
-void ShowButton(PPCContext& ctx, uint8_t* base, uint32_t state) {
-    if (REXCVAR_GET(head_to_head) && state == kMainHubState_PlayNow && !PartyHides()) {
+// MainHubPanel::MainHubState
+constexpr uint32_t kMainHubState_None = 0;
+
+void PrepareButton(PPCContext& ctx, uint8_t* base, uint32_t state, uint32_t old_state) {
+    if (REXCVAR_GET(head_to_head) && !PartyHides()) {
         if (!g_screen_made) {
             g_screen_made = true;
             band3::RunScriptInMainDir(ctx, base, kModeScreen);
         }
         g_button_made = true;
-        band3::RunScriptInMainDir(ctx, base, std::string("{do ") + kButton + kShow + "}");
+        std::string script = "{do ";
+        script += kButton;
+        script += ' ';
+        script += band3::main_hub_anim::HeadToHeadScript();
+        script += ' ';
+        script += kEnable;
+        // Entering directly into Play Now with no state-change animation
+        // (old_state == None or same-state override refresh): ensure alpha
+        // matches the state so the button isn't left invisible.
+        if (state == kMainHubState_PlayNow && (old_state == kMainHubState_None || old_state == state)) {
+            script += " {with main_hub_panel {if {exists pn_h2h.btn} {pn_h2h.btn set alpha 1}}}";
+        }
+        script += '}';
+        band3::RunScriptInMainDir(ctx, base, script);
     } else if (g_button_made) {
         band3::RunScriptInMainDir(ctx, base, kHide);
     }
 }
-
-// the state MainHubPanel is in (MainHubPanel::GetState, from script)
-uint32_t g_hub_state = 0;
 
 }  // namespace
 
@@ -268,13 +282,8 @@ extern "C" REX_FUNC(GameMode__SetMode) {
     }
 }
 
-void band3::head_to_head::OnMainHubEnter(PPCContext& ctx, uint8_t* base) {
-    ShowButton(ctx, base, g_hub_state);
-}
-
-void band3::head_to_head::OnMainHubState(PPCContext& ctx, uint8_t* base, uint32_t state) {
-    g_hub_state = state;
-    ShowButton(ctx, base, state);
+void band3::head_to_head::OnMainHubBeforeState(PPCContext& ctx, uint8_t* base, uint32_t state, uint32_t old_state) {
+    PrepareButton(ctx, base, state, old_state);
 }
 
 bool band3::head_to_head::OnMainHubSelect(PPCContext& ctx, uint8_t* base, const char* component) {
@@ -626,7 +635,8 @@ void band3::head_to_head::OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint3
 
 // OvershellSlot::SelectPartImpl(TrackType, bool harmony, bool pro_drums): the
 // part list's pick (SelectPart, SelectDrumPart, SelectVocalPart). A part the
-// player can't have in head to head isn't taken: the list stays up.
+// player can't have in head to head isn't taken: the list stays up. A harmony
+// pick for a song without harmonies is lead vocals (harmony_fallback.cpp).
 extern "C" REX_FUNC(OvershellSlot__SelectPartImpl) {
     if (band3::head_to_head::Active()) {
         const uint32_t slot = ctx.r3.u32;
@@ -640,6 +650,8 @@ extern "C" REX_FUNC(OvershellSlot__SelectPartImpl) {
             return;
         }
     }
+    // a harmony pick for a song without harmonies (harmony_fallback.cpp)
+    const band3::harmony_fallback::PickScope harmony(ctx, base);
     __imp__OvershellSlot__SelectPartImpl(ctx, base);
 }
 

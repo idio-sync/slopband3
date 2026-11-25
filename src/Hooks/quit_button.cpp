@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+#include <chrono>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "src/Game/DataArray.h"
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/main_hub_anim.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/quit_button.h"
@@ -38,6 +40,7 @@
 // up and down pass over them and they can't be picked, and hidden.
 
 extern "C" void __imp__MainHubPanel__Enter(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MainHubPanel__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__UpdateStateView(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__MainHubPanel__Handle_82622F20(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(DataVariable);
@@ -45,6 +48,7 @@ REX_EXTERN(DataVariable);
 namespace {
 
 // MainHubPanel::MainHubState
+constexpr uint32_t kMainHubState_None = 0;
 constexpr uint32_t kMainHubState_Main = 1;
 // Hmx::Object::mName
 constexpr uint32_t kObject_Name = 0x18;
@@ -74,7 +78,8 @@ constexpr const char* kConfirmScreen = R"({if {! {exists confirm_exit_game_scree
       (focus band3_quit_panel)}})";
 
 // the button, a copy of mb_musicstore.btn 43 units below it in a copy of its
-// group, as Deluxe's recomp_extra_button makes it; shown on the top menu only
+// group, as Deluxe's recomp_extra_button makes it; kept showing so the menu's
+// PropAnims drive its alpha and rotation (main_hub_anim::ExitButtonScript)
 constexpr const char* kButton = R"({with main_hub_panel
    {if {&& {! {exists mb_exit.btn}} {exists mb_musicstore.btn}}
       {new BandButton mb_exit.btn}
@@ -87,11 +92,9 @@ constexpr const char* kButton = R"({with main_hub_panel
       {mb_exit.btn set_local_pos_index 2 -43}
       {mb_exit.btn set edit_text "Quit"}
       {mb_musicstore.btn set nav_down mb_exit.btn}
-      {menu_buttons.grp add_object mb_exit.grp}}
-   {if {exists mb_exit.btn}
-      {mb_exit.btn set_showing {== {$this get_state} 1}}}})";
+      {menu_buttons.grp add_object mb_exit.grp}}})";
 
-void RunInMainDir(PPCContext& ctx, uint8_t* base, const char* script) {
+void RunInMainDir(PPCContext& ctx, uint8_t* base, const std::string& script) {
     band3::RunScriptInMainDir(ctx, base, script);
 }
 
@@ -135,6 +138,15 @@ bool IsDeluxe(PPCContext& ctx, uint8_t* base) {
 // party mode's buttons have been hidden, and may need showing again (game thread)
 bool g_party_applied = false;
 
+// Leaving the top menu, mb_exit.btn fades out over 5 frames at 30 fps UI
+// (~167 ms) via 01_main_to_*.anim. Rock Band 3 Deluxe's main_hub_panel poll
+// runs `{mb_exit.btn set_showing {== {$this get_state} kMainHubState_Main}}`
+// every frame, which would otherwise snap it invisible on frame 0 before the
+// fade plays. Keep mb_exit.btn showing during the fade window (game thread).
+bool g_exit_fade_active = false;
+int g_exit_fade_polls = 0;
+std::chrono::steady_clock::time_point g_exit_fade_start{};
+
 // the top menu's buttons party mode hides now; none while it's off, without
 // asking the game anything
 std::vector<std::string_view> PartyHiddenButtons(PPCContext& ctx, uint8_t* base) {
@@ -148,6 +160,9 @@ std::vector<std::string_view> PartyHiddenButtons(PPCContext& ctx, uint8_t* base)
 // on its top level, where showing them again is done.
 void ApplyParty(PPCContext& ctx, uint8_t* base, const std::vector<std::string_view>& buttons, bool top_menu) {
     if (buttons.empty() && !g_party_applied) return;
+    if (std::find(buttons.begin(), buttons.end(), "mb_exit.btn") != buttons.end()) {
+        g_exit_fade_active = false;
+    }
     band3::RunScriptInMainDir(ctx, base, "{with main_hub_panel " + band3::party::MainMenuScript(buttons) + "}");
     if (!buttons.empty() && !g_party_applied) {
         REXLOG_INFO("Party mode: {} main menu button(s) hidden", buttons.size());
@@ -197,7 +212,13 @@ void RunFrame(PPCContext& ctx, uint8_t* base) {
 
 }  // namespace band3::quit_button
 
-// MainHubPanel::Enter(MainHubPanel*)
+// MainHubPanel::Enter(MainHubPanel*): __imp__MainHubPanel__Enter runs
+// UIPanel::Enter (where Deluxe's enter calls set_state Main and THEN
+// dx_main_on_enter -> recomp_extra_button to create mb_exit.btn) and then
+// calls MainHubPanel::UpdateStateView (which enters our hook below, attaching
+// the PropAnim tracks to mb_exit.btn before none_to_main.trg fires).
+// Older Deluxe builds without recomp_extra_button get band3's own mb_exit.btn
+// right after Enter if it still wasn't created.
 extern "C" REX_FUNC(MainHubPanel__Enter) {
     __imp__MainHubPanel__Enter(ctx, base);
 
@@ -206,25 +227,69 @@ extern "C" REX_FUNC(MainHubPanel__Enter) {
         made_screen = true;
         RunInMainDir(ctx, base, kConfirmScreen);
     }
-    RunInMainDir(ctx, base, kButton);
-    band3::head_to_head::OnMainHubEnter(ctx, base);
-    ApplyParty(ctx, base, PartyHiddenButtons(ctx, base), false);
+    // Fallback for older Deluxe builds that didn't define recomp_extra_button:
+    // retail already created mb_exit.btn in UpdateStateView below, and modern
+    // Deluxe already created it in dx_main_on_enter.
+    RunInMainDir(ctx, base, std::string("{do ") + kButton + ' ' + band3::main_hub_anim::ExitButtonScript() + "}");
+}
+
+// MainHubPanel::Poll(MainHubPanel*): keep mb_exit.btn showing during its
+// 5-frame fade-out when leaving the top menu so Deluxe's poll doesn't snap it
+// off on frame 0.
+extern "C" REX_FUNC(MainHubPanel__Poll) {
+    PPCContext after = ctx;
+    __imp__MainHubPanel__Poll(ctx, base);
+    if (!g_exit_fade_active) return;
+    RunInMainDir(after, base, "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 1}}}");
+    ++g_exit_fade_polls;
+    if (g_exit_fade_polls >= 15 &&
+        std::chrono::steady_clock::now() - g_exit_fade_start >= std::chrono::milliseconds(300)) {
+        g_exit_fade_active = false;
+    }
 }
 
 // MainHubPanel::UpdateStateView(this, MainHubState new, MainHubState old,
-// MainHubOverride new, MainHubOverride old): Quit shows on the top menu only,
-// as Deluxe's poll has it, since the submenus' buttons take its place
+// MainHubOverride new, MainHubOverride old): create our buttons (except on
+// Deluxe, which creates mb_exit.btn itself in dx_main_on_enter right after its
+// enter's set_state) and attach their PropAnim tracks BEFORE the game triggers
+// the state's transition anim, so Quit and Head to Head swing in and fade out
+// alongside the built-in items.
 extern "C" REX_FUNC(MainHubPanel__UpdateStateView) {
     const uint32_t state = ctx.r4.u32;
+    const uint32_t old_state = ctx.r5.u32;
+    PPCContext before = ctx;
     PPCContext after = ctx;
+    const bool deluxe = IsDeluxe(before, base);
+    const std::vector<std::string_view> party = PartyHiddenButtons(before, base);
+    const bool party_hides_exit = Contains(party, "mb_exit.btn");
+
+    std::string prep = "{do";
+    if (!deluxe) {
+        prep += ' ';
+        prep += kButton;
+    }
+    prep += ' ';
+    prep += band3::main_hub_anim::ExitButtonScript();
+    if (!party_hides_exit) {
+        prep += " {with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 1}";
+        if (old_state == kMainHubState_None && state != kMainHubState_Main) {
+            prep += " {mb_exit.btn set alpha 0}";
+        }
+        prep += "}}";
+    }
+    prep += '}';
+    RunInMainDir(before, base, prep);
+    band3::head_to_head::OnMainHubBeforeState(before, base, state, old_state);
+
     __imp__MainHubPanel__UpdateStateView(ctx, base);
-    // and not while party mode hides it
-    const std::vector<std::string_view> party = PartyHiddenButtons(after, base);
-    RunInMainDir(after, base,
-                 state == kMainHubState_Main && !Contains(party, "mb_exit.btn")
-                     ? "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 1}}}"
-                     : "{with main_hub_panel {if {exists mb_exit.btn} {mb_exit.btn set_showing 0}}}");
-    band3::head_to_head::OnMainHubState(after, base, state);
+
+    if (old_state == kMainHubState_Main && state != kMainHubState_Main && !party_hides_exit) {
+        g_exit_fade_active = true;
+        g_exit_fade_polls = 0;
+        g_exit_fade_start = std::chrono::steady_clock::now();
+    } else if (state == kMainHubState_Main || party_hides_exit) {
+        g_exit_fade_active = false;
+    }
     ApplyParty(after, base, party, state == kMainHubState_Main);
 }
 

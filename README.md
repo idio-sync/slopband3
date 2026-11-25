@@ -30,6 +30,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Two players on the same part (two guitarists, two drummers) in Quickplay
 - [Head to Head](docs/instruments.md#head-to-head-experimental) (experimental): Rock Band 1's
   Score Duel and Tug of War for two players on the same part
+- Picking Harmony for a song without harmonies sings its lead vocals instead of refusing the
+  part, and Harmony stays your pick for the next song that has them
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
 - Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
@@ -92,12 +94,12 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
   your PC, with nothing downloaded or shared:
   - Rock Band 1 and 2: their disc songs, venues (theaters included), 99 classic characters, 241
     classic clothing items, classic in-game sounds, and intro and credits movies
-  - Guitar Hero II, III and Aerosmith: their characters (19, 23 and 6) as selectable band
-    members, with their own proportions, lighting, hair and cloth physics, and portraits
+  - Guitar Hero II, III, Aerosmith and World Tour: their characters (19, 23, 6 and 28 — including
+    World Tour's 10 guest rockers and 18 story characters) as selectable band members, with their
+    own proportions, lighting, hair and cloth physics, and portraits
 - A character list in sections, with Recent and Favorites at the top, and any character can be
   hidden
-- Custom characters as drop-ins; Guitar Hero World Tour's 28 characters (10 guest stars, 18
-  Create-A-Rocker characters) are built with the tools in `tools/ghwt` for now (more coming)
+- Custom characters as drop-ins (more games coming)
 - Auto install option for Beatles and Green Day Rock Band venue background videos per song
 
 **Settings** ([details](docs/settings.md))

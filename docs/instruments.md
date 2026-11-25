@@ -269,7 +269,7 @@ xinput`, and both score in game.
 
 ## Sharing a part (experimental)
 
-With `duplicate_parts` (**Players can share a part**, Settings > Gameplay), more than one
+With `duplicate_parts` (**Players can share a part**, Settings > Gameplay, on by default), more than one
 player can pick the same part, such as two guitarists or two drummers, up to the game's four
 players. Each gets a track of their own, at their own difficulty, and plays their own notes,
 overdrive and streak. On Rock Band 3 Deluxe, each also gets their own end-of-song count of
@@ -292,7 +292,7 @@ missed notes and their own full-combo ring.
 ## Head to Head (experimental)
 
 Rock Band 1's Head to Head: two players on the same part play against each other instead of
-as a band. Turn on `head_to_head` (**Head to Head (experimental)**, Settings > Gameplay), then
+as a band. With `head_to_head` (**Head to Head (experimental)**, Settings > Gameplay, on by default),
 pick **Play Now** on the main menu: **Head to Head** is under Tour. It asks for a mode, **Score
 Duel** or **Tug of War**, then goes to the song select as Quickplay does. Backing out of the
 song select to the main menu leaves Head to Head; quitting a song, or carrying on from the
