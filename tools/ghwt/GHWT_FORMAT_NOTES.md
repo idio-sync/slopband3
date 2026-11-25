@@ -23,7 +23,8 @@ own debug pak at run time and are cached outside the repo.
 | `ghwt_meta.py` | names (`[GHWT] Ozzy`, ...), genders, head-hidden BandCharDescs, portraits, `names_ghwt.txt` |
 | `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `Desktop\rb-imports\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
 
-| `games.py` | Guitar Hero: Metallica (`ghm`) and Van Halen (`ghvh`): disc, tag, roster (talent -> name, skeleton); `extract <game>` |
+| `games.py` | Guitar Hero: Metallica (`ghm`) and Van Halen (`ghvh`), Guitar Hero 5 (`gh5`), Warriors of Rock (`ghwor`), Band Hero (`bh`): disc, tag, roster (talent -> name, skeleton); `extract <game>` |
+| `g5pak.py` | Guitar Hero 5's archive paks (DATA/PAK/ARCHIVE/cas_pieces: every character); GH5_FORMAT_NOTES.md has that engine's formats |
 | `ingame_check.py` | play prefabs in a private profile (band3ctl, minimized, muted, own port) and save screenshots + native captures |
 
 Module names carry a `wt` prefix so they don't shadow tools/gh3's `pak`/`skin`/`tex`/`skeleton`,

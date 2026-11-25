@@ -153,6 +153,28 @@ class _PsShifted:
             self.ps = np.vstack([np.zeros((1, 4)), m.ps])
 
 
+class _G5Ps:
+    """Guitar Hero 5 / Warriors of Rock / Band Hero skin (7 constants) and env (10) materials in
+    World Tour's register layout (11 / 14). By the values (GH5_FORMAT_NOTES.md, "Materials"): the
+    colours [0]-[2] as World Tour's, one scalar [3] where World Tour has three, then the specular
+    power [4] (2-100), the specular colour [5] and (skin) the edge colour [6] (alpha 0.91, as World
+    Tour's [8]); so [4], [5], [6] go to World Tour's [6], [7], [8]. Inferred, not from the shader."""
+
+    def __init__(self, m):
+        self.__dict__.update(m.__dict__)
+        n = 14 if m.ps_count == 10 else 11
+        wt = np.zeros((n, 4))
+        wt[0:3] = m.ps[0:3]
+        wt[6:9] = m.ps[4:7]
+        self.ps = wt
+
+
+def _g5_ps(m):
+    if m.ps is not None and m.ps_count in (7, 10) and m.template != gh3gltf.TEMPLATE_HAIR:
+        return _G5Ps(m)
+    return m
+
+
 class Exporter(gh3gltf.Exporter):
     PREFIX = "ghwt"
     # --cloth physics: GHWT hangs coat tails, skirts and kilts on accessory bones off the pelvis,
@@ -914,7 +936,7 @@ class Exporter(gh3gltf.Exporter):
 
     def light_entry(self, name, m, has_spec, gloss=1.0):
         if m is not None and m.template in PS_SHIFT_TEMPLATES:
-            m = _PsShifted(m)
+            m = _PsShifted(_g5_ps(m))
         return super().light_entry(name, m, has_spec, gloss)
 
     def coverage(self):

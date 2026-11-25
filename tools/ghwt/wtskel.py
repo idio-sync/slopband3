@@ -65,9 +65,16 @@ def load(global_pak=DEFAULT_GLOBAL, name="GH_Rocker_Male"):
     """A skeleton by its short name (case-insensitive) or a talent's name."""
     name = TALENT_SKELETON.get(name.lower(), name)
     k = wtpak.qbkey(name)
-    for e in _pak(global_pak).entries:
-        if e.ext() == ".ske" and k in (e.name, e.full):
-            return Skeleton(e.data, name)
+    if os.path.isfile(global_pak):
+        for e in _pak(global_pak).entries:
+            if e.ext() == ".ske" and k in (e.name, e.full):
+                return Skeleton(e.data, name)
+    # Guitar Hero 5 / Warriors of Rock / Band Hero keep the rocker skeletons elsewhere
+    # (games.unpack_g5 writes them inflated to DATA/COMPRESSED/SKELETONS beside ZONES)
+    loose = os.path.join(os.path.dirname(os.path.dirname(global_pak)), "SKELETONS", name.lower() + ".ske.xen")
+    if os.path.isfile(loose):
+        with open(loose, "rb") as f:
+            return Skeleton(f.read(), name)
     raise KeyError(f"skeleton {name} not in {global_pak}")
 
 
