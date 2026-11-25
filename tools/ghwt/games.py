@@ -253,20 +253,25 @@ for _g in (GHM, GHVH):
     _g.panels_default = {"panels": "smooth", "crotch": {}}
 GHM.panels["lemmykilmister"] = {}
 
-# GH5 / WoR / Band Hero: the crotch per character (legcloth, curated sets, 2026-11-25), where the
-# worst leg stretch fell by a fifth or more, or held while edges past 3x fell by 30% or more:
-# Bellamy 143.5 -> 4.3, Santana 24.1 -> 7.5, Kurt Cobain 18.3 -> 3.5, Quinton 17.5 -> 5.9,
-# Adrian Young 19.5 -> 5.2, WoR Axel edges 55.6 -> 21.5 a sample, ... It made 10 worse (Adam Levine,
-# Shirley Manson, WoR Casey, GH5 Izzy, ...): those keep the plain build.
+# GH5 / WoR / Band Hero: per character the best of the plain build, the crotch on the pelvis and
+# Rock Band 3's coat/kilt weighting on the thighs (--panels thigh), by tools/ghcheck/legcloth.py
+# over the curated sets (2026-11-25; guitar, seated drum, walk/kick clips). A change is taken only
+# for a real gain: the worst leg stretch down by a fifth, or held while edges past 3x fall by 30%.
+# Crotch, e.g.: Bellamy 143.5 -> 4.3, Santana 24.1 -> 7.5, Kurt Cobain 18.3 -> 3.5, Quinton
+# 17.5 -> 5.9. Thigh, e.g.: Johnny Cash's coat 108.3 -> 3.3 (legs through the coat seated 22 -> 3
+# vertices a frame), Adam Levine 28.9 -> 2.7, Tony Kanal 9.1 -> 3.1. The other 21 stay plain.
 _CROTCH = {"panels": "smooth", "crotch": {}}
-for _g, _stems in ((GH5, ("axel_1", "casey_1", "frankenrocker", "kurtcobain", "m_bellamy", "pandora_1",
-                          "santana_1")),
-                   (GHWOR, ("2009_1", "axel_1", "eddie_1", "izzy_1", "johnny_1", "judy_1", "judy_2", "newmale_2",
-                            "pandora_1")),
-                   (BH, ("adrianyoung", "izzy_5", "johnny_5", "midori_4", "quinton_1", "tomdumont", "vbot"))):
+_THIGH = {"panels": "thigh", "leg_smooth": 0}
+for _g, _mode, _stems in (
+        (GH5, _CROTCH, ("axel_1", "casey_1", "frankenrocker", "kurtcobain", "m_bellamy", "pandora_1", "santana_1")),
+        (GH5, _THIGH, ("johnnycash_1", "johnny_1", "shirleymanson")),
+        (GHWOR, _CROTCH, ("2009_1", "2009_2", "axel_1", "eddie_1", "izzy_1", "johnny_1", "judy_1", "judy_2",
+                          "minotaur_1", "newmale_1", "newmale_2", "pandora_1")),
+        (BH, _CROTCH, ("adrianyoung", "izzy_5", "johnny_5", "midori_4", "quinton_1", "tomdumont", "vbot")),
+        (BH, _THIGH, ("adamlevine", "axel_5", "gwenstefani", "tonykanal"))):
     for _s in _stems:
         assert _s in _g.talents, (_g.key, _s)
-        _g.panels[_s] = dict(_CROTCH)
+        _g.panels[_s] = dict(_mode)
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [
