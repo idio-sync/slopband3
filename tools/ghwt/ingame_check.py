@@ -186,11 +186,24 @@ def main():
         shutil.copytree(a.game, profile / "game")
         empty = profile / "empty_dlc"
         empty.mkdir(exist_ok=True)
+        # hide every other custom character from boot on: the game draws player 1's and the
+        # backup band's characters at boot (always the same with the fixed seed), and player 1's
+        # is listed whether hidden or not, last, where the pick lands (2026-11-25: [BH] Axel
+        # played in place of most GH5 characters). The names come from the list a previous boot
+        # of this profile (or the base profile) wrote.
+        boot_hidden = []
+        for listing in (profile / "band3_characters.json", base / "band3_characters.json"):
+            if listing.is_file():
+                chars = json.loads(listing.read_text(encoding="utf-8"))["characters"]
+                boot_hidden = [c["name"] for c in chars if c["source"] != "stock" and c["name"] not in a.prefabs]
+                break
+        extra_args = [f"--hidden_characters={';'.join(boot_hidden)}"] if boot_hidden else []
         out = subprocess.check_output([*ctl, "launch", "--exe", str(EXE), "--cwd", str(MAIN),
                                        "--user-data", str(profile), "--",
                                        "--test_random_seed=21", "--renderer=native", "--events_enabled=false",
                                        "--stagekit_usb=false", "--discord_enabled=false",
-                                       f"--content_folders={empty}", f"--log_file={profile / 'band3.log'}"],
+                                       f"--content_folders={empty}", f"--log_file={profile / 'band3.log'}",
+                                       *extra_args],
                                       text=True)
         print(out, flush=True)
         pid = str(json.loads(out.splitlines()[-1])["pid"])
