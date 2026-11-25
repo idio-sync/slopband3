@@ -69,6 +69,56 @@ class GhSourcesTests(unittest.TestCase):
             with open_copy(gha_dir) as c:
                 self.assertEqual(c.read_disc("data/compressed/pak/joep_1.pak.xen"), b"joep-data")
 
+    def test_ghwt_iso_extracted_and_rejects_other_neversoft_titles(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            # GHWT ISO (Title ID 4156081A)
+            write_iso_copy(
+                root / "ghwt.iso",
+                make_xdvdfs(
+                    {
+                        "default.xex": make_xex2(0x4156081A),
+                        "DATA/COMPRESSED/PAK/qb.pak.xen": b"ghwt-qb-pak",
+                        "DATA/COMPRESSED/PAK/qb.pab.xen": b"ghwt-qb-pab",
+                        "DATA/COMPRESSED/ZONES/global.pak.xen": b"ghwt-global",
+                        "DATA/COMPRESSED/PAK/global_model_tex.pak.xen": b"ghwt-gtex",
+                        "DATA/COMPRESSED/MODELS/TALENT/ozzy.skin.xen": b"ozzy-skin",
+                        "DATA/COMPRESSED/MODELS/TALENT/hayleywilliams.skin.xen": b"hayley-skin",
+                    }
+                ),
+            )
+            # Unsupported Neversoft title (e.g. GH:Metallica 41560830) must NOT match as GHWT
+            write_iso_copy(
+                root / "ghm.iso",
+                make_xdvdfs(
+                    {
+                        "default.xex": make_xex2(0x41560830),
+                        "DATA/COMPRESSED/PAK/qb.pak.xen": b"ghm-qb-pak",
+                        "DATA/COMPRESSED/ZONES/global.pak.xen": b"ghm-global",
+                        "DATA/COMPRESSED/PAK/global_model_tex.pak.xen": b"ghm-gtex",
+                    }
+                ),
+            )
+            # Extracted GHWT disc without default.xex (detected by unique talent skins)
+            wt_dir = root / "ghwt_extracted"
+            for rel, data in {
+                "DATA/COMPRESSED/PAK/qb.pak.xen": b"ghwt-qb-pak-2",
+                "DATA/COMPRESSED/ZONES/global.pak.xen": b"ghwt-global-2",
+                "DATA/COMPRESSED/MODELS/TALENT/ozzy.skin.xen": b"ozzy-skin",
+                "DATA/COMPRESSED/MODELS/TALENT/hayleywilliams.skin.xen": b"hayley-skin",
+            }.items():
+                p = wt_dir / Path(*rel.split("/"))
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+
+            found = discover_copies(root)
+            self.assertEqual(len(found), 2)
+            self.assertTrue(all(c.game == "ghwt" for c in found))
+            formats = {c.format: c for c in found}
+            self.assertEqual(formats["iso"].title_id, "4156081A")
+            self.assertEqual(formats["iso"].display_name, "Guitar Hero World Tour")
+            self.assertIsNone(formats["extracted_disc"].title_id)
+
 
 if __name__ == "__main__":
     unittest.main()
