@@ -34,6 +34,14 @@ std::string DisplayNameForGame(std::string_view game) {
     return std::string(game);
 }
 
+std::string FormatLabel(std::string_view fmt) {
+    if (fmt == "god") return "Games on Demand";
+    if (fmt == "iso") return "ISO";
+    if (fmt == "extracted_disc") return "Extracted disc";
+    if (fmt == "extracted_ark") return "Extracted";
+    return {};
+}
+
 std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
     if (game == "rb1") {
         return {
@@ -447,7 +455,8 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
         ImportRowGroup grp;
         const std::string name =
             e.manifest.copy.display_name.empty() ? DisplayNameForGame(e.game) : e.manifest.copy.display_name;
-        grp.header = name + " \xC2\xB7 " + ShortLeaf(e.manifest.copy.path);
+        const std::string fmt = FormatLabel(e.manifest.copy.format);
+        grp.header = fmt.empty() ? name : (name + " \xC2\xB7 " + fmt);
 
         if (running && active_game == e.game) {
             grp.status = ProgressSummary();
