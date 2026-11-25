@@ -33,7 +33,14 @@ SHOTS = EXE.parent / "screenshots"
 BASE_PROFILE = MAIN / "out" / "ghwt_test_user_data"
 
 
+NAV = {}   # --instrument drums: the kit has no fret buttons; green/red are its nav a/b
+
+
 def run(conn, command):
+    w = command.split(" ")
+    if NAV and w[0] in ("press", "hold") and len(w) > 1 and w[1] in NAV:
+        w[1] = NAV[w[1]]
+        command = " ".join(w)
     r = conn.command(command)
     print(command[:90], "" if r.get("ok") else r, flush=True)
     if not r.get("ok"):
@@ -113,7 +120,7 @@ def leave_song(conn):
             break
         if s == "coop_endgame_screen":
             run(conn, "set autoplay false")
-        conn.command("press green")
+        conn.command("press " + NAV.get("green", "green"))
         run(conn, "sleep 1200ms")
     run(conn, "set autoplay true")
     run(conn, "sleep 750ms")
@@ -133,6 +140,7 @@ def main():
     ap.add_argument("--prefix", default="ghchk_")
     ap.add_argument("--frames", type=int, default=690)
     ap.add_argument("--base-profile", default=str(BASE_PROFILE))
+    ap.add_argument("--instrument", help="the harness's virtual instrument for the run (e.g. drums; default guitar)")
     a = ap.parse_args()
     profile = Path(a.profile).resolve()
     shots = profile / "shots"
@@ -164,6 +172,12 @@ def main():
     try:
         if pid:
             run(conn, "wait screen=splash_screen timeout=60s")
+            if a.instrument:
+                # a type change empties the slot, so the game reads the new type
+                run(conn, "instrument " + a.instrument)
+                run(conn, "sleep 1500ms")
+                if a.instrument == "drums":
+                    NAV.update({"green": "a", "red": "b"})
             run(conn, "press start until screen=main_hub_screen timeout=60s")
             run(conn, "sleep 2s")
             subprocess.run([*ctl, "window", "offscreen", "--pid", pid], check=True)
