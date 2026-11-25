@@ -1,0 +1,77 @@
+# Harmony for a song without harmonies (harmony_fallback.cpp): the pick goes on
+# to the difficulty and the song plays lead vocals, with no "This part is not
+# available" box. Then a song with harmonies offers Harmony first. Starts where
+# boot.b3t leaves the game, with a mic so the guitar's part list offers Solo and
+# Harmony:
+#   python tools/band3ctl.py --port <n> launch --fresh -- --usb_mics=true --usb_mic_test_tone=220
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> run tests/game/harmony_fallback.b3t
+# The log has "harmony_fallback: harmonies picked, none in the song: lead vocals".
+expect mic=1
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# Antibodies (one vocal part): past 123's two songs and the A heading
+press down
+press down
+press down
+press down
+press down
+sleep 1s
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Bass, Keys, Solo, then Harmony
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 500ms
+screenshot harmony-fallback-pick
+press green
+sleep 1500ms
+# the difficulty list, not the denial box
+screenshot harmony-fallback-difficulty
+press green
+wait in_game timeout=60s
+expect song=antibodies
+wait screen=game_screen timeout=60s
+sleep 3s
+# Back to Music Library, yes
+press start
+sleep 1500ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 300ms
+press down
+sleep 500ms
+press green
+sleep 1500ms
+press green
+wait screen=song_select_screen timeout=60s
+sleep 2s
+# 20th Century Boy (three vocal parts): Harmony is the part list's pick
+press up
+sleep 300ms
+press up
+sleep 300ms
+press up
+sleep 1s
+press green until screen=part_difficulty_screen timeout=30s
+sleep 2s
+screenshot harmony-fallback-default

@@ -24,6 +24,7 @@
 #include "src/Game/guest_layout.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/duplicate_parts.h"
+#include "src/Hooks/harmony_fallback.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
@@ -626,7 +627,8 @@ void band3::head_to_head::OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint3
 
 // OvershellSlot::SelectPartImpl(TrackType, bool harmony, bool pro_drums): the
 // part list's pick (SelectPart, SelectDrumPart, SelectVocalPart). A part the
-// player can't have in head to head isn't taken: the list stays up.
+// player can't have in head to head isn't taken: the list stays up. A harmony
+// pick for a song without harmonies is lead vocals (harmony_fallback.cpp).
 extern "C" REX_FUNC(OvershellSlot__SelectPartImpl) {
     if (band3::head_to_head::Active()) {
         const uint32_t slot = ctx.r3.u32;
@@ -640,6 +642,8 @@ extern "C" REX_FUNC(OvershellSlot__SelectPartImpl) {
             return;
         }
     }
+    // a harmony pick for a song without harmonies (harmony_fallback.cpp)
+    const band3::harmony_fallback::PickScope harmony(ctx, base);
     __imp__OvershellSlot__SelectPartImpl(ctx, base);
 }
 
