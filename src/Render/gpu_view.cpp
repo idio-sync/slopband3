@@ -16,6 +16,14 @@
 #include "src/Render/shaders/mips_shaders.gen.h"
 #include "src/Render/shaders/post_shaders.gen.h"
 #include "src/Render/shaders/velocity_shaders.gen.h"
+// enhance.hlsl's (native_fxaa): drawn once tools/shaders/build_shaders.py has
+// made the header; without it the settings that need them do nothing
+#if __has_include("src/Render/shaders/enhance_shaders.gen.h")
+#include "src/Render/shaders/enhance_shaders.gen.h"
+#define BAND3_ENHANCE_SHADERS 1
+#else
+#define BAND3_ENHANCE_SHADERS 0
+#endif
 #include "src/stall_watch.h"
 
 #include <SDL3/SDL_error.h>
@@ -624,6 +632,8 @@ struct GpuRenderer::Impl {
     // `color` as the resolve left it, for the overlay's REFRACT_WORLD draws
     // (RefractsWorld), made on frames that have one
     SDL_GPUTexture* behind = nullptr;
+    // FXAA's output (EnsureAa), made on the first frame that has it
+    SDL_GPUTexture* aa = nullptr;
     // RenderFrame's output, read back: the picture through the frame's gamma
     // ramp (or the identity)
     SDL_GPUTexture* graded = nullptr;
@@ -667,7 +677,7 @@ struct GpuRenderer::Impl {
         SDL_GPUTexture *scene = nullptr, *color = nullptr, *depth = nullptr;
         SDL_GPUTexture *color_ms = nullptr, *depth_ms = nullptr;
         uint32_t ms_samples = 1, ms_w = 0, ms_h = 0;
-        SDL_GPUTexture *behind = nullptr, *graded = nullptr;
+        SDL_GPUTexture *behind = nullptr, *graded = nullptr, *aa = nullptr;
         SDL_GPUTransferBuffer* readback = nullptr;
         uint32_t width = 0, height = 0;
         SDL_GPUTexture *post_dof = nullptr, *post_velocity = nullptr;
@@ -1011,6 +1021,12 @@ struct GpuRenderer::Impl {
     // crt.hlsl's scale into the CRT's picture
     SDL_GPUShader* crt_shader = nullptr;
     SDL_GPUGraphicsPipeline* crt_pipeline = nullptr;
+    // enhance.hlsl's FXAA over the resolved picture (RasterOptions::fxaa),
+    // into `aa` and copied back; null without the shaders (logged once)
+    SDL_GPUShader* fxaa_shader = nullptr;
+    SDL_GPUGraphicsPipeline* fxaa_pipeline = nullptr;
+    bool fxaa_missing_logged = false;
+    bool EnsureAa();
     // relayout's: the window frame's picture at its resolve (the world, before
     // the overlay), and the CRT view's picture through the gamma ramp, at the
     // frame's size
@@ -1568,6 +1584,13 @@ bool GpuRenderer::Impl::Create() {
                             sizeof(kCrtScalePixelDxbc), kCrtScalePixelSpirv,
                             sizeof(kCrtScalePixelSpirv), "PSCrtScale", 1, 0, 1);
     if (crt_shader) crt_pipeline = MakeFullscreenPipeline(crt_shader, "CRT output");
+#if BAND3_ENHANCE_SHADERS
+    // enhance.hlsl's; without them the picture is drawn as before
+    fxaa_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kFxaaPixelDxbc,
+                             sizeof(kFxaaPixelDxbc), kFxaaPixelSpirv, sizeof(kFxaaPixelSpirv),
+                             "PSFxaa", 1, 0, 1);
+    if (fxaa_shader) fxaa_pipeline = MakeFullscreenPipeline(fxaa_shader, "FXAA");
+#endif
     // Direct3D 12 and Vulkan both should
     depth_sampled = SDL_GPUTextureSupportsFormat(
         device, kDepthFormat, SDL_GPU_TEXTURETYPE_2D,
@@ -1722,9 +1745,10 @@ void GpuRenderer::Impl::Release(bool stop_video) {
              {resolve_pipeline, downsample_pipeline, blur_pipeline, glare_pipeline,
               composite_pipeline, composite_history_pipeline, velocity_pipeline, gamma_pipeline,
               gamma_alpha_pipeline, velocity_object_pipelines[0], velocity_object_pipelines[1],
-              velocity_object_pipelines[2], mip_pipeline, crt_pipeline})
+              velocity_object_pipelines[2], mip_pipeline, crt_pipeline, fxaa_pipeline})
             if (p) SDL_ReleaseGPUGraphicsPipeline(device, p);
         if (crt_shader) SDL_ReleaseGPUShader(device, crt_shader);
+        if (fxaa_shader) SDL_ReleaseGPUShader(device, fxaa_shader);
         ReleaseCrt();
         for (SDL_GPUShader*& sh : pixel_variants) {
             if (sh) SDL_ReleaseGPUShader(device, sh);
@@ -1797,6 +1821,8 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     gamma_pipeline = gamma_alpha_pipeline = nullptr;
     crt_shader = nullptr;
     crt_pipeline = nullptr;
+    fxaa_shader = nullptr;
+    fxaa_pipeline = nullptr;
     ReleaseCrt();  // released above: forgets them
     mip_vertex_shader = mip_shader = nullptr;
     mip_pipeline = nullptr;
@@ -2740,7 +2766,7 @@ bool GpuRenderer::Impl::Premake(const RasterOptions& o) {
 // the frame's targets, at the picture's size; with no device, only forgets them
 void GpuRenderer::Impl::ReleaseTargets() {
     if (device) {
-        for (SDL_GPUTexture* t : {scene, color, depth, behind, graded, post_dof, post_velocity,
+        for (SDL_GPUTexture* t : {scene, color, depth, behind, graded, aa, post_dof, post_velocity,
                                   post_velocity_depth, post_bloom[0],
                                   post_bloom[1], post_bloom[2], post_tmp[0], post_tmp[1],
                                   post_tmp[2], spot_scratch.texture, light_scratch.texture,
@@ -2749,7 +2775,7 @@ void GpuRenderer::Impl::ReleaseTargets() {
             if (t) SDL_ReleaseGPUTexture(device, t);
         if (readback) SDL_ReleaseGPUTransferBuffer(device, readback);
     }
-    scene = color = depth = behind = graded = post_dof = post_velocity = nullptr;
+    scene = color = depth = behind = graded = aa = post_dof = post_velocity = nullptr;
     post_velocity_depth = nullptr;
     velocity_w = velocity_h = 0;
     color_ms = depth_ms = nullptr;
@@ -2826,6 +2852,7 @@ void GpuRenderer::Impl::SwapTargets() {
     swap(ms_h, s.ms_h);
     swap(behind, s.behind);
     swap(graded, s.graded);
+    swap(aa, s.aa);
     swap(readback, s.readback);
     swap(width, s.width);
     swap(height, s.height);
@@ -2924,6 +2951,24 @@ bool GpuRenderer::Impl::EnsureTargets(uint32_t w, uint32_t h) {
     width = w;
     height = h;
     return true;
+}
+
+bool GpuRenderer::Impl::EnsureAa() {
+    if (aa) return true;
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = kColorFormat;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ti.width = width;
+    ti.height = height;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    aa = SDL_CreateGPUTexture(device, &ti);
+    counts.textures++;
+    if (!aa)
+        REXLOG_WARN("native view gpu: no {}x{} target for FXAA ({})", width, height,
+                    SDL_GetError());
+    return aa != nullptr;
 }
 
 bool GpuRenderer::Impl::EnsureScratch(Scratch& s, uint32_t w, uint32_t h) {
@@ -5492,6 +5537,53 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // left them (`behind`, or the post buffer)
         if (crt_now && refracts && (shows_kept || keeps)) behind_now = post_buffer.tex;
 
+        // native_fxaa: enhance.hlsl's PSFxaa from `color` into `aa`, copied
+        // back. The world's final picture only, not the debug views or the
+        // HUD panel's (which has no world)
+        auto fxaa_pass = [&] {
+            if (!o.fxaa || hud || o.view != RasterView::kFinal) return;
+            if (!fxaa_pipeline) {
+                if (!std::exchange(fxaa_missing_logged, true))
+                    REXLOG_WARN("native view gpu: native_fxaa is on, but {}; the picture is "
+                                "drawn without it",
+                                BAND3_ENHANCE_SHADERS
+                                    ? "its pipeline wasn't made"
+                                    : "this build has no enhance shaders (run "
+                                      "tools/shaders/build_shaders.py enhance.hlsl)");
+                return;
+            }
+            if (!EnsureAa()) return;
+            MarkTime(cmd, gpu_timing::kComposite);
+            struct {
+                float target[4];
+                float fxaa[4];
+            } u{};
+            u.target[0] = float(width);
+            u.target[1] = float(height);
+            u.target[2] = 1.0f / float(width);
+            u.target[3] = 1.0f / float(height);
+            // FXAA 3.11's quality defaults: 0.75 sub-pixel, 0.166 edge, 0.0833 floor
+            u.fxaa[0] = 0.75f;
+            u.fxaa[1] = 0.166f;
+            u.fxaa[2] = 0.0833f;
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = aa;
+            ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
+            SDL_BindGPUGraphicsPipeline(rp, fxaa_pipeline);
+            const SDL_GPUTextureSamplerBinding tb{color, linear_sampler};
+            SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+            timed_first([&] { SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0); });
+            SDL_EndGPURenderPass(rp);
+            SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+            const SDL_GPUTextureLocation from{aa, 0, 0, 0, 0, 0};
+            const SDL_GPUTextureLocation to{color, 0, 0, 0, 0, 0};
+            SDL_CopyGPUTextureToTexture(copy, &from, &to, width, height, 1, false);
+            SDL_EndGPUCopyPass(copy);
+        };
+
         // the scene into the picture at post_boundary or the frame's end:
         // post-processed, as is, or the requested view. False if the submission
         // before it failed (logged).
@@ -5547,6 +5639,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 p.mode = {uint32_t(o.view), 0, 0, 0};
                 fullscreen(color, width, height, resolve_pipeline, {scene, scene_depth}, p);
             }
+            // FXAA over the venue's finished picture, before the overlay and
+            // before the post buffer keeps it (a frame showing that kept one
+            // shows it smoothed already)
+            if (!shows_kept) fxaa_pass();
             MarkTime(cmd, gpu_timing::kCopies);
             if (keeps) {
                 SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);

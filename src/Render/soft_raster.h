@@ -161,6 +161,9 @@ struct RasterOptions {
     // overlay samples per pixel (OverlaySamples): 2 is the game's
     // D3DMULTISAMPLE_2_SAMPLES, 4 smoother, 1 none
     uint32_t msaa = 2;
+    // native_fxaa: FXAA over the world's resolved picture, before the overlay
+    // (the GPU backend's enhance.hlsl; the CPU leaves it out)
+    bool fxaa = false;
     // native_fill_window: the game's 16:9 edge in clip x and y (OverlayEdge).
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.

@@ -344,6 +344,13 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_fxaa, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): smooth the venue's and the band's edges with "
+    "FXAA, over the finished picture before the HUD, tracks and menus go over it (they keep "
+    "native_view_msaa's). Well under a millisecond of GPU work; a little softer. Needs the "
+    "enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them "
+    "logs it and draws as before. Applies from the next frame");
+
 REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): draw the picture this many percent of its "
     "size each way (after native_max_height) and scale it down to the window, smoothing the "

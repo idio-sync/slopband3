@@ -482,6 +482,10 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "Smooths jagged edges on the track, the HUD and the menus. Each step asks more "
               "of the graphics card."},
+    {.cvar = "native_fxaa", .category = kGraphics, .section = "Quality",
+     .label = "Edge smoothing (FXAA)", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smooths the venue's and the band's edges, which the game leaves jagged. "
+              "Nearly free; a little softer."},
     {.cvar = "native_supersampling", .category = kGraphics, .section = "Quality",
      .label = "Supersampling", .widget = kCombo, .choices = kSupersampling,
      .renderers = kWithNative,

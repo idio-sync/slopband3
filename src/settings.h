@@ -72,6 +72,7 @@ REXCVAR_DECLARE(std::string, fps_counter_corner);
 REXCVAR_DECLARE(int32_t, native_max_height);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
+REXCVAR_DECLARE(bool, native_fxaa);
 REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
 REXCVAR_DECLARE(bool, native_bloom);

@@ -1269,6 +1269,7 @@ class Renderer {
                 o.instancing = REXCVAR_GET(native_view_instancing);
                 o.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
                 o.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
+                o.fxaa = REXCVAR_GET(native_fxaa);
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);

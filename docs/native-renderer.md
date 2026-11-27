@@ -45,6 +45,8 @@ In Settings > Display and Settings > Graphics:
 - **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
   RB3 does). Anti-aliasing smooths the HUD, tracks and menus only: RB3 draws the venue and band
   without it.
+- **Edge smoothing (FXAA)** (`native_fxaa`, off): smooths the venue's and band's edges for well
+  under a millisecond of GPU work, a little softer.
 - **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
   each way and scaled down, which smooths the venue's and band's edges too. 2x is four times
   the GPU work.
