@@ -552,7 +552,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
 | `settings_reference` | *(empty)* | text | Write the settings reference (docs/settings-reference.md: every setting, its default, values and description, from this build) to this file and quit without starting the game. tools/settings_reference.py runs it *Read as band3 starts.* |
 
-### Custom songs
+### Clone Hero and YARG charts
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|

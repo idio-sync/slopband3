@@ -318,8 +318,8 @@ there.
 ### Open and tap notes (experimental)
 
 Charts made for Clone Hero, YARG and Guitar Hero can have open notes and tap notes on guitar
-and bass, which Rock Band 3 doesn't have. With **Settings > Advanced > Custom songs >
-`open_and_tap_notes`** on, band3 plays them on `PART GUITAR` and `PART BASS` (not keys):
+and bass, which Rock Band 3 doesn't have. With **Settings > Advanced > Clone Hero and YARG
+charts > `open_and_tap_notes`** on, band3 plays them on `PART GUITAR` and `PART BASS` (not keys):
 
 - **Open notes** are strummed with no frets held. One that's a HOPO can also be hit by letting
   go of every fret just before it, or strummed. Holding a fret when one comes is a miss, and
