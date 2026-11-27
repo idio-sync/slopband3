@@ -491,6 +491,11 @@ public:
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
         render::CameraEffectsFor(options);
+        // the picture's own effects, as the live picture draws them
+        // (native_view.cpp); flare occlusion needs the live queries' answers
+        options.fxaa = REXCVAR_GET(native_fxaa);
+        options.less_banding = REXCVAR_GET(native_less_banding);
+        options.soft_shadows = REXCVAR_GET(native_soft_shadows);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);
@@ -1279,6 +1284,11 @@ public:
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
         render::CameraEffectsFor(options);
+        // the picture's own effects, as the live picture draws them
+        // (native_view.cpp); flare occlusion needs the live queries' answers
+        options.fxaa = REXCVAR_GET(native_fxaa);
+        options.less_banding = REXCVAR_GET(native_less_banding);
+        options.soft_shadows = REXCVAR_GET(native_soft_shadows);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);
