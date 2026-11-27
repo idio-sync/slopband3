@@ -1087,6 +1087,12 @@ REXCVAR_DEFINE_BOOL(force_reflection_detail, false, "Band3/Advanced/Graphics",
     "full detail themselves: the venue may list some to draw at lower detail there. With "
     "force_band_detail, the band always is. Takes effect at once");
 
+REXCVAR_DEFINE_BOOL(force_3d_crowd, false, "Band3/Advanced/Graphics",
+    "Experimental: draw the whole crowd as 3D characters in every shot, as some venues do, "
+    "instead of the few each shot picks with the rest as flat cards. Asks much more of the "
+    "CPU and GPU (every crowd member is a whole character), and up close 3D members can look "
+    "worse than the cards. Applies from the next shot");
+
 // Band3/Advanced/Native renderer
 
 REXCVAR_DEFINE_STRING(native_view_backend, "gpu", "Band3/Advanced/Native renderer",

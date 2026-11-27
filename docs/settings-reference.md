@@ -149,6 +149,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `force_band_detail`<br>Full-detail band | `false` | `true`, `false` | Draw the band at full detail however far from the camera they are: the game swaps in simpler meshes for far members, and in the far shots that ask for them. Far members then also get their self-shadows (with force_self_shadow, in every shot), and their hair keeps moving in those shots. Takes effect at once; a shot's own request from the next shot |
 | `force_crowd_detail`<br>Sharp crowd | `false` | `true`, `false` | Draw the flat crowd (most of it) from its sharpest picture of each crowd member, 256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once |
 | `force_reflection_detail`<br>Full-detail reflections | `false` | `true`, `false` | Draw the characters in reflections (shiny floors) at full detail when they're drawn at full detail themselves: the venue may list some to draw at lower detail there. With force_band_detail, the band always is. Takes effect at once |
+| `force_3d_crowd`<br>3D crowd (experimental) | `false` | `true`, `false` | Experimental: draw the whole crowd as 3D characters in every shot, as some venues do, instead of the few each shot picks with the rest as flat cards. Asks much more of the CPU and GPU (every crowd member is a whole character), and up close 3D members can look worse than the cards. Applies from the next shot |
 
 ### Timing
 

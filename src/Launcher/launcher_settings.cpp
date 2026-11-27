@@ -529,6 +529,10 @@ constexpr Setting kSettings[] = {
     {.cvar = "force_reflection_detail", .category = kGraphics, .section = "Effects",
      .label = "Full-detail reflections", .widget = kCheckbox,
      .about = "Characters in shiny floors keep the full detail of the characters themselves."},
+    {.cvar = "force_3d_crowd", .category = kGraphics, .section = "Effects",
+     .label = "3D crowd (experimental)", .widget = kCheckbox,
+     .about = "The whole crowd is 3D in every shot, not only the few each shot picks. "
+              "Much slower, and up close it can look worse than the flat crowd."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",

@@ -223,6 +223,7 @@ REXCVAR_DECLARE(bool, force_hair_physics);
 REXCVAR_DECLARE(bool, force_band_detail);
 REXCVAR_DECLARE(bool, force_crowd_detail);
 REXCVAR_DECLARE(bool, force_reflection_detail);
+REXCVAR_DECLARE(bool, force_3d_crowd);
 
 // Band3/Advanced/Native renderer
 REXCVAR_DECLARE(std::string, native_view_backend);
