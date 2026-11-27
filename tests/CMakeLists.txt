@@ -129,6 +129,7 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
+    open_tap_test.cpp
     head_to_head_tug_test.cpp
     head_to_head_gauge_test.cpp
     head_to_head_gauge_look_test.cpp

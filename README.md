@@ -35,6 +35,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
 - Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
+- Open notes and tap notes from Clone Hero, YARG and Guitar Hero charts on guitar and bass
+  ([experimental](docs/settings.md#open-and-tap-notes-experimental), in Settings > Gameplay)
 - Rock Band 3 Deluxe support and built in RB3Enhanced functionality
 - Mouse and keyboard in menus: point and click, and type on the song list to search it
 - Forced venue, song speed and highway speed
