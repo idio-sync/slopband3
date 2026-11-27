@@ -43,7 +43,11 @@ In Settings > Display and Settings > Graphics:
   alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
   blur** (`native_motion_blur`), all on.
 - **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
-  RB3 does).
+  RB3 does). Anti-aliasing smooths the HUD, tracks and menus only: RB3 draws the venue and band
+  without it.
+- **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
+  each way and scaled down, which smooths the venue's and band's edges too. 2x is four times
+  the GPU work.
 - **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`): **Auto** (the default)
   draws the venue ahead on a laptop's or handheld's graphics and the Steam Deck, which cuts
   latency and repeated frames, and not on other graphics cards. **On** does it on any graphics

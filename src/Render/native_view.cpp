@@ -567,10 +567,15 @@ void CutToWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
 // native_view_render_scale (debug): the picture drawn at that times its size,
 // after CapHeight, which the presenter scales to the window (present.hlsl,
 // bilinear, so a smaller picture is aliased), to measure the GPU at sizes the
-// window can't reach. Screen-sized passes follow (ScaleForPicture). Read each
-// frame: a change remakes the targets and outputs as a resize does.
+// window can't reach. native_supersampling multiplies it: 2x down to the
+// window is each window pixel's 2x2 average (one bilinear tap between four
+// texels), 1.5x a bilinear tap of a 1.5x grid. Screen-sized passes follow
+// (ScaleForPicture). Read each frame: a change remakes the targets and
+// outputs as a resize does.
 void ScaleRender(RasterOptions& o) {
-    const double s = REXCVAR_GET(native_view_render_scale);
+    const int32_t ss = REXCVAR_GET(native_supersampling);
+    const double s = REXCVAR_GET(native_view_render_scale) *
+                     (ss == 150 ? 1.5 : ss == 200 ? 2.0 : 1.0);
     if (s == 1.0) return;
     // Direct3D 12's largest 2D texture
     constexpr double kMaxSide = 16384;

@@ -344,6 +344,15 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the picture this many percent of its "
+    "size each way (after native_max_height) and scale it down to the window, smoothing the "
+    "venue's and the band's edges, which the game draws without anti-aliasing, hair and the "
+    "crowd's cut-out edges included. 150 asks about 2.3 times the GPU work, 200 four times. "
+    "100 = off. Applies from the next frame")
+    .range(100, 200)
+    .validator([](std::string_view v) { return v == "100" || v == "150" || v == "200"; });
+
 // read by src/Render/native_view.cpp and src/Test/test_server.cpp's captures (post_model.h's
 // PostOnlyFor)
 REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",

@@ -153,6 +153,8 @@ constexpr Choice kRenderers[] = {
 };
 
 constexpr Choice kNativeMsaa[] = {{"1", "Off"}, {"2", "Game's (2x)"}, {"4", "4x"}};
+// native_supersampling's: the picture drawn this many percent of its size each way
+constexpr Choice kSupersampling[] = {{"100", "Off"}, {"150", "1.5x"}, {"200", "2x"}};
 
 // the CRT output's (src/Groovy)
 constexpr Choice kCrtAspects[] = {
@@ -480,6 +482,11 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "Smooths jagged edges on the track, the HUD and the menus. Each step asks more "
               "of the graphics card."},
+    {.cvar = "native_supersampling", .category = kGraphics, .section = "Quality",
+     .label = "Supersampling", .widget = kCombo, .choices = kSupersampling,
+     .renderers = kWithNative,
+     .about = "Draws the picture larger and scales it down, smoothing the venue's and the "
+              "band's edges. 1.5x asks over twice the graphics card's work, 2x four times."},
     {.cvar = "swap_post_effect", .category = kGraphics, .section = "Quality",
      .label = "Anti-aliasing", .widget = kCombo, .choices = kAntiAliasing,
      .renderers = kWithEmulatedGpu,
