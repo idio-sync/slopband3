@@ -903,7 +903,7 @@ struct GraphicsTab {
 const std::set<std::string> kEveryRenderer = {
     "monitor", "fullscreen", "resolution", "frame_cap", "renderer",
     "background_fps", "disable_approximate_lights",
-    "debug_overlay", "force_self_shadow", "launcher_style"};
+    "debug_overlay", "force_self_shadow", "force_hair_physics", "launcher_style"};
 const std::set<std::string> kNativeRows = {
     "native_fill_window",       "native_view_msaa",        "native_anisotropic",
     "native_max_height",        "native_view_shadow_scale", "native_present_pacing",

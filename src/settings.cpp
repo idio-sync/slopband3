@@ -1064,6 +1064,12 @@ REXCVAR_DEFINE_BOOL(force_self_shadow, false, "Band3/Advanced/Graphics",
     "Characters far from the camera and the crowd still draw without them. Some of those "
     "shots may show shadow artifacts the game avoided there. Applies from the next shot");
 
+REXCVAR_DEFINE_BOOL(force_hair_physics, false, "Band3/Advanced/Graphics",
+    "Run the band's hair and cloth physics in every camera shot, also the far ones that hold "
+    "them still. Those shots then draw each band member at the detail its size on screen "
+    "picks, as the other shots do, instead of the lower detail they ask for. Applies from "
+    "the next shot");
+
 // Band3/Advanced/Native renderer
 
 REXCVAR_DEFINE_STRING(native_view_backend, "gpu", "Band3/Advanced/Native renderer",

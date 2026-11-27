@@ -515,6 +515,10 @@ constexpr Setting kSettings[] = {
      .label = "Self-shadows in every shot", .widget = kCheckbox,
      .about = "Characters shadow themselves in every camera shot, also the ones that turn it "
               "off. A few shots may show flaws the game avoided there."},
+    {.cvar = "force_hair_physics", .category = kGraphics, .section = "Effects",
+     .label = "Hair physics in every shot", .widget = kCheckbox,
+     .about = "Hair and clothes keep moving in the far camera shots that hold them still. "
+              "Those shots then draw the band in a little more detail."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",
