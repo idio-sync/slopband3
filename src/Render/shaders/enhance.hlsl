@@ -1,6 +1,8 @@
-// The native renderer's own picture enhancements, which RB3 doesn't draw:
-// PSFxaa (native_fxaa), edge smoothing over the venue's finished picture
-// before the HUD goes over it, with post.hlsl's VSFullscreen.
+// The native renderer's own picture enhancements, which RB3 doesn't draw,
+// with post.hlsl's VSFullscreen: PSFxaa (native_fxaa), edge smoothing over
+// the venue's finished picture before the HUD goes over it, and PSFlareTest
+// (native_flare_occlusion, flare_tests.h), the lens flares' visibility tests
+// against the world's depth.
 //
 // Registers follow SDL_gpu's layout as post.hlsl's do: pixel resources in
 // space2, pixel uniforms in space3.
@@ -17,15 +19,25 @@
 #define VK_SAMPLER
 #endif
 
-// t0 the picture, linear clamp
+// t0 the picture (PSFxaa) or the world's depth (PSFlareTest: kNearW / w,
+// 0 where nothing drew, in .r), linear clamp
 VK_SAMPLER VK_BINDING(0, 2) Texture2D<float4> color_tex : register(t0, space2);
 VK_SAMPLER VK_BINDING(0, 2) SamplerState color_sampler : register(s0, space2);
 
-VK_BINDING(0, 3) cbuffer AaUniforms : register(b0, space3) {
-    float4 target;  // w, h, 1 / w, 1 / h
+static const uint kMaxFlareTests = 64u;
+
+// one block for every entry point (gpu_view.cpp's EnhanceUniforms)
+VK_BINDING(0, 3) cbuffer EnhanceUniforms : register(b0, space3) {
+    float4 target;  // w, h, 1 / w, 1 / h: the picture's (PSFlareTest: the depth's)
     // x the sub-pixel blend's strength (0..1), y the edge threshold (of the
     // neighbourhood's brightest luma), z the threshold's floor
     float4 fxaa;
+    // x the tests (PSFlareTest draws one pixel each, in a row)
+    float4 flare_info;
+    // each test's pixels in the picture, [x0, x1) x [y0, y1) (SV_Position's
+    // pixel edges), and in .x the depth the flare is at (kNearW / w)
+    float4 flare_rect[kMaxFlareTests];
+    float4 flare_depth[kMaxFlareTests];
 };
 
 struct EnhanceIn {
@@ -131,4 +143,32 @@ float4 PSFxaa(EnhanceIn i) : SV_Target0 {
     if (horizontal) out_uv.y += blend * across;
     else out_uv.x += blend * across;
     return float4(color_tex.SampleLevel(color_sampler, out_uv, 0.0).rgb, middle.a);
+}
+
+// A lens flare's test (DxRnd::DoPointTests' query, drawn with ZFunc GREATER
+// against the world's reversed depth): the share of its pixels where nothing
+// nearer than the flare drew. Up to 16 x 16 of them are sampled, spread
+// evenly over its pixels in the picture; those off the picture aren't counted
+// (the game's answer counts only those on its screen). One pixel each, test k
+// at x = k.
+float4 PSFlareTest(EnhanceIn i) : SV_Target0 {
+    const uint k = uint(i.pos.x);
+    if (k >= min(uint(flare_info.x), kMaxFlareTests)) return float4(0.0, 0.0, 0.0, 1.0);
+    const float4 r = flare_rect[k];
+    const float at = flare_depth[k].x;
+    const int2 size_px = int2(target.xy);
+    const int2 lo = max(int2(floor(r.xy)), int2(0, 0));
+    const int2 hi = min(int2(ceil(r.zw)), size_px);
+    if (any(hi <= lo)) return float4(0.0, 0.0, 0.0, 1.0);
+    const int2 span = hi - lo;
+    const int2 n = min(span, int2(16, 16));
+    uint visible = 0u;
+    [loop] for (int y = 0; y < n.y; y++) {
+        [loop] for (int x = 0; x < n.x; x++) {
+            const int2 p = lo + int2((float2(x, y) + 0.5) * float2(span) / float2(n));
+            // nearer is larger; nothing drew is 0
+            if (color_tex.Load(int3(min(p, size_px - 1), 0)).r < at) visible++;
+        }
+    }
+    return float4(float(visible) / float(n.x * n.y), 0.0, 0.0, 1.0);
 }

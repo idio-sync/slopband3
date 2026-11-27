@@ -555,6 +555,10 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "The camera's glow, focus blur and motion blur. Off is quicker on a slower "
               "graphics card; the venue's colours, spotlights and smoke stay."},
+    {.cvar = "native_flare_occlusion", .category = kGraphics, .section = "Effects",
+     .label = "Hide lens flares behind things", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Lens flares dim or hide behind the band and the set, as on a console, a frame "
+              "or two late."},
     {.cvar = "native_bloom", .category = kGraphics, .section = "Effects",
      .label = "Bloom", .widget = kCheckbox, .renderers = kWithNative,
      .about = "The glow around bright lights, with bloom, depth of field and motion blur on."},

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "src/Render/flare_tests.h"
 #include "src/Render/gamma_ramp.h"
 #include "src/Render/post_params.h"
 
@@ -754,6 +755,10 @@ struct FrameCapture {
     // the back buffer's meshes the band and the crowds drew (MeshOwner); a
     // composed frame has its world frame's; none in old captures
     std::vector<MeshOwner> mesh_owners;
+    // native_flare_occlusion: the lens flares' tests DoPointTests drew this
+    // frame (flare_tests.h), in order; a composed frame has its world frame's.
+    // Not saved: none in loaded captures.
+    std::vector<FlareTest> flare_tests;
     // CaptureProfile's counts on the game's thread from the previous frame's
     // end to this one's (so Present's hook time is the previous frame's), in
     // Hook order, and the game's frame time Present to Present. A composed

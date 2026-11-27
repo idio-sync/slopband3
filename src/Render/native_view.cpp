@@ -1270,6 +1270,7 @@ class Renderer {
                 o.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
                 o.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
                 o.fxaa = REXCVAR_GET(native_fxaa);
+                o.flare_occlusion = REXCVAR_GET(native_flare_occlusion);
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
@@ -1784,6 +1785,8 @@ class Renderer {
         eo.post_history = nullptr;
         eo.msaa = 1;
         eo.velocity = false;
+        // the game's flare tests are of the window's camera, not the eyes'
+        eo.flare_occlusion = false;
         // bloom as set (native_post_effects, native_bloom)
         eo.post_only = post::kPostXfm;
         if (REXCVAR_GET(native_post_effects) && REXCVAR_GET(native_bloom))

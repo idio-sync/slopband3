@@ -344,6 +344,14 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_flare_occlusion, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim "
+    "the lens flares behind characters and the set, as a 360 does, measuring each flare's "
+    "visibility tests against the native renderer's depth. The answers are a frame or two late, "
+    "so a flare fades a little behind what passes in front of it. Needs the enhance shaders "
+    "(tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and leaves the "
+    "flares as before. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_fxaa, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): smooth the venue's and the band's edges with "
     "FXAA, over the finished picture before the HUD, tracks and menus go over it (they keep "

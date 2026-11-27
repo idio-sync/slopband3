@@ -2602,6 +2602,9 @@ void LogGammaIfChanged(const GammaRamp& g) {
 // HoldIfRequested after unlocking), or null while capture is off
 std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
     State& s = S();
+    // the lens flares' tests since the last frame (taken either way, so they
+    // don't pile up while capture is off)
+    std::vector<FlareTest> flare_tests = TakeFlareTests();
     // passes close within the frame they start in
     if (s.open.tex) DropOpenPass(s);
     const uint64_t game_frame = s.game_frame++;
@@ -2640,6 +2643,7 @@ std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
     s.building->game_frame = game_frame;
     s.building->world_frame = game_frame;
     s.building->cost = cost;
+    s.building->flare_tests = std::move(flare_tests);
     s.building->gamma = ReadDisplayGamma();
     LogGammaIfChanged(s.building->gamma);
     if (const Guest g{base}; const uint32_t rnd = g.U32(kDrawModeHolder)) {

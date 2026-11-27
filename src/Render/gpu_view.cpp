@@ -16,8 +16,9 @@
 #include "src/Render/shaders/mips_shaders.gen.h"
 #include "src/Render/shaders/post_shaders.gen.h"
 #include "src/Render/shaders/velocity_shaders.gen.h"
-// enhance.hlsl's (native_fxaa): drawn once tools/shaders/build_shaders.py has
-// made the header; without it the settings that need them do nothing
+// enhance.hlsl's (native_fxaa, native_flare_occlusion): drawn once
+// tools/shaders/build_shaders.py has made the header; without it the settings
+// that need them do nothing
 #if __has_include("src/Render/shaders/enhance_shaders.gen.h")
 #include "src/Render/shaders/enhance_shaders.gen.h"
 #define BAND3_ENHANCE_SHADERS 1
@@ -74,6 +75,18 @@ namespace band3::render {
 namespace {
 
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+// enhance.hlsl's EnhanceUniforms, every entry point's
+constexpr uint32_t kMaxFlareTests = 64;
+struct EnhanceUniforms {
+    float target[4];
+    float fxaa[4];
+    float flare_info[4];
+    float flare_rect[kMaxFlareTests][4];
+    float flare_depth[kMaxFlareTests][4];
+};
+static_assert(sizeof(EnhanceUniforms) == (3 + 2 * kMaxFlareTests) * 16,
+              "EnhanceUniforms is float4s, as HLSL packs it");
 // the CRT output's picture's width (GpuRenderer::RequestCrt; crt_picture.h's
 // kCrtWidth); its height is the request's
 constexpr uint32_t kCrtW = 720;
@@ -729,6 +742,11 @@ struct GpuRenderer::Impl {
         SDL_GPUTransferBuffer* readback = nullptr;
         uint32_t readback_size = 0;
         bool read_back = false;
+        // native_flare_occlusion: the last frame's lens-flare tests and their
+        // shares (PSFlareTest's row, read back with it), ready once `fence`
+        // has signalled (ReadFlares)
+        SDL_GPUTransferBuffer* flare_readback = nullptr;
+        std::vector<FlareTest> flare_tests;
     };
     Output outputs[kSlots];
     uint64_t output_generations = 0;
@@ -1027,6 +1045,15 @@ struct GpuRenderer::Impl {
     SDL_GPUGraphicsPipeline* fxaa_pipeline = nullptr;
     bool fxaa_missing_logged = false;
     bool EnsureAa();
+    // enhance.hlsl's lens-flare tests (RasterOptions::flare_occlusion): a
+    // row of kMaxFlareTests shares, read back per output (ReadFlares)
+    SDL_GPUShader* flare_shader = nullptr;
+    SDL_GPUGraphicsPipeline* flare_pipeline = nullptr;
+    SDL_GPUTexture* flare_tex = nullptr;
+    bool flare_missing_logged = false;
+    // an output's tests' shares once its fence has signalled, to
+    // SetFlareResults (under `mutex`)
+    void ReadFlares(Output& out);
     // relayout's: the window frame's picture at its resolve (the world, before
     // the overlay), and the CRT view's picture through the gamma ramp, at the
     // frame's size
@@ -1590,6 +1617,24 @@ bool GpuRenderer::Impl::Create() {
                              sizeof(kFxaaPixelDxbc), kFxaaPixelSpirv, sizeof(kFxaaPixelSpirv),
                              "PSFxaa", 1, 0, 1);
     if (fxaa_shader) fxaa_pipeline = MakeFullscreenPipeline(fxaa_shader, "FXAA");
+    flare_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kFlareTestPixelDxbc,
+                              sizeof(kFlareTestPixelDxbc), kFlareTestPixelSpirv,
+                              sizeof(kFlareTestPixelSpirv), "PSFlareTest", 1, 0, 1);
+    if (flare_shader) flare_pipeline = MakeFullscreenPipeline(flare_shader, "lens flare tests");
+    if (flare_pipeline) {
+        SDL_GPUTextureCreateInfo ti{};
+        ti.type = SDL_GPU_TEXTURETYPE_2D;
+        ti.format = kColorFormat;
+        ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        ti.width = kMaxFlareTests;
+        ti.height = 1;
+        ti.layer_count_or_depth = 1;
+        ti.num_levels = 1;
+        flare_tex = SDL_CreateGPUTexture(device, &ti);
+        if (!flare_tex)
+            REXLOG_WARN("native view gpu: no target for the lens flares' tests ({})",
+                        SDL_GetError());
+    }
 #endif
     // Direct3D 12 and Vulkan both should
     depth_sampled = SDL_GPUTextureSupportsFormat(
@@ -1745,10 +1790,13 @@ void GpuRenderer::Impl::Release(bool stop_video) {
              {resolve_pipeline, downsample_pipeline, blur_pipeline, glare_pipeline,
               composite_pipeline, composite_history_pipeline, velocity_pipeline, gamma_pipeline,
               gamma_alpha_pipeline, velocity_object_pipelines[0], velocity_object_pipelines[1],
-              velocity_object_pipelines[2], mip_pipeline, crt_pipeline, fxaa_pipeline})
+              velocity_object_pipelines[2], mip_pipeline, crt_pipeline, fxaa_pipeline,
+              flare_pipeline})
             if (p) SDL_ReleaseGPUGraphicsPipeline(device, p);
         if (crt_shader) SDL_ReleaseGPUShader(device, crt_shader);
         if (fxaa_shader) SDL_ReleaseGPUShader(device, fxaa_shader);
+        if (flare_shader) SDL_ReleaseGPUShader(device, flare_shader);
+        if (flare_tex) SDL_ReleaseGPUTexture(device, flare_tex);
         ReleaseCrt();
         for (SDL_GPUShader*& sh : pixel_variants) {
             if (sh) SDL_ReleaseGPUShader(device, sh);
@@ -1823,6 +1871,9 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     crt_pipeline = nullptr;
     fxaa_shader = nullptr;
     fxaa_pipeline = nullptr;
+    flare_shader = nullptr;
+    flare_pipeline = nullptr;
+    flare_tex = nullptr;
     ReleaseCrt();  // released above: forgets them
     mip_vertex_shader = mip_shader = nullptr;
     mip_pipeline = nullptr;
@@ -2953,6 +3004,24 @@ bool GpuRenderer::Impl::EnsureTargets(uint32_t w, uint32_t h) {
     return true;
 }
 
+void GpuRenderer::Impl::ReadFlares(Output& out) {
+    if (out.flare_tests.empty() || !out.flare_readback) return;
+    const auto* px =
+        static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, out.flare_readback, false));
+    if (!px) {
+        out.flare_tests.clear();
+        return;
+    }
+    // each test's share in its pixel's red byte
+    float visible[kMaxFlareTests];
+    const size_t n = std::min<size_t>(out.flare_tests.size(), kMaxFlareTests);
+    for (size_t k = 0; k < n; k++) visible[k] = float(px[k * 4]) / 255.0f;
+    SDL_UnmapGPUTransferBuffer(device, out.flare_readback);
+    SetFlareResults(std::span<const FlareTest>(out.flare_tests.data(), n),
+                    std::span<const float>(visible, n));
+    out.flare_tests.clear();
+}
+
 bool GpuRenderer::Impl::EnsureAa() {
     if (aa) return true;
     SDL_GPUTextureCreateInfo ti{};
@@ -3801,6 +3870,7 @@ void GpuRenderer::Impl::ReleaseOutputs() {
             ReleaseFence(out);
             if (out.texture) SDL_ReleaseGPUTexture(device, out.texture);
             if (out.readback) SDL_ReleaseGPUTransferBuffer(device, out.readback);
+            if (out.flare_readback) SDL_ReleaseGPUTransferBuffer(device, out.flare_readback);
         }
         if (output_readback) SDL_ReleaseGPUTransferBuffer(device, output_readback);
     }
@@ -5554,10 +5624,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
             if (!EnsureAa()) return;
             MarkTime(cmd, gpu_timing::kComposite);
-            struct {
-                float target[4];
-                float fxaa[4];
-            } u{};
+            EnhanceUniforms u{};
             u.target[0] = float(width);
             u.target[1] = float(height);
             u.target[2] = 1.0f / float(width);
@@ -5581,6 +5648,94 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             const SDL_GPUTextureLocation from{aa, 0, 0, 0, 0, 0};
             const SDL_GPUTextureLocation to{color, 0, 0, 0, 0, 0};
             SDL_CopyGPUTextureToTexture(copy, &from, &to, width, height, 1, false);
+            SDL_EndGPUCopyPass(copy);
+        };
+
+        // native_flare_occlusion: the frame's lens-flare tests (flare_tests.h)
+        // against the world's depth as the world left it, before the overlay
+        // draws over it; PSFlareTest's row into flare_tex, read back into the
+        // output's own buffer (ReadFlares). The window's frames only, which
+        // the game's tests are of: not VR's eyes, the CRT's view or the HUD
+        // panel, nor a frame showing a kept picture (its depth isn't that one's)
+        auto flare_pass = [&] {
+            if (!o.flare_occlusion || frame.flare_tests.empty() || hud || crt_now || view ||
+                slot < 0 || o.view != RasterView::kFinal || !depth_sampled)
+                return;
+            if (!flare_pipeline || !flare_tex) {
+                if (!std::exchange(flare_missing_logged, true))
+                    REXLOG_WARN("native view gpu: native_flare_occlusion is on, but {}; the "
+                                "flares aren't hidden",
+                                BAND3_ENHANCE_SHADERS
+                                    ? "its pipeline or target wasn't made"
+                                    : "this build has no enhance shaders (run "
+                                      "tools/shaders/build_shaders.py enhance.hlsl)");
+                return;
+            }
+            Output& out = outputs[slot];
+            const PostParams& cam = frame.post;
+            EnhanceUniforms u{};
+            u.target[0] = float(width);
+            u.target[1] = float(height);
+            u.target[2] = 1.0f / float(width);
+            u.target[3] = 1.0f / float(height);
+            uint32_t n = 0;
+            out.flare_tests.clear();
+            for (const FlareTest& t : frame.flare_tests) {
+                if (n == kMaxFlareTests) break;
+                if (!(t.screen_w > 0) || !(t.screen_h > 0)) continue;
+                const float at = FlareDepth(t.z, cam.cam_near, cam.cam_far, cam.cam_zrange[0],
+                                            cam.cam_zrange[1]);
+                if (!(at > 0)) continue;
+                // the game's screen is the picture's middle 16:9 (overlay_edge
+                // its edge in clip units): pixel edges, centres at whole numbers
+                auto px = [&](float v, float size, float edge, float to) {
+                    const float u01 = (v + 0.5f) / size;
+                    return (0.5f + (u01 - 0.5f) * edge) * to;
+                };
+                u.flare_rect[n][0] = px(t.x0, t.screen_w, o.overlay_edge[0], float(width));
+                u.flare_rect[n][1] = px(t.y0, t.screen_h, o.overlay_edge[1], float(height));
+                u.flare_rect[n][2] = px(t.x1, t.screen_w, o.overlay_edge[0], float(width));
+                u.flare_rect[n][3] = px(t.y1, t.screen_h, o.overlay_edge[1], float(height));
+                // a point's one pixel stays one
+                if (u.flare_rect[n][2] - u.flare_rect[n][0] < 1.0f)
+                    u.flare_rect[n][2] = u.flare_rect[n][0] + 1.0f;
+                if (u.flare_rect[n][3] - u.flare_rect[n][1] < 1.0f)
+                    u.flare_rect[n][3] = u.flare_rect[n][1] + 1.0f;
+                u.flare_depth[n][0] = at;
+                out.flare_tests.push_back(t);
+                n++;
+            }
+            if (!n) return;
+            u.flare_info[0] = float(n);
+            if (!out.flare_readback) {
+                SDL_GPUTransferBufferCreateInfo tbi{};
+                tbi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+                tbi.size = kMaxFlareTests * 4;
+                out.flare_readback = SDL_CreateGPUTransferBuffer(device, &tbi);
+                if (!out.flare_readback) {
+                    out.flare_tests.clear();
+                    return;
+                }
+            }
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = flare_tex;
+            ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
+            SDL_BindGPUGraphicsPipeline(rp, flare_pipeline);
+            const SDL_GPUTextureSamplerBinding tb{depth, linear_sampler};
+            SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+            SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+            SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+            SDL_EndGPURenderPass(rp);
+            SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+            SDL_GPUTextureRegion src{};
+            src.texture = flare_tex;
+            src.w = kMaxFlareTests;
+            src.h = 1;
+            src.d = 1;
+            SDL_GPUTextureTransferInfo dst{out.flare_readback, 0, kMaxFlareTests, 1};
+            SDL_DownloadFromGPUTexture(copy, &src, &dst);
             SDL_EndGPUCopyPass(copy);
         };
 
@@ -5621,6 +5776,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 resolved = true;
                 return true;
             }
+            // the world's depth complete: the lens flares' tests against it
+            if (!shows_kept) flare_pass();
             // Multisampled, the overlay's start reads the post buffer directly
             // and resolves into `color`, so no copy is needed
             if (shows_kept && overlay_samples > 1) {
@@ -6669,6 +6826,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                                                                submitted).count();
         // a pre pass's timings are read with its frame's
         if (!pre_pass) ReadTimes(slot >= 0 ? slot : kSlots, st);
+        if (slot >= 0 && !pre_pass) ReadFlares(outputs[slot]);
         if (view) st.ms = ms_since(view_start);
     }
     const auto evict_start = Clock::now();
@@ -6882,6 +7040,7 @@ bool GpuRenderer::OutputDone(int slot, GpuStats* times) {
     if (!SDL_QueryGPUFence(impl_->device, o.fence)) return false;
     impl_->ReleaseFence(o);
     if (times) impl_->ReadTimes(slot, *times);
+    impl_->ReadFlares(o);
     return true;
 }
 

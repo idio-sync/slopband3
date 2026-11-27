@@ -149,7 +149,10 @@ SHADERS = [
     # header exists), drawn with post.hlsl's VSFullscreen
     ("enhance.hlsl", "enhance_shaders.gen.h", [
         ("kFxaaPixel", "PSFxaa", "ps_5_1", "ps_6_0",
-         {("ubos", "AaUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+         {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+        # the lens flares' tests: the world's depth in t0
+        ("kFlareTestPixel", "PSFlareTest", "ps_5_1", "ps_6_0",
+         {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
     ]),
     # a texture pass's mips, each level from the one above as SDL's blits
     # make them

@@ -164,6 +164,10 @@ struct RasterOptions {
     // native_fxaa: FXAA over the world's resolved picture, before the overlay
     // (the GPU backend's enhance.hlsl; the CPU leaves it out)
     bool fxaa = false;
+    // native_flare_occlusion: the frame's lens-flare tests measured against
+    // the world's depth for the window's frames (the GPU backend's
+    // enhance.hlsl; flare_tests.h)
+    bool flare_occlusion = false;
     // native_fill_window: the game's 16:9 edge in clip x and y (OverlayEdge).
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.
