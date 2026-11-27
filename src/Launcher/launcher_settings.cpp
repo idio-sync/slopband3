@@ -523,6 +523,9 @@ constexpr Setting kSettings[] = {
      .label = "Full-detail band", .widget = kCheckbox,
      .about = "The band keeps its full detail however far from the camera it is, its "
               "self-shadows too, and its hair keeps moving in the far shots."},
+    {.cvar = "force_crowd_detail", .category = kGraphics, .section = "Effects",
+     .label = "Sharp crowd", .widget = kCheckbox,
+     .about = "The flat crowd is drawn from sharper pictures in the venues that blur it."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",

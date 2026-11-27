@@ -1078,6 +1078,10 @@ REXCVAR_DEFINE_BOOL(force_band_detail, false, "Band3/Advanced/Graphics",
     "keeps moving in those shots. Takes effect at once; a shot's own request from the next "
     "shot");
 
+REXCVAR_DEFINE_BOOL(force_crowd_detail, false, "Band3/Advanced/Graphics",
+    "Draw the flat crowd (most of it) from its sharpest picture of each crowd member, "
+    "256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once");
+
 // Band3/Advanced/Native renderer
 
 REXCVAR_DEFINE_STRING(native_view_backend, "gpu", "Band3/Advanced/Native renderer",

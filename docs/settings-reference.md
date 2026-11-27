@@ -147,6 +147,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `force_self_shadow`<br>Self-shadows in every shot | `false` | `true`, `false` | Draw the band's self-shadows in every camera shot, also the ones that turn them off. Characters far from the camera (unless force_band_detail) and the crowd still draw without them. Some of those shots may show shadow artifacts the game avoided there. Applies from the next shot |
 | `force_hair_physics`<br>Hair physics in every shot | `false` | `true`, `false` | Run the band's hair and cloth physics in every camera shot, also the far ones that hold them still. Those shots then draw each band member at the detail its size on screen picks, as the other shots do, instead of the lower detail they ask for. Applies from the next shot |
 | `force_band_detail`<br>Full-detail band | `false` | `true`, `false` | Draw the band at full detail however far from the camera they are: the game swaps in simpler meshes for far members, and in the far shots that ask for them. Far members then also get their self-shadows (with force_self_shadow, in every shot), and their hair keeps moving in those shots. Takes effect at once; a shot's own request from the next shot |
+| `force_crowd_detail`<br>Sharp crowd | `false` | `true`, `false` | Draw the flat crowd (most of it) from its sharpest picture of each crowd member, 256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once |
 
 ### Timing
 

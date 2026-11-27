@@ -9,11 +9,17 @@
 // forced LOD is cleared in BandCamShot::StartAnim's hook (graphics.cpp).
 // Nothing else reads it (CharacterTest's debug text aside); the crowd are
 // plain Characters and keep theirs.
+//
+// force_crowd_detail: WorldCrowd::DrawShowing draws each kind of crowd member
+// into a picture, then the crowd's cards from it (SetMatAndCameraLod); the
+// crowd's lod (a venue's, 0 to 2) picks which of three: 256x512, 128x256 or
+// 64x128, made once for every crowd. While it draws, its lod reads 0.
 
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <cstdint>
 #include "generated/band3_init.h"
+#include "src/Hooks/detail.h"
 #include "src/settings.h"
 
 extern "C" void __imp__BandCharacter__ComputeScreenSize(PPCContext& ctx, uint8_t* base);
@@ -24,3 +30,24 @@ extern "C" REX_FUNC(BandCharacter__ComputeScreenSize)
     constexpr double kLargerThanAnyLod = 1.0e9;
     if (REXCVAR_GET(force_band_detail) && ctx.f1.f64 > 0) ctx.f1.f64 = kLargerThanAnyLod;
 }
+
+namespace band3::detail {
+
+namespace {
+// WorldCrowd (RndDrawable first, at 0): its mLod
+constexpr uint32_t kCrowd_Lod = 0x68;
+}  // namespace
+
+int32_t BeginCrowdDraw(uint8_t* base, uint32_t crowd) {
+    if (!REXCVAR_GET(force_crowd_detail) || !crowd) return -1;
+    const int32_t had = static_cast<int32_t>(REX_LOAD_U32(crowd + kCrowd_Lod));
+    if (had <= 0) return -1;
+    REX_STORE_U32(crowd + kCrowd_Lod, 0);
+    return had;
+}
+
+void EndCrowdDraw(uint8_t* base, uint32_t crowd, int32_t had) {
+    if (had > 0) REX_STORE_U32(crowd + kCrowd_Lod, uint32_t(had));
+}
+
+}  // namespace band3::detail
