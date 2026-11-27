@@ -73,6 +73,9 @@ REXCVAR_DECLARE(int32_t, native_max_height);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
 REXCVAR_DECLARE(bool, native_post_effects);
+REXCVAR_DECLARE(bool, native_bloom);
+REXCVAR_DECLARE(bool, native_depth_of_field);
+REXCVAR_DECLARE(bool, native_motion_blur);
 REXCVAR_DECLARE(bool, native_fill_window);
 
 // Band3/Graphics/CRT

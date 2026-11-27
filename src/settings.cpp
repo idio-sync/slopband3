@@ -353,6 +353,21 @@ REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_bloom, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's bloom "
+    "(the glow around bright lights) and glare. Off leaves them out and keeps depth of field "
+    "and motion blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_depth_of_field, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's depth "
+    "of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion "
+    "blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_motion_blur, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's motion "
+    "blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth "
+    "of field. The venues' own trails stay. Applies from the next frame");
+
 // Band3/Graphics/CRT: the picture and sound streamed to a MiSTer running the Groovy_MiSTer
 // core, for a CRT TV (src/Groovy/groovy_sender.h); native renderer only
 

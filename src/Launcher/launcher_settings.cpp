@@ -544,6 +544,16 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "The camera's glow, focus blur and motion blur. Off is quicker on a slower "
               "graphics card; the venue's colours, spotlights and smoke stay."},
+    {.cvar = "native_bloom", .category = kGraphics, .section = "Effects",
+     .label = "Bloom", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The glow around bright lights, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_depth_of_field", .category = kGraphics, .section = "Effects",
+     .label = "Depth of field", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "What's out of focus is blurred, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_motion_blur", .category = kGraphics, .section = "Effects",
+     .label = "Motion blur", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The camera's motion blur, with bloom, depth of field and motion blur on. The "
+              "venues' own trails stay."},
     // on Linux the upload path (native_upload_pipeline, on by default) never
     // draws the world ahead, so the two rows would do nothing there
     {.cvar = "native_world_ahead_auto", .category = kGraphics, .section = "Performance",

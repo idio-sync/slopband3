@@ -1265,10 +1265,8 @@ class Renderer {
                 o.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
                 o.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
                 // off: no bloom, DOF or motion blur (the velocity pass and
-                // its object meshes too)
-                const bool post_effects = REXCVAR_GET(native_post_effects);
-                o.post_only = post::PostOnlyFor(post_effects);
-                o.velocity = post_effects;
+                // its object meshes too); each of them can be off alone
+                CameraEffectsFor(o);
                 // drawn frame after frame, so these have the frames before
                 o.trails = true;
                 o.post_history = &post_history_;
@@ -1780,7 +1778,10 @@ class Renderer {
         eo.post_history = nullptr;
         eo.msaa = 1;
         eo.velocity = false;
-        eo.post_only = post::kPostXfm | post::kPostBloom | post::kPostGlare;
+        // bloom as set (native_post_effects, native_bloom)
+        eo.post_only = post::kPostXfm;
+        if (REXCVAR_GET(native_post_effects) && REXCVAR_GET(native_bloom))
+            eo.post_only |= post::kPostBloom | post::kPostGlare;
         eo.part = BackBufferPart::kEyes;
         // the HUD panel's draws from post_boundary on, or all of them for a
         // frame the eyes can't see (no DoPostProcess, no world camera): the
@@ -3530,6 +3531,15 @@ void ScaleForPicture(RasterOptions& o) {
                          ? float(o.height) / float(post::kGameHeight)
                          : 1.0f;
     o.shadow_scale = float(REXCVAR_GET(native_view_shadow_scale));
+}
+
+void CameraEffectsFor(RasterOptions& o) {
+    const bool on = REXCVAR_GET(native_post_effects);
+    const bool motion_blur = REXCVAR_GET(native_motion_blur);
+    o.post_only = post::PostOnlyFor(on, REXCVAR_GET(native_bloom),
+                                    REXCVAR_GET(native_depth_of_field), motion_blur);
+    // no motion blur, no velocity pass (and its object meshes)
+    o.velocity = on && motion_blur;
 }
 
 std::string NativePresentedPicture(std::vector<uint32_t>& rgba, uint32_t& width,

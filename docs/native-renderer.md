@@ -39,7 +39,9 @@ In Settings > Display and Settings > Graphics:
   with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
 - **Render size cap** (`native_max_height`, 0): the most lines drawn; a taller window's picture
   is scaled up. 0 draws at the window's size.
-- **Bloom, depth of field, motion blur** (`native_post_effects`, on).
+- **Bloom, depth of field, motion blur** (`native_post_effects`, on), and with it on each of them
+  alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
+  blur** (`native_motion_blur`), all on.
 - **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
   RB3 does).
 - **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`): **Auto** (the default)
