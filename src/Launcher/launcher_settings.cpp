@@ -486,6 +486,10 @@ constexpr Setting kSettings[] = {
      .label = "Edge smoothing (FXAA)", .widget = kCheckbox, .renderers = kWithNative,
      .about = "Smooths the venue's and the band's edges, which the game leaves jagged. "
               "Nearly free; a little softer."},
+    {.cvar = "native_less_banding", .category = kGraphics, .section = "Quality",
+     .label = "Less colour banding", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smoother gradients in smoke, haze, glows and dark fades, for a little more "
+              "graphics memory."},
     {.cvar = "native_supersampling", .category = kGraphics, .section = "Quality",
      .label = "Supersampling", .widget = kCombo, .choices = kSupersampling,
      .renderers = kWithNative,

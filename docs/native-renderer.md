@@ -47,6 +47,8 @@ In Settings > Display and Settings > Graphics:
   without it.
 - **Edge smoothing (FXAA)** (`native_fxaa`, off): smooths the venue's and band's edges for well
   under a millisecond of GPU work, a little softer.
+- **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
+  and the picture dithered, for smoother smoke, haze, glows and dark fades.
 - **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
   each way and scaled down, which smooths the venue's and band's edges too. 2x is four times
   the GPU work.

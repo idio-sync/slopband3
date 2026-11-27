@@ -75,6 +75,10 @@ namespace band3::render {
 namespace {
 
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+// native_less_banding's `scene` (RasterOptions::less_banding): 16 bits a
+// channel, clamped 0-1 as the 8-bit one is, so blending is the same but each
+// layer's rounding much finer
+constexpr SDL_GPUTextureFormat kWideFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM;
 
 // enhance.hlsl's EnhanceUniforms, every entry point's
 constexpr uint32_t kMaxFlareTests = 64;
@@ -630,6 +634,12 @@ struct GpuRenderer::Impl {
     SDL_GPUTexture* scene = nullptr;
     SDL_GPUTexture* color = nullptr;
     SDL_GPUTexture* depth = nullptr;
+    // `scene` in kWideFormat (EnsureSceneFormat), and whether the device can
+    // draw and sample that
+    bool scene_wide = false;
+    bool wide_supported = false;
+    bool EnsureSceneFormat(bool wide);
+    SDL_GPUTextureFormat SceneFormat() const { return scene_wide ? kWideFormat : kColorFormat; }
     // The overlay's multisampled targets (soft_raster.h's OverlaySamples):
     // colour, resolved into `color` as each pass ends (the samples' mean, as
     // RB3's EndTiling), and its own depth, leaving the world's intact. SDL
@@ -675,6 +685,7 @@ struct GpuRenderer::Impl {
     struct Scratch {
         SDL_GPUTexture* texture = nullptr;
         uint32_t w = 0, h = 0;
+        SDL_GPUTextureFormat format = kColorFormat;
     };
     Scratch spot_scratch, light_scratch, soft_scratch, pre_scratch;
     // The frame's targets above (every one ReleaseTargets lets go of) as
@@ -688,6 +699,7 @@ struct GpuRenderer::Impl {
     // (a size the window had) is let go.
     struct FrameTargets {
         SDL_GPUTexture *scene = nullptr, *color = nullptr, *depth = nullptr;
+        bool scene_wide = false;
         SDL_GPUTexture *color_ms = nullptr, *depth_ms = nullptr;
         uint32_t ms_samples = 1, ms_w = 0, ms_h = 0;
         SDL_GPUTexture *behind = nullptr, *graded = nullptr, *aa = nullptr;
@@ -721,6 +733,7 @@ struct GpuRenderer::Impl {
         SDL_GPUTexture* tex = nullptr;
         uint32_t w = 0, h = 0;
         uint64_t game_frame = 0;
+        SDL_GPUTextureFormat format = kColorFormat;
     };
     PostBuffer post_buffer;
     // RasterOptions::pre_buffer: the last refracting world frame's scene
@@ -1138,9 +1151,10 @@ struct GpuRenderer::Impl {
     // `pixel`: PSMain's, or PSSpotCone's or PSSoftParticle's in its place;
     // `samples` the target's (the overlay's multisampled one, or 1)
     // `variant`: PSMain's variant (MeshVariantFor), -1 PSMain itself
+    // `wide`: into the kWideFormat scene (native_less_banding)
     SDL_GPUGraphicsPipeline* Pipeline(int blend, const DepthRules& rules, AlphaMode alpha,
                                       CullWinding cull, PixelKind pixel = PixelKind::kMesh,
-                                      uint32_t samples = 1, int variant = -1);
+                                      uint32_t samples = 1, int variant = -1, bool wide = false);
     // PSOverlayStart's, into the overlay's targets at `samples`: depth
     // written, not tested; without `depth`, depth left alone (the pass clears
     // it)
@@ -1165,7 +1179,8 @@ struct GpuRenderer::Impl {
     bool EnsureHistory(uint32_t w, uint32_t h);
     void ReleaseHistory();
     // emptied (game_frame 0) if made again
-    bool EnsureKept(PostBuffer& b, uint32_t w, uint32_t h);
+    bool EnsureKept(PostBuffer& b, uint32_t w, uint32_t h,
+                    SDL_GPUTextureFormat format = kColorFormat);
     void ReleaseKept(PostBuffer& b);
     void ReleaseTargets();
     // the frame's targets for spare_targets' and back (FrameTargets); and
@@ -1175,7 +1190,8 @@ struct GpuRenderer::Impl {
     // makes every pipeline a frame can ask for (the overlay's at
     // DeviceSamples(overlay_samples)) and the usual upload buffer, so no
     // frame stalls on them; with `hud`, PrewarmHud's too
-    void Prewarm(uint32_t overlay_samples, bool hud);
+    // `wide`: the kWideFormat scene's world pipelines too (native_less_banding)
+    void Prewarm(uint32_t overlay_samples, bool hud, bool wide = false);
     // VR's HUD panel's pipelines (AlphaMode::kCoverage, single-sampled
     // without PSMain's variants and at the overlay's samples), which other
     // frames never ask for
@@ -1196,7 +1212,8 @@ struct GpuRenderer::Impl {
     static constexpr uint32_t kWarmHeapPairs = 24;
     std::atomic<bool> pools_warm{false};
     bool EnsureTargets(uint32_t w, uint32_t h);
-    bool EnsureScratch(Scratch& s, uint32_t w, uint32_t h);
+    bool EnsureScratch(Scratch& s, uint32_t w, uint32_t h,
+                       SDL_GPUTextureFormat format = kColorFormat);
     // grows `b` to hold `bytes`, losing its contents
     bool Reserve(Buffer& b, SDL_GPUBufferUsageFlags usage, uint32_t bytes);
     void ReleaseBuffer(Buffer& b);
@@ -1644,6 +1661,13 @@ bool GpuRenderer::Impl::Create() {
         REXLOG_WARN("native view gpu: the device can't sample a D32 depth buffer; the scene's "
                     "depth reads as 0, post-processing has no depth of field, the "
                     "spotlights' cones aren't drawn and the soft particles don't fade");
+    // native_less_banding's 16-bit scene, drawn into and sampled
+    wide_supported = SDL_GPUTextureSupportsFormat(
+        device, kWideFormat, SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    if (!wide_supported)
+        REXLOG_WARN("native view gpu: the device can't draw a 16-bit RGBA target; "
+                    "native_less_banding draws the venue at 8 bits");
     // shadow depth is drawn as a colour and read by Load (Direct3D 12 and
     // Vulkan both should support it)
     shadow_maps = SDL_GPUTextureSupportsFormat(
@@ -1901,9 +1925,10 @@ void GpuRenderer::Impl::Release(bool stop_video) {
 SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules& rules,
                                                      AlphaMode alpha, CullWinding cull,
                                                      PixelKind pixel, uint32_t samples,
-                                                     int variant) {
-    const int key = (variant + 1) << 15 | SampleBits(samples) << 13 | int(pixel) << 11 |
-                    int(cull) << 9 | int(alpha) << 6 | blend << 3 | rules.Key();
+                                                     int variant, bool wide) {
+    const int key = (wide ? 1 << 20 : 0) | (variant + 1) << 15 | SampleBits(samples) << 13 |
+                    int(pixel) << 11 | int(cull) << 9 | int(alpha) << 6 | blend << 3 |
+                    rules.Key();
     if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
     const auto start = std::chrono::steady_clock::now();
 
@@ -1920,7 +1945,7 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
         {6, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, uint32_t(offsetof(Vertex, tan))},
     };
     SDL_GPUColorTargetDescription target{};
-    target.format = kColorFormat;
+    target.format = wide ? kWideFormat : kColorFormat;
     // Blend() in soft_raster.cpp. The picture's alpha stays the resolve's 1,
     // as on the CPU. The target clamps colour to 0-1 before blending, as
     // Blend() does; SrcAlpha's scaling is done in the shader (kPremultiply),
@@ -2159,7 +2184,7 @@ constexpr DepthRules kPrewarmRules[] = {{false, false, false}, {true, true, fals
                                         {false, false, true},  {true, true, true},
                                         {true, false, true}};
 
-void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud) {
+void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
     warm = true;
     const auto start = std::chrono::steady_clock::now();
     // culling none, D3DCULL_CW (RndMat's cull flag) or D3DCULL_CCW
@@ -2187,6 +2212,17 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud) {
                 for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
                     for (const DepthRules& r : kRules)
                         Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v);
+    // native_less_banding's: the world's into the 16-bit scene, and its
+    // variants (the overlay's single-sampled draws go into `color`, made above)
+    if (wide && wide_supported)
+        for (CullWinding cull :
+             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
+            for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
+                for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
+                    for (const DepthRules& r : kRules)
+                        for (int v = -1; v < shaders::kNumMeshVariants; v++)
+                            Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v,
+                                     true);
     // shadow maps (PrepShadow sets D3DCULL_CCW)
     if (shadow_maps)
         for (CullWinding cull :
@@ -2827,6 +2863,7 @@ void GpuRenderer::Impl::ReleaseTargets() {
         if (readback) SDL_ReleaseGPUTransferBuffer(device, readback);
     }
     scene = color = depth = behind = graded = aa = post_dof = post_velocity = nullptr;
+    scene_wide = false;
     post_velocity_depth = nullptr;
     velocity_w = velocity_h = 0;
     color_ms = depth_ms = nullptr;
@@ -2871,8 +2908,9 @@ void GpuRenderer::Impl::ReleaseKept(PostBuffer& b) {
     b = PostBuffer{};
 }
 
-bool GpuRenderer::Impl::EnsureKept(PostBuffer& b, uint32_t w, uint32_t h) {
-    if (b.tex && b.w == w && b.h == h) return true;
+bool GpuRenderer::Impl::EnsureKept(PostBuffer& b, uint32_t w, uint32_t h,
+                                   SDL_GPUTextureFormat format) {
+    if (b.tex && b.w == w && b.h == h && b.format == format) return true;
     ReleaseKept(b);
     SDL_GPUTextureCreateInfo ti{};
     ti.type = SDL_GPU_TEXTURETYPE_2D;
@@ -2880,13 +2918,14 @@ bool GpuRenderer::Impl::EnsureKept(PostBuffer& b, uint32_t w, uint32_t h) {
     ti.height = h;
     ti.layer_count_or_depth = 1;
     ti.num_levels = 1;
-    ti.format = kColorFormat;
+    ti.format = format;
     ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
     b.tex = SDL_CreateGPUTexture(device, &ti);
     counts.textures++;
     if (!b.tex) return false;
     b.w = w;
     b.h = h;
+    b.format = format;
     return true;
 }
 
@@ -2894,6 +2933,7 @@ void GpuRenderer::Impl::SwapTargets() {
     FrameTargets& s = spare_targets;
     using std::swap;
     swap(scene, s.scene);
+    swap(scene_wide, s.scene_wide);
     swap(color, s.color);
     swap(depth, s.depth);
     swap(color_ms, s.color_ms);
@@ -3022,6 +3062,25 @@ void GpuRenderer::Impl::ReadFlares(Output& out) {
     out.flare_tests.clear();
 }
 
+bool GpuRenderer::Impl::EnsureSceneFormat(bool wide) {
+    if (scene && scene_wide == wide) return true;
+    if (scene) SDL_ReleaseGPUTexture(device, scene);
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = wide ? kWideFormat : kColorFormat;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ti.width = width;
+    ti.height = height;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    scene = SDL_CreateGPUTexture(device, &ti);
+    counts.textures++;
+    scene_wide = wide && scene;
+    if (!scene)
+        REXLOG_WARN("native view gpu: no {}x{} scene ({})", width, height, SDL_GetError());
+    return scene != nullptr;
+}
+
 bool GpuRenderer::Impl::EnsureAa() {
     if (aa) return true;
     SDL_GPUTextureCreateInfo ti{};
@@ -3040,12 +3099,14 @@ bool GpuRenderer::Impl::EnsureAa() {
     return aa != nullptr;
 }
 
-bool GpuRenderer::Impl::EnsureScratch(Scratch& s, uint32_t w, uint32_t h) {
-    if (s.texture && s.w == w && s.h == h) return true;
+bool GpuRenderer::Impl::EnsureScratch(Scratch& s, uint32_t w, uint32_t h,
+                                      SDL_GPUTextureFormat format) {
+    if (s.texture && s.w == w && s.h == h && s.format == format) return true;
     if (s.texture) SDL_ReleaseGPUTexture(device, s.texture);
     SDL_GPUTextureCreateInfo ti{};
     ti.type = SDL_GPU_TEXTURETYPE_2D;
-    ti.format = kColorFormat;
+    ti.format = format;
+    s.format = format;
     ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
     ti.width = w;
     ti.height = h;
@@ -3979,7 +4040,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     auto ms_since = [](Clock::time_point t) {
         return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
     };
-    if (!o.width || !o.height || !EnsureTargets(o.width, o.height)) return false;
+    if (!o.width || !o.height || !EnsureTargets(o.width, o.height) ||
+        !EnsureSceneFormat(o.less_banding && wide_supported))
+        return false;
     if (slot >= 0 && !EnsureOutput(slot, win_on ? win.width : o.width,
                                    win_on ? win.height : o.height))
         return false;
@@ -4029,7 +4092,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         } else if (keeps_pre && pre_buffer.tex && pre_buffer.w == width &&
                    pre_buffer.h == height && PreBufferFor(frame, pre_buffer.game_frame)) {
             world_behind = pre_buffer.tex;
-        } else if (o.view == RasterView::kFinal && EnsureScratch(pre_scratch, width, height)) {
+        } else if (o.view == RasterView::kFinal &&
+                   EnsureScratch(pre_scratch, width, height, SceneFormat())) {
             // the world alone: no post-processing, history or MSAA
             RasterOptions po = o;
             po.post = po.trails = po.post_buffer = po.pre_buffer = false;
@@ -4072,7 +4136,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             world_behind = pre_scratch.texture;
         }
     }
-    const bool keeps_pre_now = keeps_pre && EnsureKept(pre_buffer, width, height);
+    const bool keeps_pre_now = keeps_pre && EnsureKept(pre_buffer, width, height, SceneFormat());
     const auto walk_start = Clock::now();
     st.plan_setup_ms =
         std::chrono::duration<double, std::milli>(walk_start - render_start).count() - st.pre_ms;
@@ -5196,6 +5260,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // the scissor is the song list's cut (InOverlayCut)
         bool scissor_cut = false;
         uint32_t pass_samples = 1;  // the open pass's targets'
+        bool pass_wide = false;     // the open pass's target is the 16-bit scene
         // native_gpu_draw_profile: the back-buffer draw being drawn has its
         // tag at draw_tags' back
         bool draw_profiled = false;
@@ -5377,6 +5442,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             back_begun = true;
             depth_fresh = clear_depth || depth_cleared;
             pass_samples = ms ? overlay_samples : 1;
+            pass_wide = !ms && !resolved && scene_wide;
         };
 
         // a post.hlsl full-screen pass into `target` (w x h) and `second` if
@@ -5566,7 +5632,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
             // levels of effects that are off are bound but not read
             MarkTime(cmd, gpu_timing::kComposite);
-            p.mode = {0, 0, 0, 0};
+            // w: native_less_banding's dither into the 8-bit picture
+            p.mode = {0, 0, 0, o.less_banding ? 1u : 0u};
             // The live view's composite also writes the trails' post buffer into
             // the history's other texture, which a post frame makes current
             // (once per game frame); trails need an earlier post frame.
@@ -5793,7 +5860,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             } else {
                 MarkTime(cmd, gpu_timing::kComposite);
                 post::PostPass p{};
-                p.mode = {uint32_t(o.view), 0, 0, 0};
+                p.mode = {uint32_t(o.view), 0, 0, o.less_banding ? 1u : 0u};
                 fullscreen(color, width, height, resolve_pipeline, {scene, scene_depth}, p);
             }
             // FXAA over the venue's finished picture, before the overlay and
@@ -5881,7 +5948,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             const PixelKind kind = cone ? PixelKind::kSpot : soft ? PixelKind::kSoft : PixelKind::kMesh;
             SDL_GPUGraphicsPipeline* pipeline =
                 shadow_depth ? ShadowDepthPipeline(cull)
-                             : Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind, pass_samples);
+                             : Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind, pass_samples,
+                                        -1, pass_wide);
             if (!pipeline) {
                 st.skipped++;
                 return;
@@ -6088,7 +6156,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (v >= 0) {
                     if (SDL_GPUGraphicsPipeline* p =
                             Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind,
-                                     pass_samples, v)) {
+                                     pass_samples, v, pass_wide)) {
                         pipeline = p;
                         st.variant_draws++;
                         if (draw_profiled) draw_tags.back().variant = true;
@@ -6239,7 +6307,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 DepthRules hue_rules = RulesFor(it, o, no_z);
                 hue_rules.write = false;
                 if (SDL_GPUGraphicsPipeline* hue = Pipeline(blend, hue_rules, AlphaMode::kCoverageHue,
-                                                            cull, kind, pass_samples)) {
+                                                            cull, kind, pass_samples, -1,
+                                                            pass_wide)) {
                     PixelUniforms hu = pu;
                     hu.flags[0] = (hu.flags[0] & ~kHudMultiply) | kHudHue;
                     SDL_BindGPUGraphicsPipeline(pass, hue);
@@ -6427,6 +6496,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 begin_pass(ct, dt);
                 pass_samples = 1;
+                pass_wide = false;
             };
             begin_rt(true);
             for (size_t d = run.first; d < run.end; d++) {
@@ -7154,11 +7224,11 @@ std::string GpuRenderer::DescribeIndexedDraw(uint32_t before, uint32_t total) {
                        sizes, impl_->draw_log_frame);
 }
 
-void GpuRenderer::Prewarm(uint32_t overlay_samples, bool hud) {
+void GpuRenderer::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
     // checked without waiting out a frame
     if (impl_->warm) return;
     std::lock_guard lock(impl_->mutex);
-    if (impl_->device && !impl_->warm) impl_->Prewarm(overlay_samples, hud);
+    if (impl_->device && !impl_->warm) impl_->Prewarm(overlay_samples, hud, wide);
 }
 
 bool GpuRenderer::Idle(const RasterOptions& options) {
@@ -7217,7 +7287,7 @@ bool GpuRenderer::Draw(const FrameCapture& frame, const RasterOptions& options, 
                        std::vector<uint32_t>* rgba, GpuStats& stats) {
     if (!impl_->device) return false;
     // before the clock starts: device setup, not frame time
-    if (!impl_->warm) impl_->Prewarm(OverlaySamples(options), false);
+    if (!impl_->warm) impl_->Prewarm(OverlaySamples(options), false, options.less_banding);
     // VR's HUD panel's, once it's first drawn (`vr` turned on in game)
     if (options.part == BackBufferPart::kHud && !impl_->hud_warm)
         impl_->PrewarmHud(OverlaySamples(options));

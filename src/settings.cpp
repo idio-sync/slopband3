@@ -344,6 +344,14 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
+    "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "
+    "more finely, and the finished picture is dithered into its 8 bits. A little more graphics "
+    "memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py "
+    "post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines "
+    "(a short stutter); from the next start they're made at startup. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_flare_occlusion, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim "
     "the lens flares behind characters and the set, as a 360 does, measuring each flare's "

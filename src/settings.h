@@ -74,6 +74,7 @@ REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
 REXCVAR_DECLARE(bool, native_fxaa);
 REXCVAR_DECLARE(bool, native_flare_occlusion);
+REXCVAR_DECLARE(bool, native_less_banding);
 REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
 REXCVAR_DECLARE(bool, native_bloom);

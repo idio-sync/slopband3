@@ -1271,6 +1271,7 @@ class Renderer {
                 o.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
                 o.fxaa = REXCVAR_GET(native_fxaa);
                 o.flare_occlusion = REXCVAR_GET(native_flare_occlusion);
+                o.less_banding = REXCVAR_GET(native_less_banding);
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
@@ -3232,7 +3233,8 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         passes_dropped_on_ = GetGpuSkipStats().passes_dropped;
         // make pipelines now rather than stall the worker's first frame
         if (UpdateGpu())
-            GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr));
+            GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr),
+                                       REXCVAR_GET(native_less_banding));
         const bool zero_copy = ChoosePath();
         // size from the window, as a paint may be long in coming (minimized)
         const uint32_t w = window_ ? window_->GetActualPhysicalWidth() : 0;
