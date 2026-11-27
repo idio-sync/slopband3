@@ -170,6 +170,94 @@ std::string SongPathOf(const Node& song) {
     return {};
 }
 
+bool SameShortname(std::string_view a, std::string_view b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); i++) {
+        const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; };
+        if (lower(a[i]) != lower(b[i])) return false;
+    }
+    return true;
+}
+
+// a channel list: (0 1 2) or a lone number; whole numbers 0 to 255 only
+std::vector<int> ChannelsOf(const Node& value) {
+    std::vector<int> channels;
+    auto add = [&channels](const Node& n) {
+        if (n.kind != Node::Kind::kAtom) return;
+        int c = -1;
+        const auto [end, ec] = std::from_chars(n.text.data(), n.text.data() + n.text.size(), c);
+        if (ec == std::errc() && end == n.text.data() + n.text.size() && c >= 0 && c < 256)
+            channels.push_back(c);
+    };
+    if (value.kind == Node::Kind::kList) {
+        for (const Node& n : value.items) add(n);
+    } else {
+        add(value);
+    }
+    return channels;
+}
+
+// (song ... (tracks ((drum (0 1)) (bass 2))) (crowd_channels 3 4) ...)'s
+DtaTracks TracksOf(const Node& song) {
+    DtaTracks tracks;
+    for (size_t i = 1; i < song.items.size(); i++) {
+        const Node& field = song.items[i];
+        if (field.kind != Node::Kind::kList || field.items.size() < 2 ||
+            field.items[0].kind != Node::Kind::kAtom) {
+            continue;
+        }
+        const std::string& key = field.items[0].text;
+        if (key == "tracks") {
+            // ((drum (0 1)) ...), or the parts straight after the key
+            std::vector<const Node*> parts;
+            if (field.items.size() == 2 && field.items[1].kind == Node::Kind::kList &&
+                !field.items[1].items.empty() &&
+                field.items[1].items[0].kind == Node::Kind::kList) {
+                for (const Node& part : field.items[1].items) parts.push_back(&part);
+            } else {
+                for (size_t k = 1; k < field.items.size(); k++) parts.push_back(&field.items[k]);
+            }
+            for (const Node* part : parts) {
+                if (part->kind != Node::Kind::kList || part->items.size() < 2 ||
+                    part->items[0].kind != Node::Kind::kAtom) {
+                    continue;
+                }
+                std::vector<int> channels = ChannelsOf(part->items[1]);
+                if (!channels.empty())
+                    tracks.parts.emplace_back(part->items[0].text, std::move(channels));
+            }
+        } else if (key == "crowd_channels") {
+            for (size_t k = 1; k < field.items.size(); k++) {
+                for (int c : ChannelsOf(field.items[k])) tracks.crowd.push_back(c);
+            }
+        }
+    }
+    return tracks;
+}
+
+}
+
+std::optional<DtaTracks> SongTracks(std::string_view text, std::string_view shortname) {
+    Reader reader(text);
+    while (true) {
+        Node entry;
+        const Reader::Result result = reader.Read(entry, 0);
+        if (result == Reader::Result::kClose) continue;
+        if (result != Reader::Result::kNode) return std::nullopt;
+        if (entry.kind != Node::Kind::kList || entry.items.empty() ||
+            entry.items[0].kind == Node::Kind::kList || !SameShortname(entry.items[0].text, shortname)) {
+            continue;
+        }
+        for (const Node& field : entry.items) {
+            if (field.kind == Node::Kind::kList && field.items.size() >= 2 &&
+                field.items[0].kind == Node::Kind::kAtom && field.items[0].text == "song") {
+                DtaTracks tracks = TracksOf(field);
+                if (tracks.parts.empty()) return std::nullopt;
+                return tracks;
+            }
+        }
+        return std::nullopt;
+    }
 }
 
 std::vector<DtaSong> ParseSongsDta(std::string_view text) {

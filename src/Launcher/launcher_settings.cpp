@@ -45,6 +45,23 @@ constexpr Choice kVideoHeights[] = {
     {"480", "480p"}, {"720", "720p"}, {"1080", "1080p"}, {"1440", "1440p"}, {"2160", "4K"},
 };
 
+// visualizer_style's and visualizer_intensity's
+constexpr Choice kVisualizerStyles[] = {
+    {"auto", "Picked for each song"},
+    {"album_art", "Album art"},
+    {"band", "A light for each player"},
+    {"warp", "Warp"},
+    {"lyrics", "Lyrics"},
+    {"led_wall", "LED wall"},
+    {"spectrum", "Spectrum bars"},
+};
+
+constexpr Choice kVisualizerIntensities[] = {
+    {"calm", "Calm"},
+    {"normal", "Normal"},
+    {"wild", "Wild"},
+};
+
 constexpr Choice kVideoFits[] = {
     {"fit", "Letterbox"},
     {"fill", "Crop to fill"},
@@ -58,6 +75,7 @@ constexpr Choice kVenues[] = {
     {"small_club", "Small club"},
     {"festival", "Festival"},
     {"video", "Video venue"},
+    {"visualizer", "Visualizer venue"},
     {"theater", "Theater (imported)"},
     {"rb1", "Rock Band 1 venue (imported)"},
     {"rb2", "Rock Band 2 venue (imported)"},
@@ -792,7 +810,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_full_rate", .category = kVideos, .section = "Playback",
      .label = "Smooth videos", .widget = kCheckbox,
      .about = "Draws the venue every frame while a video plays, so each of its frames shows "
-              "evenly, which takes about twice the drawing. Off, at the venue's 24 or 30."},
+              "evenly (and a visualizer at 60), which takes about twice the drawing. Off, at "
+              "the venue's 24 or 30."},
     {.cvar = "music_video_auto_sync", .category = kVideos, .section = "Playback",
      .label = "Sync videos by themselves", .widget = kCheckbox,
      .about = "Matches each video's sound against its song's when the song is picked, and "
@@ -802,6 +821,29 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_fit", .category = kVideos, .section = "Playback", .label = "Video shape",
      .widget = kCombo, .choices = kVideoFits,
      .about = "How a video whose shape isn't the screen's fills it."},
+    {.cvar = "visualizers", .category = kVideos, .section = "Visualizers", .label = "Visualizers",
+     .widget = kCheckbox,
+     .about = "Shows a music visualizer in a video venue for songs whose video isn't showing, "
+              "drawn from the song's beats, instruments, album art and lights."},
+    {.cvar = "visualizer_venue_chance", .category = kVideos, .section = "Visualizers",
+     .label = "Visualizer venue", .widget = kCombo, .choices = kVideoVenueChances,
+     .about = "How often a song is put in a visualizer venue. A song whose video is picked "
+              "keeps its video."},
+    {.cvar = "visualizer_style", .category = kVideos, .section = "Visualizers", .label = "Style",
+     .widget = kCombo, .choices = kVisualizerStyles,
+     .about = "The visualizer's look. The visualizer style key changes it during a song, and "
+              "the song keeps that one."},
+    {.cvar = "visualizer_hide_band", .category = kVideos, .section = "Visualizers",
+     .label = "Hide the band behind it", .widget = kCheckbox,
+     .about = "Leaves the band out while a visualizer shows. Picked for each song, the style "
+              "suits the band being there or not."},
+    {.cvar = "visualizer_intensity", .category = kVideos, .section = "Visualizers",
+     .label = "Intensity", .widget = kCombo, .choices = kVisualizerIntensities,
+     .about = "How much a visualizer moves and how bright it gets."},
+    {.cvar = "visualizer_no_flashing", .category = kVideos, .section = "Visualizers",
+     .label = "No flashing", .widget = kCheckbox,
+     .about = "Keeps a visualizer's brightness from rising more than three times a second, "
+              "and the venue's strobe off it."},
     {.cvar = "intro_movie", .category = kVideos, .section = "Game movies", .label = "Intro movie",
      .widget = kCombo, .choices = kIntroMovies,
      .about = "The movie at startup. The game's is Rock Band 3 Deluxe's intro, or Rock Band 3's "

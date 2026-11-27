@@ -40,6 +40,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Forced venue, song speed and highway speed
 - Music videos as the venue background, found, downloaded and synced automatically
   ([details](docs/settings.md#music-videos))
+- Music visualizers as the venue background, drawn from each song's chart, instruments, album
+  art and lights, some or all of the time ([details](docs/settings.md#visualizers))
 
 <img src="docs/images/music-video.jpg" alt="No One Knows played with Queens of the Stone Age's music video behind the highway, in place of the venue" width="400"> <img src="docs/images/music-video-band.jpg" alt="Herald of Darkness by Old Gods of Asgard: guitar, drums and keys highways and the vocals over the song's music video" width="400">
 

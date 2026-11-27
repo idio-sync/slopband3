@@ -50,9 +50,9 @@ uint32_t Version(std::span<const uint8_t> head) {
            uint32_t(head[3]) << 24;
 }
 
-// A mogg read whole: its Ogg decoded, decrypted first if it's encrypted
-SongAudioResult MoggEnvelope(std::vector<uint8_t>& mogg, const std::string& name,
-                             std::vector<float>& envelope, std::string& error) {
+// A mogg read whole, decrypted in place if it's encrypted; its Ogg's offset
+SongAudioResult Decrypted(std::vector<uint8_t>& mogg, const std::string& name, uint32_t& ogg_offset,
+                          std::string& error) {
     const std::optional<MoggHeader> header = ParseMoggHeader(mogg);
     if (!header) {
         error = name + " isn't a song's audio";
@@ -66,13 +66,32 @@ SongAudioResult MoggEnvelope(std::vector<uint8_t>& mogg, const std::string& name
             return SongAudioResult::kFailed;
         }
     }
-    envelope =
-        OggVorbisEnvelope(std::span(mogg).subspan(header->ogg_offset), kPackageSongSeconds, error);
+    ogg_offset = header->ogg_offset;
+    return SongAudioResult::kOk;
+}
+
+// A mogg read whole: its Ogg decoded, decrypted first if it's encrypted
+SongAudioResult MoggEnvelope(std::vector<uint8_t>& mogg, const std::string& name,
+                             std::vector<float>& envelope, std::string& error) {
+    uint32_t ogg_offset = 0;
+    if (const SongAudioResult r = Decrypted(mogg, name, ogg_offset, error); r != SongAudioResult::kOk)
+        return r;
+    envelope = OggVorbisEnvelope(std::span(mogg).subspan(ogg_offset), kPackageSongSeconds, error);
     return envelope.empty() ? SongAudioResult::kFailed : SongAudioResult::kOk;
 }
 
-SongAudioResult FromPackage(const SongMogg& where, std::vector<float>& envelope,
-                            std::string& error) {
+// a file in a package read whole, up to `max`; false if it's not there, or bigger
+bool ReadEntry(rex::filesystem::Entry* entry, size_t max, std::vector<uint8_t>& out) {
+    if (!entry || entry->size() > max) return false;
+    out.resize(entry->size());
+    return ReadAll(entry, 0, out);
+}
+
+// The song's mogg from its package, read whole (an encrypted one band3 can't
+// decrypt isn't read past its header), and with `dta` its package's
+// songs/songs.dta's text, if it has one
+SongAudioResult ReadPackageMogg(const SongMogg& where, std::vector<uint8_t>& mogg,
+                                std::string* dta, std::string& error) {
     const auto device =
         content::OpenPackageDevice("\\Device\\Band3SongAudio\\", rex::to_path(where.package));
     if (!device) {
@@ -96,11 +115,24 @@ SongAudioResult FromPackage(const SongMogg& where, std::vector<float>& envelope,
     }
     const uint32_t version = Version(head);
     if (version != kMoggUnencrypted && !MoggDecryptable(version)) return SongAudioResult::kEncrypted;
-    std::vector<uint8_t> mogg(entry->size());
+    mogg.resize(entry->size());
     if (!ReadAll(entry, 0, mogg)) {
         error = "its audio couldn't be read";
         return SongAudioResult::kFailed;
     }
+    if (dta) {
+        std::vector<uint8_t> text;
+        if (ReadEntry(device->ResolvePath("songs\\songs.dta"), size_t{16} << 20, text))
+            dta->assign(text.begin(), text.end());
+    }
+    return SongAudioResult::kOk;
+}
+
+SongAudioResult FromPackage(const SongMogg& where, std::vector<float>& envelope,
+                            std::string& error) {
+    std::vector<uint8_t> mogg;
+    if (const SongAudioResult r = ReadPackageMogg(where, mogg, nullptr, error); r != SongAudioResult::kOk)
+        return r;
     return MoggEnvelope(mogg, where.mogg, envelope, error);
 }
 
@@ -171,6 +203,32 @@ std::optional<std::string> MissingSongDrive(std::string_view shortname) {
     for (const fs::path& folder : content::ContentFolders(REXCVAR_GET(content_folders)))
         if (!fs::exists(folder, ec)) return "the folder " + rex::path_to_utf8(folder) + " isn't there";
     return std::nullopt;
+}
+
+SongAudioResult PackageSongAudio(std::string_view shortname, SongAudio& audio, std::string& error) {
+    audio = {};
+    const std::optional<SongMogg> where =
+        FindSongMogg(content::PackageSongsNow(std::chrono::seconds(20)), shortname);
+    std::string name;
+    if (where) {
+        std::string dta;
+        if (const SongAudioResult r = ReadPackageMogg(*where, audio.mogg, &dta, error);
+            r != SongAudioResult::kOk)
+            return r;
+        audio.tracks = content::SongTracks(dta, shortname);
+        name = where->mogg;
+    } else {
+        name = std::format("songs/{0}/{0}.mogg", shortname);
+        bool found = false;
+        for (const auto& ark : Archives()) {
+            if (!ark->Has(name)) continue;
+            if (!ark->Read(name, audio.mogg, error)) return SongAudioResult::kFailed;
+            found = true;
+            break;
+        }
+        if (!found) return SongAudioResult::kNotFound;
+    }
+    return Decrypted(audio.mogg, name, audio.ogg_offset, error);
 }
 
 SongAudioResult PackageSongEnvelope(std::string_view shortname, std::vector<float>& envelope,

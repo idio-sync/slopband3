@@ -409,6 +409,52 @@ filters add a row that works on the whole list:
 - **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
   keeping the old video until the new one's in. Videos you chose are left alone.
 
+## Visualizers
+
+With `visualizers` on, a video venue can show a music visualizer in place of its background
+clips, drawn from the song as it plays. It's separate from music videos: a song whose music
+video is picked to show keeps it, and every other song is put in a visualizer venue
+`visualizer_venue_chance` percent of the time (Never, a quarter, half, most of the time, or
+Always). `forced_venue = visualizer` puts every song in one. A forced venue and the Black
+Background modifier win, as they do over music videos.
+
+What it draws from, read as the song is picked:
+
+- **The chart**: its beats and bars, its practice sections (a new section can change the
+  look), each part's notes on Expert (the drums' kicks, snares and cymbals apart), and the
+  lead vocals' lines.
+- **The audio**: how loud each part is through the song, from the channels its songs.dta
+  gives each part (`tracks`), so the drums, bass, guitar, keys, vocals and backing move apart.
+  The game's own songs, and an encrypted song band3 can't decrypt, follow the mix's lows, mids
+  and highs as it plays instead.
+- **The album art**: its strongest colours make the palette. A song without art gets colours
+  of its own, the same each time.
+- **The game as it plays**: the venue's lights (the Stage Kit's colours, strobe and fog), a
+  player's overdrive, and a broken streak.
+
+The styles (`visualizer_style`):
+
+| Style | |
+|---|---|
+| `album_art` | the album art, big and blurred, drifting and pulsing on the kick, a ring out from the middle on each beat |
+| `band` | a light for each part where its player stands, swelling with its part and flaring, with a beam, on its notes |
+| `warp` | swirling trails pushed by the drums and bass, with a ring each beat in the palette's colours |
+| `lyrics` | the lead vocals' line, big and faint, lit as it's sung, with the next line under it |
+| `led_wall` | a stage's LED wall, in the venue's light colours, its pattern changing every eight bars and each section |
+| `spectrum` | an arena screen's bars, a group in each part's colour, with falling peaks |
+
+`auto` (the default) picks one for each song from its genre, the same each time, and with the
+band shown leaves out the warp and lyrics, which are too busy behind characters. **Backslash**
+(`bind_visualizer_style`) changes the style showing to the next and saves it for the song as
+`visualizer = <style>` in `<shortname>.ini` in the videos folder.
+
+Every style is kept behind the highways: their part of the screen and the vocals' lane are
+dimmed, and with the band shown it's dimmer still. `visualizer_hide_band` leaves the band out,
+`visualizer_intensity` sets how much it moves (calm, normal, wild), and
+`visualizer_no_flashing` keeps its brightness from rising more than three times a second, and
+the venue's strobe off it. With `music_video_full_rate` on, it's drawn at 60 fps. The log says
+what it found for each song (`Visualizer for ...`).
+
 ## Loose files (mods)
 
 As with RB3Enhanced, a file on disk replaces the same file in the ARK, so mods such as custom

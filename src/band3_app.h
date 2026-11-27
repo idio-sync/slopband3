@@ -57,6 +57,7 @@
 #include "Input/input_system.h"
 #include "Input/instrument_lab.h"
 #include "Video/music_video.h"
+#include "Video/visualizer.h"
 #include "Video/music_video_icon.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/virtual_instrument.h"
@@ -753,6 +754,8 @@ class Band3App : public rex::ReXApp {
                         [] { band3::video::NudgeMusicVideo(0.05); });
       RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_music_video_later"),
                         [] { band3::video::NudgeMusicVideo(-0.05); });
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_visualizer_style"),
+                        [] { band3::visualizer::StepStyle(); });
       instrument_lab_ = std::make_unique<band3::input::InstrumentLabDialog>(drawer);
       // F6 and F9 do nothing while the launcher is up: both need the game
       RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_instrument_lab"), [this] {

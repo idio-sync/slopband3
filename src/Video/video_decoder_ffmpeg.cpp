@@ -379,21 +379,21 @@ void AddToEnvelope(const AVFrame* f, EnvelopeBuilder& envelope, std::vector<floa
 
 }
 
-std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double seconds,
-                                           std::string& error) {
-    if (!LoadFfmpeg(error)) return {};
+bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
+                           const AudioBlockFn& each, std::string& error) {
+    if (!LoadFfmpeg(error)) return false;
     OggPackets packets(ogg);
     std::vector<uint8_t> headers[3];
     for (auto& header : headers) {
         if (!packets.Next(header)) {
             error = "its Ogg stream has no Vorbis headers";
-            return {};
+            return false;
         }
     }
     const AVCodec* codec = g_av->avcodec_find_decoder(AV_CODEC_ID_VORBIS);
     if (!codec) {
         error = "no Vorbis decoder";
-        return {};
+        return false;
     }
     struct Closer {
         AVCodecContext* codec = nullptr;
@@ -410,7 +410,7 @@ std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double 
     close.frame = g_av->av_frame_alloc();
     if (!close.codec || !close.packet || !close.frame) {
         error = "out of memory";
-        return {};
+        return false;
     }
     // the decoder frees it with its context
     const std::vector<uint8_t> extradata = XiphExtradata(headers[0], headers[1], headers[2]);
@@ -418,29 +418,38 @@ std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double 
         static_cast<uint8_t*>(g_av->av_mallocz(extradata.size() + AV_INPUT_BUFFER_PADDING_SIZE));
     if (!close.codec->extradata) {
         error = "out of memory";
-        return {};
+        return false;
     }
     std::memcpy(close.codec->extradata, extradata.data(), extradata.size());
     close.codec->extradata_size = int(extradata.size());
     if (const int ret = g_av->avcodec_open2(close.codec, codec, nullptr); ret < 0) {
         error = AvError("opening its Vorbis decoder", ret);
-        return {};
+        return false;
     }
-    std::optional<EnvelopeBuilder> envelope;
-    std::vector<float> mono;
+    std::vector<float> samples_of;  // the block's, channel by channel
     std::vector<uint8_t> packet;
-    int64_t samples = 0, wanted = 0;
-    bool draining = false;
+    int64_t samples = 0, wanted = -1;
+    bool any = false, draining = false;
     for (;;) {
         const int ret = g_av->avcodec_receive_frame(close.codec, close.frame);
         if (ret == 0) {
-            if (!envelope) {
-                if (close.frame->sample_rate <= 0) break;
-                envelope.emplace(close.frame->sample_rate);
-                wanted = int64_t(seconds * close.frame->sample_rate);
+            const AVFrame* f = close.frame;
+            if (wanted < 0) {
+                if (f->sample_rate <= 0) break;
+                wanted = int64_t(seconds * f->sample_rate);
             }
-            AddToEnvelope(close.frame, *envelope, mono);
-            samples += close.frame->nb_samples;
+            const int channels = std::max(1, f->ch_layout.nb_channels);
+            samples_of.resize(size_t(channels) * size_t(f->nb_samples));
+            for (int c = 0; c < channels; c++) {
+                float* out = samples_of.data() + size_t(c) * size_t(f->nb_samples);
+                for (int i = 0; i < f->nb_samples; i++) out[i] = Sample(f, c, i, channels);
+            }
+            each(AudioBlock{.rate = f->sample_rate,
+                            .channels = channels,
+                            .frames = f->nb_samples,
+                            .samples = samples_of.data()});
+            any = any || f->nb_samples > 0;
+            samples += f->nb_samples;
             g_av->av_frame_unref(close.frame);
             if (samples >= wanted) break;
             continue;
@@ -459,6 +468,31 @@ std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double 
         // a bad packet is passed over, as players do
         g_av->avcodec_send_packet(close.codec, close.packet);
     }
+    if (!any) {
+        error = "its Vorbis sound couldn't be decoded";
+        return false;
+    }
+    return true;
+}
+
+std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double seconds,
+                                           std::string& error) {
+    std::optional<EnvelopeBuilder> envelope;
+    std::vector<float> mono;
+    const bool ok = FfmpegDecodeOggVorbis(
+        ogg, seconds,
+        [&envelope, &mono](const AudioBlock& block) {
+            if (!envelope) envelope.emplace(block.rate);
+            mono.assign(size_t(block.frames), 0.0f);
+            for (int c = 0; c < block.channels; c++) {
+                const float* in = block.samples + size_t(c) * size_t(block.frames);
+                for (int i = 0; i < block.frames; i++) mono[size_t(i)] += in[i];
+            }
+            for (float& m : mono) m /= float(block.channels);
+            envelope->Add(mono);
+        },
+        error);
+    if (!ok) return {};
     if (!envelope || envelope->Frames().empty()) {
         error = "its Vorbis sound couldn't be decoded";
         return {};

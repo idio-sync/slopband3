@@ -77,7 +77,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `theater` Theater (imported), `rb1` Rock Band 1 venue (imported), `rb2` Rock Band 2 venue (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
+| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `visualizer` Visualizer venue, `theater` Theater (imported), `rb1` Rock Band 1 venue (imported), `rb2` Rock Band 2 venue (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), visualizer (a video venue showing the music visualizer), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
 | `venue_era`<br>Venues from | `mixed` | `mixed` All three games, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1 | Which game's venues play when the game picks a club or arena itself, once Rock Band 1 or 2 venues are imported into the game folder: mixed (a game at random, then one of its venues of that kind), rb3 (Rock Band 3's own), rb2 or rb1 (that game's, where it has one of that kind). Theaters play for big clubs. Not online, where other players may not have them. Applies from the next venue the game picks |
 
 ### Band
@@ -288,10 +288,21 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `music_video_hide_band`<br>Hide the band | `true` | `true`, `false` | Leave the band out of the picture while a song's music video plays, so only the video shows behind the highways. The venue's lights (and Stage Kit) go on as before |
 | `music_video_song_marks`<br>Mark songs with videos | `true` | `true`, `false` | Mark each song with a music video in the Music Library's song list with a video icon, at the right of its row before its score, while music_videos is on. A video added while the game runs is marked within a few seconds |
 | `music_video_as_is`<br>Without the venue's filters | `true` | `true`, `false` | Show a song's music video as it is: the video venue's colour filter, film grain, glow and trails are left off while it plays (and on the black background's black) |
-| `music_video_full_rate`<br>Smooth videos | `true` | `true`, `false` | Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at the venue's rate (24 or 30 fps), which holds some frames longer and skips some |
+| `music_video_full_rate`<br>Smooth videos | `true` | `true`, `false` | Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at the venue's rate (24 or 30 fps), which holds some frames longer and skips some. A visualizer is drawn at 60 with it on |
 | `music_video_auto_sync`<br>Sync videos by themselves | `true` | `true`, `false` | Find each music video's offset from its sound: when its song is picked, the song's audio (read from its package or the game's archive, decrypted if need be, or for a song band3 can't read taken as it first plays, about 45 s in) is matched against the video's and a sure match is saved as video_start_time in the video's .ini, and used at once. An .ini that sets one is left alone |
 | `music_videos_folder`<br>Videos folder | `videos` | text | The folder music videos are looked for in (empty: videos). A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) |
 | `music_video_fit`<br>Video shape | `fit` | `fit` Letterbox, `fill` Crop to fill, `stretch` Stretch | How a music video whose shape isn't the screen's is shown: fit (all of it, with black bars), fill (the whole screen, its edges cut off) or stretch |
+
+### Visualizers
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `visualizers`<br>Visualizers | `false` | `true`, `false` | Show a music visualizer in a video venue, in place of its background clips, for songs whose music video isn't showing: drawn from the song itself (its beats and sections from its chart, each instrument's sound from its audio, its album art's colours, the venue's lights). Applies from the next venue the game picks |
+| `visualizer_venue_chance`<br>Visualizer venue | `100` | `0` Never, `25` A quarter of the time, `50` Half the time, `75` Most of the time, `100` Always | How often a song is put in a visualizer venue while visualizers is on, in percent: 0 never, 25, 50, 75 or 100 always. A song whose music video is picked to show keeps it; a forced venue and the black background modifier still win, and forced_venue visualizer puts every song in one. Applies from the next venue the game picks |
+| `visualizer_style`<br>Style | `auto` | `auto` Picked for each song, `album_art` Album art, `band` A light for each player, `warp` Warp, `lyrics` Lyrics, `led_wall` LED wall, `spectrum` Spectrum bars | The visualizer's look: auto (one picked for each song, from its genre, that suits the band being shown or not), album_art, band (a light for each instrument where its player stands), warp, lyrics, led_wall or spectrum. A song's own pick (the visualizer style key, saved as visualizer in its .ini in the videos folder) wins |
+| `visualizer_hide_band`<br>Hide the band behind it | `false` | `true`, `false` | Leave the band out of the picture while a visualizer shows, so only the visualizer shows behind the highways |
+| `visualizer_intensity`<br>Intensity | `normal` | `calm` Calm, `normal` Normal, `wild` Wild | How much a visualizer moves and how bright it gets: calm, normal or wild |
+| `visualizer_no_flashing`<br>No flashing | `false` | `true`, `false` | Keep a visualizer from flashing: its brightness rises at most three times a second, and the venue's strobe doesn't reach it |
 
 ### Game movies
 
@@ -774,6 +785,7 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `bind_native_view` | `F9` | a key's name: `F6`, `Escape`, `Backtick`... | Toggle the native view (experimental) |
 | `bind_pause_menu` | `Escape` | a key's name: `F6`, `Escape`, `Backtick`... | Open band3's pause menu: resume, settings, the Instrument Lab, quit |
 | `bind_renderer` | `F8` | a key's name: `F6`, `Escape`, `Backtick`... | Switch between the native and the emulated GPU's picture (renderer both only) |
+| `bind_visualizer_style` | `Backslash` | a key's name: `F6`, `Escape`, `Backtick`... | Change the visualizer showing to its next style, kept for the song |
 
 ### Log
 

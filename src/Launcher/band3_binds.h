@@ -25,6 +25,8 @@ inline constexpr Band3Bind kBand3Binds[] = {
     {"bind_liveless_rooms", "F10", "Open or close the Liveless Rooms menu"},
     {"bind_music_video_earlier", "LBracket", "Show the playing music video 50 ms earlier"},
     {"bind_music_video_later", "RBracket", "Show the playing music video 50 ms later"},
+    {"bind_visualizer_style", "Backslash",
+     "Change the visualizer showing to its next style, kept for the song"},
 };
 
 // the bind of that name, at compile time: a name not in kBand3Binds doesn't build
