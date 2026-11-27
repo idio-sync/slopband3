@@ -64,7 +64,7 @@ std::optional<std::string> MissingSongDrive(std::string_view shortname);
 // read whole and decrypted, where its Ogg starts in it, and its part's
 // channels from its package's songs.dta (none for the game's own songs, whose
 // songs.dta is compiled into a .dtb)
-struct SongAudio {
+struct SongAudioFile {
     std::vector<uint8_t> mogg;
     uint32_t ogg_offset = 0;
     std::optional<content::DtaTracks> tracks;
@@ -72,6 +72,6 @@ struct SongAudio {
 
 // From its package, or the game's archive, as PackageSongEnvelope finds it.
 // Not on a thread that mustn't wait.
-SongAudioResult PackageSongAudio(std::string_view shortname, SongAudio& audio, std::string& error);
+SongAudioResult PackageSongAudio(std::string_view shortname, SongAudioFile& audio, std::string& error);
 
 }

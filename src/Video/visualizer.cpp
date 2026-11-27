@@ -333,7 +333,7 @@ private:
 
         // its audio, each part's loudness through it
         const auto started = Clock::now();
-        video::SongAudio audio;
+        video::SongAudioFile audio;
         std::string error;
         const video::SongAudioResult result = video::PackageSongAudio(song, audio, error);
         if (!Current(generation)) return;

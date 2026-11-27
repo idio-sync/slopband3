@@ -205,7 +205,7 @@ std::optional<std::string> MissingSongDrive(std::string_view shortname) {
     return std::nullopt;
 }
 
-SongAudioResult PackageSongAudio(std::string_view shortname, SongAudio& audio, std::string& error) {
+SongAudioResult PackageSongAudio(std::string_view shortname, SongAudioFile& audio, std::string& error) {
     audio = {};
     const std::optional<SongMogg> where =
         FindSongMogg(content::PackageSongsNow(std::chrono::seconds(20)), shortname);
