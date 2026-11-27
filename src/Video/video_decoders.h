@@ -31,6 +31,8 @@ std::vector<float> FfmpegSoundtrackEnvelope(const std::filesystem::path& path, d
                                             std::string& error);
 std::vector<float> FfmpegOggVorbisEnvelope(std::span<const uint8_t> ogg, double seconds,
                                            std::string& error);
+bool FfmpegDecodeOggVorbis(std::span<const uint8_t> ogg, double seconds,
+                           const AudioBlockFn& each, std::string& error);
 #endif
 
 }

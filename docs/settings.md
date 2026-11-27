@@ -409,6 +409,82 @@ filters add a row that works on the whole list:
 - **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
   keeping the old video until the new one's in. Videos you chose are left alone.
 
+## Visualizers
+
+With `visualizers` on, a video venue can show a music visualizer in place of its background
+clips, drawn from the song as it plays. It's separate from music videos: a song whose music
+video is picked to show keeps it, and every other song is put in a visualizer venue
+`visualizer_venue_chance` percent of the time (Never, a quarter, half, most of the time, or
+Always). `forced_venue = visualizer` puts every song in one. A forced venue and the Black
+Background modifier win, as they do over music videos.
+
+What it draws from, read as the song is picked:
+
+- **The chart**: its beats and bars, its practice sections (a new section can change the
+  look), each part's notes on Expert (the drums' kicks, snares and cymbals apart), and the
+  lead vocals' lines.
+- **The audio**: how loud each part is through the song, from the channels its songs.dta
+  gives each part (`tracks`), so the drums, bass, guitar, keys, vocals and backing move apart.
+  The game's own songs, and an encrypted song band3 can't decrypt, follow the mix's lows, mids
+  and highs as it plays instead.
+- **The album art**: its strongest colours make the palette. A song without art gets colours
+  of its own, the same each time.
+- **The game as it plays**: the venue's lights (the Stage Kit's colours, strobe and fog), a
+  player's overdrive, and a broken streak.
+
+The styles (`visualizer_style`):
+
+| Style | |
+|---|---|
+| `album_art` | the album art, big and blurred, drifting and pulsing on the kick, a ring out from the middle on each beat |
+| `band` | a light for each part where its player stands, swelling with its part and flaring, with a beam, on its notes |
+| `warp` | swirling trails pushed by the drums and bass, with a ring each beat in the palette's colours |
+| `lyrics` | the lead vocals' line, big and faint, lit as it's sung, with the next line under it |
+| `led_wall` | a stage's LED wall, in the venue's light colours, its pattern changing every eight bars and each section |
+| `spectrum` | an arena screen's bars, a group in each part's colour, with falling peaks |
+| `milkdrop` | MilkDrop presets, played by projectM ([below](#milkdrop-presets)) |
+
+`auto` (the default) picks one for each song from its genre, the same each time, and with the
+band shown leaves out the warp, lyrics and MilkDrop, which are too busy behind characters. **Backslash**
+(`bind_visualizer_style`) changes the style showing to the next and saves it for the song as
+`visualizer = <style>` in `<shortname>.ini` in the videos folder.
+
+Every style is kept behind the highways: their part of the screen and the vocals' lane are
+dimmed, and with the band shown it's dimmer still. `visualizer_hide_band` leaves the band out,
+`visualizer_intensity` sets how much it moves (calm, normal, wild), and
+`visualizer_no_flashing` keeps its brightness from rising more than three times a second, and
+the venue's strobe off it. With `music_video_full_rate` on, it's drawn at 60 fps. The log says
+what it found for each song (`Visualizer for ...`).
+
+### MilkDrop presets
+
+The `milkdrop` style plays MilkDrop presets (`.milk` files) through
+[projectM](https://github.com/projectM-visualizer/projectm), which comes with band3 on Windows
+and Linux. band3 doesn't come with presets: put a pack in the `milkdrop` folder beside the ini
+(or `visualizer_presets_folder`), folders and all.
+[Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop), about
+10,000 presets, works unzipped there as it is, its `textures` folder included.
+
+- **When presets change**: at the song's practice sections, no sooner than 12 seconds after the
+  last change (so a run of short sections is one preset), or every 16 bars in a song without
+  sections, blending over 2.5 seconds. Each song goes through the presets in an order of its
+  own, the same each time it's played.
+- **In time with the song**: presets react to the game's mix as it plays, and move by the song's
+  clock, so a pause holds them.
+- **Slash** (`bind_visualizer_preset`) changes to the next preset and keeps it for the song, as
+  `visualizer_preset = <its path in the folder>` in `<shortname>.ini` in the videos folder.
+- A preset that fails to load, or takes over 22 ms a frame, is skipped for the rest of the
+  session, and the log says so (`MilkDrop preset ...`).
+- Presets go through the same dimming behind the highways as the other styles, and
+  `visualizer_no_flashing` holds their brightness in check too. Many presets flash hard, so
+  it's worth turning on for anyone sensitive to it.
+
+It needs OpenGL 3.3, in a context of its own off screen whatever renderer band3 runs (EGL on
+Linux, WGL on Windows); it isn't on macOS yet. Without projectM, an OpenGL context or presets,
+the warp style shows in its place, and the log says why (`MilkDrop: ...`). On other platforms,
+band3 looks for the system's libprojectM-4; projectM 4.1 works on Linux, with the presets on
+projectM's own clock.
+
 ## Loose files (mods)
 
 As with RB3Enhanced, a file on disk replaces the same file in the ARK, so mods such as custom

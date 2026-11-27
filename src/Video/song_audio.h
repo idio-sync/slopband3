@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,5 +59,19 @@ SongAudioResult PackageSongEnvelope(std::string_view shortname, std::vector<floa
 // of content_folders is missing. "the folder ... isn't there"; nullopt
 // otherwise. Waits as PackageSongEnvelope does.
 std::optional<std::string> MissingSongDrive(std::string_view shortname);
+
+// A song's audio as a whole, for the visualizer (visualizer_audio.h): its mogg
+// read whole and decrypted, where its Ogg starts in it, and its part's
+// channels from its package's songs.dta (none for the game's own songs, whose
+// songs.dta is compiled into a .dtb)
+struct SongAudio {
+    std::vector<uint8_t> mogg;
+    uint32_t ogg_offset = 0;
+    std::optional<content::DtaTracks> tracks;
+};
+
+// From its package, or the game's archive, as PackageSongEnvelope finds it.
+// Not on a thread that mustn't wait.
+SongAudioResult PackageSongAudio(std::string_view shortname, SongAudio& audio, std::string& error);
 
 }

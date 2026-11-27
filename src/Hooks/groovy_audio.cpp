@@ -17,6 +17,7 @@
 #include "src/Audio/mix_recorder.h"
 #include "src/Groovy/groovy_sender.h"
 #include "src/Net/lan_play.h"
+#include "src/Video/visualizer.h"
 #include "src/sdk_export.h"
 
 namespace {
@@ -39,6 +40,8 @@ extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
     }
     // the test harness's record_audio: the game's mix, before band3's volume and the mute
     if (samples) band3::audio::NoteMixBlock(base + samples);
+    // a visualizer following the mix, for a song whose audio it couldn't read ahead
+    if (samples && band3::visualizer::WantsMix()) band3::visualizer::NoteMix(base + samples);
     if (samples) {
         // the mute as a gain of 0 on top of band3's volume, so the CRT copy below
         // is silent too and the meter reads 0

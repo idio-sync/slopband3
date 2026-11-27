@@ -56,6 +56,19 @@ std::vector<float> OggVorbisEnvelope(std::span<const uint8_t> ogg, double second
 #endif
 }
 
+bool DecodeOggVorbis(std::span<const uint8_t> ogg, double seconds, const AudioBlockFn& each,
+                     std::string& error) {
+#ifdef BAND3_HAVE_FFMPEG
+    return FfmpegDecodeOggVorbis(ogg, seconds, each, error);
+#else
+    (void)ogg;
+    (void)seconds;
+    (void)each;
+    error = "band3 was built without FFmpeg";
+    return false;
+#endif
+}
+
 std::unique_ptr<VideoDecoder> OpenVideo(const std::filesystem::path& path, std::string& error) {
     std::string ffmpeg_error;
 #ifdef BAND3_HAVE_FFMPEG

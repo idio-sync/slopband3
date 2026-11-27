@@ -83,3 +83,6 @@ band3.toml
 
 # Superpowers plans/specs are local working notes; never commit them
 docs/superpowers/
+
+# Python bytecode (tools/ scripts, the content import tests)
+__pycache__/

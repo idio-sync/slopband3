@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -53,5 +54,21 @@ std::vector<float> SoundtrackEnvelope(const std::filesystem::path& path, double 
 // `error`, if it can't be decoded or there's no FFmpeg
 std::vector<float> OggVorbisEnvelope(std::span<const uint8_t> ogg, double seconds,
                                      std::string& error);
+
+// A block of decoded sound: `channels` channels of `frames` samples each at
+// `rate`, channel c's i-th at samples[c * frames + i], -1..1
+struct AudioBlock {
+    int rate = 0;
+    int channels = 0;
+    int frames = 0;
+    const float* samples = nullptr;
+};
+using AudioBlockFn = std::function<void(const AudioBlock&)>;
+
+// An Ogg Vorbis stream (as OggVorbisEnvelope takes it), its first `seconds`
+// decoded with every channel kept apart, a block at a time to `each`; false,
+// with why in `error`, if none of it decodes or there's no FFmpeg
+bool DecodeOggVorbis(std::span<const uint8_t> ogg, double seconds, const AudioBlockFn& each,
+                     std::string& error);
 
 }

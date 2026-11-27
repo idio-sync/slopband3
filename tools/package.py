@@ -12,8 +12,8 @@ out/package/slopband3-<commit>-<build folder>.zip, everything under a band3 fold
     docs/settings-reference.md has it (tools/settings_reference.py)
   LICENSE.md, and licenses/ for the libraries built into band3: each
     src/ThirdParty folder's LICENSE.txt (RtMidi's notice, from its header), the
-    SDK's licenses folder (SDL3), and FFmpeg's (its libraries, from deps/), which the
-    build writes beside them (cmake/ffmpeg.cmake)
+    SDK's licenses folder (SDL3), and FFmpeg's and projectM's (their libraries, from
+    deps/), which the build writes beside them (cmake/ffmpeg.cmake, cmake/projectm.cmake)
   README.txt: what to install, where the game files go, and where the source is
   files.txt: every other file in the zip, one per line, relative to band3/ with
     forward slashes. Written last. An installed band3 reads it to install a
@@ -124,6 +124,9 @@ def third_party_licenses(build_dir):
     ffmpeg = os.path.join(build_dir, "ffmpeg-license.txt")
     if os.path.isfile(ffmpeg):
         out["ffmpeg.txt"] = read(ffmpeg)
+    projectm = os.path.join(build_dir, "projectm-license.txt")
+    if os.path.isfile(projectm):
+        out["projectm.txt"] = read(projectm)
     third_party = os.path.join(REPO, "src", "ThirdParty")
     for lib in sorted(os.listdir(third_party)):
         path = os.path.join(third_party, lib, "LICENSE.txt")

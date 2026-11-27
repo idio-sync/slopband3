@@ -18,6 +18,7 @@
 #include "src/Test/test_server.h"
 #include "src/Video/music_video.h"
 #include "src/Video/video_venue.h"
+#include "src/Video/visualizer.h"
 #include <random>
 #include <cstdio>
 
@@ -267,6 +268,22 @@ static bool VideoVenueForSong(const PPCContext& ctx, uint8_t* base, bool black_b
                 pick ? "a video venue" : "the game's venue this time", in.chance);
     return pick;
 }
+
+// visualizer_venue_chance: whether this venue, not a music video's, becomes a
+// video venue showing the visualizer (src/Video/visualizer.h)
+static bool VisualizerVenueForSong(const PPCContext& ctx, uint8_t* base, bool black_background) {
+    band3::video::VisualizerVenueInputs in;
+    in.black_background = black_background;
+    in.visualizers = REXCVAR_GET(visualizers);
+    in.chance = REXCVAR_GET(visualizer_venue_chance);
+    if (!in.visualizers || in.chance <= 0 || black_background) return false;
+    in.roll = std::uniform_real_distribution<double>(0.0, 1.0)(VenueRng());
+    const bool pick = band3::video::PickVisualizerVenue(in);
+    const std::string song = UpcomingSong(ctx, base);
+    REXLOG_INFO("Visualizer for {}: {} ({}% of the time)", song.empty() ? "the song" : song,
+                pick ? "a video venue" : "the game's venue this time", in.chance);
+    return pick;
+}
 // the band is online, or can be joined online (NetSession::IsLocal's tests, as
 // casual_timing.cpp reads them): other players may not have imported venues
 static bool BandOnline(uint8_t* base) {
@@ -319,6 +336,8 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
     std::string forced = band3::settings::ForcedVenue();
     // drawn as it is, unless the black background below makes it a black one
     band3::video::SetBlackVenue(false);
+    // and without the visualizer, unless it's picked below
+    band3::visualizer::SetVenue(false);
 
     if (forced.empty() || forced == "false") {
         // RB3E's black background modifier: venue "none", the track over black;
@@ -339,9 +358,13 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
             // a song with a music video: a video venue, picked as forced_venue
             // video picks one
             if (!VideoVenueForSong(ctx, base, black)) {
-                if (!black) EraVenue(ctx, base);
-                SetVenueAndReport(ctx, base);
-                return;
+                // not the song's video: maybe the visualizer, in a video venue
+                if (!VisualizerVenueForSong(ctx, base, black)) {
+                    if (!black) EraVenue(ctx, base);
+                    SetVenueAndReport(ctx, base);
+                    return;
+                }
+                band3::visualizer::SetVenue(true);
             }
         }
         forced = "video";
@@ -388,6 +411,11 @@ extern "C" REX_FUNC(MetaPerformer__SetVenue)
 
         std::uniform_int_distribution<size_t> dist(0, items.size() - 1);
         choice.assign(items[dist(rng)]);
+    }
+    // visualizer: a video venue showing the visualizer
+    if (choice == "visualizer") {
+        band3::visualizer::SetVenue(true);
+        choice = "video";
     }
 
     std::string resolved = choice;

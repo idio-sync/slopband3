@@ -41,7 +41,7 @@ REXCVAR_DEFINE_BOOL(disable_metamusic, false, "Band3/Game",
 REXCVAR_DEFINE_STRING(forced_venue, "false", "Band3/Game",
     "Venue to force, applied from the next venue load. false = don't force. "
     "A venue (arena_04), a class (arena, big_club, small_club, festival, video), "
-    "an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), "
+    "visualizer (a video venue showing the music visualizer), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), "
     "none for a black background, or a comma separated list to pick from at random");
 
 REXCVAR_DEFINE_STRING(venue_era, "mixed", "Band3/Game",
@@ -98,7 +98,8 @@ REXCVAR_DEFINE_BOOL(music_video_full_rate, true, "Band3/Videos",
     "Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest "
     "rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 "
     "fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at "
-    "the venue's rate (24 or 30 fps), which holds some frames longer and skips some");
+    "the venue's rate (24 or 30 fps), which holds some frames longer and skips some. A "
+    "visualizer is drawn at 60 with it on");
 
 REXCVAR_DEFINE_BOOL(music_video_auto_sync, true, "Band3/Videos",
     "Find each music video's offset from its sound: when its song is picked, the song's "
@@ -142,6 +143,45 @@ REXCVAR_DEFINE_BOOL(music_video_keep_audio, false, "Band3/Videos",
 REXCVAR_DEFINE_STRING(music_video_fit, "fit", "Band3/Videos",
     "How a music video whose shape isn't the screen's is shown: fit (all of it, with black "
     "bars), fill (the whole screen, its edges cut off) or stretch");
+
+REXCVAR_DEFINE_BOOL(visualizers, false, "Band3/Videos",
+    "Show a music visualizer in a video venue, in place of its background clips, for songs "
+    "whose music video isn't showing: drawn from the song itself (its beats and sections from "
+    "its chart, each instrument's sound from its audio, its album art's colours, the venue's "
+    "lights). Applies from the next venue the game picks");
+
+REXCVAR_DEFINE_INT32(visualizer_venue_chance, 100, "Band3/Videos",
+    "How often a song is put in a visualizer venue while visualizers is on, in percent: 0 "
+    "never, 25, 50, 75 or 100 always. A song whose music video is picked to show keeps it; a "
+    "forced venue and the black background modifier still win, and forced_venue visualizer "
+    "puts every song in one. Applies from the next venue the game picks")
+    .range(0, 100);
+
+REXCVAR_DEFINE_STRING(visualizer_style, "auto", "Band3/Videos",
+    "The visualizer's look: auto (one picked for each song, from its genre, that suits the band "
+    "being shown or not), album_art, band (a light for each instrument where its player "
+    "stands), warp, lyrics, led_wall, spectrum or milkdrop (MilkDrop presets from "
+    "visualizer_presets_folder, played by projectM). A song's own pick (the visualizer style "
+    "key, saved as visualizer in its .ini in the videos folder) wins")
+    .allowed({"auto", "album_art", "band", "warp", "lyrics", "led_wall", "spectrum", "milkdrop"});
+
+REXCVAR_DEFINE_STRING(visualizer_presets_folder, "milkdrop", "Band3/Videos",
+    "The folder the milkdrop visualizer's MilkDrop presets (.milk files, in folders under it too) "
+    "are found in (empty: milkdrop); a pack's textures folder can go in it. A relative folder is "
+    "relative to band3_config.ini's folder (or band3's own folder if there is no ini). They play "
+    "through projectM, which comes with band3 on Windows and Linux");
+
+REXCVAR_DEFINE_BOOL(visualizer_hide_band, false, "Band3/Videos",
+    "Leave the band out of the picture while a visualizer shows, so only the visualizer shows "
+    "behind the highways");
+
+REXCVAR_DEFINE_STRING(visualizer_intensity, "normal", "Band3/Videos",
+    "How much a visualizer moves and how bright it gets: calm, normal or wild")
+    .allowed({"calm", "normal", "wild"});
+
+REXCVAR_DEFINE_BOOL(visualizer_no_flashing, false, "Band3/Videos",
+    "Keep a visualizer from flashing: its brightness rises at most three times a second, and "
+    "the venue's strobe doesn't reach it");
 
 REXCVAR_DEFINE_STRING(username, "", "Band3/Advanced/Retired",
     "Retired: profiles have their own names now (Settings > Game > Profile). Given on the "

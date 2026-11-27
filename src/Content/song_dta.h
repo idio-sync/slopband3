@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -32,5 +34,18 @@ struct DtaSong {
 // the songs in a songs.dta, in its order; text that isn't DTA, and entries
 // that aren't songs, are left out
 std::vector<DtaSong> ParseSongsDta(std::string_view text);
+
+// A song's audio channels as its (song (tracks ...)) gives them: each part's
+// channels in the mogg ((drum (0 1 2 3)) (bass 4) ...), and its
+// (crowd_channels ...). The channels no part names, the crowd's aside, are the
+// backing track's.
+struct DtaTracks {
+    std::vector<std::pair<std::string, std::vector<int>>> parts;  // "drum", "bass"...
+    std::vector<int> crowd;
+};
+
+// the tracks of the first song with this shortname (without minding case); none
+// for a songs.dta without it, or a song without (tracks ...)
+std::optional<DtaTracks> SongTracks(std::string_view text, std::string_view shortname);
 
 }

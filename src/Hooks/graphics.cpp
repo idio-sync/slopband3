@@ -18,6 +18,7 @@
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
 #include "src/Video/music_video.h"
+#include "src/Video/visualizer.h"
 #include "src/settings.h"
 
 extern "C" void __imp__BoxMapLighting__ApplyQueuedLights(PPCContext& ctx, uint8_t* base);
@@ -137,7 +138,9 @@ extern "C" REX_FUNC(ProcCounter__SetEmulateFPS)
     const double game_hz = band3::pacing::GameHz();
     // a venue showing a music video (music_video_full_rate) is drawn fast
     // enough to hold each of its frames evenly
-    const double video_fps = band3::video::MusicVideoFrameRate();
+    // (a visualizer at 60)
+    double video_fps = band3::video::MusicVideoFrameRate();
+    if (!(video_fps > 0)) video_fps = band3::visualizer::FrameRate();
     const int32_t background_fps = band3::pacing::BackgroundFpsForVideo(
         fps, REXCVAR_GET(background_fps), video_fps, game_hz);
 
