@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "src/Content/song_dta.h"
+#include "src/Video/milkdrop_presets.h"
 #include "src/Video/mogg.h"
 #include "src/Video/video_decoder.h"
 #include "src/Video/video_venue.h"
@@ -351,8 +352,9 @@ TEST_CASE("styles by name, around, and picked for a song") {
         CHECK(ParseStyle(StyleName(s)) == s);
     }
     CHECK_FALSE(ParseStyle("auto"));
-    CHECK(StepStyle(Style::kSpectrum, 1) == Style::kAlbumArt);
-    CHECK(StepStyle(Style::kAlbumArt, -1) == Style::kSpectrum);
+    CHECK(StepStyle(Style::kSpectrum, 1) == Style::kMilkdrop);
+    CHECK(StepStyle(Style::kMilkdrop, 1) == Style::kAlbumArt);
+    CHECK(StepStyle(Style::kAlbumArt, -1) == Style::kMilkdrop);
     CHECK(ParseIntensity("wild") == Intensity::kWild);
     CHECK(ParseIntensity("bogus") == Intensity::kNormal);
 
@@ -371,7 +373,20 @@ TEST_CASE("styles by name, around, and picked for a song") {
     // in front of the band, neither the busy warp nor the lyrics
     CHECK_FALSE(with_band.count(Style::kWarp));
     CHECK_FALSE(with_band.count(Style::kLyrics));
-    CHECK(without.size() == size_t(Style::kCount));
+    // every look but MilkDrop's, which needs projectM and presets
+    CHECK(without.size() == size_t(Style::kCount) - 1);
+    CHECK_FALSE(without.count(Style::kMilkdrop));
+    std::set<Style> with_presets, band_with_presets;
+    for (int i = 0; i < 200; i++) {
+        const std::string name = "song" + std::to_string(i);
+        for (const char* genre : {"Metal", "Pop/Dance/Electronic", "Indie Rock", ""}) {
+            with_presets.insert(AutoStyle(name, genre, false, true, true));
+            band_with_presets.insert(AutoStyle(name, genre, true, true, true));
+        }
+    }
+    CHECK(with_presets.count(Style::kMilkdrop));
+    // too busy in front of the band, as the warp is
+    CHECK_FALSE(band_with_presets.count(Style::kMilkdrop));
 }
 
 TEST_CASE("each style draws, behind the highways, and the flash limit holds") {
@@ -471,4 +486,66 @@ TEST_CASE("each style draws, behind the highways, and the flash limit holds") {
         r.Render(Style::kBand, bright, w, h, frame);
         CHECK(mean() - before <= 0.3 / 30 + 1e-4);
     }
+}
+
+TEST_CASE("MilkDrop presets: found in folders, a new one each long enough section") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "band3_milkdrop_presets_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "Fractal" / "Deep");
+    fs::create_directories(root / "textures");
+    for (const char* f : {"b.milk", "a.MILK", "Fractal/Deep/c.milk", "notes.txt", "textures/x.jpg"})
+        std::ofstream(root / f) << "x";
+    CHECK(FindPresets(root) == std::vector<std::string>{"Fractal/Deep/c.milk", "a.MILK", "b.milk"});
+    CHECK(FindPresets(root / "missing").empty());
+    fs::remove_all(root);
+
+    // sections 12 s apart or more: a run of short ones is one stretch
+    SongChart chart;
+    chart.sections = {{0, "intro"}, {5, "verse 1"}, {14, "verse 2"}, {20, "chorus"}, {40, "solo"}};
+    for (int b = 0; b < 40; b++) chart.bars.push_back(b * 2.0);
+    const std::vector<double> cuts = PresetCuts(chart);
+    CHECK(cuts == std::vector<double>{0, 14, 40});
+    CHECK(PresetSegment(cuts, -1) == -1);
+    CHECK(PresetSegment(cuts, 13.9) == 0);
+    CHECK(PresetSegment(cuts, 14) == 1);
+    CHECK(PresetSegment(cuts, 99) == 2);
+    // without sections, every sixteen bars
+    chart.sections.clear();
+    CHECK(PresetCuts(chart) == std::vector<double>{0, 32, 64});
+    // without a chart, every half minute
+    CHECK(PresetSegment({}, 59) == 1);
+
+    // a song's order: the same each time, never the same twice running, its own
+    std::set<size_t> seen;
+    for (int64_t seg = -1; seg < 40; seg++) {
+        const size_t a = PresetFor("song", seg, 50);
+        CHECK(a < 50);
+        CHECK(a == PresetFor("song", seg, 50));
+        CHECK(a != PresetFor("song", seg + 1, 50));
+        seen.insert(a);
+    }
+    CHECK(seen.size() > 20);
+    bool differs = false;
+    for (int64_t seg = 0; seg < 10; seg++) differs |= PresetFor("song", seg, 50) != PresetFor("other", seg, 50);
+    CHECK(differs);
+    // the bad ones passed over, while any are left
+    const size_t first = PresetFor("song", 3, 50);
+    CHECK(PresetFor("song", 3, 50, [&](size_t k) { return k == first; }) != first);
+    CHECK(PresetFor("song", 3, 50, [](size_t) { return true; }) < 50);
+    CHECK(PresetFor("song", 3, 1) == 0);
+    CHECK(PresetFor("song", 3, 0) == 0);
+}
+
+TEST_CASE("the mix reaches projectM newest first, the oldest dropped") {
+    PcmRing ring(4);
+    const float a[] = {1, 1, 2, 2, 3, 3};
+    ring.Push(a, 3);
+    const float b[] = {4, 4, 5, 5};
+    ring.Push(b, 2);
+    std::vector<float> out;
+    ring.Take(out);
+    CHECK(out == std::vector<float>{2, 2, 3, 3, 4, 4, 5, 5});
+    ring.Take(out);
+    CHECK(out.empty());
 }

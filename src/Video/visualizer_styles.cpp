@@ -134,6 +134,7 @@ std::string_view StyleName(Style style) {
         case Style::kLyrics: return "lyrics";
         case Style::kLedWall: return "led_wall";
         case Style::kSpectrum: return "spectrum";
+        case Style::kMilkdrop: return "milkdrop";
         default: return "";
     }
 }
@@ -150,7 +151,7 @@ Intensity ParseIntensity(std::string_view name) {
 }
 
 Style AutoStyle(std::string_view shortname, std::string_view genre, bool band_shown,
-                bool has_lyrics) {
+                bool has_lyrics, bool milkdrop) {
     // the looks that suit the genre, most suited first
     std::vector<Style> looks;
     if (GenreHas(genre, {"metal", "punk", "grunge", "hard", "emo", "prog"})) {
@@ -165,11 +166,20 @@ Style AutoStyle(std::string_view shortname, std::string_view genre, bool band_sh
         looks = {Style::kAlbumArt, Style::kBand, Style::kLedWall, Style::kSpectrum, Style::kWarp,
                  Style::kLyrics};
     }
+    // MilkDrop's presets, where there are any: first for the songs the warp
+    // suits best, among the rest for others
+    if (milkdrop) {
+        if (looks.front() == Style::kWarp) {
+            looks.insert(looks.begin(), Style::kMilkdrop);
+        } else {
+            looks.push_back(Style::kMilkdrop);
+        }
+    }
     // in front of the band, the busy ones are mush, and the lyrics' place is
     // taken by the singer's own
     std::erase_if(looks, [&](Style s) {
         if (s == Style::kLyrics) return band_shown || !has_lyrics;
-        if (s == Style::kWarp) return band_shown;
+        if (s == Style::kWarp || s == Style::kMilkdrop) return band_shown;
         return false;
     });
     if (looks.empty()) looks = {band_shown ? Style::kLedWall : Style::kAlbumArt};
@@ -210,6 +220,13 @@ void Renderer::Render(Style style, const FrameInputs& in, int w, int h, video::R
         case Style::kWarp: DrawWarp(in, dt); break;
         case Style::kLyrics: DrawLyrics(in); break;
         case Style::kLedWall: DrawLedWall(in); break;
+        case Style::kMilkdrop:
+            if (in.external && in.external->size() == image_.size()) {
+                image_ = *in.external;
+            } else {
+                DrawWarp(in, dt);
+            }
+            break;
         default: DrawSpectrum(in, dt); break;
     }
     Finish(in, dt);

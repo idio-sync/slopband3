@@ -40,6 +40,7 @@ REXCVAR_DECLARE(bool, music_video_keep_audio);
 REXCVAR_DECLARE(bool, visualizers);
 REXCVAR_DECLARE(int32_t, visualizer_venue_chance);
 REXCVAR_DECLARE(std::string, visualizer_style);
+REXCVAR_DECLARE(std::string, visualizer_presets_folder);
 REXCVAR_DECLARE(bool, visualizer_hide_band);
 REXCVAR_DECLARE(std::string, visualizer_intensity);
 REXCVAR_DECLARE(bool, visualizer_no_flashing);

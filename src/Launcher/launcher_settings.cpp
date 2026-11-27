@@ -54,6 +54,7 @@ constexpr Choice kVisualizerStyles[] = {
     {"lyrics", "Lyrics"},
     {"led_wall", "LED wall"},
     {"spectrum", "Spectrum bars"},
+    {"milkdrop", "MilkDrop presets"},
 };
 
 constexpr Choice kVisualizerIntensities[] = {
@@ -833,6 +834,10 @@ constexpr Setting kSettings[] = {
      .widget = kCombo, .choices = kVisualizerStyles,
      .about = "The visualizer's look. The visualizer style key changes it during a song, and "
               "the song keeps that one."},
+    {.cvar = "visualizer_presets_folder", .category = kVideos, .section = "Visualizers",
+     .label = "MilkDrop presets folder", .widget = kPath,
+     .about = "Where the MilkDrop presets (.milk files) are, for the MilkDrop style. A pack "
+              "such as Cream of the Crop unzipped there works as it is."},
     {.cvar = "visualizer_hide_band", .category = kVideos, .section = "Visualizers",
      .label = "Hide the band behind it", .widget = kCheckbox,
      .about = "Leaves the band out while a visualizer shows. Picked for each song, the style "

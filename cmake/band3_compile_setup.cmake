@@ -4,6 +4,7 @@
 # both; add link-only settings to CMakeLists.txt instead.
 
 include(${CMAKE_CURRENT_LIST_DIR}/ffmpeg.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/projectm.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/rtmidi.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/gameinput.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/web_client.cmake)
@@ -28,6 +29,9 @@ function(band3_setup_compile target root)
 
     # FFmpeg, which decodes music videos (src/Video/video_decoder_ffmpeg.cpp)
     band3_setup_ffmpeg(${target})
+
+    # projectM, which plays MilkDrop presets for the visualizer (src/Video/milkdrop.h)
+    band3_setup_projectm(${target})
 
     # MIDI input for MIDI drum kits (src/Input/midi_drums_driver.cpp)
     band3_setup_rtmidi(${target} ${root}/src/ThirdParty/rtmidi/RtMidi.cpp)

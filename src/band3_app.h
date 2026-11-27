@@ -756,6 +756,8 @@ class Band3App : public rex::ReXApp {
                         [] { band3::video::NudgeMusicVideo(-0.05); });
       RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_visualizer_style"),
                         [] { band3::visualizer::StepStyle(); });
+      RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_visualizer_preset"),
+                        [] { band3::visualizer::StepPreset(); });
       instrument_lab_ = std::make_unique<band3::input::InstrumentLabDialog>(drawer);
       // F6 and F9 do nothing while the launcher is up: both need the game
       RegisterBand3Bind(band3::launcher::Band3BindNamed("bind_instrument_lab"), [this] {

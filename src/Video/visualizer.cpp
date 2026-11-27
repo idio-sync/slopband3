@@ -24,6 +24,8 @@
 #include "src/Net/http_game.h"
 #include "src/Net/http_server.h"
 #include "src/Net/lyrics.h"
+#include "src/Video/milkdrop.h"
+#include "src/Video/milkdrop_presets.h"
 #include "src/Video/picture_convert.h"
 #include "src/Video/song_audio.h"
 #include "src/Video/video_decoder.h"
@@ -33,7 +35,9 @@
 #include "src/Video/visualizer_song.h"
 #include "src/Video/visualizer_styles.h"
 #include "src/Video/visualizer_text.h"
+#include "src/config.h"
 #include "src/notices.h"
+#include "src/paths.h"
 #include "src/settings.h"
 
 namespace band3::visualizer {
@@ -55,6 +59,10 @@ constexpr double kHitFall = 7.0, kDrumFall = 9.0;
 constexpr float kFontPixels = 64.0f;
 // the ini key a song's own look is kept under
 constexpr char kIniKey[] = "visualizer";
+// and its own MilkDrop preset, by its path in the presets folder
+constexpr char kPresetIniKey[] = "visualizer_preset";
+// the game's mix kept for projectM: a quarter second at 48 kHz
+constexpr size_t kPcmFrames = audio::kMixRate / 4;
 
 int64_t Now() { return Clock::now().time_since_epoch().count(); }
 double SecondsSince(int64_t then) {
@@ -70,6 +78,11 @@ struct SongData {
     Picture art;
     std::string genre;
     std::optional<Style> own_style;  // its .ini's
+    // the MilkDrop presets, where they are, when they change, and the song's own
+    std::filesystem::path presets_folder;
+    std::shared_ptr<const std::vector<std::string>> presets;
+    std::vector<double> cuts;
+    std::optional<std::string> own_preset;
     AudioFeatures audio;
     bool live = false;  // its audio can't be read ahead: the mix as it plays
 };
@@ -83,6 +96,9 @@ std::mutex g_overdrive_mutex;
 std::set<uint32_t> g_overdrive;  // the streak meters in overdrive
 std::mutex g_live_mutex;
 LiveBands g_live;
+PcmRing g_pcm(kPcmFrames);
+// projectM couldn't start: the milkdrop look's left out of the key's and auto's picks
+std::atomic<bool> g_milkdrop_failed{false};
 
 std::string_view Label(Style style) {
     switch (style) {
@@ -92,6 +108,7 @@ std::string_view Label(Style style) {
         case Style::kLyrics: return "Lyrics";
         case Style::kLedWall: return "LED wall";
         case Style::kSpectrum: return "Spectrum bars";
+        case Style::kMilkdrop: return "MilkDrop presets";
         default: return "";
     }
 }
@@ -114,6 +131,23 @@ std::optional<Style> IniStyle(std::string_view shortname) {
     return std::nullopt;
 }
 
+std::optional<std::string> IniPreset(std::string_view shortname) {
+    const std::string text = video::ReadIni(SongIni(shortname));
+    if (auto value = video::FindIniValue(text, kPresetIniKey); value && !value->empty()) return value;
+    return std::nullopt;
+}
+
+// visualizer_presets_folder, resolved as the videos folder is (empty: milkdrop)
+std::filesystem::path PresetsFolder() {
+    std::string folder = REXCVAR_GET(visualizer_presets_folder);
+    if (folder.empty()) folder = "milkdrop";
+    return paths::Resolve(folder, IniAnchor());
+}
+
+bool MilkdropUsable(const SongData& d) {
+    return d.presets && !d.presets->empty() && !g_milkdrop_failed;
+}
+
 class Visualizer {
 public:
     void SetSong(std::string_view shortname, int32_t id) {
@@ -125,6 +159,8 @@ public:
         data_.reset();
         planes_.reset();
         stepped_.reset();
+        stepped_preset_.reset();
+        shown_preset_.reset();
         loading_ = 0;
         if (song_.empty()) {
             std::lock_guard od(g_overdrive_mutex);
@@ -173,6 +209,8 @@ public:
             std::lock_guard lock(mutex_);
             if (song_.empty() || !shown_style_) return;
             next = visualizer::StepStyle(*shown_style_, 1);
+            if (next == Style::kMilkdrop && !(data_ && MilkdropUsable(*data_)))
+                next = visualizer::StepStyle(next, 1);
             stepped_ = next;
             song = song_;
         }
@@ -184,6 +222,31 @@ public:
         REXLOG_INFO("Visualizer: {} for {}{}", StyleName(next), song,
                     saved ? "" : std::format(" (not saved: {} couldn't be written)", ini.string()));
         notices::Post({.key = "visualizer_style", .title = "Visualizer", .line = line});
+    }
+
+    void StepPreset() {
+        std::string song, next;
+        {
+            std::lock_guard lock(mutex_);
+            if (song_.empty() || shown_style_ != Style::kMilkdrop || !shown_preset_ || !data_ ||
+                !data_->presets || data_->presets->empty())
+                return;
+            const std::vector<std::string>& list = *data_->presets;
+            const auto at = std::lower_bound(list.begin(), list.end(), *shown_preset_);
+            const size_t i = at == list.end() ? 0 : size_t(at - list.begin());
+            next = list[(i + 1) % list.size()];
+            stepped_preset_ = next;
+            song = song_;
+        }
+        const std::filesystem::path ini = SongIni(song);
+        std::error_code ec;
+        std::filesystem::create_directories(ini.parent_path(), ec);
+        const bool saved = video::WriteIniValues(ini, {{kPresetIniKey, next}});
+        REXLOG_INFO("Visualizer: MilkDrop preset {} for {}{}", next, song, saved ? "" : " (not saved)");
+        const std::string name = std::filesystem::path(next).stem().string();
+        notices::Post({.key = "visualizer_preset",
+                       .title = "MilkDrop",
+                       .line = name + (saved ? ", saved for this song" : "")});
     }
 
 private:
@@ -228,6 +291,9 @@ private:
         data.shortname = song;
         data.palette = PaletteFor(song);
         data.own_style = IniStyle(song);
+        data.own_preset = IniPreset(song);
+        data.presets_folder = PresetsFolder();
+        data.presets = std::make_shared<const std::vector<std::string>>(FindPresets(data.presets_folder));
         Publish(generation, data);
 
         // the game's files: the chart, the album art, the genre
@@ -251,6 +317,7 @@ private:
             if (const auto file = lyrics::ReadMidi(*midi)) {
                 data.chart = ChartFromMidi(*file);
                 data.chart_read = true;
+                data.cuts = PresetCuts(data.chart);
             } else {
                 REXLOG_WARN("Visualizer: {}'s MIDI file isn't one band3 can read", song);
             }
@@ -298,12 +365,13 @@ private:
                 parts += std::string(parts.empty() ? "" : ", ") + kNames[p];
         }
         REXLOG_INFO("Visualizer for {}: {} beats, {} sections, {} lyric lines; parts {}; audio {} "
-                    "in {:.1f} s{}; genre {}",
+                    "in {:.1f} s{}; genre {}; {} MilkDrop presets",
                     song, data.chart.beats.size(), data.chart.sections.size(),
                     data.chart.lines.size(), parts.empty() ? "unknown" : parts,
                     data.live ? "live" : audio.tracks ? "by part" : "as a whole",
                     std::chrono::duration<double>(Clock::now() - started).count(),
-                    art ? "" : ", no album art", genre.empty() ? "unknown" : genre);
+                    art ? "" : ", no album art", genre.empty() ? "unknown" : genre,
+                    data.presets ? data.presets->size() : 0);
         Publish(generation, data);
     }
 
@@ -311,6 +379,7 @@ private:
         TextFont font;
         font.Load(std::span(kMontserratExtraBold, sizeof(kMontserratExtraBold)), kFontPixels);
         Renderer renderer;
+        Milkdrop milkdrop;
         video::RgbFrame rgb;
         double drawn_time = -1e9;
         std::shared_ptr<const SongData> drawn_data;
@@ -322,6 +391,7 @@ private:
             const uint64_t generation = generation_;
             std::shared_ptr<const SongData> data = data_;
             const std::optional<Style> stepped = stepped_;
+            const std::optional<std::string> stepped_preset = stepped_preset_;
             lock.unlock();
 
             const double t = r.song_time + (r.moving ? r.frame_gap : 0.0);
@@ -329,8 +399,10 @@ private:
             const bool same = t == drawn_time && data == drawn_data && !r.moving;
             std::shared_ptr<video::PlaneSet> planes;
             Style style = Style::kAlbumArt;
+            std::optional<std::string> preset;
             if (!same && r.sizes.w && r.sizes.h) {
-                style = Draw(data, stepped, t, font, renderer, r.sizes, rgb);
+                style = Draw(data, stepped, stepped_preset, t, font, renderer, milkdrop, r.sizes, rgb,
+                             preset);
                 planes = std::make_shared<video::PlaneSet>();
                 video::ToPlanes(rgb, video::Fit::kStretch, kScreenAspect, r.sizes.w, r.sizes.h,
                                 r.sizes.cw, r.sizes.ch, *planes);
@@ -342,14 +414,16 @@ private:
             if (planes && generation == generation_) {
                 planes_ = std::move(planes);
                 shown_style_ = style;
+                shown_preset_ = preset;
             }
         }
     }
 
     // a frame of the song at t
     Style Draw(const std::shared_ptr<const SongData>& data, const std::optional<Style>& stepped,
-               double t, const TextFont& font, Renderer& renderer, const video::PlaneSizes& sizes,
-               video::RgbFrame& rgb) {
+               const std::optional<std::string>& stepped_preset, double t, const TextFont& font,
+               Renderer& renderer, Milkdrop& milkdrop, const video::PlaneSizes& sizes,
+               video::RgbFrame& rgb, std::optional<std::string>& preset_shown) {
         static const SongData kNothing = [] {
             SongData d;
             d.palette = PaletteFor("");
@@ -367,8 +441,11 @@ private:
         } else if (const auto picked = ParseStyle(REXCVAR_GET(visualizer_style))) {
             style = *picked;
         } else {
-            style = AutoStyle(d.shortname, d.genre, band_shown, !chart.lines.empty());
+            style = AutoStyle(d.shortname, d.genre, band_shown, !chart.lines.empty(),
+                              MilkdropUsable(d));
         }
+        const uint32_t w = std::clamp<uint32_t>(sizes.w, 160, kDrawWidth);
+        const uint32_t h = std::max<uint32_t>(90, w * 9 / 16);
 
         FrameInputs in;
         in.t = t;
@@ -379,7 +456,7 @@ private:
             in.section_name = s.name;
             in.since_section = t - s.start;
         }
-        g_want_mix = d.live;
+        g_want_mix = d.live || style == Style::kMilkdrop;
         if (!d.audio.empty()) {
             in.audio = d.audio.At(t);
         } else if (d.live) {
@@ -427,11 +504,65 @@ private:
         in.no_flashing = REXCVAR_GET(visualizer_no_flashing);
         in.band_shown = band_shown;
 
-        const uint32_t w = std::clamp<uint32_t>(sizes.w, 160, kDrawWidth);
-        const uint32_t h = std::max<uint32_t>(90, w * 9 / 16);
+        if (style == Style::kMilkdrop) {
+            in.external = DrawMilkdrop(d, stepped_preset, t, milkdrop, int(w), int(h), preset_shown);
+        }
         renderer.Render(style, in, int(w), int(h), rgb);
         return style;
     }
+
+    // the milkdrop look's frame: the preset the key picked, else the song's
+    // own, else the one for this stretch of the song; null (the warp stands
+    // in) without projectM or presets
+    const std::vector<Rgb>* DrawMilkdrop(const SongData& d, const std::optional<std::string>& stepped,
+                                         double t, Milkdrop& milkdrop, int w, int h,
+                                         std::optional<std::string>& shown) {
+        g_pcm.Take(pcm_);
+        if (!MilkdropUsable(d)) {
+            if (!no_presets_logged_ && d.presets) {
+                no_presets_logged_ = true;
+                REXLOG_WARN("MilkDrop: no presets (.milk) in {}; the warp stands in",
+                            d.presets_folder.string());
+            }
+            return nullptr;
+        }
+        std::string error;
+        if (!milkdrop.Ready(error)) {
+            if (!g_milkdrop_failed.exchange(true))
+                REXLOG_WARN("MilkDrop: {}; the warp stands in", error);
+            return nullptr;
+        }
+        if (!milkdrop_logged_) {
+            milkdrop_logged_ = true;
+            REXLOG_INFO("MilkDrop: {}", milkdrop.Describe());
+        }
+        const std::vector<std::string>& list = *d.presets;
+        const auto listed = [&](const std::optional<std::string>& p) {
+            return p && std::binary_search(list.begin(), list.end(), *p) &&
+                   !milkdrop.Bad(d.presets_folder / *p);
+        };
+        std::string pick;
+        if (listed(stepped)) {
+            pick = *stepped;
+        } else if (listed(d.own_preset)) {
+            pick = *d.own_preset;
+        } else {
+            const size_t i = PresetFor(d.shortname, PresetSegment(d.cuts, t), list.size(),
+                                       [&](size_t k) { return milkdrop.Bad(d.presets_folder / list[k]); });
+            pick = list[i];
+        }
+        const std::vector<std::filesystem::path> textures = {d.presets_folder,
+                                                             d.presets_folder / "textures"};
+        if (!milkdrop.Render(d.presets_folder / pick, textures, t, pcm_, w, h, milkdrop_frame_))
+            return nullptr;
+        shown = pick;
+        return &milkdrop_frame_;
+    }
+
+    // the render thread's
+    std::vector<float> pcm_;
+    std::vector<Rgb> milkdrop_frame_;
+    bool no_presets_logged_ = false, milkdrop_logged_ = false;
 
     std::mutex mutex_;
     std::condition_variable wake_;
@@ -446,6 +577,7 @@ private:
     std::shared_ptr<const video::PlaneSet> planes_;
     std::optional<Style> shown_style_;
     std::optional<Style> stepped_;  // the key's pick this song
+    std::optional<std::string> shown_preset_, stepped_preset_;
 };
 
 Visualizer& TheVisualizer() {
@@ -502,6 +634,7 @@ void NoteMix(const uint8_t* big_endian_planes) {
     audio::DownmixBlock(planes, stereo);
     float mono[audio::kMixBlockFrames];
     for (size_t i = 0; i < audio::kMixBlockFrames; i++) mono[i] = 0.5f * (stereo[2 * i] + stereo[2 * i + 1]);
+    g_pcm.Push(stereo.data(), audio::kMixBlockFrames);
     std::lock_guard lock(g_live_mutex);
     g_live.Add(mono, audio::kMixBlockFrames, audio::kMixRate);
 }
@@ -526,6 +659,11 @@ double FrameRate() {
 void StepStyle() {
     if (!Showing()) return;
     TheVisualizer().Step();
+}
+
+void StepPreset() {
+    if (!Showing()) return;
+    TheVisualizer().StepPreset();
 }
 
 }

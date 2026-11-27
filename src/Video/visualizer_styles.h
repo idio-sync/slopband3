@@ -28,6 +28,7 @@ enum class Style : int {
     kLyrics,    // the lead vocals' lines, big and faint, lit as they're sung
     kLedWall,   // a stage's LED wall: patterns that change on the bar
     kSpectrum,  // an arena screen's bars, a group for each part
+    kMilkdrop,  // MilkDrop presets, played by projectM (milkdrop.h)
     kCount
 };
 
@@ -43,9 +44,11 @@ Intensity ParseIntensity(std::string_view name);
 // The look picked for a song with visualizer_style auto: the same each time
 // for a song, from those that suit its genre ("Metal", "Pop/Dance/Electronic"
 // as the Music Library names them) and the band being shown or not. The
-// lyrics one only for a song with lyrics, and only with the band hidden.
+// lyrics one only for a song with lyrics, and only with the band hidden; the
+// milkdrop one only with projectM and presets (`milkdrop`), and only with the
+// band hidden.
 Style AutoStyle(std::string_view shortname, std::string_view genre, bool band_shown,
-                bool has_lyrics);
+                bool has_lyrics, bool milkdrop = false);
 
 // what the venue's lights show (the Stage Kit's state, stagekit.h): how many
 // of each colour's eight lights are lit, 0..1, its strobe 0 (off) to 4, its fog
@@ -74,6 +77,9 @@ struct FrameInputs {
     const Palette* palette = nullptr;
     const Picture* art = nullptr;  // null without album art
     const TextFont* font = nullptr;
+    // the milkdrop look's picture, drawn elsewhere at the look's size; null
+    // without one (the warp stands in)
+    const std::vector<Rgb>* external = nullptr;
     Intensity intensity = Intensity::kNormal;
     bool no_flashing = false;
     bool band_shown = true;

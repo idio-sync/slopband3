@@ -71,4 +71,9 @@ double FrameRate();
 // which. Nothing while no visualizer shows.
 void StepStyle();
 
+// The visualizer preset key: while the milkdrop look shows, the next MilkDrop
+// preset, kept for this song (visualizer_preset in its .ini), and a banner
+// says which. Nothing otherwise.
+void StepPreset();
+
 }

@@ -320,6 +320,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/sync_cache.cpp
     ${BAND3_ROOT}/src/Video/video_files.cpp
     ${BAND3_ROOT}/src/Video/music_video_icon.cpp
+    ${BAND3_ROOT}/src/Video/milkdrop_presets.cpp
     ${BAND3_ROOT}/src/Video/visualizer_audio.cpp
     ${BAND3_ROOT}/src/Video/visualizer_palette.cpp
     ${BAND3_ROOT}/src/Video/visualizer_song.cpp

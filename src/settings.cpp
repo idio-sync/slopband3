@@ -160,9 +160,16 @@ REXCVAR_DEFINE_INT32(visualizer_venue_chance, 100, "Band3/Videos",
 REXCVAR_DEFINE_STRING(visualizer_style, "auto", "Band3/Videos",
     "The visualizer's look: auto (one picked for each song, from its genre, that suits the band "
     "being shown or not), album_art, band (a light for each instrument where its player "
-    "stands), warp, lyrics, led_wall or spectrum. A song's own pick (the visualizer style key, "
-    "saved as visualizer in its .ini in the videos folder) wins")
-    .allowed({"auto", "album_art", "band", "warp", "lyrics", "led_wall", "spectrum"});
+    "stands), warp, lyrics, led_wall, spectrum or milkdrop (MilkDrop presets from "
+    "visualizer_presets_folder, played by projectM). A song's own pick (the visualizer style "
+    "key, saved as visualizer in its .ini in the videos folder) wins")
+    .allowed({"auto", "album_art", "band", "warp", "lyrics", "led_wall", "spectrum", "milkdrop"});
+
+REXCVAR_DEFINE_STRING(visualizer_presets_folder, "milkdrop", "Band3/Videos",
+    "The folder the milkdrop visualizer's MilkDrop presets (.milk files, in folders under it too) "
+    "are found in (empty: milkdrop); a pack's textures folder can go in it. A relative folder is "
+    "relative to band3_config.ini's folder (or band3's own folder if there is no ini). They play "
+    "through projectM, which comes with band3 on Windows and Linux");
 
 REXCVAR_DEFINE_BOOL(visualizer_hide_band, false, "Band3/Videos",
     "Leave the band out of the picture while a visualizer shows, so only the visualizer shows "
