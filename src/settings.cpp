@@ -344,6 +344,13 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the "
+    "game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, "
+    "filtering the sharper map over the game's texels, so their edges keep its detail without "
+    "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
+    "without it draws them as before. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
     "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "

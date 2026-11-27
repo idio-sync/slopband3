@@ -343,6 +343,31 @@ float4 ProjTexel(Texture2DArray<float4> t, float2 uv, uint layer, uint2 size) {
     return top + (bottom - top) * w.y;
 }
 
+// native_soft_shadows (flags.zw the game's shadow map's size, 0 0 off): a map
+// drawn at native_view_shadow_scale is filtered over the game's texels, so the
+// shadow's edge is as soft as at 512x512 rather than that much harder. The
+// game's four bilinear taps (ShadowTaps at its size), each the share of 2 x 2
+// of the map's own texels, spread over that game texel, the pixel's depth
+// passes (ShadowLit's test): its edges keep the sharper map's detail.
+float ShadowLitWide(float4 s, float2 size, float2 game) {
+    const ShadowTapSet t = ShadowTaps(s, game);
+    const float2 k = size / game;  // the map's texels a game texel, each way
+    float4 lit = float4(0, 0, 0, 0);
+    [unroll] for (int q = 0; q < 4; q++) {
+        const float2 at = float2(t.x[q], t.y[q]);
+        float passed = 0.0;
+        [unroll] for (int j = 0; j < 2; j++) {
+            [unroll] for (int i2 = 0; i2 < 2; i2++) {
+                const float2 sub = (at + float2(0.25 + 0.5 * i2, 0.25 + 0.5 * j)) * k;
+                const int2 p = int2(min(floor(sub), size - 1.0));
+                passed += shadow_tex.Load(int3(p, 0)) >= t.depth ? 1.0 : 0.0;
+            }
+        }
+        lit[q] = passed * 0.25;
+    }
+    return dot(t.weight, lit);
+}
+
 // bilinear, clamped; soft_raster.cpp's SampleLinear
 float4 BehindTexel(float2 uv) {
     uint w, h;
@@ -419,12 +444,18 @@ float4 MeshColor(PixelIn i, out float transmit) {
     // as soft_raster.cpp's ShadowLitCpu
     float lit = 1.0;
     if ((f & kShadeShadow) != 0u) {
-        const ShadowTapSet t = ShadowTaps(ShadowCoord(sp, i.wpos), float2(tex_size[5].xy));
-        const float4 stored = float4(shadow_tex.Load(int3(int(t.x.x), int(t.y.x), 0)),
-                                     shadow_tex.Load(int3(int(t.x.y), int(t.y.y), 0)),
-                                     shadow_tex.Load(int3(int(t.x.z), int(t.y.z), 0)),
-                                     shadow_tex.Load(int3(int(t.x.w), int(t.y.w), 0)));
-        lit = ShadowLit(t, stored);
+        const float2 size = float2(tex_size[5].xy);
+        const float2 game = float2(sp.flags.zw);
+        if (all(game > 0.0) && all(size > game)) {
+            lit = ShadowLitWide(ShadowCoord(sp, i.wpos), size, game);
+        } else {
+            const ShadowTapSet t = ShadowTaps(ShadowCoord(sp, i.wpos), size);
+            const float4 stored = float4(shadow_tex.Load(int3(int(t.x.x), int(t.y.x), 0)),
+                                         shadow_tex.Load(int3(int(t.x.y), int(t.y.y), 0)),
+                                         shadow_tex.Load(int3(int(t.x.z), int(t.y.z), 0)),
+                                         shadow_tex.Load(int3(int(t.x.w), int(t.y.w), 0)));
+            lit = ShadowLit(t, stored);
+        }
     }
     const float4 c = ShadePixel(sp, i.wpos, i.nrm, i.tan, i.bitan, i.color, texel, spec_map,
                                 glow, normal, detail, behind, i.depth, i.ao_sh, proj, gobo, lit,

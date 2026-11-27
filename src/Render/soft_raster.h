@@ -172,6 +172,10 @@ struct RasterOptions {
     // backend's), and the composite and resolve dithered into the 8-bit
     // picture (post.hlsl's mode.w)
     bool less_banding = false;
+    // native_soft_shadows: shadow maps drawn at shadow_scale filtered over
+    // the game's texels, as soft as at its size (the GPU backend's
+    // mesh.hlsl, ShadeParams::flags.zw)
+    bool soft_shadows = false;
     // native_fill_window: the game's 16:9 edge in clip x and y (OverlayEdge).
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.

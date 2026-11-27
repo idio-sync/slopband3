@@ -6078,6 +6078,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 const Rt& rt = rts[ShadowMapOf(state)->tex_obj];
                 tex[kSlotShadow] = {rt.color, 0, rt.w, rt.h};
                 shade::RescaleShadowCoord(sp, rt.game_w, rt.game_h, rt.w, rt.h);
+                // native_soft_shadows: filtered over the game's texels
+                // (mesh.hlsl's ShadowLitWide) where the map is drawn larger
+                if (o.soft_shadows && rt.game_w && rt.game_h && rt.w > rt.game_w &&
+                    rt.h > rt.game_h) {
+                    sp.flags.z = rt.game_w;
+                    sp.flags.w = rt.game_h;
+                }
             }
             if (sp.flags.x & (shade::kShadeProjMultiply | shade::kShadeProjGobo)) {
                 if (proj_source[d] == kSourceRt) {

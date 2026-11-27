@@ -517,6 +517,10 @@ constexpr Setting kSettings[] = {
     {.cvar = "native_view_shadow_scale", .category = kGraphics, .section = "Quality",
      .label = "Shadows", .widget = kCombo, .choices = kShadowScales, .renderers = kWithNative,
      .about = "How sharp the shadows characters cast on themselves are."},
+    {.cvar = "native_soft_shadows", .category = kGraphics, .section = "Quality",
+     .label = "Keep shadows soft", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "With Shadows above the game's, the shadows' edges stay as soft as the game's "
+              "while keeping the sharper detail."},
     {.cvar = "resolution_scale", .category = kGraphics, .section = "Quality",
      .label = "Render scale", .widget = kIntStepper, .range = Range{1, 8, 1}, .unit = "x",
      .renderers = kWithEmulatedGpu,
