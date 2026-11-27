@@ -44,6 +44,7 @@ REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);
 REXCVAR_DECLARE(bool, duplicate_parts);
 REXCVAR_DECLARE(bool, head_to_head);
+REXCVAR_DECLARE(bool, open_and_tap_notes);
 REXCVAR_DECLARE(double, song_speed);
 REXCVAR_DECLARE(double, track_speed);
 REXCVAR_DECLARE(bool, casual_timing);
@@ -198,9 +199,6 @@ REXCVAR_DECLARE(std::string, wifi_hotspot_password);
 REXCVAR_DECLARE(int32_t, main_heap_size);
 REXCVAR_DECLARE(int32_t, char_heap_size);
 REXCVAR_DECLARE(int32_t, max_song_count);
-
-// Band3/Advanced/Clone Hero and YARG charts
-REXCVAR_DECLARE(bool, open_and_tap_notes);
 
 // Band3/Advanced/Game code
 REXCVAR_DECLARE(bool, native_math);

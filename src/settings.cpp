@@ -177,6 +177,15 @@ REXCVAR_DEFINE_BOOL(head_to_head, true, "Band3/Game",
     "players on one part play Score Duel or Tug of War against each other. Not while the "
     "band is online. Off hides the entry");
 
+REXCVAR_DEFINE_BOOL(open_and_tap_notes, false, "Band3/Game",
+    "Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero "
+    "charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held "
+    "(or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, "
+    "whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] "
+    "with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex "
+    "events, or note 104 for taps. Songs without any play as they always have. Not while the "
+    "band is online. Applies to songs loaded afterwards");
+
 REXCVAR_DEFINE_DOUBLE(song_speed, 1.0, "Band3/Game",
     "Plays songs faster or slower: 1.5 is half again as fast, 0.75 three quarters. "
     "Applies from the next song. A speed other than 1 that practice mode or Rock Band 3 "
@@ -952,17 +961,6 @@ REXCVAR_DEFINE_STRING(listenbrainz_api_url, "https://api.listenbrainz.org",
     "Band3/Advanced/Scrobbling",
     "ListenBrainz's API address, which scrobbling calls (listenbrainz_enabled)")
     .lifecycle(Lifecycle::kRequiresRestart);
-
-// Band3/Advanced/Clone Hero and YARG charts
-
-REXCVAR_DEFINE_BOOL(open_and_tap_notes, false, "Band3/Advanced/Clone Hero and YARG charts",
-    "Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero "
-    "charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held "
-    "(or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, "
-    "whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] "
-    "with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex "
-    "events, or note 104 for taps. Songs without any play as they always have. Not while the "
-    "band is online. Applies to songs loaded afterwards");
 
 // Band3/Advanced/Game code
 

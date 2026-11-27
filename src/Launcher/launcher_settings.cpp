@@ -393,6 +393,11 @@ constexpr Setting kSettings[] = {
      .about = "Rock Band 1's Head to Head: two players on one part play against each "
               "other, in Score Duel or Tug of War. Adds Head to Head to Play Now's "
               "choices. Not online."},
+    {.cvar = "open_and_tap_notes", .category = kGameplay, .section = "Clone Hero and YARG charts",
+     .label = "Open and tap notes (experimental)", .widget = kCheckbox,
+     .about = "Plays the open notes and tap notes that Clone Hero, YARG and Guitar Hero charts "
+              "have on guitar and bass, which Rock Band 3 doesn't. Songs without them, Rock "
+              "Band's included, play as they always have. Not online. From the next song."},
 
     // Display
     {.cvar = "monitor", .category = kDisplay, .section = "Screen", .label = "Monitor",
