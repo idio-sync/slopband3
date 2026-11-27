@@ -48,9 +48,15 @@ static_assert(kPostEveryEffect == (kPostVelocity << 1) - 1, "a kPost bit is miss
 // picture (its colour matrix, the spotlights' haze, the soft particles, film
 // grain, trails), which the composite draws either way.
 inline constexpr uint32_t kPostCameraEffects = kPostDof | kPostBloom | kPostGlare | kPostVelocity;
-// PlanPost's `only` with the camera's effects on (0, every effect) or off
-inline constexpr uint32_t PostOnlyFor(bool camera_effects) {
-    return camera_effects ? 0u : kPostEveryEffect & ~kPostCameraEffects;
+// PlanPost's `only` with the camera's effects on (0, every effect) or off,
+// and each of them on its own while they're on (native_bloom, glare too;
+// native_depth_of_field; native_motion_blur)
+inline constexpr uint32_t PostOnlyFor(bool camera_effects, bool bloom = true, bool dof = true,
+                                      bool motion_blur = true) {
+    if (!camera_effects) return kPostEveryEffect & ~kPostCameraEffects;
+    const uint32_t off = (bloom ? 0u : kPostBloom | kPostGlare) | (dof ? 0u : kPostDof) |
+                         (motion_blur ? 0u : kPostVelocity);
+    return off ? kPostEveryEffect & ~off : 0u;
 }
 
 // The 360's back buffer, which the game's blur taps are in texels of. The

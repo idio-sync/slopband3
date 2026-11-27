@@ -4,7 +4,7 @@
 
 Compiles src/Render/shaders/mesh.hlsl (and the shade*.hlsli and spot*.hlsli it
 includes), post.hlsl (and the post*.hlsli it includes), velocity.hlsl,
-gamma.hlsl and mips.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
+gamma.hlsl, mips.hlsl and enhance.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
 (dxc) for its Vulkan backend, checks the SPIR-V (spirv-val, and spirv-cross
 --reflect for the descriptor sets SDL_gpu expects), and writes
 src/Render/shaders/mesh_shaders.gen.h, post_shaders.gen.h and the others'
@@ -144,6 +144,15 @@ SHADERS = [
     ("crt.hlsl", "crt_shaders.gen.h", [
         ("kCrtScalePixel", "PSCrtScale", "ps_5_1", "ps_6_0",
          {("ubos", "CrtUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+    ]),
+    # band3's own picture enhancements (gpu_view.cpp draws them only once this
+    # header exists), drawn with post.hlsl's VSFullscreen
+    ("enhance.hlsl", "enhance_shaders.gen.h", [
+        ("kFxaaPixel", "PSFxaa", "ps_5_1", "ps_6_0",
+         {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+        # the lens flares' tests: the world's depth in t0
+        ("kFlareTestPixel", "PSFlareTest", "ps_5_1", "ps_6_0",
+         {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
     ]),
     # a texture pass's mips, each level from the one above as SDL's blits
     # make them

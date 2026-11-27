@@ -62,6 +62,14 @@ it. The native renderer draws a frame after the game has moved on, and may skip 
 its depth can't answer by the next frame as a 360's GPU does. `native_query_sample_count`
 0 or more brings the constant back; `native_query_log` logs the answers.
 
+`native_flare_occlusion` hides them after all, a frame or two late (`src/Render/flare_tests.h`):
+`query_answers.cpp` records each test's pixels and depth as its query ends, `FinishFrame`
+hands the frame's to its capture, and the GPU backend's `PSFlareTest` (`enhance.hlsl`) samples
+the world's depth over each, mapped into the native picture, before the overlay draws over it.
+The row of shares is read back with the output's fence (`ReadFlares`), and the game's answers
+are scaled by the newest measured share for the test in the same place among its frame's, if
+that one was within 48 pixels. VR's eyes, the CRT's view and the CPU backend don't measure.
+
 ## Advanced settings
 
 What each does, how it was measured and why it defaults as it does. The

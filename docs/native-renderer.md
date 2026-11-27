@@ -39,9 +39,21 @@ In Settings > Display and Settings > Graphics:
   with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
 - **Render size cap** (`native_max_height`, 0): the most lines drawn; a taller window's picture
   is scaled up. 0 draws at the window's size.
-- **Bloom, depth of field, motion blur** (`native_post_effects`, on).
+- **Bloom, depth of field, motion blur** (`native_post_effects`, on), and with it on each of them
+  alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
+  blur** (`native_motion_blur`), all on.
 - **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
-  RB3 does).
+  RB3 does). Anti-aliasing smooths the HUD, tracks and menus only: RB3 draws the venue and band
+  without it.
+- **Edge smoothing (FXAA)** (`native_fxaa`, off): smooths the venue's and band's edges for well
+  under a millisecond of GPU work, a little softer.
+- **Keep shadows soft** (`native_soft_shadows`, off): with **Shadows** above the game's 512x512,
+  the self-shadows' edges stay as soft as the game's rather than getting harder.
+- **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
+  and the picture dithered, for smoother smoke, haze, glows and dark fades.
+- **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
+  each way and scaled down, which smooths the venue's and band's edges too. 2x is four times
+  the GPU work.
 - **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`): **Auto** (the default)
   draws the venue ahead on a laptop's or handheld's graphics and the Steam Deck, which cuts
   latency and repeated frames, and not on other graphics cards. **On** does it on any graphics
@@ -66,7 +78,9 @@ stretched (**Picture shape**, `present_letterbox`).
 
 ## What still differs
 
-- **Lens flares aren't hidden** behind characters or the set, where a 360 dims or hides them.
+- **Lens flares aren't hidden** behind characters or the set, where a 360 dims or hides them,
+  unless **Hide lens flares behind things** (`native_flare_occlusion`, off) is on: then they are,
+  a frame or two late.
 - **Edges above 720p** shimmer a little, where the emulated GPU's stretched picture blurs them.
 - **120 Hz:** at a 120 Hz `video_mode_refresh_rate` it shows about two in three of the game's
   frames in a song, where at 60 Hz it shows nearly all.

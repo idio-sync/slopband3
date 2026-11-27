@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "generated/band3_init.h"
+#include "src/Hooks/detail.h"
 #include "src/Hooks/vr_teleport.h"
 #include "src/Hooks/vr_view.h"
 #include "src/Render/native_view.h"
@@ -451,8 +452,12 @@ extern "C" REX_FUNC(BandCharacter__Poll) {
 }
 
 // the crowd's cards and 3D members, marked as the crowd's
+// (and from its sharpest picture with force_crowd_detail, detail.cpp)
 extern "C" REX_FUNC(WorldCrowd__DrawShowing) {
     band3::render::MeshOwnerScope owner(band3::render::kOwnerCrowd, ctx.r3.u32);
+    const uint32_t crowd = ctx.r3.u32;
+    const int32_t had = band3::detail::BeginCrowdDraw(base, crowd);
     __imp__WorldCrowd__DrawShowing(ctx, base);
+    band3::detail::EndCrowdDraw(base, crowd, had);
 }
 

@@ -172,6 +172,8 @@ constexpr Choice kRenderers[] = {
 };
 
 constexpr Choice kNativeMsaa[] = {{"1", "Off"}, {"2", "Game's (2x)"}, {"4", "4x"}};
+// native_supersampling's: the picture drawn this many percent of its size each way
+constexpr Choice kSupersampling[] = {{"100", "Off"}, {"150", "1.5x"}, {"200", "2x"}};
 
 // the CRT output's (src/Groovy)
 constexpr Choice kCrtAspects[] = {
@@ -499,6 +501,19 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "Smooths jagged edges on the track, the HUD and the menus. Each step asks more "
               "of the graphics card."},
+    {.cvar = "native_fxaa", .category = kGraphics, .section = "Quality",
+     .label = "Edge smoothing (FXAA)", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smooths the venue's and the band's edges, which the game leaves jagged. "
+              "Nearly free; a little softer."},
+    {.cvar = "native_less_banding", .category = kGraphics, .section = "Quality",
+     .label = "Less colour banding", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smoother gradients in smoke, haze, glows and dark fades, for a little more "
+              "graphics memory."},
+    {.cvar = "native_supersampling", .category = kGraphics, .section = "Quality",
+     .label = "Supersampling", .widget = kCombo, .choices = kSupersampling,
+     .renderers = kWithNative,
+     .about = "Draws the picture larger and scales it down, smoothing the venue's and the "
+              "band's edges. 1.5x asks over twice the graphics card's work, 2x four times."},
     {.cvar = "swap_post_effect", .category = kGraphics, .section = "Quality",
      .label = "Anti-aliasing", .widget = kCombo, .choices = kAntiAliasing,
      .renderers = kWithEmulatedGpu,
@@ -521,6 +536,10 @@ constexpr Setting kSettings[] = {
     {.cvar = "native_view_shadow_scale", .category = kGraphics, .section = "Quality",
      .label = "Shadows", .widget = kCombo, .choices = kShadowScales, .renderers = kWithNative,
      .about = "How sharp the shadows characters cast on themselves are."},
+    {.cvar = "native_soft_shadows", .category = kGraphics, .section = "Quality",
+     .label = "Keep shadows soft", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "With Shadows above the game's, the shadows' edges stay as soft as the game's "
+              "while keeping the sharper detail."},
     {.cvar = "resolution_scale", .category = kGraphics, .section = "Quality",
      .label = "Render scale", .widget = kIntStepper, .range = Range{1, 8, 1}, .unit = "x",
      .renderers = kWithEmulatedGpu,
@@ -534,6 +553,24 @@ constexpr Setting kSettings[] = {
      .label = "Self-shadows in every shot", .widget = kCheckbox,
      .about = "Characters shadow themselves in every camera shot, also the ones that turn it "
               "off. A few shots may show flaws the game avoided there."},
+    {.cvar = "force_hair_physics", .category = kGraphics, .section = "Effects",
+     .label = "Hair physics in every shot", .widget = kCheckbox,
+     .about = "Hair and clothes keep moving in the far camera shots that hold them still. "
+              "Those shots then draw the band in a little more detail."},
+    {.cvar = "force_band_detail", .category = kGraphics, .section = "Effects",
+     .label = "Full-detail band", .widget = kCheckbox,
+     .about = "The band keeps its full detail however far from the camera it is, its "
+              "self-shadows too, and its hair keeps moving in the far shots."},
+    {.cvar = "force_crowd_detail", .category = kGraphics, .section = "Effects",
+     .label = "Sharp crowd", .widget = kCheckbox,
+     .about = "The flat crowd is drawn from sharper pictures in the venues that blur it."},
+    {.cvar = "force_reflection_detail", .category = kGraphics, .section = "Effects",
+     .label = "Full-detail reflections", .widget = kCheckbox,
+     .about = "Characters in shiny floors keep the full detail of the characters themselves."},
+    {.cvar = "force_3d_crowd", .category = kGraphics, .section = "Effects",
+     .label = "3D crowd (experimental)", .widget = kCheckbox,
+     .about = "The whole crowd is 3D in every shot, not only the few each shot picks. "
+              "Much slower, and up close it can look worse than the flat crowd."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",
@@ -545,6 +582,20 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "The camera's glow, focus blur and motion blur. Off is quicker on a slower "
               "graphics card; the venue's colours, spotlights and smoke stay."},
+    {.cvar = "native_flare_occlusion", .category = kGraphics, .section = "Effects",
+     .label = "Hide lens flares behind things", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Lens flares dim or hide behind the band and the set, as on a console, a frame "
+              "or two late."},
+    {.cvar = "native_bloom", .category = kGraphics, .section = "Effects",
+     .label = "Bloom", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The glow around bright lights, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_depth_of_field", .category = kGraphics, .section = "Effects",
+     .label = "Depth of field", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "What's out of focus is blurred, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_motion_blur", .category = kGraphics, .section = "Effects",
+     .label = "Motion blur", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The camera's motion blur, with bloom, depth of field and motion blur on. The "
+              "venues' own trails stay."},
     // on Linux the upload path (native_upload_pipeline, on by default) never
     // draws the world ahead, so the two rows would do nothing there
     {.cvar = "native_world_ahead_auto", .category = kGraphics, .section = "Performance",

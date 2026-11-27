@@ -384,6 +384,45 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the "
+    "game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, "
+    "filtering the sharper map over the game's texels, so their edges keep its detail without "
+    "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
+    "without it draws them as before. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
+    "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "
+    "more finely, and the finished picture is dithered into its 8 bits. A little more graphics "
+    "memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py "
+    "post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines "
+    "(a short stutter); from the next start they're made at startup. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_flare_occlusion, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim "
+    "the lens flares behind characters and the set, as a 360 does, measuring each flare's "
+    "visibility tests against the native renderer's depth. The answers are a frame or two late, "
+    "so a flare fades a little behind what passes in front of it. Needs the enhance shaders "
+    "(tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and leaves the "
+    "flares as before. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_fxaa, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): smooth the venue's and the band's edges with "
+    "FXAA, over the finished picture before the HUD, tracks and menus go over it (they keep "
+    "native_view_msaa's). Well under a millisecond of GPU work; a little softer. Needs the "
+    "enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them "
+    "logs it and draws as before. Applies from the next frame");
+
+REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the picture this many percent of its "
+    "size each way (after native_max_height) and scale it down to the window, smoothing the "
+    "venue's and the band's edges, which the game draws without anti-aliasing, hair and the "
+    "crowd's cut-out edges included. 150 asks about 2.3 times the GPU work, 200 four times. "
+    "100 = off. Applies from the next frame")
+    .range(100, 200)
+    .validator([](std::string_view v) { return v == "100" || v == "150" || v == "200"; });
+
 // read by src/Render/native_view.cpp and src/Test/test_server.cpp's captures (post_model.h's
 // PostOnlyFor)
 REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
@@ -392,6 +431,21 @@ REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon "
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_bloom, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's bloom "
+    "(the glow around bright lights) and glare. Off leaves them out and keeps depth of field "
+    "and motion blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_depth_of_field, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's depth "
+    "of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion "
+    "blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_motion_blur, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's motion "
+    "blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth "
+    "of field. The venues' own trails stay. Applies from the next frame");
 
 // Band3/Graphics/CRT: the picture and sound streamed to a MiSTer running the Groovy_MiSTer
 // core, for a CRT TV (src/Groovy/groovy_sender.h); native renderer only
@@ -1101,8 +1155,37 @@ REXCVAR_DEFINE_BOOL(disable_even_odd_rendering, false, "Band3/Advanced/Graphics"
 
 REXCVAR_DEFINE_BOOL(force_self_shadow, false, "Band3/Advanced/Graphics",
     "Draw the band's self-shadows in every camera shot, also the ones that turn them off. "
-    "Characters far from the camera and the crowd still draw without them. Some of those "
-    "shots may show shadow artifacts the game avoided there. Applies from the next shot");
+    "Characters far from the camera (unless force_band_detail) and the crowd still draw "
+    "without them. Some of those shots may show shadow artifacts the game avoided there. "
+    "Applies from the next shot");
+
+REXCVAR_DEFINE_BOOL(force_hair_physics, false, "Band3/Advanced/Graphics",
+    "Run the band's hair and cloth physics in every camera shot, also the far ones that hold "
+    "them still. Those shots then draw each band member at the detail its size on screen "
+    "picks, as the other shots do, instead of the lower detail they ask for. Applies from "
+    "the next shot");
+
+REXCVAR_DEFINE_BOOL(force_band_detail, false, "Band3/Advanced/Graphics",
+    "Draw the band at full detail however far from the camera they are: the game swaps in "
+    "simpler meshes for far members, and in the far shots that ask for them. Far members "
+    "then also get their self-shadows (with force_self_shadow, in every shot), and their hair "
+    "keeps moving in those shots. Takes effect at once; a shot's own request from the next "
+    "shot");
+
+REXCVAR_DEFINE_BOOL(force_crowd_detail, false, "Band3/Advanced/Graphics",
+    "Draw the flat crowd (most of it) from its sharpest picture of each crowd member, "
+    "256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once");
+
+REXCVAR_DEFINE_BOOL(force_reflection_detail, false, "Band3/Advanced/Graphics",
+    "Draw the characters in reflections (shiny floors) at full detail when they're drawn at "
+    "full detail themselves: the venue may list some to draw at lower detail there. With "
+    "force_band_detail, the band always is. Takes effect at once");
+
+REXCVAR_DEFINE_BOOL(force_3d_crowd, false, "Band3/Advanced/Graphics",
+    "Experimental: draw the whole crowd as 3D characters in every shot, as some venues do, "
+    "instead of the few each shot picks with the rest as flat cards. Asks much more of the "
+    "CPU and GPU (every crowd member is a whole character), and up close 3D members can look "
+    "worse than the cards. Applies from the next shot");
 
 // Band3/Advanced/Native renderer
 

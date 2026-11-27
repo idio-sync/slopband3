@@ -57,6 +57,14 @@ extern "C" REX_FUNC(RndMat__Load)
 // back on). The flag is set on the shot's targets while StartAnim reads them
 // and cleared again after, so the shot's own data stays as loaded; the crowd,
 // which turns its characters' off itself, is left alone.
+// force_hair_physics, likewise: StartAnim sets each target's Character
+// mForceLod (Character::SetMinLod) from its force_lod, and CharHair::Poll holds
+// a character's hair and cloth at rest while that's above 0 (far shots force
+// LOD 1 or 2; EndAnim sets it back to -1). A target's force_lod above 0 reads
+// as -1 instead, so the character picks its LOD by its size on screen, as in
+// the shots that force none, and its hair keeps moving. 0 (the sharpest LOD)
+// doesn't hold the hair and is left alone. force_band_detail does the same
+// (detail.cpp then makes the per-frame pick LOD 0).
 // And from VR's fixed viewpoints (vr_view.h's ShotMayHideBand), likewise each
 // target's hide flag is cleared while StartAnim reads it: StartAnim shows a
 // target only without it (SetShowing(!mHide): a drum close-up hides the rest
@@ -65,27 +73,32 @@ extern "C" void __imp__BandCamShot__StartAnim(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(BandCamShot__StartAnim)
 {
     const bool self_shadow = REXCVAR_GET(force_self_shadow);
+    const bool hair = REXCVAR_GET(force_hair_physics) || REXCVAR_GET(force_band_detail);
     const bool show = !band3::vr_view::ShotMayHideBand();
-    if (!self_shadow && !show) {
+    if (!self_shadow && !hair && !show) {
         __imp__BandCamShot__StartAnim(ctx, base);
         return;
     }
     // ObjList<Target> mTargets at 0x19C, a std::list with its head node in the
-    // shot: a node's next at 0 and its Target at 8, the Target's flag bits at
-    // 0x60 with self_shadow 0x20 and hide 0x04 (rb3-xenon's BandCamShot.h;
-    // StartAnim reads them)
+    // shot: a node's next at 0 and its Target at 8, the Target's force_lod in
+    // the top 3 bits of its int at 0x5C (signed: 0b111 is -1, StartAnim's
+    // `srawi r,r,29`), its flag bits at 0x60 with self_shadow 0x20 and hide
+    // 0x04 (rb3-xenon's BandCamShot.h; StartAnim reads them)
     constexpr uint32_t kTargets = 0x19C;
+    constexpr uint32_t kNodeLod = 8 + 0x5C;
     constexpr uint32_t kNodeFlags = 8 + 0x60;
+    constexpr uint8_t kLodBits = 0xE0;
     constexpr uint8_t kSelfShadow = 0x20, kHide = 0x04;
     const uint32_t head = ctx.r3.u32 + kTargets;
-    // each changed target's node and the flags it had
+    // each changed target's node and the bytes it had
     uint32_t changed[64];
-    uint8_t had[64];
-    size_t count = 0, forced = 0, shown = 0;
+    uint8_t had_flags[64], had_lod[64];
+    size_t count = 0, forced = 0, shown = 0, moving = 0;
     for (uint32_t node = REX_LOAD_U32(head); node != 0 && node != head && count < std::size(changed);
          node = REX_LOAD_U32(node)) {
         const uint8_t flags = REX_LOAD_U8(node + kNodeFlags);
-        uint8_t now = flags;
+        const uint8_t lod = REX_LOAD_U8(node + kNodeLod);
+        uint8_t now = flags, now_lod = lod;
         if (self_shadow && !(flags & kSelfShadow)) {
             now |= kSelfShadow;
             forced++;
@@ -94,15 +107,29 @@ extern "C" REX_FUNC(BandCamShot__StartAnim)
             now &= ~kHide;
             shown++;
         }
-        if (now == flags) continue;
+        // force_lod 1 or 2 (0b001, 0b010 in the top bits; 0b111 is -1)
+        const int force_lod = static_cast<int8_t>(lod) >> 5;
+        if (hair && force_lod > 0) {
+            now_lod |= kLodBits;
+            moving++;
+        }
+        if (now == flags && now_lod == lod) continue;
         REX_STORE_U8(node + kNodeFlags, now);
+        REX_STORE_U8(node + kNodeLod, now_lod);
         changed[count] = node;
-        had[count++] = flags;
+        had_flags[count] = flags;
+        had_lod[count++] = lod;
     }
     if (forced) REXLOG_DEBUG("force_self_shadow: {} target(s) of shot {:08X}", forced, head - kTargets);
+    if (moving)
+        REXLOG_DEBUG("force_hair_physics/force_band_detail: {} target(s) of shot {:08X}", moving,
+                     head - kTargets);
     if (shown) band3::vr_view::BandKeptShowing(uint32_t(shown));
     __imp__BandCamShot__StartAnim(ctx, base);
-    for (size_t i = 0; i < count; i++) REX_STORE_U8(changed[i] + kNodeFlags, had[i]);
+    for (size_t i = 0; i < count; i++) {
+        REX_STORE_U8(changed[i] + kNodeFlags, had_flags[i]);
+        REX_STORE_U8(changed[i] + kNodeLod, had_lod[i]);
+    }
 }
 
 extern "C" void __imp__ProcCounter__ProcCommands(PPCContext& ctx, uint8_t* base);

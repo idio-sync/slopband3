@@ -205,6 +205,10 @@ TracksMove WindowTracksMove();
 // sets o's target_scale and shadow_scale for a picture o.height tall
 // (native_view_target_scale, native_view_shadow_scale)
 void ScaleForPicture(RasterOptions& o);
+// sets o's post_only and velocity for the camera's effects as set
+// (native_post_effects, and native_bloom, native_depth_of_field and
+// native_motion_blur within it)
+void CameraEffectsFor(RasterOptions& o);
 // For the harness's screenshot: the newest frame the window showed (or the
 // newest drawn, if minimized), waiting up to `wait` for the first. Returns an
 // error, or empty. Any thread.

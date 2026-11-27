@@ -79,7 +79,15 @@ REXCVAR_DECLARE(std::string, fps_counter_corner);
 REXCVAR_DECLARE(int32_t, native_max_height);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
+REXCVAR_DECLARE(bool, native_fxaa);
+REXCVAR_DECLARE(bool, native_flare_occlusion);
+REXCVAR_DECLARE(bool, native_less_banding);
+REXCVAR_DECLARE(bool, native_soft_shadows);
+REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
+REXCVAR_DECLARE(bool, native_bloom);
+REXCVAR_DECLARE(bool, native_depth_of_field);
+REXCVAR_DECLARE(bool, native_motion_blur);
 REXCVAR_DECLARE(bool, native_fill_window);
 
 // Band3/Graphics/CRT
@@ -226,6 +234,11 @@ REXCVAR_DECLARE(bool, fix_gold_star_leak);
 REXCVAR_DECLARE(bool, fullbright);
 REXCVAR_DECLARE(bool, disable_even_odd_rendering);
 REXCVAR_DECLARE(bool, force_self_shadow);
+REXCVAR_DECLARE(bool, force_hair_physics);
+REXCVAR_DECLARE(bool, force_band_detail);
+REXCVAR_DECLARE(bool, force_crowd_detail);
+REXCVAR_DECLARE(bool, force_reflection_detail);
+REXCVAR_DECLARE(bool, force_3d_crowd);
 
 // Band3/Advanced/Native renderer
 REXCVAR_DECLARE(std::string, native_view_backend);
