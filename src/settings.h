@@ -220,6 +220,7 @@ REXCVAR_DECLARE(bool, fullbright);
 REXCVAR_DECLARE(bool, disable_even_odd_rendering);
 REXCVAR_DECLARE(bool, force_self_shadow);
 REXCVAR_DECLARE(bool, force_hair_physics);
+REXCVAR_DECLARE(bool, force_band_detail);
 
 // Band3/Advanced/Native renderer
 REXCVAR_DECLARE(std::string, native_view_backend);

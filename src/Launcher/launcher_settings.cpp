@@ -519,6 +519,10 @@ constexpr Setting kSettings[] = {
      .label = "Hair physics in every shot", .widget = kCheckbox,
      .about = "Hair and clothes keep moving in the far camera shots that hold them still. "
               "Those shots then draw the band in a little more detail."},
+    {.cvar = "force_band_detail", .category = kGraphics, .section = "Effects",
+     .label = "Full-detail band", .widget = kCheckbox,
+     .about = "The band keeps its full detail however far from the camera it is, its "
+              "self-shadows too, and its hair keeps moving in the far shots."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",

@@ -62,7 +62,8 @@ extern "C" REX_FUNC(RndMat__Load)
 // LOD 1 or 2; EndAnim sets it back to -1). A target's force_lod above 0 reads
 // as -1 instead, so the character picks its LOD by its size on screen, as in
 // the shots that force none, and its hair keeps moving. 0 (the sharpest LOD)
-// doesn't hold the hair and is left alone.
+// doesn't hold the hair and is left alone. force_band_detail does the same
+// (detail.cpp then makes the per-frame pick LOD 0).
 // And from VR's fixed viewpoints (vr_view.h's ShotMayHideBand), likewise each
 // target's hide flag is cleared while StartAnim reads it: StartAnim shows a
 // target only without it (SetShowing(!mHide): a drum close-up hides the rest
@@ -71,7 +72,7 @@ extern "C" void __imp__BandCamShot__StartAnim(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(BandCamShot__StartAnim)
 {
     const bool self_shadow = REXCVAR_GET(force_self_shadow);
-    const bool hair = REXCVAR_GET(force_hair_physics);
+    const bool hair = REXCVAR_GET(force_hair_physics) || REXCVAR_GET(force_band_detail);
     const bool show = !band3::vr_view::ShotMayHideBand();
     if (!self_shadow && !hair && !show) {
         __imp__BandCamShot__StartAnim(ctx, base);
@@ -119,7 +120,9 @@ extern "C" REX_FUNC(BandCamShot__StartAnim)
         had_lod[count++] = lod;
     }
     if (forced) REXLOG_DEBUG("force_self_shadow: {} target(s) of shot {:08X}", forced, head - kTargets);
-    if (moving) REXLOG_DEBUG("force_hair_physics: {} target(s) of shot {:08X}", moving, head - kTargets);
+    if (moving)
+        REXLOG_DEBUG("force_hair_physics/force_band_detail: {} target(s) of shot {:08X}", moving,
+                     head - kTargets);
     if (shown) band3::vr_view::BandKeptShowing(uint32_t(shown));
     __imp__BandCamShot__StartAnim(ctx, base);
     for (size_t i = 0; i < count; i++) {
