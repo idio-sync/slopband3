@@ -84,6 +84,18 @@ float DepthViewGrey(float depth) {
 
 float2 PixelUv(PostIn i) { return i.pos.xy * params.target.zw; }
 
+// native_less_banding (mode.w, the composite's and the resolve's): up to a
+// level of 8 bits added or taken away, triangular (two interleaved-gradient
+// noises of the pixel), so a smooth gradient rounds to a fine mix of the two
+// levels around it rather than to steps; the same pattern every frame
+float3 Dithered(float2 pos, float3 c) {
+    if (params.mode.w == 0u) return c;
+    const float a = frac(52.9829189 * frac(dot(pos, float2(0.06711056, 0.00583715))));
+    const float b = frac(52.9829189 * frac(dot(pos + float2(113.0, 59.0),
+                                                 float2(0.06711056, 0.00583715))));
+    return saturate(c + (a + b - 1.0) / 255.0);
+}
+
 float4 PSResolve(PostIn i) : SV_Target0 {
     const int3 at = int3(int2(i.pos.xy), 0);
     const float4 c = color_tex.Load(at);
@@ -92,7 +104,7 @@ float4 PSResolve(PostIn i) : SV_Target0 {
         const float g = DepthViewGrey(depth_tex.Load(at));
         return float4(g, g, g, 1.0);
     }
-    return float4(c.rgb, 1.0);
+    return float4(Dithered(i.pos.xy, c.rgb), 1.0);
 }
 
 // The overlay's multisampled target's start (begin_back): the picture, as
@@ -215,7 +227,7 @@ float3 CompositeAt(PostIn i, out float alpha) {
 // opaque: the overlay draws over it
 float4 PSComposite(PostIn i) : SV_Target0 {
     float alpha;
-    return float4(saturate(CompositeAt(i, alpha)), 1.0);
+    return float4(Dithered(i.pos.xy, saturate(CompositeAt(i, alpha))), 1.0);
 }
 
 // The live view's composite, also writing the post buffer (colour and
@@ -232,7 +244,7 @@ CompositeOut PSCompositeHistory(PostIn i) {
     if ((params.flags.x & kPostTrails) != 0u)
         c = Trails(params, rgb, prev_tex.Load(int3(int2(i.pos.xy), 0)));
     CompositeOut o;
-    o.color = float4(c.rgb, 1.0);
+    o.color = float4(Dithered(i.pos.xy, c.rgb), 1.0);
     o.history = c;
     return o;
 }

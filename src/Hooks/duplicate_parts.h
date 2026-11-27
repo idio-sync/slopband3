@@ -18,4 +18,8 @@ bool RunDeluxeCommand(PPCContext& ctx, uint8_t* base);
 // or online, and its score history runs don't count toward bests.
 bool SongHasSharedPart();
 
+// The band is online, or can be joined online (NetSession::IsLocal's tests),
+// where parts aren't shared: the peers build their own tracks.
+bool BandOnline();
+
 }  // namespace band3::duplicate_parts

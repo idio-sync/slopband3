@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -127,6 +128,13 @@ std::string QuoteWindowsArgument(std::string_view arg) {
 ProcessResult RunProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
                          const std::function<void(std::string_view)>& on_line,
                          const std::atomic<bool>* cancel) {
+    return RunProcess(program, args, on_line, cancel, ProcessOptions{});
+}
+
+ProcessResult RunProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
+                         const std::function<void(std::string_view)>& on_line,
+                         const std::atomic<bool>* cancel,
+                         const ProcessOptions& options) {
     ProcessResult result;
     Lines lines(on_line);
 #ifdef _WIN32
@@ -151,7 +159,9 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     startup.hStdOutput = write;
     startup.hStdError = write;
     PROCESS_INFORMATION process{};
-    const BOOL ok = CreateProcessW(nullptr, wide.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+    DWORD creation_flags = CREATE_NO_WINDOW;
+    if (options.below_normal_priority) creation_flags |= BELOW_NORMAL_PRIORITY_CLASS;
+    const BOOL ok = CreateProcessW(nullptr, wide.data(), nullptr, nullptr, TRUE, creation_flags,
                                    nullptr, nullptr, &startup, &process);
     const DWORD start_error = GetLastError();
     // the child has its own copies now
@@ -255,6 +265,9 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
         return result;
     }
     result.started = true;
+    if (options.below_normal_priority) {
+        (void)setpriority(PRIO_PROCESS, child, 10);
+    }
     char buffer[4096];
     int status = 0;
     bool reaped = false;

@@ -13,7 +13,7 @@ the test tools: [Integrations internals](dev/integrations-internals.md).
 
 ## Network events (Stage Kit, song and venue info)
 
-Turn on **Send events** (`events_enabled`, Settings > Other Apps) to send RB3Enhanced-compatible
+Set **Send events** (`events_enabled`, Settings > Lights > RB3E events) to **On** to send RB3Enhanced-compatible
 events over UDP: Stage Kit lighting, the song, band, venue and screen, and Rock Band 3 Deluxe's
 `rb3e_send_event_string` data. Existing receivers (Stage Kit lighting bridges, RB3E
 dashboards) work unchanged.
@@ -38,7 +38,7 @@ song's next lighting command.
 - **Wireless, Pico W** (**Wireless Stage Kits**, `pico_discovery`, on by default): the
   [RB3E Dashboard's](https://github.com/idio-sync/rb3e-stagekit-networked) Pico W firmware.
   Picos follow the game through the [network events](#network-events-stage-kit-song-and-venue-info),
-  so turn on **Send events** too (Settings > Lights says so while it's off). A Pico answers
+  which band3 sends while a Pico is found (**Send events**' **Auto**, the default). A Pico answers
   whichever program found it last, so turn this off while the dashboard itself runs.
 
 **Wi-Fi hotspot:** where there's no Wi-Fi for the Picos to join, band3 can run its own network
@@ -313,7 +313,8 @@ quit or failed isn't kept, nor one played on autoplay.
   best-stars cap, on a part and difficulty you pick, or any.
 - Bests count only runs at full speed without modifiers (No Fail, and RB3Enhanced's Force
   HOPOs, Mirror Mode, the shuffles and Double Bass Pedal), and from songs where players didn't
-  [share a part](instruments.md#sharing-a-part-experimental). Other runs still count as plays.
+  [share a part](instruments.md#sharing-a-part-experimental) or play
+  [Head to Head](instruments.md#head-to-head-experimental). Other runs still count as plays.
 
 ### Karaoke and live pages
 
@@ -452,7 +453,7 @@ song's tracks and gems, relaunching the game and clearing its song cache. The fu
 ### Rock Band 3 Deluxe
 
 Rock Band 3 Deluxe only uses those functions when its scripts see `RB3E` defined, as RB3E's
-loader does. With **RB3E mode** (`rb3e_mode`, on by default) band3 defines `RB3E` and
+loader does. With **RB3E mode** (`rb3e_mode`, on by default, in Settings > Advanced) band3 defines `RB3E` and
 `RB3E_HAS_VERSION`: Deluxe then shows its RB3E version line, offers its party mode (which shows
 this PC's address for the [web page](#web-server)) and looks songs up through these functions,
 and its "Clear and reboot game" after a Deluxe update clears the song cache and restarts band3.
@@ -501,13 +502,45 @@ them.
 - **Custom characters.** Each `char/main/custom/characters/gen/prefab_<name>.milo_xbox` (letters,
   digits, `_` and `-`) becomes a session musician you can pick, at the end of the overshell's
   Characters list. Make one from a glTF model with
-  [glTFMilo](https://github.com/ihatecompvir/glTFMilo) (`glTFMilo.exe <model.glb>
-  prefab_<name>.milo_xbox xbox --type character`), and install the `char_hook.dta` script it
-  ships. Its portrait is `gen/<name>.bmp_xbox` beside it; with Deluxe, put a copy at
+  [glTFMilo](https://github.com/ihatecompvir/glTFMilo): its program is `MiloGLTFUtils.exe`, and
+  it takes named options (`MiloGLTFUtils.exe --input_path prefab_<name>.glb --output_path
+  prefab_<name>.milo_xbox --platform xbox --type character`, plus `--ignore_tex_size_limits`
+  to keep textures over 512x512). Name the model file like the prefab, as the scene is named
+  after it, and run it from an empty folder, as it writes its textures to the current one; it
+  exits 0 even when it fails, so look for its `[SUCCESS]` line. It names each mesh after its
+  glTF node and adds nothing, so name the mesh nodes `gltf_...`. Its portrait is
+  `gen/<name>.bmp_xbox` beside it; with Deluxe, put a copy at
   `char/prefab/images/gen/<name>_keep.bmp_xbox`. A saved character description (a
-  BandCharDesc) at `gen/<name>`, no extension, is read into it. A few large characters on stage
+  BandCharDesc) at `gen/<name>`, no extension, is read into it; one with the head hidden keeps
+  the game's stock head off a model that has its own (a custom head, above, still goes on),
+  so glTFMilo's `char_hook.dta` isn't
+  needed (band3 can't run it from files anyway). A character shows its prefab's
+  name unless `char/main/custom/characters/names.txt` names it: one line per character,
+  `prefab_<name>`, a tab, then the name shown (UTF-8, up to 100 bytes, no quotes or braces);
+  lines starting with `#` are comments. A pack of characters can bring its own
+  `names_<pack>.txt` in the same folder instead, so two packs don't overwrite each other's
+  names; `names.txt` is read first and wins over them. A few large characters on stage
   at once may not fit in the game's memory (`main_heap_size`, `char_heap_size` in the
   [settings reference](settings-reference.md)).
+- **A custom character's own bone lengths.** The game poses every character on Rock Band 3's
+  bone lengths, so a model bound to a body of other proportions is pulled out of shape at the
+  joints. A `gen/<name>.lengths` beside the scene gives its skeleton's joints their own offsets
+  instead: a text file whose first line (after `#` comments) is `band3-lengths 1`, then one
+  joint per line, `bone_<joint>.mesh x y z`, its position in its parent's frame in inches (as
+  the joint was bound in the model). band3 sets them when the character's body is shaped,
+  before the game measures the pelvis height and the arms for its hand IK, so the clips' pelvis
+  height and the hands on the instrument follow the character's own legs and arms. Rock Band
+  3's body animations only turn the limb joints, so they keep working. On drums the character
+  keeps Rock Band 3's pelvis height: the throne doesn't move with leg length, so short legs
+  would sink it into the seat and long ones float it above (the feet still reach the pedals).
+  The pelvis line's height is what stands the character on the floor, so a model whose feet
+  reach below its bind's leg joints (hooves) can carry a taller one. A character without the
+  file is posed as before.
+- **A custom character's blink.** A `blink_scale <s>` line in the same file (after the
+  `band3-lengths 1` line; s from 0.1 to 6) makes the character's blinks turn the eyelids s
+  times as far as Rock Band 3's (16 degrees for women, 27 for men), for lids that open wider
+  than Rock Band 3's. Without it the character blinks as the game's. Older band3 builds skip
+  the line with a warning in the log.
 
 Name rules and log lines: [internals](dev/integrations-internals.md#scene-objects-and-custom-characters).
 
@@ -530,7 +563,7 @@ you only. More: [internals](dev/integrations-internals.md#hiding-characters).
 As RB3E does (its `GameOriginIcons`), band3 shows an icon at the left of each song in the song
 list for the game or pack it came from: Rock Band 3, Rock Band 2, The Beatles, a track pack,
 customs and so on. It's on unless **Song source icons** (`game_origin_icons`, Settings >
-Gameplay) is off, and needs two things band3 doesn't ship:
+Gameplay, shown only with Rock Band 3 Deluxe) is off, and needs two things band3 doesn't ship:
 
 - the icons, `ui/resource/game_origins/<origin>.png`, which Rock Band 3 Deluxe has (over a
   hundred of them). A song whose origin has no icon shows none.

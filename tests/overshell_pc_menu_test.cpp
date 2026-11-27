@@ -58,6 +58,15 @@ TEST_CASE("PC Menu's label") {
     CHECK(FallbackName("overshell_leave") == nullptr);
 }
 
+TEST_CASE("the options list shows what its frame holds") {
+    // Start on a menu: 5 rows, the rest scroll
+    CHECK(OptionsRows(6, false) == 5);
+    // a song's pause, over the track: the scene's 6
+    CHECK(OptionsRows(6, true) == 6);
+    // a scene asking for fewer keeps its own
+    CHECK(OptionsRows(4, false) == 4);
+}
+
 TEST_CASE("a PC Menu request is taken once") {
     CHECK_FALSE(PcMenuRequested());
     RequestPcMenu();

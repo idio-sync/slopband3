@@ -23,7 +23,8 @@ double band3::speed::MusicSpeed() {
 }
 
 // Game::SetMusicSpeed(Game*, float speed): 1 for a normal song. Practice mode
-// and Deluxe's song speed modifier ask for other speeds, which are left alone.
+// and Deluxe's speeds (its Song speed is band3's, src/Game/deluxe_settings.h)
+// ask for other speeds, which are left alone.
 extern "C" REX_FUNC(Game__SetMusicSpeed)
 {
     if (ctx.f1.f64 == 1.0) ctx.f1.f64 = band3::settings::SongSpeed();

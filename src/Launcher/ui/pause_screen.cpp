@@ -33,7 +33,9 @@ std::vector<PauseScreen::Entry> PauseScreen::Entries() const {
     std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"}};
     if (host_.profiles) out.push_back({Item::kProfiles, "Profiles"});
     out.push_back({Item::kInstrumentLab, "Instrument Lab"});
-    if (host_.rooms_on && host_.rooms_on()) out.push_back({Item::kRooms, "Rooms"});
+    if (host_.rooms_on && host_.rooms_on()) {
+        out.push_back({Item::kRooms, host_.lan_only && host_.lan_only() ? "LAN Play" : "Rooms"});
+    }
     if (host_.web_page_label) {
         if (std::string label = host_.web_page_label(); !label.empty()) {
             out.push_back({Item::kWebPage, std::move(label)});

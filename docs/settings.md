@@ -61,8 +61,8 @@ A few settings worth knowing about:
 - **Settings > Graphics > Renderer** is Native (the default on Windows and on a Steam Deck) or
   Emulated (the default on other Linux machines). Changing to or from Native restarts band3 at
   Play. See [which settings apply](native-renderer.md#which-settings-apply).
-- **Settings > Display > Fill the window** (on by default) draws the game at the window's shape
-  with no black bars ([details](native-renderer.md#filling-the-window)).
+- **Settings > Display > Picture shape** at **Fill** (the default) draws the game at the
+  window's shape with no black bars ([details](native-renderer.md#filling-the-window)).
 - **Settings > Display > Smoothness** has the settings that trade lag ([Playing with the least
   lag](#playing-with-the-least-lag)).
 - **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).
@@ -88,10 +88,10 @@ Settings > Display > **Smoothness** has the settings that trade lag:
   on a 60 or 120 Hz display, 144 on a 144 Hz one), and over 160 Hz turns smooth frame pacing
   off too; Y (R) then undoes it. If the game can't hold that rate, lower the cap.
 
-The **FPS counter** (`debug_overlay`, off by default) sits in a corner of the window
-(**FPS counter position**). It shows the game's frame rate, the one hit timing follows, and turns
-amber when the game falls more than 5% short of its frame rate cap, red past 20%. **FPS counter
-style** picks what it shows:
+The **FPS counter** (`debug_overlay` and `fps_counter_style`, off by default) sits in a corner
+of the window (**FPS counter position**). It shows the game's frame rate, the one hit timing
+follows, and turns amber when the game falls more than 5% short of its frame rate cap, red past
+20%. Pick what it shows:
 
 - **Simple:** the game's frame rate alone.
 - **Detailed:** also the frame time, the rate the game should hold (**Target**), the window's
@@ -106,12 +106,17 @@ style** picks what it shows:
 
 After changing any of these, run the game's calibration again (in its Options).
 
+None of these change how the characters' hair and clothes move: band3 runs their physics at the
+console's 30 steps a second whatever the frame rate, and draws the pose between steps so it
+stays smooth (Advanced > Game code > `console_hair_physics`, on by default).
+
 ## Pause menu and in-game settings
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
 player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
 3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Instrument Lab**,
-**Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on), **RhythmVerse**
+**Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on; **LAN Play**, the
+[LAN's games](online.md#lan-play-joining-on-the-local-network), with only Play online on), **RhythmVerse**
 or **Song Browser** (with the [web page](integrations.md#web-server) on: opens it in the browser,
 at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
 
@@ -243,6 +248,14 @@ Files the game writes to its own folder (`game:\`) go to `game` in the user data
 3 Deluxe keeps its settings, modifiers and playlists there (`dx_settings.dta` and so on), so
 deleting that folder resets them.
 
+A few of Deluxe's settings are band3's instead, and band3 takes them out of Deluxe's settings
+menu so each is in one place: **Venue FPS** (band3's **Venue frame rate**, Settings > Graphics),
+Deluxe's **FPS counter** (band3's **FPS counter**, Settings > Display), **Controller Input
+Offsets** (**Delay per controller type**, Settings > Controllers), the **intro movie** (**Intro
+movie**, Settings > Music Videos) and **Song speed** (**Song speed**, Settings > Gameplay).
+Deluxe's per-instrument track speeds stay in Deluxe. The first time band3 starts with Deluxe,
+what you had changed in those Deluxe settings is carried into band3's.
+
 ## Profiles
 
 Each player can have a profile of their own, as on a 360: their own band, career, characters and
@@ -301,6 +314,36 @@ there.
   it runs. A song taken out stays listed until the next launch.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
+
+### Open and tap notes (experimental)
+
+Charts made for Clone Hero, YARG and Guitar Hero can have open notes and tap notes on guitar
+and bass, which Rock Band 3 doesn't have. With **Settings > Gameplay > Clone Hero and YARG
+charts > Open and tap notes** on (`open_and_tap_notes`), band3 plays them on `PART GUITAR` and
+`PART BASS` (not keys):
+
+- **Open notes** are strummed with no frets held. One that's a HOPO can also be hit by letting
+  go of every fret just before it, or strummed. Holding a fret when one comes is a miss, and
+  pressing one during an open note's sustain ends the sustain. Easy has none.
+- **Tap notes** are hit by fretting them, without strumming, whether or not the note before was
+  hit. They can be strummed too.
+
+A song only changes if its MIDI file has them, so Rock Band songs play as they always have.
+band3 reads them the ways those games do:
+
+| | How it's written |
+|---|---|
+| Open notes as notes | notes 95 (expert), 83 (hard) and 71 (medium), with an `[ENHANCED_OPENS]` text event on the track |
+| Open notes as sysex | every lone green note between `50 53 00 00 <difficulty> 01 01` and `50 53 00 00 <difficulty> 01 00` (difficulty `00` easy to `03` expert, `FF` all) |
+| Tap notes | the same sysex with `04` in place of `01`, or note 104 over the notes on every difficulty |
+
+An open note in a chord with fretted notes is left out of it. On the track an open note is the
+drums' kick bar across the middle and its sustain the yellow lane's; a tap looks like its
+lane's HOPO. A track with widgets named `gem_open.wid`, `gem_open_hopo.wid`,
+`gem_open_star.wid`, `gem_open_star_hopo.wid` or `gem_<colour>_tap.wid` (`gem_green_tap.wid`...)
+draws those instead. It's off while the band is online, where other players would have other
+notes, and applies to songs loaded after it's turned on. The log says what it found in each
+song (`Open and tap notes: ...`).
 
 ## Music videos
 
@@ -396,6 +439,82 @@ filters add a row that works on the whole list:
 - **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
   keeping the old video until the new one's in. Videos you chose are left alone.
 
+## Visualizers
+
+With `visualizers` on, a video venue can show a music visualizer in place of its background
+clips, drawn from the song as it plays. It's separate from music videos: a song whose music
+video is picked to show keeps it, and every other song is put in a visualizer venue
+`visualizer_venue_chance` percent of the time (Never, a quarter, half, most of the time, or
+Always). `forced_venue = visualizer` puts every song in one. A forced venue and the Black
+Background modifier win, as they do over music videos.
+
+What it draws from, read as the song is picked:
+
+- **The chart**: its beats and bars, its practice sections (a new section can change the
+  look), each part's notes on Expert (the drums' kicks, snares and cymbals apart), and the
+  lead vocals' lines.
+- **The audio**: how loud each part is through the song, from the channels its songs.dta
+  gives each part (`tracks`), so the drums, bass, guitar, keys, vocals and backing move apart.
+  The game's own songs, and an encrypted song band3 can't decrypt, follow the mix's lows, mids
+  and highs as it plays instead.
+- **The album art**: its strongest colours make the palette. A song without art gets colours
+  of its own, the same each time.
+- **The game as it plays**: the venue's lights (the Stage Kit's colours, strobe and fog), a
+  player's overdrive, and a broken streak.
+
+The styles (`visualizer_style`):
+
+| Style | |
+|---|---|
+| `album_art` | the album art, big and blurred, drifting and pulsing on the kick, a ring out from the middle on each beat |
+| `band` | a light for each part where its player stands, swelling with its part and flaring, with a beam, on its notes |
+| `warp` | swirling trails pushed by the drums and bass, with a ring each beat in the palette's colours |
+| `lyrics` | the lead vocals' line, big and faint, lit as it's sung, with the next line under it |
+| `led_wall` | a stage's LED wall, in the venue's light colours, its pattern changing every eight bars and each section |
+| `spectrum` | an arena screen's bars, a group in each part's colour, with falling peaks |
+| `milkdrop` | MilkDrop presets, played by projectM ([below](#milkdrop-presets)) |
+
+`auto` (the default) picks one for each song from its genre, the same each time, and with the
+band shown leaves out the warp, lyrics and MilkDrop, which are too busy behind characters. **Backslash**
+(`bind_visualizer_style`) changes the style showing to the next and saves it for the song as
+`visualizer = <style>` in `<shortname>.ini` in the videos folder.
+
+Every style is kept behind the highways: their part of the screen and the vocals' lane are
+dimmed, and with the band shown it's dimmer still. `visualizer_hide_band` leaves the band out,
+`visualizer_intensity` sets how much it moves (calm, normal, wild), and
+`visualizer_no_flashing` keeps its brightness from rising more than three times a second, and
+the venue's strobe off it. With `music_video_full_rate` on, it's drawn at 60 fps. The log says
+what it found for each song (`Visualizer for ...`).
+
+### MilkDrop presets
+
+The `milkdrop` style plays MilkDrop presets (`.milk` files) through
+[projectM](https://github.com/projectM-visualizer/projectm), which comes with band3 on Windows
+and Linux. band3 doesn't come with presets: put a pack in the `milkdrop` folder beside the ini
+(or `visualizer_presets_folder`), folders and all.
+[Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop), about
+10,000 presets, works unzipped there as it is, its `textures` folder included.
+
+- **When presets change**: at the song's practice sections, no sooner than 12 seconds after the
+  last change (so a run of short sections is one preset), or every 16 bars in a song without
+  sections, blending over 2.5 seconds. Each song goes through the presets in an order of its
+  own, the same each time it's played.
+- **In time with the song**: presets react to the game's mix as it plays, and move by the song's
+  clock, so a pause holds them.
+- **Slash** (`bind_visualizer_preset`) changes to the next preset and keeps it for the song, as
+  `visualizer_preset = <its path in the folder>` in `<shortname>.ini` in the videos folder.
+- A preset that fails to load, or takes over 22 ms a frame, is skipped for the rest of the
+  session, and the log says so (`MilkDrop preset ...`).
+- Presets go through the same dimming behind the highways as the other styles, and
+  `visualizer_no_flashing` holds their brightness in check too. Many presets flash hard, so
+  it's worth turning on for anyone sensitive to it.
+
+It needs OpenGL 3.3, in a context of its own off screen whatever renderer band3 runs (EGL on
+Linux, WGL on Windows); it isn't on macOS yet. Without projectM, an OpenGL context or presets,
+the warp style shows in its place, and the log says why (`MilkDrop: ...`). On other platforms,
+band3 looks for the system's libprojectM-4; projectM 4.1 works on Linux, with the presets on
+projectM's own clock.
+
 ## Loose files (mods)
 
 As with RB3Enhanced, a file on disk replaces the same file in the ARK, so mods such as custom
@@ -404,6 +523,11 @@ or `game_data_root`) at its path inside the ARK, with its Xbox name (`gen` folde
 extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders included.
 
 - Files in the user data root's `game` folder ([Folders](#folders)) replace ARK files too.
+- So do files in `assets\imports` beside `band3.exe`, laid out like the `game` folder
+  (`assets\imports\char\...`, `assets\imports\world\...`): a place for add-ons, such as converted
+  Rock Band 1/2 or Guitar Hero content, that go with the install rather than the user data. When
+  two folders have the same file, the user data's `game` folder wins, then `assets\imports`, then
+  the game data.
 - band3 lists these folders as it starts: a new file is used from the next launch, a changed
   one the next time the game loads it.
 - A path over 250 characters is left out, with a warning, since the game can't open it.
@@ -411,6 +535,65 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
   debug` to also list every file read from the ARK, marked `(ARK)`.
 - A loose file can also replace one object inside a scene, and add custom characters and heads:
   see [Integrations](integrations.md#scene-objects-old-meshes-and-custom-characters).
+
+## Content Import
+
+![Settings > Content Import showing imported Guitar Hero World Tour, Guitar Hero: Aerosmith, and Guitar Hero III copies](images/content-import.png)
+
+**Settings > Content Import** (available in both the launcher and in-game settings) converts
+content from your own Xbox 360 copies of **Rock Band 1**, **Rock Band 2**, **Guitar Hero II**,
+**Guitar Hero III**, **Guitar Hero: Aerosmith**, **Guitar Hero World Tour**, **Guitar Hero 5**,
+**Guitar Hero: Warriors of Rock**, and **Band Hero** right on your PC, without sharing or
+downloading any game files.
+
+### Adding copies
+
+Pick **Add a copy…** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
+or `<hash>.data`), a `.iso` disc image, or an extracted Xbox 360 disc folder. Picking a folder
+holding several copies adds them together. band3 never searches your drives on its own.
+
+The first time you add or import a copy, band3 asks before doing a one-time download of a pinned
+Python 3.11 runtime and its required packages (NumPy, Pillow, and Embree — verified by SHA-256
+and kept in `<user data>\runtime\`).
+
+### What each game imports
+
+- **Songs** (Rock Band 1 & 2): builds individual disc-song packages under
+  `<user data>\imports\<game>\songs\`. Any song you already have in `content_folders` (such as an
+  official Export Pack) is skipped automatically. Newly imported songs added in game appear in
+  Quickplay right away without restarting.
+- **Venues** (Rock Band 1: 41 venues including 9 theaters; Rock Band 2: 56 venues including 11
+  theaters): converts the clubs, arenas, and theaters with their crowd reactions, theater crowd
+  loops, and band-name sign fonts. Use **Settings > Gameplay > Venue** (**Venues from** and
+  **Venue**) to pick them.
+- **Characters** (Rock Band 2, requires **Clothes**): adds the 99 classic stock Rock Band 1 & 2
+  characters to the character roster (**Settings > Gameplay > Characters** and in-game).
+- **Clothes** (Rock Band 2): adds 241 classic Rock Band 2 tops, hair, hats, bandanas, and gloves
+  to the character creator's shops.
+- **In-game sounds** (Rock Band 1 & 2): builds the classic misses, overdrive, fail-out, and
+  count-in sound bank (**Settings > Audio > In-game sounds: Classic**). When both games are added,
+  Rock Band 2 supplies the shared bank.
+- **Intro & credits movies** (Rock Band 1 & 2): copies the intro cinematic and end credits videos
+  (**Settings > Videos > Game movies**).
+- **Characters** (Guitar Hero II: 19 characters; Guitar Hero III: 23 characters; Guitar Hero:
+  Aerosmith: 6 characters; Guitar Hero World Tour: 28 characters — 10 guest rockers and 18 story
+  characters; Guitar Hero 5: 15 characters; Guitar Hero: Warriors of Rock: 22 characters; Band
+  Hero: 17 characters): converts each character's model, textures, hair/cloth physics, baked
+  lighting, bone-length sidecar, and portrait into selectable custom characters (**Settings >
+  Game > Profile > Characters screen** and in-game).
+
+### Rebuilding, removing, and shadowed files
+
+- Each game's converted files stay isolated under `<user data>\imports\<game>\` (mounted read-only
+  between `<user data>\game\` and your Rock Band 3 game data). **Manage > Remove** deletes only
+  band3's converted folder and never touches your Xbox 360 copy.
+- When you change game-layer imports (venues, movies, sounds, clothes, characters) or rebuild
+  existing imports while the game is running, band3 stages the change and applies it cleanly at the
+  next start.
+- If you previously copied a manual drop-in into `<user data>\game\` or `assets\imports`, Content
+  Import detects those overlapping files and offers **Resolve shadowed files**, moving only the
+  shadowing files to `<user data>\imports\shadowed_backup_<date>\` while leaving your settings and
+  other mods untouched.
 
 ## Laptops and other low-powered systems
 

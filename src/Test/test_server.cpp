@@ -92,6 +92,7 @@
 #include "src/Render/vr_pose.h"
 #include "src/Render/vr_venue.h"
 #include "src/Render/xr_present.h"
+#include "src/Launcher/ui/motion.h"
 #include "src/settings.h"
 #include "game_state.h"
 #include "test_commands.h"
@@ -477,8 +478,12 @@ public:
         options.instancing = REXCVAR_GET(native_view_instancing);
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
-        options.post_only = render::post::PostOnlyFor(REXCVAR_GET(native_post_effects));
-        options.velocity = REXCVAR_GET(native_post_effects);
+        render::CameraEffectsFor(options);
+        // the picture's own effects, as the live picture draws them
+        // (native_view.cpp); flare occlusion needs the live queries' answers
+        options.fxaa = REXCVAR_GET(native_fxaa);
+        options.less_banding = REXCVAR_GET(native_less_banding);
+        options.soft_shadows = REXCVAR_GET(native_soft_shadows);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);
@@ -1266,8 +1271,12 @@ public:
         options.instancing = REXCVAR_GET(native_view_instancing);
         options.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
         options.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
-        options.post_only = render::post::PostOnlyFor(REXCVAR_GET(native_post_effects));
-        options.velocity = REXCVAR_GET(native_post_effects);
+        render::CameraEffectsFor(options);
+        // the picture's own effects, as the live picture draws them
+        // (native_view.cpp); flare occlusion needs the live queries' answers
+        options.fxaa = REXCVAR_GET(native_fxaa);
+        options.less_banding = REXCVAR_GET(native_less_banding);
+        options.soft_shadows = REXCVAR_GET(native_soft_shadows);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);
@@ -1856,6 +1865,17 @@ public:
     }
     void LightsTest(lights::Command command, const std::optional<std::string>& key) override {
         lights::SendTest(command, key);
+    }
+
+    // `motion`: on the UI thread, which reads it
+    void SetMotion(std::optional<bool> on) override {
+        OnUIThread([on] {
+            if (on) {
+                launcher::ui::SetMotionForTests(*on);
+            } else {
+                launcher::ui::FollowSystemMotion();
+            }
+        });
     }
 
     // as the window's close button: RequestClose skips the close request the

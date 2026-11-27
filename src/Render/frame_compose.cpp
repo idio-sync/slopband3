@@ -171,8 +171,10 @@ std::shared_ptr<FrameCapture> ComposeFrame(const FrameCapture& world, const Fram
     fc.cameras = world.cameras;
     for (const CameraView& c : frame.cameras)
         if (!CameraOf(fc, c.cam)) fc.cameras.push_back(c);
-    // the band and crowds are the world's
+    // the band and crowds are the world's, and the lens flares' tests (drawn
+    // at the world's end, against its depth)
     fc.mesh_owners = world.mesh_owners;
+    fc.flare_tests = world.flare_tests;
 
     fc.shades.reserve(world.shades.size() + frame.shades.size());
     fc.shades.Append(world.shades);

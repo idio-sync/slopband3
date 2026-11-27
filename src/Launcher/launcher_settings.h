@@ -40,6 +40,8 @@ enum class Category {
     kLights,
     kOnline,
     kOtherApps,
+    // Content Import (src/Content/content_import.h)
+    kImport,
     // Band3/Advanced's settings, generated from the registry
     kAdvanced,
     // the SDK's own settings, generated from the registry: a page of their
@@ -93,6 +95,11 @@ enum class Widget {
     // windowed / borderless / exclusive, over this setting (fullscreen) and its
     // companion (fullscreen_exclusive); see GetWindowMode and SetWindowMode
     kWindowMode,
+    // one of the choices, each a value for this setting and one for its
+    // companion: "true|detailed" (PairValues). A side of "*" matches whatever
+    // that setting is, and picking the choice leaves it as it is. The first
+    // choice that matches both is the current one.
+    kComboPair,
     // the controllers left out of the band (left_out_controllers): A lists
     // the connected ones, and picking one leaves it out or brings it back
     kLeftOut,
@@ -117,7 +124,19 @@ struct Choice {
     std::string_view label;
     // offered on Windows only
     bool windows_only = false;
+    // not offered: listed only while it's the setting's value (renderer's
+    // Both, a comparison for debugging, set in band3.toml or with --renderer)
+    bool unlisted = false;
 };
+
+// a kComboPair choice's value split in two: this setting's, then its
+// companion's ("*" for either: whatever it is)
+struct PairValues {
+    std::string_view value;
+    std::string_view companion;
+};
+PairValues SplitPair(std::string_view choice);
+inline constexpr std::string_view kAnyValue = "*";
 
 struct Range {
     double min = 0;
@@ -164,6 +183,9 @@ struct Setting {
     bool windows_only = false;
     // shown only on a Steam Deck (steam_deck_defaults)
     bool deck_only = false;
+    // shown only with Rock Band 3 Deluxe in the game data (Environment::deluxe):
+    // a setting that does nothing without it (game_origin_icons)
+    bool deluxe_only = false;
     // the Wi-Fi hotspot's rows (src/Lights/hotspot.h): on a Steam Deck
     // running Linux (NetworkManager), or on Windows but not on a Deck, where
     // the Windows build runs through Proton, which has no Wi-Fi Direct
@@ -342,6 +364,9 @@ struct Environment {
 #endif
     // what relative folders are relative to (IniAnchor)
     std::filesystem::path anchor;
+    // assets\imports beside band3.exe (GameImportsFolder), read between the
+    // user data's game folder and the game data
+    std::filesystem::path imports_folder;
     // this run has the emulated GPU (renderer emulated or both at startup),
     // so its own settings exist; with renderer native they don't until a
     // restart (SectionNote)
@@ -352,6 +377,9 @@ struct Environment {
     // the settings are edited in game (Where::kInGame): the game has started
     // with the values in started_with
     bool in_game = false;
+    // the game data has Rock Band 3 Deluxe (its dx_version.dtb); true where
+    // that couldn't be told, so its rows show
+    bool deluxe = true;
 };
 
 // the cvars' live values; the game's sets them with SetFlagByName
@@ -446,6 +474,13 @@ public:
 
     // the index of the choice matching the value by type, or -1 (a typed value)
     int ChoiceIndex(const Setting& setting) const;
+
+    // a kComboPair row's current choice (the first matching both settings),
+    // or -1 for a pair none of them is
+    int PairIndex(const Setting& setting) const;
+    // sets a kComboPair row to a choice's value (SplitPair): the companion,
+    // then the row's setting, each unless it's "*" or already so
+    bool SetPair(const Setting& setting, std::string_view choice);
 
     WindowMode GetWindowMode() const;
     bool SetWindowMode(WindowMode mode);

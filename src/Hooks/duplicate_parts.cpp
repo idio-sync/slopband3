@@ -18,7 +18,9 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/settings.h"
 
 // Several players on one part (duplicate_parts): two guitarists, two drummers.
@@ -31,6 +33,8 @@
 // player of a part gets a clone of its track, so difficulty, notes, overdrive
 // and stars are their own; the clone plays the part's audio stem. A song with
 // too many tracks to clone shares the track instead, with a copy of its notes.
+// Head to Head's modes (head_to_head.cpp) have all of this whatever the setting
+// says, and save nothing either.
 
 namespace {
 
@@ -47,6 +51,10 @@ uint8_t* GuestBase() { return band3::sdk::Membase(); }
 
 uint32_t Load32(uint8_t* base, uint32_t addr) { return REX_LOAD_U32(addr); }
 
+// parts may be shared: the setting, or a head-to-head mode, whose two players
+// are on one part whatever the setting says (head_to_head.cpp)
+bool SharingOn() { return REXCVAR_GET(duplicate_parts) || band3::head_to_head::Active(); }
+
 // the band is online, or can be joined online (NetSession::IsLocal's tests): its
 // peers build their own tracks and would fail a doubled part's song
 bool Online(uint8_t* base) {
@@ -57,7 +65,7 @@ bool Online(uint8_t* base) {
 }
 
 // players may join with any instrument in any slot
-bool JoinAllowed(uint8_t* base) { return REXCVAR_GET(duplicate_parts) && !Online(base); }
+bool JoinAllowed(uint8_t* base) { return SharingOn() && !Online(base); }
 
 // a context for calling the game from a hook: a stack below the hooked frame
 PPCContext CallContext(uint32_t r1, const PPCRegister& r13) {
@@ -119,7 +127,12 @@ extern "C" void __imp__OvershellSlot__IsValidControllerType(PPCContext& ctx, uin
 
 // OvershellSlot::IsValidControllerType(ControllerType): the overshell's script
 // gives each player slot the instruments it takes; any instrument takes any slot
+// (in head to head, an empty slot only while the band hasn't its two players)
 extern "C" REX_FUNC(OvershellSlot__IsValidControllerType) {
+    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32)) {
+        ctx.r3.u64 = 0;
+        return;
+    }
     if (JoinAllowed(base)) {
         ctx.r3.u64 = 1;
         return;
@@ -389,7 +402,7 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
 // track is handed out yet
 extern "C" REX_FUNC(SongData__PostLoad) {
     g_shared_part = false;
-    if (REXCVAR_GET(duplicate_parts)) CloneTracksForPlayers(ctx, base);
+    if (SharingOn()) CloneTracksForPlayers(ctx, base);
     __imp__SongData__PostLoad(ctx, base);
 }
 
@@ -418,7 +431,7 @@ extern "C" REX_FUNC(PlayerTrackConfigList__TrackNumOfExactType) {
     const uint32_t list = ctx.r3.u32;
     const int32_t type = ctx.r4.s32;
     __imp__PlayerTrackConfigList__TrackNumOfExactType(ctx, base);
-    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.s32 != -1 ||
+    if (!SharingOn() || ctx.r3.s32 != -1 ||
         type == static_cast<int32_t>(kTrackVocals)) {
         return;
     }
@@ -550,7 +563,7 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
     const int32_t inst = ctx.r4.s32;
     PPCContext saved = ctx;
     __imp__GemTrackResourceManager__GetFreeSmasherPlate(ctx, base);
-    if (!REXCVAR_GET(duplicate_parts) || ctx.r3.u32 != 0 || inst == kInstPending) return;
+    if (!SharingOn() || ctx.r3.u32 != 0 || inst == kInstPending) return;
     const uint32_t end = Load32(base, mgr + kPlatesEnd);
     for (uint32_t e = Load32(base, mgr + kPlatesBegin); e < end; e += kPlateSize) {
         if (static_cast<int32_t>(Load32(base, e + kPlateInst)) != inst) continue;
@@ -567,13 +580,14 @@ extern "C" REX_FUNC(GemTrackResourceManager__GetFreeSmasherPlate) {
 // first player plays the song's chart and another a copy from a copy of the
 // track's GameGemDB (GameGemDB::Duplicate), so their hits don't take the
 // first's notes. Those copies aren't freed: the watchers holding them may
-// outlive the SongData.
+// outlive the SongData. (A Tug of War on such a track keeps both charts whole:
+// head_to_head.cpp.)
 void DuplicatePartsNewWatcherHook(PPCRegister& r13, PPCRegister& r3,
                                   PPCRegister& r26, PPCRegister& r28, PPCRegister& r29) {
     // r1 from the hooked function's context: rexglue v0.11 passes no r1 to a mid-function
     // hook; it's the hooked function's own context's (the bound one may be band3's, in a call it made)
     const PPCRegister& r1 = band3::sdk::ContextOf(r13).r1;
-    if (!REXCVAR_GET(duplicate_parts) || !r3.u32) return;
+    if (!SharingOn() || !r3.u32) return;
     uint8_t* base = GuestBase();
     const uint32_t song_data = r29.u32;
     const uint32_t track = r28.u32;
@@ -642,8 +656,10 @@ PartAudio* FindPartAudio(uint8_t* base, uint32_t audio, int32_t track) {
 }
 
 // another player on track's stem who hasn't left (and, with `succeeding`, isn't
-// missing)
+// missing). In a Tug of War nobody else is succeeding: the stem is the turn's
+// player's, and the other has no notes to miss until their turn.
 bool OtherPlayer(const PartAudio& a, int32_t track, bool succeeding) {
+    if (succeeding && band3::head_to_head::TakingTurns()) return false;
     for (size_t i = 0; i < a.source.size(); i++) {
         if (static_cast<int32_t>(i) != track && a.source[i] == a.source[track] && !a.left[i] &&
             (!succeeding || !a.failing[i])) {
@@ -751,12 +767,20 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 // Saves ---------------------------------------------------------------------------
 //
 // A song where players shared a part saves nothing to the profile or online: its
-// band score and stars aren't comparable to a band's like any other's. The
+// band score and stars aren't comparable to a band's like any other's. Nor does
+// a head-to-head song, whatever its tracks: it isn't a band's at all. The
 // results screen still shows it, and band3's score history keeps its runs,
 // marked. MetaPerformer::TriggerSongCompletion and CompleteSong run as ever (tour
 // reads their gig data, score history hooks them); what they'd write is skipped.
 
 bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
+
+namespace {
+// the song saves nothing: a shared part, or head to head
+bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
+}  // namespace
+
+bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
 
 extern "C" void __imp__MetaPerformer__CanUpdateScoreLeaderboards(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__BandProfile__UpdatePerformanceData(PPCContext& ctx, uint8_t* base);
@@ -768,8 +792,8 @@ extern "C" void __imp__AccomplishmentManager__HandleSetlistCompleted(PPCContext&
 // PotentiallyUpdateLeaderboards from SaveAndUploadScores, the song's band and
 // part scores in the profile and their upload (RecordScore)
 extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
-    if (g_shared_part) {
-        REXLOG_INFO("duplicate_parts: a song with a shared part saves no scores");
+    if (SavesBlocked()) {
+        REXLOG_INFO("duplicate_parts: a song with a shared part (or head to head) saves no scores");
         ctx.r3.u64 = 0;
         return;
     }
@@ -779,23 +803,23 @@ extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
 // BandProfile::UpdatePerformanceData: each player's and the band's stats for the
 // song, later sent by RecordPerformance
 extern "C" REX_FUNC(BandProfile__UpdatePerformanceData) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__BandProfile__UpdatePerformanceData(ctx, base);
 }
 
 // AccomplishmentManager's song and setlist completion: career goals
 extern "C" REX_FUNC(AccomplishmentManager__HandlePreSongCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandlePreSongCompleted(ctx, base);
 }
 
 extern "C" REX_FUNC(AccomplishmentManager__HandleSongCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandleSongCompleted(ctx, base);
 }
 
 extern "C" REX_FUNC(AccomplishmentManager__HandleSetlistCompleted) {
-    if (g_shared_part) return;
+    if (SavesBlocked()) return;
     __imp__AccomplishmentManager__HandleSetlistCompleted(ctx, base);
 }
 
@@ -827,17 +851,47 @@ constexpr uint32_t kScoreInfoDifficulty = 4;
 
 // the difficulty of the player whose stars are being worked out, or -1
 thread_local int32_t t_star_difficulty = -1;
+// and in a Tug of War, their track
+thread_local int32_t t_star_track = -1;
 
 // runs a Player star function with its player's difficulty set
 template <void (*Original)(PPCContext&, uint8_t*)>
 void WithPlayerDifficulty(PPCContext& ctx, uint8_t* base) {
     const uint32_t user = Load32(base, ctx.r3.u32 + kPlayerUser);
     const int32_t previous = t_star_difficulty;
+    const int32_t previous_track = t_star_track;
     if (g_shared_part && user) {
         t_star_difficulty = static_cast<int32_t>(Load32(base, user + kBandUserDifficulty));
+        if (band3::head_to_head::TakingTurns()) {
+            t_star_track = static_cast<int32_t>(Load32(base, ctx.r3.u32 + band3::guest::kPlayerTrack));
+        }
     }
     Original(ctx, base);
     t_star_difficulty = previous;
+    t_star_track = previous_track;
+}
+
+// In a Tug of War two players on one difficulty play different notes (each
+// their own turns), so each has base scores of their own: MultiplayerAnalyzer
+// makes one per player in the order of the PlayerTrackConfigList's configs
+// (MultiplayerAnalyzer::Configure, PostLoad). The base score of the config
+// handed `track`, when it's of `type` and `difficulty`; 0 when not.
+uint32_t TrackScoreInfo(uint8_t* base, uint32_t begin, uint32_t end, int32_t track, int32_t type,
+                        int32_t difficulty) {
+    namespace guest = band3::guest;
+    const uint32_t list = guest::TrackConfigs(base);
+    if (!list) return 0;
+    uint32_t entry = begin;
+    const uint32_t configs_end = Load32(base, list + guest::kTrackConfigsEnd);
+    for (uint32_t c = Load32(base, list + guest::kTrackConfigsBegin); c < configs_end && entry < end;
+         c += guest::kTrackConfigSize, entry += kScoreInfoSize) {
+        if (static_cast<int32_t>(Load32(base, c + guest::kTrackConfigTrack)) != track) continue;
+        const bool matches = static_cast<int32_t>(Load32(base, entry)) == type &&
+                             static_cast<int32_t>(Load32(base, entry + kScoreInfoDifficulty)) ==
+                                 difficulty;
+        return matches ? entry : 0;
+    }
+    return 0;
 }
 }  // namespace
 
@@ -853,6 +907,12 @@ extern "C" REX_FUNC(Scoring__GetPlayerScoreInfo) {
         SongDB__GetBaseScores(call, base);
         const uint32_t begin = Load32(base, call.r3.u32);
         const uint32_t end = Load32(base, call.r3.u32 + 4);
+        if (t_star_track >= 0) {
+            if (const uint32_t own = TrackScoreInfo(base, begin, end, t_star_track, type, difficulty)) {
+                ctx.r3.u64 = own;
+                return;
+            }
+        }
         for (const int32_t t : {type, FallbackType(type)}) {
             for (uint32_t e = begin; t >= 0 && e < end; e += kScoreInfoSize) {
                 if (static_cast<int32_t>(Load32(base, e)) == t &&
@@ -1201,7 +1261,7 @@ void KeyedVariable(PPCContext& ctx, uint8_t* base, bool sets) {
 }  // namespace
 
 bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
-    if (!REXCVAR_GET(duplicate_parts)) return false;
+    if (!SharingOn()) return false;
     const uint32_t array = ctx.r4.u32;
     const int size = ArraySize(base, array);
     if (size < 1) return false;

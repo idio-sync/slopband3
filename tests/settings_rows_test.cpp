@@ -101,12 +101,14 @@ const Section* Named(const std::vector<Section>& sections, std::string_view name
 TEST_CASE("a category lists its sections' visible rows, under their labels") {
     Screen s;
     const auto game = s.Rows(Category::kGame);
-    REQUIRE(game.size() == 3);
+    REQUIRE(game.size() == 4);
+    // party mode's switch, with the screen of what it hides under it
+    CHECK(game[3].name == "Party mode");
+    CHECK(Labels(game[3]) == std::vector<std::string>{"Party mode", "Party mode items"});
+    CHECK(game[3].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Folders");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Song folders",
-                                                      "User data folder",
-                                                      "Allow writes to the game folder",
-                                                      "Settings file"});
+                                                      "User data folder", "Settings file"});
     CHECK(game[0].rows.back().kind == RowKind::kControl);
     CHECK(game[0].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on
@@ -207,10 +209,10 @@ TEST_CASE("the mics and the per-type delays open into a row each") {
     const auto audio = s.Rows(Category::kAudio);
     const Section* mics = Named(audio, "Microphones");
     REQUIRE(mics);
-    CHECK(Labels(*mics) == std::vector<std::string>{"PC microphones", "Mic 1", "Mic 2", "Mic 3",
-                                                    "Hear yourself sooner"});
-    CHECK(mics->rows[1].kind == RowKind::kMicSlot);
-    CHECK(mics->rows[3].index == 2);
+    // PC microphones itself is Advanced's
+    CHECK(Labels(*mics) == std::vector<std::string>{"Mic 1", "Mic 2", "Mic 3", "Hear yourself sooner"});
+    CHECK(mics->rows[0].kind == RowKind::kMicSlot);
+    CHECK(mics->rows[2].index == 2);
 
     const auto controllers = s.Rows(Category::kControllers);
     const Section* delay = Named(controllers, "Delay");
@@ -508,15 +510,20 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
     // Advanced ends with the way there, in the launcher and in game
     for (const Where where : {Where::kLauncher, Where::kInGame}) {
         const auto advanced = CategoryRows(model, Category::kAdvanced, RowOptions{.where = where, .sdk_settings = true});
-        REQUIRE(advanced.size() == 2);
-        CHECK(advanced.front().name == "Logging");
+        // the table's own Advanced sections first (Folders, Controllers...),
+        // then the registry's Logging, then the way to the SDK's page
+        REQUIRE(advanced.size() >= 2);
+        CHECK(advanced.front().name == "Folders");
+        CHECK(advanced[advanced.size() - 2].name == "Logging");
         CHECK(advanced.back().name == "SDK");
         REQUIRE(advanced.back().rows.size() == 1);
         CHECK(advanced.back().rows[0].kind == RowKind::kControl);
         CHECK(advanced.back().rows[0].control == Control::kSdkSettings);
         CHECK(advanced.back().rows[0].label == "Every SDK setting");
         // and B from the page goes back to that row
-        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == int(advanced.front().rows.size()));
+        int before = 0;
+        for (size_t i = 0; i + 1 < advanced.size(); i++) before += int(advanced[i].rows.size());
+        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == before);
     }
     CHECK(RowIndexOf(page, Control::kSdkSettings) == -1);
 
@@ -595,6 +602,52 @@ TEST_CASE("the category list has the SDK page after Advanced only while it's ope
     // shown again (after Play or Rooms) it's Advanced: only the warning leads there
     CHECK(CategoryOnShow(Category::kSdk) == Category::kAdvanced);
     for (const Category c : Categories()) CHECK(CategoryOnShow(c) == c);
+}
+
+TEST_CASE("Content Import shows Add a copy, per-game sections, and Import all") {
+    Environment env;
+    MapStore store;
+    const SettingsModel model(SettingTable(), env, store);
+
+    // Without user_data_root (content_import = false): note only
+    const auto unavailable = CategoryRows(model, Category::kImport, RowOptions{.content_import = false});
+    REQUIRE(unavailable.size() == 1);
+    CHECK(unavailable[0].rows.empty());
+    CHECK(unavailable[0].note.has_value());
+
+    // Empty copy list: Add a copy row + intro note
+    const auto empty = CategoryRows(model, Category::kImport, RowOptions{.content_import = true});
+    REQUIRE(empty.size() == 1);
+    REQUIRE(empty[0].rows.size() == 1);
+    CHECK(empty[0].rows[0].control == Control::kImportAddCopy);
+
+    // Two copies + Import all
+    RowOptions opts;
+    opts.content_import = true;
+    opts.import_all = true;
+    opts.import_groups = {
+        {.header = "Rock Band 2 — D:\\RB2.iso",
+         .status = "Not imported yet.",
+         .type_labels = {"Songs"},
+         .action_label = "Import"},
+        {.header = "Rock Band — E:\\RB1.iso",
+         .status = "Imported 2026-11-24 · 58 songs · up to date.",
+         .type_labels = {"Songs"},
+         .action_label = "Rebuild / Remove"},
+    };
+    const auto filled = CategoryRows(model, Category::kImport, opts);
+    REQUIRE(filled.size() == 3);
+    REQUIRE(filled[0].rows.size() == 2);
+    CHECK(filled[0].rows[0].control == Control::kImportAddCopy);
+    CHECK(filled[0].rows[1].control == Control::kImportAll);
+    CHECK(filled[1].name == "Rock Band 2 — D:\\RB2.iso");
+    REQUIRE(filled[1].rows.size() == 2);
+    CHECK(filled[1].rows[0].control == Control::kImportGameType);
+    CHECK(filled[1].rows[0].index == ((0 << 8) | 0));
+    CHECK(filled[1].rows[1].control == Control::kImportGameAction);
+    CHECK(filled[1].rows[1].index == 0);
+    CHECK(filled[2].rows[0].index == ((1 << 8) | 0));
+    CHECK(filled[2].rows[1].index == 1);
 }
 
 TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {

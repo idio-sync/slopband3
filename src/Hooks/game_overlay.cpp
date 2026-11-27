@@ -3,11 +3,14 @@
 // mounts the game data read-only and can't layer the writes folder over it, so
 // these rewrite the path the game passes before the SDK's own call sees it:
 //   - to the writes folder's mount (band3::kWritesDevice) for what the writes
-//     folder has, or what the game changes (a game data file copied up first);
+//     folder has, or what the game changes (a read-only layer's file copied up first);
+//   - to a content import layer's mount (band3::kImportDevicePrefix N) for what
+//     the first layer that has it holds;
 //   - to the game data's mount, spelled as the SDK reads it, for a Latin-1 or
 //     `.`-segment path (a custom song's Latin-1 e-acute, Deluxe's `game:.\`);
-//   - for a directory both have, to band3's listing of both (MergedDirectory),
-//     opened here and handed to the game through the SDK's object table.
+//   - for a directory more than one folder has, to band3's listing of them all
+//     (MergedDirectory), opened here and handed to the game through the SDK's
+//     object table.
 // The rewritten name goes in a guest block of the calling thread's; the
 // caller's own attributes are left as they were.
 
@@ -18,6 +21,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <vector>
 
 #include <rex/filesystem/file_system.h>
 #include <rex/kernel/object/object_table.h>
@@ -140,11 +144,12 @@ bool Plain(const std::string& name, const std::string& relative) {
   return head.find('.') == std::string::npos && (head.empty() || head.back() != '\\');
 }
 
-// the game data's file at `relative` copied to the writes folder, unless it's there already
-bool CopyUp(const GameOverlay& overlay, const std::string& relative) {
+// read-only layer `layer`'s file at `relative` (an import layer's or the game
+// data's) copied to the writes folder, unless it's there already
+bool CopyUp(const GameOverlay& overlay, size_t layer, const std::string& relative) {
   std::lock_guard lock(g_copy_mutex);
   if (band3::content::PresenceIn(overlay.writes, relative) == Presence::kFile) return true;
-  const auto from = band3::content::HostPathIn(overlay.data, relative);
+  const auto from = band3::content::HostPathIn(overlay.layers.read_only[layer], relative);
   const auto to = band3::content::HostPathIn(overlay.writes, relative);
   std::error_code ec;
   std::filesystem::create_directories(to.parent_path(), ec);
@@ -161,8 +166,8 @@ bool CopyUp(const GameOverlay& overlay, const std::string& relative) {
                  rex::string::PathToUTF8(to), ec.message());
     return false;
   }
-  REXLOG_INFO("game:\\{}: the game changes it, so it's copied from the game data to {}", relative,
-              rex::string::PathToUTF8(to));
+  REXLOG_INFO("game:\\{}: the game changes it, so it's copied from {} to {}", relative,
+              rex::string::PathToUTF8(overlay.layers.read_only[layer]), rex::string::PathToUTF8(to));
   return true;
 }
 
@@ -173,7 +178,8 @@ void MakeParents(const GameOverlay& overlay, const std::string& relative) {
 }
 
 // Where a game:\ open of `name` goes, with what it needs done first; nullopt
-// to leave the call as it is. `merged` for a directory both folders have.
+// to leave the call as it is. `merged` for a directory more than one folder
+// has (or one the game data hides a folder of): band3's listing of them all.
 std::optional<std::string> Target(const GameOverlay& overlay, const std::string& name,
                                   const OpenIntent& intent, std::string& relative, bool& merged) {
   merged = false;
@@ -181,16 +187,32 @@ std::optional<std::string> Target(const GameOverlay& overlay, const std::string&
   if (!rel) return std::nullopt;
   relative = *rel;
   const Presence writes = band3::content::PresenceIn(overlay.writes, relative);
-  const Presence data = band3::content::PresenceIn(overlay.data, relative);
-  switch (band3::content::RouteOpen(intent, writes, data)) {
+  const band3::content::ReadOnlyFind found = band3::content::FindReadOnly(overlay.layers, relative);
+  const size_t data_layer = overlay.layers.read_only.size() - 1;
+  switch (band3::content::RouteOpen(intent, writes, found.presence)) {
     case Route::kData:
+      if (found.presence == Presence::kDirectory &&
+          (found.directories > 1 || !band3::content::HiddenChildren(overlay.layers, relative).empty())) {
+        merged = true;
+        return Join(overlay.LayerDevice(found.layer), relative);
+      }
+      // an import layer's, or (nothing there) the game data's, as the SDK reads it
+      if (found.presence != Presence::kNone && found.layer != data_layer) {
+        return Join(overlay.LayerDevice(found.layer), relative);
+      }
+      // a folder the game data hides (an import layer kept in it) isn't game:\'s:
+      // asked of the writes folder, which hasn't it either
+      if (found.presence == Presence::kNone &&
+          band3::content::PresenceIn(overlay.data, relative) != Presence::kNone) {
+        return Join(band3::kWritesDevice, relative);
+      }
       if (Plain(name, relative)) return std::nullopt;
       return Join(overlay.game_device, relative);
     case Route::kMerged:
       merged = true;
       return Join(band3::kWritesDevice, relative);
     case Route::kCopyUpThenWrites:
-      if (!CopyUp(overlay, relative)) return std::nullopt;
+      if (!CopyUp(overlay, found.layer, relative)) return std::nullopt;
       return Join(band3::kWritesDevice, relative);
     case Route::kParentsThenWrites:
       MakeParents(overlay, relative);
@@ -201,9 +223,10 @@ std::optional<std::string> Target(const GameOverlay& overlay, const std::string&
   return std::nullopt;
 }
 
-// Opens a directory both folders have as band3's listing of both and hands the
-// game its handle, as NtCreateFile/NtOpenFile would. False to let the SDK open
-// the writes folder's alone.
+// Opens a directory several folders have (the writes folder, the import
+// layers, the game data) as band3's listing of them all and hands the game its
+// handle, as NtCreateFile/NtOpenFile would. False to let the SDK open the
+// first folder's alone.
 bool OpenMerged(PPCContext& ctx, uint8_t* base, const GameOverlay& overlay, const std::string& relative,
                 uint32_t handle_out, uint32_t io_status, bool synchronous) {
   rex::kernel::IObjectTable* objects = band3::sdk::Objects();
@@ -212,14 +235,37 @@ bool OpenMerged(PPCContext& ctx, uint8_t* base, const GameOverlay& overlay, cons
   options.disposition = fs::Disposition::kOpen;
   options.access = fs::Access::kReadAccess;
   options.create_directory = true;
-  auto writes = overlay.fs->Open(Join(band3::kWritesDevice, relative), options);
-  auto data = overlay.fs->Open(Join(overlay.game_device, relative), options);
-  if (!writes || !data) return false;
-  auto handle = objects->AddFile(band3::content::MergedDirectory(std::move(writes->file), std::move(data->file)),
-                                 synchronous);
+  // the folders that have the directory, in the order they win
+  std::vector<std::string> devices;
+  if (band3::content::PresenceIn(overlay.writes, relative) == Presence::kDirectory) {
+    devices.push_back(band3::kWritesDevice);
+  }
+  const size_t data_layer = overlay.layers.read_only.size() - 1;
+  bool data_listed = false;
+  for (size_t i = 0; i < overlay.layers.read_only.size(); i++) {
+    if (band3::content::PresenceInLayer(overlay.layers, i, relative) != Presence::kDirectory) continue;
+    devices.push_back(overlay.LayerDevice(i));
+    data_listed = i == data_layer;
+  }
+  if (devices.empty()) return false;
+  auto first = overlay.fs->Open(Join(devices.front(), relative), options);
+  if (!first) return false;
+  std::vector<std::unique_ptr<fs::IFile>> others;
+  for (size_t i = 1; i < devices.size(); i++) {
+    auto opened = overlay.fs->Open(Join(devices[i], relative), options);
+    if (!opened) return false;
+    others.push_back(std::move(opened->file));
+  }
+  std::vector<std::string> hidden_in_last;
+  if (data_listed && devices.size() > 1) hidden_in_last = band3::content::HiddenChildren(overlay.layers, relative);
+  auto handle = objects->AddFile(
+      band3::content::MergedDirectory(std::move(first->file), std::move(others), std::move(hidden_in_last)),
+      synchronous);
   if (!handle) return false;
-  static std::once_flag first;
-  std::call_once(first, [&] { REXLOG_INFO("game:\\ overlay: game:\\{} lists the writes folder's and the game data's", relative); });
+  static std::once_flag first_log;
+  std::call_once(first_log, [&] {
+    REXLOG_INFO("game:\\ overlay: game:\\{} lists {} folders' together", relative, devices.size());
+  });
   REX_STORE_U32(handle_out, *handle);
   if (io_status) {
     REX_STORE_U32(io_status, 0);

@@ -518,6 +518,10 @@ public:
         (void)json;
         return "no CRT output here";
     }
+    // `motion on|off|system`: whether band3's own UI moves (launcher/ui/
+    // motion.h's MotionOn: the menus, the banners, Head to Head's gauge),
+    // forced on or off, or Windows' animations setting again (nullopt)
+    virtual void SetMotion(std::optional<bool> on) { (void)on; }
     virtual void Quit() = 0;
     // the harness is shutting down: a wait gives up
     virtual bool Cancelled() = 0;
@@ -531,14 +535,27 @@ public:
 
 struct Condition {
     enum class Kind {
-        kScreen, kScreenContains, kInGame, kMenus, kSong, kFrames, kScore, kMic, kRooms,
-        kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable
+        kScreen, kScreenContains, kInGame, kMenus, kSong, kMode, kFrames, kScore, kMic, kRooms,
+        kPortMapping, kJoined, kPaused, kDiscordRequest, kDiscordJoinable, kPlayers, kTrack,
+        kH2H, kH2HFailed, kH2HLowerScore, kTugTurn, kTugTurns, kTugMeter, kTugHits, kTugSlotHits, kGauge
     };
     Kind kind = Kind::kInGame;
     std::string text;
     uint64_t frames = 0;
     int64_t score = 0;
     int mic = 0;  // mic slot 1-4
+    int players = 0;  // players=: the band's size
+    int slot = 0;     // track=: the band's slot, 1-4
+    int track = 0;    // track=: its TrackType, as state's band has it
+    // tug_hits=<turn>:<hits|all>: the turn (from 1), and its hits (-1: not
+    // over), or all_hits for every one of its notes; tug_slot_hits=<slot>:
+    // <all|none> slot, and all_hits (none: false)
+    int turn = 0;
+    int hits = 0;
+    bool all_hits = false;
+    // h2h=<slot>:<result> uses slot and text, h2h_lower_score=<slot> slot,
+    // h2h_failed=<n> players, tug_turn=<slot> slot, tug_turns=<n> players,
+    // tug_meter=<slot> slot (0 for centre); gauge=<shown|hidden|why> text
 };
 
 // a wait condition, or what's wrong with it

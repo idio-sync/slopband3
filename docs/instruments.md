@@ -27,17 +27,17 @@ described below.
 
 <img src="images/instrument-lab.png" alt="The Instrument Lab's virtual guitar: green, yellow and orange held, whammy at 0.6, and the XInput bytes it sends" width="600">
 
-## PlayStation and Wii instruments (experimental)
+## PlayStation and Wii instruments
 
-Turn on `hid_instruments` (**Other consoles' instruments** in Settings > Controllers, on the launcher or in game, then restart) to play Rock Band guitars and
-drum kits through their USB dongles:
+band3 plays Rock Band guitars and drum kits through their USB dongles (`hid_instruments`, on
+by default; **Other consoles' instruments** in Settings > Advanced turns it off, after a
+restart):
 
 - PS3 and Wii guitars and drum kits, and a PS3 or Wii MIDI Pro Adapter in drum mode
 - PS4 guitars (MadCatz Stratocaster, PDP Jaguar) and drum kits (MadCatz, PDP)
 - PDP Riffmaster and CRKD Gibson SG, in PS4 or PS5 mode
 
-They show up as Xbox 360 instruments, each as its own player. This is new and hasn't been
-tried on every model yet. The Instrument Lab's **Connected instruments** tab shows each
+They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected instruments** tab shows each
 one's raw reports next to what the game receives; if one misbehaves, press **Save a 5
 second capture** while playing the part that goes wrong, and include the file it writes
 to `logs/` (next to the executable) with the report.
@@ -45,7 +45,7 @@ to `logs/` (next to the executable) with the report.
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
 
-## Xbox One instruments (experimental)
+## Xbox One instruments
 
 On Windows, the same `hid_instruments` setting also plays Rock Band 4's Xbox One instruments:
 
@@ -214,10 +214,11 @@ Controllers screen shows the strings too. For a first try, check:
 If something is wrong, a screenshot of the tab and the log (in `logs/`, next to the executable)
 help most.
 
-## Microphones (experimental)
+## Microphones
 
-Turn on `usb_mics` (**PC microphones** in Settings > Audio, on the launcher or in game, then restart) to sing through microphones on
-this PC as Xbox 360 USB microphones. The first mic slot uses the system's default
+You can sing through microphones on this PC as Xbox 360 USB microphones (`usb_mics`, on by
+default; **PC microphones** in Settings > Advanced turns it off, after a restart). Pick them
+in Settings > Audio > Microphones. The first mic slot uses the system's default
 recording device unless `usb_mic_devices` names microphones (or parts of their names),
 comma separated, one per slot, for harmonies. Microphones plugged in after the game starts
 are picked up.
@@ -268,7 +269,7 @@ xinput`, and both score in game.
 
 ## Sharing a part (experimental)
 
-With `duplicate_parts` (**Players can share a part**, Settings > Gameplay), more than one
+With `duplicate_parts` (**Players can share a part**, Settings > Gameplay, on by default), more than one
 player can pick the same part, such as two guitarists or two drummers, up to the game's four
 players. Each gets a track of their own, at their own difficulty, and plays their own notes,
 overdrive and streak. On Rock Band 3 Deluxe, each also gets their own end-of-song count of
@@ -288,6 +289,92 @@ missed notes and their own full-combo ring.
   career goals, nothing online. The results screen still shows it, and the
   [score history](integrations.md#score-history) keeps its runs, marked, out of the bests.
 
+## Head to Head (experimental)
+
+Rock Band 1's Head to Head: two players on the same part play against each other instead of
+as a band. With `head_to_head` (**Head to Head (experimental)**, Settings > Gameplay, on by default),
+pick **Play Now** on the main menu: **Head to Head** is under Tour. It asks for a mode, **Score
+Duel** or **Tug of War**, then goes to the song select as Quickplay does. Backing out of the
+song select to the main menu leaves Head to Head; quitting a song, or carrying on from the
+results, goes back to its song select.
+
+**The lobby.** Exactly two players, whatever **Players can share a part** is set to:
+
+- A third controller can't join.
+- Both play the same part. The first to pick one fixes it, and the second can pick only that
+  one (on Rock Band 3 Deluxe the other parts are greyed out). It's the exact part: guitar
+  against guitar, not bass, and Pro Guitar or Pro Drums only against the same.
+- Each player picks their own difficulty.
+- Vocals can't be picked.
+- The song starts once both players are ready on the same part, never with one.
+
+**In both modes:**
+
+- Nobody fails. A player who would fail out keeps playing to the end of the song.
+- There's no band: no band meter, band score or band stars, and one player's overdrive
+  doesn't multiply the other's score. Beside each highway are that player's accuracy so far
+  (the share of their notes hit) and score, with a gem of the player's colour by it: blue
+  for the left highway, orange for the right.
+- **The gauge** between the highways shows who's ahead: a chrome tube that fills from the
+  centre toward the leader in their colour, a needle that glides there, the mode on the left
+  above it, and each player's gem and name at their end below. In Score Duel it leans toward
+  the better accuracy (a 10-point lead pins it to that end) and the gold text above it names
+  the leader and their lead, or says EVEN; in Tug of War it's the meter (below). It shows only
+  while a head-to-head song is being played: not over the pause menu, band3's own menus or
+  the results. With Windows' "Show animations in Windows" off, the needle moves without
+  gliding and nothing flashes or pulses. The gauge is drawn by band3 over the window, so the
+  [CRT output](integrations.md#crt-tv-groovy_mister) and VR don't show it: there, Tug of War shows its meter as a
+  text rope (TUG OF WAR over a line of bars with an O), as does the window while either is
+  on, and Score Duel shows none.
+- The results screen says who won ("Player 1 wins", or the profile's name), or "Draw", with
+  each player's accuracy to a tenth of a percent.
+- Nothing is saved to the profile: no scores or stars, no leaderboards, career goals or
+  online. The [score history](integrations.md#score-history) keeps both players' runs, marked
+  with the mode and whether each won, lost or drew (the History tab shows "score duel won",
+  "tug of war lost" and so on), out of the bests.
+
+### Score Duel
+
+Both players play the whole song, each on their own highway. The higher **accuracy** wins: the
+share of your own chart's notes you hit. That makes it fair between difficulties: an Easy
+player who hits every note beats an Expert player on 90%, though the Expert player scores more.
+Equal accuracy goes to the higher score, and equal both is a draw. Unison phrases stay: when
+both players hit all of theirs, both get the Unison Bonus.
+
+### Tug of War
+
+The song is split into **turns** that alternate between the two players. During the other
+player's turn your highway is empty, and **YOUR TURN** shows over the readout of whoever's
+turn it is. The part's audio follows the player whose turn it is.
+
+- Turns follow the song's head-to-head sections when its chart marks both players' (Rock Band
+  1 and 2 era charts did, with notes 105 and 106 on the part's track). Otherwise they follow
+  the song's practice sections, player 1 first; a song without sections changes turns every
+  30 seconds. A section with fewer than 8 notes joins the next.
+- Your accuracy, score and stars count only your own notes.
+- No unisons: in Tug of War only one player has notes at a time, so the song's unison phrases
+  are ordinary overdrive phrases, each player earning overdrive from their own part of one.
+
+The **meter** (the gauge between the highways) starts in the centre. The gold text above it
+says which turn this is, the gem of the player whose turn it is pulses, and PLAYING blinks by
+their name. After each turn it swings toward
+whoever did better, comparing the share of their turn's notes the player hit with the other
+player's share in the turn before: the bigger the gap, the further it moves, a quarter of the
+way to the end for a 100% turn after a 0% one. When the song ends, the player it leans toward
+wins; dead centre is a draw. There's no knockout: however far it goes, the song plays to the
+end. The results screen also says where the meter ended ("The meter ended toward Player 1:
+75%").
+
+**Songs with very many tracks.** A song with 16 or more tracks has no room for the second player's own copy of the part, so both play the part's one
+track, as with shared parts. Tug of War still takes turns there, and the meter still judges
+each turn by its player's hits in it, but both highways show the whole chart (play along in
+the other's turn if you like: it counts for your score and accuracy, not the meter), and
+overdrive, stars, difficulty and the part's audio follow the whole chart and the first player.
+
+**Not supported:** vocals, online play (Head to Head shows a message instead while the band is
+online), more than two players, and players on different parts (guitar against drums, or a
+part against its pro version).
+
 ## Controller lag
 
 On top of calibration, RB3 builds in extra lag for each controller type, from the Xbox
@@ -304,9 +391,9 @@ separated. It's per type, so a real Xbox instrument of the same type changes too
 | `type=ms/video/audio` | also sets the lag the calibration tests assume |
 | `8=/30/` | a blank part keeps the game's number |
 
-Rock Band 3 Deluxe's **Controller Input Offsets** (in its settings) change the same lag. Where
-`joypad_lag` sets a type's lag, it wins: Deluxe's menu shows band3's number and can't change
-it. Types `joypad_lag` leaves out are still Deluxe's to change.
+Rock Band 3 Deluxe's **Controller Input Offsets** changed the same lag. band3 takes them out of
+Deluxe's settings so there's one place for it: the first time band3 starts with Deluxe, the
+offsets you had saved there are carried into `joypad_lag`.
 
 **SDL or XInput:** through SDL (the default `input_backend`) a controller can be up to a display
 refresh behind (16.7 ms at 60 Hz; about 30 ms over Remote Desktop), since the SDK reads SDL

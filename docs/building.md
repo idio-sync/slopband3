@@ -41,6 +41,12 @@
     against the system's (`pkg-config libavformat-dev libavcodec-dev libavutil-dev
     libswscale-dev`). It needs GCC 13's libstdc++ or later (Ubuntu 24.04
     has it), for `std::format` and `std::byteswap`.
+- projectM, which plays MilkDrop presets for the [visualizer](settings.md#milkdrop-presets),
+  comes with the source in `deps/` for Windows and Linux (LGPL, built from a pinned commit of
+  projectM's master by `tools/build_projectm.sh`, which also cross-builds the Windows DLL from
+  Linux with MinGW-w64). Nothing is built against it: band3 loads it at run time, and the build
+  copies it beside band3. `-DBAND3_PROJECTM_ROOT=<folder>` uses another build;
+  `-DBAND3_PROJECTM=OFF` leaves it out.
 
 ## Game files
 
@@ -64,7 +70,7 @@ cmake --build --preset win-amd64-release
 ```
 
 The first configure downloads Microsoft's GameInput 3 package from NuGet (its header and
-loader, for [Xbox One instruments](instruments.md#xbox-one-instruments-experimental)) into
+loader, for [Xbox One instruments](instruments.md#xbox-one-instruments)) into
 the build folder. Without a connection the build goes on without Xbox One instruments,
 saying so.
 

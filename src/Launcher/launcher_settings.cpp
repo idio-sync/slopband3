@@ -1,4 +1,5 @@
 #include "launcher_settings.h"
+#include "src/Content/content_import.h"
 #include "src/Content/profiles.h"
 #include "src/from_chars.h"
 #include <algorithm>
@@ -44,6 +45,24 @@ constexpr Choice kVideoHeights[] = {
     {"480", "480p"}, {"720", "720p"}, {"1080", "1080p"}, {"1440", "1440p"}, {"2160", "4K"},
 };
 
+// visualizer_style's and visualizer_intensity's
+constexpr Choice kVisualizerStyles[] = {
+    {"auto", "Picked for each song"},
+    {"album_art", "Album art"},
+    {"band", "A light for each player"},
+    {"warp", "Warp"},
+    {"lyrics", "Lyrics"},
+    {"led_wall", "LED wall"},
+    {"spectrum", "Spectrum bars"},
+    {"milkdrop", "MilkDrop presets"},
+};
+
+constexpr Choice kVisualizerIntensities[] = {
+    {"calm", "Calm"},
+    {"normal", "Normal"},
+    {"wild", "Wild"},
+};
+
 constexpr Choice kVideoFits[] = {
     {"fit", "Letterbox"},
     {"fill", "Crop to fill"},
@@ -57,6 +76,7 @@ constexpr Choice kVenues[] = {
     {"small_club", "Small club"},
     {"festival", "Festival"},
     {"video", "Video venue"},
+    {"visualizer", "Visualizer venue"},
     {"theater", "Theater (imported)"},
     {"rb1", "Rock Band 1 venue (imported)"},
     {"rb2", "Rock Band 2 venue (imported)"},
@@ -73,6 +93,16 @@ constexpr Choice kOldGameMovies[] = {
     {"rb2", "Rock Band 2's"},
     {"rb1", "Rock Band 1's"},
     {"random", "Any of them"},
+};
+// intro_movie's: the end credits' and Rock Band 3 Deluxe's own intro choices
+// (src/Game/deluxe_settings.h's IntroFor)
+constexpr Choice kIntroMovies[] = {
+    {"game", "The game's"},
+    {"rb3", "Rock Band 3's"},
+    {"rb2", "Rock Band 2's"},
+    {"rb1", "Rock Band 1's"},
+    {"random", "Any of them"},
+    {"none", "None"},
 };
 
 constexpr Choice kVenueEras[] = {
@@ -100,13 +130,25 @@ constexpr Choice kResolutions[] = {
     {"1920x1440", "1920 x 1440 (4:3)"},
 };
 
+// events_enabled: off still sends them for the wireless kits (events::Enabled)
+constexpr Choice kSendEvents[] = {{"false", "Auto"}, {"true", "On"}};
 constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
+// native_fill_window and present_letterbox (kComboPair)
+constexpr Choice kPictureShapes[] = {
+    {"true|*", "Fill"}, {"false|true", "Keep 16:9"}, {"false|false", "Stretch"}};
 
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
 // the FPS counter's (src/Launcher/ui/fps_counter_model.h)
 constexpr Choice kFpsCounterStyles[] = {{"simple", "Simple"}, {"detailed", "Detailed"}};
+// debug_overlay and fps_counter_style (kComboPair)
+constexpr Choice kFpsCounter[] = {
+    {"false|*", "Off"}, {"true|simple", "Simple"}, {"true|detailed", "Detailed"}};
+// native_world_ahead_auto and native_world_ahead (kComboPair): with
+// native_world_ahead on it draws ahead on every GPU, whatever the other is
+constexpr Choice kDrawAhead[] = {
+    {"true|false", "Auto"}, {"*|true", "On"}, {"false|false", "Off"}};
 constexpr Choice kScreenCorners[] = {{"top_left", "Top left"},
                                      {"top_right", "Top right"},
                                      {"bottom_left", "Bottom left"},
@@ -125,10 +167,13 @@ constexpr Choice kVrViewpoints[] = {{"game_camera", "Game camera"},
 constexpr Choice kRenderers[] = {
     {"native", "Native"},
     {"emulated", "Emulated"},
-    {"both", "Both (debug)"},
+    // a comparison for debugging: set in band3.toml or with --renderer=both
+    {.value = "both", .label = "Both (debug)", .unlisted = true},
 };
 
 constexpr Choice kNativeMsaa[] = {{"1", "Off"}, {"2", "Game's (2x)"}, {"4", "4x"}};
+// native_supersampling's: the picture drawn this many percent of its size each way
+constexpr Choice kSupersampling[] = {{"100", "Off"}, {"150", "1.5x"}, {"200", "2x"}};
 
 // the CRT output's (src/Groovy)
 constexpr Choice kCrtAspects[] = {
@@ -266,10 +311,6 @@ constexpr Setting kSettings[] = {
      .label = "User data folder", .widget = kPath, .launcher_only = true,
      .about = "Where your saves, profiles and score history are kept. Default keeps them "
               "beside band3."},
-    {.cvar = "allow_game_relative_writes", .category = kGame, .section = "Folders",
-     .label = "Allow writes to the game folder", .widget = kCheckbox,
-     .about = "Lets the game and its mods write files to paths relative to the game data "
-              "folder. Off, those writes are refused."},
     {.cvar = "lang", .category = kGame, .section = "Profile", .label = "Language",
      .widget = kCombo, .choices = kLanguages,
      .about = "The game's language. Default follows the game data."},
@@ -282,6 +323,12 @@ constexpr Setting kSettings[] = {
      .widget = kCheckbox,
      .about = "Keeps every finished song's results (score, stars, notes hit) for the web "
               "page's History tab. Songs played on autoplay aren't kept."},
+    // set by the Characters screen (Profile's Characters screen row), not
+    // drawn as rows: here so the settings reference has them
+    {.cvar = "hidden_characters", .category = kGame, .section = "Profile",
+     .label = "Hidden characters", .widget = kNone},
+    {.cvar = "favorite_characters", .category = kGame, .section = "Profile",
+     .label = "Favorite characters", .widget = kNone},
     {.cvar = "show_launcher", .category = kGame, .section = "Startup",
      .label = "Open the launcher at startup", .widget = kCheckbox,
      .about = "Off starts the game straight away. To see the launcher again, hold Shift as "
@@ -302,12 +349,22 @@ constexpr Setting kSettings[] = {
               "only from the game's options menu."},
     {.cvar = "disable_metamusic", .category = kGame, .section = "Startup", .label = "Menu music",
      .widget = kCombo, .choices = kOnWhenFalse, .about = "The music behind the game's menus."},
+    {.cvar = "party_mode", .category = kGame, .section = "Party mode", .label = "Party mode",
+     .widget = kCheckbox,
+     .about = "For a party or an event, where guests play and you have the keyboard: hides the "
+              "menu items Party mode items lists, such as Career, Options, Quit and PC Menu, "
+              "and stops the controller chord opening the pause menu while PC Menu is hidden. "
+              "Escape still opens the pause menu. Main menu buttons change at once; the "
+              "players' Start menus the next time they open."},
+    // set by the Party mode items screen, under the switch
+    {.cvar = "party_hidden_items", .category = kGame, .section = "Party mode",
+     .label = "Party mode items", .widget = kNone},
 
     // Gameplay
     {.cvar = "song_speed", .category = kGameplay, .section = "Speed", .label = "Song speed",
      .widget = kFloatSlider, .range = kSpeeds, .unit = "x",
-     .about = "Plays every song faster or slower, from the next song. A speed practice mode "
-              "or Rock Band 3 Deluxe sets is left as it is."},
+     .about = "Plays every song faster or slower, from the next song. A practice mode's speed "
+              "is left as it is. This takes the place of Rock Band 3 Deluxe's Song speed."},
     {.cvar = "track_speed", .category = kGameplay, .section = "Speed", .label = "Note speed",
      .widget = kFloatSlider, .range = kSpeeds, .unit = "x",
      .about = "How fast the notes come down the track: faster spaces them out. From the next "
@@ -331,9 +388,10 @@ constexpr Setting kSettings[] = {
      .about = "Gold stars can be earned on every difficulty, not only Expert. From the next "
               "song."},
     {.cvar = "game_origin_icons", .category = kGameplay, .section = "Song list",
-     .label = "Song source icons", .widget = kCheckbox,
-     .about = "Shows an icon in the song list for the game or pack each song came from. "
-              "Needs Rock Band 3 Deluxe's icons; shows the next time the song list opens."},
+     .label = "Song source icons", .widget = kCheckbox, .deluxe_only = true,
+     .about = "Shows an icon in the song list for the game or pack each song came from, from "
+              "Rock Band 3 Deluxe's icons (so only with Deluxe). Shows the next time the song "
+              "list opens."},
     {.cvar = "forced_venue", .category = kGameplay, .section = "Venue", .label = "Venue",
      .widget = kComboText, .choices = kVenues,
      .about = "Plays every song in this venue instead of the one the game picks, from the "
@@ -351,6 +409,16 @@ constexpr Setting kSettings[] = {
      .about = "More than one player can pick the same part, such as two guitarists or two "
               "drummers, in Quickplay songs and setlists. Not online, in battles, career, "
               "tour or training. Each plays their own track, at their own difficulty."},
+    {.cvar = "head_to_head", .category = kGameplay, .section = "Band",
+     .label = "Head to Head (experimental)", .widget = kCheckbox,
+     .about = "Rock Band 1's Head to Head: two players on one part play against each "
+              "other, in Score Duel or Tug of War. Adds Head to Head to Play Now's "
+              "choices. Not online."},
+    {.cvar = "open_and_tap_notes", .category = kGameplay, .section = "Clone Hero and YARG charts",
+     .label = "Open and tap notes (experimental)", .widget = kCheckbox,
+     .about = "Plays the open notes and tap notes that Clone Hero, YARG and Guitar Hero charts "
+              "have on guitar and bass, which Rock Band 3 doesn't. Songs without them, Rock "
+              "Band's included, play as they always have. Not online. From the next song."},
 
     // Display
     {.cvar = "monitor", .category = kDisplay, .section = "Screen", .label = "Monitor",
@@ -367,15 +435,20 @@ constexpr Setting kSettings[] = {
               "A 4:3 size makes a 4:3 window: with Fill the window on, the game is laid out "
               "for 4:3 as on a CRT, its menus and tracks rearranged to fill it; off, it's "
               "16:9 with bars above and below."},
+    // what a screen that isn't 16:9 shows: with the native renderer, filling
+    // it (native_fill_window) or present_letterbox's two; the emulated GPU's
+    // has only those two
+    {.cvar = "native_fill_window", .category = kDisplay, .section = "Screen",
+     .label = "Picture shape", .widget = kComboPair, .choices = kPictureShapes,
+     .renderers = kWithNative, .companion = "present_letterbox",
+     .about = "On a screen that isn't 16:9. Fill draws the game at the window's shape: a wider "
+              "screen shows more to the sides, the tracks and HUD in the middle, and a 4:3 "
+              "window gets the CRT output's 4:3 layouts, menus and tracks rearranged. Keep "
+              "16:9 adds bars at the edges; Stretch stretches the picture to the screen."},
     {.cvar = "present_letterbox", .category = kDisplay, .section = "Screen",
-     .label = "Picture shape", .widget = kCombo, .choices = kAspect,
+     .label = "Picture shape", .widget = kCombo, .choices = kAspect, .renderers = kForEmulated,
      .about = "On a screen that isn't 16:9, keep the picture's shape with bars at the edges, "
               "or stretch it to fill the screen."},
-    {.cvar = "native_fill_window", .category = kDisplay, .section = "Screen",
-     .label = "Fill the window", .widget = kCheckbox, .renderers = kWithNative,
-     .about = "Draws the game at the window's shape rather than 16:9 with bars: a wider "
-              "screen shows more to the sides, the tracks and HUD in the middle. A 4:3 "
-              "window gets the CRT output's 4:3 layouts, menus and tracks rearranged."},
     {.cvar = "steam_deck_defaults", .category = kDisplay, .section = "Screen",
      .label = "Steam Deck settings", .widget = kCheckbox, .deck_only = true,
      .about = "Settings that suit the Deck are the defaults (fullscreen, letterboxed, 60 Hz, "
@@ -394,16 +467,22 @@ constexpr Setting kSettings[] = {
      .about = "Shows each frame a steady delay after it's drawn, so quick frames don't bunch "
               "up. Off is 3 to 4 ms sooner, with now and then an uneven step. Only with a cap "
               "under 1.5 times the display's rate."},
+    // the emulated GPU's VSync, beside the cap it gives way to
+    {.cvar = "vsync", .category = kDisplay, .section = "Smoothness", .label = "VSync",
+     .widget = kCheckbox, .shown_when = kWithoutFrameCap, .renderers = kWithEmulatedGpu,
+     .about = "The emulated GPU waits for the display's refresh. Only with the frame rate cap "
+              "off."},
+    // on or off (debug_overlay) and the style (fps_counter_style) in one
     {.cvar = "debug_overlay", .category = kDisplay, .section = "Smoothness",
-     .label = "FPS counter", .widget = kCheckbox,
+     .label = "FPS counter", .widget = kComboPair, .choices = kFpsCounter,
+     .companion = "fps_counter_style",
      .about = "Shows the game's frame rate in a corner of the window. It turns amber or red "
-              "when the game falls short of its frame rate cap, which hit timing follows."},
+              "when the game falls short of its frame rate cap, which hit timing follows. "
+              "Detailed adds the frame time, the rate the game should hold, the window's rate, "
+              "how long a frame waits to be shown, and how much CPU, memory and GPU the game "
+              "is using."},
     {.cvar = "fps_counter_style", .category = kDisplay, .section = "Smoothness",
-     .label = "FPS counter style", .widget = kCombo, .choices = kFpsCounterStyles,
-     .shown_when = kWithFpsCounter,
-     .about = "Simple shows the game's frame rate alone. Detailed adds the frame time, the rate "
-              "the game should hold, the window's rate, how long a frame waits to be shown, and "
-              "how much CPU, memory and GPU the game is using."},
+     .label = "FPS counter style", .widget = kNone, .choices = kFpsCounterStyles},
     {.cvar = "fps_counter_corner", .category = kDisplay, .section = "Smoothness",
      .label = "FPS counter position", .widget = kCombo, .choices = kScreenCorners,
      .shown_when = kWithFpsCounter,
@@ -417,14 +496,7 @@ constexpr Setting kSettings[] = {
     {.cvar = "renderer", .category = kGraphics, .section = "Renderer", .label = "Renderer",
      .widget = kCombo, .choices = kRenderers,
      .about = "What draws the picture. Native: band3's own renderer, the default on Windows. "
-              "Emulated: the emulated Xbox 360 GPU. Both: the emulated GPU's picture, with "
-              "band3's beside it in the native view (F9), to compare them. Native to or from "
-              "the others applies when band3 starts again."},
-    {.cvar = "emulated_gpu_while_native", .category = kGraphics, .section = "Renderer",
-     .label = "Emulated GPU's work", .widget = kCombo, .choices = kEmulatedWhileNative,
-     .renderers = kForBoth,
-     .about = "What the emulated GPU still draws while the native picture shows. Only what's "
-              "needed keeps F8 back to its picture right."},
+              "Emulated: the emulated Xbox 360 GPU."},
     // retired (settings.cpp's MigrateRendererSettings clears it): not drawn,
     // here so Save removes its key from band3.toml
     {.cvar = "emulated_gpu", .category = kGraphics, .section = "Renderer",
@@ -434,6 +506,19 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "Smooths jagged edges on the track, the HUD and the menus. Each step asks more "
               "of the graphics card."},
+    {.cvar = "native_fxaa", .category = kGraphics, .section = "Quality",
+     .label = "Edge smoothing (FXAA)", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smooths the venue's and the band's edges, which the game leaves jagged. "
+              "Nearly free; a little softer."},
+    {.cvar = "native_less_banding", .category = kGraphics, .section = "Quality",
+     .label = "Less colour banding", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smoother gradients in smoke, haze, glows and dark fades, for a little more "
+              "graphics memory."},
+    {.cvar = "native_supersampling", .category = kGraphics, .section = "Quality",
+     .label = "Supersampling", .widget = kCombo, .choices = kSupersampling,
+     .renderers = kWithNative,
+     .about = "Draws the picture larger and scales it down, smoothing the venue's and the "
+              "band's edges. 1.5x asks over twice the graphics card's work, 2x four times."},
     {.cvar = "swap_post_effect", .category = kGraphics, .section = "Quality",
      .label = "Anti-aliasing", .widget = kCombo, .choices = kAntiAliasing,
      .renderers = kWithEmulatedGpu,
@@ -456,14 +541,15 @@ constexpr Setting kSettings[] = {
     {.cvar = "native_view_shadow_scale", .category = kGraphics, .section = "Quality",
      .label = "Shadows", .widget = kCombo, .choices = kShadowScales, .renderers = kWithNative,
      .about = "How sharp the shadows characters cast on themselves are."},
+    {.cvar = "native_soft_shadows", .category = kGraphics, .section = "Quality",
+     .label = "Keep shadows soft", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "With Shadows above the game's, the shadows' edges stay as soft as the game's "
+              "while keeping the sharper detail."},
     {.cvar = "resolution_scale", .category = kGraphics, .section = "Quality",
      .label = "Render scale", .widget = kIntStepper, .range = Range{1, 8, 1}, .unit = "x",
      .renderers = kWithEmulatedGpu,
      .about = "The emulated GPU draws this many times the console's 1280 x 720 each way. "
               "Each step asks much more of the graphics card."},
-    {.cvar = "disable_hair_shader", .category = kGraphics, .section = "Effects",
-     .label = "Hair shader", .widget = kCombo, .choices = kOnWhenFalse,
-     .about = "The shading on characters' hair. Applies to characters loaded afterwards."},
     {.cvar = "disable_approximate_lights", .category = kGraphics, .section = "Effects",
      .label = "Approximate lighting", .widget = kCombo, .choices = kOnWhenFalse,
      .about = "The game's approximate lighting on characters. Off, the default, works around "
@@ -472,49 +558,63 @@ constexpr Setting kSettings[] = {
      .label = "Self-shadows in every shot", .widget = kCheckbox,
      .about = "Characters shadow themselves in every camera shot, also the ones that turn it "
               "off. A few shots may show flaws the game avoided there."},
-    // ignored with renderer native (Hooks/graphics.cpp)
-    {.cvar = "compress_character_textures", .category = kGraphics, .section = "Effects",
-     .label = "Compress character textures", .widget = kCheckbox,
-     .renderers = kWithEmulatedGpu,
-     .about = "Saves graphics memory on characters. Applies to characters loaded afterwards."},
-    {.cvar = "rnd_sync", .category = kGraphics, .section = "Timing", .label = "Game frame sync",
-     .widget = kCombo, .choices = kFrameSync,
-     .about = "The game's own vertical sync, which waits for each frame's turn."},
+    {.cvar = "force_hair_physics", .category = kGraphics, .section = "Effects",
+     .label = "Hair physics in every shot", .widget = kCheckbox,
+     .about = "Hair and clothes keep moving in the far camera shots that hold them still. "
+              "Those shots then draw the band in a little more detail."},
+    {.cvar = "force_band_detail", .category = kGraphics, .section = "Effects",
+     .label = "Full-detail band", .widget = kCheckbox,
+     .about = "The band keeps its full detail however far from the camera it is, its "
+              "self-shadows too, and its hair keeps moving in the far shots."},
+    {.cvar = "force_crowd_detail", .category = kGraphics, .section = "Effects",
+     .label = "Sharp crowd", .widget = kCheckbox,
+     .about = "The flat crowd is drawn from sharper pictures in the venues that blur it."},
+    {.cvar = "force_reflection_detail", .category = kGraphics, .section = "Effects",
+     .label = "Full-detail reflections", .widget = kCheckbox,
+     .about = "Characters in shiny floors keep the full detail of the characters themselves."},
+    {.cvar = "force_3d_crowd", .category = kGraphics, .section = "Effects",
+     .label = "3D crowd (experimental)", .widget = kCheckbox,
+     .about = "The whole crowd is 3D in every shot, not only the few each shot picks. "
+              "Much slower, and up close it can look worse than the flat crowd."},
     {.cvar = "background_fps", .category = kGraphics, .section = "Timing",
      .label = "Venue frame rate", .widget = kIntStepper, .choices = kBackgroundFps,
      .range = Range{0, 240, 5}, .unit = "fps",
-     .about = "How often the venue behind the track is drawn. Venue's own follows Rock Band 3 "
-              "Deluxe's Venue FPS (30 or 60); a number here overrides it."},
-    {.cvar = "vsync", .category = kGraphics, .section = "Timing", .label = "VSync",
-     .widget = kCheckbox, .shown_when = kWithoutFrameCap, .renderers = kWithEmulatedGpu,
-     .about = "The emulated GPU waits for the display's refresh. Only with the frame rate cap "
-              "off."},
+     .about = "How often the venue behind the track is drawn: the venue's own rate (30 in "
+              "most), or a number, such as 60. This takes the place of Rock Band 3 Deluxe's "
+              "Venue FPS."},
     {.cvar = "native_post_effects", .category = kGraphics, .section = "Performance",
      .label = "Bloom, depth of field, motion blur", .widget = kCheckbox,
      .renderers = kWithNative,
      .about = "The camera's glow, focus blur and motion blur. Off is quicker on a slower "
               "graphics card; the venue's colours, spotlights and smoke stay."},
+    {.cvar = "native_flare_occlusion", .category = kGraphics, .section = "Effects",
+     .label = "Hide lens flares behind things", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Lens flares dim or hide behind the band and the set, as on a console, a frame "
+              "or two late."},
+    {.cvar = "native_bloom", .category = kGraphics, .section = "Effects",
+     .label = "Bloom", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The glow around bright lights, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_depth_of_field", .category = kGraphics, .section = "Effects",
+     .label = "Depth of field", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "What's out of focus is blurred, with bloom, depth of field and motion blur on."},
+    {.cvar = "native_motion_blur", .category = kGraphics, .section = "Effects",
+     .label = "Motion blur", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "The camera's motion blur, with bloom, depth of field and motion blur on. The "
+              "venues' own trails stay."},
     // on Linux the upload path (native_upload_pipeline, on by default) never
     // draws the world ahead, so the two rows would do nothing there
     {.cvar = "native_world_ahead_auto", .category = kGraphics, .section = "Performance",
-     .label = "Draw ahead on integrated GPUs", .widget = kCheckbox, .renderers = kWithNative,
-     .windows_only = true,
-     .about = "On a laptop's or a handheld's graphics, draws the venue right after each world "
-              "frame, so the next frame has less to do: fewer repeated frames and a little less "
-              "delay. Off leaves it to the row below."},
+     .label = "Draw ahead", .widget = kComboPair, .choices = kDrawAhead,
+     .renderers = kWithNative, .companion = "native_world_ahead", .windows_only = true,
+     .note = "On is experimental. On a fast graphics card at a high refresh rate it can repeat "
+             "more frames; band3 checks every few seconds and keeps whichever repeats fewer",
+     .about = "Draws the venue right after each world frame, so the next frame has less to do: "
+              "fewer repeated frames and a little less delay. Auto does it on a laptop's or a "
+              "handheld's graphics (and a Steam Deck), where it helps, and not on other "
+              "graphics cards. On does it on any graphics card: worth a try on an older or "
+              "slower one."},
     {.cvar = "native_world_ahead", .category = kGraphics, .section = "Performance",
-     .label = "Draw ahead on every GPU", .widget = kCheckbox, .renderers = kWithNative,
-     .windows_only = true,
-     .note = "Experimental. On a fast graphics card at a high refresh rate it can repeat more "
-             "frames; band3 checks every few seconds and keeps whichever repeats fewer",
-     .about = "Draws the venue ahead on any graphics card, not just integrated ones: worth a "
-              "try on an older or slower card."},
-    {.cvar = "native_deferred_decode_threads", .category = kGraphics, .section = "Performance",
-     .label = "Texture decode threads", .widget = kIntStepper, .choices = kDecodeThreads,
-     .range = Range{0, 3, 1}, .renderers = kWithNative,
-     .about = "Threads that unpack a song's or a camera cut's new textures and meshes, so the "
-              "picture holds for less time. On a processor with four threads or fewer, 1 or "
-              "Off leaves more of it to the game."},
+     .label = "Draw ahead on every GPU", .widget = kNone},
     // VR (src/Render/xr_present.h); the rest of vr_* stay in Advanced
     {.cvar = "vr", .category = kGraphics, .section = "VR (experimental)",
      .label = "VR headset", .widget = kCheckbox, .renderers = kWithNative, .windows_only = true,
@@ -619,10 +719,6 @@ constexpr Setting kSettings[] = {
               "overdrive, the count-in clicks. Classic is Rock Band 1 and 2's, and needs their "
               "sounds in the game folder's sfx\\classic; what the older games didn't have stays "
               "Rock Band 3's. From the next launch."},
-    {.cvar = "usb_mics", .category = kAudio, .section = "Microphones",
-     .label = "PC microphones", .widget = kCheckbox,
-     .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
-              "as the console's USB mics. Turn it on to pick them."},
     {.cvar = "usb_mic_devices", .category = kAudio, .section = "Microphones",
      .label = "Microphones", .widget = kMicSlots, .shown_when = kWithUsbMics,
      .about = "The microphone each singer uses. With none picked, the first singer uses the "
@@ -641,14 +737,6 @@ constexpr Setting kSettings[] = {
      .label = "Guitars play as", .widget = kCombo, .choices = kGuitarTypes,
      .about = "Rock Band guitars pick the overdrive effect with their switch; Guitar Hero "
               "guitars have none. Auto goes by what each guitar says it is."},
-    {.cvar = "hid_instruments", .category = kControllers, .section = "Instruments",
-     .label = "Other consoles' instruments", .widget = kCheckbox,
-     .about = "Plays PlayStation, Wii and Xbox One Rock Band instruments through their USB "
-              "dongles, as Xbox 360 ones."},
-    {.cvar = "input_backend", .category = kControllers, .section = "Instruments",
-     .label = "Controller reading", .widget = kCombo, .choices = kInputBackends,
-     .windows_only = true,
-     .about = "What reads the controllers. Change it only if one isn't found."},
     {.cvar = "mouse_menus", .category = kControllers, .section = "Menus",
      .label = "Mouse in menus", .widget = kCheckbox,
      .about = "Point at a button to highlight it: left click picks, right click goes back, "
@@ -661,17 +749,11 @@ constexpr Setting kSettings[] = {
      .label = "Stick-click shortcut", .widget = kCheckbox,
      .about = "Hold both stick clicks for a second to open the pause menu in game, or both "
               "stick clicks and LB for the Instrument Lab."},
-    {.cvar = "left_stick_deadzone_percentage", .category = kControllers, .section = "Sticks",
-     .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
-     .about = "How far the stick moves before it counts."},
-    {.cvar = "right_stick_deadzone_percentage", .category = kControllers, .section = "Sticks",
-     .label = "Right stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
-     .about = "How far the stick moves before it counts."},
     {.cvar = "joypad_lag", .category = kControllers, .section = "Delay",
      .label = "Delay per controller type", .widget = kJoypadLag, .unit = "ms",
      .about = "The delay the game allows each kind of controller, for one that lags behind "
-              "the rest. Empty keeps the game's own. Wins over Rock Band 3 Deluxe's Controller "
-              "Input Offsets."},
+              "the rest. Empty keeps the game's own. This takes the place of Rock Band 3 "
+              "Deluxe's Controller Input Offsets."},
     {.cvar = "left_out_controllers", .category = kControllers, .section = "Players",
      .label = "Left out of the band", .widget = kLeftOut,
      .about = "Controllers that play no part in the game, so the others take the players. Pick "
@@ -785,7 +867,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_full_rate", .category = kVideos, .section = "Playback",
      .label = "Smooth videos", .widget = kCheckbox,
      .about = "Draws the venue every frame while a video plays, so each of its frames shows "
-              "evenly, which takes about twice the drawing. Off, at the venue's 24 or 30."},
+              "evenly (and a visualizer at 60), which takes about twice the drawing. Off, at "
+              "the venue's 24 or 30."},
     {.cvar = "music_video_auto_sync", .category = kVideos, .section = "Playback",
      .label = "Sync videos by themselves", .widget = kCheckbox,
      .about = "Matches each video's sound against its song's when the song is picked, and "
@@ -795,11 +878,39 @@ constexpr Setting kSettings[] = {
     {.cvar = "music_video_fit", .category = kVideos, .section = "Playback", .label = "Video shape",
      .widget = kCombo, .choices = kVideoFits,
      .about = "How a video whose shape isn't the screen's fills it."},
+    {.cvar = "visualizers", .category = kVideos, .section = "Visualizers", .label = "Visualizers",
+     .widget = kCheckbox,
+     .about = "Shows a music visualizer in a video venue for songs whose video isn't showing, "
+              "drawn from the song's beats, instruments, album art and lights."},
+    {.cvar = "visualizer_venue_chance", .category = kVideos, .section = "Visualizers",
+     .label = "Visualizer venue", .widget = kCombo, .choices = kVideoVenueChances,
+     .about = "How often a song is put in a visualizer venue. A song whose video is picked "
+              "keeps its video."},
+    {.cvar = "visualizer_style", .category = kVideos, .section = "Visualizers", .label = "Style",
+     .widget = kCombo, .choices = kVisualizerStyles,
+     .about = "The visualizer's look. The visualizer style key changes it during a song, and "
+              "the song keeps that one."},
+    {.cvar = "visualizer_presets_folder", .category = kVideos, .section = "Visualizers",
+     .label = "MilkDrop presets folder", .widget = kPath,
+     .about = "Where the MilkDrop presets (.milk files) are, for the MilkDrop style. A pack "
+              "such as Cream of the Crop unzipped there works as it is."},
+    {.cvar = "visualizer_hide_band", .category = kVideos, .section = "Visualizers",
+     .label = "Hide the band behind it", .widget = kCheckbox,
+     .about = "Leaves the band out while a visualizer shows. Picked for each song, the style "
+              "suits the band being there or not."},
+    {.cvar = "visualizer_intensity", .category = kVideos, .section = "Visualizers",
+     .label = "Intensity", .widget = kCombo, .choices = kVisualizerIntensities,
+     .about = "How much a visualizer moves and how bright it gets."},
+    {.cvar = "visualizer_no_flashing", .category = kVideos, .section = "Visualizers",
+     .label = "No flashing", .widget = kCheckbox,
+     .about = "Keeps a visualizer's brightness from rising more than three times a second, "
+              "and the venue's strobe off it."},
     {.cvar = "intro_movie", .category = kVideos, .section = "Game movies", .label = "Intro movie",
-     .widget = kCombo, .choices = kOldGameMovies,
-     .about = "The movie at startup. Rock Band 2's and 1's need their intro movies in the game "
-              "folder's videos\\rb2 and videos\\rb1. The game's is Deluxe's or Rock Band 3's, as "
-              "Deluxe's own setting picks."},
+     .widget = kCombo, .choices = kIntroMovies,
+     .about = "The movie at startup. The game's is Rock Band 3 Deluxe's intro, or Rock Band 3's "
+              "without Deluxe. Rock Band 2's and 1's need their intro movies in the game "
+              "folder's videos\\rb2 and videos\\rb1. Rock Band 3's and None need Deluxe. This "
+              "takes the place of Deluxe's own intro setting."},
     {.cvar = "credits_movie", .category = kVideos, .section = "Game movies",
      .label = "End credits movie", .widget = kCombo, .choices = kOldGameMovies,
      .about = "The movie before the credits. Rock Band 2's and 1's need their end credits "
@@ -836,12 +947,23 @@ constexpr Setting kSettings[] = {
     {.cvar = "pico_discovery", .category = kLights, .section = "Stage Kits",
      .label = "Wireless Stage Kits", .widget = kCheckbox,
      .about = "Finds the RB3E Dashboard's wireless Stage Kits (Pico W) on the network. They "
-              "follow the game through the RB3E events, in Other Apps. Turn it off while the "
-              "RB3E Dashboard runs."},
+              "follow the game through the RB3E events, which go out while one is found. Turn "
+              "it off while the RB3E Dashboard runs."},
     {.cvar = "black_background_lights", .category = kLights, .section = "Stage Kits",
      .label = "Black background", .widget = kCheckbox,
      .about = "With the Black Background modifier, keeps a venue drawn black, so its lights "
               "still reach the Stage Kits."},
+    {.cvar = "events_enabled", .category = kLights, .section = "RB3E events",
+     .label = "Send events", .widget = kCombo, .choices = kSendEvents,
+     .about = "Sends RB3E's events (song, score, lights) over the network. The wireless Stage "
+              "Kits follow the game through them, so Auto sends them while one is found; On "
+              "sends them always, for stream overlays and other apps that read them."},
+    {.cvar = "events_target", .category = kLights, .section = "RB3E events",
+     .label = "Send to", .widget = kText, .shown_when = kWithEvents,
+     .about = "Where the events go. 255.255.255.255 is everyone on your network."},
+    {.cvar = "events_port", .category = kLights, .section = "RB3E events",
+     .label = "Events port", .widget = kIntStepper, .range = kPorts, .shown_when = kWithEvents,
+     .about = "The port the events are sent to."},
     {.cvar = "wifi_hotspot", .category = kLights, .section = "Wi-Fi hotspot",
      .label = "Wi-Fi hotspot", .widget = kCheckbox, .hotspot = true,
      .about = "Makes a Wi-Fi network of this machine's own while band3 runs, for the wireless "
@@ -860,24 +982,6 @@ constexpr Setting kSettings[] = {
     {.cvar = "liveless", .category = kOnline, .section = "Online play", .label = "Play online",
      .widget = kCheckbox,
      .about = "Play online with other band3 and RB3Enhanced players, without Xbox Live."},
-    {.cvar = "liveless_connect", .category = kOnline, .section = "Online play",
-     .label = "Game to join", .widget = kText, .shown_when = kWithLiveless,
-     .about = "The address of the player whose game you join, with :port if it isn't 9103. "
-              "127.0.0.1 hosts."},
-    {.cvar = "liveless_external_ip", .category = kOnline, .section = "Online play",
-     .label = "Your address", .widget = kText, .shown_when = kWithLiveless,
-     .about = "Where players joining you reach you: your public IP for players over the "
-              "internet. Empty: this PC's address on your network."},
-    {.cvar = "liveless_port", .category = kOnline, .section = "Online play",
-     .label = "Online play port", .widget = kIntStepper, .range = kGamePorts,
-     .shown_when = kWithLiveless,
-     .about = "The port online play uses, which players joining you need open. Another one "
-              "lets a second band3 on this PC join the first."},
-    {.cvar = "liveless_port_mapping", .category = kOnline, .section = "Online play",
-     .label = "Open the port on the router", .widget = kCheckbox, .shown_when = kWithLiveless,
-     .about = "Asks the router to forward the port to this PC while you're online, so players "
-              "over the internet reach you without setting it up by hand. It closes again when "
-              "you leave online."},
     {.cvar = "liveless_rooms", .category = kOnline, .section = "Online play", .label = "Rooms",
      .widget = kCheckbox, .shown_when = kWithLiveless,
      .about = "Join friends by a room code through a Liveless Rooms server, instead of "
@@ -900,6 +1004,25 @@ constexpr Setting kSettings[] = {
      .about = "Friends see Ask to Join on your Discord profile; you say yes or no in band3, "
               "and their band3 joins your game. Needs Discord status (Other apps) on, and "
               "players able to reach your online play port."},
+    {.cvar = "liveless_port", .category = kOnline, .section = "Online play",
+     .label = "Online play port", .widget = kIntStepper, .range = kGamePorts,
+     .shown_when = kWithLiveless,
+     .about = "The port online play uses, which players joining you need open. Another one "
+              "lets a second band3 on this PC join the first."},
+    {.cvar = "liveless_port_mapping", .category = kOnline, .section = "Online play",
+     .label = "Open the port on the router", .widget = kCheckbox, .shown_when = kWithLiveless,
+     .about = "Asks the router to forward the port to this PC while you're online, so players "
+              "over the internet reach you without setting it up by hand. It closes again when "
+              "you leave online."},
+    // the fallback to Rooms, the LAN list and Discord: an address typed in
+    {.cvar = "liveless_connect", .category = kOnline, .section = "Connect by address",
+     .label = "Game to join", .widget = kText, .shown_when = kWithLiveless,
+     .about = "The address of the player whose game you join, with :port if it isn't 9103. "
+              "127.0.0.1 hosts."},
+    {.cvar = "liveless_external_ip", .category = kOnline, .section = "Connect by address",
+     .label = "Your address", .widget = kText, .shown_when = kWithLiveless,
+     .about = "Where players joining you reach you: your public IP for players over the "
+              "internet. Empty: this PC's address on your network."},
     {.cvar = "requests_enabled", .category = kOnline, .section = "Discord song requests",
      .label = "Song requests", .widget = kCheckbox,
      .about = "Download the songs people ask for on your Discord server, through a band3-bot "
@@ -925,7 +1048,8 @@ constexpr Setting kSettings[] = {
               "there."},
     {.cvar = "gocentral_address", .category = kOnline, .section = "GoCentral", .label = "Server",
      .widget = kText, .shown_when = kWithGoCentral,
-     .about = "The GoCentral server: one you run, or one whose operator lets band3 connect."},
+     .about = "The GoCentral server: band3's own, rockband.idiosynchronic.com, unless you run "
+              "one."},
 
     // Other Apps
     {.cvar = "http_enabled", .category = kOtherApps, .section = "Web song browser",
@@ -946,10 +1070,6 @@ constexpr Setting kSettings[] = {
     {.cvar = "http_address", .category = kOtherApps, .section = "Web song browser",
      .label = "Who can reach it", .widget = kComboText, .choices = kHttpAddresses,
      .shown_when = kWithHttp, .about = "Who can open the web page."},
-    {.cvar = "http_allow_cors", .category = kOtherApps, .section = "Web song browser",
-     .label = "Other sites (CORS)", .widget = kCheckbox, .shown_when = kWithHttp,
-     .about = "Lets web pages from other sites use the page's API (cross-origin requests, "
-              "CORS)."},
     {.cvar = "http_allow_scripts", .category = kOtherApps, .section = "Web song browser",
      .label = "Scripts from the page", .widget = kCheckbox, .shown_when = kWithHttp,
      .note = "Only on a network you trust",
@@ -973,20 +1093,6 @@ constexpr Setting kSettings[] = {
      .label = "ListenBrainz token", .widget = kPassword, .shown_when = kWithListenBrainz,
      .about = "Your user token, from listenbrainz.org/settings. Check token, below, asks "
               "ListenBrainz whose it is."},
-    {.cvar = "rb3e_mode", .category = kOtherApps, .section = "RB3Enhanced",
-     .label = "RB3E mode", .widget = kCheckbox,
-     .about = "Tells the game's scripts RB3Enhanced is running, so Rock Band 3 Deluxe turns "
-              "on its RB3E features."},
-    {.cvar = "events_enabled", .category = kOtherApps, .section = "RB3Enhanced",
-     .label = "Send events", .widget = kCheckbox,
-     .about = "Sends RB3E's events (song, score, lights) over the network, for wireless "
-              "Stage Kits and stream overlays."},
-    {.cvar = "events_target", .category = kOtherApps, .section = "RB3Enhanced",
-     .label = "Send to", .widget = kText, .shown_when = kWithEvents,
-     .about = "Where the events go. 255.255.255.255 is everyone on your network."},
-    {.cvar = "events_port", .category = kOtherApps, .section = "RB3Enhanced",
-     .label = "Events port", .widget = kIntStepper, .range = kPorts, .shown_when = kWithEvents,
-     .about = "The port the events are sent to."},
     {.cvar = "ha_mqtt_host", .category = kOtherApps, .section = "Home Assistant",
      .label = "MQTT broker", .widget = kText,
      .about = "Your Home Assistant's MQTT broker (MQTT is how Home Assistant hears from "
@@ -1023,6 +1129,67 @@ constexpr Setting kSettings[] = {
     {.cvar = "discord_enabled", .category = kOtherApps, .section = "Discord",
      .label = "Discord status", .widget = kCheckbox,
      .about = "Shows the song you're playing on your Discord profile. Needs the Discord app."},
+
+    // Advanced: the table's few, for troubleshooting, before the registry's
+    // own (generated_rows.h), which join these sections where they share a name
+    {.cvar = "allow_game_relative_writes", .category = kAdvanced, .section = "Folders",
+     .label = "Allow writes to the game folder", .widget = kCheckbox,
+     .about = "Lets the game and its mods write files to paths relative to the game data "
+              "folder. Off, those writes are refused."},
+    {.cvar = "input_backend", .category = kAdvanced, .section = "Controllers",
+     .label = "Controller reading", .widget = kCombo, .choices = kInputBackends,
+     .windows_only = true,
+     .about = "What reads the controllers. Change it only if one isn't found."},
+    {.cvar = "hid_instruments", .category = kAdvanced, .section = "Controllers",
+     .label = "Other consoles' instruments", .widget = kCheckbox,
+     .about = "Plays PlayStation, Wii and Xbox One Rock Band instruments through their USB "
+              "dongles, as Xbox 360 ones. On unless you're tracking down a problem with them."},
+    {.cvar = "left_stick_deadzone_percentage", .category = kAdvanced, .section = "Controllers",
+     .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
+     .about = "How far the stick moves before it counts."},
+    {.cvar = "right_stick_deadzone_percentage", .category = kAdvanced, .section = "Controllers",
+     .label = "Right stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
+     .about = "How far the stick moves before it counts."},
+    {.cvar = "usb_mics", .category = kAdvanced, .section = "Audio",
+     .label = "PC microphones", .widget = kCheckbox,
+     .about = "Sing through microphones on this PC (USB mics, headsets, an audio interface) "
+              "as the console's USB mics, picked in Audio > Microphones. On unless you're tracking "
+              "down a problem with them."},
+    {.cvar = "rnd_sync", .category = kAdvanced, .section = "Graphics", .label = "Game frame sync",
+     .widget = kCombo, .choices = kFrameSync,
+     .about = "The game's own vertical sync, which waits for each frame's turn. The frame rate "
+              "cap (Display) paces the game instead while it's on."},
+    {.cvar = "emulated_gpu_while_native", .category = kAdvanced, .section = "Graphics",
+     .label = "Emulated GPU's work", .widget = kCombo, .choices = kEmulatedWhileNative,
+     .renderers = kForBoth,
+     .about = "With the renderer set to both (a comparison, F8 switching between their "
+              "pictures): what the emulated GPU still draws while the native picture shows. "
+              "Only what's needed keeps F8 back to its picture right."},
+    {.cvar = "disable_hair_shader", .category = kAdvanced, .section = "Graphics",
+     .label = "Hair shader", .widget = kCombo, .choices = kOnWhenFalse,
+     .about = "The shading on characters' hair. Applies to characters loaded afterwards."},
+    // ignored with renderer native (Hooks/graphics.cpp)
+    {.cvar = "compress_character_textures", .category = kAdvanced, .section = "Graphics",
+     .label = "Compress character textures", .widget = kCheckbox,
+     .renderers = kWithEmulatedGpu,
+     .about = "Saves graphics memory on characters. Applies to characters loaded afterwards."},
+    {.cvar = "native_deferred_decode_threads", .category = kAdvanced, .section = "Native renderer",
+     .label = "Texture decode threads", .widget = kIntStepper, .choices = kDecodeThreads,
+     .range = Range{0, 3, 1}, .renderers = kWithNative,
+     .about = "Threads that unpack a song's or a camera cut's new textures and meshes, so the "
+              "picture holds for less time. On a processor with four threads or fewer, 1 or "
+              "Off leaves more of it to the game."},
+    {.cvar = "http_allow_cors", .category = kAdvanced, .section = "Web song browser",
+     .label = "Other sites (CORS)", .widget = kCheckbox, .shown_when = kWithHttp,
+     .about = "Lets web pages from other sites use the web song browser's API (cross-origin "
+              "requests, CORS)."},
+    {.cvar = "rb3e_mode", .category = kAdvanced, .section = "RB3Enhanced",
+     .label = "RB3E mode", .widget = kCheckbox,
+     .about = "Tells the game's scripts RB3Enhanced is running, so Rock Band 3 Deluxe turns "
+              "on its RB3E features."},
+    // set by band3 once Deluxe's own were carried over (src/Hooks/deluxe_settings.cpp)
+    {.cvar = "deluxe_settings_taken", .category = kAdvanced, .section = "Startup",
+     .label = "Deluxe's settings carried over", .widget = kNone, .saved_by_band3 = true},
 };
 
 // the controller types band3's instruments reach the game as
@@ -1098,7 +1265,8 @@ std::span<const Category> Categories() {
     static constexpr Category kOrder[] = {
         Category::kGame,     Category::kGameplay, Category::kDisplay,     Category::kGraphics,
         Category::kAudio,    Category::kControllers, Category::kMidi,     Category::kVideos,
-        Category::kLights,   Category::kOnline,   Category::kOtherApps,   Category::kAdvanced,
+        Category::kLights,   Category::kOnline,   Category::kOtherApps,   Category::kImport,
+        Category::kAdvanced,
     };
     return kOrder;
 }
@@ -1116,6 +1284,7 @@ std::string_view CategoryName(Category category) {
     case Category::kLights: return "Lights";
     case Category::kOnline: return "Online";
     case Category::kOtherApps: return "Other Apps";
+    case Category::kImport: return "Content Import";
     case Category::kAdvanced: return "Advanced";
     case Category::kSdk: return "SDK settings";
     }
@@ -1135,6 +1304,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kLights: return "Stage Kits, plugged in or over the network, and a way to try them.";
     case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
+    case Category::kImport: return "Bring songs and content from your own Xbox 360 copies of Rock Band 1 and 2, Guitar Hero II through Warriors of Rock, and Band Hero.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
     case Category::kSdk:
         return "The recompiler's low-level settings, for testing and troubleshooting: some can stop "
@@ -1356,6 +1526,7 @@ bool SettingsModel::Available(const Setting& setting) const {
 bool SettingsModel::Visible(const Setting& setting) const {
     if (!Available(setting) || setting.widget == Widget::kNone) return false;
     if (setting.deck_only && !env_.steam_deck) return false;
+    if (setting.deluxe_only && !env_.deluxe) return false;
     // a Deck running Linux, or Windows not on a Deck (not through Proton)
     if (setting.hotspot && env_.windows == env_.steam_deck) return false;
     if (!ForRenderer(setting.renderers)) return false;
@@ -1411,7 +1582,42 @@ bool SettingsModel::ForRenderer(uint8_t renderers) const {
 }
 
 bool SettingsModel::Offered(const Choice& choice) const {
-    return !choice.windows_only || env_.windows;
+    return !choice.unlisted && (!choice.windows_only || env_.windows);
+}
+
+PairValues SplitPair(std::string_view choice) {
+    const size_t bar = choice.find('|');
+    if (bar == std::string_view::npos) return {choice, kAnyValue};
+    return {choice.substr(0, bar), choice.substr(bar + 1)};
+}
+
+int SettingsModel::PairIndex(const Setting& setting) const {
+    const auto matches = [&](std::string_view cvar, std::string_view want) {
+        if (want == kAnyValue) return true;
+        const CvarFacts* facts = Facts(cvar);
+        return SameValue(facts ? facts->type : ValueType::kString, Value(cvar), want);
+    };
+    for (size_t i = 0; i < setting.choices.size(); i++) {
+        const PairValues pair = SplitPair(setting.choices[i].value);
+        if (matches(setting.cvar, pair.value) && matches(setting.companion, pair.companion)) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+bool SettingsModel::SetPair(const Setting& setting, std::string_view choice) {
+    const PairValues pair = SplitPair(choice);
+    bool ok = true;
+    const auto set = [&](std::string_view cvar, std::string_view want) {
+        if (want == kAnyValue || cvar.empty()) return;
+        const CvarFacts* facts = Facts(cvar);
+        if (SameValue(facts ? facts->type : ValueType::kString, Value(cvar), want)) return;
+        ok = Set(cvar, want) && ok;
+    };
+    set(setting.companion, pair.companion);
+    set(setting.cvar, pair.value);
+    return ok;
 }
 
 std::optional<std::string> SettingsModel::SectionNote(Category category,
@@ -1450,25 +1656,34 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
 }
 
 imported_content::Found SettingsModel::ImportedContent() const {
-    // the user data's game folder (loose files) and the game data, as the settings have them
+    // the user data's game folder (loose files), managed import layers
+    // (rb2 -> rb1 -> gh3 -> gh2), the legacy imports folder and the game data
     auto folder = [this](std::string_view cvar) {
         std::string v = Value(cvar);
         if (v.empty()) v = EffectiveDefault(cvar);
         return v.empty() ? std::filesystem::path() : paths::Resolve(v, env_.anchor);
     };
-    std::filesystem::path user = folder("user_data_root");
-    const std::filesystem::path folders[] = {user.empty() ? user : user / "game", folder("game_data_root")};
+    const std::filesystem::path user = folder("user_data_root");
+    const std::filesystem::path game_data = folder("game_data_root");
+    std::vector<std::filesystem::path> folders;
+    folders.push_back(user.empty() ? user : user / "game");
+    if (!user.empty()) {
+        for (auto& layer : content_import::ImportedGameLayers(user)) {
+            folders.push_back(std::move(layer));
+        }
+    }
+    if (!env_.imports_folder.empty()) folders.push_back(env_.imports_folder);
+    folders.push_back(game_data);
     // read again at most every few seconds: the rows are built as the screen draws
     static std::mutex mutex;
-    static std::filesystem::path last_user, last_data;
+    static std::vector<std::filesystem::path> last_folders;
     static std::chrono::steady_clock::time_point last_time;
     static imported_content::Found last;
     std::lock_guard lock(mutex);
     const auto now = std::chrono::steady_clock::now();
-    if (folders[0] != last_user || folders[1] != last_data || now - last_time > std::chrono::seconds(3)) {
+    if (folders != last_folders || now - last_time > std::chrono::seconds(3)) {
         last = imported_content::Scan(folders);
-        last_user = folders[0];
-        last_data = folders[1];
+        last_folders = folders;
         last_time = now;
     }
     return last;

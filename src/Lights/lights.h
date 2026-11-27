@@ -26,8 +26,10 @@ void NoteGame(uint8_t left, uint8_t right);
 
 // the Lights category's
 std::vector<DeviceRow> Devices();
-// whether to say the Picos found need the RB3Enhanced events turned on
-bool PicosNeedEvents();
+// whether a wireless kit (Pico W) has been found: the RB3Enhanced events
+// are sent then whatever events_enabled is (events::Enabled), as the kits
+// follow the game through them
+bool PicosFound();
 // why the Picos can't be found, if they can't
 std::string PicoProblem();
 // a test command for a device (by its row's key), or for every device

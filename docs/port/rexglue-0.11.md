@@ -1293,6 +1293,48 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   quit clean, band3.toml unchanged; nothing new in the log (the two boot-time Winsock faults
   and Deluxe's "no mount covers 'gd:...'" pair, both in earlier runs). Not checked in game: the
   imports themselves; this worktree's game data (assets) has no Rock Band 1/2 content.
+- Main merged in again (2026-11-27, the user's "update this branch with the commits we have on
+  main": main's 213 commits 9ea3473..b346e7f: Content Import (RB1/RB2 disc songs and game
+  assets, Guitar Hero characters), character sections and physics, Head to Head's gauge, party
+  mode, harmony fallback, open and tap notes, music visualizers (projectM), Deluxe's settings
+  taken over, native renderer effects). Conflicts: band3_app.h (the port's app kept; main's
+  pending content imports applied at OnInit and before game:\ mounts, deluxe_settings'
+  config path), launcher_settings.cpp (main's: Emulated GPU's work under Advanced),
+  http_server.cpp and live_content.cpp (main's import layers and imported song folders with the
+  port's user root and mount header), song_audio_package.cpp (main's ReadPackageMogg, with the
+  package's songs/songs.dta read through PackageFiles), autoplay.cpp and duplicate_parts.cpp
+  (v0.11 headers and r1 from the context, main's SharingOn), the settings reference (main's,
+  with the port's resolution_scale row; renderer's description now main's, since F8's A/B is
+  back on the port).
+  - game:\'s import layers: main gave v0.10's game:\ device read-only layers between the writes
+    folder and the game data (managed <user data>\imports\<game>\game, then a legacy
+    assets\imports beside band3.exe), the first that has a file winning, an imports folder kept
+    inside the game data not shown. The port's overlay does the same: MountGameWrites mounts
+    each layer read-only at \Device\Band3ImportN; game_overlay_paths' GameLayers (HiddenIn,
+    FindReadOnly, PresenceInLayer, HiddenChildren) routes an open to the layer that has it,
+    copies up from it, and lists a directory several have through MergedDirectory over any
+    number of folders (the game data's hidden names left out). Tests: "an imports layer kept
+    inside the game data is hidden there", "game:\ with content imports: the first layer that
+    has a file wins", "... lists every layer's folder, each name once" (band3_tests) and
+    MergedDirectoryListsEveryLayerLeavingOutTheHiddenNames (band3_sdk_tests), RED → GREEN.
+  - The in-game dialogs on the port's ingame_ui.cpp: Head to Head's gauge, the visualizer's
+    two binds (binds.cpp defines them from band3_binds.h); LAN Play's overshell request gone
+    as on main.
+  - v0.10 headers and names moved in main's new files (port_includes.py's map: rex/hook.h,
+    logging, func.h, xmemory/kernel_state, cvar, filesystem, dbg.h, rex::be, path_to_utf8,
+    to_path, GetExecutableFolder; head_to_head.cpp's kernel_memory → band3::sdk::Membase).
+  Tests: band3_tests 2347/2348 (2 skipped): the one failure is main's own, settings_categories'
+  "each category says in a line what it's for" (Content Import's line, fd69992, 131 > 110
+  characters); band3_sdk_tests 50/50. In game (port 21093, console session): boot and
+  merge_mix.b3t pass (20th Century Boy, record_audio peak 0.69); with a test assets\imports
+  beside band3.exe the log has "game:\ also reads ...\assets\imports"; band3.toml unchanged.
+  Found, not from this merge: with a microphone connected (the console session has one; the
+  earlier runs were over Remote Desktop, with none) quit hangs: RB3's two ExternalMic sample
+  threads (ExternalMicThreadEntry 82B677C0) sleep-poll for the game's ExternalMic::Terminate,
+  which a RequestShutdown never runs, and v0.11's shutdown waits for them ("Guest thread ...
+  still running after 2000 ms" forever, 0 CPU, NtDelayExecution). --usb_mics=false quits in
+  0.5 s. Open. Also seen, as on main's own logs: main's Deluxe settings hook logs "no Rock
+  Band 3 Deluxe, nothing to take out" with Deluxe running.
 
 ## Milestone E result
 

@@ -8,6 +8,7 @@
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Input/input_system.h"
 #include "src/Input/xbox360_wireless_driver.h"
 
@@ -176,17 +177,21 @@ void PowerOffHandler(PPCContext& ctx, uint8_t* base) {
     ReturnInt(ctx, base, count > 0 ? 1 : 0);
 }
 
+uint32_t SlotUpdatingView() { return g_updating_slot; }
+
 }  // namespace band3::overshell_power_off
 
 using namespace band3::overshell_power_off;
 
 // OvershellSlot::UpdateView(this): the Options state's update_view fills the
-// list from here
+// list from here; Head to Head dims parts in the part list after it
 extern "C" REX_FUNC(OvershellSlot__UpdateView) {
     const uint32_t previous = g_updating_slot;
-    g_updating_slot = ctx.r3.u32;
+    const uint32_t slot = ctx.r3.u32;
+    g_updating_slot = slot;
     __imp__OvershellSlot__UpdateView(ctx, base);
     g_updating_slot = previous;
+    band3::head_to_head::OnSlotUpdateView(ctx, base, slot);
 }
 
 // DataNode UIList::Handle(this, DataArray* msg, bool warn): r3 is the DataNode

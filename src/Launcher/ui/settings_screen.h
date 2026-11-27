@@ -14,6 +14,7 @@
 #include "src/Launcher/launcher_settings.h"
 #include "src/Launcher/settings_devices.h"
 #include "box.h"
+#include "content_import_flow.h"
 #include "motion.h"
 #include "navigation.h"
 #include "onscreen_keyboard.h"
@@ -68,10 +69,13 @@ struct SettingsScreenHost {
     std::function<void()> test_controllers;
     std::function<void()> videos_list;
     std::function<void()> characters_list;
+    std::function<void()> party_items;
     // the Game data folder row opens Find Rock Band 3 (the launcher's)
     std::function<void()> find_game;
     // in game: restarts band3 now, for changes that wait for the next start
     std::function<void()> restart;
+    // in game: announces newly imported song STFS packages to live_content
+    std::function<void(std::vector<std::filesystem::path>)> on_songs_added;
     // the launcher's Go back row: the commit it goes back to ("" while there's
     // none to go back to), and what selecting it does (asks, then goes back
     // and restarts band3). Without them the row isn't shown.
@@ -101,6 +105,8 @@ public:
     void Back() { Handle(Action::kBack); }
     // a box over the screen, which has the input until it's answered
     void ShowBox(Box box);
+    Box* CurrentBox() { return box_ ? &*box_ : nullptr; }
+    void CloseBox() { box_.reset(); }
     bool HasBox() const { return box_.has_value(); }
     // closes the mic meters and lets go of SDL's audio (for Play, or leaving)
     void CloseMeters() { devices_.CloseMeters(); }
@@ -221,6 +227,7 @@ private:
     SettingsDevices devices_;
     FolderPicker picker_;
     SaveImportFlow save_import_;
+    ContentImportFlow content_import_;
 
     Focus focus_ = Focus::kCategories;
     Category category_ = Category::kGame;

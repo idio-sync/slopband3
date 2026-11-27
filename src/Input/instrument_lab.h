@@ -28,6 +28,8 @@ protected:
     void OnDraw(ImGuiIO& io) override;
 
 private:
+    // the window itself, in whatever style OnDraw has set
+    void DrawLab();
     void DrawVirtualInstrument(InstrumentInputs& in);
 
     bool visible_ = false;

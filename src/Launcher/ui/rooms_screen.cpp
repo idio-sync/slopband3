@@ -90,7 +90,10 @@ void RoomsScreen::Pick(RoomsItem item) {
         Restart();
         ShowSteamKeyboard();
         break;
-    case RoomsItem::kLanGames: OpenLan(); break;
+    case RoomsItem::kLanGames:
+        if (host_.go_online && host_.go_online()) going_online_until_ = ImGui::GetTime() + kGoingOnlineFor;
+        OpenLan();
+        break;
     case RoomsItem::kCheckPort:
         note_ = host_.check_port ? host_.check_port() : std::string();
         break;
@@ -138,7 +141,7 @@ void RoomsScreen::HandleLan(Action action) {
         break;
     case Action::kSelect: PickLan(lan_selected_); break;
     case Action::kBack:
-        // opened on the list (the overshell's LAN Play): back where that was
+        // opened on the list (the pause menu's LAN Play): back where that was
         if (lan_only_) {
             if (host_.back) host_.back();
             break;

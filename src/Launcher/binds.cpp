@@ -36,6 +36,8 @@ BAND3_DEFINE_BIND(bind_renderer);
 BAND3_DEFINE_BIND(bind_liveless_rooms);
 BAND3_DEFINE_BIND(bind_music_video_earlier);
 BAND3_DEFINE_BIND(bind_music_video_later);
+BAND3_DEFINE_BIND(bind_visualizer_style);
+BAND3_DEFINE_BIND(bind_visualizer_preset);
 #undef BAND3_DEFINE_BIND
 
 namespace band3::binds {

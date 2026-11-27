@@ -92,3 +92,26 @@ TEST_CASE("MergedDirectoryListsWritesThenData") {
   CHECK(dir.GetPosition() == 0);
   CHECK(Names(dir) == std::vector<std::string>{"dx_settings.dta", "THEMES", "dx_values.dta", "ui"});
 }
+
+TEST_CASE("MergedDirectoryListsEveryLayerLeavingOutTheHiddenNames") {
+  // game:\'s root with the content imports: the writes folder, two import
+  // layers, then the game data, whose own imports folder isn't shown
+  std::vector<std::unique_ptr<fs::IFile>> layers;
+  layers.push_back(std::make_unique<FakeFile>(std::vector<std::string>{"videos", "World"}));
+  layers.push_back(std::make_unique<FakeFile>(std::vector<std::string>{"char", "world"}));
+  layers.push_back(std::make_unique<FakeFile>(std::vector<std::string>{"gen", "Imports", "char", "ui"}));
+  auto merged = band3::content::MergedDirectory(
+      std::make_unique<FakeFile>(std::vector<std::string>{"dx_settings.dta", "world"}), std::move(layers),
+      {"imports"});
+  auto listed = merged->List("*");
+  REQUIRE(listed.has_value());
+  CHECK(Names(**listed) == std::vector<std::string>{"dx_settings.dta", "world", "videos", "char", "gen", "ui"});
+  // the hidden names are the last source's only: another layer's still lists
+  std::vector<std::unique_ptr<fs::IFile>> data;
+  data.push_back(std::make_unique<FakeFile>(std::vector<std::string>{"imports", "ui"}));
+  auto plain = band3::content::MergedDirectory(
+      std::make_unique<FakeFile>(std::vector<std::string>{"Imports"}), std::move(data), {"imports"});
+  auto plain_listed = plain->List("*");
+  REQUIRE(plain_listed.has_value());
+  CHECK(Names(**plain_listed) == std::vector<std::string>{"Imports", "ui"});
+}

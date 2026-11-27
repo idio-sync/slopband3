@@ -41,9 +41,14 @@ struct Run {
     // a song where players shared a part (duplicate_parts), so its scores and
     // stars aren't a band's like any other's
     bool shared_part = false;
+    // a Head to Head run (src/Hooks/head_to_head.h): its mode, score_duel or
+    // tug_of_war, and how the player came out, won, lost or draw (empty while
+    // the mode can't say); both empty for any other run
+    std::string head_to_head;
+    std::string h2h_result;
 
     // a run that counts toward bests: no modifiers, at full speed, not autoplay,
-    // no shared part
+    // no shared part, not head to head
     bool Counts() const;
 };
 

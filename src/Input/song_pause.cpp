@@ -2,6 +2,11 @@
 
 namespace band3::input {
 
+bool GameplayScreen(std::string_view screen) {
+    return screen.ends_with("game_screen") && screen.find("endgame") == std::string_view::npos &&
+           screen.find("restart") == std::string_view::npos && !screen.ends_with("in_game_screen");
+}
+
 void SongPause::Pause() {
     // a resume not started yet: the song is still paused, so it stays so
     if ((goal_ == Goal::kResume || goal_ == Goal::kResumeAny) && !since_) {

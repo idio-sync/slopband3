@@ -2,6 +2,7 @@
 #include "src/Content/profiles.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
+#include "Game/party_mode.h"
 #include "Hooks/frame_pacing.h"
 #include "Lights/hotspot_plan.h"
 #include "Render/renderer_mode.h"
@@ -40,7 +41,7 @@ REXCVAR_DEFINE_BOOL(disable_metamusic, false, "Band3/Game",
 REXCVAR_DEFINE_STRING(forced_venue, "false", "Band3/Game",
     "Venue to force, applied from the next venue load. false = don't force. "
     "A venue (arena_04), a class (arena, big_club, small_club, festival, video), "
-    "an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), "
+    "visualizer (a video venue showing the music visualizer), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), "
     "none for a black background, or a comma separated list to pick from at random");
 
 REXCVAR_DEFINE_STRING(venue_era, "mixed", "Band3/Game",
@@ -51,9 +52,11 @@ REXCVAR_DEFINE_STRING(venue_era, "mixed", "Band3/Game",
     "Applies from the next venue the game picks");
 
 REXCVAR_DEFINE_STRING(intro_movie, "game", "Band3/Videos",
-    "The intro movie at startup: game (the game's, as Deluxe's intro setting picks it), rb2 or "
-    "rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik "
-    "in the game folder) or random (one of those there and the game's)");
+    "The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's "
+    "without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from "
+    "videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random "
+    "(one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own "
+    "intro setting, which band3 takes out of its menu");
 
 REXCVAR_DEFINE_STRING(ingame_sounds, "rb3", "Band3/Audio",
     "The sounds while playing (misses, a player failing out and being saved, overdrive, the "
@@ -95,7 +98,8 @@ REXCVAR_DEFINE_BOOL(music_video_full_rate, true, "Band3/Videos",
     "Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest "
     "rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 "
     "fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at "
-    "the venue's rate (24 or 30 fps), which holds some frames longer and skips some");
+    "the venue's rate (24 or 30 fps), which holds some frames longer and skips some. A "
+    "visualizer is drawn at 60 with it on");
 
 REXCVAR_DEFINE_BOOL(music_video_auto_sync, true, "Band3/Videos",
     "Find each music video's offset from its sound: when its song is picked, the song's "
@@ -140,6 +144,45 @@ REXCVAR_DEFINE_STRING(music_video_fit, "fit", "Band3/Videos",
     "How a music video whose shape isn't the screen's is shown: fit (all of it, with black "
     "bars), fill (the whole screen, its edges cut off) or stretch");
 
+REXCVAR_DEFINE_BOOL(visualizers, false, "Band3/Videos",
+    "Show a music visualizer in a video venue, in place of its background clips, for songs "
+    "whose music video isn't showing: drawn from the song itself (its beats and sections from "
+    "its chart, each instrument's sound from its audio, its album art's colours, the venue's "
+    "lights). Applies from the next venue the game picks");
+
+REXCVAR_DEFINE_INT32(visualizer_venue_chance, 100, "Band3/Videos",
+    "How often a song is put in a visualizer venue while visualizers is on, in percent: 0 "
+    "never, 25, 50, 75 or 100 always. A song whose music video is picked to show keeps it; a "
+    "forced venue and the black background modifier still win, and forced_venue visualizer "
+    "puts every song in one. Applies from the next venue the game picks")
+    .range(0, 100);
+
+REXCVAR_DEFINE_STRING(visualizer_style, "auto", "Band3/Videos",
+    "The visualizer's look: auto (one picked for each song, from its genre, that suits the band "
+    "being shown or not), album_art, band (a light for each instrument where its player "
+    "stands), warp, lyrics, led_wall, spectrum or milkdrop (MilkDrop presets from "
+    "visualizer_presets_folder, played by projectM). A song's own pick (the visualizer style "
+    "key, saved as visualizer in its .ini in the videos folder) wins")
+    .allowed({"auto", "album_art", "band", "warp", "lyrics", "led_wall", "spectrum", "milkdrop"});
+
+REXCVAR_DEFINE_STRING(visualizer_presets_folder, "milkdrop", "Band3/Videos",
+    "The folder the milkdrop visualizer's MilkDrop presets (.milk files, in folders under it too) "
+    "are found in (empty: milkdrop); a pack's textures folder can go in it. A relative folder is "
+    "relative to band3_config.ini's folder (or band3's own folder if there is no ini). They play "
+    "through projectM, which comes with band3 on Windows and Linux");
+
+REXCVAR_DEFINE_BOOL(visualizer_hide_band, false, "Band3/Videos",
+    "Leave the band out of the picture while a visualizer shows, so only the visualizer shows "
+    "behind the highways");
+
+REXCVAR_DEFINE_STRING(visualizer_intensity, "normal", "Band3/Videos",
+    "How much a visualizer moves and how bright it gets: calm, normal or wild")
+    .allowed({"calm", "normal", "wild"});
+
+REXCVAR_DEFINE_BOOL(visualizer_no_flashing, false, "Band3/Videos",
+    "Keep a visualizer from flashing: its brightness rises at most three times a second, and "
+    "the venue's strobe doesn't reach it");
+
 REXCVAR_DEFINE_STRING(username, "", "Band3/Advanced/Retired",
     "Retired: profiles have their own names now (Settings > Game > Profile). Given on the "
     "command line (the test harness's --username), player 1's name for that session; in "
@@ -164,10 +207,24 @@ REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
     "asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or "
     "off, it asks, as on a console");
 
-REXCVAR_DEFINE_BOOL(duplicate_parts, false, "Band3/Game",
+REXCVAR_DEFINE_BOOL(duplicate_parts, true, "Band3/Game",
     "Let more than one player pick the same part, two guitarists or two drummers, in "
     "Quickplay songs and setlists. Any instrument joins any player slot. Not while the "
     "band is online, in a battle, in career or tour, or in training");
+
+REXCVAR_DEFINE_BOOL(head_to_head, true, "Band3/Game",
+    "Rock Band 1's Head to Head: a Head to Head entry in Play Now's choices, where two "
+    "players on one part play Score Duel or Tug of War against each other. Not while the "
+    "band is online. Off hides the entry");
+
+REXCVAR_DEFINE_BOOL(open_and_tap_notes, false, "Band3/Game",
+    "Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero "
+    "charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held "
+    "(or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, "
+    "whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] "
+    "with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex "
+    "events, or note 104 for taps. Songs without any play as they always have. Not while the "
+    "band is online. Applies to songs loaded afterwards");
 
 REXCVAR_DEFINE_DOUBLE(song_speed, 1.0, "Band3/Game",
     "Plays songs faster or slower: 1.5 is half again as fast, 0.75 three quarters. "
@@ -240,9 +297,7 @@ REXCVAR_DEFINE_STRING(renderer, band3::settings::kDefaultRenderer, "Band3/Graphi
     "What draws the picture. native: band3's own renderer alone, no emulated Xbox 360 GPU "
     "(the default on Windows, and on a Steam Deck through its presets). emulated: the "
     "emulated GPU alone (the default elsewhere). "
-    "both, Native + emulated (debug): the emulated GPU's picture with the native renderer "
-    "beside it in the native view (F9), captures and screenshots (rexglue 0.11: the window "
-    "shows the picture of the graphics driver started, so F8 has nothing to switch). "
+    "both, Native + emulated (debug): the two, F8 switching between their pictures. "
     "Native to or from the others applies at the next start. Band3/Graphics/Native applies "
     "to native and both; Band3/Graphics/Emulated and the emulated GPU's own (under GPU, "
     "there only in a run with it) to emulated and both")
@@ -275,10 +330,11 @@ REXCVAR_DEFINE_BOOL(compress_character_textures, false, "Band3/Graphics",
     "characters loaded afterwards");
 
 REXCVAR_DEFINE_INT32(background_fps, 0, "Band3/Graphics",
-    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most, or "
-    "Rock Band 3 Deluxe's Venue FPS), whatever the game's refresh rate, or that many fps (at "
-    "most the refresh rate), over Deluxe's Venue FPS. RB3 counts it as if the game ran at 60, "
-    "so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60")
+    "The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), "
+    "whatever the game's refresh rate, or that many fps (at most the refresh rate), 60 for "
+    "what Rock Band 3 Deluxe's Venue FPS did (band3 takes that out of Deluxe's menu and keeps "
+    "Deluxe's at 30). RB3 counts it as if the game ran at 60, so at a "
+    "video_mode_refresh_rate of 120 a venue's 30 drew at 60")
     .range(0, 240);
 
 // src/Hooks/frame_pacing.h says what the cap does in place of the vblank
@@ -346,6 +402,45 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .range(1, 4)
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
+REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the "
+    "game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, "
+    "filtering the sharper map over the game's texels, so their edges keep its detail without "
+    "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
+    "without it draws them as before. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
+    "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "
+    "more finely, and the finished picture is dithered into its 8 bits. A little more graphics "
+    "memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py "
+    "post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines "
+    "(a short stutter); from the next start they're made at startup. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_flare_occlusion, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim "
+    "the lens flares behind characters and the set, as a 360 does, measuring each flare's "
+    "visibility tests against the native renderer's depth. The answers are a frame or two late, "
+    "so a flare fades a little behind what passes in front of it. Needs the enhance shaders "
+    "(tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and leaves the "
+    "flares as before. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_fxaa, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): smooth the venue's and the band's edges with "
+    "FXAA, over the finished picture before the HUD, tracks and menus go over it (they keep "
+    "native_view_msaa's). Well under a millisecond of GPU work; a little softer. Needs the "
+    "enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them "
+    "logs it and draws as before. Applies from the next frame");
+
+REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the picture this many percent of its "
+    "size each way (after native_max_height) and scale it down to the window, smoothing the "
+    "venue's and the band's edges, which the game draws without anti-aliasing, hair and the "
+    "crowd's cut-out edges included. 150 asks about 2.3 times the GPU work, 200 four times. "
+    "100 = off. Applies from the next frame")
+    .range(100, 200)
+    .validator([](std::string_view v) { return v == "100" || v == "150" || v == "200"; });
+
 // read by src/Render/native_view.cpp and src/Test/test_server.cpp's captures (post_model.h's
 // PostOnlyFor)
 REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
@@ -354,6 +449,21 @@ REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon "
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_bloom, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's bloom "
+    "(the glow around bright lights) and glare. Off leaves them out and keeps depth of field "
+    "and motion blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_depth_of_field, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's depth "
+    "of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion "
+    "blur. Applies from the next frame");
+
+REXCVAR_DEFINE_BOOL(native_motion_blur, true, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both), with native_post_effects: the camera's motion "
+    "blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth "
+    "of field. The venues' own trails stay. Applies from the next frame");
 
 // Band3/Graphics/CRT: the picture and sound streamed to a MiSTer running the Groovy_MiSTer
 // core, for a CRT TV (src/Groovy/groovy_sender.h); native renderer only
@@ -452,8 +562,8 @@ REXCVAR_DEFINE_STRING(emulated_gpu_while_native, "skip_draws", "Band3/Graphics/E
 
 // Band3/Audio
 
-REXCVAR_DEFINE_BOOL(usb_mics, false, "Band3/Audio",
-    "Experimental: sing through microphones on this PC, as Xbox 360 USB microphones")
+REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
+    "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_STRING(usb_mic_devices, "", "Band3/Audio",
@@ -485,8 +595,8 @@ REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     .allowed({"auto", "rock_band", "guitar_hero"})
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_BOOL(hid_instruments, false, "Band3/Controllers",
-    "Experimental: play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the "
+REXCVAR_DEFINE_BOOL(hid_instruments, true, "Band3/Controllers",
+    "Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the "
     "MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones "
     "through GameInput 3, as Xbox 360 instruments")
     .lifecycle(Lifecycle::kRequiresRestart);
@@ -510,6 +620,25 @@ REXCVAR_DEFINE_STRING(hidden_characters, "", "Band3/Game",
     "Characters that don't appear in the game: not in its lists, not picked at random, and "
     "replaced in a slot saved with one. Their names, separated by ';'. The Characters screen "
     "in Settings > Game sets it. The game's own 19 can't be hidden");
+
+REXCVAR_DEFINE_STRING(favorite_characters, "", "Band3/Game",
+    "Characters listed under Favorites at the top of the overshell's character list, as well "
+    "as in their own section. Their names, separated by ';'. The Characters screen in "
+    "Settings > Game sets it (X on a character). A hidden character stays hidden");
+
+REXCVAR_DEFINE_BOOL(party_mode, false, "Band3/Game",
+    "For a party or an event, where guests play with instruments and the host has the "
+    "keyboard: hides the menu items party_hidden_items lists (by default Career, Training, "
+    "Play a Show, the Music Store, Options, Quit and PC Menu), and the controller "
+    "chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. "
+    "Main menu buttons change at once, the Start menu's entries the next time it opens. Off "
+    "shows everything again, and keeps the list");
+
+REXCVAR_DEFINE_STRING(party_hidden_items, band3::party::kDefaultList, "Band3/Game",
+    "The menu items party_mode hides, separated by ';': career, training, play_a_show, "
+    "music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, "
+    "restart_song, deluxe_settings. The Party mode items screen in Settings > Game sets it. "
+    "An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing");
 
 REXCVAR_DEFINE_STRING(left_out_controllers, "", "Band3/Controllers",
     "Controllers that play no part in the band, as name|guid, separated by ';': they feed no "
@@ -537,8 +666,10 @@ REXCVAR_DEFINE_BOOL(xbox360_wireless_adapter, true, "Band3/Controllers",
 REXCVAR_DEFINE_STRING(joypad_lag, "", "Band3/Controllers",
     "Change the extra lag the game builds in per controller type, as type=ms, comma "
     "separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; "
-    "a blank part keeps the game's. The numbers it sets win over Rock Band 3 Deluxe's "
-    "Controller Input Offsets. The Instrument Lab's Lag tab shows each player's type")
+    "a blank part keeps the game's. It takes the place of Rock Band 3 Deluxe's Controller "
+    "Input Offsets, which band3 takes out of Deluxe's menu (the offsets saved there were "
+    "carried into this the first time); the numbers it sets win over any a script sets. The "
+    "Instrument Lab's Lag tab shows each player's type")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 // Band3/Controllers/MIDI drums
@@ -630,9 +761,9 @@ REXCVAR_DEFINE_BOOL(gocentral, false, "Band3/Online",
     "account there, with no password, so pick one nobody else uses")
     .lifecycle(Lifecycle::kRequiresRestart);
 
-REXCVAR_DEFINE_STRING(gocentral_address, "", "Band3/Online",
-    "The GoCentral server to connect to: one you run, or one whose operator lets band3 "
-    "connect. None is set by default")
+REXCVAR_DEFINE_STRING(gocentral_address, "rockband.idiosynchronic.com", "Band3/Online",
+    "The GoCentral server to connect to. By default band3's own, rockband.idiosynchronic.com; "
+    "or one you run")
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_BOOL(liveless, false, "Band3/Online",
@@ -687,7 +818,9 @@ REXCVAR_DEFINE_BOOL(lan_guest_audio, false, "Band3/Online",
 
 REXCVAR_DEFINE_BOOL(events_enabled, false, "Band3/Online",
     "Send RB3Enhanced-compatible events over UDP: Stage Kit lighting, song, band, venue "
-    "and screen info, and RB3 Deluxe's rb3e_send_event_string data");
+    "and screen info, and RB3 Deluxe's rb3e_send_event_string data. Off, they're still sent "
+    "while a wireless Stage Kit (pico_discovery) is found, as the kits follow the game "
+    "through them");
 
 REXCVAR_DEFINE_STRING(events_target, "255.255.255.255", "Band3/Online",
     "Where events are sent. 255.255.255.255 broadcasts to the local network; if receivers "
@@ -942,6 +1075,16 @@ REXCVAR_DEFINE_BOOL(native_camera_shake, true, "Band3/Advanced/Game code",
     "Use the frame-rate independent camera shake replacement")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(console_hair_physics, true, "Band3/Advanced/Game code",
+    "Run the characters' hair and cloth physics (hair, beards, coats, skirts, chains, wings) "
+    "as on a console at any frame rate: 30 steps a second of game time, each the size the "
+    "game was tuned for, whatever frame_cap, background_fps or Rock Band 3 Deluxe's Venue FPS "
+    "are, with the pose drawn between the last two steps so it moves smoothly at the frame "
+    "rate shown. Also times the characters' look-at and head filters as the console's 30 "
+    "polls a second. Off steps the hair once each time the game polls the venue, as before: "
+    "at 120 or 240 fps that's up to 210 smaller steps a second, and the hair drags and swings "
+    "about twice as far as on a console");
+
 REXCVAR_DEFINE_BOOL(vr_show_all, false, "Band3/Advanced/Game code",
     "Experimental, for VR: draw the whole world in every camera shot, ignoring what each "
     "shot hides and what lies outside the game's camera")
@@ -1030,8 +1173,37 @@ REXCVAR_DEFINE_BOOL(disable_even_odd_rendering, false, "Band3/Advanced/Graphics"
 
 REXCVAR_DEFINE_BOOL(force_self_shadow, false, "Band3/Advanced/Graphics",
     "Draw the band's self-shadows in every camera shot, also the ones that turn them off. "
-    "Characters far from the camera and the crowd still draw without them. Some of those "
-    "shots may show shadow artifacts the game avoided there. Applies from the next shot");
+    "Characters far from the camera (unless force_band_detail) and the crowd still draw "
+    "without them. Some of those shots may show shadow artifacts the game avoided there. "
+    "Applies from the next shot");
+
+REXCVAR_DEFINE_BOOL(force_hair_physics, false, "Band3/Advanced/Graphics",
+    "Run the band's hair and cloth physics in every camera shot, also the far ones that hold "
+    "them still. Those shots then draw each band member at the detail its size on screen "
+    "picks, as the other shots do, instead of the lower detail they ask for. Applies from "
+    "the next shot");
+
+REXCVAR_DEFINE_BOOL(force_band_detail, false, "Band3/Advanced/Graphics",
+    "Draw the band at full detail however far from the camera they are: the game swaps in "
+    "simpler meshes for far members, and in the far shots that ask for them. Far members "
+    "then also get their self-shadows (with force_self_shadow, in every shot), and their hair "
+    "keeps moving in those shots. Takes effect at once; a shot's own request from the next "
+    "shot");
+
+REXCVAR_DEFINE_BOOL(force_crowd_detail, false, "Band3/Advanced/Graphics",
+    "Draw the flat crowd (most of it) from its sharpest picture of each crowd member, "
+    "256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once");
+
+REXCVAR_DEFINE_BOOL(force_reflection_detail, false, "Band3/Advanced/Graphics",
+    "Draw the characters in reflections (shiny floors) at full detail when they're drawn at "
+    "full detail themselves: the venue may list some to draw at lower detail there. With "
+    "force_band_detail, the band always is. Takes effect at once");
+
+REXCVAR_DEFINE_BOOL(force_3d_crowd, false, "Band3/Advanced/Graphics",
+    "Experimental: draw the whole crowd as 3D characters in every shot, as some venues do, "
+    "instead of the few each shot picks with the rest as flat cards. Asks much more of the "
+    "CPU and GPU (every crowd member is a whole character), and up close 3D members can look "
+    "worse than the cards. Applies from the next shot");
 
 // Band3/Advanced/Native renderer
 
@@ -1634,6 +1806,11 @@ REXCVAR_DEFINE_BOOL(autoplay, false, "Band3/Advanced/Test harness",
     "The game plays every part itself, from the next song start: for repeatable profiling "
     "runs and for checking a song without playing it");
 
+REXCVAR_DEFINE_STRING(autoplay_players, "", "Band3/Advanced/Test harness",
+    "The game plays these players' parts itself: band slots 1-4 as the harness's state lists "
+    "the band, e.g. 1,4. Changed during a song, it switches them at once (empty or none = "
+    "no one; autoplay on means every player)");
+
 REXCVAR_DEFINE_BOOL(stagekit_fake, false, "Band3/Advanced/Test harness",
     "With stagekit_usb on: add a pretend USB Stage Kit that keeps the commands it's sent, for "
     "the harness's lights command");
@@ -1718,6 +1895,12 @@ REXCVAR_DEFINE_INT32(relaunch_wait_pid, 0, "Band3/Advanced/Startup",
     "Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for "
     "this process to close before starting. Cleared once it has")
     .lifecycle(Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(deluxe_settings_taken, false, "Band3/Advanced/Startup",
+    "Set by band3 the first time it starts with Rock Band 3 Deluxe after taking Deluxe's Venue "
+    "FPS, FPS counter, Controller Input Offsets, intro movie and song speed out of Deluxe's "
+    "menu: the ones you had changed went into background_fps, debug_overlay, joypad_lag and "
+    "intro_movie then, and aren't read again");
 
 REXCVAR_DEFINE_STRING(settings_reference, "", "Band3/Advanced/Startup",
     "Write the settings reference (docs/settings-reference.md: every setting, its default, "

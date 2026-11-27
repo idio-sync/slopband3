@@ -57,13 +57,14 @@ using Names = std::vector<std::string_view>;
 
 }
 
-TEST_CASE("there are twelve categories, in the redesign's order") {
+TEST_CASE("there are thirteen categories, in the redesign's order") {
     const std::span<const Category> all = Categories();
-    REQUIRE(all.size() == 12);
+    REQUIRE(all.size() == 13);
     std::vector<std::string_view> names;
     for (const Category c : all) names.push_back(CategoryName(c));
     CHECK(names == Names{"Game", "Gameplay", "Display", "Graphics", "Audio", "Controllers", "MIDI",
-                         "Music Videos", "Lights", "Online", "Other Apps", "Advanced"});
+                         "Music Videos", "Lights", "Online", "Other Apps", "Content Import",
+                         "Advanced"});
 }
 
 TEST_CASE("each category says in a line what it's for") {
@@ -77,23 +78,29 @@ TEST_CASE("each category says in a line what it's for") {
 }
 
 TEST_CASE("each category's sections are the redesign's, in order") {
-    CHECK(Sections(Category::kGame) == Names{"Folders", "Profile", "Startup"});
+    CHECK(Sections(Category::kGame) == Names{"Folders", "Profile", "Startup", "Party mode"});
     CHECK(Sections(Category::kGameplay) ==
-          Names{"Speed", "Timing", "Unlocks", "Song list", "Venue", "Band"});
+          Names{"Speed", "Timing", "Unlocks", "Song list", "Venue", "Band",
+                "Clone Hero and YARG charts"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness", "Menus"});
     CHECK(Sections(Category::kGraphics) ==
           Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "VR (experimental)",
                 "CRT TV (MiSTer)"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
-    CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Sticks", "Delay", "Players"});
+    CHECK(Sections(Category::kControllers) == Names{"Instruments", "Menus", "Delay", "Players"});
     CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
-    CHECK(Sections(Category::kVideos) == Names{"Playback", "Game movies", "Finding videos"});
-    CHECK(Sections(Category::kLights) == Names{"Stage Kits", "Wi-Fi hotspot"});
-    CHECK(Sections(Category::kOnline) == Names{"Online play", "Discord song requests", "GoCentral"});
+    CHECK(Sections(Category::kVideos) ==
+          Names{"Playback", "Visualizers", "Game movies", "Finding videos"});
+    CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
+    CHECK(Sections(Category::kOnline) ==
+          Names{"Online play", "Connect by address", "Discord song requests", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
-          Names{"Web song browser", "Scrobbling", "RB3Enhanced", "Home Assistant", "Discord"});
-    // the table has none of Advanced's: they're generated from the registry
-    CHECK(Sections(Category::kAdvanced).empty());
+          Names{"Web song browser", "Scrobbling", "Home Assistant", "Discord"});
+    // the table's few rows for troubleshooting go first; the registry's join
+    // these sections where they share a name, or follow
+    CHECK(Sections(Category::kAdvanced) ==
+          Names{"Folders", "Controllers", "Audio", "Graphics", "Native renderer", "Web song browser",
+                "RB3Enhanced", "Startup"});
 }
 
 TEST_CASE("the settings once generated into More settings have places of their own") {
@@ -107,7 +114,7 @@ TEST_CASE("the settings once generated into More settings have places of their o
         {"liveless_rooms", {Category::kOnline, "Online play"}},
         {"liveless_rooms_server", {Category::kOnline, "Online play"}},
         {"http_address", {Category::kOtherApps, "Web song browser"}},
-        {"http_allow_cors", {Category::kOtherApps, "Web song browser"}},
+        {"http_allow_cors", {Category::kAdvanced, "Web song browser"}},
         {"http_allow_scripts", {Category::kOtherApps, "Web song browser"}},
     };
     for (const auto& [cvar, place] : places) {
@@ -131,7 +138,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"debug_overlay", Category::kDisplay},
         {"steam_deck_defaults", Category::kDisplay},
         {"renderer", Category::kGraphics},
-        {"vsync", Category::kGraphics},
+        {"vsync", Category::kDisplay},
         {"midi_drums", Category::kMidi},
         {"midi_keys_base_note", Category::kMidi},
         {"midi_guitar_tuning", Category::kMidi},
@@ -140,7 +147,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"gocentral", Category::kOnline},
         {"http_enabled", Category::kOtherApps},
         {"lastfm_enabled", Category::kOtherApps},
-        {"rb3e_mode", Category::kOtherApps},
+        {"rb3e_mode", Category::kAdvanced},
         {"ha_mqtt_host", Category::kOtherApps},
         {"discord_enabled", Category::kOtherApps},
     };

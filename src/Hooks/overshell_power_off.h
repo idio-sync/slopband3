@@ -25,4 +25,8 @@ void CanPowerOffHandler(PPCContext& ctx, uint8_t* base);
 // {band3_power_off_controller pad}: turns that controller off; 1 when one was
 void PowerOffHandler(PPCContext& ctx, uint8_t* base);
 
+// the OvershellSlot whose view is updating (OvershellSlot::UpdateView, which
+// sets its options list), or 0; game thread
+uint32_t SlotUpdatingView();
+
 }

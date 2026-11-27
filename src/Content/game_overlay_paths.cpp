@@ -118,68 +118,199 @@ Presence PresenceIn(const std::filesystem::path& folder, std::string_view relati
     return Presence::kNone;
 }
 
-bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem::path& data,
-                      std::string_view relative) {
-    const Presence in_writes = PresenceIn(writes, relative);
-    if (in_writes != Presence::kNone) return in_writes == Presence::kFile;
-    return PresenceIn(data, relative) == Presence::kFile;
+namespace {
+
+// `relative` with `\` between its parts, no `.` or empty ones, folded to lower case
+std::string FoldedPath(std::string_view relative) {
+    std::string out;
+    size_t start = 0;
+    while (start <= relative.size()) {
+        size_t end = start;
+        while (end < relative.size() && !IsSeparator(relative[end])) end++;
+        const std::string_view part = relative.substr(start, end - start);
+        if (!part.empty() && part != ".") {
+            if (!out.empty()) out += '\\';
+            out += Folded(text::AsUtf8(part));
+        }
+        start = end + 1;
+    }
+    return out;
+}
+
+// whether `relative` is one of the game data's hidden paths or inside one
+bool IsHidden(const GameLayers& layers, std::string_view relative) {
+    const std::string path = FoldedPath(relative);
+    for (const std::string& hidden : layers.hidden) {
+        const std::string h = FoldedPath(hidden);
+        if (h.empty()) continue;
+        if (path == h || (path.size() > h.size() && path.compare(0, h.size(), h) == 0 && path[h.size()] == '\\'))
+            return true;
+    }
+    return false;
+}
+
+bool IsDataLayer(const GameLayers& layers, size_t index) { return index + 1 == layers.read_only.size(); }
+
+}  // namespace
+
+Presence PresenceInLayer(const GameLayers& layers, size_t index, std::string_view relative) {
+    if (index >= layers.read_only.size()) return Presence::kNone;
+    if (IsDataLayer(layers, index) && IsHidden(layers, relative)) return Presence::kNone;
+    return PresenceIn(layers.read_only[index], relative);
 }
 
 namespace {
 
-// the names of the files (or folders) in both folders at `relative`, each once,
-// the writes folder's spelling first
-std::vector<std::string> EntriesIn(const std::filesystem::path& writes,
-                                   const std::filesystem::path& data, std::string_view relative,
-                                   bool dirs) {
+// the names of the files (or folders) in every folder at `relative`, each
+// once, the first folder's spelling
+std::vector<std::string> EntriesIn(const GameLayers& layers, std::string_view relative, bool dirs) {
     std::vector<std::string> names;
     std::vector<std::string> folded;
-    for (const std::filesystem::path* folder : {&writes, &data}) {
-        if (folder->empty()) continue;
+    for (const std::string& hidden : HiddenChildren(layers, relative)) folded.push_back(Folded(hidden));
+    const size_t hidden_count = folded.size();
+    auto list = [&](const std::filesystem::path& folder, bool skip_hidden) {
+        if (folder.empty()) return;
         std::error_code ec;
-        for (const auto& entry : std::filesystem::directory_iterator(Under(*folder, relative), ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(Under(folder, relative), ec)) {
             if (dirs ? !entry.is_directory(ec) : !entry.is_regular_file(ec)) continue;
             std::string name = Utf8Name(entry.path());
             std::string key = Folded(name);
-            if (std::find(folded.begin(), folded.end(), key) != folded.end()) continue;
+            const auto begin = folded.begin() + (skip_hidden ? 0 : ptrdiff_t(hidden_count));
+            if (std::find(begin, folded.end(), key) != folded.end()) continue;
             folded.push_back(std::move(key));
             names.push_back(std::move(name));
         }
+    };
+    list(layers.writes, false);
+    for (size_t i = 0; i < layers.read_only.size(); i++) {
+        if (PresenceInLayer(layers, i, relative) != Presence::kDirectory) continue;
+        list(layers.read_only[i], IsDataLayer(layers, i));
     }
     return names;
 }
 
+// the folder game:\'s file at `relative` is read from; null if it has none there
+const std::filesystem::path* FileFolder(const GameLayers& layers, std::string_view relative) {
+    const Presence in_writes = PresenceIn(layers.writes, relative);
+    if (in_writes != Presence::kNone) return in_writes == Presence::kFile ? &layers.writes : nullptr;
+    const ReadOnlyFind found = FindReadOnly(layers, relative);
+    return found.presence == Presence::kFile ? &layers.read_only[found.layer] : nullptr;
+}
+
+GameLayers TwoFolders(const std::filesystem::path& writes, const std::filesystem::path& data) {
+    GameLayers layers{writes, {}, {}};
+    if (!data.empty()) layers.read_only.push_back(data);
+    return layers;
+}
+
 }  // namespace
 
-std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
-                                           const std::filesystem::path& data,
-                                           std::string_view relative) {
-    return EntriesIn(writes, data, relative, false);
-}
-
-std::vector<std::string> GameFolderDirsIn(const std::filesystem::path& writes,
-                                          const std::filesystem::path& data,
-                                          std::string_view relative) {
-    return EntriesIn(writes, data, relative, true);
-}
-
-std::optional<std::vector<uint8_t>> ReadGameFileIn(const std::filesystem::path& writes,
-                                                   const std::filesystem::path& data,
-                                                   std::string_view relative) {
-    // the folder GameFileExistsIn takes it from: the writes folder's whatever it has there
-    const Presence in_writes = PresenceIn(writes, relative);
-    const std::filesystem::path* folder = &writes;
-    if (in_writes == Presence::kNone) {
-        if (PresenceIn(data, relative) != Presence::kFile) return std::nullopt;
-        folder = &data;
-    } else if (in_writes != Presence::kFile) {
-        return std::nullopt;
+std::vector<std::string> HiddenIn(const std::filesystem::path& data,
+                                  const std::vector<std::filesystem::path>& layers) {
+    std::vector<std::string> hidden;
+    if (data.empty()) return hidden;
+    const auto base = data.lexically_normal();
+    for (const auto& layer : layers) {
+        const auto path = layer.lexically_normal();
+        // layer's parts after data's, data's compared without regard to case
+        auto it = path.begin();
+        bool inside = true;
+        for (const auto& part : base) {
+            if (part.empty()) continue;
+            while (it != path.end() && it->empty()) ++it;
+            if (it == path.end() || Folded(Utf8Name(*it)) != Folded(Utf8Name(part))) {
+                inside = false;
+                break;
+            }
+            ++it;
+        }
+        if (!inside) continue;
+        std::string relative;
+        for (; it != path.end(); ++it) {
+            const std::string part = Utf8Name(*it);
+            if (part.empty() || part == ".") continue;
+            if (!relative.empty()) relative += '\\';
+            relative += part;
+        }
+        if (!relative.empty()) hidden.push_back(std::move(relative));
     }
+    return hidden;
+}
+
+ReadOnlyFind FindReadOnly(const GameLayers& layers, std::string_view relative) {
+    ReadOnlyFind found;
+    for (size_t i = 0; i < layers.read_only.size(); i++) {
+        const Presence presence = PresenceInLayer(layers, i, relative);
+        if (presence == Presence::kNone) continue;
+        if (found.presence == Presence::kNone) {
+            found.presence = presence;
+            found.layer = i;
+        }
+        if (presence == Presence::kDirectory) found.directories++;
+    }
+    return found;
+}
+
+std::vector<std::string> HiddenChildren(const GameLayers& layers, std::string_view relative) {
+    std::vector<std::string> names;
+    const std::string parent = FoldedPath(relative);
+    for (const std::string& hidden : layers.hidden) {
+        const std::string h = FoldedPath(hidden);
+        const size_t cut = h.rfind('\\');
+        const std::string h_parent = cut == std::string::npos ? std::string() : h.substr(0, cut);
+        if (h.empty() || h_parent != parent) continue;
+        // the name as `hidden` spells it
+        std::string name(hidden);
+        const size_t name_cut = name.find_last_of("\\/");
+        if (name_cut != std::string::npos) name = name.substr(name_cut + 1);
+        names.push_back(std::move(name));
+    }
+    return names;
+}
+
+bool GameFileExistsIn(const GameLayers& layers, std::string_view relative) {
+    return FileFolder(layers, relative) != nullptr;
+}
+
+std::vector<std::string> GameFolderFilesIn(const GameLayers& layers, std::string_view relative) {
+    return EntriesIn(layers, relative, false);
+}
+
+std::vector<std::string> GameFolderDirsIn(const GameLayers& layers, std::string_view relative) {
+    return EntriesIn(layers, relative, true);
+}
+
+std::optional<std::vector<uint8_t>> ReadGameFileIn(const GameLayers& layers, std::string_view relative) {
+    const std::filesystem::path* folder = FileFolder(layers, relative);
+    if (!folder) return std::nullopt;
     std::ifstream in(Under(*folder, relative), std::ios::binary);
     if (!in) return std::nullopt;
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (in.bad()) return std::nullopt;
     return bytes;
+}
+
+bool GameFileExistsIn(const std::filesystem::path& writes, const std::filesystem::path& data,
+                      std::string_view relative) {
+    return GameFileExistsIn(TwoFolders(writes, data), relative);
+}
+
+std::vector<std::string> GameFolderFilesIn(const std::filesystem::path& writes,
+                                           const std::filesystem::path& data,
+                                           std::string_view relative) {
+    return GameFolderFilesIn(TwoFolders(writes, data), relative);
+}
+
+std::vector<std::string> GameFolderDirsIn(const std::filesystem::path& writes,
+                                          const std::filesystem::path& data,
+                                          std::string_view relative) {
+    return GameFolderDirsIn(TwoFolders(writes, data), relative);
+}
+
+std::optional<std::vector<uint8_t>> ReadGameFileIn(const std::filesystem::path& writes,
+                                                   const std::filesystem::path& data,
+                                                   std::string_view relative) {
+    return ReadGameFileIn(TwoFolders(writes, data), relative);
 }
 
 }  // namespace band3::content

@@ -10,10 +10,13 @@
 #include <utility>
 #include "src/Game/Modifiers.h"
 #include "src/Game/pc_text.h"
-#include "src/Game/overshell_lan_play.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/character_sections.h"
+#include "src/Hooks/classic_clothes.h"
 #include "src/Hooks/custom_characters.h"
+#include "src/Hooks/head_to_head.h"
+#include "src/Hooks/open_tap_notes.h"
 #include "src/Hooks/overshell_power_off.h"
 
 // RB3Enhanced's six modifiers: added to the game's list when ModifierMgr is
@@ -154,21 +157,33 @@ extern "C" REX_FUNC(Locale__Localize)
     const char* label = band3::modifiers::FallbackName(name);
     // the overshell's PC Menu (src/Hooks/overshell_pc_menu.cpp)
     if (!label) label = band3::overshell::FallbackName(name);
-    // and its LAN Play (the same hook)
-    if (!label) label = band3::overshell_lan_play::FallbackName(name);
     // the overshell's Turn Off Controller (overshell_power_off.h)
     if (!label) label = band3::overshell_power_off::FallbackName(name);
+    // Head to Head's (head_to_head.h)
+    if (!label) label = band3::head_to_head::FallbackName(name);
     // a classic (Rock Band 1/2) character's name (custom_characters.h)
     if (!label) label = band3::ClassicCharacterName(name);
+    // a custom character's, from its folder's names.txt (custom_characters.h)
+    if (!label) label = band3::CustomCharacterDisplayName(name);
+    // and a classic clothing item's name or description (classic_clothes.h)
+    if (!label) label = band3::ClassicClothesText(name);
+    // the character list's section titles (character_sections.h)
+    if (!label) label = band3::character_sections::FallbackName(name);
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
 // GameGemList::WillBeNoStrum(GameGemList*, const GameGem&): force HOPOs makes
-// every gem one
+// every gem one; next to an open note, open and tap notes decide
+// (src/Hooks/open_tap_notes.h)
 extern "C" REX_FUNC(GameGemList__WillBeNoStrum)
 {
     if (Active(ctx, base, "mod_force_hopos")) {
         ctx.r3.u64 = 1;
+        return;
+    }
+    bool no_strum = false;
+    if (band3::open_tap_notes::WillBeNoStrum(base, ctx.r3.u32, ctx.r4.u32, no_strum)) {
+        ctx.r3.u64 = no_strum ? 1 : 0;
         return;
     }
     __imp__GameGemList__WillBeNoStrum(ctx, base);
@@ -177,9 +192,11 @@ extern "C" REX_FUNC(GameGemList__WillBeNoStrum)
 // GameGemList::AddGameGem(GameGemList*, GameGem*, NoStrumState): gem shuffle
 // shuffles the gem's five lanes, and mirror mode then swaps green with orange
 // and red with blue. (RB3E mirrors the gem as it was before the shuffle, which
-// undoes all but yellow's shuffle when both are on.)
+// undoes all but yellow's shuffle when both are on.) Open and tap notes mark
+// the gem first, on its lanes as written (src/Hooks/open_tap_notes.h).
 extern "C" REX_FUNC(GameGemList__AddGameGem)
 {
+    band3::open_tap_notes::BeforeAddGameGem(ctx, base);
     const uint32_t gem = ctx.r4.u32;
     const bool shuffle = Active(ctx, base, "mod_gem_shuffle");
     const bool mirror = Active(ctx, base, "mod_mirror_mode");
@@ -236,7 +253,9 @@ extern "C" REX_FUNC(TrackConfig__GetSlotColor)
 }
 
 // SongParser::PitchToSlot(SongParser*, int pitch, int& difficulty, int tick):
-// double bass reads the drums' 2x bass pedal note as an expert kick
+// double bass reads the drums' 2x bass pedal note as an expert kick; open
+// notes read guitar's and bass's open notes (the same pitch on expert) as
+// green (src/Hooks/open_tap_notes.h)
 extern "C" REX_FUNC(SongParser__PitchToSlot)
 {
     const uint32_t parser = ctx.r3.u32;
@@ -244,6 +263,7 @@ extern "C" REX_FUNC(SongParser__PitchToSlot)
     const uint32_t difficulty = ctx.r5.u32;
     const int32_t tick = ctx.r6.s32;
     __imp__SongParser__PitchToSlot(ctx, base);
+    band3::open_tap_notes::AfterPitchToSlot(ctx, base, parser, pitch, difficulty);
     if (pitch == kDoubleBassPitch && difficulty &&
         Load32(base, parser + kSongParser_TrackType) == kTrackDrum &&
         Load32(base, difficulty) == kNoDifficulty && Active(ctx, base, "mod_double_bass")) {

@@ -138,3 +138,104 @@ TEST_CASE("an open goes where the file is, or to the writes folder when it chang
     CHECK(RouteOpen(read, Presence::kNone, Presence::kNone) == Route::kData);
     CHECK(RouteOpen(write_keep, Presence::kNone, Presence::kNone) == Route::kData);
 }
+
+namespace {
+
+// game:\ as main's content imports lay it out: writes, then two import layers
+// (rb2 before rb1), then the game data, which keeps a legacy imports folder
+// of its own (assets\imports) that game:\ doesn't show
+struct ImportLayersFixture {
+    std::filesystem::path root, writes, rb2, rb1, data;
+    GameLayers layers;
+
+    ImportLayersFixture() {
+        namespace fs = std::filesystem;
+        root = fs::temp_directory_path() / "band3_overlay_import_layers_test";
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        writes = root / "writes";
+        rb2 = root / "user" / "imports" / "rb2" / "game";
+        rb1 = root / "user" / "imports" / "rb1" / "game";
+        data = root / "data";
+        const fs::path legacy = data / "imports";
+        for (const fs::path& dir : {writes / "world" / "venue", rb2 / "world" / "venue" / "arena" / "rb2_a",
+                                    rb1 / "world" / "venue" / "arena" / "rb1_a", rb1 / "videos",
+                                    data / "world" / "venue" / "arena" / "rb3_a", legacy / "char"}) {
+            fs::create_directories(dir);
+        }
+        auto put = [](const fs::path& file, const char* text) { std::ofstream(file) << text; };
+        put(rb2 / "videos.dta", "rb2");
+        put(rb1 / "videos.dta", "rb1");
+        put(rb1 / "videos" / "rb1_intro.bik", "intro");
+        put(data / "videos.dta", "data");
+        put(data / "ui.dta", "ui");
+        put(legacy / "char" / "x.milo", "legacy");
+        put(writes / "ui.dta", "written");
+        layers = GameLayers{writes, {rb2, rb1, legacy, data}, HiddenIn(data, {rb2, rb1, legacy})};
+    }
+    ~ImportLayersFixture() {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+};
+
+std::string Text(const std::optional<std::vector<uint8_t>>& bytes) {
+    return bytes ? std::string(bytes->begin(), bytes->end()) : std::string("(none)");
+}
+
+std::vector<std::string> Sorted(std::vector<std::string> names) {
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+}  // namespace
+
+TEST_CASE("an imports layer kept inside the game data is hidden there") {
+    namespace fs = std::filesystem;
+    const fs::path data = fs::path("C:/game");
+    CHECK(HiddenIn(data, {data / "imports", fs::path("C:/user/imports/rb1/game")}) ==
+          std::vector<std::string>{"imports"});
+    CHECK(HiddenIn(data, {data / "assets" / "imports"}) == std::vector<std::string>{"assets\\imports"});
+    CHECK(HiddenIn(data, {}).empty());
+    CHECK(HiddenIn(data, {data}).empty());
+}
+
+TEST_CASE("game:\\ with content imports: the first layer that has a file wins") {
+    ImportLayersFixture f;
+    const GameLayers& layers = f.layers;
+    // the writes folder over everything, then rb2, rb1, the legacy folder, the game data
+    CHECK(Text(ReadGameFileIn(layers, "ui.dta")) == "written");
+    CHECK(Text(ReadGameFileIn(layers, "videos.dta")) == "rb2");
+    CHECK(Text(ReadGameFileIn(layers, "videos/rb1_intro.bik")) == "intro");
+    CHECK(Text(ReadGameFileIn(layers, "char/x.milo")) == "legacy");
+    CHECK(GameFileExistsIn(layers, "videos\\rb1_intro.bik"));
+    // the legacy folder isn't game:\imports
+    CHECK_FALSE(GameFileExistsIn(layers, "imports/char/x.milo"));
+    CHECK(Text(ReadGameFileIn(layers, "imports/char/x.milo")) == "(none)");
+
+    const ReadOnlyFind videos = FindReadOnly(layers, "videos.dta");
+    CHECK(videos.presence == Presence::kFile);
+    CHECK(videos.layer == 0);
+    const ReadOnlyFind intro = FindReadOnly(layers, "videos\\rb1_intro.bik");
+    CHECK(intro.layer == 1);
+    const ReadOnlyFind arena = FindReadOnly(layers, "world\\venue\\arena");
+    CHECK(arena.presence == Presence::kDirectory);
+    CHECK(arena.layer == 0);
+    CHECK(arena.directories == 3);
+    CHECK(FindReadOnly(layers, "imports").presence == Presence::kNone);
+    CHECK(FindReadOnly(layers, "imports\\char").presence == Presence::kNone);
+    CHECK(FindReadOnly(layers, "nothing").presence == Presence::kNone);
+}
+
+TEST_CASE("game:\\ with content imports lists every layer's folder, each name once") {
+    ImportLayersFixture f;
+    const GameLayers& layers = f.layers;
+    CHECK(Sorted(GameFolderDirsIn(layers, "world/venue/arena")) ==
+          std::vector<std::string>{"rb1_a", "rb2_a", "rb3_a"});
+    CHECK(Sorted(GameFolderFilesIn(layers, "")) == std::vector<std::string>{"ui.dta", "videos.dta"});
+    // the game data's imports folder is left out of its listing; the legacy
+    // layer's own folders are listed
+    CHECK(Sorted(GameFolderDirsIn(layers, "")) == std::vector<std::string>{"char", "videos", "world"});
+    CHECK(HiddenChildren(layers, "") == std::vector<std::string>{"imports"});
+    CHECK(HiddenChildren(layers, "world").empty());
+}

@@ -52,7 +52,9 @@ static const uint kShadeRefractMap = 536870912u;
 
 // Register names are the game shaders' (kShadeRegs), PS unless VS is said.
 struct ShadeParams {
-    uint4 flags;           // x the bits above, y point lights (0-2)
+    // x the bits above, y point lights (0-2), zw the game's shadow map's size
+    // for native_soft_shadows (mesh.hlsl's ShadowLitWide; 0 0 off)
+    uint4 flags;
     float4 color;          // c0, the material colour
     float4 ambient;        // c1; (1,1,1,1) when the material isn't lit
     float4 specular;       // c2, rgb and power

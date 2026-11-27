@@ -1,5 +1,7 @@
 // Music videos: replaces the frame a venue's Bink movie is about to draw with
-// the song's music video (src/Video/music_video.h), or with a test pattern,
+// the song's music video (src/Video/music_video.h), the music visualizer in a
+// visualizer venue (src/Video/visualizer.h, with visualizer_hide_band leaving
+// the band undrawn the same way), or with a test pattern,
 // and with music_video_hide_band, leaves the band undrawn while it shows. The
 // Black Background modifier with black_background_lights is a video venue
 // drawn the same way: black, no band, its lights on. With music_video_as_is,
@@ -31,6 +33,7 @@
 #include "src/Render/scene_capture.h"
 #include "src/Video/movie_planes.h"
 #include "src/Video/music_video.h"
+#include "src/Video/visualizer.h"
 #include "src/settings.h"
 
 namespace {
@@ -161,7 +164,8 @@ std::shared_ptr<const PlaneSet> BlackPlanes(const band3::video::PlaneSizes& size
 void ReplaceFrame(uint8_t* base, uint32_t impl) {
     const bool pattern = REXCVAR_GET(music_video_test_pattern);
     const bool black = band3::video::BlackVenue();
-    if (!pattern && !black && !band3::video::MusicVideosOn()) return;
+    const bool visualizer = band3::visualizer::Venue();
+    if (!pattern && !black && !visualizer && !band3::video::MusicVideosOn()) return;
     if (!VenueMovie(base, impl)) return;
     gf::FetchLayout l[3];
     if (!DrawnPlanes(base, impl, l)) return;
@@ -177,6 +181,8 @@ void ReplaceFrame(uint8_t* base, uint32_t impl) {
     } else if (black) {
         planes = BlackPlanes(sizes);
         g_black_drawn = std::chrono::steady_clock::now().time_since_epoch().count();
+    } else if (visualizer && band3::visualizer::Frame(SongTime(base), sizes, planes)) {
+        // the visualizer venue's, before the song's video (which it was picked over)
     } else if (!band3::video::MusicVideoFrame(SongTime(base), WorldFps(), sizes, planes)) {
         return;
     }
@@ -205,6 +211,7 @@ extern "C" REX_FUNC(Movie__Impl__Draw) {
 extern "C" void __imp__BandCharacter__DrawLodOrShadow(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(BandCharacter__DrawLodOrShadow) {
     if (REXCVAR_GET(music_video_hide_band) && band3::video::MusicVideoShowing()) return;
+    if (REXCVAR_GET(visualizer_hide_band) && band3::visualizer::Showing()) return;
     if (BlackShowing()) return;
     // its meshes marked as the band's, for VR's fixed viewpoints (vr_view.cpp)
     band3::render::MeshOwnerScope owner(band3::render::kOwnerBand, ctx.r3.u32);

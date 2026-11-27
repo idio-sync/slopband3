@@ -122,6 +122,52 @@ void AppendLanClock(std::string& out, const GameStateSnapshot::LanClock& c) {
     out += '}';
 }
 
+// state's gauge: Head to Head's gauge as handed to the UI thread
+std::string GaugeJson(const GaugeState& g) {
+    std::string out = "\"gauge\":{\"show\":";
+    out += g.show ? "true" : "false";
+    out += ",\"hidden\":";
+    AppendJsonString(out, g.hidden);
+    out += ",\"mode\":";
+    AppendJsonString(out, g.mode);
+    char lean[32];
+    std::snprintf(lean, sizeof lean, "%.3f", g.lean);
+    out += ",\"lean\":" + std::string(lean) + ",\"title\":";
+    AppendJsonString(out, g.title);
+    out += ",\"sub\":";
+    AppendJsonString(out, g.sub);
+    out += ",\"turn\":" + std::to_string(g.turn) + ",\"turns\":" + std::to_string(g.turns) +
+           ",\"playing\":" + std::to_string(g.playing_slot) +
+           ",\"turns_over\":" + std::to_string(g.turns_over) + ",\"names\":[";
+    for (size_t i = 0; i < g.names.size(); i++) {
+        if (i) out += ',';
+        AppendJsonString(out, g.names[i]);
+    }
+    out += "],\"anchor\":";
+    if (g.anchored) {
+        char at[64];
+        std::snprintf(at, sizeof at, "[%.4f,%.4f]", g.anchor_u, g.anchor_v);
+        out += at;
+    } else {
+        out += "null";
+    }
+    out += ",\"readouts\":[";
+    for (size_t i = 0; i < g.readouts.size(); i++) {
+        if (i) out += ',';
+        if (!g.readouts[i]) {
+            out += "null";
+            continue;
+        }
+        const auto& b = g.readout_boxes[i];
+        char box[96];
+        std::snprintf(box, sizeof box, "[%.4f,%.4f,%.4f,%.4f]", b[0], b[1], b[2], b[3]);
+        out += box;
+    }
+    out += "],\"rope\":";
+    out += g.rope ? "true}" : "false}";
+    return out;
+}
+
 std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
     std::string out = "{\"screen\":";
     AppendJsonString(out, s.screen);
@@ -137,6 +183,8 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
     AppendJsonString(out, s.song_shortname);
     out += "},\"venue\":";
     AppendJsonString(out, s.venue);
+    out += ",\"mode\":";
+    AppendJsonString(out, s.game_mode);
     out += ",\"band\":[";
     for (size_t i = 0; i < s.band.size(); i++) {
         const BandMember& m = s.band[i];
@@ -146,7 +194,41 @@ std::string StateJson(const GameStateSnapshot& s, TestTarget& target) {
         out += ",\"difficulty\":" + std::to_string(m.difficulty);
         out += ",\"track\":" + std::to_string(m.track_type) + "}";
     }
-    out += "],\"frame\":" + std::to_string(s.frame);
+    out += ']';
+    if (!s.h2h.empty()) {
+        out += ",\"h2h\":[";
+        for (size_t i = 0; i < s.h2h.size(); i++) {
+            const H2HStanding& h = s.h2h[i];
+            char accuracy[32];
+            std::snprintf(accuracy, sizeof accuracy, "%.2f", h.accuracy);
+            if (i) out += ',';
+            out += "{\"slot\":" + std::to_string(h.slot) + ",\"accuracy\":" + accuracy +
+                   ",\"score\":" + std::to_string(h.score) + ",\"result\":";
+            AppendJsonString(out, h.result);
+            out += ",\"failed\":";
+            out += h.failed ? "true}" : "false}";
+        }
+        out += ']';
+    }
+    if (!s.tug.turns.empty()) {
+        char meter[32];
+        std::snprintf(meter, sizeof meter, "%.3f", s.tug.meter);
+        out += ",\"tug\":{\"source\":";
+        AppendJsonString(out, s.tug.source);
+        out += ",\"turn\":" + std::to_string(s.tug.turn) + ",\"meter\":" + meter +
+               ",\"meter_slot\":" + std::to_string(s.tug.meter_slot) + ",\"turns\":[";
+        for (size_t i = 0; i < s.tug.turns.size(); i++) {
+            const TugTurn& t = s.tug.turns[i];
+            if (i) out += ',';
+            out += "{\"slot\":" + std::to_string(t.slot) + ",\"start_ms\":" +
+                   std::to_string(t.start_ms) + ",\"notes\":" + std::to_string(t.notes) +
+                   ",\"other_notes\":" + std::to_string(t.other_notes) +
+                   ",\"hits\":" + std::to_string(t.hits) + "}";
+        }
+        out += "]}";
+    }
+    if (!s.gauge.mode.empty() && s.gauge.mode != "none") out += "," + GaugeJson(s.gauge);
+    out += ",\"frame\":" + std::to_string(s.frame);
     out += ",\"score\":" + std::to_string(s.score);
     if (!s.mics.empty()) {
         out += ",\"mics\":[";
@@ -1129,6 +1211,15 @@ std::string RedrawCommand(TestTarget& target, const std::vector<std::string_view
     return Ok();
 }
 
+// `motion on|off|system`: band3's own UI moving or still whatever Windows'
+// animations setting is, or following it again
+std::string MotionCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() != 2 || (args[1] != "on" && args[1] != "off" && args[1] != "system"))
+        return Error(target, "usage: motion on|off|system");
+    target.SetMotion(args[1] == "system" ? std::nullopt : std::optional<bool>(args[1] == "on"));
+    return Ok();
+}
+
 std::string Set(TestTarget& target, std::string_view line,
                 const std::vector<std::string_view>& args) {
     if (args.size() < 3) return Error(target, "usage: set <setting> <value>");
@@ -1826,6 +1917,9 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
     } else if (text.starts_with("song=")) {
         c.kind = Condition::Kind::kSong;
         c.text = text.substr(5);
+    } else if (text.starts_with("mode=")) {
+        c.kind = Condition::Kind::kMode;
+        c.text = text.substr(5);
     } else if (text.starts_with("frames=")) {
         auto n = ParseNumber<uint64_t>(text.substr(7));
         if (!n) return "frames= takes a number";
@@ -1850,6 +1944,94 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
             known |= c.text == rooms::StateName(state);
         }
         if (!known) return "rooms= takes off, connecting, connected, logged_in, disconnected or failed";
+    } else if (text.starts_with("players=")) {
+        auto n = ParseNumber<int>(text.substr(8));
+        if (!n || *n < 0 || *n > 4) return "players= takes a number of players, 0 to 4";
+        c.kind = Condition::Kind::kPlayers;
+        c.players = *n;
+    } else if (text.starts_with("track=")) {
+        const std::string_view value = text.substr(6);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        auto track = colon == std::string_view::npos ? std::nullopt
+                                                     : ParseNumber<int>(value.substr(colon + 1));
+        if (!slot || *slot < 1 || *slot > 4 || !track || *track < 0) {
+            return "track= takes <band slot 1-4>:<track type>, e.g. track=2:1";
+        }
+        c.kind = Condition::Kind::kTrack;
+        c.slot = *slot;
+        c.track = *track;
+    } else if (text.starts_with("h2h=")) {
+        const std::string_view value = text.substr(4);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view result =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        if (!slot || *slot < 1 || *slot > 4 ||
+            (result != "won" && result != "lost" && result != "draw")) {
+            return "h2h= takes <band slot 1-4>:<won|lost|draw>, e.g. h2h=4:won";
+        }
+        c.kind = Condition::Kind::kH2H;
+        c.slot = *slot;
+        c.text = std::string(result);
+    } else if (text.starts_with("h2h_lower_score=")) {
+        auto slot = ParseNumber<int>(text.substr(16));
+        if (!slot || *slot < 1 || *slot > 4) return "h2h_lower_score= takes a band slot, 1 to 4";
+        c.kind = Condition::Kind::kH2HLowerScore;
+        c.slot = *slot;
+    } else if (text.starts_with("h2h_failed=")) {
+        auto n = ParseNumber<int>(text.substr(11));
+        if (!n || *n < 0 || *n > 4) return "h2h_failed= takes a number of players, 0 to 4";
+        c.kind = Condition::Kind::kH2HFailed;
+        c.players = *n;
+    } else if (text.starts_with("tug_turn=")) {
+        auto slot = ParseNumber<int>(text.substr(9));
+        if (!slot || *slot < 1 || *slot > 4) return "tug_turn= takes a band slot, 1 to 4";
+        c.kind = Condition::Kind::kTugTurn;
+        c.slot = *slot;
+    } else if (text.starts_with("tug_turns=")) {
+        auto n = ParseNumber<int>(text.substr(10));
+        if (!n || *n < 1) return "tug_turns= takes a number of turns played, 1 or more";
+        c.kind = Condition::Kind::kTugTurns;
+        c.players = *n;
+    } else if (text.starts_with("tug_meter=")) {
+        const std::string_view value = text.substr(10);
+        auto slot = value == "centre" ? std::optional<int>(0) : ParseNumber<int>(value);
+        if (!slot || *slot < 0 || *slot > 4) {
+            return "tug_meter= takes the band slot (1-4) it leans toward, or centre";
+        }
+        c.kind = Condition::Kind::kTugMeter;
+        c.slot = *slot;
+    } else if (text.starts_with("tug_hits=")) {
+        const std::string_view value = text.substr(9);
+        const size_t colon = value.find(':');
+        auto turn = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view hits =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        auto n = hits == "all" ? std::optional<int>(0) : ParseNumber<int>(hits);
+        if (!turn || *turn < 1 || !n || *n < -1) {
+            return "tug_hits= takes <turn from 1>:<hits|all|-1>, e.g. tug_hits=2:0";
+        }
+        c.kind = Condition::Kind::kTugHits;
+        c.turn = *turn;
+        c.hits = *n;
+        c.all_hits = hits == "all";
+    } else if (text.starts_with("tug_slot_hits=")) {
+        const std::string_view value = text.substr(14);
+        const size_t colon = value.find(':');
+        auto slot = ParseNumber<int>(value.substr(0, colon));
+        const std::string_view hits =
+            colon == std::string_view::npos ? std::string_view() : value.substr(colon + 1);
+        if (!slot || *slot < 1 || *slot > 4 || (hits != "all" && hits != "none")) {
+            return "tug_slot_hits= takes <band slot 1-4>:<all|none>, e.g. tug_slot_hits=1:all";
+        }
+        c.kind = Condition::Kind::kTugSlotHits;
+        c.slot = *slot;
+        c.all_hits = hits == "all";
+    } else if (text.starts_with("gauge=")) {
+        c.kind = Condition::Kind::kGauge;
+        c.text = text.substr(6);
+        if (c.text.empty()) return "gauge= takes shown, hidden, or why it's hidden (paused, screen...)";
     } else if (text == "discord_request") {
         c.kind = Condition::Kind::kDiscordRequest;
     } else if (text == "discord_joinable") {
@@ -1866,11 +2048,13 @@ std::variant<Condition, std::string> ParseCondition(std::string_view text) {
         if (!known) return "port_mapping= takes " + names;
     } else {
         return "no condition " + std::string(text) +
-               " (screen=, screen~, in_game, menus, song=, frames=, score>=, mic=, rooms=, "
-               "port_mapping=, joined, paused, discord_request, discord_joinable)";
+               " (screen=, screen~, in_game, menus, song=, mode=, frames=, score>=, mic=, "
+               "rooms=, port_mapping=, players=, track=, h2h=, h2h_lower_score=, h2h_failed=, "
+               "tug_turn=, tug_turns=, tug_meter=, tug_hits=, tug_slot_hits=, gauge=, "
+               "joined, paused, discord_request, discord_joinable)";
     }
     if ((c.kind == Condition::Kind::kScreen || c.kind == Condition::Kind::kScreenContains ||
-         c.kind == Condition::Kind::kSong) &&
+         c.kind == Condition::Kind::kSong || c.kind == Condition::Kind::kMode) &&
         c.text.empty()) {
         return std::string(text) + " needs a name";
     }
@@ -1910,6 +2094,7 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     case Condition::Kind::kInGame: return state.in_game;
     case Condition::Kind::kMenus: return !state.in_game;
     case Condition::Kind::kSong: return state.song_shortname == condition.text;
+    case Condition::Kind::kMode: return state.game_mode == condition.text;
     case Condition::Kind::kFrames: return state.frame - start.frame >= condition.frames;
     case Condition::Kind::kScore: return state.score >= condition.score;
     case Condition::Kind::kMic: {
@@ -1925,6 +2110,78 @@ bool ConditionHolds(const Condition& condition, const GameStateSnapshot& state,
     case Condition::Kind::kPaused: return state.paused;
     case Condition::Kind::kDiscordRequest: return state.discord_requests > 0;
     case Condition::Kind::kDiscordJoinable: return state.discord_joinable;
+    case Condition::Kind::kPlayers: {
+        int players = 0;
+        for (const BandMember& m : state.band) players += m.exists ? 1 : 0;
+        return players == condition.players;
+    }
+    case Condition::Kind::kH2H:
+        for (const H2HStanding& h : state.h2h) {
+            if (h.slot == condition.slot) return h.result == condition.text;
+        }
+        return false;
+    case Condition::Kind::kH2HLowerScore:
+        // another player scored more
+        for (const H2HStanding& h : state.h2h) {
+            if (h.slot != condition.slot) continue;
+            for (const H2HStanding& other : state.h2h) {
+                if (other.slot != h.slot && other.score > h.score) return true;
+            }
+        }
+        return false;
+    case Condition::Kind::kH2HFailed: {
+        if (state.h2h.empty()) return false;
+        int failed = 0;
+        for (const H2HStanding& h : state.h2h) failed += h.failed ? 1 : 0;
+        return failed == condition.players;
+    }
+    case Condition::Kind::kTugTurn: {
+        const auto& turns = state.tug.turns;
+        return state.tug.turn >= 0 && static_cast<size_t>(state.tug.turn) < turns.size() &&
+               turns[static_cast<size_t>(state.tug.turn)].slot == condition.slot;
+    }
+    case Condition::Kind::kTugTurns: {
+        // that many turns over, each with notes for its owner alone and owners
+        // alternating
+        int over = 0;
+        const auto& turns = state.tug.turns;
+        for (size_t i = 0; i < turns.size(); i++) {
+            const TugTurn& t = turns[i];
+            if (t.hits < 0) break;
+            if (t.notes <= 0 || t.other_notes != 0) return false;
+            if (i && turns[i - 1].slot == t.slot) return false;
+            over++;
+        }
+        return over >= condition.players;
+    }
+    case Condition::Kind::kTugMeter:
+        return !state.tug.turns.empty() && state.tug.meter_slot == condition.slot;
+    case Condition::Kind::kTugHits: {
+        // turn n's hits as followed: -1 until it's over
+        const auto& turns = state.tug.turns;
+        if (static_cast<size_t>(condition.turn) > turns.size()) return false;
+        const TugTurn& t = turns[static_cast<size_t>(condition.turn - 1)];
+        return condition.all_hits ? t.hits >= 0 && t.hits == t.notes : t.hits == condition.hits;
+    }
+    case Condition::Kind::kTugSlotHits: {
+        // the band slot's turns over (one at least) each hit all its notes, or none
+        int over = 0;
+        for (const TugTurn& t : state.tug.turns) {
+            if (t.slot != condition.slot || t.hits < 0) continue;
+            if (t.hits != (condition.all_hits ? t.notes : 0)) return false;
+            over++;
+        }
+        return over > 0;
+    }
+    case Condition::Kind::kGauge:
+        // Head to Head's gauge shown, hidden, or hidden for that reason
+        if (condition.text == "shown") return state.gauge.show;
+        if (condition.text == "hidden") return !state.gauge.show;
+        return !state.gauge.show && state.gauge.hidden == condition.text;
+    case Condition::Kind::kTrack: {
+        const BandMember& m = state.band[static_cast<size_t>(condition.slot - 1)];
+        return m.exists && m.track_type == condition.track;
+    }
     }
     return false;
 }
@@ -2060,6 +2317,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
     if (verb == "redraw") return RedrawCommand(target, args);
+    if (verb == "motion") return MotionCommand(target, args);
     if (verb == "quit") {
         target.Quit();
         return Ok();

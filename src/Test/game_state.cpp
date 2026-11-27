@@ -22,6 +22,9 @@ void GameState::SetInGame(bool in_game) {
     if (in_game) {
         state_.score = 0;
         state_.song_ms = -1;
+        state_.h2h.clear();
+        state_.tug = {};
+        state_.gauge = {};
     }
 }
 
@@ -49,6 +52,11 @@ void GameState::SetVenue(std::string venue) {
     state_.venue = std::move(venue);
 }
 
+void GameState::SetGameMode(std::string mode) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.game_mode = std::move(mode);
+}
+
 void GameState::SetBand(const std::array<BandMember, 4>& band) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.band = band;
@@ -62,6 +70,21 @@ void GameState::SetHarmonies(bool harmonies) {
 void GameState::SetScore(int64_t score) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.score = score;
+}
+
+void GameState::SetH2H(std::vector<H2HStanding> standings) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.h2h = std::move(standings);
+}
+
+void GameState::SetTug(TugState tug) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.tug = std::move(tug);
+}
+
+void GameState::SetGauge(GaugeState gauge) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.gauge = std::move(gauge);
 }
 
 void GameState::SetJoined() {

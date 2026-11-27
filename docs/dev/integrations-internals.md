@@ -177,7 +177,7 @@ band3's own, which RB3E doesn't have:
 | `/rv/updates` | newer versions on RhythmVerse of the songs band3 downloaded, as JSON: `checking` (a check is running), `checked` (when the last one finished, in seconds since 1970; 0 for never), `error` (why the last one failed), `downloads` (how many songs band3 has downloaded) and `updates`, songs as `/rv/search` gives them, with `update` `available`, or `pending` once downloaded |
 | `POST /rv/check` | checks RhythmVerse for those updates now (send `{}` as JSON); `/rv/updates` says when it's done |
 | `/history/summary` | [score history](../integrations.md#score-history)'s played songs as JSON: `songs` by shortname, each with `plays`, `last` (seconds since 1970) and `parts` by `<part>:<difficulty>` (`real_drum:3`), each with `plays`, `last`, `best_score`, `best_stars` (6 is gold) and `best_pct`, the bests from runs that count (0 when none does). `{"enabled": false}` with `score_history` off, as for all three |
-| `/history/runs?shortname=<name>` | that song's runs, newest first, as JSON (`runs`): each with `t`, `shortname`, `song_id`, `title`, `artist`, `part`, `diff` (0 easy to 3 expert), `score`, `stars`, `pct`, `streak`, `od_deploys`, `solo_pct` and `unison` (when the part has them), `band_size`, `speed` (percent), `modifiers`, `autoplay` (harness runs only), `shared_part` (players shared a part) and `counts` (toward bests). Optional: `part=`, `diff=` |
+| `/history/runs?shortname=<name>` | that song's runs, newest first, as JSON (`runs`): each with `t`, `shortname`, `song_id`, `title`, `artist`, `part`, `diff` (0 easy to 3 expert), `score`, `stars`, `pct`, `streak`, `od_deploys`, `solo_pct` and `unison` (when the part has them), `band_size`, `speed` (percent), `modifiers`, `autoplay` (harness runs only), `shared_part` (players shared a part), `head_to_head` (`score_duel` or `tug_of_war`) with `h2h_result` (`won`, `lost` or `draw`) and `counts` (toward bests). Optional: `part=`, `diff=` |
 | `/history/recent?limit=<n>` | the last runs across all songs, newest first, as `/history/runs` gives them (50 by default, 500 at most) |
 
 ### Karaoke and live endpoints
@@ -627,9 +627,52 @@ needs none of this: it lists every source either way.
 - A custom character's name must start with `prefab_`, as the game's prefabs do, and have only
   letters, digits, `_` and `-`, up to 63 of them. A name the game's prefabs already have is
   skipped, with a warning. Each one added is logged as `Custom character: <name>`.
+- `names.txt`, then every `names_*.txt` in the folder by name, are read once the custom
+  characters are added (`Custom character: <n> named by
+  char/main/custom/characters/{names_gh2.txt, names_gh3.txt}`); the first name for a character
+  wins. Lines that aren't a name, a tab and the text are
+  skipped with a warning, and names of characters that weren't added are ignored. The names
+  are the Locale::Localize hook's fallback (`src/Hooks/modifiers.cpp`), so a locale string for
+  the prefab still wins. Parsing: `src/Game/custom_character_names_model.h`.
 - Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
   copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
 - Each character's scene is loaded whole when it's on stage, into the game's memory.
+- A headless custom character (its description hides the head) gets its gender's neutral head
+  shape after `BandCharacter::DeformHead` (`Headless character: given the <gender> neutral head
+  shape`, once per gender).
+- `gen/<name>.lengths` (parsing: `src/Game/custom_character_lengths_model.h`; written by
+  `tools/gh2/lengths.py`) is read the first time the character is shaped, and set from the
+  `CharIKScale::CaptureAfter` hook: `BandCharacter::SetDeformation` calls it on the character's
+  CharIKScales right after posing the description's deform clip (the bone lengths), then
+  `CharIKHand::MeasureLengths`, so both see the character's own lengths. The hook takes the
+  BandCharacter from r30, which SetDeformation keeps it in across that loop, only if the
+  character's CharIKScale list holds the one being captured; the character is the custom one
+  its description's first outfit piece names. Each joint is found by name in the character
+  (`ObjectDir::Find<RndTransformable>`), its local position written as CharBonesMeshes does
+  and the transform dirtied. Logged once per character: `Custom character: <name> posed on
+  its own bone lengths (<n> joints)`, with any joint the skeleton lacks; lines that aren't a
+  joint and three numbers are skipped with a warning.
+- The same hook keeps both pelvis height factors of such a character's CharIKScale (`mScale`
+  at +44, which holds the deform's base pelvis height between CaptureBefore and CaptureAfter):
+  its own (what CaptureAfter computes on the own lengths) and RB3's (the deformed pelvis height
+  read before the lengths are set, over that base). A `CharIKScale::Poll` hook (its `this` is
+  the CharPollable at +24) writes RB3's factor while the BandCharacter's instrument type
+  (`SetInstrumentType`'s Symbol at +1516) is `drum`, else its own; the destructor hook (its
+  `this` is +84) forgets the scale. Logged once per instrument type seen: `Custom character on
+  its own lengths plays "<type>"`.
+- The sidecar's `blink_scale` (also from the CaptureAfter hook, for every BandCharacter shaped,
+  so a pooled character's servo changes hands): the character's face servo is the
+  CharFaceServo* its `CharEyes.eyes` holds at +80 (`ObjectDir::Find<CharEyes>`), kept in a map
+  with the scale, or dropped from it for a character without one. `CharEyes::
+  ProceduralBlinkUpdate` writes the blink weight to the servo's +220, and `CharLipSyncDriver::
+  Poll` calls `CharFaceServo::ApplyProceduralWeights`, which adds the Blink clip(s) at it
+  (CharClip::ScaleAdd: quaternions add as weight x q, the bone's weight sums); the servo's Poll
+  then fills each quaternion with the identity at 1 - the summed weight (`CharBones::
+  ScaleAddIdentity`, unclamped), so a weight past 1 extrapolates. The hook on
+  ApplyProceduralWeights writes weight x scale for a servo in the map, calls the game's, and
+  puts the weight back (nothing else sees the scaled one); `CharFaceServo::dt` (the same
+  pointer) drops the servo. Logged once per character: `Custom character: <name> blinks at <s>
+  times the game's blink`.
 
 ### Hiding characters
 

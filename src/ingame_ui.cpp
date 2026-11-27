@@ -48,7 +48,6 @@
 #include "paths.h"
 #include "resource_stats.h"
 #include "settings.h"
-#include "Game/overshell_lan_play.h"
 #include "Game/overshell_pc_menu.h"
 #include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
@@ -67,6 +66,8 @@
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Net/song_pick_qr.h"
+#include "Hooks/head_to_head_gauge_dialog.h"
+#include "Video/visualizer.h"
 #include "Render/native_view.h"
 #include "Render/renderer_switch.h"
 #include "Render/scene_capture.h"
@@ -192,6 +193,8 @@ struct InGameUI::Dialogs {
   Host host;
   std::unique_ptr<FpsCounterDialog> fps_counter;
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr;
+  // Head to Head's gauge between the highways (head_to_head_gauge_dialog.h)
+  std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
@@ -235,6 +238,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   // in-game banners say so (InGameHost::notices)
   binds::Register("bind_music_video_earlier", [] { band3::video::NudgeMusicVideo(0.05); });
   binds::Register("bind_music_video_later", [] { band3::video::NudgeMusicVideo(-0.05); });
+  binds::Register("bind_visualizer_style", [] { band3::visualizer::StepStyle(); });
+  binds::Register("bind_visualizer_preset", [] { band3::visualizer::StepPreset(); });
   d.instrument_lab = std::make_unique<band3::input::InstrumentLabDialog>(nullptr);
   binds::Register("bind_instrument_lab", [&d] {
     if (d.instrument_lab && !d.hidden) d.instrument_lab->Toggle();
@@ -298,12 +303,16 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
                     const band3::liveless_join::Status join = band3::liveless_join::GetStatus();
                     return band3::launcher::ui::JoinWait{.waiting = join.waiting, .error = join.error};
                   },
-                  .lan_play_requested = [] { return band3::overshell_lan_play::LanPlayRequested(); },
                   .game_online = [] { return band3::liveless_join::GameOnline(); },
                   .go_online = [] { return band3::online::GoOnline(); },
                   .liveless_port = [] { return band3::settings::Startup().liveless_port; },
               },
       });
+  // under band3's pause menu, its settings (the SDK's page among them) and
+  // the Rooms menu too
+  d.head_to_head_gauge = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
+      nullptr, [] { return band3::ui::TextureDrawer(); },
+      [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
   // Escape: band3's pause menu (resume, settings, the Instrument Lab, quit)
   binds::Register("bind_pause_menu", [&d] {
     if (d.ingame_settings && !d.hidden) d.ingame_settings->TogglePause();
@@ -320,7 +329,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
 
 InGameUI::~InGameUI() {
   for (const char* bind : {"bind_pause_menu", "bind_instrument_lab", "bind_liveless_rooms",
-                           "bind_music_video_earlier", "bind_music_video_later", "bind_native_view",
+                           "bind_music_video_earlier", "bind_music_video_later", "bind_visualizer_style",
+                           "bind_visualizer_preset", "bind_native_view",
                            "bind_renderer"}) {
     binds::Unregister(bind);
   }
@@ -330,6 +340,7 @@ void InGameUI::SetHidden(bool hidden) {
   dialogs_->hidden = hidden;
   if (dialogs_->fps_counter) dialogs_->fps_counter->set_hidden(hidden);
   if (dialogs_->song_pick_qr) dialogs_->song_pick_qr->set_hidden(hidden);
+  if (dialogs_->head_to_head_gauge) dialogs_->head_to_head_gauge->set_hidden(hidden);
 }
 
 }  // namespace band3

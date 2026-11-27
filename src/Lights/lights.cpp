@@ -636,9 +636,9 @@ std::vector<DeviceRow> Devices() {
     return DeviceRows(kits, picos);
 }
 
-bool PicosNeedEvents() {
+bool PicosFound() {
     std::lock_guard<std::mutex> lock(g_picos.mutex);
-    return lights::PicosNeedEvents(g_picos.list, REXCVAR_GET(events_enabled));
+    return !g_picos.list.empty();
 }
 
 std::string PicoProblem() {

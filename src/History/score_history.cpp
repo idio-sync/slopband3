@@ -59,6 +59,10 @@ std::string RunFields(const Run& run) {
     out += ']';
     if (run.autoplay) out += ",\"autoplay\":true";
     if (run.shared_part) out += ",\"shared_part\":true";
+    if (!run.head_to_head.empty()) {
+        out += ",\"head_to_head\":" + JsonString(run.head_to_head);
+        if (!run.h2h_result.empty()) out += ",\"h2h_result\":" + JsonString(run.h2h_result);
+    }
     return out;
 }
 
@@ -74,7 +78,8 @@ std::optional<int> OptionalInt(const json::Value& v) {
 }  // namespace
 
 bool Run::Counts() const {
-    return modifiers.empty() && speed == 100 && !autoplay && !shared_part;
+    return modifiers.empty() && speed == 100 && !autoplay && !shared_part &&
+           head_to_head.empty();
 }
 
 std::string FormatLine(const Run& run) {
@@ -109,6 +114,8 @@ std::optional<Run> ParseLine(std::string_view line) {
     for (const auto& m : o["modifiers"].Items()) run.modifiers.push_back(m.Text());
     run.autoplay = o["autoplay"].Bool();
     run.shared_part = o["shared_part"].Bool();
+    run.head_to_head = o["head_to_head"].Text();
+    run.h2h_result = o["h2h_result"].Text();
     if (run.shortname.empty()) return std::nullopt;
     return run;
 }

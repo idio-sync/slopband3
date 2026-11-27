@@ -8,6 +8,7 @@
 #include <string>
 #include "src/Hooks/aspect.h"
 #include "src/Hooks/band_size.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/Hooks/heap_report.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Lights/lights.h"
@@ -21,6 +22,7 @@
 #include "src/Test/game_state.h"
 #include "src/Test/test_server.h"
 #include "src/Video/music_video.h"
+#include "src/Video/visualizer.h"
 
 // Reports game state to the RB3Enhanced network events, Discord presence,
 // scrobbling (src/Net/scrobble.h), the
@@ -90,6 +92,7 @@ void SendStagekit(uint8_t left, uint8_t right) {
     band3::events::Send(band3::events::kStagekit, data, sizeof(data));
     band3::ha::NoteStageKit(left, right);
     band3::lights::NoteGame(left, right);
+    band3::visualizer::NoteStageKit(left, right);
 }
 
 void SendState(uint8_t in_game) {
@@ -248,8 +251,11 @@ std::atomic<int> g_players{0};
 void RunFrame(PPCContext& ctx, uint8_t* base) {
     static uint32_t frame = 0;
     const bool discord = band3::discord::JoinActive();
-    if ((!discord && !band3::lan::Running()) || frame++ % 30 != 0) return;
+    const bool harness = band3::test::Enabled();
+    if ((!discord && !band3::lan::Running() && !harness) || frame++ % 30 != 0) return;
     const band3::events::BandInfo band = ReadBandInfo(ctx, base);
+    // the test harness's band, as it stands in the lobby too
+    if (harness) RecordBand(band);
     int players = 0;
     for (const uint8_t exists : band.member_exists) players += exists ? 1 : 0;
     g_players.store(players, std::memory_order_relaxed);
@@ -276,15 +282,19 @@ extern "C" REX_FUNC(Game____ct)
     band3::song_pause::ResetPaused();
     // LAN Play's clock channel follows each song afresh
     band3::lan::SongStarted();
+    // Head to Head's readouts and results
+    band3::head_to_head::OnSongStart();
     bool events = band3::events::Enabled();
     bool discord = band3::discord::Enabled();
     bool scrobble = band3::scrobble::Enabled();
     bool record = Recording();
     bool video = band3::video::MusicVideosOn();
-    if (events || discord || scrobble || record || video) {
+    bool visualizer = band3::visualizer::Wanted();
+    if (events || discord || scrobble || record || video || visualizer) {
         SongInfo song = ReadSongInfo(ctx, base);
         band3::events::BandInfo band = ReadBandInfo(ctx, base);
         if (video) band3::video::SetMusicVideoSong(song.shortname);
+        if (visualizer) band3::visualizer::SetSong(song.shortname, song.id);
 
         if (record) {
             RecordSong(song);
@@ -306,6 +316,7 @@ extern "C" REX_FUNC(Game____ct)
     // with music videos off, none for this song, even if they're turned on
     // during it
     if (!video) band3::video::SetMusicVideoSong("");
+    if (!visualizer) band3::visualizer::SetSong("", 0);
     // before its venue loads
     band3::heap_report::LogHeaps(ctx, base, "a song starting");
     __imp__Game____ct(ctx, base);
@@ -316,9 +327,11 @@ extern "C" REX_FUNC(Game____dt)
     SendState(0);
     band3::test::GameState::Get().SetInGame(false);
     band3::video::SetMusicVideoSong("");
+    band3::visualizer::SetSong("", 0);
     band3::render::SetInSong(false);
     band3::song_pause::ResetPaused();
     band3::lan::SongEnded();
+    band3::head_to_head::OnSongEnd(ctx, base);
     // the game can leave LEDs on after the score screen; turn everything off
     SendStagekit(0x00, 0xFF);
     band3::discord::SetMenus();
@@ -340,12 +353,16 @@ extern "C" REX_FUNC(PresenceMgr__SetSongID)
     const bool scrobble = band3::scrobble::Enabled();
     const bool record = Recording();
     const bool video = band3::video::MusicVideosOn();
+    const bool visualizer = band3::visualizer::Wanted();
     if (!video && id > 0 && id != g_reported_song) band3::video::SetMusicVideoSong("");
+    if (!visualizer && id > 0 && id != g_reported_song) band3::visualizer::SetSong("", 0);
     // song IDs below 1 are "any", "random" and "invalid"
-    if ((events || discord || scrobble || record || video) && id > 0 && id != g_reported_song) {
+    if ((events || discord || scrobble || record || video || visualizer) && id > 0 &&
+        id != g_reported_song) {
         SongInfo song = ReadSongInfoById(ctx, base, id);
         if (!song.shortname.empty()) {
             if (video) band3::video::SetMusicVideoSong(song.shortname);
+            if (visualizer) band3::visualizer::SetSong(song.shortname, song.id);
             if (events) SendSong(song);
             if (record) RecordSong(song);
             band3::discord::SetPlaying(song.title, song.artist, ReadBandInfo(ctx, base));

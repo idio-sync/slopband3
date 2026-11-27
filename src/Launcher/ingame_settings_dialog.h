@@ -24,6 +24,7 @@
 #include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
+#include "ui/party_items_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 
@@ -57,10 +58,9 @@ struct OnlineHost {
     // Liveless' join from outside the game's menus (liveless_join::GetStatus):
     // a LAN join's banners follow its wait for the game to go online
     std::function<ui::JoinWait()> join_wait;
-    // the overshell's LAN Play asked for LAN GAMES (true once a request), and
-    // what it does first: whether the game is online, and taking it online
-    // (online::GoOnline: an error, or empty once asked)
-    std::function<bool()> lan_play_requested;
+    // what LAN Play does first (the pause menu's, and Rooms' LAN GAMES):
+    // whether the game is online, and taking it online (online::GoOnline: an
+    // error, or empty once asked)
     std::function<bool()> game_online;
     std::function<std::string()> go_online;
     // the port this game plays online on (liveless_port)
@@ -146,6 +146,9 @@ public:
     void TogglePause();
     // F10 (bind_liveless_rooms): opens the Rooms menu, or closes it
     void ToggleRooms();
+    // whether one of its menus is up over the game (not just the banners or
+    // a join request's box), for overlays that hide under them
+    bool Showing() const { return view_ != View::kClosed; }
 
 protected:
     void OnDraw(ImGuiIO& io) override;
@@ -159,6 +162,8 @@ private:
         // the Music Videos screen, over the game
         kVideos,
         kCharacters,
+        // the Party mode items screen
+        kPartyItems,
         // the Liveless Rooms menu
         kRooms,
         // the sign-in screen the game asked for, or the pause menu's Profiles
@@ -180,7 +185,12 @@ private:
     void CloseRooms();
     // the overshell's LAN Play: the game taken online if it isn't, then the
     // Rooms menu on LAN GAMES, its Back to the game
-    void OpenLanPlay(ui::OnlineClock::time_point now);
+    // LAN GAMES' list, the game taken online first; `from_pause`: Back goes
+    // back to the pause menu
+    void OpenLanPlay(ui::OnlineClock::time_point now, bool from_pause);
+    // takes the game online for LAN Play if it isn't: true once asked; an
+    // error shows as a banner
+    bool TakeOnlineForLan(ui::OnlineClock::time_point now);
     // Discord's and Rooms' status this frame: banners, and the request box
     void PollOnline(ui::OnlineClock::time_point now);
     void SyncRequestBox(const discord_join::Status& status);
@@ -226,6 +236,7 @@ private:
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
+    std::unique_ptr<ui::PartyItemsScreen> party_items_;
     std::unique_ptr<ui::RoomsScreen> rooms_;
     std::unique_ptr<ui::ProfilesScreen> profiles_;
     // the profiles were opened by the game's Sign In, not the pause menu

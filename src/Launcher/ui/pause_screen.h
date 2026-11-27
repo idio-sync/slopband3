@@ -24,8 +24,10 @@ struct PauseHost {
     std::function<void()> profiles;
     std::function<void()> instrument_lab;
     // the Liveless Rooms menu's item, while liveless_rooms or LAN Play
-    // (liveless) is on: the menu is LAN GAMES' too
+    // (liveless) is on: the menu is LAN GAMES' too. Named LAN Play while
+    // only LAN Play is (`lan_only`), where it opens the LAN's games.
     std::function<bool()> rooms_on;
+    std::function<bool()> lan_only;
     std::function<void()> rooms;
     // the web page's item: its name ("RhythmVerse", "Song Browser"), or empty
     // for none (the web server off); opening it leaves the menu up, as Report a Bug

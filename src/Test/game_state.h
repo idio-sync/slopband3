@@ -36,6 +36,55 @@ struct MicSlot {
     uint64_t monitor_drops = 0;
 };
 
+// a Head to Head player's standing (src/Hooks/head_to_head.h), kept through a
+// Score Duel and after it
+struct H2HStanding {
+    int slot = 0;  // the band's slot, 1-4
+    double accuracy = 0.0;  // notes hit so far, 0-100
+    int score = 0;
+    std::string result;  // won, lost or draw, as things stand
+    bool failed = false;  // dropped out, which head to head's no-fail prevents
+};
+
+// a Tug of War turn (src/Hooks/head_to_head_tug.h)
+struct TugTurn {
+    int slot = 0;         // whose turn, the band's slot 1-4
+    int start_ms = 0;     // where it starts in the song (the first: 0)
+    int notes = 0;        // the owner's notes in it
+    int other_notes = 0;  // the other player's notes in it: none, their highway is empty
+    int hits = -1;        // the owner's notes hit, once it's over; -1 before
+};
+
+// a Tug of War song's turns and meter, kept through it and after
+struct TugState {
+    std::string source;  // where the turns came from: markers, sections or time
+    std::vector<TugTurn> turns;
+    int turn = -1;       // the turn the song is in; -1 outside a Tug of War
+    // the meter as drawn, from -1 all the way to the left player's (the first
+    // in slot order) end to 1 the right's, after the turns over so far
+    double meter = 0.0;
+    int meter_slot = 0;  // the band slot it leans toward, 1-4; 0 dead centre
+};
+
+// Head to Head's gauge as the game thread last handed it to the UI thread
+// (src/Hooks/head_to_head_gauge.h's Snapshot)
+struct GaugeState {
+    bool show = false;
+    std::string hidden;      // why not: no_song, starting, song_over, paused, screen, no_anchor...
+    std::string mode;        // score_duel, tug_of_war; empty or none outside head to head
+    double lean = 0.0;       // -1 the left player's end, 1 the right's
+    std::string title, sub;  // the head line
+    int turn = 0, turns = 0;
+    int playing_slot = 0;    // the band slot whose turn it is, 1-4; 0 none
+    uint32_t turns_over = 0;
+    bool anchored = false;   // the rope's place seen drawn
+    float anchor_u = 0, anchor_v = 0;  // on the game's picture, 0..1
+    std::array<std::string, 2> names;  // left, right
+    std::array<bool, 2> readouts{};    // each readout seen drawn
+    std::array<std::array<float, 4>, 2> readout_boxes{};  // u0 v0 u1 v1
+    bool rope = false;       // the text rope draws too (crt_output or vr)
+};
+
 struct GameStateSnapshot {
     std::string screen;
     bool in_game = false;
@@ -50,10 +99,19 @@ struct GameStateSnapshot {
     int32_t song_length_ms = 0;
     int32_t song_ms = -1;
     std::string venue;
+    // the game mode (GameMode's mMode: init on the main menu, qp_coop in
+    // Quickplay, h2h_duel...), as GameMode::SetMode last set it
+    std::string game_mode;
     std::array<BandMember, 4> band{};
     // the band's vocalist sings harmonies (MetaPerformer::IsNowUsingVocalHarmony
     // as the song starts); false with no vocalist
     bool harmonies = false;
+    // a head-to-head song's players, in slot order; cleared when a song starts
+    std::vector<H2HStanding> h2h;
+    // a Tug of War song's turns and meter; cleared when a song starts
+    TugState tug;
+    // Head to Head's gauge; its mode empty outside head to head
+    GaugeState gauge;
     // frames the game has drawn since it started
     uint64_t frame = 0;
     // the band's score on the song's scoreboard; 0 when a song starts, and
@@ -123,9 +181,13 @@ public:
                  int32_t length_ms = 0);
     void SetSongTime(int32_t ms);
     void SetVenue(std::string venue);
+    void SetGameMode(std::string mode);
     void SetBand(const std::array<BandMember, 4>& band);
     void SetHarmonies(bool harmonies);
     void SetScore(int64_t score);
+    void SetH2H(std::vector<H2HStanding> standings);
+    void SetTug(TugState tug);
+    void SetGauge(GaugeState gauge);
     void SetJoined();
     void CountFrame();
 

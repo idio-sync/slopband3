@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include "generated/band3_init.h"
 #include "src/Hooks/frame_pacing.h"
+#include "src/settings.h"
 
 namespace {
 
@@ -87,10 +88,13 @@ extern "C" REX_FUNC(WorldDir__Poll)
 
 // CharHair::Poll steps its hair once a poll, as if a poll were 1/GetFPS
 // seconds: the venue's emulate_fps (when the hair follows it, +69) as the
-// game turns it into a rate. Polled more often than that (background_fps
+// game turns it into a rate. With console_hair_physics (char_physics.cpp)
+// the hair takes the console's steps on its own clock instead, each sized for
+// 30 fps wherever the venue's rate is set (Deluxe's Venue FPS included), else
+// the game's 60. Without it, polled more often than that (background_fps
 // above the venue's), the hair swung that much faster: the rate is scaled to
 // how often the world really polls, which leaves it as it was at the venue's
-// own rate.
+// own rate (but takes more, smaller steps, which drag: see char_physics.cpp).
 namespace {
 constexpr uint32_t kCurrentPostProc = 0x82CC27F0;  // RndPostProc::Current's
 constexpr uint32_t kPostProc_EmulateFps = 0x168;
@@ -102,6 +106,11 @@ extern "C" REX_FUNC(CharHair__GetFPS)
 {
     const uint32_t hair = ctx.r3.u32;
     __imp__CharHair__GetFPS(ctx, base);
+    if (REXCVAR_GET(console_hair_physics)) {
+        const uint32_t pp = REX_LOAD_U8(hair + kCharHair_FollowsPost) ? REX_LOAD_U32(kCurrentPostProc) : 0;
+        if (pp && LoadFloat(base, pp + kPostProc_EmulateFps) > 0) ctx.f1.f64 = 30.0;
+        return;
+    }
     const uint32_t frames = band3::world_poll::FramesSincePoll();
     if (!frames || !REX_LOAD_U8(hair + kCharHair_FollowsPost)) return;
     const uint32_t pp = REX_LOAD_U32(kCurrentPostProc);

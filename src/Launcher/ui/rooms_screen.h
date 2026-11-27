@@ -20,7 +20,7 @@
 // FRIEND opens the on-screen keyboard in its code mode; Done asks for the
 // code. LAN GAMES opens the list of band3 games heard on the LAN, a line on
 // top saying whether others can join this game (LanShownLine), and A on one
-// joins it; the overshell's LAN Play opens the menu on that list. With Rooms
+// joins it; the pause menu's LAN Play opens the menu on that list. With Rooms
 // off it's the LAN's menu: LAN PLAY on top, LAN GAMES and CLOSE. Driven by
 // controllers, the keyboard and the mouse. What it shows comes from the host;
 // it holds no networking of its own.
@@ -46,6 +46,9 @@ struct RoomsHost {
     // a host picked from the list, by its session: the host joins it and
     // shows a banner, and closes the menu, as for a code
     std::function<void(uint64_t session, const std::string& name)> lan_join;
+    // LAN GAMES: takes the game online first if it isn't, so the LAN lists it
+    // too (online::GoOnline); true once asked, for the list's top line
+    std::function<bool()> go_online;
     // B and CLOSE: back where the menu was opened from
     std::function<void()> back;
 };
@@ -57,7 +60,7 @@ public:
     // shown again: the menu, its first item selected. `from_game`: opened
     // over the playing game, so the darkening fades in
     void Show(bool from_game);
-    // shown again on LAN GAMES' list (the overshell's LAN Play), where Back
+    // shown again on LAN GAMES' list (the pause menu's LAN Play), where Back
     // closes the menu. `going_online`: the game was just asked to go online,
     // which the list's top line says while it's still offline, for up to
     // kGoingOnlineFor

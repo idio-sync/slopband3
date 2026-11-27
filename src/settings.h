@@ -37,12 +37,21 @@ REXCVAR_DECLARE(int32_t, music_video_max_height);
 REXCVAR_DECLARE(bool, music_video_prefer_60fps);
 REXCVAR_DECLARE(bool, music_video_auto_accept);
 REXCVAR_DECLARE(bool, music_video_keep_audio);
+REXCVAR_DECLARE(bool, visualizers);
+REXCVAR_DECLARE(int32_t, visualizer_venue_chance);
+REXCVAR_DECLARE(std::string, visualizer_style);
+REXCVAR_DECLARE(std::string, visualizer_presets_folder);
+REXCVAR_DECLARE(bool, visualizer_hide_band);
+REXCVAR_DECLARE(std::string, visualizer_intensity);
+REXCVAR_DECLARE(bool, visualizer_no_flashing);
 REXCVAR_DECLARE(std::string, username);
 REXCVAR_DECLARE(bool, steam_deck_defaults);
 REXCVAR_DECLARE(bool, autosave);
 REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);
 REXCVAR_DECLARE(bool, duplicate_parts);
+REXCVAR_DECLARE(bool, head_to_head);
+REXCVAR_DECLARE(bool, open_and_tap_notes);
 REXCVAR_DECLARE(double, song_speed);
 REXCVAR_DECLARE(double, track_speed);
 REXCVAR_DECLARE(bool, casual_timing);
@@ -72,7 +81,15 @@ REXCVAR_DECLARE(std::string, fps_counter_corner);
 REXCVAR_DECLARE(int32_t, native_max_height);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
+REXCVAR_DECLARE(bool, native_fxaa);
+REXCVAR_DECLARE(bool, native_flare_occlusion);
+REXCVAR_DECLARE(bool, native_less_banding);
+REXCVAR_DECLARE(bool, native_soft_shadows);
+REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
+REXCVAR_DECLARE(bool, native_bloom);
+REXCVAR_DECLARE(bool, native_depth_of_field);
+REXCVAR_DECLARE(bool, native_motion_blur);
 REXCVAR_DECLARE(bool, native_fill_window);
 
 // Band3/Graphics/CRT
@@ -106,6 +123,9 @@ REXCVAR_DECLARE(bool, mouse_menus);
 REXCVAR_DECLARE(bool, keyboard_search);
 REXCVAR_DECLARE(std::string, joypad_lag);
 REXCVAR_DECLARE(std::string, hidden_characters);
+REXCVAR_DECLARE(std::string, favorite_characters);
+REXCVAR_DECLARE(bool, party_mode);
+REXCVAR_DECLARE(std::string, party_hidden_items);
 REXCVAR_DECLARE(std::string, left_out_controllers);
 REXCVAR_DECLARE(bool, leave_out_deck_controls);
 REXCVAR_DECLARE(bool, steam_input_direct);
@@ -199,6 +219,7 @@ REXCVAR_DECLARE(int32_t, max_song_count);
 // Band3/Advanced/Game code
 REXCVAR_DECLARE(bool, native_math);
 REXCVAR_DECLARE(bool, native_camera_shake);
+REXCVAR_DECLARE(bool, console_hair_physics);
 REXCVAR_DECLARE(bool, vr_show_all);
 REXCVAR_DECLARE(bool, audio_xapo_nonblocking);
 REXCVAR_DECLARE(bool, audio_idle_bypass);
@@ -215,6 +236,11 @@ REXCVAR_DECLARE(bool, fix_gold_star_leak);
 REXCVAR_DECLARE(bool, fullbright);
 REXCVAR_DECLARE(bool, disable_even_odd_rendering);
 REXCVAR_DECLARE(bool, force_self_shadow);
+REXCVAR_DECLARE(bool, force_hair_physics);
+REXCVAR_DECLARE(bool, force_band_detail);
+REXCVAR_DECLARE(bool, force_crowd_detail);
+REXCVAR_DECLARE(bool, force_reflection_detail);
+REXCVAR_DECLARE(bool, force_3d_crowd);
 
 // Band3/Advanced/Native renderer
 REXCVAR_DECLARE(std::string, native_view_backend);
@@ -307,6 +333,7 @@ REXCVAR_DECLARE(int32_t, test_port);
 REXCVAR_DECLARE(int32_t, test_random_seed);
 REXCVAR_DECLARE(std::string, test_score_history);
 REXCVAR_DECLARE(bool, autoplay);
+REXCVAR_DECLARE(std::string, autoplay_players);
 REXCVAR_DECLARE(bool, stagekit_fake);
 REXCVAR_DECLARE(bool, music_video_test_pattern);
 REXCVAR_DECLARE(bool, midi_keys_test_device);
@@ -324,6 +351,7 @@ REXCVAR_DECLARE(std::string, discord_test_ipc);
 // Band3/Advanced/Startup
 REXCVAR_DECLARE(bool, launcher);
 REXCVAR_DECLARE(int32_t, relaunch_wait_pid);
+REXCVAR_DECLARE(bool, deluxe_settings_taken);
 REXCVAR_DECLARE(std::string, settings_reference);
 
 // Band3/Advanced/Retired

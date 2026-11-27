@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 // band3's pause menu (Escape) pauses a song under it the way a player does:
 // with Start, pressed for the game, which opens the song's own pause menu, and
@@ -17,6 +18,13 @@
 // Not thread safe: the hook locks around it.
 
 namespace band3::input {
+
+// Whether a screen (its UIScreen's name) is a song being played, where Start
+// pauses it: game_screen, practice_game_screen and the trainers' like them,
+// not the results (coop_endgame_screen), a restart's screen, or Deluxe's
+// loading screens before a song (mydta_start_in_game_screen). The pause menu's
+// hook and Head to Head's gauge both go by it.
+bool GameplayScreen(std::string_view screen);
 
 class SongPause {
 public:

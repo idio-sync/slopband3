@@ -50,6 +50,45 @@ std::filesystem::path HostPathIn(const std::filesystem::path& folder, std::strin
 // What a host folder has at `relative` (`\` or `/` between folders)
 Presence PresenceIn(const std::filesystem::path& folder, std::string_view relative);
 
+// game:\'s folders: the writes folder over the read-only ones, which win in
+// order: the content imports' layers (src/game_writes.h's GameImportLayers),
+// then the game data, last. `hidden` (relative to game:\, `\` between
+// folders) are what the game data holds that game:\ doesn't show: an imports
+// layer kept inside it (a package's assets\imports).
+struct GameLayers {
+    std::filesystem::path writes;
+    std::vector<std::filesystem::path> read_only;
+    std::vector<std::string> hidden;
+};
+
+// the paths of `layers` inside `data`, relative to it, for GameLayers::hidden
+std::vector<std::string> HiddenIn(const std::filesystem::path& data,
+                                  const std::vector<std::filesystem::path>& layers);
+
+// what read-only layer `index` has at `relative`: nothing in the game data's
+// hidden folders
+Presence PresenceInLayer(const GameLayers& layers, size_t index, std::string_view relative);
+
+// the first read-only layer with something at `relative` (none: kNone), and
+// how many of them have a directory there
+struct ReadOnlyFind {
+    Presence presence = Presence::kNone;
+    size_t layer = 0;
+    size_t directories = 0;
+};
+ReadOnlyFind FindReadOnly(const GameLayers& layers, std::string_view relative);
+
+// the names a listing of game:\'s folder at `relative` leaves out (GameLayers::hidden)
+std::vector<std::string> HiddenChildren(const GameLayers& layers, std::string_view relative);
+
+// game:\ read on the host, as the game sees it: whether it has a file, its
+// folders' files and folders (each name once, the first layer's spelling),
+// and a file's bytes (nullopt if there's none or it can't be read)
+bool GameFileExistsIn(const GameLayers& layers, std::string_view relative);
+std::vector<std::string> GameFolderFilesIn(const GameLayers& layers, std::string_view relative);
+std::vector<std::string> GameFolderDirsIn(const GameLayers& layers, std::string_view relative);
+std::optional<std::vector<uint8_t>> ReadGameFileIn(const GameLayers& layers, std::string_view relative);
+
 // game:\ as the game sees it, read on the host: whether it has a file at
 // `relative`, and the names of the files (not folders) in its folder at
 // `relative`, the writes folder's and the game data's each once

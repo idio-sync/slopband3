@@ -74,18 +74,22 @@ add_executable(band3_tests
     steam_pads_test.cpp
     xbox360_wireless_test.cpp
     character_list_test.cpp
+    character_sections_test.cpp
     test_commands_test.cpp
     ui_round_trip_test.cpp
     test_inputs_test.cpp
     capture_file_test.cpp
     shade_model_test.cpp
     soft_raster_test.cpp
+    char_inspect_test.cpp
     sample_model_test.cpp
     deferred_decode_test.cpp
+    texture_cache_test.cpp
     deluxe_own_player_test.cpp
     bitmap_readback_test.cpp
     movie_planes_test.cpp
     music_video_test.cpp
+    visualizer_test.cpp
     mogg_test.cpp
     mogg_crypt_test.cpp
     ark_archive_test.cpp
@@ -123,6 +127,8 @@ add_executable(band3_tests
     achievement_banners_test.cpp
     window_capture_test.cpp
     save_import_test.cpp
+    content_import_test.cpp
+    content_import_runtime_test.cpp
     profiles_test.cpp
     json_test.cpp
     score_history_test.cpp
@@ -132,14 +138,23 @@ add_executable(band3_tests
     song_id_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
+    open_tap_test.cpp
+    head_to_head_tug_test.cpp
+    head_to_head_gauge_test.cpp
+    head_to_head_gauge_look_test.cpp
     imported_venues_test.cpp
     imported_movies_test.cpp
+    deluxe_settings_test.cpp
     imported_content_test.cpp
     classic_characters_test.cpp
+    custom_character_names_test.cpp
+    custom_character_lengths_test.cpp
+    classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp
     overshell_pc_menu_test.cpp
-    overshell_lan_play_test.cpp
+    main_hub_anim_test.cpp
+    party_mode_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -166,10 +181,12 @@ add_executable(band3_tests
     native_socket_test.cpp
     frame_pacing_test.cpp
     world_poll_test.cpp
+    char_physics_test.cpp
     fast_clock_test.cpp
     cpu_check_test.cpp
     xapo_params_test.cpp
     audio_idle_test.cpp
+    voice_gc_test.cpp
     vorbis_mdct_test.cpp
     vorbis_codebook_test.cpp
     launcher_start_test.cpp
@@ -233,15 +250,20 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/achievement_banners.cpp
     ${BAND3_ROOT}/src/Test/window_capture_pixels.cpp
     ${BAND3_ROOT}/src/Content/save_import.cpp
+    ${BAND3_ROOT}/src/Content/content_import.cpp
+    ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
+    ${BAND3_ROOT}/src/Content/character_sections.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
+    ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
+    ${BAND3_ROOT}/src/Game/main_hub_anim.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
-    ${BAND3_ROOT}/src/Game/overshell_lan_play.cpp
+    ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
@@ -315,6 +337,12 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/sync_cache.cpp
     ${BAND3_ROOT}/src/Video/video_files.cpp
     ${BAND3_ROOT}/src/Video/music_video_icon.cpp
+    ${BAND3_ROOT}/src/Video/milkdrop_presets.cpp
+    ${BAND3_ROOT}/src/Video/visualizer_audio.cpp
+    ${BAND3_ROOT}/src/Video/visualizer_palette.cpp
+    ${BAND3_ROOT}/src/Video/visualizer_song.cpp
+    ${BAND3_ROOT}/src/Video/visualizer_styles.cpp
+    ${BAND3_ROOT}/src/Video/visualizer_text.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp
     ${BAND3_ROOT}/src/Net/broadcast_addresses.cpp
     ${BAND3_ROOT}/src/Net/local_address.cpp
@@ -338,6 +366,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/History/score_history.cpp
     ${BAND3_ROOT}/src/Net/milo.cpp
     ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
+    ${BAND3_ROOT}/src/Hooks/head_to_head_gauge.cpp
+    ${BAND3_ROOT}/src/Hooks/head_to_head_gauge_look.cpp
     ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
     ${BAND3_ROOT}/src/Net/game_assets.cpp
     ${BAND3_ROOT}/src/Net/lyrics.cpp

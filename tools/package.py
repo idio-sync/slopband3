@@ -12,8 +12,8 @@ out/package/slopband3-<commit>-<build folder>.zip, everything under a band3 fold
     docs/settings-reference.md has it (tools/settings_reference.py)
   LICENSE.md, and licenses/ for the libraries built into band3: each
     src/ThirdParty folder's LICENSE.txt (RtMidi's notice, from its header), the
-    SDK's licenses folder (SDL3), and FFmpeg's (its libraries, from deps/), which the
-    build writes beside them (cmake/ffmpeg.cmake)
+    SDK's licenses folder (SDL3), and FFmpeg's and projectM's (their libraries, from
+    deps/), which the build writes beside them (cmake/ffmpeg.cmake, cmake/projectm.cmake)
   README.txt: what to install, where the game files go, and where the source is
   files.txt: every other file in the zip, one per line, relative to band3/ with
     forward slashes. Written last. An installed band3 reads it to install a
@@ -124,6 +124,9 @@ def third_party_licenses(build_dir):
     ffmpeg = os.path.join(build_dir, "ffmpeg-license.txt")
     if os.path.isfile(ffmpeg):
         out["ffmpeg.txt"] = read(ffmpeg)
+    projectm = os.path.join(build_dir, "projectm-license.txt")
+    if os.path.isfile(projectm):
+        out["projectm.txt"] = read(projectm)
     third_party = os.path.join(REPO, "src", "ThirdParty")
     for lib in sorted(os.listdir(third_party)):
         path = os.path.join(third_party, lib, "LICENSE.txt")
@@ -312,6 +315,16 @@ def main(argv):
                 z.writestr(info, src.read())
         z.write(settings_reference.REFERENCE, "band3/settings-reference.md")
         z.write(os.path.join(REPO, "LICENSE.md"), "band3/LICENSE.md")
+        # Content Import Python package (shipped beside band3 so recipes match the build)
+        ci_root = os.path.join(REPO, "tools", "content_import")
+        for root, dirs, found in sorted(os.walk(ci_root)):
+            dirs[:] = sorted(d for d in dirs if d not in ("__pycache__", "tests"))
+            for fn in sorted(found):
+                if fn.endswith((".pyc", ".pyo")):
+                    continue
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, ci_root).replace(os.sep, "/")
+                z.write(full, f"band3/content_import/{rel}")
         for license_name, text in third_party_licenses(build_dir).items():
             write_text(z, f"band3/licenses/{license_name}", text)
         system, processor = target_platform(build_dir)

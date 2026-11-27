@@ -20,12 +20,22 @@ struct ProcessResult {
     std::string error;
 };
 
+struct ProcessOptions {
+    // run at lower CPU priority so in-game background work keeps frame rate smooth
+    bool below_normal_priority = false;
+};
+
 // Runs `program` with `args` and waits for it, handing each line it prints
 // (standard output and errors together, without the line ending) to
 // `on_line` on this thread. With `cancel` set, the program is ended.
 ProcessResult RunProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
                          const std::function<void(std::string_view)>& on_line,
                          const std::atomic<bool>* cancel = nullptr);
+
+ProcessResult RunProcess(const std::filesystem::path& program, const std::vector<std::string>& args,
+                         const std::function<void(std::string_view)>& on_line,
+                         const std::atomic<bool>* cancel,
+                         const ProcessOptions& options);
 
 // LD_PRELOAD's value without Steam's overlay (gameoverlayrenderer.so), which
 // Steam preloads into a game it starts and so into each program the game

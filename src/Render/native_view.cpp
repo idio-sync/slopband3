@@ -576,10 +576,15 @@ void CutToWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
 // native_view_render_scale (debug): the picture drawn at that times its size,
 // after CapHeight, which the presenter scales to the window (present.hlsl,
 // bilinear, so a smaller picture is aliased), to measure the GPU at sizes the
-// window can't reach. Screen-sized passes follow (ScaleForPicture). Read each
-// frame: a change remakes the targets and outputs as a resize does.
+// window can't reach. native_supersampling multiplies it: 2x down to the
+// window is each window pixel's 2x2 average (one bilinear tap between four
+// texels), 1.5x a bilinear tap of a 1.5x grid. Screen-sized passes follow
+// (ScaleForPicture). Read each frame: a change remakes the targets and
+// outputs as a resize does.
 void ScaleRender(RasterOptions& o) {
-    const double s = REXCVAR_GET(native_view_render_scale);
+    const int32_t ss = REXCVAR_GET(native_supersampling);
+    const double s = REXCVAR_GET(native_view_render_scale) *
+                     (ss == 150 ? 1.5 : ss == 200 ? 2.0 : 1.0);
     if (s == 1.0) return;
     // Direct3D 12's largest 2D texture
     constexpr double kMaxSide = 16384;
@@ -694,6 +699,7 @@ class Relayout {
     bool Lay(const FrameCapture& cap, const RasterOptions& o, bool song, crt::MenuScreen menu,
              float safe_area) {
         bool relaid = false;
+        tracks_ = {};
         const double aspect = o.height ? double(o.width) / double(o.height) : 0;
         const bool relayout = std::abs(aspect - 16.0 / 9.0) < 0.02;
         if (relayout && !song) {
@@ -719,6 +725,7 @@ class Relayout {
             const crt::RelayoutPlan plan = crt::PlanRelayout(track_rect, pieces, safe_area);
             if (plan.ready) {
                 crt::ApplyRelayout(cap, ho, plan, vp_, whole_);
+                tracks_ = plan.tracks;
                 relaid = true;
             }
         }
@@ -733,8 +740,11 @@ class Relayout {
     }
     const std::vector<Mat4>& vp() const { return vp_; }
     const std::vector<uint8_t>& whole() const { return whole_; }
+    // how the last frame laid out moved a song's tracks (none: k 1)
+    const crt::GroupMove& tracks() const { return tracks_; }
 
  private:
+    crt::GroupMove tracks_;
     vr::HudPieceHold hud_hold_;
     crt::CrtLayoutHold track_hold_;
     vr::HudPieces split_;  // the song's pieces, as last split
@@ -774,6 +784,15 @@ class CrtFrames {
     Relayout layout_;
 };
 
+// WindowTracksMove's: how the 4:3 window's last frame moved a song's tracks
+std::mutex g_window_tracks_mutex;
+crt::GroupMove g_window_tracks;
+
+void PublishWindowTracks(const crt::GroupMove& move) {
+    std::lock_guard lock(g_window_tracks_mutex);
+    g_window_tracks = move;
+}
+
 // A 4:3 window's request for a frame (GpuRenderer::WindowRequest, its size
 // set): the frame, drawn at 16:9, laid out as the CRT's is, and the slice of it
 // the window shows: the middle at the window's shape, or for the title a wider
@@ -789,6 +808,7 @@ class WindowFrames {
         const bool relaid = layout_.Lay(cap, o, song, menu, kSafeArea);
         out.relayout = relaid ? &layout_.vp() : nullptr;
         out.whole = relaid ? &layout_.whole() : nullptr;
+        PublishWindowTracks(relaid ? layout_.tracks() : crt::GroupMove{});
         const float u = crt::WindowSlice(o.width, o.height, out.width, out.height,
                                          song ? 4.0 / 3.0 : crt::MenuShape(menu));
         out.src[0] = 0.5f - u / 2;
@@ -796,7 +816,10 @@ class WindowFrames {
         out.src[2] = 0.5f + u / 2;
         out.src[3] = 1.0f;
     }
-    void Forget() { layout_.Forget(); }
+    void Forget() {
+        layout_.Forget();
+        PublishWindowTracks({});
+    }
 
  private:
     Relayout layout_;
@@ -1255,11 +1278,13 @@ class Renderer {
                 o.instancing = REXCVAR_GET(native_view_instancing);
                 o.hoist_passes = REXCVAR_GET(native_view_hoist_passes);
                 o.msaa = uint32_t(REXCVAR_GET(native_view_msaa));
+                o.fxaa = REXCVAR_GET(native_fxaa);
+                o.flare_occlusion = REXCVAR_GET(native_flare_occlusion);
+                o.less_banding = REXCVAR_GET(native_less_banding);
+                o.soft_shadows = REXCVAR_GET(native_soft_shadows);
                 // off: no bloom, DOF or motion blur (the velocity pass and
-                // its object meshes too)
-                const bool post_effects = REXCVAR_GET(native_post_effects);
-                o.post_only = post::PostOnlyFor(post_effects);
-                o.velocity = post_effects;
+                // its object meshes too); each of them can be off alone
+                CameraEffectsFor(o);
                 // drawn frame after frame, so these have the frames before
                 o.trails = true;
                 o.post_history = &post_history_;
@@ -1771,7 +1796,12 @@ class Renderer {
         eo.post_history = nullptr;
         eo.msaa = 1;
         eo.velocity = false;
-        eo.post_only = post::kPostXfm | post::kPostBloom | post::kPostGlare;
+        // the game's flare tests are of the window's camera, not the eyes'
+        eo.flare_occlusion = false;
+        // bloom as set (native_post_effects, native_bloom)
+        eo.post_only = post::kPostXfm;
+        if (REXCVAR_GET(native_post_effects) && REXCVAR_GET(native_bloom))
+            eo.post_only |= post::kPostBloom | post::kPostGlare;
         eo.part = BackBufferPart::kEyes;
         // the HUD panel's draws from post_boundary on, or all of them for a
         // frame the eyes can't see (no DoPostProcess, no world camera): the
@@ -2584,6 +2614,11 @@ bool g_live = false;
 
 }  // namespace
 
+TracksMove WindowTracksMove() {
+    std::lock_guard lock(g_window_tracks_mutex);
+    return {g_window_tracks.k, g_window_tracks.du, g_window_tracks.dv};
+}
+
 NativeViewDialog::NativeViewDialog(rex::ui::ImGuiDrawer* imgui_drawer, DrawerGetter drawer)
     : rex::ui::ImGuiDialog(imgui_drawer), drawer_(std::move(drawer)) {}
 
@@ -3321,7 +3356,8 @@ class NativePresentDrawer {
         passes_dropped_on_ = GetGpuSkipStats().passes_dropped;
         // make pipelines now rather than stall the worker's first frame
         if (UpdateGpu())
-            GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr));
+            GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr),
+                                       REXCVAR_GET(native_less_banding));
         const bool zero_copy = ChoosePath();
         // size from the window, as a present may be long in coming (minimized)
         uint32_t w = 0, h = 0;
@@ -3684,6 +3720,15 @@ void ScaleForPicture(RasterOptions& o) {
                          ? float(o.height) / float(post::kGameHeight)
                          : 1.0f;
     o.shadow_scale = float(REXCVAR_GET(native_view_shadow_scale));
+}
+
+void CameraEffectsFor(RasterOptions& o) {
+    const bool on = REXCVAR_GET(native_post_effects);
+    const bool motion_blur = REXCVAR_GET(native_motion_blur);
+    o.post_only = post::PostOnlyFor(on, REXCVAR_GET(native_bloom),
+                                    REXCVAR_GET(native_depth_of_field), motion_blur);
+    // no motion blur, no velocity pass (and its object meshes)
+    o.velocity = on && motion_blur;
 }
 
 std::string NativePresentedPicture(std::vector<uint32_t>& rgba, uint32_t& width,

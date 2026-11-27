@@ -54,10 +54,6 @@ std::vector<DeviceRow> DeviceRows(const std::vector<KitInfo>& kits,
     return rows;
 }
 
-bool PicosNeedEvents(const std::vector<PicoFleet::Pico>& picos, bool events_enabled) {
-    return !picos.empty() && !events_enabled;
-}
-
 Target ParseTarget(const std::optional<std::string>& key) {
     if (!key) return {};
     const std::string_view text = *key;

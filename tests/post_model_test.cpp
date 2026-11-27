@@ -1250,6 +1250,20 @@ TEST_CASE("the camera's effects off leave bloom, DOF and the motion blur out, an
     REQUIRE(PlanPost(f, PostOnlyFor(false), plan));
     CHECK((plan.composite.flags.x & kPostCameraEffects) == 0u);
     CHECK((plan.composite.flags.x & kPostXfm) != 0u);
+    // each camera effect off alone (native_bloom, native_depth_of_field,
+    // native_motion_blur), the others kept
+    REQUIRE(PlanPost(f, PostOnlyFor(true, false), plan));
+    CHECK((plan.composite.flags.x & (kPostDof | kPostBloom | kPostGlare | kPostVelocity)) ==
+          (kPostDof | kPostVelocity));
+    REQUIRE(PlanPost(f, PostOnlyFor(true, true, false), plan));
+    CHECK((plan.composite.flags.x & (kPostDof | kPostBloom | kPostVelocity)) ==
+          (kPostBloom | kPostVelocity));
+    REQUIRE(PlanPost(f, PostOnlyFor(true, true, true, false), plan));
+    CHECK((plan.composite.flags.x & (kPostDof | kPostBloom | kPostVelocity)) ==
+          (kPostDof | kPostBloom));
+    CHECK((plan.composite.flags.x & kPostXfm) != 0u);
+    // and off within the camera's effects off: those off as before
+    CHECK(PostOnlyFor(false, true, true, true) == PostOnlyFor(false, false, false, false));
     // with nothing else on, no post at all: the scene resolved as it is
     f.proc_cmds = 7;
     f.post_consts.flags[kPostFlagColorXfm] = 0;

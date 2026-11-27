@@ -49,7 +49,9 @@
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
+#include "Content/content_import.h"
 #include "Content/save_import.h"
+#include "Hooks/deluxe_settings.h"
 #include "Game/SongCache.h"
 #include "Groovy/groovy_sender.h"
 #include "Hooks/achievement_hooks.h"
@@ -278,6 +280,8 @@ class Band3App : public rex::app::TitleApp {
             launcher_->RequestQuit();
           });
         });
+    // content import swaps/removals staged in game, before the launcher reads manifests
+    ApplyPendingContentImports(band3::sdk::UserRoot());
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
     // while it's open and launches the title after its Play
     if (!ShowLauncher()) {
@@ -300,9 +304,14 @@ class Band3App : public rex::app::TitleApp {
     band3::guest_memory_file::Release();
     band3::crash_trace::WatchGuestFaults();
     band3::crash_trace::RunCrashTest();
-    // game:\ writes to the user data folder, before the game opens anything there
+    // content imports staged in game (swaps/removals), before game:\ lists their
+    // layers and live content scans their songs
+    ApplyPendingContentImports(user_data);
+    // game:\ writes to the user data folder, before the game opens anything
+    // there; the content imports' layers are read between it and the game data
     if (!band3::MountGameWrites(title.GetFileSystem(), band3::GameDataRoot(),
-                                band3::GameWritesFolder(user_data))) {
+                                band3::GameWritesFolder(user_data),
+                                band3::GameImportLayers(user_data))) {
       REXLOG_WARN("game:\\ is the game data alone: what the game writes there is lost");
     }
     // a song cache rb3e_delete_songcache marked, before the game mounts it
@@ -332,6 +341,8 @@ class Band3App : public rex::app::TitleApp {
     const std::filesystem::path config = REX_PATHS().config_file.Get();
     band3::discord::Start();
     band3::scrobble::Start(config);
+    // where Deluxe's settings band3 takes over are saved, the first start
+    band3::deluxe_settings::SetConfigPath(config);
     band3::requests::Start(config);
     band3::requests::GameStarted();
     band3::ha::Start();
@@ -513,6 +524,19 @@ class Band3App : public rex::app::TitleApp {
       band3::lights::Stop();
       rex::app::RequestShutdown(0);
     });
+  }
+
+  // content import swaps and removals staged in game (content_import.h)
+  static void ApplyPendingContentImports(const std::filesystem::path& user_data) {
+    const auto result = band3::content_import::ApplyPending(user_data);
+    if (result.nothing) return;
+    if (result.applied > 0) {
+      REXLOG_INFO("Content import: applied {} pending change(s)", result.applied);
+    }
+    if (result.failed > 0) {
+      REXLOG_ERROR("Content import: {} pending change(s) failed and remain staged: {}",
+                   result.failed, result.problem);
+    }
   }
 
   // a save the settings staged (save_import.h) in place of the current one

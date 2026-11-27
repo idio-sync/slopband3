@@ -318,6 +318,9 @@ public:
         redraw_args = name + " " + out;
         return {};
     }
+    // motion: what was asked, "system" for nullopt
+    std::string motion;
+    void SetMotion(std::optional<bool> on) override { motion = on ? (*on ? "on" : "off") : "system"; }
     PresentStats Present(bool reset) override {
         const PresentStats out = present;
         if (reset) {
@@ -400,6 +403,35 @@ TEST_CASE("state reports a paused song and Home Assistant's connection") {
     const std::string reply = RunCommand("state", game);
     CHECK(Has(reply, "\"paused\":true"));
     CHECK(Has(reply, "\"ha_state\":\"retrying in 10 s\""));
+}
+
+TEST_CASE("state has Head to Head's gauge during a head-to-head song") {
+    FakeGame game;
+    CHECK_FALSE(Has(RunCommand("state", game), "\"gauge\""));
+    GaugeState& g = game.state.gauge;
+    g.mode = "tug_of_war";
+    g.show = true;
+    g.lean = -0.25;
+    g.title = "TUG OF WAR";
+    g.sub = "TURN 3 / 13";
+    g.turn = 3;
+    g.turns = 13;
+    g.playing_slot = 4;
+    g.turns_over = 2;
+    g.names = {"User", "Player 2"};
+    g.anchored = true;
+    g.anchor_u = 0.5f;
+    g.anchor_v = 0.625f;
+    g.readouts = {true, false};
+    g.readout_boxes[0] = {0.25f, 0.75f, 0.375f, 0.875f};
+    const std::string reply = RunCommand("state", game);
+    CHECK(Has(reply, "\"gauge\":{\"show\":true,\"hidden\":\"\",\"mode\":\"tug_of_war\","
+                     "\"lean\":-0.250,\"title\":\"TUG OF WAR\",\"sub\":\"TURN 3 / 13\",\"turn\":3,"
+                     "\"turns\":13,\"playing\":4,\"turns_over\":2,\"names\":[\"User\",\"Player 2\"],"
+                     "\"anchor\":[0.5000,0.6250],\"readouts\":[[0.2500,0.7500,0.3750,0.8750],null],"
+                     "\"rope\":false}"));
+    g.mode = "none";
+    CHECK_FALSE(Has(RunCommand("state", game), "\"gauge\""));
 }
 
 TEST_CASE("state reports the score and the USB mic slots") {
@@ -672,7 +704,11 @@ TEST_CASE("wait conditions") {
     s.screen = "song_select_screen";
     s.in_game = false;
     s.song_shortname = "ruby";
+    s.game_mode = "h2h_duel";
     s.frame = 110;
+    // slots 1 and 3: guitar, and a player still picking (pending)
+    s.band[0] = {true, 3, 1};
+    s.band[2] = {true, 0, 11};
 
     s.score = 2500;
     s.mics = {{"Yeti", true, 9000}, {"Blue", false, 0}, {}, {}};
@@ -693,6 +729,62 @@ TEST_CASE("wait conditions") {
     CHECK_FALSE(holds("in_game"));
     CHECK(holds("song=ruby"));
     CHECK_FALSE(holds("song=rubyx"));
+    CHECK(holds("mode=h2h_duel"));
+    CHECK_FALSE(holds("mode=qp_coop"));
+    CHECK(holds("players=2"));
+    CHECK_FALSE(holds("players=3"));
+    CHECK(holds("track=1:1"));
+    CHECK_FALSE(holds("track=1:2"));
+    CHECK(holds("track=3:11"));
+    // an empty slot has no track
+    CHECK_FALSE(holds("track=2:0"));
+    // no head-to-head standings yet
+    CHECK_FALSE(holds("h2h=1:won"));
+    CHECK_FALSE(holds("h2h_failed=0"));
+    s.h2h = {{1, 62.5, 41200, "lost", false}, {3, 100.0, 12000, "won", false}};
+    CHECK(holds("h2h=3:won"));
+    CHECK(holds("h2h=1:lost"));
+    CHECK_FALSE(holds("h2h=1:won"));
+    CHECK_FALSE(holds("h2h=2:lost"));
+    CHECK(holds("h2h_failed=0"));
+    CHECK(holds("h2h_lower_score=3"));
+    CHECK_FALSE(holds("h2h_lower_score=1"));
+    CHECK_FALSE(holds("h2h_lower_score=2"));
+    s.h2h[0].failed = true;
+    CHECK(holds("h2h_failed=1"));
+    CHECK_FALSE(holds("h2h_failed=0"));
+    // the gauge: hidden until shown, by reason
+    CHECK(holds("gauge=hidden"));
+    CHECK_FALSE(holds("gauge=shown"));
+    s.gauge.hidden = "paused";
+    CHECK(holds("gauge=paused"));
+    CHECK_FALSE(holds("gauge=screen"));
+    s.gauge.show = true;
+    s.gauge.hidden = "";
+    CHECK(holds("gauge=shown"));
+    CHECK_FALSE(holds("gauge=hidden"));
+    CHECK_FALSE(holds("gauge=paused"));
+    // a Tug of War's turns: the first over with all 9 hit, the second over
+    // with none, the third not over
+    CHECK_FALSE(holds("tug_hits=1:-1"));
+    s.tug.turns = {{1, 0, 9, 0, 9}, {3, 20000, 16, 0, 0}, {1, 40000, 12, 0, -1}};
+    CHECK(holds("tug_hits=1:all"));
+    CHECK(holds("tug_hits=1:9"));
+    CHECK_FALSE(holds("tug_hits=1:0"));
+    CHECK(holds("tug_hits=2:0"));
+    CHECK_FALSE(holds("tug_hits=2:all"));
+    CHECK(holds("tug_hits=3:-1"));
+    CHECK_FALSE(holds("tug_hits=3:all"));
+    CHECK_FALSE(holds("tug_hits=4:-1"));
+    // by band slot: slot 1's turn over hit all, slot 3's none
+    CHECK(holds("tug_slot_hits=1:all"));
+    CHECK_FALSE(holds("tug_slot_hits=1:none"));
+    CHECK(holds("tug_slot_hits=3:none"));
+    CHECK_FALSE(holds("tug_slot_hits=3:all"));
+    // no turn of slot 2's over
+    CHECK_FALSE(holds("tug_slot_hits=2:none"));
+    s.tug.turns[2].hits = 5;
+    CHECK_FALSE(holds("tug_slot_hits=1:all"));
     CHECK(holds("frames=10"));
     CHECK_FALSE(holds("frames=11"));
     CHECK(holds("score>=2500"));
@@ -709,11 +801,29 @@ TEST_CASE("wait conditions") {
     CHECK_FALSE(holds("mic=1"));
 
     CHECK(std::holds_alternative<std::string>(ParseCondition("screen")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("mode=")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("frames=many")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("loud")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("score>=lots")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("mic=0")));
     CHECK(std::holds_alternative<std::string>(ParseCondition("mic=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("players=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=5:1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("track=1:x")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=1:winning")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h=0:won")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_failed=x")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("h2h_lower_score=5")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("gauge=")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=0:all")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1:-2")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_hits=1:some")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=1")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=5:all")));
+    CHECK(std::holds_alternative<std::string>(ParseCondition("tug_slot_hits=1:0")));
 }
 
 TEST_CASE("wait mic= waits for the slot to be fed while it waits") {
@@ -1991,6 +2101,20 @@ TEST_CASE("redraw draws a saved capture again under another name") {
     CHECK(Ok(RunCommand("redraw ss_1 ss_1_again", game)));
     CHECK(game.redraw_args == "ss_1 ss_1_again");
     for (const char* bad : {"redraw", "redraw a", "redraw ../a b", "redraw a b c"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(Ok(RunCommand(bad, game)));
+    }
+}
+
+TEST_CASE("motion forces band3's UI to move or stay still, or follows Windows again") {
+    FakeGame game;
+    CHECK(Ok(RunCommand("motion on", game)));
+    CHECK(game.motion == "on");
+    CHECK(Ok(RunCommand("motion off", game)));
+    CHECK(game.motion == "off");
+    CHECK(Ok(RunCommand("motion system", game)));
+    CHECK(game.motion == "system");
+    for (const char* bad : {"motion", "motion maybe", "motion on off"}) {
         CAPTURE(bad);
         CHECK_FALSE(Ok(RunCommand(bad, game)));
     }

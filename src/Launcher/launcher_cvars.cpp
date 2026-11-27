@@ -8,6 +8,7 @@
 #include "config_file.h"
 #include "settings_reference.h"
 #include "src/config.h"
+#include "src/game_writes.h"
 #include "src/paths.h"
 #include "src/Hooks/frame_pacing.h"
 #include "src/Render/renderer_switch.h"
@@ -15,6 +16,7 @@
 #include "src/settings.h"
 #include "src/steam_deck.h"
 #include "src/Test/test_server.h"
+#include "ui/skin_images.h"
 
 namespace band3::launcher {
 
@@ -179,6 +181,7 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     Environment env;
     env.steam_deck = steam_deck::IsSteamDeck();
     env.anchor = anchor;
+    env.imports_folder = GameImportsFolder();
     env.in_game = where == Where::kInGame;
     // the GPU was chosen before the launcher showed (Band3App::OnPreSetup)
     env.emulated_gpu_running = !render::sync_gpu::NativeOnly();
@@ -233,6 +236,14 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     // xinput is Windows only
     if (auto* f = facts_of("input_backend")) f->startup_forced = "sdl";
 #endif
+    // Rock Band 3 Deluxe in the game data, as the hub reads it (its version
+    // file); a folder whose archives don't open leaves its rows showing
+    {
+        const std::string set = rex::cvar::GetFlagByName("game_data_root");
+        const std::filesystem::path root = set.empty() ? paths.game_data_root : paths::Resolve(set, anchor);
+        const ui::GameFiles files(root);
+        if (files.HasArchives()) env.deluxe = files.Read("dx/locale/gen/dx_version.dtb").has_value();
+    }
     // the folder settings fall back to the folders the game would start with
     if (auto* f = facts_of("game_data_root")) f->path_default = paths.game_data_root;
     if (auto* f = facts_of("user_data_root")) f->path_default = paths.user_data_root;

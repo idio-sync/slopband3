@@ -7,6 +7,8 @@
 // is the writes folder's directory's.
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <rex/filesystem/file.h>
 
@@ -14,5 +16,14 @@ namespace band3::content {
 
 std::unique_ptr<rex::filesystem::IFile> MergedDirectory(std::unique_ptr<rex::filesystem::IFile> writes,
                                                         std::unique_ptr<rex::filesystem::IFile> data);
+
+// The same over any number of folders (game:\ with the content imports'
+// layers): `first`'s directory, listing its children, then each of `others`'
+// in order, a name already listed (any case) left out, and `hidden_in_last`
+// (any case) left out of the last of `others`' (the game data's imports
+// folder, which game:\ doesn't show).
+std::unique_ptr<rex::filesystem::IFile> MergedDirectory(
+    std::unique_ptr<rex::filesystem::IFile> first, std::vector<std::unique_ptr<rex::filesystem::IFile>> others,
+    std::vector<std::string> hidden_in_last);
 
 }  // namespace band3::content

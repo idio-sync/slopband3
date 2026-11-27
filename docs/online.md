@@ -160,7 +160,8 @@ joins its band, through [Liveless](#liveless-online-play) as any other join does
 [profile](settings.md#profiles) (the name others see in the list), then restart. **Rooms**
 can stay off. **Show this game on the LAN** (`lan_play_announce`) is on by default.
 
-**Hosting:** take your game online (**LAN Play** or **Play Online** in the overshell) and
+**Hosting:** take your game online (**Play Online** in the overshell, or **LAN Play** in the
+pause menu) and
 stay in the menus. LAN Play's list says on its top line whether others can join you ("Others
 on this network can join you as <name>"), or why not. While you're online with room in your band, band3 tells the network about
 your game once a second, under player 1's name. You don't have to pick Find Online Players.
@@ -173,12 +174,11 @@ others' games then.
 **To join a game:**
 
 1. Be in the menus, not in a song.
-2. Press Start for your overshell and pick **LAN Play**, right below **Play Online** (or
-   below **Online Options** once you're online). It takes your game online if it isn't and
+2. Open the pause menu (Escape, or **PC Menu** in your overshell) and pick **LAN Play** (with
+   Rooms on, it's **Rooms**, then **LAN GAMES**). It takes your game online if it isn't and
    opens the **LAN GAMES** list. Each game shows its player's name, how many are in the
-   band and its address. **F10**, **Rooms** in the pause menu (Escape) and **Online
-   Options** → **Invite Friends** open the same Rooms menu, where it's **LAN GAMES**; with
-   Rooms off, that menu is only the LAN's.
+   band and its address. **F10** and **Online Options** → **Invite Friends** open the same
+   Rooms menu.
 3. Pick the game. A banner at the top of the screen follows the join ("Going online to
    join...", "Joining host..."). With Rock Band 3 Deluxe the join needs its standard four
    slots, as [Rooms](#liveless-rooms-joining-by-code) does.
@@ -287,17 +287,21 @@ Central's goals) talked to Harmonix's Rock Central, which closed.
 [GoCentral](https://github.com/ihatecompvir/GoCentral) is a fan-run, open source replacement.
 
 **Setup:** name the profile player 1 starts with after yourself ([Profiles](settings.md#profiles)),
-turn on **Leaderboards and battles** (`gocentral`), set **Server** (`gocentral_address`) to
-the server you'll use, then restart, or do it in the [launcher](settings.md#the-launcher) and
-press Play. band3 then sends the game's Rock Central traffic to that server, as RB3Enhanced
-does on a console with Xbox Live blocked.
+turn on **Leaderboards and battles** (`gocentral`), then restart, or do it in the
+[launcher](settings.md#the-launcher) and press Play. **Server** (`gocentral_address`) is
+band3's own, `rockband.idiosynchronic.com`, unless you change it to one you run. band3
+sends the game's Rock Central traffic to that server, as RB3Enhanced does on a console with
+Xbox Live blocked.
 
-- band3 doesn't come with a server set. Use one you run yourself, from GoCentral's source, or
-  one whose operator has said band3 may connect. RBEnhanced's servers (GoCentral and Liveless
-  Rooms) are for RB3Enhanced on real consoles and the emulators they approve, and band3 is
-  neither: ask them before connecting to one.
+- To run your own, build GoCentral from its source; it needs a MongoDB database. RBEnhanced's
+  servers (GoCentral and Liveless Rooms) are for RB3Enhanced on real consoles and the
+  emulators they approve, and band3 is neither: ask them before connecting to one.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
-  logs in as you. band3 won't connect while player 1's profile is named "User", the first
-  profile's name until you change it.
+  logs in as you, posting scores and changing your bands and setlists. Pick a name nobody
+  else is likely to use. band3 won't connect while player 1's profile is named "User", the
+  first profile's name until you change it.
+- So that players can find each other, GoCentral gives your internet address (and your
+  address on your home network) to other players logged in to the same server, as Xbox Live
+  did.
 - To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Logging): the
   log then has each of the game's network calls and each step of its Rock Central login.

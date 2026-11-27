@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // The extra lag RB3 builds in per controller type, and band3's overrides of it.
@@ -61,5 +62,10 @@ std::optional<JoypadLag> JoypadLagFor(uint32_t type);
 
 // LagContext's names, "game", "video calibration", ...
 const char* LagContextName(int context);
+
+// From Hooks/joypad_lag.cpp, on the game thread: each type whose game lag
+// (kLagGame) a script moved off what the table was built with, and to what
+// (ms): Rock Band 3 Deluxe's Controller Input Offsets, set again at every start
+std::vector<std::pair<uint32_t, float>> ScriptMovedGameLags(uint8_t* base);
 
 }

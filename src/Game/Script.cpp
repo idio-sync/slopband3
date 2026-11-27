@@ -5,6 +5,7 @@
 #include <cstring>
 
 REX_EXTERN(RockCentralGateway__ExecuteConfig);
+REX_EXTERN(DataSetThis);
 
 namespace band3 {
 
@@ -31,6 +32,28 @@ void RunScript(PPCContext& ctx, uint8_t* base, const std::string& script) {
     RockCentralGateway__ExecuteConfig(call, base);
 
     memory->SystemHeapFree(text);
+}
+
+void RunScriptInMainDir(PPCContext& ctx, uint8_t* base, const std::string& script) {
+    RunScriptWithThis(ctx, base, 0, script);
+}
+
+void RunScriptWithThis(PPCContext& ctx, uint8_t* base, uint32_t object, const std::string& script) {
+    // DataSetThis(Hmx::Object*) -> the $this it replaces
+    PPCContext call{};
+    call.r1.u64 = ctx.r1.u32 - 0x100;
+    call.r13 = ctx.r13;
+    call.r3.u64 = object;
+    DataSetThis(call, base);
+    const uint32_t old_this = call.r3.u32;
+
+    RunScript(ctx, base, script);
+
+    call = PPCContext{};
+    call.r1.u64 = ctx.r1.u32 - 0x100;
+    call.r13 = ctx.r13;
+    call.r3.u64 = old_this;
+    DataSetThis(call, base);
 }
 
 }

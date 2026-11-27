@@ -1,0 +1,49 @@
+# Checks the overshell's character list in sections (character_sections.cpp).
+# With seed 21 a fresh profile's band has Big Smoke, who tops the list as the
+# player's character (Recent). Starts where boot.b3t leaves Rock Band 3 Deluxe:
+#   python tools/band3ctl.py --port 21151 launch --fresh -- --test_random_seed=21 "--favorite_characters=prefab_male01;prefab_isaac"
+#   python tools/band3ctl.py --port 21151 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21151 run tests/game/character_sections.b3t
+# The log has "Character sections:" with the rows and the sections' titles.
+# sections-top: Recent (Big Smoke), Favorites (Male 1, Isaac), then Rock Band 3.
+# Right jumps to the next section's first character, Left back to the start of
+# the section, then of the one before.
+
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 2s
+
+# the overshell's menu (Start), Characters
+press start
+sleep 1500ms
+press down
+sleep 400ms
+press down
+sleep 400ms
+press green
+sleep 2500ms
+screenshot sections-top
+press right
+sleep 600ms
+screenshot sections-right-1
+press right
+sleep 600ms
+screenshot sections-right-2
+press right
+sleep 600ms
+screenshot sections-right-3
+press down
+sleep 400ms
+press left
+sleep 600ms
+screenshot sections-left-start
+press left
+sleep 600ms
+screenshot sections-left-previous
+press red
+sleep 1s
+press red
+sleep 1s

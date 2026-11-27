@@ -79,6 +79,12 @@ inline std::atomic<uint32_t> g_world_period{0};
 
 inline uint32_t WorldPeriod() { return g_world_period.load(std::memory_order_relaxed); }
 
+// The guest address of the ProcCounter that paces the world (ProcCommands'
+// this, set by graphics.cpp every frame), 0 before the first: its count (+4)
+// is the frame into the period the next ProcCommands answers for, 0 for the
+// world-only frame that draws the world (char_physics.cpp)
+inline std::atomic<uint32_t> g_proc_counter{0};
+
 // ProcCounter's period and odd half-frame (+8, +12) as the frames between
 // world frames at most: the odd half-frame is added to the period at the
 // period's end and negated, so it's -1 while the longer one runs

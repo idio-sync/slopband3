@@ -8,8 +8,11 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
+#include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
+#include "src/Game/party_mode.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -62,7 +65,21 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             const OnlineHost& online = host_.online;
                             return (online.rooms_on && online.rooms_on()) || (online.lan_on && online.lan_on());
                         },
-                    .rooms = [this] { OpenRooms(true); },
+                    // LAN Play alone: its games, as the overshell's LAN Play did
+                    .lan_only =
+                        [this] {
+                            const OnlineHost& online = host_.online;
+                            return !(online.rooms_on && online.rooms_on()) && online.lan_on && online.lan_on();
+                        },
+                    .rooms =
+                        [this] {
+                            const OnlineHost& online = host_.online;
+                            if (!(online.rooms_on && online.rooms_on())) {
+                                OpenLanPlay(ui::OnlineClock::now(), true);
+                            } else {
+                                OpenRooms(true);
+                            }
+                        },
                     // the web page on this PC, at its RhythmVerse tab while that's on
                     .web_page_label =
                         []() -> std::string {
@@ -186,6 +203,7 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                                 CloseRooms();
                             }
                         },
+                    .go_online = [this] { return TakeOnlineForLan(ui::OnlineClock::now()); },
                     .back = [this] { CloseRooms(); },
                 });
 }
@@ -207,6 +225,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kSettings:
     case View::kVideos:
     case View::kCharacters:
+    case View::kPartyItems:
     case View::kRooms:
     case View::kProfiles:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
@@ -237,24 +256,25 @@ void InGameSettingsDialog::OpenRooms(bool from_pause) {
     REXLOG_INFO("Rooms menu: opened");
 }
 
-void InGameSettingsDialog::OpenLanPlay(ui::OnlineClock::time_point now) {
+bool InGameSettingsDialog::TakeOnlineForLan(ui::OnlineClock::time_point now) {
     const OnlineHost& online = host_.online;
-    if (!online.lan_on || !online.lan_on()) return;
     // as a join from the list goes online first: the overshell's Play Online,
     // which takes a moment, so the list's top line says it's on its way
-    bool going_online = false;
-    if (online.game_online && !online.game_online() && online.go_online) {
-        const std::string error = online.go_online();
-        REXLOG_INFO("LAN Play: taking the game online{}", error.empty() ? "" : ": " + error);
-        if (error.empty()) {
-            going_online = true;
-        } else {
-            banners_.Show({.key = "lan", .title = "LAN Play", .line = error, .error = true}, now);
-        }
-    }
+    if (!online.game_online || online.game_online() || !online.go_online) return false;
+    const std::string error = online.go_online();
+    REXLOG_INFO("LAN Play: taking the game online{}", error.empty() ? "" : ": " + error);
+    if (error.empty()) return true;
+    banners_.Show({.key = "lan", .title = "LAN Play", .line = error, .error = true}, now);
+    return false;
+}
+
+void InGameSettingsDialog::OpenLanPlay(ui::OnlineClock::time_point now, bool from_pause) {
+    const OnlineHost& online = host_.online;
+    if (!online.lan_on || !online.lan_on()) return;
+    const bool going_online = TakeOnlineForLan(now);
     if (screen_) screen_->CloseMeters();
     rooms_->ShowLan(view_ == View::kClosed, going_online);
-    rooms_from_pause_ = false;
+    rooms_from_pause_ = from_pause;
     SetView(View::kRooms);
     REXLOG_INFO("Rooms menu: opened on LAN games");
 }
@@ -289,8 +309,6 @@ void InGameSettingsDialog::PollOnline(ui::OnlineClock::time_point now) {
     }
     // the overshell's Invite Friends, pressed on the game thread
     if (online.rooms_requested && online.rooms_requested() && view_ != View::kRooms) OpenRooms(false);
-    // the overshell's LAN Play, likewise
-    if (online.lan_play_requested && online.lan_play_requested() && view_ == View::kClosed) OpenLanPlay(now);
 }
 
 void InGameSettingsDialog::SyncRequestBox(const discord_join::Status& status) {
@@ -484,7 +502,18 @@ void InGameSettingsDialog::EnsureModel() {
                     characters_->Show();
                     SetView(View::kCharacters);
                 },
+            .party_items =
+                [this] {
+                    party_items_->Show();
+                    SetView(View::kPartyItems);
+                },
             .restart = host_.restart,
+            .on_songs_added =
+                [](std::vector<std::filesystem::path> files) {
+                    std::thread([files = std::move(files)] {
+                        band3::content::AddLivePackages(files);
+                    }).detach();
+                },
         });
     videos_ = std::make_unique<ui::VideosScreen>(
         *skin_, ui::VideosHost{
@@ -517,7 +546,30 @@ void InGameSettingsDialog::EnsureModel() {
                         [this](const std::string& list) {
                             if (model_->Set("hidden_characters", list)) Save();
                         },
+                    .favorites = [this] { return model_->Value("favorite_characters"); },
+                    .set_favorites =
+                        [this](const std::string& list) {
+                            if (model_->Set("favorite_characters", list)) Save();
+                        },
                     .game_data_root = host_.game_data_root,
+                    .back =
+                        [this] {
+                            screen_->Show();
+                            SetView(View::kSettings);
+                        },
+                });
+    party_items_ = std::make_unique<ui::PartyItemsScreen>(
+        *skin_, ui::PartyItemsHost{
+                    .on = [this] { return AsBool(model_->Value("party_mode")); },
+                    .set_on =
+                        [this](bool on) {
+                            if (model_->Set("party_mode", on ? "true" : "false")) Save();
+                        },
+                    .list = [this] { return model_->Value("party_hidden_items"); },
+                    .set_list =
+                        [this](const std::string& list) {
+                            if (model_->Set("party_hidden_items", list)) Save();
+                        },
                     .back =
                         [this] {
                             screen_->Show();
@@ -640,9 +692,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             io.ClearInputKeys();
             io.ClearInputMouse();
         } else {
-            // the menu shortcut's chords, which the game can't see while it's blocked
-            const input::MenuShortcutAction chord =
-                shortcut_.Update(pads.chord_buttons, input::MenuShortcut::Clock::now());
+            // the menu shortcut's chords, which the game can't see while it's
+            // blocked; none while party mode hides PC Menu (Escape still works)
+            const bool chord_allowed =
+                party::ChordAllowed(party::Hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items)));
+            const input::MenuShortcutAction chord = shortcut_.Update(
+                chord_allowed ? pads.chord_buttons : uint16_t(0), input::MenuShortcut::Clock::now());
             if (chord == input::MenuShortcutAction::kPauseMenu) {
                 TogglePause();
             } else if (chord == input::MenuShortcutAction::kInstrumentLab && host_.open_instrument_lab) {
@@ -675,6 +730,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 characters_->Back();
             }
             if (view_ == View::kCharacters) characters_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kPartyItems) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                party_items_->Back();
+            }
+            if (view_ == View::kPartyItems) party_items_->Draw(io, pads.nav, true);
         } else if (view_ == View::kRooms) {
             if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
                 ImGui::GetFrameCount() > view_frame_ + 1) {

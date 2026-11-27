@@ -161,6 +161,21 @@ struct RasterOptions {
     // overlay samples per pixel (OverlaySamples): 2 is the game's
     // D3DMULTISAMPLE_2_SAMPLES, 4 smoother, 1 none
     uint32_t msaa = 2;
+    // native_fxaa: FXAA over the world's resolved picture, before the overlay
+    // (the GPU backend's enhance.hlsl; the CPU leaves it out)
+    bool fxaa = false;
+    // native_flare_occlusion: the frame's lens-flare tests measured against
+    // the world's depth for the window's frames (the GPU backend's
+    // enhance.hlsl; flare_tests.h)
+    bool flare_occlusion = false;
+    // native_less_banding: the world drawn into a 16-bit scene (the GPU
+    // backend's), and the composite and resolve dithered into the 8-bit
+    // picture (post.hlsl's mode.w)
+    bool less_banding = false;
+    // native_soft_shadows: shadow maps drawn at shadow_scale filtered over
+    // the game's texels, as soft as at its size (the GPU backend's
+    // mesh.hlsl, ShadeParams::flags.zw)
+    bool soft_shadows = false;
     // native_fill_window: the game's 16:9 edge in clip x and y (OverlayEdge).
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.

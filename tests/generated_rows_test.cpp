@@ -151,6 +151,20 @@ TEST_CASE("a new band3 setting shows without a table entry") {
     CHECK(Row(after.Rows(), "native_new_switch")->section == "Native renderer");
 }
 
+TEST_CASE("settings a screen of their own sets get no generated row") {
+    const std::vector<RegistryCvar> registry = {
+        Cvar("hidden_characters", "Band3/Game", ValueType::kString),
+        Cvar("favorite_characters", "Band3/Game", ValueType::kString),
+        Cvar("party_hidden_items", "Band3/Game", ValueType::kString),
+        Cvar("fast_start", "Band3/Game"),
+    };
+    const GeneratedRows rows(registry, kTable);
+    CHECK_FALSE(Row(rows.Rows(), "hidden_characters"));
+    CHECK_FALSE(Row(rows.Rows(), "favorite_characters"));
+    CHECK_FALSE(Row(rows.Rows(), "party_hidden_items"));
+    CHECK(Row(rows.Rows(), "fast_start"));
+}
+
 TEST_CASE("the table's own settings aren't generated again; the rest go to More settings") {
     const std::vector<RegistryCvar> registry = {
         Cvar("lang", "Band3/Game", ValueType::kString),
