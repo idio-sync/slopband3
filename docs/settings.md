@@ -315,6 +315,35 @@ there.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
 
+### Open and tap notes (experimental)
+
+Charts made for Clone Hero, YARG and Guitar Hero can have open notes and tap notes on guitar
+and bass, which Rock Band 3 doesn't have. With **Settings > Advanced > Custom songs >
+`open_and_tap_notes`** on, band3 plays them on `PART GUITAR` and `PART BASS` (not keys):
+
+- **Open notes** are strummed with no frets held. One that's a HOPO can also be hit by letting
+  go of every fret just before it, or strummed. Holding a fret when one comes is a miss, and
+  pressing one during an open note's sustain ends the sustain. Easy has none.
+- **Tap notes** are hit by fretting them, without strumming, whether or not the note before was
+  hit. They can be strummed too.
+
+A song only changes if its MIDI file has them, so Rock Band songs play as they always have.
+band3 reads them the ways those games do:
+
+| | How it's written |
+|---|---|
+| Open notes as notes | notes 95 (expert), 83 (hard) and 71 (medium), with an `[ENHANCED_OPENS]` text event on the track |
+| Open notes as sysex | every lone green note between `50 53 00 00 <difficulty> 01 01` and `50 53 00 00 <difficulty> 01 00` (difficulty `00` easy to `03` expert, `FF` all) |
+| Tap notes | the same sysex with `04` in place of `01`, or note 104 over the notes on every difficulty |
+
+An open note in a chord with fretted notes is left out of it. On the track an open note is the
+drums' kick bar across the middle and its sustain the yellow lane's; a tap looks like its
+lane's HOPO. A track with widgets named `gem_open.wid`, `gem_open_hopo.wid`,
+`gem_open_star.wid`, `gem_open_star_hopo.wid` or `gem_<colour>_tap.wid` (`gem_green_tap.wid`...)
+draws those instead. It's off while the band is online, where other players would have other
+notes, and applies to songs loaded after it's turned on. The log says what it found in each
+song (`Open and tap notes: ...`).
+
 ## Music videos
 
 <img src="images/music-video.jpg" alt="No One Knows played with Queens of the Stone Age's music video behind the highway, the band hidden: the video's own band in place of the venue" width="640">

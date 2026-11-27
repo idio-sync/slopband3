@@ -953,6 +953,17 @@ REXCVAR_DEFINE_STRING(listenbrainz_api_url, "https://api.listenbrainz.org",
     "ListenBrainz's API address, which scrobbling calls (listenbrainz_enabled)")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// Band3/Advanced/Custom songs
+
+REXCVAR_DEFINE_BOOL(open_and_tap_notes, false, "Band3/Advanced/Custom songs",
+    "Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero "
+    "charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held "
+    "(or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, "
+    "whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] "
+    "with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex "
+    "events, or note 104 for taps. Songs without any play as they always have. Not while the "
+    "band is online. Applies to songs loaded afterwards");
+
 // Band3/Advanced/Game code
 
 REXCVAR_DEFINE_BOOL(native_math, true, "Band3/Advanced/Game code",

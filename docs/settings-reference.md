@@ -552,6 +552,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `relaunch_wait_pid` | `0` | a whole number | Set by band3 when it relaunches itself (rb3e_relaunch_game): the new one waits for this process to close before starting. Cleared once it has *Read as band3 starts.* |
 | `settings_reference` | *(empty)* | text | Write the settings reference (docs/settings-reference.md: every setting, its default, values and description, from this build) to this file and quit without starting the game. tools/settings_reference.py runs it *Read as band3 starts.* |
 
+### Custom songs
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `open_and_tap_notes` | `false` | `true`, `false` | Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held (or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex events, or note 104 for taps. Songs without any play as they always have. Not while the band is online. Applies to songs loaded afterwards |
+
 ### Game code
 
 | Setting | Default | Takes | What it does |
