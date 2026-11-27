@@ -49,7 +49,8 @@
 // note in the middle lane, its sustain the yellow lane's, with the widget
 // gem_open.wid (gem_open_hopo.wid, gem_open_star.wid, gem_open_star_hopo.wid
 // for its HOPO and Overdrive looks) when the track has one, else the drums'
-// kick bar (gem_kick.wid, star_kick.wid). A tap as its lane's HOPO, or
+// kick bar (gem_kick.wid, star_kick.wid), which joins the track's
+// guitar_gems.grp to be drawn (DrawWithGuitarGems). A tap as its lane's HOPO, or
 // gem_<colour>_tap.wid when the track has it. No theme has those widgets yet.
 //
 // Off while the band is online: other players would have other notes.
@@ -76,6 +77,8 @@ extern "C" void __imp__Gem__AddRep(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__Gem__AddInstance(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemManager__GetWidgetName(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(ObjectDir__FindObject);
+REX_EXTERN(RndGroup__AddObject);
+REX_EXTERN(RTDynamicCast);
 
 namespace {
 
@@ -126,6 +129,10 @@ constexpr uint32_t kTrackGem_Hopo = 0x2F;    // bool
 constexpr uint32_t kTrackGem_Slots = 0x34;   // unsigned int
 // GemManager
 constexpr uint32_t kGemManager_TrackDir = 0x0;  // TrackDir*
+
+// RTTI type descriptors (default.xex TU5), for __RTDynamicCast
+constexpr uint32_t kType_Object = 0x82C649D4;    // Hmx::Object
+constexpr uint32_t kType_RndGroup = 0x82C6B580;  // RndGroup
 
 // how far above a hook's stack pointer its callers' temporaries can be
 constexpr uint32_t kStackReach = 0x10000;
@@ -293,6 +300,58 @@ bool TrackHas(PPCContext& ctx, uint8_t* base, uint32_t manager, uint32_t name) {
     const bool has = call.r3.u32 != 0;
     found.emplace(key, has);
     return has;
+}
+
+// A widget the track has (FindObject), or 0
+uint32_t TrackObject(PPCContext& ctx, uint8_t* base, uint32_t manager, uint32_t name) {
+    const uint32_t dir = manager ? REX_LOAD_U32(manager + kGemManager_TrackDir) : 0;
+    if (!dir || !name) return 0;
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = dir;
+    call.r4.u64 = name;
+    call.r5.u64 = 0;
+    ObjectDir__FindObject(call, base);
+    return call.r3.u32;
+}
+
+// A five-lane track draws its gem widgets through guitar_gems.grp
+// (tracksystem.milo); the drums' kick bar (gem_kick.wid, star_kick.wid) is only
+// in drum_gems.grp, which it never draws, so an open note's instances of it
+// would never show. The widget joins the track's own group: RndGroup::AddObject
+// appends it to the group's draws, and passes over one already there, so this
+// is the same each time. Widgets with no instances draw nothing, so the rest of
+// the track is as it was. A theme's own gem_open*.wid would be in the group
+// already.
+void DrawWithGuitarGems(PPCContext& ctx, uint8_t* base, uint32_t manager, uint32_t widget_name) {
+    // FindObject gives the Hmx::Object, a virtual base not at the RndGroup's
+    // start: the game's dynamic_cast finds the RndGroup AddObject wants
+    const uint32_t object =
+        TrackObject(ctx, base, manager, SymbolString(ctx, base, "guitar_gems.grp"));
+    uint32_t group = 0;
+    if (object) {
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = object;
+        call.r4.u64 = 0;
+        call.r5.u64 = kType_Object;
+        call.r6.u64 = kType_RndGroup;
+        call.r7.u64 = 0;
+        RTDynamicCast(call, base);
+        group = call.r3.u32;
+    }
+    const uint32_t widget = TrackObject(ctx, base, manager, widget_name);
+    if (!group || !widget) {
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true))
+            REXLOG_WARN("Open and tap notes: couldn't find guitar_gems.grp or {} in the track, "
+                        "so open notes may not show",
+                        GuestString(base, widget_name));
+        return;
+    }
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = group;
+    call.r4.u64 = widget;
+    call.r5.u64 = 0;  // appended
+    RndGroup__AddObject(call, base);
 }
 
 // the first of `names` the track has, as a Symbol string, or 0
@@ -629,6 +688,8 @@ extern "C" REX_FUNC(GemManager__GetWidgetName)
     else if (drawing.marks & model::kTap)
         widget = TapWidget(ctx, base, drawing.manager, type, slot);
     if (widget && name) {
+        // the drums' kick bar is only in their own gems group: drawn here too
+        if (drawing.marks & model::kOpen) DrawWithGuitarGems(ctx, base, drawing.manager, widget);
         REX_STORE_U32(name, widget);
         ctx.r3.u64 = 1;
         return;
