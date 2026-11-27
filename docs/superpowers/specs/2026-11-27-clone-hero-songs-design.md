@@ -1,7 +1,7 @@
 # Clone Hero and YARG songs: design
 
-Date: 2026-11-27. Status: draft, for review. The open questions at the end are the decisions
-still to be made.
+Date: 2026-11-27. Status: approved design; the choices made with the user are under
+Decisions at the end.
 
 ## Intent
 
@@ -78,7 +78,7 @@ use and Rock Band 3 doesn't have, are already played by band3 (`open_and_tap_not
 
 **Where conversion happens.**
 
-1. *Content Import's Python pipeline (recommended).* It already writes single-song STFS packages
+1. *Content Import's Python pipeline (chosen).* It already writes single-song STFS packages
    (`tools/content_import/stfs.py`, used by the Rock Band 1/2 disc songs), Xbox DXT textures
    (`gh/milo_writer.py`'s NumPy compressors), milos (`gh/milo_writer.py`), DTA text and MIDI
    timing (`games/songs.py`), and has runtime management, progress, cancel, per-item errors,
@@ -94,12 +94,13 @@ use and Rock Band 3 doesn't have, are already played by band3 (`open_and_tap_not
 
 **The audio encoder (approach 1).**
 
-- *`soundfile` (libsndfile) wheels (recommended to try first):* one pinned dependency that
+- *`soundfile` (libsndfile) wheels (decided, subject to the spike):* one pinned dependency that
   decodes Ogg Vorbis, Opus, MP3, WAV and FLAC, and encodes Ogg Vorbis. libsndfile is
   LGPL-2.1, downloaded into the runtime, not in the repository. To confirm in a spike: that it
   writes a single Vorbis stream with Rock Band's channel counts (up to 16), and its speed.
 - *A small native helper* built with band3 (libvorbis encode, FFmpeg decode), which the Python
-  pipeline runs: no new wheel, but a new binary and libvorbis in band3's build.
+  pipeline runs: no new wheel, but a new binary and libvorbis in band3's build. The fallback if
+  the spike finds `soundfile` can't write Rock Band 3's channel counts, or is too slow.
 
 ## What the player sees
 
@@ -107,14 +108,16 @@ use and Rock Band 3 doesn't have, are already played by band3 (`open_and_tap_not
   the content scan finds new or changed songs; the game takes each package in as it does a
   downloaded song (`AddLivePackages`), at the Music Library's next refresh.
 - **Settings > Content Import** gets a **Clone Hero and YARG songs** entry: how many were found,
-  converted, and left out (each with its reason), with Rebuild all.
+  converted, and left out (each with its reason), with Rebuild all and Pause (for a library of
+  thousands dropped in at once; paused, found songs wait, and the entry says how many).
 - The first time a Clone Hero song is found and the runtime isn't there, band3 asks once (as
   Content Import does) before downloading it. Saying no leaves the songs out, says so on that
   entry, and asks again only from there.
 - **Settings > Gameplay > Clone Hero and YARG charts** already has *Open and tap notes*; it
   stays a separate choice, as it changes how the notes play.
 - A Clone Hero song that is the same song as one the player has (same name and artist, or a
-  conversion of an official song) is listed by the web page's Duplicates as any other copy.
+  conversion of an official song) is converted and listed by the web page's Duplicates as any
+  other copy, where the player can set either aside. Neither is left out on its own.
 
 ## How it's built
 
@@ -162,10 +165,13 @@ use and Rock Band 3 doesn't have, are already played by band3 (`open_and_tap_not
    - `vocal_parts`, `drum_bank`, `game_origin` `clonehero`, and `encoding utf8`.
 
    The shortname is `ch_` plus 12 hex digits of the song's hash, and the `song_id` a number
-   folded from the same hash into a range kept for these songs. Should two songs ever land on
-   the same id, the later one is left out with a reason.
+   folded from the same hash into 2,100,000,000-2,147,483,647, the top of the positive range.
+   The hash is of the chart and the metadata, so a rebuild gives the same id. Before a package
+   is written its id is checked against the player's library (the inventory's ids). Should it
+   meet another song's, or another converted song's, the later one is left out with a reason,
+   and never takes over the other's scores.
 5. **Audio.** Decode every stem and resample to 44.1 kHz. Lay the channels out as Rock Band does:
-   - drums (one stereo pair in v1, `drums_1`-`_4` mixed into it), then bass, guitar (with
+   - drums (one stereo pair, `drums_1`-`_4` mixed into it, with `[mix <d> drums0]`), then bass, guitar (with
      `rhythm` mixed in when there's no bass track to give it to), vocals, keys, the rest (`song`),
      and crowd.
    - pad every stem to the longest, apply `delay`, and encode to one Ogg Vorbis stream.
@@ -188,8 +194,9 @@ nothing needs a restart. A failed or cancelled conversion leaves no package (wri
 - Search RhythmVerse's Clone Hero/YARG uploads beside the Rock Band 3 ones (its API for them to
   be found from its own pages, as for Rock Band 3's).
 - Download into a content folder, then convert as above. Downloads are often zip, rar or 7z,
-  on hosts `file_hosts.h` may not handle. Zip fits `src/Net/zip_reader.h` once it reads what
-  these zips use; rar and 7z need a library (libarchive, BSD) or stay out.
+  on hosts `file_hosts.h` may not handle. Archives are read with libarchive (BSD), added to
+  band3's build for this slice: zip (zip64 included), rar (RAR5 too) and 7z, rather than
+  stretching `src/Net/zip_reader.h`, which reads only what band3's own packages use.
 
 ## Testing
 
@@ -220,17 +227,26 @@ nothing needs a restart. A failed or cancelled conversion leaves no package (wri
    First playable release: `notes.mid` folders.
 4. `notes.chart`.
 5. `.sng`.
-6. RhythmVerse: search, then downloads and zip; rar and 7z if decided.
+6. RhythmVerse: search, then downloads and archives (libarchive).
 
-## Open questions
+## Decisions
 
-1. **Encoder:** the `soundfile` wheel in Content Import's runtime, or a native helper built with
-   band3?
-2. **Automatic or asked:** convert songs as soon as the scan finds them, or only after the player
-   starts it on the Content Import entry?
-3. **Drums audio:** one stereo drum pair (simple, v1), or keep `drums_1`-`_4` apart for Rock
-   Band 3's drum mixes (more channels, closer to the source)?
-4. **Song ids:** which range to keep for these songs, so they don't meet customs' ids.
-5. **RhythmVerse archives:** zip only, or rar and 7z too (a new library)?
-6. **Duplicates:** list a Clone Hero copy of a song the player has as a duplicate (default), or
-   leave it out?
+Made with the user on 2026-11-27:
+
+1. **Encoder:** the `soundfile` (libsndfile) wheel in Content Import's runtime, which decodes
+   every format these songs use and encodes Ogg Vorbis, with no change to band3's build. The
+   spike checks one stream of up to 16 channels and its speed; if it fails, a native helper
+   (libvorbis and band3's FFmpeg) takes its place.
+2. **Automatic:** songs are converted as soon as the scan finds them, once the player has said
+   yes to the runtime download, so a song dropped in a content folder simply appears. The
+   Content Import entry can pause it and rebuild everything.
+3. **Drums audio:** one stereo pair, `drums_1`-`_4` mixed into it. Rock Band 3's split drum mixes
+   mostly change the sound around fills, and a miss mutes the whole kit either way; separate
+   channels can come later without changing anything else.
+4. **Song ids:** a hash folded into 2,100,000,000-2,147,483,647 (about 47 million ids), stable
+   across rebuilds, checked against the player's library before a package is written; a song
+   whose id is taken is left out with a reason.
+5. **RhythmVerse archives:** libarchive from the start of that slice, for zip, rar and 7z, since
+   zip alone would leave many uploads unopenable.
+6. **Duplicates:** a Clone Hero copy of a song the player has is converted and listed by the
+   Duplicates view, where either copy can be set aside; nothing is left out silently.
