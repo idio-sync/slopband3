@@ -14,6 +14,15 @@
 // into a picture, then the crowd's cards from it (SetMatAndCameraLod); the
 // crowd's lod (a venue's, 0 to 2) picks which of three: 256x512, 128x256 or
 // 64x128, made once for every crowd. While it draws, its lod reads 0.
+//
+// force_reflection_detail: WorldReflection::DrawShowing (shiny floors) sets
+// the characters on its lod_chars list to LOD 1 (DoLOD(1), inlined:
+// Character::SetLodType), draws the reflection, then sets them back to -1.
+// While a reflection draws, Character::DrawLod's LOD 1 for a character held
+// there is 0 when the character last drew at 0 (its mLastLod: the camera's own
+// view's, DrawLodOrShadow's store of the reflection's undone after), so a
+// member drawn at full detail is reflected at full detail; one drawn at 1 or 2
+// keeps the game's 1.
 
 #include <rex/hook.h>
 #include <rex/logging.h>
@@ -21,6 +30,17 @@
 #include "generated/band3_init.h"
 #include "src/Hooks/detail.h"
 #include "src/settings.h"
+
+namespace {
+
+// Character: the LOD it last drew at, and its forced one (-1 none)
+constexpr uint32_t kChar_LastLod = 0x1EC;
+constexpr uint32_t kChar_ForceLod = 0x1F0;
+
+// WorldReflection::DrawShowing's on this thread
+thread_local int t_reflecting = 0;
+
+}  // namespace
 
 extern "C" void __imp__BandCharacter__ComputeScreenSize(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(BandCharacter__ComputeScreenSize)
@@ -51,3 +71,27 @@ void EndCrowdDraw(uint8_t* base, uint32_t crowd, int32_t had) {
 }
 
 }  // namespace band3::detail
+
+extern "C" void __imp__WorldReflection__DrawShowing(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(WorldReflection__DrawShowing)
+{
+    t_reflecting++;
+    __imp__WorldReflection__DrawShowing(ctx, base);
+    t_reflecting--;
+}
+
+// Character::DrawLod(this, int lod), a Character's own `this`
+extern "C" void __imp__Character__DrawLod(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(Character__DrawLod)
+{
+    const uint32_t me = ctx.r3.u32;
+    if (t_reflecting == 0 || ctx.r4.s32 != 1 || !REXCVAR_GET(force_reflection_detail) ||
+        static_cast<int32_t>(REX_LOAD_U32(me + kChar_ForceLod)) != 1) {
+        __imp__Character__DrawLod(ctx, base);
+        return;
+    }
+    const uint32_t last = REX_LOAD_U32(me + kChar_LastLod);
+    if (last == 0) ctx.r4.u64 = 0;
+    __imp__Character__DrawLod(ctx, base);
+    REX_STORE_U32(me + kChar_LastLod, last);
+}
