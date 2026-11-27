@@ -650,9 +650,14 @@ extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
 // shape its pooled BandCharacter last had: the skeleton's when fresh, else the
 // last stock head's, either gender's. Native view captures showed male
 // characters' eyes 0.9 in low and their lids torn under a female head's shape.
-// Such a character gets its gender's neutral shape here (the head clips' "base",
-// what BandHeadShaper gives sliders at 0.5), the rest tools/gh2 and tools/gh3
-// bind the Guitar Hero characters against.
+// A character band3's converters made (tools/gh2, gh3, ghwt, bl, content_import:
+// the ones with a gen/<name>.lengths sidecar) gets its gender's neutral shape
+// here (the head clips' "base", what BandHeadShaper gives sliders at 0.5), the
+// rest they bind against. Every other headless prefab (glTFMilo customs made
+// for RB3Enhanced, Rock Band 3 Deluxe's) is left as the game leaves it, as on
+// the Xbox 360: those were bound against skeleton.milo's rest, and the neutral
+// shape put a male's eyes 0.49 in forward of it (out of the face), a female's
+// 0.9 in lower.
 extern "C" REX_FUNC(BandCharacter__DeformHead) {
     const uint32_t self = ctx.r3.u32;
     __imp__BandCharacter__DeformHead(ctx, base);
@@ -664,6 +669,8 @@ extern "C" REX_FUNC(BandCharacter__DeformHead) {
     call.r5.u64 = 0;
     ObjectDir__Find_RndMesh(call, base);
     if (call.r3.u32) return;  // the game shaped it
+    const char* name = CustomCharacterOf(base, self);
+    if (!name || !CharacterSidecar(name)) return;  // not one of band3's: as the game leaves it
     const char* gender = GuestStr(base, Load32(base, self + kBandCharacter_Gender));
     const bool female = gender && std::strcmp(gender, "female") == 0;
     const uint32_t head = Load32(base, female ? kHeadShaperFemale : kHeadShaperMale);
