@@ -7,6 +7,7 @@
 // (visualizer_styles.h).
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -323,6 +324,92 @@ TEST_CASE("a palette is the album art's strongest colours, lifted") {
     REQUIRE(small.size == 8);
     CHECK(small.At(0, 0).r > 0.5f);
     CHECK(small.At(7, 0).b > 0.5f);
+}
+
+namespace {
+
+double MeanLuma(const Picture& p) {
+    double sum = 0;
+    for (const Rgb& c : p.pixels) sum += 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+    return p.pixels.empty() ? 0 : sum / double(p.pixels.size());
+}
+
+// a dark grey cover, as a black-and-white photo is: a gradient from 8 to 72
+std::vector<uint8_t> DarkCover(int w, int h) {
+    std::vector<uint8_t> rgba(size_t(w) * h * 4);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            uint8_t* p = &rgba[(size_t(y) * w + size_t(x)) * 4];
+            p[0] = p[1] = p[2] = uint8_t(8 + 64 * (x + y) / (w + h - 2));
+            p[3] = 255;
+        }
+    }
+    return rgba;
+}
+
+}  // namespace
+
+TEST_CASE("album art is levelled: a dark cover lifted, its blacks kept, a bright one not darkened") {
+    const int w = 64, h = 64;
+    const std::vector<uint8_t> dark = DarkCover(w, h);
+    Picture art = ShrinkPicture(dark.data(), w, h, 32);
+    const double before = MeanLuma(art);
+    REQUIRE(before < 0.2);
+    LevelPicture(art);
+    CHECK(MeanLuma(art) >= 0.35);
+    float darkest = 1, brightest = 0;
+    for (const Rgb& c : art.pixels) {
+        darkest = std::min(darkest, c.r);
+        brightest = std::max(brightest, c.r);
+    }
+    CHECK(darkest < 0.1f);     // still black where it was blackest
+    CHECK(brightest > 0.9f);   // its range stretched to white
+    for (const Rgb& c : art.pixels) CHECK(c.r == doctest::Approx(c.g));  // still grey
+
+    // a bright, colourful cover: no darker than it was
+    std::vector<uint8_t> bright(size_t(w) * h * 4);
+    for (int i = 0; i < w * h; i++) {
+        bright[size_t(i) * 4 + 0] = uint8_t(120 + (i % 7) * 18);
+        bright[size_t(i) * 4 + 1] = uint8_t(60 + (i % 5) * 30);
+        bright[size_t(i) * 4 + 2] = 200;
+        bright[size_t(i) * 4 + 3] = 255;
+    }
+    Picture colourful = ShrinkPicture(bright.data(), w, h, 32);
+    const double colourful_before = MeanLuma(colourful);
+    LevelPicture(colourful);
+    CHECK(MeanLuma(colourful) >= colourful_before - 0.02);
+
+    // a flat cover (one colour) has no range to stretch: it stays one colour,
+    // lifted, never divided by nothing
+    std::vector<uint8_t> flat(size_t(w) * h * 4, 40);
+    Picture one = ShrinkPicture(flat.data(), w, h, 8);
+    const Rgb was = one.At(0, 0);
+    LevelPicture(one);
+    CHECK(std::isfinite(one.At(3, 3).r));
+    CHECK(one.At(3, 3).r >= was.r);
+    CHECK(one.At(3, 3).r == doctest::Approx(one.At(0, 7).r));
+}
+
+TEST_CASE("the album art look shows a dark cover, not a dark smudge") {
+    const int w = 64, h = 64;
+    const std::vector<uint8_t> dark = DarkCover(w, h);
+    Picture art = ShrinkPicture(dark.data(), w, h, 32);
+    LevelPicture(art);
+    const Palette palette = PaletteFor("song");
+    FrameInputs in;
+    in.palette = &palette;
+    in.art = &art;
+    in.band_shown = true;  // the dimmest case: the band in front
+    in.t = 20;
+    Renderer r;
+    band3::video::RgbFrame frame;
+    r.Render(Style::kAlbumArt, in, 160, 90, frame);
+    double sum = 0;
+    for (const uint32_t px : frame.pixels)
+        sum += (0.3 * (px >> 16 & 0xFF) + 0.59 * (px >> 8 & 0xFF) + 0.11 * (px & 0xFF)) / 255.0;
+    // was about 0.03 for such a cover (0.42 of it, under the band's 0.75 and
+    // the highways' dimming)
+    CHECK(sum / double(frame.pixels.size()) > 0.12);
 }
 
 TEST_CASE("lyrics are drawn in band3's font") {

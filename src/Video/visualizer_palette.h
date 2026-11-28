@@ -45,4 +45,12 @@ struct Picture {
 };
 Picture ShrinkPicture(const uint8_t* rgba, int width, int height, int size);
 
+// The album art look's levels: the picture's range stretched to black and
+// white (its darkest and brightest 2% left out; the black point only from
+// near black, so a pale cover is never darkened), then, for a dark cover, its
+// mid-tones lifted (a gamma, which keeps black black and white white) until
+// its average reaches the look's. A bright cover only gets the stretch; a
+// one-colour one only the lift.
+void LevelPicture(Picture& picture);
+
 }

@@ -51,8 +51,9 @@ constexpr float kScreenAspect = 16.0f / 9.0f;
 // the widest the looks are drawn at before they're scaled up to the planes:
 // soft light scales up well, and a frame takes a few milliseconds
 constexpr uint32_t kDrawWidth = 480;
-// the album art's size for the album art look: small, so it's soft enlarged
-constexpr int kArtSize = 48;
+// the album art's size for the album art look: half the cover's 256, soft
+// enlarged but still the cover
+constexpr int kArtSize = 128;
 // how fast a note's flare falls, a second
 constexpr double kHitFall = 7.0, kDrumFall = 9.0;
 // the lyrics' font's baked size
@@ -326,6 +327,7 @@ private:
             if (const auto image = http::DecodeXboxBitmap(*art)) {
                 data.palette = PaletteFromImage(image->rgba.data(), image->width, image->height, song);
                 data.art = ShrinkPicture(image->rgba.data(), image->width, image->height, kArtSize);
+                LevelPicture(data.art);
             }
         }
         data.genre = genre;
