@@ -34,8 +34,15 @@ std::vector<std::filesystem::path> RestoreMissingCaches(const std::filesystem::p
         const fs::path package = profile.path() / title / type / name;
         if (!fs::is_directory(package, ec)) continue;
         const fs::path cache = package / name;
-        if (fs::exists(cache, ec) || ec) continue;
-        std::ofstream out(cache, std::ios::binary);
+        // a cache shorter than the empty one is cut short (written as the
+        // machine went down), which the game fails to read just the same
+        const bool exists = fs::exists(cache, ec);
+        if (ec) continue;
+        if (exists) {
+            const auto size = fs::is_regular_file(cache, ec) ? fs::file_size(cache, ec) : 0;
+            if (ec || size >= kEmptyCache.size()) continue;
+        }
+        std::ofstream out(cache, std::ios::binary | std::ios::trunc);
         out.write(kEmptyCache.data(), kEmptyCache.size());
         out.close();
         if (out) written.push_back(cache);

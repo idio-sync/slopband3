@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string>
 #include <vector>
 #include "src/Game/song_cache_files.h"
 
@@ -60,10 +61,12 @@ TEST_CASE("a song cache with its file is left alone") {
     TempRoot root;
     const fs::path package = root.path / "B13EBABEBABEBABE" / "45410914" / "00000001" / "rbdxcache";
     fs::create_directories(package);
-    std::ofstream(package / "rbdxcache", std::ios::binary) << "songs";
+    // a cache with songs, past the empty one's 32 bytes
+    const std::string songs = std::string(1, '\x0d') + std::string(63, 's');
+    std::ofstream(package / "rbdxcache", std::ios::binary) << songs;
 
     CHECK(RestoreMissingCaches(root.path, "45410914", "00000001", "rbdxcache").empty());
-    CHECK(Contents(package / "rbdxcache") == std::vector<char>{'s', 'o', 'n', 'g', 's'});
+    CHECK(Contents(package / "rbdxcache") == std::vector<char>(songs.begin(), songs.end()));
 }
 
 TEST_CASE("every profile folder is looked in, and no package is fine") {
@@ -79,4 +82,27 @@ TEST_CASE("every profile folder is looked in, and no package is fine") {
     // no package: the game makes one, and its first cache, itself
     CHECK_FALSE(fs::exists(root.path / "E000000000000002" / "45410914" / "00000001"));
     CHECK(RestoreMissingCaches(root.path / "missing", "45410914", "00000001", "songcache").empty());
+}
+
+TEST_CASE("a song cache cut short gets the empty cache, and a whole one is kept") {
+    TempRoot root;
+    const fs::path package = root.path / "B13EBABEBABEBABE" / "45410914" / "00000001" / "rbdxcache";
+    fs::create_directories(package);
+    // 2026-11-27: the Deck froze while the game rewrote it, leaving 0 bytes,
+    // and every start after scanned the whole library
+    std::ofstream(package / "rbdxcache", std::ios::binary).close();
+    REQUIRE(fs::file_size(package / "rbdxcache") == 0);
+
+    const auto written = RestoreMissingCaches(root.path, "45410914", "00000001", "rbdxcache");
+    REQUIRE(written.size() == 1);
+    std::vector<char> expected(32, 0);
+    expected[0] = 0x0d;
+    CHECK(Contents(package / "rbdxcache") == expected);
+    // the empty cache itself is whole: left alone from then on
+    CHECK(RestoreMissingCaches(root.path, "45410914", "00000001", "rbdxcache").empty());
+
+    // shorter than the empty cache is cut short too
+    std::ofstream(package / "rbdxcache", std::ios::binary) << std::string(31, '\x0d');
+    CHECK(RestoreMissingCaches(root.path, "45410914", "00000001", "rbdxcache").size() == 1);
+    CHECK(Contents(package / "rbdxcache") == expected);
 }

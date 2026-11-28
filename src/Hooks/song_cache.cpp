@@ -136,7 +136,8 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
         file_name.assign(raw, strnlen(raw, kFileNameLength));
         content_type = *rex::memory::GuestPtr<rex::be<uint32_t>*>(base, data + kContentData_Type);
     }
-    // a song cache package whose cache file went: the game fails to read it and
+    // a song cache package whose cache file went, or was cut short (the
+    // machine going down as the game rewrote it): the game fails to read it and
     // never writes a cache to it again, so every start would scan the whole
     // library. It gets the empty cache a new profile starts with, which the
     // game reads, then writes the full one once it has scanned.
@@ -147,8 +148,9 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
             for (const auto& path : RestoreMissingCaches(runtime->user_data_root(),
                                                           Hex(kernel->title_id()),
                                                           Hex(content_type), file_name)) {
-                REXLOG_INFO("Song cache: {} was missing; wrote an empty one, so the game "
-                            "writes it again after this scan", rex::path_to_utf8(path));
+                REXLOG_INFO("Song cache: {} was missing or cut short; wrote an empty one, so "
+                            "the game writes it again after this scan",
+                            rex::path_to_utf8(path));
             }
         }
     }
