@@ -233,6 +233,27 @@ class TracksAndEventsTest(unittest.TestCase):
         self.assertEqual([n.start for n in conv.midi.track("PART GUITAR").notes], [960])
 
 
+class BrokenTicksTest(unittest.TestCase):
+    def test_ticks_past_ten_digits_are_skipped(self):
+        chart = ch.parse_chart(make_chart({"ExpertSingle": ["768 = N 0 0", "123456789012345 = N 1 0"]}))
+        self.assertEqual([t for t, _, _ in chart.sections["ExpertSingle"]], [768])
+
+    def test_a_chart_of_days_is_refused_with_a_reason(self):
+        data = make_chart({"ExpertSingle": ["768 = N 0 0", "9999999999 = N 1 0"]})
+        with self.assertRaises(ValueError) as ctx:
+            clonehero.prepare_chart("notes.chart", data, {})
+        self.assertIn("hours", str(ctx.exception))
+
+    def test_tempo_changes_at_odd_ticks_keep_their_times(self):
+        sync = ["0 = TS 4", "0 = B 120000"] + [f"{1 + 97 * i} = B {120000 if i % 2 else 187500}" for i in range(1, 301)]
+        last = 1 + 97 * 301
+        conv = ch.convert_chart(make_chart({"ExpertSingle": [f"{last} = N 0 0"]}, sync=sync))
+        tm = m.TempoMap.from_track(480, conv.midi.tracks[0])
+        exact = m.TempoMap(192, [(0, 500_000)] + [(1 + 97 * i, 500_000 if i % 2 else 320_000) for i in range(1, 301)])
+        note = conv.midi.track("PART GUITAR").notes[0]
+        self.assertAlmostEqual(tm.ms(note.start), exact.ms(last), delta=0.5)
+
+
 class PrepareTest(unittest.TestCase):
     def test_prepare_chart_end_to_end(self):
         data = make_chart({"ExpertSingle": GUITAR, "ExpertDoubleBass": ["1536 = N 0 0"]}, offset=-2,

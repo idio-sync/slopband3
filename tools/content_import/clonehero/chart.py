@@ -58,11 +58,13 @@ import re
 
 from . import ini as ini_mod
 from .midi import (
+    MAX_TEMPO,
     Midi,
     Note,
     Track,
     fix_overlaps,
     phase_shift_sysex,
+    rescaled_tempos,
     tempo_event,
     text_event,
     time_signature_event,
@@ -119,7 +121,8 @@ class ChartConversion:
 # --- parsing -----------------------------------------------------------------
 
 _SECTION = re.compile(r"^\s*\[(.+?)\]\s*$")
-_EVENT = re.compile(r"^\s*(\d+)\s*=\s*([A-Za-z]+)\s*(.*?)\s*$")
+# ticks past ten digits (days of song at any resolution) are no chart's: such a line is skipped
+_EVENT = re.compile(r"^\s*(\d{1,10})\s*=\s*([A-Za-z]+)\s*(.*?)\s*$")
 _NAMED = re.compile(r"^\s*([^=]+?)\s*=\s*(.*?)\s*$")
 
 
@@ -217,16 +220,19 @@ def _tempo_track(chart: ChartFile, scale: _Scale) -> Track:
     track = Track()
     tempos: dict[int, int] = {}
     sigs: dict[int, tuple[int, int]] = {}
+    source_tempos: dict[int, int] = {}  # at the chart's own ticks
     for tick, code, values in chart.sync:
         if code == "B":
             milli_bpm = _int(values, 0)
             if milli_bpm > 0:
-                tempos[scale(tick)] = round(60_000_000_000 / milli_bpm)
+                source_tempos[tick] = max(1, min(MAX_TEMPO, round(60_000_000_000 / milli_bpm)))
         elif code == "TS":
             numerator = _int(values, 0, 4)
             exponent = _int(values, 1, 2) if len(values) > 1 else 2
             if numerator > 0:
                 sigs[scale(tick)] = (min(numerator, 255), max(0, min(exponent, 6)))
+    # each change keeps its time at 480 ticks, though its tick is rounded
+    tempos.update(rescaled_tempos(sorted(source_tempos.items()), scale.resolution, TPQ, scale))
     tempos.setdefault(0, 500_000)
     sigs.setdefault(0, (4, 2))
     for tick, tempo in sorted(tempos.items()):

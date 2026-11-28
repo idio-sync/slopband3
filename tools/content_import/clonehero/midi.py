@@ -384,6 +384,52 @@ class TempoMap:
         return self.tempos[max(0, bisect_right(self.ticks, tick) - 1)]
 
 
+MAX_TEMPO = 0xFFFFFF  # the most a tempo event's three bytes hold
+
+
+def rescaled_tempos(tempos: list[tuple[int, int]], src_tpq: int, dst_tpq: int, scale) -> list[tuple[int, int]]:
+    """A tempo map moved from src_tpq to dst_tpq, as (tick, us per quarter) at the new ticks.
+
+    `scale` maps an old tick to its new (rounded) tick, as the notes are moved. Rounding each
+    change's tick on its own moves it a little in time, and the error before it carries into
+    everything after it; here each span's tempo is set so every change lands at the time it had,
+    the microseconds lost to whole-number tempos carried into the next span. The last span keeps
+    its tempo. Changes that land on one new tick become the later one.
+    """
+    old = TempoMap(src_tpq, tempos)
+    # each new tick: the last old change that lands on it
+    at: dict[int, int] = {}
+    for i, tick in enumerate(old.ticks):
+        at[scale(tick)] = i
+    new_ticks = sorted(at)
+    out: list[tuple[int, int]] = []
+    elapsed = old.us[at[new_ticks[0]]] if new_ticks else 0.0  # the time the first one keeps
+    for k, tick in enumerate(new_ticks):
+        i = at[tick]
+        if k + 1 == len(new_ticks):
+            out.append((tick, old.tempos[i]))
+            break
+        nxt = new_ticks[k + 1]
+        target = old.us[at[nxt]]  # when the next change came
+        span = nxt - tick
+        tempo = round((target - elapsed) * dst_tpq / span)
+        tempo = max(1, min(MAX_TEMPO, tempo))
+        elapsed += tempo * span / dst_tpq
+        out.append((tick, tempo))
+    return out
+
+
+def beat_count(tpq: int, sigs: list[tuple[int, int, int]], end: int) -> int:
+    """How many beats beat_grid would give, without making them."""
+    total = 0
+    for i, (tick, _, exp) in enumerate(sigs):
+        stop = min(sigs[i + 1][0] if i + 1 < len(sigs) else end, end)
+        if stop > tick:
+            step = max(1, (tpq * 4) // (1 << exp))
+            total += -(-(stop - tick) // step)
+    return total
+
+
 def tempo_changes(track: Track) -> list[tuple[int, int]]:
     return [
         (e.tick, int.from_bytes(e.body()[:3], "big"))

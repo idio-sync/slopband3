@@ -207,6 +207,12 @@ def texts_of(data, name):
     return [(t, x) for t, x in m.parse(data).track(name).texts()]
 
 
+def expert(notes):
+    """Expert's notes (95-102) and the shared markers; the others are copies of it
+    when a chart has Expert alone."""
+    return [n for n in notes if n.pitch >= 95]
+
+
 class RescaleTest(unittest.TestCase):
     def test_192_to_480_keeps_every_time(self):
         tempos = ((0, 500_000), (768, 400_000), (1153, 612_345))
@@ -220,18 +226,40 @@ class RescaleTest(unittest.TestCase):
         self.assertEqual(after.format, 1)
         ta = m.TempoMap.from_track(480, after.tracks[0])
         src = sorted(before.track("PART GUITAR").notes, key=lambda n: n.start)
-        dst = sorted(after.track("PART GUITAR").notes, key=lambda n: n.start)
+        dst = sorted(expert(after.track("PART GUITAR").notes), key=lambda n: n.start)
         self.assertEqual(len(src), len(dst))
         for a, b in zip(src, dst):
             self.assertEqual(a.pitch, b.pitch)
             self.assertAlmostEqual(tb.ms(a.start), ta.ms(b.start), delta=1.0)
-        self.assertEqual(sorted(us for _, us in m.tempo_changes(after.tracks[0])), sorted(us for _, us in tempos))
+        # the same tempos, give or take what keeps each change at its time
+        got = sorted(us for _, us in m.tempo_changes(after.tracks[0]))
+        for g, want in zip(got, sorted(us for _, us in tempos)):
+            self.assertAlmostEqual(g / want, 1.0, delta=0.002)
+        self.assertEqual(len(got), len(tempos))
         self.assertEqual(check_midi(fixed.data), [])
+
+    def test_many_tempo_changes_at_odd_ticks_dont_drift(self):
+        # 400 changes at odd 192nds, alternating 120 and 187.5 BPM: rounding each
+        # change's tick on its own (the old way) drifts by many milliseconds
+        tempos = [(0, 500_000)] + [(1 + 97 * i, 500_000 if i % 2 else 320_000) for i in range(1, 401)]
+        last = 1 + 97 * 401
+        data = ch_midi(192, [part("PART GUITAR", [(last, last + 10, 96)])], tempos=tempos)
+        fixed = fix_midi(data, min_lead_in_ms=0)
+        before = m.TempoMap(192, tempos)
+        after = m.parse(fixed.data)
+        ta = m.TempoMap.from_track(480, after.tracks[0])
+        note = expert(after.track("PART GUITAR").notes)[0]
+        self.assertAlmostEqual(ta.ms(note.start), before.ms(last), delta=0.5)
+        # and every change lands where it was, in time
+        for tick, _ in tempos:
+            self.assertAlmostEqual(ta.ms((tick * 960 + 192) // 384), before.ms(tick), delta=0.5)
+        rounded = m.TempoMap(480, [((t * 960 + 192) // 384, us) for t, us in tempos])
+        self.assertGreater(abs(rounded.ms(note.start) - before.ms(last)), 5.0)  # what this fixes
 
     def test_480_input_is_unchanged_in_ticks(self):
         notes = [(4800, 4900, 96), (5280, 5300, 98)]
         fixed = fix_midi(ch_midi(480, [part("PART BASS", notes)]), min_lead_in_ms=0)
-        got = [(n.start, n.pitch) for n in m.parse(fixed.data).track("PART BASS").notes]
+        got = [(n.start, n.pitch) for n in expert(m.parse(fixed.data).track("PART BASS").notes)]
         self.assertEqual(got, [(4800, 96), (5280, 98)])
 
 
@@ -329,7 +357,7 @@ class TracksTest(unittest.TestCase):
         drums = m.parse(fixed.data).track("PART DRUMS")
         at = {}
         for n in drums.notes:
-            if n.pitch < 110:
+            if 95 <= n.pitch < 110:
                 at.setdefault(n.start, set()).add(n.pitch)
         for n in drums.notes:  # a tom marker covers a run of its lane's notes
             if n.pitch >= 110:
@@ -348,7 +376,7 @@ class TracksTest(unittest.TestCase):
         notes = [(1920, 2500, 96), (2400, 2600, 96), (2400, 2450, 97), (2400, 2700, 97)]
         fixed = fix_midi(ch_midi(480, [part("PART GUITAR", notes)]), min_lead_in_ms=0)
         self.assertEqual(check_midi(fixed.data), [])
-        got = sorted((n.start, n.end, n.pitch) for n in m.parse(fixed.data).track("PART GUITAR").notes)
+        got = sorted((n.start, n.end, n.pitch) for n in expert(m.parse(fixed.data).track("PART GUITAR").notes))
         # as a MIDI reader pairs them: a re-strike ends the note that is on,
         # and a note-off ends the oldest note of its pitch
         self.assertEqual(got, [(1920, 2400, 96), (2400, 2450, 97), (2400, 2500, 96)])
@@ -362,7 +390,7 @@ class LeadInTest(unittest.TestCase):
         midi = m.parse(fixed.data)
         self.assertEqual(fixed.lead_in_ms, 2000.0)
         self.assertEqual(fixed.audio_shift_ms, 2300.0)
-        self.assertEqual([n.start for n in midi.track("PART GUITAR").notes], [480 + 1920, 960 + 1920])
+        self.assertEqual([n.start for n in expert(midi.track("PART GUITAR").notes)], [480 + 1920, 960 + 1920])
         self.assertAlmostEqual(fixed.first_note_ms, 2500.0)
         self.assertEqual(check_midi(fixed.data), [])
 
@@ -395,6 +423,87 @@ class OpenTapRoundTripTest(unittest.TestCase):
         fixed = fix_midi(ch_midi(192, [guitar]), min_lead_in_ms=0)
         gems = game_gems(fixed.data, "PART GUITAR")
         self.assertEqual([marks for _, _, marks in gems[3]], [K_OPEN, K_TAP])
+
+
+class ReviewFixesTest(unittest.TestCase):
+    def test_expert_alone_is_copied_to_the_empty_difficulties(self):
+        notes = [(1920, 1980, 95), (2400, 2460, 96), (2400, 2460, 101), (2880, 2940, 100)]
+        guitar = part("PART GUITAR", notes, texts=[(0, "[ENHANCED_OPENS]")])
+        fixed = fix_midi(ch_midi(480, [guitar]), min_lead_in_ms=0)
+        self.assertEqual(check_midi(fixed.data), [])
+        got = {(n.start, n.pitch) for n in m.parse(fixed.data).track("PART GUITAR").notes}
+        for d in range(3):
+            base = 60 + 12 * d
+            # open (Easy's is a green), green with its force HOPO marker, orange
+            self.assertIn((1920, base if d == 0 else base - 1), got)
+            self.assertIn((2400, base), got)
+            self.assertIn((2400, base + 5), got)
+            self.assertIn((2880, base + 4), got)
+        self.assertTrue(any("copied from the difficulty above" in x for x in fixed.notes))
+
+    def test_a_charted_difficulty_is_kept_and_only_empty_ones_are_filled(self):
+        notes = [(1920, 1980, 96), (1920, 1980, 72)]  # Expert green, Medium green; Hard and Easy empty
+        fixed = fix_midi(ch_midi(480, [part("PART BASS", notes)]), min_lead_in_ms=0)
+        got = sorted(n.pitch for n in m.parse(fixed.data).track("PART BASS").notes)
+        self.assertEqual(got, [60, 72, 84, 96])  # Hard from Expert, Easy from Medium
+
+    def test_drums_copy_pads_not_the_double_kick(self):
+        notes = [(1920, 1980, 96), (1920, 1980, 97), (2400, 2460, 95)]
+        fixed = fix_midi(ch_midi(480, [part("PART DRUMS", notes)]), {"pro_drums": "True"}, min_lead_in_ms=0)
+        got = {n.pitch for n in m.parse(fixed.data).track("PART DRUMS").notes if n.pitch < 110}
+        self.assertEqual(got, {95, 96, 97, 84, 85, 72, 73, 60, 61})
+
+    def test_4lane_notes_mid_drums_are_toms(self):
+        notes = [(1920, 1980, 96), (1920, 1980, 98), (2400, 2460, 99), (2880, 2940, 100)]
+        fixed = fix_midi(ch_midi(480, [part("PART DRUMS", notes)]), min_lead_in_ms=0)
+        self.assertEqual(fixed.drum_kind, "4lane")
+        drums = m.parse(fixed.data).track("PART DRUMS")
+        markers = {n.pitch: (n.start, n.end) for n in drums.notes if n.pitch in (110, 111, 112)}
+        self.assertEqual(set(markers), {110, 111, 112})
+        self.assertLessEqual(markers[110][0], 1920)
+        self.assertGreater(markers[110][1], 1920)
+        self.assertLessEqual(markers[112][0], 2880)
+        self.assertGreater(markers[112][1], 2880)
+        self.assertEqual(check_midi(fixed.data), [])
+        # a pro chart (tom markers of its own, or pro_drums) is left as it is
+        pro = fix_midi(ch_midi(480, [part("PART DRUMS", notes)]), {"pro_drums": "True"}, min_lead_in_ms=0)
+        self.assertFalse(any(n.pitch in (110, 111, 112) for n in m.parse(pro.data).track("PART DRUMS").notes))
+
+    def test_a_song_of_hours_is_refused_before_beat_is_made(self):
+        notes = [(1920, 1980, 96), (480 * 2 * 60 * 60 * 3, 480 * 2 * 60 * 60 * 3 + 10, 96)]  # 3 h at 120 BPM
+        with self.assertRaises(ValueError) as ctx:
+            fix_midi(ch_midi(480, [part("PART GUITAR", notes)]), min_lead_in_ms=0)
+        self.assertIn("hours", str(ctx.exception))
+        # a tempo too fast to be a song: few hours, too many beats
+        fast = ch_midi(480, [part("PART GUITAR", [(1920, 1980, 96), (480 * 300_000, 480 * 300_000 + 10, 96)])],
+                       tempos=((0, 1000),))
+        with self.assertRaises(ValueError) as ctx:
+            fix_midi(fast, min_lead_in_ms=0)
+        self.assertIn("broken", str(ctx.exception))
+
+    def test_lead_in_moves_lyrics_but_not_track_setup(self):
+        vocals = part("PART VOCALS", [(480, 560, 60), (480, 700, 105)])
+        vocals.events.append(m.meta_event(0, m.META_LYRIC, m.encode_text("First")))
+        guitar = part("PART GUITAR", [(480, 560, 96)], texts=[(0, "[ENHANCED_OPENS]"), (0, "[idle]")])
+        drums = part("PART DRUMS", [(480, 560, 96)], texts=[(0, "[mix 3 drums0]")])
+        fixed = fix_midi(ch_midi(480, [guitar, drums, vocals]))
+        self.assertEqual(fixed.lead_in_ms, 2000.0)
+        midi = m.parse(fixed.data)
+        lyrics = [e.tick for e in midi.track("PART VOCALS").events if e.meta_type == m.META_LYRIC]
+        self.assertEqual(lyrics, [1920])
+        gtexts = dict((x, t) for t, x in midi.track("PART GUITAR").texts())
+        self.assertEqual(gtexts["[ENHANCED_OPENS]"], 0)
+        self.assertEqual(gtexts["[idle]"], 1920)
+        self.assertIn((0, "[mix 3 drums0]"), texts_of(fixed.data, "PART DRUMS"))
+
+    def test_vocal_percussion_is_the_solo_word(self):
+        vocals = part("PART VOCALS", [(1920, 2000, 60), (2400, 2410, 96), (2880, 3000, 103)])
+        fixed = fix_midi(ch_midi(480, [part("PART GUITAR", [(1920, 1980, 96), (1900, 2400, 103)]), vocals]),
+                         {"multiplier_note": "116"}, min_lead_in_ms=0)
+        self.assertEqual(fixed.solos, ["guitar", "vocal_percussion"])
+        plain = fix_midi(ch_midi(480, [part("PART VOCALS", [(1920, 2000, 60), (2880, 3000, 103)])]),
+                         min_lead_in_ms=0)
+        self.assertEqual(plain.solos, [])
 
 
 class MidiCheckTest(unittest.TestCase):

@@ -65,10 +65,12 @@ from .midi import (
     TempoMap,
     Track,
     bar_ticks,
+    beat_count,
     beat_grid,
     fix_overlaps,
     next_beat,
     parse,
+    rescaled_tempos,
     serialize,
     tempo_event,
     text_event,
@@ -79,6 +81,8 @@ from .midi import (
 
 TPQ = 480
 MIN_LEAD_IN_MS = 2450.0
+MAX_SONG_MS = 2 * 3_600_000  # longer is refused: a broken chart, not a song
+MAX_BEATS = 200_000          # two hours at 1,600 beats a minute
 END_PAD_TICKS = TPQ  # [end] at least a beat after the last note ends
 
 FIVE_FRET = ("PART GUITAR", "PART BASS", "PART KEYS")
@@ -94,6 +98,7 @@ DTA_PART = {"PART GUITAR": "guitar", "PART BASS": "bass", "PART DRUMS": "drum", 
 
 SOLO = 103
 STAR_POWER = 116
+VOCAL_PERCUSSION = (96, 97)  # PART VOCALS' percussion notes, shown and hidden
 FILLS = range(120, 125)
 
 
@@ -126,13 +131,32 @@ def _rescale(midi: Midi, tpq: int = TPQ) -> None:
     def scale(tick: int) -> int:
         return (tick * tpq * 2 + src) // (2 * src)
 
+    # the tempo map (in any track), its tempos set again so each change keeps its time
+    tempos = [(e.tick, int.from_bytes(e.body()[:3], "big")) for t in midi.tracks for e in t.events
+              if e.meta_type == META_TEMPO and len(e.body()) >= 3]
+    tempos = [(tick, us) for tick, us in tempos if us > 0]
+    exact = dict(rescaled_tempos(tempos, src, tpq, scale))
+    first_tempo_track = None
     for track in midi.tracks:
         for note in track.notes:
             start = scale(note.start)
             note.end = max(start + 1, scale(note.end))
             note.start = start
+        events = []
         for event in track.events:
+            if event.meta_type == META_TEMPO:
+                if first_tempo_track is None:
+                    first_tempo_track = track
+                continue  # made again below
             event.tick = scale(event.tick)
+            events.append(event)
+        track.events = events
+    if first_tempo_track is None and midi.tracks:
+        first_tempo_track = midi.tracks[0]
+    if first_tempo_track is not None:
+        # one per new tick (0 too: the first span's tempo may have been set again)
+        for tick, us in sorted(exact.items()):
+            first_tempo_track.events.append(tempo_event(tick, us))
     midi.tpq = tpq
 
 
@@ -232,6 +256,17 @@ def _fix_drums(drums: Track, meta: dict[str, str], notes: list[str]) -> str:
             drums.notes = [n for n in drums.notes if n.pitch not in (65, 77, 89, 101)]
             notes.append(f"dropped {len(fifth)} 5th-lane drum notes on a 4-lane chart")
         kind = "pro" if (toms or pro) else "4lane"
+        if kind == "4lane":
+            # Clone Hero's 4-lane drums are all pads; Rock Band 3 reads yellow, blue
+            # and green without tom markers as cymbals on pro drums
+            decisions: dict[int, dict[int, bool]] = {2: {}, 3: {}, 4: {}}
+            for n in drums.notes:
+                if 60 <= n.pitch <= 100 and (n.pitch - 60) % 12 in decisions:
+                    decisions[(n.pitch - 60) % 12][n.start] = True
+            for pitch, start, end in tom_marker_spans(decisions):
+                drums.notes.append(Note(start, end, pitch))
+            if any(decisions.values()):
+                notes.append("4-lane drums: yellow, blue and green marked as toms")
     # mix events: one stereo drum pair
     have_start: set[int] = set()
     events = []
@@ -269,6 +304,43 @@ def _fix_star_power(track: Track, meta: dict[str, str], notes: list[str]) -> Non
             notes.append(f"{track.name}: 103 read as Star Power")
 
 
+def _fill_difficulties(track: Track, notes: list[str]) -> None:
+    """A difficulty with no gems gets the next one up's, as they are (no reduction):
+    Rock Band 3 offers every difficulty of a part, and an empty one plays no notes.
+    Gems, opens and forcing markers are copied; drums take the four pads and kick."""
+    drums = track.name == "PART DRUMS"
+    # offsets from a difficulty's base pitch that belong to it
+    offsets = range(0, 5) if drums else range(-1, 7)
+    by_d: dict[int, list[Note]] = {}
+    for n in track.notes:
+        for d in range(4):
+            if n.pitch - (60 + 12 * d) in offsets:
+                by_d.setdefault(d, []).append(n)
+                break
+    lowest = 0 if drums else -1  # an open note is a gem too
+    has_gems = {d for d, ns in by_d.items() if any(lowest <= n.pitch - (60 + 12 * d) <= 4 for n in ns)}
+    if not has_gems:
+        return
+    filled = []
+    for d in (2, 1, 0):
+        if d in has_gems:
+            continue
+        src = min((s for s in has_gems if s > d), default=None)
+        if src is None:
+            continue
+        shift = 12 * (src - d)
+        for n in by_d.get(src, []):
+            if not drums or 0 <= n.pitch - (60 + 12 * src) <= 4:
+                track.notes.append(Note(n.start, n.end, n.pitch - shift, n.velocity, n.channel))
+        by_d[d] = [Note(n.start, n.end, n.pitch - shift) for n in by_d.get(src, [])]
+        has_gems.add(d)
+        filled.append(d)
+    if filled:
+        names = {0: "Easy", 1: "Medium", 2: "Hard", 3: "Expert"}
+        notes.append(f"{track.name}: no notes on {', '.join(names[d] for d in sorted(filled))}, "
+                     "copied from the difficulty above")
+
+
 def _fix_easy_opens(track: Track) -> None:
     if not any(_plain(text) == "enhanced_opens" for _, text in track.texts()):
         return
@@ -283,6 +355,24 @@ def _fix_easy_opens(track: Track) -> None:
     track.notes = kept
 
 
+# meta events that set a track up rather than happen in the music: they stay at
+# tick 0 when the lead-in moves everything else (text ones only when they're one
+# of _SETUP_TEXT)
+_SETUP_META = (0x00, 0x02, 0x04, 0x20, 0x21, 0x54, 0x59, 0x7F)
+_SETUP_TEXT = re.compile(r"^\[?\s*(mix[ _]\d[ _]drums\d\w*|enhanced_opens|enable_chart_dynamics)\s*\]?$",
+                         re.IGNORECASE)
+
+
+def _stays_at_zero(event) -> bool:
+    if event.tick != 0 or not event.is_meta:
+        return False
+    if event.meta_type in _SETUP_META:
+        return True
+    if event.meta_type == META_TEXT:
+        return bool(_SETUP_TEXT.match((event.text or "").strip()))
+    return False  # lyrics, markers, cues and other text happen in the music
+
+
 def _insert_lead_in(midi: Midi, tempo_track: Track, ticks: int) -> None:
     for event in tempo_track.events:
         if event.tick > 0:
@@ -294,7 +384,7 @@ def _insert_lead_in(midi: Midi, tempo_track: Track, ticks: int) -> None:
             note.start += ticks
             note.end += ticks
         for event in track.events:
-            if event.tick > 0 or not event.is_meta:
+            if not _stays_at_zero(event):
                 event.tick += ticks
 
 
@@ -415,6 +505,9 @@ def fix_midi(
     for name in FIVE_FRET:
         if name in kept:
             _fix_star_power(kept[name], meta, notes)
+    for name in FIVE_FRET + ("PART DRUMS",):
+        if name in kept:
+            _fill_difficulties(kept[name], notes)
     for name in OPEN_TAP_PARTS:
         if name in kept:
             _fix_easy_opens(kept[name])
@@ -465,6 +558,12 @@ def fix_midi(
         audio_end = tempo.tick(audio_length_ms + audio_shift_ms)
         desired = max(desired, math.ceil(audio_end))
     end_tick = next_beat(TPQ, sigs, desired)
+    # a broken tempo map or tick can make a song of days; refused before BEAT is made
+    if tempo.ms(end_tick) > MAX_SONG_MS:
+        raise ValueError(f"the chart runs {tempo.ms(end_tick) / 3_600_000:.1f} hours (more than "
+                         f"{MAX_SONG_MS // 3_600_000}): its notes or tempos are broken")
+    if beat_count(TPQ, sigs, end_tick) > MAX_BEATS:
+        raise ValueError("the chart's tempo map is broken (too many beats)")
     _fix_events(events, parts, first_tick, end_tick, sigs, notes)
     beat = _beat_track(sigs, end_tick)
 
@@ -483,8 +582,12 @@ def fix_midi(
     harm2 = "HARM2" in kept and any(36 <= n.pitch <= 84 for n in kept["HARM2"].notes)
     harm3 = "HARM3" in kept and any(36 <= n.pitch <= 84 for n in kept["HARM3"].notes)
     vocal_parts = 0 if not vocal_notes else (3 if harm2 and harm3 else 2 if harm2 else 1)
-    solos = [DTA_PART[n] for n in ("PART GUITAR", "PART BASS", "PART DRUMS", "PART KEYS", "PART VOCALS")
+    # songs.dta's solo list: the parts with solo markers, and vocal_percussion (Rock
+    # Band's word for it) when the vocals have percussion notes, which count as a solo
+    solos = [DTA_PART[n] for n in ("PART GUITAR", "PART BASS", "PART DRUMS", "PART KEYS")
              if n in kept and any(note.pitch == SOLO for note in kept[n].notes)]
+    if vocal_notes and any(note.pitch in VOCAL_PERCUSSION for note in kept["PART VOCALS"].notes):
+        solos.append("vocal_percussion")
     end_ms = tempo.ms(end_tick)
     beats = end_tick / TPQ
     return FixedMidi(
