@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
@@ -30,9 +31,6 @@ namespace {
 // shouldn't keep the Music Library refreshing (the downloads' rescans are
 // once a minute too, song_downloads.cpp's LocalFiles)
 constexpr auto kAddEvery = std::chrono::seconds(60);
-// how long the songs in band3's packages may take to read, for the converter's
-// duplicate check, before the cache of the last run's is used
-constexpr auto kLibraryWait = std::chrono::minutes(5);
 
 // leaked, as live_content's Scan: a conversion thread may still be stopping
 // when band3 quits
@@ -81,11 +79,23 @@ std::string WriteFile(const fs::path& path, std::string_view text) {
 }
 
 // the songs in the player's library, but not band3's conversions (the converter
-// knows its own from its manifest), for its duplicate check
-ci::ExistingSongs Library(const fs::path& user_data) {
+// knows its own from its manifest), for its duplicate check. Waits for the
+// packages' songs to be read however long that takes (a big library on a slow
+// drive), rather than check against none; nullopt if conversion stops first.
+std::optional<ci::ExistingSongs> Library(const fs::path& user_data, const std::atomic<bool>& cancel) {
+    std::vector<PackageSongs> packages;
+    for (;;) {
+        PackageSongsSnapshot snapshot = CurrentPackageSongs();
+        if (!snapshot.status.reading) {
+            packages = std::move(snapshot.packages);
+            break;
+        }
+        if (cancel.load()) return std::nullopt;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
     ci::ExistingSongs songs;
     const std::string own = Utf8(SongsFolder(user_data));
-    for (const PackageSongs& package : PackageSongsNow(kLibraryWait)) {
+    for (const PackageSongs& package : packages) {
         if (package.path.starts_with(own)) continue;
         for (const DtaSong& song : package.songs) {
             if (song.song_id != 0) songs.song_ids.insert(song.song_id);
@@ -244,7 +254,13 @@ void RunOnce(const fs::path& user_data, const std::vector<fs::path>& folders) {
         s.total = int(plan.convert.size());
         s.item.clear();
     });
-    const std::string skip_problem = WriteFile(SkipSongsPath(user_data), ci::FormatSkipSongsJson(Library(user_data)));
+    const auto library = Library(user_data, service.cancel);
+    if (!library) {
+        Update([](Status& s) { s.converting = false; });
+        if (ReadSettings(user_data).paused) Update([](Status& s) { s.blocker = Blocker::kPaused; });
+        return;
+    }
+    const std::string skip_problem = WriteFile(SkipSongsPath(user_data), ci::FormatSkipSongsJson(*library));
     const std::string songs_problem = WriteFile(RequestPath(user_data), FormatSongsJson(plan.convert));
     if (!skip_problem.empty() || !songs_problem.empty()) {
         const std::string why = skip_problem.empty() ? songs_problem : skip_problem;
@@ -386,13 +402,28 @@ void PrepareAtStartup(const fs::path& user_data, const std::vector<fs::path>& co
     if (user_data.empty()) return;
     std::error_code ec;
     if (!fs::is_directory(Folder(user_data), ec)) return;
+    // another band3's converter may be writing packages into this folder now
+    const ConvertLock lock(user_data);
+    if (!lock.held()) {
+        REXLOG_WARN("Clone Hero songs: another band3 is converting into {}, so nothing there is deleted now",
+                    Utf8(Folder(user_data)));
+        return;
+    }
     Settings settings = ReadSettings(user_data);
-    Manifest manifest = ReadManifest(user_data);
+    bool manifest_read = false;
+    Manifest manifest = ReadManifest(user_data, &manifest_read);
+    if (!manifest_read) {
+        REXLOG_WARN("Clone Hero songs: {} couldn't be read; packages no entry names are kept",
+                    Utf8(ManifestPath(user_data)));
+    }
     // changed songs' old packages go only when they'll be converted again now
     const auto artifact = ci::PinnedRuntimeForCurrentPlatform();
     const bool converting = !settings.paused && artifact && ci::FindInstalledPython(user_data, *artifact) &&
                             ci::FindScriptsParent(rex::filesystem::GetExecutableFolder());
-    const StartupPlan plan = PlanStartup(manifest, content_folders, converting, settings.rebuild_pending);
+    StartupPlan plan = PlanStartup(manifest, content_folders, converting, settings.rebuild_pending);
+    // a package a stopped converter wrote but didn't record: deleted before the
+    // game lists it, and its song is converted again
+    plan.remove_strays = manifest_read;
     size_t removed = 0;
     const std::string problem = ApplyStartup(user_data, manifest, plan, &removed);
     if (!problem.empty()) REXLOG_WARN("Clone Hero songs: {}", problem);
@@ -403,7 +434,8 @@ void PrepareAtStartup(const fs::path& user_data, const std::vector<fs::path>& co
             REXLOG_WARN("Clone Hero songs: {}", err);
         }
     } else if (!plan.drop.empty() || removed) {
-        REXLOG_INFO("Clone Hero songs: {} gone from the content folders and {} changed: {} files deleted",
+        REXLOG_INFO("Clone Hero songs: {} gone from the content folders and {} changed: {} files deleted (with "
+                    "unfinished or unrecorded packages)",
                     plan.orphans, plan.changed, removed);
     }
 }

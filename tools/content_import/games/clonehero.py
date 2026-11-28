@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import traceback
 from typing import Callable
 
@@ -38,7 +39,10 @@ from ..clonehero import milo as milo_mod
 from ..clonehero import mogg as mogg_mod
 from ..stfs import write_package
 
-RECIPE_VERSION = 1
+# 2: tempo changes keep their times through the 480-tick rescale, empty difficulties
+# get the one above's notes, 4-lane notes.mid drums marked as toms, lyrics move
+# with the lead-in, vocal_percussion in the solo list
+RECIPE_VERSION = 2
 SCHEMA_VERSION = 1
 GAME = "clonehero"
 MANIFEST = "clonehero_manifest.json"
@@ -119,9 +123,13 @@ class SongFiles:
             raise SongError(f"{stored} in the .sng is damaged ({exc})") from exc
 
     def source_for_audio(self, name: str):
-        """A path (folder) or the bytes (.sng) for the audio decoder."""
+        """A path (folder), or for a .sng something that opens the stem as a stream,
+        so stems are read as they're decoded rather than all at once."""
         stored = self.find(name)
-        return self.paths[stored] if self._sng is None else self.read(stored)
+        if self._sng is None:
+            return self.paths[stored]
+        sng = self._sng
+        return lambda: sng.open(stored)
 
     def close(self):
         if self._sng is not None:
@@ -328,7 +336,21 @@ def manifest_entry(result: SongResult, size: int, mtime: int) -> dict:
     }
 
 
+# a package the player set aside (band3's Duplicates): X.setaside, or X.setaside-next
+# until the next start does it; still converted, so not built again
+SET_ASIDE_SUFFIXES = (".setaside", ".setaside-next")
+
+
+def package_kept(out_dir: Path, package: str) -> bool:
+    """The package is there, or set aside by the player."""
+    path = out_dir / package
+    return path.is_file() or any(Path(str(path) + s).is_file() for s in SET_ASIDE_SUFFIXES)
+
+
 def up_to_date(entry: dict | None, size: int, mtime: int, out_dir: Path) -> bool:
+    """Converted from the song as it is now. A failed song isn't tried again until it
+    changes; a skipped one (its id another song's) is looked at again every run, as the
+    other song may be gone."""
     if not entry:
         return False
     if entry.get("size") != size or entry.get("mtime") != mtime:
@@ -336,8 +358,8 @@ def up_to_date(entry: dict | None, size: int, mtime: int, out_dir: Path) -> bool
     if entry.get("recipe_version") != RECIPE_VERSION:
         return False
     if entry.get("status") == "built":
-        return bool(entry.get("package")) and (out_dir / entry["package"]).is_file()
-    return entry.get("status") in ("failed", "skipped")
+        return bool(entry.get("package")) and package_kept(out_dir, entry["package"])
+    return entry.get("status") == "failed"
 
 
 # ------------------------------------------------------------------ the command
@@ -394,6 +416,16 @@ def run(
     out_dir = Path(out_dir)
     songs_dir = out_dir / SONGS_DIR
     songs_dir.mkdir(parents=True, exist_ok=True)
+    lock = ConvertLock(out_dir / LOCK_FILE)
+    if not lock.acquire():
+        raise ConverterBusy("another band3 is converting Clone Hero songs into this user data folder")
+    try:
+        return _run_locked(songs, out_dir, songs_dir, skip_ids, skip_shortnames, jobs, emit)
+    finally:
+        lock.release()
+
+
+def _run_locked(songs, out_dir: Path, songs_dir: Path, skip_ids, skip_shortnames, jobs: int, emit) -> dict:
     _clean_parts(songs_dir)
     manifest_path = out_dir / MANIFEST
     manifest = load_manifest(manifest_path)
@@ -413,33 +445,65 @@ def run(
     emit({"stage": "start", "game": GAME, "total": total})
     counts = {"built": 0, "failed": 0, "skipped": 0}
     done = 0
+    # the manifest is written every few songs or seconds and at the end, not after each
+    # song (thousands of songs would rewrite it thousands of times); a package written
+    # since the last write has no entry if the run is stopped, and band3 deletes such
+    # packages at its next start, so the song is converted again
+    unsaved = 0
+    last_save = time.monotonic()
+
+    def save(force: bool = False):
+        nonlocal unsaved, last_save
+        if not unsaved or (not force and unsaved < SAVE_EVERY_SONGS
+                           and time.monotonic() - last_save < SAVE_EVERY_SECONDS):
+            return
+        try:
+            save_manifest(manifest_path, manifest)
+            unsaved = 0
+            last_save = time.monotonic()
+        except OSError as exc:  # tried again with the next song, and at the end
+            print(f"clonehero: couldn't write {manifest_path}: {exc}", file=sys.stderr)
 
     def finish(result: SongResult, size: int, mtime: int, *, record: bool = True):
-        nonlocal done
+        nonlocal done, unsaved
         done += 1
         if record:
             entries[result.source] = manifest_entry(result, size, mtime)
-            save_manifest(manifest_path, manifest)
+            unsaved += 1
+            save()
         counts[result.status] = counts.get(result.status, 0) + 1
         emit(_song_events(result))
         emit({"stage": "progress", "game": GAME, "done": done, "total": total, "item": result.source})
 
+    try:
+        _convert_all(songs, out_dir, entries, skip_ids, skip_names, ours, ours_names, jobs, finish)
+    finally:
+        save(force=True)
+    emit({"stage": "done", "game": GAME, **counts})
+    return counts
+
+
+def _convert_all(songs, out_dir: Path, entries: dict, skip_ids, skip_names, ours, ours_names, jobs, finish):
+    # every song this converter has built claims its id and shortname, for its own
+    # source: another song with either is skipped and never overwrites its package
+    # (whether or not that song is in this run)
+    claimed_ids: dict[int, str] = {}
+    claimed_names: dict[str, str] = {}
+    for src, e in entries.items():
+        if e.get("status") == "built" and e.get("song_id") and e.get("shortname"):
+            claimed_ids[int(e["song_id"])] = src
+            claimed_names[str(e["shortname"]).lower()] = src
+
     # songs already converted as they are now; then the ids each of the others will take,
     # in order, so two copies of one song settle the same way however many jobs run
     todo = []
-    claimed_ids: dict[int, str] = {}
-    claimed_names: dict[str, str] = {}
     for song in songs:
         source = str(song.get("source", ""))
         kind = str(song.get("kind", "folder"))
         size = int(song.get("size", 0) or 0)
         mtime = int(song.get("mtime", 0) or 0)
         if up_to_date(entries.get(source), size, mtime, out_dir):
-            e = entries[source]
-            if e.get("status") == "built":
-                claimed_ids[int(e.get("song_id", 0))] = source
-                claimed_names[str(e.get("shortname", "")).lower()] = source
-            finish(_result_from_entry(source, e), size, mtime, record=False)
+            finish(_result_from_entry(source, entries[source]), size, mtime, record=False)
             continue
         todo.append((source, kind, size, mtime))
 
@@ -472,7 +536,7 @@ def run(
         for source, kind, size, mtime, tids, tnames in plans:
             finish(convert_song(source, kind, out_dir, tids, tnames), size, mtime)
     else:
-        with ProcessPoolExecutor(max_workers=min(jobs, len(plans))) as pool:
+        with ProcessPoolExecutor(max_workers=min(jobs, len(plans)), initializer=end_with_parent) as pool:
             futures = [(pool.submit(convert_song, source, kind, str(out_dir), tids, tnames), source, kind, size, mtime)
                        for source, kind, size, mtime, tids, tnames in plans]
             # report in the order given (each waits on its own song)
@@ -483,8 +547,80 @@ def run(
                     result = SongResult(source, kind, "failed", f"the converter stopped on it ({type(exc).__name__})")
                 finish(result, size, mtime)
 
-    emit({"stage": "done", "game": GAME, **counts})
-    return counts
+
+# ------------------------------------------------------------------ one converter at a time
+
+LOCK_FILE = "convert.lock"
+SAVE_EVERY_SONGS = 10
+SAVE_EVERY_SECONDS = 5.0
+
+
+class ConverterBusy(Exception):
+    """Another converter (another band3) holds the folder's lock."""
+
+
+class ConvertLock:
+    """An exclusive lock on <out>/convert.lock, held while converting. The operating
+    system lets go of it when the process ends, however it ends, so a stale lock file
+    is never in the way. band3 (clonehero_songs.h's ConvertLock) takes the same lock
+    before deleting packages at its start: byte 0 locked with LockFile on Windows,
+    flock elsewhere."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._file = None
+
+    def acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        f = open(self.path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt  # noqa: PLC0415
+
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl  # noqa: PLC0415
+
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        self._file = f
+        return True
+
+    def release(self) -> None:
+        if self._file is None:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt  # noqa: PLC0415
+
+                self._file.seek(0)
+                msvcrt.locking(self._file.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        self._file.close()  # closing lets go of flock too
+        self._file = None
+
+
+def end_with_parent() -> None:
+    """On Linux, this process is killed when the one that started it ends (band3, or the
+    converter for its workers), as Windows' job object does for band3's converter."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        import ctypes  # noqa: PLC0415
+        import signal  # noqa: PLC0415
+
+        parent = os.getppid()
+        libc = ctypes.CDLL(None, use_errno=True)
+        PR_SET_PDEATHSIG = 1
+        libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGKILL), 0, 0, 0)
+        if os.getppid() != parent:  # the parent ended before that took
+            os._exit(1)
+    except (OSError, AttributeError):
+        pass
 
 
 def load_songs_json(path: str | Path) -> list[dict]:

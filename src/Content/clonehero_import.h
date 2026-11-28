@@ -21,7 +21,10 @@ namespace band3::content::clonehero {
 // In the content scan, before it reads SongsFolder: a staged Rebuild all,
 // the packages of songs gone from the content folders, and the old packages
 // of changed songs that this run converts again (clonehero_songs.h's
-// PlanStartup), while the game has none of them open.
+// PlanStartup), and packages no manifest entry names, while the game has none
+// of them open. content_folders as configured, ones that aren't there included
+// (their songs' packages are kept). Skipped while another band3's converter
+// holds the folder's ConvertLock.
 void PrepareAtStartup(const std::filesystem::path& user_data,
                       const std::vector<std::filesystem::path>& content_folders);
 

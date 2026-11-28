@@ -11,6 +11,19 @@
 #include <thread>
 #include "package_scan.h"
 #include "src/Net/json.h"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 
 namespace band3::content::clonehero {
 
@@ -216,7 +229,8 @@ bool IsSongFolderListing(const std::vector<std::string>& names) {
     for (const std::string& name : names) {
         const std::string lower = LowerAscii(name);
         if (lower == "song.ini") ini = true;
-        if (lower == "notes.mid" || lower == "notes.chart") chart = true;
+        // as the converter's find_chart (tools/content_import/clonehero/__init__.py)
+        if (lower == "notes.mid" || lower == "notes.midi" || lower.ends_with(".chart")) chart = true;
     }
     return ini && chart;
 }
@@ -339,10 +353,25 @@ std::string FormatManifest(const Manifest& m) {
 }
 
 Manifest ReadManifest(const fs::path& user_data) {
+    bool ok = false;
+    return ReadManifest(user_data, &ok);
+}
+
+Manifest ReadManifest(const fs::path& user_data, bool* read_ok) {
+    *read_ok = false;
     if (user_data.empty()) return {};
-    const auto text = ReadText(ManifestPath(user_data));
+    std::error_code ec;
+    const fs::path path = ManifestPath(user_data);
+    if (!fs::exists(path, ec)) {
+        *read_ok = !ec;
+        return {};
+    }
+    const auto text = ReadText(path);
     if (!text) return {};
-    return ParseManifest(*text).value_or(Manifest{});
+    auto parsed = ParseManifest(*text);
+    if (!parsed) return {};
+    *read_ok = true;
+    return std::move(*parsed);
 }
 
 std::string WriteManifest(const fs::path& user_data, const Manifest& manifest) {
@@ -366,12 +395,23 @@ bool IsUpToDate(const ManifestEntry& entry, const FoundSong& song, const fs::pat
         entry.recipe_version != kCloneHeroRecipeVersion) {
         return false;
     }
-    if (entry.status == "built") {
-        const fs::path package = PackagePath(user_data, entry);
-        std::error_code ec;
-        return !package.empty() && fs::is_regular_file(package, ec);
+    if (entry.status == "built") return PackageKept(user_data, entry);
+    // a skipped song (its id another song's) is looked at again every run: the
+    // other song may be gone
+    return entry.status == "failed";
+}
+
+bool PackageKept(const fs::path& user_data, const ManifestEntry& entry) {
+    const fs::path package = PackagePath(user_data, entry);
+    if (package.empty()) return false;
+    std::error_code ec;
+    if (fs::is_regular_file(package, ec)) return true;
+    for (const std::string_view suffix : {kSetAsideSuffix, kSetAsideRequestSuffix}) {
+        fs::path aside = package;
+        aside += suffix;
+        if (fs::is_regular_file(aside, ec)) return true;
     }
-    return entry.status == "failed" || entry.status == "skipped";
+    return false;
 }
 
 std::string FormatSongsJson(const std::vector<FoundSong>& songs) {
@@ -515,16 +555,32 @@ std::string ApplyStartup(const fs::path& user_data, Manifest& manifest, const St
         const auto it = manifest.songs.find(key);
         if (it == manifest.songs.end()) continue;
         const fs::path package = PackagePath(user_data, it->second);
-        if (!package.empty()) remove_file(package);
+        if (!package.empty()) {
+            remove_file(package);
+            // and the copy the player set aside, if any: its song is gone or built again
+            for (const std::string_view suffix : {kSetAsideSuffix, kSetAsideRequestSuffix}) {
+                fs::path aside = package;
+                aside += suffix;
+                std::error_code e;
+                if (fs::is_regular_file(aside, e)) remove_file(aside);
+            }
+        }
         manifest.songs.erase(it);
     }
     if (fs::is_directory(songs, ec)) {
+        // the packages the entries left name, set aside or not
+        std::set<fs::path> named;
+        for (const auto& [key, entry] : manifest.songs) {
+            if (const fs::path package = PackagePath(user_data, entry); !package.empty()) named.insert(package);
+        }
         std::vector<fs::path> files;
         for (fs::directory_iterator it(songs, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code e;
             if (it->symlink_status(e).type() != fs::file_type::regular) continue;
-            const bool partial = it->path().extension() == fs::path(kPartialSuffix);
-            if (plan.rebuild_all || partial) files.push_back(it->path());
+            const fs::path ext = it->path().extension();
+            const bool partial = ext == fs::path(kPartialSuffix);
+            const bool stray = plan.remove_strays && ext == fs::path(".stfs") && !named.contains(it->path());
+            if (plan.rebuild_all || partial || stray) files.push_back(it->path());
         }
         for (const fs::path& file : files) remove_file(file);
     }
@@ -570,5 +626,44 @@ size_t BuiltCount(const Manifest& manifest, const fs::path& user_data) {
 }
 
 int ConverterJobs(unsigned hardware_threads) { return int(std::clamp(hardware_threads / 2, 1u, 4u)); }
+
+ConvertLock::ConvertLock(const fs::path& user_data) {
+    if (user_data.empty()) return;
+    std::error_code ec;
+    fs::create_directories(Folder(user_data), ec);
+    const fs::path path = Folder(user_data) / fs::path(std::string(kLockFileName));
+#ifdef _WIN32
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    OVERLAPPED at{};  // byte 0, as Python's msvcrt.locking takes it
+    if (!LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at)) {
+        CloseHandle(h);
+        return;
+    }
+    handle_ = h;
+#else
+    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        ::close(fd);
+        return;
+    }
+    fd_ = fd;
+#endif
+    held_ = true;
+}
+
+ConvertLock::~ConvertLock() {
+    if (!held_) return;
+#ifdef _WIN32
+    OVERLAPPED at{};
+    UnlockFileEx(static_cast<HANDLE>(handle_), 0, 1, 0, &at);
+    CloseHandle(static_cast<HANDLE>(handle_));
+#else
+    ::close(fd_);  // lets go of the flock
+#endif
+}
 
 }  // namespace band3::content::clonehero

@@ -85,14 +85,19 @@ ManifestEntry Built(const FoundSong& song, std::string package) {
 
 }  // namespace
 
-TEST_CASE("clonehero song folders need song.ini and notes.mid or notes.chart, in any case") {
+TEST_CASE("clonehero song folders need song.ini and a chart the converter takes, in any case") {
     CHECK(IsSongFolderListing({"song.ini", "notes.mid"}));
     CHECK(IsSongFolderListing({"Song.INI", "NOTES.CHART", "guitar.ogg"}));
     CHECK(IsSongFolderListing({"album.png", "notes.chart", "song.ini"}));
+    // as find_chart (tools/content_import/clonehero/__init__.py; its test
+    // test_chart_names_band3_finds_are_the_ones_the_converter_takes): notes.midi
+    // and any other .chart too
+    CHECK(IsSongFolderListing({"song.ini", "notes.midi"}));
+    CHECK(IsSongFolderListing({"song.ini", "Song [Y].chart"}));
     CHECK_FALSE(IsSongFolderListing({"song.ini"}));
     CHECK_FALSE(IsSongFolderListing({"notes.mid", "notes.chart"}));
     CHECK_FALSE(IsSongFolderListing({"song.ini.bak", "notes.mid"}));
-    CHECK_FALSE(IsSongFolderListing({"song.ini", "notes.midi"}));
+    CHECK_FALSE(IsSongFolderListing({"song.ini", "notes.txt", "notes.mid.bak"}));
     CHECK_FALSE(IsSongFolderListing({}));
 }
 
@@ -192,9 +197,25 @@ TEST_CASE("clonehero manifest round-trips and the up-to-date check") {
     CHECK_FALSE(ParseManifest("{\"schema_version\":2,\"songs\":{}}"));
     CHECK_FALSE(ParseManifest("not json"));
     CHECK(ReadManifest(root.path / "nowhere").songs.empty());
+    bool ok = false;
+    CHECK(ReadManifest(root.path / "nowhere", &ok).songs.empty());
+    CHECK(ok);  // none is a manifest read
+    ReadManifest(user_data, &ok);
+    CHECK(ok);
+    WriteText(ManifestPath(root.path / "broken"), "{\"schema_version\":1,\"songs\":");
+    CHECK(ReadManifest(root.path / "broken", &ok).songs.empty());
+    CHECK_FALSE(ok);
 
-    // built: only with its package there
+    // built: only with its package there, or set aside by the player
     CHECK_FALSE(IsUpToDate(e, song, user_data));
+    for (const char* aside : {".setaside", ".setaside-next"}) {
+        const fs::path file = SongsFolder(user_data) / (std::string("ch_0123456789ab.stfs") + aside);
+        WriteText(file, "CON ");
+        CHECK_MESSAGE(IsUpToDate(e, song, user_data), aside);
+        CHECK(PackageKept(user_data, e));
+        fs::remove(file);
+    }
+    CHECK_FALSE(PackageKept(user_data, e));
     WriteText(SongsFolder(user_data) / "ch_0123456789ab.stfs", "CON ");
     CHECK(IsUpToDate(e, song, user_data));
     FoundSong changed = song;
@@ -209,13 +230,14 @@ TEST_CASE("clonehero manifest round-trips and the up-to-date check") {
     ManifestEntry old = e;
     old.recipe_version = kCloneHeroRecipeVersion - 1;
     CHECK_FALSE(IsUpToDate(old, song, user_data));
-    // failed and skipped ones aren't tried again while they match
+    // failed ones aren't tried again while they match; skipped ones always are
+    // (the song whose id they'd take may be gone)
     const FoundSong bad{"C:\\lib\\bad.sng", SourceKind::kSng, 10, 20};
     CHECK(IsUpToDate(failed, bad, user_data));
+    CHECK_FALSE(IsUpToDate(failed, FoundSong{bad.source, bad.kind, 11, 20}, user_data));
     ManifestEntry skipped = failed;
     skipped.status = "skipped";
-    CHECK(IsUpToDate(skipped, bad, user_data));
-    CHECK_FALSE(IsUpToDate(skipped, FoundSong{bad.source, bad.kind, 11, 20}, user_data));
+    CHECK_FALSE(IsUpToDate(skipped, bad, user_data));
     ManifestEntry odd = failed;
     odd.status = "building";
     CHECK_FALSE(IsUpToDate(odd, bad, user_data));
@@ -257,8 +279,16 @@ TEST_CASE("clonehero PlanConversion: new, up to date, changed while listed, retr
     const FoundSong changed{root.path / "changed", SourceKind::kFolder, 3, 3};
     const FoundSong lost{root.path / "lost", SourceKind::kFolder, 4, 4};
     const FoundSong refailed{root.path / "refailed.sng", SourceKind::kSng, 5, 5};
+    const FoundSong aside{root.path / "aside", SourceKind::kFolder, 6, 6};
+    const FoundSong skipped{root.path / "skipped", SourceKind::kFolder, 7, 7};
     Manifest m;
     m.songs[SourceKey(same.source)] = Built(same, "songs/same.stfs");
+    // set aside from the Duplicates view: not converted again
+    m.songs[SourceKey(aside.source)] = Built(aside, "songs/aside.stfs");
+    WriteText(SongsFolder(ud) / "aside.stfs.setaside", "CON ");
+    ManifestEntry skip_entry = Built(skipped, "");
+    skip_entry.status = "skipped";
+    m.songs[SourceKey(skipped.source)] = skip_entry;
     FoundSong before = changed;
     before.mtime = 1;
     m.songs[SourceKey(changed.source)] = Built(before, "songs/changed.stfs");
@@ -273,14 +303,15 @@ TEST_CASE("clonehero PlanConversion: new, up to date, changed while listed, retr
     WriteText(SongsFolder(ud) / "same.stfs", "CON ");
     WriteText(SongsFolder(ud) / "changed.stfs", "CON ");
 
-    const ConversionPlan plan = PlanConversion({fresh, same, changed, lost, refailed}, m, ud);
-    CHECK(plan.up_to_date == 1);
+    const ConversionPlan plan = PlanConversion({fresh, same, changed, lost, refailed, aside, skipped}, m, ud);
+    CHECK(plan.up_to_date == 2);  // same, aside
     REQUIRE(plan.next_start.size() == 1);
     CHECK(plan.next_start[0].source == changed.source);
-    REQUIRE(plan.convert.size() == 3);
+    REQUIRE(plan.convert.size() == 4);
     CHECK(plan.convert[0].source == fresh.source);
     CHECK(plan.convert[1].source == lost.source);
     CHECK(plan.convert[2].source == refailed.source);
+    CHECK(plan.convert[3].source == skipped.source);  // looked at again every run
 }
 
 TEST_CASE("clonehero startup drops orphans and changed songs' packages, and Rebuild all") {
@@ -351,6 +382,39 @@ TEST_CASE("clonehero startup drops orphans and changed songs' packages, and Rebu
         CHECK(fs::exists(Folder(ud) / "evil.stfs"));
         CHECK(ReadManifest(ud).songs.empty());
         CHECK(fs::exists(lib / "kept" / "song.ini"));  // the songs themselves stay
+    }
+    SUBCASE("a gone song's set aside package goes too, and strays no entry names") {
+        WriteText(songs / "gone.stfs.setaside", "CON ");
+        WriteText(songs / "kept.stfs.setaside", "CON ");  // the player's choice: stays
+        WriteText(songs / "stray.stfs", "CON ");         // written, never recorded
+        WriteText(songs / "notes.txt", "not a package");
+        StartupPlan plan = PlanStartup(m, folders, false, false);
+        plan.remove_strays = true;
+        Manifest after = m;
+        CHECK(ApplyStartup(ud, after, plan).empty());
+        CHECK_FALSE(fs::exists(songs / "gone.stfs.setaside"));
+        CHECK(fs::exists(songs / "kept.stfs.setaside"));
+        CHECK_FALSE(fs::exists(songs / "stray.stfs"));
+        CHECK(fs::exists(songs / "notes.txt"));
+        CHECK(fs::exists(songs / "kept.stfs"));
+        CHECK(fs::exists(songs / "offline.stfs"));  // an entry names it
+        CHECK(fs::exists(Folder(ud) / "evil.stfs"));
+    }
+    SUBCASE("strays stay unless asked (an unreadable manifest names none)") {
+        WriteText(songs / "stray.stfs", "CON ");
+        Manifest none;
+        CHECK(ApplyStartup(ud, none, PlanStartup(none, folders, false, false)).empty());
+        CHECK(fs::exists(songs / "stray.stfs"));
+        CHECK(fs::exists(songs / "kept.stfs"));
+    }
+    SUBCASE("a configured folder that isn't there keeps its songs' packages") {
+        // the default "songs" folder missing: passed as configured, not left out
+        Manifest only;
+        only.songs[SourceKey(kept.source)] = m.songs[SourceKey(kept.source)];
+        fs::rename(lib, root.path / "lib moved");
+        CHECK(PlanStartup(only, {lib}, true, false).drop.empty());
+        CHECK(PlanStartup(only, {}, true, false).drop.size() == 1);  // why it must be passed
+        fs::rename(root.path / "lib moved", lib);
     }
     SUBCASE("nothing to do writes nothing") {
         Manifest only;
@@ -454,6 +518,20 @@ TEST_CASE("content_import ParseRunnerLine reads the clonehero per-song stages") 
 TEST_CASE("clonehero recipe version is the one the Python converter is checked against") {
     // tools/content_import tests read `kCloneHeroRecipeVersion = <n>;` from the header
     CHECK(kCloneHeroRecipeVersion >= 1);
+}
+
+TEST_CASE("clonehero convert lock: one holder at a time, let go when it ends") {
+    TempRoot root("band3_clonehero_lock");
+    {
+        const ConvertLock first(root.path);
+        REQUIRE(first.held());
+        const ConvertLock second(root.path);
+        CHECK_FALSE(second.held());
+        CHECK(fs::exists(Folder(root.path) / std::string(kLockFileName)));
+    }
+    const ConvertLock again(root.path);
+    CHECK(again.held());
+    CHECK_FALSE(ConvertLock(fs::path()).held());
 }
 
 TEST_CASE("clonehero converter jobs: half the hardware threads, from 1 to 4") {

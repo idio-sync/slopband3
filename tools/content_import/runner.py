@@ -266,6 +266,7 @@ def cmd_clonehero(args) -> int:
     from .games import clonehero  # noqa: PLC0415 (numpy and soundfile load only for this)
     from .clonehero import audio  # noqa: PLC0415
 
+    clonehero.end_with_parent()  # Linux: ends with band3 (Windows: band3's job object)
     # a runtime without a working soundfile stops the run before any song: each song would
     # otherwise be recorded as failed, and a failed song isn't tried again until it changes
     try:
@@ -287,6 +288,9 @@ def cmd_clonehero(args) -> int:
     try:
         clonehero.run(songs, args.out, skip_ids=skip_ids, skip_shortnames=skip_names,
                       jobs=args.jobs, emit=emit)
+    except clonehero.ConverterBusy as exc:
+        emit({"stage": "error", "error": str(exc)})
+        return 1
     except OSError as exc:
         emit({"stage": "error", "error": f"could not write to {args.out}: {exc}"})
         return 1

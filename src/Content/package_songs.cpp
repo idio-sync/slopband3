@@ -18,6 +18,7 @@
 #include <rex/system/xtypes.h>
 #include "src/config.h"
 #include "src/settings.h"
+#include "clonehero_songs.h"
 #include "live_content.h"
 #include "package_scan.h"
 #include "stfs_device.h"
@@ -140,7 +141,12 @@ void ReadAll(std::vector<fs::path> paths, std::vector<DroppedPackage> dropped) {
         if (ec) continue;  // gone since the scan
         left_out.push_back({rex::path_to_utf8(copy.path), static_cast<int64_t>(size), rex::path_to_utf8(copy.kept)});
     }
-    std::vector<SetAsideFile> set_aside = FindSetAside(ContentFolders(REXCVAR_GET(content_folders)));
+    // the content folders, and band3's Clone Hero conversions, which the Duplicates
+    // view can set aside too (clonehero_songs.h's PackageKept keeps them from
+    // being converted again), so they can be put back
+    std::vector<fs::path> aside_folders = ContentFolders(REXCVAR_GET(content_folders));
+    if (const fs::path root = UserDataRoot(); !root.empty()) aside_folders.push_back(clonehero::SongsFolder(root));
+    std::vector<SetAsideFile> set_aside = FindSetAside(aside_folders);
     std::lock_guard lock(state.mutex);
     state.packages = std::move(packages);
     state.left_out = std::move(left_out);

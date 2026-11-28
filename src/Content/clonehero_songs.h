@@ -23,7 +23,7 @@ namespace band3::content::clonehero {
 // The converter's recipe: a package built by another is built again. Must
 // match RECIPE_VERSION in tools/content_import/games/clonehero.py (a Python
 // test reads this line).
-inline constexpr int kCloneHeroRecipeVersion = 1;
+inline constexpr int kCloneHeroRecipeVersion = 2;
 inline constexpr int kSchemaVersion = 1;
 // the runner's `game` and the import log's name
 inline constexpr std::string_view kGame = "clonehero";
@@ -56,7 +56,8 @@ std::string SourceKey(const std::filesystem::path& source);
 std::filesystem::path SourcePath(std::string_view key);
 
 // whether names (the regular files directly in a folder, any case) make it a
-// song: song.ini and notes.mid or notes.chart
+// song: song.ini and a chart the converter takes (its find_chart): notes.mid,
+// notes.midi or any .chart
 bool IsSongFolderListing(const std::vector<std::string>& names);
 // a folder or .sng with its size and time as FoundSong counts them; nullopt
 // if it isn't one (any longer)
@@ -99,6 +100,9 @@ std::optional<Manifest> ParseManifest(std::string_view json);
 std::string FormatManifest(const Manifest& manifest);
 // none (an empty manifest) when there's no file or it can't be read
 Manifest ReadManifest(const std::filesystem::path& user_data);
+// as ReadManifest, and whether it was read: true too when there's no file;
+// false for one that couldn't be read or parsed
+Manifest ReadManifest(const std::filesystem::path& user_data, bool* read_ok);
 // atomically (a temporary file renamed over it); "" or why not
 std::string WriteManifest(const std::filesystem::path& user_data, const Manifest& manifest);
 
@@ -107,9 +111,14 @@ std::string WriteManifest(const std::filesystem::path& user_data, const Manifest
 std::filesystem::path PackagePath(const std::filesystem::path& user_data, const ManifestEntry& entry);
 
 // the entry was made from the song as it is now (size, time and recipe), and
-// a built one's package is there; a failed or skipped one that is up to date
-// isn't tried again
+// a built one's package is there (or set aside by the player: PackageKept); a
+// failed one that is up to date isn't tried again, a skipped one always is (the
+// song whose id it would take may be gone)
 bool IsUpToDate(const ManifestEntry& entry, const FoundSong& song, const std::filesystem::path& user_data);
+// a built entry's package is there, or the player set it aside (Duplicates:
+// X.setaside, or X.setaside-next until the next start does it), so it isn't
+// converted again
+bool PackageKept(const std::filesystem::path& user_data, const ManifestEntry& entry);
 
 // songs.json for `content_import clonehero --songs`:
 // {"schema_version":1,"songs":[{"source":,"kind":,"size":,"mtime":}]}
@@ -151,14 +160,19 @@ struct StartupPlan {
     size_t orphans = 0;
     size_t changed = 0;
     bool rebuild_all = false;
+    // packages (*.stfs) in SongsFolder that no entry names: a converter stopped
+    // between writing one and the manifest. Only when the manifest was read
+    // (or there is none), never on one that couldn't be parsed.
+    bool remove_strays = false;
 };
 StartupPlan PlanStartup(const Manifest& manifest, const std::vector<std::filesystem::path>& content_folders,
                         bool converting, bool rebuild_all);
 
-// Does it: deletes the dropped entries' packages (only ever in SongsFolder),
-// any *.part a cancelled conversion left there, and, for Rebuild all, every
-// package in it, then writes the manifest without those entries. "" or why
-// not; `removed` counts the files deleted.
+// Does it: deletes the dropped entries' packages (only ever in SongsFolder,
+// set aside ones too), any *.part a cancelled conversion left there, the strays
+// (remove_strays), and, for Rebuild all, every file in it, then writes the
+// manifest without those entries. "" or why not; `removed` counts the files
+// deleted.
 std::string ApplyStartup(const std::filesystem::path& user_data, Manifest& manifest, const StartupPlan& plan,
                          size_t* removed = nullptr);
 
@@ -175,5 +189,29 @@ size_t BuiltCount(const Manifest& manifest, const std::filesystem::path& user_da
 // the converter's --jobs for a machine with `hardware_threads` (0 when
 // unknown): half of them, from 1 to 4
 int ConverterJobs(unsigned hardware_threads);
+
+// <Folder>/convert.lock, held exclusively by whoever changes SongsFolder and
+// the manifest: the converter while it runs (games/clonehero.py's
+// ConvertLock), and band3 at its start while it deletes packages. Byte 0
+// locked with LockFileEx on Windows, flock elsewhere; the system lets go when
+// the process ends, so a stale lock file is never in the way.
+inline constexpr std::string_view kLockFileName = "convert.lock";
+class ConvertLock {
+public:
+    // tries once, without waiting
+    explicit ConvertLock(const std::filesystem::path& user_data);
+    ~ConvertLock();
+    ConvertLock(const ConvertLock&) = delete;
+    ConvertLock& operator=(const ConvertLock&) = delete;
+    bool held() const { return held_; }
+
+private:
+    bool held_ = false;
+#ifdef _WIN32
+    void* handle_ = nullptr;
+#else
+    int fd_ = -1;
+#endif
+};
 
 }  // namespace band3::content::clonehero

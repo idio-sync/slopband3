@@ -121,6 +121,10 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
     const auto start = std::chrono::steady_clock::now();
     std::string names;
     auto folders = Folders(setting, names);
+    // as the player set them, the missing default one too: a converted song's
+    // package is kept while its folder can't be reached (PlanStartup), so a
+    // missing "songs" mustn't read as every song gone
+    const std::vector<std::filesystem::path> configured = folders;
 
     // no songs folder is how band3 ships, so that alone, for an unchanged default, stays quiet
     std::error_code ec;
@@ -144,7 +148,7 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
     // Clone Hero and YARG songs' packages (clonehero_import.h): the old ones of
     // songs gone or changed go first, alongside the scan of the rest, and then
     // the folder is scanned, last, as it has no game manifest of its own
-    std::thread prepare([&] { clonehero::PrepareAtStartup(user_data, content_folders); });
+    std::thread prepare([&] { clonehero::PrepareAtStartup(user_data, configured); });
 
     std::vector<std::string> problems;
     std::vector<DroppedPackage> dropped;

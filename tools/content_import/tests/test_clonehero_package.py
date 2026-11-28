@@ -199,6 +199,122 @@ class CommandTest(unittest.TestCase):
             manifest = json.loads((Path(tmp) / "out" / ch.MANIFEST).read_text(encoding="utf-8"))
             self.assertEqual(manifest["songs"][str(folder)]["status"], "failed")
 
+    @staticmethod
+    def _song(folder: Path, name="Same Song", chart="[Song]\n{\n}\n[ExpertSingle]\n{\n  768 = N 0 0\n}\n"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "song.ini").write_text(f"[song]\nname = {name}\nartist = A\n", encoding="utf-8")
+        (folder / "notes.chart").write_text(chart, encoding="utf-8")
+        return folder
+
+    def _seed_built(self, out: Path, source: Path):
+        """A manifest as an earlier run left it: `source` built (its package a stand-in)."""
+        with ch.SongFiles(source, "folder") as files:
+            ident = ch.identify(files)
+        (out / "songs").mkdir(parents=True, exist_ok=True)
+        package = out / "songs" / f"{ident.shortname}.stfs"
+        package.write_bytes(b"first song's package")
+        entry = song_entry(source)
+        manifest = {"schema_version": 1, "recipe_version": ch.RECIPE_VERSION, "songs": {
+            str(source): {"kind": "folder", "size": entry["size"], "mtime": entry["mtime"], "status": "built",
+                          "reason": "", "shortname": ident.shortname, "song_id": ident.song_id,
+                          "package": f"songs/{ident.shortname}.stfs", "sha256": "", "recipe_version": ch.RECIPE_VERSION,
+                          "name": "Same Song", "artist": "A"}}}
+        ch.save_manifest(out / ch.MANIFEST, manifest)
+        return package, ident
+
+    def test_a_copy_of_a_song_built_in_an_earlier_run_is_skipped_not_written_over(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = self._song(Path(tmp) / "first")
+            second = self._song(Path(tmp) / "second")  # the same chart and metadata
+            out = Path(tmp) / "out"
+            package, ident = self._seed_built(out, first)
+            events = []
+            counts = ch.run([song_entry(second)], out, emit=events.append)
+            self.assertEqual(counts["skipped"], 1)
+            skipped = [e for e in events if e["stage"] == "song_skipped"]
+            self.assertIn(str(ident.song_id), skipped[0]["skipped_reason"])
+            self.assertEqual(package.read_bytes(), b"first song's package")
+            manifest = json.loads((out / ch.MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["songs"][str(second)]["status"], "skipped")
+            self.assertEqual(manifest["songs"][str(first)]["status"], "built")
+
+    def test_a_skipped_song_is_looked_at_again_and_converted_once_the_other_is_gone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = self._song(Path(tmp) / "first")
+            second = self._song(Path(tmp) / "second")
+            out = Path(tmp) / "out"
+            self._seed_built(out, first)
+            ch.run([song_entry(second)], out, emit=lambda e: None)
+            entry = json.loads((out / ch.MANIFEST).read_text(encoding="utf-8"))["songs"][str(second)]
+            self.assertFalse(ch.up_to_date(entry, entry["size"], entry["mtime"], out))
+            # band3 drops the first's entry when its folder goes; the second is tried again
+            manifest = json.loads((out / ch.MANIFEST).read_text(encoding="utf-8"))
+            del manifest["songs"][str(first)]
+            ch.save_manifest(out / ch.MANIFEST, manifest)
+            events = []
+            ch.run([song_entry(second)], out, emit=events.append)
+            self.assertFalse([e for e in events if e["stage"] == "song_skipped"])
+            done = [e for e in events if e["stage"] in ("song_done", "song_failed")]
+            self.assertEqual(len(done), 1)  # built with soundfile; without it, failed on the audio
+            if done[0]["stage"] == "song_failed":
+                self.assertIn("audio", done[0]["error"])
+
+    def test_a_set_aside_package_is_up_to_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "songs").mkdir()
+            built = {"status": "built", "package": "songs/ch_x.stfs", "size": 5, "mtime": 7,
+                     "recipe_version": ch.RECIPE_VERSION}
+            self.assertFalse(ch.up_to_date(built, 5, 7, out))
+            for suffix in (".setaside", ".setaside-next"):
+                aside = out / "songs" / f"ch_x.stfs{suffix}"
+                aside.write_bytes(b"x")
+                self.assertTrue(ch.up_to_date(built, 5, 7, out), suffix)
+                aside.unlink()
+
+    def test_one_converter_at_a_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            held = ch.ConvertLock(out / ch.LOCK_FILE)
+            self.assertTrue(held.acquire())
+            try:
+                self.assertFalse(ch.ConvertLock(out / ch.LOCK_FILE).acquire())
+                with self.assertRaises(ch.ConverterBusy):
+                    ch.run([], out, emit=lambda e: None)
+            finally:
+                held.release()
+            again = ch.ConvertLock(out / ch.LOCK_FILE)
+            self.assertTrue(again.acquire())
+            again.release()
+            self.assertEqual(ch.run([], out, emit=lambda e: None), {"built": 0, "failed": 0, "skipped": 0})
+
+    def test_the_manifest_is_written_every_few_songs_and_a_failed_write_isnt_fatal(self):
+        from unittest import mock  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory() as tmp:
+            songs = []
+            for i in range(25):  # each fails at once: no chart
+                folder = Path(tmp) / f"s{i:02}"
+                folder.mkdir()
+                (folder / "song.ini").write_text("[song]\nname = x\n", encoding="utf-8")
+                songs.append(song_entry(folder))
+            out = Path(tmp) / "out"
+            real = ch.save_manifest
+            calls = []
+
+            def flaky(path, manifest):
+                calls.append(len(manifest["songs"]))
+                if len(calls) == 1:
+                    raise OSError("disk full")
+                real(path, manifest)
+
+            with mock.patch.object(ch, "save_manifest", flaky), mock.patch("sys.stderr", io.StringIO()):
+                counts = ch.run(songs, out, emit=lambda e: None)
+            self.assertEqual(counts["failed"], 25)
+            self.assertLessEqual(len(calls), 5)  # not one a song
+            manifest = json.loads((out / ch.MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual(len(manifest["songs"]), 25)  # the last write has them all
+
     def test_a_runtime_without_soundfile_stops_before_any_song(self):
         # each song would otherwise be recorded as failed, and not tried again
         from unittest import mock  # noqa: PLC0415
