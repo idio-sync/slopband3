@@ -158,8 +158,10 @@ jobs:
           sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
       # The release's runtime leaks every XAM task's thread on Linux (see
-      # tools/linux/rexglue-sdk-thread-release.patch). Its library is built
-      # from the SDK's source at the same tag, with the patch, and takes the
+      # tools/linux/rexglue-sdk-thread-release.patch), and its Vulkan presenter
+      # never reports a device lost at submission
+      # (rexglue-sdk-present-device-lost.patch). Its library is built from
+      # the SDK's source at the same tag, with the patches, and takes the
       # zip's place; nothing else changes, so the rest of the SDK still fits.
       # Kept by tag and patch, so it's built once (about 5 minutes locally).
       - name: Cache patched SDK runtime (Linux)
@@ -168,7 +170,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-runtime
-          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch') }}
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/linux/rexglue-sdk-present-device-lost.patch') }}
 
       # clang 19 or later: the SDK uses std::expected
       - name: Build patched SDK runtime (Linux)
@@ -177,6 +179,7 @@ jobs:
           sudo apt-get install -y clang-20 libgtk-3-dev libx11-xcb-dev libxss-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev libpulse-dev libpipewire-0.3-dev
           git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$RUNNER_TEMP/rexglue-sdk"
           git -C "$RUNNER_TEMP/rexglue-sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          git -C "$RUNNER_TEMP/rexglue-sdk" apply "$PWD/tools/linux/rexglue-sdk-present-device-lost.patch"
           (cd "$RUNNER_TEMP/rexglue-sdk" &&
            cmake --preset linux-amd64 -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 &&
            cmake --build out/build/linux-amd64 --config Release --target rexruntime --parallel)
@@ -368,7 +371,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-runtime
-          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/linux/rexglue-sdk-present-device-lost.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
 
       # clang 19 or later for the SDK's std::expected; the host's
       # wayland-scanner (libwayland-bin) for SDL's Wayland driver, which SDL
@@ -381,6 +384,7 @@ jobs:
           build="$sdk/out/build/linux-arm64-cross"
           git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$sdk"
           git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-present-device-lost.patch"
           cmake -G Ninja -S "$sdk" -B "$build" \
                 -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/aarch64-linux-gnu.cmake" \
                 -DBAND3_SYSROOT="$PWD/out/arm64/sysroot" \

@@ -9,11 +9,16 @@
   - **Linux:** the release's runtime never frees the stack of a game thread nobody waited on
     (every XAM task's), so a long session piles up tens of GB of address space.
     [`tools/linux/rexglue-sdk-thread-release.patch`](../tools/linux/rexglue-sdk-thread-release.patch)
-    fixes it: build the SDK from its v0.10.1 tag with the patch applied (`git apply`, then
+    fixes it. Its Vulkan presenter also never reports a GPU device lost while submitting,
+    so after one it remakes the swapchain hundreds of times a second and holds the last
+    picture forever;
+    [`tools/linux/rexglue-sdk-present-device-lost.patch`](../tools/linux/rexglue-sdk-present-device-lost.patch)
+    makes it report the loss, and band3 stops with a crash trace. Build the SDK from its
+    v0.10.1 tag with both patches applied (`git apply` each, then
     `cmake --preset linux-amd64` and `cmake --build out/build/linux-amd64 --config Release
     --target install`, with clang 19 or later) and use `out/install/linux-amd64` as
-    `.rexglue-sdk`. Without it band3 works, with the leak. Only `librexruntime.so` changes,
-    so building just that (`--target rexruntime`, which lands in `out/linux-amd64/Release/`)
+    `.rexglue-sdk`. Without them band3 works, with the leak and the stuck picture. Only
+    `librexruntime.so` changes, so building just that (`--target rexruntime`, which lands in `out/linux-amd64/Release/`)
     and copying it over the zip's `lib/librexruntime.so` does too; the nightly does that.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
@@ -104,9 +109,10 @@ Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
 remove them with `rmdir` before deleting the folder. The build uses the
 system's FFmpeg at run time, not band3's x86-64 one.
 
-The SDK zip's runtime leaks a thread for every XAM task on Linux. The nightly
-replaces it with one built from the SDK's source with
-`tools/linux/rexglue-sdk-thread-release.patch`, cross-compiled the same way (the
+The SDK zip's runtime leaks a thread for every XAM task on Linux, and its Vulkan
+presenter never reports a device lost at submission. The nightly replaces it with one
+built from the SDK's source with `tools/linux/rexglue-sdk-thread-release.patch` and
+`tools/linux/rexglue-sdk-present-device-lost.patch`, cross-compiled the same way (the
 toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
 job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
 the host has `wayland-scanner`.
