@@ -1011,6 +1011,17 @@ once it's empty, as one alone would. Before the cap, doubling a 128 MB array hel
 once. On a Steam Deck whose 1 GB of video memory was nearly full, making the new one took
 1.9 s in a song and once 26 s, before the GPU ran out of memory (2026-11-27).
 
+An output's fence is waited for before it's released (`ReleaseFence`), even once `OutputDone`
+has seen it signal. SDL_gpu's Vulkan backend lets go of a submitted command buffer, and of
+everything it holds, only when a cleanup pass (a submit or a wait) finds the buffer's fence
+signalled. The command buffer and the caller share the fence's one reference, so a fence
+released unseen goes back to SDL's pool and is reset for a later submission, and the pass
+never comes. The upload buffer is mapped as it cycles, so each such frame left a 32 MB copy of
+it behind. Loading a 4,232-song list left 104 of them (3.3 GB of shared memory), and band3
+grew from 0.8 to 2.2 GB of VRAM, which filled the Steam Deck's GPU memory (2026-11-28). With
+the wait, the same load holds 4 copies. To look for this, count band3's 32 MB
+`/dev/dri/renderD128` mappings in `/proc/<pid>/maps` over time.
+
 ## Filling the window
 
 It changes what the game's cameras see, not the picture after: RB3 builds each camera's

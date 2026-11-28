@@ -3972,7 +3972,22 @@ bool GpuRenderer::Impl::EnsureWindowGraded(uint32_t w, uint32_t h) {
 }
 
 void GpuRenderer::Impl::ReleaseFence(Output& out) {
-    if (device && out.fence) SDL_ReleaseGPUFence(device, out.fence);
+    // Waited for first, though OutputDone has seen it signal: SDL_gpu's
+    // Vulkan backend lets go of a submitted command buffer, and of what it
+    // holds (the frame's upload buffer, its pools, its descriptors), only once
+    // a cleanup pass (a submit or a wait) finds the buffer's fence signalled.
+    // Its command buffer and the caller share that fence's one reference, so
+    // released unseen it goes back to SDL's pool and is reset for a later
+    // submission, and that pass never comes: the frame's buffers stay held.
+    // With the upload buffer mapped as it cycles, every such frame left a 32
+    // MB copy behind: on 2026-11-28 loading a 4,232-song list left 104 of
+    // them (3.3 GB of shared memory), and with the rest it held, band3 grew
+    // from 0.8 to 2.2 GB of VRAM. Waiting on a signalled fence returns at
+    // once, after the cleanup pass.
+    if (device && out.fence) {
+        SDL_WaitForGPUFences(device, true, &out.fence, 1);
+        SDL_ReleaseGPUFence(device, out.fence);
+    }
     out.fence = nullptr;
 }
 
