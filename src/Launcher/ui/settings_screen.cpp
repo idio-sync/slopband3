@@ -282,6 +282,9 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kImportGameAction: return content_import_.ActionValue(row.index);
         case Control::kImportAll: return content_import_.ImportAllValue();
         case Control::kImportShadowed: return content_import_.ShadowedValue();
+        case Control::kCloneHeroSongs: return content_import_.CloneHeroValue();
+        case Control::kCloneHeroPause: return content_import_.CloneHeroPauseValue();
+        case Control::kCloneHeroRebuild: return content_import_.CloneHeroRebuildValue();
         case Control::kProfile: {
             auto& live = profiles::Live();
             const profiles::Store store = live.Snapshot();
@@ -679,6 +682,15 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kImportShadowed:
         if (delta == 0) content_import_.ResolveShadowed();
+        break;
+    case Control::kCloneHeroSongs:
+        if (delta == 0) content_import_.ActivateCloneHero();
+        break;
+    case Control::kCloneHeroPause:
+        content_import_.ToggleCloneHeroPause();
+        break;
+    case Control::kCloneHeroRebuild:
+        if (delta == 0) content_import_.CloneHeroRebuild();
         break;
     case Control::kProfile:
         if (delta == 0) ProfileBox(row.index);
@@ -1364,6 +1376,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
         options_.save_backups = save_import_.HasBackups();
     }
     content_import_.Refresh();
+    if (category_ == Category::kImport && !search_) content_import_.AskCloneHeroOnce();
     content_import_.FillRowOptions(options_);
     EnsureProfiles();
     options_.go_back = host_.go_back && host_.go_back_commit ? host_.go_back_commit() : "";
@@ -1683,6 +1696,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                              r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
                              r.control == Control::kImportAddCopy || r.control == Control::kImportGameAction ||
                              r.control == Control::kImportAll || r.control == Control::kImportShadowed ||
+                             r.control == Control::kCloneHeroSongs || r.control == Control::kCloneHeroRebuild ||
                              r.control == Control::kLightsCheck || r.control == Control::kChase ||
                              r.control == Control::kLightsOff);
         look.value_caps = toggle || action;
@@ -1923,6 +1937,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kImportGameAction: about = content_import_.ActionAbout(row.index); break;
         case Control::kImportAll: about = content_import_.ImportAllAbout(); break;
         case Control::kImportShadowed: about = content_import_.ShadowedAbout(); break;
+        case Control::kCloneHeroSongs: about = content_import_.CloneHeroAbout(); break;
+        case Control::kCloneHeroPause: about = content_import_.CloneHeroPauseAbout(); break;
+        case Control::kCloneHeroRebuild: about = content_import_.CloneHeroRebuildAbout(); break;
         case Control::kSdkSettings:
             about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
                     "They save as these do: only what you change.";

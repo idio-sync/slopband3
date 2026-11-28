@@ -338,6 +338,7 @@ void ContentImportFlow::Refresh() {
         Reload();
     }
     PollJob();
+    RefreshCloneHero(false);
 }
 
 void ContentImportFlow::Reload() {
@@ -379,6 +380,7 @@ void ContentImportFlow::Reload() {
 
     const fs::path legacy = host_.legacy_imports_folder ? host_.legacy_imports_folder() : fs::path();
     shadowed_ = ci::FindShadowedFiles(folder_, legacy);
+    RefreshCloneHero(true);
 }
 
 bool ContentImportFlow::IsRunning() const {
@@ -576,6 +578,8 @@ void ContentImportFlow::FillRowOptions(RowOptions& options) const {
         options.import_groups.push_back(std::move(grp));
     }
     options.import_all = !running && PendingGames().size() >= 2;
+    options.clonehero_status =
+        folder_.empty() ? std::nullopt : std::optional<std::string>(CloneHeroStatusLine());
 }
 
 std::string ContentImportFlow::AddCopyValue() const {
@@ -1767,6 +1771,283 @@ void ContentImportFlow::ConfirmLeaveWhileRunning(std::function<void()> proceed) 
     box.cancel = 0;
     box.chosen = [actions = std::move(actions)](int choice) {
         if (choice >= 0 && size_t(choice) < actions.size()) actions[size_t(choice)]();
+    };
+    if (host_.show_box) host_.show_box(std::move(box));
+}
+
+namespace {
+
+namespace ch = band3::content::clonehero;
+
+std::string Songs(size_t n) { return std::to_string(n) + (n == 1 ? " song" : " songs"); }
+
+// the player hasn't agreed to the download, and the songs need it (in the
+// launcher, where none are looked for, only once they've said no)
+bool AwaitsAnswer(const ch::Status& s) {
+    if (s.runtime_ready) return false;
+    return s.blocker == ch::Blocker::kNeedsAnswer || s.blocker == ch::Blocker::kDeclined ||
+           (!s.in_game && s.settings.consent == ch::Consent::kNo);
+}
+
+}  // namespace
+
+void ContentImportFlow::RefreshCloneHero(bool now) {
+    const auto t = std::chrono::steady_clock::now();
+    // in game it's a copy of what the conversion keeps; in the launcher the
+    // manifest is read again
+    const auto every = host_.where == Where::kInGame ? std::chrono::seconds(1) : std::chrono::seconds(5);
+    if (!now && t - clonehero_read_ < every) return;
+    clonehero_read_ = t;
+    clonehero_ = folder_.empty() ? ch::Status{} : ch::CurrentStatus(folder_);
+}
+
+std::string ContentImportFlow::CloneHeroStatusLine() const {
+    const ch::Status& s = clonehero_;
+    std::string line;
+    if (s.settings.rebuild_pending) line = "Rebuild all at the next start. ";
+    if (!s.in_game) {
+        line += std::to_string(s.converted) + " converted";
+        if (!s.left_out.empty()) line += ", " + std::to_string(s.left_out.size()) + " left out";
+        line += ". The songs in your content folders are found and converted while the game runs";
+        if (s.settings.paused) line += " (paused now)";
+        if (s.settings.consent == ch::Consent::kNo && !s.runtime_ready) {
+            line += "; you said no to downloading the converter, so they're left out";
+        }
+        return line + ".";
+    }
+    if (s.looking) return line + "Looking for songs in your content folders\xE2\x80\xA6";
+    if (s.downloading) {
+        return line + "Downloading the converter: " + FormatMb(uint64_t(std::max<int64_t>(s.received, 0))) + " / " +
+               FormatMb(uint64_t(std::max<int64_t>(s.download_total, 0))) + ".";
+    }
+    if (s.converting) {
+        line += "Converting " + std::to_string(s.done) + " of " + std::to_string(s.total);
+        if (!s.item.empty()) line += ": " + s.item;
+        return line + " \xC2\xB7 " + std::to_string(s.converted) + " converted, " +
+               std::to_string(s.left_out.size()) + " left out.";
+    }
+    if (s.found_known && s.found == 0 && s.converted == 0) {
+        return line + "None in your content folders. A folder holding song.ini and notes.mid or notes.chart, "
+                      "or a .sng file, is one; band3 converts each, once, without changing it.";
+    }
+    line += std::to_string(s.found) + " found, " + std::to_string(s.converted) + " converted, " +
+            std::to_string(s.left_out.size()) + " left out";
+    switch (s.blocker) {
+    case ch::Blocker::kPaused:
+        line += ". Paused: " + Songs(s.waiting) + " wait";
+        break;
+    case ch::Blocker::kNeedsAnswer:
+        line += ". " + Songs(s.waiting) + " wait for your answer about downloading the converter: choose Songs";
+        break;
+    case ch::Blocker::kDeclined:
+        line += ". " + Songs(s.waiting) + " left out, as you said no to downloading the converter; choose Songs to "
+                "be asked again";
+        break;
+    case ch::Blocker::kUnsupported:
+    case ch::Blocker::kProblem:
+        line += ". " + Songs(s.waiting) + " not converted: " + s.problem;
+        break;
+    case ch::Blocker::kNone:
+        if (s.waiting) line += ", " + Songs(s.waiting) + " still to convert";
+        break;
+    }
+    if (s.next_start) line += ". " + Songs(s.next_start) + " changed: converted again at the next start";
+    return line + ".";
+}
+
+std::string ContentImportFlow::CloneHeroValue() const {
+    const ch::Status& s = clonehero_;
+    if (s.converting) return std::to_string(s.done) + "/" + std::to_string(s.total);
+    if (s.in_game && AwaitsAnswer(s) && s.waiting) return "Ask";
+    return std::to_string(s.converted);
+}
+
+std::string ContentImportFlow::CloneHeroPauseValue() const { return clonehero_.settings.paused ? "On" : "Off"; }
+
+std::string ContentImportFlow::CloneHeroRebuildValue() const {
+    return clonehero_.settings.rebuild_pending ? "Next start" : "Rebuild";
+}
+
+std::string ContentImportFlow::CloneHeroAbout() const {
+    std::string about =
+        "Songs made for Clone Hero and YARG in your content folders (a folder holding song.ini and notes.mid or "
+        "notes.chart, or a .sng file) are converted, each once, into a package of its own in your user data "
+        "folder, and appear in the Music Library. The songs themselves are never changed. A song changed later "
+        "is converted again; one that can't be converted is left out, with the reason here and in the log.";
+    if (AwaitsAnswer(clonehero_)) {
+        about += "\n\nConverting needs a one-time download, as Content Import's does: A asks.";
+    }
+    return about;
+}
+
+std::string ContentImportFlow::CloneHeroPauseAbout() const {
+    return "Stops converting songs (a library of thousands dropped in at once takes a while). Songs found while "
+           "it's on wait, and the entry says how many; the ones converted stay in the Music Library.";
+}
+
+std::string ContentImportFlow::CloneHeroRebuildAbout() const {
+    return "Converts every song again, at the next start, before the game opens any of them: the game may have "
+           "them open now. Scores stay, as each song keeps its song_id.";
+}
+
+void ContentImportFlow::AskCloneHeroOnce() {
+    if (host_.where != Where::kInGame || clonehero_asked_) return;
+    if (clonehero_.blocker != ch::Blocker::kNeedsAnswer || !clonehero_.waiting) return;
+    if (host_.current_box && host_.current_box()) return;
+    clonehero_asked_ = true;
+    AskCloneHeroDownload();
+}
+
+void ContentImportFlow::AskCloneHeroDownload() {
+    clonehero_asked_ = true;
+    const auto artifact = ci::PinnedRuntimeForCurrentPlatform();
+    if (!artifact) {
+        if (host_.show_box) {
+            host_.show_box(Box{.title = "Not available on this platform",
+                               .lines = {"Content Import has no Python runtime for this platform, so Clone Hero "
+                                         "and YARG songs can't be converted."},
+                               .options = {"OK"},
+                               .cancel = 0});
+        }
+        return;
+    }
+    const ch::Status& s = clonehero_;
+    Box box;
+    box.title = "Convert Clone Hero and YARG songs?";
+    box.lines = {
+        "",
+        "That needs a one-time download of Python " + artifact->python_version + " and its packages (" +
+            FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source +
+            "), as Content Import's does. band3 verifies every SHA-256 and keeps it in your user data folder.",
+    };
+    if (s.in_game && s.waiting) {
+        box.lines[0] = Songs(s.waiting) + " in your content folders are made for Clone Hero or YARG. band3 converts "
+                       "each, once, into a package in your user data folder; the songs themselves aren't changed.";
+    } else {
+        box.lines[0] = "Songs in your content folders made for Clone Hero or YARG are converted, each once, into a "
+                       "package in your user data folder, while the game runs; the songs themselves aren't changed.";
+    }
+    box.options = {"Download and convert", "No, leave them out"};
+    box.cancel = 1;
+    box.chosen = [this](int choice) {
+        const bool yes = choice == 0;
+        const std::string err = ch::SetConsent(folder_, yes);
+        RefreshCloneHero(true);
+        if (!err.empty()) {
+            if (host_.note) host_.note(err, false);
+            return;
+        }
+        if (!host_.note) return;
+        if (!yes) {
+            host_.note("Clone Hero songs left out; choose Songs to be asked again", false);
+        } else if (host_.where == Where::kInGame) {
+            host_.note("Downloading the converter; songs appear in the Music Library as they're converted", true);
+        } else {
+            host_.note("Clone Hero songs are converted when the game starts", true);
+        }
+    };
+    if (host_.show_box) host_.show_box(std::move(box));
+}
+
+void ContentImportFlow::ActivateCloneHero() {
+    Refresh();
+    RefreshCloneHero(true);
+    if (folder_.empty()) return;
+    if (AwaitsAnswer(clonehero_) && (!clonehero_.in_game || clonehero_.waiting)) {
+        AskCloneHeroDownload();
+        return;
+    }
+    ShowCloneHeroSongs();
+}
+
+void ContentImportFlow::ShowCloneHeroSongs() {
+    const ch::Status& s = clonehero_;
+    Box box;
+    box.title = "Clone Hero and YARG songs";
+    box.lines = {CloneHeroStatusLine()};
+    std::vector<std::function<void()>> actions;
+    // the left out, each with its reason; choosing one opens its folder
+    constexpr size_t kShown = 40;
+    for (size_t i = 0; i < s.left_out.size() && i < kShown; i++) {
+        const ch::LeftOutSong& song = s.left_out[i];
+        box.options.push_back(song.title);
+        box.details.push_back(song.reason);
+        fs::path where = ch::SourcePath(song.source);
+        std::error_code ec;
+        if (!fs::is_directory(where, ec)) where = where.parent_path();
+        actions.push_back([this, where] {
+            if (host_.open_log) host_.open_log(where);
+        });
+    }
+    if (s.left_out.size() > kShown) {
+        box.lines.push_back("And " + std::to_string(s.left_out.size() - kShown) + " more left out: the log has them all.");
+    }
+    if (!s.last_log.empty() && host_.open_log) {
+        box.options.push_back("Open the last log");
+        box.details.push_back(rex::path_to_utf8(s.last_log.filename()));
+        const fs::path log = s.last_log;
+        actions.push_back([this, log] { host_.open_log(log); });
+    }
+    if (s.settings.consent == ch::Consent::kNo && !s.runtime_ready) {
+        box.options.push_back("Ask about the download again");
+        box.details.push_back("");
+        actions.push_back([this] { AskCloneHeroDownload(); });
+    }
+    box.options.push_back("Back");
+    box.details.push_back("");
+    actions.push_back([] {});
+    // details (the reasons) only with songs left out: they make the box wide
+    if (s.left_out.empty()) box.details.clear();
+    box.cancel = int(box.options.size()) - 1;
+    box.chosen = [actions = std::move(actions)](int choice) {
+        if (choice >= 0 && size_t(choice) < actions.size()) actions[size_t(choice)]();
+    };
+    if (host_.show_box) host_.show_box(std::move(box));
+}
+
+void ContentImportFlow::ToggleCloneHeroPause() {
+    if (folder_.empty()) return;
+    const bool paused = !clonehero_.settings.paused;
+    const std::string err = ch::SetPaused(folder_, paused);
+    RefreshCloneHero(true);
+    if (!err.empty()) {
+        if (host_.note) host_.note(err, false);
+    } else if (host_.note) {
+        host_.note(paused ? "Converting Clone Hero songs paused" : "Converting Clone Hero songs goes on", true);
+    }
+}
+
+void ContentImportFlow::CloneHeroRebuild() {
+    if (folder_.empty()) return;
+    if (clonehero_.settings.rebuild_pending) {
+        const std::string err = ch::RequestRebuildAll(folder_, false);
+        RefreshCloneHero(true);
+        if (host_.note) host_.note(err.empty() ? "Rebuild all taken back" : err, err.empty());
+        return;
+    }
+    Box box;
+    box.title = "Rebuild every Clone Hero song?";
+    box.lines = {
+        "At the next start, before the game opens any of them, band3 deletes the " + Songs(clonehero_.converted) +
+            " it converted and converts every one again. Scores stay: each keeps its song_id.",
+        "Until they're converted again they aren't in the Music Library.",
+    };
+    box.options = {"Rebuild all at the next start", "Cancel"};
+    if (host_.where == Where::kInGame && host_.restart) box.options.insert(box.options.begin() + 1, "Rebuild all and restart now");
+    box.cancel = int(box.options.size()) - 1;
+    box.chosen = [this](int choice) {
+        if (choice == int(host_.where == Where::kInGame && host_.restart ? 2 : 1)) return;
+        const std::string err = ch::RequestRebuildAll(folder_, true);
+        RefreshCloneHero(true);
+        if (!err.empty()) {
+            if (host_.note) host_.note(err, false);
+            return;
+        }
+        if (choice == 1 && host_.restart) {
+            host_.restart();
+        } else if (host_.note) {
+            host_.note("Every Clone Hero song is converted again at the next start", true);
+        }
     };
     if (host_.show_box) host_.show_box(std::move(box));
 }

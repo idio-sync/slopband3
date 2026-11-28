@@ -559,6 +559,15 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             sec.rows.push_back(std::move(act));
             out.push_back(std::move(sec));
         }
+        if (options.clonehero_status) {
+            Section songs;
+            songs.name = "Clone Hero and YARG songs";
+            if (!options.clonehero_status->empty()) songs.note = *options.clonehero_status;
+            songs.rows.push_back(ControlRow(Control::kCloneHeroSongs, "Songs"));
+            songs.rows.push_back(ControlRow(Control::kCloneHeroPause, "Pause converting"));
+            songs.rows.push_back(ControlRow(Control::kCloneHeroRebuild, "Rebuild all"));
+            out.push_back(std::move(songs));
+        }
         return out;
     }
 

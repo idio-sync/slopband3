@@ -99,6 +99,13 @@ enum class Control {
     kImportAll,
     // moves shadowing files in <user data>/game or assets/imports to a backup folder
     kImportShadowed,
+    // Clone Hero and YARG songs (src/Content/clonehero_import.h): what was
+    // found, converted and left out (A lists them, or asks about the download)
+    kCloneHeroSongs,
+    // pauses converting them (On/Off)
+    kCloneHeroPause,
+    // every one converted again at the next start
+    kCloneHeroRebuild,
 };
 
 struct Row {
@@ -138,6 +145,9 @@ struct RowOptions {
     std::vector<ImportRowGroup> import_groups;
     bool import_all = false;
     int import_shadowed_count = 0;
+    // the Clone Hero and YARG songs section, after the copies, with its
+    // status as the section's note; none where the host has no user data folder
+    std::optional<std::string> clonehero_status;
     // the commit update/previous/ holds while going back to it is offered
     // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
     // "" for none

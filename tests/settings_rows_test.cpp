@@ -624,6 +624,17 @@ TEST_CASE("Content Import shows Add a copy, per-game sections, and Import all") 
     CHECK(filled[1].rows[1].index == 0);
     CHECK(filled[2].rows[0].index == ((1 << 8) | 0));
     CHECK(filled[2].rows[1].index == 1);
+
+    // Clone Hero and YARG songs: last, its status the section's note
+    opts.clonehero_status = "3 found, 2 converted, 1 left out.";
+    const auto with_ch = CategoryRows(model, Category::kImport, opts);
+    REQUIRE(with_ch.size() == 4);
+    CHECK(with_ch[3].name == "Clone Hero and YARG songs");
+    CHECK(with_ch[3].note == "3 found, 2 converted, 1 left out.");
+    REQUIRE(with_ch[3].rows.size() == 3);
+    CHECK(with_ch[3].rows[0].control == Control::kCloneHeroSongs);
+    CHECK(with_ch[3].rows[1].control == Control::kCloneHeroPause);
+    CHECK(with_ch[3].rows[2].control == Control::kCloneHeroRebuild);
 }
 
 TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {
