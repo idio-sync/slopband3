@@ -170,6 +170,9 @@ extern "C" REX_FUNC(Locale__Localize)
     if (!label) label = band3::ClassicClothesText(name);
     // the character list's section titles (character_sections.h)
     if (!label) label = band3::character_sections::FallbackName(name);
+    // the game_origin of band3's Clone Hero and YARG conversions
+    // (src/Content/clonehero_songs.h), as the Music Library names a song's source
+    if (!label && std::string_view(name) == "clonehero") label = "Clone Hero and YARG";
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
