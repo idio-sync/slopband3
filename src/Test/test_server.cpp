@@ -297,8 +297,9 @@ std::string VrLayoutJson(const render::vr::FrameLayout& l, const render::xr::Fra
 
 // how often the server thread looks up from its sockets to see if it should stop
 constexpr std::chrono::milliseconds kStopCheck{200};
-// longer than any command could want, so one can't grow without bound
-constexpr size_t kMaxLine = 4096;
+// longer than any command could want (a `set hidden_characters` of every custom
+// character: 461 of them were 9,335 bytes), so one can't grow without bound
+constexpr size_t kMaxLine = 65536;
 
 int32_t g_port = 0;
 
