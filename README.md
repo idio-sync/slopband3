@@ -178,11 +178,19 @@ This recomp stands on the work of these projects:
   textures, mip tails and the gamma ramp as Xenia does, and the shader research tools
   read its ucode dumps.
 
+**Visualizer**
+- [MilkDrop](https://www.geisswerks.com/milkdrop/) by Ryan Geiss: the music visualizer whose
+  presets (`.milk` files) the visualizer's MilkDrop look plays.
+- [projectM](https://github.com/projectM-visualizer/projectm) (LGPL-2.1): the open-source
+  reimplementation of MilkDrop that plays those presets, loaded at run time beside band3
+  (`tools/build_projectm.sh`).
+
 **Libraries**
 - [RtMidi](https://github.com/thestk/rtmidi) (MIDI input),
   [inih](https://github.com/benhoyt/inih) (INI parsing),
   [miniupnpc](https://github.com/miniupnp/miniupnp) (UPnP port mapping),
-  [stb_image_write](https://github.com/nothings/stb) (album art),
+  [stb_image_write](https://github.com/nothings/stb) (album art) and stb_truetype (the
+  visualizer's lyrics),
   [libvorbis](https://xiph.org/vorbis/) and [libogg](https://xiph.org/ogg/) (the songs' inverse
   MDCT and codebook decoding, as the game's copies compute them),
   [QR Code generator](https://github.com/nayuki/QR-Code-generator) (the web page's QR code),
