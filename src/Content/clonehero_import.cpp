@@ -270,8 +270,9 @@ void RunOnce(const fs::path& user_data, const std::vector<fs::path>& folders) {
         "--songs", Utf8(RequestPath(user_data)),
         "--out", Utf8(Folder(user_data)),
         "--skip-songs", Utf8(SkipSongsPath(user_data)),
-        // in game, one at a time, as Content Import's imports in game
-        "--jobs", "1",
+        // songs convert side by side (it scales nearly linearly), at below
+        // normal priority, but on at most half the cores so the game keeps its own
+        "--jobs", std::to_string(ConverterJobs(std::thread::hardware_concurrency())),
     };
     call.log_path = log_path;
     call.below_normal_priority = true;
@@ -345,7 +346,7 @@ void RunOnce(const fs::path& user_data, const std::vector<fs::path>& folders) {
         return;
     }
     if (result.done_event) {
-        REXLOG_INFO("Clone Hero songs: {} converted, {} failed, {} left out", result.done_event->built,
+        REXLOG_INFO("Clone Hero songs: {} converted, {} couldn't be, {} skipped", result.done_event->built,
                     result.done_event->failed_count, result.done_event->skipped_count);
     }
 }

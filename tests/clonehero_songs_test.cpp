@@ -455,3 +455,12 @@ TEST_CASE("clonehero recipe version is the one the Python converter is checked a
     // tools/content_import tests read `kCloneHeroRecipeVersion = <n>;` from the header
     CHECK(kCloneHeroRecipeVersion >= 1);
 }
+
+TEST_CASE("clonehero converter jobs: half the hardware threads, from 1 to 4") {
+    CHECK(ConverterJobs(0) == 1);  // unknown
+    CHECK(ConverterJobs(1) == 1);
+    CHECK(ConverterJobs(2) == 1);
+    CHECK(ConverterJobs(6) == 3);
+    CHECK(ConverterJobs(8) == 4);
+    CHECK(ConverterJobs(32) == 4);
+}

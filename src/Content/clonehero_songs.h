@@ -172,4 +172,8 @@ struct LeftOutSong {
 std::vector<LeftOutSong> LeftOut(const Manifest& manifest);
 size_t BuiltCount(const Manifest& manifest, const std::filesystem::path& user_data);
 
+// the converter's --jobs for a machine with `hardware_threads` (0 when
+// unknown): half of them, from 1 to 4
+int ConverterJobs(unsigned hardware_threads);
+
 }  // namespace band3::content::clonehero

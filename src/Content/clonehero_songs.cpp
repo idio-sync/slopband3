@@ -569,4 +569,6 @@ size_t BuiltCount(const Manifest& manifest, const fs::path& user_data) {
     return n;
 }
 
+int ConverterJobs(unsigned hardware_threads) { return int(std::clamp(hardware_threads / 2, 1u, 4u)); }
+
 }  // namespace band3::content::clonehero
