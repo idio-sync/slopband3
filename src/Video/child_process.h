@@ -23,6 +23,10 @@ struct ProcessResult {
 struct ProcessOptions {
     // run at lower CPU priority so in-game background work keeps frame rate smooth
     bool below_normal_priority = false;
+    // ended with band3 should band3 end first (on Windows, a job object that
+    // kills it as band3's handle to it closes: closing the window exits
+    // band3 at once); elsewhere it runs on to its own end
+    bool end_with_parent = false;
 };
 
 // Runs `program` with `args` and waits for it, handing each line it prints

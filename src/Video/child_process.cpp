@@ -161,9 +161,33 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     PROCESS_INFORMATION process{};
     DWORD creation_flags = CREATE_NO_WINDOW;
     if (options.below_normal_priority) creation_flags |= BELOW_NORMAL_PRIORITY_CLASS;
+    HANDLE job = nullptr;
+    if (options.end_with_parent) {
+        job = CreateJobObjectW(nullptr, nullptr);
+        if (job) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
+                CloseHandle(job);
+                job = nullptr;
+            }
+        }
+        // in the job before it runs anything
+        if (job) creation_flags |= CREATE_SUSPENDED;
+    }
     const BOOL ok = CreateProcessW(nullptr, wide.data(), nullptr, nullptr, TRUE, creation_flags,
                                    nullptr, nullptr, &startup, &process);
     const DWORD start_error = GetLastError();
+    if (ok && job) {
+        if (!AssignProcessToJobObject(job, process.hProcess)) {
+            CloseHandle(job);
+            job = nullptr;
+        }
+        ResumeThread(process.hThread);
+    } else if (job && !ok) {
+        CloseHandle(job);
+        job = nullptr;
+    }
     // the child has its own copies now
     CloseHandle(write);
     if (null_in != INVALID_HANDLE_VALUE) CloseHandle(null_in);
@@ -207,6 +231,7 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     DWORD code = 0;
     GetExitCodeProcess(process.hProcess, &code);
     CloseHandle(process.hProcess);
+    if (job) CloseHandle(job);
     result.exit_code = int(code);
     return result;
 #else

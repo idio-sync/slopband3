@@ -445,6 +445,7 @@ RunnerResult RunImportCommand(const RunnerCall& call) {
     const auto full_args = BuildRunnerArgs(call.scripts_parent, call.args);
     band3::video::ProcessOptions opts;
     opts.below_normal_priority = call.below_normal_priority;
+    opts.end_with_parent = call.end_with_parent;
 
     const auto proc = band3::video::RunProcess(
         call.python_exe,

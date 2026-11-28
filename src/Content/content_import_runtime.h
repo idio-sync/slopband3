@@ -113,6 +113,9 @@ struct RunnerCall {
     std::vector<std::string> args;       // e.g. {"identify", path} or {"build", "--copy", ...}
     std::filesystem::path log_path;      // optional; when non-empty, all child lines are logged here
     bool below_normal_priority = false;  // true when running in game
+    // ended with band3 (child_process.h's end_with_parent): for a run band3
+    // starts by itself, which no one is watching
+    bool end_with_parent = false;
     std::function<void(const RunnerEvent&)> on_event;
     const std::atomic<bool>* cancel = nullptr;
 };
