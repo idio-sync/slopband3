@@ -20,6 +20,7 @@
 #include "src/config.h"
 #include "src/paths.h"
 #include "src/settings.h"
+#include "clonehero_import.h"
 #include "content_import.h"
 #include "stfs_device.h"
 
@@ -129,6 +130,9 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
         names.clear();
     }
 
+    // the player's own folders, where Clone Hero and YARG songs are looked for
+    const std::vector<std::filesystem::path> content_folders = folders;
+
     // Imported disc songs (<user data>/imports/<game>/songs) come after
     // content_folders so any official export DLC the player already owns wins.
     for (const auto& imported : content_import::ImportedSongFolders(user_data)) {
@@ -137,9 +141,31 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
         folders.push_back(imported);
     }
 
+    // Clone Hero and YARG songs' packages (clonehero_import.h): the old ones of
+    // songs gone or changed go first, alongside the scan of the rest, and then
+    // the folder is scanned, last, as it has no game manifest of its own
+    std::thread prepare([&] { clonehero::PrepareAtStartup(user_data, content_folders); });
+
     std::vector<std::string> problems;
     std::vector<DroppedPackage> dropped;
     auto packages = ScanFolders(folders, kRb3TitleIds, &problems, &dropped);
+    prepare.join();
+    const std::filesystem::path converted = clonehero::SongsFolder(user_data);
+    if (!user_data.empty() && std::filesystem::is_directory(converted, ec)) {
+        if (!names.empty()) names += " | ";
+        names += rex::path_to_utf8(converted);
+        std::set<std::string> ids;
+        for (const auto& package : packages) ids.insert(package.header.content_id);
+        for (auto& package : ScanFolders({converted}, kRb3TitleIds, &problems)) {
+            if (!ids.insert(package.header.content_id).second) {
+                const auto kept = std::ranges::find(packages, package.header.content_id,
+                                                    [](const Package& p) { return p.header.content_id; });
+                dropped.push_back({package.path, kept->path});
+                continue;
+            }
+            packages.push_back(std::move(package));
+        }
+    }
     for (const auto& problem : problems) REXLOG_WARN("content: {}", problem);
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)
@@ -148,6 +174,8 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
                 names.empty() ? "no folders" : names, ms);
     if (!dropped.empty()) REXLOG_INFO("content: {} copies of packages left out", dropped.size());
     Finish(std::move(packages), std::move(dropped));
+    // then the Clone Hero songs not converted yet, in the background
+    clonehero::StartAfterScan(user_data, content_folders);
 }
 
 // band3's mount of root_name, if any; g_mutex held
@@ -258,6 +286,7 @@ size_t AddLivePackages(const std::vector<std::filesystem::path>& files) {
 
 void StopLiveContent() {
     g_stopping = true;
+    clonehero::Stop();
     TheScan().cv.notify_all();
 }
 bool MountLivePackage(const Package& package, std::string_view root_name) {
