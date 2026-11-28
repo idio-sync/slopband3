@@ -130,6 +130,10 @@ constexpr uint64_t kMaxArenaBytes = 256u << 20;
 // when full. Textures share arrays: making a texture costs ~0.5 ms.
 constexpr uint32_t kTextureArrayBytes = 4u << 20;
 constexpr uint32_t kMaxTextureLayers = 2048;  // Direct3D 12's limit
+// past this (its whole chain) an array stops doubling and its class gets
+// another beside it (GrownArrayLayers); up to kMaxClassArrays of them
+constexpr uint64_t kArrayCapBytes = 64u << 20;
+constexpr uint32_t kMaxClassArrays = 64;
 // Direct3D 12 copies texture rows from an upload at this pitch, starting at an
 // offset aligned to kTextureOffsetAlign; textures are laid out so
 constexpr uint32_t kRowPitchAlign = 256;
@@ -888,9 +892,14 @@ struct GpuRenderer::Impl {
         // (kArrayKeepSeconds), then as any empty one
         std::chrono::steady_clock::time_point ahead_until{};
     };
+    // node-based, so a Tex's TexArray* stays put as arrays come and go
     std::unordered_map<uint64_t, TexArray> tex_arrays;
-    static uint64_t ArrayKey(uint32_t w, uint32_t h, SDL_GPUTextureFormat format) {
-        return uint64_t(w) << 40 | uint64_t(h) << 16 | uint32_t(format);
+    // `nth` of its class's arrays (below kMaxClassArrays): the first is 0,
+    // and those made beside it once it stopped growing (GrownArrayLayers) the
+    // rest
+    static uint64_t ArrayKey(uint32_t w, uint32_t h, SDL_GPUTextureFormat format,
+                             uint32_t nth = 0) {
+        return uint64_t(nth) << 56 | uint64_t(w) << 40 | uint64_t(h) << 16 | uint32_t(format);
     }
     // a size class's first array's layers: about kTextureArrayBytes of level 0
     static uint32_t FirstArrayLayers(uint32_t w, uint32_t h, SDL_GPUTextureFormat format) {
@@ -1224,8 +1233,9 @@ struct GpuRenderer::Impl {
     void UseTexture(const std::shared_ptr<const Texture>& t);
     // null if `t` has no layer
     const Tex* TextureFor(const Texture* t);
-    // a layer in its size class's `format` array, growing the array if full
-    // and none of its textures can go
+    // a layer in one of its size class's `format` arrays, growing one (or
+    // making another, GrownArrayLayers) if all are full and none of their
+    // textures can go
     bool PlaceTexture(Tex& tx, SDL_GPUTextureFormat format);
     // the frame's RasterOptions::wide_layers, with hardware_sampling: where
     // PlaceTexture and premaking put textures (SizeClass)
@@ -2491,15 +2501,38 @@ bool GpuRenderer::Impl::PlaceTexture(Tex& tx, SDL_GPUTextureFormat format) {
     const Texture& t = *tx.keep;
     uint32_t w, h;
     SizeClass(t.width, t.height, w, h, wide_layers);
-    TexArray& a = tex_arrays[ArrayKey(w, h, format)];
-    a.w = w;
-    a.h = h;
-    a.format = format;
-    // level 0's
+    // level 0's, and with its mips
     const uint64_t layer_bytes = uint64_t(w) * h * TexelBits(format) / 8;
-    if (a.free.empty() && a.texture) {
-        // Full: before growing, make room of the textures Evict would have
-        // let go by now (it goes through them only every kEvictScanEvery
+    const uint64_t chain_bytes = layer_bytes + (FullMipChain(w, h) > 1 ? layer_bytes / 3 : 0);
+    // the class's arrays: the first with a free layer, the first still
+    // doubling (GrownArrayLayers), and the first unused place for another
+    struct ClassArrays {
+        TexArray* room = nullptr;
+        TexArray* growing = nullptr;
+        uint32_t unused = kMaxClassArrays;
+        bool any = false;
+    };
+    auto look = [&] {
+        ClassArrays c;
+        for (uint32_t n = 0; n < kMaxClassArrays; n++) {
+            const auto it = tex_arrays.find(ArrayKey(w, h, format, n));
+            if (it == tex_arrays.end()) {
+                c.unused = std::min(c.unused, n);
+                continue;
+            }
+            TexArray& a = it->second;
+            c.any = true;
+            if (!c.room && !a.free.empty()) c.room = &a;
+            if (!c.growing &&
+                GrownArrayLayers(a.layers, chain_bytes, kArrayCapBytes, kMaxTextureLayers))
+                c.growing = &a;
+        }
+        return c;
+    };
+    ClassArrays c = look();
+    if (!c.room && c.any) {
+        // All full: before growing, make room of the textures Evict would
+        // have let go by now (it goes through them only every kEvictScanEvery
         // frames, so they can still hold layers) and of those kept by the
         // clock alone (unused for kEvictAfter frames). Their layers are safe
         // to reuse, as after Evict: no frame in flight samples a clock's, and
@@ -2507,7 +2540,8 @@ bool GpuRenderer::Impl::PlaceTexture(Tex& tx, SDL_GPUTextureFormat format) {
         // frame is placed and sent again.
         for (auto it = textures.begin(); it != textures.end();) {
             Tex& held = it->second;
-            if (&held == &tx || held.array != &a) {
+            if (&held == &tx || !held.array || held.array->w != w || held.array->h != h ||
+                held.array->format != format) {
                 ++it;
                 continue;
             }
@@ -2522,50 +2556,67 @@ bool GpuRenderer::Impl::PlaceTexture(Tex& tx, SDL_GPUTextureFormat format) {
             it = textures.erase(it);
             (room == ArrayRoom::kExpired ? counts.evicted_textures : counts.textures_pressured)++;
         }
+        c = look();
     }
-    if (a.free.empty()) {
+    TexArray* a = c.room;
+    if (!a) {
+        // Grow one still doubling, copying it into the new one; else make
+        // another, the class's first or one beside those at their cap
         const auto start = std::chrono::steady_clock::now();
-        const uint32_t layers = a.layers ? a.layers * 2 : FirstArrayLayers(w, h, format);
-        SDL_GPUTexture* grown =
-            layers <= kMaxTextureLayers ? NewArrayTexture(w, h, format, layers) : nullptr;
-        if (!grown) {
+        const uint32_t layers =
+            c.growing ? GrownArrayLayers(c.growing->layers, chain_bytes, kArrayCapBytes,
+                                         kMaxTextureLayers)
+            : c.any   ? ArrayCapLayers(chain_bytes, kArrayCapBytes, kMaxTextureLayers)
+                      : FirstArrayLayers(w, h, format);
+        SDL_GPUTexture* made = c.growing || c.unused < kMaxClassArrays
+                                   ? NewArrayTexture(w, h, format, layers)
+                                   : nullptr;
+        if (!made) {
             if (!texture_failure_logged) {
                 texture_failure_logged = true;
                 REXLOG_WARN("native view gpu: no {}x{} texture array of {} in format {} ({}); "
                             "draws untextured",
-                            w, h, layers, int(format), SDL_GetError());
+                            w, h, layers, int(format),
+                            c.growing || c.unused < kMaxClassArrays ? SDL_GetError()
+                                                                    : "its class has no room");
             }
             return false;
         }
-        if (a.texture) {
+        if (c.growing) {
+            a = c.growing;
             // copied in this frame's copy pass before any upload (ArrayCopy)
-            ArrayCopy c{a.texture, grown, w, h, IsBc(format), {}};
+            ArrayCopy copy{a->texture, made, w, h, IsBc(format), {}};
             for (const auto& [key, held] : textures)
-                if (held.array == &a && held.first < serial)
-                    c.layers.emplace_back(held.layer, held.levels);
-            array_copies.push_back(std::move(c));
+                if (held.array == a && held.first < serial)
+                    copy.layers.emplace_back(held.layer, held.levels);
+            array_copies.push_back(std::move(copy));
+        } else {
+            a = &tex_arrays[ArrayKey(w, h, format, c.unused)];
+            a->w = w;
+            a->h = h;
+            a->format = format;
         }
-        for (uint32_t l = layers; l-- > a.layers;) a.free.push_back(l);
-        a.texture = grown;
-        a.layers = layers;
-        a.levels = FullMipChain(w, h);
+        for (uint32_t l = layers; l-- > a->layers;) a->free.push_back(l);
+        a->texture = made;
+        a->layers = layers;
+        a->levels = FullMipChain(w, h);
         if (walk_stats) {
             walk_stats->arrays_grown++;
             walk_stats->arrays_mb +=
-                double(layer_bytes) * layers * (a.levels > 1 ? 4.0 / 3 : 1) / 1048576;
+                double(layer_bytes) * layers * (a->levels > 1 ? 4.0 / 3 : 1) / 1048576;
             walk_stats->arrays_ms += std::chrono::duration<double, std::milli>(
                                          std::chrono::steady_clock::now() - start)
                                          .count();
         }
     }
-    if (a.ahead_until != std::chrono::steady_clock::time_point{}) {
-        a.ahead_until = {};
+    if (a->ahead_until != std::chrono::steady_clock::time_point{}) {
+        a->ahead_until = {};
         if (walk_stats) walk_stats->arrays_premade_used++;
     }
-    tx.array = &a;
-    tx.levels = std::min(LevelsOf(t, format != kColorFormat), a.levels);
-    tx.layer = a.free.back();
-    a.free.pop_back();
+    tx.array = a;
+    tx.levels = std::min(LevelsOf(t, format != kColorFormat), a->levels);
+    tx.layer = a->free.back();
+    a->free.pop_back();
     return true;
 }
 

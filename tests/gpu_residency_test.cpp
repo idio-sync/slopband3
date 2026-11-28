@@ -493,3 +493,50 @@ TEST_CASE("a scan every eighth frame doesn't make an array of one-draw textures 
     // with the room-making it needs no more than before
     CHECK(layers(8, true) == layers(1, false));
 }
+
+TEST_CASE("a texture array doubles up to its cap, then its class gets another beside it") {
+    constexpr uint64_t kCap = 64u << 20;
+    constexpr uint32_t kMax = 2048;
+    // RGBA8 512x512: 1 MB of level 0, 4/3 MB with its mips; 48 layers fit in
+    // 64 MB, so 4 (FirstArrayLayers) doubles to 32 and then only to 48
+    const uint64_t rgba512 = (1u << 20) + (1u << 20) / 3;
+    CHECK(ArrayCapLayers(rgba512, kCap, kMax) == 48);
+    CHECK(GrownArrayLayers(4, rgba512, kCap, kMax) == 8);
+    CHECK(GrownArrayLayers(16, rgba512, kCap, kMax) == 32);
+    CHECK(GrownArrayLayers(32, rgba512, kCap, kMax) == 48);
+    CHECK(GrownArrayLayers(48, rgba512, kCap, kMax) == 0);
+    // one made by an earlier rule, already past the cap, doesn't grow either
+    CHECK(GrownArrayLayers(128, rgba512, kCap, kMax) == 0);
+
+    // a layer bigger than the cap (RGBA8 4096x4096, 85 MB): an array a texture
+    CHECK(ArrayCapLayers(85u << 20, kCap, kMax) == 1);
+    CHECK(GrownArrayLayers(1, 85u << 20, kCap, kMax) == 0);
+
+    // small layers stop at the layer limit, as before
+    const uint64_t bc64 = 2048 + 2048 / 3;
+    CHECK(ArrayCapLayers(bc64, kCap, kMax) == kMax);
+    CHECK(GrownArrayLayers(1024, bc64, kCap, kMax) == kMax);
+    CHECK(GrownArrayLayers(kMax, bc64, kCap, kMax) == 0);
+
+    // none yet, or a degenerate layer, never divides by zero
+    CHECK(GrownArrayLayers(0, rgba512, kCap, kMax) == 0);
+    CHECK(ArrayCapLayers(0, kCap, kMax) == kMax);
+}
+
+TEST_CASE("growing a texture array never holds more than twice the cap at once") {
+    constexpr uint64_t kCap = 64u << 20;
+    constexpr uint32_t kMax = 2048;
+    // 2026-11-27: doubling a 128 MB array held it and its 256 MB copy at once
+    bool bounded = true, reaches_cap = true;
+    for (uint64_t chain = 512; chain <= (96u << 20); chain = chain * 3 / 2) {
+        uint32_t layers = 1, grown;
+        while ((grown = GrownArrayLayers(layers, chain, kCap, kMax)) != 0) {
+            bounded &= grown > layers;
+            bounded &= (uint64_t(layers) + grown) * chain <= 2 * kCap;
+            layers = grown;
+        }
+        reaches_cap &= layers == ArrayCapLayers(chain, kCap, kMax);
+    }
+    CHECK(bounded);
+    CHECK(reaches_cap);
+}

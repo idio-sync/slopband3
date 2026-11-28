@@ -1003,6 +1003,14 @@ so what waits for the pass doesn't make an array grow. `evicted_meshes` and `evi
 come in steps, `meshes_by_time` and `textures_by_time` can be 8 frames old, and render targets
 are checked every frame.
 
+An array grows by making one twice its size and copying the old one into it, so both are held
+until the copy is done. It doubles only up to 64 MB (its whole mip chain, `kArrayCapBytes` in
+`gpu_view.cpp`; `GrownArrayLayers` in `gpu_view.h`). Past that, its size class gets another
+array of the same size beside it, made with nothing to copy, and each of a class's arrays goes
+once it's empty, as one alone would. Before the cap, doubling a 128 MB array held 384 MB at
+once. On a Steam Deck whose 1 GB of video memory was nearly full, making the new one took
+1.9 s in a song and once 26 s, before the GPU ran out of memory (2026-11-27).
+
 ## Filling the window
 
 It changes what the game's cameras see, not the picture after: RB3 builds each camera's

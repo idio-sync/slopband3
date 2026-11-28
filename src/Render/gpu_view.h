@@ -630,6 +630,25 @@ inline ArrayRoom KeepTextureForRoom(uint64_t first, uint64_t used, uint64_t seri
         return ArrayRoom::kExpired;
     return WithinKeep(used, serial, evict_after, 0, 0) ? ArrayRoom::kKeep : ArrayRoom::kPressure;
 }
+// How a size class's texture arrays grow when all are full (PlaceTexture).
+// Growing one makes a bigger array and copies the old into it, so both are
+// held until the copy is done: doubling one of 128 MB held 384 MB at once, and
+// with a Steam Deck's 1 GB of VRAM nearly full, making the new one took 1.9 s
+// in a song and 26 s once, before the GPU ran out (2026-11-27). So an array
+// doubles only up to `cap_bytes` (its whole chain, `chain_bytes` a layer, and
+// `max_layers` at most), then stays that size, and its class gets another
+// array of that size beside it, made with nothing to copy.
+inline uint32_t ArrayCapLayers(uint64_t chain_bytes, uint64_t cap_bytes, uint32_t max_layers) {
+    return uint32_t(std::clamp<uint64_t>(cap_bytes / std::max<uint64_t>(chain_bytes, 1), 1,
+                                         std::max<uint32_t>(max_layers, 1)));
+}
+// what a full array of `layers` grows to; 0 if it's at its cap (ArrayCapLayers)
+inline uint32_t GrownArrayLayers(uint32_t layers, uint64_t chain_bytes, uint64_t cap_bytes,
+                                 uint32_t max_layers) {
+    const uint32_t cap = ArrayCapLayers(chain_bytes, cap_bytes, max_layers);
+    if (!layers || layers >= cap) return 0;
+    return uint32_t(std::min<uint64_t>(uint64_t(layers) * 2, cap));
+}
 // KeepMesh's keep_seconds: only in a song (RasterOptions::clock_keep), for
 // things last drawn in it (so menu textures aren't kept into it) by frames
 // of more than one world (FrameCapture::world_frame; what the capture makes
