@@ -141,6 +141,7 @@ add_executable(band3_tests
     classic_characters_test.cpp
     custom_character_names_test.cpp
     custom_character_lengths_test.cpp
+    head_shape_test.cpp
     classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp

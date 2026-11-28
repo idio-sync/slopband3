@@ -94,8 +94,10 @@ code copied.
    puts the eyes 0.49 in forward of skeleton.milo's, the female's 0.9 in lower. The game
    shapes only an outfit with a `head.mesh`; a headless prefab keeps whatever its pooled
    BandCharacter last had (the venue captures of 2026-11-20 show male GH characters under
-   a female shape: eyes 0.9 in low, lids torn). band3 now gives a headless character its
-   gender's neutral shape (`src/Hooks/custom_characters.cpp`), so that is the rest here;
+   a female shape: eyes 0.9 in low, lids torn). band3 now gives a headless character with a
+   `.lengths` sidecar (every converted one) its gender's neutral shape, and any other headless
+   prefab the shape its meshes were bound at (`src/Hooks/custom_characters.cpp`), so the
+   neutral shape is the rest here;
    `--stale-heads` adds poses under the other gender's shape and the skeleton's.
 4. `CharFaceServo` every frame: identity + weighted relative visemes, rotated by the viseme
    set's `Base` clip (`viseme_<gender>.milo_xbox`). So the face joints sit at Base's offsets,

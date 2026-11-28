@@ -22,6 +22,7 @@
 #include "src/Game/classic_characters_model.h"
 #include "src/Game/custom_character_lengths_model.h"
 #include "src/Game/custom_character_names_model.h"
+#include "src/Game/head_shape_model.h"
 #include "src/game_writes.h"
 #include "src/Hooks/loose_name.h"
 #include "src/Hooks/milo_scene_paths.h"
@@ -55,6 +56,8 @@ REX_EXTERN(FileExists);
 REX_EXTERN(Symbol__Symbol);
 REX_EXTERN(ObjectDir__FindObject);
 REX_EXTERN(BandCharDesc__NewObject);
+REX_EXTERN(ObjDirItr_Hmx_Object__ObjDirItr_Hmx_Object);
+REX_EXTERN(ObjDirItr_Hmx_Object__op_inc);
 REX_EXTERN(FileStream____ct);
 
 namespace {
@@ -113,6 +116,24 @@ constexpr uint32_t kBandCharacter_InstrumentType = 1516;
 // adds the Blink clip at
 constexpr uint32_t kCharEyes_FaceServo = 80;
 constexpr uint32_t kCharFaceServo_BlinkWeight = 220;
+
+// RndMesh's bone list (RndMesh::SetBone, ScaleBones): a vector of RndBone, each
+// its ObjPtr<RndTransformable> (the object at +8) and its offset Transform
+// (Matrix3 rows 16 bytes apart, then the translation)
+constexpr uint32_t kRndMesh_BonesBegin = 276;
+constexpr uint32_t kRndMesh_BonesEnd = 280;
+constexpr uint32_t kRndBone_Size = 76;
+constexpr uint32_t kRndBone_Trans = 8;
+constexpr uint32_t kRndBone_Offset = 12;
+constexpr uint32_t kXfm_RowStride = 16;
+constexpr uint32_t kXfm_Trans = 48;
+// ObjDirItr<Hmx::Object>(ObjectDir*, bool subdirs) and its operator++: the
+// directory it is in (+4), the hash entry ({name, object}, +8), the object
+// (+12, 0 at the end); 20 bytes, kept this far below the hook's stack pointer
+constexpr uint32_t kItr_Dir = 4;
+constexpr uint32_t kItr_Entry = 8;
+constexpr uint32_t kItr_Object = 12;
+constexpr uint32_t kItrStack = 0x340;
 
 constexpr uint32_t kNullSymbol = 0x82C71838;  // gNullSymbol
 // the String MakeOutfitPath passes FilePath::Set as the root, its chars at +8
@@ -642,22 +663,177 @@ extern "C" REX_FUNC(BandCharDesc__MakeOutfitPath) {
     __imp__BandCharDesc__MakeOutfitPath(ctx, base);
 }
 
+namespace {
+
+namespace head_shape = band3::head_shape;
+
+// the RndTransformable `name` in `dir` (or its subdirectories), or 0
+uint32_t FindTrans(PPCContext& ctx, uint8_t* base, uint32_t dir, const char* name) {
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = dir;
+    call.r4.u64 = StackString(ctx, base, 0x300, name);
+    call.r5.u64 = 0;
+    ObjectDir__Find_RndTransformable(call, base);
+    return call.r3.u32;
+}
+
+// Poses the gender's head clips' "base" (what BandHeadShaper gives sliders at
+// 0.5) on the character's face bones. False if the clip isn't there.
+bool PoseHeadBase(PPCContext& ctx, uint8_t* base, uint32_t character, bool female) {
+    const uint32_t head = Load32(base, female ? kHeadShaperFemale : kHeadShaperMale);
+    if (!head) return false;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = head;
+    call.r4.u64 = StackString(ctx, base, 0x300, "base");
+    call.r5.u64 = 0;
+    ObjectDir__Find_CharClip(call, base);
+    const uint32_t clip = call.r3.u32;
+    if (!clip) return false;
+    const uint32_t range = Load32(base, clip + kCharClip_Range);
+    const float start = range ? std::bit_cast<float>(Load32(base, range)) : 0.0f;
+    call = CallContext(ctx, 0x400);
+    call.r3.u64 = clip;
+    call.r4.u64 = character;
+    call.f1.f64 = double(start);
+    CharClip__PoseMeshes(call, base);
+    return true;
+}
+
+// Gives the character's face a head shape: a gender's "base", or the
+// skeleton's rest ("base" for the rotations, then skeleton.milo's positions).
+bool PoseHeadShape(PPCContext& ctx, uint8_t* base, uint32_t character, bool female, head_shape::Shape shape) {
+    if (shape != head_shape::Shape::Skeleton) {
+        return PoseHeadBase(ctx, base, character, shape == head_shape::Shape::Female);
+    }
+    if (!PoseHeadBase(ctx, base, character, female)) return false;
+    for (const auto& b : head_shape::kSkeletonFace) {
+        const uint32_t t = FindTrans(ctx, base, character, b.name);
+        if (!t) continue;
+        Store32(base, t + kTrans_LocalPos, std::bit_cast<uint32_t>(b.pos.x));
+        Store32(base, t + kTrans_LocalPos + 4, std::bit_cast<uint32_t>(b.pos.y));
+        Store32(base, t + kTrans_LocalPos + 8, std::bit_cast<uint32_t>(b.pos.z));
+        if (!base[t + kTrans_Dirty]) {
+            PPCContext call = CallContext(ctx, 0x400);
+            call.r3.u64 = t;
+            RndTransformable__SetDirty_Force(call, base);
+        }
+    }
+    return true;
+}
+
+head_shape::Xfm LoadXfm(uint8_t* base, uint32_t addr) {
+    head_shape::Xfm x;
+    for (uint32_t r = 0; r < 3; r++) {
+        for (uint32_t c = 0; c < 3; c++) x.m[r][c] = LoadF32(base, addr + r * kXfm_RowStride + c * 4);
+    }
+    x.v = {LoadF32(base, addr + kXfm_Trans), LoadF32(base, addr + kXfm_Trans + 4),
+           LoadF32(base, addr + kXfm_Trans + 8)};
+    return x;
+}
+
+// Where the outfit's meshes were bound to the left eye (or, for a model without
+// eyeballs, the left upper lid), in the head's frame: from the first mesh with
+// both that bone and bone_head.mesh in its bone list.
+struct FaceBind {
+    head_shape::Bone bone;
+    head_shape::Vec3 pos;
+    std::string mesh;
+};
+
+std::optional<FaceBind> MeasureFaceBind(PPCContext& ctx, uint8_t* base, uint32_t character, uint32_t outfit) {
+    const uint32_t head = FindTrans(ctx, base, character, "bone_head.mesh");
+    const uint32_t eye = FindTrans(ctx, base, character, "bone_L-eye.mesh");
+    const uint32_t lid = FindTrans(ctx, base, character, "bone_L-lid.mesh");
+    if (!head || (!eye && !lid)) return std::nullopt;
+    const uint32_t it = ctx.r1.u32 - kItrStack;
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = it;
+    call.r4.u64 = outfit;
+    call.r5.u64 = 1;  // its subdirectories too
+    ObjDirItr_Hmx_Object__ObjDirItr_Hmx_Object(call, base);
+    std::optional<FaceBind> lid_bind;
+    for (int n = 0; n < 4096 && Load32(base, it + kItr_Object); n++) {
+        const uint32_t dir = Load32(base, it + kItr_Dir);
+        const uint32_t entry = Load32(base, it + kItr_Entry);
+        const uint32_t name = entry ? Load32(base, entry) : 0;
+        uint32_t mesh = 0;
+        if (dir && name) {
+            call = CallContext(ctx, 0x400);
+            call.r3.u64 = dir;
+            call.r4.u64 = name;
+            call.r5.u64 = 0;
+            ObjectDir__Find_RndMesh(call, base);
+            mesh = call.r3.u32;
+        }
+        if (mesh) {
+            const uint32_t first = Load32(base, mesh + kRndMesh_BonesBegin);
+            const uint32_t last = Load32(base, mesh + kRndMesh_BonesEnd);
+            std::optional<head_shape::Xfm> head_off, eye_off, lid_off;
+            if (first && last >= first && (last - first) / kRndBone_Size <= 256) {
+                for (uint32_t b = first; b + kRndBone_Size <= last; b += kRndBone_Size) {
+                    const uint32_t t = Load32(base, b + kRndBone_Trans);
+                    if (t == head) {
+                        head_off = LoadXfm(base, b + kRndBone_Offset);
+                    } else if (eye && t == eye) {
+                        eye_off = LoadXfm(base, b + kRndBone_Offset);
+                    } else if (lid && t == lid) {
+                        lid_off = LoadXfm(base, b + kRndBone_Offset);
+                    }
+                }
+            }
+            if (head_off && eye_off) {
+                if (const auto pos = head_shape::BindInHead(*eye_off, *head_off)) {
+                    return FaceBind{head_shape::Bone::Eye, *pos, GuestStr(base, name)};
+                }
+            }
+            if (head_off && lid_off && !lid_bind) {
+                if (const auto pos = head_shape::BindInHead(*lid_off, *head_off)) {
+                    lid_bind = FaceBind{head_shape::Bone::Lid, *pos, GuestStr(base, name)};
+                }
+            }
+        }
+        call = CallContext(ctx, 0x400);
+        call.r3.u64 = it;
+        ObjDirItr_Hmx_Object__op_inc(call, base);
+    }
+    return lid_bind;
+}
+
+// prefabs whose head shape has been logged
+std::mutex g_face_logged_mutex;
+std::set<std::string> g_face_logged;
+
+bool FirstFaceLog(const std::string& prefab) {
+    std::lock_guard lock(g_face_logged_mutex);
+    return g_face_logged.insert(prefab).second;
+}
+
+const char* BoneWord(head_shape::Bone bone) {
+    return bone == head_shape::Bone::Eye ? "eye" : "lid";
+}
+
+}  // namespace
+
 // BandCharacter::DeformHead(SyncMeshCB*): the head shape (BandHeadShaper: the
 // description's eye, nose, mouth, chin and brow sliders on the head mesh and on
 // the face bones they move: the eyes' and lids' pivots, the brows' and teeth's).
 // The game shapes only an outfit with a head.mesh, so a prefab that hides its
 // head (the custom characters, Rock Band 3 Deluxe's whole-body ones) keeps the
-// shape its pooled BandCharacter last had: the skeleton's when fresh, else the
-// last stock head's, either gender's. Native view captures showed male
-// characters' eyes 0.9 in low and their lids torn under a female head's shape.
-// A character band3's converters made (tools/gh2, gh3, ghwt, bl, content_import:
-// the ones with a gen/<name>.lengths sidecar) gets its gender's neutral shape
-// here (the head clips' "base", what BandHeadShaper gives sliders at 0.5), the
-// rest they bind against. Every other headless prefab (glTFMilo customs made
-// for RB3Enhanced, Rock Band 3 Deluxe's) is left as the game leaves it, as on
-// the Xbox 360: those were bound against skeleton.milo's rest, and the neutral
-// shape put a male's eyes 0.49 in forward of it (out of the face), a female's
-// 0.9 in lower.
+// face its pooled BandCharacter last had: the skeleton's when fresh, else the
+// last stock head's, either gender's, as on the Xbox 360. Their models were
+// bound at one face, so on another their eyes sat about an inch off: a stock
+// male head's shape left Rumi's (bound at the female shape) 0.94 in from where
+// her eyes were made, sticking out of her face.
+// - A character band3's converters made (tools/gh2, gh3, ghwt, bl,
+//   content_import: the ones with a gen/<name>.lengths sidecar) gets its
+//   gender's neutral shape (the head clips' "base"), the face they bind at.
+// - Every other headless prefab (Rock Band 3 Deluxe's, glTFMilo customs made
+//   for RB3Enhanced) gets the face its meshes were bound at: the nearest of the
+//   skeleton's rest and the two genders' neutral shapes to its eye's (or upper
+//   lid's) bind (src/Game/head_shape_model.h). Deluxe's women are mostly bound
+//   at the female shape, its men and a few women at the skeleton's. A model
+//   with no eye or lid bound, or a bind near none of them, is left as the game
+//   leaves it.
 extern "C" REX_FUNC(BandCharacter__DeformHead) {
     const uint32_t self = ctx.r3.u32;
     __imp__BandCharacter__DeformHead(ctx, base);
@@ -669,28 +845,36 @@ extern "C" REX_FUNC(BandCharacter__DeformHead) {
     call.r5.u64 = 0;
     ObjectDir__Find_RndMesh(call, base);
     if (call.r3.u32) return;  // the game shaped it
-    const char* name = CustomCharacterOf(base, self);
-    if (!name || !CharacterSidecar(name)) return;  // not one of band3's: as the game leaves it
     const char* gender = GuestStr(base, Load32(base, self + kBandCharacter_Gender));
     const bool female = gender && std::strcmp(gender, "female") == 0;
-    const uint32_t head = Load32(base, female ? kHeadShaperFemale : kHeadShaperMale);
-    if (!head) return;
-    call = CallContext(ctx, 0x400);
-    call.r3.u64 = head;
-    call.r4.u64 = StackString(ctx, base, 0x300, "base");
-    call.r5.u64 = 0;
-    ObjectDir__Find_CharClip(call, base);
-    const uint32_t clip = call.r3.u32;
-    if (!clip) return;
-    const uint32_t range = Load32(base, clip + kCharClip_Range);
-    const float start = range ? std::bit_cast<float>(Load32(base, range)) : 0.0f;
-    call = CallContext(ctx, 0x400);
-    call.r3.u64 = clip;
-    call.r4.u64 = self;
-    call.f1.f64 = double(start);
-    CharClip__PoseMeshes(call, base);
-    if (!g_shape_logged[female].exchange(true)) {
-        REXLOG_INFO("Headless character: given the {} neutral head shape", female ? "female" : "male");
+    const char* name = CustomCharacterOf(base, self);
+    if (name && CharacterSidecar(name)) {
+        if (PoseHeadBase(ctx, base, self, female) && !g_shape_logged[female].exchange(true)) {
+            REXLOG_INFO("Headless character: given the {} neutral head shape", female ? "female" : "male");
+        }
+        return;
+    }
+    const char* prefab_name = GuestStr(base, Load32(base, self + kBandCharacter_Desc + kBandCharDesc_Prefab));
+    const std::string prefab = prefab_name ? prefab_name : "";
+    const auto bind = MeasureFaceBind(ctx, base, self, outfit);
+    const auto fit = bind ? head_shape::Nearest(bind->bone, female, bind->pos) : std::nullopt;
+    if (!fit) {
+        // (a character with no prefab yet, at boot, has no outfit to measure: not worth a line)
+        if (!prefab.empty() && FirstFaceLog(prefab)) {
+            if (bind) {
+                REXLOG_INFO("Headless character: {}'s {} (bound at {:.2f} {:.2f} {:.2f} in {}) is near none of the "
+                            "head shapes, so it keeps the face its character had",
+                            prefab, BoneWord(bind->bone), bind->pos.x, bind->pos.y, bind->pos.z, bind->mesh);
+            } else {
+                REXLOG_INFO("Headless character: {} has no mesh bound to its eyes or lids, so it keeps the face "
+                            "its character had", prefab);
+            }
+        }
+        return;
+    }
+    if (PoseHeadShape(ctx, base, self, female, fit->shape) && FirstFaceLog(prefab)) {
+        REXLOG_INFO("Headless character: {} given the {} it was bound at (its {} {:.2f} in from it, in {})", prefab,
+                    head_shape::ShapeName(fit->shape), BoneWord(bind->bone), fit->distance, bind->mesh);
     }
 }
 

@@ -637,9 +637,18 @@ needs none of this: it lists every source either way.
 - Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
   copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
 - Each character's scene is loaded whole when it's on stage, into the game's memory.
-- A headless custom character (its description hides the head) gets its gender's neutral head
-  shape after `BandCharacter::DeformHead` (`Headless character: given the <gender> neutral head
-  shape`, once per gender).
+- A headless character (its description hides the head) gets a head shape after
+  `BandCharacter::DeformHead`, which shapes only an outfit with a `head.mesh` and so would leave
+  the face the pooled BandCharacter last had. One with a `gen/<name>.lengths` gets its gender's
+  neutral shape (`Headless character: given the <gender> neutral head shape`, once per gender).
+  Every other one (Rock Band 3 Deluxe's whole-body prefabs, RB3Enhanced customs) gets the face
+  its meshes were bound at: the outfit's objects are walked (`ObjDirItr<Hmx::Object>`, with
+  subdirectories), the first mesh with `bone_head.mesh` and `bone_L-eye.mesh` (else
+  `bone_L-lid.mesh`) in its bone list gives the eye's bind in the head's frame, and the nearest
+  of the skeleton's rest and the two neutral shapes within 1.5 in is posed
+  (`src/Game/head_shape_model.h`; `Headless character: <prefab> given the <shape> it was bound
+  at (its eye <d> in from it, in <mesh>)`, once per prefab). Without such a mesh, or with a bind
+  near none of them, it keeps the face it had, as on the Xbox 360.
 - `gen/<name>.lengths` (parsing: `src/Game/custom_character_lengths_model.h`; written by
   `tools/gh2/lengths.py`) is read the first time the character is shaped, and set from the
   `CharIKScale::CaptureAfter` hook: `BandCharacter::SetDeformation` calls it on the character's
