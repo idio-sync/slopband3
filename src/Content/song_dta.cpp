@@ -48,6 +48,7 @@ public:
             if (end == std::string_view::npos) return Result::kBad;
             node.kind = c == '"' ? Node::Kind::kString : Node::Kind::kAtom;
             node.text = text_.substr(at_ + 1, end - at_ - 1);
+            if (c == '"') node.text = Unescape(node.text);
             at_ = end + 1;
             return Result::kNode;
         }
@@ -61,6 +62,23 @@ public:
     }
 
 private:
+    // a "string"'s escapes as the game's DTA lexer reads them: \q a double
+    // quote (which can't be in one as itself), \n a new line; any other
+    // backslash stays as it is
+    static std::string Unescape(std::string_view s) {
+        std::string out;
+        out.reserve(s.size());
+        for (size_t i = 0; i < s.size(); i++) {
+            if (s[i] == '\\' && i + 1 < s.size() && (s[i + 1] == 'q' || s[i + 1] == 'n')) {
+                out.push_back(s[i + 1] == 'q' ? '"' : '\n');
+                i++;
+                continue;
+            }
+            out.push_back(s[i]);
+        }
+        return out;
+    }
+
     static bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v'; }
 
     // whitespace, comments, and # directives (#ifdef, #include...), which

@@ -64,6 +64,8 @@ std::string OriginName(std::string_view origin) {
         {"greenday", "Green Day: Rock Band"}, {"beatles", "The Beatles: Rock Band"},
         {"rb4_dlc", "Rock Band 4 DLC"},  {"rbvr", "Rock Band VR"},
         {"fnfestival", "Fortnite Festival"},
+        // band3's conversions of Clone Hero and YARG songs (src/Content/clonehero_songs.h)
+        {"clonehero", "Clone Hero and YARG"},
     };
     for (const auto& [key, name] : kNames)
         if (key == origin) return std::string(name);
