@@ -120,6 +120,7 @@ add_executable(band3_tests
     save_import_test.cpp
     content_import_test.cpp
     content_import_runtime_test.cpp
+    clonehero_songs_test.cpp
     profiles_test.cpp
     json_test.cpp
     score_history_test.cpp
@@ -237,6 +238,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/content_import.cpp
     ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
+    ${BAND3_ROOT}/src/Content/clonehero_songs.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp

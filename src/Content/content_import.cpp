@@ -811,9 +811,15 @@ std::optional<RunnerEvent> ParseRunnerLine(std::string_view line) {
     ev.recipe_version = int(obj["recipe_version"].Number(0));
     ev.item = obj["item"].Text();
     if (obj["skipped"].IsString()) ev.skipped_reason = obj["skipped"].Text();
+    if (obj["skipped_reason"].IsString()) ev.skipped_reason = obj["skipped_reason"].Text();
     ev.error = obj["error"].Text();
     ev.rb3_fingerprint = obj["rb3_fingerprint"].Text();
     ev.rb2_fingerprint = obj["rb2_fingerprint"].Text();
+    ev.package = obj["package"].Text();
+    ev.shortname = obj["shortname"].Text();
+    ev.song_id = int64_t(obj["song_id"].Number(0));
+    ev.name = obj["name"].Text();
+    ev.artist = obj["artist"].Text();
 
     if (obj["copy"].IsObject()) ev.copy = ParseCopyObject(obj["copy"]);
     if (obj["copies"].IsArray()) {
