@@ -575,7 +575,21 @@ band3 gives the game's scripts these RB3Enhanced functions:
 - `rb3e_relaunch_game` starts band3 again with the same command line (a minimized test run
   stays minimized; the new one waits for this one to close) and closes this one.
 - `rb3e_delete_songcache` deletes the song cache the game mounted (`songcache`, or Deluxe's
-  `rbdxcache`, in the user data root) the next time band3 starts, since the game has it open.
+  `rbdxcache`, in the user data root) the next time band3 starts, since the game has it open,
+  and the copy band3 keeps of it.
+
+The game rewrites its song cache in place: the SDK truncates the file, then the game writes
+it (4.5 MB for 4,232 songs), and nothing flushed it. Linux keeps new bytes up to 30 s before
+writing them out, so a freeze 29 s after a rewrite (2026-11-27) left the cache 0 bytes. The
+game can't read that and never writes it again, so every start scanned the whole library, 5
+to 7 minutes. So band3 flushes the cache to disk once the game has written it
+(`CacheXbox::ThreadWrite`). As the game mounts it (`CacheMgrXbox::MountAsync`), a whole cache
+(one with songs, over the empty cache's 32 bytes) is copied to
+`song_cache_backup/<profile>/<title ID>/<content type>/<file name>` in the user data root, and
+one found missing or cut short gets that copy back, so the game scans only what changed
+since, or else the empty cache a new profile starts with, so it scans once and writes it
+again. Both are written to a temporary file, flushed and renamed over
+(`src/Game/song_cache_files.cpp`).
 
 With `http_allow_scripts` on, the web server's `/execute` runs them, e.g.
 `{print_debug {rb3e_get_song_name 1009}}`.
