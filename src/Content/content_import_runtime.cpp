@@ -204,6 +204,15 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
             62600,
         });
+        // soundfile imports typing_extensions' Self
+        a.wheels.push_back(RuntimeWheel{
+            "typing_extensions-4.15.0-py3-none-any.whl",
+            "https://files.pythonhosted.org/packages/18/67/"
+            "36e9267722cc04a6b9f15c7f3441c2363321a3ea07da7ae0c0707beb2a9c/"
+            "typing_extensions-4.15.0-py3-none-any.whl",
+            "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+            44614,
+        });
         a.lock_hash = ComputeLockHash(a);
         return a;
     }
@@ -267,6 +276,15 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "pycparser-3.12-py3-none-any.whl",
             "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
             62600,
+        });
+        // soundfile imports typing_extensions' Self
+        a.wheels.push_back(RuntimeWheel{
+            "typing_extensions-4.15.0-py3-none-any.whl",
+            "https://files.pythonhosted.org/packages/18/67/"
+            "36e9267722cc04a6b9f15c7f3441c2363321a3ea07da7ae0c0707beb2a9c/"
+            "typing_extensions-4.15.0-py3-none-any.whl",
+            "f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548",
+            44614,
         });
         a.lock_hash = ComputeLockHash(a);
         return a;
