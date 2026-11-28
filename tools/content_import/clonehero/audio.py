@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import io
 from math import gcd
 from pathlib import Path
-from typing import Iterable
+from typing import BinaryIO, Callable, Iterable
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
@@ -270,12 +270,16 @@ def resample(x: np.ndarray, rate_in: int, rate_out: int = RATE) -> np.ndarray:
 
 # ------------------------------------------------------------------ decoding
 
-Source = Path | str | bytes
+# a file, its bytes, or something that opens it as a fresh binary stream each call
+# (a .sng's stems, read as they're decoded: sng.SngFile.open)
+Source = Path | str | bytes | Callable[[], BinaryIO]
 
 
 def _open(sf, source: Source):
     if isinstance(source, (bytes, bytearray, memoryview)):
         return sf.SoundFile(io.BytesIO(bytes(source)))
+    if callable(source):
+        return sf.SoundFile(source())
     return sf.SoundFile(str(source))
 
 

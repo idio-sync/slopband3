@@ -80,6 +80,38 @@ class SngTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sng.read_sng(truncated)
 
+    def test_unmask_in_pieces_and_large(self):
+        big = bytes((i * 7 + 3) & 0xFF for i in range(3 * sng.BLOCK + 1234))
+        whole = sng.unmask(big, MASK)
+        self.assertEqual(whole, bytes(b ^ (MASK[i % 16] ^ (i & 0xFF)) for i, b in enumerate(big[:5000])) + whole[5000:])
+        pieces = b"".join(sng.unmask(big[a:a + 999_999], MASK, a) for a in range(0, len(big), 999_999))
+        self.assertEqual(pieces, whole)
+
+    def test_a_file_opened_as_a_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "song.sng"
+            path.write_bytes(self.data)
+            with sng.SngFile(path) as package:
+                stream = package.open("song.opus")
+                self.assertEqual(stream.read(5), self.audio[:5])
+                self.assertEqual(stream.seek(-4, 2), len(self.audio) - 4)
+                self.assertEqual(stream.read(), b"tail")
+                stream.seek(1000)
+                buf = bytearray(300)
+                self.assertEqual(stream.readinto(buf), 300)
+                self.assertEqual(bytes(buf), self.audio[1000:1300])
+                self.assertEqual(stream.tell(), 1300)
+                # another file read in between doesn't upset it
+                self.assertEqual(package.read("notes.chart"), self.chart)
+                self.assertEqual(stream.read(10), self.audio[1300:1310])
+
+    def test_chart_names_band3_finds_are_the_ones_the_converter_takes(self):
+        # src/Content/clonehero_songs.cpp's IsSongFolderListing takes the same names
+        self.assertEqual(clonehero.find_chart(["song.ini", "notes.midi"]), "notes.midi")
+        self.assertEqual(clonehero.find_chart(["song.ini", "Song [Y].chart", "other.chart"]), "Song [Y].chart")
+        self.assertEqual(clonehero.find_chart(["NOTES.MID", "notes.chart"]), "NOTES.MID")
+        self.assertIsNone(clonehero.find_chart(["song.ini", "notes.txt", "notes.mid.bak"]))
+
     def test_a_song_from_an_sng(self):
         meta, files = sng.read_sng(self.data)
         name = clonehero.find_chart(files)

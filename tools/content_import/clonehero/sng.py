@@ -1,4 +1,4 @@
-"""Reading .sng song containers (pure stdlib).
+"""Reading .sng song containers (stdlib, NumPy when it's there).
 
 Written from the SNG File Specification in mdsitton/SngFileFormat's README
 (github.com/mdsitton/SngFileFormat, MIT License, Copyright (c) 2023 Matthew
@@ -12,7 +12,9 @@ Sitton; checked 2026-11-28). Little-endian throughout:
               start of the file)
     fileData  uint64 length, then the masked file bytes
 
-A file's byte i is stored XORed with xorMask[i % 16] ^ (i & 0xFF).
+A file's byte i is stored XORed with xorMask[i % 16] ^ (i & 0xFF). Unmasking
+uses NumPy, block by block, when it's there (Content Import's runtime), else
+Python integers.
 
 The metadata is what song.ini would hold (the container has no song.ini);
 keys are returned lowercased, as ini.read_song_ini returns them.
@@ -30,18 +32,74 @@ HEADER = struct.Struct("<6sI16s")
 MAX_COUNT = 1_000_000
 
 
+BLOCK = 1 << 20  # bytes unmasked at a time (a multiple of the key's 256)
+
+
 def _keystream(mask: bytes) -> bytes:
     return bytes(mask[i % 16] ^ (i & 0xFF) for i in range(256))
 
 
-def unmask(data: bytes, mask: bytes) -> bytes:
-    """A file's stored bytes -> its contents (also the other way round)."""
+def unmask(data: bytes, mask: bytes, start: int = 0) -> bytes:
+    """A file's stored bytes -> its contents (also the other way round). `start` is
+    where `data` begins in its file, for reading a file in pieces."""
     if not data:
         return b""
     key = _keystream(mask)
-    stream = (key * (len(data) // 256 + 1))[:len(data)]
-    value = int.from_bytes(data, "little") ^ int.from_bytes(stream, "little")
-    return value.to_bytes(len(data), "little")
+    phase = start % 256
+    key = key[phase:] + key[:phase]
+    try:
+        import numpy as np  # noqa: PLC0415 (Content Import's runtime has it)
+    except ImportError:
+        stream = (key * (len(data) // 256 + 1))[:len(data)]
+        value = int.from_bytes(data, "little") ^ int.from_bytes(stream, "little")
+        return value.to_bytes(len(data), "little")
+    out = bytearray(len(data))
+    tiled = np.frombuffer(key * (BLOCK // 256), np.uint8)
+    view = memoryview(data)
+    for at in range(0, len(data), BLOCK):
+        chunk = np.frombuffer(view[at:at + BLOCK], np.uint8)
+        out[at:at + len(chunk)] = (chunk ^ tiled[:len(chunk)]).tobytes()
+    return bytes(out)
+
+
+class EntryReader(io.RawIOBase):
+    """One file in a .sng as a seekable binary stream, unmasked as it's read, so a
+    stem is decoded without the whole of it in memory. Shares the .sng's file
+    handle: one reader reads at a time."""
+
+    def __init__(self, fp: BinaryIO, entry: "SngEntry", mask: bytes):
+        super().__init__()
+        self._fp, self._entry, self._mask, self._pos = fp, entry, mask, 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._pos
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        base = {io.SEEK_SET: 0, io.SEEK_CUR: self._pos, io.SEEK_END: self._entry.size}[whence]
+        self._pos = max(0, min(self._entry.size, base + offset))
+        return self._pos
+
+    def read(self, size: int = -1) -> bytes:
+        left = self._entry.size - self._pos
+        n = left if size is None or size < 0 else min(size, left)
+        if n <= 0:
+            return b""
+        self._fp.seek(self._entry.offset + self._pos)
+        raw = self._fp.read(n)
+        data = unmask(raw, self._mask, self._pos)
+        self._pos += len(raw)
+        return data
+
+    def readinto(self, buffer) -> int:
+        data = self.read(len(buffer))
+        buffer[:len(data)] = data
+        return len(data)
 
 
 @dataclass
@@ -144,6 +202,13 @@ class SngFile:
         entry = self.entries[stored]
         self._fp.seek(entry.offset)
         return unmask(self._read(entry.size), self.xor_mask)
+
+    def open(self, name: str) -> EntryReader:
+        """A file as a stream (EntryReader), read only as it's asked for."""
+        stored = self.find(name)
+        if stored is None:
+            raise KeyError(name)
+        return EntryReader(self._fp, self.entries[stored], self.xor_mask)
 
     def close(self) -> None:
         if self._owned and self._fp is not None:
