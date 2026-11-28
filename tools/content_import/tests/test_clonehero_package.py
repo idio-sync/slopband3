@@ -1,0 +1,325 @@
+"""Clone Hero songs to packages: album art, a whole song's package, the manifest, the
+`clonehero` command's protocol, and the recipe version C++ checks against.
+
+Building a package needs `soundfile` (Content Import's runtime has it); those tests are
+skipped without it.
+"""
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+
+import numpy as np
+
+_TOOLS_DIR = str(Path(__file__).resolve().parents[2])
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+
+from content_import import PROTOCOL_PREFIX  # noqa: E402
+from content_import.clonehero import art  # noqa: E402
+from content_import.games import clonehero as ch  # noqa: E402
+from content_import.stfs import StfsReader  # noqa: E402
+
+try:
+    import soundfile  # noqa: F401
+    HAVE_SOUNDFILE = True
+except (ImportError, OSError):
+    HAVE_SOUNDFILE = False
+
+try:
+    from PIL import Image
+    HAVE_PIL = True
+except ImportError:
+    HAVE_PIL = False
+
+REPO = Path(__file__).resolve().parents[3]
+
+CHART = """[Song]
+{
+  Name = "Test Song"
+  Artist = "Test Artist"
+  Charter = "Tester"
+  Offset = 0
+  Resolution = 192
+  MusicStream = "song.ogg"
+}
+[SyncTrack]
+{
+  0 = TS 4
+  0 = B 120000
+}
+[Events]
+{
+  768 = E "section Intro"
+}
+[ExpertSingle]
+{
+%s
+}
+"""
+
+INI = """[song]
+name = Test Song %s
+artist = Test Artist
+album = Test Album
+genre = Rock
+year = 2020
+charter = Tester
+diff_guitar = 3
+delay = 0
+"""
+
+
+def write_wav(path: Path, seconds: float, rate: int = 44100, channels: int = 2, freq: float = 220.0):
+    t = np.arange(int(seconds * rate)) / rate
+    x = np.sin(2 * np.pi * freq * t) * 0.3
+    data = np.repeat(x[:, None], channels, axis=1)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((data * 32767).astype("<i2").tobytes())
+
+
+def make_song(folder: Path, tag: str = "A", stems=("song",), seconds: float = 12.0, art_png=True):
+    folder.mkdir(parents=True, exist_ok=True)
+    notes = "\n".join(f"  {768 + i * 192} = N {i % 5} 0" for i in range(30))
+    (folder / "notes.chart").write_text(CHART % notes, encoding="utf-8")
+    (folder / "song.ini").write_text(INI % tag, encoding="utf-8")
+    for stem in stems:
+        write_wav(folder / f"{stem}.wav", seconds)
+    if art_png and HAVE_PIL:
+        img = Image.new("RGB", (300, 300), (200, 30, 40))
+        img.save(folder / "album.png")
+    return folder
+
+
+def song_entry(folder: Path, kind="folder") -> dict:
+    files = [p for p in folder.iterdir() if p.is_file()] if kind == "folder" else [folder]
+    return {"source": str(folder), "kind": kind, "size": sum(p.stat().st_size for p in files),
+            "mtime": int(max(p.stat().st_mtime for p in files))}
+
+
+@unittest.skipUnless(HAVE_PIL, "Pillow isn't installed")
+class ArtTest(unittest.TestCase):
+    def test_keep_png_xbox_layout_and_colours(self):
+        img = Image.new("RGB", (512, 384), (10, 200, 60))
+        for x in range(256, 512):
+            for y in range(0, 384, 4):
+                img.putpixel((x, y), (250, 250, 250))
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        data = art.keep_png_xbox(buf.getvalue())
+        self.assertEqual(len(data), 32 + 32768 + 8192 + 2048 + 512 + 128)
+        # Rock Band 2's own album art header: v1, 4 bpp, DXT1, 4 mips, 256 x 256, 128
+        self.assertEqual(data[:12].hex(), "010408000000040001000180")
+        self.assertEqual(data[12:32], bytes(20))
+        pixels = art.decode_png_xbox(data)
+        self.assertEqual(pixels.shape, (256, 256, 3))
+        left = pixels[:, :100].reshape(-1, 3).mean(axis=0)
+        self.assertLess(abs(left[0] - 10), 12)
+        self.assertLess(abs(left[1] - 200), 12)
+        self.assertLess(abs(left[2] - 60), 12)
+
+    def test_find_art_and_bad_image(self):
+        self.assertEqual(art.find_art(["notes.mid", "Album.JPG", "background.png"]), "Album.JPG")
+        self.assertIsNone(art.find_art(["notes.mid"]))
+        with self.assertRaises(art.ArtError):
+            art.keep_png_xbox(b"not an image")
+
+
+class RecipeVersionTest(unittest.TestCase):
+    def test_matches_cpp(self):
+        header = REPO / "src" / "Content" / "clonehero_songs.h"
+        if not header.is_file():
+            self.skipTest("src/Content/clonehero_songs.h isn't there yet")
+        m = re.search(r"kCloneHeroRecipeVersion\s*=\s*(\d+)", header.read_text(encoding="utf-8"))
+        self.assertIsNotNone(m)
+        self.assertEqual(int(m.group(1)), ch.RECIPE_VERSION)
+
+
+class ManifestTest(unittest.TestCase):
+    def test_save_is_whole_and_load_tolerates_junk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / ch.MANIFEST
+            self.assertEqual(ch.load_manifest(path)["songs"], {})
+            path.write_text("{not json", encoding="utf-8")
+            self.assertEqual(ch.load_manifest(path)["songs"], {})
+            ch.save_manifest(path, {"songs": {"x": {"status": "failed"}}})
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["schema_version"], 1)
+            self.assertEqual(data["recipe_version"], ch.RECIPE_VERSION)
+            self.assertEqual(data["songs"], {"x": {"status": "failed"}})
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], [ch.MANIFEST])
+
+    def test_up_to_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "songs").mkdir()
+            (out / "songs" / "ch_x.stfs").write_bytes(b"x")
+            built = {"status": "built", "size": 5, "mtime": 7, "recipe_version": ch.RECIPE_VERSION,
+                     "package": "songs/ch_x.stfs"}
+            self.assertTrue(ch.up_to_date(built, 5, 7, out))
+            self.assertFalse(ch.up_to_date(built, 6, 7, out))
+            self.assertFalse(ch.up_to_date({**built, "recipe_version": 0}, 5, 7, out))
+            self.assertFalse(ch.up_to_date({**built, "package": "songs/gone.stfs"}, 5, 7, out))
+            self.assertTrue(ch.up_to_date({**built, "status": "failed", "package": ""}, 5, 7, out))
+
+
+class CommandTest(unittest.TestCase):
+    def test_bad_songs_json_is_a_fatal_error_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "songs.json"
+            bad.write_text("[]", encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "content_import", "clonehero", "--songs", str(bad), "--out", tmp],
+                cwd=_TOOLS_DIR, capture_output=True, text=True, timeout=120)
+            self.assertEqual(proc.returncode, 1)
+            lines = [json.loads(l[len(PROTOCOL_PREFIX):]) for l in proc.stdout.splitlines()
+                     if l.startswith(PROTOCOL_PREFIX)]
+            self.assertEqual(lines[-1]["stage"], "error")
+
+    def test_a_song_that_cant_be_read_fails_with_a_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "broken"
+            folder.mkdir()
+            (folder / "song.ini").write_text("[song]\nname = x\n", encoding="utf-8")
+            events = []
+            counts = ch.run([song_entry(folder)], Path(tmp) / "out", emit=events.append)
+            self.assertEqual(counts, {"built": 0, "failed": 1, "skipped": 0})
+            failed = [e for e in events if e["stage"] == "song_failed"]
+            self.assertEqual(len(failed), 1)
+            self.assertIn("notes.mid or notes.chart", failed[0]["error"])
+            manifest = json.loads((Path(tmp) / "out" / ch.MANIFEST).read_text(encoding="utf-8"))
+            self.assertEqual(manifest["songs"][str(folder)]["status"], "failed")
+
+
+@unittest.skipUnless(HAVE_SOUNDFILE, "soundfile isn't installed (Content Import's runtime has it)")
+class PackageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.out = self.root / "out"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _files(self, package: Path) -> dict[str, bytes]:
+        with StfsReader(package) as p:
+            return {e["path"]: p.read(e) for e in p.files if not e["dir"]}
+
+    def test_song_package_contents(self):
+        folder = make_song(self.root / "songs" / "A", stems=("song", "guitar"))
+        result = ch.convert_song(folder, "folder", self.out)
+        self.assertEqual(result.status, "built", result.reason)
+        self.assertRegex(result.shortname, r"^ch_[0-9a-f]{12}$")
+        self.assertTrue(2_100_000_000 <= result.song_id <= 2_147_483_647)
+        package = self.out / result.package
+        self.assertTrue(package.is_file())
+        self.assertEqual(list(self.out.glob("songs/*.part")), [])
+        files = self._files(package)
+        s = result.shortname
+        expected = {"songs/songs.dta", f"songs/{s}/{s}.mid", f"songs/{s}/{s}.mogg"}
+        if HAVE_PIL:
+            expected.add(f"songs/{s}/gen/{s}_keep.png_xbox")
+        self.assertEqual(set(files), expected)
+        dta = files["songs/songs.dta"].decode("utf-8")
+        self.assertIn(f"(song_id {result.song_id})", dta)
+        self.assertIn('(name "Test Song A")', dta)
+        self.assertIn("(guitar (0 1))", dta)
+        self.assertIn("(game_origin clonehero)", dta)
+        mogg = files[f"songs/{s}/{s}.mogg"]
+        version, ogg_offset = int.from_bytes(mogg[:4], "little"), int.from_bytes(mogg[4:8], "little")
+        self.assertEqual(version, 10)
+        self.assertEqual(mogg[ogg_offset:ogg_offset + 4], b"OggS")
+        mid = files[f"songs/{s}/{s}.mid"]
+        self.assertEqual(mid[:4], b"MThd")
+        self.assertEqual(int.from_bytes(mid[12:14], "big"), 480)
+
+    def test_sng_song(self):
+        from content_import.clonehero import ini, sng
+        folder = make_song(self.root / "src" / "S", tag="S", stems=("song", "drums"))
+        meta = ini.read_song_ini((folder / "song.ini").read_bytes())
+        files = {p.name: p.read_bytes() for p in folder.iterdir() if p.name != "song.ini"}
+        path = self.root / "S.sng"
+        path.write_bytes(sng.build_sng(meta, files))
+        result = ch.convert_song(path, "sng", self.out)
+        self.assertEqual(result.status, "built", result.reason)
+        same = ch.convert_song(folder, "folder", self.root / "out2")
+        self.assertEqual((same.shortname, same.song_id), (result.shortname, result.song_id))
+        dta = self._files(self.out / result.package)["songs/songs.dta"].decode("utf-8")
+        self.assertIn("(drum (0 1))", dta)
+        self.assertIn("(guitar (2 3))", dta)  # charted, no stem: a silent pair
+
+    def test_run_merges_manifest_skips_taken_ids_and_reports(self):
+        a = make_song(self.root / "songs" / "A", tag="A")
+        b = make_song(self.root / "songs" / "B", tag="B")
+        copy_of_a = make_song(self.root / "songs" / "A copy", tag="A")  # the same song again
+        self.out.mkdir(parents=True)
+        (self.out / "songs").mkdir()
+        (self.out / "songs" / "leftover.stfs.part").write_bytes(b"half")
+        ch.save_manifest(self.out / ch.MANIFEST, {"songs": {"elsewhere": {"status": "failed", "size": 1}}})
+
+        events = []
+        counts = ch.run([song_entry(a), song_entry(b), song_entry(copy_of_a)], self.out, emit=events.append)
+        self.assertEqual(counts, {"built": 2, "failed": 0, "skipped": 1})
+        self.assertFalse((self.out / "songs" / "leftover.stfs.part").exists())
+        stages = [e["stage"] for e in events]
+        self.assertEqual(stages[0], "start")
+        self.assertEqual(stages[-1], "done")
+        self.assertEqual(stages.count("progress"), 3)
+        skipped = [e for e in events if e["stage"] == "song_skipped"]
+        self.assertEqual(skipped[0]["item"], str(copy_of_a))
+        self.assertIn("already another song's", skipped[0]["skipped_reason"])
+        done = [e for e in events if e["stage"] == "song_done"]
+        for e in done:
+            self.assertEqual(set(e), {"stage", "game", "item", "package", "shortname", "song_id", "name", "artist"})
+            self.assertEqual(e["game"], "clonehero")
+
+        manifest = json.loads((self.out / ch.MANIFEST).read_text(encoding="utf-8"))
+        self.assertIn("elsewhere", manifest["songs"])  # not given: kept as it was
+        entry = manifest["songs"][str(a)]
+        self.assertEqual(entry["status"], "built")
+        self.assertEqual(entry["recipe_version"], ch.RECIPE_VERSION)
+        self.assertEqual(entry["package"], f"songs/{entry['shortname']}.stfs")
+        import hashlib
+        self.assertEqual(hashlib.sha256((self.out / entry["package"]).read_bytes()).hexdigest(), entry["sha256"])
+
+        # again as they are: nothing rebuilt; the player's library now lists A's id (its own)
+        stamp = (self.out / entry["package"]).stat().st_mtime_ns
+        events = []
+        counts = ch.run([song_entry(a), song_entry(b)], self.out, skip_ids={entry["song_id"]},
+                        skip_shortnames={entry["shortname"]}, emit=events.append)
+        self.assertEqual(counts["built"], 2)
+        self.assertEqual((self.out / entry["package"]).stat().st_mtime_ns, stamp)
+
+        # a changed source is rebuilt, and its own id in the library doesn't block it
+        (a / "song.ini").write_text(INI % "A" + "\nloading_phrase = hi\n", encoding="utf-8")
+        events = []
+        counts = ch.run([song_entry(a)], self.out, skip_ids={entry["song_id"]}, emit=events.append)
+        self.assertEqual(counts, {"built": 1, "failed": 0, "skipped": 0})
+
+        # another source with A's id in the library is left out
+        events = []
+        counts = ch.run([song_entry(copy_of_a)], self.out, skip_ids={entry["song_id"]}, emit=events.append)
+        self.assertEqual(counts, {"built": 0, "failed": 0, "skipped": 1})
+
+    def test_jobs_give_the_same_packages(self):
+        songs = [make_song(self.root / "songs" / t, tag=t, seconds=6) for t in ("A", "B", "C")]
+        one = self.root / "one"
+        two = self.root / "two"
+        ch.run([song_entry(s) for s in songs], one, jobs=1, emit=lambda e: None)
+        ch.run([song_entry(s) for s in songs], two, jobs=2, emit=lambda e: None)
+        m1 = json.loads((one / ch.MANIFEST).read_text(encoding="utf-8"))["songs"]
+        m2 = json.loads((two / ch.MANIFEST).read_text(encoding="utf-8"))["songs"]
+        self.assertEqual({k: v["sha256"] for k, v in m1.items()}, {k: v["sha256"] for k, v in m2.items()})
+
+
+if __name__ == "__main__":
+    unittest.main()
