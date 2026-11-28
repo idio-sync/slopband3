@@ -264,7 +264,16 @@ def cmd_build(args) -> int:
 
 def cmd_clonehero(args) -> int:
     from .games import clonehero  # noqa: PLC0415 (numpy and soundfile load only for this)
+    from .clonehero import audio  # noqa: PLC0415
 
+    # a runtime without a working soundfile stops the run before any song: each song would
+    # otherwise be recorded as failed, and a failed song isn't tried again until it changes
+    try:
+        audio.require_soundfile()
+    except audio.AudioError as exc:
+        print(f"clonehero: soundfile: {exc.__cause__!r}", file=sys.stderr)
+        emit({"stage": "error", "error": str(exc)})
+        return 1
     try:
         songs = clonehero.load_songs_json(args.songs)
     except (OSError, ValueError) as exc:

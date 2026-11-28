@@ -199,6 +199,35 @@ class CommandTest(unittest.TestCase):
             manifest = json.loads((Path(tmp) / "out" / ch.MANIFEST).read_text(encoding="utf-8"))
             self.assertEqual(manifest["songs"][str(folder)]["status"], "failed")
 
+    def test_a_runtime_without_soundfile_stops_before_any_song(self):
+        # each song would otherwise be recorded as failed, and not tried again
+        from unittest import mock  # noqa: PLC0415
+
+        from content_import import runner  # noqa: PLC0415
+        from content_import.clonehero import audio  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "song"
+            folder.mkdir()
+            (folder / "song.ini").write_text("[song]\nname = x\n", encoding="utf-8")
+            (folder / "notes.chart").write_text("[Song]\n{\n}\n", encoding="utf-8")
+            songs = Path(tmp) / "songs.json"
+            songs.write_text(json.dumps({"schema_version": 1, "songs": [song_entry(folder)]}), encoding="utf-8")
+            out = Path(tmp) / "out"
+            events = []
+
+            def missing():
+                raise audio.AudioError("the audio converter (soundfile) isn't installed") from ImportError("x")
+
+            with mock.patch.object(audio, "require_soundfile", missing), \
+                    mock.patch.object(runner, "emit", events.append), \
+                    mock.patch("sys.stderr", io.StringIO()):
+                code = runner.main(["clonehero", "--songs", str(songs), "--out", str(out)])
+            self.assertEqual(code, 1)
+            self.assertEqual([e["stage"] for e in events], ["error"])
+            self.assertIn("soundfile", events[0]["error"])
+            self.assertFalse((out / ch.MANIFEST).exists())
+
 
 @unittest.skipUnless(HAVE_SOUNDFILE, "soundfile isn't installed (Content Import's runtime has it)")
 class PackageTest(unittest.TestCase):

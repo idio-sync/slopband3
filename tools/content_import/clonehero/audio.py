@@ -60,6 +60,11 @@ def _soundfile():
     return soundfile
 
 
+def require_soundfile() -> None:
+    """Raises AudioError (its cause the import's error) unless soundfile loads."""
+    _soundfile()
+
+
 def find_stems(names: Iterable[str]) -> dict[str, str]:
     """{stem: file name} for the files that are stems; the first extension in EXTENSIONS wins."""
     found: dict[str, tuple[int, str]] = {}
