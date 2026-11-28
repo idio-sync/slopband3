@@ -180,6 +180,30 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "3df27becf6a12b59f5a469bc5271622e26387d52a15880edd29aa564246e7176",
             13124357,
         });
+        a.wheels.push_back(RuntimeWheel{
+            "soundfile-0.14.0-py2.py3-none-win_amd64.whl",
+            "https://files.pythonhosted.org/packages/ed/97/"
+            "b39c18ac1df45e755ca22b8b00e872929da5d107998a207a5e4ac831bfda/"
+            "soundfile-0.14.0-py2.py3-none-win_amd64.whl",
+            "299491d3499460fb1b74bb4bd78b57ffc2d243a5fafa7b6ec1b264875c78453e",
+            1021480,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "cffi-2.1.1-cp311-cp311-win_amd64.whl",
+            "https://files.pythonhosted.org/packages/73/c0/"
+            "77ba02423c2f7d7091143c45cd49e0e6575c4c1967394bb542bd923a9b74/"
+            "cffi-2.1.1-cp311-cp311-win_amd64.whl",
+            "42f6930c31dc7f50732c9ae793c2786c7b6b044195967bbdde40bb9be81c4cc0",
+            185096,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "pycparser-3.12-py3-none-any.whl",
+            "https://files.pythonhosted.org/packages/b6/ae/"
+            "315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/"
+            "pycparser-3.12-py3-none-any.whl",
+            "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+            62600,
+        });
         a.lock_hash = ComputeLockHash(a);
         return a;
     }
@@ -219,6 +243,30 @@ std::optional<RuntimeArtifact> PinnedRuntimeForPlatform(std::string_view platfor
             "embreex-4.4.0.post1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
             "2cd0f7d5c6342e6247e31f700761689cae7829454d8c6de0c41e62124a023e1f",
             14540499,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "soundfile-0.14.0-py2.py3-none-manylinux_2_28_x86_64.whl",
+            "https://files.pythonhosted.org/packages/7b/a2/"
+            "70fd4432b924684c372df8b0a45708c36c057ef3596c9eb53e0a806b980b/"
+            "soundfile-0.14.0-py2.py3-none-manylinux_2_28_x86_64.whl",
+            "1e38bac1853412871318e82a1ba69a8be677619b56025bbfcccdb41b6cafe82d",
+            1315963,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "https://files.pythonhosted.org/packages/f7/a4/"
+            "4399daaf8f7dfee9d7c3327fdb0426ee041cc63edc358b93911ceb2bfc7a/"
+            "cffi-2.1.1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+            "34e261f78cb6ceaaa36f42f2613f4380d94d9c759a9c73c769ee6e0247364632",
+            217807,
+        });
+        a.wheels.push_back(RuntimeWheel{
+            "pycparser-3.12-py3-none-any.whl",
+            "https://files.pythonhosted.org/packages/b6/ae/"
+            "315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/"
+            "pycparser-3.12-py3-none-any.whl",
+            "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+            62600,
         });
         a.lock_hash = ComputeLockHash(a);
         return a;
