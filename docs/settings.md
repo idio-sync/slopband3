@@ -490,10 +490,21 @@ what it found for each song (`Visualizer for ...`).
 
 The `milkdrop` style plays MilkDrop presets (`.milk` files) through
 [projectM](https://github.com/projectM-visualizer/projectm), which comes with band3 on Windows
-and Linux. band3 doesn't come with presets: put a pack in the `milkdrop` folder beside the ini
-(or `visualizer_presets_folder`), folders and all.
-[Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop), about
-10,000 presets, works unzipped there as it is, its `textures` folder included.
+and Linux. band3 doesn't come with presets: MilkDrop presets were shared freely but almost never
+under a licence, so each stays its author's to hand out. To add some:
+
+1. Download [Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop)
+   (**Code > Download ZIP**), projectM's own pick of about 10,000 of the best presets, or any
+   other pack of `.milk` files.
+2. Unzip it into a folder named `milkdrop` beside `band3_config.ini` (beside `band3.exe` if
+   there's no ini), folders and all; or anywhere, with `visualizer_presets_folder` naming it.
+3. Many presets draw with pictures of their own: download the
+   [texture pack](https://github.com/projectM-visualizer/presets-milkdrop-texture-pack) too and
+   put its textures in a `textures` folder inside that one. band3 looks for them there and in
+   the presets folder itself.
+
+The presets folder is read as each song starts, so presets added while band3 runs show from the
+next song.
 
 - **When presets change**: at the song's practice sections, no sooner than 12 seconds after the
   last change (so a run of short sections is one preset), or every 16 bars in a song without
