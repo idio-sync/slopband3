@@ -2808,6 +2808,7 @@ void NotePaint(std::chrono::steady_clock::time_point now, bool native, int sourc
                                       100);
     }
     perf_log::Paint(Nanoseconds(now), native, serial, presented_ns);
+    stall_watch::Painted();
     if (native && REXCVAR_GET(native_present_trace)) {
         PresentTraceEntry e;
         e.paint = true;
@@ -3183,6 +3184,8 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
         if (sync_gpu::NativeOnly()) Renderer::Get().SetPaused(minimized);
         if (!paint_target_) return;
         paint_target_->minimized = minimized;
+        // paused, Seen isn't asked again until the restore
+        if (minimized) stall_watch::PaintsWanted(false);
         if (!minimized && paint_target_->window && paint_target_->Seen())
             paint_target_->window->RequestPresenterUIPaintFromUIThread();
     }
@@ -3432,6 +3435,8 @@ class NativePresentDrawer : public rex::ui::UIDrawer {
             }
             const bool seen =
                 PaintWanted(shown.minimized, shown.visible, shown.client_w, shown.client_h);
+            // the paint watchdog speaks only while paints are wanted
+            stall_watch::PaintsWanted(seen);
             if (seen == held) {
                 held = !seen;
                 REXLOG_INFO("native present: {} (minimized {}, visible {}, client {}x{})",

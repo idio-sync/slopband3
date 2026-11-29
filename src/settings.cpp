@@ -1766,7 +1766,8 @@ REXCVAR_DEFINE_BOOL(perf_log, false, "Band3/Advanced/Logging",
 REXCVAR_DEFINE_INT32(game_stall_log_ms, 100, "Band3/Advanced/Logging",
     "Log each of the game's frames that takes longer than this many milliseconds, with "
     "samples of the game thread's stack and what else was going on (src/stall_watch.h); at "
-    "most one every two seconds. 0 = off")
+    "most one every two seconds. Also warns when the window goes 5 s without a paint while the "
+    "game runs. 0 = off")
     .range(0, 100000);
 
 REXCVAR_DEFINE_BOOL(dred, false, "Band3/Advanced/Logging",

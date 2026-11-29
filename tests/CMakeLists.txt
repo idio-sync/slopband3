@@ -176,6 +176,7 @@ add_executable(band3_tests
     world_poll_test.cpp
     char_physics_test.cpp
     fast_clock_test.cpp
+    proc_stats_test.cpp
     cpu_check_test.cpp
     xapo_params_test.cpp
     audio_idle_test.cpp

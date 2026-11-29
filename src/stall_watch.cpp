@@ -1,6 +1,7 @@
 #include "src/stall_watch.h"
 
 #include "src/Render/sync_gpu/native_only.h"
+#include "src/proc_stats.h"
 #include "src/settings.h"
 
 #include <rex/cvar.h>
@@ -10,6 +11,14 @@
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+#endif
+
+#ifdef __linux__
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #endif
 
 #include <algorithm>
@@ -23,6 +32,7 @@
 #include <initializer_list>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -47,12 +57,25 @@ std::atomic<uint64_t> g_frames{0};
 // the native renderer's worker: what it's doing, since when
 std::atomic<int> g_worker{0};
 std::atomic<int64_t> g_worker_since{0};
+// the paint watchdog's: the window's last paint, whether it wants paints, and
+// the thread that paints it (Linux's thread id; 0 unknown)
+std::atomic<int64_t> g_paint{0};
+std::atomic<bool> g_paints_wanted{false};
+std::atomic<int64_t> g_wanted_since{0};  // paints wanted again from (a restore)
+std::atomic<int> g_ui_tid{0};
 
 constexpr auto kPoll = 10ms;
 constexpr int64_t kSampleEveryNs = 50'000'000;
 constexpr int64_t kLogEveryNs = 2'000'000'000;
 constexpr int kMaxFrames = 24;   // of a stack
 constexpr int kMaxSamples = 16;  // of each thread's stacks in a stall
+// the paint watchdog: a gap it starts watching, the one it warns of, how
+// often it says a gap goes on, and how recent a game frame must be for the
+// game to count as running (a process stopped whole isn't a stopped paint)
+constexpr int64_t kPaintGapWatchNs = 1'000'000'000;
+constexpr int64_t kPaintGapWarnNs = 5'000'000'000;
+constexpr int64_t kPaintGapRepeatNs = 60'000'000'000;
+constexpr int64_t kGameRunsNs = 1'000'000'000;
 
 const char* WorkerName(int w) {
     switch (Worker(w)) {
@@ -76,6 +99,8 @@ struct Snapshot {
     uint64_t read_bytes = 0, write_bytes = 0, read_ops = 0, write_ops = 0, other_ops = 0;
     uint64_t page_faults = 0;
     uint64_t private_mb = 0;
+    // Linux: what of the I/O reached storage, and the faults that read it
+    uint64_t storage_read = 0, storage_write = 0, major_faults = 0;
     // the game thread game_cpu_ms is of (it moves at boot)
     const void* game_thread = nullptr;
     int worker = 0;
@@ -227,6 +252,89 @@ std::string Frame(uint64_t pc) {
 }
 #endif
 
+#ifdef __linux__
+// a /proc file's text (they're small; 64 KB at most), or empty
+std::string ReadSmall(const char* path) {
+    const int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
+    std::string out;
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof(buf))) > 0 && out.size() < 64 * 1024)
+        out.append(buf, size_t(n));
+    close(fd);
+    return out;
+}
+
+std::string TaskFile(int tid, const char* name) {
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/task/%d/%s", tid, name);
+    return ReadSmall(path);
+}
+
+int Tid() { return int(syscall(SYS_gettid)); }
+
+// the thread's time on a CPU, or -1
+double TaskCpuMs(int tid) {
+    if (tid <= 0) return -1;
+    const int64_t ns = proc_stats::SchedstatRunNs(TaskFile(tid, "schedstat"));
+    return ns < 0 ? -1 : double(ns) / 1e6;
+}
+
+// the thread of the process whose name starts with `name`, or 0. Linux keeps
+// 15 characters of a name, so a longer one ("band3 GPU sync thread") is cut
+// to "band3 GPU sync " and only its start matches.
+int FindTask(std::string_view name) {
+    name = name.substr(0, 15);
+    DIR* dir = opendir("/proc/self/task");
+    if (!dir) return 0;
+    int found = 0;
+    while (dirent* e = readdir(dir)) {
+        const int tid = std::atoi(e->d_name);
+        if (tid > 0 &&
+            proc_stats::CommName(TaskFile(tid, "comm")).substr(0, name.size()) == name) {
+            found = tid;
+            break;
+        }
+    }
+    closedir(dir);
+    return found;
+}
+
+// x86-64's numbers for the system calls a thread that paints may wait in
+const char* SyscallName(int64_t n) {
+#ifdef __x86_64__
+    switch (n) {
+    case 0: return "read";
+    case 1: return "write";
+    case 7: return "poll";
+    case 16: return "ioctl";
+    case 23: return "select";
+    case 35: return "nanosleep";
+    case 202: return "futex";
+    case 230: return "clock_nanosleep";
+    case 232: return "epoll_wait";
+    case 270: return "pselect6";
+    case 271: return "ppoll";
+    case 281: return "epoll_pwait";
+    case 441: return "epoll_pwait2";
+    default: break;
+    }
+#else
+    (void)n;
+#endif
+    return nullptr;
+}
+#endif
+
+// a thread's CPU time for a log: "12.3 ms", or "unknown"
+[[maybe_unused]] std::string CpuText(double ms) {
+    if (ms < 0) return "unknown";
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.1f ms", ms);
+    return buf;
+}
+
 class Watcher {
  public:
     static Watcher& Get() {
@@ -276,6 +384,13 @@ class Watcher {
         if (t.handle) retired_.push_back(t.handle);
         t.handle = h;
     }
+#elif defined(__linux__)
+    // the calling thread, as the game's or the worker's (see above)
+    void SetThread(bool worker) {
+        const int tid = Tid();
+        std::lock_guard lock(mutex_);
+        (worker ? worker_tid_ : game_tid_) = tid;
+    }
 #endif
 
     void Ended(const LongFrame& f) {
@@ -310,6 +425,7 @@ class Watcher {
                 continue;
             }
             const int64_t now = NowNs();
+            CheckPaints(now);
             const int64_t end = g_end.load(std::memory_order_relaxed);
             // a frame past half the threshold: what's known as it starts
             // being watched, and its stacks from then on, kept if it ends
@@ -378,8 +494,153 @@ class Watcher {
             s.page_faults = mem.PageFaultCount;
             s.private_mb = mem.PrivateUsage >> 20;
         }
+#elif defined(__linux__)
+        {
+            std::lock_guard lock(mutex_);
+            s.game_cpu_ms = TaskCpuMs(game_tid_);
+            s.game_thread = reinterpret_cast<const void*>(intptr_t(game_tid_));
+        }
+        // looked for until found: it may not have started at the first stall
+        if (!cp_tid_)
+            cp_tid_ = FindTask(band3::render::sync_gpu::NativeOnly() ? "band3 GPU sync"
+                                                                     : "GPU Commands");
+        s.cp_cpu_ms = TaskCpuMs(cp_tid_);
+        const proc_stats::Io io = proc_stats::ParseIo(ReadSmall("/proc/self/io"));
+        if (io.ok) {
+            s.read_bytes = io.rchar;
+            s.write_bytes = io.wchar;
+            s.read_ops = io.syscr;
+            s.write_ops = io.syscw;
+            s.storage_read = io.read_bytes;
+            s.storage_write = io.write_bytes;
+        }
+        rusage usage{};
+        if (getrusage(RUSAGE_SELF, &usage) == 0) {
+            s.page_faults = uint64_t(usage.ru_minflt) + uint64_t(usage.ru_majflt);
+            s.major_faults = uint64_t(usage.ru_majflt);
+        }
+        const int64_t anon_kb = proc_stats::StatusKb(ReadSmall("/proc/self/status"), "RssAnon");
+        if (anon_kb >= 0) s.private_mb = uint64_t(anon_kb) >> 10;
 #endif
         return s;
+    }
+
+    // The paint watchdog (stall_watch.h), each poll: a gap in the window's
+    // paints is watched from 1 s, warned of at 5 s and each minute after, and
+    // noted when it ends; a window that wants no paints owes none.
+    void CheckPaints(int64_t now) {
+        const int64_t paint = g_paint.load(std::memory_order_relaxed);
+        if (!g_paints_wanted.load(std::memory_order_relaxed) || !paint) {
+            gap_paint_ = 0;
+            gap_warned_ = false;
+            return;
+        }
+        if (gap_paint_) {
+            if (paint != gap_paint_) {
+                if (gap_warned_)
+                    REXLOG_INFO("paint watchdog: the window is painted again, after {:.1f} s "
+                                "without a paint",
+                                double(paint - gap_start_) / 1e9);
+                gap_paint_ = 0;
+                gap_warned_ = false;
+            } else if (now >= gap_next_) {
+                WarnNoPaint(now);
+            }
+            return;
+        }
+        // a window restored owes paints from then, not from before it hid
+        const int64_t owed = std::max(paint, g_wanted_since.load(std::memory_order_relaxed));
+        const int64_t end = g_end.load(std::memory_order_relaxed);
+        if (now - owed > kPaintGapWatchNs && end && now - end < kGameRunsNs) {
+            gap_paint_ = paint;
+            gap_start_ = owed;
+            gap_warned_ = false;
+            gap_next_ = owed + kPaintGapWarnNs;
+            gap_from_ns_ = now;
+            gap_from_frames_ = g_frames.load(std::memory_order_relaxed);
+            gap_from_ui_cpu_ = UiCpuMs();
+        }
+    }
+
+    static double UiCpuMs() {
+#ifdef __linux__
+        return TaskCpuMs(g_ui_tid.load(std::memory_order_relaxed));
+#else
+        return -1;
+#endif
+    }
+
+    // what the thread that paints is doing, for the warning; empty where
+    // that can't be asked
+    std::string UiThread(int64_t now) {
+        std::string out;
+#ifdef __linux__
+        const int tid = g_ui_tid.load(std::memory_order_relaxed);
+        if (tid <= 0) return out;
+        const char state = proc_stats::StatState(TaskFile(tid, "stat"));
+        const std::string call = TaskFile(tid, "syscall");
+        const int64_t number = proc_stats::SyscallNumber(call);
+        std::string in;
+        if (number >= 0) {
+            const char* name = SyscallName(number);
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "system call %lld%s%s%s",
+                          static_cast<long long>(number), name ? " (" : "", name ? name : "",
+                          name ? ")" : "");
+            in = buf;
+        } else {
+            in = call.rfind("running", 0) == 0 ? "no system call (running)"
+                                               : "a system call unknown";
+        }
+        const std::string wchan_text = TaskFile(tid, "wchan");
+        const std::string wchan(proc_stats::CommName(wchan_text));
+        const double cpu = UiCpuMs();
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "; the UI thread (%d), which paints: state %c, in %s%s%s, CPU %s over the "
+                      "last %.1f s",
+                      tid, state ? state : '?', in.c_str(),
+                      wchan.empty() || wchan == "0" ? "" : ", waiting in ",
+                      wchan.empty() || wchan == "0" ? "" : wchan.c_str(),
+                      CpuText(cpu >= 0 && gap_from_ui_cpu_ >= 0 ? cpu - gap_from_ui_cpu_ : -1)
+                          .c_str(),
+                      double(now - gap_from_ns_) / 1e9);
+        out = buf;
+#else
+        (void)now;
+#endif
+        return out;
+    }
+
+    void WarnNoPaint(int64_t now) {
+        const int64_t end = g_end.load(std::memory_order_relaxed);
+        // the game stopped too (a debugger, a stall of its own): wait for it
+        if (!end || now - end >= kGameRunsNs) {
+            gap_next_ = now + kPaintGapWatchNs;
+            return;
+        }
+        const uint64_t frames = g_frames.load(std::memory_order_relaxed);
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "paint watchdog: %s for %.1f s while the game runs (%llu game frames in "
+                      "the last %.1f s) and the window wants paints",
+                      gap_warned_ ? "still no paint" : "no paint",
+                      double(now - gap_start_) / 1e9,
+                      static_cast<unsigned long long>(frames - gap_from_frames_),
+                      double(now - gap_from_ns_) / 1e9);
+        std::string text = buf;
+        text += UiThread(now);
+        text += "; the native renderer's worker ";
+        text += WorkerName(g_worker.load(std::memory_order_relaxed));
+        if (!gap_warned_)
+            text += ". A compositor gone (gamescope's crash on 2026-11-27) or a paint stuck in "
+                    "the driver leaves the game running with no picture";
+        REXLOG_WARN("{}", text);
+        gap_warned_ = true;
+        gap_next_ = now + kPaintGapRepeatNs;
+        gap_from_ns_ = now;
+        gap_from_frames_ = frames;
+        gap_from_ui_cpu_ = UiCpuMs();
     }
 
     void Sample(Samples& samples) {
@@ -447,6 +708,30 @@ class Watcher {
             const double game_cpu = from->game_thread == to.game_thread
                                         ? cpu(from->game_cpu_ms, to.game_cpu_ms)
                                         : -1.0;
+#ifdef __linux__
+            // read and write are every read and write, as Windows' counters
+            // are, with what of them reached storage; faults, minor and major
+            // (a major one read a page from storage)
+            std::snprintf(
+                buf, sizeof(buf),
+                "; over its last %.1f ms: game thread CPU %s, GPU commands thread CPU %s, read "
+                "%llu KB in %llu ops (%llu KB from storage), wrote %llu KB in %llu ops (%llu KB "
+                "to storage), %llu page faults (%llu major), %llu MB anonymous resident; the "
+                "native renderer's worker %s for %.1f ms as it started, %s now",
+                (to.ns - from->ns) / 1e6, CpuText(game_cpu).c_str(),
+                CpuText(cpu(from->cp_cpu_ms, to.cp_cpu_ms)).c_str(),
+                static_cast<unsigned long long>((to.read_bytes - from->read_bytes) >> 10),
+                static_cast<unsigned long long>(to.read_ops - from->read_ops),
+                static_cast<unsigned long long>((to.storage_read - from->storage_read) >> 10),
+                static_cast<unsigned long long>((to.write_bytes - from->write_bytes) >> 10),
+                static_cast<unsigned long long>(to.write_ops - from->write_ops),
+                static_cast<unsigned long long>((to.storage_write - from->storage_write) >> 10),
+                static_cast<unsigned long long>(to.page_faults - from->page_faults),
+                static_cast<unsigned long long>(to.major_faults - from->major_faults),
+                static_cast<unsigned long long>(to.private_mb), WorkerName(from->worker),
+                from->worker_since ? (from->ns - from->worker_since) / 1e6 : 0.0,
+                WorkerName(to.worker));
+#else
             std::snprintf(
                 buf, sizeof(buf),
                 "; over its last %.1f ms: game thread CPU %.1f ms, GPU commands thread CPU "
@@ -464,6 +749,7 @@ class Watcher {
                 static_cast<unsigned long long>(to.private_mb), WorkerName(from->worker),
                 from->worker_since ? (from->ns - from->worker_since) / 1e6 : 0.0,
                 WorkerName(to.worker));
+#endif
             text += buf;
             text += Stacks("game thread", samples.game);
             text += Stacks("GPU commands thread", samples.cp);
@@ -490,7 +776,18 @@ class Watcher {
     std::vector<HANDLE> retired_;
     Sampled cp_;    // the watcher's
     bool cp_tried_ = false;
+#elif defined(__linux__)
+    int game_tid_ = 0, worker_tid_ = 0;  // under mutex_
+    int cp_tid_ = 0;                     // the watcher's
 #endif
+    // the paint watchdog's gap (the watcher's): the last paint before it (0
+    // none), whether it was warned of, when next to say so, and the frames
+    // and the UI thread's CPU at the start of what the next warning covers
+    // (gap_start_: the paint, or the restore, the gap is counted from)
+    int64_t gap_paint_ = 0, gap_start_ = 0, gap_next_ = 0, gap_from_ns_ = 0;
+    bool gap_warned_ = false;
+    uint64_t gap_from_frames_ = 0;
+    double gap_from_ui_cpu_ = -1;
 };
 
 }  // namespace
@@ -514,6 +811,13 @@ void FrameEnd() {
         game_tid.store(tid, std::memory_order_relaxed);
         w.SetThread(false);
     }
+#elif defined(__linux__)
+    static std::atomic<int> game_tid{0};
+    thread_local const int tid = Tid();
+    if (tid != game_tid.load(std::memory_order_relaxed)) {
+        game_tid.store(tid, std::memory_order_relaxed);
+        w.SetThread(false);
+    }
 #endif
     if (!start || now - start <= int64_t(threshold_ms) * 1'000'000) return;
     LongFrame f;
@@ -533,8 +837,20 @@ void SetWorker(Worker w) {
 }
 
 void SetWorkerThread() {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     Watcher::Get().SetThread(true);
+#endif
+}
+
+void Painted() { g_paint.store(NowNs(), std::memory_order_relaxed); }
+
+void PaintsWanted(bool wanted) {
+    if (wanted && !g_paints_wanted.load(std::memory_order_relaxed))
+        g_wanted_since.store(NowNs(), std::memory_order_relaxed);
+    g_paints_wanted.store(wanted, std::memory_order_relaxed);
+#ifdef __linux__
+    thread_local const int tid = Tid();
+    g_ui_tid.store(tid, std::memory_order_relaxed);
 #endif
 }
 
