@@ -277,8 +277,10 @@ missed notes and their own full-combo ring.
 
 - Any instrument joins any player slot, and more than two guitars can join.
 - Only in Quickplay songs and setlists. Career, tour, battles, training and practice keep
-  one player to a part, and so does a band that's online (or can be joined online), since
-  every console or PC in it has to agree on the parts.
+  one player to a part, and so does a band that's joining or in an online game, since
+  every console or PC in it has to agree on the parts. Being signed in online doesn't
+  stop it: while two players share a part, anyone trying to join the band online is
+  turned away as if the band were full.
 - Vocals stay one singer to a part.
 - With the setting off, a part someone has can be highlighted but not picked, as in Rock
   Band 3.

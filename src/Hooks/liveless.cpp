@@ -10,6 +10,7 @@
 #include <mutex>
 #include <unordered_set>
 #include "generated/band3_init.h"
+#include "src/Hooks/duplicate_parts.h"
 #include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
@@ -532,10 +533,19 @@ extern "C" REX_FUNC(NetSession__Join) {
 
 // NetSession::CheckJoinable(this, int* error, int* extra, joiners, data): the
 // host's verdict on a join, true to let it in; only a join turned away has
-// its error and extra written. A join let in is the harness's `joined`.
+// its error and extra written. A join let in is the harness's `joined`. A band
+// with two players on one part (duplicate_parts) turns joins away as full (2,
+// the game's own "no room"): the joiner's game would fail the song's load.
 extern "C" REX_FUNC(NetSession__CheckJoinable) {
     const uint32_t error = ctx.r4.u32, extra = ctx.r5.u32;
+    PPCContext saved = ctx;
     __imp__NetSession__CheckJoinable(ctx, base);
+    if ((ctx.r3.u32 & 0xFF) && band3::duplicate_parts::RefuseOnlineJoin(saved, base)) {
+        REXLOG_INFO("duplicate_parts: an online join turned away while players share a part");
+        if (error) REX_STORE_U32(error, 2);
+        if (extra) REX_STORE_U32(extra, 0);
+        ctx.r3.u64 = 0;
+    }
     const bool joinable = ctx.r3.u32 & 0xFF;
     if (joinable) band3::test::GameState::Get().SetJoined();
     if (!LogJoins()) return;

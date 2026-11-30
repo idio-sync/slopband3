@@ -44,9 +44,10 @@ constexpr uint32_t kTheMetaPerformer = 0x82DFE954;  // MetaPerformer* (MetaPerfo
 constexpr uint32_t kTheNetSession = 0x82CBFAF8;     // NetSession*
 // GameMode: mMode (Symbol) +28
 constexpr uint32_t kGameModeMode = 28;
-// NetSession: mState +104 (3-6 joining or in an online game), mOnlineEnabled +108
+// NetSession: mState +104 (3-6 joining or in an online game)
 constexpr uint32_t kNetSessionState = 104;
-constexpr uint32_t kNetSessionOnlineEnabled = 108;
+constexpr uint32_t kTheBandUserMgr = 0x82E023B8;  // BandUserMgr*
+constexpr int kSlots = 4;
 
 uint8_t* GuestBase() { return rex::system::kernel_memory()->virtual_membase(); }
 
@@ -56,13 +57,15 @@ uint32_t Load32(uint8_t* base, uint32_t addr) { return REX_LOAD_U32(addr); }
 // are on one part whatever the setting says (head_to_head.cpp)
 bool SharingOn() { return REXCVAR_GET(duplicate_parts) || band3::head_to_head::Active(); }
 
-// the band is online, or can be joined online (NetSession::IsLocal's tests): its
-// peers build their own tracks and would fail a doubled part's song
+// the band is joining or in an online game: its peers build their own tracks
+// and would fail a doubled part's song. A band that can merely be joined online
+// (signed in, mOnlineEnabled) still shares parts: a join while a part is shared
+// is turned away instead (RefuseOnlineJoin).
 bool Online(uint8_t* base) {
     const uint32_t session = Load32(base, kTheNetSession);
     if (!session) return false;
     const int32_t state = static_cast<int32_t>(Load32(base, session + kNetSessionState));
-    return (state >= 3 && state <= 6) || REX_LOAD_U8(session + kNetSessionOnlineEnabled) != 0;
+    return state >= 3 && state <= 6;
 }
 
 // players may join with any instrument in any slot
@@ -773,6 +776,29 @@ bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
 }  // namespace
 
 bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
+
+REX_EXTERN(BandUserMgr__GetUserFromSlot);
+
+bool band3::duplicate_parts::RefuseOnlineJoin(PPCContext& ctx, uint8_t* base) {
+    if (band3::head_to_head::Active()) return true;
+    if (!REXCVAR_GET(duplicate_parts)) return false;
+    const uint32_t mgr = Load32(base, kTheBandUserMgr);
+    if (!mgr) return false;
+    std::vector<uint32_t> parts;
+    for (int slot = 0; slot < kSlots; slot++) {
+        PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+        call.r3.u64 = mgr;
+        call.r4.u64 = static_cast<uint32_t>(slot);
+        BandUserMgr__GetUserFromSlot(call, base);
+        const uint32_t user = call.r3.u32;
+        if (!user) continue;
+        const uint32_t type = Load32(base, user + kBandUserTrackType);
+        if (type == kTrackVocals || type >= static_cast<uint32_t>(kTrackNone)) continue;
+        if (std::find(parts.begin(), parts.end(), type) != parts.end()) return true;
+        parts.push_back(type);
+    }
+    return false;
+}
 
 extern "C" void __imp__MetaPerformer__CanUpdateScoreLeaderboards(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__BandProfile__UpdatePerformanceData(PPCContext& ctx, uint8_t* base);

@@ -18,8 +18,13 @@ bool RunDeluxeCommand(PPCContext& ctx, uint8_t* base);
 // or online, and its score history runs don't count toward bests.
 bool SongHasSharedPart();
 
-// The band is online, or can be joined online (NetSession::IsLocal's tests),
-// where parts aren't shared: the peers build their own tracks.
+// The band is joining or in an online game, where parts aren't shared: the
+// peers build their own tracks. A band that can only be joined online shares.
 bool BandOnline();
+
+// NetSession::CheckJoinable (liveless.cpp): true turns an online join away
+// while two of the band's players are on one part (not vocals), or in head to
+// head, as the joiner's game would fail the song's load.
+bool RefuseOnlineJoin(PPCContext& ctx, uint8_t* base);
 
 }  // namespace band3::duplicate_parts

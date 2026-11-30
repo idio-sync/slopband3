@@ -84,7 +84,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `duplicate_parts`<br>Players can share a part (experimental) | `true` | `true`, `false` | Let more than one player pick the same part, two guitarists or two drummers, in Quickplay songs and setlists. Any instrument joins any player slot. Not while the band is online, in a battle, in career or tour, or in training |
+| `duplicate_parts`<br>Players can share a part (experimental) | `true` | `true`, `false` | Let more than one player pick the same part, two guitarists or two drummers, in Quickplay songs and setlists. Any instrument joins any player slot. Not in an online game, in a battle, in career or tour, or in training; while a part is shared, online joins are turned away |
 | `head_to_head`<br>Head to Head (experimental) | `true` | `true`, `false` | Rock Band 1's Head to Head: a Head to Head entry in Play Now's choices, where two players on one part play Score Duel or Tug of War against each other. Not while the band is online. Off hides the entry |
 
 ### Clone Hero and YARG charts
