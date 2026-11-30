@@ -7,7 +7,7 @@
 //                               [--dump-rt <hex>[:<version>]]
 //                               [--rt-none | --rt-guest]
 //                               [--no-tex] [--no-blend] [--no-cull] [--no-shadow] [--no-normal]
-//                               [--all-per-pixel]
+//                               [--all-per-pixel] [--no-box]
 //                               [--no-default-mat]
 //                               [--no-depth-clear]
 //                               [--nearest]
@@ -90,7 +90,9 @@
 // with its vertex normal, leaving its normal map and detail map out
 // (RasterOptions::normal_maps), as captures from before the tangents were
 // kept are drawn. --all-per-pixel lights the materials RB3 lights per vertex
-// per pixel too (RasterOptions::all_per_pixel). --no-default-mat leaves out the passes RB3 draws without a
+// per pixel too (RasterOptions::all_per_pixel). --no-box leaves the box map
+// (the approximate lights) out, as disable_approximate_lights draws a frame
+// captured with them on (RasterOptions::box_lights). --no-default-mat leaves out the passes RB3 draws without a
 // material, with its default one (scene_capture.h's NoMaterial;
 // RasterOptions::default_material), as captures from before kept none. --nearest reads every texture nearest at level 0, as the
 // native view did before it sampled them as the game's samplers do
@@ -1403,6 +1405,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-shadow") o.self_shadow = false;
         else if (a == "--no-normal") o.normal_maps = false;
         else if (a == "--all-per-pixel") o.all_per_pixel = true;
+        else if (a == "--no-box") o.box_lights = false;
         else if (a == "--no-default-mat") o.default_material = false;
         else if (a == "--nearest") o.filtering = false;
         else if (a == "--no-tex") o.textures = false;

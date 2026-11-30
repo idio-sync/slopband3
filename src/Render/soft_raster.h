@@ -117,6 +117,9 @@ struct RasterOptions {
     // with the same lights; their projected light, shadow buffer and normal
     // map stay off, as RB3 has no maps for them (an enhancement, not parity)
     bool all_per_pixel = false;
+    // the box map (APPROX_LIGHTS) where the capture's is lit; off, those
+    // materials draw as with disable_approximate_lights (replay's --no-box)
+    bool box_lights = true;
     // the game's samplers (TexSampler, sample_model.h); off, nearest at
     // level 0, wrapping
     bool filtering = true;

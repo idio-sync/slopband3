@@ -348,7 +348,7 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
     // adds nothing, and its specular is the costly part on the CPU
     bool box_lit = false;
     for (const float4& face : sp.box) box_lit |= face.x != 0 || face.y != 0 || face.z != 0;
-    if (s->Option(kApproxLights) && box_lit) f |= kShadeBox;
+    if (s->Option(kApproxLights) && box_lit && o.box_lights) f |= kShadeBox;
     if (s->Option(kRealLights)) sp.flags.y = std::min<uint>(s->OptionBits(kNumPoint, 2), 2);
     if (s->Option(kSpecular)) f |= kShadeSpecular;
     if (s->Option(kSpecularMap) && maps && s->maps[kMapSpecular]) f |= kShadeSpecMap;
