@@ -338,8 +338,9 @@ band3 reads them the ways those games do:
 | Tap notes | the same sysex with `04` in place of `01`, or note 104 over the notes on every difficulty |
 
 An open note in a chord with fretted notes is left out of it. On the track an open note is the
-drums' kick bar across the middle and its sustain the yellow lane's; a tap looks like its
-lane's HOPO. A track with widgets named `gem_open.wid`, `gem_open_hopo.wid`,
+drums' kick bar, in purple, across the middle, and its sustain the yellow lane's; a tap looks
+like its lane's HOPO. The purple bar is flat, without the gems' shading, and stays purple in
+Overdrive; a drummer's kick bar keeps its colour. A track with widgets named `gem_open.wid`, `gem_open_hopo.wid`,
 `gem_open_star.wid`, `gem_open_star_hopo.wid` or `gem_<colour>_tap.wid` (`gem_green_tap.wid`...)
 draws those instead. It's off while the band is online, where other players would have other
 notes, and applies to songs loaded after it's turned on. The log says what it found in each

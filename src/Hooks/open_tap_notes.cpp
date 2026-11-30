@@ -11,9 +11,11 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include "generated/band3_init.h"
 #include "src/Game/File.h"
+#include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
 #include "src/Hooks/open_tap_model.h"
 #include "src/settings.h"
@@ -50,8 +52,9 @@
 // gem_open.wid (gem_open_hopo.wid, gem_open_star.wid, gem_open_star_hopo.wid
 // for its HOPO and Overdrive looks) when the track has one, else the drums'
 // kick bar (gem_kick.wid, star_kick.wid), which joins the track's
-// guitar_gems.grp to be drawn (DrawWithGuitarGems). A tap as its lane's HOPO, or
-// gem_<colour>_tap.wid when the track has it. No theme has those widgets yet.
+// guitar_gems.grp to be drawn (DrawWithGuitarGems) and is made purple on that
+// track (PurpleKick). A tap as its lane's HOPO, or gem_<colour>_tap.wid when the
+// track has it. No theme has those widgets yet.
 //
 // Off while the band is online: other players would have other notes.
 //
@@ -354,6 +357,53 @@ void DrawWithGuitarGems(PPCContext& ctx, uint8_t* base, uint32_t manager, uint32
     RndGroup__AddObject(call, base);
 }
 
+// The kick bar is orange from its part of the gems' texture (prism_gems.tex),
+// with a white material colour, so no colour multiplied over it makes it
+// purple: an open note's track draws it with the plain white texture and a
+// purple colour instead. Each player's track has its own prism_mat_kick.mat,
+// so the drums' kick bar keeps its look. The Overdrive kick bar (star_kick.wid)
+// shares the material, so it's purple too. Once per track and song.
+constexpr const char* kKickMat = "prism_mat_kick.mat";
+constexpr const char* kPurpleKick =
+    "{do {$this set diffuse_tex $band3_open_plain} {$this set color {pack_color 0.62 0.25 0.95}}}";
+// The track panel stays loaded from song to song, and a track that drew open
+// notes may be a drummer's next: every track's kick bar back to its own look
+// (the gems' texture, white) as the next song is read, by name, as no track or
+// material from the last song can be trusted to still be there.
+constexpr const char* kRestoreKicks =
+    "{do {set $band3_open_tp {get_track_panel}}"
+    " {if $band3_open_tp {do {set $band3_open_tpd {$band3_open_tp loaded_dir}}"
+    " {if $band3_open_tpd {$band3_open_tpd iterate GemTrackDir $band3_open_d"
+    " {do {set $band3_open_m {$band3_open_d find prism_mat_kick.mat}}"
+    " {if {&& $band3_open_m {== {$band3_open_m get diffuse_tex} {$band3_open_d find plain.tex}}}"
+    " {do {$band3_open_m set diffuse_tex {$band3_open_d find prism_gems.tex}}"
+    " {$band3_open_m set color {pack_color 1 1 1}}}}}}}}}}";
+
+// tracks (TrackDir*) whose kick bar is purple this song, on the game thread
+std::unordered_set<uint32_t> g_purple_tracks;
+
+void PurpleKick(PPCContext& ctx, uint8_t* base, uint32_t manager) {
+    const uint32_t dir = manager ? REX_LOAD_U32(manager + kGemManager_TrackDir) : 0;
+    if (!dir || g_purple_tracks.contains(dir)) return;
+    g_purple_tracks.insert(dir);
+    const uint32_t mat = TrackObject(ctx, base, manager, SymbolString(ctx, base, kKickMat));
+    const uint32_t plain = TrackObject(ctx, base, manager, SymbolString(ctx, base, "plain.tex"));
+    if (!mat || !plain) {
+        REXLOG_WARN("Open and tap notes: couldn't find {} or plain.tex in the track, so open "
+                    "notes keep the kick bar's colour",
+                    kKickMat);
+        return;
+    }
+    band3::RunScriptWithThis(ctx, base, plain, "{set $band3_open_plain $this}");
+    band3::RunScriptWithThis(ctx, base, mat, kPurpleKick);
+}
+
+void RestoreKicks(PPCContext& ctx, uint8_t* base) {
+    if (g_purple_tracks.empty()) return;
+    g_purple_tracks.clear();
+    band3::RunScript(ctx, base, kRestoreKicks);
+}
+
 // the first of `names` the track has, as a Symbol string, or 0
 uint32_t FirstWidget(PPCContext& ctx, uint8_t* base, uint32_t manager,
                      std::initializer_list<const char*> names) {
@@ -479,6 +529,7 @@ extern "C" REX_FUNC(SongParser__ReadMidiFile)
     const uint32_t parser = ctx.r3.u32;
     const std::string path = GuestString(base, ctx.r5.u32);
     ForgetSong();
+    RestoreKicks(ctx, base);
     if (REXCVAR_GET(open_and_tap_notes) && !path.empty()) {
         if (Online(base))
             REXLOG_INFO("Open and tap notes: off for {} while the band is online", path);
@@ -689,7 +740,12 @@ extern "C" REX_FUNC(GemManager__GetWidgetName)
         widget = TapWidget(ctx, base, drawing.manager, type, slot);
     if (widget && name) {
         // the drums' kick bar is only in their own gems group: drawn here too
-        if (drawing.marks & model::kOpen) DrawWithGuitarGems(ctx, base, drawing.manager, widget);
+        if (drawing.marks & model::kOpen) {
+            DrawWithGuitarGems(ctx, base, drawing.manager, widget);
+            if (widget == SymbolString(ctx, base, "gem_kick.wid") ||
+                widget == SymbolString(ctx, base, "star_kick.wid"))
+                PurpleKick(ctx, base, drawing.manager);
+        }
         REX_STORE_U32(name, widget);
         ctx.r3.u64 = 1;
         return;
