@@ -2,6 +2,7 @@
 #include <rex/logging.h>
 #include <rex/ui/flags.h>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -11,7 +12,10 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 #include "generated/band3_init.h"
+#include "src/Game/unbaked_ao_model.h"
+#include "src/Render/scene_capture.h"
 #include "src/Hooks/frame_pacing.h"
 #include "src/Hooks/vr_view.h"
 #include "src/Launcher/launcher_platform.h"
@@ -24,6 +28,7 @@
 extern "C" void __imp__BoxMapLighting__ApplyQueuedLights(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__RndMat__Load(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__OutfitConfig__CompressTextures(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__RndMesh__Load(PPCContext& ctx, uint8_t* base);
 
 extern "C" REX_FUNC(BoxMapLighting__ApplyQueuedLights)
 {
@@ -48,6 +53,91 @@ extern "C" REX_FUNC(RndMat__Load)
     if (REXCVAR_GET(fullbright)) {
 		// force useEnviron to be 0
         REX_STORE_U8(this_addr + 0x99, 0);
+    }
+}
+
+// fix_unbaked_ao (src/Game/unbaked_ao_model.h). RndMesh::Load reads the
+// vertices through its virtual LoadVertices (vtable +48) before it reads
+// has_ao_calculation (rev > 37, the last field), then Syncs, which can free
+// them; so LoadVertices notes on this thread whether the mesh's colours are
+// all white, and Load turns the flag off after. LoadVertices (r3 the mesh)
+// keeps Xbox compressed vertices (36 bytes, colour u32 at +12) as read, a
+// pointer at +0x144 and the count at +0x148; other layouts become
+// RndMesh::Vert (0x60 bytes, colour four floats at +0x30) in the VertVector
+// at +0xd8 (pointer, count). Load is entered with the mesh's Hmx::Object
+// part, 0x150 in (it reads keep_mesh_data, +0x135, at -27 from r3 and
+// has_ao_calculation, +0x134, at -28). DxMesh::SetTransforms hands
+// has_ao_calculation to RndShaderMgr::SetMeshInfo at every draw, so turning it
+// off after the load holds in both renderers. A mesh without vertices of its
+// own (a geometry owner's) is left as it is.
+extern "C" void __imp__RndMesh__LoadVertices(PPCContext& ctx, uint8_t* base);
+
+namespace {
+constexpr uint32_t kMesh_ObjectPart = 0x150;
+constexpr uint32_t kMesh_HasAOCalculation = 0x134;
+constexpr uint32_t kMesh_Verts = 0xd8;
+constexpr uint32_t kMesh_CompressedVerts = 0x144;
+constexpr uint32_t kMesh_NumCompressedVerts = 0x148;
+constexpr uint32_t kVert_Size = 0x60;
+constexpr uint32_t kVert_Color = 0x30;
+constexpr uint32_t kCompressedVert_Size = 36;
+constexpr uint32_t kCompressedVert_Color = 12;
+constexpr uint32_t kMaxVerts = 65536;
+std::atomic<uint32_t> g_unbaked_ao_meshes{0};
+// the mesh whose vertices this thread last read, and whether they were all white
+thread_local uint32_t t_vertices_mesh = 0;
+thread_local bool t_vertices_white = false;
+
+bool VerticesWhite(uint8_t* base, uint32_t mesh) {
+    const uint32_t packed = REX_LOAD_U32(mesh + kMesh_CompressedVerts);
+    const uint32_t packed_count = REX_LOAD_U32(mesh + kMesh_NumCompressedVerts);
+    if (packed && packed_count && packed_count <= kMaxVerts) {
+        std::vector<uint32_t> colours(packed_count);
+        for (uint32_t i = 0; i < packed_count; i++)
+            colours[i] = REX_LOAD_U32(packed + i * kCompressedVert_Size + kCompressedVert_Color);
+        return band3::unbaked_ao::IsUnbakedPacked(colours.data(), packed_count);
+    }
+    const uint32_t verts = REX_LOAD_U32(mesh + kMesh_Verts);
+    const uint32_t count = REX_LOAD_U32(mesh + kMesh_Verts + 4);
+    if (verts == 0 || count == 0 || count > kMaxVerts) return false;
+    std::vector<float> rgba(size_t(count) * 4);
+    for (uint32_t i = 0; i < count; i++)
+        for (uint32_t c = 0; c < 4; c++)
+            rgba[size_t(i) * 4 + c] =
+                std::bit_cast<float>(REX_LOAD_U32(verts + i * kVert_Size + kVert_Color + c * 4));
+    return band3::unbaked_ao::IsUnbaked(rgba.data(), count);
+}
+}  // namespace
+
+extern "C" REX_FUNC(RndMesh__LoadVertices)
+{
+    const uint32_t mesh = ctx.r3.u32;
+    __imp__RndMesh__LoadVertices(ctx, base);
+    if (!REXCVAR_GET(fix_unbaked_ao)) return;
+    t_vertices_mesh = mesh;
+    t_vertices_white = VerticesWhite(base, mesh);
+}
+
+extern "C" REX_FUNC(RndMesh__Load)
+{
+    const uint32_t object = ctx.r3.u32;
+    const uint32_t mesh = object - kMesh_ObjectPart;
+    t_vertices_mesh = 0;
+    __imp__RndMesh__Load(ctx, base);
+    const bool white = t_vertices_mesh == mesh && t_vertices_white;
+    t_vertices_mesh = 0;
+    if (!REXCVAR_GET(fix_unbaked_ao) || !white ||
+        REX_LOAD_U8(mesh + kMesh_HasAOCalculation) == 0) {
+        return;
+    }
+    REX_STORE_U8(mesh + kMesh_HasAOCalculation, 0);
+    const uint32_t n = ++g_unbaked_ao_meshes;
+    if (n <= 40 || n % 100 == 0) {
+        std::string name = band3::render::GuestObjectName(mesh);
+        if (name.empty()) name = std::format("mesh {:08x}", mesh);
+        REXLOG_INFO("fix_unbaked_ao: {} has ambient occlusion on but none baked (white vertex "
+                    "colours), lit as a bare surface ({} such meshes so far)",
+                    name, n);
     }
 }
 

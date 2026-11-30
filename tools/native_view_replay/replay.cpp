@@ -220,7 +220,8 @@
 // of field, the motion blur and trails are left out (--post-only names what to
 // keep instead), as they're the game camera's. --white-vc <hex mesh,...> draws
 // those meshes with white vertex colours (tools/gh2/ao.py's A/B: the same frame
-// without the occlusion baked into the GH characters' meshes).
+// without the occlusion baked into the GH characters' meshes). --no-ao <hex
+// mesh,...> draws those meshes without ENABLE_AO (fix_unbaked_ao's A/B).
 //
 // Build (from the repository root):
 //   clang++ -std=c++20 -O2 -I. tools/native_view_replay/replay.cpp
@@ -1323,12 +1324,14 @@ int main(int argc, char** argv) {
     float look_eye[3] = {}, look_at[3] = {}, look_dir[3] = {}, look_dist = 0, look_fov = 0;
     long look_draw = -1, look_bone = -1;
     std::vector<uint32_t> white_vc;  // --white-vc's meshes
+    std::vector<uint32_t> no_ao;     // --no-ao's meshes
     for (int i = 3; i < argc; i++) {
         const std::string a = argv[i];
-        if (a == "--white-vc" && i + 1 < argc) {
+        if ((a == "--white-vc" || a == "--no-ao") && i + 1 < argc) {
+            std::vector<uint32_t>& into = a == "--no-ao" ? no_ao : white_vc;
             for (const char* p = argv[++i]; *p;) {
                 char* end = nullptr;
-                white_vc.push_back(uint32_t(std::strtoul(p, &end, 16)));
+                into.push_back(uint32_t(std::strtoul(p, &end, 16)));
                 if (end == p) break;
                 p = *end ? end + 1 : end;
             }
@@ -1494,6 +1497,23 @@ int main(int argc, char** argv) {
             whitened++;
         }
         std::printf("--white-vc: %zu draws drawn with white vertex colours\n", whitened);
+    }
+    // --no-ao: those meshes' draws without ENABLE_AO, as has_ao_calculation off
+    // gives them (band3's fix_unbaked_ao on the same frame)
+    if (!no_ao.empty()) {
+        size_t cleared = 0;
+        for (DrawItem& c : fc->draws) {
+            if (c.shade < 0 || size_t(c.shade) >= fc->shades.size() ||
+                std::find(no_ao.begin(), no_ao.end(), c.mesh) == no_ao.end())
+                continue;
+            ShadeState s = fc->shades[size_t(c.shade)];
+            if (!s.Option(shader_opt::kEnableAO)) continue;
+            s.options &= ~(uint64_t(1) << shader_opt::kEnableAO);
+            fc->shades.push_back(std::move(s));
+            c.shade = int32_t(fc->shades.size() - 1);
+            cleared++;
+        }
+        std::printf("--no-ao: %zu draws drawn without ambient occlusion\n", cleared);
     }
 
     // the characters' inspection (char_inspect.h): the pose first, so the

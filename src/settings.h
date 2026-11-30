@@ -233,6 +233,7 @@ REXCVAR_DECLARE(bool, fix_gold_star_leak);
 
 // Band3/Advanced/Graphics
 REXCVAR_DECLARE(bool, fullbright);
+REXCVAR_DECLARE(bool, fix_unbaked_ao);
 REXCVAR_DECLARE(bool, disable_even_odd_rendering);
 REXCVAR_DECLARE(bool, force_self_shadow);
 REXCVAR_DECLARE(bool, force_hair_physics);

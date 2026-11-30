@@ -1160,6 +1160,14 @@ REXCVAR_DEFINE_BOOL(fullbright, false, "Band3/Advanced/Graphics",
     "Force materials to not use an environ, making most things fullbright. "
     "Applies to materials loaded afterwards");
 
+REXCVAR_DEFINE_BOOL(fix_unbaked_ao, true, "Band3/Advanced/Graphics",
+    "Light meshes that ask for ambient occlusion but have none baked as bare surfaces. "
+    "glTFMilo, which most custom characters are made with, leaves such meshes' vertex "
+    "colours white, which RB3's shader reads as light coming only from one side: the main "
+    "light goes out on those parts when it shines from the other (a Rock Band 3 Deluxe "
+    "character's body going black while its head stays lit). Off lights them as the game "
+    "does on a console. Applies to meshes loaded afterwards");
+
 REXCVAR_DEFINE_BOOL(disable_even_odd_rendering, false, "Band3/Advanced/Graphics",
     "Process every render command each frame instead of alternating even/odd frames");
 
