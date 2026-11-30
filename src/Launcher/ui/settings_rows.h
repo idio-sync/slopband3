@@ -77,6 +77,9 @@ enum class Control {
     // tests the Rooms server typed in (liveless_rooms_check.h): its ping, and
     // band3-rooms' version
     kRoomsCheck,
+    // tests the GoCentral server typed in (gocentral_check.h): whether it
+    // answers as RB3's, and its ping
+    kGoCentralCheck,
     // stages a save from an Xbox 360 for the next start (save_import.h)
     kImportSave,
     // stages a save an import or restore backed up

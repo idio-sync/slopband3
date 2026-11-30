@@ -445,7 +445,16 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 return r.setting && r.setting->cvar == "liveless_rooms_server";
             });
             if (server != section.rows.end()) {
-                section.rows.insert(server + 1, ControlRow(Control::kRoomsCheck, "Test connection"));
+                section.rows.insert(server + 1, ControlRow(Control::kRoomsCheck, "Test Rooms connection"));
+            }
+        }
+        // under the GoCentral server, while it shows
+        if (category == Category::kOnline && name == "GoCentral") {
+            const auto server = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "gocentral_address";
+            });
+            if (server != section.rows.end()) {
+                section.rows.insert(server + 1, ControlRow(Control::kGoCentralCheck, "Test GoCentral connection"));
             }
         }
         // under Song requests, while it's on

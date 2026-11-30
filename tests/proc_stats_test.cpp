@@ -5,6 +5,9 @@
 // thread waits in, and that what can't be read says so.
 
 #include <doctest/doctest.h>
+// doctest prints CommName's string_view with operator<<, which MSVC declares
+// in <ostream>
+#include <ostream>
 #include "src/proc_stats.h"
 
 using namespace band3::proc_stats;

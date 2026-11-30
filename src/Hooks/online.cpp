@@ -19,6 +19,7 @@
 #include "src/Render/native_view.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
+#include "src/notices.h"
 #include "src/settings.h"
 
 // RB3 online without Xbox Live, as RB3Enhanced's xbox360_liveless.c has it on
@@ -112,12 +113,28 @@ std::string Ipv4(uint32_t address) {
            std::to_string((address >> 16) & 0xFF) + "." + std::to_string(address >> 24);
 }
 
+// A banner in the game when a server it's set to use is skipped for player
+// 1's name: the log alone goes unread, and the game then plays offline,
+// keeping its scores to itself
+void NotOnline(std::string_view service) {
+    const std::string name(service);
+    const std::string& profile = band3::settings::Username();
+    const std::string why = profile.find_first_not_of(' ') == std::string::npos
+                                ? "Player 1's profile has no name"
+                                : "Player 1's profile is named \"" + profile + "\"";
+    band3::notices::Post({.key = name + " off",
+                          .title = name + ": not signed in",
+                          .line = why + ". Rename it under Settings > Game > Profile, then restart band3: " + name +
+                                  " signs in with that name."});
+}
+
 bool StartGoCentral() {
     const auto& startup = band3::settings::Startup();
     if (!startup.gocentral) return false;
     if (!band3::online::IsOwnAccountName(band3::settings::Username())) {
         REXLOG_ERROR("gocentral: not connecting as '{}': set username to a name of your own "
                      "first, it's your account on GoCentral", band3::settings::Username());
+        NotOnline("GoCentral");
         return false;
     }
     // band3's own server by default; an empty setting means none (RBEnhanced's
@@ -125,6 +142,10 @@ bool StartGoCentral() {
     const std::string& address = startup.gocentral_address;
     if (address.empty()) {
         REXLOG_ERROR("gocentral: no gocentral_address set: enter the GoCentral server you'll use");
+        band3::notices::Post({.key = "gocentral off",
+                              .title = "GoCentral: not signed in",
+                              .line = "No GoCentral server is set. Type one in under Settings > Online > "
+                                      "GoCentral, then restart band3."});
         return false;
     }
     g_gocentral_server = GuestCopy(address);
@@ -171,6 +192,7 @@ void StartLivelessRooms() {
         REXLOG_ERROR("rooms: not connecting as '{}': set username to a name of your own "
                      "first, it's your account on the Liveless Rooms server",
                      band3::settings::Username());
+        NotOnline("Liveless Rooms");
         return;
     }
     band3::rooms::Start();

@@ -20,6 +20,7 @@
 #include "src/Launcher/launcher_style.h"
 #include "src/Lights/hotspot.h"
 #include "src/Lights/lights.h"
+#include "src/Net/gocentral_check.h"
 #include "src/Net/liveless_rooms_check.h"
 #include "src/Net/liveless_rooms_client.h"
 #include "src/Net/scrobble_account.h"
@@ -325,6 +326,11 @@ std::string SettingsScreen::RowValue(const Row& row) const {
             // a test of another server says nothing of this one
             if (check.server != model_.Value("liveless_rooms_server")) return "Test";
             return rooms::ServerCheckValue(check);
+        }
+        case Control::kGoCentralCheck: {
+            const gocentral::ServerCheck check = gocentral::CurrentServerCheck();
+            if (check.server != model_.Value("gocentral_address")) return "Test";
+            return gocentral::ServerCheckValue(check);
         }
         case Control::kListenBrainzCheck: {
             using State = scrobble::TokenCheck::State;
@@ -763,6 +769,17 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         }
         REXLOG_INFO("Settings: testing the connection to the Rooms server {}", server);
         rooms::StartServerCheck(server, rooms::HelloVersion(BuildTag()));
+        break;
+    }
+    case Control::kGoCentralCheck: {
+        if (delta != 0) break;
+        const std::string server = model_.Value("gocentral_address");
+        if (server.empty()) {
+            Note("Type the GoCentral server in first", color::kWarn);
+            break;
+        }
+        REXLOG_INFO("Settings: testing the connection to the GoCentral server {}", server);
+        gocentral::StartServerCheck(server);
         break;
     }
     case Control::kListenBrainzCheck: {
@@ -1962,7 +1979,13 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             break;
         case Control::kRoomsCheck:
             about = "Connects to the Rooms server above and times a few round trips to it, without logging in: "
-                    "your ping to it, and band3-rooms' version. Friends joining you each have their own ping to it.";
+                    "your ping to it, and band3-rooms' version. Friends joining you each have their own ping to it. "
+                    "This tests Rooms only: GoCentral (leaderboards, battles) has its own test.";
+            break;
+        case Control::kGoCentralCheck:
+            about = "Asks the GoCentral server above for a connection, as the game does first, and times its "
+                    "answer, without logging in. When you play, Rock Central signs in with player 1's profile "
+                    "name, which can't be \"User\".";
             break;
         case Control::kRequestsBot:
             about = "The band3-bot this game takes song requests from. Select it to pair with one "
@@ -1997,6 +2020,18 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 break;
             case rooms::ServerCheck::State::kFailed: note(rooms::ServerCheckDetail(check), color::kBad); break;
             case rooms::ServerCheck::State::kIdle: break;
+            }
+        }
+    }
+    if (row.kind == RowKind::kControl && row.control == Control::kGoCentralCheck) {
+        using State = gocentral::ServerCheck::State;
+        const gocentral::ServerCheck check = gocentral::CurrentServerCheck();
+        if (check.server == model_.Value("gocentral_address")) {
+            switch (check.state) {
+            case State::kChecking: chip(gocentral::ServerCheckDetail(check), ChipKind::kInfo); break;
+            case State::kReachable: note(gocentral::ServerCheckDetail(check), color::kGood); break;
+            case State::kFailed: note(gocentral::ServerCheckDetail(check), color::kBad); break;
+            case State::kIdle: break;
             }
         }
     }

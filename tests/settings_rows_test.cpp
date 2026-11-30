@@ -296,7 +296,30 @@ TEST_CASE("online play: Test connection sits under the Rooms server, while it sh
     REQUIRE(server + 1 != online->rows.end());
     CHECK((server + 1)->kind == RowKind::kControl);
     CHECK((server + 1)->control == Control::kRoomsCheck);
-    CHECK((server + 1)->label == "Test connection");
+    CHECK((server + 1)->label == "Test Rooms connection");
+}
+
+TEST_CASE("GoCentral: Test GoCentral connection sits under its server, while it shows") {
+    Screen s;
+    const auto off = s.Rows(Category::kOnline);
+    const auto has_check = [](const Section* section) {
+        return section && std::ranges::any_of(section->rows, [](const Row& r) {
+            return r.kind == RowKind::kControl && r.control == Control::kGoCentralCheck;
+        });
+    };
+    CHECK_FALSE(has_check(Named(off, "GoCentral")));
+    s.store.values["gocentral"] = "true";
+    const auto rows = s.Rows(Category::kOnline);
+    const Section* gocentral = Named(rows, "GoCentral");
+    REQUIRE(gocentral);
+    const auto server = std::ranges::find_if(gocentral->rows, [](const Row& r) {
+        return r.setting && r.setting->cvar == "gocentral_address";
+    });
+    REQUIRE(server != gocentral->rows.end());
+    REQUIRE(server + 1 != gocentral->rows.end());
+    CHECK((server + 1)->kind == RowKind::kControl);
+    CHECK((server + 1)->control == Control::kGoCentralCheck);
+    CHECK((server + 1)->label == "Test GoCentral connection");
 }
 
 TEST_CASE("scrobbling: the Last.fm account says whose it is, and Check token sits under the token") {

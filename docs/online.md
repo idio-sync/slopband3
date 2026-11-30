@@ -74,7 +74,7 @@ joining each other needs the same server. As with [GoCentral](#gocentral-rock-ce
 RBEnhanced before using theirs. The server knows you by your name alone, so band3 won't log
 in while it's blank or "User".
 
-**Test connection**, under **Rooms server** in Settings > Online, connects to the server as
+**Test Rooms connection**, under **Rooms server** in Settings > Online, connects to the server as
 it's typed (saved or not, and without logging in or restarting) and shows your ping to it,
 then, for a band3-rooms 0.3.0 or later, its version: `34 ms, v0.3.0`. Select the row for the
 details: the round trips it timed, or why it couldn't connect. Another Rooms server (RBEnhanced's,
@@ -299,7 +299,12 @@ Xbox Live blocked.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
   logs in as you, posting scores and changing your bands and setlists. Pick a name nobody
   else is likely to use. band3 won't connect while player 1's profile is named "User", the
-  first profile's name until you change it.
+  first profile's name until you change it, and the game then says so in a banner at the top of
+  the screen when it starts: it plays offline, and its scores stay on that PC.
+- **Test GoCentral connection**, under **Server**, asks the server for a connection as the game
+  does first (UDP port 7020), without logging in, and shows your ping to it: `34 ms`. It fails
+  when nothing answers, and when the server is a GoCentral set up for another console. It tests
+  GoCentral alone: the Rooms test above is a separate server, even on the same host.
 - So that players can find each other, GoCentral gives your internet address (and your
   address on your home network) to other players logged in to the same server, as Xbox Live
   did.
