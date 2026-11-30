@@ -545,6 +545,10 @@ constexpr Setting kSettings[] = {
      .label = "Keep shadows soft", .widget = kCheckbox, .renderers = kWithNative,
      .about = "With Shadows above the game's, the shadows' edges stay as soft as the game's "
               "while keeping the sharper detail."},
+    {.cvar = "native_per_pixel_lighting", .category = kGraphics, .section = "Quality",
+     .label = "Per-pixel lighting", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Smooth, round highlights on drum kits instead of triangular ones. Not how the "
+              "game looks."},
     {.cvar = "resolution_scale", .category = kGraphics, .section = "Quality",
      .label = "Render scale", .widget = kIntStepper, .range = Range{1, 8, 1}, .unit = "x",
      .renderers = kWithEmulatedGpu,

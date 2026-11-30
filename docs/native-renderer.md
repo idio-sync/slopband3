@@ -49,6 +49,10 @@ In Settings > Display and Settings > Graphics:
   under a millisecond of GPU work, a little softer.
 - **Keep shadows soft** (`native_soft_shadows`, off): with **Shadows** above the game's 512x512,
   the self-shadows' edges stay as soft as the game's rather than getting harder.
+- **Per-pixel lighting** (`native_per_pixel_lighting`, off): lights per pixel what the game
+  lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead of
+  triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
+  same. Not how the game looks.
 - **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
   and the picture dithered, for smoother smoke, haze, glows and dark fades.
 - **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size

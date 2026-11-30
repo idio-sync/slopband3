@@ -113,6 +113,10 @@ struct RasterOptions {
     // NORMAL_MAP/NORM_DETAIL where the capture kept tangents and maps
     // (MappedNormals); off, the vertex normal
     bool normal_maps = true;
+    // light the materials RB3 lights per vertex (no PER_PIXEL) per pixel too,
+    // with the same lights; their projected light, shadow buffer and normal
+    // map stay off, as RB3 has no maps for them (an enhancement, not parity)
+    bool all_per_pixel = false;
     // the game's samplers (TexSampler, sample_model.h); off, nearest at
     // level 0, wrapping
     bool filtering = true;

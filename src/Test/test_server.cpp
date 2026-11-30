@@ -497,6 +497,7 @@ public:
         options.fxaa = REXCVAR_GET(native_fxaa);
         options.less_banding = REXCVAR_GET(native_less_banding);
         options.soft_shadows = REXCVAR_GET(native_soft_shadows);
+        options.all_per_pixel = REXCVAR_GET(native_per_pixel_lighting);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);
@@ -1290,6 +1291,7 @@ public:
         options.fxaa = REXCVAR_GET(native_fxaa);
         options.less_banding = REXCVAR_GET(native_less_banding);
         options.soft_shadows = REXCVAR_GET(native_soft_shadows);
+        options.all_per_pixel = REXCVAR_GET(native_per_pixel_lighting);
         options.bc_textures = REXCVAR_GET(native_bc_textures);
         options.r8_textures = REXCVAR_GET(native_r8_textures);
         options.inline_mips = REXCVAR_GET(native_view_inline_mips);

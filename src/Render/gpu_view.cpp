@@ -4382,7 +4382,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         (uint64_t(o.rt_guest_pixels) << 2) | (uint64_t(o.bc_textures) << 3) |
         (uint64_t(o.r8_textures) << 4) | (uint64_t(o.texture_passes) << 5) |
         (uint64_t(o.hardware_sampling) << 6) | (uint64_t(o.shader_variants) << 7) |
-        (uint64_t(o.msaa & 0xff) << 8) | (uint64_t(int(o.view) & 0xff) << 16) |
+        (uint64_t(o.msaa & 0x7f) << 8) | (uint64_t(o.all_per_pixel) << 15) |
+        (uint64_t(int(o.view) & 0xff) << 16) |
         (uint64_t(o.textures) << 24) | (uint64_t(o.lighting) << 25) |
         (uint64_t(o.legacy_light) << 26) | (uint64_t(o.skinning) << 27) |
         (uint64_t(o.blending) << 28) | (uint64_t(o.culling) << 29) |

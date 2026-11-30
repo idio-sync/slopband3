@@ -401,6 +401,13 @@ REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
     "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
     "without it draws them as before. Applies from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): light per pixel the materials the game lights "
+    "per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: "
+    "round, smooth highlights instead of triangular ones, and glints on chrome. Close-ups of the "
+    "kit change; venues, the crowd and the band look the same. Not how the game looks. Applies "
+    "from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
     "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "

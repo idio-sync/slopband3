@@ -343,7 +343,7 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
         return;
     }
     f |= kShadeLit;
-    if (!s->Option(kPerPixel)) f |= kShadePerVertex;
+    if (!s->Option(kPerPixel) && !o.all_per_pixel) f |= kShadePerVertex;
     // a box map of black (band3's disable_approximate_lights, the default)
     // adds nothing, and its specular is the costly part on the CPU
     bool box_lit = false;

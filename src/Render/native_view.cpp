@@ -1273,6 +1273,7 @@ class Renderer {
                 o.flare_occlusion = REXCVAR_GET(native_flare_occlusion);
                 o.less_banding = REXCVAR_GET(native_less_banding);
                 o.soft_shadows = REXCVAR_GET(native_soft_shadows);
+                o.all_per_pixel = REXCVAR_GET(native_per_pixel_lighting);
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
