@@ -276,11 +276,16 @@ public:
         }
         s.monitor_fx.Process(std::span(samples.data(), count), s.monitor_gain);
         std::array<float, kMaxChunk> stereo;
-        // band3's volume, as the game's sound has it (Home Assistant's Volume and Mute)
+        // band3's volume, as the game's sound has it (game_volume, and Home
+        // Assistant's Volume and Mute), soft-limited as the game's is when louder
         const float master = MasterGain();
         for (size_t i = 0; i < count; i++) {
             stereo[i * 2] = samples[i] * kMonitorGainLeft * master;
             stereo[i * 2 + 1] = samples[i] * kMonitorGainRight * master;
+            if (master > 1.0f) {
+                stereo[i * 2] = SoftLimit(stereo[i * 2]);
+                stereo[i * 2 + 1] = SoftLimit(stereo[i * 2 + 1]);
+            }
         }
         SDL_PutAudioStreamData(s.monitor, stereo.data(), static_cast<int>(count * 2 * sizeof(float)));
     }

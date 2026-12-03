@@ -714,6 +714,10 @@ constexpr Setting kSettings[] = {
               "raise it if the CRT repeats frames now and then."},
 
     // Audio
+    {.cvar = "game_volume", .category = kAudio, .section = "Output", .label = "Volume",
+     .widget = kIntSlider, .range = Range{0, 200, 5}, .unit = "%",
+     .about = "100 is Rock Band 3's own level, quieter than most other apps. Above it is "
+              "louder, rounded off at the top instead of clipping."},
     {.cvar = "audio_maxqframes", .category = kAudio, .section = "Output",
      .label = "Audio buffer", .widget = kIntStepper, .range = Range{4, 64, 1},
      .unit = "frames", .about = "Smaller is less delay. Raise it if the sound crackles."},

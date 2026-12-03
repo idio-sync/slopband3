@@ -58,6 +58,47 @@ TEST_CASE("master volume: set, held to 0-100, and read back") {
     CHECK(MasterGain() == 1.0f);
 }
 
+TEST_CASE("master volume: the saved level multiplies on top, held to 0-200") {
+    SetVolume(100);
+    SetMuted(false);
+    SetLevel(125);
+    CHECK(Level() == 125);
+    CHECK(MasterGain() == doctest::Approx(1.25f));
+    SetVolume(50);
+    CHECK(MasterGain() == doctest::Approx(0.3125f));
+    SetMuted(true);
+    CHECK(MasterGain() == 0.0f);
+    SetMuted(false);
+    SetLevel(500);
+    CHECK(Level() == kMaxLevel);
+    SetLevel(-4);
+    CHECK(Level() == 0);
+    CHECK(MasterGain() == 0.0f);
+    SetVolume(100);
+    SetLevel(100);
+    CHECK(MasterGain() == 1.0f);
+}
+
+TEST_CASE("master volume: the soft limit passes quiet samples and never reaches 1") {
+    CHECK(SoftLimit(0.5f) == 0.5f);
+    CHECK(SoftLimit(-0.8f) == -0.8f);
+    CHECK(SoftLimit(0.9f) > 0.85f);
+    CHECK(SoftLimit(0.9f) < 0.9f);
+    CHECK(SoftLimit(1.25f) < 1.0f);
+    CHECK(SoftLimit(1.25f) > SoftLimit(1.0f));
+    CHECK(SoftLimit(-1.25f) == -SoftLimit(1.25f));
+    CHECK(SoftLimit(100.0f) <= 1.0f);
+}
+
+TEST_CASE("master volume: a gain over 1 is limited, the peak with it") {
+    std::vector<uint8_t> data = BigEndian({0.4f, -0.96f});
+    const float peak = ScaleBigEndianFloats(data.data(), 2, 1.25f);
+    CHECK(At(data, 0) == doctest::Approx(0.5f));
+    CHECK(At(data, 1) > -1.0f);
+    CHECK(At(data, 1) < -0.9f);
+    CHECK(peak == doctest::Approx(-At(data, 1)));
+}
+
 TEST_CASE("master volume: big-endian floats scaled in place, and their peak") {
     std::vector<uint8_t> data = BigEndian({0.5f, -0.8f, 0.0f, 0.25f});
     CHECK(ScaleBigEndianFloats(data.data(), 4, 0.5f) == doctest::Approx(0.4f));

@@ -287,7 +287,10 @@ void OnMicProcess(void* data) {
                 tmp[i] = std::clamp(src[done + i] * ratio, -1.0f, 32767.0f / 32768.0f);
             }
             m.fx.Process(std::span(tmp, count), gain);
-            for (size_t i = 0; i < count; i++) tmp[i] *= master;
+            for (size_t i = 0; i < count; i++) {
+                tmp[i] *= master;
+                if (master > 1.0f) tmp[i] = SoftLimit(tmp[i]);
+            }
             const float queued = MsFor(m.monitor.Queued());
             m.queued_ms.store(queued, std::memory_order_relaxed);
             if (queued > m.queued_peak_ms.load(std::memory_order_relaxed)) {

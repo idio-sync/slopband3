@@ -561,6 +561,13 @@ REXCVAR_DEFINE_STRING(emulated_gpu_while_native, "skip_draws", "Band3/Graphics/E
 
 // Band3/Audio
 
+REXCVAR_DEFINE_INT32(game_volume, 125, "Band3/Audio",
+    "The game's volume, percent: 100 is Rock Band 3's own level, which is quieter than "
+    "most other apps; above it is louder, rounded off at the top instead of clipping. "
+    "Also the mics band3 plays to the speakers (usb_mic_monitor). Home Assistant's "
+    "Volume is on top of it")
+    .range(0, 200);
+
 REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
     "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);

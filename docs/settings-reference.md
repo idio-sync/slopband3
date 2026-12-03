@@ -215,6 +215,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `game_volume`<br>Volume | `125` | `0` to `200` (%) | The game's volume, percent: 100 is Rock Band 3's own level, which is quieter than most other apps; above it is louder, rounded off at the top instead of clipping. Also the mics band3 plays to the speakers (usb_mic_monitor). Home Assistant's Volume is on top of it |
 | `audio_maxqframes`<br>Audio buffer | `4` | a whole number (frames) | Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering. |
 
 ### Sounds
