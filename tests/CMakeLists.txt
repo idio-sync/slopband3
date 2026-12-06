@@ -224,6 +224,7 @@ add_executable(band3_tests
     heap_report_test.cpp
     groovy_test.cpp
     crt_layout_test.cpp
+    gpu_clock_watch_test.cpp
     ${BAND3_ROOT}/src/cpu_check.cpp
     ${BAND3_ROOT}/src/Groovy/groovy_protocol.cpp
     ${BAND3_ROOT}/src/Groovy/crt_picture.cpp

@@ -31,6 +31,7 @@
 #include "crash_trace.h"
 #include "app_quit.h"
 #include "game_writes.h"
+#include "gpu_clock_watch.h"
 #include "guest_memory_file.h"
 #include "notices.h"
 #include "paths.h"
@@ -680,6 +681,8 @@ class Band3App : public rex::ReXApp {
     band3::test::StartServer(runtime(), &app_context(), window());
     // writes nothing until perf_log is on
     band3::perf_log::Start();
+    // a banner when the GPU runs below the manual clock set for it (Linux)
+    band3::gpu_clock_watch::Start();
     // before the web server, which serves it
     band3::history::OpenForGame();
     band3::http::StartServer();
@@ -701,6 +704,7 @@ class Band3App : public rex::ReXApp {
     band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();
     band3::perf_log::Stop();
+    band3::gpu_clock_watch::Stop();
     // the Liveless Rooms client's thread reaches into the game (a join's
     // invite, a NAT punch from the game's socket), so it ends while the kernel
     // is still there, and before the test server that asks it for its status.
