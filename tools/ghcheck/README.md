@@ -3,7 +3,8 @@
 Plays Rock Band 3's own animation clips on each converted character milo (the glTFMilo
 output in `gh2-work`/`gh3-work`'s drop-ins) the way the game poses and skins it, and reports
 where the mesh deforms badly. No game launch. Nothing of the game, glTFMilo or the GH discs
-is in this folder; it reads them from `Desktop\rb-imports`.
+is in this folder; it reads them from the folder named by the `RB_IMPORTS` environment variable
+(`<rb-imports>` below; tools/rb_imports.py).
 
 ```
 python -I tools/ghcheck/verify.py --png <out.png>       # reader/rig checks, stick figures
@@ -50,7 +51,7 @@ full / partial per character, `report` writes `ownlen.md`. Which channels the cl
 every body clip sets `bone_pelvis.pos`; no limb, spine, clavicle, neck or head joint gets a
 position (only IK targets, instrument and mic bones, and one guitar dircut's face bones).
 
-Output (default `C:\Users\Virtual\Desktop\rb-imports\ghcheck`): `<prefab>/result.json`,
+Output (default `<rb-imports>\ghcheck`): `<prefab>/result.json`,
 `<prefab>/worstpose_N.png` (face, hands, shoulders in the worst poses; plain | flagged red),
 `<prefab>/region_N_<part>.png` (the top four regions and the worst face, hands and shoulders
 region, each in its worst pose from two sides, and at the bind and the game's rest), `<prefab>/poses/*.json` (below), `report.md`, `contact_sheet.png`.

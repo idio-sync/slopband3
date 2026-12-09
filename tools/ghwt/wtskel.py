@@ -27,7 +27,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "gh3"))
 import skeleton as gh3skel  # noqa: E402
 import wtpak  # noqa: E402
 
-DEFAULT_GLOBAL = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt\DATA\COMPRESSED\ZONES\global.pak.xen"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GLOBAL = rb_imports.path(r"extract\x_ghwt\DATA\COMPRESSED\ZONES\global.pak.xen")
 
 # talent model (MODELS/TALENT/<name>.skin.xen) -> its skeleton's short name
 TALENT_SKELETON = {

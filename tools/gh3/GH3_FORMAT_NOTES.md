@@ -11,7 +11,7 @@ read as a reference for the scene and texture layouts; no code from it is used.
 
 | file | does |
 |---|---|
-| `extract.py` | pulls the character paks, the QB/debug paks and `ZONES/global.pak/.pab` out of the GoD into `Desktop\rb-imports\extract\x_gh3` (case-insensitive globs; `--all-paks` for everything under PAK) |
+| `extract.py` | pulls the character paks, the QB/debug paks and `ZONES/global.pak/.pab` out of the GoD into `<rb-imports>\extract\x_gh3` (case-insensitive globs; `--all-paks` for everything under PAK) |
 | `pak.py` | `.pak.xen`/`.pab.xen` reader, `qbkey()`; `list` / `extract` |
 | `tex.py` | texture dictionaries (`.tex`) and standalone `.img`; decodes to PNG via `tools/gh2/xtex.py` |
 | `skin.py` | skinned model (`.skin`): materials, meshes, weights, strips |
@@ -20,7 +20,7 @@ read as a reference for the scene and texture layouts; no code from it is used.
 | `gh3gltf.py` | glb exporter for glTFMilo (`--bind gh3|rb3|retarget`) |
 | `proportions.py` | GH3 skeleton vs RB3 rest table |
 | `gh3_meta.py` | portraits (from the pak's magazine photo), head-hidden BandCharDescs and `names_gh3.txt` for band3, via `tools/gh2/gh2_meta.py`'s writers; the batch's roster and its names from GH3's character profiles |
-| `dropin.py` | the whole roster in one run: export, glTFMilo, portraits/descriptions/names, report and contact sheet, laid out as a game folder (`Desktop\rb-imports\gh3-work\dropin\game`) |
+| `dropin.py` | the whole roster in one run: export, glTFMilo, portraits/descriptions/names, report and contact sheet, laid out as a game folder (`<rb-imports>\gh3-work\dropin\game`) |
 
 Previews use `tools/gh2/render.py` unchanged; validation `node out/gltfval/validate.js`.
 
@@ -393,7 +393,7 @@ bones do), so the game can pose each character on its own lengths instead:
   (`CharIKHand::MeasureLengths`), so both follow the character: clips' pelvis heights are
   scaled to its legs, and the venue's CharIKHands (rigging/guitar_rh, drum, keyboard, vocal)
   put its hands on the neck, strings, sticks and mic with its own arms.
-- Offline (`tools/ghcheck/check.py --lengths`, `ownlen.py`; Desktop\rb-imports\ghcheck\ownlen):
+- Offline (`tools/ghcheck/check.py --lengths`, `ownlen.py`; <rb-imports>\ghcheck\ownlen):
   the 42 characters' scores sum 9882 -> 5074 (full) / 8145 (partial: clavicles, shoulders and
   upper arms only); rest tearing from 60-870 in2 to 0-100. Standing feet land within 0.3 in
   of the floor (median) for all but Lou (-5.5, was -9.4); Judy, Midori, Casey, Axel no longer
@@ -605,7 +605,7 @@ turns it on for `gh3gltf.CLOTH_DEFAULT` (`ripper_1`), `--cloth rigid` for the bu
   body pose (the same with the strands near-rigid).
 - **In game** (2026-11-22, main's build, Deluxe mod_nohud, native post effects off, ¡Olé!
   from Quickplay, player 1 Grim on guitar and drums, small_club_15 and arena_04, 10 points x
-  4 screenshots 4 frames apart; `Desktop\rb-imports\gh3-work\wings_ab`, v2_* = the final
+  4 screenshots 4 frames apart; `<rb-imports>\gh3-work\wings_ab`, v2_* = the final
   physics): the camera cuts differ between runs (seed 21 doesn't fix them), so shots are
   compared by kind. Wings move between a burst's frames in the guitar and drum close-ups; no
   tear at the wing roots or shoulders, the raised drumstick arm passes in front of the far
@@ -619,7 +619,7 @@ turns it on for `gh3gltf.CLOTH_DEFAULT` (`ripper_1`), `--cloth rigid` for the bu
   with the step rescaled) and is gone: `console_hair_physics` (on by default) steps every
   CharHair at the console's 30 a second of f = 30 at any frame rate, and clothsim now does the
   same by default. Re-checked with clothsim at 30 against 60 (one clip per set, guitar and
-  drums; `Desktop\rb-imports\physics_fix\gh_rate_table.txt`): Axel 1/2, Casey 1, Slash, God
+  drums; `<rb-imports>\physics_fix\gh_rate_table.txt`): Axel 1/2, Casey 1, Slash, God
   of Rock and the wings within a few percent of the 60-step numbers they were picked at (inside,
   ahead, swing, stretch); nothing new goes into the body, comes round in front or tears, so
   the rules and physics stand (Slash's strands sit in the body about twice the rigid build's,
@@ -833,7 +833,7 @@ Throne side views in game: no visible sinking at 2.1-3 in (the skirt or trousers
 ## Guitar Hero: Aerosmith (2026-11-23)
 
 Same engine and formats; `tools/gh3/dropin.py --game gha` builds its six new characters
-(gh3_meta.GHA: prefab_gha_*, names_gha.txt, "[GHA] Name"; work folder Desktop\rb-imports\gha-work,
+(gh3_meta.GHA: prefab_gha_*, names_gha.txt, "[GHA] Name"; work folder <rb-imports>\gha-work,
 extract extract\x_gha). Differences found:
 
 - Skeletons: the u32 at 4 holds 0x3760 in its high half; the bone count is the low u16.

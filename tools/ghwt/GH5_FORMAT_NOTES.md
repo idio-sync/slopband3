@@ -12,7 +12,7 @@ python -I tools/ghwt/g5pak.py list <archive.pak.xen> --names <names.txt> [--matc
 python -I tools/ghwt/dropin.py --game gh5 johnnycash_1 --no-extract --out <dir>
 ```
 
-Work folders: `Desktop\rb-imports\gh5-work\<game>` (names cache `<game>_names.txt`, the dropin).
+Work folders: `<rb-imports>\gh5-work\<game>` (names cache `<game>_names.txt`, the dropin).
 
 ## Discs
 

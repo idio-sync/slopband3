@@ -20,8 +20,12 @@ import chnk  # noqa: E402
 import tex as gh3tex  # noqa: E402
 
 GPU_DXN = gh3tex.GPU_DXN
-DEFAULT_GLOBAL_TEX = (r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt\DATA\COMPRESSED\PAK"
-                      r"\global_model_tex.pak.xen")
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GLOBAL_TEX = rb_imports.path(r"extract\x_ghwt\DATA\COMPRESSED\PAK"
+                                      r"\global_model_tex.pak.xen")
 
 
 class TexDict(gh3tex.TexDict):

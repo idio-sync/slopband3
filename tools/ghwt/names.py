@@ -15,8 +15,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import wtpak  # noqa: E402
 
-DEFAULT_DBG = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt\DATA\COMPRESSED\PAK\dbg.pak.xen"
-DEFAULT_CACHE = r"C:\Users\Virtual\Desktop\rb-imports\ghwt-work\ghwt_names.txt"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_DBG = rb_imports.path(r"extract\x_ghwt\DATA\COMPRESSED\PAK\dbg.pak.xen")
+DEFAULT_CACHE = rb_imports.path(r"ghwt-work\ghwt_names.txt")
 LINE = re.compile(r"0x([0-9a-fA-F]{8})\s+(\S[^\r\n]*)")
 
 

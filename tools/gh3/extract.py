@@ -16,9 +16,12 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gh2"))
 import godfs  # noqa: E402
 
-DEFAULT_GOD = (r"C:\Users\Virtual\Desktop\rb-imports\Guitar Hero III (GOD)\Guitar Hero III"
-               r"\415607F7\00007000\F49343C0BB4A0BB57CA9.data")
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GOD = rb_imports.path(r"Guitar Hero III (GOD)\Guitar Hero III"
+                               r"\415607F7\00007000\F49343C0BB4A0BB57CA9.data")
+DEFAULT_OUT = rb_imports.path(r"extract\x_gh3")
 
 CHARACTERS = ["axel", "casey", "izzy", "johnny", "judy", "lars", "midori", "xavier",
               "slash", "morello", "ripper", "rockgod", "satan", "boneman", "skeleton",

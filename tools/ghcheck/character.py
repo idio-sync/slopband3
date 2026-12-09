@@ -17,9 +17,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from rb3clip import milo  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
 DROPINS = {
-    "gh2": r"C:\Users\Virtual\Desktop\rb-imports\gh2-work\dropin",
-    "gh3": r"C:\Users\Virtual\Desktop\rb-imports\gh3-work\dropin",
+    "gh2": rb_imports.path(r"gh2-work\dropin"),
+    "gh3": rb_imports.path(r"gh3-work\dropin"),
 }
 GEN = os.path.join("game", "char", "main", "custom", "characters", "gen")
 

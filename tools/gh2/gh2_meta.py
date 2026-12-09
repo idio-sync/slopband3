@@ -43,8 +43,11 @@ sys.path.insert(0, os.path.dirname(HERE))
 import extract as gh2_extract  # noqa: E402
 import read_game_config as rgc  # noqa: E402
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh2_meta"
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\gh2-work\meta"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_gh2_meta")
+DEFAULT_OUT = rb_imports.path(r"gh2-work\meta")
 PATTERNS = ["ui/eng/gen/locale.dtb", "config/gen/gh2.dtb", "ui/image/ng/gen/photo_*"]
 
 OUTFITS = gh2_extract.OUTFITS

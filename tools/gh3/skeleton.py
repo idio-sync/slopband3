@@ -33,7 +33,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pak  # noqa: E402
 
-DEFAULT_GLOBAL = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3\DATA\COMPRESSED\ZONES\global.pak.xen"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GLOBAL = rb_imports.path(r"extract\x_gh3\DATA\COMPRESSED\ZONES\global.pak.xen")
 INCH = 1.0 / 0.0254
 
 # GH3 (metres, Y up, facing +Z, left +X) -> Milo (inches, Z up, facing +Y, left -X):

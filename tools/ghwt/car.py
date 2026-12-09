@@ -21,8 +21,11 @@ import names as wtnames  # noqa: E402
 import wtpak  # noqa: E402
 import wtqb  # noqa: E402
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt"
-WORK = r"C:\Users\Virtual\Desktop\rb-imports\ghwt-work\story"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_ghwt")
+WORK = rb_imports.path(r"ghwt-work\story")
 QB_FILES = [
     r"scripts\guitar\guitar_band_preset_profiles.qb",
     r"scripts\create_a_rocker\car_rocker_body.qb",

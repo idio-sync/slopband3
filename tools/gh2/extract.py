@@ -19,9 +19,12 @@ OUTFITS = ["metal1", "metal2", "punk1", "punk2", "glam1", "glam2", "goth1", "got
            "rock1", "rock2", "alterna1", "alterna2", "deathmetal1", "deathmetal2",
            "funk1", "rockabill1", "rockabill2", "classic", "grim"]
 
-DEFAULT_GOD = (r"C:\Users\Virtual\Desktop\rb-imports\Guitar Hero II (GOD)\Guitar Hero II"
-               r"\415607E7\00007000\D9AFCCCEC6CB9CE6B84C.data")
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh2"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GOD = rb_imports.path(r"Guitar Hero II (GOD)\Guitar Hero II"
+                               r"\415607E7\00007000\D9AFCCCEC6CB9CE6B84C.data")
+DEFAULT_OUT = rb_imports.path(r"extract\x_gh2")
 
 
 def patterns():

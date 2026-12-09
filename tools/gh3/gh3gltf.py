@@ -63,7 +63,10 @@ from gh2gltf import Exporter as _Gh2Exporter  # noqa: E402
 # head, lower lip the jaw), as gh2gltf's
 LIP_PARENT = _Gh2Exporter.LIP_PARENT
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_gh3")
 BONE_MAP = os.path.join(HERE, "bone_map.json")
 HEAD = "bone_head.mesh"
 HAIR_ROOT = "bone_hair.mesh"

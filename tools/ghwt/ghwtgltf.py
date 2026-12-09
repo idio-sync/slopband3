@@ -44,7 +44,10 @@ import wtskin  # noqa: E402
 import wttex  # noqa: E402
 from gh2gltf import DEFAULT_SKELETON, Skeleton  # noqa: E402
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_ghwt")
 BONE_MAP = os.path.join(HERE, "bone_map.json")
 
 # GHWT's character templates (QB keys of the names, as GH3's): SkinShader 852105c8,

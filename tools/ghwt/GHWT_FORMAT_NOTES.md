@@ -8,12 +8,15 @@ own debug pak at run time and are cached outside the repo.
 
 ## Tools (all `python -I`, venv `out/gh2venv`)
 
+`<rb-imports>` is the folder in the `RB_IMPORTS` environment variable (tools/rb_imports.py): the
+game copies, `extract\x_<game>` and the work folders.
+
 | file | does |
 |---|---|
-| `extract.py` | talents, global.pak/.pab (skeletons), global_model_tex.pak (shared textures), qb.pak/.pab, dbg.pak, the shader library into `Desktop\rb-imports\extract\x_ghwt` (`--car` adds the Create-A-Rocker paks) |
+| `extract.py` | talents, global.pak/.pab (skeletons), global_model_tex.pak (shared textures), qb.pak/.pab, dbg.pak, the shader library into `<rb-imports>\extract\x_ghwt` (`--car` adds the Create-A-Rocker paks) |
 | `chnk.py` | the CHNK container (most files on the disc) |
 | `wtpak.py` | paks: GH3's reader on CHNK data, with GHWT's .pak/.pab join |
-| `names.py` | QB key -> name from dbg.pak, cached at `Desktop\rb-imports\ghwt-work\ghwt_names.txt` |
+| `names.py` | QB key -> name from dbg.pak, cached at `<rb-imports>\ghwt-work\ghwt_names.txt` |
 | `wtskel.py` | skeletons (GH3's .ske), talent -> skeleton table |
 | `wtskin.py` | skinned models (.skin.xen) |
 | `wttex.py` | texture dictionaries / images; `load_global()` for global_model_tex |
@@ -21,7 +24,7 @@ own debug pak at run time and are cached outside the repo.
 | `ghwtgltf.py` | glb exporter (subclass of `gh3gltf.Exporter`; `--bind gh|rb3|retarget`) |
 | `batch.py` | all ten talents: glb + render sheets + contact sheet + report |
 | `ghwt_meta.py` | names (`[GHWT] Ozzy`, ...), genders, head-hidden BandCharDescs, portraits, `names_ghwt.txt` |
-| `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `Desktop\rb-imports\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
+| `dropin.py` | band3 drop-in (tools/gh3/dropin.py's route): glb, glTFMilo (the main checkout's), matlight, AO, `.lengths`, portrait from the model, into `<rb-imports>\ghwt-work\dropin\game` (default Ozzy; `all` for the ten) |
 
 | `games.py` | Guitar Hero: Metallica (`ghm`) and Van Halen (`ghvh`), Guitar Hero 5 (`gh5`), Warriors of Rock (`ghwor`), Band Hero (`bh`): disc, tag, roster (talent -> name, skeleton); `extract <game>` |
 | `g5pak.py` | Guitar Hero 5's archive paks (DATA/PAK/ARCHIVE/cas_pieces: every character); GH5_FORMAT_NOTES.md has that engine's formats |
@@ -33,7 +36,7 @@ which gh3gltf imports by bare name.
 ```
 python -I tools/ghwt/extract.py
 python -I tools/ghwt/ghwtgltf.py ozzy <work>/ozzy/prefab_ghwt_ozzy.glb
-python -I tools/ghwt/batch.py            # every talent into Desktop\rb-imports\ghwt-work
+python -I tools/ghwt/batch.py            # every talent into <rb-imports>\ghwt-work
 python -I tools/gh2/render.py <glb> <png> --views front,side --focus bone_head.mesh:6 --bend bone_jaw.mesh:-20
 ```
 
@@ -212,7 +215,7 @@ portrait rendered from the model, head-hidden description, `names_ghwt.txt` "[GH
 Checked in main's build (rebuilt for the drop-in hooks), a test profile of its own
 (`out/ghwt_test_user_data`), small_club_15, ¡Olé! on guitar and on vocals (autoplay), 14 native
 view captures each, `tools/ghvenue/venue_closeups.py` face/hand/upper close-ups
-(`Desktop\rb-imports\ghwt-work\ingame`):
+(`<rb-imports>\ghwt-work\ingame`):
 
 - Eyes sit in the sockets with irises showing, the lids blink (ghcheck/blink.py: pivot 0.32-0.40
   in from the eyeball centre, slide 0.01-0.02 in, the closed lids hide 72% of the eyeball, no
@@ -239,7 +242,7 @@ view captures each, `tools/ghvenue/venue_closeups.py` face/hand/upper close-ups
 `dropin.py all`: 46.8 MB game folder, every glTFMilo [SUCCESS]; Rockbot's and Skeleton's
 big meshes split in two chunks (over 40 bones), Rockbot's pelvis raised 3.2 in by ownlen's floor
 check, no drum_seat needed (Travis reaches the pedal). Four 3-player songs in small_club_15
-(`Desktop\rb-imports\ghwt-work\ingame\m3`): Hayley vocals / Travis drums / Zakk guitar; Sting
+(`<rb-imports>\ghwt-work\ingame\m3`): Hayley vocals / Travis drums / Zakk guitar; Sting
 vocals / Ted bass / Jimi guitar; Billy vocals / Rockbot bass / Skeleton guitar; Jimi bass.
 Song-start heaps: main 50.5 / 48.7 / 48.6 of 127.8 MB free, char 23.3-23.6 of 30.5 MB.
 
@@ -278,7 +281,7 @@ have no eyes or face weights and load and play normally.
   (7). Travis's shorts needed only this, as asked.
 
 In game (main's build, `out\ghwt_test_user_data`, small_club_15, three 3-player songs with
-native captures, `Desktop\rb-imports\ghwt-work\ingame\m4`): edges past 3x (venue_closeups,
+native captures, `<rb-imports>\ghwt-work\ingame\m4`): edges past 3x (venue_closeups,
 all captures): Billy 402 -> 174 on drums / 47 on bass (worst 6.3x -> 3.9x/4.8x), Travis on
 drums 693 -> 133, Ozzy 510 -> 207-446 (worst still 18-28x at the coat's thigh edge in a few
 frames), Hayley 259 -> 324 (her mesh m07 at the pelvis, as before; hair fine), Ted 33 -> 22.
@@ -515,7 +518,7 @@ engine; the same tools read them, switched with `--game ghm|ghvh` (games.py has 
 
 ```
 python -I tools/ghwt/games.py extract ghm          # paks + talents into extract\x_ghm
-python -I tools/ghwt/dropin.py --game ghm all      # rb-imports\ghm-work\dropin\game
+python -I tools/ghwt/dropin.py --game ghm all      # <rb-imports>\ghm-work\dropin\game
 python -I tools/ghwt/dropin.py --game ghvh all
 ```
 

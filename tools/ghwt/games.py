@@ -44,7 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "gh3"))
 
-RB_IMPORTS = r"C:\Users\Virtual\Desktop\rb-imports"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+RB_IMPORTS = rb_imports.root()
 
 
 @dataclass
