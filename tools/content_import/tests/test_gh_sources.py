@@ -87,15 +87,15 @@ class GhSourcesTests(unittest.TestCase):
                     }
                 ),
             )
-            # Unsupported Neversoft title (e.g. GH:Metallica 41560830) must NOT match as GHWT
+            # Unsupported Neversoft title (e.g. GH: Smash Hits 41560842) must NOT match as GHWT
             write_iso_copy(
-                root / "ghm.iso",
+                root / "ghsh.iso",
                 make_xdvdfs(
                     {
-                        "default.xex": make_xex2(0x41560830),
-                        "DATA/COMPRESSED/PAK/qb.pak.xen": b"ghm-qb-pak",
-                        "DATA/COMPRESSED/ZONES/global.pak.xen": b"ghm-global",
-                        "DATA/COMPRESSED/PAK/global_model_tex.pak.xen": b"ghm-gtex",
+                        "default.xex": make_xex2(0x41560842),
+                        "DATA/COMPRESSED/PAK/qb.pak.xen": b"ghsh-qb-pak",
+                        "DATA/COMPRESSED/ZONES/global.pak.xen": b"ghsh-global",
+                        "DATA/COMPRESSED/PAK/global_model_tex.pak.xen": b"ghsh-gtex",
                     }
                 ),
             )
@@ -171,6 +171,50 @@ class GhSourcesTests(unittest.TestCase):
                         c.read_disc_slice("data/pak/archive/cas_pieces.pab.xen", 8, 18),
                         b"SLICE_TARGET_BYTES",
                     )
+
+    def test_ghm_and_ghvh_isos_and_extracted_discs(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for slug, tid, name, zone in (
+                ("ghm", 0x41560830, "Guitar Hero: Metallica", "DATA/COMPRESSED/ZONES/z_mop.pak.xen"),
+                ("ghvh", 0x4156083D, "Guitar Hero: Van Halen", "DATA/COMPRESSED/ZONES/z_frankenstrat.pak.xen"),
+            ):
+                write_iso_copy(
+                    root / f"{slug}.iso",
+                    make_xdvdfs(
+                        {
+                            "default.xex": make_xex2(tid),
+                            "DATA/COMPRESSED/PAK/qb.pak.xen": f"{slug}-qb".encode(),
+                            "DATA/COMPRESSED/PAK/qb.pab.xen": f"{slug}-pab".encode(),
+                            "DATA/COMPRESSED/ZONES/global.pak.xen": f"{slug}-global".encode(),
+                            "DATA/PAK/CAS/cas_full_parts.pak.xen": f"{slug}-cas".encode(),
+                            zone: b"zone-data",
+                        }
+                    ),
+                )
+                ext_dir = root / f"{slug}_extracted"
+                for rel, data in {
+                    "DATA/COMPRESSED/PAK/qb.pak.xen": f"{slug}-qb-e".encode(),
+                    "DATA/COMPRESSED/ZONES/global.pak.xen": f"{slug}-global-e".encode(),
+                    "DATA/PAK/CAS/cas_full_parts.pak.xen": f"{slug}-cas-e".encode(),
+                    zone: b"zone-data",
+                }.items():
+                    p = ext_dir / Path(*rel.split("/"))
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(data)
+
+            found = discover_copies(root)
+            self.assertEqual(len(found), 4)
+            iso_by_game = {c.game: c for c in found if c.format == "iso"}
+            ext_by_game = {c.game: c for c in found if c.format == "extracted_disc"}
+            self.assertEqual(set(iso_by_game), {"ghm", "ghvh"})
+            self.assertEqual(set(ext_by_game), {"ghm", "ghvh"})
+            self.assertEqual(iso_by_game["ghm"].title_id, "41560830")
+            self.assertEqual(iso_by_game["ghm"].display_name, "Guitar Hero: Metallica")
+            self.assertEqual(iso_by_game["ghvh"].title_id, "4156083D")
+            self.assertEqual(iso_by_game["ghvh"].display_name, "Guitar Hero: Van Halen")
+            self.assertIsNone(ext_by_game["ghm"].title_id)
+            self.assertIsNone(ext_by_game["ghvh"].title_id)
 
 
 if __name__ == "__main__":

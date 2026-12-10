@@ -540,8 +540,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         } else if (options.import_groups.empty()) {
             copies.note =
                 "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
-                "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of "
-                "Rock, or Band Hero. Nothing is searched without asking.";
+                "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van "
+                "Halen, 5, Warriors of Rock, or Band Hero. Nothing is searched without asking.";
         }
         copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
         if (options.import_all) {

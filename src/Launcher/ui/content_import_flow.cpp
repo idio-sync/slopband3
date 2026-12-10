@@ -32,6 +32,8 @@ std::string DisplayNameForGame(std::string_view game) {
     if (game == "gh3") return "Guitar Hero III";
     if (game == "gha") return "Guitar Hero: Aerosmith";
     if (game == "ghwt") return "Guitar Hero World Tour";
+    if (game == "ghm") return "Guitar Hero: Metallica";
+    if (game == "ghvh") return "Guitar Hero: Van Halen";
     if (game == "gh5") return "Guitar Hero 5";
     if (game == "ghwor") return "Guitar Hero: Warriors of Rock";
     if (game == "bh") return "Band Hero";
@@ -125,6 +127,24 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
              "Characters",
              "28 Guitar Hero World Tour characters (10 guest rockers and 18 story characters) with "
              "portraits, hair/cloth physics, and baked lighting (selectable in the Characters list)."},
+        };
+    }
+    if (game == "ghm") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 95ull << 20, 160},
+             "Characters",
+             "16 Guitar Hero: Metallica characters (Metallica modern, Classic, and Zombie, Lemmy, "
+             "King Diamond, and Zach Harmon) with portraits and baked lighting (selectable in the "
+             "Characters list)."},
+        };
+    }
+    if (game == "ghvh") {
+        return {
+            {ci::TypeSpec{"characters", 1, {}, true, false, 40ull << 20, 90},
+             "Characters",
+             "8 Guitar Hero: Van Halen characters (Eddie, Alex, David Lee Roth, and Wolfgang Van "
+             "Halen in modern and vintage outfits) with portraits and baked lighting (selectable "
+             "in the Characters list)."},
         };
     }
     if (game == "gh5") {
@@ -623,9 +643,9 @@ std::string ContentImportFlow::ActionValue(int game_index) const {
 
 std::string ContentImportFlow::AddCopyAbout() const {
     return "Pick a Games on Demand folder, an Xbox 360 .iso disc image, or an extracted copy of "
-           "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of "
-           "Rock, or Band Hero. A folder holding several copies adds them all at once. Nothing is "
-           "searched on your drives without asking.";
+           "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van "
+           "Halen, 5, Warriors of Rock, or Band Hero. A folder holding several copies adds them "
+           "all at once. Nothing is searched on your drives without asking.";
 }
 
 std::string ContentImportFlow::ImportAllAbout() const {
@@ -1598,8 +1618,8 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
                     .title = "No supported Xbox 360 copy found",
                     .lines = {"Nothing in " + ShortLeaf(rex::path_to_utf8(done->picked_path)) +
                               " was recognized as an Xbox 360 copy of Rock Band 1, Rock Band 2, "
-                              "Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of Rock, "
-                              "or Band Hero."},
+                              "Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van Halen, "
+                              "5, Warriors of Rock, or Band Hero."},
                     .options = {"OK"},
                     .cancel = 0,
                 });

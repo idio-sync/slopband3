@@ -573,9 +573,9 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 
 **Settings > Content Import** (available in both the launcher and in-game settings) converts
 content from your own Xbox 360 copies of **Rock Band 1**, **Rock Band 2**, **Guitar Hero II**,
-**Guitar Hero III**, **Guitar Hero: Aerosmith**, **Guitar Hero World Tour**, **Guitar Hero 5**,
-**Guitar Hero: Warriors of Rock**, and **Band Hero** right on your PC, without sharing or
-downloading any game files. It also shows the
+**Guitar Hero III**, **Guitar Hero: Aerosmith**, **Guitar Hero World Tour**, **Guitar Hero:
+Metallica**, **Guitar Hero: Van Halen**, **Guitar Hero 5**, **Guitar Hero: Warriors of Rock**, and
+**Band Hero** right on your PC, without sharing or downloading any game files. It also shows the
 [Clone Hero and YARG songs](#clone-hero-and-yarg-songs) found in your song folders.
 
 ### Adding copies
@@ -609,10 +609,11 @@ and kept in `<user data>\runtime\`).
   (**Settings > Videos > Game movies**).
 - **Characters** (Guitar Hero II: 19 characters; Guitar Hero III: 23 characters; Guitar Hero:
   Aerosmith: 6 characters; Guitar Hero World Tour: 28 characters — 10 guest rockers and 18 story
-  characters; Guitar Hero 5: 15 characters; Guitar Hero: Warriors of Rock: 22 characters; Band
-  Hero: 17 characters): converts each character's model, textures, hair/cloth physics, baked
-  lighting, bone-length sidecar, and portrait into selectable custom characters (**Settings >
-  Game > Profile > Characters screen** and in-game).
+  characters; Guitar Hero: Metallica: 16 characters; Guitar Hero: Van Halen: 8 characters; Guitar
+  Hero 5: 15 characters; Guitar Hero: Warriors of Rock: 22 characters; Band Hero: 17 characters):
+  converts each character's model, textures, hair/cloth physics, baked lighting, bone-length
+  sidecar, and portrait into selectable custom characters (**Settings > Game > Profile > Characters
+  screen** and in-game).
 
 ### Rebuilding, removing, and shadowed files
 

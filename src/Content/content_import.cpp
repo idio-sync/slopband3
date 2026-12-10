@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::array<std::string_view, 9> kLayerOrder = {"rb2", "rb1", "bh", "ghwor", "gh5", "ghwt", "gha", "gh3", "gh2"};
+constexpr std::array<std::string_view, 11> kLayerOrder = {"rb2", "rb1", "bh", "ghwor", "gh5", "ghvh", "ghm", "ghwt", "gha", "gh3", "gh2"};
 constexpr size_t kMaxSongsDta = size_t{16} << 20;
 
 std::string LowerAscii(std::string_view s) {

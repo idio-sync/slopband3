@@ -24,6 +24,8 @@ GH2_CHARACTERS_RECIPE_VERSION = 1
 GH3_CHARACTERS_RECIPE_VERSION = 1
 GHA_CHARACTERS_RECIPE_VERSION = 1
 GHWT_CHARACTERS_RECIPE_VERSION = 1
+GHM_CHARACTERS_RECIPE_VERSION = 1
+GHVH_CHARACTERS_RECIPE_VERSION = 1
 GH5_CHARACTERS_RECIPE_VERSION = 1
 GHWOR_CHARACTERS_RECIPE_VERSION = 1
 BH_CHARACTERS_RECIPE_VERSION = 1
@@ -1038,10 +1040,10 @@ def build_ghwt_characters(
     return result
 
 
-# ------------------------------------------------------------------ GH5 / Warriors of Rock / Band Hero
+# ------------------------------------------------------------------ GH: Metallica / Van Halen / GH5 / WoR / Band Hero
 
 def _build_one_gh5_family_worker(args: tuple) -> tuple[str, str | None]:
-    """Convert one GH5 / GH:WoR / Band Hero character into game_dir; returns (prefab, error_or_None)."""
+    """Convert one GH:M / GH:VH / GH5 / GH:WoR / Band Hero character into game_dir; returns (prefab, error_or_None)."""
     (
         row,
         panels_kw,
@@ -1252,6 +1254,155 @@ def build_gh5_family_characters(
         rb3_bones = load_rb3_bone_names(skel_path)
 
         # 5. Convert all curated characters
+        total = len(rows)
+        tasks = [
+            (
+                r,
+                dict(g.panels.get(r["talent"], g.panels_default)),
+                str(x_dir),
+                str(skel_path),
+                rb3_bones,
+                str(build_dir),
+                str(game_dir),
+                wt_names,
+                global_tex_dicts,
+            )
+            for r in rows
+        ]
+        workers = max(1, int(jobs))
+        done = 0
+        if workers == 1:
+            for t in tasks:
+                prefab, err = _build_one_gh5_family_worker(t)
+                done += 1
+                if err:
+                    result.items_failed[prefab] = err
+                    _emit_progress(on_progress, "characters", done, total, prefab, error=err)
+                else:
+                    result.items_built.append(prefab)
+                    _emit_progress(on_progress, "characters", done, total, prefab)
+        else:
+            import ao, gh2gltf, ghwtgltf, hairphys, lengths, matlight, rb3clip, render  # noqa: F401
+            with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {ex.submit(_build_one_gh5_family_worker, t): t[0]["prefab"] for t in tasks}
+                for fut in cf.as_completed(futs):
+                    prefab, err = fut.result()
+                    done += 1
+                    if err:
+                        result.items_failed[prefab] = err
+                        _emit_progress(on_progress, "characters", done, total, prefab, error=err)
+                    else:
+                        result.items_built.append(prefab)
+                        _emit_progress(on_progress, "characters", done, total, prefab)
+
+        result.items_built.sort()
+
+        # 6. Floor & drum seat sidecar adjustments
+        if result.items_built:
+            _apply_floor_and_seat_pass(rows, set(result.items_built), x_rb3, skel_path, game_dir)
+
+    written = sorted(p for p in game_dir.rglob("*") if p.is_file())
+    result.files = _record_files(out_root, written)
+    return result
+
+
+def build_ghm_family_characters(
+    copy: Copy,
+    game_id: str,
+    out_root: Path,
+    *,
+    rb3_source: Rb3Source,
+    jobs: int = 1,
+    on_progress: Callable[[dict], None] | None = None,
+    **_kwargs,
+) -> AssetBuildResult:
+    """Build Guitar Hero: Metallica (16) or Guitar Hero: Van Halen (8) characters into `<out_root>/game/`.
+
+    Both run World Tour's engine with talent skins/textures packed as GZ entries inside
+    `DATA/PAK/CAS/cas_full_parts.pak.xen` and rocker skeletons in `DATA/COMPRESSED/ZONES/global.pak/.pab`.
+    """
+    _ensure_ghwt_path()
+    import games as wt_games
+    import ghwt_meta
+    import names as wtnames
+    import wtpak
+    import wtskel
+    import wttex
+    from content_import.gh.milo_writer import load_rb3_bone_names
+
+    g = wt_games.GAMES[game_id]
+    roster = list(g.curated or g.talents)
+    full_roster = list(g.talents)
+    wanted_stems = {t.lower() for t in roster}
+
+    out_root = Path(out_root)
+    game_dir = out_root / "game"
+    result = AssetBuildResult()
+
+    with tempfile.TemporaryDirectory(prefix=f"band3_{game_id}_") as tmp_s:
+        tmp = Path(tmp_s)
+        x_dir = tmp / f"x_{game_id}"
+        x_rb3 = tmp / "x_rb3"
+        build_dir = tmp / "build"
+        comp_dir = x_dir / "DATA" / "COMPRESSED"
+        talent_dir = comp_dir / "MODELS" / "TALENT"
+        cas_dir = x_dir / "DATA" / "PAK" / "CAS"
+        talent_dir.mkdir(parents=True, exist_ok=True)
+        cas_dir.mkdir(parents=True, exist_ok=True)
+
+        disc_set = set(copy.list_disc())
+
+        # 1. Materialize core paks + cas_full_parts (holds all talent .skin/.tex GZ entries)
+        for rel, dst in (
+            ("data/compressed/zones/global.pak.xen", comp_dir / "ZONES" / "global.pak.xen"),
+            ("data/compressed/zones/global.pab.xen", comp_dir / "ZONES" / "global.pab.xen"),
+            ("data/compressed/pak/global_model_tex.pak.xen", comp_dir / "PAK" / "global_model_tex.pak.xen"),
+            ("data/compressed/pak/dbg.pak.xen", comp_dir / "PAK" / "dbg.pak.xen"),
+            ("data/pak/cas/cas_full_parts.pak.xen", cas_dir / "cas_full_parts.pak.xen"),
+            ("data/pak/cas/cas_full_parts.pab.xen", cas_dir / "cas_full_parts.pab.xen"),
+        ):
+            if rel in disc_set:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(copy.read_disc(rel))
+
+        dbg_pak = str(comp_dir / "PAK" / "dbg.pak.xen")
+        gpak = str(comp_dir / "ZONES" / "global.pak.xen")
+        gtex = str(comp_dir / "PAK" / "global_model_tex.pak.xen")
+        cas_pak = str(cas_dir / "cas_full_parts.pak.xen")
+
+        wt_names = wtnames.from_dbg(dbg_pak) if os.path.isfile(dbg_pak) else {}
+        global_tex_dicts = wttex.load_global(gtex) if os.path.isfile(gtex) else []
+        if os.path.isfile(gpak):
+            wtskel._pak(gpak)
+
+        # 2. Unpack only the roster's talent .skin/.tex entries into DATA/COMPRESSED/MODELS/TALENT
+        if os.path.isfile(cas_pak):
+            for e in wtpak.Pak(cas_pak).entries:
+                fn = (e.filename or wt_names.get(e.full, "")).replace("\\", "/").lower()
+                ext = e.ext()
+                if "/talent/" not in fn or ext not in (".skin", ".tex"):
+                    continue
+                base = os.path.basename(fn)
+                stem = base[:-len(ext + ".xen")] if base.endswith(ext + ".xen") else os.path.splitext(base)[0]
+                if stem in wanted_stems:
+                    (talent_dir / base).write_bytes(e.data)
+
+        # 3. Metadata (BandCharDesc + names_<game>.txt)
+        rows = [ghwt_meta.row(t, game_id) for t in roster]
+        for r in rows:
+            ghwt_meta.write_desc(r, str(game_dir))
+        ghwt_meta.write_names(
+            [ghwt_meta.row(t, game_id) for t in full_roster],
+            str(game_dir),
+            g.names_file,
+        )
+
+        # 4. Materialize RB3 skeleton, collides, and animation clips
+        genders = {r["gender"] for r in rows}
+        skel_path = _materialize_rb3(rb3_source, x_rb3, genders)
+        rb3_bones = load_rb3_bone_names(skel_path)
+
+        # 5. Convert all characters
         total = len(rows)
         tasks = [
             (
