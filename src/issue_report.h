@@ -17,7 +17,7 @@
 namespace band3::issue_report {
 
 // where a build that doesn't know its repository (update::Repo) reports to
-inline constexpr std::string_view kDefaultRepo = "idio-sync/band3_recomp";
+inline constexpr std::string_view kDefaultRepo = "idio-sync/slopband3";
 
 // `repo` (update::Repo()), or kDefaultRepo when the build doesn't know one
 inline std::string_view RepoOr(std::string_view repo) { return repo.empty() ? kDefaultRepo : repo; }

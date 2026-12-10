@@ -5,11 +5,11 @@ A static recompilation of Rock Band 3 (Xbox 360) into a native PC game for Windo
 
 Current status: very much playable but still a work in progress. This project is primarily for my usage. I wanted to stop having to lug my 360 to parties and also add a bunch of things to the game that I thought would be cool. If you enjoy it as well, awesome, because it felt like a waste to keep to myself.
 
-AI disclaimer: this is a fork of [ihatecompvir/band3_recomp](https://github.com/ihatecompvir/band3_recomp) where Claude/Qwen3.8-27B wrote the vast majority of the repo specific code under my supervision and direction. It builds on the countless hours the dedicated individuals in the Rock Band and Harmonix community has put in (see [Credits](#credits)) but is not affiliated with nor endorsed by the maintainers of the upstream projects referenced here. Due to this, online multiplayer does not connect with the wider community and is instead hosted independently. Do not go to them for help or technical questions with this project. I will never take donations, if you wish to support anybody direct your gratitude towards the community and maintainers that this recomp takes so heavily from and who made this possible. 
+AI disclaimer: this is a fork of [ihatecompvir/band3_recomp](https://github.com/ihatecompvir/band3_recomp) where Claude/Qwen3.8-27B wrote the vast majority of the repo specific code under my supervision and direction. It builds on the countless hours the dedicated individuals in the Rock Band and Harmonix community have put in (see [Credits](#credits)) but is not affiliated with nor endorsed by the maintainers of the upstream projects referenced here. Due to this, online multiplayer does not connect with the wider community and is instead hosted independently. Do not go to them for help or technical questions with this project. I will never take donations, if you wish to support anybody direct your gratitude towards the community and maintainers that this recomp takes so heavily from and who made this possible. 
 
 ## Getting started
 
-1. Download the latest nightly from [Releases](https://github.com/idio-sync/band3_recomp/releases/latest)
+1. Download the latest nightly from [Releases](https://github.com/idio-sync/slopband3/releases/latest)
    and unzip it. On Windows, install the
    [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 2. Bring your own game. You need Title Update 5's or Rock Band 3 Deluxe's `default.xex` (the
@@ -35,6 +35,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - Adjustable hit window timing setting (can stop the game shrinking windows on fast notes)
 - Party mode: hide Career, Options, Quit and other menu items while guests play
 - 32,000 song limit, DLC and custom songs (`CON`/`LIVE`/`PIRS`) read straight from folders with nothing to install
+- Clone Hero and YARG songs (`song.ini` folders and `.sng` files) in the same folders, converted
+  in the background ([details](docs/settings.md#clone-hero-and-yarg-songs))
 - Open notes and tap notes from Clone Hero, YARG and Guitar Hero charts on guitar and bass
   ([experimental](docs/settings.md#open-and-tap-notes-experimental), in Settings > Gameplay)
 - Rock Band 3 Deluxe support and built in RB3Enhanced functionality
@@ -124,7 +126,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 
 | Page | Covers |
 |---|---|
-| [Settings, folders and songs](docs/settings.md) | the launcher and pause menu, folders, profiles, DLC and custom songs, music videos, mods, Content Import, Steam Deck |
+| [Settings, folders and songs](docs/settings.md) | the launcher and pause menu, folders, profiles, DLC and custom songs, Clone Hero and YARG songs, music videos, mods, Content Import, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting, its default and what it does |
 | [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums, keyboards and guitars, mics, controller lag, Head to Head |
 | [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
@@ -148,7 +150,7 @@ This recomp stands on the work of these projects:
 
 **Decompilations**
 - [rb3-xenon](https://github.com/freeqaz/rb3-xenon) by freeqaz: a decompilation of the
-  same Xbox 360 TU5 executable.Function names are imported from its symbol map
+  same Xbox 360 TU5 executable. Function names are imported from its symbol map
   (`tools/import_rb3xenon_names.py`), and its source is the reference for this project's hooks,
   instrument handling and renderer.
 - [dc3-decomp](https://github.com/rjkiv/dc3-decomp), the MiloHax decompilation of Dance

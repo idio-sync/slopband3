@@ -315,6 +315,25 @@ there.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
 
+### Clone Hero and YARG songs
+
+Songs made for Clone Hero and YARG in the same folders (a folder holding `song.ini` and
+`notes.mid` or `notes.chart`, or a `.sng` file) are converted into packages in the background
+and appear in the Music Library, with Clone Hero and YARG as their source.
+
+- Each song is converted once, into a package of its own under
+  `<user data>\imports\clonehero\songs\`. The songs themselves are never changed. A song changed
+  later is converted again; one taken out of the folders is removed at the next start.
+- A song that's already in your library (same song id or short name) isn't converted again.
+- Converting needs the same one-time Python download as [Content Import](#content-import), and
+  band3 asks before it starts.
+- **Settings > Content Import > Clone Hero and YARG songs** shows how many are converted and lists
+  any left out with the reason (choosing one opens its folder). **Pause converting** holds off a
+  big library dropped in at once; **Rebuild all** converts every song again at the next start,
+  and scores stay.
+- Turn on [open and tap notes](#open-and-tap-notes-experimental) to play the charts' open and tap
+  notes too.
+
 ### Open and tap notes (experimental)
 
 Charts made for Clone Hero, YARG and Guitar Hero can have open notes and tap notes on guitar
@@ -556,7 +575,8 @@ extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders in
 content from your own Xbox 360 copies of **Rock Band 1**, **Rock Band 2**, **Guitar Hero II**,
 **Guitar Hero III**, **Guitar Hero: Aerosmith**, **Guitar Hero World Tour**, **Guitar Hero 5**,
 **Guitar Hero: Warriors of Rock**, and **Band Hero** right on your PC, without sharing or
-downloading any game files.
+downloading any game files. It also shows the
+[Clone Hero and YARG songs](#clone-hero-and-yarg-songs) found in your song folders.
 
 ### Adding copies
 

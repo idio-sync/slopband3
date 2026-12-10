@@ -53,8 +53,8 @@
 
 1. Clone the repository:
    ```
-   git clone https://github.com/idio-sync/band3_recomp
-   cd band3_recomp
+   git clone https://github.com/idio-sync/slopband3
+   cd slopband3
    ```
 2. Create an `assets` folder in the repository root and put in it:
    - the TU5 (or Deluxe) `default.xex`
@@ -181,7 +181,7 @@ it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the 
   `.github/ISSUE_TEMPLATE/crash.yml` form, with the start of the report filled in (user
   paths scrubbed, cut to fit a link), and the `logs` folder for attaching the files
   (`src/issue_report.h`). It reports to the repository a nightly was built from, else
-  `idio-sync/band3_recomp`.
+  `idio-sync/slopband3`.
 - On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
   WinDbg with the build's `band3.pdb`.
 
