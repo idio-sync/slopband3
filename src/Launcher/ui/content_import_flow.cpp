@@ -131,28 +131,28 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
     }
     if (game == "ghm") {
         return {
-            {ci::TypeSpec{"characters", 1, {}, true, false, 95ull << 20, 160},
+            {ci::TypeSpec{"characters", 2, {}, true, false, 95ull << 20, 160},
              "Characters",
              "16 Guitar Hero: Metallica characters (Metallica modern, Classic, and Zombie, Lemmy, "
-             "King Diamond, and Zach Harmon) with portraits and baked lighting (selectable in the "
-             "Characters list)."},
+             "King Diamond, and Zach Harmon) with portraits, hair physics, and baked lighting "
+             "(selectable in the Characters list)."},
         };
     }
     if (game == "ghvh") {
         return {
-            {ci::TypeSpec{"characters", 1, {}, true, false, 40ull << 20, 90},
+            {ci::TypeSpec{"characters", 2, {}, true, false, 40ull << 20, 90},
              "Characters",
              "8 Guitar Hero: Van Halen characters (Eddie, Alex, David Lee Roth, and Wolfgang Van "
-             "Halen in modern and vintage outfits) with portraits and baked lighting (selectable "
-             "in the Characters list)."},
+             "Halen in modern and vintage outfits) with portraits, hair physics, and baked lighting "
+             "(selectable in the Characters list)."},
         };
     }
     if (game == "gh5") {
         return {
-            {ci::TypeSpec{"characters", 1, {}, true, false, 90ull << 20, 150},
+            {ci::TypeSpec{"characters", 2, {}, true, false, 90ull << 20, 150},
              "Characters",
-             "15 Guitar Hero 5 characters (guest stars and story rockers) with portraits and baked "
-             "lighting (selectable in the Characters list)."},
+             "15 Guitar Hero 5 characters (guest stars and story rockers) with portraits, hair "
+             "physics, and baked lighting (selectable in the Characters list)."},
         };
     }
     if (game == "ghwor") {
@@ -166,11 +166,11 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
     }
     if (game == "bh") {
         return {
-            {ci::TypeSpec{"characters", 1, {}, true, false, 100ull << 20, 160},
+            {ci::TypeSpec{"characters", 2, {}, true, false, 100ull << 20, 160},
              "Characters",
              "17 Band Hero characters (Taylor Swift, Adam Levine, No Doubt, Electrika Steel, "
-             "Quinton, Midori, and story outfits) with portraits and baked lighting (selectable "
-             "in the Characters list)."},
+             "Quinton, Midori, and story outfits) with portraits, hair physics, and baked lighting "
+             "(selectable in the Characters list)."},
         };
     }
     return {};

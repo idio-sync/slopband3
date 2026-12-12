@@ -24,11 +24,11 @@ GH2_CHARACTERS_RECIPE_VERSION = 1
 GH3_CHARACTERS_RECIPE_VERSION = 1
 GHA_CHARACTERS_RECIPE_VERSION = 1
 GHWT_CHARACTERS_RECIPE_VERSION = 1
-GHM_CHARACTERS_RECIPE_VERSION = 1
-GHVH_CHARACTERS_RECIPE_VERSION = 1
-GH5_CHARACTERS_RECIPE_VERSION = 1
+GHM_CHARACTERS_RECIPE_VERSION = 2
+GHVH_CHARACTERS_RECIPE_VERSION = 2
+GH5_CHARACTERS_RECIPE_VERSION = 2
 GHWOR_CHARACTERS_RECIPE_VERSION = 1
-BH_CHARACTERS_RECIPE_VERSION = 1
+BH_CHARACTERS_RECIPE_VERSION = 2
 
 _GH_DIR = str(Path(__file__).resolve().parents[1] / "gh")
 _GHWT_DIR = str(Path(__file__).resolve().parents[1] / "ghwt")
@@ -1047,6 +1047,7 @@ def _build_one_gh5_family_worker(args: tuple) -> tuple[str, str | None]:
     (
         row,
         panels_kw,
+        hair_mode,
         extract_dir_s,
         skel_path_s,
         rb3_bones,
@@ -1090,7 +1091,7 @@ def _build_one_gh5_family_worker(args: tuple) -> tuple[str, str | None]:
             lip_damp=0.5,
             brows=ghwtgltf.DEFAULT_BROWS,
             coat_pelvis=ghwtgltf.DEFAULT_COAT_PELVIS,
-            hair="rigid",
+            hair=hair_mode,
             cloth="rigid",
             leg_smooth=leg_smooth,
             **pk,
@@ -1255,10 +1256,12 @@ def build_gh5_family_characters(
 
         # 5. Convert all curated characters
         total = len(rows)
+        hair_auto = set(g.hair_auto)
         tasks = [
             (
                 r,
                 dict(g.panels.get(r["talent"], g.panels_default)),
+                "physics" if r["talent"] in hair_auto else "rigid",
                 str(x_dir),
                 str(skel_path),
                 rb3_bones,
@@ -1404,10 +1407,12 @@ def build_ghm_family_characters(
 
         # 5. Convert all characters
         total = len(rows)
+        hair_auto = set(g.hair_auto)
         tasks = [
             (
                 r,
                 dict(g.panels.get(r["talent"], g.panels_default)),
+                "physics" if r["talent"] in hair_auto else "rigid",
                 str(x_dir),
                 str(skel_path),
                 rb3_bones,

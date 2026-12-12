@@ -15,7 +15,7 @@ def make_spec(ContentTypeSpec, GameSpec):
             ContentTypeSpec(
                 id="characters",
                 label="Characters",
-                description="17 Band Hero characters (Taylor Swift, Adam Levine, No Doubt, Electrika Steel, Quinton, Midori, and story outfits) with portraits and baked lighting",
+                description="17 Band Hero characters (Taylor Swift, Adam Levine, No Doubt, Electrika Steel, Quinton, Midori, and story outfits) with portraits, hair physics, and baked lighting",
                 recipe_version=BH_CHARACTERS_RECIPE_VERSION,
                 depends_on=(),
                 requires_rb3=True,

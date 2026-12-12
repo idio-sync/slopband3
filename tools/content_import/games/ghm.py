@@ -15,7 +15,7 @@ def make_spec(ContentTypeSpec, GameSpec):
             ContentTypeSpec(
                 id="characters",
                 label="Characters",
-                description="16 Guitar Hero: Metallica characters (Metallica modern, Classic, and Zombie, Lemmy, King Diamond, and Zach Harmon) with portraits and baked lighting",
+                description="16 Guitar Hero: Metallica characters (Metallica modern, Classic, and Zombie, Lemmy, King Diamond, and Zach Harmon) with portraits, hair physics, and baked lighting",
                 recipe_version=GHM_CHARACTERS_RECIPE_VERSION,
                 depends_on=(),
                 requires_rb3=True,

@@ -63,6 +63,9 @@ class Game:
     # and per talent (`panels`, replacing the default)
     panels_default: dict = field(default_factory=dict)
     panels: dict = field(default_factory=dict)
+    # dropin.py --hair auto / content_import: talents whose hanging hair strands simulate cleanly
+    # (verified with tools/ghcheck/clothsim.py); the rest stay rigid
+    hair_auto: tuple = ()
 
     @property
     def work(self):
@@ -275,6 +278,20 @@ for _g, _mode, _stems in (
     for _s in _stems:
         assert _s in _g.talents, (_g.key, _s)
         _g.panels[_s] = dict(_mode)
+
+# Hair physics (dropin --hair auto / content_import): verified 2026-12-09 with tools/ghcheck/clothsim.py
+# (30 steps/s, guitar + drum fast_spazz/fast_banger/medium_rocker) after adding HairShader_VertexColor
+# (0xB7A178FF) to TEMPLATE_HAIR_SET. Every included character improves or matches rigid clipping with
+# clean visuals (17 of 18 at max stretch <= 4.3x and <= 3 faces > 3x; GH5 Casey drops drum inside
+# mean 96.1 -> 6.7 and guitar 31.0 -> 5.3 with clean worst-frame silhouettes). Left rigid: GHM Lars
+# (Classic) (14.5x stretch), GHM Lemmy (6.3x, 18 faces > 3x), GH5 Shirley Manson (5.7x, 55 faces > 3x),
+# and all 22 Warriors of Rock characters (0 weighted accessory bones; WoR uses .clt vertex cloth).
+GHM.hair_auto = ("jameshetfield_alt", "kirkhammett", "kirkhammett_alt", "kirkhammett_zomb", "kingdiamond")
+GHVH.hair_auto = ("alex_van_halen_alt", "david_lee_roth_alt", "wolf_van_halen_alt")
+GH5.hair_auto = ("santana_1", "kurtcobain", "axel_1", "casey_1", "clive_1", "izzy_1")
+BH.hair_auto = ("taylorswift", "midori_4", "izzy_5", "pandora_5")
+for _g in (GHM, GHVH, GH5, GHWOR, BH):
+    assert all(t in _g.talents for t in _g.hair_auto), _g.key
 
 # extract.py's character patterns, plus the CAS paks that hold the talents on these discs
 PATTERNS = [

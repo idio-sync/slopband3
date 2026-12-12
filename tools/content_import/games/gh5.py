@@ -15,7 +15,7 @@ def make_spec(ContentTypeSpec, GameSpec):
             ContentTypeSpec(
                 id="characters",
                 label="Characters",
-                description="15 Guitar Hero 5 characters (guest stars and story rockers) with portraits and baked lighting",
+                description="15 Guitar Hero 5 characters (guest stars and story rockers) with portraits, hair physics, and baked lighting",
                 recipe_version=GH5_CHARACTERS_RECIPE_VERSION,
                 depends_on=(),
                 requires_rb3=True,

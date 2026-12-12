@@ -162,3 +162,34 @@ loin cloth (m09) 7.6x between the thighs, his right wrist 7-8x; Taylor's dress h
 7.2x between the thighs, wrists 5-6x, lip corners 4-5x. Johnny Cash's suit texture is light grey
 (the render sheet shows a grey suit); in the venue's light it reads dark. Not checked: blinks,
 mouth on vocals, drums, bass.
+
+## Hair physics & `HairShader_VertexColor` (2026-12-09)
+
+MaterialLibrary.bin.xen identifies `b7a178ff` (12 pixel constants, blend 3, normal/diffuse/specular)
+as `HairShader_VertexColor` (used on 31 materials across 17 characters, including Kurt Cobain,
+Carlos Santana, Taylor Swift, and Midori). Adding it to `gh3gltf.TEMPLATE_NDS` and
+`TEMPLATE_HAIR_SET` gives those meshes `_hair` matlight highlights, `ps[1]` hair diffuse tinting
+(e.g. Midori's purple hair), `reweight="hair"`, and hair chain detection. Branching head accessory
+bones (`bh/axel_5`'s forehead hub `Bone_ACC_Head_01` -> `02/03/04`) are now kept rigid with a note
+instead of aborting `find_hair_chains`.
+
+Evaluated every hanging-hair candidate with `tools/ghcheck/clothsim.py` (30 steps/s, guitar + drum
+`fast_spazz,fast_banger,medium_rocker`, `--clips 1 --every 12`). Enabled in `games.py` (`hair_auto`,
+recipe version 2 in Content Import):
+
+- **GH5 (6):** `santana_1` (3 str, in 10.9/19.3 gtr, 14.7/29.2 drm, str 2.7/3.0, o3 0/0),
+  `kurtcobain` (3 str, str 1.7/1.9, o3 0/0), `axel_1` (3 str, in 41.6/56.0 gtr, 53.3/79.0 drm,
+  str 2.5/3.8, o3 0/2), `casey_1` (3 str, in 5.3/31.0 gtr, 6.7/96.1 drm — 93% drum clipping drop,
+  clean worst-frame silhouettes), `clive_1` (1 str, str 1.3/1.6, o3 0/0), `izzy_1` (2 str, str
+  1.9/2.1, o3 0/0). Left rigid: `shirleymanson` (5.7x stretch across 45-55 faces > 3x).
+- **Band Hero (4):** `taylorswift` (1 str, in 29.5/81.0 gtr, 107.5/198.8 drm, str 1.8/2.4, o3 0/0),
+  `midori_4` (1 ponytail str, in 0.6/24.6 gtr, 0.1/87.0 drm, str 1.9/2.0, o3 0/0), `izzy_5` (3 str,
+  str 1.8/1.8, o3 0/0), `pandora_5` (1 str, str 1.5/1.5, o3 0/0).
+- **Warriors of Rock (0):** All 22 characters have 0 weighted accessory bones on their skeletons
+  (WoR simulates hair/cloth via `.clt` vertex cloth).
+
+In-game spot-check (2026-12-10, `ingame_check.py`, `small_club_15`, native captures + `venue_closeups.py`
++ `venue_hair.py`): `taylorswift` (`HairShader_VertexColor`, cover 0/4923, swing max 1.67 in, hair
+stretch 1.40x), `casey_1` (cover 0/1962, swing max 7.79 in, hair stretch 1.72x, 0 faces > 3x),
+`midori_4` (`HairShader_VertexColor` purple tint + ponytail clean in hub and on stage), `kurtcobain`
+(`HairShader_VertexColor` blonde sheen clean on stage).

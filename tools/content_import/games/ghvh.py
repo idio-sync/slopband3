@@ -15,7 +15,7 @@ def make_spec(ContentTypeSpec, GameSpec):
             ContentTypeSpec(
                 id="characters",
                 label="Characters",
-                description="8 Guitar Hero: Van Halen characters (Eddie, Alex, David Lee Roth, and Wolfgang Van Halen in modern and vintage outfits) with portraits and baked lighting",
+                description="8 Guitar Hero: Van Halen characters (Eddie, Alex, David Lee Roth, and Wolfgang Van Halen in modern and vintage outfits) with portraits, hair physics, and baked lighting",
                 recipe_version=GHVH_CHARACTERS_RECIPE_VERSION,
                 depends_on=(),
                 requires_rb3=True,

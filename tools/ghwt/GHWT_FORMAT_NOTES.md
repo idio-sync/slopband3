@@ -549,3 +549,25 @@ Probe in game 2026-11-24 (main's band3 rebuilt 2026-11-24 14:38, profile
 `ghm-work\ingame\p1`, port 21263, small_club_15, guitar, autoplay): James and Eddie listed under
 OTHER with portraits and names, both play, both "posed on its own bone lengths (28 joints)". A
 fresh save plays the career van cutscene after the first pick (ingame_check skips it).
+
+### Metallica & Van Halen hair physics (2026-12-09)
+
+Evaluated all hanging-hair candidates with `tools/ghcheck/clothsim.py` (30 steps/s, guitar + drum
+`fast_spazz,fast_banger,medium_rocker`, `--clips 1 --every 12`). Enabled in `games.py` (`hair_auto`,
+recipe version 2 in Content Import):
+
+- **GHM (5):** `jameshetfield_alt` (2 back str, in 45.7/72.7 gtr, 48.5/58.2 drm, str 3.4/2.7, o3 2/0),
+  `kirkhammett` (3 str, in 59.8/79.5 gtr, 63.6/71.3 drm, str 2.1/1.9, o3 0/0), `kirkhammett_alt`
+  (3 str, in 55.0/67.5 gtr, 49.7/57.4 drm, str 2.2/1.8, o3 0/0), `kirkhammett_zomb` (1 str, str
+  2.5/2.8, o3 0/0), `kingdiamond` (3 str, str 1.8/2.3, o3 0/0). Left rigid: `larsulrich_alt`
+  (10.4-14.5x stretch tear at the side-lock seam, 8 faces > 3x) and `lemmykilmister` (6.3x stretch,
+  14-18 faces > 3x).
+- **GHVH (3):** `alex_van_halen_alt` (2 str, in 11.6/24.4 gtr, 18.0/27.6 drm, str 1.6/1.9, o3 0/0),
+  `david_lee_roth_alt` (3 str, in 40.9/67.9 gtr, 48.2/48.0 drm, str 4.3/2.7, o3 3/0),
+  `wolf_van_halen_alt` (1 str, str 1.3/1.3, o3 0/0).
+
+In-game spot-check (2026-12-10, `ingame_check.py`, `small_club_15`, native captures + `venue_closeups.py`
++ `venue_hair.py`): `jameshetfield_alt` (cover 0/1670, swing max 4.16 in, hair stretch 2.05x, 0 faces > 3x;
+only 12 stretched edges on the whole body at the singing mouth corners) and `david_lee_roth_alt` (loaded
+with `console_hair_physics` 30 steps/s, 28 bone lengths, listed under `GUITAR HERO`, clean on stage).
+

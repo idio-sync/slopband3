@@ -81,6 +81,7 @@ EYES =("bone_L-eye.mesh", "bone_R-eye.mesh")
 TEMPLATE_NDS = {0x6F3F03F3, 0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, 0x185E808F,
                 0xF650E1A3, 0xDD4D7730}
 TEMPLATE_HAIR = 0x6F3F03F3
+TEMPLATE_HAIR_SET = {TEMPLATE_HAIR}
 # SkinShaderEnvMap and SkinShaderEnvMap_VertexColor (QB keys of the names): GH3's metal, with a
 # small reflection map as a fourth texture (Judy 1 and 2's, Slash's; 3 of the 23 outfits)
 TEMPLATE_ENV = {0x96A8D9B5, 0x9C2D3C81}
@@ -302,7 +303,7 @@ class Exporter:
         for m in self.skin.meshes:
             weighted.update(int(b) for b in np.unique(m.bones[m.weights > 0]))
             mat = self.skin.mat_by_checksum.get(m.material)
-            is_hair = mat is not None and mat.template == TEMPLATE_HAIR
+            is_hair = mat is not None and mat.template in TEMPLATE_HAIR_SET
             for b, w in zip(m.bones.reshape(-1), m.weights.reshape(-1)):
                 if w > 0:
                     all_w[int(b)] += float(w)
@@ -325,11 +326,14 @@ class Exporter:
         used = Counter()
         for root in (i for i in hair if self.gsk.parent[i] == head):
             chain = [root]
+            branched = False
             while kids.get(chain[-1]):
                 if len(kids[chain[-1]]) > 1:
-                    raise ValueError(f"hair bone {self.bone_label(chain[-1])} branches; not handled")
+                    self.note(f"hair bone {self.bone_label(chain[-1])} branches; subtree stays rigid on the head")
+                    branched = True
+                    break
                 chain.append(kids[chain[-1]][0])
-            if not weighted.intersection(chain):
+            if branched or not weighted.intersection(chain):
                 continue
 
             def hshare(bones):
@@ -853,7 +857,7 @@ class Exporter:
     def material_name(self, checksum, index):
         m = self.skin.mat_by_checksum.get(checksum)
         kind = ""
-        if m is not None and m.template == TEMPLATE_HAIR:
+        if m is not None and m.template in TEMPLATE_HAIR_SET:
             kind = "_hair"
         elif self.skin_like.get(checksum):
             kind = "_skin"
@@ -874,7 +878,7 @@ class Exporter:
         if ps is None:
             return matlight.entry(name, has_spec, environ=env)
         color = [*ps[1][:3], 1.0] if len(ps) > 1 else None
-        if m.template == TEMPLATE_HAIR and len(ps) > 4:
+        if m.template in TEMPLATE_HAIR_SET and len(ps) > 4:
             return matlight.entry(name, has_spec, specular=[*ps[4][:3], matlight.RB3_HAIR_SPECULAR[3]],
                                   specular2=[*ps[2][:3], matlight.RB3_HAIR_SPECULAR2[3]], color=color)
         if len(ps) > 8:
