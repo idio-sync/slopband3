@@ -38,6 +38,15 @@ notes.chart, and returns an RB3-ready file (FixedMidi.data):
   (60): band3's open notes (src/Hooks/open_tap_model.h) have none on Easy.
   Open notes 71/83/95, tap note 104, Phase Shift sysex and every other event
   are kept as they are.
+- PART VOCALS phrases (105, and 106 on its own): a phrase that runs past
+  8 bars or holds a rest of 4 beats or more spans several lines, and sung
+  notes outside every phrase have none; those notes get phrases made from
+  their rests (a new phrase at every rest of a beat or more, then a phrase
+  over 2 bars split at its longest rest, never before a `+` slide), and
+  vocal Star Power (116) is set again to cover exactly the phrases whose
+  notes it covered. Charts with sound phrases are left as they are.
+  (Drum fills need nothing: Rock Band 3 plays a fill marked on 120 alone, as
+  Clone Hero charts mark them.)
 - Same-pitch notes never overlap, every note-on has its note-off.
 
 Times: MIDI time 0 is the start of the song's mogg. `delay_ms` (from
@@ -100,6 +109,13 @@ SOLO = 103
 STAR_POWER = 116
 VOCAL_PERCUSSION = (96, 97)  # PART VOCALS' percussion notes, shown and hidden
 FILLS = range(120, 125)
+PHRASES = (105, 106)
+SUNG = range(36, 85)
+PHRASE_MAX_REST = 4 * TPQ     # a rest this long inside a phrase: it spans several lines
+PHRASE_MAX_LENGTH = 32 * TPQ  # 8 bars of 4/4
+PHRASE_BREAK = TPQ            # a rest of a beat ends a phrase made here
+PHRASE_TARGET = 8 * TPQ       # a phrase made here longer than 2 bars is split
+PHRASE_MIN_SPLIT = TPQ // 8   # at a rest at least this long
 
 
 @dataclass
@@ -179,6 +195,9 @@ def _slug(name: str) -> str:
 
 _SECTION = re.compile(r"^\[?\s*(?:section[ _]|prc_)(.*?)\s*\]?$", re.IGNORECASE)
 _MIX = re.compile(r"^\[?\s*mix[ _](\d)[ _]drums(\d)(\w*)\s*\]?$", re.IGNORECASE)
+
+
+_PRONOUN_I = re.compile(r"^I(?:'\w*)?[-=#^$,.!?]*$")
 
 
 def _plain(text: str) -> str:
@@ -355,6 +374,126 @@ def _fix_easy_opens(track: Track) -> None:
     track.notes = kept
 
 
+def _phrase_split(group: list[Note], lyrics: dict[int, str]) -> list[list[Note]]:
+    """A run of sung notes as phrases: a new one at every rest of a beat or
+    more, then any longer than PHRASE_TARGET split at its longest rest."""
+    def slide(n: Note) -> bool:
+        return lyrics.get(n.start, "").startswith("+")
+
+    def mid_word(n: Note) -> bool:
+        return lyrics.get(n.start, "").endswith(("-", "="))
+
+    def line_break(before: Note, after: Note) -> bool:
+        # punctuation ends a line; a capital starts one ("I" and its forms aside)
+        prev = lyrics.get(before.start, "").rstrip("#^$")
+        word = lyrics.get(after.start, "").lstrip("\"'(")
+        return prev.endswith((",", ".", "!", "?", ";", ":")) or (
+            word[:1].isupper() and not _PRONOUN_I.match(word))
+
+    def cap(g: list[Note]) -> list[list[Note]]:
+        if max(n.end for n in g) - g[0].start <= PHRASE_TARGET:
+            return [g]
+        best = None
+        end = g[0].end
+        for i in range(1, len(g)):
+            rest = g[i].start - end
+            end = max(end, g[i].end)
+            if rest < PHRASE_MIN_SPLIT or slide(g[i]):
+                continue
+            # a word's end, then a line's, then the longer rest, then the middle
+            key = (not mid_word(g[i - 1]), line_break(g[i - 1], g[i]), rest, -abs(2 * i - len(g)))
+            if best is None or key > best[0]:
+                best = (key, i)
+        if best is None:
+            return [g]
+        return cap(g[:best[1]]) + cap(g[best[1]:])
+
+    out: list[list[Note]] = []
+    run = [group[0]]
+    end = group[0].end
+    for n in group[1:]:
+        if n.start - end >= PHRASE_BREAK and not slide(n):
+            out += cap(run)
+            run = []
+        run.append(n)
+        end = max(end, n.end)
+    return out + cap(run)
+
+
+def _fix_vocal_phrases(track: Track, notes: list[str]) -> None:
+    sung = sorted((n for n in track.notes if n.pitch in SUNG), key=lambda n: (n.start, n.end))
+    if not sung:
+        return
+    lyrics = {e.tick: e.text.strip() for e in track.events if e.meta_type == META_LYRIC and e.text}
+    present = [p for p in PHRASES if any(n.pitch == p for n in track.notes)]
+    # 106 alone is a chart's only phrasing; with 105 it is the second player's,
+    # rebuilt the same way when it needs it
+    rebuilt_any = False
+    for pitch in present or [PHRASES[0]]:
+        phrases = sorted((n for n in track.notes if n.pitch == pitch), key=lambda n: n.start)
+        owner: list[Note | None] = []
+        for n in sung:
+            owner.append(next((p for p in phrases if p.start <= n.start < p.end), None))
+        bad = []
+        for p in phrases:
+            inside = [n for n, o in zip(sung, owner) if o is p]
+            end = inside[0].end if inside else 0
+            long_rest = False
+            for n in inside[1:]:
+                long_rest |= n.start - end >= PHRASE_MAX_REST
+                end = max(end, n.end)
+            if inside and (long_rest or p.end - p.start > PHRASE_MAX_LENGTH):
+                bad.append(p)
+        loose = sum(o is None for o in owner)
+        if not bad and not loose:
+            continue
+        bad_ids = {id(p) for p in bad}
+        # runs of sung notes that need phrases: those of each bad phrase, and
+        # loose notes with no phrased note between them
+        runs: list[list[Note]] = []
+        last_key = object()
+        for n, o in zip(sung, owner):
+            key = o if id(o) in bad_ids else (None if o is None else False)
+            if key is False:
+                last_key = False
+                continue
+            if key is last_key and runs:
+                runs[-1].append(n)
+            else:
+                runs.append([n])
+            last_key = key
+        made = [g for run in runs for g in _phrase_split(run, lyrics)]
+        kept = [p for p in phrases if id(p) not in bad_ids]
+        new = [Note(g[0].start, max(n.end for n in g), pitch) for g in made]
+        # a loose run's last phrase stops where the next phrase starts
+        starts = sorted(p.start for p in kept + new)
+        for p in new:
+            later = [s for s in starts if s > p.start]
+            if later and p.end > later[0]:
+                p.end = max(p.start + 1, later[0])
+        track.notes = [n for n in track.notes if n.pitch != pitch] + kept + new
+        what = []
+        if bad:
+            what.append(f"{len(bad)} phrase(s) spanning several lines")
+        if loose:
+            what.append(f"{loose} sung note(s) outside every phrase")
+        notes.append(f"{track.name}: {' and '.join(what)} given {len(new)} phrase(s) (note {pitch})")
+        rebuilt_any = True
+    if not rebuilt_any:
+        return
+    # Star Power: the phrases holding a note it covered, exactly
+    star = [n for n in track.notes if n.pitch == STAR_POWER]
+    if not star:
+        return
+    pitch = present[0] if present else PHRASES[0]
+    phrases = sorted((n for n in track.notes if n.pitch == pitch), key=lambda n: n.start)
+    lit = [p for p in phrases
+           if any(p.start <= n.start < p.end and any(s.start <= n.start < s.end for s in star) for n in sung)]
+    track.notes = [n for n in track.notes if n.pitch != STAR_POWER] + [Note(p.start, p.end, STAR_POWER)
+                                                                         for p in lit]
+    notes.append(f"{track.name}: Star Power set on {len(lit)} phrase(s) ({len(star)} before)")
+
+
 # meta events that set a track up rather than happen in the music: they stay at
 # tick 0 when the lead-in moves everything else (text ones only when they're one
 # of _SETUP_TEXT)
@@ -502,6 +641,8 @@ def fix_midi(
     drum_kind = None
     if "PART DRUMS" in kept:
         drum_kind = _fix_drums(kept["PART DRUMS"], meta, notes)
+    if "PART VOCALS" in kept:
+        _fix_vocal_phrases(kept["PART VOCALS"], notes)
     for name in FIVE_FRET:
         if name in kept:
             _fix_star_power(kept[name], meta, notes)

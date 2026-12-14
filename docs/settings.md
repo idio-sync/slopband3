@@ -331,6 +331,9 @@ and appear in the Music Library, with Clone Hero and YARG as their source.
   any left out with the reason (choosing one opens its folder). **Pause converting** holds off a
   big library dropped in at once; **Rebuild all** converts every song again at the next start,
   and scores stay.
+- Vocals whose phrases run over several lines (or that have none), as some generated charts
+  have, get phrases made from the pauses in the singing, so lyrics show and score a line at a
+  time.
 - Turn on [open and tap notes](#open-and-tap-notes-experimental) to play the charts' open and tap
   notes too.
 

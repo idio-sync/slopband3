@@ -42,7 +42,8 @@ from ..stfs import write_package
 # 2: tempo changes keep their times through the 480-tick rescale, empty difficulties
 # get the one above's notes, 4-lane notes.mid drums marked as toms, lyrics move
 # with the lead-in, vocal_percussion in the solo list
-RECIPE_VERSION = 2
+# 3: vocal phrases spanning several lines (or missing) rebuilt from the rests
+RECIPE_VERSION = 3
 SCHEMA_VERSION = 1
 GAME = "clonehero"
 MANIFEST = "clonehero_manifest.json"

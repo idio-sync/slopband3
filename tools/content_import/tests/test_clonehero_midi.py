@@ -506,6 +506,83 @@ class ReviewFixesTest(unittest.TestCase):
         self.assertEqual(plain.solos, [])
 
 
+B = 480  # a beat at the fixed file's division
+
+
+def sung(words, phrases=(), star=()):
+    """PART VOCALS from (beat, length in beats, lyric) and phrase/Star Power
+    spans in beats."""
+    track = m.Track(name="PART VOCALS")
+    for beat, length, word in words:
+        track.notes.append(m.Note(int(beat * B), int((beat + length) * B), 60))
+        track.events.append(m.meta_event(int(beat * B), m.META_LYRIC, m.encode_text(word)))
+    for pitch, spans in ((105, phrases), (116, star)):
+        for a, b in spans:
+            track.notes.append(m.Note(int(a * B), int(b * B), pitch))
+    return track
+
+
+def spans_of(data, pitch, name="PART VOCALS"):
+    return sorted((n.start / B, n.end / B) for n in m.parse(data).track(name).notes if n.pitch == pitch)
+
+
+class VocalPhrasesTest(unittest.TestCase):
+    def fix(self, vocals):
+        return fix_midi(ch_midi(480, [vocals]), min_lead_in_ms=0)
+
+    def test_a_phrase_over_several_lines_is_split_at_its_rests(self):
+        line1 = [(8, 0.5, "Come"), (8.5, 0.5, "on"), (9, 1, "down")]
+        line2 = [(12, 0.5, "Driv-"), (12.5, 0.5, "ing"), (13, 1, "home")]
+        line3 = [(20, 1, "Late")]
+        fixed = self.fix(sung(line1 + line2 + line3, phrases=[(8, 21)], star=[(12, 14)]))
+        self.assertEqual(spans_of(fixed.data, 105), [(8, 10), (12, 14), (20, 21)])
+        self.assertEqual(spans_of(fixed.data, 116), [(12, 14)])
+        self.assertTrue(any("1 phrase(s) spanning several lines given 3" in x for x in fixed.notes))
+        self.assertEqual(check_midi(fixed.data), [])
+
+    def test_a_long_line_is_split_at_a_line_break_not_before_a_slide(self):
+        # 11 beats with no phrase and no rest of a beat: split where a line ends,
+        # never before "+" (an 11-beat phrase of the chart's own would be kept)
+        words = [(4 + 0.75 * i, 0.5, w) for i, w in enumerate(
+            "Down the road we go, and + the night is young + to- night yeah".split())]
+        fixed = self.fix(sung(words))
+        starts = [a for a, _ in spans_of(fixed.data, 105)]
+        lyric_at = {4 + 0.75 * i: w for i, w in enumerate(
+            "Down the road we go, and + the night is young + to- night yeah".split())}
+        self.assertGreater(len(starts), 1)
+        self.assertIn(4 + 0.75 * 5, starts)  # after "go,"
+        for s in starts:
+            self.assertFalse(lyric_at[s].startswith("+"))
+        for a, b in spans_of(fixed.data, 105):
+            self.assertLessEqual(b - a, 8)
+
+    def test_sound_phrases_are_kept(self):
+        words = [(8, 1, "One"), (9, 1, "two"), (16, 1, "Three")]
+        vocals = sung(words, phrases=[(8, 10), (16, 17)], star=[(16, 17)])
+        fixed = self.fix(vocals)
+        self.assertEqual(spans_of(fixed.data, 105), [(8, 10), (16, 17)])
+        self.assertEqual(spans_of(fixed.data, 116), [(16, 17)])
+        self.assertFalse(any("PART VOCALS" in x for x in fixed.notes))
+
+    def test_loose_notes_get_phrases_that_dont_cross_the_next(self):
+        words = [(4, 1, "Hey"), (5, 0.5, "you"), (8, 1, "Here"), (9, 1, "now")]
+        fixed = self.fix(sung(words, phrases=[(8, 10)]))
+        self.assertEqual(spans_of(fixed.data, 105), [(4, 5.5), (8, 10)])
+        self.assertTrue(any("2 sung note(s) outside every phrase" in x for x in fixed.notes))
+        # no phrases at all
+        bare = self.fix(sung(words))
+        self.assertEqual(spans_of(bare.data, 105), [(4, 5.5), (8, 10)])
+
+
+class DrumFillsTest(unittest.TestCase):
+    def test_a_fill_on_120_alone_is_kept_as_it_is(self):
+        # Rock Band 3 plays it (seen in game, 2026-12-13): no lanes added
+        notes = [(1920, 1980, 96), (3840, 5760, 120), (5760, 5800, 97)]
+        fixed = fix_midi(ch_midi(480, [part("PART DRUMS", notes)]), {"pro_drums": "True"}, min_lead_in_ms=0)
+        fills = [(n.pitch, n.start, n.end) for n in m.parse(fixed.data).track("PART DRUMS").notes if n.pitch >= 120]
+        self.assertEqual(fills, [(120, 3840, 5760)])
+
+
 class MidiCheckTest(unittest.TestCase):
     def good(self):
         return fix_midi(ch_midi(480, [part("PART GUITAR", [(1920, 2000, 96)])]), min_lead_in_ms=0).data
