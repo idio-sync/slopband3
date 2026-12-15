@@ -60,6 +60,7 @@
 #include "Video/music_video.h"
 #include "Video/visualizer.h"
 #include "Video/music_video_icon.h"
+#include "Hooks/open_flash_texture.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/band3_binds.h"
@@ -640,6 +641,9 @@ class Band3App : public rex::ReXApp {
     // band3's own files the game reads, there before game:\ lists its folders
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(runtime()->user_data_root()))) {
       REXLOG_WARN("Music video marks: can't write the icon");
+    }
+    if (!band3::open_tap::WriteOpenFlash(band3::GameWritesFolder(runtime()->user_data_root()))) {
+      REXLOG_WARN("Open and tap notes: can't write the open notes' flash texture");
     }
     band3::MountGameWrites(*runtime());
     // band3's content overrides hand saves to the SDK's own exports; without

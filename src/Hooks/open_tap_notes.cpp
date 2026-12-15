@@ -17,6 +17,8 @@
 #include "src/Game/File.h"
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
+#include "src/Hooks/dynamic_tex.h"
+#include "src/Hooks/open_flash_texture.h"
 #include "src/Hooks/open_tap_model.h"
 #include "src/settings.h"
 
@@ -54,7 +56,9 @@
 // kick bar (gem_kick.wid, star_kick.wid), which joins the track's
 // guitar_gems.grp to be drawn (DrawWithGuitarGems) and is made purple on that
 // track (PurpleKick). A tap as its lane's HOPO, or gem_<colour>_tap.wid when the
-// track has it. No theme has those widgets yet.
+// track has it. No theme has those widgets yet. Hitting an open note flashes
+// the strikeline as a kick does, in purple, instead of green's smash
+// (GemManager::Hit, KickFlash).
 //
 // Off while the band is online: other players would have other notes.
 //
@@ -79,7 +83,11 @@ extern "C" void __imp__BaseGuitarTrackWatcherImpl__CanHopo(PPCContext& ctx, uint
 extern "C" void __imp__Gem__AddRep(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__Gem__AddInstance(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemManager__GetWidgetName(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GemManager__Hit(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(ObjectDir__FindObject);
+REX_EXTERN(FilePath__ct);
+REX_EXTERN(FilePath__sdtor);
+REX_EXTERN(DirLoader__LoadObjects);
 REX_EXTERN(RndGroup__AddObject);
 REX_EXTERN(RTDynamicCast);
 
@@ -132,6 +140,12 @@ constexpr uint32_t kTrackGem_Hopo = 0x2F;    // bool
 constexpr uint32_t kTrackGem_Slots = 0x34;   // unsigned int
 // GemManager
 constexpr uint32_t kGemManager_TrackDir = 0x0;  // TrackDir*
+constexpr uint32_t kGemManager_Gems = 0x8;      // std::vector<Gem>, 140 bytes each
+constexpr uint32_t kTrackGemSize = 140;
+// TrackDir's virtual RndDir* SmasherPlate() (GemManager::UpdateLeftyFlip's call)
+constexpr uint32_t kVtTrackDir_SmasherPlate = 72;
+// DynamicTex (dynamic_tex.cpp's): its RndTex*
+constexpr uint32_t kDynamicTex_Tex = 0x4;
 
 // RTTI type descriptors (default.xex TU5), for __RTDynamicCast
 constexpr uint32_t kType_Object = 0x82C649D4;    // Hmx::Object
@@ -402,6 +416,117 @@ void RestoreKicks(PPCContext& ctx, uint8_t* base) {
     if (g_purple_tracks.empty()) return;
     g_purple_tracks.clear();
     band3::RunScript(ctx, base, kRestoreKicks);
+}
+
+// The kick hit's flash for open notes. Hitting an open note would play green's
+// smash (the game's lane for it); the drums' kick smasher (kick_smasher.milo,
+// the drum strikeline's gem_smasher0) flashes across the whole strikeline
+// instead, purple. A track's strikeline (its smasher plate, from
+// GemTrackResourceManager's pool, kept from song to song) gets its own copy
+// of the kick smasher, loaded the first time the plate shows an open note, at
+// the plate's middle as on the drum plate, where it has no transform anim. Only
+// the copy's flash mesh joins the plate's after_gems.grp, where the plate's
+// setup_draworder gathers its own smashers' effects; the kick bar, its pedals
+// and its smoke aren't drawn (the smoke, a particle system nothing here polls,
+// would never clear). kick_flash.anim keys
+// kick_flash.mat's colour white, and its texture (kick_flash.tex, shared with
+// the drums' kick) is orange, which no colour over it makes purple: the copy's
+// material draws open_flash_texture.h's white one, its brightness in its alpha
+// (so blending by it, added), and its colour keys turn purple, keeping their
+// alpha.
+constexpr const char* kKickSmasherMilo = "ui/track/kick_smasher.milo";
+constexpr const char* kSetupKickFlash =
+    "{do {$this set trans_parent $band3_open_plate}"
+    " {{$band3_open_plate find after_gems.grp} add_object {$this find kick_flash_front.mesh}}"
+    " {if $band3_open_flash_tex {do"
+    " {{$this find kick_flash.mat} set diffuse_tex $band3_open_flash_tex}"
+    " {{$this find kick_flash.mat} set blend 4}}}"  // kBlendSrcAlphaAdd
+    " {{$this find kick_flash.anim} foreach_keyframe {$this find kick_flash.mat} (color)"
+    " $band3_open_f $band3_open_v"
+    " {{$this find kick_flash.anim} replace_keyframe {pack_color 0.62 0.25 0.95}}}"
+    " {{$this find reset.trig} trigger}}";
+
+// open_flash_texture.h's texture (a DynamicTex, kept), loaded once; its RndTex
+// is an Hmx::Object at its start
+uint32_t g_open_flash = 0;
+bool g_open_flash_failed = false;
+
+uint32_t OpenFlashTex(PPCContext& ctx, uint8_t* base) {
+    if (!g_open_flash && !g_open_flash_failed) {
+        g_open_flash = band3::LoadDynamicTex(ctx, base, std::string(band3::open_tap::kOpenFlashPath),
+                                             "band3_open_flash");
+        g_open_flash_failed = !g_open_flash;
+        if (g_open_flash_failed)
+            REXLOG_WARN("Open and tap notes: the open notes' flash texture didn't load, so "
+                        "their flash is the kick's orange");
+    }
+    return g_open_flash ? REX_LOAD_U32(g_open_flash + kDynamicTex_Tex) : 0;
+}
+constexpr const char* kKickFlashHit = "{{$this find hit_drums.trig} trigger}";
+
+// strikeline (RndDir*) -> its kick smasher's Hmx::Object, 0 if it didn't load;
+// on the game thread
+std::unordered_map<uint32_t, uint32_t> g_kick_flash;
+
+// An ObjectDir-derived object's Hmx::Object, its virtual base (through its
+// vbtable at +4), as duplicate_parts.cpp sends setup_draworder to a plate
+uint32_t ObjectOf(uint8_t* base, uint32_t dir) {
+    return dir + REX_LOAD_U32(REX_LOAD_U32(dir + 4) + 4) + 4;
+}
+
+uint32_t SmasherPlate(PPCContext& ctx, uint8_t* base, uint32_t manager) {
+    const uint32_t dir = manager ? REX_LOAD_U32(manager + kGemManager_TrackDir) : 0;
+    if (!dir) return 0;
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = dir;
+    CallVirtual(call, base, dir, kVtTrackDir_SmasherPlate);
+    return call.r3.u32;
+}
+
+// the kick smasher on the manager's strikeline, loaded the first time; 0 when
+// there's none
+uint32_t KickFlash(PPCContext& ctx, uint8_t* base, uint32_t manager) {
+    const uint32_t plate = SmasherPlate(ctx, base, manager);
+    if (!plate) return 0;
+    if (const auto it = g_kick_flash.find(plate); it != g_kick_flash.end()) return it->second;
+
+    // the stack below the hooked frame: the path's text, its FilePath, and the
+    // calls' frames below them
+    const uint32_t top = ctx.r1.u32;
+    const uint32_t text_at = top - 0x200;
+    const uint32_t file_path = top - 0x220;
+    std::memcpy(base + text_at, kKickSmasherMilo, std::strlen(kKickSmasherMilo) + 1);
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = file_path;
+    call.r4.u64 = text_at;
+    FilePath__ct(call, base);
+    call = CallContext(ctx);
+    call.r3.u64 = file_path;
+    call.r4.u64 = 0;  // no callback: loaded now
+    call.r5.u64 = 0;
+    DirLoader__LoadObjects(call, base);
+    const uint32_t kick = call.r3.u32;
+    call = CallContext(ctx);
+    call.r3.u64 = file_path;
+    call.r4.u64 = 0;  // destroy, don't free
+    FilePath__sdtor(call, base);
+
+    uint32_t object = 0;
+    if (kick) {
+        object = ObjectOf(base, kick);
+        band3::RunScriptWithThis(ctx, base, ObjectOf(base, plate), "{set $band3_open_plate $this}");
+        if (const uint32_t tex = OpenFlashTex(ctx, base))
+            band3::RunScriptWithThis(ctx, base, tex, "{set $band3_open_flash_tex $this}");
+        else
+            band3::RunScript(ctx, base, "{set $band3_open_flash_tex 0}");
+        band3::RunScriptWithThis(ctx, base, object, kSetupKickFlash);
+        REXLOG_INFO("Open and tap notes: the kick flash for open notes is on a strikeline");
+    } else {
+        REXLOG_WARN("Open and tap notes: {} didn't load, so open notes flash green's smasher",
+                    kKickSmasherMilo);
+    }
+    g_kick_flash.emplace(plate, object);
+    return object;
 }
 
 // the first of `names` the track has, as a Symbol string, or 0
@@ -687,6 +812,34 @@ extern "C" REX_FUNC(BaseGuitarTrackWatcherImpl__CanHopo)
 
 // Drawing
 
+// void GemManager::Hit(float ms, int gem, int flags): the track's look of a
+// hit, its strikeline's smash (NowBar::Hit, a smasher for each lane in the
+// song's GameGem). An open note's lanes are green's: they read as none while
+// it's drawn as hit, so no smasher fires and its sustain burns none, and the
+// kick flash plays. Without a kick flash it's green's smash, as before.
+extern "C" REX_FUNC(GemManager__Hit)
+{
+    const uint32_t manager = ctx.r3.u32;
+    const int32_t index = ctx.r5.s32;  // f1 holds ms, which takes r4's place
+    uint32_t game_gem = 0;
+    if (g_song_marked.load(std::memory_order_relaxed) && manager && index >= 0) {
+        const uint32_t begin = REX_LOAD_U32(manager + kGemManager_Gems);
+        const uint32_t end = REX_LOAD_U32(manager + kGemManager_Gems + 4);
+        if (end > begin && static_cast<uint32_t>(index) < (end - begin) / kTrackGemSize)
+            game_gem = REX_LOAD_U32(begin + static_cast<uint32_t>(index) * kTrackGemSize +
+                                    kTrackGem_GameGem);
+    }
+    const uint32_t flash =
+        (Marks(base, game_gem) & model::kOpen) ? KickFlash(ctx, base, manager) : 0;
+    if (!flash) return __imp__GemManager__Hit(ctx, base);
+    PPCContext saved = ctx;
+    const uint32_t slots = REX_LOAD_U32(game_gem + kGem_Slots);
+    REX_STORE_U32(game_gem + kGem_Slots, 0);
+    __imp__GemManager__Hit(ctx, base);
+    REX_STORE_U32(game_gem + kGem_Slots, slots);
+    band3::RunScriptWithThis(saved, base, flash, kKickFlashHit);
+}
+
 // void Gem::AddRep(GemRepTemplate&, RndGroup*, Symbol, const TrackConfig&,
 // bool): the gem's widgets and its sustains, one for each of its lanes. An
 // open note's go in the middle lane: its lanes are the yellow one's while it's
@@ -741,6 +894,7 @@ extern "C" REX_FUNC(GemManager__GetWidgetName)
     if (widget && name) {
         // the drums' kick bar is only in their own gems group: drawn here too
         if (drawing.marks & model::kOpen) {
+            KickFlash(ctx, base, drawing.manager);  // loaded before the note's hit
             DrawWithGuitarGems(ctx, base, drawing.manager, widget);
             if (widget == SymbolString(ctx, base, "gem_kick.wid") ||
                 widget == SymbolString(ctx, base, "star_kick.wid"))
