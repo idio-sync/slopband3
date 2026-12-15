@@ -1,0 +1,727 @@
+{
+ "about": "Measured from the Rock Band 3 disc songs' venues (each song milo's BandDirector PropAnim, frames at 30 per second) against their MIDIs (tempo map, [prc_*] sections, expert gems, overdrive 116, solos 103, performer and crowd events). Counts and shares over the game's own names only. Beats are quarter notes. Written by tools/content_import/clonehero/venue_measure.py.",
+ "songs": 83,
+ "minutes": 323.6,
+ "tempo_bands_bpm": {
+  "slow": [0, 100],
+  "mid": [100, 130],
+  "fast": [130, 160],
+  "vfast": [160, 1000]
+ },
+ "timing": {
+  "frames_per_second": 30.0,
+  "lighting_lead_beats_songs": {"0.0": 48, "0.125": 35},
+  "note": "Key frames are song seconds x 30. Lighting presets, keyframes and post-procs sit on the beat grid in some venues ('grid') and an eighth of a beat early in the rest ('lead'); they are measured moved onto the grid. Camera cuts sit on the grid in 'grid' venues and spread around it in 'lead' ones (cut_grid)."
+ },
+ "vocabulary": {
+  "lighting_presets": ["intro", "verse", "chorus", "blackout_fast", "blackout_slow", "blackout_spot", "dischord", "flare_fast", "flare_slow", "frenzy", "harmony", "manual_cool", "manual_warm", "searchlights", "silhouettes", "silhouettes_spot", "stomp", "strobe_fast", "strobe_slow", "sweep", "loop_cool", "loop_warm", "bre"],
+  "strobe_presets": ["strobe_fast", "strobe_slow"],
+  "blackout_presets": ["blackout_fast", "blackout_slow", "blackout_spot"],
+  "coop_shots": ["coop_b_behind", "coop_b_closeup_hand", "coop_b_closeup_head", "coop_b_near", "coop_d_behind", "coop_d_closeup_hand", "coop_d_closeup_head", "coop_d_near", "coop_g_behind", "coop_g_closeup_hand", "coop_g_closeup_head", "coop_g_near", "coop_k_behind", "coop_k_closeup_hand", "coop_k_closeup_head", "coop_k_near", "coop_v_behind", "coop_v_closeup", "coop_v_near", "coop_bd_near", "coop_bg_behind", "coop_bg_near", "coop_bv_behind", "coop_bv_near", "coop_bk_behind", "coop_bk_near", "coop_dg_near", "coop_dv_near", "coop_gk_behind", "coop_gk_near", "coop_gv_behind", "coop_gv_near", "coop_kv_behind", "coop_kv_near", "coop_front_behind", "coop_front_near", "coop_all_behind", "coop_all_far", "coop_all_near"],
+  "directed_shots": ["directed_duo_guitar", "directed_duo_bass", "directed_duo_drums", "directed_duo_gb", "directed_duo_kb", "directed_duo_kg", "directed_duo_kv", "directed_all", "directed_all_cam", "directed_all_lt", "directed_all_yeah", "directed_bass", "directed_bass_np", "directed_bass_cam", "directed_bass_cls", "directed_bre", "directed_brej", "directed_drums", "directed_drums_pnt", "directed_drums_np", "directed_drums_lt", "directed_drums_kd", "directed_guitar", "directed_guitar_np", "directed_guitar_cls", "directed_keys", "directed_keys_cam", "directed_keys_np", "directed_stagedive", "directed_crowdsurf", "directed_vocals", "directed_vocals_np", "directed_vocals_cls", "directed_crowd", "directed_crowd_b", "directed_crowd_g", "directed_guitar_cam_pr", "directed_guitar_cam_pt", "directed_vocals_cam_pr", "directed_vocals_cam_pt"],
+  "performer_events": {
+   "guitar": ["idle_realtime", "idle", "idle_intense", "play", "mellow", "intense", "play_solo"],
+   "bass": ["idle_realtime", "idle", "idle_intense", "play", "mellow", "intense", "play_solo"],
+   "drums": ["idle_realtime", "idle", "idle_intense", "play", "mellow", "intense"],
+   "keys": ["idle_realtime", "idle", "idle_intense", "play", "mellow", "intense"],
+   "vocals": ["idle_realtime", "idle", "idle_intense", "play", "mellow", "intense", "tambourine_start", "tambourine_end", "cowbell_start", "cowbell_end", "clap_start", "clap_end"]
+  },
+  "crowd_events": ["crowd_realtime", "crowd_mellow", "crowd_normal", "crowd_intense", "crowd_lighters_on", "crowd_lighters_off", "crowd_horns_on", "crowd_horns_off", "crowd_fists_on", "crowd_fists_off", "crowd_clap", "crowd_noclap"],
+  "postproc_notes": {"96": "ProFilm_a.pp", "97": "contrast_a.pp", "98": "film_16mm.pp", "99": "film_sepia_ink.pp", "100": "film_silvertone.pp", "101": "photo_negative.pp", "102": "photocopy.pp", "103": "ProFilm_a.pp", "104": "ProFilm_b.pp", "105": "ProFilm_mirror_a.pp", "106": "film_blue_filter.pp", "107": "video_a.pp", "108": "video_bw.pp", "109": "video_security.pp", "110": "video_trails.pp"},
+  "section_types": ["intro", "verse", "prechorus", "chorus", "bridge", "solo", "breakdown", "riff", "outro", "other"]
+ },
+ "sections": {
+  "breakdown": {
+   "count": 28,
+   "bars": {"n": 28, "min": 0.0, "p05": 4.0, "p10": 4.0, "p25": 4.0, "median": 7.0, "p75": 8.0, "p90": 8.0, "max": 8.0}
+  },
+  "bridge": {
+   "count": 70,
+   "bars": {"n": 70, "min": 4.0, "p05": 4.0, "p10": 4.9, "p25": 8.0, "median": 8.0, "p75": 12.75, "p90": 16.0, "max": 28.0}
+  },
+  "chorus": {
+   "count": 314,
+   "bars": {"n": 314, "min": 0.0, "p05": 4.0, "p10": 4.3, "p25": 8.0, "median": 8.0, "p75": 13.75, "p90": 16.0, "max": 24.0}
+  },
+  "intro": {
+   "count": 101,
+   "bars": {"n": 101, "min": 2.0, "p05": 4.0, "p10": 4.0, "p25": 4.0, "median": 8.0, "p75": 9.0, "p90": 16.0, "max": 20.0}
+  },
+  "other": {
+   "count": 24,
+   "bars": {"n": 24, "min": 4.0, "p05": 4.0, "p10": 4.0, "p25": 4.0, "median": 8.0, "p75": 8.0, "p90": 10.0, "max": 15.0}
+  },
+  "outro": {
+   "count": 79,
+   "bars": {"n": 79, "min": 0.0, "p05": 3.0, "p10": 4.0, "p25": 5.0, "median": 8.0, "p75": 11.0, "p90": 16.2, "max": 24.0}
+  },
+  "prechorus": {
+   "count": 69,
+   "bars": {"n": 69, "min": 4.0, "p05": 4.0, "p10": 4.0, "p25": 5.0, "median": 6.0, "p75": 8.0, "p90": 8.0, "max": 16.0}
+  },
+  "riff": {
+   "count": 55,
+   "bars": {"n": 55, "min": 0.0, "p05": 4.0, "p10": 4.0, "p25": 4.0, "median": 8.0, "p75": 8.0, "p90": 12.0, "max": 20.0}
+  },
+  "solo": {
+   "count": 105,
+   "bars": {"n": 105, "min": 2.0, "p05": 4.0, "p10": 4.0, "p25": 8.0, "median": 8.0, "p75": 12.0, "p90": 16.0, "max": 24.0}
+  },
+  "verse": {
+   "count": 284,
+   "bars": {"n": 284, "min": 4.0, "p05": 4.0, "p10": 6.0, "p25": 8.0, "median": 8.0, "p75": 12.0, "p90": 16.0, "max": 28.0}
+  }
+ },
+ "lighting": {
+  "preset_beat_share_by_section": {
+   "breakdown": {"silhouettes_spot": 0.2805, "loop_cool": 0.1128, "searchlights": 0.107, "sweep": 0.0823, "blackout_fast": 0.0712, "manual_cool": 0.0614, "loop_warm": 0.0574, "flare_fast": 0.0498, "dischord": 0.0386, "silhouettes": 0.0338, "chorus": 0.0314, "harmony": 0.0228, "stomp": 0.0207, "manual_warm": 0.0086, "verse": 0.0086, "blackout_slow": 0.0054, "strobe_slow": 0.0042, "flare_slow": 0.0032, "strobe_fast": 0.0004},
+   "bridge": {"searchlights": 0.2178, "dischord": 0.1692, "sweep": 0.1212, "silhouettes_spot": 0.0901, "flare_fast": 0.0681, "chorus": 0.0623, "manual_warm": 0.0451, "verse": 0.0419, "loop_cool": 0.0406, "manual_cool": 0.0385, "harmony": 0.0343, "frenzy": 0.0226, "stomp": 0.0204, "loop_warm": 0.0121, "strobe_fast": 0.0082, "strobe_slow": 0.0044, "blackout_fast": 0.0026, "blackout_spot": 0.0005, "silhouettes": 0.0},
+   "chorus": {"chorus": 0.1972, "searchlights": 0.1785, "manual_warm": 0.148, "dischord": 0.1324, "flare_fast": 0.0659, "verse": 0.065, "sweep": 0.0536, "loop_warm": 0.0335, "manual_cool": 0.0297, "frenzy": 0.0204, "stomp": 0.0162, "silhouettes_spot": 0.0146, "loop_cool": 0.0135, "strobe_fast": 0.0107, "harmony": 0.0064, "blackout_fast": 0.0055, "strobe_slow": 0.0037, "blackout_spot": 0.0022, "flare_slow": 0.0015, "silhouettes": 0.0011, "bre": 0.0003},
+   "intro": {"silhouettes_spot": 0.17, "manual_warm": 0.1391, "manual_cool": 0.1248, "sweep": 0.0744, "harmony": 0.0576, "flare_fast": 0.0537, "dischord": 0.0523, "loop_cool": 0.0497, "searchlights": 0.0471, "chorus": 0.0365, "loop_warm": 0.0331, "blackout_spot": 0.0328, "blackout_fast": 0.0269, "silhouettes": 0.0231, "intro": 0.0223, "verse": 0.0148, "strobe_fast": 0.0133, "stomp": 0.0104, "flare_slow": 0.0082, "frenzy": 0.0062, "strobe_slow": 0.0038},
+   "other": {"manual_warm": 0.1957, "dischord": 0.1828, "manual_cool": 0.1303, "searchlights": 0.1275, "loop_cool": 0.0806, "sweep": 0.0702, "loop_warm": 0.0497, "flare_fast": 0.0393, "harmony": 0.0322, "frenzy": 0.0269, "strobe_slow": 0.0211, "silhouettes_spot": 0.0208, "stomp": 0.0149, "flare_slow": 0.0036, "silhouettes": 0.0019, "strobe_fast": 0.0019, "chorus": 0.0008, "verse": 0.0},
+   "outro": {"searchlights": 0.1582, "sweep": 0.1177, "dischord": 0.1144, "manual_warm": 0.092, "verse": 0.086, "loop_cool": 0.0848, "chorus": 0.0738, "flare_fast": 0.0701, "silhouettes_spot": 0.0579, "manual_cool": 0.0367, "harmony": 0.0291, "frenzy": 0.0144, "loop_warm": 0.0135, "bre": 0.0117, "strobe_fast": 0.0098, "strobe_slow": 0.0095, "stomp": 0.0086, "blackout_fast": 0.0056, "flare_slow": 0.0036, "silhouettes": 0.0027, "blackout_spot": 0.0},
+   "prechorus": {"sweep": 0.2187, "manual_warm": 0.1852, "verse": 0.1491, "manual_cool": 0.0856, "flare_fast": 0.0776, "dischord": 0.0549, "searchlights": 0.0531, "loop_warm": 0.0514, "loop_cool": 0.0343, "harmony": 0.027, "stomp": 0.0177, "strobe_slow": 0.0138, "frenzy": 0.0068, "flare_slow": 0.006, "blackout_fast": 0.0044, "silhouettes_spot": 0.0044, "strobe_fast": 0.0035, "chorus": 0.0033, "blackout_spot": 0.0032},
+   "riff": {"manual_warm": 0.1331, "dischord": 0.1204, "searchlights": 0.1155, "silhouettes_spot": 0.0993, "loop_cool": 0.0862, "sweep": 0.0809, "flare_fast": 0.0792, "verse": 0.0609, "blackout_spot": 0.0533, "manual_cool": 0.0354, "stomp": 0.0297, "frenzy": 0.0275, "harmony": 0.0198, "chorus": 0.019, "loop_warm": 0.0179, "strobe_slow": 0.0083, "blackout_fast": 0.0059, "strobe_fast": 0.0057, "silhouettes": 0.0017, "flare_slow": 0.0001, "intro": 0.0},
+   "solo": {"searchlights": 0.25, "dischord": 0.1919, "sweep": 0.0984, "verse": 0.0898, "manual_warm": 0.089, "chorus": 0.0803, "flare_fast": 0.062, "frenzy": 0.0438, "silhouettes_spot": 0.0227, "manual_cool": 0.0222, "strobe_fast": 0.0185, "blackout_fast": 0.0078, "bre": 0.0058, "strobe_slow": 0.0046, "loop_warm": 0.0039, "stomp": 0.0034, "loop_cool": 0.0029, "harmony": 0.0026, "blackout_spot": 0.0005},
+   "verse": {"manual_cool": 0.1575, "manual_warm": 0.1555, "loop_cool": 0.1396, "verse": 0.1065, "sweep": 0.0952, "searchlights": 0.071, "silhouettes_spot": 0.0634, "dischord": 0.0483, "harmony": 0.0466, "loop_warm": 0.0444, "flare_fast": 0.0414, "blackout_fast": 0.0054, "stomp": 0.0053, "frenzy": 0.0047, "silhouettes": 0.0045, "strobe_fast": 0.0041, "strobe_slow": 0.0032, "chorus": 0.0016, "blackout_spot": 0.0014, "flare_slow": 0.0003, "intro": 0.0}
+  },
+  "preset_at_section_start": {
+   "breakdown": {"flare_fast": 7, "silhouettes_spot": 6, "loop_cool": 3, "searchlights": 3, "manual_cool": 2, "sweep": 2, "blackout_fast": 1, "dischord": 1, "loop_warm": 1, "silhouettes": 1, "stomp": 1},
+   "bridge": {"searchlights": 18, "dischord": 11, "flare_fast": 11, "sweep": 7, "silhouettes_spot": 5, "harmony": 4, "loop_cool": 3, "loop_warm": 2, "manual_cool": 2, "stomp": 2, "verse": 2, "chorus": 1, "frenzy": 1, "manual_warm": 1},
+   "chorus": {"flare_fast": 88, "searchlights": 57, "manual_warm": 39, "chorus": 35, "dischord": 24, "sweep": 17, "manual_cool": 11, "verse": 10, "loop_cool": 7, "strobe_fast": 6, "stomp": 5, "loop_warm": 4, "silhouettes_spot": 4, "flare_slow": 2, "frenzy": 2, "harmony": 2, "blackout_fast": 1},
+   "intro": {"silhouettes_spot": 19, "flare_fast": 15, "intro": 13, "manual_cool": 8, "blackout_fast": 7, "blackout_spot": 7, "sweep": 6, "manual_warm": 5, "silhouettes": 4, "loop_cool": 3, "searchlights": 3, "dischord": 2, "flare_slow": 2, "harmony": 2, "strobe_fast": 2, "frenzy": 1, "loop_warm": 1, "stomp": 1},
+   "other": {"searchlights": 5, "manual_cool": 4, "dischord": 3, "loop_cool": 3, "flare_fast": 2, "harmony": 2, "manual_warm": 2, "frenzy": 1, "silhouettes_spot": 1, "sweep": 1},
+   "outro": {"flare_fast": 16, "sweep": 12, "searchlights": 10, "dischord": 9, "manual_warm": 6, "silhouettes_spot": 6, "chorus": 4, "loop_cool": 4, "manual_cool": 3, "verse": 3, "harmony": 2, "stomp": 2, "bre": 1, "frenzy": 1},
+   "prechorus": {"flare_fast": 12, "sweep": 12, "manual_warm": 10, "searchlights": 8, "manual_cool": 7, "dischord": 5, "verse": 5, "loop_cool": 3, "loop_warm": 3, "harmony": 2, "flare_slow": 1, "stomp": 1},
+   "riff": {"flare_fast": 13, "manual_warm": 6, "silhouettes_spot": 6, "verse": 5, "blackout_spot": 4, "dischord": 4, "searchlights": 4, "sweep": 4, "frenzy": 3, "manual_cool": 2, "loop_cool": 1, "loop_warm": 1, "silhouettes": 1, "stomp": 1},
+   "solo": {"flare_fast": 21, "searchlights": 20, "dischord": 17, "verse": 10, "sweep": 9, "chorus": 8, "manual_warm": 7, "frenzy": 3, "manual_cool": 2, "stomp": 2, "strobe_fast": 2, "blackout_spot": 1, "bre": 1, "loop_warm": 1, "silhouettes_spot": 1},
+   "verse": {"flare_fast": 59, "manual_cool": 41, "manual_warm": 38, "sweep": 27, "loop_cool": 24, "searchlights": 24, "silhouettes_spot": 18, "dischord": 14, "loop_warm": 13, "verse": 10, "harmony": 9, "flare_slow": 2, "blackout_fast": 1, "blackout_spot": 1, "frenzy": 1, "silhouettes": 1, "stomp": 1}
+  },
+  "preset_changes_by_section": {
+   "breakdown": {"flare_fast": 20, "silhouettes_spot": 17, "silhouettes": 9, "sweep": 6, "blackout_fast": 5, "loop_warm": 5, "manual_cool": 5, "searchlights": 5, "loop_cool": 4, "chorus": 3, "flare_slow": 3, "harmony": 3, "verse": 3, "dischord": 2, "manual_warm": 2, "stomp": 2, "strobe_slow": 2, "blackout_slow": 1, "strobe_fast": 1},
+   "bridge": {"flare_fast": 161, "dischord": 75, "sweep": 31, "manual_warm": 29, "searchlights": 23, "silhouettes_spot": 23, "verse": 23, "chorus": 18, "harmony": 17, "stomp": 14, "manual_cool": 11, "strobe_fast": 11, "loop_warm": 8, "blackout_fast": 7, "frenzy": 7, "loop_cool": 6, "strobe_slow": 6, "blackout_spot": 3},
+   "chorus": {"flare_fast": 707, "chorus": 270, "dischord": 200, "searchlights": 151, "manual_warm": 140, "stomp": 86, "sweep": 85, "verse": 84, "strobe_fast": 78, "blackout_fast": 64, "frenzy": 46, "manual_cool": 38, "loop_warm": 37, "silhouettes_spot": 31, "strobe_slow": 24, "blackout_spot": 22, "silhouettes": 17, "harmony": 15, "flare_slow": 11, "loop_cool": 11, "blackout_slow": 3, "bre": 1},
+   "intro": {"flare_fast": 142, "manual_warm": 82, "blackout_fast": 72, "silhouettes_spot": 49, "chorus": 39, "loop_warm": 29, "sweep": 28, "flare_slow": 25, "loop_cool": 22, "manual_cool": 21, "silhouettes": 19, "dischord": 16, "searchlights": 16, "stomp": 16, "strobe_fast": 16, "harmony": 15, "verse": 14, "blackout_spot": 8, "strobe_slow": 5, "frenzy": 4},
+   "other": {"flare_fast": 42, "manual_warm": 28, "manual_cool": 10, "sweep": 10, "strobe_slow": 9, "frenzy": 8, "dischord": 7, "searchlights": 7, "loop_cool": 3, "flare_slow": 2, "harmony": 2, "loop_warm": 2, "stomp": 2, "blackout_slow": 1, "chorus": 1, "silhouettes": 1, "silhouettes_spot": 1, "strobe_fast": 1, "verse": 1},
+   "outro": {"flare_fast": 148, "manual_warm": 43, "blackout_fast": 40, "sweep": 33, "dischord": 28, "searchlights": 26, "chorus": 22, "silhouettes": 18, "silhouettes_spot": 16, "strobe_fast": 14, "strobe_slow": 11, "stomp": 10, "blackout_slow": 9, "manual_cool": 9, "verse": 9, "frenzy": 7, "bre": 5, "flare_slow": 5, "harmony": 4, "loop_cool": 4, "loop_warm": 4},
+   "prechorus": {"flare_fast": 93, "verse": 31, "sweep": 30, "manual_cool": 29, "manual_warm": 29, "dischord": 25, "loop_cool": 13, "strobe_slow": 11, "frenzy": 8, "searchlights": 8, "stomp": 8, "loop_warm": 7, "strobe_fast": 4, "blackout_spot": 3, "chorus": 3, "blackout_fast": 2, "flare_slow": 2, "silhouettes_spot": 2, "harmony": 1},
+   "riff": {"flare_fast": 128, "manual_warm": 87, "blackout_fast": 69, "frenzy": 68, "stomp": 32, "dischord": 16, "sweep": 16, "silhouettes_spot": 15, "strobe_slow": 11, "chorus": 10, "verse": 9, "loop_cool": 8, "searchlights": 8, "loop_warm": 7, "manual_cool": 7, "strobe_fast": 6, "silhouettes": 3, "harmony": 2, "blackout_spot": 1, "flare_slow": 1},
+   "solo": {"flare_fast": 312, "dischord": 103, "searchlights": 67, "frenzy": 64, "sweep": 37, "verse": 32, "manual_warm": 25, "strobe_fast": 25, "manual_cool": 19, "chorus": 17, "strobe_slow": 12, "blackout_fast": 11, "stomp": 9, "silhouettes_spot": 7, "harmony": 3, "loop_warm": 3, "silhouettes": 2, "blackout_slow": 1, "bre": 1, "loop_cool": 1},
+   "verse": {"flare_fast": 304, "manual_warm": 135, "manual_cool": 108, "sweep": 89, "verse": 74, "loop_cool": 68, "searchlights": 46, "loop_warm": 41, "dischord": 36, "stomp": 31, "silhouettes_spot": 28, "strobe_fast": 27, "blackout_fast": 24, "strobe_slow": 20, "harmony": 17, "frenzy": 12, "chorus": 11, "flare_slow": 4, "silhouettes": 4, "blackout_spot": 3}
+  },
+  "changes_per_minute": 20.33,
+  "changes_per_section": {
+   "breakdown": {"n": 28, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 1.0, "median": 2.0, "p75": 4.25, "p90": 9.6, "max": 11.0, "mean": 3.5},
+   "bridge": {"n": 70, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 2.0, "median": 4.0, "p75": 9.75, "p90": 15.2, "max": 33.0, "mean": 6.76},
+   "chorus": {"n": 314, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 2.0, "median": 4.0, "p75": 10.0, "p90": 15.0, "max": 37.0, "mean": 6.75},
+   "intro": {"n": 101, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 1.0, "median": 3.0, "p75": 6.0, "p90": 11.0, "max": 98.0, "mean": 6.32},
+   "other": {"n": 24, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 2.0, "median": 3.0, "p75": 6.25, "p90": 12.0, "max": 40.0, "mean": 5.75},
+   "outro": {"n": 79, "min": 0.0, "p05": 0.0, "p10": 1.0, "p25": 2.0, "median": 4.0, "p75": 8.0, "p90": 14.4, "max": 37.0, "mean": 5.89},
+   "prechorus": {"n": 69, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 2.0, "median": 3.0, "p75": 5.0, "p90": 8.4, "max": 20.0, "mean": 4.48},
+   "riff": {"n": 55, "min": 0.0, "p05": 0.0, "p10": 1.0, "p25": 1.5, "median": 4.0, "p75": 7.0, "p90": 20.6, "max": 95.0, "mean": 9.16},
+   "solo": {"n": 105, "min": 0.0, "p05": 1.0, "p10": 1.0, "p25": 2.0, "median": 3.0, "p75": 8.0, "p90": 15.2, "max": 68.0, "mean": 7.15},
+   "verse": {"n": 284, "min": 0.0, "p05": 0.0, "p10": 1.0, "p25": 1.0, "median": 2.0, "p75": 6.0, "p90": 8.0, "max": 24.0, "mean": 3.81}
+  },
+  "section_start_has_change": {"yes": 997, "no": 132},
+  "change_offset_from_section_start_beats": {"-2.0": 107, "-1.75": 19, "-1.5": 41, "-1.25": 16, "-1.0": 95, "-0.75": 13, "-0.5": 45, "-0.25": 124, "0.0": 871, "0.25": 16, "0.5": 130, "0.75": 95, "1.0": 149, "1.25": 13, "1.5": 46, "1.75": 33, "2.0": 40},
+  "mid_section_change_grid": {"on_bar": 1713, "off_beat": 1700, "on_beat": 1313},
+  "first_change_beat": {"n": 83, "min": 4.125, "p05": 6.0, "p10": 7.642, "p25": 7.969, "median": 8.0, "p75": 11.922, "p90": 12.7, "max": 28.0},
+  "blend_beats": {
+   "blackout_fast": {"n": 294, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.167, "median": 0.811, "p75": 0.911, "p90": 2.979, "max": 11.75},
+   "blackout_slow": {"n": 15, "min": 1.417, "p05": 1.694, "p10": 1.887, "p25": 2.135, "median": 4.0, "p75": 6.311, "p90": 8.851, "max": 24.725},
+   "blackout_spot": {"n": 40, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 2.049, "p90": 4.281, "max": 16.031},
+   "bre": {"n": 7, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.25, "p90": 4.1, "max": 9.5},
+   "chorus": {"n": 394, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.25, "p90": 1.0, "max": 63.5},
+   "dischord": {"n": 508, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.209, "p75": 0.5, "p90": 0.501, "max": 14.264},
+   "flare_fast": {"n": 2057, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.0, "p90": 0.127, "max": 59.0},
+   "flare_slow": {"n": 53, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.0, "p90": 0.0, "max": 0.5},
+   "frenzy": {"n": 224, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.25, "median": 0.25, "p75": 0.625, "p90": 5.0, "max": 171.986},
+   "harmony": {"n": 79, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.104, "median": 0.375, "p75": 1.041, "p90": 4.308, "max": 31.0},
+   "loop_cool": {"n": 140, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.266, "median": 0.875, "p75": 1.841, "p90": 4.0, "max": 25.977},
+   "loop_warm": {"n": 143, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.25, "median": 0.875, "p75": 2.292, "p90": 3.677, "max": 45.52},
+   "manual_cool": {"n": 257, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.302, "p75": 0.5, "p90": 1.938, "max": 31.708},
+   "manual_warm": {"n": 600, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.292, "p90": 0.545, "max": 8.25},
+   "searchlights": {"n": 357, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.299, "p75": 0.5, "p90": 1.1, "max": 16.0},
+   "silhouettes": {"n": 73, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.5, "median": 0.5, "p75": 3.333, "p90": 6.992, "max": 23.0},
+   "silhouettes_spot": {"n": 189, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.5, "p75": 1.5, "p90": 3.305, "max": 20.0},
+   "stomp": {"n": 210, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.0, "p90": 0.5, "max": 5.375},
+   "strobe_fast": {"n": 183, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.063, "p75": 0.563, "p90": 3.242, "max": 29.875},
+   "strobe_slow": {"n": 111, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.0, "p90": 0.375, "max": 8.75},
+   "sweep": {"n": 365, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.25, "median": 0.75, "p75": 2.0, "p90": 4.042, "max": 32.0},
+   "verse": {"n": 280, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.25, "p90": 0.375, "max": 9.25}
+  },
+  "preset_beats": {
+   "blackout_fast": {"n": 259, "min": 0.011, "p05": 0.015, "p10": 0.03, "p25": 0.032, "median": 0.208, "p75": 1.0, "p90": 2.25, "max": 29.094},
+   "blackout_slow": {"n": 1, "min": 3.75, "p05": 3.75, "p10": 3.75, "p25": 3.75, "median": 3.75, "p75": 3.75, "p90": 3.75, "max": 3.75},
+   "blackout_spot": {"n": 40, "min": 0.042, "p05": 0.886, "p10": 1.0, "p25": 1.0, "median": 1.0, "p75": 4.977, "p90": 15.916, "max": 95.875},
+   "bre": {"n": 7, "min": 6.0, "p05": 6.0, "p10": 6.0, "p25": 6.938, "median": 7.875, "p75": 19.734, "p90": 27.7, "max": 33.25},
+   "chorus": {"n": 394, "min": 0.072, "p05": 0.25, "p10": 0.5, "p25": 2.0, "median": 5.0, "p75": 10.999, "p90": 24.033, "max": 63.999},
+   "dischord": {"n": 508, "min": 0.135, "p05": 0.499, "p10": 0.533, "p25": 2.0, "median": 3.25, "p75": 8.0, "p90": 29.613, "max": 79.927},
+   "flare_fast": {"n": 2056, "min": 0.052, "p05": 0.499, "p10": 0.5, "p25": 0.509, "median": 0.956, "p75": 1.323, "p90": 2.022, "max": 28.0},
+   "flare_slow": {"n": 53, "min": 0.626, "p05": 0.75, "p10": 0.75, "p25": 0.75, "median": 1.487, "p75": 1.635, "p90": 3.825, "max": 25.24},
+   "frenzy": {"n": 223, "min": 0.124, "p05": 0.124, "p10": 0.125, "p25": 0.125, "median": 1.0, "p75": 3.875, "p90": 8.0, "max": 47.25},
+   "harmony": {"n": 79, "min": 0.0, "p05": 0.5, "p10": 1.2, "p25": 4.0, "median": 7.5, "p75": 21.547, "p90": 32.6, "max": 64.0},
+   "loop_cool": {"n": 140, "min": 0.222, "p05": 0.5, "p10": 1.25, "p25": 4.0, "median": 12.109, "p75": 29.188, "p90": 44.217, "max": 174.0},
+   "loop_warm": {"n": 143, "min": 0.039, "p05": 0.17, "p10": 0.25, "p25": 0.823, "median": 3.5, "p75": 11.002, "p90": 30.056, "max": 80.0},
+   "manual_cool": {"n": 257, "min": 0.066, "p05": 0.284, "p10": 0.756, "p25": 3.041, "median": 7.5, "p75": 16.083, "p90": 31.5, "max": 64.0},
+   "manual_warm": {"n": 600, "min": 0.031, "p05": 0.481, "p10": 0.5, "p25": 0.969, "median": 3.001, "p75": 14.0, "p90": 29.837, "max": 64.0},
+   "searchlights": {"n": 357, "min": 0.125, "p05": 0.25, "p10": 0.538, "p25": 4.0, "median": 12.0, "p75": 28.0, "p90": 32.048, "max": 92.037},
+   "silhouettes": {"n": 59, "min": 0.25, "p05": 0.25, "p10": 0.25, "p25": 0.75, "median": 1.25, "p75": 3.995, "p90": 8.6, "max": 32.0},
+   "silhouettes_spot": {"n": 189, "min": 0.073, "p05": 0.75, "p10": 1.0, "p25": 2.998, "median": 5.75, "p75": 18.0, "p90": 32.033, "max": 79.998},
+   "stomp": {"n": 210, "min": 0.125, "p05": 0.5, "p10": 0.507, "p25": 0.99, "median": 1.466, "p75": 3.029, "p90": 5.5, "max": 34.0},
+   "strobe_fast": {"n": 183, "min": 0.041, "p05": 0.042, "p10": 0.125, "p25": 0.495, "median": 1.5, "p75": 3.0, "p90": 3.868, "max": 16.0},
+   "strobe_slow": {"n": 111, "min": 0.25, "p05": 1.0, "p10": 1.0, "p25": 1.0, "median": 1.957, "p75": 2.0, "p90": 3.0, "max": 8.0},
+   "sweep": {"n": 365, "min": 0.052, "p05": 0.125, "p10": 0.206, "p25": 1.0, "median": 4.75, "p75": 14.0, "p90": 30.035, "max": 93.0},
+   "verse": {"n": 280, "min": 0.084, "p05": 0.489, "p10": 0.959, "p25": 1.5, "median": 6.0, "p75": 15.802, "p90": 30.997, "max": 96.001}
+  },
+  "keyframes_per_beat": {
+   "blackout_fast": {
+    "all": {"per_beat": 0.045, "beats": 352},
+    "fast": {"per_beat": 0.062, "beats": 129},
+    "mid": {"per_beat": 0.0, "beats": 58},
+    "slow": {"per_beat": 0.0, "beats": 15},
+    "vfast": {"per_beat": 0.053, "beats": 151}
+   },
+   "blackout_slow": {},
+   "blackout_spot": {
+    "all": {"per_beat": 0.0, "beats": 254},
+    "fast": {"per_beat": 0.0, "beats": 103},
+    "mid": {"per_beat": 0.0, "beats": 137},
+    "slow": {"per_beat": 0.0, "beats": 14}
+   },
+   "bre": {
+    "all": {"per_beat": 0.0, "beats": 100},
+    "fast": {"per_beat": 0.0, "beats": 39},
+    "mid": {"per_beat": 0.0, "beats": 45},
+    "slow": {"per_beat": 0.0, "beats": 16}
+   },
+   "chorus": {
+    "all": {"per_beat": 0.742, "beats": 3426},
+    "fast": {"per_beat": 0.749, "beats": 1485},
+    "mid": {"per_beat": 0.753, "beats": 1005},
+    "slow": {"per_beat": 0.779, "beats": 201},
+    "vfast": {"per_beat": 0.702, "beats": 734}
+   },
+   "dischord": {
+    "all": {"per_beat": 0.691, "beats": 4460},
+    "fast": {"per_beat": 0.68, "beats": 1888},
+    "mid": {"per_beat": 0.623, "beats": 1030},
+    "slow": {"per_beat": 0.919, "beats": 487},
+    "vfast": {"per_beat": 0.673, "beats": 1055}
+   },
+   "flare_fast": {
+    "all": {"per_beat": 0.075, "beats": 2595},
+    "fast": {"per_beat": 0.075, "beats": 1132},
+    "mid": {"per_beat": 0.072, "beats": 704},
+    "slow": {"per_beat": 0.035, "beats": 255},
+    "vfast": {"per_beat": 0.099, "beats": 504}
+   },
+   "flare_slow": {
+    "all": {"per_beat": 0.0, "beats": 111},
+    "fast": {"per_beat": 0.0, "beats": 23},
+    "mid": {"per_beat": 0.0, "beats": 54},
+    "slow": {"per_beat": 0.0, "beats": 8},
+    "vfast": {"per_beat": 0.0, "beats": 25}
+   },
+   "frenzy": {
+    "all": {"per_beat": 0.016, "beats": 706},
+    "fast": {"per_beat": 0.0, "beats": 266},
+    "mid": {"per_beat": 0.0, "beats": 148},
+    "slow": {"per_beat": 0.103, "beats": 29},
+    "vfast": {"per_beat": 0.03, "beats": 263}
+   },
+   "harmony": {
+    "all": {"per_beat": 0.006, "beats": 1110},
+    "fast": {"per_beat": 0.0, "beats": 559},
+    "mid": {"per_beat": 0.0, "beats": 355},
+    "slow": {"per_beat": 0.045, "beats": 156},
+    "vfast": {"per_beat": 0.0, "beats": 40}
+   },
+   "intro": {
+    "all": {"per_beat": 0.0, "beats": 72},
+    "fast": {"per_beat": 0.0, "beats": 44},
+    "slow": {"per_beat": 0.0, "beats": 28}
+   },
+   "loop_cool": {
+    "all": {"per_beat": 0.007, "beats": 2605},
+    "fast": {"per_beat": 0.002, "beats": 1241},
+    "mid": {"per_beat": 0.018, "beats": 890},
+    "slow": {"per_beat": 0.003, "beats": 316},
+    "vfast": {"per_beat": 0.0, "beats": 158}
+   },
+   "loop_warm": {
+    "all": {"per_beat": 0.005, "beats": 1318},
+    "fast": {"per_beat": 0.001, "beats": 849},
+    "mid": {"per_beat": 0.022, "beats": 225},
+    "slow": {"per_beat": 0.0, "beats": 173},
+    "vfast": {"per_beat": 0.0, "beats": 70}
+   },
+   "manual_cool": {
+    "all": {"per_beat": 0.523, "beats": 3194},
+    "fast": {"per_beat": 0.538, "beats": 1104},
+    "mid": {"per_beat": 0.51, "beats": 999},
+    "slow": {"per_beat": 0.569, "beats": 385},
+    "vfast": {"per_beat": 0.493, "beats": 706}
+   },
+   "manual_warm": {
+    "all": {"per_beat": 0.571, "beats": 5537},
+    "fast": {"per_beat": 0.58, "beats": 1986},
+    "mid": {"per_beat": 0.516, "beats": 1717},
+    "slow": {"per_beat": 0.907, "beats": 377},
+    "vfast": {"per_beat": 0.538, "beats": 1458}
+   },
+   "searchlights": {
+    "all": {"per_beat": 0.012, "beats": 5792},
+    "fast": {"per_beat": 0.005, "beats": 2396},
+    "mid": {"per_beat": 0.019, "beats": 1766},
+    "slow": {"per_beat": 0.01, "beats": 859},
+    "vfast": {"per_beat": 0.016, "beats": 772}
+   },
+   "silhouettes": {
+    "all": {"per_beat": 0.0, "beats": 211},
+    "fast": {"per_beat": 0.0, "beats": 11},
+    "mid": {"per_beat": 0.0, "beats": 150},
+    "slow": {"per_beat": 0.0, "beats": 35},
+    "vfast": {"per_beat": 0.0, "beats": 14}
+   },
+   "silhouettes_spot": {
+    "all": {"per_beat": 0.001, "beats": 2410},
+    "fast": {"per_beat": 0.0, "beats": 854},
+    "mid": {"per_beat": 0.002, "beats": 525},
+    "slow": {"per_beat": 0.0, "beats": 623},
+    "vfast": {"per_beat": 0.002, "beats": 409}
+   },
+   "stomp": {
+    "all": {"per_beat": 1.298, "beats": 518},
+    "fast": {"per_beat": 1.052, "beats": 186},
+    "mid": {"per_beat": 1.574, "beats": 142},
+    "slow": {"per_beat": 2.012, "beats": 89},
+    "vfast": {"per_beat": 0.729, "beats": 100}
+   },
+   "strobe_fast": {
+    "all": {"per_beat": 0.213, "beats": 370},
+    "fast": {"per_beat": 0.039, "beats": 127},
+    "mid": {"per_beat": 0.867, "beats": 71},
+    "slow": {"per_beat": 0.392, "beats": 15},
+    "vfast": {"per_beat": 0.038, "beats": 156}
+   },
+   "strobe_slow": {
+    "all": {"per_beat": 0.005, "beats": 210},
+    "fast": {"per_beat": 0.0, "beats": 66},
+    "mid": {"per_beat": 0.0, "beats": 104},
+    "slow": {"per_beat": 0.035, "beats": 28},
+    "vfast": {"per_beat": 0.0, "beats": 12}
+   },
+   "sweep": {
+    "all": {"per_beat": 0.004, "beats": 3738},
+    "fast": {"per_beat": 0.01, "beats": 1161},
+    "mid": {"per_beat": 0.001, "beats": 1126},
+    "slow": {"per_beat": 0.001, "beats": 750},
+    "vfast": {"per_beat": 0.003, "beats": 701}
+   },
+   "verse": {
+    "all": {"per_beat": 0.589, "beats": 3193},
+    "fast": {"per_beat": 0.579, "beats": 1649},
+    "mid": {"per_beat": 0.695, "beats": 675},
+    "slow": {"per_beat": 0.535, "beats": 19},
+    "vfast": {"per_beat": 0.525, "beats": 851}
+   }
+  },
+  "keyframe_gap_beats": {"0.0": 34, "0.25": 259, "0.5": 1579, "0.75": 198, "1.0": 4794, "1.25": 75, "1.5": 355, "1.75": 64, "2.0": 4345, "2.25": 60, "2.5": 72, "2.75": 18, "3.0": 214, "3.25": 9, "3.5": 46, "3.75": 13, "4.0": 589, "4.25": 8, "4.5": 23, "4.75": 2, "5.0": 85, "5.25": 4, "5.5": 7, "5.75": 4, "6.0": 64, "6.5": 1, "6.75": 1, "7.0": 29, "7.25": 2, "7.5": 2, "7.75": 4, "8.0": 28, "8.25": 1, "8.5": 4, "9.0": 10, "9.5": 4, "10.0": 14, "10.25": 1, "10.5": 3, "10.75": 1, "11.0": 14, "11.25": 1, "11.5": 3, "12.0": 18, "12.5": 2, "12.75": 1, "13.0": 12, "13.25": 1, "13.5": 1, "14.0": 3, "14.25": 1, "14.5": 2, "15.0": 8, "15.25": 2, "15.5": 11, "16.0": 248},
+  "keyframe_grid": {"on_beat": 10048, "off": 2135, "half_beat": 1251},
+  "strobe_and_blackout": {
+   "strobe_fast": {
+    "changes": 183,
+    "per_minute": 0.566,
+    "by_section": {"breakdown": 1, "bridge": 11, "chorus": 78, "intro": 16, "other": 1, "outro": 14, "prechorus": 4, "riff": 6, "solo": 25, "verse": 27},
+    "beats": {"n": 183, "min": 0.041, "p05": 0.042, "p10": 0.125, "p25": 0.495, "median": 1.5, "p75": 3.0, "p90": 3.868, "max": 16.0}
+   },
+   "strobe_slow": {
+    "changes": 111,
+    "per_minute": 0.343,
+    "by_section": {"breakdown": 2, "bridge": 6, "chorus": 24, "intro": 5, "other": 9, "outro": 11, "prechorus": 11, "riff": 11, "solo": 12, "verse": 20},
+    "beats": {"n": 111, "min": 0.25, "p05": 1.0, "p10": 1.0, "p25": 1.0, "median": 1.957, "p75": 2.0, "p90": 3.0, "max": 8.0}
+   },
+   "blackout_fast": {
+    "changes": 294,
+    "per_minute": 0.909,
+    "by_section": {"breakdown": 5, "bridge": 7, "chorus": 64, "intro": 72, "outro": 40, "prechorus": 2, "riff": 69, "solo": 11, "verse": 24},
+    "beats": {"n": 259, "min": 0.011, "p05": 0.015, "p10": 0.03, "p25": 0.032, "median": 0.208, "p75": 1.0, "p90": 2.25, "max": 29.094}
+   },
+   "blackout_slow": {
+    "changes": 15,
+    "per_minute": 0.046,
+    "by_section": {"breakdown": 1, "chorus": 3, "other": 1, "outro": 9, "solo": 1},
+    "beats": {"n": 1, "min": 3.75, "p05": 3.75, "p10": 3.75, "p25": 3.75, "median": 3.75, "p75": 3.75, "p90": 3.75, "max": 3.75}
+   },
+   "blackout_spot": {
+    "changes": 40,
+    "per_minute": 0.124,
+    "by_section": {"bridge": 3, "chorus": 22, "intro": 8, "prechorus": 3, "riff": 1, "verse": 3},
+    "beats": {"n": 40, "min": 0.042, "p05": 0.886, "p10": 1.0, "p25": 1.0, "median": 1.0, "p75": 4.977, "p90": 15.916, "max": 95.875}
+   }
+  }
+ },
+ "camera": {
+  "lineup": "shot_bg (the band without keys; a MIDI venue writes this lineup)",
+  "shot_beats_by_tempo": {
+   "all": {"n": 7874, "min": 0.25, "p05": 1.5, "p10": 2.0, "p25": 3.125, "median": 4.25, "p75": 6.75, "p90": 8.167, "max": 30.7},
+   "fast": {"n": 3095, "min": 0.756, "p05": 1.221, "p10": 2.014, "p25": 3.292, "median": 4.583, "p75": 7.0, "p90": 8.5, "max": 27.952},
+   "mid": {"n": 2412, "min": 0.25, "p05": 1.527, "p10": 2.0, "p25": 3.0, "median": 4.0, "p75": 6.0, "p90": 8.0, "max": 21.042},
+   "slow": {"n": 1099, "min": 0.25, "p05": 1.0, "p10": 1.554, "p25": 2.292, "median": 3.802, "p75": 5.0, "p90": 7.31, "max": 30.7},
+   "vfast": {"n": 1268, "min": 0.361, "p05": 2.038, "p10": 2.897, "p25": 3.996, "median": 5.453, "p75": 8.0, "p90": 9.423, "max": 23.042}
+  },
+  "shot_seconds_by_tempo": {
+   "all": {"n": 7874, "min": 0.125, "p05": 0.715, "p10": 0.987, "p25": 1.461, "median": 2.089, "p75": 3.005, "p90": 4.021, "max": 19.808},
+   "fast": {"n": 3095, "min": 0.315, "p05": 0.505, "p10": 0.871, "p25": 1.368, "median": 1.925, "p75": 2.95, "p90": 3.625, "max": 12.065},
+   "mid": {"n": 2412, "min": 0.147, "p05": 0.854, "p10": 1.093, "p25": 1.64, "median": 2.127, "p75": 3.093, "p90": 4.176, "max": 10.522},
+   "slow": {"n": 1099, "min": 0.208, "p05": 0.783, "p10": 1.135, "p25": 1.691, "median": 2.553, "p75": 3.669, "p90": 5.146, "max": 19.808},
+   "vfast": {"n": 1268, "min": 0.125, "p05": 0.721, "p10": 0.987, "p25": 1.338, "median": 1.891, "p75": 2.677, "p90": 3.276, "max": 7.991}
+  },
+  "shot_beats_by_section": {
+   "breakdown": {"n": 134, "min": 0.49, "p05": 1.077, "p10": 1.671, "p25": 2.09, "median": 4.0, "p75": 6.073, "p90": 8.0, "max": 12.666},
+   "bridge": {"n": 575, "min": 0.5, "p05": 1.132, "p10": 1.5, "p25": 2.929, "median": 4.0, "p75": 6.0, "p90": 8.0, "max": 19.249},
+   "chorus": {"n": 2355, "min": 0.75, "p05": 1.542, "p10": 2.016, "p25": 3.25, "median": 4.504, "p75": 6.792, "p90": 8.442, "max": 27.952},
+   "intro": {"n": 616, "min": 0.75, "p05": 1.833, "p10": 2.063, "p25": 3.17, "median": 4.125, "p75": 6.75, "p90": 8.0, "max": 16.0},
+   "other": {"n": 134, "min": 0.25, "p05": 1.0, "p10": 1.813, "p25": 3.0, "median": 4.0, "p75": 5.865, "p90": 8.263, "max": 17.75},
+   "outro": {"n": 568, "min": 0.354, "p05": 1.333, "p10": 1.974, "p25": 2.992, "median": 4.0, "p75": 6.0, "p90": 8.0, "max": 25.75},
+   "prechorus": {"n": 337, "min": 0.958, "p05": 2.0, "p10": 2.75, "p25": 3.542, "median": 4.459, "p75": 7.0, "p90": 8.425, "max": 19.875},
+   "riff": {"n": 322, "min": 0.458, "p05": 1.503, "p10": 2.0, "p25": 2.997, "median": 4.05, "p75": 6.0, "p90": 8.0, "max": 16.75},
+   "solo": {"n": 771, "min": 0.25, "p05": 1.0, "p10": 1.003, "p25": 2.917, "median": 4.0, "p75": 7.0, "p90": 8.502, "max": 30.7},
+   "verse": {"n": 2062, "min": 0.729, "p05": 1.979, "p10": 2.377, "p25": 3.458, "median": 4.519, "p75": 7.0, "p90": 8.123, "max": 21.0}
+  },
+  "group_share_by_section": {
+   "breakdown": {"d": 0.2516, "all": 0.1871, "directed": 0.1355, "front": 0.1161, "g": 0.0903, "v": 0.0903, "b": 0.071, "duo": 0.0581},
+   "bridge": {"d": 0.2009, "directed": 0.1379, "v": 0.1289, "duo": 0.1199, "g": 0.1199, "all": 0.1124, "front": 0.099, "b": 0.081},
+   "chorus": {"d": 0.1938, "directed": 0.1654, "v": 0.1612, "all": 0.1339, "duo": 0.1087, "g": 0.091, "front": 0.0868, "b": 0.0592},
+   "intro": {"all": 0.2412, "d": 0.2073, "g": 0.152, "directed": 0.1307, "front": 0.0817, "b": 0.0741, "duo": 0.0578, "v": 0.0553},
+   "other": {"d": 0.1923, "v": 0.1923, "all": 0.141, "directed": 0.141, "g": 0.1282, "front": 0.0897, "duo": 0.0769, "b": 0.0385},
+   "outro": {"d": 0.2056, "all": 0.19, "g": 0.1402, "directed": 0.1153, "front": 0.1028, "v": 0.0919, "duo": 0.0903, "b": 0.0639},
+   "prechorus": {"v": 0.2061, "d": 0.1603, "directed": 0.1425, "all": 0.1323, "duo": 0.1247, "front": 0.1018, "g": 0.0789, "b": 0.0534},
+   "riff": {"d": 0.2468, "all": 0.1532, "directed": 0.1532, "g": 0.1455, "b": 0.0987, "duo": 0.0857, "front": 0.0623, "v": 0.0545},
+   "solo": {"g": 0.2604, "d": 0.2177, "directed": 0.1772, "all": 0.1185, "duo": 0.0747, "front": 0.0662, "b": 0.0598, "v": 0.0256},
+   "verse": {"v": 0.2682, "d": 0.1379, "duo": 0.1306, "directed": 0.113, "all": 0.1079, "front": 0.0963, "g": 0.0941, "b": 0.052}
+  },
+  "group_share_by_tempo": {
+   "fast": {"d": 0.1998, "directed": 0.1407, "v": 0.1365, "all": 0.1283, "g": 0.1266, "duo": 0.1173, "front": 0.0864, "b": 0.0644},
+   "mid": {"d": 0.1764, "v": 0.1705, "all": 0.1477, "directed": 0.1431, "g": 0.1154, "duo": 0.0958, "front": 0.0905, "b": 0.0607},
+   "slow": {"v": 0.1735, "d": 0.1665, "all": 0.1511, "directed": 0.1419, "g": 0.1303, "front": 0.0995, "duo": 0.0779, "b": 0.0594},
+   "vfast": {"d": 0.19, "v": 0.154, "directed": 0.1473, "all": 0.1387, "g": 0.116, "duo": 0.112, "front": 0.082, "b": 0.06}
+  },
+  "group_share_by_playing": {
+   "bd": {"d": 0.3846, "b": 0.3462, "all": 0.2179, "front": 0.0513, "n": 78},
+   "bdg": {"d": 0.3319, "g": 0.2349, "all": 0.1634, "b": 0.1055, "duo": 0.0885, "front": 0.073, "v": 0.0027, "n": 2588},
+   "bdgv": {"v": 0.2846, "duo": 0.1599, "d": 0.1595, "all": 0.1388, "front": 0.1151, "g": 0.0869, "b": 0.0552, "n": 4258},
+   "bdv": {"v": 0.4, "d": 0.1349, "front": 0.1302, "duo": 0.1209, "all": 0.0791, "b": 0.0791, "g": 0.0558, "n": 215},
+   "bg": {"all": 0.3171, "g": 0.3171, "b": 0.1463, "front": 0.122, "d": 0.0732, "duo": 0.0244, "n": 41},
+   "bv": {"all": 0.3214, "v": 0.2857, "front": 0.1429, "b": 0.1071, "g": 0.0714, "d": 0.0357, "duo": 0.0357, "n": 28},
+   "d": {"d": 0.6812, "all": 0.2319, "front": 0.087, "n": 69},
+   "dg": {"d": 0.3141, "g": 0.2949, "all": 0.2372, "front": 0.141, "b": 0.0064, "duo": 0.0064, "n": 156},
+   "dgv": {"v": 0.3813, "front": 0.1511, "d": 0.1295, "duo": 0.1223, "g": 0.1223, "all": 0.0719, "b": 0.0216, "n": 139},
+   "dv": {"v": 0.3333, "front": 0.2, "d": 0.1833, "all": 0.1167, "g": 0.0833, "duo": 0.05, "b": 0.0333, "n": 60},
+   "g": {"g": 0.6173, "all": 0.2469, "front": 0.1358, "n": 81},
+   "gv": {"v": 0.4815, "g": 0.1852, "all": 0.1481, "front": 0.1111, "duo": 0.0741, "n": 27},
+   "none": {"all": 0.8889, "front": 0.0684, "duo": 0.0256, "b": 0.0085, "d": 0.0085, "n": 117},
+   "v": {"v": 0.4615, "front": 0.2436, "all": 0.1538, "b": 0.0385, "d": 0.0385, "g": 0.0385, "duo": 0.0256, "n": 78}
+  },
+  "distance_share_by_group": {
+   "all": {"far": 0.6065, "near": 0.2835, "behind": 0.11},
+   "b": {"near": 0.6429, "closeup": 0.3258, "behind": 0.0314},
+   "d": {"near": 0.7289, "closeup": 0.1994, "behind": 0.0717},
+   "duo": {"near": 0.8946, "behind": 0.1054},
+   "front": {"near": 0.7925, "behind": 0.2075},
+   "g": {"near": 0.5786, "closeup": 0.3631, "behind": 0.0583},
+   "v": {"closeup": 0.5807, "near": 0.4103, "behind": 0.009}
+  },
+  "focus_given_playing": {"bass": 0.1664, "drums": 0.228, "guitar": 0.2427, "vocals": 0.4217},
+  "single_part_shot_on_silent_part": {"active": 0.9904, "inactive": 0.0096},
+  "cut_grid": {
+   "grid": {"on_bar": 1896, "off": 1204, "on_beat": 1078, "half_beat": 565},
+   "lead": {"off": 2718, "half_beat": 650, "on_beat": 554, "on_bar": 533}
+  },
+  "same_frame_cuts_dropped": 26,
+  "cut_at_section_start": {"within": 8133, "at_start": 1065},
+  "shots": {"coop_d_near": 1261, "coop_v_closeup": 835, "coop_all_far": 783, "coop_g_near": 655, "coop_front_near": 653, "coop_v_near": 590, "coop_b_near": 369, "coop_all_near": 366, "coop_g_closeup_hand": 329, "coop_bg_near": 308, "coop_d_closeup_hand": 294, "coop_gv_near": 292, "coop_bv_near": 264, "directed_vocals_cam_pt": 179, "coop_front_behind": 171, "directed_guitar_cls": 161, "coop_all_behind": 142, "directed_vocals_cls": 142, "coop_d_behind": 124, "directed_crowd": 119, "directed_duo_bass": 110, "coop_b_closeup_hand": 96, "coop_b_closeup_head": 91, "directed_duo_gb": 88, "coop_g_closeup_head": 82, "directed_all_cam": 80, "coop_g_behind": 66, "directed_vocals": 65, "directed_all_lt": 57, "coop_d_closeup_head": 51, "directed_guitar_cam_pt": 48, "coop_bg_behind": 46, "directed_duo_guitar": 42, "directed_all": 40, "directed_guitar": 39, "directed_drums_lt": 37, "directed_bass_cls": 32, "coop_bv_behind": 29, "coop_gv_behind": 27, "directed_bass_cam": 21, "coop_b_behind": 18, "directed_drums_kd": 15, "coop_v_behind": 13, "directed_bass": 10, "directed_duo_drums": 10, "directed_drums": 8, "directed_vocals_cam_pr": 6, "directed_drums_pnt": 5, "directed_brej": 4, "directed_all_yeah": 3, "directed_guitar_cam_pr": 2, "coop_bd_near": 1, "coop_dv_near": 1, "directed_crowd_b": 1},
+  "directed": {
+   "per_minute": 4.091,
+   "per_song": {"n": 83, "min": 0.0, "p05": 8.0, "p10": 9.0, "p25": 11.0, "median": 15.0, "p75": 20.0, "p90": 24.0, "max": 35.0},
+   "names": {"directed_vocals_cam_pt": 179, "directed_guitar_cls": 161, "directed_vocals_cls": 142, "directed_crowd": 119, "directed_duo_bass": 110, "directed_duo_gb": 88, "directed_all_cam": 80, "directed_vocals": 65, "directed_all_lt": 57, "directed_guitar_cam_pt": 48, "directed_duo_guitar": 42, "directed_all": 40, "directed_guitar": 39, "directed_drums_lt": 37, "directed_bass_cls": 32, "directed_bass_cam": 21, "directed_drums_kd": 15, "directed_bass": 10, "directed_duo_drums": 10, "directed_drums": 8, "directed_vocals_cam_pr": 6, "directed_drums_pnt": 5, "directed_brej": 4, "directed_all_yeah": 3, "directed_guitar_cam_pr": 2, "directed_crowd_b": 1},
+   "by_section": {
+    "breakdown": {"directed_crowd": 3, "directed_drums_lt": 3, "directed_all": 2, "directed_bass_cls": 2, "directed_guitar": 2, "directed_guitar_cls": 2, "directed_all_lt": 1, "directed_bass_cam": 1, "directed_duo_bass": 1, "directed_duo_gb": 1, "directed_guitar_cam_pt": 1, "directed_vocals": 1, "directed_vocals_cls": 1},
+    "bridge": {"directed_vocals_cls": 18, "directed_crowd": 13, "directed_duo_bass": 9, "directed_vocals_cam_pt": 8, "directed_all_lt": 7, "directed_duo_gb": 7, "directed_all_cam": 5, "directed_guitar_cls": 5, "directed_drums_lt": 4, "directed_guitar_cam_pt": 4, "directed_duo_guitar": 3, "directed_all": 2, "directed_bass": 2, "directed_vocals": 2, "directed_bass_cls": 1, "directed_guitar": 1, "directed_vocals_cam_pr": 1},
+    "chorus": {"directed_vocals_cam_pt": 79, "directed_all_cam": 58, "directed_vocals_cls": 58, "directed_duo_bass": 56, "directed_crowd": 33, "directed_duo_gb": 31, "directed_vocals": 27, "directed_all": 23, "directed_duo_guitar": 17, "directed_all_lt": 16, "directed_guitar_cls": 16, "directed_guitar": 12, "directed_bass_cam": 8, "directed_duo_drums": 7, "directed_bass": 5, "directed_guitar_cam_pt": 5, "directed_drums_lt": 4, "directed_vocals_cam_pr": 4, "directed_bass_cls": 3, "directed_drums_pnt": 3, "directed_drums_kd": 2},
+    "intro": {"directed_guitar_cls": 31, "directed_drums_lt": 13, "directed_crowd": 12, "directed_bass_cls": 9, "directed_all_lt": 8, "directed_drums": 6, "directed_drums_kd": 5, "directed_duo_gb": 5, "directed_vocals_cls": 4, "directed_vocals": 3, "directed_bass_cam": 2, "directed_guitar": 2, "directed_all_yeah": 1, "directed_crowd_b": 1, "directed_guitar_cam_pt": 1, "directed_vocals_cam_pt": 1},
+    "other": {"directed_duo_gb": 4, "directed_vocals_cam_pt": 4, "directed_crowd": 3, "directed_guitar_cls": 3, "directed_all": 1, "directed_all_cam": 1, "directed_all_lt": 1, "directed_all_yeah": 1, "directed_bass_cls": 1, "directed_drums_lt": 1, "directed_guitar_cam_pt": 1, "directed_vocals": 1},
+    "outro": {"directed_vocals_cls": 9, "directed_crowd": 8, "directed_duo_gb": 8, "directed_vocals_cam_pt": 7, "directed_all_lt": 5, "directed_vocals": 5, "directed_brej": 4, "directed_duo_bass": 4, "directed_duo_guitar": 4, "directed_all": 3, "directed_all_cam": 3, "directed_drums_lt": 3, "directed_guitar_cam_pt": 3, "directed_bass_cam": 2, "directed_bass_cls": 2, "directed_guitar_cls": 2, "directed_bass": 1, "directed_drums_pnt": 1},
+    "prechorus": {"directed_duo_bass": 11, "directed_vocals_cls": 10, "directed_guitar_cls": 6, "directed_crowd": 5, "directed_vocals": 5, "directed_duo_guitar": 4, "directed_vocals_cam_pt": 4, "directed_all": 3, "directed_all_lt": 3, "directed_all_cam": 2, "directed_all_yeah": 1, "directed_duo_gb": 1, "directed_guitar": 1},
+    "riff": {"directed_guitar_cls": 16, "directed_duo_gb": 9, "directed_crowd": 6, "directed_drums_kd": 5, "directed_all_lt": 3, "directed_bass_cls": 3, "directed_drums_lt": 3, "directed_guitar_cam_pt": 3, "directed_vocals_cam_pt": 3, "directed_guitar": 2, "directed_vocals_cls": 2, "directed_all_cam": 1, "directed_bass_cam": 1, "directed_duo_bass": 1, "directed_duo_guitar": 1},
+    "solo": {"directed_guitar_cls": 54, "directed_guitar_cam_pt": 29, "directed_duo_gb": 20, "directed_crowd": 17, "directed_guitar": 16, "directed_all_lt": 5, "directed_all_cam": 4, "directed_vocals": 4, "directed_drums_lt": 3, "directed_duo_bass": 3, "directed_all": 2, "directed_bass_cam": 2, "directed_bass_cls": 2, "directed_duo_guitar": 2, "directed_guitar_cam_pr": 2, "directed_vocals_cls": 1},
+    "verse": {"directed_vocals_cam_pt": 73, "directed_vocals_cls": 39, "directed_guitar_cls": 26, "directed_duo_bass": 25, "directed_crowd": 19, "directed_vocals": 17, "directed_duo_guitar": 11, "directed_bass_cls": 9, "directed_all_lt": 8, "directed_all_cam": 6, "directed_bass_cam": 5, "directed_all": 4, "directed_drums_kd": 3, "directed_drums_lt": 3, "directed_duo_drums": 3, "directed_guitar": 3, "directed_bass": 2, "directed_drums": 2, "directed_duo_gb": 2, "directed_drums_pnt": 1, "directed_guitar_cam_pt": 1, "directed_vocals_cam_pr": 1}
+   },
+   "where": {"total": 1324, "overdrive": 638, "section_start": 245, "in_solo": 158, "last_section": 92, "song_start": 39, "song_end": 17, "big_rock_ending": 4},
+   "beats": {"n": 1324, "min": 0.063, "p05": 0.125, "p10": 0.163, "p25": 0.208, "median": 0.292, "p75": 1.573, "p90": 4.96, "max": 17.75},
+   "gap_beats": {"n": 1242, "min": 2.0, "p05": 6.213, "p10": 8.065, "p25": 13.143, "median": 22.25, "p75": 38.479, "p90": 59.313, "max": 208.001}
+  }
+ },
+ "postproc": {
+  "beat_share_by_section": {
+   "breakdown": {"ProFilm_a.pp": 0.4644, "video_trails.pp": 0.1253, "contrast_a.pp": 0.0659, "film_contrast.pp": 0.0584, "video_a.pp": 0.0553, "desat_blue.pp": 0.0457, "film_b+w.pp": 0.0433, "none": 0.032, "space_woosh.pp": 0.0298, "photo_negative.pp": 0.0219, "ProFilm_mirror_a.pp": 0.0155, "photocopy.pp": 0.0121, "film_contrast_red.pp": 0.0118, "video_security.pp": 0.0103, "horror_movie_special.pp": 0.0084, "film_16mm.pp": 0.0},
+   "bridge": {"ProFilm_a.pp": 0.5648, "bloom.pp": 0.0914, "posterize.pp": 0.0707, "desat_blue.pp": 0.0451, "video_security.pp": 0.0379, "film_contrast.pp": 0.0364, "film_contrast_red.pp": 0.0305, "film_16mm.pp": 0.0222, "clean_trails.pp": 0.0165, "ProFilm_mirror_a.pp": 0.0136, "photocopy.pp": 0.0124, "film_contrast_blue.pp": 0.0118, "none": 0.0103, "ProFilm_psychedelic_blue_red.pp": 0.0069, "film_contrast_green.pp": 0.0066, "contrast_a.pp": 0.0059, "video_a.pp": 0.0058, "video_trails.pp": 0.0042, "ProFilm_b.pp": 0.0038, "bright.pp": 0.0029, "photo_negative.pp": 0.0003, "film_blue_filter.pp": 0.0001},
+   "chorus": {"ProFilm_a.pp": 0.7477, "film_contrast_red.pp": 0.0456, "film_contrast.pp": 0.0421, "bloom.pp": 0.0269, "clean_trails.pp": 0.0203, "shitty_tv.pp": 0.0184, "photocopy.pp": 0.0173, "film_contrast_blue.pp": 0.0158, "film_blue_filter.pp": 0.0121, "flicker_trails.pp": 0.0107, "film_16mm.pp": 0.0091, "contrast_a.pp": 0.0071, "video_a.pp": 0.0066, "ProFilm_b.pp": 0.0059, "desat_blue.pp": 0.004, "video.pp": 0.0038, "space_woosh.pp": 0.0029, "none": 0.0025, "bright.pp": 0.001, "ProFilm_psychedelic_blue_red.pp": 0.0003, "posterize.pp": 0.0, "video_security.pp": 0.0, "photo_negative.pp": 0.0},
+   "intro": {"ProFilm_a.pp": 0.723, "contrast_a.pp": 0.0528, "flicker_trails.pp": 0.0344, "photocopy.pp": 0.0223, "film_silvertone.pp": 0.0212, "desat_blue.pp": 0.0195, "film_contrast_red.pp": 0.0162, "film_contrast_blue.pp": 0.0156, "bright.pp": 0.0131, "shitty_tv.pp": 0.0104, "film_contrast_green.pp": 0.01, "video_a.pp": 0.0095, "ProFilm_mirror_a.pp": 0.0094, "film_16mm.pp": 0.0092, "none": 0.0078, "photo_negative.pp": 0.0056, "posterize.pp": 0.005, "video_security.pp": 0.0047, "horror_movie_special.pp": 0.0042, "clean_trails.pp": 0.0028, "space_woosh.pp": 0.0012, "desat_posterize_trails.pp": 0.0011, "ProFilm_b.pp": 0.0009, "film_blue_filter.pp": 0.0001, "bloom.pp": 0.0001, "film_contrast.pp": 0.0},
+   "other": {"ProFilm_a.pp": 0.6543, "film_contrast.pp": 0.064, "ProFilm_b.pp": 0.0481, "film_contrast_blue.pp": 0.0481, "video_a.pp": 0.0466, "bloom.pp": 0.0361, "space_woosh.pp": 0.0361, "desat_blue.pp": 0.0241, "film_contrast_red.pp": 0.0241, "clean_trails.pp": 0.0134, "photocopy.pp": 0.0036, "none": 0.0015, "video_trails.pp": 0.0},
+   "outro": {"ProFilm_a.pp": 0.5472, "video_trails.pp": 0.1054, "film_contrast.pp": 0.0634, "photo_negative.pp": 0.0458, "film_contrast_red.pp": 0.0317, "posterize.pp": 0.0275, "clean_trails.pp": 0.0215, "bloom.pp": 0.0201, "contrast_a.pp": 0.0192, "film_16mm.pp": 0.0141, "shitty_tv.pp": 0.0126, "desat_posterize_trails.pp": 0.0116, "film_contrast_blue.pp": 0.0108, "horror_movie_special.pp": 0.0098, "ProFilm_b.pp": 0.0091, "film_contrast_green.pp": 0.0089, "photocopy.pp": 0.0074, "video_security.pp": 0.007, "bright.pp": 0.0069, "none": 0.0065, "desat_blue.pp": 0.0052, "film_b+w.pp": 0.0047, "ProFilm_psychedelic_blue_red.pp": 0.0011, "space_woosh.pp": 0.001, "video_a.pp": 0.0008, "film_blue_filter.pp": 0.0007},
+   "prechorus": {"ProFilm_a.pp": 0.863, "posterize.pp": 0.0392, "bloom.pp": 0.0392, "film_contrast_red.pp": 0.0213, "clean_trails.pp": 0.0174, "photocopy.pp": 0.0091, "horror_movie_special.pp": 0.0045, "film_16mm.pp": 0.0038, "film_blue_filter.pp": 0.0011, "none": 0.0008, "film_contrast.pp": 0.0005, "bright.pp": 0.0, "film_contrast_blue.pp": 0.0, "desat_blue.pp": 0.0},
+   "riff": {"ProFilm_a.pp": 0.4009, "contrast_a.pp": 0.1656, "photocopy.pp": 0.1034, "bloom.pp": 0.082, "film_contrast_red.pp": 0.0571, "video_a.pp": 0.0359, "ProFilm_b.pp": 0.0283, "photo_negative.pp": 0.027, "film_contrast.pp": 0.027, "film_silvertone.pp": 0.0213, "flicker_trails.pp": 0.0179, "film_16mm.pp": 0.011, "film_contrast_blue.pp": 0.0091, "none": 0.009, "video_security.pp": 0.0022, "clean_trails.pp": 0.0021, "desat_blue.pp": 0.0001, "film_blue_filter.pp": 0.0},
+   "solo": {"ProFilm_a.pp": 0.6256, "clean_trails.pp": 0.0837, "film_contrast_red.pp": 0.078, "bloom.pp": 0.0475, "ProFilm_psychedelic_blue_red.pp": 0.0244, "video_trails.pp": 0.024, "film_16mm.pp": 0.0228, "photocopy.pp": 0.0218, "film_contrast_green.pp": 0.0138, "film_contrast.pp": 0.0119, "shitty_tv.pp": 0.0116, "video.pp": 0.0066, "photo_negative.pp": 0.006, "contrast_a.pp": 0.005, "film_contrast_blue.pp": 0.0048, "bright.pp": 0.0043, "video_a.pp": 0.0027, "none": 0.0025, "space_woosh.pp": 0.002, "desat_blue.pp": 0.0007, "posterize.pp": 0.0004, "ProFilm_b.pp": 0.0},
+   "verse": {"ProFilm_a.pp": 0.761, "film_16mm.pp": 0.0409, "desat_blue.pp": 0.0404, "ProFilm_b.pp": 0.0227, "contrast_a.pp": 0.0162, "film_contrast_red.pp": 0.0155, "film_contrast_blue.pp": 0.0145, "flicker_trails.pp": 0.0132, "video_security.pp": 0.0119, "none": 0.0086, "desat_posterize_trails.pp": 0.0083, "bloom.pp": 0.0068, "film_blue_filter.pp": 0.0064, "video_a.pp": 0.0061, "posterize.pp": 0.0058, "clean_trails.pp": 0.0044, "space_woosh.pp": 0.0037, "film_contrast.pp": 0.0028, "film_b+w.pp": 0.0028, "horror_movie_special.pp": 0.0018, "video_bw.pp": 0.0017, "shitty_tv.pp": 0.0014, "photocopy.pp": 0.0013, "bright.pp": 0.0009, "photo_negative.pp": 0.0009, "film_contrast_green.pp": 0.0, "film_silvertone.pp": 0.0}
+  },
+  "changes_by_section": {
+   "breakdown": {"none": 30, "photo_negative.pp": 14, "ProFilm_a.pp": 13, "ProFilm_mirror_a.pp": 10, "video_a.pp": 6, "photocopy.pp": 4, "film_contrast_red.pp": 3, "horror_movie_special.pp": 3, "film_contrast.pp": 2, "video_trails.pp": 2, "contrast_a.pp": 1, "film_b+w.pp": 1, "video_security.pp": 1},
+   "bridge": {"ProFilm_a.pp": 29, "none": 26, "video_security.pp": 10, "film_contrast.pp": 6, "photocopy.pp": 6, "bloom.pp": 5, "clean_trails.pp": 5, "desat_blue.pp": 4, "film_contrast_green.pp": 4, "ProFilm_b.pp": 3, "ProFilm_mirror_a.pp": 3, "bright.pp": 3, "film_contrast_red.pp": 3, "video_a.pp": 3, "film_contrast_blue.pp": 2, "video_trails.pp": 2, "contrast_a.pp": 1, "film_16mm.pp": 1, "film_blue_filter.pp": 1, "photo_negative.pp": 1},
+   "chorus": {"ProFilm_a.pp": 81, "space_woosh.pp": 44, "film_contrast_blue.pp": 39, "none": 29, "film_contrast_red.pp": 25, "film_contrast.pp": 19, "clean_trails.pp": 17, "contrast_a.pp": 14, "flicker_trails.pp": 14, "photocopy.pp": 9, "ProFilm_psychedelic_blue_red.pp": 8, "film_blue_filter.pp": 8, "film_16mm.pp": 7, "shitty_tv.pp": 7, "video_a.pp": 7, "desat_blue.pp": 6, "bloom.pp": 5, "bright.pp": 3, "video.pp": 2, "photo_negative.pp": 1, "posterize.pp": 1, "video_security.pp": 1},
+   "intro": {"none": 45, "ProFilm_a.pp": 38, "contrast_a.pp": 15, "video_a.pp": 11, "flicker_trails.pp": 6, "film_silvertone.pp": 5, "photo_negative.pp": 5, "bright.pp": 4, "desat_blue.pp": 4, "film_contrast_red.pp": 4, "photocopy.pp": 4, "film_contrast_blue.pp": 3, "shitty_tv.pp": 3, "ProFilm_b.pp": 2, "ProFilm_mirror_a.pp": 2, "film_16mm.pp": 2, "film_contrast_green.pp": 2, "video_security.pp": 2, "bloom.pp": 1, "clean_trails.pp": 1, "desat_posterize_trails.pp": 1, "film_blue_filter.pp": 1, "horror_movie_special.pp": 1, "posterize.pp": 1, "space_woosh.pp": 1},
+   "other": {"ProFilm_a.pp": 7, "space_woosh.pp": 7, "clean_trails.pp": 4, "film_contrast.pp": 2, "film_contrast_red.pp": 2, "bloom.pp": 1, "desat_blue.pp": 1, "photocopy.pp": 1, "video_a.pp": 1, "video_trails.pp": 1},
+   "outro": {"ProFilm_a.pp": 46, "none": 25, "film_contrast_red.pp": 8, "space_woosh.pp": 8, "ProFilm_psychedelic_blue_red.pp": 7, "contrast_a.pp": 7, "film_16mm.pp": 7, "ProFilm_b.pp": 6, "video_security.pp": 6, "clean_trails.pp": 5, "photo_negative.pp": 5, "film_contrast_green.pp": 4, "horror_movie_special.pp": 4, "photocopy.pp": 4, "desat_blue.pp": 3, "film_contrast_blue.pp": 3, "bright.pp": 2, "film_contrast.pp": 2, "posterize.pp": 2, "shitty_tv.pp": 2, "video_trails.pp": 2, "bloom.pp": 1, "desat_posterize_trails.pp": 1, "film_b+w.pp": 1, "film_blue_filter.pp": 1, "video_a.pp": 1},
+   "prechorus": {"ProFilm_a.pp": 14, "clean_trails.pp": 6, "photocopy.pp": 4, "film_contrast_red.pp": 3, "bloom.pp": 2, "bright.pp": 2, "film_contrast.pp": 2, "film_contrast_blue.pp": 2, "horror_movie_special.pp": 2, "none": 2, "posterize.pp": 1},
+   "riff": {"ProFilm_a.pp": 36, "none": 27, "photo_negative.pp": 21, "contrast_a.pp": 16, "photocopy.pp": 10, "ProFilm_b.pp": 4, "film_contrast_red.pp": 4, "flicker_trails.pp": 4, "video_a.pp": 4, "bloom.pp": 2, "film_16mm.pp": 2, "film_silvertone.pp": 2, "clean_trails.pp": 1, "film_contrast.pp": 1, "video_security.pp": 1},
+   "solo": {"ProFilm_a.pp": 46, "ProFilm_psychedelic_blue_red.pp": 30, "clean_trails.pp": 25, "film_contrast_red.pp": 17, "none": 15, "photocopy.pp": 14, "contrast_a.pp": 11, "film_contrast_green.pp": 10, "space_woosh.pp": 8, "film_contrast_blue.pp": 6, "photo_negative.pp": 6, "bloom.pp": 5, "bright.pp": 3, "video_trails.pp": 3, "film_16mm.pp": 2, "film_contrast.pp": 2, "video_a.pp": 2, "desat_blue.pp": 1, "shitty_tv.pp": 1, "video.pp": 1},
+   "verse": {"ProFilm_a.pp": 107, "none": 91, "film_16mm.pp": 21, "video_security.pp": 21, "contrast_a.pp": 16, "film_contrast_red.pp": 12, "desat_blue.pp": 11, "video_a.pp": 8, "clean_trails.pp": 7, "space_woosh.pp": 7, "video_bw.pp": 7, "film_blue_filter.pp": 6, "film_contrast_blue.pp": 6, "photo_negative.pp": 6, "photocopy.pp": 6, "horror_movie_special.pp": 5, "ProFilm_b.pp": 4, "bloom.pp": 4, "bright.pp": 4, "flicker_trails.pp": 3, "posterize.pp": 3, "desat_posterize_trails.pp": 2, "film_contrast.pp": 2, "film_b+w.pp": 1, "film_silvertone.pp": 1, "shitty_tv.pp": 1}
+  },
+  "changes_per_minute": {"n": 83, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 3.835, "p75": 7.929, "p90": 13.024, "max": 31.711},
+  "blend_beats": {"n": 1654, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 1.0, "p90": 4.125, "max": 97.0},
+  "cut_share": 0.712,
+  "held_beats": {
+   "ProFilm_a.pp": {"n": 389, "min": 0.0, "p05": 0.794, "p10": 1.617, "p25": 3.958, "median": 11.563, "p75": 51.999, "p90": 96.498, "max": 386.918},
+   "ProFilm_b.pp": {"n": 19, "min": 1.625, "p05": 2.075, "p10": 2.492, "p25": 3.563, "median": 6.133, "p75": 8.438, "p90": 95.8, "max": 96.0},
+   "ProFilm_mirror_a.pp": {"n": 15, "min": 0.438, "p05": 0.467, "p10": 0.479, "p25": 0.828, "median": 1.448, "p75": 2.599, "p90": 19.08, "max": 31.53},
+   "ProFilm_psychedelic_blue_red.pp": {"n": 37, "min": 0.431, "p05": 0.504, "p10": 0.993, "p25": 1.0, "median": 1.003, "p75": 2.0, "p90": 13.45, "max": 20.518},
+   "bloom.pp": {"n": 25, "min": 8.626, "p05": 15.917, "p10": 16.0, "p25": 24.0, "median": 32.0, "p75": 64.002, "p90": 80.125, "max": 152.001},
+   "bright.pp": {"n": 21, "min": 0.042, "p05": 0.229, "p10": 0.292, "p25": 1.875, "median": 2.75, "p75": 6.408, "p90": 15.375, "max": 19.25},
+   "clean_trails.pp": {"n": 71, "min": 0.0, "p05": 1.458, "p10": 1.982, "p25": 2.0, "median": 6.75, "p75": 10.533, "p90": 32.0, "max": 64.0},
+   "contrast_a.pp": {"n": 81, "min": 0.083, "p05": 0.125, "p10": 0.652, "p25": 3.292, "median": 7.199, "p75": 9.583, "p90": 16.094, "max": 95.875},
+   "desat_blue.pp": {"n": 29, "min": 0.385, "p05": 1.0, "p10": 2.4, "p25": 6.0, "median": 24.0, "p75": 39.125, "p90": 60.0, "max": 64.0},
+   "desat_posterize_trails.pp": {"n": 4, "min": 3.583, "p05": 7.371, "p10": 11.158, "p25": 22.521, "median": 37.813, "p75": 51.094, "p90": 58.837, "max": 64.0},
+   "film_16mm.pp": {"n": 42, "min": 0.373, "p05": 2.0, "p10": 2.0, "p25": 3.177, "median": 10.448, "p75": 28.584, "p90": 63.375, "max": 84.0},
+   "film_b+w.pp": {"n": 3, "min": 13.128, "p05": 14.844, "p10": 16.561, "p25": 21.71, "median": 30.292, "p75": 30.542, "p90": 30.692, "max": 30.792},
+   "film_blue_filter.pp": {"n": 16, "min": 0.208, "p05": 0.333, "p10": 3.458, "p25": 6.844, "median": 8.0, "p75": 10.446, "p90": 32.208, "max": 72.875},
+   "film_contrast.pp": {"n": 38, "min": 0.324, "p05": 0.931, "p10": 1.35, "p25": 7.852, "median": 25.146, "p75": 39.768, "p90": 58.1, "max": 104.375},
+   "film_contrast_blue.pp": {"n": 61, "min": 0.25, "p05": 0.5, "p10": 0.75, "p25": 0.75, "median": 1.5, "p75": 10.0, "p90": 31.667, "max": 50.0},
+   "film_contrast_green.pp": {"n": 20, "min": 0.625, "p05": 0.978, "p10": 1.0, "p25": 1.003, "median": 4.167, "p75": 8.094, "p90": 15.863, "max": 31.0},
+   "film_contrast_red.pp": {"n": 80, "min": 0.073, "p05": 0.125, "p10": 0.5, "p25": 6.0, "median": 8.014, "p75": 19.938, "p90": 48.0, "max": 168.0},
+   "film_silvertone.pp": {"n": 8, "min": 0.458, "p05": 1.173, "p10": 1.887, "p25": 2.531, "median": 10.625, "p75": 25.531, "p90": 32.0, "max": 32.0},
+   "flicker_trails.pp": {"n": 27, "min": 0.167, "p05": 0.433, "p10": 0.436, "p25": 0.473, "median": 3.927, "p75": 23.896, "p90": 33.981, "max": 96.09},
+   "horror_movie_special.pp": {"n": 15, "min": 1.875, "p05": 1.962, "p10": 2.0, "p25": 3.229, "median": 3.865, "p75": 4.458, "p90": 10.058, "max": 15.375},
+   "none": {"n": 289, "min": 0.008, "p05": 0.105, "p10": 0.177, "p25": 0.251, "median": 0.459, "p75": 0.75, "p90": 1.458, "max": 27.999},
+   "photo_negative.pp": {"n": 59, "min": 0.031, "p05": 0.083, "p10": 0.125, "p25": 0.375, "median": 2.0, "p75": 3.125, "p90": 5.908, "max": 67.0},
+   "photocopy.pp": {"n": 61, "min": 0.052, "p05": 0.053, "p10": 0.053, "p25": 2.0, "median": 4.542, "p75": 13.208, "p90": 32.081, "max": 64.036},
+   "posterize.pp": {"n": 8, "min": 16.0, "p05": 18.8, "p10": 21.6, "p25": 27.937, "median": 32.379, "p75": 47.525, "p90": 95.316, "max": 205.719},
+   "shitty_tv.pp": {"n": 14, "min": 0.75, "p05": 0.804, "p10": 1.17, "p25": 15.901, "median": 31.937, "p75": 39.086, "p90": 46.779, "max": 57.375},
+   "space_woosh.pp": {"n": 75, "min": 0.25, "p05": 0.25, "p10": 0.25, "p25": 0.25, "median": 1.0, "p75": 2.062, "p90": 5.206, "max": 21.5},
+   "video.pp": {"n": 3, "min": 16.0, "p05": 17.1, "p10": 18.2, "p25": 21.5, "median": 27.0, "p75": 29.5, "p90": 31.0, "max": 32.0},
+   "video_a.pp": {"n": 43, "min": 0.842, "p05": 1.308, "p10": 1.392, "p25": 1.754, "median": 4.75, "p75": 7.958, "p90": 22.2, "max": 40.631},
+   "video_bw.pp": {"n": 7, "min": 2.5, "p05": 2.531, "p10": 2.562, "p25": 2.635, "median": 2.667, "p75": 2.875, "p90": 2.983, "max": 3.083},
+   "video_security.pp": {"n": 41, "min": 1.208, "p05": 1.292, "p10": 1.333, "p25": 2.542, "median": 2.708, "p75": 4.031, "p90": 13.988, "max": 62.912},
+   "video_trails.pp": {"n": 10, "min": 0.002, "p05": 1.801, "p10": 3.6, "p25": 8.699, "median": 27.979, "p75": 55.464, "p90": 103.664, "max": 219.5}
+  },
+  "where": {"other": 788, "on_bar": 439, "at_section_start": 427},
+  "midi_expressible": ["ProFilm_a.pp", "ProFilm_b.pp", "ProFilm_mirror_a.pp", "contrast_a.pp", "film_16mm.pp", "film_blue_filter.pp", "film_silvertone.pp", "photo_negative.pp", "photocopy.pp", "video_a.pp", "video_bw.pp", "video_security.pp", "video_trails.pp"],
+  "harsh": {
+   "photo_negative.pp": {
+    "changes": 59,
+    "per_minute": 0.182,
+    "by_section": {"breakdown": 14, "bridge": 1, "chorus": 1, "intro": 5, "outro": 5, "riff": 21, "solo": 6, "verse": 6}
+   },
+   "photocopy.pp": {
+    "changes": 62,
+    "per_minute": 0.192,
+    "by_section": {"breakdown": 4, "bridge": 6, "chorus": 9, "intro": 4, "other": 1, "outro": 4, "prechorus": 4, "riff": 10, "solo": 14, "verse": 6}
+   }
+  }
+ },
+ "bonusfx": {
+  "per_minute": 0.281,
+  "per_song": {"n": 83, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 0.0, "p75": 0.0, "p90": 4.0, "max": 21.0},
+  "songs_with": 19,
+  "by_section": {"chorus": 45, "verse": 11, "outro": 9, "prechorus": 7, "intro": 6, "bridge": 4, "other": 3, "solo": 3, "breakdown": 2, "riff": 1},
+  "where": {"total": 91, "on_bar": 61, "section_start": 49, "near_overdrive_end": 36, "in_overdrive_phrase": 25, "big_rock_ending": 2}
+ },
+ "legacy_world_events": {"chorus": 222, "verse": 192},
+ "spotlights": {
+  "bass": {
+   "per_minute": 0.161,
+   "on": 52,
+   "beats": {"n": 52, "min": 1.25, "p05": 1.376, "p10": 1.5, "p25": 3.969, "median": 13.125, "p75": 17.208, "p90": 39.663, "max": 79.462},
+   "by_section": {"chorus": 12, "intro": 10, "breakdown": 7, "bridge": 7, "solo": 4, "verse": 4, "outro": 3, "riff": 3, "prechorus": 2},
+   "where": {"total": 52, "part_playing": 43, "section_start": 21}
+  },
+  "drums": {
+   "per_minute": 0.306,
+   "on": 99,
+   "beats": {"n": 99, "min": 0.998, "p05": 1.0, "p10": 1.166, "p25": 1.168, "median": 4.0, "p75": 16.0, "p90": 32.05, "max": 73.999},
+   "by_section": {"chorus": 38, "intro": 18, "verse": 11, "breakdown": 7, "bridge": 7, "outro": 5, "prechorus": 5, "solo": 5, "riff": 3},
+   "where": {"total": 99, "part_playing": 90, "section_start": 28, "in_part_solo": 3}
+  },
+  "guitar": {
+   "per_minute": 0.315,
+   "on": 102,
+   "beats": {"n": 102, "min": 0.896, "p05": 0.9, "p10": 1.388, "p25": 3.818, "median": 13.033, "p75": 32.0, "p90": 55.005, "max": 223.746},
+   "by_section": {"intro": 29, "chorus": 17, "bridge": 13, "solo": 12, "breakdown": 7, "outro": 7, "riff": 7, "verse": 7, "prechorus": 3},
+   "where": {"total": 102, "part_playing": 88, "section_start": 45, "in_part_solo": 15}
+  },
+  "keys": {
+   "per_minute": 0.145,
+   "on": 47,
+   "beats": {"n": 47, "min": 1.25, "p05": 2.65, "p10": 3.875, "p25": 5.5, "median": 16.0, "p75": 33.125, "p90": 53.275, "max": 73.999},
+   "by_section": {"intro": 12, "bridge": 7, "chorus": 7, "verse": 7, "breakdown": 5, "outro": 5, "solo": 3, "riff": 1},
+   "where": {"total": 47, "part_playing": 34, "section_start": 22}
+  },
+  "vocals": {
+   "per_minute": 0.368,
+   "on": 119,
+   "beats": {"n": 119, "min": 1.25, "p05": 1.5, "p10": 1.75, "p25": 3.283, "median": 5.25, "p75": 25.047, "p90": 43.964, "max": 94.125},
+   "by_section": {"chorus": 39, "verse": 29, "bridge": 15, "intro": 13, "outro": 6, "prechorus": 5, "riff": 5, "breakdown": 3, "solo": 3, "other": 1},
+   "where": {"total": 119, "part_playing": 114, "section_start": 38}
+  }
+ },
+ "fog": {
+  "songs_with": 55,
+  "per_song": {"n": 83, "min": 0.0, "p05": 0.0, "p10": 0.0, "p25": 0.0, "median": 5.0, "p75": 7.0, "p90": 9.0, "max": 12.0},
+  "per_minute": 1.125,
+  "on_by_section": {"chorus": 112, "verse": 95, "intro": 51, "solo": 34, "bridge": 27, "riff": 18, "outro": 8, "prechorus": 8, "breakdown": 7, "other": 4},
+  "on_beats": {"n": 364, "min": 16.943, "p05": 27.259, "p10": 31.0, "p25": 32.0, "median": 32.0, "p75": 40.115, "p90": 58.313, "max": 137.054},
+  "where": {"total": 364, "on_bar": 289, "on_at_section_start": 219, "off_at_section_start": 197}
+ },
+ "crowd": {
+  "by_section": {
+   "breakdown": {"crowd_mellow": 6, "crowd_normal": 6, "crowd_intense": 3},
+   "bridge": {"crowd_intense": 11, "crowd_mellow": 6, "crowd_normal": 4, "crowd_fists_on": 2, "crowd_realtime": 1},
+   "chorus": {"crowd_intense": 46, "crowd_normal": 21, "crowd_fists_off": 18, "crowd_fists_on": 12, "crowd_realtime": 10, "crowd_mellow": 7, "crowd_horns_off": 4, "crowd_horns_on": 2},
+   "intro": {"crowd_normal": 53, "crowd_mellow": 36, "crowd_realtime": 31, "crowd_intense": 19, "crowd_fists_on": 1, "crowd_horns_on": 1},
+   "other": {"crowd_intense": 2, "crowd_normal": 2, "crowd_fists_off": 1, "crowd_fists_on": 1, "crowd_horns_off": 1, "crowd_horns_on": 1, "crowd_mellow": 1},
+   "outro": {"crowd_realtime": 16, "crowd_normal": 5, "crowd_intense": 4, "crowd_fists_on": 1, "crowd_mellow": 1},
+   "prechorus": {"crowd_intense": 10, "crowd_normal": 6, "crowd_fists_on": 4, "crowd_mellow": 2, "crowd_fists_off": 1},
+   "riff": {"crowd_normal": 7, "crowd_intense": 5, "crowd_fists_off": 2, "crowd_mellow": 2, "crowd_realtime": 2, "crowd_fists_on": 1},
+   "solo": {"crowd_intense": 6, "crowd_mellow": 4, "crowd_realtime": 4, "crowd_fists_off": 2, "crowd_horns_off": 2, "crowd_horns_on": 2, "crowd_normal": 2, "crowd_fists_on": 1},
+   "verse": {"crowd_intense": 40, "crowd_normal": 29, "crowd_mellow": 16, "crowd_fists_on": 7, "crowd_fists_off": 3, "crowd_horns_on": 2, "crowd_realtime": 2}
+  },
+  "where": {"total": 462, "section_start": 278},
+  "clap_by_section": {
+   "breakdown": {"crowd_noclap": 9, "crowd_clap": 6},
+   "bridge": {"crowd_clap": 7, "crowd_noclap": 4},
+   "chorus": {"crowd_noclap": 52, "crowd_clap": 30},
+   "intro": {"crowd_noclap": 41, "crowd_clap": 13},
+   "other": {"crowd_clap": 3, "crowd_noclap": 1},
+   "outro": {"crowd_noclap": 28, "crowd_clap": 3},
+   "prechorus": {"crowd_clap": 8, "crowd_noclap": 8},
+   "riff": {"crowd_clap": 9, "crowd_noclap": 5},
+   "solo": {"crowd_noclap": 13, "crowd_clap": 9},
+   "verse": {"crowd_clap": 22, "crowd_noclap": 18}
+  }
+ },
+ "performers": {
+  "by_section": {
+   "bass": {
+    "breakdown": {"play": 9, "idle": 7, "mellow": 4, "intense": 3},
+    "bridge": {"play": 15, "idle": 12, "intense": 9, "mellow": 8},
+    "chorus": {"play": 62, "intense": 58, "idle_realtime": 21, "mellow": 16, "idle": 15, "idle_intense": 1},
+    "intro": {"play": 50, "idle": 38, "mellow": 16, "intense": 11, "idle_intense": 1},
+    "other": {"play": 6, "idle_realtime": 2, "intense": 2, "idle": 1, "mellow": 1},
+    "outro": {"idle_realtime": 49, "play": 8, "idle": 4, "intense": 3, "mellow": 3},
+    "prechorus": {"play": 11, "intense": 5, "mellow": 4, "idle": 2},
+    "riff": {"intense": 8, "play": 6, "idle": 5, "idle_realtime": 1, "mellow": 1},
+    "solo": {"play": 23, "intense": 10, "idle": 8, "idle_realtime": 8, "mellow": 1, "play_solo": 1},
+    "verse": {"play": 46, "mellow": 20, "intense": 18, "idle": 8, "idle_intense": 3, "idle_realtime": 2}
+   },
+   "drums": {
+    "breakdown": {"play": 9, "mellow": 4, "idle": 2, "idle_intense": 1, "intense": 1},
+    "bridge": {"play": 29, "intense": 22, "mellow": 10, "idle": 7, "idle_intense": 1},
+    "chorus": {"intense": 101, "play": 75, "idle_realtime": 21, "mellow": 10, "idle": 9, "idle_intense": 1},
+    "intro": {"play": 49, "idle": 36, "intense": 24, "mellow": 14, "idle_intense": 1},
+    "other": {"play": 5, "mellow": 3, "idle_realtime": 2, "intense": 2},
+    "outro": {"idle_realtime": 48, "intense": 13, "play": 13, "idle": 7, "mellow": 3},
+    "prechorus": {"play": 24, "intense": 19, "mellow": 1},
+    "riff": {"play": 15, "intense": 11, "idle": 4, "mellow": 2, "idle_realtime": 1},
+    "solo": {"intense": 26, "play": 19, "idle_realtime": 7, "mellow": 6, "idle": 1, "idle_intense": 1},
+    "verse": {"play": 113, "mellow": 56, "intense": 46, "idle": 9, "idle_realtime": 2}
+   },
+   "guitar": {
+    "breakdown": {"play": 8, "idle": 7, "mellow": 4, "intense": 2, "play_solo": 2},
+    "bridge": {"play": 13, "mellow": 9, "idle": 4, "play_solo": 4, "intense": 3, "idle_realtime": 1},
+    "chorus": {"intense": 66, "play": 58, "idle_realtime": 20, "mellow": 16, "idle": 12, "play_solo": 5, "idle_intense": 1},
+    "intro": {"play": 48, "mellow": 26, "idle": 16, "intense": 8, "idle_realtime": 4, "idle_intense": 2},
+    "other": {"play": 6, "idle_realtime": 2, "intense": 2},
+    "outro": {"idle_realtime": 48, "play": 12, "mellow": 5, "intense": 3, "idle": 2, "play_solo": 2},
+    "prechorus": {"play": 14, "intense": 5, "mellow": 5, "idle": 2},
+    "riff": {"play": 8, "intense": 7, "play_solo": 4, "idle": 2, "idle_realtime": 1, "mellow": 1},
+    "solo": {"play_solo": 25, "play": 17, "intense": 10, "idle_realtime": 8, "idle": 2, "mellow": 2},
+    "verse": {"play": 57, "mellow": 23, "idle": 17, "intense": 9, "idle_realtime": 5, "play_solo": 4}
+   },
+   "keys": {
+    "breakdown": {"idle": 4, "play": 3, "intense": 1, "mellow": 1},
+    "bridge": {"play": 12, "idle": 10, "mellow": 5, "intense": 1},
+    "chorus": {"play": 49, "idle": 36, "idle_realtime": 16, "mellow": 4, "intense": 3},
+    "intro": {"idle": 30, "play": 28, "mellow": 18, "idle_intense": 1, "intense": 1},
+    "other": {"play": 9, "idle_realtime": 2, "idle": 1, "mellow": 1},
+    "outro": {"idle_realtime": 38, "idle": 7, "intense": 7, "play": 6, "mellow": 3},
+    "prechorus": {"idle": 11, "play": 10},
+    "riff": {"play": 11, "idle": 9, "mellow": 1},
+    "solo": {"play": 9, "idle_realtime": 6, "intense": 5, "idle": 3, "mellow": 1},
+    "verse": {"play": 65, "idle": 52, "mellow": 8, "idle_realtime": 1, "intense": 1}
+   },
+   "vocals": {
+    "breakdown": {"play": 17, "idle": 14, "idle_realtime": 7, "intense": 6, "idle_intense": 4, "mellow": 3, "tambourine_end": 3, "clap_end": 1, "cowbell_end": 1},
+    "bridge": {"play": 35, "idle": 33, "intense": 28, "idle_intense": 22, "mellow": 16, "idle_realtime": 5, "clap_start": 2, "cowbell_start": 2},
+    "chorus": {"idle": 272, "play": 264, "intense": 95, "idle_intense": 60, "idle_realtime": 25, "mellow": 25, "clap_start": 5, "cowbell_end": 5, "tambourine_start": 4, "cowbell_start": 3, "tambourine_end": 2, "clap_end": 1},
+    "intro": {"idle": 84, "play": 47, "idle_intense": 20, "mellow": 15, "idle_realtime": 14, "intense": 10, "clap_start": 3, "clap_end": 2, "tambourine_start": 2, "cowbell_start": 1, "tambourine_end": 1},
+    "other": {"idle": 19, "mellow": 12, "play": 11, "intense": 7, "idle_realtime": 5, "idle_intense": 3, "clap_end": 2, "cowbell_end": 1},
+    "outro": {"idle_realtime": 51, "idle": 39, "play": 33, "idle_intense": 31, "intense": 29, "mellow": 10, "clap_end": 2, "clap_start": 1, "cowbell_end": 1, "cowbell_start": 1, "tambourine_end": 1},
+    "prechorus": {"play": 59, "idle": 35, "intense": 22, "idle_intense": 6, "idle_realtime": 3, "mellow": 2, "tambourine_end": 1},
+    "riff": {"play": 25, "idle": 19, "idle_intense": 13, "mellow": 9, "cowbell_end": 7, "intense": 7, "cowbell_start": 5, "clap_start": 3, "clap_end": 2, "idle_realtime": 2},
+    "solo": {"idle": 79, "play": 60, "idle_intense": 16, "idle_realtime": 15, "mellow": 11, "tambourine_start": 8, "intense": 7, "clap_end": 6, "tambourine_end": 5, "clap_start": 2, "cowbell_end": 2, "cowbell_start": 1},
+    "verse": {"idle": 283, "play": 271, "mellow": 75, "intense": 62, "idle_intense": 24, "idle_realtime": 19, "cowbell_start": 5, "tambourine_end": 1}
+   }
+  },
+  "by_activity": {
+   "bass": {
+    "high": {"play": 63, "intense": 53, "mellow": 8},
+    "low": {"idle_realtime": 64, "play": 39, "mellow": 34, "idle": 32, "intense": 11, "idle_intense": 3, "play_solo": 1},
+    "mid": {"play": 134, "intense": 62, "mellow": 28, "idle_realtime": 2, "idle": 1},
+    "silent": {"idle": 67, "idle_realtime": 17, "mellow": 4, "idle_intense": 2, "intense": 1}
+   },
+   "drums": {
+    "high": {"play": 214, "intense": 156, "mellow": 63},
+    "low": {"idle_realtime": 66, "idle": 21, "mellow": 9, "play": 9, "intense": 4, "idle_intense": 2},
+    "mid": {"play": 128, "intense": 104, "mellow": 37},
+    "silent": {"idle": 54, "idle_realtime": 15, "idle_intense": 3, "intense": 1}
+   },
+   "guitar": {
+    "high": {"play": 70, "intense": 43, "play_solo": 21, "mellow": 17},
+    "low": {"idle_realtime": 65, "mellow": 43, "play": 43, "idle": 12, "play_solo": 7, "intense": 6},
+    "mid": {"play": 128, "intense": 66, "mellow": 31, "play_solo": 18, "idle_realtime": 1},
+    "silent": {"idle": 52, "idle_realtime": 23, "idle_intense": 3}
+   },
+   "keys": {
+    "high": {"play": 33, "intense": 10, "mellow": 3},
+    "low": {"play": 104, "idle_realtime": 48, "mellow": 25, "idle": 24, "intense": 3},
+    "mid": {"play": 65, "mellow": 12, "intense": 6},
+    "silent": {"idle": 139, "idle_realtime": 15, "mellow": 2, "idle_intense": 1}
+   },
+   "vocals": {
+    "high": {"play": 46, "mellow": 13, "intense": 6, "idle": 4, "tambourine_end": 2, "idle_intense": 1},
+    "low": {"idle": 422, "play": 219, "intense": 128, "mellow": 57, "idle_intense": 53, "idle_realtime": 35, "clap_start": 3, "cowbell_end": 3, "cowbell_start": 2, "tambourine_start": 2, "clap_end": 1},
+    "mid": {"play": 491, "intense": 137, "mellow": 108, "idle": 7, "clap_end": 1, "cowbell_end": 1, "idle_intense": 1, "tambourine_end": 1},
+    "silent": {"idle": 444, "idle_intense": 144, "idle_realtime": 111, "play": 66, "cowbell_start": 16, "clap_end": 14, "clap_start": 13, "cowbell_end": 13, "tambourine_start": 12, "tambourine_end": 11, "intense": 2}
+   }
+  },
+  "activity_classes": "silent: notes cover <10% of the span to the next event (<=16 beats); else low <1, mid <2, high >=2 notes per beat",
+  "per_song": {
+   "bass": {"n": 83, "min": 2.0, "p05": 2.0, "p10": 2.2, "p25": 3.0, "median": 7.0, "p75": 10.0, "p90": 13.8, "max": 30.0},
+   "drums": {"n": 83, "min": 1.0, "p05": 7.0, "p10": 7.0, "p25": 8.0, "median": 10.0, "p75": 12.0, "p90": 16.0, "max": 25.0},
+   "guitar": {"n": 82, "min": 1.0, "p05": 2.0, "p10": 2.0, "p25": 4.25, "median": 7.0, "p75": 10.0, "p90": 14.9, "max": 31.0},
+   "keys": {"n": 63, "min": 2.0, "p05": 2.0, "p10": 3.0, "p25": 4.0, "median": 7.0, "p75": 9.0, "p90": 12.6, "max": 27.0},
+   "vocals": {"n": 83, "min": 6.0, "p05": 11.1, "p10": 14.0, "p25": 18.0, "median": 31.0, "p75": 42.0, "p90": 50.8, "max": 81.0}
+  },
+  "where": {"total": 5241, "section_start": 1875}
+ }
+}
