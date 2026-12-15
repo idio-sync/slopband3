@@ -252,10 +252,26 @@ std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path
     return {};
 }
 
+// how long a finished download may wait for those queued after it, before
+// the game is told of it anyway
+constexpr std::chrono::seconds kMaxAnnounceWait{30};
+
 void Work() {
     auto& state = TheState();
     const fs::path folder = DownloadFolder();
     RemovePartials(folder);
+    // finished downloads the game hasn't been told of: it's told of them
+    // together once the queue is empty, so songs queued close together cost
+    // the game one refresh of its listings (in the Music Library it refreshes
+    // at each announcement), or after kMaxAnnounceWait, so a long queue
+    // doesn't hold back the first songs
+    std::vector<fs::path> finished;
+    std::chrono::steady_clock::time_point first_finished;
+    const auto announce = [&] {
+        if (finished.empty()) return;
+        content::AddLivePackages(finished);
+        finished.clear();
+    };
     while (true) {
         // first, outside the lock: it may read the download folder
         const DownloadRecords records = CurrentRecords();
@@ -268,7 +284,7 @@ void Work() {
             std::lock_guard lock(state.mutex);
             if (state.queue.empty() || state.stopping) {
                 state.working = false;
-                return;
+                break;
             }
             const std::string file_id = state.queue.front();
             state.queue.pop_front();
@@ -323,8 +339,16 @@ void Work() {
         if (!records_text.empty()) WriteRecords(records_text);
         // for the game to take it in (live_content.h); an update waits for the
         // next launch
-        if (error.empty() && !update) content::AddLivePackages({path});
+        if (error.empty() && !update) {
+            if (finished.empty()) first_finished = std::chrono::steady_clock::now();
+            finished.push_back(path);
+            if (std::chrono::steady_clock::now() - first_finished >= kMaxAnnounceWait) announce();
+        }
     }
+    // after the lock: AddLivePackages waits for the first scan and reads the
+    // files. A download queued meanwhile starts its own worker, which tells
+    // the game separately. When band3 is closing, AddLivePackages adds nothing.
+    announce();
 }
 
 // a while, or less once band3 is closing (false) or, with `until_asked`, once
