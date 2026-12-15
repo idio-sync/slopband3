@@ -34,6 +34,8 @@ inline constexpr ImU32 kNavyGlow = IM_COL32(32, 52, 150, 110);
 inline constexpr ImU32 kText = IM_COL32(242, 242, 242, 255);
 inline constexpr ImU32 kSoft = IM_COL32(201, 204, 214, 255);
 inline constexpr ImU32 kMuted = IM_COL32(163, 170, 187, 255);
+// a box's choice that won't do (Box::dimmed)
+inline constexpr ImU32 kDimmed = IM_COL32(242, 242, 242, 110);
 // a panel's paragraphs
 inline constexpr ImU32 kBody = IM_COL32(217, 220, 229, 255);
 // the text on a screen's title strip

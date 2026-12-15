@@ -118,6 +118,9 @@ public:
 
     // each "" or why not
     std::string SignIn(int pad, uint64_t xuid);
+    // signs `xuid` in on `pad` though another pad has it, signing it out there,
+    // with one notice for both
+    std::string Move(int pad, uint64_t xuid);
     std::string SignOut(int pad);
     std::string Create(std::string_view name, uint64_t* xuid = nullptr);
     std::string Rename(uint64_t xuid, std::string_view name);

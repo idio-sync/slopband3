@@ -30,6 +30,9 @@ struct Box {
     // their names (a search's results); with any, the box is drawn wide and
     // its choices in plain text, left-aligned, over two lines if they need
     std::vector<std::string> details;
+    // choices drawn muted, for ones that can be picked but won't do (the pick
+    // says why); none or shorter than options: the rest aren't
+    std::vector<bool> dimmed;
     int selected = 0;
     // the choice B picks; -1 when the box must be answered
     int cancel = -1;

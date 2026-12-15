@@ -11,6 +11,8 @@
 #include "generated/band3_init.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
+#include "src/Game/DataArray.h"
+#include "src/Game/Script.h"
 #include "src/Input/input_system.h"
 #include "src/Net/online_hooks.h"
 #include "src/sdk_export.h"
@@ -22,6 +24,8 @@
 // name put in; a pad without one gets what the SDK gives a signed-out pad.
 // While online play is on, a signed-in pad counts as signed in to Live, which
 // RB3 wants before it goes online (src/Hooks/online.cpp).
+
+extern "C" void DataNode__Evaluate(PPCContext& ctx, uint8_t* base);
 
 namespace {
 
@@ -57,6 +61,16 @@ constexpr uint32_t kSettingSize = 40;
 constexpr uint32_t kSettingOwner = 8;
 
 std::atomic<bool> g_signin_requested{false};
+// bit n: pad n's player was in the band when the game last asked for the
+// sign-in screen; filled by kNotePlaying
+std::atomic<uint32_t> g_playing{0};
+
+// marks each local player in the band (BandUser is_participating, as
+// online.cpp's Play Online asks) by their pad (LocalUser get_pad_num)
+constexpr char kNotePlaying[] =
+    "{user_mgr foreach_local_user $band3_signin_user "
+    "{if {$band3_signin_user is_participating} "
+    "{band3_note_playing {$band3_signin_user get_pad_num}}}}";
 
 std::optional<Profile> OnPad(uint32_t pad) {
     if (pad >= uint32_t(band3::profiles::kPads)) return std::nullopt;
@@ -122,6 +136,26 @@ void Start(const std::filesystem::path& user_data) {
 }
 
 bool TakeSigninRequest() { return g_signin_requested.exchange(false); }
+
+bool PlayingAtSignin(int pad) { return pad >= 0 && pad < 32 && (g_playing.load() >> pad & 1u); }
+
+void NotePlayingHandler(PPCContext& ctx, uint8_t* base) {
+    const uint32_t ret = ctx.r3.u32;
+    const uint32_t args = ctx.r4.u32;
+    int32_t pad = -1;
+    auto* array = reinterpret_cast<const band3::DataArray*>(REX_RAW_ADDR(args));
+    if (static_cast<short>(array->mSize) >= 2) {
+        PPCContext eval = ctx;
+        eval.r3.u64 = array->mNodes + sizeof(band3::DataNode);
+        DataNode__Evaluate(eval, base);
+        auto* node = reinterpret_cast<const band3::DataNode*>(REX_RAW_ADDR(eval.r3.u32));
+        if (node->type == band3::kDataInt) pad = static_cast<int32_t>(static_cast<uint32_t>(node->value));
+    }
+    if (pad >= 0 && pad < band3::profiles::kPads) g_playing |= 1u << pad;
+    REX_STORE_U32(ret, 0);
+    REX_STORE_U32(ret + 4, band3::kDataInt);
+    ctx.r3.u64 = ret;
+}
 
 void SigninClosed() {
     if (auto* kernel = rex::system::kernel_state()) {
@@ -275,10 +309,15 @@ extern "C" REX_FUNC(__imp__XamDeviceRemap) {
 // the sign-in changed and the system UI closed; band3 opens its sign-in
 // screen over the game (src/Launcher/ui/profiles_screen.h), the system UI
 // open until it closes. The game waits for that (OvershellSlot's
-// kState_SignInWait), and a pick tells it the sign-in changed.
+// kState_SignInWait), and a pick tells it the sign-in changed. Which players
+// are in the band is noted first, on the game thread, for the screen to offer
+// the profiles of controllers whose players aren't.
 extern "C" REX_FUNC(__imp__XamShowSigninUI) {
-    REXLOG_INFO("profiles: the game asked for the sign-in screen (panes {}, flags {:#x})", ctx.r3.u32,
-                ctx.r4.u32);
+    const uint32_t panes = ctx.r3.u32, flags = ctx.r4.u32;
+    g_playing = 0;
+    band3::RunScript(ctx, base, kNotePlaying);
+    REXLOG_INFO("profiles: the game asked for the sign-in screen (panes {}, flags {:#x}); players in the band: {:#x}",
+                panes, flags, g_playing.load());
     g_signin_requested = true;
     if (auto* kernel = rex::system::kernel_state()) kernel->BroadcastNotification(band3::profiles::kXnSysUi, 1);
     ctx.r3.u64 = 0;

@@ -318,7 +318,7 @@ constexpr Setting kSettings[] = {
      .label = "Guests without a profile", .widget = kCheckbox,
      .about = "Players who join when there's no profile left to sign in with join as "
               "guests, without the game asking. With a profile free, or off, the game asks: "
-              "No Profile, Sign In or Swap to User, as on a console."},
+              "No Profile, Choose Profile or Swap to User, as on a console."},
     {.cvar = "score_history", .category = kGame, .section = "Profile", .label = "Score history",
      .widget = kCheckbox,
      .about = "Keeps every finished song's results (score, stars, notes hit) for the web "

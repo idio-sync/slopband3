@@ -8,7 +8,7 @@
 
 // The skip_profile_prompt setting. When a player presses Start to join outside
 // a song's setup, OvershellSlot::OnMsg(AddLocalUserResultMsg) puts their slot on
-// kState_ChooseProfile: No Profile, Sign In, Swap to User. Each update,
+// kState_ChooseProfile: No Profile, Sign In (band3 calls it Choose Profile), Swap to User. Each update,
 // OvershellPanel::ResolveChooseProfileStates answers it for a signed-in player
 // with LeaveOptions, the call No Profile makes (ui/overshell/slot_states.dta,
 // overshell_continue_without_profile), so only players who aren't signed in see

@@ -348,6 +348,28 @@ std::string Manager::SignIn(int pad, uint64_t xuid) {
     return {};
 }
 
+std::string Manager::Move(int pad, uint64_t xuid) {
+    uint32_t mask = 0;
+    {
+        std::lock_guard lock(mutex_);
+        if (!started_) return "The game isn't running";
+        if (pad < 0 || pad >= kPads) return "There's no player " + std::to_string(pad + 1);
+        if (!Find(store_, xuid)) return "There's no such profile";
+        if (pads_[size_t(pad)] == xuid) return {};
+        for (auto& held : pads_) {
+            if (held == xuid) held = 0;
+        }
+        pads_[size_t(pad)] = xuid;
+        if (pad == 0) {
+            store_.last_used = xuid;
+            SaveLocked();
+        }
+        mask = MaskLocked();
+    }
+    Notify(mask);
+    return {};
+}
+
 std::string Manager::SignOut(int pad) {
     uint32_t mask = 0;
     {

@@ -22,10 +22,11 @@
 // alone and names all three the same.
 //
 // Left as they are: the overshell's Invite Xbox LIVE Party (never drawn); the
-// text for what band3 has no part of: the Music Store, Xbox LIVE
-// leaderboards, Rock Central's messages, Xbox LIVE sign-in and privileges,
-// name checks for uploads, parental controls; and the storage device prompts,
-// since band3 saves to one place that never goes away.
+// text for what band3 has no part of: the Music Store, name checks for
+// uploads, parental controls; and the storage device prompts, since band3
+// saves to one place that never goes away. Sign-in, leaderboard and Rock
+// Central text is reworded: the overshell's sign_in dialog (ui/band_ui.dta),
+// for a player going online without a profile, is reached.
 
 namespace band3::pc_text {
 
@@ -104,6 +105,35 @@ inline constexpr Replacement kReplacements[] = {
     {"error_cheating",
      "Sorry, you have a game modifier activated that disables online play. You cannot access any "
      "online features until the game modifier is disabled."},
+
+    // going online without a profile: the overshell's sign_in dialog, whose
+    // button opens band3's sign-in screen (src/Launcher/ui/profiles_screen.h);
+    // the button's token is also Sign In in the overshell's own lists
+    {"mm_need_a_profile_net_msg", "To play online, sign into a profile."},
+    {"overshell_sign_in", "Choose Profile"},
+    {"tour_choose_band_online_no_connection", "Sign into a profile to play online."},
+    {"tour_choose_band_online_no_privileges", "Sign into a profile to play online."},
+    {"finding_presence_no_multiplayer_privilege", "You must be signed into a profile and online to do this."},
+
+    // losing the connection, and what needs one
+    {"error_lost_connection",
+     "You have lost your online connection. Online features won't be available until you reconnect."},
+    {"error_ethernet_unplugged",
+     "You have lost your online connection.  Make sure your network cable is connected.  Online features "
+     "won't be available until you reconnect."},
+    {"band_info_stats_online_only", "Band Statistics are only available while you're online."},
+    {"lb_error_live", "You need to be online to access the leaderboards."},
+    {"leaderboards_not_available_connection", "You will only be able to see local leaderboards while offline."},
+    {"community_no_server_warning",
+     "Couldn't connect to the Rock Central game servers.  You won't be able to access the online "
+     "leaderboards.  Continue anyway?"},
+    {"message_motd_noconnection", "Go online to get more information about Rock Band 3!"},
+    {"message_motd_signin", "Please sign into a profile to get more information about Rock Band 3!"},
+    {"motd_not_signed_in",
+     "You must be online and signed into a profile to connect to the Rock Central game servers."},
+    {"net_setlists_connect",
+     "You must be signed into a profile and connected to the Rock Central game servers to get additional "
+     "setlists."},
 
     // leaving
     {"overshell_confirm_disconnect", "Do you want to cancel this online session?"},

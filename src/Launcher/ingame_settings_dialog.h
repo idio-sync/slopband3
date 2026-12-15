@@ -98,6 +98,8 @@ struct InGameHost {
     // asked, and the screen closed again (src/Hooks/profile_xam.h)
     std::function<bool()> signin_requested;
     std::function<void()> signin_closed;
+    // whether a pad's player was in the band as the game asked for it
+    std::function<bool(int pad)> signin_playing;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
     // notes for the banners since last asked, once a frame: a music video's

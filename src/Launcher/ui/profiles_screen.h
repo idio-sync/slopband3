@@ -24,6 +24,12 @@
 // is told to use the controller they're signing in). The keyboard and the
 // mouse pick for the first controller without a profile. Shown for one
 // player (the pause menu's Switch or Sign In), any controller picks for them.
+//
+// The game asks when a player without a profile needs one, as to go online.
+// Its box also lists the profiles signed in on other controllers: one whose
+// player has backed out of the band moves to the controller that picks it, as
+// signing it out in the Profiles first would; one whose player is in the band
+// is dimmed, since taking it would drop that player.
 
 namespace band3::launcher::ui {
 
@@ -32,6 +38,11 @@ struct ProfilesHost {
     std::function<std::optional<profiles::Profile>(int pad)> on_pad;
     // each "" or why not
     std::function<std::string(int pad, uint64_t xuid)> sign_in;
+    // signs in on `pad` a profile another pad has, signing it out there
+    std::function<std::string(int pad, uint64_t xuid)> move;
+    // whether a pad's player was in the band as the game asked for the
+    // sign-in screen
+    std::function<bool(int pad)> playing;
     std::function<std::string(int pad)> sign_out;
     std::function<std::string(const std::string& name, uint64_t* xuid)> create;
     // profiles don't change during a song
@@ -78,8 +89,18 @@ private:
     bool from_game_ = false;
     Mode mode_ = Mode::kSignIn;
     std::optional<Box> box_;
+    // a profile in the sign-in box: one signed in on no pad; or, in the box
+    // the game asked for, one on a pad whose player isn't in the band (picking
+    // it moves it) or is (dimmed: picking it says why it can't)
+    struct Choice {
+        uint64_t xuid = 0;
+        std::string name;
+        // the pad that has it, -1 for none
+        int held_by = -1;
+        bool playing = false;
+    };
     // the sign-in box's profiles, its choices in order
-    std::vector<uint64_t> choices_;
+    std::vector<Choice> choices_;
     // the player the sign-in box is for, when it's for one
     std::optional<int> target_;
     // the player the Player box and New Profile are for

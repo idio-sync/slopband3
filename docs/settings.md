@@ -262,10 +262,14 @@ Each player can have a profile of their own, as on a 360: their own band, career
 progress, in a save of its own. A player without one plays as a guest, whose progress isn't kept.
 
 - **Player 1** starts with the profile used last.
-- **Players 2-4** sign in when they join. When a profile is free, joining asks No Profile, Sign
-  In or Swap to User, as on a console. **Sign In** opens band3's sign-in screen over the game;
-  pick a profile with the controller you're signing in, or make a new one there. **Swap to User**
-  swaps controllers with another signed-in player, to change instruments.
+- **Players 2-4** sign in when they join. When a profile is free, joining asks No Profile,
+  Choose Profile or Swap to User, as on a console. **Choose Profile** opens band3's sign-in
+  screen over the game; pick a profile with the controller you're signing in, or make a new one
+  there. **Swap to User** swaps controllers with another signed-in player, to change instruments.
+- **Going online without a profile** asks you to choose one, and opens the same screen.
+- **The sign-in screen** also lists the profiles on other controllers: one on a controller
+  whose player dropped out moves to yours when you pick it; one whose player is still in the
+  band is dimmed, since taking it would drop them.
 - **The pause menu's Profiles** lists who's signed in on each controller. Pick a player to switch
   their profile, sign them out, or sign them in. Profiles don't change during a song.
 - **Settings > Game > Profile** lists the profiles: pick one to rename or delete it, or add one

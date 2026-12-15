@@ -204,7 +204,7 @@ REXCVAR_DEFINE_BOOL(score_history, true, "Band3/Game",
 
 REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
     "Players who join while every profile is signed in join as guests, without the game "
-    "asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or "
+    "asking them to choose one (No Profile, Choose Profile, Swap to User). With a profile free, or "
     "off, it asks, as on a console");
 
 REXCVAR_DEFINE_BOOL(duplicate_parts, true, "Band3/Game",

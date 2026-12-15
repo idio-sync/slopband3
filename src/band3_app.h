@@ -881,6 +881,7 @@ class Band3App : public rex::ReXApp {
             .pc_menu_requested = [] { return band3::overshell::PcMenuRequested(); },
             .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
             .signin_closed = [] { band3::profile_xam::SigninClosed(); },
+            .signin_playing = [](int pad) { return band3::profile_xam::PlayingAtSignin(pad); },
             .immediate_drawer = [this] { return immediate_drawer(); },
             .notices = [this] { return TakeNotices(); },
             .banner_icon = [this](std::string_view key) { return BannerIcon(key); },
