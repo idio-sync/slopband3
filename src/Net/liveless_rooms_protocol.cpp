@@ -23,6 +23,7 @@ constexpr size_t kServerFeaturesSize = 4;
 constexpr size_t kPortCheckRequestSize = 2 + kTokenSize;
 constexpr size_t kServerInfoSize = 4 + kServerVersionField;
 constexpr size_t kEchoSize = 4;
+constexpr size_t kSongNameSize = 4 + 2 * kSongTextField;
 
 constexpr size_t kGamertagField = 16, kVersionField = 0x30, kLanguageField = 3,
                  kCodeField = kMaxCodeLength;
@@ -97,6 +98,15 @@ private:
     const Bytes& body_;
     size_t at_ = 0;
 };
+
+// at most `max` bytes of `text`, cut before a UTF-8 continuation byte so no
+// character is split
+std::string_view Utf8Prefix(std::string_view text, size_t max) {
+    if (text.size() <= max) return text;
+    size_t end = max;
+    while (end > 0 && (static_cast<uint8_t>(text[end]) & 0xC0) == 0x80) end--;
+    return text.substr(0, end);
+}
 
 }  // namespace
 
@@ -201,6 +211,14 @@ Bytes Encode(const EchoRequest& request) {
 Bytes Encode(const EchoReply& reply) {
     Writer w(static_cast<uint8_t>(ServerType::EchoReply), kEchoSize);
     w.Be(reply.sequence, 4);
+    return w.Done();
+}
+
+Bytes Encode(const SongName& name) {
+    Writer w(static_cast<uint8_t>(ClientType::SongName), kSongNameSize);
+    w.Be(name.song_id, 4);
+    w.Text(Utf8Prefix(name.title, kSongTextField - 1), kSongTextField, kSongTextField - 1);
+    w.Text(Utf8Prefix(name.artist, kSongTextField - 1), kSongTextField, kSongTextField - 1);
     return w.Done();
 }
 
@@ -333,6 +351,14 @@ std::optional<ClientMessage> DecodeClient(const Frame& frame) {
     case ClientType::EchoRequest:
         if (size < kEchoSize) return std::nullopt;
         return EchoRequest{static_cast<uint32_t>(r.Be(4))};
+    case ClientType::SongName: {
+        if (size < kSongNameSize) return std::nullopt;
+        SongName name;
+        name.song_id = static_cast<uint32_t>(r.Be(4));
+        name.title = r.Text(kSongTextField);
+        name.artist = r.Text(kSongTextField);
+        return name;
+    }
     }
     return Unknown{frame.type};
 }

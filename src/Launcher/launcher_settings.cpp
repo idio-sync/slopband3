@@ -1058,6 +1058,11 @@ constexpr Setting kSettings[] = {
      .widget = kText, .shown_when = kWithGoCentral,
      .about = "The GoCentral server: band3's own, rockband.idiosynchronic.com, unless you run "
               "one."},
+    {.cvar = "gocentral_song_names", .category = kOnline, .section = "GoCentral",
+     .label = "Name my songs on its page", .widget = kCheckbox, .shown_when = kWithGoCentral,
+     .about = "GoCentral keeps scores by song ID number only, so its status page can't name DLC "
+              "or custom songs by itself. With this on, band3 tells the server the title and "
+              "artist of each song you upload a score for. Nothing else is sent."},
 
     // Other Apps
     {.cvar = "http_enabled", .category = kOtherApps, .section = "Web song browser",

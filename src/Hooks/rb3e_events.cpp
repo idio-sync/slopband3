@@ -17,6 +17,7 @@
 #include "src/Net/home_assistant.h"
 #include "src/Net/http_server.h"
 #include "src/Net/lan_play.h"
+#include "src/Net/online_hooks.h"
 #include "src/Net/scrobble.h"
 #include "src/Render/native_view.h"
 #include "src/Test/game_state.h"
@@ -290,7 +291,8 @@ extern "C" REX_FUNC(Game____ct)
     bool record = Recording();
     bool video = band3::video::MusicVideosOn();
     bool visualizer = band3::visualizer::Wanted();
-    if (events || discord || scrobble || record || video || visualizer) {
+    bool song_names = band3::online::SongNamesOn();
+    if (events || discord || scrobble || record || video || visualizer || song_names) {
         SongInfo song = ReadSongInfo(ctx, base);
         band3::events::BandInfo band = ReadBandInfo(ctx, base);
         if (video) band3::video::SetMusicVideoSong(song.shortname);
@@ -311,6 +313,7 @@ extern "C" REX_FUNC(Game____ct)
         }
         band3::discord::SetPlaying(song.title, song.artist, band);
         band3::scrobble::SongStarted(song.title, song.artist, song.length_ms);
+        band3::online::NoteSong(song.id, song.title, song.artist);
         g_reported_song = song.id;
     }
     // with music videos off, none for this song, even if they're turned on
@@ -354,10 +357,11 @@ extern "C" REX_FUNC(PresenceMgr__SetSongID)
     const bool record = Recording();
     const bool video = band3::video::MusicVideosOn();
     const bool visualizer = band3::visualizer::Wanted();
+    const bool song_names = band3::online::SongNamesOn();
     if (!video && id > 0 && id != g_reported_song) band3::video::SetMusicVideoSong("");
     if (!visualizer && id > 0 && id != g_reported_song) band3::visualizer::SetSong("", 0);
     // song IDs below 1 are "any", "random" and "invalid"
-    if ((events || discord || scrobble || record || video || visualizer) && id > 0 &&
+    if ((events || discord || scrobble || record || video || visualizer || song_names) && id > 0 &&
         id != g_reported_song) {
         SongInfo song = ReadSongInfoById(ctx, base, id);
         if (!song.shortname.empty()) {
@@ -367,6 +371,7 @@ extern "C" REX_FUNC(PresenceMgr__SetSongID)
             if (record) RecordSong(song);
             band3::discord::SetPlaying(song.title, song.artist, ReadBandInfo(ctx, base));
             band3::scrobble::SongStarted(song.title, song.artist, song.length_ms);
+            band3::online::NoteSong(song.id, song.title, song.artist);
             g_reported_song = id;
         }
     }

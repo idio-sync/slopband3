@@ -85,6 +85,7 @@ constexpr IniSetting kIniSettings[] = {
     {"homeassistant", "webhook_url", "ha_webhook_url"},
     {"gocentral", "enabled", "gocentral"},
     {"gocentral", "address", "gocentral_address"},
+    {"gocentral", "song_names", "gocentral_song_names"},
     {"liveless", "enabled", "liveless"},
     {"liveless", "connect", "liveless_connect"},
     {"liveless", "external_ip", "liveless_external_ip"},

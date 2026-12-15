@@ -5,22 +5,27 @@
 #include <rex/types.h>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
+#include "src/build_tag.h"
 #include "src/Net/http_server.h"
 #include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
+#include "src/Net/liveless_rooms_client.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/online.h"
 #include "src/Render/native_view.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
+#include "src/Net/song_names.h"
 #include "src/notices.h"
 #include "src/settings.h"
+#include "src/text_encoding.h"
 
 // RB3 online without Xbox Live, as RB3Enhanced's xbox360_liveless.c has it on
 // a console with Live blocked. RB3 goes online through Quazal, behind Live's
@@ -213,12 +218,51 @@ void StartPortMapping() {
     band3::port_mapping::Start(config);
 }
 
+// Song names for the GoCentral server's status page (song_names.h): to the
+// band3-rooms at gocentral_address's host, on the Rooms port, whatever
+// liveless_rooms_server says (that's for finding games, and needn't be on)
+std::atomic<bool> g_song_names{false};
+std::mutex g_song_mutex;
+band3::rooms::SongName g_song;
+
+void StartSongNames() {
+    const auto& startup = band3::settings::Startup();
+    if (!startup.gocentral_song_names) return;
+    const auto endpoint = band3::online::ParseEndpoint(startup.gocentral_address, band3::rooms::kPort);
+    if (!endpoint || endpoint->host.empty()) return;
+    band3::song_names::Start(endpoint->host, band3::rooms::kPort, band3::rooms::HelloVersion(band3::BuildTag()),
+                             [](const std::string& line) { REXLOG_INFO("{}", line); });
+    g_song_names = true;
+    REXLOG_INFO("gocentral: the titles of songs with scores go to {}:{} for its status page",
+                endpoint->host, band3::rooms::kPort);
+}
+
 }  // namespace
 
 namespace band3::online {
 
+bool SongNamesOn() { return g_song_names; }
+
+void NoteSong(int32_t id, const std::string& title, const std::string& artist) {
+    if (!g_song_names) return;
+    std::lock_guard lock(g_song_mutex);
+    g_song = id > 0 ? rooms::SongName{static_cast<uint32_t>(id), text::AsUtf8(title), text::AsUtf8(artist)}
+                    : rooms::SongName{};
+}
+
+void ScoresUploading() {
+    if (!g_song_names) return;
+    rooms::SongName song;
+    {
+        std::lock_guard lock(g_song_mutex);
+        song = g_song;
+    }
+    if (song.song_id) song_names::Add(std::move(song));
+}
+
 void Start() {
     g_gocentral = StartGoCentral();
+    if (g_gocentral) StartSongNames();
     g_liveless = StartLiveless();
     g_live = g_gocentral || g_liveless;
     StartPortMapping();

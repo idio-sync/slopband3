@@ -158,6 +158,7 @@ add_executable(band3_tests
     song_requests_test.cpp
     liveless_rooms_client_test.cpp
     liveless_rooms_check_test.cpp
+    song_names_test.cpp
     gocentral_check_test.cpp
     mqtt_protocol_test.cpp
     mqtt_client_test.cpp
@@ -342,6 +343,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/lan_play_protocol.cpp
     ${BAND3_ROOT}/src/Net/lan_clock.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_check.cpp
+    ${BAND3_ROOT}/src/Net/song_names.cpp
     ${BAND3_ROOT}/src/Net/gocentral_check.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_client.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_protocol.cpp

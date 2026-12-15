@@ -772,6 +772,13 @@ REXCVAR_DEFINE_STRING(gocentral_address, "rockband.idiosynchronic.com", "Band3/O
     "or one you run")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(gocentral_song_names, true, "Band3/Online",
+    "Tell the GoCentral server's status page the title and artist of each song you upload a "
+    "score for, so it can name DLC and custom songs (GoCentral itself only keeps their ID "
+    "numbers). Sent to the band3-rooms at gocentral_address's host, if it runs one that "
+    "takes them; nothing else is sent")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_BOOL(liveless, false, "Band3/Online",
     "Play online with other band3 and RB3Enhanced players without Xbox Live, as "
     "RB3Enhanced's Liveless does: searching for an online game joins liveless_connect's")
@@ -2010,6 +2017,7 @@ void SnapshotStartupSettings() {
         .rb3e_mode = REXCVAR_GET(rb3e_mode),
         .gocentral = REXCVAR_GET(gocentral),
         .gocentral_address = REXCVAR_GET(gocentral_address),
+        .gocentral_song_names = REXCVAR_GET(gocentral_song_names),
         .liveless = REXCVAR_GET(liveless),
         .liveless_connect = REXCVAR_GET(liveless_connect),
         .liveless_external_ip = REXCVAR_GET(liveless_external_ip),
@@ -2050,7 +2058,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         "lastfm_api_key", "lastfm_api_secret",
         "http_enabled", "http_port",
         "http_address", "ha_mqtt_host", "ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
-        "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
+        "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "gocentral_song_names", "liveless",
         "liveless_connect", "liveless_external_ip", "liveless_port", "liveless_port_mapping",
         "liveless_rooms", "liveless_rooms_server", "liveless_gateway", "liveless_upnp_url",
         "lan_play_announce", "lan_guest_audio", "discord_test_ipc",

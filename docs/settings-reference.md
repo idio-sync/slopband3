@@ -409,6 +409,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `gocentral`<br>Leaderboards and battles | `false` | `true`, `false` | Connect to a GoCentral server, a fan-run stand-in for Rock Central, for leaderboards, battles and setlist sharing. Needs gocentral_address, and player 1's profile named: the name is your account there, with no password, so pick one nobody else uses *Applies at the next start.* |
 | `gocentral_address`<br>Server | `rockband.idiosynchronic.com` | text | The GoCentral server to connect to. By default band3's own, rockband.idiosynchronic.com; or one you run *Applies at the next start.* |
+| `gocentral_song_names`<br>Name my songs on its page | `true` | `true`, `false` | Tell the GoCentral server's status page the title and artist of each song you upload a score for, so it can name DLC and custom songs (GoCentral itself only keeps their ID numbers). Sent to the band3-rooms at gocentral_address's host, if it runs one that takes them; nothing else is sent *Applies at the next start.* |
 
 ## Other Apps
 
@@ -943,6 +944,7 @@ band3 still reads a `band3_config.ini` from the folder it starts in, or the one 
 | `[homeassistant]` | `webhook_url` | `ha_webhook_url` |
 | `[gocentral]` | `enabled` | `gocentral` |
 | `[gocentral]` | `address` | `gocentral_address` |
+| `[gocentral]` | `song_names` | `gocentral_song_names` |
 | `[liveless]` | `enabled` | `liveless` |
 | `[liveless]` | `connect` | `liveless_connect` |
 | `[liveless]` | `external_ip` | `liveless_external_ip` |

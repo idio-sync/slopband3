@@ -157,6 +157,7 @@ REXCVAR_DECLARE(bool, midi_guitar_invert_pedal);
 // Band3/Online
 REXCVAR_DECLARE(bool, gocentral);
 REXCVAR_DECLARE(std::string, gocentral_address);
+REXCVAR_DECLARE(bool, gocentral_song_names);
 REXCVAR_DECLARE(bool, liveless);
 REXCVAR_DECLARE(std::string, liveless_connect);
 REXCVAR_DECLARE(std::string, liveless_external_ip);
@@ -435,6 +436,7 @@ struct StartupSettings {
     bool rb3e_mode;
     bool gocentral;
     std::string gocentral_address;
+    bool gocentral_song_names;
     bool liveless;
     std::string liveless_connect;
     std::string liveless_external_ip;

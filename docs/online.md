@@ -308,5 +308,13 @@ Xbox Live blocked.
 - So that players can find each other, GoCentral gives your internet address (and your
   address on your home network) to other players logged in to the same server, as Xbox Live
   did.
+- **Name my songs on its page** (`gocentral_song_names`, on by default): GoCentral keeps
+  scores by song ID number alone, so a server's status page (such as
+  [rockband.idiosynchronic.com](https://rockband.idiosynchronic.com)) can name the disc's
+  songs but not DLC or customs. With this on, each time the game uploads a score band3 also
+  tells the [band3-rooms](https://github.com/idio-sync/band3-rooms) at the same host name
+  that song's ID, title and artist, over a short connection of its own (no login, and Rooms
+  needn't be on). The page shows the name most players sent for an ID. A server that doesn't
+  take names is sent none, and band3 stops asking it until the next start.
 - To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Logging): the
   log then has each of the game's network calls and each step of its Rock Central login.

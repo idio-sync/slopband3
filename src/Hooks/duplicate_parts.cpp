@@ -22,6 +22,7 @@
 #include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Net/online_hooks.h"
 #include "src/settings.h"
 
 // Several players on one part (duplicate_parts): two guitarists, two drummers.
@@ -816,6 +817,8 @@ extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
         return;
     }
     __imp__MetaPerformer__CanUpdateScoreLeaderboards(ctx, base);
+    // the scores go up: the song's name goes to the GoCentral server's status page too
+    if (ctx.r3.u32 & 0xFF) band3::online::ScoresUploading();
 }
 
 // BandProfile::UpdatePerformanceData: each player's and the band's stats for the
