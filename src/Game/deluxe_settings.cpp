@@ -12,7 +12,10 @@ const Hidden kHidden[] = {
     // Advanced: Controller Input Offsets, a page of its own
     {"dxState_Advanced", {"os_controller_input_offsets"}},
     // Advanced > Functional Options: the intro movie, a switch of its three
-    {"dxState_FunctionalOptions", {"os_intro_deluxe", "os_intro_vanilla", "os_intro_disabled"}},
+    // (os_intro_*, or os_current_intro_movie_* since Deluxe's e17479c, in r1774)
+    {"dxState_FunctionalOptions",
+     {"os_intro_deluxe", "os_intro_vanilla", "os_intro_disabled", "os_current_intro_movie_deluxe",
+      "os_current_intro_movie_vanilla", "os_current_intro_movie_disabled"}},
     // Set Speeds: Song speed, {sprintf {localize os_song_speed} ...}
     {kSpeedsPage, {"os_song_speed"}},
 };

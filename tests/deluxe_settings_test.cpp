@@ -55,6 +55,19 @@ TEST_CASE("Controller Input Offsets and the intro come out of Advanced's pages")
         Cmd({S("if_else"), Node{}, S("os_splash_on"), S("os_splash_off")}),
     });
     CHECK(Removals(functional, Page("dxState_FunctionalOptions").symbols) == std::vector<size_t>{2});
+
+    // r1774 on: the intro's entries are os_current_intro_movie_*
+    const Node functional_r1799 = Node::Array({
+        S("view"),
+        Cmd({S("if_else"), Node{}, S("os_prompt_save_on"), S("os_prompt_save_off")}),
+        Cmd({S("if_else"), Node{}, S("os_save_auto_vocals_on"), S("os_save_auto_vocals_off")}),
+        Cmd({S("if_else"), Node{}, S("os_additional_parts_on"), S("os_additional_parts_off")}),
+        Cmd({S("switch"), Node{}, Cmd({S("deluxe"), S("os_current_intro_movie_deluxe")}),
+             Cmd({S("vanilla"), S("os_current_intro_movie_vanilla")}),
+             Cmd({S("disabled"), S("os_current_intro_movie_disabled")})}),
+        Cmd({S("if_else"), Node{}, S("os_splash_screen_on"), S("os_splash_screen_off")}),
+    });
+    CHECK(Removals(functional_r1799, Page("dxState_FunctionalOptions").symbols) == std::vector<size_t>{4});
 }
 
 TEST_CASE("a page without the entries keeps everything") {
