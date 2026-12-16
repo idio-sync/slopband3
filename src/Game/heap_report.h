@@ -35,7 +35,7 @@ std::string AllocFailure(std::string_view heap, uint64_t wanted, int64_t left, i
 // The most a heap can be. AddHeap takes each heap's memory from the SDK's guest
 // heap, which hands out power-of-two blocks of at most 128 MiB: this fits one
 // with its header (a 226000000-byte main heap fails at boot). Mem.dta's main
-// heap (105000000, or 113000000 with Rock Band 3 Deluxe) gets a 128 MiB block
+// heap (105000000, or 119000000 with Rock Band 3 Deluxe) gets a 128 MiB block
 // already and leaves the rest of it unused.
 inline constexpr int64_t kMaxHeapSize = 134000000;
 
