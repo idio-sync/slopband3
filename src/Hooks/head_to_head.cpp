@@ -159,52 +159,65 @@ constexpr const char* kModeScreen = R"({if {! {exists head_to_head_screen}}
       (panels band3_h2h_panel)
       (focus band3_h2h_panel)}})";
 
-// The button: a copy of pn_tour.btn (Tour) a step below it in playnow.grp,
-// the step being Quickplay's to Tour's in main_hub.milo (which Deluxe uses
-// as shipped): Quickplay is at (75.70, 50.40), Tour at (77.03, 27.13). Tour
-// stays where it is: the menu's animations (main_to_playnow.trg and the rest)
-// put it back wherever it's moved, so Head to Head goes under it. Made only
-// once the setting is on (with it off the menu is the game's own), starting at
-// alpha 0 and showing 1 so the PropAnim tracks injected by
-// main_hub_anim::HeadToHeadScript() swing it in and fade it out alongside
-// Quickplay and Tour. kEnable / kHide toggle `showing` and Tour's nav_down
-// only when the setting or party mode turns the button on or off.
-// $band3_h2h_tour_down says Tour's nav_down points at the button, its own (a
-// button below, or none) kept in $band3_h2h_tour_down_was; a fresh button is
-// in a fresh menu, so neither.
+// The button: a copy of pn_tour.btn (Tour) a step below the last of Play
+// Now's buttons in playnow.grp, the step being Quickplay's to Tour's in the
+// game's main_hub.milo: Quickplay is at (75.70, 50.40), Tour at (77.03,
+// 27.13). Tour stays where it is: the menu's animations (main_to_playnow.trg
+// and the rest) put it back wherever it's moved, so Head to Head goes under
+// it. Rock Band 3 Deluxe r1799 on ships its own main_hub.milo with Brutal Mode
+// (pn_brutalmode.btn, never moved) at (77.03, 3.854), a step below Tour, so
+// there Head to Head goes a step below Brutal Mode, which is then the button
+// above it ($band3_h2h_above). Made only once the setting is on (with it off
+// the menu is the game's own), starting at alpha 0 and showing 1 so the
+// PropAnim tracks injected by main_hub_anim::HeadToHeadScript() swing it in
+// and fade it out alongside the others. kEnable / kHide toggle `showing` and
+// the button above's nav_down only when the setting or party mode turns the
+// button on or off. $band3_h2h_tour_down says that nav_down points at the
+// button, its own (a button below, or none) kept in $band3_h2h_tour_down_was;
+// a fresh button is in a fresh menu, so neither.
 constexpr const char* kButton = R"({with main_hub_panel
    {if {&& {! {exists pn_h2h.btn}} {exists pn_tour.btn} {exists playnow.grp}}
       {new BandButton pn_h2h.btn}
       {pn_h2h.btn copy pn_tour.btn 1}
       {playnow.grp add_object pn_h2h.btn}
       {pn_h2h.btn set_trans_parent playnow.grp}
-      {pn_h2h.btn set_local_pos_index 0 78.3547}
-      {pn_h2h.btn set_local_pos_index 2 3.854}
+      {if_else {exists pn_brutalmode.btn}
+         {do
+            {pn_h2h.btn set_local_pos_index 0 77.029}
+            {pn_h2h.btn set_local_pos_index 2 -19.416}}
+         {do
+            {pn_h2h.btn set_local_pos_index 0 78.3547}
+            {pn_h2h.btn set_local_pos_index 2 3.854}}}
       {pn_h2h.btn set edit_text "Head to Head"}
       {pn_h2h.btn set alpha 0}
       {pn_h2h.btn set_showing 1}
       {set $band3_h2h_tour_down 0}}})";
 
 // with the setting on (and not hidden by party mode): showing stays 1 so the
-// menu's PropAnims drive alpha and rotation, and Tour's nav_down reaches it
+// menu's PropAnims drive alpha and rotation, and the button above's nav_down
+// reaches it
 constexpr const char* kEnable = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 1}
       {if {! $band3_h2h_tour_down}
-         {set $band3_h2h_tour_down_was {pn_tour.btn get nav_down}}
+         {set $band3_h2h_above {if_else {exists pn_brutalmode.btn} pn_brutalmode.btn pn_tour.btn}}
+         {set $band3_h2h_tour_down_was {$band3_h2h_above get nav_down}}
          {pn_h2h.btn set nav_down $band3_h2h_tour_down_was}
-         {pn_h2h.btn set nav_up pn_tour.btn}
-         {pn_tour.btn set nav_down pn_h2h.btn}
+         {pn_h2h.btn set nav_up $band3_h2h_above}
+         {$band3_h2h_above set nav_down pn_h2h.btn}
          {set $band3_h2h_tour_down 1}}}})";
 
-// with the setting off or party mode hiding it: hidden, and Tour's nav_down
-// its own again
+// with the setting off or party mode hiding it: hidden, and the button
+// above's nav_down its own again
 constexpr const char* kHide = R"({with main_hub_panel
    {if {exists pn_h2h.btn}
       {pn_h2h.btn set_showing 0}
       {if $band3_h2h_tour_down
-         {pn_tour.btn set nav_down $band3_h2h_tour_down_was}
+         {$band3_h2h_above set nav_down $band3_h2h_tour_down_was}
          {set $band3_h2h_tour_down 0}}}})";
+
+// the swing's delay under Brutal Mode: a row later than under Tour
+constexpr float kBelowBrutalDelay = 5.0f;
 
 // the button has been made (in some main menu), and the mode screen; game thread
 bool g_button_made = false;
@@ -228,8 +241,11 @@ void PrepareButton(PPCContext& ctx, uint8_t* base, uint32_t state, uint32_t old_
         std::string script = "{do ";
         script += kButton;
         script += ' ';
-        script += band3::main_hub_anim::HeadToHeadScript();
+        script += "{with main_hub_panel {if_else {exists pn_brutalmode.btn} ";
+        script += band3::main_hub_anim::HeadToHeadScript(kBelowBrutalDelay);
         script += ' ';
+        script += band3::main_hub_anim::HeadToHeadScript();
+        script += "}} ";
         script += kEnable;
         // Entering directly into Play Now with no state-change animation
         // (old_state == None or same-state override refresh): ensure alpha

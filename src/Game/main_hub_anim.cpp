@@ -224,7 +224,7 @@ std::string ExitButtonScript() {
     return out;
 }
 
-std::string HeadToHeadScript() {
+std::string HeadToHeadScript(float delay) {
     constexpr std::string_view btn = "pn_h2h.btn";
     std::string out =
         "{with main_hub_panel {if {&& {exists pn_h2h.btn} {exists 01_main_to_playnow.anim} "
@@ -233,9 +233,10 @@ std::string HeadToHeadScript() {
     // Enter / return to Play Now: 5 frames after pn_tour.btn (which swings at
     // 6 on main_to_playnow and quickplay_to_playnow). On tour_to_playnow,
     // pn_quickplay swings at 1 while pn_tour slides down, so pn_h2h swings at 6.
-    AppendSwingIn(out, "01_main_to_playnow.anim", btn, 11.0f, 11.0f, 21.0f, 0.3f);
-    AppendSwingIn(out, "01_quickplay_to_playnow.anim", btn, 11.0f, 5.0f, 21.0f);
-    AppendSwingIn(out, "01_tour_to_playnow.anim", btn, 6.0f, 5.0f, 16.0f);
+    // `delay` puts it a row later still, under Deluxe's Brutal Mode.
+    AppendSwingIn(out, "01_main_to_playnow.anim", btn, 11.0f + delay, 11.0f + delay, 21.0f + delay, 0.3f);
+    AppendSwingIn(out, "01_quickplay_to_playnow.anim", btn, 11.0f + delay, 5.0f + delay, 21.0f + delay);
+    AppendSwingIn(out, "01_tour_to_playnow.anim", btn, 6.0f + delay, 5.0f + delay, 16.0f + delay);
 
     // Leaving Play Now: 5-frame alpha fade-out.
     for (std::string_view anim : {

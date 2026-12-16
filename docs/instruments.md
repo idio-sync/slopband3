@@ -295,7 +295,7 @@ missed notes and their own full-combo ring.
 
 Rock Band 1's Head to Head: two players on the same part play against each other instead of
 as a band. With `head_to_head` (**Head to Head (experimental)**, Settings > Gameplay, on by default),
-pick **Play Now** on the main menu: **Head to Head** is under Tour. It asks for a mode, **Score
+pick **Play Now** on the main menu: **Head to Head** is under Tour (under Brutal Mode with Rock Band 3 Deluxe r1799 or later). It asks for a mode, **Score
 Duel** or **Tug of War**, then goes to the song select as Quickplay does. Backing out of the
 song select to the main menu leaves Head to Head; quitting a song, or carrying on from the
 results, goes back to its song select.

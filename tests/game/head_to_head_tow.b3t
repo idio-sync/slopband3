@@ -21,9 +21,12 @@ set autoplay false
 set autoplay_players 1
 p2 instrument guitar
 sleep 2s
-# Play Now: Quickplay, Tour, Head to Head; then Tug of War, under Score Duel
+# Play Now: Quickplay, Tour, Brutal Mode (Deluxe r1799 on), Head to Head; then Tug of War,
+# under Score Duel
 press green
 sleep 1500ms
+press down
+sleep 300ms
 press down
 sleep 300ms
 press down
