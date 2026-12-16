@@ -370,10 +370,15 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(list(self.out.glob("songs/*.part")), [])
         files = self._files(package)
         s = result.shortname
-        expected = {"songs/songs.dta", f"songs/{s}/{s}.mid", f"songs/{s}/{s}.mogg"}
+        expected = {"songs/songs.dta", f"songs/{s}/{s}.mid", f"songs/{s}/{s}.mogg",
+                    f"songs/{s}/gen/{s}.milo_xbox"}
         if HAVE_PIL:
             expected.add(f"songs/{s}/gen/{s}_keep.png_xbox")
         self.assertEqual(set(files), expected)
+        # the generated venue is in the song milo, as the disc songs carry theirs
+        from content_import.clonehero.venue_milo import read_milo_keys
+        self.assertTrue(read_milo_keys(files[f"songs/{s}/gen/{s}.milo_xbox"])["shot_bg"])
+        self.assertNotIn(b"VENUE", files[f"songs/{s}/{s}.mid"])
         dta = files["songs/songs.dta"].decode("utf-8")
         self.assertIn(f"(song_id {result.song_id})", dta)
         self.assertIn('(name "Test Song A")', dta)

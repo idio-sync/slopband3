@@ -52,6 +52,11 @@ notes.chart, and returns an RB3-ready file (FixedMidi.data):
   Kit fog ...) when the chart has none with a cue in it, performer moods on each part's
   track without any, and crowd moods on EVENTS without any. Seeded from the chart, so a song
   always gets the same; on an error the song goes without and FixedMidi.notes says why.
+- Then (`song_milo_name`), venue_milo.py: the VENUE (generated or the chart's own) compiled
+  into the song milo's song.anim, as the disc songs carry theirs, so vanilla Rock Band 3
+  plays it too; the MIDI then has no VENUE (moods and crowd events stay in it, as the game's
+  parsers key them into the anim again). If the milo can't be built, the VENUE stays in the
+  MIDI (Deluxe still reads it) and FixedMidi.notes says why.
 
 Times: MIDI time 0 is the start of the song's mogg. `delay_ms` (from
 ini.delay_ms: chart time t plays at audio time t + delay_ms) and the lead-in
@@ -68,7 +73,7 @@ import math
 import re
 
 from . import ini as ini_mod
-from . import venue_gen
+from . import venue_gen, venue_milo
 from .chart import TOM_MARKER, tom_marker_spans
 from .midi import (
     META_LYRIC,
@@ -140,6 +145,7 @@ class FixedMidi:
     drum_kind: str | None = None
     dropped_tracks: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    milo: bytes | None = None  # songs/<s>/gen/<s>.milo_xbox holding the venue, or None
 
 
 # --- helpers -----------------------------------------------------------------
@@ -597,6 +603,34 @@ def _beat_track(sigs, end_tick: int) -> Track:
     return beat
 
 
+# --- the song milo ------------------------------------------------------------
+
+
+def _song_milo(name: str, kept: dict[str, Track], tempo_track: Track, end_tick: int, info: dict,
+               seed: str, notes: list[str]) -> bytes | None:
+    """The song milo holding kept["VENUE"] (and the moods) as its song.anim; None, with a
+    note, when it can't be built."""
+    try:
+        stats = info.get("stats") or venue_gen.load_stats()
+        song = info.get("song") or venue_gen.Song(kept, tempo_track, end_tick)
+        venue = info.get("venue")
+        pads = {venue_gen._tick(sh.start): sh.name for sh in venue.shots if sh.directed} if venue else None
+
+        def playing(a: int, b: int) -> str:
+            return song.playing(a / TPQ, b / TPQ, parts="bdgkv")
+
+        milo, keys = venue_milo.build(name, kept, tempo_track, end_tick, seed=seed, stats=stats,
+                                      pads=pads, playing=playing)
+    except Exception as exc:  # noqa: BLE001
+        notes.append(f"song milo: not built, the VENUE stays in the MIDI ({type(exc).__name__}: {exc})")
+        return None
+    notes.append(
+        f"song milo: the VENUE compiled into song.anim ({len(keys['shot_bg'])} shot_bg keys, "
+        f"{len(keys['lightpreset'])} lighting, {len(keys['postproc'])} post-proc keys) and taken "
+        f"out of the MIDI")
+    return milo
+
+
 # --- the whole fix -----------------------------------------------------------
 
 
@@ -609,6 +643,7 @@ def fix_midi(
     min_lead_in_ms: float = MIN_LEAD_IN_MS,
     keep_venue: bool = True,
     generate_venue: bool = True,
+    song_milo_name: str | None = None,
 ) -> FixedMidi:
     """Fix a notes.mid (bytes) or chart.py's Midi for Rock Band 3.
 
@@ -617,6 +652,9 @@ def fix_midi(
     audio_length_ms: the longest stem's length as decoded (before any shift),
         to keep the song going to the audio's end; None to end after the notes.
     generate_venue: venue_gen's venue, performer and crowd moods where the chart has none.
+    song_milo_name: the song's shortname, to compile its venue into FixedMidi.milo (the song
+        milo's dir is named for the song) and take the VENUE out of the MIDI; None keeps the
+        VENUE in the MIDI and makes no milo.
     Raises ValueError when the file has no part Rock Band 3 can play.
     """
     meta = meta or {}
@@ -723,10 +761,18 @@ def fix_midi(
                     + [kept["EVENTS"]] + ([kept["VENUE"]] if "VENUE" in kept else []) + [beat])
 
     data = serialize(assemble())
+    # seeded from the chart as fixed so far: a song always gets the same venue
+    seed = hashlib.sha256(data).hexdigest()[:20]
+    info: dict = {}
     if generate_venue:
-        # seeded from the chart as fixed so far: a song always gets the same venue
-        venue_gen.generate(kept, tempo_track, end_tick, notes, seed=hashlib.sha256(data).hexdigest()[:20])
+        venue_gen.generate(kept, tempo_track, end_tick, notes, seed=seed, out=info)
         data = serialize(assemble())
+    milo = None
+    if song_milo_name is not None and venue_gen.venue_has_cue(kept.get("VENUE")):
+        milo = _song_milo(song_milo_name, kept, tempo_track, end_tick, info, seed, notes)
+        if milo is not None:
+            del kept["VENUE"]
+            data = serialize(assemble())
 
     has = {}
     for name, dta_name in DTA_PART.items():
@@ -761,4 +807,5 @@ def fix_midi(
         drum_kind=drum_kind,
         dropped_tracks=dropped,
         notes=notes,
+        milo=milo,
     )

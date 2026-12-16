@@ -326,6 +326,7 @@ def segments(song: Song, keys, end: float) -> list[tuple[float, float, str]]:
     return out
 
 
+LINEUP_PROPS = ("shot_bk", "shot_gk", "shot_5")
 LEAD_BEATS = 0.125
 LEAD_KEYS = ("lightpreset", "lightpreset_keyframe", "postproc")
 
@@ -398,6 +399,7 @@ class Stats:
         self.directed_beats = []
         self.directed_per_song = []
         self.directed_gap = []
+        self.lineups = {p: collections.defaultdict(collections.Counter) for p in LINEUP_PROPS}
         # post-processing
         self.pp_beats = dd()
         self.pp_changes = dd()
@@ -443,6 +445,7 @@ class Stats:
             self.section_bars[kind].append(nb)
         self._lighting(song, bd, end)
         self._camera(song, bd.get("shot_bg", []), end)
+        self._lineups(bd)
         self._postproc(song, bd.get("postproc", []), end, minutes)
         self._world(song, bd, end)
         self._moods(song, bd)
@@ -577,6 +580,21 @@ class Stats:
             self.group_by_section[kind][group] += 1
             self.group_by_tempo[band][group] += 1
         self.directed_per_song.append(n_dir)
+
+    def _lineups(self, bd):
+        """What each other lineup has where shot_bg cuts: its key on the same frame ('' when
+        it has none there: the shot runs on)."""
+        bg = sorted((f, v) for f, v in bd.get("shot_bg", []) if v and v != "TEST_CAM")
+        for prop in LINEUP_PROPS:
+            other = sorted(bd.get(prop, []))
+            if len(other) < 3:
+                continue  # the song left this lineup empty
+            frames = [f for f, _ in other]
+            for f, v in bg:
+                i = bisect.bisect_left(frames, f - 2.0)
+                near = [j for j in range(i, min(i + 3, len(other))) if abs(frames[j] - f) <= 2.0]
+                got = other[min(near, key=lambda j: abs(frames[j] - f))][1] if near else ""
+                self.lineups[prop][v][got] += 1
 
     def _postproc(self, song, keys, end, minutes):
         keys = [(f, v or "none") for f, v in keys]
@@ -781,6 +799,11 @@ class Stats:
                 "same_frame_cuts_dropped": self.zero_shots,
                 "cut_at_section_start": counts(self.cut_at_section),
                 "shots": counts(self.shot_names),
+                "lineups": {
+                    "note": ("For each shot_bg value, the other lineups' value within 2 frames "
+                             "(shot_bk: no guitarist, shot_gk: no bassist, shot_5: all five; '': "
+                             "no key there)."),
+                    **{p: nested_counts(c) for p, c in self.lineups.items()}},
                 "directed": {
                     "per_minute": per_min(sum(self.directed.values())),
                     "per_song": quantiles(self.directed_per_song),

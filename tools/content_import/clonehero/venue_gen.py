@@ -47,6 +47,11 @@ version 30; for a version-30 song Deluxe ignores them, and takes `[do_directed_c
 shot named do_directed_cut (any text with "directed_" in it is a shot to it). A chart's own
 venue in those forms is rewritten into the text forms (venue_rb2.py), never filled in.
 
+The importer then compiles the VENUE (this one or the chart's own) into the song milo
+(venue_milo.py, fix_midi's `song_milo_name`), where vanilla RB3 reads it as it reads the disc
+songs' venues, and takes it out of the MIDI; the text forms are what a song keeps when the
+milo can't be built.
+
 Crowd moods are `[crowd_*]` on EVENTS in both: Deluxe builds world_crowd_parser for a
 version-30 song as vanilla does below 30 (`{|| {< $ver 30} {is_ver_30}}`), keying each of
 BAND_CROWD_EVENTS; `[crowd_clap]` / `[crowd_noclap]` go through active_events_parser.
@@ -1264,16 +1269,20 @@ def crowd_moods(song: Song, st: dict, rng: random.Random, moods: bool, claps: bo
 # --- the entry point ----------------------------------------------------------------------
 
 def generate(tracks: dict[str, Track], tempo_track: Track, end_tick: int, notes: list[str],
-             *, seed: str, stats: dict | None = None) -> None:
+             *, seed: str, stats: dict | None = None, out: dict | None = None) -> None:
     """Add a venue, performer moods and crowd moods to `tracks` (fix_midi's kept tracks,
     480 ticks per quarter) where the chart has none; one line per step in `notes`.
-    Never raises: a step that fails is logged and leaves the tracks as they were."""
+    Never raises: a step that fails is logged and leaves the tracks as they were.
+    out: filled with the song model ("song"), the statistics ("stats") and, when one was
+    generated, the venue ("venue"), for the song milo (venue_milo)."""
     try:
         st = stats or load_stats()
         song = Song(tracks, tempo_track, end_tick)
     except Exception as exc:  # noqa: BLE001
         notes.append(f"venue, moods: not generated ({type(exc).__name__}: {exc})")
         return
+    if out is not None:
+        out["song"], out["stats"] = song, st
 
     def rng_for(what: str) -> random.Random:
         return random.Random(f"{seed}:{what}")
@@ -1299,6 +1308,8 @@ def generate(tracks: dict[str, Track], tempo_track: Track, end_tick: int, notes:
         else:
             v = make_venue(song, st, rng_for)
             tracks["VENUE"] = venue_track(v, end_tick)
+            if out is not None:
+                out["venue"] = v
             directed = sum(1 for s in v.shots if s.directed)
             notes.append(
                 f"VENUE: generated, {len(v.shots)} cuts ({directed} directed), {len(v.presets)} lighting "

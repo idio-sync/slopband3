@@ -286,7 +286,7 @@ def _package_files(prepared, layout: dict, mogg: bytes, art_bytes: bytes | None)
     }
     if art_bytes is not None:
         out[f"songs/{s}/gen/{s}_keep.png_xbox"] = art_bytes
-    milo = milo_mod.song_milo(vocal_parts=prepared.vocal_parts)
+    milo = milo_mod.song_milo(prepared)
     if milo is not None:
         out[f"songs/{s}/gen/{s}.milo_xbox"] = milo
     return out

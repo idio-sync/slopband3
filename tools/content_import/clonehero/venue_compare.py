@@ -4,10 +4,11 @@ usage: python tools/content_import/clonehero/venue_compare.py <songs folder> [--
 
 Converts each Clone Hero / YARG song under the folder (a subfolder holding song.ini and
 notes.mid or notes.chart; the songs are only read) through the importer's own chart path
-(`prepare_chart`, so with the generated venue), turns each VENUE track into the keys the game
-makes of it (`venue_keys`, after config/gen/midi_parsers.dtb), measures those with
-venue_measure.py's code, and prints the measurements beside venue_stats.json's, with the
-design's thresholds:
+(`prepare_chart`, so with the generated venue), reads the keys back from each song milo
+(venue_milo: the venue compiled as the disc songs carry theirs) or, for a song whose milo
+wasn't built, turns its VENUE track into the keys the game makes of it (`venue_keys`, after
+config/gen/midi_parsers.dtb), measures those with venue_measure.py's code, and prints the
+measurements beside venue_stats.json's, with the design's thresholds:
 
 - per tempo band, the median shot length and each shot group's share within 25% of the disc's
   (front and all count together);
@@ -30,6 +31,7 @@ from . import ini as ini_mod  # noqa: E402
 from . import midi as M  # noqa: E402
 from . import venue_gen as G  # noqa: E402
 from . import venue_names as V  # noqa: E402
+from .venue_milo import read_milo_keys  # noqa: E402
 from .venue_measure import FPS, Song, Stats  # noqa: E402
 
 SPOT_PROPS = {37: "spot_bass", 38: "spot_drums", 39: "spot_guitar", 40: "spot_vocal"}
@@ -105,7 +107,7 @@ def measure_folder(root: Path, log=print) -> tuple[dict, list[dict]]:
             log(f"skip {d.name}: {exc}")
             continue
         song = Song(prepared.midi)
-        stats.add(song, venue_keys(prepared.midi))
+        stats.add(song, read_milo_keys(prepared.milo) if prepared.milo else venue_keys(prepared.midi))
         songs.append({"folder": d.name, "shortname": prepared.shortname,
                       "bpm": round(prepared.average_bpm), "notes": [n for n in prepared.notes
                                                                    if n.startswith(("VENUE", "moods", "crowd"))]})

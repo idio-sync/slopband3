@@ -1,16 +1,16 @@
-"""The song milo (`songs/<s>/gen/<s>.milo_xbox`) for a converted Clone Hero song: none, for now.
+"""The song milo (`songs/<s>/gen/<s>.milo_xbox`) for a converted Clone Hero song.
 
-A Rock Band song's milo holds its lip sync (and Harmonix's own venue bits). Checked in band3
-on 2026-11-28 with a converted song and no milo in its package: the game looks for the file
-twice as the song loads, logs that it isn't there, and plays the song to its end, with a
-guitarist alone and with a singer on vocals (whose mouth then doesn't follow the words, as it
-wouldn't with an empty lip sync either). So the package leaves it out until there's a lip
-sync worth writing (open mouth on sung notes, a later improvement); `song_milo` is where it
-would be made.
+A Rock Band song's milo holds its venue (a BandDirector PropAnim, `song.anim`) and its lip
+sync. A converted song's milo holds its venue only: venue_milo.py builds it from the VENUE
+the importer generated or kept (fix_midi, `song_milo_name`). Without a venue there is no
+milo: checked in band3 on 2026-11-28 with a converted song and no milo in its package, the
+game looks for the file twice as the song loads, logs that it isn't there, and plays the song
+to its end (a singer's mouth then doesn't follow the words, as it wouldn't with an empty lip
+sync either; a lip sync is a later improvement).
 """
 from __future__ import annotations
 
 
-def song_milo(vocal_parts: int = 0) -> bytes | None:
-    """The song's milo, or None to leave it out of the package (as now)."""
-    return None
+def song_milo(prepared) -> bytes | None:
+    """The song's milo (a PreparedChart's), or None to leave it out of the package."""
+    return getattr(prepared, "milo", None)

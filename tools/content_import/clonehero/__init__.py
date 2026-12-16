@@ -48,6 +48,7 @@ class PreparedChart:
     drum_kind: str | None
     notes: list[str] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
+    milo: bytes | None = None   # the song milo (songs/<s>/gen/<s>.milo_xbox) with its venue
 
 
 def find_chart(names) -> str | None:
@@ -92,13 +93,13 @@ def prepare_chart(
         source = chart_bytes
         hopo = ini_mod.to_480(ini_mod.hopo_threshold(meta, chart_format="mid", resolution=division), division)
         delay = ini_mod.delay_ms(meta)
+    shortname, song_id = ids_mod.song_identity(chart_bytes, meta)
     try:
         fixed = midi_fix.fix_midi(source, meta, delay_ms=delay, audio_length_ms=audio_length_ms,
-                                  min_lead_in_ms=min_lead_in_ms)
+                                  min_lead_in_ms=min_lead_in_ms, song_milo_name=shortname)
     except (IndexError, struct.error) as exc:
         raise ValueError(f"{chart_name} could not be read: {exc}") from exc
     midi_check.require_rb3_midi(fixed.data)
-    shortname, song_id = ids_mod.song_identity(chart_bytes, meta)
     return PreparedChart(
         chart_name=chart_name,
         chart_bytes=chart_bytes,
@@ -118,6 +119,7 @@ def prepare_chart(
         drum_kind=fixed.drum_kind,
         notes=fixed.notes + [f"dropped track {t}" for t in fixed.dropped_tracks],
         stats=stats,
+        milo=fixed.milo,
     )
 
 
