@@ -36,17 +36,25 @@ writes them:
   where it sits (world_camera_parser_rbn3 makes it a shot_5 key, and
   `midi_shot5_cleanup` fits it to the band's lineup); the names must be the game's own
   categories (COOP_CAM_CATS, DIRECTED_CAM_CATS);
-- a post-proc is `[<name>.pp]` (rbn2_add_postproc), a keyframe `[next]`;
+- a post-proc is `[<name>.pp]` (rbn2_add_postproc; any of the disc venues' effects,
+  V.RBN3_POSTPROCS), a blend the effect in force named again where it starts
+  (postproc_texts); a keyframe `[next]`;
 - lighting `[lighting (<preset>)]`, moved to beat 5 at the earliest; `[bonusfx]`;
   spotlights notes 37-40; fog `[FogOn]` / `[FogOff]` (stagekit parser).
 The RB2 forms (note 60 cuts with focus notes 61-64 and flags 70-73, `[do_directed_cut x]`,
 post-proc notes 96-110, keyframe notes 48-50) are what the game reads for a song below
 version 30; for a version-30 song Deluxe ignores them, and takes `[do_directed_cut x]` for a
-shot named do_directed_cut (any text with "directed_" in it is a shot to it).
+shot named do_directed_cut (any text with "directed_" in it is a shot to it). A chart's own
+venue in those forms is rewritten into the text forms (venue_rb2.py), never filled in.
+
+Crowd moods are `[crowd_*]` on EVENTS in both: Deluxe builds world_crowd_parser for a
+version-30 song as vanilla does below 30 (`{|| {< $ver 30} {is_ver_30}}`), keying each of
+BAND_CROWD_EVENTS; `[crowd_clap]` / `[crowd_noclap]` go through active_events_parser.
 """
 from __future__ import annotations
 
 import bisect
+import copy
 from dataclasses import dataclass, field
 import json
 import math
@@ -55,6 +63,7 @@ import random
 import re
 
 from . import venue_names as V
+from . import venue_rb2
 from .midi import Note, TempoMap, Track, beat_grid, fix_overlaps, time_signatures
 
 TPQ = 480
@@ -89,31 +98,13 @@ PRESET_FAMILIES = {
     "bre": ("bre",),
 }
 PRESET_FAMILY = {p: fam for fam, ps in PRESET_FAMILIES.items() for p in ps}
+# presets the disc mostly holds a beat or two (median under 2): hits over a section's own
+# preset, placed for their share of the section's beats
+SHORT_PRESETS = ("flare_fast", "flare_slow", "stomp", "frenzy", "silhouettes")
 # presets used as short accents over a section's own preset, not as its preset
-ACCENT_PRESETS = ("flare_fast",) + V.STROBE_PRESETS + V.BLACKOUT_PRESETS + ("bre",)
+ACCENT_PRESETS = SHORT_PRESETS + V.STROBE_PRESETS + V.BLACKOUT_PRESETS + ("bre",)
+BASE_HOLD = (4.0, 48.0)          # a section preset is held this many beats at least / most
 
-# The disc venues' post-procs that have no MIDI note, as the nearest one that has (None: left
-# out, the effect in force stays)
-POSTPROC_STAND_IN = {
-    "film_contrast.pp": "contrast_a.pp",
-    "film_contrast_red.pp": "contrast_a.pp",
-    "film_contrast_green.pp": "contrast_a.pp",
-    "film_contrast_blue.pp": "film_blue_filter.pp",
-    "desat_blue.pp": "film_blue_filter.pp",
-    "bloom.pp": "ProFilm_b.pp",
-    "bright.pp": "ProFilm_b.pp",
-    "film_b+w.pp": "film_silvertone.pp",
-    "clean_trails.pp": "video_trails.pp",
-    "flicker_trails.pp": "video_trails.pp",
-    "space_woosh.pp": "video_trails.pp",
-    "shitty_tv.pp": "video_a.pp",
-    "video.pp": "video_a.pp",
-    "ProFilm_psychedelic_blue_red.pp": "ProFilm_mirror_a.pp",
-    "posterize.pp": None,
-    "desat_posterize_trails.pp": None,
-    "horror_movie_special.pp": None,
-    "none": None,
-}
 BASE_POSTPROC = "ProFilm_a.pp"
 
 # What a directed shot needs playing (FOCUS_PARTS letters); keys shots and the stage dive /
@@ -211,10 +202,19 @@ def crowd_events_present(track: Track | None) -> tuple[bool, bool]:
 
 def qsample(q: dict, rng: random.Random, lo: float = 0.0, hi: float = 1.0) -> float:
     """A value from a quantile summary (venue_measure.quantiles), linear between quantiles."""
+    return qvalue(q, rng.uniform(lo, hi))
+
+
+def qmean(q: dict, lo: float, hi: float, f=lambda x: x, steps: int = 64) -> float:
+    """The mean of f(qsample(q, rng, lo, hi)) (no random draw: midpoints over [lo, hi])."""
+    return sum(f(qvalue(q, lo + (hi - lo) * (i + 0.5) / steps)) for i in range(steps)) / steps
+
+
+def qvalue(q: dict, u: float) -> float:
+    """The value at quantile u of a quantile summary."""
     pts = [(f, float(q[k])) for k, f in _QUANTILES if k in q]
     if not pts:
         return 0.0
-    u = rng.uniform(lo, hi)
     for (f0, v0), (f1, v1) in zip(pts, pts[1:]):
         if u <= f1:
             return v1 if f1 <= f0 else v0 + (v1 - v0) * (u - f0) / (f1 - f0)
@@ -612,7 +612,12 @@ def _directed(song: Song, st: dict, shots: list[Shot], rng: random.Random) -> No
     starts and solos, each a shot that needs only parts that are playing."""
     cam = st["camera"]
     d = cam["directed"]
-    target = stochastic_round(d["per_minute"] * song.minutes() * rng.uniform(0.8, 1.15), rng)
+    # the disc's share of shots for each shot's tempo band (about 1 in 7 in every band, where
+    # a rate a minute would over-direct slow songs, whose shots are fewer a minute)
+    bands = st["tempo_bands_bpm"]
+    expected = sum(cam["group_share_by_tempo"].get(song.band(sh.start, bands), {}).get("directed", 0.0)
+                   for sh in shots)
+    target = stochastic_round(expected * rng.uniform(0.85, 1.1), rng)
     share = {k: v.get("directed", 0.0) for k, v in cam["group_share_by_section"].items()}
     cands = []
     for i, sh in enumerate(shots):
@@ -671,6 +676,8 @@ def _lighting(song: Song, st: dict, rng: random.Random) -> tuple[list[tuple[floa
         shares = normalized(li["preset_beat_share_by_section"].get(kind, {}), exclude=ACCENT_PRESETS)
         if kind != "intro":
             shares.pop("intro", None)
+            shares = normalized(shares)
+        rate = _hit_rate(li, kind)
         quota = quotas.setdefault(kind, Quota())
         _, e = song.section_span(i)
         at = s
@@ -684,18 +691,23 @@ def _lighting(song: Song, st: dict, rng: random.Random) -> tuple[list[tuple[floa
         while e - t > 1e-6:
             preset = by_type.get(kind) if first and rng.random() < 0.3 else None
             if preset is None or preset == cur:
-                preset = quota.pick(shares, rng, exclude=(cur,)) or pick(shares, rng) or "verse"
+                # the shares are of beats: a preset that would hold twice as long (to the
+                # section's end at most) is picked half as often
+                room = round(e - t)
+                picks = {k: p / _base_hold(li, k, rate, room) for k, p in shares.items()}
+                preset = (quota.pick(picks, rng, amount=0.0, exclude=(cur,), target=shares)
+                          or pick(shares, rng) or "verse")
             held = li["preset_beats"].get(preset)
-            length = max(4.0, min(32.0, qsample(held, rng, 0.25, 0.9))) if held else 16.0
+            length = _run_beats(qsample(held, rng, 0.25, 0.9), rate) if held else 16.0
             nxt = next((b for b in song.bars_in(t + length - 0.01, e)), e)
             if e - nxt < 4.0:
                 nxt = e
             if first:
                 by_type.setdefault(kind, preset)
-            # a preset counts by its share of the section type's beats
-            quota.actual[preset] = quota.actual.get(preset, 0.0) + (nxt - t) / 8.0 - 1.0
+            # a preset counts by its share of the section type's beats (in 2-bar units)
+            quota.actual[preset] = quota.actual.get(preset, 0.0) + (nxt - t) / 8.0
             for k, p in shares.items():
-                quota.expected[k] = quota.expected.get(k, 0.0) + p * ((nxt - t) / 8.0 - 1.0)
+                quota.expected[k] = quota.expected.get(k, 0.0) + p * (nxt - t) / 8.0
             base.append((at if first else t, preset))
             cur = preset
             first = False
@@ -741,9 +753,46 @@ def _lighting(song: Song, st: dict, rng: random.Random) -> tuple[list[tuple[floa
     return out, keyframes
 
 
+def _hit_rate(li: dict, kind: str) -> float:
+    """Short hits per beat _accents puts in a section of this type."""
+    shares = li["preset_beat_share_by_section"].get(kind, {})
+    return sum(shares.get(p, 0) / _hit_beats(li, p) for p in SHORT_PRESETS if p in li["preset_beats"])
+
+
+def _run_beats(segment: float, rate: float) -> float:
+    """A section preset's run, for a disc segment length: the disc's segments are cut short
+    by the hits over them, so a run that `rate` hits a beat will cut into segments about
+    that long is longer."""
+    return max(BASE_HOLD[0], min(BASE_HOLD[1], segment * (1.0 + rate * segment)))
+
+
+_hold_cache: dict = {}
+
+
+def _base_hold(li: dict, preset: str, rate: float, room: float) -> float:
+    """Beats a section preset is held on average as _lighting draws it (to the next bar,
+    `room` at most)."""
+    held = li["preset_beats"].get(preset)
+    key = (preset, rate, room, tuple(sorted(held.items())) if held else None)
+    if key not in _hold_cache:
+        _hold_cache[key] = max(1.0, min(room, 16.0) if not held else
+                               qmean(held, 0.25, 0.9, lambda x: min(room, _run_beats(x, rate) + 2.0)))
+    return _hold_cache[key]
+
+
+def _hit_beats(li: dict, preset: str) -> float:
+    return max(0.5, qmean(li["preset_beats"][preset], 0.05, 0.9, lambda x: max(0.5, round(x * 4) / 4)))
+
+
+def _hit_length(li: dict, preset: str, rng: random.Random) -> float:
+    return max(0.5, round(qsample(li["preset_beats"][preset], rng, 0.05, 0.9) * 4) / 4)
+
+
 def _accents(song: Song, st: dict, base: list[tuple[float, str]], rng: random.Random):
-    """Short presets over the section's own: flare_fast hits on strong bars, strobes in busy
-    sections, blackout flashes into section starts, a slow blackout at the very end."""
+    """Short presets over the section's own: flare, stomp, frenzy and silhouette hits (for
+    their share of the section type's beats, on bar lines first, then beats, where the band
+    plays), strobes in busy sections, blackout flashes into section starts, a slow blackout
+    at the very end."""
     li, secs = st["lighting"], st["sections"]
     sb = li["strobe_and_blackout"]
     acc: list[tuple[float, float, str]] = []
@@ -768,22 +817,37 @@ def _accents(song: Song, st: dict, base: list[tuple[float, str]], rng: random.Ra
         # sections made here are "other" to anyone reading the chart
         return used.get(song.sections[i][1], 0) > 0 and (not song.made_sections or used.get("other", 0) > 0)
 
-    # flare_fast hits
+    # short hits
     for i, (s, kind) in enumerate(song.sections):
         _, e = song.section_span(i)
+        shares = li["preset_beat_share_by_section"].get(kind, {})
+        changes = li["preset_changes_by_section"].get(kind, {})
         count = secs.get(kind, {}).get("count", 0)
-        n = li["preset_changes_by_section"].get(kind, {}).get("flare_fast", 0)
-        if not count:
+        nbars = len(song.bars_in(s, e))
+        hits: list[str] = []
+        for preset in SHORT_PRESETS:
+            if shares.get(preset, 0) > 0 and preset in li["preset_beats"] and count:
+                # its share of the beats, but no more often a bar than the disc (a fast
+                # song's bar has more beats to fill)
+                by_share = shares[preset] * (e - s) / _hit_beats(li, preset)
+                by_bars = changes.get(preset, 0) / count * nbars / max(1.0, secs[kind]["bars"]["median"])
+                hits += [preset] * poisson(min(by_share, by_bars), rng)
+        if not hits:
             continue
-        bars = song.bars_in(s, e)
-        med = max(1.0, secs[kind]["bars"]["median"])
-        lam = n / count * len(bars) / med * 0.6
-        spots = [b for b in bars[1:] if song.playing(b, b + 1.0, "bdg")]
-        rng.shuffle(spots)
-        for b in spots[:poisson(lam, rng)]:
-            length = max(0.5, round(qsample(li["preset_beats"]["flare_fast"], rng, 0.05, 0.9) * 4) / 4)
-            if free(b, b + length):
-                acc.append((b, b + length, "flare_fast"))
+        rng.shuffle(hits)
+        bars = [b for b in song.bars_in(s, e)[1:] if song.playing(b, b + 1.0, "bdg")]
+        beats = [b for b in song.beats[bisect.bisect_left(song.beats, s + 0.5):bisect.bisect_left(song.beats, e)]
+                 if b not in bars and song.playing(b, b + 1.0, "bdg")]
+        rng.shuffle(bars)
+        rng.shuffle(beats)
+        spots = bars + beats
+        for preset in hits:
+            length = _hit_length(li, preset, rng)
+            for j, b in enumerate(spots):
+                if free(b, b + length):
+                    acc.append((b, b + length, preset))
+                    del spots[j]
+                    break
 
     minutes = song.minutes()
     for preset in V.STROBE_PRESETS + V.BLACKOUT_PRESETS:
@@ -860,10 +924,12 @@ def _keyframes(song: Song, st: dict, presets: list[tuple[float, str]], rng: rand
 
 
 def _postprocs(song: Song, st: dict, rng: random.Random) -> list[tuple[float, float, str]]:
-    """(start, length, effect): ProFilm_a at the start, then episodes of other effects
-    (mostly cuts, some blends) at the song's own rate, each back to ProFilm_a."""
+    """(beat, blend, effect): the effect is in by `beat`, blended in over the `blend` beats
+    before it (under 0.5: a cut). ProFilm_a at the start, then episodes of the disc venues'
+    own effects (Deluxe takes all of their names) at the song's own rate, each back to
+    ProFilm_a, cut or blended about as often as the disc's changes are."""
     pp = st["postproc"]
-    out = [(0.0, 0.25, BASE_POSTPROC)]
+    out = [(0.0, 0.0, BASE_POSTPROC)]
     rate = qsample(pp["changes_per_minute"], rng) * 0.75
     episodes = stochastic_round(rate * song.minutes() / 2.0, rng)
     if episodes <= 0:
@@ -889,13 +955,12 @@ def _postprocs(song: Song, st: dict, rng: random.Random) -> list[tuple[float, fl
             continue
         weights = {}
         for name, n in pp["changes_by_section"].get(kind, {}).items():
-            real = POSTPROC_STAND_IN.get(name, name)
-            if real is None or real == BASE_POSTPROC or real not in V.POSTPROC_NOTE_BY_NAME:
+            if name == BASE_POSTPROC or name not in V.RBN3_POSTPROCS:
+                continue  # "none" too: a key with no effect, not a look to choose
+            if name in V.HARSH_POSTPROCS and (harsh_left.get(name, 0) <= 0 or
+                                              not pp["harsh"][name]["by_section"].get(kind)):
                 continue
-            if real in V.HARSH_POSTPROCS and (harsh_left.get(real, 0) <= 0 or
-                                              not pp["harsh"][real]["by_section"].get(kind)):
-                continue
-            weights[real] = weights.get(real, 0) + n
+            weights[name] = n
         effect = pick(weights, rng)
         if effect is None:
             continue
@@ -904,15 +969,22 @@ def _postprocs(song: Song, st: dict, rng: random.Random) -> list[tuple[float, fl
         end = min(a + length, e if rng.random() < 0.8 else song.last_note)
         if end - a < 1.0:
             continue
-        if any(a < be + 1.0 and ba < end + 1.0 for ba, be in busy):
-            continue
-        def blend() -> float:
+
+        def blend(room: float) -> float:
             if rng.random() < cut_share:
-                return 0.25
-            return max(0.5, min(4.0, (end - a) / 3, qsample(pp["blend_beats"], rng, 0.75, 0.95)))
-        out.append((a, blend(), effect))
-        out.append((end, blend(), BASE_POSTPROC))
-        busy.append((a, end))
+                return 0.0
+            return max(0.5, min(4.0, room / 3, qsample(pp["blend_beats"], rng, 0.75, 0.95)))
+        blend_in, blend_out = blend(end - a), blend(end - a)
+        if a - blend_in < song.music_start:
+            blend_in = 0.0
+        if end + blend_out > song.end - 1.0:
+            blend_out = 0.0
+        lo = a - blend_in
+        if any(lo < be + 1.0 and ba < end + 1.0 for ba, be in busy):
+            continue
+        out.append((a, blend_in, effect))
+        out.append((end + blend_out, blend_out, BASE_POSTPROC))
+        busy.append((lo, end + blend_out))
         if effect in harsh_left:
             harsh_left[effect] -= 1
         episodes -= 1
@@ -1026,6 +1098,28 @@ def _tick(beat: float) -> int:
     return int(round(beat * TPQ))
 
 
+def postproc_texts(postprocs: list[tuple[float, float, str]]) -> list:
+    """`[<name>.pp]` text events for (beat, blend, effect)s, a blend written the RBN way.
+
+    Deluxe's world_postproc_parser_rbn3 hands each text to BandDirector::OnRbn2AddPostProc
+    (name, time) and nothing else, no length. That (the retail code) adds an empty key and
+    the effect's key at the time, a cut, unless the two keys before hold the same effect: then
+    it adds only the new effect's key, and the director blends between the last key and it.
+    So naming the effect in force again where a blend starts makes the next effect blend in
+    from there, as the disc venues' keys do (a key holding the old effect where the blend
+    starts)."""
+    tr = Track()
+    cur, last = None, -1.0
+    for t, blend, name in sorted(postprocs):
+        if blend >= 0.5 and cur is not None and cur != name:
+            start = max(t - blend, last + 0.25)
+            if t - start >= 0.5:
+                tr.add_text(_tick(start), f"[{cur}]")
+        tr.add_text(_tick(t), f"[{name}]")
+        cur, last = name, t
+    return tr.events
+
+
 def venue_track(v: Venue, end_tick: int) -> Track:
     """The VENUE track for a venue, in the forms the game reads for a converted song: Rock
     Band 3's own authoring forms (see the module docstring). Shots, post-procs and keyframes
@@ -1044,8 +1138,7 @@ def venue_track(v: Venue, end_tick: int) -> Track:
         tr.add_text(_tick(t), f"[lighting ({p})]")
     for t in v.keyframes:
         tr.add_text(_tick(t), "[next]")
-    for t, _length, name in v.postprocs:
-        tr.add_text(_tick(t), f"[{name}]")
+    tr.events += postproc_texts(v.postprocs)
     for t in v.bonusfx:
         tr.add_text(_tick(t), "[bonusfx]")
     for a, b, p in v.spots:
@@ -1188,7 +1281,21 @@ def generate(tracks: dict[str, Track], tempo_track: Track, end_tick: int, notes:
     # 1. the venue
     try:
         if venue_has_cue(tracks.get("VENUE")):
-            notes.append("VENUE: the chart's own kept")
+            venue = tracks["VENUE"]
+            if venue_rb2.has_rb2_forms(venue):
+                # the chart's own, never filled in: only its RB2 forms rewritten for Deluxe
+                try:
+                    trial = copy.deepcopy(venue)
+                    done = venue_rb2.translate(trial, tempo_track, rng_for("rb2_camera"))
+                    trial.events = [e for e in trial.events if e.tick < end_tick]
+                    tracks["VENUE"] = trial
+                    what = ", ".join(f"{n} {k}" for k, n in done.items() if n)
+                    notes.append(f"VENUE: the chart's own kept, its RB2 forms written as RB3's ({what})")
+                except Exception as exc:  # noqa: BLE001
+                    notes.append(f"VENUE: the chart's own kept as it is (RB2 forms not rewritten: "
+                                 f"{type(exc).__name__}: {exc})")
+            else:
+                notes.append("VENUE: the chart's own kept")
         else:
             v = make_venue(song, st, rng_for)
             tracks["VENUE"] = venue_track(v, end_tick)

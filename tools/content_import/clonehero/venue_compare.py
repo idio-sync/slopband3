@@ -33,11 +33,7 @@ from . import venue_names as V  # noqa: E402
 from .venue_measure import FPS, Song, Stats  # noqa: E402
 
 SPOT_PROPS = {37: "spot_bass", 38: "spot_drums", 39: "spot_guitar", 40: "spot_vocal"}
-POST_PROCS = frozenset(V.POSTPROC_NOTES.values()) | {
-    "bloom.pp", "bright.pp", "clean_trails.pp", "desat_blue.pp", "desat_posterize_trails.pp",
-    "film_b+w.pp", "film_contrast.pp", "film_contrast_blue.pp", "film_contrast_green.pp",
-    "film_contrast_red.pp", "flicker_trails.pp", "horror_movie_special.pp", "posterize.pp",
-    "ProFilm_psychedelic_blue_red.pp", "shitty_tv.pp", "space_woosh.pp", "video.pp"}
+POST_PROCS = frozenset(V.RBN3_POSTPROCS)
 
 
 def venue_keys(data: bytes) -> dict[str, list[tuple[float, str]]]:

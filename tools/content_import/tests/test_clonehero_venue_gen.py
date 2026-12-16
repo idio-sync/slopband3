@@ -28,7 +28,7 @@ SONG_BARS = 1 + SECTION_BARS * len(SECTIONS)
 # custom's VENUE in the RB3 authoring forms (midi_parsers.dtb's *_rbn3 parsers): camera,
 # post-procs and keyframes as text events. Only the spotlights are notes.
 ALLOWED_NOTES = set(V.SPOTLIGHT_NOTES.values())
-POSTPROC_NAMES = set(V.POSTPROC_NOTES.values())
+POSTPROC_NAMES = set(V.RBN3_POSTPROCS)
 
 
 def _tempo(us=500_000):
@@ -153,13 +153,12 @@ class FormatsTest(unittest.TestCase):
 
 class GatingTest(unittest.TestCase):
     def test_an_authored_venue_is_kept_whole(self):
-        venue = _part("VENUE", [(4 * BAR, 4 * BAR + 60, 60), (4 * BAR, 6 * BAR, 63)],
-                      [(5 * BAR, "[lighting (verse)]")])
+        venue = _part("VENUE", [(4 * BAR, 6 * BAR, 39)],
+                      [(4 * BAR, "[coop_g_near]"), (5 * BAR, "[lighting (verse)]")])
         f = fixed(song_tracks(extra=[venue]))
         out = m.parse(f.data).track("VENUE")
-        self.assertEqual([(n.start, n.end, n.pitch) for n in out.notes],
-                         [(4 * BAR, 4 * BAR + 60, 60), (4 * BAR, 6 * BAR, 63)])
-        self.assertEqual(out.texts(), [(5 * BAR, "[lighting (verse)]")])
+        self.assertEqual([(n.start, n.end, n.pitch) for n in out.notes], [(4 * BAR, 6 * BAR, 39)])
+        self.assertEqual(out.texts(), [(4 * BAR, "[coop_g_near]"), (5 * BAR, "[lighting (verse)]")])
         self.assertIn("VENUE: the chart's own kept", f.notes)
 
     def test_an_authored_rb3_form_venue_is_kept(self):
@@ -308,6 +307,150 @@ class HardRulesTest(unittest.TestCase):
     def test_every_venue_passes_midi_check(self):
         for _, data in self.venues:
             self.assertEqual(check_midi(data), [])
+
+
+class ShotCategoryTest(unittest.TestCase):
+    """venue_names.midi_shot_cat_shots: BandDirector::OnMidiShotCategory's choices."""
+
+    def cats(self, *notes):
+        flags = 0
+        for n in notes:
+            flags |= V.CAM_BITS[n - (61 if n < 70 else 66)]
+        return {name for name, w in V.midi_shot_cat_shots(flags) if w > 0}
+
+    def test_rules(self):
+        self.assertEqual(self.cats(63), {"coop_g_near", "coop_g_behind", "coop_g_closeup_hand",
+                                         "coop_g_closeup_head"})
+        self.assertEqual(self.cats(64), {"coop_v_near", "coop_v_behind", "coop_v_closeup"})
+        self.assertEqual(self.cats(63, 73), {"coop_g_near", "coop_g_behind"})
+        self.assertEqual(self.cats(64, 72, 70), {"coop_v_closeup"})
+        self.assertEqual(self.cats(61, 62), {"coop_bd_near"})            # a pair with drums: no behind
+        self.assertEqual(self.cats(61, 62, 63), {"coop_bg_near", "coop_bg_behind"})  # drums dropped
+        self.assertEqual(self.cats(61, 63, 64, 70), {"coop_front_near"})
+        self.assertEqual(self.cats(61, 62, 63, 64), {"coop_all_far", "coop_all_behind"})
+        self.assertEqual(self.cats(63, 71, 70), {"coop_all_far"})       # forced far is the band
+        self.assertEqual(self.cats(61, 63, 72), {"coop_bg_near", "coop_bg_behind"})  # close-up needs one
+
+    def test_every_choice_is_a_camera_category(self):
+        for flags in range(1, 256):
+            if not flags & 0xF:
+                continue  # no focus: midi_shot_cat_pick draws one first
+            for name, _ in V.midi_shot_cat_shots(flags):
+                self.assertIn(name, V.COOP_SHOTS, flags)
+
+    def test_no_focus_draws_one(self):
+        rnd = random.Random(1)
+        got = {V.midi_shot_cat_pick(V.CAM_NO_BEHIND, rnd) for _ in range(300)}
+        self.assertTrue({"coop_b_near", "coop_d_near", "coop_g_near", "coop_v_near"} & got)
+        self.assertLessEqual(got, set(V.COOP_SHOTS))
+
+
+class Rb2VenueTest(unittest.TestCase):
+    """A chart's own venue in the RB2 note forms, rewritten into RB3's text forms."""
+
+    @classmethod
+    def setUpClass(cls):
+        held = 4 * Q
+        notes = [
+            (4 * BAR, 4 * BAR + 60, 60), (4 * BAR, 4 * BAR + held, 61), (4 * BAR, 4 * BAR + held, 62),
+            (5 * BAR, 5 * BAR + 60, 60), (5 * BAR, 5 * BAR + held, 64), (5 * BAR, 5 * BAR + held, 72),
+            (5 * BAR, 5 * BAR + held, 70),
+            (6 * BAR, 6 * BAR + 60, 60), (6 * BAR, 7 * BAR, 61), (6 * BAR, 7 * BAR, 63),
+            (6 * BAR, 7 * BAR, 64), (6 * BAR, 7 * BAR, 70),
+            (8 * BAR, 8 * BAR + 60, 60),                     # no flag held: a random focus
+            (9 * BAR, 9 * BAR + 60, 97),                     # a cut to contrast_a
+            (12 * BAR, 13 * BAR, 104),                       # a blend to ProFilm_b over a bar
+            (10 * BAR, 10 * BAR + 60, 48), (11 * BAR, 11 * BAR + 60, 49),
+            (10 * BAR, 12 * BAR, 39),                        # a spotlight: kept
+            (14 * BAR, 14 * BAR + 60, 60), (14 * BAR, 16 * BAR, 61), (14 * BAR, 16 * BAR, 62),
+        ]
+        texts = [(7 * BAR, "[do_directed_cut directed_guitar_cam]"), (9 * BAR, "[verse]"),
+                 (12 * BAR, "[lighting (chorus)]"), (12 * BAR, "[bonusfx]")]
+        cls.f = fixed(song_tracks(extra=[_part("VENUE", notes, texts)]))
+        cls.venue = m.parse(cls.f.data).track("VENUE")
+        cls.texts = cls.venue.texts()
+
+    def at(self, tick):
+        return [x for t, x in self.texts if t == tick]
+
+    def test_cuts_become_shots_a_little_after_the_cut(self):
+        off = Q // 8                                         # CAMERA_OFFSET, 0.125 beats
+        self.assertEqual(self.at(4 * BAR + off), ["[coop_bd_near]"])
+        self.assertEqual(self.at(5 * BAR + off), ["[coop_v_closeup]"])
+        self.assertEqual(self.at(6 * BAR + off), ["[coop_front_near]"])
+        self.assertEqual(len(self.at(8 * BAR + off)), 1)
+        self.assertRegex(self.at(8 * BAR + off)[0], r"^\[coop_\w+\]$")
+        self.assertEqual(self.at(14 * BAR + off), ["[coop_bd_near]"])
+
+    def test_a_directed_cut_keeps_its_time_and_gets_a_variant_and_a_pad(self):
+        self.assertIn(self.at(7 * BAR)[0], ("[directed_guitar_cam_pr]", "[directed_guitar_cam_pt]"))
+        # the pad: the flags' shot 0.125 s later (0.25 beats at 120 BPM); bass, guitar and
+        # vocals end at bar 7, so none is held: a random focus
+        pad = self.at(7 * BAR + Q // 4)
+        self.assertEqual(len(pad), 1)
+        self.assertRegex(pad[0], r"^\[coop_\w+\]$")
+
+    def test_post_procs_keyframes_and_legacy_presets(self):
+        early = int(0.15 * Q)
+        self.assertEqual(self.at(9 * BAR - early), ["[contrast_a.pp]"])
+        # the blend: the effect in force named again where it starts, the new one where it ends
+        self.assertEqual(self.at(12 * BAR - early), ["[contrast_a.pp]"])
+        self.assertEqual(self.at(13 * BAR - early), ["[ProFilm_b.pp]"])
+        self.assertEqual(self.at(10 * BAR), ["[next]"])
+        self.assertEqual(self.at(11 * BAR), ["[prev]"])
+        self.assertEqual(self.at(9 * BAR), ["[lighting (verse)]"])
+
+    def test_the_rest_is_kept_and_nothing_is_generated(self):
+        self.assertEqual([(n.start, n.end, n.pitch) for n in self.venue.notes], [(10 * BAR, 12 * BAR, 39)])
+        self.assertIn("[lighting (chorus)]", self.at(12 * BAR))
+        self.assertIn("[bonusfx]", self.at(12 * BAR))
+        self.assertFalse([x for _, x in self.texts if "do_directed_cut" in x])
+        presets = [x for _, x in self.texts if x.startswith("[lighting")]
+        self.assertEqual(presets, ["[lighting (verse)]", "[lighting (chorus)]"])
+        self.assertTrue(any(n.startswith("VENUE: the chart's own kept, its RB2 forms") for n in self.f.notes),
+                        self.f.notes)
+        self.assertEqual(check_midi(self.f.data), [])
+
+    def test_deterministic(self):
+        self.assertEqual(fixed(song_tracks(extra=[m.parse(self.f.data).track("VENUE")])).data,
+                         fixed(song_tracks(extra=[m.parse(self.f.data).track("VENUE")])).data)
+
+    def test_the_game_reads_every_rewritten_cue(self):
+        keys = venue_keys(self.f.data)
+        self.assertTrue(all(v in V.COOP_SHOTS + V.DIRECTED_SHOTS for _, v in keys["shot_bg"]))
+        self.assertEqual(len(keys["postproc"]), 3)
+        self.assertEqual(len(keys["lightpreset_keyframe"]), 2)
+
+
+class PostProcBlendTest(unittest.TestCase):
+    def test_postproc_texts(self):
+        tr = m.Track()
+        tr.events = G.postproc_texts([(0.0, 0.0, "ProFilm_a.pp"), (16.0, 2.0, "bloom.pp"),
+                                      (24.0, 0.0, "ProFilm_a.pp"), (24.5, 4.0, "video_a.pp")])
+        self.assertEqual(tr.texts(), [(0, "[ProFilm_a.pp]"), (14 * Q, "[ProFilm_a.pp]"),
+                                      (16 * Q, "[bloom.pp]"), (24 * Q, "[ProFilm_a.pp]"),
+                                      (int(24.5 * Q), "[video_a.pp]")])  # no room to blend: a cut
+
+    def test_generated_venues_blend_some_changes_and_use_the_disc_names(self):
+        tracks = song_tracks()
+        base = fix_midi(chart(tracks), min_lead_in_ms=0, generate_venue=False)
+        parsed = m.parse(base.data)
+        by_name = {t.name: t for t in parsed.tracks if t.name}
+        end = next(t for t, x in by_name["EVENTS"].texts() if x == "[end]")
+        song = G.Song(by_name, parsed.tracks[0], end)
+        changes = blends = 0
+        names = set()
+        for seed in range(30):
+            v = G.make_venue(song, G.load_stats(), lambda what, s=seed: random.Random(f"{s}:{what}"))
+            for _, blend, name in v.postprocs[1:]:
+                changes += 1
+                blends += blend >= 0.5
+                names.add(name)
+        self.assertGreater(changes, 50)
+        share = blends / changes
+        self.assertTrue(0.15 < share < 0.45, share)       # the disc blends 29% of its changes
+        self.assertTrue(names - set(V.POSTPROC_NOTES.values()), names)  # names no note has
+        self.assertLessEqual(names, set(V.RBN3_POSTPROCS))
 
 
 class FallbackTest(unittest.TestCase):

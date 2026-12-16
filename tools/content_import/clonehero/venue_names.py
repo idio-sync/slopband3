@@ -54,6 +54,17 @@ POSTPROC_NOTES = {
 POSTPROC_NOTE_BY_NAME = {name: note for note, name in sorted(POSTPROC_NOTES.items(), reverse=True)}
 # effects in the photo-negative family (inverted or harsh): kept at or below the disc rate
 HARSH_POSTPROCS = ("photo_negative.pp", "photocopy.pp")
+# [<name>.pp] texts Rock Band 3 Deluxe's world_postproc_parser_rbn3 takes for a version-30
+# song (its post_procs list): the disc venues' own effects, all of them
+RBN3_POSTPROCS = (
+    "bloom.pp", "bright.pp", "clean_trails.pp", "contrast_a.pp", "desat_blue.pp",
+    "desat_posterize_trails.pp", "film_16mm.pp", "film_b+w.pp", "film_blue_filter.pp",
+    "film_contrast.pp", "film_contrast_blue.pp", "film_contrast_green.pp", "film_contrast_red.pp",
+    "film_sepia_ink.pp", "film_silvertone.pp", "flicker_trails.pp", "horror_movie_special.pp",
+    "photo_negative.pp", "photocopy.pp", "posterize.pp", "ProFilm_a.pp", "ProFilm_b.pp",
+    "ProFilm_mirror_a.pp", "ProFilm_psychedelic_blue_red.pp", "shitty_tv.pp", "space_woosh.pp",
+    "video.pp", "video_a.pp", "video_bw.pp", "video_security.pp", "video_trails.pp",
+)
 
 # Spotlight notes (world_spotlight_focus), held over the spot
 SPOTLIGHT_NOTES = {"bass": 37, "drums": 38, "guitar": 39, "vocals": 40}
@@ -90,6 +101,88 @@ DIRECTED_SHOTS = (
 DIRECTED_CUT_ALIASES = {
     "directed_guitar_cam_pr": "directed_guitar_cam", "directed_guitar_cam_pt": "directed_guitar_cam",
     "directed_vocals_cam_pr": "directed_vocal_cam", "directed_vocals_cam_pt": "directed_vocal_cam",
+}
+
+# --- what the game makes of a note-60 cut's flags ---------------------------------------
+# config/gen/macros.dtb: CAM_BITS, in note order 61-64 then 70-73
+CAM_BITS = (1, 2, 4, 8, 16, 32, 64, 128)
+CAM_BASS, CAM_DRUMS, CAM_GUITAR, CAM_MIC = 1, 2, 4, 8
+CAM_NO_BEHIND, CAM_FORCE_FAR, CAM_FORCE_CLOSEUP, CAM_NO_CLOSEUP = 16, 32, 64, 128
+# BandDirector::OnMidiShotCategory, the random focus it gives a cut with none (RandomInt(0, 12)
+# into this table, read from the retail xex)
+CAM_RANDOM_FOCUS = (0x1, 0x2, 0x4, 0x8, 0x3, 0x5, 0x9, 0x6, 0xA, 0xC, 0xD, 0xF)
+# its distance weights (BandDirector::PickDist): close-up, near, far, behind; a close-up on
+# anyone but the singer is a hand shot 70% of the time, else a head shot
+CAM_DIST_WEIGHTS = (("closeup", 4.0), ("near", 3.0), ("far", 4.0), ("behind", 1.0))
+CAM_HAND_SHARE = 0.7
+
+
+def midi_shot_cat_shots(flags: int) -> list[tuple[str, float]]:
+    """The shot categories `{$banddirector midi_shot_cat flags}` (BandDirector::
+    OnMidiShotCategory, the retail PPC code) draws from for a cut's flags that hold a focus,
+    with their weights. The game draws at load; the importer draws once, seeded, among the
+    same choices (midi_shot_cat_pick).
+
+    Its rules: three focuses with drums lose drums; a forced close-up needs one focus; far
+    only when forced (which makes it the whole band) or for all four; close-ups only for one
+    focus; no near with far or a close-up forced; no behind with no_behind or a pair with
+    drums. Four focuses are "all", three "front", else the letters b d g v. (Its FilterShot
+    step looks at the shot playing, none while the song loads, so it changes nothing.)"""
+    n = bin(flags & 0xF).count("1")
+    if n == 3 and flags & CAM_DRUMS:
+        flags &= ~CAM_DRUMS
+        n = 2
+    if flags & CAM_FORCE_CLOSEUP and n != 1:
+        flags &= ~CAM_FORCE_CLOSEUP
+    w = dict(CAM_DIST_WEIGHTS)
+    if flags & CAM_NO_BEHIND or (n == 2 and flags & CAM_DRUMS):
+        w["behind"] = 0.0
+    if not flags & CAM_FORCE_FAR and n != 4:
+        w["far"] = 0.0
+    else:
+        flags |= 0x2F
+        n = 4
+    if n != 1:
+        flags |= CAM_NO_CLOSEUP
+    if flags & CAM_NO_CLOSEUP:
+        w["closeup"] = 0.0
+    if flags & (CAM_FORCE_FAR | CAM_FORCE_CLOSEUP):
+        w["near"] = 0.0
+    who = "all" if n == 4 else "front" if n == 3 else "".join(
+        c for bit, c in ((CAM_BASS, "b"), (CAM_DRUMS, "d"), (CAM_GUITAR, "g"), (CAM_MIC, "v")) if flags & bit)
+    out: list[tuple[str, float]] = []
+    for dist, weight in w.items():
+        if weight <= 0:
+            continue
+        if dist == "closeup" and who != "v":
+            out.append((f"coop_{who}_closeup_hand", weight * CAM_HAND_SHARE))
+            out.append((f"coop_{who}_closeup_head", weight * (1 - CAM_HAND_SHARE)))
+        else:
+            out.append((f"coop_{who}_{dist}", weight))
+    return out
+
+
+def midi_shot_cat_pick(flags: int, rnd) -> str:
+    """One shot category for a cut's flags, drawn as the game draws it; `rnd` is a
+    random.Random."""
+    if not flags & 0xF:
+        flags |= rnd.choice(CAM_RANDOM_FOCUS)
+    shots = midi_shot_cat_shots(flags)
+    x = rnd.random() * sum(w for _, w in shots)
+    for name, w in shots:
+        x -= w
+        if x < 0:
+            return name
+    return shots[-1][0]
+
+
+# [do_directed_cut x] names the RB2 parser randomises between variants (world_camera_parser)
+DIRECTED_CUT_VARIANTS = {
+    "directed_guitar_cam": ("directed_guitar_cam_pr", "directed_guitar_cam_pt"),
+    "directed_vocals_cam": ("directed_vocals_cam_pr", "directed_vocals_cam_pt"),
+    "directed_vocal_cam": ("directed_vocals_cam_pr", "directed_vocals_cam_pt"),
+    "directed_crowd_b": ("directed_crowd_b", "directed_crowd_b", "directed_crowd"),
+    "directed_crowd_g": ("directed_crowd_g", "directed_crowd_g", "directed_crowd"),
 }
 
 PARTS = ("b", "d", "g", "k", "v")
