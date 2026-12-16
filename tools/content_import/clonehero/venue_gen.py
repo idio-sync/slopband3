@@ -4,7 +4,7 @@
 Three steps, each gated and each falling back to nothing on an error:
 
 1. VENUE, when the chart has no VENUE track or one without a cue (`venue_has_cue`): camera
-   cuts with focus flags, directed cuts, lighting presets and keyframes, post-processing,
+   shots, directed cuts, lighting presets and keyframes, post-processing,
    `[bonusfx]`, spotlights and Stage Kit fog. A VENUE with any cue is kept whole.
 2. Performer moods (`[play]`, `[idle]`, `[intense]` ...) on each part's track that has none.
 3. Crowd moods (`[crowd_normal]` ...) on EVENTS when it has none, and `[crowd_clap]` /
@@ -27,12 +27,22 @@ Hard rules on top of the statistics:
   harsh post-procs (photo_negative, photocopy) likewise;
 - the first lighting preset no earlier than beat 5 (midi_parsers moves earlier ones there).
 
-How the game reads these (config/gen/midi_parsers.dtb): a note-60 cut becomes a shot_bg key
-an eighth of a beat later (CAMERA_OFFSET -0.125), so cuts are written that much early; a
-`[do_directed_cut x]` is followed 0.125 s later by a shot of the focus flags then held, so a
-directed cut is written with no note 60 and the next shot's flags held from just before it;
-post-proc notes are moved 0.15 beat early by the game and are cuts when shorter than half a
-beat, blends otherwise.
+How the game reads these (config/gen/midi_parsers.dtb). A converted song is `(version 30)`
+(dta.py), and the game reads a version-30 song's VENUE only through Rock Band 3 Deluxe's
+`*_rbn3` parsers (in Deluxe's patch ark; vanilla RB3 reads no MIDI venue for version 30 at
+all, it expects the venue in the song's milo). Those take RB3's own authoring forms, so this
+writes them:
+- a shot is a text event naming its category, `[coop_g_near]` or `[directed_crowd]`, keyed
+  where it sits (world_camera_parser_rbn3 makes it a shot_5 key, and
+  `midi_shot5_cleanup` fits it to the band's lineup); the names must be the game's own
+  categories (COOP_CAM_CATS, DIRECTED_CAM_CATS);
+- a post-proc is `[<name>.pp]` (rbn2_add_postproc), a keyframe `[next]`;
+- lighting `[lighting (<preset>)]`, moved to beat 5 at the earliest; `[bonusfx]`;
+  spotlights notes 37-40; fog `[FogOn]` / `[FogOff]` (stagekit parser).
+The RB2 forms (note 60 cuts with focus notes 61-64 and flags 70-73, `[do_directed_cut x]`,
+post-proc notes 96-110, keyframe notes 48-50) are what the game reads for a song below
+version 30; for a version-30 song Deluxe ignores them, and takes `[do_directed_cut x]` for a
+shot named do_directed_cut (any text with "directed_" in it is a shot to it).
 """
 from __future__ import annotations
 
@@ -49,7 +59,6 @@ from .midi import Note, TempoMap, Track, beat_grid, fix_overlaps, time_signature
 
 TPQ = 480
 STATS_PATH = Path(__file__).with_name("venue_stats.json")
-CAMERA_OFFSET_TICKS = TPQ // 8   # the game puts a cut's shot this long after its note 60
 FIRST_PRESET_BEAT = 5.0          # midi_parsers: (set mp.start (max 5 mp.start))
 HOLD_BEATS = 2.0                 # a note keeps its part "playing" this long at least
 PLAYING_SHARE = 0.5              # notes over this much of a span: the part is playing
@@ -151,7 +160,8 @@ VENUE_CUE_NOTES = frozenset(
     + list(V.FOCUS_NOTES.values()) + [V.FLAG_NO_BEHIND, V.FLAG_FORCE_FAR, V.FLAG_FORCE_CLOSEUP,
                                        V.FLAG_NO_CLOSEUP] + [85, 86, 87] + list(V.POSTPROC_NOTES))
 _VENUE_CUE_TEXT = re.compile(
-    r"^\[?\s*(?:lighting\b|verse\s*\]?$|chorus\s*\]?$|do_directed_cut\b|do_optional_cut\b|bonusfx)"
+    r"^\[?\s*(?:lighting\b|verse\s*\]?$|chorus\s*\]?$|do_directed_cut\b|do_optional_cut\b|bonusfx"
+    r"|(?:coop|directed)_\w+\s*\]?$|\S+\.pp\s*\]?$|(?:next|prev|first)\s*\]?$)"
     r"|fogon|fogoff", re.IGNORECASE)
 
 _QUANTILES = (("min", 0.0), ("p05", 0.05), ("p10", 0.10), ("p25", 0.25), ("median", 0.5),
@@ -554,9 +564,24 @@ def _coop_shot(cam: dict, playing: str, kind: str, band: str, prev: str,
             name = f"coop_{who}_closeup_{rng.choice(('hand', 'head'))}"
         else:
             name = f"coop_{who}_{dist}"
+        name = _camera_category(name)
         if V.shot_midi(name) != V.shot_midi(prev) or len(feasible) == 1:
             break
     return name
+
+
+def _camera_category(name: str) -> str:
+    """`name` if it's one of the game's coop shot categories, else the nearest that is: the
+    same players at another distance (near first), else the whole band near. The written
+    category is the one the director cuts to, and no venue has a shot for, say,
+    coop_dg_behind or coop_v_far."""
+    if name in V.COOP_SHOTS:
+        return name
+    who = name.split("_")[1] if name.count("_") >= 2 else "all"
+    for dist in ("near", "behind", "closeup", "closeup_head", "closeup_hand", "far"):
+        if f"coop_{who}_{dist}" in V.COOP_SHOTS:
+            return f"coop_{who}_{dist}"
+    return "coop_all_near"
 
 
 def _pairs(playing: str):
@@ -1002,7 +1027,9 @@ def _tick(beat: float) -> int:
 
 
 def venue_track(v: Venue, end_tick: int) -> Track:
-    """The VENUE track for a venue, in the game's MIDI forms."""
+    """The VENUE track for a venue, in the forms the game reads for a converted song: Rock
+    Band 3's own authoring forms (see the module docstring). Shots, post-procs and keyframes
+    are text events; only the spotlights are notes."""
     tr = Track(name="VENUE")
     last = end_tick - 1
 
@@ -1011,26 +1038,14 @@ def venue_track(v: Venue, end_tick: int) -> Track:
         b = max(a + 1, min(b, last))
         tr.notes.append(Note(a, b, pitch))
 
-    def cut_tick(beat: float) -> int:
-        t = _tick(beat)
-        return t - CAMERA_OFFSET_TICKS if t >= CAMERA_OFFSET_TICKS else 0
-
-    for i, sh in enumerate(v.shots):
-        a = cut_tick(sh.start)
-        b = cut_tick(v.shots[i + 1].start) if i + 1 < len(v.shots) else last
-        if sh.directed:
-            tr.add_text(_tick(sh.start), f"[do_directed_cut {V.DIRECTED_CUT_ALIASES.get(sh.directed, sh.directed)}]")
-        else:
-            note(a, min(b, a + CAMERA_OFFSET_TICKS), V.CUT_NOTE)
-        focus, flags = V.shot_midi(sh.name)
-        for pitch in focus + flags:
-            note(a, b, pitch)
+    for sh in v.shots:
+        tr.add_text(_tick(sh.start), f"[{sh.directed or sh.name}]")
     for t, p in v.presets:
         tr.add_text(_tick(t), f"[lighting ({p})]")
     for t in v.keyframes:
-        note(_tick(t), _tick(t) + TPQ // 16, V.KEYFRAME_NOTES["next"])
-    for t, length, name in v.postprocs:
-        note(_tick(t), _tick(t + length), V.POSTPROC_NOTE_BY_NAME[name])
+        tr.add_text(_tick(t), "[next]")
+    for t, _length, name in v.postprocs:
+        tr.add_text(_tick(t), f"[{name}]")
     for t in v.bonusfx:
         tr.add_text(_tick(t), "[bonusfx]")
     for a, b, p in v.spots:

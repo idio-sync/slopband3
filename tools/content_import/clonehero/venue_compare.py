@@ -10,7 +10,7 @@ venue_measure.py's code, and prints the measurements beside venue_stats.json's, 
 design's thresholds:
 
 - per tempo band, the median shot length and each shot group's share within 25% of the disc's
-  (front and all count together: MIDI can't tell them apart);
+  (front and all count together);
 - each lighting preset family's share of a section type's beats within 10 points;
 - strobe, blackout and harsh post-proc (photo_negative, photocopy) rates at or below the disc's.
 """
@@ -32,37 +32,25 @@ from . import venue_gen as G  # noqa: E402
 from . import venue_names as V  # noqa: E402
 from .venue_measure import FPS, Song, Stats  # noqa: E402
 
-CAM_BITS = ("b", "d", "g", "v", "no_behind", "force_far", "force_closeup", "no_closeup")
-DIRECTED_MEASURED = {"directed_vocal_cam": "directed_vocals_cam_pt",
-                     "directed_guitar_cam": "directed_guitar_cam_pt"}
 SPOT_PROPS = {37: "spot_bass", 38: "spot_drums", 39: "spot_guitar", 40: "spot_vocal"}
-
-
-def _shot_name(flags: set[str]) -> str:
-    who = "".join(p for p in "bdgv" if p in flags) or "all"
-    if "force_far" in flags:
-        dist = "far"
-    elif "force_closeup" in flags:
-        dist = "closeup"
-    elif flags & {"no_behind", "no_closeup"}:
-        dist = "near"
-    else:
-        dist = "behind"
-    return f"coop_{who}_{dist}"
+POST_PROCS = frozenset(V.POSTPROC_NOTES.values()) | {
+    "bloom.pp", "bright.pp", "clean_trails.pp", "desat_blue.pp", "desat_posterize_trails.pp",
+    "film_b+w.pp", "film_contrast.pp", "film_contrast_blue.pp", "film_contrast_green.pp",
+    "film_contrast_red.pp", "flicker_trails.pp", "horror_movie_special.pp", "posterize.pp",
+    "ProFilm_psychedelic_blue_red.pp", "shitty_tv.pp", "space_woosh.pp", "video.pp"}
 
 
 def venue_keys(data: bytes) -> dict[str, list[tuple[float, str]]]:
-    """A MIDI's VENUE (and EVENTS crowd texts) as BandDirector keys {property: [(frame,
-    value)]}, the way midi_parsers.dtb's parsers make them."""
+    """A converted song's VENUE (and EVENTS crowd texts) as BandDirector keys {property:
+    [(frame, value)]}, the way midi_parsers.dtb's parsers make them for a version-30 song
+    (Rock Band 3 Deluxe's *_rbn3 parsers; see venue_gen's docstring). Shots are keyed as
+    shot_bg: the lineup with no keys, which is all the generator writes for."""
     md = M.parse(data)
     tpq = md.tpq
     tempo = M.TempoMap.from_track(tpq, md.tracks[0])
 
     def frame(beat: float) -> float:
         return tempo.ms(beat * tpq) / 1000.0 * FPS
-
-    def beat_of_sec(sec: float) -> float:
-        return tempo.tick(sec * 1000.0) / tpq
 
     out: dict[str, list[tuple[float, str]]] = {}
 
@@ -71,68 +59,19 @@ def venue_keys(data: bytes) -> dict[str, list[tuple[float, str]]]:
 
     venue = md.track("VENUE")
     if venue is not None:
-        texts = [(t / tpq, x.strip()) for t, x in venue.texts()]
-        # world_camera_parser
-        evs = [(n.start / tpq, 0, n.pitch, n.end / tpq) for n in venue.notes if n.pitch in
-               (60, 61, 62, 63, 64, 70, 71, 72, 73)]
-        evs += [(t, 1, x, 0.0) for t, x in texts if "do_directed_cut" in x or "do_optional_cut" in x]
-        evs.sort(key=lambda e: (e[0], e[1]))
-        big = 1e9
-        flags: set[str] = set()
-        last_times = {b: 0.0 for b in CAM_BITS}
-        st = {"last": big, "pad": big}
-
-        def add_shot():
-            for b in CAM_BITS:
-                if st["last"] >= last_times[b]:
-                    flags.discard(b)
-                    last_times[b] = big
-            key("shot_bg", st["last"] + 0.125, _shot_name(flags))
-            st["last"] = big
-
-        def add_pad():
-            for b in CAM_BITS:
-                if st["pad"] >= last_times[b]:
-                    flags.discard(b)
-                    last_times[b] = big
-            key("shot_bg", st["pad"], _shot_name(flags))
-            st["pad"] = big
-
-        def check(start: float):
-            if st["pad"] < st["last"]:
-                if start > st["pad"]:
-                    add_pad()
-                if start > st["last"]:
-                    add_shot()
-            else:
-                if start > st["last"]:
-                    add_shot()
-                if start > st["pad"]:
-                    add_pad()
-
-        for start, typ, val, end in evs:
-            check(start)
-            if typ == 0:
-                if val == 60:
-                    st["last"] = start
-                else:
-                    b = CAM_BITS[val - (61 if val < 70 else 66)]
-                    flags.add(b)
-                    last_times[b] = end
-            else:
-                parts = val.strip("[]").split()
-                name = parts[1] if len(parts) > 1 else ""
-                st["pad"] = beat_of_sec(tempo.ms(start * tpq) / 1000.0 + 0.125)
-                key("shot_bg", start, DIRECTED_MEASURED.get(name, name))
-        check(big)
-        # lighting
-        for t, x in texts:
-            p = x.strip("[]").strip()
-            if p.startswith("lighting"):
-                preset = p[len("lighting"):].strip().strip("()").strip()
-                key("lightpreset", max(5.0, t), preset)
-            elif p in ("verse", "chorus"):
-                key("lightpreset", max(5.0, t), p)
+        for tick, x in venue.texts():
+            t = tick / tpq
+            p = x.strip().strip("[]").strip()
+            if "coop_" in p or "directed_" in p:      # world_camera_parser_rbn3
+                key("shot_bg", t, p)
+            elif p in POST_PROCS:                     # world_postproc_parser_rbn3
+                key("postproc", t, p)
+            elif p in ("next", "prev", "first"):      # world_lighting_pst_keyframes_rbn3
+                key("lightpreset_keyframe", t, p)
+            elif p.startswith("lighting"):            # world_lighting_parser_rbn3
+                preset = p[len("lighting"):].strip().strip("()").split()
+                if preset:
+                    key("lightpreset", max(5.0, t), preset[0])
             elif p in ("bonusfx", "bonusfx_optional"):
                 key("world_event", t, "bonusfx")
             if "FogOn" in x:
@@ -140,23 +79,9 @@ def venue_keys(data: bytes) -> dict[str, list[tuple[float, str]]]:
             elif "FogOff" in x:
                 key("stagekit_fog", t, "off")
         for n in venue.notes:
-            a, e = n.start / tpq, n.end / tpq
-            if n.pitch in (48, 49, 50):
-                key("lightpreset_keyframe", a, {48: "next", 49: "prev", 50: "first"}[n.pitch])
-            elif n.pitch in SPOT_PROPS:
-                key(SPOT_PROPS[n.pitch], a, "on")
-                key(SPOT_PROPS[n.pitch], e, "off")
-        # world_postproc_parser: 0.15 beat early; under half a beat a cut, else a blend
-        current = None
-        for n in sorted((n for n in venue.notes if 96 <= n.pitch <= 110), key=lambda n: n.start):
-            a, e = n.start / tpq - 0.15, n.end / tpq - 0.15
-            name = V.POSTPROC_NOTES[n.pitch]
-            if e - a < 0.5 or current is None:
-                key("postproc", max(0.0, a), name)
-            else:
-                key("postproc", max(0.0, a), current)
-                key("postproc", e, name)
-            current = name
+            if n.pitch in SPOT_PROPS:
+                key(SPOT_PROPS[n.pitch], n.start / tpq, "on")
+                key(SPOT_PROPS[n.pitch], n.end / tpq, "off")
         for k in out:
             out[k].sort(key=lambda kv: kv[0])
     events = md.track("EVENTS")

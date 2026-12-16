@@ -24,8 +24,11 @@ SECTIONS = ["Intro 1", "Verse 1", "Chorus 1", "Verse 2", "Chorus 2", "Bridge 1",
             "Chorus 3", "Outro 1"]
 SECTION_BARS = 8
 SONG_BARS = 1 + SECTION_BARS * len(SECTIONS)
-ALLOWED_NOTES = set(V.SPOTLIGHT_NOTES.values()) | set(V.KEYFRAME_NOTES.values()) | {V.CUT_NOTE} \
-    | set(V.FOCUS_NOTES.values()) | {70, 71, 72, 73} | set(V.POSTPROC_NOTES)
+# A converted song is version 30 (clonehero/dta.py), and Rock Band 3 Deluxe reads a version-30
+# custom's VENUE in the RB3 authoring forms (midi_parsers.dtb's *_rbn3 parsers): camera,
+# post-procs and keyframes as text events. Only the spotlights are notes.
+ALLOWED_NOTES = set(V.SPOTLIGHT_NOTES.values())
+POSTPROC_NAMES = set(V.POSTPROC_NOTES.values())
 
 
 def _tempo(us=500_000):
@@ -83,7 +86,7 @@ def texts(data, name):
 
 
 class FormatsTest(unittest.TestCase):
-    def test_generated_venue_uses_the_games_forms(self):
+    def test_generated_venue_uses_the_rb3_forms(self):
         f = fixed()
         self.assertEqual(check_midi(f.data), [])
         self.assertTrue(any(n.startswith("VENUE: generated") for n in f.notes), f.notes)
@@ -91,28 +94,39 @@ class FormatsTest(unittest.TestCase):
         self.assertIsNotNone(venue)
         pitches = {n.pitch for n in venue.notes}
         self.assertLessEqual(pitches, ALLOWED_NOTES)
-        self.assertIn(V.CUT_NOTE, pitches)
-        self.assertIn(V.KEYFRAME_NOTES["next"], pitches)
-        directed = set(V.DIRECTED_SHOTS) | set(V.DIRECTED_CUT_ALIASES.values())
         kinds = set()
-        for _, x in venue.texts():
+        shots = []
+        for t, x in venue.texts():
             if (mt := re.fullmatch(r"\[lighting \((\w+)\)\]", x)):
                 self.assertIn(mt.group(1), V.LIGHTING_PRESETS)
                 kinds.add("lighting")
-            elif (mt := re.fullmatch(r"\[do_directed_cut (\w+)\]", x)):
-                self.assertIn(mt.group(1), directed)
+            elif (mt := re.fullmatch(r"\[(coop_\w+)\]", x)):
+                self.assertIn(mt.group(1), V.COOP_SHOTS)
+                kinds.add("shot")
+                shots.append(t)
+            elif (mt := re.fullmatch(r"\[(directed_\w+)\]", x)):
+                self.assertIn(mt.group(1), V.DIRECTED_SHOTS)
                 kinds.add("directed")
+                shots.append(t)
+            elif x == "[next]":
+                kinds.add("keyframe")
+            elif (mt := re.fullmatch(r"\[(\S+\.pp)\]", x)):
+                self.assertIn(mt.group(1), POSTPROC_NAMES)
+                kinds.add("postproc")
             else:
                 self.assertIn(x, ("[bonusfx]", "[FogOn]", "[FogOff]"))
-        self.assertEqual(kinds, {"lighting", "directed"})
-        # a cut's focus and flags are held from its note 60 to the next cut
-        cuts = sorted(n.start for n in venue.notes if n.pitch == V.CUT_NOTE)
-        for n in venue.notes:
-            if n.pitch in (61, 62, 63, 64, 70, 71, 72, 73):
-                self.assertTrue(any(c == n.start for c in cuts) or n.start + G.CAMERA_OFFSET_TICKS in
-                                {t for t, x in venue.texts() if "do_directed_cut" in x}, n)
-        # cuts are written an eighth of a beat early (the game moves them that much later)
-        self.assertTrue(all(c == 0 or (c + G.CAMERA_OFFSET_TICKS) % (Q // 4) == 0 for c in cuts))
+        self.assertEqual(kinds, {"lighting", "shot", "directed", "keyframe", "postproc"})
+        # one shot at a time, from the song's start, cut on the quarter-beat grid
+        self.assertEqual(shots[0], 0)
+        self.assertEqual(len(shots), len(set(shots)))
+        self.assertTrue(all(t % (Q // 4) == 0 for t in shots))
+
+    def test_no_legacy_camera_forms(self):
+        """Deluxe's version-30 path ignores note 60 cuts, and takes any text with "directed_"
+        in it for a shot, so `[do_directed_cut x]` would make a shot named do_directed_cut."""
+        venue = m.parse(fixed().data).track("VENUE")
+        self.assertFalse([n for n in venue.notes if n.pitch == V.CUT_NOTE])
+        self.assertFalse([x for _, x in venue.texts() if "do_directed_cut" in x or "do_optional_cut" in x])
 
     def test_moods_and_crowd_forms(self):
         f = fixed()
@@ -148,6 +162,12 @@ class GatingTest(unittest.TestCase):
         self.assertEqual(out.texts(), [(5 * BAR, "[lighting (verse)]")])
         self.assertIn("VENUE: the chart's own kept", f.notes)
 
+    def test_an_authored_rb3_form_venue_is_kept(self):
+        for cue in ("[coop_all_far]", "[directed_crowd]", "[ProFilm_b.pp]", "[next]"):
+            venue = _part("VENUE", texts=[(9 * BAR, cue)])
+            f = fixed(song_tracks(extra=[venue]))
+            self.assertEqual(texts(f.data, "VENUE"), [(9 * BAR, cue)], cue)
+
     def test_a_venue_with_one_text_cue_is_kept(self):
         venue = _part("VENUE", texts=[(9 * BAR, "[FogOn]")])
         f = fixed(song_tracks(extra=[venue]))
@@ -157,7 +177,7 @@ class GatingTest(unittest.TestCase):
         for venue in (_part("VENUE"), _part("VENUE", texts=[(BAR, "[not a cue]")])):
             f = fixed(song_tracks(extra=[venue]))
             self.assertTrue(any(n.startswith("VENUE: generated") for n in f.notes))
-            self.assertTrue(m.parse(f.data).track("VENUE").notes)
+            self.assertTrue(any(x.startswith("[coop_") for _, x in texts(f.data, "VENUE")))
 
     def test_authored_moods_are_kept_per_part(self):
         tracks = song_tracks()
@@ -197,7 +217,7 @@ class DeterminismTest(unittest.TestCase):
     def test_another_chart_another_venue(self):
         a = m.parse(fixed().data).track("VENUE")
         b = m.parse(fixed(song_tracks(guitar_rest={30})).data).track("VENUE")
-        self.assertNotEqual([(n.start, n.pitch) for n in a.notes], [(n.start, n.pitch) for n in b.notes])
+        self.assertNotEqual(a.texts(), b.texts())
 
     def test_seeding_doesnt_use_pythons_salted_hash(self):
         with mock.patch("builtins.hash", side_effect=AssertionError("hash() used")):
@@ -236,6 +256,13 @@ class HardRulesTest(unittest.TestCase):
                 playing = song.playing(b, e)
                 for p in V.shot_parts(v) or ():
                     self.assertIn(p, playing, f"{v} at beat {b:.2f}-{e:.2f}")
+
+    def test_every_shot_is_a_camera_category(self):
+        """The game cuts to a shot of the written category: a name the venues don't have
+        (say coop_dg_behind) leaves the camera where it was."""
+        for _, data in self.venues:
+            for _, v in venue_keys(data)["shot_bg"]:
+                self.assertIn(v, V.COOP_SHOTS + V.DIRECTED_SHOTS)
 
     def test_directed_cuts_need_their_parts(self):
         for v, _ in self.venues:
