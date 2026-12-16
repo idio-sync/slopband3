@@ -1228,25 +1228,56 @@ void CreateCallback(PPCContext& ctx, uint8_t* base, uint32_t array) {
                 key);
 }
 
-// {$player add_sink fc_<instrument>_callback ...}: a later player's own callback
+// a later player's own callback symbol, when `name` is its instrument's shared
+// fc_<instrument>_callback, or 0
+uint32_t OwnCallback(uint32_t r1, const PPCRegister& r13, uint8_t* base, uint32_t player,
+                     std::string_view name) {
+    const auto it = g_dx_later.find(player);
+    if (it == g_dx_later.end() || name != "fc_" + it->second.instrument + "_callback") return 0;
+    return SymbolOf(r1, r13, base, "fc_" + it->second.key + "_callback");
+}
+
+// {$player add_sink fc_<instrument>_callback ...}, or since Deluxe's c64c3c7
+// (in r1774) {$player add_sink {sprint "fc_" {$player instrument} "_callback"}
+// ...}: a later player's own callback
 bool AddSink(PPCContext& ctx, uint8_t* base, uint32_t array) {
     const uint32_t nodes = Load32(base, array);
+    const uint32_t sink_type = Load32(base, nodes + 2 * kNodeSize + 4);
     if (Load32(base, nodes + 4) != band3::kDataVar ||
-        Load32(base, nodes + 2 * kNodeSize + 4) != band3::kDataSymbol) {
+        (sink_type != band3::kDataSymbol && sink_type != band3::kDataCommand)) {
         return false;
     }
     const Node who = Evaluate(ctx.r1.u32, ctx.r13, base, array, 0);
-    if (who.type != band3::kDataObject) return false;
-    const auto it = g_dx_later.find(who.value);
-    if (it == g_dx_later.end()) return false;
-    if (GuestText(base, Load32(base, nodes + 2 * kNodeSize)) !=
-        "fc_" + it->second.instrument + "_callback") {
-        return false;
-    }
-    const uint32_t own = SymbolOf(ctx.r1.u32, ctx.r13, base, "fc_" + it->second.key + "_callback");
+    if (who.type != band3::kDataObject || !g_dx_later.contains(who.value)) return false;
+    const std::string sink = NodeText(base, Evaluate(ctx.r1.u32, ctx.r13, base, array, 2));
+    const uint32_t own = OwnCallback(ctx.r1.u32, ctx.r13, base, who.value, sink);
     if (!own) return false;
     RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 2, own);
+    REXLOG_INFO("duplicate_parts: {} added in place of {}", GuestText(base, own), sink);
     return true;
+}
+
+// {$cb ...} where $cb names fc_<instrument>_callback, as Deluxe's
+// dx_reset_dropped_in_player has it for a player who drops in: a later
+// player's own callback
+bool CallbackByVariable(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    const std::string name = NodeText(base, Evaluate(ctx.r1.u32, ctx.r13, base, array, 0));
+    if (!name.starts_with("fc_") || !name.ends_with("_callback")) return false;
+    const uint32_t player = ScriptPlayer(ctx.r1.u32, ctx.r13, base);
+    const uint32_t own = OwnCallback(ctx.r1.u32, ctx.r13, base, player, name);
+    if (!own) return false;
+    RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 0, own);
+    REXLOG_DEBUG("duplicate_parts: {} in place of {}", GuestText(base, own), name);
+    return true;
+}
+
+// whether {dx_add_player_sinks [all]} adds every player's sinks afresh: Deluxe
+// before c64c3c7 (in r1774) had no argument, and since passes FALSE when it
+// only adds the players who dropped in mid-song
+bool AddsAllSinks(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    if (ArraySize(base, array) < 2) return true;
+    const Node all = Evaluate(ctx.r1.u32, ctx.r13, base, array, 1);
+    return !(all.type == band3::kDataInt && all.value == 0);
 }
 
 // {var name} and {set_var name value}: a later player's variable by its key
@@ -1291,10 +1322,14 @@ bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
         if (!g_dx.ready) PrepareDeluxeSymbols(ctx, base);
         const uint32_t first = Load32(base, nodes);
         if (first == g_dx.add_player_sinks) {
-            // a song's players (or the song's again, after someone joins)
-            g_dx_first.clear();
-            g_dx_later.clear();
-            g_dx_callbacks.clear();
+            // a song's players (or the song's again, after someone joins
+            // before it starts); players dropping in mid-song are added to
+            // those already counted
+            if (AddsAllSinks(ctx, base, array)) {
+                g_dx_first.clear();
+                g_dx_later.clear();
+                g_dx_callbacks.clear();
+            }
             return false;
         }
         if (first == g_dx.create_callback && size >= 4) {
@@ -1303,12 +1338,12 @@ bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
         }
         return false;
     }
-    if (size >= 3 && !g_dx_later.empty() &&
-        Load32(base, nodes + kNodeSize + 4) == band3::kDataSymbol &&
+    if (g_dx_later.empty() || size < 2 || Load32(base, nodes + 4) != band3::kDataVar) return false;
+    if (size >= 3 && Load32(base, nodes + kNodeSize + 4) == band3::kDataSymbol &&
         Load32(base, nodes + kNodeSize) == g_dx.add_sink) {
         return AddSink(ctx, base, array);
     }
-    return false;
+    return CallbackByVariable(ctx, base, array);
 }
 
 extern "C" REX_FUNC(DataVar) { KeyedVariable<__imp__DataVar>(ctx, base, false); }
