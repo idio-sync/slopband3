@@ -23,7 +23,7 @@ namespace band3::content::clonehero {
 // The converter's recipe: a package built by another is built again. Must
 // match RECIPE_VERSION in tools/content_import/games/clonehero.py (a Python
 // test reads this line).
-inline constexpr int kCloneHeroRecipeVersion = 3;
+inline constexpr int kCloneHeroRecipeVersion = 4;
 inline constexpr int kSchemaVersion = 1;
 // the runner's `game` and the import log's name
 inline constexpr std::string_view kGame = "clonehero";

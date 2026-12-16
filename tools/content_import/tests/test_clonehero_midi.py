@@ -315,7 +315,9 @@ class TracksTest(unittest.TestCase):
         fixed = fix_midi(ch_midi(480, tracks), min_lead_in_ms=0)
         names = [t.name for t in m.parse(fixed.data).tracks]
         self.assertEqual(names[0], None)
-        self.assertEqual(set(names[1:]), {"PART GUITAR", "PART VOCALS", "HARM1", "HARM2", "EVENTS", "BEAT"})
+        # VENUE: venue_gen's, the chart having none
+        self.assertEqual(set(names[1:]), {"PART GUITAR", "PART VOCALS", "HARM1", "HARM2", "EVENTS", "VENUE",
+                                          "BEAT"})
         self.assertEqual(names[-1], "BEAT")
         self.assertIn("PART RHYTHM", fixed.dropped_tracks)
         self.assertIn("PART GUITAR COOP", fixed.dropped_tracks)

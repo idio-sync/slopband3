@@ -48,6 +48,10 @@ notes.chart, and returns an RB3-ready file (FixedMidi.data):
   (Drum fills need nothing: Rock Band 3 plays a fill marked on 120 alone, as
   Clone Hero charts mark them.)
 - Same-pitch notes never overlap, every note-on has its note-off.
+- Last (`generate_venue`), venue_gen.py: a VENUE (camera, lighting, post-processing, Stage
+  Kit fog ...) when the chart has none with a cue in it, performer moods on each part's
+  track without any, and crowd moods on EVENTS without any. Seeded from the chart, so a song
+  always gets the same; on an error the song goes without and FixedMidi.notes says why.
 
 Times: MIDI time 0 is the start of the song's mogg. `delay_ms` (from
 ini.delay_ms: chart time t plays at audio time t + delay_ms) and the lead-in
@@ -59,10 +63,12 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+import hashlib
 import math
 import re
 
 from . import ini as ini_mod
+from . import venue_gen
 from .chart import TOM_MARKER, tom_marker_spans
 from .midi import (
     META_LYRIC,
@@ -602,6 +608,7 @@ def fix_midi(
     audio_length_ms: float | None = None,
     min_lead_in_ms: float = MIN_LEAD_IN_MS,
     keep_venue: bool = True,
+    generate_venue: bool = True,
 ) -> FixedMidi:
     """Fix a notes.mid (bytes) or chart.py's Midi for Rock Band 3.
 
@@ -609,6 +616,7 @@ def fix_midi(
     delay_ms: ini.delay_ms(...): how much later than the audio the notes play.
     audio_length_ms: the longest stem's length as decoded (before any shift),
         to keep the song going to the audio's end; None to end after the notes.
+    generate_venue: venue_gen's venue, performer and crowd moods where the chart has none.
     Raises ValueError when the file has no part Rock Band 3 can play.
     """
     meta = meta or {}
@@ -709,9 +717,16 @@ def fix_midi(
     beat = _beat_track(sigs, end_tick)
 
     tempo_track.name = None
-    out = Midi(TPQ, [tempo_track] + [kept[n] for n in KEPT if n in kept and n not in ("EVENTS", "VENUE")]
-               + [kept["EVENTS"]] + ([kept["VENUE"]] if "VENUE" in kept else []) + [beat])
-    data = serialize(out)
+
+    def assemble() -> Midi:
+        return Midi(TPQ, [tempo_track] + [kept[n] for n in KEPT if n in kept and n not in ("EVENTS", "VENUE")]
+                    + [kept["EVENTS"]] + ([kept["VENUE"]] if "VENUE" in kept else []) + [beat])
+
+    data = serialize(assemble())
+    if generate_venue:
+        # seeded from the chart as fixed so far: a song always gets the same venue
+        venue_gen.generate(kept, tempo_track, end_tick, notes, seed=hashlib.sha256(data).hexdigest()[:20])
+        data = serialize(assemble())
 
     has = {}
     for name, dta_name in DTA_PART.items():

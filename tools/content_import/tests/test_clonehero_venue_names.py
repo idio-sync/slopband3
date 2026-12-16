@@ -37,7 +37,8 @@ class SectionTypes(unittest.TestCase):
             "prc_breakdown": "breakdown", "prc_main_riff_2": "riff", "prc_outro_c": "outro",
             "prc_ending": "outro", "prc_bre": "outro", "prc_melody": "other",
             "section Intro 1": "intro", "Pre-Chorus 2": "prechorus", "Chorus 3": "chorus",
-            "Outro 1": "outro", "Guitar Solo": "solo",
+            "Outro 1": "outro", "Guitar Solo": "solo", "prc_build_up": "prechorus",
+            "prc_build_1": "prechorus", "prc_section_1": "other",
         }
         for name, kind in cases.items():
             self.assertEqual(V.section_type(name), kind, name)

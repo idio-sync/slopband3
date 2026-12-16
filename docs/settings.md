@@ -338,6 +338,9 @@ and appear in the Music Library, with Clone Hero and YARG as their source.
 - Vocals whose phrases run over several lines (or that have none), as some generated charts
   have, get phrases made from the pauses in the singing, so lyrics show and score a line at a
   time.
+- Songs without a venue of their own get one made when they're converted, in the style of Rock
+  Band 3's own songs: camera cuts, lighting (and with it Stage Kit lights and fog), and the
+  band's and crowd's moods.
 - Turn on [open and tap notes](#open-and-tap-notes-experimental) to play the charts' open and tap
   notes too.
 

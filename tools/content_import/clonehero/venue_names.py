@@ -152,7 +152,7 @@ SECTION_TYPES = ("intro", "verse", "prechorus", "chorus", "bridge", "solo", "bre
 
 _SECTION_RULES = (
     ("solo", re.compile(r"solo|shred|lead|guitar_?break|gtr_?break")),
-    ("prechorus", re.compile(r"pre_?chorus|pre_?chrs|prechorus|build_?up|lift|climb")),
+    ("prechorus", re.compile(r"pre_?chorus|pre_?chrs|prechorus|build|lift|climb")),
     ("chorus", re.compile(r"chorus|chrs|refrain|hook")),
     ("verse", re.compile(r"verse|vrs")),
     ("intro", re.compile(r"intro|^start|opening|^count")),

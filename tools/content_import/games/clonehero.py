@@ -43,7 +43,8 @@ from ..stfs import write_package
 # get the one above's notes, 4-lane notes.mid drums marked as toms, lyrics move
 # with the lead-in, vocal_percussion in the solo list
 # 3: vocal phrases spanning several lines (or missing) rebuilt from the rests
-RECIPE_VERSION = 3
+# 4: generated venues, performer and crowd moods
+RECIPE_VERSION = 4
 SCHEMA_VERSION = 1
 GAME = "clonehero"
 MANIFEST = "clonehero_manifest.json"
