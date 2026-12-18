@@ -107,7 +107,10 @@ jobs:
           - os: ubuntu-24.04
             sdk: linux-amd64
             preset: linux-amd64-release
-          - os: windows-latest
+          # windows-2022 for its Visual Studio 2022: windows-latest is now
+          # Visual Studio 2026, whose STL refuses the runner's clang (20; it
+          # asks for 22)
+          - os: windows-2022
             sdk: win-amd64
             preset: win-amd64-release
     runs-on: ${{ matrix.os }}
@@ -135,8 +138,8 @@ jobs:
         run: |
           curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-${{ matrix.sdk }}.zip"
           mkdir -p .ci-sdk
-          # cmake's tar reads zips on every runner; windows-latest no longer
-          # ships unzip in Git Bash
+          # cmake's tar reads zips on every runner; Git Bash on the Visual
+          # Studio 2026 images has no unzip
           (cd .ci-sdk && cmake -E tar xf ../sdk.zip)
           rm sdk.zip
 
