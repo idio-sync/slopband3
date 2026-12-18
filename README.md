@@ -199,6 +199,8 @@ This recomp stands on the work of these projects:
   the [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK) headers (VR, experimental; the
   loader is the runtime's own, loaded at run time),
   [doctest](https://github.com/doctest/doctest) (unit tests),
+  AMD [FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT;
+  the native renderer's `native_fsr` upscaling, `src/Render/shaders/ffx/`),
   [Tracy](https://github.com/wolfpld/tracy) (profiling), and SDL3 through the ReXGlue SDK.
 
 Rock Band 3 is a trademark of Harmonix Music Systems. This project is not affiliated with

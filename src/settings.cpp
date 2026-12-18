@@ -368,6 +368,23 @@ REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",
     "that can't draw it at full size. 0 = the window's size")
     .range(0, 4320);
 
+// read by src/Render/native_view.cpp (RasterOptions::upscale_width) and gpu_view.cpp's FSR passes
+REXCVAR_DEFINE_BOOL(native_fsr, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): scale a picture native_max_height capped up to the "
+    "window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then sharpening) "
+    "rather than a plain bilinear stretch: sharper edges and text at the same drawing size, "
+    "for two small passes at the window's size. Off, or with nothing to scale up (no cap, or "
+    "the window no taller than it), the picture is drawn as before; a 4:3 window, VR and the "
+    "CRT output keep their own scaling. Needs src/Render/shaders/fsr_shaders.gen.h's bytes "
+    "for the GPU's API (tools/shaders/build_shaders.py fsr.hlsl): a build without them logs "
+    "it and scales bilinear. Applies from the next frame");
+
+REXCVAR_DEFINE_INT32(native_fsr_sharpness, 90, "Band3/Graphics/Native",
+    "Native renderer, with native_fsr: how much FSR's sharpening pass (RCAS) sharpens the "
+    "scaled-up picture, in percent: 100 is its strongest, each 50 less halves it, 0 is a "
+    "quarter of the strongest. Applies from the next frame")
+    .range(0, 100);
+
 // read by src/Render/native_view.cpp, which hands it to src/Hooks/aspect.cpp
 REXCVAR_DEFINE_BOOL(native_fill_window, true, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): draw the game at the window's shape rather "

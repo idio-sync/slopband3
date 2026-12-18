@@ -171,6 +171,14 @@ struct RasterOptions {
     // native_fxaa: FXAA over the world's resolved picture, before the overlay
     // (the GPU backend's enhance.hlsl; the CPU leaves it out)
     bool fxaa = false;
+    // native_fsr: the window's size when the picture (width x height, capped
+    // by native_max_height) is to be scaled up to it with FSR 1 (the GPU
+    // backend's fsr.hlsl, into an output of this size); 0 0 none, the
+    // presenter scales it. The window frame's output alone (not a 4:3
+    // window's, VR's eyes, the CRT's or a read-back RenderFrame's)
+    uint32_t upscale_width = 0, upscale_height = 0;
+    // native_fsr_sharpness as RCAS's stops (0 its sharpest, each 1 halves it)
+    float fsr_sharpness = 0.2f;
     // native_flare_occlusion: the frame's lens-flare tests measured against
     // the world's depth for the window's frames (the GPU backend's
     // enhance.hlsl; flare_tests.h)

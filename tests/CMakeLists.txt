@@ -216,6 +216,7 @@ add_executable(band3_tests
     sync_gpu_test.cpp
     renderer_mode_test.cpp
     gpu_timing_model_test.cpp
+    fsr_model_test.cpp
     stagekit_test.cpp
     pico_fleet_test.cpp
     kit_sender_test.cpp

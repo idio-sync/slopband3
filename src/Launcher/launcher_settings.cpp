@@ -276,6 +276,7 @@ constexpr Condition kWithHotspot{"wifi_hotspot", "true"};
 constexpr Condition kWithCrt{"crt_output", "true"};
 constexpr Condition kWithFpsCounter{"debug_overlay", "true"};
 constexpr Condition kWithVr{"vr", "true"};
+constexpr Condition kWithFsr{"native_fsr", "true"};
 constexpr Condition kWithRooms{"liveless_rooms", "true"};
 constexpr Condition kWithRequests{"requests_enabled", "true"};
 // a broker's host turns Home Assistant's MQTT on
@@ -538,6 +539,14 @@ constexpr Setting kSettings[] = {
      .renderers = kWithNative,
      .about = "The tallest picture drawn before it's scaled up to the window: for a slower "
               "graphics card on a big screen."},
+    {.cvar = "native_fsr", .category = kGraphics, .section = "Quality",
+     .label = "Sharper scaling (FSR)", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "With a render size cap, scales the picture up to the window with AMD FSR 1: "
+              "sharper edges and text than a plain stretch, for a little graphics card work."},
+    {.cvar = "native_fsr_sharpness", .category = kGraphics, .section = "Quality",
+     .label = "FSR sharpening", .widget = kIntStepper, .range = Range{0, 100, 10}, .unit = "%",
+     .shown_when = kWithFsr, .renderers = kWithNative,
+     .about = "How much FSR sharpens the scaled-up picture. Lower if edges look harsh."},
     {.cvar = "native_view_shadow_scale", .category = kGraphics, .section = "Quality",
      .label = "Shadows", .widget = kCombo, .choices = kShadowScales, .renderers = kWithNative,
      .about = "How sharp the shadows characters cast on themselves are."},

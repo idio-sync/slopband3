@@ -25,6 +25,10 @@
 #else
 #define BAND3_ENHANCE_SHADERS 0
 #endif
+// fsr.hlsl's (native_fsr): a header from build_shaders.py --spirv-only has
+// SPIR-V alone, and Direct3D 12 then leaves the scaling to the presenter
+#include "src/Render/shaders/fsr_shaders.gen.h"
+#include "src/Render/fsr_model.h"
 #include "src/stall_watch.h"
 
 #include <SDL3/SDL_error.h>
@@ -1092,6 +1096,24 @@ struct GpuRenderer::Impl {
     SDL_GPUTexture* window_graded = nullptr;
     uint32_t window_graded_w = 0, window_graded_h = 0;
     bool EnsureWindowGraded(uint32_t w, uint32_t h);
+    // native_fsr's (RasterOptions::upscale_width): fsr.hlsl's EASU and RCAS,
+    // null where its header has no bytes for the device's format or they
+    // didn't load (fsr_missing says which, logged once); the window frame's
+    // picture through the gamma ramp at its size, which EASU scales into
+    // fsr_scaled at the output's, which RCAS sharpens into the output
+    SDL_GPUShader* fsr_easu_shader = nullptr;
+    SDL_GPUShader* fsr_rcas_shader = nullptr;
+    SDL_GPUGraphicsPipeline* fsr_easu_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* fsr_rcas_pipeline = nullptr;
+    std::string fsr_missing;
+    bool fsr_missing_logged = false;
+    SDL_GPUTexture* fsr_graded = nullptr;
+    SDL_GPUTexture* fsr_scaled = nullptr;
+    uint32_t fsr_graded_w = 0, fsr_graded_h = 0, fsr_scaled_w = 0, fsr_scaled_h = 0;
+    // the sizes last logged as scaled, so each change is logged once
+    uint32_t fsr_logged[4] = {};
+    bool EnsureFsrTargets(uint32_t w, uint32_t h, uint32_t out_w, uint32_t out_h);
+    void ReleaseFsr();
     std::vector<uint32_t> instance_base1, bone_base1;
     std::vector<uint8_t> redraw1;
     std::vector<uint32_t> cams_seen;
@@ -1663,6 +1685,30 @@ bool GpuRenderer::Impl::Create() {
                         SDL_GetError());
     }
 #endif
+    // fsr.hlsl's; without them native_fsr leaves the scaling to the presenter.
+    // A --spirv-only header's DXBC is a placeholder without DXBC's magic.
+    auto is_dxbc = [](const unsigned char* code, size_t size) {
+        return size >= 4 && std::memcmp(code, "DXBC", 4) == 0;
+    };
+    if (format == SDL_GPU_SHADERFORMAT_DXBC &&
+        (!is_dxbc(kFsrEasuPixelDxbc, sizeof(kFsrEasuPixelDxbc)) ||
+         !is_dxbc(kFsrRcasPixelDxbc, sizeof(kFsrRcasPixelDxbc)))) {
+        fsr_missing = "this build's fsr_shaders.gen.h has no DXBC for Direct3D 12: run "
+                      "tools/shaders/build_shaders.py fsr.hlsl on Windows";
+    } else {
+        fsr_easu_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kFsrEasuPixelDxbc,
+                                     sizeof(kFsrEasuPixelDxbc), kFsrEasuPixelSpirv,
+                                     sizeof(kFsrEasuPixelSpirv), "PSFsrEasu", 1, 0, 1);
+        fsr_rcas_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kFsrRcasPixelDxbc,
+                                     sizeof(kFsrRcasPixelDxbc), kFsrRcasPixelSpirv,
+                                     sizeof(kFsrRcasPixelSpirv), "PSFsrRcas", 1, 0, 1);
+        if (fsr_easu_shader)
+            fsr_easu_pipeline = MakeFullscreenPipeline(fsr_easu_shader, "FSR EASU");
+        if (fsr_rcas_shader)
+            fsr_rcas_pipeline = MakeFullscreenPipeline(fsr_rcas_shader, "FSR RCAS");
+        if (!fsr_easu_pipeline || !fsr_rcas_pipeline)
+            fsr_missing = "its shaders or pipelines didn't load (logged above)";
+    }
     // Direct3D 12 and Vulkan both should
     depth_sampled = SDL_GPUTextureSupportsFormat(
         device, kDepthFormat, SDL_GPU_TEXTURETYPE_2D,
@@ -1825,9 +1871,12 @@ void GpuRenderer::Impl::Release(bool stop_video) {
               composite_pipeline, composite_history_pipeline, velocity_pipeline, gamma_pipeline,
               gamma_alpha_pipeline, velocity_object_pipelines[0], velocity_object_pipelines[1],
               velocity_object_pipelines[2], mip_pipeline, crt_pipeline, fxaa_pipeline,
-              flare_pipeline})
+              flare_pipeline, fsr_easu_pipeline, fsr_rcas_pipeline})
             if (p) SDL_ReleaseGPUGraphicsPipeline(device, p);
         if (crt_shader) SDL_ReleaseGPUShader(device, crt_shader);
+        if (fsr_easu_shader) SDL_ReleaseGPUShader(device, fsr_easu_shader);
+        if (fsr_rcas_shader) SDL_ReleaseGPUShader(device, fsr_rcas_shader);
+        ReleaseFsr();
         if (fxaa_shader) SDL_ReleaseGPUShader(device, fxaa_shader);
         if (flare_shader) SDL_ReleaseGPUShader(device, flare_shader);
         if (flare_tex) SDL_ReleaseGPUTexture(device, flare_tex);
@@ -1908,6 +1957,10 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     flare_shader = nullptr;
     flare_pipeline = nullptr;
     flare_tex = nullptr;
+    fsr_easu_shader = fsr_rcas_shader = nullptr;
+    fsr_easu_pipeline = fsr_rcas_pipeline = nullptr;
+    fsr_missing.clear();
+    ReleaseFsr();  // released above: forgets them
     ReleaseCrt();  // released above: forgets them
     mip_vertex_shader = mip_shader = nullptr;
     mip_pipeline = nullptr;
@@ -3971,6 +4024,34 @@ bool GpuRenderer::Impl::EnsureWindowGraded(uint32_t w, uint32_t h) {
     return window_graded != nullptr;
 }
 
+bool GpuRenderer::Impl::EnsureFsrTargets(uint32_t w, uint32_t h, uint32_t out_w, uint32_t out_h) {
+    auto ensure = [&](SDL_GPUTexture*& t, uint32_t& tw, uint32_t& th, uint32_t want_w,
+                      uint32_t want_h) {
+        if (t && tw == want_w && th == want_h) return true;
+        if (t) SDL_ReleaseGPUTexture(device, t);
+        const SDL_GPUTextureCreateInfo ti = OutputInfo(want_w, want_h);
+        t = SDL_CreateGPUTexture(device, &ti);
+        counts.textures++;
+        tw = t ? want_w : 0;
+        th = t ? want_h : 0;
+        if (!t)
+            REXLOG_WARN("native view gpu: no FSR target {}x{} ({})", want_w, want_h,
+                        SDL_GetError());
+        return t != nullptr;
+    };
+    return ensure(fsr_graded, fsr_graded_w, fsr_graded_h, w, h) &&
+           ensure(fsr_scaled, fsr_scaled_w, fsr_scaled_h, out_w, out_h);
+}
+
+void GpuRenderer::Impl::ReleaseFsr() {
+    for (SDL_GPUTexture** t : {&fsr_graded, &fsr_scaled}) {
+        if (device && *t) SDL_ReleaseGPUTexture(device, *t);
+        *t = nullptr;
+    }
+    fsr_graded_w = fsr_graded_h = fsr_scaled_w = fsr_scaled_h = 0;
+    for (uint32_t& v : fsr_logged) v = 0;
+}
+
 void GpuRenderer::Impl::ReleaseFence(Output& out) {
     // Waited for first, though OutputDone has seen it signal: SDL_gpu's
     // Vulkan backend lets go of a submitted command buffer, and of what it
@@ -4096,6 +4177,28 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                   slot < GpuRenderer::kOutputs && !rgba && !pre_pass && !ahead_pass && !both &&
                   !o.eye_override && o.part == BackBufferPart::kAll;
     if (win_on && !EnsureWindowGraded(o.width, o.height)) win_on = false;
+    // native_fsr's (RasterOptions::upscale_width): the window frame's alone,
+    // as a 4:3 window's (which has its own scaling), its picture graded at its
+    // size into fsr_graded and scaled up into an output of the window's size
+    const bool fsr_wanted = o.upscale_width && o.upscale_height && slot >= 0 &&
+                            slot < GpuRenderer::kOutputs && !rgba && !pre_pass && !ahead_pass &&
+                            !both && !o.eye_override && o.part == BackBufferPart::kAll && !win_on;
+    bool fsr_on = fsr_wanted && fsr_easu_pipeline && fsr_rcas_pipeline;
+    if (fsr_wanted && !fsr_on && !fsr_missing_logged) {
+        REXLOG_WARN("native_fsr: no FSR, the picture is scaled bilinear ({})",
+                    fsr_missing.empty() ? "no pipelines" : fsr_missing);
+        fsr_missing_logged = true;
+    }
+    if (fsr_on && !EnsureFsrTargets(o.width, o.height, o.upscale_width, o.upscale_height))
+        fsr_on = false;
+    if (fsr_on) {
+        const uint32_t sizes[4] = {o.width, o.height, o.upscale_width, o.upscale_height};
+        if (!std::equal(sizes, sizes + 4, fsr_logged)) {
+            REXLOG_INFO("native_fsr: FSR 1 scales {}x{} up to {}x{}", o.width, o.height,
+                        o.upscale_width, o.upscale_height);
+            std::copy(sizes, sizes + 4, fsr_logged);
+        }
+    }
     const bool win_relaid = win_on && win.relayout && win.whole &&
                             win.relayout->size() == frame.draws.size() &&
                             win.whole->size() == frame.draws.size() &&
@@ -4109,8 +4212,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     if (!o.width || !o.height || !EnsureTargets(o.width, o.height) ||
         !EnsureSceneFormat(o.less_banding && wide_supported))
         return false;
-    if (slot >= 0 && !EnsureOutput(slot, win_on ? win.width : o.width,
-                                   win_on ? win.height : o.height))
+    if (slot >= 0 && !EnsureOutput(slot,
+                                   win_on   ? win.width
+                                   : fsr_on ? o.upscale_width
+                                            : o.width,
+                                   win_on   ? win.height
+                                   : fsr_on ? o.upscale_height
+                                            : o.height))
         return false;
     if (both && !EnsureOutput(two.slot, o.width, o.height)) return false;
     keep_frames = ResidencyKeepFrames(o.world_period);
@@ -5300,6 +5408,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // which its scale then takes from, as a 4:3 window's does
         SDL_GPUTexture* const output = crt_now                ? crt_graded
                                        : view == 0 && win_on ? window_graded
+                                       : view == 0 && fsr_on ? fsr_graded
                                        : slot >= 0           ? outputs[slot].texture
                                                              : graded;
         const vr::EyeOverride* const ov = ovs[view];
@@ -6796,6 +6905,30 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             SDL_PushGPUFragmentUniformData(cmd, 0, &cu, sizeof(cu));
             SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
             SDL_EndGPURenderPass(rp);
+        }
+        // native_fsr's: the graded picture scaled up to the output's size
+        // (EASU, into fsr_scaled) and sharpened into the output (RCAS), each
+        // a pass of fsr.hlsl over the whole target
+        if (view == 0 && fsr_on) {
+            MarkTime(cmd, gpu_timing::kUpscale);
+            Output& fo = outputs[slot];
+            auto pass = [&](SDL_GPUTexture* target, SDL_GPUGraphicsPipeline* pipeline,
+                            SDL_GPUTexture* source, const fsr::Uniforms& u) {
+                SDL_GPUColorTargetInfo ct{};
+                ct.texture = target;
+                ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                ct.store_op = SDL_GPU_STOREOP_STORE;
+                SDL_GPURenderPass* rp = BeginPass(cmd, &ct, 1, nullptr);
+                SDL_BindGPUGraphicsPipeline(rp, pipeline);
+                const SDL_GPUTextureSamplerBinding tb{source, linear_sampler};
+                SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+                SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof(u));
+                SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+                SDL_EndGPURenderPass(rp);
+            };
+            pass(fsr_scaled, fsr_easu_pipeline, fsr_graded,
+                 fsr::EasuConstants(fsr_graded_w, fsr_graded_h, fo.w, fo.h));
+            pass(fo.texture, fsr_rcas_pipeline, fsr_scaled, fsr::RcasConstants(o.fsr_sharpness));
         }
 
         // RenderFrame's is read back in the same submission; the presenter's
