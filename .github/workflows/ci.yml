@@ -79,7 +79,9 @@ jobs:
         run: |
           curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-${{ matrix.sdk }}.zip"
           mkdir -p .ci-sdk
-          unzip -q sdk.zip -d .ci-sdk
+          # cmake's tar reads zips on every runner; windows-latest no longer
+          # ships unzip in Git Bash
+          (cd .ci-sdk && cmake -E tar xf ../sdk.zip)
           rm sdk.zip
 
       - name: Locate SDK
@@ -106,11 +108,14 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      # -march as the presets (CMakePresets.json) build band3: the SDK's
+      # headers use SSSE3 and later intrinsics (rex/audio/conversion.h)
       - name: Configure
         run: >
           cmake -S tools/compile_check -B out/compile_check -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3
           -DCMAKE_PREFIX_PATH="$REXGLUE_SDK_ROOT"
           -DBAND3_REQUIRE_PIPEWIRE=ON
 

@@ -151,6 +151,8 @@ struct Fixture {
     }
 };
 
+// points into edits: on m.Edits() itself, use it within the one expression, as
+// the vector is freed at its end (hold the vector to keep the pointer)
 const ConfigEdit* EditFor(const std::vector<ConfigEdit>& edits, std::string_view key) {
     for (const auto& e : edits) {
         if (e.key == key) return &e;
@@ -1475,7 +1477,8 @@ TEST_CASE("an SDK setting band3.toml has is the player's: it shows changed and r
     CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
     CHECK(m.EditedThisSession("video_mode_refresh_rate"));
     CHECK(m.HasUnsavedChanges());
-    const ConfigEdit* reset = EditFor(m.Edits(), "video_mode_refresh_rate");
+    const auto edits = m.Edits();
+    const ConfigEdit* reset = EditFor(edits, "video_mode_refresh_rate");
     REQUIRE(reset);
     CHECK_FALSE(reset->value);
 }
@@ -1508,7 +1511,8 @@ TEST_CASE("an SDK setting the player edits is written, and removed once back at 
         CHECK(m.Set("video_mode_refresh_rate", "0"));
         CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
         // back at the default: the key goes
-        const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+        const auto edits = m.Edits();
+        const ConfigEdit* edit = EditFor(edits, "video_mode_refresh_rate");
         REQUIRE(edit);
         CHECK_FALSE(edit->value);
         CHECK(m.HasUnsavedChanges());
@@ -1544,7 +1548,8 @@ TEST_CASE("an SDK setting the player edits is written, and removed once back at 
         CHECK(m.Set("video_mode_refresh_rate", "144"));
         CHECK(m.HasUnsavedChanges());
         CHECK_FALSE(m.IsChanged("video_mode_refresh_rate"));
-        const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+        const auto edits = m.Edits();
+        const ConfigEdit* edit = EditFor(edits, "video_mode_refresh_rate");
         REQUIRE(edit);
         CHECK_FALSE(edit->value);
     }
@@ -1564,7 +1569,8 @@ TEST_CASE("an SDK setting band3.toml has, stepped away and back, keeps the file'
     CHECK(m.Set("video_mode_refresh_rate", "75"));
     m.MarkSaved();
     CHECK(m.Set("video_mode_refresh_rate", "60"));
-    const ConfigEdit* edit = EditFor(m.Edits(), "video_mode_refresh_rate");
+    const auto edits = m.Edits();
+    const ConfigEdit* edit = EditFor(edits, "video_mode_refresh_rate");
     REQUIRE(edit);
     REQUIRE(edit->value);
     CHECK(std::get<int64_t>(*edit->value) == 60);
@@ -1576,7 +1582,8 @@ TEST_CASE("band3's own rows keep their changed dot and save without being edited
     SettingsModel m(kSdkTable, f.env, f.store);
     CHECK(m.IsChanged("song_speed"));
     CHECK(m.ChangedIn(Category::kGame) == 1);
-    const ConfigEdit* speed = EditFor(m.Edits(), "song_speed");
+    const auto edits = m.Edits();
+    const ConfigEdit* speed = EditFor(edits, "song_speed");
     REQUIRE(speed);
     CHECK(speed->value);
     CHECK(m.Reset("song_speed"));

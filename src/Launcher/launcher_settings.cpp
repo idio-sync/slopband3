@@ -1317,7 +1317,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kLights: return "Stage Kits, plugged in or over the network, and a way to try them.";
     case Category::kOnline: return "Playing online with other bands, Discord song requests, and the GoCentral server.";
     case Category::kOtherApps: return "The web song browser, scrobbling, RB3Enhanced, Home Assistant and Discord.";
-    case Category::kImport: return "Bring songs and content from your own Xbox 360 copies of Rock Band 1 and 2, Guitar Hero II through Warriors of Rock, and Band Hero.";
+    case Category::kImport: return "Songs from your own Xbox 360 copies of Rock Band 1 and 2, Guitar Hero II to Warriors of Rock, and Band Hero.";
     case Category::kAdvanced: return "Every other setting by its own name, for troubleshooting.";
     case Category::kSdk:
         return "The recompiler's low-level settings, for testing and troubleshooting: some can stop "

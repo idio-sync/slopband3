@@ -3,7 +3,7 @@
 //
 // The macros match the ones rexglue's codegen emits (from its recompile-tests
 // header template). The function list is every recompiled function the sources
-// call as name(ctx, base), found by scanning them at configure time.
+// call as name(<context>, base), found by scanning them at configure time.
 #pragma once
 
 #define REX_CONFIG_H_INCLUDED

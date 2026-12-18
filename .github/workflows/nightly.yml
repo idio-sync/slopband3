@@ -135,7 +135,9 @@ jobs:
         run: |
           curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-${{ matrix.sdk }}.zip"
           mkdir -p .ci-sdk
-          unzip -q sdk.zip -d .ci-sdk
+          # cmake's tar reads zips on every runner; windows-latest no longer
+          # ships unzip in Git Bash
+          (cd .ci-sdk && cmake -E tar xf ../sdk.zip)
           rm sdk.zip
 
       # where the presets and package.py (for the SDK's licenses) look for it;
@@ -245,8 +247,9 @@ jobs:
         run: ninja -C out/build/${{ matrix.preset }}
 
       - name: Cache stats
+        # always(), but sccache is only there once its setup step has run
         if: always()
-        run: sccache --show-stats
+        run: if command -v sccache >/dev/null; then sccache --show-stats; fi
 
       # codegen rewrites the manifest's line endings, which package.py would call
       # uncommitted changes
@@ -316,7 +319,7 @@ jobs:
           fetch() {
             curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-$1.zip"
             mkdir -p "$2"
-            unzip -q sdk.zip -d "$2"
+            (cd "$2" && cmake -E tar xf ../sdk.zip)
             rm sdk.zip
           }
           fetch "${{ matrix.sdk }}" .ci-target-sdk
@@ -433,8 +436,9 @@ jobs:
         run: ninja -C out/build/${{ matrix.preset }}
 
       - name: Cache stats
+        # always(), but sccache is only there once its setup step has run
         if: always()
-        run: sccache --show-stats
+        run: if command -v sccache >/dev/null; then sccache --show-stats; fi
 
       - name: Package
         run: |

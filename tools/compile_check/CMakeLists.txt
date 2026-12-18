@@ -26,24 +26,27 @@ find_package(rexglue CONFIG REQUIRED)
 file(GLOB_RECURSE BAND3_SOURCES CONFIGURE_DEPENDS
     "${BAND3_ROOT}/src/*.cpp" "${BAND3_ROOT}/src/*.c")
 
-# every recompiled function the sources call as name(ctx, base), leaving out
-# member calls and the functions src/ declares or defines itself (hooks, their
-# __imp__ originals, local helpers)
+# every recompiled function the sources call as name(<context>, base), whatever
+# the context is called (ctx, or a PPCContext of the hook's own, as in
+# char_physics.cpp), leaving out member calls and the helpers src/ declares
+# itself with a PPCContext parameter. Functions src/ hooks (extern "C"
+# REX_FUNC(name)) are still declared: the generated header declares them too,
+# and other sources call them (camera_shake.cpp calls TaskMgr__DeltaSeconds,
+# which char_physics.cpp hooks); REX_EXTERN matches REX_FUNC's signature.
 file(GLOB_RECURSE BAND3_HEADERS CONFIGURE_DEPENDS "${BAND3_ROOT}/src/*.h")
 set(guest_functions "")
 set(own_functions "")
 foreach(source ${BAND3_SOURCES} ${BAND3_HEADERS})
     file(READ "${source}" contents)
-    string(REGEX MATCHALL "[^A-Za-z0-9_.>][A-Za-z_][A-Za-z0-9_]*\\( *ctx *, *base *\\)"
+    string(REGEX MATCHALL "[^A-Za-z0-9_.>][A-Za-z_][A-Za-z0-9_]*\\( *[A-Za-z_][A-Za-z0-9_]* *, *base *\\)"
         calls "${contents}")
     foreach(call ${calls})
         string(REGEX REPLACE "^.([A-Za-z0-9_]+)\\(.*" "\\1" name "${call}")
         list(APPEND guest_functions "${name}")
     endforeach()
     string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*\\( *(const +)?PPCContext" declared "${contents}")
-    string(REGEX MATCHALL "REX_[A-Z_]*\\( *[A-Za-z_][A-Za-z0-9_]* *\\)" hooked "${contents}")
-    foreach(match ${declared} ${hooked})
-        string(REGEX REPLACE "^(REX_[A-Z_]*\\( *)?([A-Za-z0-9_]+).*" "\\2" name "${match}")
+    foreach(match ${declared})
+        string(REGEX REPLACE "^([A-Za-z0-9_]+).*" "\\1" name "${match}")
         list(APPEND own_functions "${name}")
     endforeach()
 endforeach()
