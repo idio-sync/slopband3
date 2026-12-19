@@ -223,6 +223,7 @@ add_executable(band3_tests
     hotspot_plan_test.cpp
     hotspot_windows_plan_test.cpp
     heap_report_test.cpp
+    missing_include_test.cpp
     groovy_test.cpp
     crt_layout_test.cpp
     gpu_clock_watch_test.cpp
@@ -254,6 +255,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
+    ${BAND3_ROOT}/src/Game/missing_include.cpp
     ${BAND3_ROOT}/src/Game/main_hub_anim.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/party_mode.cpp

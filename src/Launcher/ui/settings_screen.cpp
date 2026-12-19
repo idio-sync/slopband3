@@ -2147,7 +2147,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                 chip("Rock Band 3 found here", ChipKind::kGood);
             } else {
                 note(checked_root_.empty() ? std::string("No folder chosen yet: select this row to find Rock Band 3.")
-                                           : std::string(DescribeProblem(check_.problem)),
+                                           : DescribeCheck(check_),
                      color::kBad);
             }
         }

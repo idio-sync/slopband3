@@ -414,7 +414,7 @@ class Band3App : public rex::ReXApp {
     }
     if (!check.ok) {
       REXLOG_WARN("Game data {}: {}", rex::path_to_utf8(paths.game_data_root),
-                  band3::launcher::DescribeProblem(check.problem));
+                  band3::launcher::DescribeCheck(check));
     }
     const auto decision = band3::launcher::DecideLauncher({
         .test_port = REXCVAR_GET(test_port) != 0,

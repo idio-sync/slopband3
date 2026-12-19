@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
+#include "src/Content/ark_archive.h"
 #include "src/Launcher/game_data_check.h"
 #include "src/Launcher/launcher_start.h"
 
@@ -42,6 +44,35 @@ std::string XexHeader(uint32_t title_id, uint32_t version, uint32_t pe_timestamp
 
 void WriteFile(const fs::path& path, const std::string& bytes) {
     std::ofstream(path, std::ios::binary) << bytes;
+}
+
+// a version 6 archive header (ark_archive.cpp) listing parts of these names
+// and sizes and no files, ciphered as the game's are
+std::string ArkHeader(const std::vector<std::pair<std::string, uint32_t>>& parts) {
+    std::vector<uint8_t> h;
+    auto le32 = [&](uint32_t v) {
+        for (int i = 0; i < 4; i++) h.push_back(uint8_t(v >> (8 * i)));
+    };
+    le32(6);
+    le32(1);
+    h.insert(h.end(), 16, 0);
+    le32(uint32_t(parts.size()));
+    le32(uint32_t(parts.size()));
+    for (const auto& part : parts) le32(part.second);
+    le32(uint32_t(parts.size()));
+    for (const auto& part : parts) {
+        const std::string name = "gen/" + part.first;
+        le32(uint32_t(name.size()));
+        h.insert(h.end(), name.begin(), name.end());
+    }
+    le32(0);  // checksums
+    le32(0);  // the names' blob
+    le32(0);  // their offsets
+    le32(0);  // files
+    std::vector<uint8_t> seeded = {0x67, 0x45, 0x23, 0x01};
+    seeded.insert(seeded.end(), h.begin(), h.end());
+    const std::vector<uint8_t> ciphered = band3::content::DecryptDtb(seeded);
+    return std::string(seeded.begin(), seeded.begin() + 4) + std::string(ciphered.begin(), ciphered.end());
 }
 
 }  // namespace
@@ -167,6 +198,70 @@ TEST_CASE("the xex identity is read from the header") {
     fs::remove(xex);
 }
 
+TEST_CASE("every .ark part the headers list must be there, whole") {
+    const fs::path root = fs::temp_directory_path() / "band3_ark_parts_test";
+    fs::remove_all(root);
+    fs::create_directories(root / "gen");
+    WriteFile(root / "default.xex", XexHeader(kRb3TitleId, 0x501, kTu5Timestamp));
+    const fs::path gen = root / "gen";
+    WriteFile(gen / "main_xbox.hdr", ArkHeader({{"main_xbox_0.ark", 10}, {"main_xbox_1.ark", 20}}));
+    WriteFile(gen / "main_xbox_0.ark", std::string(10, 'a'));
+    WriteFile(gen / "main_xbox_1.ark", std::string(20, 'b'));
+    CHECK(CheckGameData(root).ok);
+
+    // a part gone
+    fs::remove(gen / "main_xbox_1.ark");
+    GameDataCheck check = CheckGameData(root);
+    CHECK(check.problem == GameDataProblem::kArchivePartMissing);
+    CHECK(check.bad_parts == std::vector<std::string>{"main_xbox_1.ark (missing)"});
+    CHECK(DescribeCheck(check).find("main_xbox_1.ark (missing)") != std::string::npos);
+
+    // shorter than the header says, as a copy stopped partway leaves it
+    WriteFile(gen / "main_xbox_1.ark", std::string(5, 'b'));
+    check = CheckGameData(root);
+    CHECK(check.bad_parts == std::vector<std::string>{"main_xbox_1.ark (cut short)"});
+    // bigger is left to the game
+    WriteFile(gen / "main_xbox_1.ark", std::string(30, 'b'));
+    CHECK(CheckGameData(root).ok);
+
+    // named in another case: the game finds it, so it counts
+    fs::rename(gen / "main_xbox_1.ark", gen / "MAIN_XBOX_1.ARK");
+    CHECK(CheckGameData(root).ok);
+
+    // the title update's archive is checked as well, after the main one's
+    WriteFile(gen / "patch_xbox.hdr", ArkHeader({{"patch_xbox_0.ark", 4}}));
+    check = CheckGameData(root);
+    CHECK(check.bad_parts == std::vector<std::string>{"patch_xbox_0.ark (missing)"});
+    WriteFile(gen / "patch_xbox_0.ark", "abcd");
+    fs::remove(gen / "main_xbox_0.ark");
+    check = CheckGameData(root);
+    CHECK(check.bad_parts == std::vector<std::string>{"main_xbox_0.ark (missing)"});
+    WriteFile(gen / "main_xbox_0.ark", std::string(10, 'a'));
+
+    // a header changed in place is read again (one part more: its size changes
+    // whatever the file system's clock)
+    WriteFile(gen / "main_xbox.hdr",
+              ArkHeader({{"main_xbox_0.ark", 10}, {"main_xbox_1.ark", 20}, {"main_xbox_9.ark", 1}}));
+    check = CheckGameData(root);
+    CHECK(check.bad_parts == std::vector<std::string>{"main_xbox_9.ark (missing)"});
+
+    // a header band3 can't read as Rock Band 3's is left to the game
+    WriteFile(gen / "main_xbox.hdr", "not an archive header");
+    CHECK(CheckGameData(root).ok);
+    fs::remove_all(root);
+}
+
+TEST_CASE("only the first few bad parts are named") {
+    GameDataCheck check{false, GameDataProblem::kArchivePartMissing};
+    for (int i = 0; i < 6; i++) check.bad_parts.push_back("main_xbox_" + std::to_string(i) + ".ark (missing)");
+    const std::string text = DescribeCheck(check);
+    CHECK(text.find("main_xbox_3.ark (missing) and 2 more.") != std::string::npos);
+    CHECK(text.find("main_xbox_4.ark") == std::string::npos);
+    // the other problems say what DescribeProblem says
+    CHECK(DescribeCheck({false, GameDataProblem::kXexMissing}) == DescribeProblem(GameDataProblem::kXexMissing));
+    CHECK(DescribeCheck({}).empty());
+}
+
 TEST_CASE("every problem has a description, and none has none") {
     CHECK(std::string(DescribeProblem(GameDataProblem::kNone)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kFolderMissing)).empty());
@@ -174,6 +269,7 @@ TEST_CASE("every problem has a description, and none has none") {
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexNotRockBand3)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kXexWrongVersion)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kArchiveMissing)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kArchivePartMissing)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kDiscImage)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGamesOnDemand)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kPackedArchive)).empty());
