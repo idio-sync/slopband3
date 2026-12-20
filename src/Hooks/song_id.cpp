@@ -1,5 +1,7 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 #include <rex/types.h>
 #include <cstdint>
 #include <mutex>
@@ -90,4 +92,62 @@ extern "C" REX_FUNC(GetSongID) {
     const int32_t id = band3::CorrectedSongId(text);
     band3::LogSongIdCorrection(text, id);
     ctx.r3.u64 = static_cast<uint64_t>(static_cast<int64_t>(id));
+}
+
+// A song with an entry in missing_song_data (songs/gen/missing_song_data.dtb,
+// the game's corrections for exported and DLC songs, by shortname) can get two
+// IDs. BandSongMgr::AddSongData files it under GetSongID(song, missing), which
+// reads the song's own song_id first, but builds its metadata as
+// BandSongMetadata(missing, song), whose constructor reads missing_song_data's
+// first. When both give one and they differ (Rock Band 2 disc songs from band3's
+// importer, which carry IDs of their own while missing_song_data gives their
+// exports', or a custom reusing an exported song's shortname), the metadata's
+// ID is one the song manager doesn't have: the Music Library's SongRecord asks
+// BandSongMgr::Data for it, gets null, and crashes reading its rating. The song
+// cache keeps both IDs, so a cached song carries the mismatch too. Every other
+// part of the song manager (SongMgr::ContentLoaded, the cache) goes by the ID
+// it's filed under, so the metadata is given that one.
+
+namespace {
+
+// SongMetadata: mShortName Symbol +0x2C, mID +0x30
+constexpr uint32_t kSongMetadata_ShortName = 0x2C;
+constexpr uint32_t kSongMetadata_Id = 0x30;
+// ReadCachedMetadataFromStream's frame: the cached song's ID at 84(r31)
+constexpr uint32_t kCachedIdInFrame = 84;
+
+uint8_t* GuestBase() { return rex::system::kernel_memory()->virtual_membase(); }
+
+void FileSongIdAs(uint32_t metadata, int32_t filed_id) {
+    if (!metadata)
+        return;
+    uint8_t* base = GuestBase();
+    const int32_t own = static_cast<int32_t>(REX_LOAD_U32(metadata + kSongMetadata_Id));
+    if (own == filed_id)
+        return;
+    REX_STORE_U32(metadata + kSongMetadata_Id, static_cast<uint32_t>(filed_id));
+
+    std::string name = "?";
+    if (const uint32_t sym = REX_LOAD_U32(metadata + kSongMetadata_ShortName))
+        name = reinterpret_cast<const char*>(REX_RAW_ADDR(sym));
+    static std::mutex mutex;
+    static std::set<std::string, std::less<>> seen;
+    {
+        std::lock_guard lock(mutex);
+        if (!seen.insert(name).second)
+            return;
+    }
+    REXLOG_INFO("song_id: {} has song ID {} but missing_song_data gives {}; using {}", name,
+                filed_id, own, filed_id);
+}
+
+}  // namespace
+
+void SongIdFiledHook(PPCRegister& r27, PPCRegister& r30) {
+    FileSongIdAs(r30.u32, r27.s32);
+}
+
+void SongIdCachedHook(PPCRegister& r29, PPCRegister& r31) {
+    uint8_t* base = GuestBase();
+    FileSongIdAs(r29.u32, static_cast<int32_t>(REX_LOAD_U32(r31.u32 + kCachedIdInFrame)));
 }
