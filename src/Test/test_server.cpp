@@ -636,7 +636,7 @@ public:
             gpu({t::kPassOther}), gpu({t::kPassShadow}), gpu({t::kPassSpot, t::kPassBlur}),
             gpu({t::kMips}),
             gpu({t::kCopies, t::kVelocity, t::kDof, t::kBloom, t::kComposite}),
-            gpu({t::kOverlay, t::kOverlayStart, t::kOverlayResolve}), gpu({t::kGamma}),
+            gpu({t::kOverlay, t::kOverlayStart, t::kOverlayResolve}), gpu({t::kGamma, t::kUpscale}),
             gpu({t::kUpload}), gpu({t::kIdle}));
     }
 

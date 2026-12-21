@@ -78,6 +78,8 @@ REXCVAR_DECLARE(std::string, fps_counter_corner);
 
 // Band3/Graphics/Native
 REXCVAR_DECLARE(int32_t, native_max_height);
+REXCVAR_DECLARE(bool, native_fsr);
+REXCVAR_DECLARE(int32_t, native_fsr_sharpness);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
 REXCVAR_DECLARE(bool, native_fxaa);

@@ -12,6 +12,7 @@
 #include "src/Render/capture_file.h"
 #include "src/Render/deferred_decode.h"
 #include "src/Render/frame_compose.h"
+#include "src/Render/fsr_model.h"
 #include "src/Render/gpu_skip.h"
 #include "src/Render/gpu_view.h"
 #include "src/Render/png_writer.h"
@@ -562,6 +563,19 @@ void CutToWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
     rgba.swap(out);
     width = w.width;
     height = w.height;
+}
+
+// native_fsr: a picture CapHeight (or native_view_render_scale) made smaller
+// than the window, `window_w` x `window_h`, is scaled up to it with FSR 1 in
+// gpu_view.cpp rather than by the presenter. Only upward: a supersampled
+// picture the window's size or larger is left to the presenter.
+void UpscaleTo(RasterOptions& o, uint32_t window_w, uint32_t window_h) {
+    o.upscale_width = o.upscale_height = 0;
+    if (!REXCVAR_GET(native_fsr) || !fsr::Upscales(o.width, o.height, window_w, window_h))
+        return;
+    o.upscale_width = window_w;
+    o.upscale_height = window_h;
+    o.fsr_sharpness = fsr::SharpnessStops(REXCVAR_GET(native_fsr_sharpness));
 }
 
 // native_view_render_scale (debug): the picture drawn at that times its size,
@@ -1250,6 +1264,8 @@ class Renderer {
                         window43.width = o.width;
                         window43.height = o.height;
                         o.width = std::max<uint32_t>(1, uint32_t(std::lround(o.height * 16.0 / 9.0)));
+                    } else {
+                        UpscaleTo(o, present_w_, present_h_);
                     }
                     band3::aspect::CurrentOverlayEdge(o.overlay_edge);
                     // the in-song HUD under the track runs past 16:9's bottom
@@ -2387,7 +2403,7 @@ class Renderer {
                     f.gpu_post = float(g[kCopies] + g[kVelocity] + g[kDof] + g[kBloom] +
                                        g[kComposite]);
                     f.gpu_overlay = float(g[kOverlayStart] + g[kOverlay] + g[kOverlayResolve] +
-                                          g[kGamma] + g[kReadback]);
+                                          g[kGamma] + g[kUpscale] + g[kReadback]);
                 }
                 perf_log::FrameDrawn(f);
             }

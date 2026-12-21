@@ -915,7 +915,7 @@ const std::set<std::string> kNativeRows = {
     "native_bloom",             "native_depth_of_field",   "native_motion_blur",
     "native_supersampling",     "native_fxaa",             "native_flare_occlusion",
     "native_less_banding",      "native_soft_shadows",     "native_per_pixel_lighting",
-    "vr"};
+    "native_fsr",               "vr"};
 const std::set<std::string> kEmulatedRows = {"resolution_scale", "swap_post_effect",
                                              "anisotropic_override", "vsync"};
 

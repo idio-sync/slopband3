@@ -39,6 +39,12 @@ In Settings > Display and Settings > Graphics:
   with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
 - **Render size cap** (`native_max_height`, 0): the most lines drawn; a taller window's picture
   is scaled up. 0 draws at the window's size.
+- **Sharper scaling (FSR)** (`native_fsr`, off): with a render size cap, scales the picture up
+  to the window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then
+  sharpening) rather than stretching it, for sharper edges and text. **FSR sharpening**
+  (`native_fsr_sharpness`, 90%) sets how much. A 4:3 window, VR and the CRT output keep their own
+  scaling. Windows needs the FSR shaders built for Direct3D 12 (`tools/shaders/build_shaders.py
+  fsr.hlsl`); a build without them logs `native_fsr: no FSR` and stretches as before.
 - **Bloom, depth of field, motion blur** (`native_post_effects`, on), and with it on each of them
   alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
   blur** (`native_motion_blur`), all on.

@@ -4,7 +4,7 @@
 
 Compiles src/Render/shaders/mesh.hlsl (and the shade*.hlsli and spot*.hlsli it
 includes), post.hlsl (and the post*.hlsli it includes), velocity.hlsl,
-gamma.hlsl, mips.hlsl and enhance.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
+gamma.hlsl, mips.hlsl, enhance.hlsl and fsr.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
 (dxc) for its Vulkan backend, checks the SPIR-V (spirv-val, and spirv-cross
 --reflect for the descriptor sets SDL_gpu expects), and writes
 src/Render/shaders/mesh_shaders.gen.h, post_shaders.gen.h and the others'
@@ -15,7 +15,9 @@ Run it after changing a shader and check in the headers; name shader files to
 compile those alone and leave the other headers as they are. --spirv-only, where
 there's no fxc (Linux), compiles the SPIR-V alone and keeps each header's DXBC
 as it is: only for a change Direct3D 12 can do without (the DXBC still works
-with the C++ as changed), and the headers still need a full run on Windows.
+with the C++ as changed), and the headers still need a full run on Windows. A
+header or stage that has no DXBC yet gets a placeholder that isn't DXBC, which
+gpu_view.cpp leaves undrawn on Direct3D 12.
 
 Finds fxc in the Windows 10 SDK and dxc, spirv-val and spirv-cross in the Vulkan
 SDK (VULKAN_SDK, or C:/VulkanSDK/<newest>); FXC, DXC, SPIRV_VAL and SPIRV_CROSS
@@ -154,6 +156,15 @@ SHADERS = [
         ("kFlareTestPixel", "PSFlareTest", "ps_5_1", "ps_6_0",
          {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
     ]),
+    # native_fsr's FSR 1 passes (EASU, then RCAS) scaling a native_max_height
+    # picture up to the window, drawn with post.hlsl's VSFullscreen
+    # (gpu_view.cpp draws them only where the header has the backend's bytes)
+    ("fsr.hlsl", "fsr_shaders.gen.h", [
+        ("kFsrEasuPixel", "PSFsrEasu", "ps_5_1", "ps_6_0",
+         {("ubos", "FsrUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+        ("kFsrRcasPixel", "PSFsrRcas", "ps_5_1", "ps_6_0",
+         {("ubos", "FsrUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+    ]),
     # a texture pass's mips, each level from the one above as SDL's blits
     # make them
     ("mips.hlsl", "mips_shaders.gen.h", [
@@ -174,6 +185,14 @@ SHADERS = [
         ("kPresentPixelHudLinear", "PSPresentHudLinear", "ps_5_1", None, None),
     ]),
 ]
+
+
+# dxc's arguments for a shader file beyond the usual: AMD's FidelityFX headers
+# (ffx/) are HLSL 2018, with ternaries on vectors that HLSL 2021 (dxc's
+# default) refuses. fxc takes them as they are.
+DXC_EXTRA = {
+    "fsr.hlsl": ["-HV", "2018"],
+}
 
 
 def find_tool(env, names, patterns):
@@ -221,6 +240,11 @@ def check_reflection(entry, expected, reflect_json, subset=False):
 
 
 def c_array(name, data):
+    if not data:
+        # --spirv-only's for a stage with no DXBC yet: one zero byte, which
+        # isn't DXBC (gpu_view.cpp checks for its "DXBC" magic)
+        return "\n".join([f"// no DXBC yet (build_shaders.py --spirv-only): rerun on Windows",
+                          f"inline constexpr unsigned char {name}[1] = {{0x00}};"])
     lines = [f"inline constexpr unsigned char {name}[{len(data)}] = {{"]
     for i in range(0, len(data), 16):
         lines.append("    " + ", ".join(f"0x{b:02x}" for b in data[i:i + 16]) + ",")
@@ -229,15 +253,25 @@ def c_array(name, data):
 
 
 def kept_dxbc(header_path, stem):
-    # the DXBC array `stem`Dxbc already in the header, for --spirv-only
+    # the DXBC array `stem`Dxbc already in the header, for --spirv-only; none
+    # (b"") for a header or stage that has none yet, which c_array writes as a
+    # placeholder that isn't DXBC
     import re
+    if not os.path.exists(header_path):
+        print(f"build_shaders: no {os.path.basename(header_path)} yet: {stem} has no DXBC "
+              f"until a run with fxc")
+        return b""
     with open(header_path) as f:
         text = f.read()
     m = re.search(r"inline constexpr unsigned char " + stem + r"Dxbc\[\d+\] = \{(.*?)\};",
                   text, re.S)
     if not m:
-        sys.exit(f"build_shaders: {os.path.basename(header_path)} has no {stem}Dxbc to keep")
-    return bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", m.group(1)))
+        print(f"build_shaders: {os.path.basename(header_path)} has no {stem}Dxbc: it has none "
+              f"until a run with fxc")
+        return b""
+    data = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", m.group(1)))
+    # the placeholder of an earlier --spirv-only run
+    return data if data[:4] == b"DXBC" else b""
 
 
 def main():
@@ -287,6 +321,7 @@ def main():
                 # at API 1.0, which allows no newer SPIR-V
                 run([dxc, "-spirv", "-fspv-target-env=vulkan1.0", "-O3",
                      "-T", dxc_profile, "-E", entry, "-Fo", spirv]
+                    + DXC_EXTRA.get(source_name, [])
                     + ["-D" + d for d in defines] + [source])
                 run([spirv_val, "--target-env", "vulkan1.0", spirv])
                 check_reflection(stem, expected, run([spirv_cross, spirv, "--reflect"]),
