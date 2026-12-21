@@ -503,6 +503,9 @@ void PrintShadeSummary(const FrameCapture& fc) {
     // the texgen's third row, VS c22, other than (0, 0, 1): the frame turned
     size_t nmap = 0, nmap_tangents = 0, nmap_skin = 0, nmap_detail = 0, nmap_c22 = 0,
            nmap_rt = 0;
+    // draws whose specular or glow map is a texture a pass draws (a
+    // TexBlender's output)
+    size_t spec_rt = 0, glow_rt = 0;
     for (const DrawItem& d : fc.draws) {
         const ShadeState* s = ShadeOf(fc, d);
         if (!s) continue;
@@ -516,6 +519,8 @@ void PrintShadeSummary(const FrameCapture& fc) {
             const float* c22 = s->Vs(22);
             if (c22[0] != 0 || c22[1] != 0 || c22[2] != 1) nmap_c22++;
         }
+        if (MapTargetOf(s, kMapSpecular)) spec_rt++;
+        if (MapTargetOf(s, kMapGlow)) glow_rt++;
         types[s->shader_type]++;
         if (!SameColor(s->Vs(0), d.color)) {
             vs_c0++;
@@ -571,6 +576,7 @@ void PrintShadeSummary(const FrameCapture& fc) {
     std::printf("  NORMAL_MAP draws %zu, their geometry with tangents %zu; skin %zu, "
                 "NORM_DETAIL %zu, VS c22 not (0,0,1) %zu, the map a render target %zu\n",
                 nmap, nmap_tangents, nmap_skin, nmap_detail, nmap_c22, nmap_rt);
+    std::printf("  specular map a render target %zu draws, glow map %zu\n", spec_rt, glow_rt);
     for (int m = 0; m < kNumShadeMaps; m++) {
         if (!sampled[m]) continue;
         std::printf("  %-9s sampled by %zu draws, %zu decoded; bound = material's %zu, other %zu\n",

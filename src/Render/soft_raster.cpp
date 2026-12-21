@@ -1121,7 +1121,7 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
     // version 0, shadow maps, or passes from post_boundary on. What a
     // stand-in reads goes before it too (depth: how many stand-ins read it):
     // a later pass's version a stand-in of its own, an earlier pass's that
-    // pass. A TexBlender's chain is drawn last link first, each reading the
+    // pass, if its target's first. A TexBlender's chain is drawn last link first, each reading the
     // one before as the frame before left it (a custom character's eyes).
     std::unordered_map<uint64_t, const Pass*> made;
     for (const Pass& p : f.passes)
@@ -1142,6 +1142,10 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
             if (const Texture* map = MapTargetOf(state, m)) fn(map);
         }
     };
+    // the stand-ins whose reads are being followed, so a loop of reads (A
+    // reads B as the frame before left it, B A's from this frame) ends where
+    // it comes back round, the same way whatever the frame's pass count
+    std::unordered_set<const Pass*> following;
     // draw d's read of t, from a stand-in (depth > 0) or not
     auto stand_in = [&](auto&& self, const Texture* t, uint32_t d, uint32_t depth) -> void {
         if (!t->version || t->tex_type == kTexTypeShadowMap) return;
@@ -1149,6 +1153,11 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
         if (auto m = made.find(uint64_t(t->tex_obj) << 32 | t->version); m != made.end()) {
             if (!depth || m->second->first_draw >= d) return;
             p = m->second;
+            // only its target's first pass in the frame: one before it,
+            // drawn after it, would leave its picture for what reads the
+            // target after (the stand-in reads what the target holds then)
+            for (const Pass* q = f.passes.data(); q != p; q++)
+                if (q->tex_obj == p->tex_obj) return;
         } else {
             for (const Pass& q : f.passes) {
                 if (q.tex_obj != t->tex_obj || q.version != t->version + 1 || q.first_draw <= d)
@@ -1157,18 +1166,20 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
                 break;
             }
         }
-        if (!p || p->first_draw >= f.post_boundary) return;
-        // already going at least this deep (or a loop of reads)
+        if (!p || p->first_draw >= f.post_boundary || following.count(p)) return;
+        // already going at least this deep (the depth cap a backstop)
         auto [at, added] = early_depth.emplace(p, depth);
         if (added) early.push_back(p);
         else if (at->second >= depth || depth > f.passes.size()) return;
         at->second = depth;
+        following.insert(p);
         const uint32_t first = std::min(p->first_draw, n);
         const uint32_t end = std::min(first + p->draw_count, n);
         for (uint32_t e = first; e < end; e++) {
             if (!DrawnInTexturePass(f.draws[e])) continue;
             drawn_maps(e, [&](const Texture* read) { self(self, read, e, depth + 1); });
         }
+        following.erase(p);
     };
     auto samples = [&](uint32_t first, uint32_t end, bool texture) {
         for (uint32_t d = first; d < end; d++) {

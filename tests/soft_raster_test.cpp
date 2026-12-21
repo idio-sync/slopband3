@@ -400,6 +400,51 @@ TEST_CASE("what a stand-in reads is drawn before it: a TexBlender's chain, last 
     st = Rasterize(g, Small(), rgba);
     CHECK(st.rt_missing == 0);
     CHECK(rgba[1 * 8 + 3] == kRed);
+
+    // a loop: a reads b as the frame before left it, b a's from this frame.
+    // It ends where it comes back round, a first (it feeds the stand-in b),
+    // whatever the frame's pass count: an unsampled pass makes it even.
+    for (int extra = 0; extra < 2; extra++) {
+        FrameCapture h;
+        h.draws = {copy(kA, kB, 1), copy(kB, kA, 2), shown};
+        h.draws[2].tex = target(kA, 2);
+        h.passes = {pass(kA, 0, 2), pass(kB, 1, 2), BackBuffer(2, 1)};
+        if (extra) {
+            h.draws.push_back(Fill(kGreen));
+            h.draws.back().target = kC;
+            h.passes.push_back(pass(kC, 3, 1));
+        }
+        const std::vector<PassRun> loop = PlanPasses(h, Small());
+        REQUIRE(loop.size() == 3);
+        CHECK(loop[0].pass == &h.passes[0]);
+        CHECK(loop[1].pass == &h.passes[1]);
+        CHECK(loop[2].pass == nullptr);
+    }
+
+    // a version an earlier pass made, but not the target's first pass that
+    // frame: drawing it first would leave the earlier one's picture for what
+    // reads the target after it, so it stays (the stand-in reads the target
+    // as it stands: here nothing drew it, black). a is green, then red.
+    DrawItem green = Fill(kGreen), red = Fill(kRed);
+    green.target = red.target = kA;
+    DrawItem left = Sample(-1, -0.5f, 1), middle = Sample(-0.5f, 0, 1), right = Sample(0, 1, 2);
+    left.tex = target(kC, 1);
+    middle.tex = target(kA, 1);
+    right.tex = target(kA, 2);
+    FrameCapture k;
+    k.draws = {left, green, middle, red, copy(kC, kA, 2), right};
+    k.passes = {BackBuffer(0, 1), pass(kA, 1, 1), BackBuffer(2, 1),
+                pass(kA, 3, 2), pass(kC, 4, 2), BackBuffer(5, 1)};
+    const std::vector<PassRun> kept = PlanPasses(k, Small());
+    REQUIRE(kept.size() == 6);
+    CHECK(kept[0].pass == &k.passes[4]);
+    CHECK(kept[2].pass == &k.passes[1]);
+    CHECK(kept[4].pass == &k.passes[3]);
+    st = Rasterize(k, Small(), rgba);
+    CHECK(st.rt_missing == 1);
+    CHECK((rgba[1 * 8 + 1] & 0xffffff) == 0);
+    CHECK(rgba[1 * 8 + 3] == kGreen);
+    CHECK(rgba[1 * 8 + 5] == kRed);
 }
 
 namespace {
