@@ -150,6 +150,12 @@ std::optional<ArkArchive> ArkArchive::Open(const std::filesystem::path& header, 
 
 bool ArkArchive::Has(std::string_view name) const { return files_.contains(Lower(name)); }
 
+std::vector<ArkArchive::Part> ArkArchive::Parts() const {
+    std::vector<Part> out;
+    for (size_t i = 0; i < part_names_.size(); i++) out.push_back({part_names_[i], part_sizes_[i]});
+    return out;
+}
+
 bool ArkArchive::Read(std::string_view name, std::vector<uint8_t>& out, std::string& error) const {
     out.clear();
     const auto it = files_.find(Lower(name));

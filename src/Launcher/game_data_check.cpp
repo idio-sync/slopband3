@@ -1,9 +1,12 @@
 #include "game_data_check.h"
+#include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include "src/Content/ark_archive.h"
 
 namespace band3::launcher {
 
@@ -74,6 +77,79 @@ GameDataCheck WhyNoXex(const fs::path& root) {
     return fail(GameDataProblem::kXexMissing);
 }
 
+bool SameNameAnyCase(const fs::path& a, std::string_view b) {
+    const std::u8string name = a.filename().u8string();
+    return std::equal(name.begin(), name.end(), b.begin(), b.end(), [](char8_t x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+    });
+}
+
+// a part's file beside its header: by its name, or with the letters in
+// another case (the game finds it either way); empty if there's none
+fs::path FindPart(const fs::path& folder, const std::string& name) {
+    std::error_code ec;
+    const fs::path exact = folder / fs::path(std::u8string(name.begin(), name.end()));
+    if (fs::is_regular_file(exact, ec)) return exact;
+    fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code type_ec;
+        if (it->is_regular_file(type_ec) && SameNameAnyCase(it->path(), name)) return it->path();
+    }
+    return {};
+}
+
+// A header's parts, read once and kept while the header's size and time stay
+// the same (the launcher checks the folder every second). Nothing if it can't
+// be read as Rock Band 3's: the game is left to make of it what it does.
+std::optional<std::vector<content::ArkArchive::Part>> HeaderParts(const fs::path& header) {
+    struct Kept {
+        fs::path header;
+        uintmax_t size = 0;
+        fs::file_time_type stamp;
+        std::optional<std::vector<content::ArkArchive::Part>> parts;
+    };
+    static std::mutex mutex;
+    static std::vector<Kept> kept;
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(header, ec);
+    if (ec) return std::nullopt;
+    const fs::file_time_type stamp = fs::last_write_time(header, ec);
+    if (ec) return std::nullopt;
+    std::lock_guard lock(mutex);
+    auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.header == header; });
+    if (it != kept.end() && it->size == size && it->stamp == stamp) return it->parts;
+    std::string error;
+    std::optional<std::vector<content::ArkArchive::Part>> parts;
+    if (const auto ark = content::ArkArchive::Open(header, error)) parts = ark->Parts();
+    if (it == kept.end()) it = kept.insert(kept.end(), Kept{header});
+    it->size = size;
+    it->stamp = stamp;
+    it->parts = parts;
+    return parts;
+}
+
+// the parts of gen/'s archives that are missing or cut short
+std::vector<std::string> BadParts(const fs::path& gen) {
+    std::vector<std::string> bad;
+    for (const char* name : {"main_xbox.hdr", "patch_xbox.hdr"}) {
+        const fs::path header = gen / name;
+        std::error_code ec;
+        if (!fs::is_regular_file(header, ec)) continue;
+        const auto parts = HeaderParts(header);
+        if (!parts) continue;
+        for (const auto& part : *parts) {
+            const fs::path file = FindPart(gen, part.name);
+            if (file.empty()) {
+                bad.push_back(part.name + " (missing)");
+                continue;
+            }
+            const uintmax_t size = fs::file_size(file, ec);
+            if (ec || size < part.size) bad.push_back(part.name + " (cut short)");
+        }
+    }
+    return bad;
+}
+
 }  // namespace
 
 std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex) {
@@ -138,6 +214,11 @@ GameDataCheck CheckGameData(const fs::path& root) {
     if (!std::filesystem::is_regular_file(root / "gen" / "main_xbox.hdr", ec)) {
         return fail(GameDataProblem::kArchiveMissing);
     }
+    if (std::vector<std::string> bad = BadParts(root / "gen"); !bad.empty()) {
+        GameDataCheck check = fail(GameDataProblem::kArchivePartMissing);
+        check.bad_parts = std::move(bad);
+        return check;
+    }
     return {};
 }
 
@@ -162,6 +243,11 @@ const char* DescribeProblem(GameDataProblem problem) {
             return "There's a default.xex, but not the game's data (the gen folder): extract the "
                    "whole disc image into this folder, then copy Title Update 5's files or Rock "
                    "Band 3 Deluxe's over it again.";
+        case GameDataProblem::kArchivePartMissing:
+            return "Some of the game's data (the .ark files in the gen folder) is missing or "
+                   "incomplete, as when an extraction or a copy stopped partway: extract the whole "
+                   "disc image into this folder again, then copy Title Update 5's files or Rock "
+                   "Band 3 Deluxe's over it again.";
         case GameDataProblem::kDiscImage:
             return "Rock Band 3 is still a disc image (.iso) here, which band3 can't play as it "
                    "is. Extract its files to a folder with extract-xiso, copy Title Update 5's "
@@ -181,11 +267,28 @@ const char* DescribeProblem(GameDataProblem problem) {
     return "";
 }
 
+std::string DescribeCheck(const GameDataCheck& check) {
+    std::string text = DescribeProblem(check.problem);
+    if (check.problem != GameDataProblem::kArchivePartMissing || check.bad_parts.empty()) return text;
+    // a few by name: a copy that stopped early can miss most of them
+    constexpr size_t kNamed = 4;
+    text += " In gen: ";
+    for (size_t i = 0; i < check.bad_parts.size() && i < kNamed; i++) {
+        if (i) text += ", ";
+        text += check.bad_parts[i];
+    }
+    if (check.bad_parts.size() > kNamed) {
+        text += " and " + std::to_string(check.bad_parts.size() - kNamed) + " more";
+    }
+    return text + ".";
+}
+
 const char* ProblemTitle(GameDataProblem problem) {
     switch (problem) {
         case GameDataProblem::kXexNotRockBand3:
         case GameDataProblem::kXexWrongVersion: return "Wrong default.xex";
-        case GameDataProblem::kArchiveMissing: return "Game files incomplete";
+        case GameDataProblem::kArchiveMissing:
+        case GameDataProblem::kArchivePartMissing: return "Game files incomplete";
         case GameDataProblem::kDiscImage: return "Disc image not extracted";
         case GameDataProblem::kGamesOnDemand: return "Games on Demand copy";
         case GameDataProblem::kPackedArchive: return "Game still packed";

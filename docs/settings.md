@@ -9,7 +9,11 @@
 - **The launcher can't find the game, or says it's the disc's:** band3 needs Title Update 5's
   or Rock Band 3 Deluxe's `default.xex`, with the `gen` folder holding the `main` and `patch`
   ARKs. **Find Rock Band 3** in the launcher searches for it, and the launcher says what's
-  wrong with a folder it's pointed at.
+  wrong with a folder it's pointed at, down to an ARK part (`main_xbox_3.ark`) that's missing
+  or only partly copied.
+- **It closes at start saying Rock Band 3 couldn't read a file:** the game folder is missing
+  files that the checks above don't cover. Extract the whole disc image again, then copy
+  Title Update 5's or Rock Band 3 Deluxe's files over it again.
 - **It crashes:** the next start says so and offers **Report on GitHub**. The `logs` folder
   beside band3 has the log and the crash report; attach them. If it happened with a frozen or
   wrong picture, try **Renderer** Emulated ([native renderer](native-renderer.md)).

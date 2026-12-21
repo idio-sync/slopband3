@@ -35,6 +35,14 @@ public:
     // or its part can't be read
     bool Read(std::string_view name, std::vector<uint8_t>& out, std::string& error) const;
 
+    // one of its .ark parts: its file name beside the header
+    // ("main_xbox_0.ark") and the size the header gives it
+    struct Part {
+        std::string name;
+        uint64_t size;
+    };
+    std::vector<Part> Parts() const;
+
 private:
     struct Entry {
         uint64_t offset;  // across all the parts

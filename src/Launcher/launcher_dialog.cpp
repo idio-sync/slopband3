@@ -738,7 +738,7 @@ void LauncherDialog::Play() {
     hub_->ShowBox(ui::Box{
         .title = ProblemTitle(check.problem),
         .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::path_to_utf8(root)),
-                  std::string(DescribeProblem(check.problem))},
+                  DescribeCheck(check)},
         // no Play anyway: without the game it can't run
         .options = {"Find Rock Band 3", "Cancel"},
         .cancel = 1,
