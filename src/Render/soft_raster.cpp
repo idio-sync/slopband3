@@ -785,10 +785,11 @@ TexView Projected(const ShadeState* state, const RasterOptions& o, const RtTarge
     return o.rt_guest_pixels ? View(rt) : TexView{};
 }
 
-// A normal or detail map. A drawn one (MapTargetOf: a head's normal map)
+// A normal, detail, specular or glow map. A drawn one (MapTargetOf: a head's
+// normal map, a TexBlender's output as a custom character's eyes' glow)
 // resolves as in Diffuse; none (counted) drops the map, as gpu_view.cpp does.
-TexView NormalMap(const ShadeState* state, int map, const RasterOptions& o, const RtTargets& rts,
-                  const Target& t, RasterStats& st) {
+TexView MaterialMap(const ShadeState* state, int map, const RasterOptions& o,
+                    const RtTargets& rts, const Target& t, RasterStats& st) {
     const Texture* tex = state->maps[map].get();
     const Texture* rt = MapTargetOf(state, map);
     if (!rt) return View(tex);
@@ -821,19 +822,24 @@ void DrawOne(const DrawItem& it, int32_t index, const ShadeState* state, const R
     ds.soft = t.tex_obj && IsSoftParticle(it, state);
     if (ds.soft) ds.soft_far = state->Ps(89)[1];
     shade::PackShade(it, state, o, ds.tex.px != nullptr, ds.shade);
-    if (ds.shade.flags.x & shade::kShadeSpecMap)
-        ds.spec_map = View(state->maps[kMapSpecular].get());
-    if (ds.shade.flags.x & shade::kShadeGlow) ds.glow = View(state->maps[kMapGlow].get());
+    if (ds.shade.flags.x & shade::kShadeSpecMap) {
+        ds.spec_map = MaterialMap(state, kMapSpecular, o, rts, t, st);
+        if (!ds.spec_map.px) ds.shade.flags.x &= ~shade::kShadeSpecMap;
+    }
+    if (ds.shade.flags.x & shade::kShadeGlow) {
+        ds.glow = MaterialMap(state, kMapGlow, o, rts, t, st);
+        if (!ds.glow.px) ds.shade.flags.x &= ~shade::kShadeGlow;
+    }
     if (ds.shade.flags.x & shade::kShadeNormalMap) {
-        ds.normal = NormalMap(state, kMapNormal, o, rts, t, st);
+        ds.normal = MaterialMap(state, kMapNormal, o, rts, t, st);
         if (ds.shade.flags.x & shade::kShadeDetailMap)
-            ds.detail = NormalMap(state, kMapDetailNormal, o, rts, t, st);
+            ds.detail = MaterialMap(state, kMapDetailNormal, o, rts, t, st);
         if (!ds.detail.px) ds.shade.flags.x &= ~shade::kShadeDetailMap;
         if (!ds.normal.px) ds.shade.flags.x &= ~(shade::kShadeNormalMap | shade::kShadeDetailMap);
     }
     // REFRACT_WORLD's refract normal map is s1 too, read as a normal map is
     if (ds.shade.flags.x & shade::kShadeRefractMap) {
-        if (!ds.normal.px) ds.normal = NormalMap(state, kMapNormal, o, rts, t, st);
+        if (!ds.normal.px) ds.normal = MaterialMap(state, kMapNormal, o, rts, t, st);
         if (!ds.normal.px) ds.shade.flags.x &= ~shade::kShadeRefractMap;
     }
     if (ds.shade.flags.x & (shade::kShadeProjMultiply | shade::kShadeProjGobo)) {
@@ -1112,21 +1118,56 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
     // sampled before this frame's pass redraws it, its previous version made
     // in an uncaptured frame (scene_capture.cpp's BeginPass). The later pass
     // is drawn first instead, one frame newer, rather than black. Not for
-    // version 0, shadow maps, or passes from post_boundary on.
-    std::unordered_set<uint64_t> made;
+    // version 0, shadow maps, or passes from post_boundary on. What a
+    // stand-in reads goes before it too (depth: how many stand-ins read it):
+    // a later pass's version a stand-in of its own, an earlier pass's that
+    // pass. A TexBlender's chain is drawn last link first, each reading the
+    // one before as the frame before left it (a custom character's eyes).
+    std::unordered_map<uint64_t, const Pass*> made;
     for (const Pass& p : f.passes)
-        if (p.tex_obj) made.insert(uint64_t(p.tex_obj) << 32 | p.version);
+        if (p.tex_obj) made.emplace(uint64_t(p.tex_obj) << 32 | p.version, &p);
     std::vector<const Pass*> early;
-    auto stand_in = [&](const Texture* t, uint32_t d) {
-        if (!t->version || t->tex_type == kTexTypeShadowMap ||
-            made.count(uint64_t(t->tex_obj) << 32 | t->version))
-            return;
-        for (const Pass& p : f.passes) {
-            if (p.tex_obj != t->tex_obj || p.version != t->version + 1 || p.first_draw <= d)
-                continue;
-            if (p.first_draw >= f.post_boundary) return;
-            if (std::find(early.begin(), early.end(), &p) == early.end()) early.push_back(&p);
-            return;
+    std::unordered_map<const Pass*, uint32_t> early_depth;
+    // what draw d samples as it stands, which a stand-in can stand for: its
+    // diffuse render target; a head's normal map (s1) or a drawn detail map
+    // (s14); a TexBlender's output as a specular (s2) or glow map (s3)
+    auto drawn_maps = [&](uint32_t d, auto&& fn) {
+        const DrawItem& it = f.draws[d];
+        if (!o.textures) return;
+        if (IsPassTarget(it.tex.get()) && SamplesDiffuse(it)) fn(it.tex.get());
+        const ShadeState* state = shade::ShadeOf(f, it);
+        for (int m : kTargetMaps) {
+            const bool normal = m == kMapNormal || m == kMapDetailNormal;
+            if (normal && !o.normal_maps) continue;
+            if (const Texture* map = MapTargetOf(state, m)) fn(map);
+        }
+    };
+    // draw d's read of t, from a stand-in (depth > 0) or not
+    auto stand_in = [&](auto&& self, const Texture* t, uint32_t d, uint32_t depth) -> void {
+        if (!t->version || t->tex_type == kTexTypeShadowMap) return;
+        const Pass* p = nullptr;
+        if (auto m = made.find(uint64_t(t->tex_obj) << 32 | t->version); m != made.end()) {
+            if (!depth || m->second->first_draw >= d) return;
+            p = m->second;
+        } else {
+            for (const Pass& q : f.passes) {
+                if (q.tex_obj != t->tex_obj || q.version != t->version + 1 || q.first_draw <= d)
+                    continue;
+                p = &q;
+                break;
+            }
+        }
+        if (!p || p->first_draw >= f.post_boundary) return;
+        // already going at least this deep (or a loop of reads)
+        auto [at, added] = early_depth.emplace(p, depth);
+        if (added) early.push_back(p);
+        else if (at->second >= depth || depth > f.passes.size()) return;
+        at->second = depth;
+        const uint32_t first = std::min(p->first_draw, n);
+        const uint32_t end = std::min(first + p->draw_count, n);
+        for (uint32_t e = first; e < end; e++) {
+            if (!DrawnInTexturePass(f.draws[e])) continue;
+            drawn_maps(e, [&](const Texture* read) { self(self, read, e, depth + 1); });
         }
     };
     auto samples = [&](uint32_t first, uint32_t end, bool texture) {
@@ -1135,10 +1176,10 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
             if (texture ? !DrawnInTexturePass(it) : !DrawnToBackBuffer(it)) continue;
             // the other VR picture's draws need nothing here
             if (!texture && !DrawnInPart(o, f, d)) continue;
-            if (o.textures && IsPassTarget(it.tex.get()) && SamplesDiffuse(it)) {
-                needed.insert(it.tex->tex_obj);
-                stand_in(it.tex.get(), d);
-            }
+            drawn_maps(d, [&](const Texture* t) {
+                needed.insert(t->tex_obj);
+                stand_in(stand_in, t, d, 0);
+            });
             const ShadeState* state = shade::ShadeOf(f, it);
             // projected light's s5 (NgLight's shadow)
             if (o.textures)
@@ -1146,14 +1187,6 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
             // SHADOW_BUFFER's shadow map (s5)
             if (o.self_shadow)
                 if (const Texture* map = ShadowMapOf(state)) needed.insert(map->tex_obj);
-            // a head's normal map (s1), or a drawn detail map (s14)
-            if (o.textures && o.normal_maps)
-                for (int m : {kMapNormal, kMapDetailNormal}) {
-                    if (const Texture* map = MapTargetOf(state, m)) {
-                        needed.insert(map->tex_obj);
-                        stand_in(map, d);
-                    }
-                }
         }
     };
     for (size_t i = f.passes.size(); i-- > 0;) {
@@ -1199,10 +1232,16 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
         }
     }
     std::reverse(runs.begin(), runs.end());
-    if (!early.empty())
-        std::stable_partition(runs.begin(), runs.end(), [&](const PassRun& r) {
-            return r.pass && std::find(early.begin(), early.end(), r.pass) != early.end();
+    if (!early.empty()) {
+        const auto stand_ins =
+            std::stable_partition(runs.begin(), runs.end(), [&](const PassRun& r) {
+                return r.pass && early_depth.count(r.pass);
+            });
+        // what a stand-in reads before it
+        std::stable_sort(runs.begin(), stand_ins, [&](const PassRun& a, const PassRun& b) {
+            return early_depth.at(a.pass) > early_depth.at(b.pass);
         });
+    }
     return runs;
 }
 

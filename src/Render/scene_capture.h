@@ -568,11 +568,19 @@ inline const Texture* ProjectedTargetOf(const ShadeState* s) {
                : nullptr;
 }
 
-// kMapNormal or kMapDetailNormal when it's a texture RB3 draws, or null: a
-// head's head_wrinkle_output.tex, composed by a texture pass from its
-// expressions (guest memory's copy is garbage without --readback_resolve=full)
+// The material maps a texture pass can draw (MapTargetOf), as scene_capture.cpp
+// records them
+inline constexpr int kTargetMaps[] = {kMapNormal, kMapSpecular, kMapGlow, kMapDetailNormal};
+
+// kMapNormal, kMapSpecular, kMapGlow or kMapDetailNormal when it's a texture
+// RB3 draws, or null: a head's head_wrinkle_output.tex, composed by a texture
+// pass from its expressions; a TexBlender's output (a custom character's
+// eyes, drawn as both its diffuse and glow map). Guest memory's copy is
+// garbage without --readback_resolve=full.
 inline const Texture* MapTargetOf(const ShadeState* s, int map) {
-    if (!s || (map != kMapNormal && map != kMapDetailNormal)) return nullptr;
+    if (!s || (map != kMapNormal && map != kMapSpecular && map != kMapGlow &&
+               map != kMapDetailNormal))
+        return nullptr;
     const Texture* t = s->maps[map].get();
     return t && t->tex_obj && IsPassTargetType(t->tex_type) && t->tex_type != kTexTypeShadowMap
                ? t

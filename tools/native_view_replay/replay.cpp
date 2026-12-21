@@ -605,8 +605,12 @@ void PrintShade(const FrameCapture& fc, size_t draw) {
     }
     std::printf("  s0  diffuse: bound %s, material's base %08X\n",
                 FetchString(s->fetch_diffuse).c_str(), s->mat_diffuse_base);
-    std::printf("      %s; texture %s\n", SamplerString(s->diffuse_sampler).c_str(),
+    std::printf("      %s; texture %s", SamplerString(s->diffuse_sampler).c_str(),
                 LevelsString(d.tex.get()).c_str());
+    if (const Texture* t = d.tex.get(); t && t->tex_obj)
+        std::printf(", render target %08X type 0x%X version %u", t->tex_obj, t->tex_type,
+                    t->version);
+    std::printf("\n");
     for (int m = 0; m < kNumShadeMaps; m++) {
         std::printf("  s%-2u %s: bound %s, material %08X (base %08X)", kShadeMapSampler[m],
                     kMapNames[m], FetchString(s->fetch[m]).c_str(), s->mat_maps[m],

@@ -18,7 +18,8 @@
 // shadow is its casters' white silhouettes, cleared first and blurred twice
 // in place, which the projected light's draws read; that a normal map a
 // texture pass draws (a head's) is that pass's target, which tilts the
-// normal of the draw after it in the frame its tangents give; that a
+// normal of the draw after it in the frame its tangents give, and a glow
+// or specular map one draws (a TexBlender's output) likewise; that a
 // crowd billboard's quad is turned to the camera, and squashed with VR's
 // eye's squash (its world's m[3][3] 0) draws nothing; that the back buffer starts
 // as the frame's clear colour and its DrawRect quads are drawn, but the post
@@ -345,6 +346,60 @@ TEST_CASE("a pass of the next version is drawn first for a draw before it that s
     CHECK(runs[0].pass == &g.passes[0]);
     CHECK(runs[1].pass == nullptr);
     CHECK(runs[2].pass == nullptr);
+}
+
+TEST_CASE("what a stand-in reads is drawn before it: a TexBlender's chain, last link first") {
+    // targets a <- b <- c, each a copy of the one before, drawn c, b, a as a
+    // TexBlender's are (a custom character's eyes), each reading the frame
+    // before's; a red fill is a's source. The back buffer samples c.
+    constexpr uint32_t kA = 0x20A2D570, kB = 0x20A2D620, kC = 0x20A2D6D0;
+    auto target = [](uint32_t tex_obj, uint32_t version) {
+        auto t = std::make_shared<Texture>();
+        t->width = t->height = 4;
+        t->tex_obj = tex_obj;
+        t->tex_type = 0x22;
+        t->version = version;
+        return t;
+    };
+    auto pass = [](uint32_t tex_obj, uint32_t first, uint32_t version) {
+        Pass p = TexturePass(first, version);
+        p.tex_obj = tex_obj;
+        return p;
+    };
+    auto copy = [&](uint32_t into, uint32_t from, uint32_t version) {
+        DrawItem d = Item(Quad(-1, 1, 0xffffffffu), into);
+        d.rect_shader = 6;
+        d.tex = target(from, version);
+        return d;
+    };
+    DrawItem fill = Fill(kRed);
+    fill.target = kA;
+    DrawItem shown = Sample(-1, 1, 2);
+    shown.tex = target(kC, 2);
+    FrameCapture f;
+    f.draws = {copy(kC, kB, 1), copy(kB, kA, 1), fill, shown};
+    f.passes = {pass(kC, 0, 2), pass(kB, 1, 2), pass(kA, 2, 2), BackBuffer(3, 1)};
+    // b and a stand in for the versions the frame before made, a first
+    const std::vector<PassRun> runs = PlanPasses(f, Small());
+    REQUIRE(runs.size() == 4);
+    CHECK(runs[0].pass == &f.passes[2]);
+    CHECK(runs[1].pass == &f.passes[1]);
+    CHECK(runs[2].pass == &f.passes[0]);
+    CHECK(runs[3].pass == nullptr);
+    std::vector<uint32_t> rgba;
+    RasterStats st = Rasterize(f, Small(), rgba);
+    CHECK(st.rt_missing == 0);
+    CHECK(rgba[1 * 8 + 3] == kRed);
+
+    // a stand-in reading a version an earlier pass made: that pass goes
+    // before it. a's red is drawn first, read by b (standing in for c's
+    // read), then c.
+    FrameCapture g;
+    g.draws = {fill, copy(kC, kB, 1), copy(kB, kA, 2), shown};
+    g.passes = {pass(kA, 0, 2), pass(kC, 1, 2), pass(kB, 2, 2), BackBuffer(3, 1)};
+    st = Rasterize(g, Small(), rgba);
+    CHECK(st.rt_missing == 0);
+    CHECK(rgba[1 * 8 + 3] == kRed);
 }
 
 namespace {
@@ -1260,6 +1315,73 @@ TEST_CASE("a head's normal map is a texture pass's target, which tilts the draw 
     st = Rasterize(f, Small(), rgba);
     CHECK(st.rt_missing == 1);
     CHECK((rgba[1 * 8 + 3] & 0xff) == 0);
+}
+
+TEST_CASE("a glow or specular map a texture pass draws is that pass's target") {
+    // a TexBlender's output as a custom character's eyes' glow map: the pass
+    // fills the texture red; an unlit draw of black (c1 0) adds its glow
+    // map times c5's x, so shows the pass's red
+    ShadeState s;
+    std::memset(static_cast<ShadeInputs*>(&s), 0, sizeof(ShadeInputs));
+    s.shader_type = 18;
+    s.options = 1ull << shader_opt::kGlowMap;
+    auto set = [&](float* r, float x, float y, float z, float w) {
+        r[0] = x;
+        r[1] = y;
+        r[2] = z;
+        r[3] = w;
+    };
+    set(s.ps[ShadeRegIndex(0)], 1, 1, 1, 1);
+    set(s.ps[ShadeRegIndex(1)], 0, 0, 0, 1);
+    set(s.ps[ShadeRegIndex(5)], 1, 1, 0, 0);
+    auto map = std::make_shared<Texture>();
+    map->width = map->height = 4;
+    map->tex_obj = kTex;
+    map->tex_type = 0x22;
+    map->version = 1;
+    s.maps[kMapGlow] = map;
+    DrawItem eyes = Item(Quad(-1, 1, 0xffffffffu), 0);
+    eyes.prelit = false;
+    eyes.shade = 0;
+    FrameCapture f;
+    f.shades = {s};
+    f.draws = {Fill(kRed), eyes};
+    f.passes = {TexturePass(0, 1), BackBuffer(1, 1)};
+    CHECK(MapTargetOf(&f.shades[0], kMapGlow) == map.get());
+    // only a drawn texture's: a loaded map is guest memory's
+    CHECK(!MapTargetOf(&f.shades[0], kMapEnviron));
+    const std::vector<PassRun> runs = PlanPasses(f, Small());
+    REQUIRE(runs.size() == 2);
+    CHECK(runs[0].pass == &f.passes[0]);
+
+    std::vector<uint32_t> rgba;
+    RasterStats st = Rasterize(f, Small(), rgba);
+    CHECK(st.passes == 1);
+    CHECK(st.rt_missing == 0);
+    CHECK((rgba[1 * 8 + 3] & 0xffffff) == (kRed & 0xffffff));
+
+    // with no pass of it, guest memory's pixels where they're kept, else
+    // the map is left out (black), counted as missing
+    f.draws = {eyes};
+    f.passes = {BackBuffer(0, 1)};
+    map->rgba.assign(16, kGreen);
+    st = Rasterize(f, Small(), rgba);
+    CHECK(st.rt_missing == 0);
+    CHECK((rgba[1 * 8 + 3] & 0xffffff) == (kGreen & 0xffffff));
+    map->rgba.clear();
+    st = Rasterize(f, Small(), rgba);
+    CHECK(st.rt_missing == 1);
+    CHECK((rgba[1 * 8 + 3] & 0xffffff) == 0);
+
+    // a specular map likewise counts as the pass's target
+    s.options = 1ull << shader_opt::kSpecularMap;
+    s.maps[kMapGlow] = nullptr;
+    s.maps[kMapSpecular] = map;
+    f.shades = {s};
+    f.draws = {Fill(kRed), eyes};
+    f.passes = {TexturePass(0, 1), BackBuffer(1, 1)};
+    CHECK(MapTargetOf(&f.shades[0], kMapSpecular) == map.get());
+    CHECK(PlanPasses(f, Small()).size() == 2);
 }
 
 TEST_CASE("the display gamma ramp maps each value as the presenter shows it") {

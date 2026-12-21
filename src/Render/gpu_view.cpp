@@ -1103,6 +1103,8 @@ struct GpuRenderer::Impl {
     // the normal and detail maps' (a head's normal map is a target's:
     // MapTargetOf)
     std::vector<uint8_t> normal_source[2];
+    // the specular and glow maps' (a TexBlender's output is a target's)
+    std::vector<uint8_t> spec_glow_source[2];
     // per draw: a spotlight cone (PSSpotCone), one skipped (no scene depth),
     // a depth volume blur into itself, a soft particle (PSSoftParticle), or a
     // blur of one soft-particle surface into the other
@@ -4263,6 +4265,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     diffuse_source.assign(frame.draws.size(), kSourceNone);
     proj_source.assign(frame.draws.size(), kSourceNone);
     for (auto& v : normal_source) v.assign(frame.draws.size(), kSourceNone);
+    for (auto& v : spec_glow_source) v.assign(frame.draws.size(), kSourceNone);
     spot_draw.assign(frame.draws.size(), kSpotNone);
     std::vector<PassRun> runs = PlanPasses(frame, o);
     // RasterOptions::hoist_passes (gpu_view.h's PlanHoist): renamed targets'
@@ -4303,8 +4306,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     add(it.tex.get(), true);
                 add(ProjectedTargetOf(state), false);
                 add(ShadowMapOf(state), false);
-                add(MapTargetOf(state, kMapNormal), false);
-                add(MapTargetOf(state, kMapDetailNormal), false);
+                for (int m : kTargetMaps) add(MapTargetOf(state, m), false);
             }
             if (!run.pass) continue;
             const Pass& p = *run.pass;
@@ -4462,8 +4464,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             if (it.tex && IsPassTarget(it.tex.get())) sampled(it.tex.get(), SamplesDiffuse(it));
             sampled(ProjectedTargetOf(state), false);
             sampled(ShadowMapOf(state), false);
-            sampled(MapTargetOf(state, kMapNormal), false);
-            sampled(MapTargetOf(state, kMapDetailNormal), false);
+            for (int m : kTargetMaps) sampled(MapTargetOf(state, m), false);
         }
         if (loads) mix(layer < target.held.size() ? target.held[layer].stamp : 0);
         k.inputs = h;
@@ -4720,9 +4721,36 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // its layer
             shade::PackShade(it, state, o, false, shades[d]);
             uint32_t& flags = shades[d].flags.x;
-            if (flags & shade::kShadeSpecMap) UseTexture(state->maps[kMapSpecular]);
-            if (flags & shade::kShadeGlow) UseTexture(state->maps[kMapGlow]);
-            // as soft_raster.cpp's NormalMap(): one RB3 draws (a head's) is
+            // the specular and glow maps, as soft_raster.cpp's MaterialMap():
+            // one RB3 draws (a TexBlender's output: a custom character's
+            // eyes) is its pass's target if drawn, else guest pixels if kept
+            // and wanted, else left out (counted)
+            for (int k = 0; k < 2; k++) {
+                const uint32_t bit = k ? shade::kShadeGlow : shade::kShadeSpecMap;
+                if (!(flags & bit)) continue;
+                const int m = k ? kMapGlow : kMapSpecular;
+                const Texture* map = MapTargetOf(state, m);
+                uint8_t& source = spec_glow_source[k][d];
+                if (!map) {
+                    source = kSourceTexture;
+                    UseTexture(state->maps[m]);
+                    continue;
+                }
+                auto f = rts.find(map->tex_obj);
+                const bool self = run.pass && run.pass->tex_obj == map->tex_obj;
+                if (o.texture_passes && !self && f != rts.end() && f->second.drawn &&
+                    !f->second.shadow) {
+                    source = kSourceRt;
+                    UseRt(f->second);
+                } else if (o.rt_guest_pixels && !map->rgba.empty()) {
+                    source = kSourceTexture;
+                    UseTexture(state->maps[m]);
+                } else {
+                    flags &= ~bit;
+                    if (o.texture_passes) st.rt_missing++;
+                }
+            }
+            // as soft_raster.cpp's MaterialMap(): one RB3 draws (a head's) is
             // its pass's target if drawn, else guest pixels if kept and
             // wanted, else left out (counted). REFRACT_WORLD's refract normal
             // map is s1 too, in the normal map's slot.
@@ -4873,8 +4901,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (it.tex && IsPassTarget(it.tex.get())) add(it.tex.get());
                 add(ProjectedTargetOf(state));
                 add(ShadowMapOf(state));
-                add(MapTargetOf(state, kMapNormal));
-                add(MapTargetOf(state, kMapDetailNormal));
+                for (int m : kTargetMaps) add(MapTargetOf(state, m));
             }
             st1.passes_eye += sees[r];
         }
@@ -6119,23 +6146,28 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 default: break;
             }
             if (tex[kSlotDiffuse].texture) sp.flags.x |= shade::kShadeTextured;
+            // map m as planned: its target (as it stands, layer 0) or its
+            // array layer
+            auto map_of = [&](int m, uint8_t source) {
+                if (source != kSourceRt) return layer_of(state->maps[m].get());
+                const Rt& rt = rts[MapTargetOf(state, m)->tex_obj];
+                return Sampled{rt.color, 0, rt.w, rt.h, rt.levels, false, 0u, true};
+            };
             if (sp.flags.x & shade::kShadeSpecMap) {
-                tex[kSlotSpecular] = layer_of(state->maps[kMapSpecular].get());
+                tex[kSlotSpecular] = map_of(kMapSpecular, spec_glow_source[0][d]);
                 if (!tex[kSlotSpecular].texture) sp.flags.x &= ~shade::kShadeSpecMap;
             }
             if (sp.flags.x & shade::kShadeGlow) {
-                tex[kSlotGlow] = layer_of(state->maps[kMapGlow].get());
+                tex[kSlotGlow] = map_of(kMapGlow, spec_glow_source[1][d]);
                 if (!tex[kSlotGlow].texture) sp.flags.x &= ~shade::kShadeGlow;
             }
             if (sp.flags.x & (shade::kShadeNormalMap | shade::kShadeRefractMap)) {
-                auto map_of = [&](int k) {
+                auto normal_of = [&](int k) {
                     const int m = k ? kMapDetailNormal : kMapNormal;
-                    if (normal_source[k][d] != kSourceRt) return layer_of(state->maps[m].get());
-                    const Rt& rt = rts[MapTargetOf(state, m)->tex_obj];
-                    return Sampled{rt.color, 0, rt.w, rt.h, rt.levels, false, 0u, true};
+                    return map_of(m, normal_source[k][d]);
                 };
-                tex[kSlotNormal] = map_of(0);
-                if (sp.flags.x & shade::kShadeDetailMap) tex[kSlotDetail] = map_of(1);
+                tex[kSlotNormal] = normal_of(0);
+                if (sp.flags.x & shade::kShadeDetailMap) tex[kSlotDetail] = normal_of(1);
                 if (!tex[kSlotDetail].texture) sp.flags.x &= ~shade::kShadeDetailMap;
                 if (!tex[kSlotNormal].texture)
                     sp.flags.x &= ~(shade::kShadeNormalMap | shade::kShadeDetailMap |

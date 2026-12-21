@@ -1334,9 +1334,11 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
     }
     Lap(s, CaptureProfile::kStepShadeRead);
 
-    // s5, s1 or s14 bound to a texture-pass target: kept as identity and
-    // version, as a diffuse render target
-    for (int m : {kMapProjected, kMapNormal, kMapDetailNormal}) {
+    // s5, s1, s2, s3 or s14 bound to a texture-pass target: kept as identity
+    // and version, as a diffuse render target. A movie's s2 and s3 are its
+    // chroma planes, never drawn.
+    for (int m : {kMapProjected, kMapNormal, kMapSpecular, kMapGlow, kMapDetailNormal}) {
+        if (movie && (m == kMapSpecular || m == kMapGlow)) continue;
         const uint32_t base = in.fetch[m][1] & 0xfffff000u;
         if (!base) continue;
         for (const auto& [tex, rt] : s.rts) {

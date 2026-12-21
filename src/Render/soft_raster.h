@@ -391,13 +391,15 @@ struct PassRun {
 };
 // The back-buffer runs plus the texture passes something later samples (by
 // texture, any version; a clearing pass hides earlier ones): as diffuse,
-// projected light map (ProjectedTargetOf), normal/detail map with
-// normal_maps (MapTargetOf), or shadow map with self_shadow (ShadowMapOf).
+// projected light map (ProjectedTargetOf), specular/glow map or normal/detail
+// map with normal_maps (MapTargetOf), or shadow map with self_shadow
+// (ShadowMapOf).
 // From post-processing on, only the spotlights' and soft particles' passes,
 // which the composite samples (PlanPost), and shadow maps. A pass one version
 // past what an earlier draw samples, with no pass making that version (last
-// frame's pass unrecorded), is drawn first for that draw. A capture without
-// passes is one back-buffer run.
+// frame's pass unrecorded), is drawn first for that draw, and what that pass
+// reads before it (a TexBlender's chain, drawn last link first). A capture
+// without passes is one back-buffer run.
 std::vector<PassRun> PlanPasses(const FrameCapture& frame, const RasterOptions& options);
 
 // Whether pass p's draw is RndSoftParticleBuffer::BlurSurface's DrawRect blur
