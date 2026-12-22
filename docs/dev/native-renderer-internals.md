@@ -322,14 +322,28 @@ What each does, how it was measured and why it defaults as it does. The
   fixed and its own texture filtering left out (`build_shaders.py`'s `MESH_VARIANTS`,
   `gpu_view.cpp`'s `MeshVariantFor`): lit per vertex, unlit, lit per pixel without and with
   the skin and hair families, all without projected light, refraction, movies, box maps and
-  fades. A single-sampled mesh draw takes the first that fits its flags as planned and its
+  fades; unlit with the fades (the track's lanes, beat lines and gems); and lit per pixel with
+  a multiplying projected light (the stage floor). The first five come a second time without
+  the alpha cut, and so does `PSMain` itself, for opaque draws: with no `discard` in the
+  shader the GPU can test depth before shading, not after, and hidden pixels cost nothing. A
+  single-sampled mesh draw takes the first that fits its flags as planned and its
   maps' samplers (every filtered one the device's), else `PSMain`; `Prewarm` makes their
   pipelines too. On the laptop's 680M (RGA, the installed driver) `PSMain` needs 72 VGPRs, 7
   of 16 waves a SIMD; the variants 24, 26, 48 and 64, and they draw 89.5% of the venue
   pass's GPU time (four venues). The same captured frames drawn with them off, on, each alone
   and off again had no pixel different in 140 frames over four venues on Direct3D 12. Fixing
   the shadow off as well (40 VGPRs) wasn't exact: fxc reordered `Light()`'s colour products,
-  a level or two off in a few pixels a frame, so the shadow stays a run-time branch. In
+  a level or two off in a few pixels a frame, so the shadow stays a run-time branch. Each
+  variant also says which blends and depth rules it's for (`VariantDraws`), as `Prewarm` makes
+  all its pipelines at boot: all twelve for every one was 6,256 pipelines and 190 MB more
+  memory, against 2,416 before the last eight; limited, 3,088 and 90 MB. Those eight
+  (2026-12-21, R9700, Direct3D 12, `redraw`'s timings of eleven captures at 1280x800) took the
+  world pass down 25 to 45% in songs, the overlay with the track in it 15% and the frame's GPU
+  time 6 to 17%, with one pixel of the eleven pictures a level different. Tried and left out:
+  a depth prepass of the world's opaque draws, its world pass up to 18% slower in songs with these;
+  variants of `PSMain` without only its own filtering, no faster; and trimming
+  the crowd's cards to their characters, as leaving the cards out altogether saved only 5% in
+  shots full of crowd. The first four, when they were added: in
   20th Century Boy at 60 Hz (three runs each) the venue pass went from 5.0 to 4.0 ms and,
   with `native_world_ahead`, post frames' GPU p95 from 19.8 to 14.9 ms and repeated frames
   from 83 to 52 a minute. On the Steam Deck (Vulkan, RADV), paused songs in the same four

@@ -1243,8 +1243,11 @@ public:
     }
 
     // `redraw`: a saved capture drawn as GpuCapture draws it, at the game's
-    // size (renderer native's captures are 1280x720)
-    std::string Redraw(const std::string& name, const std::string& out_name) override {
+    // size (renderer native's captures are 1280x720); with `rounds`, then
+    // timed at `width` x `height`: every pass drawn each round, as in a frame
+    // the game has moved on in, and the first round left out
+    std::string Redraw(const std::string& name, const std::string& out_name, uint32_t rounds,
+                       uint32_t width, uint32_t height, std::string& cost) override {
         if (REXCVAR_GET(native_view_backend) != "gpu")
             return "native_view_backend is " + REXCVAR_GET(native_view_backend);
         bool ready = false;
@@ -1261,7 +1264,55 @@ public:
         const std::filesystem::path path = folder / (out_name + ".gpu.png");
         if (!render::WritePng(path.string(), rgba, options.width, options.height))
             return "couldn't write " + path.string();
+        if (rounds) {
+            render::RasterOptions timed = options;
+            timed.width = width;
+            timed.height = height;
+            render::ScaleForPicture(timed);
+            timed.gpu_timestamps = true;
+            timed.keep_carried = timed.keep_repeats = false;
+            std::vector<render::GpuStats> got;
+            for (uint32_t r = 0; r <= rounds; r++) {
+                render::GpuStats gs;
+                if (!render::GpuRenderer::Get().RenderFrame(*frame, timed, rgba, gs))
+                    return "the GPU didn't draw the frame (see the log)";
+                if (r) got.push_back(std::move(gs));
+            }
+            cost = RedrawCost(got, timed.width, timed.height);
+        }
         return {};
+    }
+
+    // `redraw`'s timings: each the median of its rounds'; `gpu` the GPU's ms
+    // by part (gpu_timing_model.h) but the readback's and the idle time's,
+    // which `gpu_ms` leaves out
+    static std::string RedrawCost(const std::vector<render::GpuStats>& got, uint32_t width,
+                                  uint32_t height) {
+        namespace t = render::gpu_timing;
+        std::vector<double> v(got.size());
+        auto mid = [&](auto get) {
+            for (size_t i = 0; i < got.size(); i++) v[i] = double(get(got[i]));
+            std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
+        std::string parts;
+        for (int p = 0; p < t::kParts; p++) {
+            if (p == t::kReadback || p == t::kIdle) continue;
+            const double ms = mid([&](const render::GpuStats& g) { return g.gpu_ms[p]; });
+            if (ms > 0)
+                parts += std::format("{}\"{}\":{:.4f}", parts.empty() ? "" : ",", t::PartName(p), ms);
+        }
+        return std::format(
+            "{{\"size\":[{},{}],\"rounds\":{},\"timed\":{},\"gpu_ms\":{:.4f},\"ms\":{:.3f},"
+            "\"record_ms\":{:.3f},\"draws\":{:.0f},\"variant_draws\":{:.0f},\"gpu\":{{{}}}}}",
+            width, height, got.size(), got[0].gpu_timed ? "true" : "false",
+            mid([](const render::GpuStats& g) {
+                return g.gpu_total_ms - g.gpu_ms[render::gpu_timing::kReadback];
+            }),
+            mid([](const render::GpuStats& g) { return g.ms; }),
+            mid([](const render::GpuStats& g) { return g.record_ms; }),
+            mid([](const render::GpuStats& g) { return g.draws; }),
+            mid([](const render::GpuStats& g) { return g.variant_draws; }), parts);
     }
 
     // what `capture` draws its GPU pictures with: the window's settings, at
