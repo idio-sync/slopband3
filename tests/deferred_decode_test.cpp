@@ -742,6 +742,40 @@ TEST_CASE("a mesh decodes from its copied buffers as DecodePacked did in place")
     }
 }
 
+TEST_CASE("a mesh a TexBlender draws is decoded with each vertex at its uv") {
+    std::vector<uint8_t> vb(36 * 3), ib = {0, 0, 0, 1, 0, 2};
+    Fill(vb, 5);
+    Geometry plain;
+    DecodeGeometryBytes(vb.data(), 3, ib.data(), 3, plain);
+    Geometry g;
+    auto d = std::make_shared<DeferredGeometry>();
+    d->vb = vb;
+    d->ib = ib;
+    d->num_verts = d->num_indices = 3;
+    d->unwrap = true;
+    g.deferred = d;
+    DecodeDeferred(g);
+    REQUIRE(g.verts.size() == 3);
+    std::vector<Vertex> want = plain.verts;
+    UnwrapUV(want);
+    CHECK(SameVerts(g.verts, want));
+    CHECK(g.indices == plain.indices);
+
+    // the top left of the texture is clip space's (-1, 1), and only the
+    // position changes
+    std::vector<Vertex> v(2);
+    v[0].uv[0] = 0.0f, v[0].uv[1] = 0.0f, v[0].pos[2] = 7.0f, v[0].color = 5;
+    v[1].uv[0] = 0.75f, v[1].uv[1] = 1.0f;
+    UnwrapUV(v);
+    CHECK(v[0].pos[0] == -1.0f);
+    CHECK(v[0].pos[1] == 1.0f);
+    CHECK(v[0].pos[2] == 0.0f);
+    CHECK(v[0].color == 5);
+    CHECK(v[1].pos[0] == 0.5f);
+    CHECK(v[1].pos[1] == -1.0f);
+    CHECK(v[1].uv[0] == 0.75f);
+}
+
 TEST_CASE("a frame's deferred textures and geometry are all decoded before it's handed on") {
     // draws', shades' maps, the noise map and motion blur objects' geometry
     uint32_t f[6];

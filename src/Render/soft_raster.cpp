@@ -1121,8 +1121,9 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
     // version 0, shadow maps, or passes from post_boundary on. What a
     // stand-in reads goes before it too (depth: how many stand-ins read it):
     // a later pass's version a stand-in of its own, an earlier pass's that
-    // pass, if its target's first. A TexBlender's chain is drawn last link first, each reading the
-    // one before as the frame before left it (a custom character's eyes).
+    // pass, if its target's first. A TexBlender's chain is drawn last link
+    // first, each reading the one before as the frame before left it (a
+    // custom character's eyes).
     std::unordered_map<uint64_t, const Pass*> made;
     for (const Pass& p : f.passes)
         if (p.tex_obj) made.emplace(uint64_t(p.tex_obj) << 32 | p.version, &p);
@@ -1153,19 +1154,25 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
         if (auto m = made.find(uint64_t(t->tex_obj) << 32 | t->version); m != made.end()) {
             if (!depth || m->second->first_draw >= d) return;
             p = m->second;
-            // only its target's first pass in the frame: one before it,
-            // drawn after it, would leave its picture for what reads the
-            // target after (the stand-in reads what the target holds then)
-            for (const Pass* q = f.passes.data(); q != p; q++)
-                if (q->tex_obj == p->tex_obj) return;
         } else {
+            // the version after it. Before d only among passes carried in
+            // from the frame before (CarryPasses puts what a pass reads
+            // first, whatever order the game drew them in): d finds it in
+            // the target, unless d is a stand-in's, which goes ahead of it
             for (const Pass& q : f.passes) {
-                if (q.tex_obj != t->tex_obj || q.version != t->version + 1 || q.first_draw <= d)
+                if (q.tex_obj != t->tex_obj || q.version != t->version + 1 ||
+                    q.first_draw == d || (!depth && q.first_draw < d))
                     continue;
                 p = &q;
                 break;
             }
         }
+        // an earlier pass, only if its target's first in the frame: one
+        // before it, drawn after it, would leave its picture for what reads
+        // the target after (the stand-in reads what the target holds then)
+        if (p && p->first_draw < d)
+            for (const Pass* q = f.passes.data(); q != p; q++)
+                if (q->tex_obj == p->tex_obj) return;
         if (!p || p->first_draw >= f.post_boundary || following.count(p)) return;
         // already going at least this deep (the depth cap a backstop)
         auto [at, added] = early_depth.emplace(p, depth);

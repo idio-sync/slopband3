@@ -527,6 +527,7 @@ struct State {
     uint64_t frame = 0;
     uint64_t game_frame = 0;  // Present calls so far
     std::unordered_map<uint32_t, GeomEntry> geoms;
+    std::unordered_map<uint32_t, GeomEntry> unwrapped;  // likewise, for kUnwrapUVShader
     TexCaches<std::shared_ptr<const Texture>> texs;  // by D3D texture and base address
     // the building frame's shades, render targets sampled, and those its
     // passes made whose draws were all left out (AllLeftOut)
@@ -743,8 +744,10 @@ uint64_t Key(std::initializer_list<uint32_t> parts) {
     return h;
 }
 
+// `unwrap`: with UnwrapUV's positions
 std::shared_ptr<const Geometry> CaptureGeometry(const Guest& g, uint32_t geom,
-                                                FrameCapture& fc) {
+                                                FrameCapture& fc, bool unwrap = false) {
+    auto& cache = unwrap ? S().unwrapped : S().geoms;
     const uint32_t vb = g.U32(geom + kDxMesh_VertexBuffer);
     const uint32_t ib = g.U32(geom + kDxMesh_IndexBuffer);
     const uint32_t num_faces = g.U32(geom + kDxMesh_NumFaces);
@@ -773,8 +776,8 @@ std::shared_ptr<const Geometry> CaptureGeometry(const Guest& g, uint32_t geom,
         const uint64_t key =
             Key({vb_phys, vb_bytes, ib_addr, ib_bytes, num_faces, uint32_t(verts),
                  uint32_t(verts >> 32), uint32_t(indices), uint32_t(indices >> 32)});
-        auto it = S().geoms.find(geom);
-        if (it != S().geoms.end() && it->second.key == key) {
+        auto it = cache.find(geom);
+        if (it != cache.end() && it->second.key == key) {
             fc.geom_cached++;
             Lap(S(), CaptureProfile::kStepGeomHit);
             return it->second.geom;
@@ -790,9 +793,10 @@ std::shared_ptr<const Geometry> CaptureGeometry(const Guest& g, uint32_t geom,
         d->vb.assign(vsrc, vsrc + size_t(num_verts) * kPackedVert_Size);
         d->ib.assign(isrc, isrc + size_t(num_indices) * 2);
         d->faces = guest_format::HasKeptFace(num_verts, isrc, num_indices);
+        d->unwrap = unwrap;
         S().profile.geom_copy_bytes += d->vb.size() + d->ib.size();
         out->deferred = std::move(d);
-        S().geoms[geom] = GeomEntry{key, out};
+        cache[geom] = GeomEntry{key, out};
         Lap(S(), CaptureProfile::kStepGeomMiss);
         return out;
     }
@@ -809,6 +813,7 @@ std::shared_ptr<const Geometry> CaptureGeometry(const Guest& g, uint32_t geom,
     out->verts.resize(num_verts);
     for (uint32_t i = 0; i < num_verts; i++)
         out->verts[i] = DecodeCpuVert(g, verts + i * kVert_Size);
+    if (unwrap) UnwrapUV(out->verts);
     out->tangents = true;
     out->indices.reserve(num_faces_cpu * 3);
     for (uint32_t i = 0; i < num_faces_cpu; i++) {
@@ -1733,9 +1738,30 @@ void CaptureMultiMesh(uint8_t* base, uint32_t multimesh, uint32_t mat, uint32_t 
     sink->fc.multimesh_instances += n;
 }
 
-// A DxMesh::DrawFaces outside a DrawShowing (RndTexBlender's): counted in
-// faces_elsewhere, not recorded, the first few logged. The velocity
-// buffer's aren't counted.
+// RndTexBlender::DrawBlendList's draw of one controller's mesh (geometry owner
+// `geom`) into its output, with the work material `mat`: near, far or the
+// controller's own map, its alpha the blend's weight. What makes a face's
+// normal and wrinkle maps, and a custom character's eyes, follow its
+// expression.
+void CaptureUnwrapped(const Guest& g, uint32_t geom, uint32_t mat) {
+    State& s = S();
+    std::optional<Sink> sink;
+    if (!mat || !Target(g, s, sink)) return;
+    Lap(s, CaptureProfile::kStepTarget);
+    std::shared_ptr<const Geometry> geometry = CaptureGeometry(g, geom, sink->fc, true);
+    if (!geometry || !HasFaces(*geometry)) {
+        sink->fc.skipped_no_geom++;
+        return;
+    }
+    DrawItem item = MakeItem(g, s, *sink, mat, geom, std::move(geometry));
+    item.view_proj = Identity();  // DrawBlendList's own, not the camera's
+    item.cull = CaptureCull(g);
+    PushDraw(s, *sink, std::move(item));
+}
+
+// A DxMesh::DrawFaces outside a DrawShowing with another shader than
+// RndTexBlender's: counted in faces_elsewhere, not recorded, the first few
+// logged. The velocity buffer's aren't counted.
 void CountFacesElsewhere(const Guest& g, uint32_t geom) {
     State& s = S();
     const uint32_t holder = g.U32(kDrawModeHolder);
@@ -2704,6 +2730,7 @@ std::shared_ptr<const FrameCapture> FinishFrame(uint8_t* base) {
     s.cam_counted = false;
     // a venue change leaves stale entries behind; start over now and then
     if (s.geoms.size() > 50000) s.geoms.clear();
+    if (s.unwrapped.size() > 5000) s.unwrapped.clear();
     if (s.texs.by_texture.size() > 20000) s.texs.by_texture.clear();
     if (s.texs.by_base.size() > 20000) s.texs.by_base.clear();
     Lap(s, CaptureProfile::kStepReset);
@@ -3102,8 +3129,8 @@ extern "C" REX_FUNC(DxMesh__DrawShowing) {
 }
 
 // DxMesh::DrawFaces (r3 the geometry owner): one pass of the running
-// DrawShowing, material g_selected_mat. Outside one (RndTexBlender, the
-// velocity buffer) only counted (CountFacesElsewhere).
+// DrawShowing, material g_selected_mat. Outside one, RndTexBlender's are
+// recorded (CaptureUnwrapped), others only counted (CountFacesElsewhere).
 extern "C" REX_FUNC(DxMesh__DrawFaces) {
     const uint32_t geom = ctx.r3.u32;
     __imp__DxMesh__DrawFaces(ctx, base);
@@ -3115,6 +3142,10 @@ extern "C" REX_FUNC(DxMesh__DrawFaces) {
     RecordTimer timer;
     if (mesh) {
         CaptureMesh(base, mesh, g_selected_mat, pass);
+        return;
+    }
+    if (g_shader_type == kUnwrapUVShader) {
+        CaptureUnwrapped(Guest{base}, geom, g_selected_mat);
         return;
     }
     CountFacesElsewhere(Guest{base}, geom);

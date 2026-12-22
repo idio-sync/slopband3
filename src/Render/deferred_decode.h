@@ -129,6 +129,7 @@ inline void DecodeDeferred(const Geometry& g) {
         Geometry decoded;
         guest_format::DecodeGeometryBytes(d.vb.data(), d.num_verts, d.ib.data(), d.num_indices,
                                           decoded);
+        if (d.unwrap) UnwrapUV(decoded.verts);
         auto& out = const_cast<Geometry&>(g);
         out.verts = std::move(decoded.verts);
         out.indices = std::move(decoded.indices);

@@ -401,6 +401,28 @@ TEST_CASE("what a stand-in reads is drawn before it: a TexBlender's chain, last 
     CHECK(st.rt_missing == 0);
     CHECK(rgba[1 * 8 + 3] == kRed);
 
+    // drawn once a frame, as in a song, and carried in from the frame before,
+    // which puts what a pass reads first: c's read of b finds b's next version
+    // after it, but b's of a finds a's before it. a, b and c go in that order,
+    // then this frame's last link, d.
+    constexpr uint32_t kD = 0x20A2D780;
+    FrameCapture w;
+    DrawItem last = Sample(-1, 1, 3);
+    last.tex = target(kD, 3);
+    w.draws = {copy(kC, kB, 1), fill, copy(kB, kA, 1), copy(kD, kC, 2), last};
+    w.passes = {pass(kC, 0, 2), pass(kA, 1, 2), pass(kB, 2, 2), pass(kD, 3, 3), BackBuffer(4, 1)};
+    w.passes_carried = 3;
+    const std::vector<PassRun> song = PlanPasses(w, Small());
+    REQUIRE(song.size() == 5);
+    CHECK(song[0].pass == &w.passes[1]);
+    CHECK(song[1].pass == &w.passes[2]);
+    CHECK(song[2].pass == &w.passes[0]);
+    CHECK(song[3].pass == &w.passes[3]);
+    CHECK(song[4].pass == nullptr);
+    st = Rasterize(w, Small(), rgba);
+    CHECK(st.rt_missing == 0);
+    CHECK(rgba[1 * 8 + 3] == kRed);
+
     // a loop: a reads b as the frame before left it, b a's from this frame.
     // It ends where it comes back round, a first (it feeds the stand-in b),
     // whatever the frame's pass count: an unsampled pass makes it even.
@@ -1360,6 +1382,36 @@ TEST_CASE("a head's normal map is a texture pass's target, which tilts the draw 
     st = Rasterize(f, Small(), rgba);
     CHECK(st.rt_missing == 1);
     CHECK((rgba[1 * 8 + 3] & 0xff) == 0);
+}
+
+TEST_CASE("a TexBlender's mesh is blended into its output where its uvs say") {
+    // red base, then a mesh somewhere in the world whose uvs are the left
+    // half, green at a quarter's weight (c0's alpha)
+    auto g = std::make_shared<Geometry>(*Quad(40, 90, 0xffffffffu));
+    for (Vertex& v : g->verts) v.uv[0] *= 0.5f;
+    UnwrapUV(g->verts);
+    ShadeState s = FlatShade(false);
+    s.shader_type = kUnwrapUVShader;
+    s.options = 0;
+    const float green[4] = {0, 1, 0, 0.25f};
+    std::copy(green, green + 4, s.ps[ShadeRegIndex(0)]);
+    DrawItem blend = Item(g, kTex);
+    blend.prelit = false;
+    blend.blend = 3;  // SrcAlpha
+    blend.shade = 0;
+    FrameCapture f;
+    f.shades = {s};
+    f.draws = {Fill(kRed), blend, Sample(-1, 1, 1)};
+    f.passes = {TexturePass(0, 1), BackBuffer(2, 1)};
+    f.passes[0].draw_count = 2;
+    std::vector<uint32_t> rgba;
+    const RasterStats st = Rasterize(f, Small(), rgba);
+    CHECK(st.passes == 1);
+    const uint32_t left = rgba[1 * 8 + 1], right = rgba[1 * 8 + 6];
+    CHECK((right & 0xffffff) == (kRed & 0xffffff));
+    CHECK(int(left & 0xff) == doctest::Approx(0.75 * (kRed & 0xff)).epsilon(0.02));
+    CHECK(int(left >> 8 & 0xff) ==
+          doctest::Approx(0.25 * 255 + 0.75 * (kRed >> 8 & 0xff)).epsilon(0.03));
 }
 
 TEST_CASE("a glow or specular map a texture pass draws is that pass's target") {

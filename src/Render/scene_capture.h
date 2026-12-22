@@ -63,7 +63,24 @@ struct DeferredGeometry {
     std::vector<uint8_t> vb, ib;
     uint32_t num_verts = 0, num_indices = 0;
     bool faces = false;
+    // drawn by kUnwrapUVShader: decoded with UnwrapUV's positions
+    bool unwrap = false;
 };
+
+// ShaderType kUnwrapUVShader, which RndTexBlender draws its controllers'
+// meshes into its output with
+inline constexpr int32_t kUnwrapUVShader = 20;
+// Its vertex shader (ucode 284D204AEE0F8ED1) puts each vertex at its uv in the
+// target, whatever its position and bones: x = 2u - 1, y = 1 - 2v, w 1 with an
+// identity camera. z is w there; 0 here, as DrawRect's quads (nothing tests
+// it). The rest is the standard unlit shader's.
+inline void UnwrapUV(std::vector<Vertex>& verts) {
+    for (Vertex& v : verts) {
+        v.pos[0] = 2.0f * v.uv[0] - 1.0f;
+        v.pos[1] = 1.0f - 2.0f * v.uv[1];
+        v.pos[2] = 0.0f;
+    }
+}
 
 struct Geometry {
     std::vector<Vertex> verts;
@@ -426,7 +443,8 @@ class ShadeList {
 
 // one draw: a material pass of a DxMesh::DrawShowing (one for its material,
 // one per RndMat::NextPass), one DxMultiMesh instance in one pass, a particle
-// system's quads, or a DxRnd::DrawRect quad. Old captures have one draw per
+// system's quads, a DxRnd::DrawRect quad, or a mesh a RndTexBlender blends
+// into its output (UnwrapUV; world and view_proj identity). Old captures have one draw per
 // mesh, with the first pass's material and the last pass's constants.
 struct DrawItem {
     std::shared_ptr<const Geometry> geom;
@@ -749,8 +767,9 @@ struct FrameCapture {
     // default material (NoMaterial) where they have geometry
     uint32_t later_passes = 0;
     uint32_t skipped_no_mat = 0;
-    // DxMesh::DrawFaces outside DrawShowing, not recorded: RndTexBlender's
-    // (the velocity buffer's aren't counted)
+    // DxMesh::DrawFaces outside DrawShowing, not recorded: any but
+    // RndTexBlender's (the velocity buffer's aren't counted). Old captures
+    // count RndTexBlender's here, and lack those draws.
     uint32_t faces_elsewhere = 0;
     // TheRnd's clear colour (+0x2c, r g b a) that DxRnd::BeginDrawing clears
     // the back buffer to; has_clear_color 0 in old captures (cleared to
