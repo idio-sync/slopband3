@@ -314,8 +314,13 @@ public:
     }
     // redraw: the names asked for
     std::string redraw_args;
-    std::string Redraw(const std::string& name, const std::string& out) override {
+    std::string Redraw(const std::string& name, const std::string& out, uint32_t rounds,
+                       uint32_t width, uint32_t height, std::string& cost) override {
         redraw_args = name + " " + out;
+        if (rounds) {
+            redraw_args += std::format(" {} {}x{}", rounds, width, height);
+            cost = "{\"gpu_ms\":1}";
+        }
         return {};
     }
     // motion: what was asked, "system" for nullopt
@@ -2100,7 +2105,13 @@ TEST_CASE("redraw draws a saved capture again under another name") {
     FakeGame game;
     CHECK(Ok(RunCommand("redraw ss_1 ss_1_again", game)));
     CHECK(game.redraw_args == "ss_1 ss_1_again");
-    for (const char* bad : {"redraw", "redraw a", "redraw ../a b", "redraw a b c"}) {
+    CHECK(RunCommand("redraw a b 20", game).find("\"cost\":{\"gpu_ms\":1}") != std::string::npos);
+    CHECK(game.redraw_args == "a b 20 1280x720");
+    CHECK(Ok(RunCommand("redraw a b 20 1920x1080", game)));
+    CHECK(game.redraw_args == "a b 20 1920x1080");
+    for (const char* bad : {"redraw", "redraw a", "redraw ../a b", "redraw a b c", "redraw a b 0",
+                            "redraw a b 501", "redraw a b 5 1920", "redraw a b 5 1920x",
+                            "redraw a b 5 1920x1080 c"}) {
         CAPTURE(bad);
         CHECK_FALSE(Ok(RunCommand(bad, game)));
     }

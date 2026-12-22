@@ -1200,15 +1200,30 @@ std::string VrEyesCommand(TestTarget& target, const std::vector<std::string_view
 }
 
 // `redraw <capture> <out>`: a saved capture drawn by the GPU again as
-// `capture` draws its .gpu.png, under another name
+// `capture` draws its .gpu.png, under another name; with rounds, timed too
 std::string RedrawCommand(TestTarget& target, const std::vector<std::string_view>& args) {
-    if (args.size() != 3) return Error(target, "usage: redraw <capture> <out>");
+    constexpr const char* kUsage = "usage: redraw <capture> <out> [<rounds 1-500> [<w>x<h>]]";
+    if (args.size() < 3 || args.size() > 5) return Error(target, kUsage);
     if (!IsFileName(args[1]) || !IsFileName(args[2]))
         return Error(target, "a redraw name is up to 64 letters, digits, _ and -");
-    if (std::string error = target.Redraw(std::string(args[1]), std::string(args[2]));
+    auto number = [](std::string_view s, uint32_t low, uint32_t high, uint32_t& v) {
+        const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+        return ec == std::errc{} && end == s.data() + s.size() && v >= low && v <= high;
+    };
+    uint32_t rounds = 0, width = 1280, height = 720;
+    if (args.size() > 3 && !number(args[3], 1, 500, rounds)) return Error(target, kUsage);
+    if (args.size() > 4) {
+        const size_t x = args[4].find('x');
+        if (x == std::string_view::npos || !number(args[4].substr(0, x), 64, 7680, width) ||
+            !number(args[4].substr(x + 1), 64, 4320, height))
+            return Error(target, kUsage);
+    }
+    std::string cost;
+    if (std::string error = target.Redraw(std::string(args[1]), std::string(args[2]), rounds,
+                                          width, height, cost);
         !error.empty())
         return Error(target, error);
-    return Ok();
+    return cost.empty() ? Ok() : Ok("\"cost\":" + cost);
 }
 
 // `motion on|off|system`: band3's own UI moving or still whatever Windows'
