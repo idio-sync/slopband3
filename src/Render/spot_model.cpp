@@ -48,11 +48,13 @@ bool PackSpot(const ShadeInputs& s, uint32_t width, uint32_t height, SpotParams&
     Copy(s.Ps(28), sp.cone);
     Copy(s.Ps(30), sp.forward);
     Copy(s.Ps(86), sp.xsec);
+    sp.xsec.y = IsSpotSheet(&s) ? 1.0f : 0.0f;
     Copy(s.Ps(87), sp.plane_a);
     Copy(s.Ps(88), sp.plane_b);
     Copy(s.Ps(89), sp.depth_range);
     Copy(s.Ps(90), sp.color);
     Copy(s.Ps(127), sp.fog);
+    Copy(s.Ps(91), sp.sheet);
     sp.target = {float(width), float(height), 1.0f / float(width), 1.0f / float(height)};
     return true;
 }
@@ -81,6 +83,14 @@ float SpotGoboCoordCpu(const SpotParams& sp, const float p[3]) {
 void SpotConeCpu(const SpotParams& sp, const float p[3], float w, float scene_depth,
                  float xsec_texel, float density, float out[3]) {
     const float3 c = SpotCone(sp, Vec(p), w, scene_depth, xsec_texel, density);
+    out[0] = c.x;
+    out[1] = c.y;
+    out[2] = c.z;
+}
+
+void SpotSheetCpu(const SpotParams& sp, const float p[3], float w, float scene_depth, float texel,
+                  float alpha, float density, float out[3]) {
+    const float3 c = SpotSheet(sp, Vec(p), w, scene_depth, texel, alpha, density);
     out[0] = c.x;
     out[1] = c.y;
     out[2] = c.z;

@@ -57,6 +57,8 @@ void BillboardCpu(const ShadeParams& sp, const float v[3], const float t[3], flo
 void TextureFrameCpu(const ShadeParams& sp, const float n[3], const float t[4], float n_out[3],
                      float u_out[3]);
 void BitangentCpu(const float n[3], const float u[3], float w, float out[3]);
+// where the glow map, or a fur shell's s12, is read
+void GlowUvCpu(const ShadeParams& sp, const float uv[2], float out[2]);
 void DetailUvCpu(const ShadeParams& sp, const float uv[2], float out[2]);
 // interpolated tangent and bitangent, and the two maps' texels
 struct NormalMapInputs {

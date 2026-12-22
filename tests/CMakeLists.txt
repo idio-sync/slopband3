@@ -77,6 +77,7 @@ add_executable(band3_tests
     test_inputs_test.cpp
     capture_file_test.cpp
     shade_model_test.cpp
+    fur_test.cpp
     soft_raster_test.cpp
     char_inspect_test.cpp
     sample_model_test.cpp

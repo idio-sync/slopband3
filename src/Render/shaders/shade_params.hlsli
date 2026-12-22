@@ -49,6 +49,9 @@ static const uint kShadeYuv = 268435456u;
 // with kShadeRefract: s1 is the refract normal map; without it the picture is
 // read straight behind
 static const uint kShadeRefractMap = 536870912u;
+// a fur shell (kFurShader), lit per vertex: s12, which cuts the hairs, in the
+// glow map's slot (kShadeGlow)
+static const uint kShadeFur = 1073741824u;
 
 // Register names are the game shaders' (kShadeRegs), PS unless VS is said.
 struct ShadeParams {
@@ -82,6 +85,9 @@ struct ShadeParams {
     float4 texgen_n;       // VS c22, the texgen matrix's third row
     // camera right, up, forward (xyz): VS c16..c18's columns, the inverse view
     float4 billboard[3];
-    float4 refract;        // x c119.w, the refract offset in clip units
-    float4 specular2;      // c19, the hair's second strand colour
+    // x c119.w, the refract offset in clip units; with kShadeFur c11: the hairs'
+    // alpha times x plus y, z their texture's uv scale
+    float4 refract;
+    // c19, the hair's second strand colour; with kShadeFur c12, the shell's
+    float4 specular2;
 };

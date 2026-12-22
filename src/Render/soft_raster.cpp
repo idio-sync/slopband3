@@ -289,19 +289,27 @@ float SceneInvW(const Target& t, float u, float v) {
     return t.scene_depth[size_t(sy) * t.scene_w + sx];
 }
 
-// spot_model.hlsli's SpotCone at depth-volume pixel x, y; wp the proxy's
-// world position, w its clip w. Scene depth point-sampled, density bilinear.
+// spot_model.hlsli's SpotCone, or SpotSheet, at depth-volume pixel x, y; wp the
+// proxy's world position, w its clip w, uv and alpha a sheet's own. Scene depth point-sampled, density bilinear.
 void SpotPixel(const DrawState& ds, const Target& t, int x, int y, const float wp[3], float w,
-               float out[4]) {
+               const float uv[2], float alpha, float out[4]) {
     const float u = (float(x) + ds.centre - t.vx) / t.vw;
     const float v = (float(y) + ds.centre - t.vy) / t.vh;
     const float inv_w = SceneInvW(t, u, v);
     const spot::SpotParams& sp = ds.spot_params;
     float texel[4] = {1, 1, 1, 1};
-    if (ds.tex.px) TexelClamped(ds.tex, spot::SpotGoboCoordCpu(sp, wp), 0.0f, texel);
+    const bool sheet = sp.xsec.y != 0;
+    if (ds.tex.px && sheet)
+        SampleLinear(ds.tex, uv[0], uv[1], texel);
+    else if (ds.tex.px)
+        TexelClamped(ds.tex, spot::SpotGoboCoordCpu(sp, wp), 0.0f, texel);
     float density[4] = {0, 0, 0, 0};
     if (ds.density.px) SampleLinear(ds.density, u, v, density);
-    spot::SpotConeCpu(sp, wp, w, spot::SpotSceneDepthCpu(sp, inv_w), texel[0], density[1], out);
+    const float scene = spot::SpotSceneDepthCpu(sp, inv_w);
+    if (sheet)
+        spot::SpotSheetCpu(sp, wp, w, scene, texel[0], alpha, density[1], out);
+    else
+        spot::SpotConeCpu(sp, wp, w, scene, texel[0], density[1], out);
     out[3] = 0;
 }
 
@@ -342,7 +350,13 @@ void Shade(const DrawState& ds, int x, int y, const float uv[2], const float n[3
     }
     if (ds.tex.px) Read(ds.tex, ds.samp_tex, uv, d, texel);
     if (ds.spec_map.px) Read(ds.spec_map, ds.samp_spec, uv, d, spec_map);
-    if (ds.glow.px) Read(ds.glow, ds.samp_glow, uv, d, glow);
+    if (ds.glow.px) {
+        float guv[2], gd[4];
+        shade::GlowUvCpu(ds.shade, uv, guv);
+        shade::GlowUvCpu(ds.shade, d, gd);
+        shade::GlowUvCpu(ds.shade, d + 2, gd + 2);
+        Read(ds.glow, ds.samp_glow, guv, gd, glow);
+    }
     shade::NormalMapInputs nm{};
     if (ds.normal_map) {
         for (int i = 0; i < 3; i++) nm.u[i] = u[i];
@@ -585,7 +599,7 @@ void RasterTri(const ClipVert& a, const ClipVert& b, const ClipVert& c, const Dr
         }
         float transmit = 0;
         if (ds.spot) {
-            SpotPixel(ds, t, x, y, wp, 1.0f / z, col);
+            SpotPixel(ds, t, x, y, wp, 1.0f / z, uv, vc[3], col);
         } else {
             Shade(ds, x, y, uv, n, vc, wp, 1.0f / z, ao, ld, la, tu, tb, quad, col, transmit);
             if (ds.soft) col[3] *= SoftPixelFade(ds, t, x, y, 1.0f / z);

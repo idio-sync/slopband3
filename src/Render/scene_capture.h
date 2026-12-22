@@ -65,6 +65,8 @@ struct DeferredGeometry {
     bool faces = false;
     // drawn by kUnwrapUVShader: decoded with UnwrapUV's positions
     bool unwrap = false;
+    // a fur shell: no bytes of its own, made from its mesh's by DeformFur
+    std::unique_ptr<struct FurShell> fur;
 };
 
 // ShaderType kUnwrapUVShader, which RndTexBlender draws its controllers'
@@ -82,6 +84,28 @@ inline void UnwrapUV(std::vector<Vertex>& verts) {
     }
 }
 
+struct Geometry;
+
+// RB3's fur (NgFur; ShaderType kFurShader): DxMesh::DrawFur draws a mesh with a
+// fur material N times, as shells ever further out along its normals. One
+// shell's vertex shader constants.
+inline constexpr int32_t kFurShader = 8;
+inline constexpr uint32_t kMaxFurBones = 21;  // DrawFur's own limit
+struct FurShell {
+    std::shared_ptr<const Geometry> source;  // the mesh, as other passes draw it
+    // VS c92..: `bones` matrices of 3 rows each (x' = dot(row, (p, 1))), the
+    // bones now, then as many that lag behind them
+    std::vector<float> rows;
+    uint32_t bones = 1;
+    // c50: how far the shell may lag along the normal (x) and across it (y),
+    // and droop by gravity where it faces down (z) or sideways (w)
+    float lag[4] = {};
+    float height = 0;  // c51.x: along the normal
+};
+// Its vertex shader (ucode CEE4363FD073D82F), up to the camera: the shell's
+// positions and normals in the world, bones applied.
+void DeformFur(const FurShell& fur, std::vector<Vertex>& verts);
+
 struct Geometry {
     std::vector<Vertex> verts;
     std::vector<uint16_t> indices;  // triangle list
@@ -94,6 +118,58 @@ struct Geometry {
     // (deferred_decode.h). Null for other geometry and loaded captures.
     std::shared_ptr<DeferredGeometry> deferred;
 };
+
+inline void DeformFur(const FurShell& fur, std::vector<Vertex>& verts) {
+    const uint32_t n = std::max(fur.bones, 1u);
+    if (fur.rows.size() < size_t(n) * 2 * 12) return;
+    for (Vertex& v : verts) {
+        float now[12] = {}, lagging[12] = {}, total = 0;
+        const auto add = [&](uint32_t bone, float w) {
+            const float* m = &fur.rows[size_t(bone < n ? bone : 0) * 12];
+            for (int i = 0; i < 12; i++) {
+                now[i] += m[i] * w;
+                lagging[i] += m[size_t(n) * 12 + i] * w;
+            }
+            total += w;
+        };
+        for (int k = 0; k < 4; k++)
+            if (v.weight[k] > 0) add(v.bone[k], v.weight[k]);
+        if (total <= 0) add(0, 1);
+        float p[3], nrm[3], d[3];
+        for (int i = 0; i < 3; i++) {
+            const float* m = now + i * 4;
+            const float* l = lagging + i * 4;
+            p[i] = m[0] * v.pos[0] + m[1] * v.pos[1] + m[2] * v.pos[2] + m[3];
+            nrm[i] = m[0] * v.nrm[0] + m[1] * v.nrm[1] + m[2] * v.nrm[2];
+            d[i] = l[0] * v.pos[0] + l[1] * v.pos[1] + l[2] * v.pos[2] + l[3] - p[i];
+        }
+        // where the lagging bones have it, along the normal (never inwards)
+        // and across it, each up to c50's limit
+        const float dn = d[0] * nrm[0] + d[1] * nrm[1] + d[2] * nrm[2];
+        const float along = std::min(std::max(dn, 0.0f), fur.lag[0]);
+        float t[3], t2 = 0;
+        for (int i = 0; i < 3; i++) {
+            t[i] = d[i] - dn * nrm[i];
+            t2 += t[i] * t[i];
+        }
+        const float len = std::sqrt(t2);
+        const float across = std::min(len, fur.lag[1]);
+        // what the lag leaves of the limits, gravity takes: down the surface,
+        // and straight down where it faces down
+        const float g[3] = {nrm[0] * nrm[2], nrm[1] * nrm[2], nrm[2] * nrm[2] - 1};
+        const float g2 = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+        const float droop =
+            g2 > 0 ? std::min(fur.lag[1] - across, std::max(fur.lag[3], 0.0f)) / std::sqrt(g2) : 0;
+        const float hang = std::max(-nrm[2], 0.0f) *
+                           std::min(fur.lag[0] - along, std::max(fur.lag[2], 0.0f));
+        for (int i = 0; i < 3; i++) {
+            v.pos[i] = p[i] + nrm[i] * (fur.height + along) + g[i] * droop +
+                       (len > 0 ? t[i] / len * across : 0);
+            v.nrm[i] = nrm[i];
+        }
+        v.pos[2] -= hang;
+    }
+}
 
 // Corner k (0..3) of a particle's quad, as RB3's particle VS builds it from
 // one vertex per particle (2E5F05321D973646, instrs 11-28 and 61-72): (u, v)
@@ -255,10 +331,14 @@ inline constexpr uint16_t kShadeRegs[] = {
     0,  1,  2,  5,  7,  13, 14, 15, 16, 17, 18, 19, 20,  21,  22,  23,  24,  40,  41,  42,
     43, 47, 48, 49, 53, 54, 55, 63, 64, 65, 66, 67, 68,  69,  80,  81,  82,  83,  84,  85,
     90, 91, 95, 96, 97, 104, 106, 107, 108, 109, 110, 111, 119, 124, 131, 132, 133, 221, 222, 223,
-    10, 25, 26, 27, 28, 30, 86, 87, 88, 89, 127, 31, 32, 33, 34, 35, 50, 51};
+    10, 25, 26, 27, 28, 30, 86, 87, 88, 89, 127, 31, 32, 33, 34, 35, 50, 51,
+    11, 12};
 inline constexpr int kNumShadeRegs = int(sizeof(kShadeRegs) / sizeof(kShadeRegs[0]));
-// kShadeRegs from here on are the spotlight drawer's
+// kShadeRegs from here on are the spotlight drawer's, but the last two, the
+// fur shader's
 inline constexpr int kFirstSpotShadeReg = 60;
+inline constexpr int kFirstFurShadeReg = 78;
+static_assert(kShadeRegs[kFirstFurShadeReg] == 11, "the fur's registers are the last");
 static_assert(kShadeRegs[kFirstSpotShadeReg] == 10, "the spotlight's registers follow the 60 others");
 
 // where register `reg` is in kShadeRegs, or -1 if it isn't kept
@@ -541,6 +621,13 @@ inline constexpr uint32_t kTexTypeDensityMap = 0x122;
 inline constexpr int32_t kDepthVolumeShader = 2;
 inline bool IsSpotCone(const DrawItem& d, const ShadeInputs* s) {
     return s && s->shader_type == kDepthVolumeShader && d.rect_shader < 0;
+}
+
+// RenderSheet's (beam type 2): a flat mesh instead of a cone's proxy, with its
+// own shader (option bit 1, SPECULAR_MAP elsewhere) and constants, always
+// sampling s11 (spot_model.hlsli's SpotSheet)
+inline bool IsSpotSheet(const ShadeInputs* s) {
+    return s && s->shader_type == kDepthVolumeShader && s->Option(shader_opt::kSpecularMap);
 }
 
 // A mesh pass without a material (RndShader::SelectConfig(null)), which RB3

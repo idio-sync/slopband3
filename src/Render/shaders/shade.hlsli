@@ -408,6 +408,22 @@ float2 RefractUv(SHADE_IN(ShadeParams) sp, float2 clip, float w, float4 map) {
     return float2(c.x / w * 0.5f + 0.5f, c.y / w * -0.5f + 0.5f);
 }
 
+// where s3 is read: a fur shell's s12 at its own scale
+float2 GlowUv(SHADE_IN(ShadeParams) sp, float2 uv) {
+    if ((sp.flags.x & kShadeFur) == 0u) return uv;
+    return float2(uv.x * sp.refract.z, uv.y * sp.refract.z);
+}
+
+// A fur shell (PS FE9FB14CB00F1191): its light times the texture, where the
+// hairs' texture leaves any, tinted from root to tip. No hairs without s12.
+float4 FurPixel(SHADE_IN(ShadeParams) sp, float4 texel, float4 hairs, Lighting vertex) {
+    const float alpha = texel.w * sp.ambient.w * sp.color.w;
+    const float cut = (sp.flags.x & kShadeGlow) != 0u ? hairs.w : 0.0f;
+    const float3 rgb = Xyz(texel) * vertex.diffuse;
+    return float4(rgb.x, rgb.y, rgb.z, saturate(sp.refract.x * cut * alpha + sp.refract.y)) *
+           sp.specular2;
+}
+
 // World p, n, u, b; depth is clip w; maps not sampled are 1; behind is the
 // picture at RefractUv; vertex the interpolated Lighting of a vertex-lit
 // material. Other arguments as Light's.
@@ -422,6 +438,7 @@ float4 ShadePixel(SHADE_IN(ShadeParams) sp, float3 p, float3 n, float3 u, float3
         return MovieRgb(texel.x, (f & kShadeSpecMap) != 0u ? spec_map.x : neutral,
                         (f & kShadeGlow) != 0u ? glow.x : neutral);
     }
+    if ((f & kShadeFur) != 0u) return FurPixel(sp, texel, glow, vertex);
     if ((f & kShadeRefract) != 0u) {
         texel = float4(texel.x * behind.x, texel.y * behind.y, texel.z * behind.z, texel.w);
     }

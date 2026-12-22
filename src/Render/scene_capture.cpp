@@ -247,6 +247,8 @@ constexpr uint32_t kSpotShared_DepthVolume = 8;
 // weighs it (0: not sampled)
 constexpr uint32_t kSpotXsecSampler = 11;
 constexpr int kSpotXsecWeightReg = 86;
+// the fur's texture (NgFur::Prep)
+constexpr uint32_t kFurSampler = 12;
 constexpr int32_t kRectShaderBlur = 1;
 // RndSoftParticleBuffer::DoPost's r3 is the buffer's PostProcessor (+0x28),
 // its two surfaces' DxTex at +4 and +8 (out/research/softparticle_survey.md 1)
@@ -645,6 +647,9 @@ thread_local uint32_t g_selected_mat = 0;
 struct MeshDrawing {
     uint32_t mesh = 0;
     uint32_t passes = 0;
+    // the fur material it's drawing, and its next shell
+    uint32_t fur_mat = 0;
+    uint32_t fur_shell = 0;
 };
 thread_local MeshDrawing g_mesh_drawing;
 // The DxMultiMesh::DrawShowing running on this thread (0 outside one):
@@ -1287,6 +1292,7 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
     // for soft particles)
     const bool spot = in.shader_type == kDepthVolumeShader || blur;
     const bool soft = in.shader_type == kParticleShader && in.Option(shader_opt::kSoftParticles);
+    const bool fur = in.shader_type == kFurShader;
     // the device's fetch constants through its pixel shader constants, as
     // one block (word by word in the unlikely case it straddles the shift)
     constexpr uint32_t kBlockEnd = kDev_PixelShaderF + (kMaxShadeReg + 1) * 16;
@@ -1299,7 +1305,11 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
         }
     };
     for (int r = 0; r < kNumShadeRegs; r++) {
-        if (r >= kFirstSpotShadeReg && !spot && !(soft && kShadeRegs[r] == 89)) continue;
+        if (r >= kFirstFurShadeReg) {
+            if (!fur) continue;
+        } else if (r >= kFirstSpotShadeReg && !spot && !(soft && kShadeRegs[r] == 89)) {
+            continue;
+        }
         read_reg(kDev_VertexShaderF + kShadeRegs[r] * 16, in.vs[r]);
         read_reg(kDev_PixelShaderF + kShadeRegs[r] * 16, in.ps[r]);
     }
@@ -1336,6 +1346,9 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
         if (MapSampled(in, m) || (movie && (m == kMapSpecular || m == kMapGlow)) ||
             (refract && m == kMapNormal))
             fetch(kShadeMapSampler[m], in.fetch[m]);
+        // the fur shader's s12, which cuts the hairs, in the glow map's place
+        // (it has no glow)
+        if (fur && m == kMapGlow) fetch(kFurSampler, in.fetch[m]);
     }
     Lap(s, CaptureProfile::kStepShadeRead);
 
@@ -1405,8 +1418,8 @@ uint8_t CaptureCull(const Guest& g) {
                : 0;
 }
 
-// the mesh's geometry for a pass with `mat`, or false (counted) for fur or no
-// geometry. A null `mat` becomes TheRnd's default material, as RndShader's
+// the mesh's geometry for a pass with `mat`, or false (counted) for fur but its
+// own shells (CaptureFurShell) or no geometry. A null `mat` becomes TheRnd's default material, as RndShader's
 // Select does, with `default_mat` set (counted in skipped_no_mat).
 bool MeshParts(const Guest& g, FrameCapture& fc, uint32_t mesh, uint32_t& mat,
                bool& default_mat, std::shared_ptr<const Geometry>& geometry) {
@@ -1430,10 +1443,10 @@ bool MeshParts(const Guest& g, FrameCapture& fc, uint32_t mesh, uint32_t& mat,
     return true;
 }
 
-// A spotlight cone (IsSpotCone) in the depth volume's pass:
+// A spotlight cone or sheet (IsSpotCone) in the depth volume's pass:
 // NgSpotlightDrawer::RenderConeDefs sets the device by hand (blend ONE ONE, no
 // Z, cull as RndShader's override left it). Cross-section texture s11 when PS
-// c86.x > 0.
+// c86.x > 0, or for a sheet.
 void CaptureSpotCone(const Guest& g, State& s, Sink& sink, uint32_t mesh) {
     FrameCapture& fc = sink.fc;
     uint32_t geom = g.U32(mesh + kMesh_GeomOwner);
@@ -1458,7 +1471,8 @@ void CaptureSpotCone(const Guest& g, State& s, Sink& sink, uint32_t mesh) {
     item.target = sink.target;
     item.cull = CaptureCull(g);
     if (const uint32_t dev = g.U32(kD3DDeviceHolder);
-        dev && g.F32(dev + kDev_PixelShaderF + kSpotXsecWeightReg * 16) > 0) {
+        dev && (g.F32(dev + kDev_PixelShaderF + kSpotXsecWeightReg * 16) > 0 ||
+                (g_shader_options >> shader_opt::kSpecularMap & 1))) {
         uint32_t f[6];
         for (int i = 0; i < 6; i++)
             f[i] = g.U32(dev + kDev_TextureFetch + kSpotXsecSampler * 24 + i * 4);
@@ -1654,10 +1668,58 @@ void EmulateVelocityObjects(const Guest& g, State& s, FrameCapture& fc,
     }
 }
 
+// One shell of DxMesh::DrawFur (FurShell), the mesh's `shell`th with fur
+// material `mat`: a draw of its own, already in the world. NgFur::Shell sets
+// the first opaque and depth tested whatever the material.
+void CaptureFurShell(const Guest& g, State& s, Sink& sink, uint32_t mesh, uint32_t mat,
+                     uint32_t shell) {
+    FrameCapture& fc = sink.fc;
+    const uint32_t dev = g.U32(kD3DDeviceHolder);
+    uint32_t geom = g.U32(mesh + kMesh_GeomOwner);
+    if (!geom) geom = mesh;
+    std::shared_ptr<const Geometry> source = dev ? CaptureGeometry(g, geom, fc) : nullptr;
+    if (!source || !HasFaces(*source)) {
+        fc.skipped_no_geom++;
+        return;
+    }
+    const auto vs = [&](uint32_t reg, float out[4]) {
+        for (int c = 0; c < 4; c++) out[c] = g.F32(dev + kDev_VertexShaderF + reg * 16 + c * 4);
+    };
+    auto fur = std::make_unique<FurShell>();
+    float c51[4];
+    vs(50, fur->lag);
+    vs(51, c51);
+    fur->height = c51[0];
+    fur->bones = uint32_t(std::clamp(c51[1], 1.0f, float(kMaxFurBones)));
+    fur->rows.resize(size_t(fur->bones) * 2 * 12);
+    for (uint32_t r = 0; r < fur->bones * 6; r++) vs(92 + r, &fur->rows[size_t(r) * 4]);
+    auto deferred = std::make_shared<DeferredGeometry>();
+    deferred->num_verts = uint32_t(source->deferred ? source->deferred->num_verts
+                                                    : source->verts.size());
+    deferred->num_indices = uint32_t(source->deferred ? source->deferred->num_indices
+                                                      : source->indices.size());
+    deferred->faces = true;
+    fur->source = std::move(source);
+    deferred->fur = std::move(fur);
+    auto geometry = std::make_shared<Geometry>();
+    geometry->deferred = std::move(deferred);
+    s.profile.allocs++;
+
+    DrawItem item = MakeItem(g, s, sink, mat, mesh, std::move(geometry));
+    if (shell == 0) {
+        item.blend = 1;   // kBlendSrc
+        item.z_mode = 1;  // kZModeNormal
+    }
+    item.cull = CaptureCull(g);
+    PushDraw(s, sink, std::move(item));
+}
+
 // One material pass of DxMesh::DrawShowing (rb3-xenon rnddx9/Mesh.cpp):
 // SelectConfig(mat) then DrawFaces, per material and NextPass (`pass` 0 the
 // first). `mat` null for none; `drawn` false if DrawShowing drew no pass.
-void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool drawn = true) {
+// `fur_shell`: which shell, if `mat` has fur.
+void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool drawn = true,
+                 uint32_t fur_shell = 0) {
     State& s = S();
     const Guest g{base};
     // the velocity buffer's object pass, not a frame draw
@@ -1672,6 +1734,10 @@ void CaptureMesh(uint8_t* base, uint32_t mesh, uint32_t mat, uint32_t pass, bool
     if (sink->target && s.open.rec && s.open.rec->pass.tex_type == kTexTypeDepthVolume &&
         g_shader_type == kDepthVolumeShader) {
         CaptureSpotCone(g, s, *sink, mesh);
+        return;
+    }
+    if (drawn && g_shader_type == kFurShader && mat && g.U32(mat + kMat_Fur)) {
+        CaptureFurShell(g, s, *sink, mesh, mat, fur_shell);
         return;
     }
     std::shared_ptr<const Geometry> geometry;
@@ -3136,12 +3202,18 @@ extern "C" REX_FUNC(DxMesh__DrawFaces) {
     __imp__DxMesh__DrawFaces(ctx, base);
     const uint32_t mesh = g_mesh_drawing.mesh;
     const uint32_t pass = mesh ? g_mesh_drawing.passes++ : 0;
+    uint32_t shell = 0;
+    if (mesh && g_shader_type == kFurShader) {
+        MeshDrawing& d = g_mesh_drawing;
+        if (d.fur_mat != g_selected_mat) d.fur_mat = g_selected_mat, d.fur_shell = 0;
+        shell = d.fur_shell++;
+    }
     if (!Recording()) return;
     std::lock_guard lock(g_state_mutex);
     HookTimer hook_timer(CaptureProfile::kHookMesh);
     RecordTimer timer;
     if (mesh) {
-        CaptureMesh(base, mesh, g_selected_mat, pass);
+        CaptureMesh(base, mesh, g_selected_mat, pass, true, shell);
         return;
     }
     if (g_shader_type == kUnwrapUVShader) {

@@ -410,7 +410,8 @@ float4 MeshColor(PixelIn i, out float transmit) {
                             1);
     if ((f & kShadeGlow) != 0u)
         glow = MapTexel(ReadTexture(glow_tex, glow_sampler, tex_layer[0].z, tex_size[2].xy,
-                                    tex_samp[2], i.uv, dx, dy),
+                                    tex_samp[2], GlowUv(sp, i.uv), GlowUv(sp, dx),
+                                    GlowUv(sp, dy)),
                         2);
     float4 normal = float4(0.5, 0.5, 0, 1);
     float4 detail = float4(0.5, 0.5, 0, 1);
@@ -504,13 +505,26 @@ float SceneInvW(float2 uv) {
     return scene_depth_tex.Load(int3(at, 0)) / kNearW;
 }
 
-// A spotlight cone's proxy pixel, as soft_raster.cpp's SpotPixel. Alpha 0,
+// A spotlight cone's proxy pixel, or a sheet's, as soft_raster.cpp's SpotPixel. Alpha 0,
 // which the Add pipeline leaves as the clear's.
 float4 PSSpotCone(PixelIn i) : SV_Target0 {
     const float2 uv = ScreenUv(i.pos);
     const float inv_w = SceneInvW(uv);
     float xsec = 1.0;
-    if ((ps_shade.flags.x & kShadeTextured) != 0u) {
+    const bool sheet = spot.xsec.y != 0.0;
+    if ((ps_shade.flags.x & kShadeTextured) != 0u && sheet) {
+        // bilinear, clamped
+        const float2 tsize = float2(tex_size[0].xy);
+        const float2 xy = i.uv * tsize - 0.5;
+        const float2 at = floor(xy);
+        const float2 f = xy - at;
+        float c[4];
+        [unroll] for (int k = 0; k < 4; k++) {
+            const float2 q = clamp(at + float2(k & 1, k >> 1), float2(0, 0), tsize - 1.0);
+            c[k] = MapTexel(tex.Load(int4(int2(q), tex_layer[0].x, 0)), 0).x;
+        }
+        xsec = lerp(lerp(c[0], c[1], f.x), lerp(c[2], c[3], f.x), f.y);
+    } else if ((ps_shade.flags.x & kShadeTextured) != 0u) {
         const uint2 tsize = tex_size[0].xy;
         const float k = saturate(SpotGoboCoord(spot, i.wpos));
         const uint2 t = min(uint2(uint(k * float(tsize.x)), 0), tsize - 1);
@@ -518,8 +532,12 @@ float4 PSSpotCone(PixelIn i) : SV_Target0 {
     }
     const float density = density_tex.SampleLevel(density_sampler, float3(uv, 0.0), 0).y;
     if (AlphaCut(ps_shade, 0.0)) discard;
-    const float3 c =
-        SpotCone(spot, i.wpos, i.depth, SpotSceneDepth(spot, inv_w), xsec, density);
+    const float scene = SpotSceneDepth(spot, inv_w);
+    float3 c;
+    if (sheet)
+        c = SpotSheet(spot, i.wpos, i.depth, scene, xsec, i.color.a, density);
+    else
+        c = SpotCone(spot, i.wpos, i.depth, scene, xsec, density);
     return float4(c, 0.0);
 }
 

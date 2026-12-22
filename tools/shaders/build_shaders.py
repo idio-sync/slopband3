@@ -54,31 +54,31 @@ MESH_VARIANTS = [
     # Without the alpha cut (0x20000), so without a discard: the GPU can then
     # test depth before it shades, and shade nothing hidden. The first five as
     # the ones with it, below
-    (0x37df8019, 0x00080009, True, TESTED),
-    (0x37d78019, 0x00000001, True, TESTED),
-    (0x38dff819, 0x00000009, True, TESTED),
-    (0x38df8019, 0x00000009, True, TESTED),
-    (0x37d60019, 0x00000001, True, FADED_TESTED),
+    (0x77df8019, 0x00080009, True, TESTED),
+    (0x77d78019, 0x00000001, True, TESTED),
+    (0x78dff819, 0x00000009, True, TESTED),
+    (0x78df8019, 0x00000009, True, TESTED),
+    (0x77d60019, 0x00000001, True, FADED_TESTED),
     # lit per pixel as the third, and a projected light that multiplies: the
     # stage floor with the band's shadow on it
-    (0x389ff819, 0x00000009, True, OPAQUE),
+    (0x789ff819, 0x00000009, True, OPAQUE),
     # everything PSMain does
-    (0x00020000, 0x00000000, False, OPAQUE),
+    (0x40020000, 0x00000000, False, OPAQUE),
     # With the alpha cut, or not depth tested:
     # lit per vertex (the crowd's impostors among them): no normal maps, no
     # projected light, shadow, refraction, movie, box map, fades
-    (0x37dd8019, 0x00080009, True, ANY),
+    (0x77dd8019, 0x00080009, True, ANY),
     # unlit, likewise
-    (0x37d58019, 0x00000001, True, ANY),
+    (0x77d58019, 0x00000001, True, ANY),
     # lit per pixel, without those or the skin and hair families, rim light and
     # billboards, the character's self-shadow as it is. (Shadow fixed off too
     # made 40 VGPRs rather than 48, but fxc then reorders the light colour's
     # products: 1-2 levels off in a few pixels a frame.)
-    (0x38ddf819, 0x00000009, True, ANY),
+    (0x78ddf819, 0x00000009, True, ANY),
     # lit per pixel with the families, rim light and shadow as they are
-    (0x38dd8019, 0x00000009, True, ANY),
+    (0x78dd8019, 0x00000009, True, ANY),
     # unlit, with the fades: the track's gems, lanes and beat lines
-    (0x37d40019, 0x00000001, True, FADED),
+    (0x77d40019, 0x00000001, True, FADED),
 ]
 MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0),
                        ("textures", "spec_tex", 2, 1), ("textures", "glow_tex", 2, 2),

@@ -125,16 +125,25 @@ inline void EnsureRgba(const Texture& t) {
 inline void DecodeDeferred(const Geometry& g) {
     DeferredGeometry& d = *g.deferred;
     std::call_once(d.once, [&] {
+        // a fur shell's mesh, which isn't always a draw's of its own
+        if (d.fur && d.fur->source->deferred) DecodeDeferred(*d.fur->source);
         const auto start = std::chrono::steady_clock::now();
         Geometry decoded;
-        guest_format::DecodeGeometryBytes(d.vb.data(), d.num_verts, d.ib.data(), d.num_indices,
-                                          decoded);
+        if (d.fur) {
+            decoded.verts = d.fur->source->verts;
+            decoded.indices = d.fur->source->indices;
+            DeformFur(*d.fur, decoded.verts);
+        } else {
+            guest_format::DecodeGeometryBytes(d.vb.data(), d.num_verts, d.ib.data(),
+                                              d.num_indices, decoded);
+        }
         if (d.unwrap) UnwrapUV(decoded.verts);
         auto& out = const_cast<Geometry&>(g);
         out.verts = std::move(decoded.verts);
         out.indices = std::move(decoded.indices);
         d.vb = {};
         d.ib = {};
+        d.fur.reset();
         deferred_detail::Count(start, out.verts.size() * sizeof(Vertex) +
                                           out.indices.size() * sizeof(uint16_t));
         d.done.store(true, std::memory_order_release);
