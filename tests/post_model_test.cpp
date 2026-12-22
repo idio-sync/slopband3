@@ -1467,3 +1467,70 @@ TEST_CASE("the object pass keeps what moves with the camera sharp, where it's in
     f.velocity_objects.clear();
     CHECK(run(f) == run(MovingCamera(-4, 0)));
 }
+
+TEST_CASE("Post: a blur's taps merged read the same picture") {
+    // one line of `size` texels, clamped at its ends, filtered as a sampler does
+    constexpr uint32_t kSize = 480;
+    std::vector<float> line(kSize);
+    uint32_t seed = 1;
+    for (float& v : line) v = float((seed = seed * 1664525u + 1013904223u) >> 24) / 255.0f;
+    auto sample = [&](double u) {
+        const double x = u * kSize - 0.5, t = std::floor(x);
+        auto at = [&](double i) { return line[size_t(std::clamp(i, 0.0, double(kSize - 1)))]; };
+        return at(t) * (1 - (x - t)) + at(t + 1) * (x - t);
+    };
+    auto blurred = [&](const float4* taps, uint32_t n, uint32_t sub, float step, uint32_t px) {
+        double sum = 0;
+        for (uint32_t k = 0; k < n; k++)
+            for (uint32_t j = 0; j < sub; j++)
+                sum += sample((px + 0.5) / kSize + taps[k].x + (double(j) - 0.5 * (sub - 1)) * step) *
+                       taps[k].z / sub;
+        return sum;
+    };
+    auto check = [&](const float4* taps, uint32_t n, uint32_t sub, float step, uint32_t expected) {
+        float4 merged[kPostMaxTaps];
+        std::copy(taps, taps + n, merged);
+        const uint32_t count = MergeBlurTaps(merged, n, sub, step, 0, kSize, 270);
+        REQUIRE(count == expected);
+        double worst = 0;
+        for (uint32_t px = 0; px < kSize; px++)
+            worst = std::max(worst, std::abs(blurred(merged, count, 1, 0, px) -
+                                             blurred(taps, n, sub, step, px)));
+        CHECK(worst < 0.05 / 255);
+        for (uint32_t k = 0; k < count; k++) CHECK(merged[k].y == taps[0].y);
+    };
+    float4 taps[kPostMaxTaps];
+    // bloom's at 1080p (the taps 1.5 texels apart) and at the game's size
+    BloomTaps(false, 320, taps);
+    check(taps, 15, 1, 0, 12);
+    BloomTaps(false, kSize, taps);
+    check(taps, 15, 1, 0, 8);
+    // the spotlights', a game texel apart, at the game's size and at 1.5 times
+    // it, where each is two samples; and the soft particles', off the centre
+    const float weights[5] = {0.1f, 0.25f, 0.3f, 0.25f, 0.1f};
+    for (int k = 0; k < 5; k++) taps[k] = {float(k - 2) / kSize, 0, weights[k], 0};
+    check(taps, 5, 1, 0, 3);
+    for (int k = 0; k < 5; k++) taps[k] = {float(k - 2) * 1.5f / kSize, 0, weights[k], 0};
+    check(taps, 5, 2, 0.75f / kSize, 5);
+    for (int k = 0; k < 5; k++)
+        taps[k] = {(float(k) - 1.5f) * 1.5f / kSize, 0.75f / 270, weights[k], 0};
+    check(taps, 5, 2, 0.75f / kSize, 5);
+
+    // down as across
+    float4 down[kPostMaxTaps];
+    BloomTaps(true, 180, down);
+    CHECK(MergeBlurTaps(down, 15, 1, 0, 0, 320, 180) == 8);
+    CHECK(down[0].x == 0);
+    // left as they are: the DOF's disc, a negative weight, taps far apart
+    float4 disc[kPostMaxTaps];
+    DofTaps(false, 1.0f, disc);
+    const float4 first = disc[0];
+    CHECK(MergeBlurTaps(disc, 8, 1, 0, 0, 320, 180) == 0);
+    CHECK(disc[0].x == first.x);
+    CHECK(disc[0].z == first.z);
+    BloomTaps(false, 320, taps);
+    taps[3].z = -0.1f;
+    CHECK(MergeBlurTaps(taps, 15, 1, 0, 0, 320, 180) == 0);
+    BloomTaps(false, 32, taps);
+    CHECK(MergeBlurTaps(taps, 15, 1, 0, 0, 1280, 720) == 0);
+}

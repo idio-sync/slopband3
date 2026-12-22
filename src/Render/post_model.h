@@ -81,6 +81,16 @@ void BloomTaps(bool vertical, uint32_t size, float4 taps[15]);
 inline constexpr float kDofWidthFactor = 0.666f;
 void DofTaps(bool vertical, float width_scale, float4 taps[8]);
 
+// A blur's `n` taps (post.hlsl's PSBlur: uv offset and weight), each the mean of
+// `sub` samples `step_x`, `step_y` (uv) apart, as fewer that sum to the same:
+// where every sample lies on one line across or down, from a source the size
+// of the target (`w` x `h`), each reads the same few texels at the same
+// weights at every pixel, and a linear sample between two neighbours reads both
+// at once. The new count, `taps` replaced and each then one sample; or 0, with
+// nothing changed, where that isn't so (the DOF's disc) or is no fewer.
+uint32_t MergeBlurTaps(float4 taps[kPostMaxTaps], uint32_t n, uint32_t sub, float step_x,
+                       float step_y, uint32_t w, uint32_t h);
+
 // What a frame's post-processing does. spot_volume, spot_density and soft are
 // the DxTex the spotlight and soft-particle passes drew (0 none); noise is
 // FrameCapture::noise_map, null without noise.

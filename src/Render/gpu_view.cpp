@@ -5689,6 +5689,14 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             timed_first([&] { SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0); });
             SDL_EndGPURenderPass(rp);
         };
+        // a texture pass's blur from a source its target's size (w x h), in
+        // fewer samples where they sum to the same
+        auto merge_taps = [](post::PostPass& blur, uint32_t w, uint32_t h) {
+            if (const uint32_t n =
+                    post::MergeBlurTaps(blur.taps, blur.mode.z, blur.mode.w, blur.half_pixel.z,
+                                        blur.half_pixel.w, w, h))
+                blur.mode = {0, 0, n, 1};
+        };
         SDL_GPUTexture* const scene_depth = depth_sampled ? depth : no_depth;
 
         // RB3's post-processing (post_model.h), RunPost's passes: DOF, bloom,
@@ -5786,10 +5794,15 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // across into k's spare, then down back into `level`
             auto blur = [&](SDL_GPUTexture* level, int k, const post::float4* across,
                             const post::float4* down, uint32_t taps) {
-                p.mode = {0, 0, taps, 0};
-                std::copy(across, across + taps, p.taps);
+                auto set_taps = [&](const post::float4* from) {
+                    std::copy(from, from + taps, p.taps);
+                    const uint32_t merged =
+                        post::MergeBlurTaps(p.taps, taps, 1, 0, 0, post_w[k], post_h[k]);
+                    p.mode = {0, 0, merged ? merged : taps, 0};
+                };
+                set_taps(across);
                 fullscreen(post_tmp[k], post_w[k], post_h[k], blur_pipeline, {level}, p);
-                std::copy(down, down + taps, p.taps);
+                set_taps(down);
                 fullscreen(level, post_w[k], post_h[k], blur_pipeline, {post_tmp[k]}, p);
             };
             // camera velocity from the scene's depth (t1), then the objects over it
@@ -6768,6 +6781,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     for (int k = 0; k < spot::kSpotBlurTaps; k++)
                         blur.taps[k] = {state.Ps(31 + k)[0], state.Ps(31 + k)[1], state.Ps(47 + k)[0],
                                         0};
+                    merge_taps(blur, rt.w, rt.h);
                     fullscreen(rt.color, rt.w, rt.h, blur_pipeline, {scratch.texture}, blur);
                     st.draws++;
                     continue;
@@ -6804,6 +6818,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     for (int k = 0; k < kSoftBlurTaps; k++)
                         blur.taps[k] = {state.Ps(31 + k)[0], state.Ps(31 + k)[1], state.Ps(47 + k)[0],
                                         0};
+                    // (soft_scratch is its source's size)
+                    if (source == soft_scratch.texture && soft_scratch.w == rt.w &&
+                        soft_scratch.h == rt.h)
+                        merge_taps(blur, rt.w, rt.h);
                     fullscreen(rt.color, rt.w, rt.h, blur_pipeline, {source}, blur);
                     st.draws++;
                     continue;

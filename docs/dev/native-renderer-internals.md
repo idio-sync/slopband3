@@ -350,6 +350,16 @@ What each does, how it was measured and why it defaults as it does. The
   venues captured off, on, off, on had no venue pixel different among those that held still;
   at 1080p repeated frames went from 54 to 23 per 28 s and post frames' GPU wait p50 from
   10.9 to 9.2 ms.
+- Blur taps merged (always; `post_model.h`'s `MergeBlurTaps`): the spotlights', soft particles'
+  and bloom's blurs run along one line from a source their target's size, so every pixel reads
+  the same few texels at the same weights, and a linear sample between two neighbours reads
+  both at once. At 1080p a spotlight blur takes 5 samples a pixel, not 10, and bloom's 12, not
+  15 (3 of 5 and 8 of 15 at the game's size). The DOF's disc stays as it is. On the Steam
+  Deck (2026-12-21, 1080p, 20th Century Boy at the festival, on and off in turn) `pass_blur`
+  went from 0.77 to 0.45 ms; nine captures drawn both ways differed in at most 0.21% of their
+  values, by 1 to 3 levels (rounding). Tried and left out there: the motion blur's ten taps
+  in the composite (0.56 ms of its 1.16) without the one at the pixel itself, exact but 0.04
+  ms; and in pairs, 0.21 ms, but up to 2.4% of values changed, by up to 9 levels.
 - `native_view_instancing` (on): a run of consecutive draws that differ only in world (a
   multimesh's instances, which `CaptureMultiMesh` unrolls into a draw each: the crowd's
   cards) is one instanced draw. The plan walk folds each into the run's head
