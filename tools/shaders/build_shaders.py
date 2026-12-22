@@ -42,19 +42,43 @@ SHADER_DIR = os.path.join(REPO, "src", "Render", "shaders")
 # `bits` (shade_params.hlsli's kShade*) and, with `hw`, the shader's own
 # filtering left out (every filtered map kSampleHardware's). gpu_view.cpp draws
 # with the first that fits a draw (kMeshVariantDefs), else the general PSMain.
+# The last is which draws may use it, as (RB3's blends, depth tested, depth
+# written): each variant's pipelines are all made at boot, at about 50 KB each, so
+# only for draws it helps.
+ANY = (0xfe, False, False)  # all but Dest, which writes no colour
+TESTED = (0x1e, True, False)  # Src, Add, SrcAlpha and SrcAlphaAdd
+OPAQUE = (0x02, True, True)  # Src
+FADED = (0x1c, False, False)  # Add, SrcAlpha and SrcAlphaAdd
+FADED_TESTED = (0x1c, True, False)
 MESH_VARIANTS = [
+    # Without the alpha cut (0x20000), so without a discard: the GPU can then
+    # test depth before it shades, and shade nothing hidden. The first five as
+    # the ones with it, below
+    (0x37df8019, 0x00080009, True, TESTED),
+    (0x37d78019, 0x00000001, True, TESTED),
+    (0x38dff819, 0x00000009, True, TESTED),
+    (0x38df8019, 0x00000009, True, TESTED),
+    (0x37d60019, 0x00000001, True, FADED_TESTED),
+    # lit per pixel as the third, and a projected light that multiplies: the
+    # stage floor with the band's shadow on it
+    (0x389ff819, 0x00000009, True, OPAQUE),
+    # everything PSMain does
+    (0x00020000, 0x00000000, False, OPAQUE),
+    # With the alpha cut, or not depth tested:
     # lit per vertex (the crowd's impostors among them): no normal maps, no
     # projected light, shadow, refraction, movie, box map, fades
-    (0x37dd8019, 0x00080009, True),
+    (0x37dd8019, 0x00080009, True, ANY),
     # unlit, likewise
-    (0x37d58019, 0x00000001, True),
+    (0x37d58019, 0x00000001, True, ANY),
     # lit per pixel, without those or the skin and hair families, rim light and
     # billboards, the character's self-shadow as it is. (Shadow fixed off too
     # made 40 VGPRs rather than 48, but fxc then reorders the light colour's
     # products: 1-2 levels off in a few pixels a frame.)
-    (0x38ddf819, 0x00000009, True),
+    (0x38ddf819, 0x00000009, True, ANY),
     # lit per pixel with the families, rim light and shadow as they are
-    (0x38dd8019, 0x00000009, True),
+    (0x38dd8019, 0x00000009, True, ANY),
+    # unlit, with the fades: the track's gems, lanes and beat lines
+    (0x37d40019, 0x00000001, True, FADED),
 ]
 MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0),
                        ("textures", "spec_tex", 2, 1), ("textures", "glow_tex", 2, 2),
@@ -65,7 +89,7 @@ MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0
 
 def mesh_variant_stages():
     stages = []
-    for n, (mask, bits, hw) in enumerate(MESH_VARIANTS):
+    for n, (mask, bits, hw, _) in enumerate(MESH_VARIANTS):
         defines = [f"SHADE_FIXED_MASK={mask}", f"SHADE_FIXED_BITS={bits}"]
         if hw:
             defines.append("SHADE_HW_FILTER=1")
@@ -339,19 +363,24 @@ def main():
             what = ["// DXBC (shader model 5.1) for SDL_gpu's Direct3D 12 backend, SPIR-V for its",
                     f"// Vulkan backend. Entry points {entries}."]
         if source_name == "mesh.hlsl":
-            # gpu_view.cpp's kMeshVariantDefs: mask, bits, hw, in MESH_VARIANTS' order
-            rows = [f"    {{{mask}u, {bits}u, {'true' if hw else 'false'}, "
+            # gpu_view.cpp's kMeshVariantDefs: mask, bits, hw, blends, tested,
+            # written, in MESH_VARIANTS' order
+            def b(value):
+                return "true" if value else "false"
+            rows = [f"    {{{mask}u, {bits}u, {b(hw)}, {blends}u, {b(tested)}, {b(written)}, "
                     f"kMeshPixelVariant{i}Dxbc, sizeof(kMeshPixelVariant{i}Dxbc), "
                     f"kMeshPixelVariant{i}Spirv, sizeof(kMeshPixelVariant{i}Spirv)}},"
-                    for i, (mask, bits, hw) in enumerate(MESH_VARIANTS)]
+                    for i, (mask, bits, hw, (blends, tested, written)) in enumerate(MESH_VARIANTS)]
             arrays.append("\n".join(
                 ["// PSMain's variants (build_shaders.py's MESH_VARIANTS): kMeshPixelVariant<n>",
                  "struct MeshVariantDef {", "    unsigned mask, bits;", "    bool hw;",
+                 "    unsigned blends;  // a bit for each it may draw", "    bool tested, written;",
+                
                  "    const unsigned char* dxbc;", "    unsigned long long dxbc_size;",
                  "    const unsigned char* spirv;", "    unsigned long long spirv_size;", "};",
                  f"inline constexpr int kNumMeshVariants = {len(MESH_VARIANTS)};",
                  f"inline constexpr MeshVariantDef kMeshVariantDefs[{max(1, len(rows))}] = {{"]
-                + (rows or ["    {0u, 0u, false, nullptr, 0, nullptr, 0},"]) + ["};"]))
+                + (rows or ["    {0u, 0u, false, 0u, false, false, nullptr, 0, nullptr, 0},"]) + ["};"]))
         header = "\n".join([
             f"// Generated by tools/shaders/build_shaders.py from {source_name}; don't edit.",
             *what,

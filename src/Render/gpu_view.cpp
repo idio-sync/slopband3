@@ -338,17 +338,6 @@ constexpr uint32_t kSampleHardware = 1u << 12;
 
 int SampleBits(uint32_t samples) { return samples == 4 ? 2 : samples == 2 ? 1 : 0; }
 
-// native_view_shader_variants: the first of PSMain's variants whose fixed
-// flags.x bits are `flags`', and which keeps the shader's own filtering if
-// `shader_filters` (a map not kSampleHardware's); -1 for PSMain itself
-int MeshVariantFor(uint32_t flags, bool shader_filters) {
-    for (int v = 0; v < shaders::kNumMeshVariants; v++) {
-        const shaders::MeshVariantDef& def = shaders::kMeshVariantDefs[v];
-        if ((flags & def.mask) == def.bits && !(shader_filters && def.hw)) return v;
-    }
-    return -1;
-}
-
 // native_gpu_draw_profile's tag for a draw
 DrawTag TagOf(const FrameCapture& f, const DrawItem& it) {
     DrawTag t;
@@ -407,6 +396,26 @@ struct DepthRules {
     bool test, equal_passes, write;
     int Key() const { return int(test) | int(equal_passes) << 1 | int(write) << 2; }
 };
+
+// Whether one of PSMain's variants is for draws with this blend and depth,
+// whatever their shading: Prewarm makes its pipelines for these alone
+bool VariantDraws(const shaders::MeshVariantDef& def, int blend, const DepthRules& r) {
+    return (def.blends >> blend & 1) && (r.test || !def.tested) && (r.write || !def.written);
+}
+
+// native_view_shader_variants: the first of PSMain's variants whose fixed
+// flags.x bits are `flags`', which is for this blend and depth, and which keeps
+// the shader's own filtering if `shader_filters` (a map not kSampleHardware's);
+// -1 for PSMain itself
+int MeshVariantFor(uint32_t flags, bool shader_filters, int blend, const DepthRules& rules) {
+    for (int v = 0; v < shaders::kNumMeshVariants; v++) {
+        const shaders::MeshVariantDef& def = shaders::kMeshVariantDefs[v];
+        if ((flags & def.mask) == def.bits && !(shader_filters && def.hw) &&
+            VariantDraws(def, blend, rules))
+            return v;
+    }
+    return -1;
+}
 
 // `no_z`: into a texture without a depth buffer, where nothing tests or
 // writes depth
@@ -2161,7 +2170,7 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
 }
 
 SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t samples, bool depth) {
-    // above any Pipeline() key, whose variant field reaches bit 17
+    // above any Pipeline() key, whose variant field reaches bit 18
     const int key = 1 << 28 | (depth ? 0 : 1 << 27) | SampleBits(samples);
     if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
     const auto start = std::chrono::steady_clock::now();
@@ -2255,6 +2264,9 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
     // culling none, D3DCULL_CW (RndMat's cull flag) or D3DCULL_CCW
     // (reflections, with several blends and alphas)
     const auto& kRules = kPrewarmRules;
+    auto drawn_by = [](int v, int blend, const DepthRules& r) {
+        return v < 0 || VariantDraws(shaders::kMeshVariantDefs[v], blend, r);
+    };
     for (CullWinding cull :
          {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
         for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
@@ -2276,7 +2288,8 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
             for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
                 for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
                     for (const DepthRules& r : kRules)
-                        Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v);
+                        if (drawn_by(v, blend, r))
+                            Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v);
     // native_less_banding's: the world's into the 16-bit scene, and its
     // variants (the overlay's single-sampled draws go into `color`, made above)
     if (wide && wide_supported)
@@ -2286,8 +2299,9 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
                 for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
                     for (const DepthRules& r : kRules)
                         for (int v = -1; v < shaders::kNumMeshVariants; v++)
-                            Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v,
-                                     true);
+                            if (drawn_by(v, blend, r))
+                                Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v,
+                                         true);
     // shadow maps (PrepShadow sets D3DCULL_CCW)
     if (shadow_maps)
         for (CullWinding cull :
@@ -2307,7 +2321,9 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
                     Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples);
                     // and PSMain's variants for it (the menus' big quads)
                     for (int v = 0; v < shaders::kNumMeshVariants; v++)
-                        Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples, v);
+                        if (drawn_by(v, blend, r))
+                            Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples,
+                                     v);
                 }
     }
     if (hud) PrewarmHud(overlay_samples);
@@ -6368,11 +6384,12 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     if (tex[s].texture && (packed_sampler[s][0] & kSampleFiltered) &&
                         !(packed_sampler[s][0] & kSampleHardware))
                         shader_filters = true;
-                const int v = MeshVariantFor(sp.flags.x, shader_filters);
+                const DepthRules rules = RulesFor(it, o, no_z);
+                const int v = MeshVariantFor(sp.flags.x, shader_filters, blend, rules);
                 if (v >= 0) {
                     if (SDL_GPUGraphicsPipeline* p =
-                            Pipeline(blend, RulesFor(it, o, no_z), alpha, cull, kind,
-                                     pass_samples, v, pass_wide)) {
+                            Pipeline(blend, rules, alpha, cull, kind, pass_samples, v,
+                                     pass_wide)) {
                         pipeline = p;
                         st.variant_draws++;
                         if (draw_profiled) draw_tags.back().variant = true;
@@ -6380,7 +6397,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 }
             }
             if (draw_profiled && kind == PixelKind::kMesh) {
-                draw_tags.back().fits = MeshVariantFor(sp.flags.x, false);
+                draw_tags.back().fits = MeshVariantFor(sp.flags.x, false, blend, RulesFor(it, o, no_z));
                 draw_tags.back().flags = sp.flags.x;
             }
             if (draw_profiled && tex[kSlotDiffuse].texture) {
