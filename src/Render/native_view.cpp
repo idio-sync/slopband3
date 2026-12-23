@@ -290,6 +290,7 @@ void AddGpu(GpuStats& sum, const GpuStats& g) {
     sum.textures_first += g.textures_first;
     sum.samples_hw += g.samples_hw;
     sum.variant_draws += g.variant_draws;
+    sum.invisible_draws += g.invisible_draws;
     sum.samples_npot += g.samples_npot;
     sum.samples_small += g.samples_small;
     sum.samples_aspect += g.samples_aspect;

@@ -238,6 +238,19 @@ constexpr int32_t kStandardShader = 18;
 
 }  // namespace
 
+bool AlphaZero(const ShadeParams& sp) {
+    const uint f = sp.flags.x;
+    // the placeholder, movies, fur, and the bloom's luminance as alpha
+    if (!(f & kShadeModel) || (f & (kShadeYuv | kShadeFur | kShadePseudoHdr))) return false;
+    // FADE_OUT 1 fades to c104's
+    if ((f & kShadeFadeAlpha) && sp.fade_color.w != 0) return false;
+    const float ambient = sp.ambient.w, color = sp.color.w;
+    if (!std::isfinite(ambient) || !std::isfinite(color) || !std::isfinite(sp.emissive.y))
+        return false;
+    // lit and prelit, the vertex's in place of the material's
+    return ambient == 0 || (color == 0 && !((f & kShadeLit) && (f & kShadePrelit)));
+}
+
 void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, bool textured,
                ShadeParams& sp) {
     using namespace shader_opt;

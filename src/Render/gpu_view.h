@@ -185,12 +185,14 @@ struct GpuStats {
     // filtered texture reads, a texture a draw: ones the device's sampler can
     // do (and does, with native_view_hardware_sampling), else padded into a
     // larger layer (not a
-    // power of two, under kMinClassSize, or past SizeClass's 2:1), or filling
+    // power of two, under SizeClass's least, or past its 2:1), or filling
     // its layer with a sampler the device's can't do
     uint32_t samples_hw = 0, samples_npot = 0, samples_small = 0, samples_aspect = 0,
              samples_mode = 0;
     // draws made with one of PSMain's variants (native_view_shader_variants)
     uint32_t variant_draws = 0;
+    // blended draws left out as their alpha is 0 everywhere (AlphaZero)
+    uint32_t invisible_draws = 0;
     uint32_t arrays_grown = 0;
     double arrays_ms = 0, arrays_mb = 0;
     // the rebuilt arena's new buffers' megabytes

@@ -528,11 +528,15 @@ uint32_t NextPow2(uint32_t v) {
 // layer, so the device's sampler can filter it: the menus' 512x64 and
 // 1024x256 panels were the shader's to filter, by PSMain, about 2.3 ms of a
 // 1080p song select frame on a Steam Deck, for some 20 MB more arrays.
+// Likewise a small one (kMinWideClassSize, a BC block): a festival's horizon
+// had a 128x32 glow map, so PSMain drew it, 0.4 ms of a 1080p frame there.
 constexpr uint32_t kMinClassSize = 64;
+constexpr uint32_t kMinWideClassSize = 4;
 
 void SizeClass(uint32_t w, uint32_t h, uint32_t& cw, uint32_t& ch, bool wide) {
-    cw = std::max(kMinClassSize, NextPow2(w));
-    ch = std::max(kMinClassSize, NextPow2(h));
+    const uint32_t least = wide ? kMinWideClassSize : kMinClassSize;
+    cw = std::max(least, NextPow2(w));
+    ch = std::max(least, NextPow2(h));
     if (wide) return;
     cw = std::max(cw, ch / 2);
     ch = std::max(ch, cw / 2);
@@ -3055,7 +3059,8 @@ bool GpuRenderer::Impl::EnsureKept(PostBuffer& b, uint32_t w, uint32_t h,
     ti.layer_count_or_depth = 1;
     ti.num_levels = 1;
     ti.format = format;
-    ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    // (the post buffer drawn into by resolve(), under a multisampled overlay)
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     b.tex = SDL_CreateGPUTexture(device, &ti);
     counts.textures++;
     if (!b.tex) return false;
@@ -3134,7 +3139,7 @@ bool GpuRenderer::Impl::EnsureTargets(uint32_t w, uint32_t h) {
     ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     color = SDL_CreateGPUTexture(device, &ti);
     scene = SDL_CreateGPUTexture(device, &ti);
-    ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    // (drawn into by resolve(), under a multisampled overlay)
     behind = SDL_CreateGPUTexture(device, &ti);
     ti.format = kDepthFormat;
     ti.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
@@ -5562,6 +5567,9 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         // pass: `color`, or the post buffer a frame showing it leaves there,
         // until a multisampled overlay pass resolves into `color`
         SDL_GPUTexture* picture = color;
+        // what the resolve draws the finished picture into: `color`, or where
+        // it'd be copied for later (resolve())
+        SDL_GPUTexture* finished = color;
         // the picture as resolved, for the overlay's REFRACT_WORLD draws: the
         // post buffer if it's that already, else `behind`; the HUD panel's,
         // with no world under them, read black, or none (kHudGlass)
@@ -5890,7 +5898,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 if (!have_prev) p.flags.x &= ~post::kPostTrails;
                 const int next = history.cur == 0 ? 1 : 0;
                 SDL_GPUTexture* prev = history.tex[1 - next];
-                fullscreen(color, width, height, composite_history_pipeline,
+                fullscreen(finished, width, height, composite_history_pipeline,
                            {scene, scene_depth, post_dof, bloom0, post_bloom[1], post_bloom[2],
                             drawn_now(post_plan.spot_volume), drawn_now(post_plan.spot_density),
                             drawn_now(post_plan.soft), noise, post_velocity, prev},
@@ -5903,7 +5911,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 return;
             }
             p.flags.x &= ~post::kPostTrails;
-            fullscreen(color, width, height, composite_pipeline,
+            fullscreen(finished, width, height, composite_pipeline,
                        {scene, scene_depth, post_dof, bloom0, post_bloom[1], post_bloom[2],
                         drawn_now(post_plan.spot_volume), drawn_now(post_plan.spot_density),
                         drawn_now(post_plan.soft), noise, post_velocity},
@@ -6092,6 +6100,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             }
             // the world's depth complete: the lens flares' tests against it
             if (!shows_kept) flare_pass();
+            // With a multisampled overlay, `color` is next written by its
+            // resolve, and its start reads any texture: the picture is drawn
+            // straight into the post buffer, or for REFRACT_WORLD into
+            // `behind`, not copied there. (FXAA reads and rewrites `color`)
+            const bool keeps_picture = keeps || refracts;
+            if (keeps_picture && !shows_kept && overlay_samples > 1 && !o.fxaa)
+                finished = picture = keeps ? post_buffer.tex : behind;
             // Multisampled, the overlay's start reads the post buffer directly
             // and resolves into `color`, so no copy is needed
             if (shows_kept && overlay_samples > 1) {
@@ -6108,14 +6123,16 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 MarkTime(cmd, gpu_timing::kComposite);
                 post::PostPass p{};
                 p.mode = {uint32_t(o.view), 0, 0, o.less_banding ? 1u : 0u};
-                fullscreen(color, width, height, resolve_pipeline, {scene, scene_depth}, p);
+                fullscreen(finished, width, height, resolve_pipeline, {scene, scene_depth}, p);
             }
             // FXAA over the venue's finished picture, before the overlay and
             // before the post buffer keeps it (a frame showing that kept one
             // shows it smoothed already)
             if (!shows_kept) fxaa_pass();
             MarkTime(cmd, gpu_timing::kCopies);
-            if (keeps) {
+            if (keeps && finished != color) {
+                post_buffer.game_frame = frame.game_frame;
+            } else if (keeps) {
                 SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
                 const SDL_GPUTextureLocation from{color, 0, 0, 0, 0, 0};
                 const SDL_GPUTextureLocation to{post_buffer.tex, 0, 0, 0, 0, 0};
@@ -6126,7 +6143,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // the post buffer if it's this picture, else a copy
             if (refracts && (shows_kept || keeps)) {
                 behind_now = post_buffer.tex;
-            } else if (refracts) {
+            } else if (refracts && finished == color) {
                 SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
                 const SDL_GPUTextureLocation from{color, 0, 0, 0, 0, 0};
                 const SDL_GPUTextureLocation to{behind, 0, 0, 0, 0, 0};
@@ -6284,6 +6301,15 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             shade::ShadeParams sp = shades[d];
             eye_shade(d, sp);
             const ShadeState* state = shade::ShadeOf(frame, it);
+            // SrcAlpha and SrcAlphaAdd of alpha 0, no depth written: the target
+            // stays as it is (the song's dimmer, over the whole overlay)
+            const int own_blend = BlendFor(it, o);
+            if (alpha == AlphaMode::kNone && !shadow_depth &&
+                (own_blend == kBlendSrcAlpha || own_blend == kBlendSrcAlphaAdd) &&
+                !RulesFor(it, o, no_z).write && shade::AlphaZero(sp)) {
+                st.invisible_draws++;
+                return;
+            }
             Sampled tex[kNumSlots];
             switch (diffuse_source[d]) {
                 case kSourceTexture: tex[kSlotDiffuse] = layer_of(it.tex.get()); break;
@@ -6386,6 +6412,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     uint32_t* packed = packed_sampler[s];
                     PackSampler(sampler_of(s), tex[s].levels, packed);
                     if (!(packed[0] & kSampleFiltered)) continue;
+                    // one texel, whatever the filter, but for a border's: read
+                    // as it is
+                    if (o.hardware_sampling && tex[s].w == 1 && tex[s].h == 1 &&
+                        (packed[0] & 7) < 6 && (packed[0] >> 3 & 7) < 6) {
+                        packed[0] &= ~kSampleFiltered;
+                        continue;
+                    }
                     SDL_GPUSampler* hw = tex[s].exact ? HardwareSampler(packed) : nullptr;
                     if (o.hardware_sampling && hw) {
                         packed[0] |= kSampleHardware;
@@ -6395,7 +6428,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                     if (hw) st.samples_hw++;
                     else if (tex[s].exact) st.samples_mode++;
                     else if ((w & (w - 1)) || (h & (h - 1))) st.samples_npot++;
-                    else if (w < kMinClassSize || h < kMinClassSize) st.samples_small++;
+                    else if (w < kMinWideClassSize || h < kMinWideClassSize) st.samples_small++;
                     else st.samples_aspect++;
                 }
             }

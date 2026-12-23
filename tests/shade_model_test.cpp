@@ -1325,3 +1325,38 @@ TEST_CASE("a soft particle fades as the game's shader does") {
     CHECK(SoftFadeCpu(float(far_plane), 0.0f, float(far_plane - 24)) == doctest::Approx(0.5f));
     CHECK(SoftFadeCpu(float(far_plane), 0.0f, 500.0f) == 1.0f);
 }
+
+TEST_CASE("AlphaZero: only where ShadePixel's alpha is 0 whatever it samples") {
+    ShadeParams sp{};
+    sp.flags.x = kShadeModel;
+    sp.ambient = {1, 1, 1, 1};
+    sp.color = {1, 1, 1, 0};
+    CHECK(AlphaZero(sp));
+    sp.flags.x = kShadeModel | kShadeTextured | kShadePrelit | kShadeIntensify;
+    sp.emissive.y = 2;
+    CHECK(AlphaZero(sp));
+    sp.flags.x = kShadeModel | kShadeLit;
+    CHECK(AlphaZero(sp));
+    // lit and prelit: the vertex's alpha, not the material's
+    sp.flags.x = kShadeModel | kShadeLit | kShadePrelit;
+    CHECK_FALSE(AlphaZero(sp));
+    sp.ambient.w = 0;
+    CHECK(AlphaZero(sp));
+    sp.ambient.w = 1;
+    // alphas of their own
+    for (uint32_t f : {kShadePseudoHdr, kShadeYuv, kShadeFur}) {
+        sp.flags.x = kShadeModel | f;
+        CHECK_FALSE(AlphaZero(sp));
+    }
+    sp.flags.x = 0;
+    CHECK_FALSE(AlphaZero(sp));
+    // faded to c104's alpha
+    sp.flags.x = kShadeModel | kShadeFadeAlpha;
+    CHECK(AlphaZero(sp));
+    sp.fade_color.w = 0.5f;
+    CHECK_FALSE(AlphaZero(sp));
+    sp.flags.x = kShadeModel;
+    // the least alpha still draws
+    sp.color.w = 1.0f / 512;
+    CHECK_FALSE(AlphaZero(sp));
+}

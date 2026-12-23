@@ -2322,6 +2322,7 @@ private:
                       {"textures_first", double(g.textures_first)},
                       {"samples_hw", double(g.samples_hw)},
                       {"variant_draws", double(g.variant_draws)},
+                      {"invisible_draws", double(g.invisible_draws)},
                       {"samples_npot", double(g.samples_npot)},
                       {"samples_small", double(g.samples_small)},
                       {"samples_aspect", double(g.samples_aspect)},

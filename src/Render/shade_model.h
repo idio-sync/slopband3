@@ -44,6 +44,10 @@ void PackShade(const DrawItem& item, const ShadeState* state, const RasterOption
 void RescaleShadowCoord(ShadeParams& sp, uint32_t game_w, uint32_t game_h, uint32_t w,
                         uint32_t h);
 
+// Whether ShadePixel's alpha is 0 at every pixel, whatever the maps and vertex
+// colours: the material's alpha is, and nothing else makes one
+bool AlphaZero(const ShadeParams& sp);
+
 inline const ShadeState* ShadeOf(const FrameCapture& frame, const DrawItem& item) {
     return item.shade >= 0 && size_t(item.shade) < frame.shades.size() ? &frame.shades[item.shade]
                                                                          : nullptr;
