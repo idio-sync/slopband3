@@ -80,6 +80,9 @@ MESH_VARIANTS = [
     # unlit, with the fades: the track's gems, lanes and beat lines
     (0x77d40019, 0x00000001, True, FADED),
 ]
+# PSSoftParticle's one variant, as PSMain's: unlit without the alpha cut, the
+# game's smoke (mask, bits); every filtered map the device's sampler's
+SOFT_VARIANT = (0x77d78019, 0x00000001)
 MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0),
                        ("textures", "spec_tex", 2, 1), ("textures", "glow_tex", 2, 2),
                        ("textures", "proj_tex", 2, 3), ("textures", "gobo_tex", 2, 4),
@@ -115,6 +118,11 @@ SHADERS = [
           ("textures", "gobo_tex", 2, 4), ("textures", "behind_tex", 2, 5),
           ("textures", "shadow_tex", 2, 6), ("textures", "normal_tex", 2, 7),
           ("textures", "detail_tex", 2, 8), ("textures", "scene_depth_tex", 2, 9)}),
+        ("kSoftPixelUnlit", "PSSoftParticle", "ps_5_1", "ps_6_0",
+         MESH_PIXEL_BINDINGS | {("ubos", "SpotUniforms", 3, 1),
+                                ("textures", "scene_depth_tex", 2, 9)},
+         [f"SHADE_FIXED_MASK={SOFT_VARIANT[0]}", f"SHADE_FIXED_BITS={SOFT_VARIANT[1]}",
+          "SHADE_HW_FILTER=1"]),
         # a shadow map's depth: no resources
         ("kShadowDepthPixel", "PSShadowDepth", "ps_5_1", "ps_6_0", set()),
     ] + mesh_variant_stages()),
@@ -365,6 +373,10 @@ def main():
         if source_name == "mesh.hlsl":
             # gpu_view.cpp's kMeshVariantDefs: mask, bits, hw, blends, tested,
             # written, in MESH_VARIANTS' order
+            arrays.append("\n".join(
+                ["// kSoftPixelUnlit's fixed flags.x bits (build_shaders.py's SOFT_VARIANT)",
+                 f"inline constexpr unsigned kSoftVariantMask = {SOFT_VARIANT[0]}u;",
+                 f"inline constexpr unsigned kSoftVariantBits = {SOFT_VARIANT[1]}u;"]))
             def b(value):
                 return "true" if value else "false"
             rows = [f"    {{{mask}u, {bits}u, {b(hw)}, {blends}u, {b(tested)}, {b(written)}, "

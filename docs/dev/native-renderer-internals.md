@@ -350,6 +350,17 @@ What each does, how it was measured and why it defaults as it does. The
   venues captured off, on, off, on had no venue pixel different among those that held still;
   at 1080p repeated frames went from 54 to 23 per 28 s and post frames' GPU wait p50 from
   10.9 to 9.2 ms.
+- `PSSoftParticle`'s variant (`native_view_shader_variants`; `build_shaders.py`'s
+  `SOFT_VARIANT`, `kSoftPixelUnlit`): RB3's smoke is unlit, textured and without the alpha cut,
+  so it's drawn with those flags fixed and the device's filtering, as `PSMain`'s unlit variant,
+  rather than with all of `PSMain` (14 KB of SPIR-V, not 162); any other soft particle still
+  has the general one. On the Steam Deck at 1080p (2026-12-22) the smoke's surface went from
+  0.49 to 0.25 ms in a festival song, turned on and off every 0.4 s, and nine captures over
+  three venues had no pixel different. On Direct3D 12 its DXBC is a placeholder until
+  `build_shaders.py mesh.hlsl` runs on Windows, and the general shader draws it as before. The
+  other texture passes, looked at the same day in three venues: under 0.002 ms a frame went on
+  drawing one again with nothing it depends on changed (the outfits', drawn once), so keeping
+  more of them than `native_keep_repeated_passes` does would save nothing.
 - Blur taps merged (always; `post_model.h`'s `MergeBlurTaps`): the spotlights', soft particles'
   and bloom's blurs run along one line from a source their target's size, so every pixel reads
   the same few texels at the same weights, and a linear sample between two neighbours reads

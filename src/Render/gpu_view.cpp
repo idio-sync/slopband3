@@ -563,6 +563,9 @@ struct GpuRenderer::Impl {
     // mesh.hlsl's PSSpotCone, PSSoftParticle and PSShadowDepth
     SDL_GPUShader* spot_shader = nullptr;
     SDL_GPUShader* soft_shader = nullptr;
+    // PSSoftParticle's variant (shaders::kSoftVariantMask); null on Direct3D 12
+    // until its DXBC is compiled, when soft_shader draws them all
+    SDL_GPUShader* soft_unlit_shader = nullptr;
     SDL_GPUShader* shadow_shader = nullptr;
     // whether the device draws into and samples R32_FLOAT, the shadow maps'
     // format; without, the characters are drawn without their self-shadows
@@ -1192,7 +1195,8 @@ struct GpuRenderer::Impl {
                               uint32_t samplers, uint32_t storage_buffers, uint32_t uniforms);
     // `pixel`: PSMain's, or PSSpotCone's or PSSoftParticle's in its place;
     // `samples` the target's (the overlay's multisampled one, or 1)
-    // `variant`: PSMain's variant (MeshVariantFor), -1 PSMain itself
+    // `variant`: PSMain's variant (MeshVariantFor), -1 PSMain itself; 0 for
+    // soft_unlit_shader with kSoft
     // `wide`: into the kWideFormat scene (native_less_banding)
     SDL_GPUGraphicsPipeline* Pipeline(int blend, const DepthRules& rules, AlphaMode alpha,
                                       CullWinding cull, PixelKind pixel = PixelKind::kMesh,
@@ -1587,6 +1591,12 @@ bool GpuRenderer::Impl::Create() {
     soft_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kSoftPixelDxbc,
                              sizeof(kSoftPixelDxbc), kSoftPixelSpirv, sizeof(kSoftPixelSpirv),
                              "PSSoftParticle", kSlotSceneDepth + 1, 0, 2);
+    // (a --spirv-only header's DXBC is a placeholder)
+    if (format != SDL_GPU_SHADERFORMAT_DXBC || sizeof(kSoftPixelUnlitDxbc) > 4)
+        soft_unlit_shader = MakeShader(
+            format, SDL_GPU_SHADERSTAGE_FRAGMENT, kSoftPixelUnlitDxbc,
+            sizeof(kSoftPixelUnlitDxbc), kSoftPixelUnlitSpirv, sizeof(kSoftPixelUnlitSpirv),
+            "PSSoftParticle", kSlotSceneDepth + 1, 0, 2);
     // reads nothing: the depth is its position's
     shadow_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_FRAGMENT, kShadowDepthPixelDxbc,
                                sizeof(kShadowDepthPixelDxbc), kShadowDepthPixelSpirv,
@@ -1897,6 +1907,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
             sh = nullptr;
         }
         for (SDL_GPUShader* sh : {vertex_shader, pixel_shader, spot_shader, soft_shader,
+                                  soft_unlit_shader,
                                   shadow_shader, fullscreen_shader, resolve_shader,
                                   overlay_start_shader,
                                   downsample_shader, blur_shader, glare_shader, composite_shader,
@@ -1942,6 +1953,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     pools_warm = false;
     device = nullptr;
     vertex_shader = pixel_shader = spot_shader = soft_shader = shadow_shader = nullptr;
+    soft_unlit_shader = nullptr;
     fullscreen_shader = nullptr;
     shadow_maps = false;
     bc_formats = bc_now = bc_whole_blocks = false;
@@ -2117,7 +2129,8 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
     SDL_GPUGraphicsPipelineCreateInfo pi{};
     pi.vertex_shader = vertex_shader;
     pi.fragment_shader = pixel == PixelKind::kSpot   ? spot_shader
-                         : pixel == PixelKind::kSoft ? soft_shader
+                         : pixel == PixelKind::kSoft
+                             ? (variant >= 0 ? soft_unlit_shader : soft_shader)
                          : shadow                    ? shadow_shader
                          : variant >= 0              ? pixel_variants[variant]
                                                      : pixel_shader;
@@ -2279,8 +2292,9 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
         Pipeline(kBlendAdd, {false, false, false}, AlphaMode::kTexture, cull, PixelKind::kSpot);
     // soft particles: into the depthless soft-particle buffer, never culled
     for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-        Pipeline(blend, {false, false, false}, AlphaMode::kTexture, CullWinding::kNone,
-                 PixelKind::kSoft);
+        for (int v = -1; v < (soft_unlit_shader ? 1 : 0); v++)
+            Pipeline(blend, {false, false, false}, AlphaMode::kTexture, CullWinding::kNone,
+                     PixelKind::kSoft, 1, v);
     // PSMain's variants, single-sampled (MeshVariantFor)
     for (int v = 0; v < shaders::kNumMeshVariants; v++)
         for (CullWinding cull :
@@ -6389,7 +6403,11 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             // they stand now, and its maps' samplers
             // (not the HUD panel's coverage: PrewarmHud makes none for them);
             // multisampled, the overlay's only (AlphaMode::kNone), as Prewarm makes
-            if (o.shader_variants && kind == PixelKind::kMesh &&
+            // or a soft particle's
+            const bool soft_unlit =
+                soft && soft_unlit_shader &&
+                (sp.flags.x & shaders::kSoftVariantMask) == shaders::kSoftVariantBits;
+            if (o.shader_variants && (kind == PixelKind::kMesh || soft_unlit) &&
                 (pass_samples == 1 || alpha == AlphaMode::kNone) &&
                 alpha != AlphaMode::kCoverage) {
                 bool shader_filters = false;
@@ -6398,7 +6416,8 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                         !(packed_sampler[s][0] & kSampleHardware))
                         shader_filters = true;
                 const DepthRules rules = RulesFor(it, o, no_z);
-                const int v = MeshVariantFor(sp.flags.x, shader_filters, blend, rules);
+                const int v = soft_unlit ? (shader_filters ? -1 : 0)
+                                         : MeshVariantFor(sp.flags.x, shader_filters, blend, rules);
                 if (v >= 0) {
                     if (SDL_GPUGraphicsPipeline* p =
                             Pipeline(blend, rules, alpha, cull, kind, pass_samples, v,
