@@ -260,3 +260,19 @@ TEST_CASE("folders that overlap put an update in place once") {
     CHECK(!fs::exists(root / "rv" / "Song_1.2.replaced"));
     fs::remove_all(root);
 }
+
+TEST_CASE("folders that overlap set a package aside once, and neither lists it") {
+    const fs::path root = fs::temp_directory_path() / "band3_set_aside_overlap_test";
+    fs::remove_all(root);
+    Write(root / "rv" / "Keep_1", MakeHeader("CON ", 1, kRb3TitleId, 0x10, u"Keep"));
+    Write(root / "rv" / "Dupe_2", MakeHeader("CON ", 1, kRb3TitleId, 0x40, u"Dupe"));
+    CHECK(RequestSetAside(root / "rv" / "Dupe_2").empty());
+    std::vector<std::string> problems;
+    const auto found = ScanFolders({root, root / "rv"}, kRb3TitleIds, &problems);
+    CHECK(problems.empty());
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].header.display_name == u"Keep");
+    CHECK(fs::exists(root / "rv" / "Dupe_2.setaside"));
+    CHECK(!fs::exists(root / "rv" / "Dupe_2.setaside-next"));
+    fs::remove_all(root);
+}
