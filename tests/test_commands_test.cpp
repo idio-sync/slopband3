@@ -304,6 +304,11 @@ public:
         path = "logs/heap_track-1-" + name + ".csv";
         return {};
     }
+    std::string added_content;
+    size_t AddContent(const std::string& file) override {
+        added_content = file;
+        return file == "D:/songs/new song" ? 1 : 0;
+    }
     // vr_eyes: the names and anchor asked for
     std::string vr_eyes_args;
     std::string VrEyes(const std::string& name, const std::string& out,
@@ -1337,6 +1342,14 @@ TEST_CASE("cvar doesn't hand out a password, only whether it's set") {
     CHECK_FALSE(Has(reply, "hunter2"));
     game.password.clear();
     CHECK(Has(RunCommand("cvar ha_mqtt_password", game), "\"value\":\"\""));
+}
+
+TEST_CASE("add_content adds a package, its path whole") {
+    FakeGame game;
+    CHECK(RunCommand("add_content D:/songs/new song", game) == "{\"ok\":true,\"added\":1}");
+    CHECK(game.added_content == "D:/songs/new song");
+    CHECK(RunCommand("add_content D:/songs/old", game) == "{\"ok\":true,\"added\":0}");
+    CHECK_FALSE(Ok(RunCommand("add_content", game)));
 }
 
 TEST_CASE("folders reports the folders the game runs with") {

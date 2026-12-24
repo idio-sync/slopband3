@@ -1553,6 +1553,10 @@ public:
         return {};
     }
 
+    size_t AddContent(const std::string& file) override {
+        return content::AddLivePackages({rex::string::to_path(file)});
+    }
+
     // the VR frames' timing ring, written whole (a header alone without VR)
     std::string VrFrames(const std::string& name, VrFramesInfo& out) override {
         render::xr::Session& xs = render::xr::Session::Get();
