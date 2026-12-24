@@ -44,7 +44,8 @@ from ..stfs import write_package
 # with the lead-in, vocal_percussion in the solo list
 # 3: vocal phrases spanning several lines (or missing) rebuilt from the rests
 # 4: generated venues, performer and crowd moods
-RECIPE_VERSION = 4
+# 5: the drummer's animation notes, the guitarist's and bassist's hand positions
+RECIPE_VERSION = 5
 SCHEMA_VERSION = 1
 GAME = "clonehero"
 MANIFEST = "clonehero_manifest.json"

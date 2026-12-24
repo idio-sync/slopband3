@@ -52,6 +52,10 @@ notes.chart, and returns an RB3-ready file (FixedMidi.data):
   Kit fog ...) when the chart has none with a cue in it, performer moods on each part's
   track without any, and crowd moods on EVENTS without any. Seeded from the chart, so a song
   always gets the same; on an error the song goes without and FixedMidi.notes says why.
+- drum_anim.py: the drummer's animation notes (PART DRUMS 24-51) from the drum chart, when it
+  has none for the hands: Rock Band 3 moves the drummer from these alone.
+- fret_anim.py: the fretting hand's positions (PART GUITAR and PART BASS 40-59) from the
+  gems, on a part without any.
 - Then (`song_milo_name`), venue_milo.py: the VENUE (generated or the chart's own) compiled
   into the song milo's song.anim, as the disc songs carry theirs, so vanilla Rock Band 3
   plays it too; the MIDI then has no VENUE (moods and crowd events stay in it, as the game's
@@ -73,7 +77,7 @@ import math
 import re
 
 from . import ini as ini_mod
-from . import venue_gen, venue_milo
+from . import drum_anim, fret_anim, venue_gen, venue_milo
 from .chart import TOM_MARKER, tom_marker_spans
 from .midi import (
     META_LYRIC,
@@ -766,7 +770,17 @@ def fix_midi(
     info: dict = {}
     if generate_venue:
         venue_gen.generate(kept, tempo_track, end_tick, notes, seed=seed, out=info)
-        data = serialize(assemble())
+    # after the seed: a song's venue doesn't depend on the animation notes
+    if "PART DRUMS" in kept:
+        done = drum_anim.generate(kept["PART DRUMS"], tempo, [n.start for n in beat.notes], TPQ)
+        if done:
+            notes.append(done)
+    for name in fret_anim.HOME:
+        if name in kept:
+            done = fret_anim.generate(kept[name], tempo, TPQ)
+            if done:
+                notes.append(done)
+    data = serialize(assemble())
     milo = None
     if song_milo_name is not None and venue_gen.venue_has_cue(kept.get("VENUE")):
         milo = _song_milo(song_milo_name, kept, tempo_track, end_tick, info, seed, notes)

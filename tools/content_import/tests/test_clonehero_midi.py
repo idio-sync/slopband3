@@ -446,13 +446,13 @@ class ReviewFixesTest(unittest.TestCase):
     def test_a_charted_difficulty_is_kept_and_only_empty_ones_are_filled(self):
         notes = [(1920, 1980, 96), (1920, 1980, 72)]  # Expert green, Medium green; Hard and Easy empty
         fixed = fix_midi(ch_midi(480, [part("PART BASS", notes)]), min_lead_in_ms=0)
-        got = sorted(n.pitch for n in m.parse(fixed.data).track("PART BASS").notes)
+        got = sorted(n.pitch for n in m.parse(fixed.data).track("PART BASS").notes if n.pitch >= 60)
         self.assertEqual(got, [60, 72, 84, 96])  # Hard from Expert, Easy from Medium
 
     def test_drums_copy_pads_not_the_double_kick(self):
         notes = [(1920, 1980, 96), (1920, 1980, 97), (2400, 2460, 95)]
         fixed = fix_midi(ch_midi(480, [part("PART DRUMS", notes)]), {"pro_drums": "True"}, min_lead_in_ms=0)
-        got = {n.pitch for n in m.parse(fixed.data).track("PART DRUMS").notes if n.pitch < 110}
+        got = {n.pitch for n in m.parse(fixed.data).track("PART DRUMS").notes if 60 <= n.pitch < 110}
         self.assertEqual(got, {95, 96, 97, 84, 85, 72, 73, 60, 61})
 
     def test_4lane_notes_mid_drums_are_toms(self):
