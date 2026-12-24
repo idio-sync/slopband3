@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
@@ -153,9 +154,12 @@ public:
         stop_cv_.notify_all();
         if (watcher_.joinable()) watcher_.join();
         {
-            std::lock_guard<std::mutex> lock(mutex_);
-            running_ = false;
-            tone_.reset();
+            std::lock_guard<std::mutex> devices(devices_mutex_);
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                running_ = false;
+                tone_.reset();
+            }
             for (auto& slot : slots_) {
                 Close(slot);
                 CloseMonitor(slot);
@@ -173,13 +177,14 @@ public:
     // closes what records `slot` and opens it again (see ReopenUsbMic)
     void Reopen(int slot) {
         if (slot < 0 || slot >= kSlots) return;
+        std::lock_guard<std::mutex> devices(devices_mutex_);
         {
             std::lock_guard<std::mutex> lock(mutex_);
             // SDL's stream or PipeWire's (pipewire_audio)
             if (!running_ || tone_ || !Recording(slots_[slot])) return;
-            Close(slots_[slot]);
         }
-        Scan();
+        Close(slots_[slot]);
+        ScanLocked();
     }
 
     bool Ready(int slot) {
@@ -329,23 +334,37 @@ private:
         }
     }
 
-    static void Close(MicSlot& slot) {
-        if (slot.stream) SDL_DestroyAudioStream(slot.stream);
-        slot.stream = nullptr;
-        if (slot.pw) pw::CloseMic(slot.index);
-        slot.pw = false;
-        slot.device = 0;
+    // Everything from here to ScanMics that opens or closes a device runs with
+    // devices_mutex_ held and takes mutex_ only to change the slot (see
+    // devices_mutex_).
+
+    // takes the recording out of the slot, then closes it
+    void Close(MicSlot& slot) {
+        SDL_AudioStream* stream = nullptr;
+        bool pw = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stream = std::exchange(slot.stream, nullptr);
+            pw = std::exchange(slot.pw, false);
+            slot.device = 0;
+        }
+        if (stream) SDL_DestroyAudioStream(stream);
+        if (pw) pw::CloseMic(slot.index);
     }
 
-    static void CloseMonitor(MicSlot& slot) {
-        if (slot.monitor) SDL_DestroyAudioStream(slot.monitor);
-        slot.monitor = nullptr;
-        if (slot.pw_monitor) {
-            pw::SetMonitored(slot.index, false);
-            pw::SetMonitorGain(slot.index, 0.0f);
+    void CloseMonitor(MicSlot& slot) {
+        SDL_AudioStream* monitor = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            monitor = std::exchange(slot.monitor, nullptr);
+            if (slot.pw_monitor) {
+                pw::SetMonitored(slot.index, false);
+                pw::SetMonitorGain(slot.index, 0.0f);
+            }
+            slot.pw_monitor = false;
+            slot.monitor_gain = 0.0f;
         }
-        slot.pw_monitor = false;
-        slot.monitor_gain = 0.0f;
+        if (monitor) SDL_DestroyAudioStream(monitor);
     }
 
     // Opens monitoring for every slot something feeds while usb_mic_monitor is
@@ -362,6 +381,7 @@ private:
             const bool fed = tone_ ? i == 0 : Recording(slot);
             if (!fed || Monitoring(slot)) continue;
             if (slot.pw) {
+                std::lock_guard<std::mutex> lock(mutex_);
                 pw::SetMonitorGain(i, 0.0f);
                 pw::SetMonitored(i, true);
                 slot.pw_monitor = true;
@@ -369,9 +389,9 @@ private:
                 REXLOG_INFO("USB mics: PipeWire plays mic slot {} to the speakers", i + 1);
                 continue;
             }
-            slot.monitor = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
-                                                     &kMonitorSpec, nullptr, nullptr);
-            if (!slot.monitor) {
+            SDL_AudioStream* monitor = SDL_OpenAudioDeviceStream(
+                SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &kMonitorSpec, nullptr, nullptr);
+            if (!monitor) {
                 REXLOG_WARN("USB mics: can't play mic slot {} to the speakers ({}); the game "
                             "plays the mics back",
                             i + 1, SDL_GetError());
@@ -380,12 +400,16 @@ private:
                 break;
             }
             // audio_mute silences band3's playback as it does the game's
-            SDL_SetAudioStreamGain(slot.monitor, REXCVAR_GET(audio_mute) ? 0.0f : 1.0f);
+            SDL_SetAudioStreamGain(monitor, REXCVAR_GET(audio_mute) ? 0.0f : 1.0f);
             SDL_SetAudioStreamGetCallback(
-                slot.monitor, RaiseAudioThread<SDL_THREAD_PRIORITY_TIME_CRITICAL>, nullptr);
-            slot.monitor_gain = 0.0f;
-            slot.monitor_fx.Reset();
-            SDL_ResumeAudioStreamDevice(slot.monitor);
+                monitor, RaiseAudioThread<SDL_THREAD_PRIORITY_TIME_CRITICAL>, nullptr);
+            SDL_ResumeAudioStreamDevice(monitor);
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                slot.monitor = monitor;
+                slot.monitor_gain = 0.0f;
+                slot.monitor_fx.Reset();
+            }
             REXLOG_INFO("USB mics: band3 plays mic slot {} to the speakers", i + 1);
         }
         for (int i = 0; i < kSlots; i++) {
@@ -423,10 +447,18 @@ private:
 
     // opens each slot's microphone when it appears, closes it when it goes
     void Scan() {
+        std::lock_guard<std::mutex> devices(devices_mutex_);
+        ScanLocked();
+    }
+
+    // with devices_mutex_ held
+    void ScanLocked() {
         const std::vector<Device> devices = ListDevices();
-        std::lock_guard<std::mutex> lock(mutex_);
-        device_names_.clear();
-        for (const auto& d : devices) device_names_.push_back(d.name);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            device_names_.clear();
+            for (const auto& d : devices) device_names_.push_back(d.name);
+        }
         ScanMics(devices);
         UpdateMonitors();
         LogPipeWireMonitoring();
@@ -437,6 +469,7 @@ private:
     void LogPipeWireMonitoring() {
         if (++scans_since_log_ < 5) return;
         scans_since_log_ = 0;
+        std::lock_guard<std::mutex> lock(mutex_);
         for (int i = 0; i < kSlots; i++) {
             if (!slots_[i].pw_monitor) continue;
             uint64_t samples = 0;
@@ -493,6 +526,7 @@ private:
             if (pw::Running()) {
                 // SDL names a device by its PipeWire description
                 if (pw::OpenMic(i, slot.use_default ? "" : device->name)) {
+                    std::lock_guard<std::mutex> lock(mutex_);
                     slot.pw = true;
                     slot.device = device->id;
                     slot.name = device->name;
@@ -506,19 +540,24 @@ private:
                 slot.reported_missing = true;
                 continue;
             }
-            slot.stream = SDL_OpenAudioDeviceStream(device->id, &kGameSpec, nullptr, nullptr);
-            if (!slot.stream) {
+            SDL_AudioStream* stream =
+                SDL_OpenAudioDeviceStream(device->id, &kGameSpec, nullptr, nullptr);
+            if (!stream) {
                 if (!slot.reported_missing) {
                     REXLOG_WARN("USB mics: couldn't record {} ({})", device->name, SDL_GetError());
                 }
                 slot.reported_missing = true;
                 continue;
             }
-            SDL_SetAudioStreamPutCallback(slot.stream, RaiseAudioThread<SDL_THREAD_PRIORITY_HIGH>,
+            SDL_SetAudioStreamPutCallback(stream, RaiseAudioThread<SDL_THREAD_PRIORITY_HIGH>,
                                           nullptr);
-            SDL_ResumeAudioStreamDevice(slot.stream);
-            slot.device = device->id;
-            slot.name = device->name;
+            SDL_ResumeAudioStreamDevice(stream);
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                slot.stream = stream;
+                slot.device = device->id;
+                slot.name = device->name;
+            }
             slot.reported_missing = false;
             REXLOG_INFO("USB mics: mic slot {} is {} (SDL device {})", i + 1, slot.name,
                         slot.device);
@@ -542,7 +581,15 @@ private:
     std::thread watcher_;
     bool sdl_audio_ = false;
 
-    // shared by the watcher and the game's mic threads
+    // Held while devices are opened and closed, by the watcher or by a mic
+    // thread (Reopen), so they take turns. That can take 150 ms and more on
+    // Windows, so it's never done with mutex_ held: the game thread takes
+    // mutex_ every frame (MicXbox::Poll) and would freeze for as long. Locked
+    // before mutex_. What a slot records and monitors changes only with both
+    // held, so either is enough to read it.
+    std::mutex devices_mutex_;
+    // shared by the watcher, the game's mic threads and the game thread; held
+    // only briefly
     std::mutex mutex_;
     bool running_ = false;
     std::array<MicSlot, kSlots> slots_{};
