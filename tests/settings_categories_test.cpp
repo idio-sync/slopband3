@@ -95,7 +95,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kOnline) ==
           Names{"Online play", "Connect by address", "Discord song requests", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
-          Names{"Web song browser", "Scrobbling", "Home Assistant", "Discord"});
+          Names{"Web song browser", "Party queue", "Scrobbling", "Home Assistant", "Discord"});
     // the table's few rows for troubleshooting go first; the registry's join
     // these sections where they share a name, or follow
     CHECK(Sections(Category::kAdvanced) ==

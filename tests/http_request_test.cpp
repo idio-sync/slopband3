@@ -289,3 +289,24 @@ TEST_CASE("only UI milos and plain texture names are served") {
     CHECK(!AllowedTextureName(""));
     CHECK(!AllowedTextureName(std::string(61, 'a') + ".png"));
 }
+
+TEST_CASE("The party queue's pages, and what guests can't ask for") {
+    CHECK(MatchRoute("/library").endpoint == Endpoint::kLibrary);
+    CHECK(MatchRoute("/party").endpoint == Endpoint::kPartyPage);
+    CHECK(MatchRoute("/party?from=qr").endpoint == Endpoint::kPartyPage);
+    CHECK(MatchRoute("/host").endpoint == Endpoint::kPartyHost);
+    CHECK(MatchRoute("/board").endpoint == Endpoint::kPartyBoard);
+    CHECK(MatchRoute("/party/api").endpoint == Endpoint::kPartyApi);
+    CHECK(MatchRoute("/party/songs?v=2").endpoint == Endpoint::kPartySongs);
+    CHECK(MatchRoute("/party/qr.svg").endpoint == Endpoint::kPartyQr);
+    CHECK(MatchRoute("/party/shared.js").endpoint == Endpoint::kPartyScript);
+    CHECK(MatchRoute("/party/style.css").endpoint == Endpoint::kPartyStyle);
+    CHECK(MatchRoute("/party/other").endpoint == Endpoint::kNotFound);
+
+    CHECK(HostsOnly(MatchRoute("/jump?shortname=a").endpoint));
+    CHECK(HostsOnly(MatchRoute("/execute?script=a").endpoint));
+    CHECK(HostsOnly(MatchRoute("/rv/download").endpoint));
+    CHECK(HostsOnly(MatchRoute("/library/set_aside").endpoint));
+    CHECK_FALSE(HostsOnly(MatchRoute("/party/api").endpoint));
+    CHECK_FALSE(HostsOnly(MatchRoute("/album_art?shortname=a").endpoint));
+}

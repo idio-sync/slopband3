@@ -150,6 +150,10 @@ add_executable(band3_tests
     overshell_pc_menu_test.cpp
     main_hub_anim_test.cpp
     party_mode_test.cpp
+    party_queue_test.cpp
+    menu_lock_test.cpp
+    autopilot_test.cpp
+    party_api_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -262,6 +266,10 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
+    ${BAND3_ROOT}/src/Party/party_queue.cpp
+    ${BAND3_ROOT}/src/Party/menu_lock.cpp
+    ${BAND3_ROOT}/src/Party/autopilot.cpp
+    ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp
@@ -454,6 +462,23 @@ add_executable(band3_milo_font
     ${BAND3_ROOT}/src/Net/album_art.cpp
 )
 target_include_directories(band3_milo_font PRIVATE ${BAND3_ROOT})
+
+# tools/party_sim: the party queue with a pretend game, for tools/party_preview.py
+add_executable(band3_party_sim
+    ${BAND3_ROOT}/tools/party_sim/party_sim.cpp
+    ${BAND3_ROOT}/src/Party/party_queue.cpp
+    ${BAND3_ROOT}/src/Party/menu_lock.cpp
+    ${BAND3_ROOT}/src/Party/autopilot.cpp
+    ${BAND3_ROOT}/src/Party/party_api.cpp
+    ${BAND3_ROOT}/src/Net/http_request.cpp
+    ${BAND3_ROOT}/src/Net/json.cpp
+    ${BAND3_ROOT}/src/Net/album_art.cpp
+    ${BAND3_ROOT}/src/Net/milo.cpp
+    ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
+    ${BAND3_ROOT}/src/Render/frame_compose.cpp
+    ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
+)
+target_include_directories(band3_party_sim PRIVATE ${BAND3_ROOT})
 
 if(MSVC)
     target_compile_options(band3_tests PRIVATE /W4)

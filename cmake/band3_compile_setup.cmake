@@ -57,6 +57,17 @@ function(band3_setup_compile target root)
     # the web server's library page (src/Net/http_server.cpp), as library_page.h
     band3_embed_text(${target} ${root}/web/library.html library_page.h band3::http
                      kIndexPage html)
+    # and the party queue's: the guests' page, the host's and the TV's
+    band3_embed_text(${target} ${root}/web/party.html party_page.h band3::http
+                     kPartyPage html)
+    band3_embed_text(${target} ${root}/web/host.html party_host_page.h band3::http
+                     kHostPage html)
+    band3_embed_text(${target} ${root}/web/board.html party_board_page.h band3::http
+                     kBoardPage html)
+    band3_embed_text(${target} ${root}/web/party.js party_script.h band3::http
+                     kPartyScript js)
+    band3_embed_text(${target} ${root}/web/party.css party_style.h band3::http
+                     kPartyStyle css)
 
     # the build tag src/build_tag.cpp gives the log and the Liveless Rooms server
     band3_setup_build_tag(${target} ${root})

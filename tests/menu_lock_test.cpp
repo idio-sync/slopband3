@@ -1,0 +1,104 @@
+// Checks host mode's hold on the menus (src/Party/menu_lock.cpp): what reaches
+// the game from the instruments on each screen, and the host's remote.
+
+#include <doctest/doctest.h>
+#include "src/Party/menu_lock.h"
+
+using namespace band3;
+using namespace band3::party_queue;
+using std::chrono::milliseconds;
+
+namespace {
+input::Gamepad360 Everything() {
+    input::Gamepad360 in;
+    in.buttons = 0xFFFF;
+    in.left_trigger = 200;
+    in.right_trigger = 100;
+    in.thumb_lx = 1000;
+    in.thumb_ly = -1000;
+    in.thumb_rx = 5000;
+    in.thumb_ry = -5000;
+    return in;
+}
+}  // namespace
+
+TEST_CASE("Where the game is") {
+    CHECK(WhereIs("song_select_screen", false, false) == Where::kMenus);
+    CHECK(WhereIs("", false, false) == Where::kMenus);
+    CHECK(WhereIs("part_difficulty_screen", false, false) == Where::kPartSelect);
+    CHECK(WhereIs("game_screen", true, false) == Where::kPlaying);
+    CHECK(WhereIs("game_screen", true, true) == Where::kPaused);
+}
+
+TEST_CASE("The lock keeps the instruments to what they're for") {
+    const auto in = Everything();
+    LockRules rules;
+    CHECK(Filter(in, Where::kMenus, rules).buttons == in.buttons);
+    rules.lock = true;
+    for (const Where where : {Where::kMenus, Where::kPaused}) {
+        const auto out = Filter(in, where, rules);
+        CHECK(out.buttons == 0);
+        CHECK(out.left_trigger == 0);
+        CHECK(out.right_trigger == 0);
+        CHECK(out.thumb_lx == 0);
+        CHECK(out.thumb_ry == 0);
+    }
+    // a song: everything but the way into its menu. Back is star power
+    const auto playing = Filter(in, Where::kPlaying, rules);
+    CHECK((playing.buttons & input::xbox::kStart) == 0);
+    CHECK((playing.buttons & input::xbox::kBack) != 0);
+    CHECK((playing.buttons & input::xbox::kButtonA) != 0);
+    CHECK(playing.thumb_rx == in.thumb_rx);
+    CHECK(playing.right_trigger == in.right_trigger);
+    rules.players_pause = true;
+    CHECK((Filter(in, Where::kPlaying, rules).buttons & input::xbox::kStart) != 0);
+
+    const auto pick = Filter(in, Where::kPartSelect, rules);
+    CHECK((pick.buttons & input::xbox::kButtonA) != 0);
+    CHECK((pick.buttons & input::xbox::kDpadDown) != 0);
+    CHECK((pick.buttons & input::xbox::kButtonB) == 0);
+    CHECK((pick.buttons & input::xbox::kStart) == 0);
+    rules.players_pick = false;
+    CHECK(Filter(in, Where::kPartSelect, rules).buttons == 0);
+}
+
+TEST_CASE("The host's remote presses for one player, one button at a time") {
+    Remote remote;
+    auto now = Remote::Clock::now();
+    CHECK_FALSE(remote.Press(0, 1, now));  // nobody's there
+    remote.Update(0, false, now);
+    remote.Update(1, true, now);
+    remote.Update(2, true, now);
+    CHECK_FALSE(remote.Press(1, 1, now));
+    CHECK(remote.Press(0, 0x10, now));
+    CHECK(remote.Press(3, 0x20, now));
+    CHECK(remote.Update(2, true, now) == 0);
+    CHECK(remote.Update(1, true, now) == 0x10);
+    now += milliseconds(60);
+    CHECK(remote.Update(1, true, now) == 0x10);
+    now += milliseconds(60);
+    CHECK(remote.Update(1, true, now) == 0);
+    CHECK(remote.Update(2, true, now) == 0);  // the gap between them
+    now += milliseconds(80);
+    CHECK(remote.Update(1, true, now) == 0);
+    CHECK(remote.Update(2, true, now) == 0x20);
+}
+
+TEST_CASE("A controller that went doesn't hold up the rest") {
+    Remote remote;
+    auto now = Remote::Clock::now();
+    remote.Update(0, true, now);
+    remote.Update(1, true, now);
+    CHECK(remote.Press(1, 0x10, now));
+    CHECK(remote.Press(2, 0x20, now));
+    CHECK(remote.Update(0, false, now) == 0);
+    CHECK(remote.Update(1, true, now) == 0x20);
+    for (size_t i = 0; i < Remote::kMaxWaiting + 2; i++) remote.Press(2, 1, now);
+    CHECK_FALSE(remote.Press(2, 1, now));
+}
+
+TEST_CASE("Button names") {
+    CHECK(RemoteButton("green") == input::xbox::kButtonA);
+    CHECK_FALSE(RemoteButton("guide"));
+    CHECK_FALSE(RemoteButton(""));
+}

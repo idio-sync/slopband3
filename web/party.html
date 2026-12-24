@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rock Band song queue</title>
+<link rel="stylesheet" href="/party/style.css">
+</head>
+<body>
+<header id="top" hidden>
+  <div class="bar">
+    <h1>Song queue</h1>
+    <button id="name" class="plain end" type="button"></button>
+  </div>
+  <div class="bar">
+    <div class="tabs">
+      <button type="button" data-tab="queue" aria-pressed="true">Queue</button>
+      <button type="button" data-tab="songs" aria-pressed="false">Pick a song</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="offline" class="note bad" role="status" hidden></div>
+  <form id="join" class="panel" hidden>
+    <h1>What's your name?</h1>
+    <p class="muted">It goes on the queue, so everyone knows who's up. You can ask for songs and sign up to play.</p>
+    <div class="row">
+      <input id="join-name" class="grow" type="text" maxlength="40" autocomplete="given-name" aria-label="Your name" required>
+      <button>Join</button>
+    </div>
+  </form>
+  <div id="party" hidden>
+    <div id="notes"></div>
+    <section id="tab-queue">
+      <div id="mine"></div>
+      <div id="now"></div>
+      <h2 id="queue-title">Up next</h2>
+      <ul id="queue"></ul>
+      <div id="empty" class="empty" hidden>
+        <p>Nobody has asked for a song yet.</p>
+        <button id="first" type="button">Pick a song</button>
+      </div>
+      <div id="played"></div>
+    </section>
+    <section id="tab-songs" hidden></section>
+  </div>
+</main>
+<script src="/party/shared.js"></script>
+<script>
+"use strict";
+const search = songSearch($("tab-songs"), songSheet);
+
+function show(tab) {
+  for (const b of document.querySelectorAll("[data-tab]")) {
+    b.setAttribute("aria-pressed", b.dataset.tab === tab);
+    $("tab-" + b.dataset.tab).hidden = b.dataset.tab !== tab;
+  }
+  scrollTo(0, 0);
+}
+for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => show(b.dataset.tab);
+$("first").onclick = () => show("songs");
+
+// ---- who you are
+
+$("join-name").value = kept.get("name");
+$("join").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("join-name").value;
+  const reply = await act("join", {name});
+  if (!reply) return;
+  if (reply.token) kept.set("me", reply.token);
+  kept.set("name", name);
+  ask("state");
+};
+$("name").onclick = () => sheet((d, close) => {
+  d.append(el("h2", "", "Change your name"));
+  const form = el("form", "row"), input = el("input", "grow");
+  input.type = "text";
+  input.maxLength = 40;
+  input.value = state.me.name;
+  input.setAttribute("aria-label", "Your name");
+  form.append(input, el("button", "", "Save"));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (await act("join", {name: input.value})) {
+      kept.set("name", input.value);
+      close();
+    }
+  };
+  d.append(form);
+});
+
+// ---- the queue
+
+const mineIn = (entry) => entry.slots.filter((s) => s.guest === state.me.id).map((s) => s.part);
+const names = (parts) => parts.map((p) => PART_NAMES[p].toLowerCase()).join(" and ");
+
+function slotChip(entry, slot) {
+  const me = state.me.id;
+  if (slot.guest === me) return chip(slot.part, "You", "mine", () => act("leave", {entry: entry.id, part: slot.part}));
+  if (!slot.guest) {
+    return state.rules.open ? chip(slot.part, "Sign up", "free", () => act("signup", {entry: entry.id, part: slot.part}))
+                            : chip(slot.part, "Free");
+  }
+  if (slot.yields) {
+    return chip(slot.part, slot.name, "yields", () => confirmSheet(
+        "Take " + PART_NAMES[slot.part].toLowerCase() + " from " + slot.name + "?",
+        slot.name + " is on it for an earlier song too, so this one can go to you.", "Take it",
+        () => act("signup", {entry: entry.id, part: slot.part})));
+  }
+  return chip(slot.part, slot.name);
+}
+
+function drawEntry(entry, i, wait) {
+  const li = el("li", "song wrap" + (mineIn(entry).length || entry.by === state.me.id ? " mine" : ""));
+  li.id = "entry-" + entry.id;
+  li.append(art(entry.song), info(entry.title, entry.artist + " · asked for by " + (entry.by === state.me.id ? "you" : entry.by_name)),
+            el("div", "end", i === 0 && !state.game.in_song ? "Next" : about(wait)));
+  const chips = el("div", "chips wide");
+  for (const slot of entry.slots) chips.append(slotChip(entry, slot));
+  if (entry.by === state.me.id) {
+    chips.append(button("Take my song out", "chip danger", () => confirmSheet(
+        "Take " + entry.title + " out of the queue?", "Anyone signed up for it is told.", "Take it out",
+        () => act("remove", {entry: entry.id}), true)));
+  }
+  li.append(chips);
+  return li;
+}
+
+let drawn = "";
+function drawQueue() {
+  const now = JSON.stringify([state.queue, state.current, state.history.length, state.game.in_song, state.game.song,
+                              state.me, state.rules, waits().map(about)]);
+  if (now === drawn) return;
+  drawn = now;
+  const wait = waits();
+  $("queue").replaceChildren(...state.queue.map((e, i) => drawEntry(e, i, wait[i])));
+  $("empty").hidden = state.queue.length > 0;
+  $("first").hidden = !state.rules.open;
+  $("queue-title").hidden = !state.queue.length;
+
+  // your next song
+  const mine = state.queue.findIndex((e) => mineIn(e).length);
+  $("mine").replaceChildren();
+  const playing = state.current && mineIn(state.current);
+  if (mine >= 0 && !(playing && playing.length && state.game.in_song)) {
+    const e = state.queue[mine];
+    const n = el("div", "note" + (mine === 0 ? " loud" : ""));
+    const what = names(mineIn(e)) + " on " + e.title;
+    n.append(el("div", "", mine === 0 ? "You're up next: " + what + (state.game.in_song ? ", in " + about(wait[0]).replace("any moment", "a moment") : "")
+                                      : "You're on " + what + ", in " + about(wait[mine])));
+    $("mine").append(n);
+  }
+
+  const old = $("played");
+  old.replaceChildren();
+  if (state.history.length) {
+    old.append(el("h2", "", "Played"));
+    const ul = el("ul");
+    for (const e of state.history.slice(0, 20)) {
+      const li = el("li", "song");
+      li.append(art(e.song), info(e.title, e.slots.filter((s) => s.guest).map((s) => s.name).join(", ") || e.artist));
+      ul.append(li);
+    }
+    old.append(ul);
+  }
+}
+
+function drawNow() {
+  const g = state.game;
+  if (!g.in_song) return $("now").replaceChildren();
+  const box = el("div", "song");
+  const who = state.current ? state.current.slots.filter((s) => s.guest) : [];
+  box.append(art(g.song), info(g.title, g.artist), el("div", "end", g.paused ? "Paused" : "Playing now"));
+  const wide = el("div", "wide");
+  const bar = el("div", "progress"), done = el("div");
+  done.style.width = g.length_ms > 0 ? Math.min(100, 100 * Math.max(0, g.position_ms) / g.length_ms) + "%" : "0";
+  bar.append(done);
+  if (who.length) {
+    const chips = el("div", "chips");
+    chips.style.marginBottom = "10px";
+    for (const s of who) chips.append(chip(s.part, s.guest === state.me.id ? "You" : s.name, s.guest === state.me.id ? "mine" : ""));
+    wide.append(chips);
+  }
+  wide.append(bar);
+  box.append(wide);
+  // the picture stays while it's the same song
+  const old = $("now").querySelector(".art");
+  if (old && old.dataset.song === g.song) box.firstChild.replaceWith(old);
+  else box.firstChild.dataset.song = g.song;
+  $("now").replaceChildren(box);
+}
+
+// ---- asking for a song
+
+function songSheet(song) {
+  const there = state.queue.find((e) => e.song === song.id);
+  sheet((d, close) => {
+    d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")));
+    const actions = el("div", "actions");
+    if (there) {
+      d.append(el("p", "", "It's in the queue already."));
+      actions.append(button("See it in the queue", "", () => {
+        close();
+        show("queue");
+        const row = $("entry-" + there.id);
+        if (row) row.scrollIntoView({block: "center"});
+      }), button("Close", "plain", close));
+    } else {
+      const chosen = new Set();
+      d.append(el("h3", "", "What will you play? You can also leave it to others"), partPicker(song.tiers, chosen, state.rules.parts));
+      const add = button("Add to the queue", "", async () => {
+        add.disabled = true;
+        const ok = await act("add", {song: song.id, parts: [...chosen]}, "In the queue");
+        add.disabled = false;
+        if (!ok) return;
+        close();
+        show("queue");
+      });
+      add.disabled = !state.rules.open;
+      if (!state.rules.open) d.append(el("p", "muted", "The host has closed the queue for now."));
+      actions.append(add, button("Cancel", "plain", close));
+    }
+    d.append(actions);
+  });
+}
+
+// ---- keeping up
+
+let notesDrawn = "";
+onState = () => {
+  const me = state.me;
+  $("join").hidden = !!me;
+  $("party").hidden = $("top").hidden = !me;
+  if (!me) return;
+  $("name").textContent = me.name;
+  const notes = JSON.stringify([me.notes, me.blocked, state.rules.open]);
+  if (notes !== notesDrawn) {
+    notesDrawn = notes;
+    $("notes").replaceChildren();
+    if (me.blocked) $("notes").append(el("div", "note bad", "The host has taken you out of the queue."));
+    if (!state.rules.open) $("notes").append(el("div", "note", "The host has closed the queue for now. You can still look."));
+    for (const [i, text] of me.notes.entries()) {
+      const n = el("div", "note");
+      n.append(el("div", "", text));
+      if (i === me.notes.length - 1) n.append(button("OK", "plain", () => act("seen_notes")));
+      $("notes").append(n);
+    }
+  }
+  drawNow();
+  drawQueue();
+  search.update();
+  loadSongs().then((fresh) => { if (fresh) search.update(); });
+};
+onOffline = (count, off) => {
+  $("offline").hidden = count < 2;
+  $("offline").textContent = off ? "The host has turned the queue off." : "Can't reach the game. Check you're on its Wi-Fi; this page keeps trying.";
+};
+follow();
+</script>
+</body>
+</html>

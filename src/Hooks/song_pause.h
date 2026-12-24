@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <string_view>
 
 namespace rex::input {
 struct X_INPUT_STATE;
@@ -27,6 +28,9 @@ bool PausedByBand3();
 // the game's screen up is a song being played, where Start pauses it
 // (input::GameplayScreen); the game thread
 bool OnGameplayScreen(uint8_t* base);
+// the name of the game's screen up, empty for none: a view of the game's
+// memory, for use at once; the game thread
+std::string_view CurrentScreen(uint8_t* base);
 // band3's pause menu says whether it's up (it has the controllers, and its pause)
 void SetMenuOpen(bool open);
 bool MenuOpen();

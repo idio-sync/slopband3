@@ -45,6 +45,7 @@
 #include "src/Content/package_songs.h"
 #include "src/History/score_history.h"
 #include "src/game_writes.h"
+#include "src/Party/party.h"
 #include "src/settings.h"
 #include "src/Test/game_state.h"
 #include "home_assistant.h"
@@ -67,6 +68,14 @@
 // (redo them if the icon changes). tools/web_preview.py serves the file
 // without the game, to work on it.
 #include "library_page.h"
+// kPartyPage, kHostPage, kBoardPage, kPartyScript, kPartyStyle: the party
+// queue's, web/party.html, host.html, board.html, party.js and party.css, made
+// into headers the same way
+#include "party_board_page.h"
+#include "party_host_page.h"
+#include "party_page.h"
+#include "party_script.h"
+#include "party_style.h"
 #include "live_events.h"
 #include "local_address.h"
 #include "lyrics.h"
@@ -96,8 +105,10 @@ constexpr std::chrono::seconds kClientTimeout{3};
 // how long a request waits for the game thread; loading screens hold it for a while
 constexpr std::chrono::seconds kGameTimeout{5};
 // connections served at once; more wait in the listen queue. Browsers open
-// connections they may never use, so one idle client can't hold up the rest.
-constexpr int kMaxClients = 8;
+// connections they may never use, so one idle client can't hold up the rest;
+// and a party's phones each ask for the queue every couple of seconds.
+constexpr int kMaxClients = 24;
+constexpr int kBacklog = 64;
 // /live/events' streams open at once, apart from kMaxClients; a fifth takes
 // the place of the one open longest (live::StreamSlots)
 constexpr size_t kMaxStreams = 4;
@@ -587,14 +598,52 @@ std::string History(const Request& request, Endpoint endpoint, bool cors) {
     return Response(200, "application/json", json, cors);
 }
 
-std::string Handle(const Request& request) {
+// the party queue's pages and what they ask (src/Party/party.h)
+std::string Party(const Request& request, Endpoint endpoint, const std::string& client, bool cors) {
+    constexpr std::string_view kHtml = "text/html; charset=utf-8";
+    if (!party_queue::On()) {
+        return Response(404, kText, "The party queue is off (party_queue)", cors);
+    }
+    switch (endpoint) {
+        case Endpoint::kPartyHost:
+            return Response(200, kHtml, kHostPage, cors);
+        case Endpoint::kPartyBoard:
+            return Response(200, kHtml, kBoardPage, cors);
+        case Endpoint::kPartyScript:
+            return Response(200, "text/javascript; charset=utf-8", kPartyScript, cors);
+        case Endpoint::kPartyStyle:
+            return Response(200, "text/css; charset=utf-8", kPartyStyle, cors);
+        case Endpoint::kPartySongs:
+            return Response(200, "application/json", *party_queue::SongsJson(), cors);
+        case Endpoint::kPartyQr: {
+            const std::string svg = party_queue::QrSvg();
+            if (svg.empty()) return Response(404, kText, "No phone can reach this PC", cors);
+            return Response(200, "image/svg+xml", svg, cors);
+        }
+        case Endpoint::kPartyApi:
+            // JSON only, as /rv/download: another site's page can't ask
+            if (!request.content_type.starts_with("application/json")) {
+                return Response(415, kText, "Send the request as JSON", cors);
+            }
+            return Response(200, "application/json", party_queue::Api(request.body, client), cors);
+        default:
+            return Response(200, kHtml, kPartyPage, cors);
+    }
+}
+
+// `client`: the address it came from
+std::string Handle(const Request& request, const std::string& client) {
     const bool cors = REXCVAR_GET(http_allow_cors);
     const Route route = MatchRoute(request.target);
     // POST for what changes things beyond the game, GET for the rest
     const bool post = route.endpoint == Endpoint::kRvDownload || route.endpoint == Endpoint::kRvCheck ||
-                      route.endpoint == Endpoint::kSetAside || route.endpoint == Endpoint::kPutBack;
+                      route.endpoint == Endpoint::kSetAside || route.endpoint == Endpoint::kPutBack ||
+                      route.endpoint == Endpoint::kPartyApi;
     if (request.method != (post ? "POST" : "GET")) {
         return Response(405, kText, post ? "Only POST is supported" : "Only GET is supported", cors);
+    }
+    if (HostsOnly(route.endpoint) && party_queue::On() && !client.starts_with("127.")) {
+        return Response(403, kText, "Off while the party queue is on: ask the host", cors);
     }
     const bool rhythmverse = route.endpoint == Endpoint::kRvSearch ||
                              route.endpoint == Endpoint::kRvDownload ||
@@ -606,7 +655,20 @@ std::string Handle(const Request& request) {
     }
 
     switch (route.endpoint) {
-        case Endpoint::kIndex: {
+        case Endpoint::kPartyPage:
+        case Endpoint::kPartyHost:
+        case Endpoint::kPartyBoard:
+        case Endpoint::kPartyApi:
+        case Endpoint::kPartyScript:
+        case Endpoint::kPartyStyle:
+        case Endpoint::kPartySongs:
+        case Endpoint::kPartyQr:
+            return Party(request, route.endpoint, client, cors);
+        case Endpoint::kIndex:
+            // what the QR code in the Music Library opens
+            if (party_queue::On()) return Party(request, Endpoint::kPartyPage, client, cors);
+            [[fallthrough]];
+        case Endpoint::kLibrary: {
             // a page of the user's own at game:\ replaces band3's, as it does RB3E's
             if (auto page = ReadGameFile("rb3e_index.html")) {
                 return Response(200, "text/html; charset=utf-8", *page, cors);
@@ -834,7 +896,7 @@ public:
         setsockopt(listener_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
         if (bind(listener_, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 ||
-            listen(listener_, 8) != 0) {
+            listen(listener_, kBacklog) != 0) {
             REXLOG_WARN("Web server: port {} is in use or unavailable, the server is off", port);
             CloseSocket(listener_);
             listener_ = kNoSocket;
@@ -919,14 +981,18 @@ private:
                     continue;
                 }
             }
-            socket_t client = accept(listener_, nullptr, nullptr);
+            sockaddr_in from{};
+            socklen_t from_size = sizeof(from);
+            socket_t client = accept(listener_, reinterpret_cast<sockaddr*>(&from), &from_size);
             if (client == kNoSocket) continue;
+            char address[INET_ADDRSTRLEN] = "";
+            inet_ntop(AF_INET, &from.sin_addr, address, sizeof(address));
             {
                 std::lock_guard lock(clients_mutex_);
                 clients_++;
             }
-            std::thread([this, client] {
-                Serve(client);
+            std::thread([this, client, address = std::string(address)] {
+                Serve(client, address);
                 CloseSocket(client);
                 // notified under the lock, so Stop can't return (and the
                 // server go) before this thread is done with it
@@ -938,7 +1004,7 @@ private:
     }
 
     // one request per connection, as RB3E serves them
-    void Serve(socket_t client) {
+    void Serve(socket_t client, const std::string& address) {
         SetTimeouts(client);
         std::string head;
         while (head.find("\r\n\r\n") == std::string::npos) {
@@ -973,7 +1039,7 @@ private:
             ServeStream(client);
             return;
         }
-        SendAll(client, Handle(*request));
+        SendAll(client, Handle(*request, address));
     }
 
     // /live/events: this connection's thread writes the stream until the

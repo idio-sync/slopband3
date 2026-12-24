@@ -427,6 +427,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `http_address`<br>Who can reach it | `0.0.0.0` | text; `0.0.0.0` Your network, `127.0.0.1` This PC only | Address the web server listens on: 0.0.0.0 for the local network, 127.0.0.1 for this PC only *Applies at the next start.* |
 | `http_allow_scripts`<br>Scripts from the page | `false` | `true`, `false` | Let the web server's /execute run DTA scripts sent to it. Anyone on the local network could then run any script in the game |
 
+### Party queue
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
+| `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
+
 ### Scrobbling
 
 | Setting | Default | Takes | What it does |

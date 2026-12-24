@@ -87,6 +87,7 @@
 #include "Hooks/head_to_head_gauge_dialog.h"
 #include "Hooks/profile_xam.h"
 #include "Net/http_server.h"
+#include "Party/party.h"
 #include "Net/song_pick_qr.h"
 #include "Net/update_notice.h"
 #include "Net/update_startup.h"
@@ -689,6 +690,8 @@ class Band3App : public rex::ReXApp {
     band3::gpu_clock_watch::Start();
     // before the web server, which serves it
     band3::history::OpenForGame();
+    // before it too: the party queue, which it serves
+    band3::party_queue::Start(path_defaults_.config_path);
     band3::http::StartServer();
     // the game's own Quit (its exit DTA function) closes band3 as the
     // window's close button does, as the harness's quit does
@@ -715,6 +718,8 @@ class Band3App : public rex::ReXApp {
     // Closing the window doesn't come here: the SDK exits the process at once
     band3::online::Stop();
     band3::http::StopServer();
+    // after it: what it's waiting on the game for has been given up
+    band3::party_queue::Stop();
     band3::test::StopServer();
     for (const band3::launcher::Band3Bind& bind : band3::launcher::kBand3Binds)
       rex::ui::UnregisterBind(bind.name);

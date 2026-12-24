@@ -13,6 +13,7 @@
 #include "src/Input/instruments.h"
 #include "src/Input/pro_instrument_status.h"
 #include "src/Input/xinput_state.h"
+#include "src/Party/party_input.h"
 
 // Pro Keys and Pro Guitar. RB3 reads a keytar's keys and a pro guitar's frets
 // and strings from 16 bytes of each pad's JoypadData, which it fills through
@@ -100,6 +101,8 @@ void FillProData(PPCContext& ctx, uint8_t* base, uint8_t subtype) {
                          game_type, nullptr);
             continue;
         }
+        // host mode's hold on the menus, as on the pads the game reads
+        band3::party_queue::FilterPad(state);
         ProData data = EncodeProData(LoadGamepad(state.gamepad));
         AddProExtra(pad, data);
         std::memcpy(REX_RAW_ADDR(pad_data + kJoypadData_ProData), data.data(), data.size());

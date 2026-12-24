@@ -60,13 +60,15 @@ uint32_t Load32(uint8_t* base, uint32_t addr) {
 
 }
 
-// the screen up is a song being played (input::GameplayScreen)
-bool OnGameplayScreen(uint8_t* base) {
+std::string_view CurrentScreen(uint8_t* base) {
     const uint32_t screen = Load32(base, kTheBandUI + kBandUI_CurrentScreen);
     const uint32_t name = screen ? Load32(base, screen + kUIScreen_Name) : 0;
-    if (!name) return false;
-    return input::GameplayScreen(rex::memory::GuestPtr<const char*>(base, name));
+    if (!name) return {};
+    return rex::memory::GuestPtr<const char*>(base, name);
 }
+
+// the screen up is a song being played (input::GameplayScreen)
+bool OnGameplayScreen(uint8_t* base) { return input::GameplayScreen(CurrentScreen(base)); }
 
 void Pause() {
     std::lock_guard<std::mutex> lock(State().mutex);

@@ -298,6 +298,44 @@ replaces band3's page. **Scripts from the page**
 then do. **Other sites (CORS)** (`http_allow_cors`) is for pages served from elsewhere. Every
 endpoint: [internals](dev/integrations-internals.md#web-api).
 
+### Party queue
+
+For a party: guests scan a QR code, ask for songs and sign up for instruments, and you run the
+night from your own phone.
+
+1. Turn on **Web song browser** and **Party queue** (`http_enabled`, `party_queue`, Settings >
+   Other Apps), and restart if the browser was off.
+2. The Music Library's QR code now opens the guests' page. For a second screen, open `/board`
+   at the same address: what's playing, who's next and a big code.
+3. Open `/host` on your phone and sign in with the **Host PIN** from the same settings.
+
+**Turns.** The next song is from whoever has gone longest without one, so five requests in a row
+spread out as others ask. A guest signed up for the same instrument on several songs can lose the
+later ones to someone with fewer. Their own requests, the next song and your choices are never
+taken. Each guest can have three songs waiting. All of it can be changed on the host page.
+
+**The host page** starts the next song (it leaves the results, finds the song and picks it),
+pauses, sets the volume and venue, reorders and removes songs, puts anyone on any instrument, adds
+people without a phone and blocks guests. **Start the next song by itself** does without you
+between songs.
+
+**Locked menus.** Signing in as the host locks the menus. Instruments and pads then work during a
+song, except Start, and for choosing a part and difficulty, but nowhere else. **Remote** on the
+host page presses the menus' buttons instead, as any connected player. The mouse still works.
+Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
+does too.
+
+Before guests arrive:
+
+- Join every instrument to the band before you sign in as the host. Once the menus are locked,
+  a new player needs Start pressed for them on the Remote.
+- Consider turning on No Fail: a failed song stops at a menu only you can work.
+- Start one song from the host page and let it end, so you know it works with your setup. If a
+  press doesn't take, set **Press as** on the Remote to a player who's in the band.
+
+While it's on, guests' phones can't use the song browser's Select, RhythmVerse downloads or
+scripts; this PC still can, at `/library`. The queue is kept if band3 restarts within 12 hours.
+
 ### Score history
 
 With **Score history** (`score_history`) on, the default, band3 keeps each player's results

@@ -193,6 +193,27 @@ Served only on your network, for `/karaoke` and other pages:
 | `/lyrics?shortname=` | the song's lyrics from its MIDI file: `{"shortname", "parts": [{"part": "lead" \| "harm1" \| "harm2" \| "harm3", "lines": [{"start_ms", "end_ms", "overdrive", "syllables": [{"start_ms", "end_ms", "text", "join", "spoken"}]}]}]}` (`overdrive`: an overdrive phrase covers the line, PART VOCALS' for the lead, HARM1's for the harmonies); 404 for a song without vocals, 503 while the game is busy |
 | `/live/events` | server-sent events: `state` (`screen`, `in_game`, `paused`, `song` {`shortname`, `title`, `artist`, `length_ms`} or null, `vocals` `none` \| `lead` \| `harmonies`, `band`: four slots, each null or {`part` (as `/song_details` names parts), `difficulty` as the game gives it, 0 easy to 3 expert}) whenever it changes, and `clock` (`song_ms`, the game's song clock; `score`, the band's) four times a second during a song. Four streams at once: a fifth takes the place of the one open longest (a device asleep can keep its connection open), which gets `evicted` and stops; its page offers a tap to follow the game again |
 
+### Party queue endpoints
+
+`src/Party` has the queue. `party_queue` (whose turn, sign-ups), `menu_lock` (what the
+instruments may press), `autopilot` (starting a song) and `party_api` (the pages' JSON) are apart
+from the game and unit tested; `party` and `party_input` join them to it. The input filter is in
+the game's `XInputGetState` (`src/Hooks/input_lock.cpp`), before band3 adds presses of its own,
+and in the pro instruments' data (`src/Hooks/pro_instruments.cpp`).
+
+| Request | Answer |
+|---|---|
+| `/party`, `/host`, `/board` | the guests', the host's and a TV's page; `/` is the guests' while `party_queue` is on, and `/library` always the song browser |
+| `POST /party/api` `{"do": ..., "me": ..., "host": ...}` | `{"ok", "error", "token", "state"}`. `me` and `host` are the tokens `join` and `login` gave. `src/Party/party_api.cpp` has each `do`; the ones starting `host_` need the host's token |
+| `/party/songs` | the songs as short rows: shortname, title, artist, genre, year, seconds, and the tiers of guitar, bass, drums, keys, vocals and the two harmonies (-1 without) |
+| `/party/qr.svg` | the guests' page's address as a QR code |
+
+These are 404 with `party_queue` off. With it on, `/jump`, `/execute`, `/rv/download`,
+`/rv/check`, `/library/set_aside` and `/library/put_back` answer only this PC.
+
+`tools/party_preview.py` serves the pages without the game, over `tools/party_sim`: the real
+queue with a pretend game that plays through its songs. The host PIN there is 1234.
+
 ### Working on the page
 
 The page is `web/library.html`, which band3 builds in. `python tools/web_preview.py` serves it

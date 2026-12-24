@@ -977,6 +977,16 @@ REXCVAR_DEFINE_BOOL(http_qr_code, true, "Band3/Online",
     "Show a QR code for the web page, and its address, at the top of the Music Library, so a "
     "phone can open it by scanning the screen");
 
+// The party queue (src/Party/party.h), served by the web server
+REXCVAR_DEFINE_BOOL(party_queue, false, "Band3/Online",
+    "Run a party's songs from phones: the web server's page becomes one where guests ask for "
+    "songs and sign up for instruments, taking turns, and /host is the host's, with the queue, "
+    "the game and a switch that keeps the instruments out of the menus. Needs http_enabled");
+
+REXCVAR_DEFINE_STRING(party_host_pin, "", "Band3/Online",
+    "The PIN the party queue's host page asks for. Empty, band3 makes one the first time "
+    "party_queue is on. Changing it signs every host out");
+
 // Home Assistant (src/Net/home_assistant.h): a host or a webhook URL turns it on
 REXCVAR_DEFINE_STRING(ha_mqtt_host, "", "Band3/Online",
     "Home Assistant's MQTT broker (host name or address), which band3 tells the song, score, "

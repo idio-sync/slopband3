@@ -15,6 +15,7 @@
 #include "src/Input/mouse_menus_driver.h"
 #include "src/Input/ui_round_trip.h"
 #include "src/Input/xinput_state.h"
+#include "src/Party/party_input.h"
 
 // Serializes the game's calls into the SDK's input system (see input_lock.h).
 // These are the only guest functions that call XamInputGetState,
@@ -90,7 +91,9 @@ UiRoundTripStats GetUiRoundTripStats(bool reset) {
 // The mouse's menu presses join the lowest connected player's here
 // (mouse_menus_driver.h), and the pause menu's Start the player it's for
 // (song_pause.h). song_pause goes first: it says whether a song is on the
-// screen, which the mouse's presses stop for.
+// screen, which the mouse's presses stop for. Before either, the party queue's
+// host mode takes out what the instruments may not press (party_input.h), so
+// it never holds up band3's own presses.
 extern "C" void __imp__rex_sub_8283FB80(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(rex_sub_8283FB80) {
     const uint32_t user = ctx.r3.u32;
@@ -103,6 +106,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     if (ctx.r3.u32 == 0 && state) {
         read = reinterpret_cast<rex::input::X_INPUT_STATE*>(base + state);
     }
+    band3::party_queue::OnPadRead(user, read, base);
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);
     std::optional<uint16_t> buttons;

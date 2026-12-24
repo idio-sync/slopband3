@@ -17,6 +17,9 @@
 
 REX_EXTERN(Object__Find_UIPanel_);
 REX_EXTERN(MusicLibrary__TryToSetHighlight);
+REX_EXTERN(MusicLibrary__ResetFilters);
+REX_EXTERN(MusicLibrary__SetSort);
+REX_EXTERN(MusicLibrary__GetMakingSetlist);
 
 namespace band3::http::game {
 
@@ -28,6 +31,14 @@ constexpr uint32_t kMainDirPtr = 0x82E054B8;          // ObjectDir::sMainDir
 
 // struct offsets
 constexpr uint32_t kUIPanel_IsUp = 0x20;
+
+// MusicLibrary's highlighted item, its Symbol and SongNodeType; its sort, and
+// the last sort of songs rather than setlists (rb3-xenon meta_band/MusicLibrary.cpp:
+// TryToSetHighlight falls back to random_song, and SetSort keeps both sorts)
+constexpr uint32_t kLibrary_HighlightToken = 0xF4;
+constexpr uint32_t kLibrary_HighlightType = 0xF8;
+constexpr uint32_t kLibrary_Sort = 0xFC;
+constexpr uint32_t kLibrary_SongSort = 0x100;
 
 // MusicLibrary's SongNodeType for a song (2 is an artist or origin heading,
 // 3 an album)
@@ -123,6 +134,40 @@ JumpResult JumpToSong(PPCContext& ctx, uint8_t* base, const std::string& shortna
     call.r6.u64 = 1;
     MusicLibrary__TryToSetHighlight(call, base);
     return JumpResult::kJumped;
+}
+
+HighlightResult HighlightSong(PPCContext& ctx, uint8_t* base, const std::string& shortname,
+                              bool clear_filters) {
+    switch (JumpToSong(ctx, base, shortname)) {
+        case JumpResult::kNotInLibrary: return HighlightResult::kNotInLibrary;
+        case JumpResult::kUnknownSong: return HighlightResult::kUnknownSong;
+        case JumpResult::kJumped: break;
+    }
+    const uint32_t library = Load32(base, kTheMusicLibraryPtr);
+    PPCContext call = CallContext(ctx, 0x400);
+    call.r3.u64 = library;
+    call.r4.u64 = 0;
+    MusicLibrary__GetMakingSetlist(call, base);
+    if (call.r3.u32 & 0xFF) return HighlightResult::kSetlist;
+
+    const uint32_t token = Load32(base, library + kLibrary_HighlightToken);
+    if (token && Load32(base, library + kLibrary_HighlightType) == kSongNode &&
+        shortname == rex::memory::GuestPtr<const char*>(base, token)) {
+        return HighlightResult::kHighlighted;
+    }
+    if (clear_filters) {
+        const uint32_t song_sort = Load32(base, library + kLibrary_SongSort);
+        if (Load32(base, library + kLibrary_Sort) != song_sort) {
+            call = CallContext(ctx, 0x400);
+            call.r3.u64 = library;
+            call.r4.u64 = song_sort;
+            MusicLibrary__SetSort(call, base);
+        }
+        call = CallContext(ctx, 0x400);
+        call.r3.u64 = library;
+        MusicLibrary__ResetFilters(call, base);
+    }
+    return HighlightResult::kHidden;
 }
 
 std::optional<std::string> AlbumArtFile(PPCContext& ctx, uint8_t* base,

@@ -52,6 +52,27 @@ std::optional<Modules> Encode(const std::string& text, int quiet) {
     }
 }
 
+std::string Svg(const Modules& modules) {
+    const std::string size = std::to_string(modules.size);
+    std::string out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + size + " " + size +
+                      "\" shape-rendering=\"crispEdges\"><path fill=\"#fff\" d=\"M0 0h" + size + "v" + size +
+                      "H0z\"/><path d=\"";
+    for (int y = 0; y < modules.size; y++) {
+        for (int x = 0; x < modules.size;) {
+            int end = x;
+            while (end < modules.size && modules.Dark(end, y)) end++;
+            if (end == x) {
+                x++;
+                continue;
+            }
+            const std::string run = std::to_string(end - x);
+            out += "M" + std::to_string(x) + " " + std::to_string(y) + "h" + run + "v1h-" + run + "z";
+            x = end;
+        }
+    }
+    return out + "\"/></svg>";
+}
+
 Rect GameFrame(uint32_t window_w, uint32_t window_h, bool letterbox) {
     const render::ImageRect r = render::LetterboxRect(window_w, window_h, letterbox);
     return {float(r.x), float(r.y), float(r.w), float(r.h)};

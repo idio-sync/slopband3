@@ -79,6 +79,9 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 - A web page for your phone: browse the library, queue the next song, see score history, and
   download custom songs from [RhythmVerse](https://rhythmverse.co) without a restart
 - Song requests from a Discord server
+- A [party queue](docs/integrations.md#party-queue): guests scan a QR code to ask for songs and
+  sign up for instruments, and you host from your phone, with the instruments locked out of the
+  menus
 - A karaoke web page you can pull up on a second screen, tablet, etc.
 - Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Home Assistant integrations
 

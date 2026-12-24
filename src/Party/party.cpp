@@ -1,0 +1,451 @@
+#include "party.h"
+#include <rex/cvar.h>
+#include <rex/filesystem.h>
+#include <rex/logging.h>
+#include <rex/runtime.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <ctime>
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <system_error>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "party_api.h"
+#include "party_input.h"
+#include "src/Audio/master_volume.h"
+#include "src/Hooks/song_pause.h"
+#include "src/Launcher/config_file.h"
+#include "src/Lights/hotspot.h"
+#include "src/Net/ha_commands.h"
+#include "src/Net/http_game.h"
+#include "src/Net/http_server.h"
+#include "src/Net/local_address.h"
+#include "src/Net/song_pick_qr_model.h"
+#include "src/Test/game_state.h"
+#include "src/notices.h"
+#include "src/settings.h"
+
+namespace band3::party_queue {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+constexpr char kFile[] = "party_queue.json";
+constexpr auto kTick = std::chrono::milliseconds(100);
+constexpr auto kSaveEvery = std::chrono::seconds(1);
+// how often the game's songs are checked for new ones, never during a song
+constexpr auto kSongsEvery = std::chrono::seconds(30);
+constexpr auto kSongsRetry = std::chrono::seconds(3);
+constexpr auto kUrlEvery = std::chrono::seconds(5);
+// a frame reads this many songs' details
+constexpr size_t kSongsChunk = 50;
+// a queue saved longer ago than this was another night's
+constexpr auto kSameParty = std::chrono::hours(12);
+
+int64_t UnixNow() { return static_cast<int64_t>(std::time(nullptr)); }
+
+class GameControl final : public Party::Control {
+public:
+    bool Press(int player, uint16_t buttons) override { return PressRemote(player, buttons); }
+    void Pause() override { song_pause::Pause(); }
+    void Resume() override { song_pause::ResumeAny(); }
+    void SetVolume(int percent) override { audio::SetVolume(percent); }
+    void SetMuted(bool muted) override { audio::SetMuted(muted); }
+    bool SetVenue(const std::string& venue) override {
+        const auto value = ha::VenueValue(venue);
+        if (!value) return false;
+        settings::SetSessionVenue(*value);
+        return true;
+    }
+    std::string NewToken() override {
+        static constexpr char kHex[] = "0123456789abcdef";
+        std::random_device random;
+        std::string out;
+        for (int i = 0; i < 4; i++) {
+            const uint32_t bits = random();
+            for (int shift = 0; shift < 32; shift += 4) out += kHex[(bits >> shift) & 15];
+        }
+        return out;
+    }
+    void Announce(const std::string& title, const std::string& line, const std::string& detail) override {
+        notices::Notice notice;
+        notice.key = "party_queue";
+        notice.title = title;
+        notice.line = line;
+        notice.detail = detail;
+        notices::Post(std::move(notice));
+    }
+};
+
+// The autopilot's hands on the game. A song is selected on the game thread, on
+// a thread that waits for it, so the queue never waits with it.
+class PilotGame final : public Autopilot::Game {
+public:
+    explicit PilotGame(const Party& party) : party_(party) {}
+
+    Select SelectSong(const std::string& shortname) override {
+        if (pending_) {
+            if (!pending_->done.load(std::memory_order_acquire)) return Select::kBusy;
+            const auto answer = std::exchange(pending_, nullptr);
+            if (answer->shortname == shortname) return answer->result;
+        }
+        const auto now = Clock::now();
+        // taking the list's filters off rebuilds it, so not on every try
+        const bool clear = !cleared_ || now - *cleared_ > std::chrono::seconds(8);
+        if (clear) cleared_ = now;
+        auto job = std::make_shared<Job>();
+        job->shortname = shortname;
+        pending_ = job;
+        std::thread([job, clear] {
+            http::game::HighlightResult result = http::game::HighlightResult::kNotInLibrary;
+            const bool ran = http::RunOnGameThreadAndWait([&](PPCContext& ctx, uint8_t* base) {
+                result = http::game::HighlightSong(ctx, base, job->shortname, clear);
+            });
+            job->result = !ran ? Select::kNotInLibrary : Map(result);
+            job->done.store(true, std::memory_order_release);
+        }).detach();
+        return Select::kBusy;
+    }
+    bool PressGreen() override {
+        return PressRemote(party_.Settings().menu_player, input::xbox::kButtonA);
+    }
+
+private:
+    struct Job {
+        std::string shortname;
+        Select result = Select::kBusy;
+        std::atomic<bool> done{false};
+    };
+    static Select Map(http::game::HighlightResult result) {
+        using R = http::game::HighlightResult;
+        switch (result) {
+            case R::kHighlighted: return Select::kHighlighted;
+            case R::kUnknownSong: return Select::kUnknownSong;
+            case R::kHidden: return Select::kHidden;
+            case R::kSetlist: return Select::kSetlist;
+            case R::kNotInLibrary: break;
+        }
+        return Select::kNotInLibrary;
+    }
+
+    const Party& party_;
+    std::shared_ptr<Job> pending_;
+    std::optional<Clock::time_point> cleared_;
+};
+
+// never destroyed: closing the window ends the process with the thread and
+// requests still running
+struct Runtime {
+    std::mutex mutex;  // party, pilot
+    GameControl control;
+    Party party{control};
+    PilotGame pilot{party};
+
+    fs::path config_path;
+    std::thread thread;
+    std::mutex wake_mutex;
+    std::condition_variable wake;
+    bool stopping = false;
+
+    std::mutex url_mutex;
+    std::string url;
+};
+
+Runtime& Rt() {
+    static auto* runtime = new Runtime;
+    return *runtime;
+}
+
+fs::path FilePath() {
+    const auto* runtime = rex::Runtime::instance();
+    return (runtime ? runtime->user_data_root() : fs::path()) / kFile;
+}
+
+void Load(Runtime& rt) {
+    std::error_code ec;
+    const fs::path path = FilePath();
+    const auto written = fs::last_write_time(path, ec);
+    if (ec) return;
+    std::ifstream file(path, std::ios::binary);
+    std::ostringstream text;
+    text << file.rdbuf();
+    const bool same = fs::file_time_type::clock::now() - written < kSameParty;
+    std::lock_guard lock(rt.mutex);
+    if (!rt.party.Load(text.str(), same)) {
+        REXLOG_WARN("Party queue: {} isn't one band3 can read, starting with an empty queue", rex::path_to_utf8(path));
+    } else if (same) {
+        REXLOG_INFO("Party queue: {} song(s) and {} guest(s) kept from before", rt.party.TheQueue().Size(),
+                    rt.party.TheQueue().Guests().size());
+    }
+}
+
+bool Write(const std::string& text) {
+    const fs::path path = FilePath();
+    fs::path temp = path;
+    temp += ".partial";
+    {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        file << text;
+        file.flush();
+        if (!file) return false;
+    }
+    std::error_code ec;
+    fs::rename(temp, path, ec);
+    return !ec;
+}
+
+// party_host_pin, made and saved the first time: six digits, for a phone's
+// number pad
+std::string HostPin(Runtime& rt) {
+    std::string pin = REXCVAR_GET(party_host_pin);
+    if (!pin.empty()) return pin;
+    std::random_device random;
+    std::uniform_int_distribution<int> digit(0, 9);
+    for (int i = 0; i < 6; i++) pin += static_cast<char>('0' + digit(random));
+    rex::cvar::SetFlagByName("party_host_pin", pin);
+    if (!rt.config_path.empty()) {
+        const launcher::ConfigEdit edits[] = {{"party_host_pin", launcher::ConfigValue(pin)}};
+        const auto saved = launcher::SaveConfigFile(rt.config_path, edits);
+        if (!saved.ok) REXLOG_WARN("Party queue: couldn't save the host PIN: {}", saved.error);
+    }
+    REXLOG_INFO("Party queue: made a host PIN: it's in Settings > Other Apps > Party queue");
+    return pin;
+}
+
+// where a phone opens the page, as the Music Library's QR code has it
+std::string FindUrl() {
+    const auto listening = http::ListeningOn();
+    if (!listening) return {};
+    const lights::hotspot::Status hotspot = lights::hotspot::Current();
+    std::string local;
+    if (listening->address == "0.0.0.0") {
+        local = lights::hotspot::PhonesCanJoin(hotspot) ? hotspot.address : net::LocalAddress();
+    }
+    return song_pick_qr::PageUrl(listening->address, local, listening->port);
+}
+
+GameView View(const std::string& url) {
+    const test::GameStateSnapshot game = test::GameState::Get().Snapshot();
+    GameView view;
+    view.screen = game.screen;
+    view.in_game = game.in_game;
+    view.paused = game.paused;
+    view.shortname = game.song_shortname;
+    view.title = game.song_name;
+    view.artist = game.song_artist;
+    view.position_ms = game.song_ms;
+    view.length_ms = game.song_length_ms;
+    view.score = game.score;
+    view.controllers = ConnectedPads();
+    view.volume = audio::Volume();
+    view.muted = audio::Muted();
+    view.venue = ha::VenueLabel(settings::ForcedVenue());
+    for (const auto& venue : ha::kVenueOptions) view.venues.emplace_back(venue.label);
+    view.url = url;
+    return view;
+}
+
+// the game's songs, a few a frame; nullopt while the game is busy, or when
+// they're the ones in `ids` already
+std::optional<std::vector<CatalogSong>> ReadSongs(std::vector<int32_t>& ids) {
+    std::vector<int32_t> now;
+    if (!http::RunOnGameThreadAndWait(
+            [&now](PPCContext& ctx, uint8_t* base) { now = http::game::RankedIds(ctx, base); })) {
+        return std::nullopt;
+    }
+    if (now.empty() || now == ids) return std::nullopt;
+    std::vector<CatalogSong> songs;
+    songs.reserve(now.size());
+    for (size_t at = 0; at < now.size(); at += kSongsChunk) {
+        const size_t end = std::min(at + kSongsChunk, now.size());
+        if (!http::RunOnGameThreadAndWait([&](PPCContext& ctx, uint8_t* base) {
+                for (size_t i = at; i < end; i++) {
+                    const auto info = http::game::Song(ctx, base, now[i]);
+                    auto details = http::game::Details(ctx, base, {now[i]});
+                    if (!info || details.empty()) continue;
+                    CatalogSong song;
+                    song.song.shortname = http::ToUtf8(info->shortname);
+                    song.song.title = http::ToUtf8(info->title);
+                    song.song.artist = http::ToUtf8(info->artist);
+                    song.song.length_ms = details[0].length_ms;
+                    song.genre = http::ToUtf8(details[0].genre);
+                    song.year = details[0].year;
+                    SetParts(song, details[0].tiers, details[0].vocal_parts);
+                    songs.push_back(std::move(song));
+                }
+            })) {
+            return std::nullopt;
+        }
+    }
+    ids = std::move(now);
+    return songs;
+}
+
+// Reading the songs waits on the game, so it has a thread of its own
+void SongsThread(Runtime& rt) {
+    std::vector<int32_t> ids;
+    auto wait = [&](std::chrono::milliseconds time) {
+        std::unique_lock lock(rt.wake_mutex);
+        return !rt.wake.wait_for(lock, time, [&] { return rt.stopping; });
+    };
+    auto next = kSongsRetry;
+    while (wait(next)) {
+        next = kSongsRetry;
+        if (!On()) continue;
+        // a song is no time to read thousands, but once with none there's no queue
+        if (!ids.empty() && test::GameState::Get().InGame()) continue;
+        if (auto songs = ReadSongs(ids)) {
+            REXLOG_INFO("Party queue: {} songs to ask for", songs->size());
+            std::lock_guard lock(rt.mutex);
+            rt.party.SetCatalog(std::move(*songs));
+        }
+        if (!ids.empty()) next = kSongsEvery;
+    }
+}
+
+void Run(Runtime& rt) {
+    std::thread songs([&rt] { SongsThread(rt); });
+    uint64_t saved = 0;
+    Clock::time_point last_save{}, last_url{};
+    bool first = true, on_before = false, warned = false;
+    {
+        std::lock_guard lock(rt.mutex);
+        saved = rt.party.Revision();
+    }
+    const auto save = [&] {
+        std::string text;
+        uint64_t revision;
+        {
+            std::lock_guard lock(rt.mutex);
+            revision = rt.party.Revision();
+            if (revision == saved) return;
+            text = rt.party.Save();
+        }
+        if (Write(text)) {
+            saved = revision;
+            warned = false;
+        } else if (!warned) {
+            warned = true;
+            REXLOG_WARN("Party queue: couldn't write {}", rex::path_to_utf8(FilePath()));
+        }
+    };
+    while (true) {
+        {
+            std::unique_lock lock(rt.wake_mutex);
+            if (rt.wake.wait_for(lock, kTick, [&] { return rt.stopping; })) break;
+        }
+        const bool on = On();
+        if (on != on_before) {
+            on_before = on;
+            REXLOG_INFO("Party queue: {}", on ? "on" : "off");
+        }
+        if (!on) {
+            // switching it off in the settings always gives the menus back
+            SetLockRules({});
+            continue;
+        }
+        const auto now = Clock::now();
+        if (first || now - last_url >= kUrlEvery) {
+            first = false;
+            last_url = now;
+            const std::string url = FindUrl();
+            std::lock_guard lock(rt.url_mutex);
+            rt.url = url;
+        }
+        std::string url;
+        {
+            std::lock_guard lock(rt.url_mutex);
+            url = rt.url;
+        }
+        const std::string pin = HostPin(rt);
+        const GameView view = View(url);
+        {
+            std::lock_guard lock(rt.mutex);
+            rt.party.SetPin(pin);
+            rt.party.Tick(view, rt.pilot, UnixNow(), now);
+            LockRules rules = rt.party.Settings().lock;
+            // no host's page to press the buttons from: never a hold
+            if (!http::ListeningOn()) rules.lock = false;
+            SetLockRules(rules);
+        }
+        if (now - last_save >= kSaveEvery) {
+            last_save = now;
+            save();
+        }
+    }
+    save();
+    SetLockRules({});
+    songs.join();
+}
+
+}  // namespace
+
+bool On() { return REXCVAR_GET(party_queue) && http::Enabled(); }
+
+void Start(const fs::path& config_path) {
+    // nothing to serve it: party_queue applies at once, http_enabled at a start
+    if (!http::Enabled()) {
+        if (REXCVAR_GET(party_queue)) {
+            REXLOG_WARN("Party queue: it needs the Web song browser (http_enabled) on, then a restart");
+        }
+        return;
+    }
+    Runtime& rt = Rt();
+    if (rt.thread.joinable()) return;
+    rt.config_path = config_path;
+    rt.stopping = false;
+    Load(rt);
+    rt.thread = std::thread([&rt] { Run(rt); });
+}
+
+void Stop() {
+    Runtime& rt = Rt();
+    if (!rt.thread.joinable()) return;
+    {
+        std::lock_guard lock(rt.wake_mutex);
+        rt.stopping = true;
+    }
+    rt.wake.notify_all();
+    rt.thread.join();
+}
+
+std::string Api(std::string_view body, const std::string& client) {
+    Runtime& rt = Rt();
+    std::lock_guard lock(rt.mutex);
+    std::string reply = rt.party.Call(body, client, UnixNow(), Clock::now());
+    // the lock follows the host's switch at once
+    LockRules rules = rt.party.Settings().lock;
+    if (!On()) rules.lock = false;
+    SetLockRules(rules);
+    return reply;
+}
+
+std::shared_ptr<const std::string> SongsJson() {
+    Runtime& rt = Rt();
+    std::lock_guard lock(rt.mutex);
+    return rt.party.CatalogJson();
+}
+
+std::string QrSvg() {
+    Runtime& rt = Rt();
+    std::string url;
+    {
+        std::lock_guard lock(rt.url_mutex);
+        url = rt.url;
+    }
+    if (url.empty()) return {};
+    const auto code = song_pick_qr::Encode(url, song_pick_qr::kQuiet);
+    return code ? song_pick_qr::Svg(*code) : std::string();
+}
+
+}  // namespace band3::party_queue

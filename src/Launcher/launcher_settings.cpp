@@ -277,6 +277,7 @@ constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
 constexpr Condition kWithHttp{"http_enabled", "true"};
+constexpr Condition kWithPartyQueue{"party_queue", "true"};
 constexpr Condition kWithLastfm{"lastfm_enabled", "true"};
 constexpr Condition kWithListenBrainz{"listenbrainz_enabled", "true"};
 constexpr Condition kWithEvents{"events_enabled", "true"};
@@ -1113,6 +1114,15 @@ constexpr Setting kSettings[] = {
      .note = "Only on a network you trust",
      .about = "Lets the page run scripts in the game. Anyone on your network could then run "
               "any script."},
+    {.cvar = "party_queue", .category = kOtherApps, .section = "Party queue",
+     .label = "Party queue", .widget = kCheckbox, .shown_when = kWithHttp,
+     .about = "Guests scan a QR code, ask for songs and sign up for instruments, and songs take "
+              "turns between them. You run it from the host page: add /host to the web page's "
+              "address. While you're signed in there, the instruments can't work the menus."},
+    {.cvar = "party_host_pin", .category = kOtherApps, .section = "Party queue",
+     .label = "Host PIN", .widget = kText, .shown_when = kWithPartyQueue,
+     .about = "What the host page asks for. band3 makes one when it's empty. Changing it signs "
+              "every host out."},
     {.cvar = "lastfm_enabled", .category = kOtherApps, .section = "Scrobbling",
      .label = "Last.fm", .widget = kCheckbox,
      .about = "Scrobbles the songs you play to Last.fm. Sign in below to let band3 scrobble to "

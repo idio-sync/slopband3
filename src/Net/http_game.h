@@ -31,6 +31,21 @@ enum class JumpResult { kJumped, kNotInLibrary, kUnknownSong };
 // highlights the song in the Music Library, when the song select panel is up
 JumpResult JumpToSong(PPCContext& ctx, uint8_t* base, const std::string& shortname);
 
+enum class HighlightResult {
+    kHighlighted,   // green would pick this song now
+    kNotInLibrary,
+    kUnknownSong,
+    kHidden,   // the list hasn't got it, as it's filtered or sorted
+    kSetlist,  // a setlist is being made, which green would add the song to
+};
+
+// JumpToSong, checked, for the party queue to press green after: a song the
+// list hides (the game highlights Random Song in its place) is kHidden.
+// `clear_filters` then leaves the setlists and takes the filters off, so the
+// next call can find it.
+HighlightResult HighlightSong(PPCContext& ctx, uint8_t* base, const std::string& shortname,
+                              bool clear_filters);
+
 // the song's album art as the game reads it for the Music Library (its
 // .png_xbox, album_art.h decodes it); nullopt when the song has none or no
 // song has this shortname

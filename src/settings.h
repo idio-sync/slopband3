@@ -197,6 +197,8 @@ REXCVAR_DECLARE(bool, http_allow_cors);
 REXCVAR_DECLARE(bool, http_allow_scripts);
 REXCVAR_DECLARE(bool, http_rhythmverse);
 REXCVAR_DECLARE(bool, http_qr_code);
+REXCVAR_DECLARE(bool, party_queue);
+REXCVAR_DECLARE(std::string, party_host_pin);
 REXCVAR_DECLARE(std::string, ha_mqtt_host);
 REXCVAR_DECLARE(int32_t, ha_mqtt_port);
 REXCVAR_DECLARE(std::string, ha_mqtt_username);

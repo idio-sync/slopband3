@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party host</title>
+<link rel="stylesheet" href="/party/style.css">
+<style>
+#start { font-size: 17px; min-height: 48px; }
+#volume { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.switch { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.switch input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+.switch .muted { display: block; }
+.field { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+.field > :first-child { flex: 1; min-width: 0; }
+.field input[type=number] { width: 76px; }
+.move { display: flex; gap: 4px; }
+.move button { width: 40px; padding: 0; }
+/* the remote, as a guitar's buttons are coloured */
+#pad { display: grid; grid-template-columns: repeat(3, minmax(56px, 84px)); gap: 8px; justify-content: center; margin: 16px 0; }
+#pad button { min-height: 56px; }
+#frets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#frets button { min-height: 56px; color: #fff; padding: 4px; }
+#frets [data-press=green] { background: #15803d; } #frets [data-press=red] { background: #b91c1c; }
+#frets [data-press=yellow] { background: #facc15; color: #1a1a1a; } #frets [data-press=blue] { background: #1d4ed8; }
+#qr { width: 200px; border-radius: 8px; display: block; }
+/* on a phone, the game's controls are the queue tab's */
+@media (max-width: 1099px) {
+  body:not([data-tab=queue]) #game { display: none; }
+}
+/* on a computer, the game beside the rest */
+@media (min-width: 1100px) {
+  .bar, main { max-width: 1180px; }
+  #host { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 24px; align-items: start; }
+  #game { position: sticky; top: 84px; }
+}
+</style>
+</head>
+<body data-tab="queue">
+<header id="top" hidden>
+  <div class="bar">
+    <h1>Party host</h1>
+    <a class="end muted" href="/party">Guests' page</a>
+  </div>
+  <div class="bar">
+    <div class="tabs">
+      <button type="button" data-tab="queue" aria-pressed="true">Queue</button>
+      <button type="button" data-tab="songs" aria-pressed="false">Add</button>
+      <button type="button" data-tab="guests" aria-pressed="false">Guests</button>
+      <button type="button" data-tab="remote" aria-pressed="false">Remote</button>
+      <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="offline" class="note bad" role="status" hidden></div>
+  <form id="login" class="panel" hidden>
+    <h1>Host PIN</h1>
+    <p class="muted">It's in band3's Settings, under Other Apps, Party queue. Press Escape in the game to open them. Signing in locks the menus: you work them from here.</p>
+    <div class="row">
+      <input id="pin" class="grow" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Host PIN" required>
+      <button>Sign in</button>
+    </div>
+  </form>
+  <div id="host" hidden>
+    <section id="game">
+      <div class="panel">
+        <div id="now"></div>
+        <div id="pilot" class="muted" role="status"></div>
+        <div class="row">
+          <button id="start" class="grow" type="button"></button>
+          <button id="stop" class="plain" type="button" hidden>Stop</button>
+        </div>
+        <div class="row">
+          <button id="pause" class="plain" type="button">Pause</button>
+          <button id="library" class="plain" type="button">Go to the song list</button>
+        </div>
+        <div class="row">
+          <label for="volume" class="muted">Volume</label>
+          <input id="volume" type="range" min="0" max="100" step="5">
+          <button id="mute" class="plain" type="button">Mute</button>
+        </div>
+        <label class="switch"><input id="lock" type="checkbox"><span><b>Lock the menus</b>
+          <span class="muted">Instruments only work for playing songs and choosing parts. The mouse still works.</span></span></label>
+      </div>
+    </section>
+    <div>
+      <section id="tab-queue">
+        <ul id="queue"></ul>
+        <div id="empty" class="empty">The queue is empty. Guests can scan the code under Settings, or add a song yourself.</div>
+        <div id="played"></div>
+      </section>
+      <section id="tab-songs" hidden></section>
+      <section id="tab-guests" hidden>
+        <form id="add-guest" class="row">
+          <input id="guest-name" class="grow" type="text" maxlength="40" aria-label="Someone without a phone" placeholder="Someone without a phone" required>
+          <button>Add</button>
+        </form>
+        <ul id="guests"></ul>
+        <div id="no-guests" class="empty">Nobody has joined yet.</div>
+      </section>
+      <section id="tab-remote" hidden>
+        <p class="muted">Presses the game's buttons for a player, even while the menus are locked. Someone new joining the band needs Start pressed as their player.</p>
+        <div class="field"><label for="player">Press as</label><select id="player"></select></div>
+        <div id="pad">
+          <span></span><button class="plain" data-press="up" type="button">Up</button><span></span>
+          <button class="plain" data-press="left" type="button">Left</button><span></span><button class="plain" data-press="right" type="button">Right</button>
+          <button class="plain" data-press="back" type="button">Back</button><button class="plain" data-press="down" type="button">Down</button><button class="plain" data-press="start" type="button">Start</button>
+        </div>
+        <div id="frets">
+          <button data-press="green" type="button">Green</button><button data-press="red" type="button">Red</button>
+          <button data-press="yellow" type="button">Yellow</button><button data-press="blue" type="button">Blue</button>
+        </div>
+        <p id="screen" class="muted" style="margin-top: 16px"></p>
+      </section>
+      <section id="tab-settings" hidden>
+        <h2 style="margin-top: 0">Invite people</h2>
+        <div id="no-url" class="muted">No phone can reach this PC. Check band3's Settings, Other Apps, Web song browser, Who can reach it.</div>
+        <div id="invite" hidden><img id="qr" alt="QR code for the guests' page"><p id="url"></p></div>
+        <p><a href="/board" target="_blank">Open the queue for a TV</a></p>
+        <h2>Queue</h2>
+        <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="open"><span>Guests can ask for songs and sign up</span></label>
+          <label class="switch"><input type="checkbox" data-set="fair"><span>Take turns
+            <span class="muted">Whoever has waited longest is next, and nobody keeps an instrument for song after song. Off, it's first come, first served.</span></span></label>
+          <label class="switch"><input type="checkbox" data-set="repeats"><span>Songs can be played again</span></label>
+          <label class="field"><span>Songs a guest can have waiting <span class="muted">(0 for no limit)</span></span><input type="number" min="0" max="99" data-set="max_requests"></label>
+          <label class="field"><span>Songs in a row a guest keeps an instrument for</span><input type="number" min="1" max="99" data-set="max_signups"></label>
+          <label class="field"><span>Players at once</span><input type="number" min="1" max="4" data-set="max_players"></label>
+          <div class="field"><span>Instruments you have</span></div>
+          <div id="parts" class="chips"></div>
+        </div>
+        <h2>Between songs</h2>
+        <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="auto_next"><span>Start the next song by itself</span></label>
+          <label class="field"><span>Seconds after the results show</span><input type="number" min="5" max="300" data-set="auto_delay"></label>
+        </div>
+        <h2>While the menus are locked</h2>
+        <div class="panel">
+          <label class="switch"><input type="checkbox" data-set="players_pick"><span>Players choose their own part and difficulty</span></label>
+          <label class="switch"><input type="checkbox" data-set="players_pause"><span>Players can pause a song
+            <span class="muted">You resume it from here</span></span></label>
+        </div>
+        <h2>Game</h2>
+        <div class="panel">
+          <div class="field"><label for="venue">Venue</label><select id="venue"></select></div>
+          <form id="announce" class="row"><input id="message" class="grow" type="text" maxlength="160" aria-label="A message for the game's screen" placeholder="A message for the game's screen" required><button>Show</button></form>
+        </div>
+        <h2>Start over</h2>
+        <div class="row">
+          <button id="clear" class="danger" type="button">Empty the queue</button>
+          <button id="new-party" class="danger" type="button">New party</button>
+          <button id="logout" class="plain" type="button">Sign out</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="/party/shared.js"></script>
+<script>
+"use strict";
+const search = songSearch($("tab-songs"), addSheet);
+const guestName = (id) => (state.guests.find((g) => g.id === id) || {name: "Host"}).name;
+
+for (const b of document.querySelectorAll(".tabs button")) {
+  b.onclick = () => {
+    document.body.dataset.tab = b.dataset.tab;
+    for (const o of document.querySelectorAll(".tabs button")) {
+      o.setAttribute("aria-pressed", o === b);
+      $("tab-" + o.dataset.tab).hidden = o !== b;
+    }
+  };
+}
+
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  const reply = await act("login", {pin: $("pin").value.trim()});
+  $("pin").value = "";
+  if (!reply) return;
+  kept.set("host", reply.token);
+  ask("state");
+};
+
+// ---- the game
+
+$("start").onclick = () => act("host_start");
+$("stop").onclick = () => act("host_stop");
+$("library").onclick = () => act("host_library");
+$("pause").onclick = () => act(state.game.paused ? "host_resume" : "host_pause");
+$("mute").onclick = () => act("host_mute", {on: !state.settings.muted});
+$("lock").onchange = () => act("host_set", {lock: $("lock").checked});
+let sliding = 0;
+$("volume").oninput = () => {
+  clearTimeout(sliding);
+  sliding = setTimeout(() => { sliding = 0; act("host_volume", {percent: Number($("volume").value)}); }, 150);
+};
+
+const SCREENS = {song_select_screen: "At the song list", part_difficulty_screen: "Choosing parts", game_screen: "Playing"};
+function where(game) {
+  if (game.in_song) return game.paused ? "Paused" : "Playing now";
+  if (SCREENS[game.screen]) return SCREENS[game.screen];
+  if (game.screen.includes("endgame")) return "Showing the results";
+  if (game.screen.startsWith("main_hub")) return "At the main menu";
+  return game.screen ? "Between songs" : "Changing screens";
+}
+function drawGame() {
+  const g = state.game, s = state.settings, p = state.pilot;
+  const now = $("now");
+  if (g.in_song) {
+    const row = el("div", "info");
+    row.append(el("div", "sub", where(g)), el("div", "title", g.title), el("div", "sub", g.artist + (g.length_ms > 0 ? " · " + time(g.position_ms) + " of " + time(g.length_ms) : "")));
+    const bar = el("div", "progress"), done = el("div");
+    bar.style.marginTop = "8px";
+    done.style.width = g.length_ms > 0 ? Math.min(100, 100 * Math.max(0, g.position_ms) / g.length_ms) + "%" : "0";
+    bar.append(done);
+    now.replaceChildren(row, bar);
+  } else {
+    now.replaceChildren(el("div", "title", where(g)));
+  }
+  const next = state.queue[0];
+  $("start").textContent = g.in_song ? (next ? "Next: " + next.title : "Nothing up next") : next ? "Start " + next.title : "Nothing to start";
+  $("start").disabled = !next || g.in_song || p.busy;
+  $("stop").hidden = !p.busy;
+  $("pilot").textContent = p.message;
+  $("pilot").style.color = p.failed ? "var(--devil)" : "";
+  $("pause").textContent = g.paused ? "Resume" : "Pause";
+  $("pause").disabled = !g.in_song;
+  $("library").disabled = g.in_song || g.screen === "song_select_screen" || p.busy;
+  $("mute").textContent = s.muted ? "Unmute" : "Mute";
+  if (!sliding && document.activeElement !== $("volume")) $("volume").value = s.volume;
+  $("lock").checked = s.lock;
+  $("screen").textContent = "The game: " + where(g).toLowerCase() + (g.screen ? " (" + g.screen + ")" : "") + ". " +
+      (s.lock ? "The menus are locked." : "The menus aren't locked.");
+}
+
+// ---- the queue
+
+function assignSheet(entry, slot) {
+  sheet((d, close) => {
+    d.append(el("h2", "", PART_NAMES[slot.part] + " on " + entry.title));
+    const chips = el("div", "chips");
+    chips.style.marginTop = "12px";
+    const put = async (guest) => { if (await act("host_assign", {entry: entry.id, part: slot.part, guest})) close(); };
+    for (const g of state.guests.filter((g) => !g.blocked)) {
+      const b = button("", "chip" + (g.id === slot.guest ? " mine" : ""), () => put(g.id));
+      b.append(el("b", "", g.name), el("span", "", g.played + " played"));
+      chips.append(b);
+    }
+    d.append(chips);
+    if (!state.guests.length) d.append(el("p", "muted", "Nobody has joined yet. Add people under Guests."));
+    const actions = el("div", "actions");
+    if (slot.guest) actions.append(button("Take " + slot.name + " off", "danger", () => put(0)));
+    actions.append(button("Close", "plain", close));
+    d.append(actions);
+  });
+}
+function drawEntry(entry, i, wait) {
+  const li = el("li", "song wrap");
+  const move = el("div", "move");
+  const up = button("↑", "plain", () => act("host_move", {entry: entry.id, to: i - 1}));
+  const down = button("↓", "plain", () => act("host_move", {entry: entry.id, to: i + 1}));
+  up.setAttribute("aria-label", "Move " + entry.title + " up");
+  down.setAttribute("aria-label", "Move " + entry.title + " down");
+  up.disabled = i === 0;
+  down.disabled = i === state.queue.length - 1;
+  move.append(up, down);
+  li.append(art(entry.song), info((i + 1) + ". " + entry.title, entry.by_name + " · " + (i === 0 && !state.game.in_song ? "next" : about(wait)) + (entry.pinned ? " · kept here" : "")), move);
+  const chips = el("div", "chips wide");
+  for (const slot of entry.slots) {
+    chips.append(chip(slot.part, slot.guest ? slot.name : "Free", slot.guest ? "" : "free", () => assignSheet(entry, slot)));
+  }
+  chips.append(button("More", "chip", () => sheet((d, close) => {
+    d.append(el("h2", "", entry.title), el("p", "muted", entry.artist + " · asked for by " + entry.by_name));
+    const actions = el("div", "actions");
+    actions.style.flexDirection = "column";
+    const go = (text, what, args, style) => actions.append(button(text, style || "plain", () => { close(); act(what, {entry: entry.id, ...args}); }));
+    if (!state.game.in_song) go("Start it now", "host_start", {}, "");
+    if (i > 0) go("Play it next", "host_move", {to: 0});
+    if (entry.pinned) go("Let it take turns again", "host_unpin", {});
+    go("It's been played", "host_mark_played", {});
+    go("Take it out", "host_remove", {}, "danger");
+    actions.append(button("Close", "plain", close));
+    d.append(actions);
+  })));
+  li.append(chips);
+  return li;
+}
+let drawn = "";
+function drawQueue() {
+  const wait = waits();
+  const now = JSON.stringify([state.queue, state.history, state.game.in_song, wait.map(about)]);
+  if (now === drawn) return;
+  drawn = now;
+  $("queue").replaceChildren(...state.queue.map((e, i) => drawEntry(e, i, wait[i])));
+  $("empty").hidden = state.queue.length > 0;
+  const old = $("played");
+  old.replaceChildren();
+  if (!state.history.length) return;
+  const ul = el("ul");
+  for (const e of state.history) {
+    const li = el("li", "song");
+    li.append(art(e.song), info(e.title, e.slots.filter((s) => s.guest).map((s) => s.name).join(", ") || e.by_name),
+              button("Play again", "plain", () => act("host_play_again", {entry: e.id}, e.title + " is up next")));
+    ul.append(li);
+  }
+  old.append(el("h2", "", "Played"), ul);
+}
+function addSheet(song) {
+  sheet((d, close) => {
+    const chosen = new Set();
+    d.append(el("h2", "", song.title), el("p", "muted", song.artist + " · " + time(song.length * 1000)));
+    const who = el("select");
+    who.append(new Option("Host", 0), ...state.guests.filter((g) => !g.blocked).map((g) => new Option(g.name, g.id)));
+    const field = el("label", "field");
+    field.append(el("span", "", "Asked for by"), who);
+    const plays = el("div");
+    plays.append(el("h3", "", "What they play"), partPicker(song.tiers, chosen, state.rules.parts));
+    plays.hidden = true;
+    who.onchange = () => { plays.hidden = who.value === "0"; };
+    const actions = el("div", "actions");
+    const add = async (next) => {
+      const reply = await act("host_add", {song: song.id, guest: Number(who.value), parts: who.value === "0" ? [] : [...chosen]}, next ? "" : "In the queue");
+      if (!reply) return;
+      if (next) {
+        // the newest is the one just added
+        const id = Math.max(...reply.state.queue.map((e) => e.id));
+        await act("host_move", {entry: id, to: 0}, song.title + " is up next");
+      }
+      close();
+    };
+    actions.append(button("Add to the queue", "", () => add(false)), button("Play next", "plain", () => add(true)), button("Cancel", "plain", close));
+    d.append(field, plays, actions);
+  });
+}
+
+// ---- guests
+
+$("add-guest").onsubmit = async (e) => {
+  e.preventDefault();
+  if (await act("host_guest_add", {name: $("guest-name").value})) $("guest-name").value = "";
+};
+let guestsDrawn = "";
+function drawGuests() {
+  const now = JSON.stringify([state.guests, state.queue.map((e) => [e.by, e.slots.map((s) => s.guest)])]);
+  if (now === guestsDrawn) return;
+  guestsDrawn = now;
+  $("no-guests").hidden = state.guests.length > 0;
+  $("guests").replaceChildren(...state.guests.map((g) => {
+    const li = el("li", "song wrap");
+    li.style.gridTemplateColumns = "minmax(0, 1fr) auto";
+    const on = state.queue.filter((e) => e.slots.some((s) => s.guest === g.id)).length;
+    const bits = [g.played + " played", on + " coming up"];
+    if (!g.phone) bits.push("no phone");
+    if (g.shares) bits.push("same phone or network address as " + g.shares);
+    if (g.blocked) bits.unshift("blocked");
+    li.append(info(g.name, bits.join(" · ")), button("Change", "plain", () => guestSheet(g)));
+    return li;
+  }));
+}
+function guestSheet(g) {
+  sheet((d, close) => {
+    const form = el("form", "row"), input = el("input", "grow");
+    input.type = "text";
+    input.maxLength = 40;
+    input.value = g.name;
+    input.setAttribute("aria-label", "Name");
+    form.append(input, el("button", "", "Rename"));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (await act("host_guest_rename", {guest: g.id, name: input.value})) close();
+    };
+    const actions = el("div", "actions");
+    actions.append(button(g.blocked ? "Let them back in" : "Block, and take out their songs", g.blocked ? "plain" : "danger",
+                          () => { close(); act("host_guest_block", {guest: g.id, on: !g.blocked}); }), button("Close", "plain", close));
+    d.append(el("h2", "", g.name), form, actions);
+  });
+}
+
+// ---- the remote and the settings
+
+for (const b of document.querySelectorAll("[data-press]")) b.onclick = () => act("host_press", {button: b.dataset.press});
+$("player").onchange = () => act("host_set", {menu_player: Number($("player").value)});
+for (const i of document.querySelectorAll("[data-set]")) {
+  i.onchange = () => act("host_set", {[i.dataset.set]: i.type === "checkbox" ? i.checked : Number(i.value)});
+}
+$("venue").onchange = () => act("host_venue", {venue: $("venue").value}, "From the next song");
+$("announce").onsubmit = async (e) => {
+  e.preventDefault();
+  if (await act("host_announce", {text: $("message").value}, "On the game's screen")) $("message").value = "";
+};
+$("clear").onclick = () => confirmSheet("Empty the queue?", "Every song waiting goes.", "Empty it", () => act("host_clear"), true);
+$("new-party").onclick = () => confirmSheet("Start a new party?", "The queue, the guests and what's been played all go. Your settings stay.", "Start over", () => act("host_new_party"), true);
+$("logout").onclick = async () => { if (await act("host_logout")) { kept.set("host", ""); ask("state"); } };
+
+let choicesDrawn = "";
+function drawSettings() {
+  const s = state.settings, r = state.rules;
+  for (const i of document.querySelectorAll("[data-set]")) {
+    const value = i.dataset.set in r ? r[i.dataset.set] : s[i.dataset.set];
+    if (i.type === "checkbox") i.checked = value;
+    else if (document.activeElement !== i) i.value = value;
+  }
+  const choices = JSON.stringify([r.parts, s.venues, s.venue, s.menu_player, state.controllers, state.game.url]);
+  if (choices === choicesDrawn) return;
+  choicesDrawn = choices;
+  $("parts").replaceChildren(...["guitar", "bass", "drums", "keys", "vocals"].map((part) => {
+    const has = r.parts.includes(part);
+    // the harmonies go with the vocals
+    const group = part === "vocals" ? ["vocals", "harm2", "harm3"] : [part];
+    const b = button(PART_NAMES[part], "chip", () => act("host_set", {parts: has ? r.parts.filter((p) => !group.includes(p)) : [...r.parts, ...group]}));
+    b.setAttribute("aria-pressed", has);
+    return b;
+  }));
+  $("venue").replaceChildren(...s.venues.map((v) => new Option(v, v)));
+  if (!s.venues.includes(s.venue)) $("venue").append(new Option(s.venue, s.venue));
+  $("venue").value = s.venue;
+  $("player").replaceChildren(new Option("The first player there", 0),
+                              ...state.controllers.map((c, i) => new Option("Player " + (i + 1) + (c ? "" : " (no controller)"), i + 1)));
+  $("player").value = s.menu_player;
+  const url = state.game.url;
+  $("no-url").hidden = !!url;
+  $("invite").hidden = !url;
+  if (url) $("qr").src = "/party/qr.svg?u=" + encodeURIComponent(url);
+  $("url").textContent = url.replace(/^http:\/\//, "").replace(/\/$/, "");
+}
+
+onState = () => {
+  $("login").hidden = state.host;
+  $("host").hidden = $("top").hidden = !state.host;
+  if (!state.host) return;
+  drawGame();
+  drawQueue();
+  drawGuests();
+  drawSettings();
+  search.update();
+  loadSongs().then((fresh) => { if (fresh) search.update(); });
+};
+onOffline = (count, off) => {
+  $("offline").hidden = count < 2;
+  $("offline").textContent = off ? "The party queue is off in band3's Settings, Other Apps." : "Can't reach the game. This page keeps trying.";
+};
+follow();
+</script>
+</body>
+</html>
