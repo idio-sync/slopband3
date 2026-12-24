@@ -106,6 +106,7 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
     their own proportions, lighting, hair and cloth physics, and portraits
 - A character list in sections, with Recent and Favorites at the top, and any character can be
   hidden
+- Change a character's face and body after making it: **Face and Body** in Customize Character
 - Custom characters as drop-ins (more games coming)
 - Auto install option for Beatles and Green Day Rock Band venue background videos per song
 

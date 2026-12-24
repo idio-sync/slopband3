@@ -277,6 +277,14 @@ the game as it shipped. To test it, either:
   `Splash::PrepareNext`; or
 - on Deluxe, build without the `-define MHX_PC` in `AddSettingArgs` (`src/config.cpp`).
 
+## Editing a character
+
+`tests/game/edit_character.b3t` opens Face and Body in Customize Character
+(`src/Hooks/edit_character.cpp`), changes the character's weight, checks that leaving puts it
+back and that Done keeps it. It needs a character of the player's own, which
+`tests/game/character_portrait.b3t` makes on a fresh profile. Under Rock Band 3 Deluxe the
+game's own characters open in Customize too; there the menu has no Face and Body.
+
 ## Inputs and timing
 
 | Instrument | Inputs |
