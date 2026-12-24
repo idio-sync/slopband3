@@ -46,6 +46,7 @@ REXCVAR_DECLARE(std::string, visualizer_intensity);
 REXCVAR_DECLARE(bool, visualizer_no_flashing);
 REXCVAR_DECLARE(std::string, username);
 REXCVAR_DECLARE(bool, steam_deck_defaults);
+REXCVAR_DECLARE(int32_t, gpu_clock);
 REXCVAR_DECLARE(bool, autosave);
 REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);

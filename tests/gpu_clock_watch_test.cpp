@@ -116,3 +116,67 @@ TEST_CASE("gpu_clock_watch: turning the lock off counts as back") {
     const Sample off{.manual = false, .min_mhz = -1, .mhz = 200, .busy = 100};
     CHECK(CountEvents(d, off, 8, Detector::Event::kBack) == 1);
 }
+
+namespace {
+
+using Action = ClockKeeper::Action;
+
+const Sample kAuto{.manual = false, .min_mhz = -1, .mhz = 750, .busy = 60};
+Sample Locked(int mhz) { return {.manual = true, .min_mhz = mhz, .mhz = double(mhz), .busy = 60}; }
+
+}  // namespace
+
+TEST_CASE("gpu_clock: off, it never touches the GPU") {
+    ClockKeeper k;
+    for (int i = 0; i < 100; i++) CHECK(k.Look(0, i % 2 ? kAuto : Locked(1600)) == Action::kNone);
+}
+
+TEST_CASE("gpu_clock: asks for the clock, sees it took, and puts it back when turned off") {
+    ClockKeeper k;
+    CHECK(k.Look(1600, kAuto) == Action::kApply);
+    CHECK(k.Look(1600, Locked(1600)) == Action::kHeld);
+    for (int i = 0; i < 100; i++) CHECK(k.Look(1600, Locked(1600)) == Action::kNone);
+    CHECK(k.Look(0, Locked(1600)) == Action::kRestore);
+    CHECK(k.Look(0, kAuto) == Action::kNone);
+}
+
+TEST_CASE("gpu_clock: Steam's slider at the same clock is left alone, and not put back") {
+    ClockKeeper k;
+    CHECK(k.Look(1600, Locked(1600)) == Action::kHeld);
+    CHECK(k.Look(0, Locked(1600)) == Action::kNone);
+}
+
+TEST_CASE("gpu_clock: a clock Steam changes mid-game is asked for again") {
+    ClockKeeper k;
+    k.Look(1600, kAuto);
+    k.Look(1600, Locked(1600));
+    SUBCASE("back to automatic") { CHECK(k.Look(1600, kAuto) == Action::kApply); }
+    SUBCASE("another clock") { CHECK(k.Look(1600, Locked(200)) == Action::kApply); }
+    CHECK(k.Look(1600, Locked(1600)) == Action::kHeld);
+}
+
+TEST_CASE("gpu_clock: a clock that never takes warns once, and is tried again now and then") {
+    ClockKeeper k;
+    for (int i = 0; i < ClockKeeper::kTries; i++) CHECK(k.Look(1600, kAuto) == Action::kApply);
+    CHECK(k.Look(1600, kAuto) == Action::kFailed);
+    int applied = 0;
+    for (int i = 0; i < 10 * ClockKeeper::kRetryLooks; i++) {
+        const Action a = k.Look(1600, kAuto);
+        CHECK(a != Action::kFailed);
+        if (a == Action::kApply) applied++;
+    }
+    CHECK(applied >= 8);
+    CHECK(applied <= 10);
+    // it takes after all, then fails again: worth another warning
+    CHECK(k.Look(1600, Locked(1600)) == Action::kHeld);
+    for (int i = 0; i < ClockKeeper::kTries; i++) CHECK(k.Look(1600, kAuto) == Action::kApply);
+    CHECK(k.Look(1600, kAuto) == Action::kFailed);
+}
+
+TEST_CASE("gpu_clock: a new value is asked for at once") {
+    ClockKeeper k;
+    for (int i = 0; i <= ClockKeeper::kTries; i++) k.Look(1600, kAuto);
+    CHECK(k.Look(1200, kAuto) == Action::kApply);
+    CHECK(k.Look(1200, Locked(1200)) == Action::kHeld);
+    CHECK(k.Look(1400, Locked(1200)) == Action::kApply);
+}

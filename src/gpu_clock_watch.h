@@ -19,6 +19,14 @@
 // it again log and show that it's back. Elsewhere it does nothing.
 // BAND3_GPU_CLOCK_WATCH_DEVICE=<folder> reads that folder instead of the GPU's
 // sysfs device (the same files, and hwmon/<name>/freq1_input), for a test.
+//
+// The same thread holds the GPU at the gpu_clock setting. On 2026-12-23
+// Steam's slider said 1600 MHz, but the GPU stayed in automatic for the whole
+// session: as the game started Steam asked for the clock and amdgpu refused it
+// ("pp_od_clk_voltage is not accessible if power_dpm_force_performance_level
+// is not in manual mode"). band3 asks SteamOS's manager (steamos-manager, over
+// D-Bus, which needs no root) for manual mode first and the clock second,
+// then reads sysfs to see that both took. ClockKeeper decides when.
 
 namespace band3::gpu_clock_watch {
 
@@ -104,6 +112,69 @@ class Detector {
     int stuck_samples_, back_samples_;
     int slow_ = 0, fine_ = 0, stuck_min_ = -1;
     bool stuck_ = false;
+};
+
+// Holds the GPU at a clock: fed a look at the GPU once a second, says when to
+// ask for the clock, when to say it can't be had and when to put back what was
+// there. Steam sets its own clock as games and its menus open and close, so a
+// clock that's lost is asked for again.
+class ClockKeeper {
+ public:
+    enum class Action {
+        kNone,
+        kApply,    // ask for manual mode and the clock
+        kHeld,     // it took: log it
+        kFailed,   // it was asked for kTries times and never took: tell the player
+        kRestore,  // the setting was turned off: put back what was there
+    };
+    static constexpr int kTries = 3;
+    // looks between tries after that
+    static constexpr int kRetryLooks = 30;
+
+    // `want_mhz`: the setting, 0 to leave the clock alone. `s`: as it is now
+    Action Look(int want_mhz, const Sample& s) {
+        if (want_mhz != want_) {
+            want_ = want_mhz;
+            tries_ = 0;
+            wait_ = 0;
+            held_ = false;
+            failed_ = false;
+        }
+        if (want_ <= 0) {
+            if (!applied_) return Action::kNone;
+            applied_ = false;
+            return Action::kRestore;
+        }
+        if (s.manual && s.min_mhz == want_) {
+            tries_ = 0;
+            wait_ = 0;
+            failed_ = false;
+            if (held_) return Action::kNone;
+            held_ = true;
+            return Action::kHeld;
+        }
+        held_ = false;
+        if (wait_ > 0) {
+            wait_--;
+            return Action::kNone;
+        }
+        if (tries_ >= kTries) {
+            wait_ = kRetryLooks;
+            tries_ = kTries - 1;  // one more try after the wait
+            if (failed_) return Action::kNone;
+            failed_ = true;
+            return Action::kFailed;
+        }
+        tries_++;
+        applied_ = true;
+        return Action::kApply;
+    }
+
+ private:
+    int want_ = 0;
+    int tries_ = 0, wait_ = 0;
+    bool held_ = false, failed_ = false;
+    bool applied_ = false;  // band3 changed the GPU, so there's something to put back
 };
 
 // at startup, after the settings load; Stop at shutdown

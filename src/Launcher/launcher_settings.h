@@ -183,6 +183,8 @@ struct Setting {
     bool windows_only = false;
     // shown only on a Steam Deck (steam_deck_defaults)
     bool deck_only = false;
+    // not in the Windows build, which a Deck can run through Proton (gpu_clock)
+    bool linux_only = false;
     // shown only with Rock Band 3 Deluxe in the game data (Environment::deluxe):
     // a setting that does nothing without it (game_origin_icons)
     bool deluxe_only = false;

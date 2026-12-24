@@ -194,6 +194,16 @@ constexpr Choice kShadowScales[] = {
     {"4", "Highest (2048)"},
 };
 
+// gpu_clock's, in MHz
+constexpr Choice kGpuClocks[] = {
+    {"0", "Leave it to SteamOS"},
+    {"800", "800 MHz"},
+    {"1000", "1000 MHz"},
+    {"1200", "1200 MHz"},
+    {"1400", "1400 MHz"},
+    {"1600", "1600 MHz (fastest)"},
+};
+
 // native_max_height's: the most lines drawn, a taller window's picture scaled up
 constexpr Choice kNativeHeights[] = {
     {"0", "Window's size"},
@@ -473,6 +483,12 @@ constexpr Setting kSettings[] = {
      .widget = kCheckbox, .shown_when = kWithoutFrameCap, .renderers = kWithEmulatedGpu,
      .about = "The emulated GPU waits for the display's refresh. Only with the frame rate cap "
               "off."},
+    {.cvar = "gpu_clock", .category = kDisplay, .section = "Smoothness",
+     .label = "GPU clock", .widget = kComboText, .choices = kGpuClocks, .deck_only = true,
+     .linux_only = true, .note = "A higher clock uses more battery",
+     .about = "Holds the Deck's GPU at one speed while the game runs, so a camera cut or a busy "
+              "shot doesn't catch it slowed down. Wins over the Quick Access menu's Manual GPU "
+              "Clock, and puts back what was there when band3 closes."},
     // on or off (debug_overlay) and the style (fps_counter_style) in one
     {.cvar = "debug_overlay", .category = kDisplay, .section = "Smoothness",
      .label = "FPS counter", .widget = kComboPair, .choices = kFpsCounter,
@@ -1548,6 +1564,7 @@ bool SettingsModel::Available(const Setting& setting) const {
 bool SettingsModel::Visible(const Setting& setting) const {
     if (!Available(setting) || setting.widget == Widget::kNone) return false;
     if (setting.deck_only && !env_.steam_deck) return false;
+    if (setting.linux_only && env_.windows) return false;
     if (setting.deluxe_only && !env_.deluxe) return false;
     // a Deck running Linux, or Windows not on a Deck (not through Proton)
     if (setting.hotspot && env_.windows == env_.steam_deck) return false;

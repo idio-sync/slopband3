@@ -211,6 +211,20 @@ TEST_CASE("the Steam Deck's row shows only on a Deck") {
     CHECK(on_deck.model->Visible(*deck));
 }
 
+TEST_CASE("the GPU clock shows only on a Deck running the Linux build") {
+    const Setting* clock = FindSetting(SettingTable(), "gpu_clock");
+    REQUIRE(clock);
+    for (const bool deck : {false, true}) {
+        for (const bool windows : {false, true}) {
+            RealTable t;
+            t.env.steam_deck = deck;
+            t.env.windows = windows;
+            t.model.emplace(SettingTable(), t.env, t.store);
+            CHECK(t.model->Visible(*clock) == (deck && !windows));
+        }
+    }
+}
+
 TEST_CASE("a row whose controlling row is hidden is hidden too") {
     // the Rooms server shows with Rooms on, and Rooms only with online play on
     RealTable t;

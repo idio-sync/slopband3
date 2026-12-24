@@ -674,9 +674,9 @@ powercfg /setactive SCHEME_CURRENT
 
 That's the setting for when it's plugged in, and it holds the CPU at its base clock for every
 program (2.7 GHz on that laptop, rather than up to 4.5). `PERFBOOSTMODE 2` (Aggressive), set
-the same way, puts it back. On a Steam Deck the equivalents are yours to set too: SteamOS's
-manual GPU clock (the Quick Access menu's Performance page) and the Decky PowerTools plugin's
-CPU boost toggle; band3 can't set either itself.
+the same way, puts it back. On a Steam Deck, `gpu_clock` holds the GPU's clock
+([below](#steam-deck)); the CPU's boost is yours to set, with the Decky PowerTools plugin's
+toggle.
 
 ## Steam Deck
 
@@ -691,6 +691,14 @@ These fill in only what `band3.toml` and the command line leave unset, but win o
 `band3_config.ini`. Turn `steam_deck_defaults` off (**Steam Deck settings** in Settings >
 Display, then restart) to go back to the ini's. Keep `resolution_scale` at 1: the screen can't
 show more than 720p, and scaling costs a lot of GPU time.
+
+If songs drop a frame now and then, at camera cuts most of all, hold the GPU at one clock:
+**GPU clock** in Settings > Display (`gpu_clock`, in MHz; 1600 is the Deck's fastest). Left to
+itself the GPU slows down whenever it can, and a cut to a busy shot catches it slow. It does what
+the Quick Access menu's Manual GPU Clock does, but checks that the GPU took it and shows a banner
+if it didn't: Steam's can stay on in the menu while the GPU runs at its own clock. band3 puts back
+what was there when it closes, also after a crash. It uses more battery, and needs the Linux build
+on SteamOS.
 
 Instruments on a Deck:
 

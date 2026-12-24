@@ -193,6 +193,15 @@ REXCVAR_DEFINE_BOOL(steam_deck_defaults, true, "Band3/Game",
     "and the FPS counter off, unless band3.toml or the command line set those")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// read by src/gpu_clock_watch.cpp
+REXCVAR_DEFINE_INT32(gpu_clock, 0, "Band3/Game",
+    "On SteamOS, hold the GPU at this clock in MHz while the game runs, as the Quick Access "
+    "menu's Manual GPU Clock does, and check that it took: a banner says when it didn't. "
+    "What was there before is put back as band3 closes or this is set to 0. While it's on it "
+    "wins over the Quick Access menu's. A Steam Deck's GPU goes from 200 to 1600; higher uses "
+    "more battery and heat. 0 = leave it to SteamOS")
+    .range(0, 3000);
+
 REXCVAR_DEFINE_BOOL(autosave, true, "Band3/Game",
     "Let the game autosave profiles, after songs and setlist edits. Off, they're only saved "
     "from the options menu, e.g. to test with autoplay without touching your profile");
