@@ -17,6 +17,8 @@ struct Pretend : Party::Control, Autopilot::Game {
     std::vector<std::string> banners;
     int tokens = 0, paused = 0, resumed = 0, volume = -1, greens = 0;
     bool Press(int player, uint16_t b) override { return player < 3 && (pressed.push_back(b), true); }
+    std::vector<int> left;
+    void Leave(int player) override { left.push_back(player); }
     void Pause() override { paused++; }
     void Resume() override { resumed++; }
     void SetVolume(int p) override { volume = p; }
@@ -299,4 +301,84 @@ TEST_CASE("Nonsense is answered, not believed") {
     const std::string ann = r.Join("<b>Ann</b>");
     CHECK_FALSE(r.Guest(ann, "signup", ",\"entry\":1e300,\"part\":\"guitar\"")["ok"].Bool());
     CHECK_FALSE(r.Guest(ann, "launch")["ok"].Bool());
+}
+
+TEST_CASE("What a guest plays on goes with their sign-up") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    auto v = r.Guest(ann, "add", R"(,"song":"one","parts":["guitar"],"difficulty":{"guitar":"hard"})");
+    REQUIRE(v["ok"].Bool());
+    CHECK(v["state"]["queue"].Items()[0]["slots"].Items()[0]["difficulty"].Text() == "hard");
+    CHECK(v["state"]["me"]["difficulty"]["guitar"].Text() == "hard");
+    // remembered for the next song, and not for another instrument
+    v = r.Guest(ann, "add", R"(,"song":"two","parts":["guitar"])");
+    CHECK(v["state"]["queue"].Items()[1]["slots"].Items()[0]["difficulty"].Text() == "hard");
+    v = r.Guest(ann, "add", R"(,"song":"three","parts":["drums"],"difficulty":{"drums":"brutal"})");
+    CHECK(v["ok"].Bool());
+    CHECK(v["state"]["queue"].Items()[2]["slots"].Items()[2]["difficulty"].IsNull());
+    // signing up again changes it on that song
+    const std::string id = ",\"entry\":" + std::to_string(static_cast<int>(v["state"]["queue"].Items()[0]["id"].Number(0)));
+    v = r.Guest(ann, "signup", id + R"(,"part":"guitar","difficulty":{"guitar":"expert"})");
+    CHECK(v["state"]["queue"].Items()[0]["slots"].Items()[0]["difficulty"].Text() == "expert");
+    CHECK(v["state"]["queue"].Items()[1]["slots"].Items()[0]["difficulty"].Text() == "hard");
+    // and it's kept between runs
+    Rig again;
+    REQUIRE(again.party.Load(r.party.Save(), true));
+    v = again.Guest(ann, "state");
+    CHECK(v["state"]["queue"].Items()[0]["slots"].Items()[0]["difficulty"].Text() == "expert");
+    CHECK(v["state"]["me"]["difficulty"]["guitar"].Text() == "expert");
+}
+
+TEST_CASE("The host's No Fail and joining settings are kept") {
+    Rig r;
+    r.Login();
+    auto s = r.Host("logout")["state"];
+    CHECK(r.party.Settings().no_fail);
+    r.Login();
+    s = r.Host("set", R"(,"no_fail":false,"players_join":false,"keep_playing":false)")["state"]["settings"];
+    CHECK_FALSE(s["no_fail"].Bool(true));
+    CHECK_FALSE(s["players_join"].Bool(true));
+    Rig again;
+    REQUIRE(again.party.Load(r.party.Save(), true));
+    CHECK_FALSE(again.party.Settings().no_fail);
+    CHECK_FALSE(again.party.Settings().lock.players_join);
+    CHECK_FALSE(again.party.Settings().keep_playing);
+}
+
+TEST_CASE("The host puts players in the band and takes them out") {
+    Rig r;
+    r.Login();
+    r.view.band[0].place = {true, true, false, false};
+    r.view.band[1].place = {true, false, false, false};
+    r.Tick();
+    // never the last one: the menus need someone
+    CHECK_FALSE(r.Host("player_leave", ",\"player\":1")["ok"].Bool());
+    CHECK_FALSE(r.Host("player_leave", ",\"player\":2")["ok"].Bool());
+    CHECK_FALSE(r.Host("player_leave", ",\"player\":9")["ok"].Bool());
+    CHECK(r.Host("player_join", ",\"player\":2")["ok"].Bool());
+    REQUIRE_FALSE(r.game.pressed.empty());
+    CHECK(r.game.pressed.back() == *RemoteButton("start"));
+    r.view.band[1].place.joined = true;
+    r.Tick();
+    CHECK_FALSE(r.Host("player_join", ",\"player\":2")["ok"].Bool());
+    CHECK(r.Host("player_leave", ",\"player\":2")["ok"].Bool());
+    CHECK(r.game.left == std::vector<int>{2});
+    CHECK(r.Host("nothing")["state"]["band"].Items()[1]["joined"].Bool());
+}
+
+TEST_CASE("The next players are told as a song ends") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    r.Guest(ann, "add", R"(,"song":"two","parts":["guitar"],"difficulty":{"guitar":"easy"})");
+    r.view.length_ms = 200000;
+    r.view.position_ms = 100000;
+    r.Play("one");
+    CHECK_FALSE(r.party.Screen(r.now).soon);
+    r.view.position_ms = 170000;
+    r.Tick();
+    const ScreenInfo info = r.party.Screen(r.now);
+    CHECK(info.soon);
+    REQUIRE(info.next.size() == 1);
+    REQUIRE(info.next[0].players.size() == 1);
+    CHECK(info.next[0].players[0].difficulty == "Easy");
 }

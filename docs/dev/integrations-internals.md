@@ -199,7 +199,11 @@ Served only on your network, for `/karaoke` and other pages:
 instruments may press), `autopilot` (starting a song) and `party_api` (the pages' JSON), with `party_screen` (what the game's screen shows), are apart
 from the game and unit tested; `party` and `party_input` join them to it. The input filter is in
 the game's `XInputGetState` (`src/Hooks/input_lock.cpp`), before band3 adds presses of its own,
-and in the pro instruments' data (`src/Hooks/pro_instruments.cpp`).
+and in the pro instruments' data (`src/Hooks/pro_instruments.cpp`). `party_band` reads who's in the
+band and what each player's overshell panel is asking, once a frame, so the filter can go by
+player. It also takes players out (`OvershellSlot::RemoveUser`), and answers
+`Game::OvershellSetPaused` with no while the only panels asking are those of players who aren't in
+the song yet. No Fail is `MetaPerformer::IsNoFailActive`'s answer, in `head_to_head.cpp`'s hook.
 
 | Request | Answer |
 |---|---|

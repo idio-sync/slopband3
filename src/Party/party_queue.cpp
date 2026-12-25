@@ -12,6 +12,8 @@ constexpr std::string_view kNames[kParts] = {"guitar", "bass", "drums", "keys", 
 constexpr std::string_view kSpoken[kParts] = {"guitar", "bass",   "drums",    "keys",
                                               "vocals", "harmony 2", "harmony 3"};
 
+constexpr std::string_view kDifficulties[] = {"easy", "medium", "hard", "expert"};
+
 std::string_view Spoken(Part part) { return kSpoken[static_cast<size_t>(part)]; }
 
 std::string Lower(std::string_view text) {
@@ -38,6 +40,8 @@ std::string EntryJson(const Entry& e) {
         // the host's choices negative
         out += std::to_string(e.slots[i].by_host ? -e.slots[i].guest : e.slots[i].guest);
     }
+    out += "],\"difficulty\":[";
+    for (size_t i = 0; i < kParts; i++) out += (i ? "," : "") + std::to_string(e.slots[i].difficulty);
     return out + "]}";
 }
 
@@ -48,6 +52,16 @@ int Int(const json::Value& v, int fallback = 0) {
 int64_t Int64(const json::Value& v) {
     const double d = v.Number(0);
     return d >= -9e15 && d <= 9e15 ? static_cast<int64_t>(d) : 0;
+}
+
+// each part's; what isn't one is none (saves from before there were any)
+template <typename Set>
+void ReadDifficulties(const json::Value& v, const Set& set) {
+    const auto& items = v.Items();
+    for (size_t i = 0; i < kParts && i < items.size(); i++) {
+        const int d = Int(items[i], kNoDifficulty);
+        set(i, static_cast<int8_t>(d >= 0 && d <= 3 ? d : kNoDifficulty));
+    }
 }
 
 Entry ReadEntry(const json::Value& v) {
@@ -65,6 +79,7 @@ Entry ReadEntry(const json::Value& v) {
         const int guest = Int(slots[i]);
         e.slots[i] = {guest < 0 ? -guest : guest, guest < 0};
     }
+    ReadDifficulties(v["difficulty"], [&](size_t i, int8_t d) { e.slots[i].difficulty = d; });
     return e;
 }
 
@@ -77,6 +92,17 @@ std::optional<Part> PartFromName(std::string_view name) {
         if (kNames[i] == name) return static_cast<Part>(i);
     }
     return std::nullopt;
+}
+
+std::string_view DifficultyName(int difficulty) {
+    return difficulty >= 0 && difficulty <= 3 ? kDifficulties[difficulty] : std::string_view();
+}
+
+int DifficultyFromName(std::string_view name) {
+    for (int i = 0; i < 4; i++) {
+        if (kDifficulties[i] == name) return i;
+    }
+    return kNoDifficulty;
 }
 
 // ---- guests
@@ -306,6 +332,16 @@ void Queue::Release(Entry& entry, Part part, const std::string& note) {
     slot = {};
 }
 
+void Queue::SetDifficulty(int guest, Part part, int difficulty) {
+    Guest* g = Find(guest);
+    if (!g || difficulty < 0 || difficulty > 3) return;
+    for (size_t i = 0; i < kParts; i++) {
+        const Part p = static_cast<Part>(i);
+        if (p == part || (IsVocals(p) && IsVocals(part))) g->difficulty[i] = static_cast<int8_t>(difficulty);
+    }
+    Touch();
+}
+
 std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     Entry* e = Mutable(entry);
     const Guest* g = Find(guest);
@@ -319,6 +355,7 @@ std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
     Slot& slot = e->At(part);
     if (slot.guest == guest) {
         slot.by_host = slot.by_host || host;
+        slot.difficulty = g->difficulty[static_cast<size_t>(part)];
         Touch();
         return {};
     }
@@ -348,7 +385,7 @@ std::string Queue::SignUp(int entry, Part part, int guest, bool host) {
                            ", as you're on it for a song before that");
     }
     if (from) e->At(*from) = {};
-    e->At(part) = {guest, host};
+    e->At(part) = {guest, host, g->difficulty[static_cast<size_t>(part)]};
     Touch();
     return {};
 }
@@ -516,7 +553,9 @@ std::string Queue::ToJson() const {
         out += "{\"id\":" + std::to_string(g.id) + ",\"name\":" + http::JsonString(g.name) +
                ",\"token\":" + http::JsonString(g.token) + ",\"client\":" + http::JsonString(g.client) +
                ",\"last_turn\":" + std::to_string(g.last_turn) + ",\"played\":" + std::to_string(g.played) +
-               ",\"blocked\":" + Bool(g.blocked) + "}";
+               ",\"blocked\":" + Bool(g.blocked) + ",\"difficulty\":[";
+        for (size_t p = 0; p < kParts; p++) out += (p ? "," : "") + std::to_string(g.difficulty[p]);
+        out += "]}";
     }
     const auto entries = [&](std::string_view key, const std::vector<Entry>& list) {
         out += "],\"" + std::string(key) + "\":[";
@@ -553,6 +592,7 @@ bool Queue::FromJson(std::string_view text) {
         guest.last_turn = Int64(g["last_turn"]);
         guest.played = Int(g["played"]);
         guest.blocked = g["blocked"].Bool();
+        ReadDifficulties(g["difficulty"], [&](size_t i, int8_t d) { guest.difficulty[i] = d; });
         if (guest.id <= 0 || guest.name.empty() || q.Find(guest.id)) continue;
         top_guest = std::max(top_guest, guest.id);
         q.guests_.push_back(std::move(guest));

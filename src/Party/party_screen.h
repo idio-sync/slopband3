@@ -42,6 +42,7 @@ ScreenKind WhatToShow(const ScreenNow& now, const ScreenRules& rules);
 
 struct ScreenPlayer {
     std::string part, name;
+    std::string difficulty;  // "Hard", or empty
 };
 struct ScreenSong {
     std::string title, artist;
@@ -54,7 +55,8 @@ struct ScreenInfo {
     int size = 1;
     std::string url;             // empty when no phone can reach it
     std::string wifi, password;  // band3's own network, while phones can join it
-    bool starting = false;       // the first song is on its way
+    bool soon = false;           // the song playing is nearly over: the next players get ready
+    bool can_join = false;       // Start joins the band, and held, leaves it
     std::vector<ScreenSong> next;
     int more = 0;  // songs after those
 };

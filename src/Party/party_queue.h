@@ -31,6 +31,12 @@ inline constexpr uint8_t kAllParts = 0x7F;
 // the lead and both harmonies share the band's one vocals spot
 constexpr bool IsVocals(Part part) { return part >= Part::kVocals; }
 
+// what a player means to play on, for everyone to see; the game asks them itself
+inline constexpr int kNoDifficulty = -1;
+// "easy", "medium", "hard", "expert"; empty for kNoDifficulty
+std::string_view DifficultyName(int difficulty);
+int DifficultyFromName(std::string_view name);
+
 struct Song {
     std::string shortname;
     std::string title;
@@ -57,12 +63,15 @@ struct Guest {
     int64_t last_turn = 0;  // when a song of theirs last came up (the queue's turn count); 0 never
     int played = 0;       // songs they've played on
     bool blocked = false;
+    // what they last chose for each instrument (the harmonies share the lead's)
+    std::array<int8_t, kParts> difficulty{-1, -1, -1, -1, -1, -1, -1};
     std::vector<std::string> notes;  // what changed for them, until their phone has shown it
 };
 
 struct Slot {
     int guest = 0;  // 0 nobody
     bool by_host = false;
+    int8_t difficulty = kNoDifficulty;
 };
 
 struct Entry {
@@ -109,6 +118,8 @@ public:
     std::string Remove(int entry, int guest, bool host);
     // signs `guest` up; as the host, for anyone, over anyone
     std::string SignUp(int entry, Part part, int guest, bool host);
+    // what they play this instrument on, from their next sign-up for it
+    void SetDifficulty(int guest, Part part, int difficulty);
     // takes whoever's on it off; as a guest, only yourself
     std::string Leave(int entry, Part part, int guest, bool host);
     // whether someone else signed up there may take it from them (Rules::fair)

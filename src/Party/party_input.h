@@ -24,6 +24,6 @@ std::array<bool, Remote::kPlayers> ConnectedPads();
 void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base);
 // The same hold on a state read elsewhere, for the pro instruments' bytes
 // (src/Hooks/pro_instruments.cpp)
-void FilterPad(rex::input::X_INPUT_STATE& state);
+void FilterPad(uint32_t user, rex::input::X_INPUT_STATE& state);
 
 }  // namespace band3::party_queue

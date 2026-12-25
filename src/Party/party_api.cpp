@@ -212,16 +212,27 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
            ",\"state\":" + StateJson(caller) + "}";
 }
 
+// {"difficulty":{"guitar":"hard"}}, as they'd have it from now on
+void Party::SetDifficulties(const CallArgs& args, int guest) {
+    const json::Value& chosen = args.v["difficulty"];
+    for (size_t i = 0; i < kParts; i++) {
+        const Part part = static_cast<Part>(i);
+        queue_.SetDifficulty(guest, part, DifficultyFromName(chosen[PartName(part)].Text()));
+    }
+}
+
 std::string Party::GuestCall(std::string_view what, const CallArgs& args, int guest) {
     if (what == "add") {
         const auto it = by_shortname_.find(args.Text("song"));
         if (it == by_shortname_.end()) return "The game doesn't have that song";
+        SetDifficulties(args, guest);
         return queue_.Add(guest, catalog_[it->second].song, args.Parts(), false);
     }
     if (what == "remove") return queue_.Remove(args.Int("entry"), guest, false);
     if (what == "signup" || what == "leave") {
         const auto part = args.GetPart();
         if (!part) return "No such part";
+        if (what == "signup") SetDifficulties(args, guest);
         return what == "signup" ? queue_.SignUp(args.Int("entry"), *part, guest, false)
                                 : queue_.Leave(args.Int("entry"), *part, guest, false);
     }
@@ -240,6 +251,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     if (what == "add") {
         const auto it = by_shortname_.find(args.Text("song"));
         if (it == by_shortname_.end()) return "The game doesn't have that song";
+        SetDifficulties(args, args.Int("guest"));
         return queue_.Add(args.Int("guest"), catalog_[it->second].song, args.Parts(), true);
     }
     if (what == "move") return queue_.Move(entry, args.Int("to"));
@@ -249,6 +261,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         const auto part = args.GetPart();
         if (!part) return "No such part";
         const int guest = args.Int("guest");
+        if (guest) SetDifficulties(args, guest);
         return guest ? queue_.SignUp(entry, *part, guest, true) : queue_.Leave(entry, *part, 0, true);
     }
     if (what == "clear") return queue_.Clear(), std::string();
@@ -292,6 +305,9 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("lock", settings_.lock.lock);
         flag("players_pick", settings_.lock.players_pick);
         flag("players_pause", settings_.lock.players_pause);
+        flag("players_join", settings_.lock.players_join);
+        flag("no_fail", settings_.no_fail);
+        flag("keep_playing", settings_.keep_playing);
         flag("auto_next", settings_.auto_next);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
@@ -337,6 +353,22 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         auto_done_ = true;
         pilot_.Cancel();
         return control_.Press(args.Int("player", settings_.menu_player), *button) ? std::string() : "That player's controller isn't connected";
+    }
+    // a player's place in the band, wherever the game is
+    if (what == "player_join" || what == "player_leave") {
+        const int player = args.Int("player");
+        if (player < 1 || player > static_cast<int>(Remote::kPlayers)) return "No such player";
+        const BandPlace& place = game_.band[static_cast<size_t>(player - 1)].place;
+        if (what == "player_leave") {
+            if (!place.joined) return "They aren't in the band";
+            if (std::ranges::count_if(game_.band, [](const BandMember& m) { return m.place.joined; }) <= 1) {
+                return "They're the only one in the band. Someone else has to join first";
+            }
+            control_.Leave(player);
+            return {};
+        }
+        if (place.joined) return "They're in the band already";
+        return control_.Press(player, *RemoteButton("start")) ? std::string() : "That player's controller isn't connected";
     }
     if (what == "pause") {
         if (!was_in_song_) return "No song is playing";
@@ -384,8 +416,16 @@ std::string Party::Lineup(const Entry& entry) const {
         if (!out.empty()) out += "   ";
         const Part p = static_cast<Part>(i);
         out += (p == Part::kHarm2 || p == Part::kHarm3 ? std::string("Harmony") : Capitalized(PartName(p))) + ": " + g->name;
+        if (const auto d = DifficultyName(entry.slots[i].difficulty); !d.empty()) out += " (" + Capitalized(d) + ")";
     }
     return out;
+}
+
+bool Party::Soon() const {
+    constexpr int32_t kSoonMs = 40000;
+    // not for a song too short to have a before
+    return was_in_song_ && game_.position_ms > kSoonMs / 2 && game_.length_ms > 0 &&
+           game_.length_ms - game_.position_ms < kSoonMs;
 }
 
 void Party::Follow(int64_t unix_now, Clock::time_point now) {
@@ -444,6 +484,18 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
         results_since_.reset();
     }
     was_in_song_ = in_song;
+    if (!Soon()) {
+        said_soon_ = false;
+    } else if (!said_soon_) {
+        said_soon_ = true;
+        const std::vector<int> order = queue_.Order();
+        const Entry* next = order.empty() ? nullptr : queue_.Get(order.front());
+        const std::string lineup = next ? Lineup(*next) : std::string();
+        // while the corner's off: it says the same
+        if (!lineup.empty() && settings_.screen.spot == ScreenSpot::kOff) {
+            control_.Announce("Get ready: " + next->song.title, lineup, {});
+        }
+    }
 }
 
 void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now, Clock::time_point now) {
@@ -472,7 +524,8 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
     out.spot = settings_.screen.spot;
     out.size = settings_.screen.size;
     if (out.kind == ScreenKind::kNone) return out;
-    out.starting = pilot_.Busy() && !pilot_.Song().empty();
+    out.soon = Soon();
+    out.can_join = settings_.lock.lock && settings_.lock.players_join;
     constexpr size_t kShown = 6;
     const std::vector<int> order = queue_.Order();
     for (size_t n = 0; n < order.size() && n < kShown; n++) {
@@ -481,7 +534,8 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
         for (size_t i = 0; i < kParts; i++) {
             const Part p = static_cast<Part>(i);
             if (const Guest* g = queue_.Find(e.slots[i].guest)) {
-                song.players.push_back({IsVocals(p) && p != Part::kVocals ? "Harmony" : Capitalized(PartName(p)), g->name});
+                song.players.push_back({IsVocals(p) && p != Part::kVocals ? "Harmony" : Capitalized(PartName(p)), g->name,
+                                        Capitalized(DifficultyName(e.slots[i].difficulty))});
             } else if (p <= Part::kVocals && (e.song.parts & queue_.rules.parts & Bit(p))) {
                 song.free += (song.free.empty() ? "" : ", ") + std::string(PartName(p));
             }
@@ -519,6 +573,7 @@ std::string Party::EntryState(const Entry& e, const Caller& caller, bool playing
         out += "{\"part\":" + JsonString(PartName(p));
         if (s.guest) {
             out += ",\"guest\":" + std::to_string(s.guest) + ",\"name\":" + JsonString(name(s.guest));
+            if (s.difficulty != kNoDifficulty) out += ",\"difficulty\":" + JsonString(DifficultyName(s.difficulty));
             if (!playing && caller.guest && queue_.Yields(e.id, p, caller.guest)) out += ",\"yields\":true";
         }
         out += "}";
@@ -533,7 +588,15 @@ std::string Party::StateJson(const Caller& caller) const {
         out += ",\"me\":{\"id\":" + std::to_string(me->id) + ",\"name\":" + JsonString(me->name) +
                ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
         for (size_t i = 0; i < me->notes.size(); i++) out += (i ? "," : "") + JsonString(me->notes[i]);
-        out += "]}";
+        out += "],\"difficulty\":{";
+        bool first = true;
+        for (size_t i = 0; i < kParts; i++) {
+            if (me->difficulty[i] == kNoDifficulty) continue;
+            out += (first ? "" : ",") + JsonString(PartName(static_cast<Part>(i))) + ":" +
+                   JsonString(DifficultyName(me->difficulty[i]));
+            first = false;
+        }
+        out += "}}";
     } else {
         out += ",\"me\":null";
     }
@@ -567,7 +630,9 @@ std::string Party::StateJson(const Caller& caller) const {
     if (caller.host) {
         out += std::string(",\"settings\":{\"lock\":") + Bool(settings_.lock.lock) +
                ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
-               ",\"players_pause\":" + Bool(settings_.lock.players_pause) + ",\"auto_next\":" + Bool(settings_.auto_next) +
+               ",\"players_pause\":" + Bool(settings_.lock.players_pause) +
+               ",\"players_join\":" + Bool(settings_.lock.players_join) + ",\"no_fail\":" + Bool(settings_.no_fail) +
+               ",\"keep_playing\":" + Bool(settings_.keep_playing) + ",\"auto_next\":" + Bool(settings_.auto_next) +
                ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) +
                ",\"volume\":" + std::to_string(game_.volume) + ",\"muted\":" + Bool(game_.muted) +
@@ -579,6 +644,20 @@ std::string Party::StateJson(const Caller& caller) const {
                ",\"message\":" + JsonString(pilot_.Message()) + "}";
         out += ",\"controllers\":[";
         for (size_t i = 0; i < game_.controllers.size(); i++) out += std::string(i ? "," : "") + Bool(game_.controllers[i]);
+        out += "],\"band\":[";
+        for (size_t i = 0; i < game_.band.size(); i++) {
+            const BandMember& m = game_.band[i];
+            static constexpr std::string_view kControllers[] = {"drums", "guitar", "vocals", "keys", "pro guitar"};
+            static constexpr std::string_view kTracks[] = {"drums", "guitar", "bass", "vocals", "keys",
+                                                           "pro keys", "pro guitar", "pro guitar", "pro bass", "pro bass"};
+            const auto named = [](auto& names, int at) {
+                return at >= 0 && at < static_cast<int>(std::size(names)) ? names[at] : std::string_view();
+            };
+            out += std::string(i ? "," : "") + "{\"connected\":" + Bool(game_.controllers[i]) +
+                   ",\"joined\":" + Bool(m.place.joined) + ",\"choosing\":" + Bool(m.place.choosing) +
+                   ",\"instrument\":" + JsonString(named(kControllers, m.controller)) +
+                   ",\"part\":" + JsonString(named(kTracks, m.track)) + "}";
+        }
         out += "],\"guests\":[";
         const auto& guests = queue_.Guests();
         for (size_t i = 0; i < guests.size(); i++) {
@@ -604,6 +683,8 @@ std::string Party::Save() const {
     std::string out = "{\"queue\":" + queue_.ToJson() + ",\"settings\":{\"lock\":" + Bool(settings_.lock.lock) +
                       ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                       ",\"players_pause\":" + Bool(settings_.lock.players_pause) +
+               ",\"players_join\":" + Bool(settings_.lock.players_join) + ",\"no_fail\":" + Bool(settings_.no_fail) +
+               ",\"keep_playing\":" + Bool(settings_.keep_playing) +
                       ",\"auto_next\":" + Bool(settings_.auto_next) +
                       ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
                       ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "},\"pin\":" + JsonString(pin_) +
@@ -625,6 +706,9 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.lock.lock = same_party && s["lock"].Bool();
     settings_.lock.players_pick = s["players_pick"].Bool(true);
     settings_.lock.players_pause = s["players_pause"].Bool();
+    settings_.lock.players_join = s["players_join"].Bool(true);
+    settings_.no_fail = s["no_fail"].Bool(true);
+    settings_.keep_playing = s["keep_playing"].Bool(true);
     settings_.auto_next = s["auto_next"].Bool();
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);

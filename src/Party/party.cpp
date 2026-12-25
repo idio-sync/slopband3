@@ -57,6 +57,7 @@ int64_t UnixNow() { return static_cast<int64_t>(std::time(nullptr)); }
 class GameControl final : public Party::Control {
 public:
     bool Press(int player, uint16_t buttons) override { return PressRemote(player, buttons); }
+    void Leave(int player) override { RequestLeave(player - 1); }
     void Pause() override { song_pause::Pause(); }
     void Resume() override { song_pause::ResumeAny(); }
     void SetVolume(int percent) override { audio::SetVolume(percent); }
@@ -255,6 +256,7 @@ GameView View(const std::string& url) {
     view.length_ms = game.song_length_ms;
     view.score = game.score;
     view.controllers = ConnectedPads();
+    view.band = Band();
     view.volume = audio::Volume();
     view.muted = audio::Muted();
     view.venue = ha::VenueLabel(settings::ForcedVenue());
@@ -360,6 +362,7 @@ void Run(Runtime& rt) {
         if (!on) {
             // switching it off in the settings always gives the menus back
             SetLockRules({});
+            SetBandRules({});
             rt.Show(nullptr);
             continue;
         }
@@ -394,6 +397,8 @@ void Run(Runtime& rt) {
             // no host's page to press the buttons from: never a hold
             if (!http::ListeningOn()) rules.lock = false;
             SetLockRules(rules);
+            const HostSettings& set = rt.party.Settings();
+            SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join});
             *screen = rt.party.Screen(now);
         }
         screen->url = url;
@@ -407,6 +412,7 @@ void Run(Runtime& rt) {
     }
     save();
     SetLockRules({});
+    SetBandRules({});
     rt.Show(nullptr);
     songs.join();
 }

@@ -17,6 +17,7 @@
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/speed.h"
 #include "src/Net/lan_play.h"
+#include "src/Party/party_band.h"
 #include "src/Test/test_server.h"
 #include "src/config.h"
 #include "src/settings.h"
@@ -172,7 +173,7 @@ std::vector<std::string> ReadModifiers(PPCContext& ctx, uint8_t* base, uint32_t 
     std::vector<std::string> out;
     // MetaPerformer::IsNoFailActive(MetaPerformer*) -> bool, without head to
     // head's own no-fail
-    if (band3::head_to_head::BandNoFail(ctx, base, meta_performer)) out.push_back("no_fail");
+    if (band3::party_queue::NoFail() || band3::head_to_head::BandNoFail(ctx, base, meta_performer)) out.push_back("no_fail");
     for (const auto& m : kGameplayModifiers) {
         if (band3::modifiers::Active(ctx, base, m.game)) out.push_back(m.name);
     }

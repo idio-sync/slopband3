@@ -319,8 +319,20 @@ pauses, sets the volume and venue, reorders and removes songs, puts anyone on an
 people without a phone and blocks guests. **Start the next song by itself** does without you
 between songs.
 
+**Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
+that instrument. It shows beside their name; they still choose it in the game before the song.
+
+**Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
+band joins it, even during a song: its player chooses a part and a difficulty while the others
+keep playing. Holding Start for two seconds drops out. The host page lists the four players, with
+a button to join or drop each, which also takes out one whose controller has died. The last player
+can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
+
+**No Fail** is on while the party queue is, until you turn it off on the host page. As with the
+game's own, those runs don't count as bests in Score history.
+
 **Locked menus.** Signing in as the host locks the menus. Instruments and pads then work during a
-song, except Start, and for choosing a part and difficulty, but nowhere else. **Remote** on the
+song, except Start, and for joining, choosing a part and difficulty and dropping out, but nowhere else. **Remote** on the
 host page presses the menus' buttons instead, as any connected player. The mouse still works.
 Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
 does too.
@@ -329,14 +341,15 @@ does too.
 songs, who plays what, which instruments are free, and a large QR code for the guests' page. It
 also covers the results 12 seconds after a song, and gets out of the way for 12 seconds when you
 press a button on the Remote or move the mouse. During a song there's a small code and the next
-song's title under the score. The host page's Settings tab turns each off, moves the small one to
+song's title under the score; for the last 40 seconds it lists the next players instead, so they
+can get ready. The host page's Settings tab turns each off, moves the small one to
 a corner and sets its size.
 
 Before guests arrive:
 
-- Join every instrument to the band before you sign in as the host. Once the menus are locked,
-  a new player needs Start pressed for them on the Remote.
-- Consider turning on No Fail: a failed song stops at a menu only you can work.
+- Join at least one instrument to the band before you sign in as the host: the Remote needs a
+  player in the band to press for.
+- Try joining and dropping out during a song with each instrument you'll use.
 - Start one song from the host page and let it end, so you know it works with your setup. If a
   press doesn't take, set **Press as** on the Remote to a player who's in the band.
 

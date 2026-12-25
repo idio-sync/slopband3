@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "generated/band3_init.h"
 #include "src/Content/profiles.h"
+#include "src/Party/party_band.h"
 #include "src/settings.h"
 
 // The skip_profile_prompt setting. When a player presses Start to join outside
@@ -46,14 +47,18 @@ extern "C" REX_FUNC(OvershellSlot__OnMsg_825E17A8)
     const uint32_t slot = ctx.r4.u32;
     PPCContext call = CallContext(ctx);
     __imp__OvershellSlot__OnMsg_825E17A8(ctx, base);
-    if (!REXCVAR_GET(skip_profile_prompt) || band3::profiles::Live().AnyFree()) return;
+    // at a party with the menus locked, always as a guest: the sign-in screen
+    // is one the instruments can't work
+    const bool party = band3::party_queue::Locked();
+    if (!party && (!REXCVAR_GET(skip_profile_prompt) || band3::profiles::Live().AnyFree())) return;
 
     call.r3.u64 = slot;
     OvershellSlot__GetUser(call, base);
     const uint32_t user = call.r3.u32;
     if (!user || REX_LOAD_U32(user + kBandUser_OvershellState) != kState_ChooseProfile) return;
 
-    REXLOG_INFO("skip_profile_prompt: a player joined; answering Choose Profile with No Profile (every profile is signed in)");
+    REXLOG_INFO("skip_profile_prompt: a player joined; answering Choose Profile with No Profile ({})",
+                party ? "the party queue has the menus locked" : "every profile is signed in");
     call = CallContext(ctx);
     call.r3.u64 = slot;
     OvershellSlot__LeaveOptions(call, base);

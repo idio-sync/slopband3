@@ -24,14 +24,41 @@ enum class Where {
 };
 Where WhereIs(std::string_view screen, bool gameplay, bool paused);
 
+// whose instrument it is, as the game had it on its last frame
+struct BandPlace {
+    bool known = false;     // the game has said; until then, as if they're in the band
+    bool joined = false;    // in the band
+    bool choosing = false;  // their own panel is asking: a part, a difficulty, a profile
+    bool can_back = false;  // red there goes back a step, not out of the song
+};
+
 struct LockRules {
     bool lock = false;           // off, everything passes
+    bool players_join = true;    // Start joins the band at any time; held, it leaves
     bool players_pick = true;    // up, down and green reach the part select
     bool players_pause = false;  // Start pauses a song
 };
 
 // what the game is to read of a controller's state
-input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRules& rules);
+input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRules& rules,
+                         const BandPlace& place = {});
+
+// Leaving the band: Start held this long. A press that began in the band never
+// joins it again once it has left. Not thread safe.
+class LeaveHold {
+public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr Clock::duration kHold = std::chrono::seconds(2);
+    // each read of one player's controller: true once, as the hold completes
+    bool Update(bool start, bool may_leave, bool joined, Clock::time_point now);
+    // Start isn't to reach the game
+    bool Hide() const { return began_joined_; }
+
+private:
+    std::optional<Clock::time_point> since_;
+    bool began_joined_ = false;
+    bool done_ = false;
+};
 
 // a button of the host's remote ("up", "down", "left", "right", "green",
 // "red", "yellow", "blue", "start", "back"); nullopt for any other
@@ -51,7 +78,9 @@ public:
 
     // `player` 1-4, or 0 for the first connected. False with no such
     // controller connected, or too many presses waiting.
-    bool Press(int player, uint16_t buttons, Clock::time_point now);
+    // `joined`: who's in the band, chosen first for player 0.
+    bool Press(int player, uint16_t buttons, Clock::time_point now,
+               const std::array<bool, kPlayers>& joined = {});
     // For each read of a player's controller: the buttons to add to it
     uint16_t Update(uint32_t user, bool connected, Clock::time_point now);
     // the players with a controller, as last read

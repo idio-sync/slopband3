@@ -8,6 +8,7 @@
 //   {"tick":true}                            lets time pass; answers {}
 // The arguments: how long a song and its results are, in seconds (60 and 10).
 
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -52,10 +53,12 @@ public:
 
     bool Press(int player, uint16_t buttons) override {
         if (player > 3) return false;  // three controllers
+        if (buttons == *RemoteButton("start") && player > 0) joined_[static_cast<size_t>(player - 1)] = true;
         if (buttons == *RemoteButton("green")) Green();
         if (buttons == *RemoteButton("red") && screen_ == "part_difficulty_screen") Go("song_select_screen");
         return true;
     }
+    void Leave(int player) override { joined_[static_cast<size_t>(player - 1)] = false; }
     void Pause() override { paused_ = true; }
     void Resume() override { paused_ = false; }
     void SetVolume(int percent) override { volume_ = percent; }
@@ -102,6 +105,10 @@ public:
             v.score = static_cast<int64_t>(position_ * 1234);
         }
         v.controllers = {true, true, true, false};
+        constexpr int kControllers[] = {1, 0, 2, -1}, kTracks[] = {1, 0, 3, -1};
+        for (size_t i = 0; i < v.band.size(); i++) {
+            v.band[i] = {{true, joined_[i], false, false}, kControllers[i], joined_[i] ? kTracks[i] : -1};
+        }
         v.volume = volume_;
         v.muted = muted_;
         v.venue = venue_;
@@ -118,6 +125,7 @@ private:
     }
 
     double song_s_, results_s_;
+    std::array<bool, 4> joined_{true, true, false, false};
     std::string screen_ = "song_select_screen";
     double in_screen_ = 0, position_ = 0;
     const SongRow* highlighted_ = nullptr;

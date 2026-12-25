@@ -12,6 +12,7 @@
 #include "src/Input/instruments.h"
 #include "src/Input/song_pause.h"
 #include "src/Input/song_state.h"
+#include "src/Party/party_band.h"
 #include "src/Render/native_view.h"
 #include "src/Test/game_state.h"
 
@@ -124,7 +125,7 @@ void AddPress(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     g_gameplay.store(gameplay, std::memory_order_relaxed);
     Shared& shared = State();
     std::lock_guard<std::mutex> lock(shared.mutex);
-    const bool press = shared.pause.Update(user, state != nullptr, gameplay,
+    const bool press = shared.pause.Update(user, state != nullptr && !party_queue::OutOfBand(user), gameplay,
                                            g_paused.load(std::memory_order_relaxed),
                                            input::SongPause::Clock::now());
     if (!state) return;

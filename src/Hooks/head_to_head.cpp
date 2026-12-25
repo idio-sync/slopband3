@@ -30,6 +30,7 @@
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Party/party_band.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
 
@@ -1086,9 +1087,9 @@ extern "C" REX_FUNC(Game__Restart) {
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
 // it), which keeps a player who'd fail playing (Player::CheckCrowdFailure)
 // and the band from losing (BandPerformer::SetCrowdMeter). Always in head to
-// head.
+// head, and when the party queue's host has it on.
 extern "C" REX_FUNC(MetaPerformer__IsNoFailActive) {
-    if (band3::head_to_head::Active()) {
+    if (band3::head_to_head::Active() || band3::party_queue::NoFail()) {
         ctx.r3.u64 = 1;
         return;
     }

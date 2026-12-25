@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 #include "autopilot.h"
+#include "party_band.h"
 #include "menu_lock.h"
 #include "party_queue.h"
 #include "party_screen.h"
@@ -47,6 +48,8 @@ struct HostSettings {
     // whose controller the menus' buttons are pressed as: 1-4, 0 the first connected
     int menu_player = 0;
     ScreenRules screen;
+    bool no_fail = true;
+    bool keep_playing = true;  // the song goes on while someone joining it chooses
 };
 
 // the game as the pages show it
@@ -59,6 +62,7 @@ struct GameView {
     int32_t length_ms = 0;
     int64_t score = 0;
     std::array<bool, Remote::kPlayers> controllers{};
+    std::array<BandMember, Remote::kPlayers> band{};
     int volume = 100;
     bool muted = false;
     std::string venue;
@@ -76,6 +80,8 @@ public:
         virtual ~Control() = default;
         // `player` 1-4 or 0 for the first connected; false without one
         virtual bool Press(int player, uint16_t buttons) = 0;
+        // takes a player (1-4) out of the game's band
+        virtual void Leave(int player) = 0;
         virtual void Pause() = 0;
         virtual void Resume() = 0;
         virtual void SetVolume(int percent) = 0;
@@ -130,6 +136,9 @@ private:
     std::string StateJson(const Caller& caller) const;
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
     std::string StartEntry(int entry, Clock::time_point now);
+    void SetDifficulties(const CallArgs& args, int guest);
+    // the song playing is nearly over
+    bool Soon() const;
     void Follow(int64_t unix_now, Clock::time_point now);
     std::string Lineup(const Entry& entry) const;
     void Touch() { revision_++; }
@@ -159,6 +168,7 @@ private:
     std::string named_screen_;  // the last with a name: there's none between two
     std::optional<Clock::time_point> host_pressed_;
     std::optional<Clock::time_point> results_since_;
+    bool said_soon_ = false;  // the next players have been told, this song
     bool auto_done_ = false;  // this results screen's automatic start was made or called off
 };
 

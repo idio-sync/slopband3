@@ -17,9 +17,21 @@ Where WhereIs(std::string_view screen, bool gameplay, bool paused) {
     return Where::kMenus;
 }
 
-input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRules& rules) {
+input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRules& rules,
+                         const BandPlace& place) {
     if (!rules.lock) return in;
     input::Gamepad360 out;
+    if (place.known && !place.joined) {
+        // someone picking up an instrument
+        if (rules.players_join && where != Where::kPaused) out.buttons = in.buttons & xbox::kStart;
+        return out;
+    }
+    if (place.choosing) {
+        // no red from the first choice: it leaves the song
+        const int buttons = kDpad | xbox::kButtonA | (place.can_back ? xbox::kButtonB : 0);
+        if (rules.players_pick) out.buttons = static_cast<uint16_t>(in.buttons & buttons);
+        return out;
+    }
     switch (where) {
         case Where::kPlaying:
             out = in;
@@ -35,6 +47,22 @@ input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRul
             break;
     }
     return out;
+}
+
+bool LeaveHold::Update(bool start, bool may_leave, bool joined, Clock::time_point now) {
+    if (!start) {
+        since_.reset();
+        began_joined_ = done_ = false;
+        return false;
+    }
+    if (!since_) {
+        since_ = now;
+        began_joined_ = joined;
+    }
+    // held through a menu where it doesn't count, it starts over
+    if (!may_leave) since_ = now;
+    if (done_ || !began_joined_ || !joined || now - *since_ < kHold) return false;
+    return done_ = true;
 }
 
 std::optional<uint16_t> RemoteButton(std::string_view name) {
@@ -56,10 +84,14 @@ std::array<bool, Remote::kPlayers> Remote::Connected(Clock::time_point now) cons
     return out;
 }
 
-bool Remote::Press(int player, uint16_t buttons, Clock::time_point now) {
+bool Remote::Press(int player, uint16_t buttons, Clock::time_point now, const std::array<bool, kPlayers>& joined) {
     const auto connected = Connected(now);
     uint32_t user = kPlayers;
     if (player == 0) {
+        // the menus only listen to the band
+        for (uint32_t i = 0; i < kPlayers && user == kPlayers; i++) {
+            if (connected[i] && joined[i]) user = i;
+        }
         for (uint32_t i = 0; i < kPlayers && user == kPlayers; i++) {
             if (connected[i]) user = i;
         }

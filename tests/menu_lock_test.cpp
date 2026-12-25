@@ -102,3 +102,60 @@ TEST_CASE("Button names") {
     CHECK_FALSE(RemoteButton("guide"));
     CHECK_FALSE(RemoteButton(""));
 }
+
+TEST_CASE("Joining the band through the lock") {
+    const auto in = Everything();
+    LockRules rules;
+    rules.lock = true;
+    const BandPlace out{true, false, false, false};
+    // Start, and nothing else, for someone picking up an instrument
+    for (const Where where : {Where::kMenus, Where::kPartSelect, Where::kPlaying}) {
+        CHECK(Filter(in, where, rules, out).buttons == input::xbox::kStart);
+        CHECK(Filter(in, where, rules, out).right_trigger == 0);
+    }
+    CHECK(Filter(in, Where::kPaused, rules, out).buttons == 0);
+    // choosing a part and a difficulty, with red only where it goes back a step
+    const auto part = Filter(in, Where::kPlaying, rules, {true, true, true, false});
+    CHECK((part.buttons & input::xbox::kButtonA) != 0);
+    CHECK((part.buttons & input::xbox::kDpadUp) != 0);
+    CHECK((part.buttons & (input::xbox::kButtonB | input::xbox::kStart)) == 0);
+    CHECK((Filter(in, Where::kPlaying, rules, {true, true, true, true}).buttons & input::xbox::kButtonB) != 0);
+    // in the band, it plays
+    const auto playing = Filter(in, Where::kPlaying, rules, {true, true, false, false});
+    CHECK((playing.buttons & input::xbox::kButtonB) != 0);
+    CHECK((playing.buttons & input::xbox::kStart) == 0);
+    rules.players_join = false;
+    CHECK(Filter(in, Where::kPlaying, rules, out).buttons == 0);
+}
+
+TEST_CASE("Holding Start leaves the band") {
+    LeaveHold hold;
+    auto now = LeaveHold::Clock::now();
+    CHECK_FALSE(hold.Update(true, true, true, now));
+    CHECK(hold.Hide());
+    CHECK_FALSE(hold.Update(true, true, true, now + milliseconds(1900)));
+    CHECK(hold.Update(true, true, true, now + milliseconds(2000)));
+    // once, and still held it doesn't join again
+    CHECK_FALSE(hold.Update(true, true, false, now + milliseconds(2100)));
+    CHECK(hold.Hide());
+    CHECK_FALSE(hold.Update(false, true, false, now + milliseconds(2200)));
+    // the press that joins isn't one that leaves, however long it's held
+    now += std::chrono::seconds(10);
+    CHECK_FALSE(hold.Update(true, true, false, now));
+    CHECK_FALSE(hold.Hide());
+    CHECK_FALSE(hold.Update(true, true, true, now + milliseconds(5000)));
+    // a tap does nothing
+    hold.Update(false, true, true, now + milliseconds(5100));
+    CHECK_FALSE(hold.Update(true, true, true, now + milliseconds(5200)));
+    CHECK_FALSE(hold.Update(false, true, true, now + milliseconds(5400)));
+}
+
+TEST_CASE("The remote's first player is one in the band") {
+    Remote remote;
+    const auto now = Remote::Clock::now();
+    remote.Update(0, true, now);
+    remote.Update(1, true, now);
+    CHECK(remote.Press(0, 0x10, now, {false, true, false, false}));
+    CHECK(remote.Update(0, true, now) == 0);
+    CHECK(remote.Update(1, true, now) == 0x10);
+}

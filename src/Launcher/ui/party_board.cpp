@@ -43,20 +43,21 @@ void DrawCode(ImDrawList* dl, ImVec2 at, const song_pick_qr::Modules& code, floa
     }
 }
 
-// "GUITAR Ann   DRUMS Bo", on as many lines as it takes; returns their height
+// "GUITAR · HARD Ann   DRUMS Bo", on as many lines as it takes; returns their height
 float Players(ImDrawList* dl, float x, float y, float width, const ScreenSong& song, float size, float bottom) {
     const TextStyle part = kCaps(size * 0.72f), name = kPlain(size);
     const float top = y;
     float at = x;
     for (const auto& p : song.players) {
-        const float part_w = TextWidth(part, p.part) + Px(size * 0.35f);
+        const std::string what = p.difficulty.empty() ? p.part : p.part + " \xC2\xB7 " + p.difficulty;
+        const float part_w = TextWidth(part, what) + Px(size * 0.35f);
         const float name_w = std::min(TextWidth(name, p.name), width - part_w);
         if (at > x && at + part_w + name_w > x + width) {
             at = x;
             y += Px(size * 1.15f);
         }
         if (y + Px(size) > bottom) break;
-        PaintText(dl, At(at, y + Px(size * 0.2f)), part, color::kMuted, p.part);
+        PaintText(dl, At(at, y + Px(size * 0.2f)), part, color::kMuted, what);
         PaintText(dl, At(at + part_w, y), name, color::kText, p.name, name_w + 1);
         at += part_w + name_w + Px(size);
     }
@@ -97,12 +98,19 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         }
         DrawCode(dl, At(x, y), *code, side);
         Centred(dl, centre, y + side + Px(12), kPlain(22), color::kSoft, Address(info.url), side + Px(40));
+        if (info.can_join) {
+            const float top = y + side + Px(56);
+            Centred(dl, centre, top, kPlain(18), color::kMuted, "Got an instrument? Press Start to join in.", side + Px(40));
+            Centred(dl, centre, top + Px(23), kPlain(18), color::kMuted, "Hold Start to drop out.", side + Px(40));
+        }
         right = x - Px(kColumnGap);
     }
 
     const float width = right - left;
     float y = frame.y + Px(48);
-    PaintText(dl, At(left, y), kCaps(34), color::kYellow, info.starting ? "Get ready" : "Up next");
+    // nobody's playing while the board's up, so the first song's players are on
+    const bool on = !info.next.empty() && !info.next[0].players.empty();
+    PaintText(dl, At(left, y), kCaps(34), color::kYellow, on ? "You're up" : "Up next");
     y += Px(54);
     if (info.next.empty()) {
         PaintText(dl, At(left, y), kCaps(44), color::kText, "The queue is empty", width);
@@ -113,11 +121,16 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
     for (size_t i = 0; i < info.next.size(); i++) {
         const ScreenSong& song = info.next[i];
         const bool first = i == 0;
-        const float title = first ? 46.0f : 29.0f, sub = first ? 25.0f : 20.0f, who = first ? 31.0f : 23.0f;
+        const float title = first ? 46.0f : 29.0f, sub = first ? 25.0f : 20.0f, who = first ? 36.0f : 23.0f;
         const bool anyone = !song.players.empty();
         // whole or not at all, with a line left for how many more there are
         const float needs = Px(title * 1.12f + sub * 1.2f + (anyone ? who * 1.15f : 0.0f));
-        if (!first && y + needs > bottom - Px(24)) break;
+        const float heading = i == 1 && on ? Px(34) : 0;
+        if (!first && y + heading + needs > bottom - Px(24)) break;
+        if (heading > 0) {
+            PaintText(dl, At(left, y), kCaps(20), color::kYellow, "After that");
+            y += heading;
+        }
         PaintText(dl, At(left, y), kCaps(title), color::kText, song.title, width);
         y += Px(title * 1.12f);
         std::string line = song.artist;
@@ -138,8 +151,11 @@ void DrawCorner(ImDrawList* dl, const song_pick_qr::Rect& frame, const ScreenInf
     const float side = code ? CodeSide(*code, Px(kCornerCode[std::clamp(info.size, 0, 2)])) : Px(132);
     const float pad = Px(5), text = Px(15);
     const bool next = !info.next.empty();
+    const bool ready = info.soon && next && !info.next[0].players.empty();
     const float width = side + pad * 2;
-    const float height = pad + (code ? text + Px(4) + side + Px(4) : 0) + (next ? text * 2 + Px(4) : 0) + pad;
+    // every one of the next players, however many
+    const float height = ready ? pad + Px(44) + Px(30) * static_cast<float>(info.next[0].players.size()) + pad
+                               : pad + (code ? text + Px(4) + side + Px(4) : 0) + (next ? text * 2 + Px(4) : 0) + pad;
 
     const float edge = Px(28);
     float x = frame.x + frame.w - edge - width, y = frame.y + Px(316);
@@ -154,6 +170,20 @@ void DrawCorner(ImDrawList* dl, const song_pick_qr::Rect& frame, const ScreenInf
     const ImVec2 at = At(x, y);
     dl->AddRectFilled(at, ImVec2(at.x + width, at.y + height), color::kPanelFill, Px(5));
     float line = at.y + pad;
+    // the next players first, as the song ends
+    if (ready) {
+        PaintText(dl, At(at.x + pad, line), kCaps(17), color::kYellow, "Get ready", side);
+        line += Px(21);
+        PaintText(dl, At(at.x + pad, line), kPlain(16), color::kText, info.next[0].title, side);
+        line += Px(23);
+        for (const auto& p : info.next[0].players) {
+            PaintText(dl, At(at.x + pad, line), kPlain(16), color::kText, p.name, side);
+            const std::string what = p.difficulty.empty() ? p.part : p.part + " \xC2\xB7 " + p.difficulty;
+            PaintText(dl, At(at.x + pad, line + Px(15)), kCaps(11), color::kMuted, what, side);
+            line += Px(30);
+        }
+        return;
+    }
     if (code) {
         Centred(dl, at.x + width / 2, line, kCaps(14), color::kText, "Pick a song", side);
         line += text + Px(4);

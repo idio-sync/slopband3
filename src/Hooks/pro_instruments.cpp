@@ -102,7 +102,7 @@ void FillProData(PPCContext& ctx, uint8_t* base, uint8_t subtype) {
             continue;
         }
         // host mode's hold on the menus, as on the pads the game reads
-        band3::party_queue::FilterPad(state);
+        band3::party_queue::FilterPad(pad, state);
         ProData data = EncodeProData(LoadGamepad(state.gamepad));
         AddProExtra(pad, data);
         std::memcpy(REX_RAW_ADDR(pad_data + kJoypadData_ProData), data.data(), data.size());
