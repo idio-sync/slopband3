@@ -214,6 +214,44 @@ TEST_CASE("The host starts the next song, and it can start by itself") {
     CHECK_FALSE(r.party.ThePilot().Busy());
 }
 
+TEST_CASE("What the game's own screen shows") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\",\"vocals\"]")["ok"].Bool());
+    r.Go("song_select_screen");
+    const auto kind = [&] { return r.party.Screen(r.now).kind; };
+    CHECK(kind() == ScreenKind::kNone);  // unlocked: the players are choosing
+    r.Login();
+    CHECK(kind() == ScreenKind::kBoard);
+    const ScreenInfo info = r.party.Screen(r.now);
+    REQUIRE(info.next.size() == 1);
+    CHECK(info.next[0].players.size() == 2);
+    CHECK(info.next[0].players[0].part == "Guitar");
+    CHECK(info.next[0].free == "bass, drums");
+    // out of the host's way
+    CHECK(r.Host("press", ",\"button\":\"down\"")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kNone);
+    r.Tick(13000);
+    CHECK(kind() == ScreenKind::kBoard);
+    r.Go("");  // between two screens
+    CHECK(kind() == ScreenKind::kBoard);
+    r.Go("part_difficulty_screen");
+    CHECK(kind() == ScreenKind::kNone);
+    r.Play("one");
+    CHECK(kind() == ScreenKind::kCorner);
+    r.Go("coop_endgame_screen", true);
+    CHECK(kind() == ScreenKind::kNone);  // the scores first
+    r.Tick(13000);
+    CHECK(kind() == ScreenKind::kBoard);
+    CHECK(r.Host("set", ",\"board\":false,\"spot\":0,\"spot_size\":2")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kNone);
+    Rig back;
+    CHECK(back.party.Load(r.party.Save(), false));
+    CHECK_FALSE(back.party.Settings().screen.board);
+    CHECK(back.party.Settings().screen.spot == ScreenSpot::kOff);
+    CHECK(back.party.Settings().screen.size == 2);
+}
+
 TEST_CASE("The song being started taken out of the queue") {
     Rig r;
     r.Login();

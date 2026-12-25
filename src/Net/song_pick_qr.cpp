@@ -82,6 +82,10 @@ ImU32 Grey(uint8_t level) { return IM_COL32(level, level, level, 255); }
 
 }  // namespace
 
+Rect CurrentGameFrame(uint32_t window_w, uint32_t window_h) {
+    return GameFrame(window_w, window_h, FrameLetterboxed());
+}
+
 struct SongPickQrDialog::State {
     std::shared_ptr<FontLoad> font;
     // the page's address and its code, looked up every kAddressCheck
@@ -139,7 +143,7 @@ void SongPickQrDialog::OnDraw(ImGuiIO& io) {
     if (!s.font) s.font = StartFontLoad();
 
     const Rect frame =
-        GameFrame(uint32_t(io.DisplaySize.x), uint32_t(io.DisplaySize.y), FrameLetterboxed());
+        CurrentGameFrame(uint32_t(io.DisplaySize.x), uint32_t(io.DisplaySize.y));
     const float scale = frame.h / kFrameHeight;
     ImDrawList* draw = ImGui::GetBackgroundDrawList();
 

@@ -305,8 +305,8 @@ night from your own phone.
 
 1. Turn on **Web song browser** and **Party queue** (`http_enabled`, `party_queue`, Settings >
    Other Apps), and restart if the browser was off.
-2. The Music Library's QR code now opens the guests' page. For a second screen, open `/board`
-   at the same address: what's playing, who's next and a big code.
+2. The game's own screen shows guests how to join and who's next (below). For a second screen,
+   open `/board` at the same address.
 3. Open `/host` on your phone and sign in with the **Host PIN** from the same settings.
 
 **Turns.** The next song is from whoever has gone longest without one, so five requests in a row
@@ -324,6 +324,13 @@ song, except Start, and for choosing a part and difficulty, but nowhere else. **
 host page presses the menus' buttons instead, as any connected player. The mouse still works.
 Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
 does too.
+
+**On the game's screen.** While the menus are locked, a board covers the song list: the next
+songs, who plays what, which instruments are free, and a large QR code for the guests' page. It
+also covers the results 12 seconds after a song, and gets out of the way for 12 seconds when you
+press a button on the Remote or move the mouse. During a song there's a small code and the next
+song's title under the score. The host page's Settings tab turns each off, moves the small one to
+a corner and sets its size.
 
 Before guests arrive:
 

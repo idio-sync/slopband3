@@ -58,6 +58,11 @@ std::string PartsJson(uint8_t parts) {
     return out + "]";
 }
 
+std::string ScreenJson(const ScreenRules& r) {
+    return std::string("\"board\":") + Bool(r.board) + ",\"spot\":" + std::to_string(static_cast<int>(r.spot)) +
+           ",\"spot_size\":" + std::to_string(r.size);
+}
+
 std::string Capitalized(std::string_view text) {
     std::string out(text);
     if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
@@ -290,6 +295,11 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("auto_next", settings_.auto_next);
         number("auto_delay", settings_.auto_delay_s, 5, 300);
         number("menu_player", settings_.menu_player, 0, 4);
+        flag("board", settings_.screen.board);
+        int spot = static_cast<int>(settings_.screen.spot);
+        number("spot", spot, 0, kScreenSpots - 1);
+        settings_.screen.spot = static_cast<ScreenSpot>(spot);
+        number("spot_size", settings_.screen.size, 0, 2);
         queue_.Touch();
         return {};
     }
@@ -322,7 +332,8 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
     if (what == "press") {
         const auto button = RemoteButton(args.Text("button"));
         if (!button) return "No such button";
-        // the host has taken over
+        // the host has taken over, and needs to see the menus
+        host_pressed_ = now;
         auto_done_ = true;
         pilot_.Cancel();
         return control_.Press(args.Int("player", settings_.menu_player), *button) ? std::string() : "That player's controller isn't connected";
@@ -379,6 +390,7 @@ std::string Party::Lineup(const Entry& entry) const {
 
 void Party::Follow(int64_t unix_now, Clock::time_point now) {
     const bool results = Autopilot::AfterSong(game_.screen);
+    if (!game_.screen.empty()) named_screen_ = game_.screen;
     const bool in_song = game_.in_game && !results && game_.screen != "song_select_screen" && !game_.shortname.empty();
 
     if (in_song && !was_in_song_) {
@@ -442,6 +454,46 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
         pilot_.Cancel("The song was taken out of the queue");
     }
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
+}
+
+ScreenInfo Party::Screen(Clock::time_point now) const {
+    const auto seconds = [&](Clock::time_point from) { return std::chrono::duration<double>(now - from).count(); };
+    ScreenNow s;
+    s.screen = named_screen_;
+    s.in_song = was_in_song_;
+    s.results = !was_in_song_ && results_since_ && Autopilot::AfterSong(named_screen_);
+    s.locked = settings_.lock.lock;
+    s.failed = pilot_.Failed();
+    if (results_since_) s.results_s = seconds(*results_since_);
+    if (host_pressed_) s.since_host_s = seconds(*host_pressed_);
+
+    ScreenInfo out;
+    out.kind = WhatToShow(s, settings_.screen);
+    out.spot = settings_.screen.spot;
+    out.size = settings_.screen.size;
+    if (out.kind == ScreenKind::kNone) return out;
+    out.starting = pilot_.Busy() && !pilot_.Song().empty();
+    constexpr size_t kShown = 6;
+    const std::vector<int> order = queue_.Order();
+    for (size_t n = 0; n < order.size() && n < kShown; n++) {
+        const Entry& e = *queue_.Get(order[n]);
+        ScreenSong song{e.song.title, e.song.artist, {}, {}};
+        for (size_t i = 0; i < kParts; i++) {
+            const Part p = static_cast<Part>(i);
+            if (const Guest* g = queue_.Find(e.slots[i].guest)) {
+                song.players.push_back({IsVocals(p) && p != Part::kVocals ? "Harmony" : Capitalized(PartName(p)), g->name});
+            } else if (p <= Part::kVocals && (e.song.parts & queue_.rules.parts & Bit(p))) {
+                song.free += (song.free.empty() ? "" : ", ") + std::string(PartName(p));
+            }
+        }
+        // no room for anyone on what's left
+        const auto band = std::ranges::count_if(e.slots.begin(), e.slots.begin() + 4, [](const Slot& x) { return x.guest != 0; }) +
+                          (e.slots[4].guest || e.slots[5].guest || e.slots[6].guest ? 1 : 0);
+        if (band >= queue_.rules.max_players) song.free.clear();
+        out.next.push_back(std::move(song));
+    }
+    out.more = static_cast<int>(order.size() - out.next.size());
+    return out;
 }
 
 // ---- the state the pages draw
@@ -517,7 +569,7 @@ std::string Party::StateJson(const Caller& caller) const {
                ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                ",\"players_pause\":" + Bool(settings_.lock.players_pause) + ",\"auto_next\":" + Bool(settings_.auto_next) +
                ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
-               ",\"menu_player\":" + std::to_string(settings_.menu_player) +
+               ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) +
                ",\"volume\":" + std::to_string(game_.volume) + ",\"muted\":" + Bool(game_.muted) +
                ",\"venue\":" + JsonString(game_.venue) + ",\"venues\":[";
         for (size_t i = 0; i < game_.venues.size(); i++) out += (i ? "," : "") + JsonString(game_.venues[i]);
@@ -554,7 +606,7 @@ std::string Party::Save() const {
                       ",\"players_pause\":" + Bool(settings_.lock.players_pause) +
                       ",\"auto_next\":" + Bool(settings_.auto_next) +
                       ",\"auto_delay\":" + std::to_string(settings_.auto_delay_s) +
-                      ",\"menu_player\":" + std::to_string(settings_.menu_player) + "},\"pin\":" + JsonString(pin_) +
+                      ",\"menu_player\":" + std::to_string(settings_.menu_player) + "," + ScreenJson(settings_.screen) + "},\"pin\":" + JsonString(pin_) +
                       ",\"hosts\":[";
     for (size_t i = 0; i < hosts_.size(); i++) out += (i ? "," : "") + JsonString(hosts_[i]);
     return out + "]}";
@@ -576,6 +628,10 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.auto_next = s["auto_next"].Bool();
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
+    settings_.screen.board = s["board"].Bool(true);
+    settings_.screen.spot = static_cast<ScreenSpot>(
+        std::clamp(static_cast<int>(s["spot"].Number(1)), 0, kScreenSpots - 1));
+    settings_.screen.size = std::clamp(static_cast<int>(s["spot_size"].Number(1)), 0, 2);
     if (!same_party) queue_.StartOver();
     pin_ = (*v)["pin"].Text();
     hosts_.clear();

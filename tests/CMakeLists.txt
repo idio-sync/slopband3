@@ -270,6 +270,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Party/menu_lock.cpp
     ${BAND3_ROOT}/src/Party/autopilot.cpp
     ${BAND3_ROOT}/src/Party/party_api.cpp
+    ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp
@@ -470,6 +471,7 @@ add_executable(band3_party_sim
     ${BAND3_ROOT}/src/Party/menu_lock.cpp
     ${BAND3_ROOT}/src/Party/autopilot.cpp
     ${BAND3_ROOT}/src/Party/party_api.cpp
+    ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp

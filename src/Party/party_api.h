@@ -13,6 +13,7 @@
 #include "autopilot.h"
 #include "menu_lock.h"
 #include "party_queue.h"
+#include "party_screen.h"
 
 // What the party pages (web/party.html, host.html, board.html) say to band3
 // and hear back: JSON in, JSON out. It holds the queue, who the host's phones
@@ -45,6 +46,7 @@ struct HostSettings {
     int auto_delay_s = 20;
     // whose controller the menus' buttons are pressed as: 1-4, 0 the first connected
     int menu_player = 0;
+    ScreenRules screen;
 };
 
 // the game as the pages show it
@@ -104,6 +106,9 @@ public:
     // autopilot, starts the next song when it's set to
     void Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now, Clock::time_point now);
 
+    // what the game's screen shows of it (the address and Wi-Fi are the caller's)
+    ScreenInfo Screen(Clock::time_point now) const;
+
     const HostSettings& Settings() const { return settings_; }
     const Queue& TheQueue() const { return queue_; }
     const Autopilot& ThePilot() const { return pilot_; }
@@ -151,6 +156,8 @@ private:
     int starting_ = 0;  // the entry the autopilot is starting, or last did
     bool was_in_song_ = false;
     std::string last_screen_;
+    std::string named_screen_;  // the last with a name: there's none between two
+    std::optional<Clock::time_point> host_pressed_;
     std::optional<Clock::time_point> results_since_;
     bool auto_done_ = false;  // this results screen's automatic start was made or called off
 };

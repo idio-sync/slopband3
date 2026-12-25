@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include "party_screen.h"
 
 // The party queue as the game runs it (party_queue.h has the queue, party_api.h
 // what the pages say to it, menu_lock.h host mode's hold on the menus). While
@@ -29,5 +30,8 @@ std::shared_ptr<const std::string> SongsJson();
 // GET /party/qr.svg's: the guests' page's address as a QR code; empty when no
 // phone can reach it
 std::string QrSvg();
+
+// what the game's screen shows now, for party_screen_dialog.h; null for nothing
+std::shared_ptr<const ScreenInfo> Screen();
 
 }  // namespace band3::party_queue

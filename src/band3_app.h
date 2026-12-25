@@ -88,6 +88,7 @@
 #include "Hooks/profile_xam.h"
 #include "Net/http_server.h"
 #include "Party/party.h"
+#include "Party/party_screen_dialog.h"
 #include "Net/song_pick_qr.h"
 #include "Net/update_notice.h"
 #include "Net/update_startup.h"
@@ -247,6 +248,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<rex::ui::AchievementIconCache> achievement_icons_;
   // the web page's QR code on the song list, see src/Net/song_pick_qr.h
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr_;
+  // the party queue on the game's screen, see src/Party/party_screen_dialog.h
+  std::unique_ptr<band3::party_queue::PartyScreenDialog> party_screen_;
   // Head to Head's gauge between the highways, see src/Hooks/head_to_head_gauge_dialog.h
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
@@ -472,6 +475,7 @@ class Band3App : public rex::ReXApp {
         });
     if (fps_counter_) fps_counter_->set_hidden(true);
     if (song_pick_qr_) song_pick_qr_->set_hidden(true);
+    if (party_screen_) party_screen_->set_hidden(true);
     if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(true);
     return std::nullopt;
   }
@@ -521,6 +525,7 @@ class Band3App : public rex::ReXApp {
       launcher_.reset();
       if (fps_counter_) fps_counter_->set_hidden(false);
       if (song_pick_qr_) song_pick_qr_->set_hidden(false);
+      if (party_screen_) party_screen_->set_hidden(false);
       if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(false);
       StartFrameCap();
       band3::settings::SnapshotStartupValues();
@@ -755,6 +760,8 @@ class Band3App : public rex::ReXApp {
       fps_counter_ = std::make_unique<FpsCounterDialog>(drawer);
       song_pick_qr_ = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
           drawer, [this] { return immediate_drawer(); });
+      // after it: its board covers that code
+      party_screen_ = std::make_unique<band3::party_queue::PartyScreenDialog>(drawer);
       // under band3's pause menu, its settings (the SDK's page among them) and
       // the Rooms menu too
       head_to_head_gauge_ = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
@@ -810,6 +817,7 @@ class Band3App : public rex::ReXApp {
       fps_counter_.reset();
       achievement_icons_.reset();
       song_pick_qr_.reset();
+      party_screen_.reset();
       head_to_head_gauge_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();

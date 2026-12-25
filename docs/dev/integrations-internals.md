@@ -196,7 +196,7 @@ Served only on your network, for `/karaoke` and other pages:
 ### Party queue endpoints
 
 `src/Party` has the queue. `party_queue` (whose turn, sign-ups), `menu_lock` (what the
-instruments may press), `autopilot` (starting a song) and `party_api` (the pages' JSON) are apart
+instruments may press), `autopilot` (starting a song) and `party_api` (the pages' JSON), with `party_screen` (what the game's screen shows), are apart
 from the game and unit tested; `party` and `party_input` join them to it. The input filter is in
 the game's `XInputGetState` (`src/Hooks/input_lock.cpp`), before band3 adds presses of its own,
 and in the pro instruments' data (`src/Hooks/pro_instruments.cpp`).

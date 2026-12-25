@@ -159,6 +159,14 @@ struct Runtime {
 
     std::mutex url_mutex;
     std::string url;
+    std::string wifi, password;  // band3's own network, while phones can join it
+
+    std::mutex screen_mutex;
+    std::shared_ptr<const ScreenInfo> screen;
+    void Show(std::shared_ptr<const ScreenInfo> info) {
+        std::lock_guard lock(screen_mutex);
+        screen = std::move(info);
+    }
 };
 
 Runtime& Rt() {
@@ -352,6 +360,7 @@ void Run(Runtime& rt) {
         if (!on) {
             // switching it off in the settings always gives the menus back
             SetLockRules({});
+            rt.Show(nullptr);
             continue;
         }
         const auto now = Clock::now();
@@ -359,13 +368,21 @@ void Run(Runtime& rt) {
             first = false;
             last_url = now;
             const std::string url = FindUrl();
+            const lights::hotspot::Status hotspot = lights::hotspot::Current();
+            const bool join = lights::hotspot::PhonesCanJoin(hotspot);
             std::lock_guard lock(rt.url_mutex);
             rt.url = url;
+            rt.wifi = join ? hotspot.name : std::string();
+            rt.password = join ? hotspot.password : std::string();
         }
         std::string url;
+        auto screen = std::make_shared<ScreenInfo>();
+        std::string wifi, password;
         {
             std::lock_guard lock(rt.url_mutex);
             url = rt.url;
+            wifi = rt.wifi;
+            password = rt.password;
         }
         const std::string pin = HostPin(rt);
         const GameView view = View(url);
@@ -377,7 +394,12 @@ void Run(Runtime& rt) {
             // no host's page to press the buttons from: never a hold
             if (!http::ListeningOn()) rules.lock = false;
             SetLockRules(rules);
+            *screen = rt.party.Screen(now);
         }
+        screen->url = url;
+        screen->wifi = wifi;
+        screen->password = password;
+        rt.Show(screen->kind == ScreenKind::kNone ? nullptr : std::move(screen));
         if (now - last_save >= kSaveEvery) {
             last_save = now;
             save();
@@ -385,6 +407,7 @@ void Run(Runtime& rt) {
     }
     save();
     SetLockRules({});
+    rt.Show(nullptr);
     songs.join();
 }
 
@@ -434,6 +457,12 @@ std::shared_ptr<const std::string> SongsJson() {
     Runtime& rt = Rt();
     std::lock_guard lock(rt.mutex);
     return rt.party.CatalogJson();
+}
+
+std::shared_ptr<const ScreenInfo> Screen() {
+    Runtime& rt = Rt();
+    std::lock_guard lock(rt.screen_mutex);
+    return rt.screen;
 }
 
 std::string QrSvg() {
