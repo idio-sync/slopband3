@@ -97,20 +97,45 @@ $("name").onclick = () => sheet((d, close) => {
 const mineIn = (entry) => entry.slots.filter((s) => s.guest === state.me.id).map((s) => s.part);
 const names = (parts) => parts.map((p) => PART_NAMES[p].toLowerCase()).join(" and ");
 
+// asks what they'll play on the first time, and remembers it for the instrument
+function signUp(entry, part) {
+  if (state.me.difficulty[part]) return act("signup", {entry: entry.id, part});
+  sheet((d, close) => {
+    const go = async (level) => {
+      if (await act("signup", {entry: entry.id, part, difficulty: level ? {[part]: level} : {}})) close();
+    };
+    const actions = el("div", "actions");
+    actions.append(button("I'll see on the night", "plain", () => go("")), button("Cancel", "plain", close));
+    d.append(el("h2", "", PART_NAMES[part] + " on " + entry.title),
+             el("h3", "", "What difficulty do you play?"), difficultyPicker("", go),
+             el("p", "muted", "So everyone knows. You still choose it in the game before the song."), actions);
+  });
+}
+function mySlotSheet(entry, slot) {
+  sheet((d, close) => {
+    const actions = el("div", "actions");
+    actions.append(button("Done", "", close),
+                   button("Give up my spot", "danger", async () => { if (await act("leave", {entry: entry.id, part: slot.part})) close(); }));
+    d.append(el("h2", "", "You're on " + PART_NAMES[slot.part].toLowerCase()), el("p", "muted", entry.title + " · " + entry.artist),
+             el("h3", "", "What difficulty do you play?"),
+             difficultyPicker(slot.difficulty, (level) => act("signup", {entry: entry.id, part: slot.part, difficulty: {[slot.part]: level}})), actions);
+  });
+}
+
 function slotChip(entry, slot) {
   const me = state.me.id;
-  if (slot.guest === me) return chip(slot.part, "You", "mine", () => act("leave", {entry: entry.id, part: slot.part}));
+  if (slot.guest === me) return chip(slot.part, "You", "mine", () => mySlotSheet(entry, slot), slot.difficulty);
   if (!slot.guest) {
-    return state.rules.open ? chip(slot.part, "Sign up", "free", () => act("signup", {entry: entry.id, part: slot.part}))
+    return state.rules.open ? chip(slot.part, "Sign up", "free", () => signUp(entry, slot.part))
                             : chip(slot.part, "Free");
   }
   if (slot.yields) {
     return chip(slot.part, slot.name, "yields", () => confirmSheet(
         "Take " + PART_NAMES[slot.part].toLowerCase() + " from " + slot.name + "?",
         slot.name + " is on it for an earlier song too, so this one can go to you.", "Take it",
-        () => act("signup", {entry: entry.id, part: slot.part})));
+        () => signUp(entry, slot.part)), slot.difficulty);
   }
-  return chip(slot.part, slot.name);
+  return chip(slot.part, slot.name, "", null, slot.difficulty);
 }
 
 function drawEntry(entry, i, wait) {
@@ -181,7 +206,7 @@ function drawNow() {
   if (who.length) {
     const chips = el("div", "chips");
     chips.style.marginBottom = "10px";
-    for (const s of who) chips.append(chip(s.part, s.guest === state.me.id ? "You" : s.name, s.guest === state.me.id ? "mine" : ""));
+    for (const s of who) chips.append(chip(s.part, s.guest === state.me.id ? "You" : s.name, s.guest === state.me.id ? "mine" : "", null, s.difficulty));
     wide.append(chips);
   }
   wide.append(bar);
@@ -191,6 +216,49 @@ function drawNow() {
   if (old && old.dataset.song === g.song) box.firstChild.replaceWith(old);
   else box.firstChild.dataset.song = g.song;
   $("now").replaceChildren(box);
+}
+
+// ---- your turn, over everything until it's seen
+
+const GRAB = {guitar: "Grab a guitar", bass: "Grab a bass", drums: "Get on the drums", keys: "Get on the keys"};
+let upSeen = 0, upOpen = null;
+function drawUp() {
+  const entry = state.queue.find((e) => e.id === state.up);
+  const mine = entry ? entry.slots.filter((s) => s.guest === state.me.id) : [];
+  document.title = mine.length ? "You're up! " + entry.title : "Rock Band song queue";
+  if (upOpen && (!mine.length || upOpen.entry !== entry.id)) {
+    upOpen.dialog.close();
+    upOpen = null;
+  }
+  if (!mine.length || upSeen === entry.id) return;
+  upSeen = entry.id;
+  const others = entry.slots.filter((s) => s.guest && s.guest !== state.me.id);
+  const dialog = sheet((d, close) => {
+    d.className = "up";
+    const grab = el("div", "grab");
+    for (const s of mine) {
+      const one = el("div");
+      one.append(icon(s.part), el("div", "", GRAB[s.part] || "Grab a mic"));
+      if (s.difficulty) one.append(el("div", "muted", capital(s.difficulty)));
+      grab.append(one);
+    }
+    d.append(el("h2", "", "You're up!"), grab, el("div", "title", entry.title), el("p", "muted", entry.artist));
+    if (state.can_join && mine.some((s) => !singing(s.part))) d.append(el("p", "", "If it isn't in the band yet, press Start on it."));
+    if (others.length) {
+      const chips = el("div", "chips");
+      for (const s of others) chips.append(chip(s.part, s.name, "", null, s.difficulty));
+      d.append(el("h3", "", "Playing with you"), chips);
+    }
+    const actions = el("div", "actions");
+    actions.append(button("On my way", "", close), button("I can't play this one", "plain", async () => {
+      for (const s of mine) await act("leave", {entry: entry.id, part: s.part});
+      close();
+    }));
+    d.append(actions);
+  });
+  upOpen = {dialog, entry: entry.id};
+  // on the phones that let a page
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
 }
 
 // ---- asking for a song
@@ -210,10 +278,17 @@ function songSheet(song) {
       }), button("Close", "plain", close));
     } else {
       const chosen = new Set();
-      d.append(el("h3", "", "What will you play? You can also leave it to others"), partPicker(song.tiers, chosen, state.rules.parts));
+      d.append(el("h3", "", "What will you play? You can also leave it to others"), partPicker(song.tiers, chosen, state.rules.parts, () => drawLevels()));
+      const levels = {}, asks = el("div");
+      const drawLevels = () => asks.replaceChildren(...[...chosen].flatMap((part) => {
+        levels[part] = levels[part] || state.me.difficulty[part] || "";
+        return [el("h3", "", "Your difficulty on " + PART_NAMES[part].toLowerCase()),
+                difficultyPicker(levels[part], (level) => { levels[part] = level; })];
+      }));
+      d.append(asks);
       const add = button("Add to the queue", "", async () => {
         add.disabled = true;
-        const ok = await act("add", {song: song.id, parts: [...chosen]}, "In the queue");
+        const ok = await act("add", {song: song.id, parts: [...chosen], difficulty: levels}, "In the queue");
         add.disabled = false;
         if (!ok) return;
         close();
@@ -251,6 +326,7 @@ onState = () => {
   }
   drawNow();
   drawQueue();
+  drawUp();
   search.update();
   loadSongs().then((fresh) => { if (fresh) search.update(); });
 };

@@ -322,6 +322,10 @@ between songs.
 **Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
 that instrument. It shows beside their name; they still choose it in the game before the song.
 
+**You're up.** When someone's song is next and the last one is ending, or the host starts it, the
+page on their phone fills with "You're up!", their instrument and who's playing with them. It
+needs the page open: a locked phone shows nothing, so the game's screen says it too.
+
 **Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
 band joins it, even during a song: its player chooses a part and a difficulty while the others
 keep playing. Holding Start for two seconds drops out. The host page lists the four players, with

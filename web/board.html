@@ -63,7 +63,7 @@ function lineup(slots) {
   const who = el("div", "who");
   for (const s of slots.filter((s) => s.guest)) {
     const one = el("div");
-    one.append(icon(s.part), el("span", "part", PART_NAMES[s.part] + " "), document.createTextNode(s.name));
+    one.append(icon(s.part), el("span", "part", PART_NAMES[s.part] + (s.difficulty ? " · " + s.difficulty : "") + " "), document.createTextNode(s.name));
     who.append(one);
   }
   return who;
@@ -87,7 +87,7 @@ onState = () => {
     list.append(li);
   }
   const more = el("li", "muted");
-  next.replaceChildren(el("h2", "", "Up next"), state.queue.length ? list : el("div", "title", "Nobody yet. Pick the first song!"));
+  next.replaceChildren(el("h2", "", state.up && state.queue.length && state.queue[0].slots.some((s) => s.guest) ? "You're up" : "Up next"), state.queue.length ? list : el("div", "title", "Nobody yet. Pick the first song!"));
   // no half a song at the bottom, but how many more there are
   const bottom = $("left").getBoundingClientRect().bottom;
   for (;;) {

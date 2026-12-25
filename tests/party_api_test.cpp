@@ -374,6 +374,7 @@ TEST_CASE("The next players are told as a song ends") {
     r.view.position_ms = 100000;
     r.Play("one");
     CHECK_FALSE(r.party.Screen(r.now).soon);
+    CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
     r.view.position_ms = 170000;
     r.Tick();
     const ScreenInfo info = r.party.Screen(r.now);
@@ -381,4 +382,12 @@ TEST_CASE("The next players are told as a song ends") {
     REQUIRE(info.next.size() == 1);
     REQUIRE(info.next[0].players.size() == 1);
     CHECK(info.next[0].players[0].difficulty == "Easy");
+    // their phone says so, through the results, until they're playing
+    CHECK(r.Guest(ann, "state")["state"]["up"].Number(0) > 0);
+    r.view.position_ms = 200000;
+    r.Go("coop_endgame_screen", true);
+    CHECK(r.Guest(ann, "state")["state"]["up"].Number(0) > 0);
+    r.view.position_ms = 0;
+    r.Play("two");
+    CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
 }

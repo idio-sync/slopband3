@@ -428,6 +428,15 @@ bool Party::Soon() const {
            game_.length_ms - game_.position_ms < kSoonMs;
 }
 
+int Party::Up() const {
+    if (starting_ && !was_in_song_ && (pilot_.Busy() || game_.screen == "part_difficulty_screen")) {
+        return queue_.Get(starting_) ? starting_ : 0;
+    }
+    if (!Soon() && (was_in_song_ || !results_since_ || !Autopilot::AfterSong(named_screen_))) return 0;
+    const std::vector<int> order = queue_.Order();
+    return order.empty() ? 0 : order.front();
+}
+
 void Party::Follow(int64_t unix_now, Clock::time_point now) {
     const bool results = Autopilot::AfterSong(game_.screen);
     if (!game_.screen.empty()) named_screen_ = game_.screen;
@@ -613,6 +622,7 @@ std::string Party::StateJson(const Caller& caller) const {
            ",\"length_ms\":" + std::to_string(was_in_song_ ? game_.length_ms : 0) +
            ",\"score\":" + std::to_string(game_.score) + ",\"url\":" + JsonString(game_.url) + "}";
 
+    out += ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
     out += ",\"current\":" + (queue_.Current() ? EntryState(*queue_.Current(), caller, true) : std::string("null"));
     out += ",\"queue\":[";
     bool first = true;

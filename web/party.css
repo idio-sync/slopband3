@@ -240,6 +240,16 @@ dialog, #join, #login {
 dialog { width: min(520px, calc(100vw - 16px)); max-width: none; max-height: 88vh; overflow: auto; overscroll-behavior: contain; padding: 4px 2px 2px; }
 dialog::backdrop { background: rgba(0, 1, 10, .78); }
 dialog h2 { margin: 0 0 6px; font-size: 24px; color: var(--text); }
+/* a difficulty: four across */
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.levels .chip { justify-content: center; text-align: center; padding: 5px 2px; }
+/* your turn: the whole screen, to be seen from a pocket's distance */
+dialog.up { width: 100vw; height: 100dvh; max-height: none; margin: 0; text-align: center; }
+dialog.up h2 { font-size: clamp(44px, 15vw, 84px); line-height: 1; margin: 5vh 0 3vh; color: var(--yellow); }
+dialog.up .grab { display: flex; justify-content: center; gap: 28px; margin-bottom: 3vh; font-size: 22px; font-weight: 600; }
+dialog.up .grab .ico { display: block; width: 104px; height: 104px; padding: 18px; margin: 0 auto 12px; }
+dialog.up .title { font-size: 28px; }
+dialog.up .chips { text-align: left; }
 dialog h3 { font-size: 15px; line-height: 1.3; margin: 18px 0 10px; color: var(--yellow); text-transform: none; font-weight: 600; text-wrap: pretty; }
 /* its choices are a menu, one under the other */
 dialog .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }

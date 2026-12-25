@@ -63,7 +63,7 @@
 /* someone to put on a part: their name over how often they've played */
 .chip.guest { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 5px 12px; }
 .chip.guest b { max-width: 100%; }
-#guests .song { grid-template-columns: minmax(0, 1fr) auto; }
+#guests .song, #band .song { grid-template-columns: minmax(0, 1fr) auto; }
 #played button { max-width: 92px; padding: 6px 8px; font-size: 13px; }
 /* on a phone, the game's controls are the queue tab's */
 @media (max-width: 1099px) {
@@ -123,6 +123,8 @@
         </div>
         <label class="switch"><input id="lock" type="checkbox"><span><b>Lock the menus</b>
           <span class="muted">Instruments only work for playing songs and choosing parts. The mouse still works.</span></span></label>
+        <label class="switch"><input type="checkbox" data-set="no_fail"><span><b>No Fail</b>
+          <span class="muted">Nobody fails and the song always finishes</span></span></label>
       </div>
     </section>
     <div>
@@ -141,7 +143,10 @@
         <div id="no-guests" class="empty">Nobody has joined yet.</div>
       </section>
       <section id="tab-remote" hidden>
-        <p class="muted">Presses the game's buttons for a player, even while the menus are locked. Someone new joining the band needs Start pressed as their player.</p>
+        <h2>Players</h2>
+        <ul id="band"></ul>
+        <h2>Buttons</h2>
+        <p class="muted">Presses the game's buttons for a player, even while the menus are locked.</p>
         <div class="field"><label for="player">Press as</label><select id="player"></select></div>
         <div id="pad">
           <span></span><button class="plain" data-press="up" type="button">Up</button><span></span>
@@ -190,6 +195,10 @@
         <h2>While the menus are locked</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="players_pick"><span>Players choose their own part and difficulty</span></label>
+          <label class="switch"><input type="checkbox" data-set="players_join"><span>Players join and drop out by themselves
+            <span class="muted">Start joins the band, during a song too. Holding it for two seconds drops out.</span></span></label>
+          <label class="switch"><input type="checkbox" data-set="keep_playing"><span>Keep playing while someone joins
+            <span class="muted">Off, the song pauses until they've chosen a part</span></span></label>
           <label class="switch"><input type="checkbox" data-set="players_pause"><span>Players can pause a song
             <span class="muted">You resume it from here</span></span></label>
         </div>
@@ -319,7 +328,7 @@ function drawEntry(entry, i, wait) {
   li.append(art(entry.song), info((i + 1) + ". " + entry.title, entry.by_name + " · " + (i === 0 && !state.game.in_song ? "next" : about(wait)) + (entry.pinned ? " · kept here" : "")), move);
   const chips = el("div", "chips wide");
   for (const slot of entry.slots) {
-    chips.append(chip(slot.part, slot.guest ? slot.name : "Free", slot.guest ? "" : "free", () => assignSheet(entry, slot)));
+    chips.append(chip(slot.part, slot.guest ? slot.name : "Free", slot.guest ? "" : "free", () => assignSheet(entry, slot), slot.difficulty));
   }
   chips.append(button("More", "chip more", () => sheet((d, close) => {
     d.append(el("h2", "", entry.title), el("p", "muted", entry.artist + " · asked for by " + entry.by_name));
@@ -442,6 +451,27 @@ $("clear").onclick = () => confirmSheet("Empty the queue?", "Every song waiting 
 $("new-party").onclick = () => confirmSheet("Start a new party?", "The queue, the guests and what's been played all go. Your settings stay.", "Start over", () => act("host_new_party"), true);
 $("logout").onclick = async () => { if (await act("host_logout")) { kept.set("host", ""); ask("state"); } };
 
+let bandDrawn = "";
+function drawBand() {
+  const now = JSON.stringify(state.band);
+  if (now === bandDrawn) return;
+  bandDrawn = now;
+  const joined = state.band.filter((m) => m.joined).length;
+  $("band").replaceChildren(...state.band.map((m, i) => {
+    const li = el("li", "song"), player = i + 1;
+    const what = !m.connected && !m.joined ? "No controller" : !m.connected ? "In the band, controller gone" :
+        !m.joined ? "Not in the band" : m.choosing ? "Choosing a part" : m.part ? "In the band, on " + m.part : "In the band";
+    li.append(info("Player " + player, what + (m.connected && m.instrument && !m.joined ? " · " + m.instrument : "")));
+    if (m.joined && joined > 1) {
+      li.append(button("Drop out", "plain", () => confirmSheet("Take player " + player + " out of the band?",
+          "The song keeps going. They can join again with Start.", "Take them out", () => act("host_player_leave", {player}), true)));
+    } else if (m.connected && !m.joined) {
+      li.append(button("Join", "plain", () => act("host_player_join", {player})));
+    }
+    return li;
+  }));
+}
+
 let choicesDrawn = "";
 function drawSettings() {
   const s = state.settings, r = state.rules;
@@ -465,7 +495,7 @@ function drawSettings() {
   $("venue").replaceChildren(...s.venues.map((v) => new Option(v, v)));
   if (!s.venues.includes(s.venue)) $("venue").append(new Option(s.venue, s.venue));
   $("venue").value = s.venue;
-  $("player").replaceChildren(new Option("The first player there", 0),
+  $("player").replaceChildren(new Option("The first player in the band", 0),
                               ...state.controllers.map((c, i) => new Option("Player " + (i + 1) + (c ? "" : " (no controller)"), i + 1)));
   $("player").value = s.menu_player;
   const url = state.game.url;
@@ -482,6 +512,7 @@ onState = () => {
   drawGame();
   drawQueue();
   drawGuests();
+  drawBand();
   drawSettings();
   search.update();
   loadSongs().then((fresh) => { if (fresh) search.update(); });

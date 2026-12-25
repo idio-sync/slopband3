@@ -139,6 +139,8 @@ private:
     void SetDifficulties(const CallArgs& args, int guest);
     // the song playing is nearly over
     bool Soon() const;
+    // the entry whose players should be at their instruments; 0 for none
+    int Up() const;
     void Follow(int64_t unix_now, Clock::time_point now);
     std::string Lineup(const Entry& entry) const;
     void Touch() { revision_++; }

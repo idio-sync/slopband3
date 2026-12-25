@@ -8,6 +8,8 @@ const PARTS = ["guitar", "bass", "drums", "keys", "vocals", "harm2", "harm3"];
 const PART_NAMES = {guitar: "Guitar", bass: "Bass", drums: "Drums", keys: "Keys", vocals: "Vocals",
                     harm2: "Harmony 2", harm3: "Harmony 3"};
 const TIERS = ["Warmup", "Apprentice", "Solid", "Moderate", "Challenging", "Nightmare", "Impossible"];
+const DIFFICULTIES = ["easy", "medium", "hard", "expert"];
+const capital = (text) => text ? text[0].toUpperCase() + text.slice(1) : "";
 const singing = (part) => part === "vocals" || part.startsWith("harm");
 
 function el(tag, className, text) {
@@ -184,14 +186,29 @@ function meters(tiers) {
   return m;
 }
 // a taken or free part; `tag` "span" for one that can't be pressed
-function chip(part, name, className, onclick) {
+function chip(part, name, className, onclick, difficulty) {
   const c = el(onclick ? "button" : "span", "chip part " + (className || ""));
   if (onclick) {
     c.type = "button";
     c.onclick = onclick;
   }
-  c.append(icon(part), el("span", "", PART_NAMES[part]), el("b", "", name));
+  c.append(icon(part), el("span", "", PART_NAMES[part] + (difficulty ? " · " + difficulty : "")), el("b", "", name));
   return c;
+}
+
+// easy to expert; `pick` gets the one pressed
+function difficultyPicker(now, pick) {
+  const row = el("div", "levels");
+  const all = DIFFICULTIES.map((d) => {
+    const b = button(capital(d), "chip", () => {
+      for (const o of all) o.setAttribute("aria-pressed", o === b);
+      pick(d);
+    });
+    b.setAttribute("aria-pressed", d === now);
+    return b;
+  });
+  row.append(...all);
+  return row;
 }
 
 // how long until each song in the queue, in ms: what's left of this one, then
@@ -312,7 +329,7 @@ function songSearch(root, pick) {
 
 // chips to choose what someone plays on `tiers`' song: an instrument, a vocal
 // part, or one of each. `chosen` is a Set it keeps up to date.
-function partPicker(tiers, chosen, there) {
+function partPicker(tiers, chosen, there, changed) {
   const chips = el("div", "chips"), all = [];
   PARTS.forEach((part, i) => {
     if (tiers[i] < 0 || !there.includes(part)) return;
@@ -323,6 +340,7 @@ function partPicker(tiers, chosen, there) {
         chosen.add(part);
       }
       for (const [p, e] of all) e.setAttribute("aria-pressed", chosen.has(p));
+      if (changed) changed();
     });
     c.setAttribute("aria-pressed", chosen.has(part));
     all.push([part, c]);
