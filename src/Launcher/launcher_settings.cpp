@@ -276,6 +276,28 @@ constexpr Choice kPadButtons[] = {
     {"dpad_right", "D-pad right"},
 };
 
+// kPadButtons and the sticks' directions, the usual strum bar first
+constexpr Choice kStrumButtons[] = {
+    {"dpad_up", "D-pad up"},
+    {"dpad_down", "D-pad down"},
+    {"dpad_left", "D-pad left"},
+    {"dpad_right", "D-pad right"},
+    {"a", "A / Cross"},
+    {"b", "B / Circle"},
+    {"x", "X / Square"},
+    {"y", "Y / Triangle"},
+    {"lb", "LB / L1"},
+    {"rb", "RB / R1"},
+    {"lt", "LT / L2"},
+    {"rt", "RT / R2"},
+    {"ls", "Left stick click / L3"},
+    {"rs", "Right stick click / R3"},
+    {"ls_up", "Left stick up"},
+    {"ls_down", "Left stick down"},
+    {"rs_up", "Right stick up"},
+    {"rs_down", "Right stick down"},
+};
+
 constexpr std::string_view kKeyAbout =
     "The keyboard's keys for this controller button. Each can have Shift, Ctrl or Alt held with it.";
 
@@ -819,6 +841,14 @@ constexpr Setting kSettings[] = {
     {.cvar = "gamepad_orange", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Orange fret", .widget = kCombo, .choices = kPadButtons, .shown_when = kAsGuitar,
      .about = "The button for the orange fret when a gamepad plays guitar. Only in songs."},
+    {.cvar = "gamepad_strum_up", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Strum up", .widget = kCombo, .choices = kStrumButtons, .shown_when = kAsGuitar,
+     .about = "The button or stick direction that strums up when a gamepad plays guitar. Only in "
+              "songs. One with a fret on it only frets."},
+    {.cvar = "gamepad_strum_down", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Strum down", .widget = kCombo, .choices = kStrumButtons, .shown_when = kAsGuitar,
+     .about = "The button or stick direction that strums down when a gamepad plays guitar. Only in "
+              "songs. One with a fret on it only frets."},
     // the SDK's: its keyboard driver, and the keys it presses a pad's buttons with
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with the keyboard", .widget = kCheckbox,

@@ -107,10 +107,12 @@ void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
     if (kind != GuitarPad::kNone) {
         GamepadGuitar::Settings wanted;
         if (kind == GuitarPad::kGamepad) {
-            const std::array<std::string, kFretCount> names = settings::GamepadFrets();
+            const settings::GamepadButtons names = settings::GamepadGuitarButtons();
             for (int f = 0; f < kFretCount; f++) {
-                wanted.frets[f] = ParsePadButton(names[f]).value_or(kGuitarFretButtons[f]);
+                wanted.frets[f] = ParsePadButton(names.frets[f]).value_or(kGuitarFretButtons[f]);
             }
+            wanted.strum_up = ParsePadButton(names.strum_up).value_or(PadButton::kDpadUp);
+            wanted.strum_down = ParsePadButton(names.strum_down).value_or(PadButton::kDpadDown);
         }
         wanted.auto_strum = REXCVAR_GET(gamepad_auto_strum);
         wanted.strum_delay = std::chrono::milliseconds(REXCVAR_GET(gamepad_strum_delay_ms));

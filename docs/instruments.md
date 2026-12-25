@@ -26,10 +26,14 @@ that, from the launcher or during a song's pause, at once:
   the shoulder buttons and Cross, choose LB / L1, LT / L2, RB / R1, RT / R2 and A / Cross. They
   count only while a song is played: the menus and the pause menu keep the usual buttons. Every
   gamepad uses the same ones, and instruments aren't changed.
+- **Strum up** and **Strum down** (`gamepad_strum_up`, `gamepad_strum_down`) move the strum bar
+  to other buttons or a stick's up and down, in songs too. The d-pad then stops strumming, and a
+  button with a fret on it only frets. With Strum up on the right stick's up, that no longer
+  tilts for overdrive; Back still deploys it.
 - **Strum automatically** (`gamepad_auto_strum`, off by default) strums each fret as you press
   it, so the frets alone play. The strum comes 20 ms after the fret, for the rest of a chord to
-  come down; **Automatic strum delay** (`gamepad_strum_delay_ms`) changes that. The d-pad
-  still strums, unless a fret is on it.
+  come down; **Automatic strum delay** (`gamepad_strum_delay_ms`) changes that. The strum
+  buttons still strum too.
 - **Play with the keyboard** (`mnk_mode`, off by default) makes the keyboard player 1's
   controller, and shows which keys press each of its buttons. Until it's on, those keys do
   nothing. The frets are the keys for A, B, Y, X and the left bumper, whatever the gamepad's

@@ -7,7 +7,8 @@
 #include "instruments.h"
 
 // A gamepad (or the keyboard) played as a guitar, in a song: which of its
-// buttons are the frets (gamepad_green to gamepad_orange), and a strum pressed
+// buttons are the frets (gamepad_green to gamepad_orange) and the strum bar
+// (gamepad_strum_up, gamepad_strum_down), and a strum pressed
 // for the player at each fret (gamepad_auto_strum). Outside a song, or with it
 // paused, the pad is left as it is, so A still selects and B still goes back
 // whatever they fret. Kept apart from the SDK so it can be unit tested;
@@ -15,16 +16,18 @@
 
 namespace band3::input {
 
-// what a fret can be on: anything but Start (pause) and Back (overdrive)
+// what a fret or a strum can be on: anything but Start (pause) and Back
+// (overdrive). The sticks' directions are for strums.
 enum class PadButton : uint8_t {
     kA, kB, kX, kY,
     kLeftBumper, kRightBumper, kLeftTrigger, kRightTrigger,
     kLeftStick, kRightStick,
     kDpadUp, kDpadDown, kDpadLeft, kDpadRight,
+    kLeftStickUp, kLeftStickDown, kRightStickUp, kRightStickDown,
 };
 
-// the settings' names for them: "a", "lb", "rt", "dpad_up"...; nullopt for
-// anything else
+// the settings' names for them: "a", "lb", "rt", "dpad_up", "rs_down"...;
+// nullopt for anything else
 std::optional<PadButton> ParsePadButton(std::string_view name);
 
 // the button each fret is on, green first
@@ -48,29 +51,35 @@ public:
     // second, so one resting at the edge doesn't strum over and over
     static constexpr uint8_t kTriggerDown = 64;
     static constexpr uint8_t kTriggerUp = 40;
+    // and a stick's direction the same, out of 32767
+    static constexpr int kStickDown = 16000;
+    static constexpr int kStickUp = 10000;
 
     struct Settings {
         FretButtons frets = kGuitarFretButtons;
+        // a button that frets as well only frets
+        PadButton strum_up = PadButton::kDpadUp;
+        PadButton strum_down = PadButton::kDpadDown;
         bool auto_strum = false;
         // from a fret to its strum, for the rest of a chord's to come down in
         Clock::duration strum_delay = std::chrono::milliseconds(20);
     };
 
     // The guitar `pad` plays at `now`, for each read the game makes. A button
-    // that frets does nothing else, and the frets' own buttons nothing unless
-    // they fret; the rest are as they are. `playing`: a song is being played
+    // that frets or strums does nothing else, and the guitar's own buttons for
+    // them nothing unless they're chosen; the rest are as they are. `playing`: a song is being played
     // (SongBeingPlayed); otherwise the pad comes back as it is. The frets held
     // as a song starts or resumes aren't strummed.
     Gamepad360 Read(const Gamepad360& pad, const Settings& settings, bool playing,
                     Clock::time_point now);
 
 private:
-    // the frets held, as bits (1 << Fret)
-    uint8_t Frets(const Gamepad360& pad, const FretButtons& buttons);
+    // whether `button` is held, by `down_` for a trigger or a stick
+    bool Held(const Gamepad360& pad, PadButton button) const;
 
     bool playing_ = false;
-    bool left_trigger_ = false;
-    bool right_trigger_ = false;
+    // the triggers and stick directions held, as bits (1 << PadButton)
+    uint32_t down_ = 0;
     uint8_t held_ = 0;
     // the frets a strum is for, pressed since `pressed_at_`
     uint8_t strumming_ = 0;

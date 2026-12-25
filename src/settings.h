@@ -126,6 +126,8 @@ REXCVAR_DECLARE(std::string, gamepad_red);
 REXCVAR_DECLARE(std::string, gamepad_yellow);
 REXCVAR_DECLARE(std::string, gamepad_blue);
 REXCVAR_DECLARE(std::string, gamepad_orange);
+REXCVAR_DECLARE(std::string, gamepad_strum_up);
+REXCVAR_DECLARE(std::string, gamepad_strum_down);
 REXCVAR_DECLARE(bool, gamepad_auto_strum);
 REXCVAR_DECLARE(int32_t, gamepad_strum_delay_ms);
 REXCVAR_DECLARE(std::string, guitar_type);
@@ -498,7 +500,13 @@ double TrackSpeed();
 void SetSessionSongSpeed(double speed);
 void SetSessionTrackSpeed(double speed);
 std::string Username();
-// the buttons gamepad_green to gamepad_orange name, green first
-std::array<std::string, 5> GamepadFrets();
+// the buttons gamepad_green to gamepad_orange (green first), gamepad_strum_up
+// and gamepad_strum_down name
+struct GamepadButtons {
+    std::array<std::string, 5> frets;
+    std::string strum_up;
+    std::string strum_down;
+};
+GamepadButtons GamepadGuitarButtons();
 
 }

@@ -1,4 +1,5 @@
 #include "gamepad_guitar.h"
+#include <algorithm>
 #include <utility>
 
 namespace band3::input {
@@ -20,9 +21,13 @@ constexpr std::pair<std::string_view, PadButton> kNames[] = {
     {"dpad_down", PadButton::kDpadDown},
     {"dpad_left", PadButton::kDpadLeft},
     {"dpad_right", PadButton::kDpadRight},
+    {"ls_up", PadButton::kLeftStickUp},
+    {"ls_down", PadButton::kLeftStickDown},
+    {"rs_up", PadButton::kRightStickUp},
+    {"rs_down", PadButton::kRightStickDown},
 };
 
-// a button's XINPUT_GAMEPAD bit; 0 for a trigger
+// a button's XINPUT_GAMEPAD bit; 0 for a trigger or a stick's direction
 constexpr uint16_t Bit(PadButton button) {
     switch (button) {
     case PadButton::kA: return xbox::kButtonA;
@@ -37,14 +42,41 @@ constexpr uint16_t Bit(PadButton button) {
     case PadButton::kDpadDown: return xbox::kDpadDown;
     case PadButton::kDpadLeft: return xbox::kDpadLeft;
     case PadButton::kDpadRight: return xbox::kDpadRight;
-    case PadButton::kLeftTrigger:
-    case PadButton::kRightTrigger: return 0;
+    default: return 0;
     }
-    return 0;
 }
 
-bool TriggerDown(uint8_t value, bool was) {
-    return value >= (was ? GamepadGuitar::kTriggerUp : GamepadGuitar::kTriggerDown);
+// a trigger, or how far a stick is one way, and what counts as held
+struct Analog {
+    PadButton button;
+    int value;
+    int down;
+    int up;
+};
+std::array<Analog, 6> Analogs(const Gamepad360& pad) {
+    using G = GamepadGuitar;
+    return {{{PadButton::kLeftTrigger, pad.left_trigger, G::kTriggerDown, G::kTriggerUp},
+             {PadButton::kRightTrigger, pad.right_trigger, G::kTriggerDown, G::kTriggerUp},
+             {PadButton::kLeftStickUp, pad.thumb_ly, G::kStickDown, G::kStickUp},
+             {PadButton::kLeftStickDown, -pad.thumb_ly, G::kStickDown, G::kStickUp},
+             {PadButton::kRightStickUp, pad.thumb_ry, G::kStickDown, G::kStickUp},
+             {PadButton::kRightStickDown, -pad.thumb_ry, G::kStickDown, G::kStickUp}}};
+}
+
+constexpr uint32_t Mask(PadButton button) { return 1u << static_cast<uint32_t>(button); }
+
+// lets `button` go, so it does nothing but fret or strum
+void Release(Gamepad360& pad, PadButton button) {
+    pad.buttons &= static_cast<uint16_t>(~Bit(button));
+    switch (button) {
+    case PadButton::kLeftTrigger: pad.left_trigger = 0; break;
+    case PadButton::kRightTrigger: pad.right_trigger = 0; break;
+    case PadButton::kLeftStickUp: pad.thumb_ly = std::min<int16_t>(pad.thumb_ly, 0); break;
+    case PadButton::kLeftStickDown: pad.thumb_ly = std::max<int16_t>(pad.thumb_ly, 0); break;
+    case PadButton::kRightStickUp: pad.thumb_ry = std::min<int16_t>(pad.thumb_ry, 0); break;
+    case PadButton::kRightStickDown: pad.thumb_ry = std::max<int16_t>(pad.thumb_ry, 0); break;
+    default: break;
+    }
 }
 
 }
@@ -56,18 +88,8 @@ std::optional<PadButton> ParsePadButton(std::string_view name) {
     return std::nullopt;
 }
 
-uint8_t GamepadGuitar::Frets(const Gamepad360& pad, const FretButtons& buttons) {
-    left_trigger_ = TriggerDown(pad.left_trigger, left_trigger_);
-    right_trigger_ = TriggerDown(pad.right_trigger, right_trigger_);
-    uint8_t frets = 0;
-    for (int f = 0; f < kFretCount; f++) {
-        const PadButton button = buttons[f];
-        const bool down = button == PadButton::kLeftTrigger    ? left_trigger_
-                          : button == PadButton::kRightTrigger ? right_trigger_
-                                                               : (pad.buttons & Bit(button)) != 0;
-        if (down) frets |= static_cast<uint8_t>(1u << f);
-    }
-    return frets;
+bool GamepadGuitar::Held(const Gamepad360& pad, PadButton button) const {
+    return (pad.buttons & Bit(button)) != 0 || (down_ & Mask(button)) != 0;
 }
 
 Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, bool playing,
@@ -76,7 +98,18 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
         *this = {};
         return pad;
     }
-    const uint8_t frets = Frets(pad, settings.frets);
+    uint32_t down = 0;
+    for (const Analog& a : Analogs(pad)) {
+        if (a.value >= (down_ & Mask(a.button) ? a.up : a.down)) down |= Mask(a.button);
+    }
+    down_ = down;
+    uint8_t frets = 0;
+    for (int f = 0; f < kFretCount; f++) {
+        if (Held(pad, settings.frets[f])) frets |= static_cast<uint8_t>(1u << f);
+    }
+    const auto strums = [&](PadButton button) {
+        return Held(pad, button) && std::ranges::find(settings.frets, button) == settings.frets.end();
+    };
     const uint8_t pressed = playing_ ? static_cast<uint8_t>(frets & ~held_) : uint8_t{0};
     playing_ = true;
     held_ = frets;
@@ -102,15 +135,17 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
     }
 
     Gamepad360 out = pad;
-    for (const PadButton button : kGuitarFretButtons) out.buttons &= static_cast<uint16_t>(~Bit(button));
-    for (const PadButton button : settings.frets) {
-        out.buttons &= static_cast<uint16_t>(~Bit(button));
-        if (button == PadButton::kLeftTrigger) out.left_trigger = 0;
-        if (button == PadButton::kRightTrigger) out.right_trigger = 0;
+    for (const PadButton button : kGuitarFretButtons) Release(out, button);
+    for (const PadButton button : settings.frets) Release(out, button);
+    for (const PadButton button :
+         {PadButton::kDpadUp, PadButton::kDpadDown, settings.strum_up, settings.strum_down}) {
+        Release(out, button);
     }
     for (int f = 0; f < kFretCount; f++) {
         if ((frets | strumming_) & (1u << f)) out.buttons |= Bit(kGuitarFretButtons[f]);
     }
+    if (strums(settings.strum_up)) out.buttons |= xbox::kDpadUp;
+    if (strums(settings.strum_down)) out.buttons |= xbox::kDpadDown;
     if (strummed_at_) out.buttons |= strum_up_ ? xbox::kDpadUp : xbox::kDpadDown;
     return out;
 }

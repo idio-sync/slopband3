@@ -52,8 +52,8 @@ AMD Ryzen or a 2015 or newer AMD. If it doesn't start, see
 
 **Instruments** ([details](docs/instruments.md))
 - Xbox 360 instruments and gamepads
-- Gamepads and the keyboard as guitars, with the frets on the buttons you choose and automatic
-  strumming ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard))
+- Gamepads and the keyboard as guitars, with the frets and strum on the buttons you choose, or
+  automatic strumming ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard))
 - PS3, Wii, PS4 and PS5 guitars, drums, keyboards and Pro Guitars through their USB dongles
 - Xbox One instruments (Windows)
 - Controllers natively detected as Rock Band or Guitar Hero, etc.

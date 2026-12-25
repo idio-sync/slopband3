@@ -75,6 +75,8 @@ TEST_CASE("the default settings leave every read as it is") {
     for (int buttons = 0; buttons < 0x10000; buttons += 0x11) {
         Gamepad360 pad = Pad(static_cast<uint16_t>(buttons), static_cast<uint8_t>(buttons), 255);
         pad.thumb_rx = -1234;
+        pad.thumb_ly = 30000;
+        pad.thumb_ry = static_cast<int16_t>(buttons - 0x8000);
         CHECK(guitar.Read(pad, {}, true, t0) == pad);
     }
 }
@@ -172,4 +174,44 @@ TEST_CASE("the frets held as a song resumes aren't strummed") {
 TEST_CASE("the d-pad still strums with auto strum on") {
     GamepadGuitar guitar;
     CHECK(guitar.Read(Pad(xbox::kDpadDown), AutoStrum(), true, t0) == Pad(xbox::kDpadDown));
+}
+
+TEST_CASE("the strum on other buttons: they do nothing else, and the d-pad stops strumming") {
+    GamepadGuitar guitar;
+    auto settings = Shoulders();
+    settings.strum_up = PadButton::kY;
+    settings.strum_down = PadButton::kB;
+    CHECK(guitar.Read(Pad(xbox::kButtonY), settings, true, t0) == Pad(xbox::kDpadUp));
+    CHECK(guitar.Read(Pad(xbox::kButtonB | xbox::kLeftShoulder), settings, true, t0) ==
+          Pad(xbox::kDpadDown | kFrets[kGreen]));
+    CHECK(guitar.Read(Pad(kStrums), settings, true, t0) == Pad(0));
+    CHECK(guitar.Read(Pad(kStrums), settings, false, t0) == Pad(kStrums));
+}
+
+TEST_CASE("the strum on a stick, which stays put at its edge and leaves the whammy") {
+    GamepadGuitar guitar;
+    GamepadGuitar::Settings settings;
+    settings.strum_up = PadButton::kRightStickUp;
+    settings.strum_down = PadButton::kRightStickDown;
+    const auto read = [&](int16_t y) {
+        Gamepad360 pad = Pad(0);
+        pad.thumb_rx = 5000;
+        pad.thumb_ry = y;
+        const Gamepad360 out = guitar.Read(pad, settings, true, t0);
+        CHECK(out.thumb_rx == 5000);
+        CHECK(out.thumb_ry == 0);
+        return out.buttons;
+    };
+    CHECK(read(15000) == 0);
+    CHECK(read(32767) == xbox::kDpadUp);
+    CHECK(read(12000) == xbox::kDpadUp);
+    CHECK(read(9000) == 0);
+    CHECK(read(-32768) == xbox::kDpadDown);
+}
+
+TEST_CASE("a button with a fret and a strum on it only frets") {
+    GamepadGuitar guitar;
+    GamepadGuitar::Settings settings;
+    settings.strum_down = PadButton::kA;
+    CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0) == Pad(kFrets[kGreen]));
 }

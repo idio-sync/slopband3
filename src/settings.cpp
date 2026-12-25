@@ -647,9 +647,21 @@ REXCVAR_DEFINE_STRING(gamepad_orange, "lb", "Band3/Controllers",
     .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
               "dpad_left", "dpad_right"});
 
+REXCVAR_DEFINE_STRING(gamepad_strum_up, "dpad_up", "Band3/Controllers",
+    "The button a gamepad playing as a guitar strums up with, in songs, as gamepad_green, or a "
+    "stick's direction: ls_up, ls_down, rs_up, rs_down. A button with a fret on it only frets. "
+    "On the right stick's up, tilting for overdrive goes: Back still deploys it")
+    .allowed({"dpad_up", "dpad_down", "dpad_left", "dpad_right", "a", "b", "x", "y", "lb", "rb",
+              "lt", "rt", "ls", "rs", "ls_up", "ls_down", "rs_up", "rs_down"});
+
+REXCVAR_DEFINE_STRING(gamepad_strum_down, "dpad_down", "Band3/Controllers",
+    "The button a gamepad playing as a guitar strums down with, in songs, as gamepad_strum_up")
+    .allowed({"dpad_up", "dpad_down", "dpad_left", "dpad_right", "a", "b", "x", "y", "lb", "rb",
+              "lt", "rt", "ls", "rs", "ls_up", "ls_down", "rs_up", "rs_down"});
+
 REXCVAR_DEFINE_BOOL(gamepad_auto_strum, false, "Band3/Controllers",
     "Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is "
-    "strummed, so the frets alone play the notes. The d-pad still strums too");
+    "strummed, so the frets alone play the notes. The strum buttons still strum too");
 
 REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 20, "Band3/Controllers",
     "How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a "
@@ -2033,6 +2045,8 @@ std::atomic<double> g_song_speed{1.0};
 std::atomic<double> g_track_speed{1.0};
 TrackedString g_username;
 std::array<TrackedString, 5> g_gamepad_frets;
+TrackedString g_gamepad_strum_up;
+TrackedString g_gamepad_strum_down;
 StartupSettings g_startup{};
 // every setting's value as the game started (SnapshotStartupValues)
 std::map<std::string, std::string, std::less<>> g_startup_values;
@@ -2194,14 +2208,18 @@ void Init() {
     constexpr std::string_view kFrets[] = {"gamepad_green", "gamepad_red", "gamepad_yellow",
                                            "gamepad_blue", "gamepad_orange"};
     for (size_t f = 0; f < g_gamepad_frets.size(); f++) Track(g_gamepad_frets[f], kFrets[f]);
+    Track(g_gamepad_strum_up, "gamepad_strum_up");
+    Track(g_gamepad_strum_down, "gamepad_strum_down");
 }
 
 const StartupSettings& Startup() { return g_startup; }
 std::string ForcedVenue() { return g_forced_venue.Get(); }
 void SetSessionVenue(std::string_view venue) { g_forced_venue.Set(venue); }
-std::array<std::string, 5> GamepadFrets() {
-    std::array<std::string, 5> out;
-    for (size_t f = 0; f < out.size(); f++) out[f] = g_gamepad_frets[f].Get();
+GamepadButtons GamepadGuitarButtons() {
+    GamepadButtons out;
+    for (size_t f = 0; f < out.frets.size(); f++) out.frets[f] = g_gamepad_frets[f].Get();
+    out.strum_up = g_gamepad_strum_up.Get();
+    out.strum_down = g_gamepad_strum_down.Get();
     return out;
 }
 double SongSpeed() { return g_song_speed; }
