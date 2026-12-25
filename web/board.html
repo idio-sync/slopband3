@@ -4,35 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Up next</title>
+<meta name="theme-color" content="#050a2c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 7C8 1 24 1 29 7c2 8-7 23-13 23S1 15 3 7z' fill='%23e6dc1f'/%3E%3Cpath d='M9 10h14M9 15h14M12 20h8' stroke='%2317170a' stroke-width='2.5'/%3E%3C/svg%3E">
+<title>Rock Band song queue</title>
+<link rel="stylesheet" href="/party/style.css">
 <style>
-/* a TV's page: sizes follow the screen, and it's always dark */
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
+/* a TV's page: sizes follow the screen, and it's laid out as the game's own
+   board is (src/Launcher/ui/party_board.cpp) */
 html { font-size: clamp(12px, min(1.25vw, 2.2vh), 40px); }
 body {
-  margin: 0; height: 100vh; overflow: hidden; background: #141416; color: #ececee;
-  font: 1.5rem/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 4rem; padding: 3.5rem 4rem;
+  height: 100vh; overflow: hidden; font-size: 1.5rem; line-height: 1.3;
+  display: grid; grid-template-columns: minmax(0, 1fr) 27rem; gap: 4rem; padding: 2.8rem 4rem;
 }
-h2 { font-size: 1.5rem; font-weight: 600; color: #fb923c; margin: 0 0 1rem; }
-.title { font-size: 2.4rem; font-weight: 700; line-height: 1.15; }
-.artist, .muted { color: #a5a5ad; }
-.who { display: flex; flex-wrap: wrap; gap: .2rem 1.8rem; margin-top: .4rem; }
-.who span { color: #a5a5ad; }
-.progress { height: .4rem; border-radius: .2rem; background: #3a3a40; margin-top: 1rem; }
-.progress div { height: 100%; border-radius: .2rem; background: #fb923c; }
-#now { margin-bottom: 2.5rem; padding-bottom: 2.5rem; border-bottom: 1px solid #2c2c31; }
+h2 { font-size: 2.1rem; margin: 0 0 1rem; }
+.title { font-size: 2.7rem; line-height: 1.12; }
+.title, .artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artist, .muted { font-size: 1.4rem; color: var(--muted); margin-top: .15rem; }
+.who { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin-top: .6rem; }
+.who div { display: flex; align-items: center; gap: .6rem; min-width: 0; overflow-wrap: anywhere; }
+.who .part { flex: none; font: var(--caps); font-size: .75em; color: var(--muted); text-transform: uppercase; }
+.who .ico { width: 1.5em; height: 1.5em; padding: .23em; }
+.progress { height: .8rem; margin-top: 1.4rem; }
+#now { margin-bottom: 2.4rem; padding: 1.5rem 1.8rem 1.7rem; background: linear-gradient(120deg, #173a5c, #0c1a45 60%, #0a1030); border-top: 2px solid rgba(120, 200, 215, .6); }
+#now h2 { margin-bottom: .6rem; font-size: 1.6rem; }
 #left { overflow: hidden; }
 ol { list-style: none; margin: 0; padding: 0; }
-li { margin-bottom: 1.5rem; }
-li .title { font-size: 1.8rem; }
-li:first-child .title { font-size: 2.6rem; }
-li:first-child .who { font-size: 1.8rem; }
-.title, .artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#join { align-self: center; text-align: center; }
-#join img { display: block; width: 100%; border-radius: 1rem; margin: 1.2rem 0; }
-#join .title { font-size: 2.2rem; }
-#url { overflow-wrap: anywhere; }
+li { margin-bottom: 1.3rem; }
+li .title { font-size: 1.75rem; }
+li:first-child { margin-bottom: 1.8rem; }
+li:first-child .title { font-size: 3rem; }
+li:first-child .who { font-size: 1.9rem; }
+#join { align-self: center; max-width: none; margin: 0; padding: 0; border: 0; background: none; text-align: center; }
+#join::before { content: none; }
+#join img { display: block; width: 100%; background: #fff; margin: 1rem 0; }
+#join .title { font-size: 2.1rem; white-space: normal; }
+#url { color: var(--soft); overflow-wrap: anywhere; }
 @media (max-aspect-ratio: 1/1) {
   body { grid-template-columns: minmax(0, 1fr); overflow: auto; height: auto; }
   #join { width: 24rem; justify-self: center; }
@@ -57,7 +63,7 @@ function lineup(slots) {
   const who = el("div", "who");
   for (const s of slots.filter((s) => s.guest)) {
     const one = el("div");
-    one.append(el("span", "", PART_NAMES[s.part] + " "), document.createTextNode(s.name));
+    one.append(icon(s.part), el("span", "part", PART_NAMES[s.part] + " "), document.createTextNode(s.name));
     who.append(one);
   }
   return who;
@@ -80,11 +86,17 @@ onState = () => {
     li.append(el("div", "title", e.title), el("div", "artist", e.artist + (free.length ? " · free: " + free.join(", ") : "")), who);
     list.append(li);
   }
-  if (state.queue.length > 6) list.append(el("li", "muted", "and " + (state.queue.length - 6) + " more"));
+  const more = el("li", "muted");
   next.replaceChildren(el("h2", "", "Up next"), state.queue.length ? list : el("div", "title", "Nobody yet. Pick the first song!"));
-  // no half a song at the bottom
+  // no half a song at the bottom, but how many more there are
   const bottom = $("left").getBoundingClientRect().bottom;
-  for (const li of list.children) li.style.visibility = li.getBoundingClientRect().bottom > bottom + 1 ? "hidden" : "";
+  for (;;) {
+    const left = state.queue.length - list.querySelectorAll(".title").length;
+    more.textContent = "and " + left + " more";
+    if (left) list.append(more);
+    if (list.children.length < 3 || list.lastChild.getBoundingClientRect().bottom <= bottom + 1) break;
+    (left ? more.previousSibling : list.lastChild).remove();
+  }
   if (g.url !== url) {
     url = g.url;
     $("join").hidden = !url;

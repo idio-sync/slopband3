@@ -2,28 +2,69 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a2c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 7C8 1 24 1 29 7c2 8-7 23-13 23S1 15 3 7z' fill='%23e6dc1f'/%3E%3Cpath d='M9 10h14M9 15h14M12 20h8' stroke='%2317170a' stroke-width='2.5'/%3E%3C/svg%3E">
 <title>Party host</title>
 <link rel="stylesheet" href="/party/style.css">
 <style>
-#start { font-size: 17px; min-height: 48px; }
-#volume { flex: 1; min-width: 80px; accent-color: var(--accent); }
-.switch { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
-.switch input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
-.switch .muted { display: block; }
-.field { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+#now { margin-bottom: 4px; }
+#now .title { font-size: 21px; margin: 2px 0 4px; }
+#now .info .sub:first-child { color: var(--yellow); }
+#start { font-size: 18px; min-height: 58px; }
+/* five to a phone's width */
+.tabs button { padding-left: 0; padding-right: 0; font-size: clamp(11px, 3.3vw, 15px); }
+#pause, #library { flex: 1; }
+#volume { flex: 1; min-width: 80px; height: 44px; margin: 0; accent-color: var(--yellow); }
+/* a setting: its name, then its value at the right, as the game's settings are */
+.switch, .field { display: flex; gap: 14px; align-items: center; justify-content: space-between; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--hair); }
+.panel > :first-child { border-top: 0; }
+.switch { cursor: pointer; flex-direction: row-reverse; }
+.switch > span { flex: 1; min-width: 0; }
+.switch .muted { display: block; margin-top: 3px; }
+.switch input {
+  appearance: none; -webkit-appearance: none; flex: none; width: 54px; height: 30px; margin: 0; padding: 3px; cursor: pointer;
+  background: #01030f; border: 1px solid #7d86a8; border-radius: 4px;
+}
+.switch input::before { content: ""; display: block; width: 22px; height: 22px; background: #7d86a8; border-radius: 2px; }
+.switch input:checked { background: var(--yellow); border-color: #fff; }
+.switch input:checked::before { margin-left: auto; background: var(--on-yellow); }
 .field > :first-child { flex: 1; min-width: 0; }
-.field input[type=number] { width: 76px; }
-.move { display: flex; gap: 4px; }
-.move button { width: 40px; padding: 0; }
+.field select { flex: 0 1 auto; max-width: 56%; }
+.field input[type=number] { width: 76px; text-align: center; }
+#tab-settings h2 {
+  margin: 22px 0 0; padding: 11px 14px; font-size: 17px; color: #eef6f8;
+  background: linear-gradient(90deg, #296172, #20495f 65%, #142a4a); border-top: 1px solid rgba(120, 200, 215, .7);
+}
+#tab-settings .panel { padding: 4px 14px 12px; border-top: 0; }
+#parts { margin-bottom: 4px; }
+#player { max-width: 72%; }
+#announce input { flex: 1 1 100%; }
+#announce button { flex: 1; }
+#announce { padding-top: 12px; margin-bottom: 0; border-top: 1px solid var(--hair); }
+.move { display: grid; gap: 4px; }
+.move button { width: 48px; min-height: 44px; padding: 0; font-size: 22px; }
 /* the remote, as a guitar's buttons are coloured */
-#pad { display: grid; grid-template-columns: repeat(3, minmax(56px, 84px)); gap: 8px; justify-content: center; margin: 16px 0; }
-#pad button { min-height: 56px; }
+#pad { display: grid; grid-template-columns: repeat(3, minmax(72px, 110px)); gap: 8px; justify-content: center; margin: 20px 0; }
+#pad button { min-height: 60px; padding: 4px; }
 #frets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-#frets button { min-height: 56px; color: #fff; padding: 4px; }
-#frets [data-press=green] { background: #15803d; } #frets [data-press=red] { background: #b91c1c; }
-#frets [data-press=yellow] { background: #facc15; color: #1a1a1a; } #frets [data-press=blue] { background: #1d4ed8; }
-#qr { width: 200px; border-radius: 8px; display: block; }
+#frets button {
+  min-height: 64px; padding: 4px; font-size: 14px; color: #0a0a12; border: 2px solid #c4c8d6; border-radius: 6px;
+  background: linear-gradient(rgba(255, 255, 255, .5), rgba(255, 255, 255, .12) 45%, transparent), var(--fret);
+}
+#frets [data-press=green] { --fret: var(--green); } #frets [data-press=red] { --fret: var(--red); }
+#frets [data-press=yellow] { --fret: var(--yellow); } #frets [data-press=blue] { --fret: var(--blue); }
+#tab-settings a { display: inline-block; padding: 12px 0; }
+#tab-settings p { margin: 0; }
+#no-url { padding-top: 12px; }
+#invite { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+#url { flex: 1 1 180px; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+#qr { width: 200px; display: block; background: #fff; }
+/* someone to put on a part: their name over how often they've played */
+.chip.guest { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 5px 12px; }
+.chip.guest b { max-width: 100%; }
+#guests .song { grid-template-columns: minmax(0, 1fr) auto; }
+#played button { max-width: 92px; padding: 6px 8px; font-size: 13px; }
 /* on a phone, the game's controls are the queue tab's */
 @media (max-width: 1099px) {
   body:not([data-tab=queue]) #game { display: none; }
@@ -32,7 +73,7 @@
 @media (min-width: 1100px) {
   .bar, main { max-width: 1180px; }
   #host { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 24px; align-items: start; }
-  #game { position: sticky; top: 84px; }
+  #game { position: sticky; top: 148px; }
 }
 </style>
 </head>
@@ -42,8 +83,8 @@
     <h1>Party host</h1>
     <a class="end muted" href="/party">Guests' page</a>
   </div>
-  <div class="bar">
-    <div class="tabs">
+  <div class="nav">
+    <div class="bar tabs">
       <button type="button" data-tab="queue" aria-pressed="true">Queue</button>
       <button type="button" data-tab="songs" aria-pressed="false">Add</button>
       <button type="button" data-tab="guests" aria-pressed="false">Guests</button>
@@ -114,10 +155,12 @@
         <p id="screen" class="muted" style="margin-top: 16px"></p>
       </section>
       <section id="tab-settings" hidden>
-        <h2 style="margin-top: 0">Invite people</h2>
+        <h2>Invite people</h2>
+        <div class="panel">
         <div id="no-url" class="muted">No phone can reach this PC. Check band3's Settings, Other Apps, Web song browser, Who can reach it.</div>
         <div id="invite" hidden><img id="qr" alt="QR code for the guests' page"><p id="url"></p></div>
         <p><a href="/board" target="_blank">Open the queue for a TV</a></p>
+        </div>
         <h2>Queue</h2>
         <div class="panel">
           <label class="switch"><input type="checkbox" data-set="open"><span>Guests can ask for songs and sign up</span></label>
@@ -251,7 +294,7 @@ function assignSheet(entry, slot) {
     chips.style.marginTop = "12px";
     const put = async (guest) => { if (await act("host_assign", {entry: entry.id, part: slot.part, guest})) close(); };
     for (const g of state.guests.filter((g) => !g.blocked)) {
-      const b = button("", "chip" + (g.id === slot.guest ? " mine" : ""), () => put(g.id));
+      const b = button("", "chip guest" + (g.id === slot.guest ? " mine" : ""), () => put(g.id));
       b.append(el("b", "", g.name), el("span", "", g.played + " played"));
       chips.append(b);
     }
@@ -278,10 +321,9 @@ function drawEntry(entry, i, wait) {
   for (const slot of entry.slots) {
     chips.append(chip(slot.part, slot.guest ? slot.name : "Free", slot.guest ? "" : "free", () => assignSheet(entry, slot)));
   }
-  chips.append(button("More", "chip", () => sheet((d, close) => {
+  chips.append(button("More", "chip more", () => sheet((d, close) => {
     d.append(el("h2", "", entry.title), el("p", "muted", entry.artist + " · asked for by " + entry.by_name));
     const actions = el("div", "actions");
-    actions.style.flexDirection = "column";
     const go = (text, what, args, style) => actions.append(button(text, style || "plain", () => { close(); act(what, {entry: entry.id, ...args}); }));
     if (!state.game.in_song) go("Start it now", "host_start", {}, "");
     if (i > 0) go("Play it next", "host_move", {to: 0});
@@ -356,7 +398,6 @@ function drawGuests() {
   $("no-guests").hidden = state.guests.length > 0;
   $("guests").replaceChildren(...state.guests.map((g) => {
     const li = el("li", "song wrap");
-    li.style.gridTemplateColumns = "minmax(0, 1fr) auto";
     const on = state.queue.filter((e) => e.slots.some((s) => s.guest === g.id)).length;
     const bits = [g.played + " played", on + " coming up"];
     if (!g.phone) bits.push("no phone");
@@ -417,6 +458,7 @@ function drawSettings() {
     // the harmonies go with the vocals
     const group = part === "vocals" ? ["vocals", "harm2", "harm3"] : [part];
     const b = button(PART_NAMES[part], "chip", () => act("host_set", {parts: has ? r.parts.filter((p) => !group.includes(p)) : [...r.parts, ...group]}));
+    b.prepend(icon(part));
     b.setAttribute("aria-pressed", has);
     return b;
   }));
