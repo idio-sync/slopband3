@@ -1718,6 +1718,11 @@ TEST_CASE("a gamepad's frets show while gamepads play guitar, the keyboard's key
         CHECK(s->choices.size() == 18);
         for (const Choice& choice : s->choices) CHECK(band3::input::ParsePadButton(choice.value));
     }
+    const Setting* whammy = FindSetting(table, "gamepad_whammy");
+    REQUIRE(whammy);
+    CHECK(whammy->shown_when.cvar == "controller_type");
+    CHECK(whammy->choices.size() == 7);
+    for (const Choice& choice : whammy->choices) CHECK(band3::input::ParsePadWhammy(choice.value));
     const Setting* keyboard = FindSetting(table, "mnk_mode");
     REQUIRE(keyboard);
     CHECK(keyboard->category == Category::kControllers);

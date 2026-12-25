@@ -298,6 +298,16 @@ constexpr Choice kStrumButtons[] = {
     {"rs_down", "Right stick down"},
 };
 
+constexpr Choice kWhammies[] = {
+    {"rs_x", "Right stick left/right"},
+    {"rs_y", "Right stick up/down"},
+    {"ls_x", "Left stick left/right"},
+    {"ls_y", "Left stick up/down"},
+    {"lt", "LT / L2"},
+    {"rt", "RT / R2"},
+    {"none", "None"},
+};
+
 constexpr std::string_view kKeyAbout =
     "The keyboard's keys for this controller button. Each can have Shift, Ctrl or Alt held with it.";
 
@@ -849,6 +859,10 @@ constexpr Setting kSettings[] = {
      .label = "Strum down", .widget = kCombo, .choices = kStrumButtons, .shown_when = kAsGuitar,
      .about = "The button or stick direction that strums down when a gamepad plays guitar. Only in "
               "songs. One with a fret on it only frets."},
+    {.cvar = "gamepad_whammy", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Whammy bar", .widget = kCombo, .choices = kWhammies, .shown_when = kAsGuitar,
+     .about = "The stick or trigger that works the whammy bar when a gamepad plays guitar. Move it "
+              "during a held note. Only in songs. One with a fret or a strum on it doesn't whammy."},
     // the SDK's: its keyboard driver, and the keys it presses a pad's buttons with
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with the keyboard", .widget = kCheckbox,
@@ -1842,7 +1856,8 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     }
     // the game has its folders: the game data, the user data and the songs
     if (env_.in_game && category == Category::kGame && section == "Folders") {
-        return "The game took its folders as it started: change them from the launcher.";
+        return "The game took its folders as it started: change them from the launcher. Songs put in "
+               "them now show up the next time band3 starts.";
     }
     // the settings that play Rock Band 1/2 content: what of it the game folders have
     if ((category == Category::kGameplay && section == "Venue") ||

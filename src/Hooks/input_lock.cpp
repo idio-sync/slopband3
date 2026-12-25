@@ -90,7 +90,7 @@ void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
         GamepadGuitar guitar;
         // what the last read differed from the pad's own in, and how far the
         // packet numbers have been moved
-        std::array<int, 3> changed{};
+        std::array<int, 4> changed{};
         uint32_t packets = 0;
     };
     static std::array<Player, 4> players;
@@ -113,14 +113,16 @@ void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
             }
             wanted.strum_up = ParsePadButton(names.strum_up).value_or(PadButton::kDpadUp);
             wanted.strum_down = ParsePadButton(names.strum_down).value_or(PadButton::kDpadDown);
+            wanted.whammy = ParsePadWhammy(names.whammy).value_or(PadWhammy::kRightStickX);
         }
         wanted.auto_strum = REXCVAR_GET(gamepad_auto_strum);
         wanted.strum_delay = std::chrono::milliseconds(REXCVAR_GET(gamepad_strum_delay_ms));
         played = player.guitar.Read(pad, wanted, SongBeingPlayed(), GamepadGuitar::Clock::now());
     }
-    const std::array<int, 3> changed{played.buttons ^ pad.buttons,
+    const std::array<int, 4> changed{played.buttons ^ pad.buttons,
                                      played.left_trigger ^ pad.left_trigger,
-                                     played.right_trigger ^ pad.right_trigger};
+                                     played.right_trigger ^ pad.right_trigger,
+                                     played.thumb_rx ^ pad.thumb_rx};
     if (changed != player.changed) {
         player.changed = changed;
         player.packets++;

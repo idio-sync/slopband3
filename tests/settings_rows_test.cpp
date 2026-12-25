@@ -108,7 +108,8 @@ TEST_CASE("a category lists its sections' visible rows, under their labels") {
     CHECK(game[3].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Folders");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Song folders",
-                                                      "User data folder", "Settings file"});
+                                                      "Add DLC and songs", "User data folder", "Settings file"});
+    CHECK(game[0].rows[2].control == Control::kSongsFolder);
     CHECK(game[0].rows.back().kind == RowKind::kControl);
     CHECK(game[0].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on

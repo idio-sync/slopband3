@@ -48,6 +48,8 @@ enum class RowKind {
 enum class Control {
     // shows where band3.toml is, and A opens its folder
     kSettingsFile,
+    // opens the first of content_folders, where DLC and custom songs go
+    kSongsFolder,
     // frame_cap and native_present_pacing for the least delay (LowestLatencyCap)
     kLowestDelay,
     kTestControllers,

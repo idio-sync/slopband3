@@ -413,6 +413,12 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
 
         if (category == Category::kGame && name == "Folders") {
+            const auto songs = std::ranges::find_if(section.rows, [](const Row& row) {
+                return row.setting && row.setting->cvar == "content_folders";
+            });
+            if (songs != section.rows.end()) {
+                section.rows.insert(songs + 1, ControlRow(Control::kSongsFolder, "Add DLC and songs"));
+            }
             section.rows.push_back(ControlRow(Control::kSettingsFile, "Settings file"));
         }
         // under the last of the rows it sets

@@ -1,4 +1,5 @@
 #include "settings_screen.h"
+#include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
 #include <SDL3/SDL_misc.h>
@@ -275,6 +276,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
             const auto path = host_.config_path ? host_.config_path() : std::filesystem::path();
             return path.empty() ? "band3.toml" : rex::path_to_utf8(path.filename());
         }
+        case Control::kSongsFolder: return "Open folder";
         case Control::kLowestDelay: return "Apply";
         case Control::kImportSave: return save_import_.ImportValue();
         case Control::kRestoreSave: return save_import_.RestoreValue();
@@ -355,6 +357,21 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         if (state == State::kWaiting) return "Waiting for you in the browser";
     }
     return ValueText(model_, row, devices_.Lists());
+}
+
+void SettingsScreen::OpenSongsFolder() {
+    const auto folders = content::ContentFolders(model_.Value("content_folders"));
+    if (folders.empty()) {
+        Note("Choose a folder in Song folders first", color::kBad);
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(folders.front(), ec);
+    if (!std::filesystem::is_directory(folders.front(), ec)) {
+        Note("Couldn't open " + rex::path_to_utf8(folders.front()), color::kBad);
+        return;
+    }
+    OpenFolder(folders.front());
 }
 
 void SettingsScreen::Note(std::string text, ImU32 color) {
@@ -637,6 +654,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     switch (row.control) {
     case Control::kSettingsFile:
         if (delta == 0 && host_.config_path) OpenFolder(host_.config_path().parent_path());
+        break;
+    case Control::kSongsFolder:
+        if (delta == 0) OpenSongsFolder();
         break;
     case Control::kLowestDelay: {
         if (delta != 0) break;
@@ -1707,7 +1727,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         // caps for on and off and for what a row does (Open, Play); a value
         // as it is (a file's name, a colour)
         const bool action = r.kind == RowKind::kControl &&
-                            (r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
+                            (r.control == Control::kSongsFolder ||
+                             r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
                              r.control == Control::kPartyItems ||
                              r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
@@ -1909,6 +1930,11 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             about = "Every setting here is saved to " +
                     (host_.config_path ? rex::path_to_utf8(host_.config_path()) : std::string("band3.toml")) +
                     ". Select it to open its folder.";
+            break;
+        case Control::kSongsFolder:
+            about = "Opens the first song folder. Put DLC and custom songs in it as they are (Xbox 360 "
+                    "packages, or Clone Hero and YARG songs), in folders of their own if you like: there's "
+                    "nothing to install. They're in the Music Library the next time band3 starts.";
             break;
         case Control::kLowestDelay: {
             const double hz = DisplayRefreshRate(host_.native_window ? host_.native_window() : nullptr);

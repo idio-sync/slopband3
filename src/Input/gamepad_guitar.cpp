@@ -1,5 +1,6 @@
 #include "gamepad_guitar.h"
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace band3::input {
@@ -79,11 +80,55 @@ void Release(Gamepad360& pad, PadButton button) {
     }
 }
 
+// How far `value` is from `rest` to `full`, as RB3 reads a guitar's bar:
+// -32768 released to 32767 fully pressed
+int16_t Bar(int value, int rest, int full) {
+    const int64_t pressed = std::clamp(value, rest, full) - rest;
+    return static_cast<int16_t>(-32768 + pressed * 65535 / (full - rest));
+}
+
+// the bar as `pad`'s stick or trigger has it, which it lets go
+int16_t TakeWhammy(Gamepad360& pad, PadWhammy whammy) {
+    using G = GamepadGuitar;
+    const auto stick = [](int16_t& axis) {
+        return Bar(std::abs(static_cast<int>(std::exchange(axis, int16_t{0}))), G::kWhammyStickRest, 32767);
+    };
+    const auto trigger = [](uint8_t& pulled) {
+        return Bar(std::exchange(pulled, uint8_t{0}), G::kWhammyTriggerRest, 255);
+    };
+    switch (whammy) {
+    case PadWhammy::kLeftStickX: return stick(pad.thumb_lx);
+    case PadWhammy::kLeftStickY: return stick(pad.thumb_ly);
+    case PadWhammy::kRightStickX: return stick(pad.thumb_rx);
+    case PadWhammy::kRightStickY: return stick(pad.thumb_ry);
+    case PadWhammy::kLeftTrigger: return trigger(pad.left_trigger);
+    case PadWhammy::kRightTrigger: return trigger(pad.right_trigger);
+    case PadWhammy::kNone: break;
+    }
+    return -32768;
+}
+
 }
 
 std::optional<PadButton> ParsePadButton(std::string_view name) {
     for (const auto& [known, button] : kNames) {
         if (known == name) return button;
+    }
+    return std::nullopt;
+}
+
+std::optional<PadWhammy> ParsePadWhammy(std::string_view name) {
+    constexpr std::pair<std::string_view, PadWhammy> kNames[] = {
+        {"none", PadWhammy::kNone},
+        {"ls_x", PadWhammy::kLeftStickX},
+        {"ls_y", PadWhammy::kLeftStickY},
+        {"rs_x", PadWhammy::kRightStickX},
+        {"rs_y", PadWhammy::kRightStickY},
+        {"lt", PadWhammy::kLeftTrigger},
+        {"rt", PadWhammy::kRightTrigger},
+    };
+    for (const auto& [known, whammy] : kNames) {
+        if (known == name) return whammy;
     }
     return std::nullopt;
 }
@@ -95,7 +140,10 @@ bool GamepadGuitar::Held(const Gamepad360& pad, PadButton button) const {
 Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, bool playing,
                                Clock::time_point now) {
     if (!playing) {
+        // all but what the right stick is, which pausing doesn't change
+        const bool bar = bar_;
         *this = {};
+        bar_ = bar;
         return pad;
     }
     uint32_t down = 0;
@@ -111,6 +159,7 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
         return Held(pad, button) && std::ranges::find(settings.frets, button) == settings.frets.end();
     };
     const uint8_t pressed = playing_ ? static_cast<uint8_t>(frets & ~held_) : uint8_t{0};
+    if (!playing_ && pad.thumb_rx <= kBarAtRest) bar_ = true;
     playing_ = true;
     held_ = frets;
 
@@ -140,6 +189,9 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
     for (const PadButton button :
          {PadButton::kDpadUp, PadButton::kDpadDown, settings.strum_up, settings.strum_down}) {
         Release(out, button);
+    }
+    if (!bar_ || settings.whammy != PadWhammy::kRightStickX) {
+        out.thumb_rx = TakeWhammy(out, settings.whammy);
     }
     for (int f = 0; f < kFretCount; f++) {
         if ((frets | strumming_) & (1u << f)) out.buttons |= Bit(kGuitarFretButtons[f]);

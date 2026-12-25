@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 #include <chrono>
+#include <utility>
 #include <vector>
 #include "src/Input/gamepad_guitar.h"
 
@@ -24,6 +25,13 @@ Gamepad360 Pad(uint16_t buttons, uint8_t lt = 0, uint8_t rt = 0) {
     pad.buttons = buttons;
     pad.left_trigger = lt;
     pad.right_trigger = rt;
+    return pad;
+}
+
+// what the game gets of Pad in a song: the whammy bar released, not halfway
+Gamepad360 Played(uint16_t buttons, uint8_t lt = 0, uint8_t rt = 0) {
+    Gamepad360 pad = Pad(buttons, lt, rt);
+    pad.thumb_rx = -32768;
     return pad;
 }
 
@@ -70,36 +78,39 @@ TEST_CASE("the settings' names are buttons, anything else none") {
     CHECK_FALSE(ParsePadButton("A"));
 }
 
-TEST_CASE("the default settings leave every read as it is") {
+TEST_CASE("the default settings only let the whammy bar go") {
     GamepadGuitar guitar;
     for (int buttons = 0; buttons < 0x10000; buttons += 0x11) {
         Gamepad360 pad = Pad(static_cast<uint16_t>(buttons), static_cast<uint8_t>(buttons), 255);
         pad.thumb_rx = -1234;
         pad.thumb_ly = 30000;
         pad.thumb_ry = static_cast<int16_t>(buttons - 0x8000);
-        CHECK(guitar.Read(pad, {}, true, t0) == pad);
+        const Gamepad360 played = guitar.Read(pad, {}, true, t0);
+        CHECK(played.thumb_rx == -32768);
+        pad.thumb_rx = -32768;
+        CHECK(played == pad);
     }
 }
 
 TEST_CASE("other buttons fret in a song, and do nothing else") {
     GamepadGuitar guitar;
     const auto settings = Shoulders();
-    CHECK(guitar.Read(Pad(xbox::kLeftShoulder), settings, true, t0) == Pad(kFrets[kGreen]));
-    CHECK(guitar.Read(Pad(0, 255), settings, true, t0) == Pad(kFrets[kRed]));
-    CHECK(guitar.Read(Pad(xbox::kRightShoulder), settings, true, t0) == Pad(kFrets[kYellow]));
-    CHECK(guitar.Read(Pad(0, 0, 255), settings, true, t0) == Pad(kFrets[kBlue]));
-    CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0) == Pad(kFrets[kOrange]));
+    CHECK(guitar.Read(Pad(xbox::kLeftShoulder), settings, true, t0) == Played(kFrets[kGreen]));
+    CHECK(guitar.Read(Pad(0, 255), settings, true, t0) == Played(kFrets[kRed]));
+    CHECK(guitar.Read(Pad(xbox::kRightShoulder), settings, true, t0) == Played(kFrets[kYellow]));
+    CHECK(guitar.Read(Pad(0, 0, 255), settings, true, t0) == Played(kFrets[kBlue]));
+    CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0) == Played(kFrets[kOrange]));
     // the usual frets' buttons no longer fret; the rest are untouched
-    CHECK(guitar.Read(Pad(xbox::kButtonB | xbox::kButtonX | xbox::kButtonY), settings, true, t0) == Pad(0));
+    CHECK(guitar.Read(Pad(xbox::kButtonB | xbox::kButtonX | xbox::kButtonY), settings, true, t0) == Played(0));
     const uint16_t rest = xbox::kStart | xbox::kBack | kStrums;
-    CHECK(guitar.Read(Pad(rest), settings, true, t0) == Pad(rest));
+    CHECK(guitar.Read(Pad(rest), settings, true, t0) == Played(rest));
 }
 
 TEST_CASE("a fret on the d-pad doesn't strum") {
     GamepadGuitar guitar;
     GamepadGuitar::Settings settings;
     settings.frets[kGreen] = PadButton::kDpadUp;
-    CHECK(guitar.Read(Pad(xbox::kDpadUp), settings, true, t0) == Pad(kFrets[kGreen]));
+    CHECK(guitar.Read(Pad(xbox::kDpadUp), settings, true, t0) == Played(kFrets[kGreen]));
 }
 
 TEST_CASE("outside a song the pad is as it is") {
@@ -167,13 +178,13 @@ TEST_CASE("the frets held as a song resumes aren't strummed") {
     const Gamepad360 pad = Pad(kFrets[kGreen]);
     guitar.Read(pad, AutoStrum(), false, t0);
     for (int ms = 0; ms < 200; ms += 4) {
-        CHECK(guitar.Read(pad, AutoStrum(), true, t0 + std::chrono::milliseconds(ms)) == pad);
+        CHECK(guitar.Read(pad, AutoStrum(), true, t0 + std::chrono::milliseconds(ms)) == Played(kFrets[kGreen]));
     }
 }
 
 TEST_CASE("the d-pad still strums with auto strum on") {
     GamepadGuitar guitar;
-    CHECK(guitar.Read(Pad(xbox::kDpadDown), AutoStrum(), true, t0) == Pad(xbox::kDpadDown));
+    CHECK(guitar.Read(Pad(xbox::kDpadDown), AutoStrum(), true, t0) == Played(xbox::kDpadDown));
 }
 
 TEST_CASE("the strum on other buttons: they do nothing else, and the d-pad stops strumming") {
@@ -181,10 +192,10 @@ TEST_CASE("the strum on other buttons: they do nothing else, and the d-pad stops
     auto settings = Shoulders();
     settings.strum_up = PadButton::kY;
     settings.strum_down = PadButton::kB;
-    CHECK(guitar.Read(Pad(xbox::kButtonY), settings, true, t0) == Pad(xbox::kDpadUp));
+    CHECK(guitar.Read(Pad(xbox::kButtonY), settings, true, t0) == Played(xbox::kDpadUp));
     CHECK(guitar.Read(Pad(xbox::kButtonB | xbox::kLeftShoulder), settings, true, t0) ==
-          Pad(xbox::kDpadDown | kFrets[kGreen]));
-    CHECK(guitar.Read(Pad(kStrums), settings, true, t0) == Pad(0));
+          Played(xbox::kDpadDown | kFrets[kGreen]));
+    CHECK(guitar.Read(Pad(kStrums), settings, true, t0) == Played(0));
     CHECK(guitar.Read(Pad(kStrums), settings, false, t0) == Pad(kStrums));
 }
 
@@ -195,10 +206,10 @@ TEST_CASE("the strum on a stick, which stays put at its edge and leaves the wham
     settings.strum_down = PadButton::kRightStickDown;
     const auto read = [&](int16_t y) {
         Gamepad360 pad = Pad(0);
-        pad.thumb_rx = 5000;
+        pad.thumb_rx = 25000;
         pad.thumb_ry = y;
         const Gamepad360 out = guitar.Read(pad, settings, true, t0);
-        CHECK(out.thumb_rx == 5000);
+        CHECK(out.thumb_rx > 0);
         CHECK(out.thumb_ry == 0);
         return out.buttons;
     };
@@ -213,5 +224,95 @@ TEST_CASE("a button with a fret and a strum on it only frets") {
     GamepadGuitar guitar;
     GamepadGuitar::Settings settings;
     settings.strum_down = PadButton::kA;
-    CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0) == Pad(kFrets[kGreen]));
+    CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0) == Played(kFrets[kGreen]));
+}
+
+TEST_CASE("the whammy bar's names, anything else none") {
+    CHECK(ParsePadWhammy("rs_x") == PadWhammy::kRightStickX);
+    CHECK(ParsePadWhammy("lt") == PadWhammy::kLeftTrigger);
+    CHECK(ParsePadWhammy("none") == PadWhammy::kNone);
+    CHECK_FALSE(ParsePadWhammy(""));
+    CHECK_FALSE(ParsePadWhammy("rs_up"));
+}
+
+TEST_CASE("the whammy bar goes as far as its stick does, either way, or its trigger") {
+    struct Case {
+        PadWhammy whammy;
+        int16_t Gamepad360::*axis;
+    };
+    for (const Case& c : {Case{PadWhammy::kLeftStickX, &Gamepad360::thumb_lx},
+                          Case{PadWhammy::kLeftStickY, &Gamepad360::thumb_ly},
+                          Case{PadWhammy::kRightStickX, &Gamepad360::thumb_rx},
+                          Case{PadWhammy::kRightStickY, &Gamepad360::thumb_ry}}) {
+        GamepadGuitar guitar;
+        const GamepadGuitar::Settings settings{.whammy = c.whammy};
+        guitar.Read({}, settings, true, t0);
+        const auto bar = [&](int16_t value) {
+            Gamepad360 pad;
+            pad.*c.axis = value;
+            Gamepad360 out = guitar.Read(pad, settings, true, t0);
+            const int16_t whammy = std::exchange(out.thumb_rx, int16_t{0});
+            // the stick does nothing else
+            CHECK(out == Gamepad360{});
+            return whammy;
+        };
+        CHECK(bar(0) == -32768);
+        CHECK(bar(GamepadGuitar::kWhammyStickRest) == -32768);
+        CHECK(bar(32767) == 32767);
+        CHECK(bar(-32768) == 32767);
+        CHECK(bar(20000) > bar(12000));
+        CHECK(bar(-20000) == bar(20000));
+    }
+    GamepadGuitar guitar;
+    const GamepadGuitar::Settings right{.whammy = PadWhammy::kRightTrigger};
+    CHECK(guitar.Read(Pad(0, 0, 0), right, true, t0).thumb_rx == -32768);
+    CHECK(guitar.Read(Pad(0, 0, 255), right, true, t0).thumb_rx == 32767);
+    CHECK(guitar.Read(Pad(0, 0, 255), right, true, t0).right_trigger == 0);
+    CHECK(guitar.Read(Pad(0, 200, 0), right, true, t0) == Played(0, 200, 0));
+}
+
+TEST_CASE("the whammy bar elsewhere, or none, leaves the right stick nothing") {
+    GamepadGuitar guitar;
+    Gamepad360 pad;
+    for (const PadWhammy whammy : {PadWhammy::kLeftStickX, PadWhammy::kNone}) {
+        pad.thumb_rx = 30000;
+        CHECK(guitar.Read(pad, {.whammy = whammy}, true, t0).thumb_rx == -32768);
+    }
+}
+
+TEST_CASE("a trigger or a stick's direction that frets or strums doesn't whammy") {
+    GamepadGuitar guitar;
+    auto settings = Shoulders();
+    settings.whammy = PadWhammy::kRightTrigger;
+    CHECK(guitar.Read(Pad(0, 0, 255), settings, true, t0) == Played(kFrets[kBlue]));
+    settings.strum_down = PadButton::kRightStickDown;
+    settings.whammy = PadWhammy::kRightStickY;
+    Gamepad360 pad;
+    pad.thumb_ry = -32768;
+    CHECK(guitar.Read(pad, settings, true, t0) == Played(xbox::kDpadDown));
+    pad.thumb_ry = 32767;
+    CHECK(guitar.Read(pad, settings, true, t0).thumb_rx == 32767);
+}
+
+TEST_CASE("out of a song the whammy's stick is left alone") {
+    GamepadGuitar guitar;
+    Gamepad360 pad;
+    pad.thumb_lx = 20000;
+    pad.thumb_rx = 1000;
+    CHECK(guitar.Read(pad, {.whammy = PadWhammy::kLeftStickX}, false, t0) == pad);
+}
+
+TEST_CASE("a guitar that doesn't say it's one keeps its own bar, which rests at the far left") {
+    GamepadGuitar guitar;
+    Gamepad360 pad;
+    const auto read = [&](int16_t bar, bool playing) {
+        pad.thumb_rx = bar;
+        return guitar.Read(pad, {}, playing, t0).thumb_rx;
+    };
+    read(-32768, false);
+    for (const int bar : {-32768, -5000, 0, 5000, 32767}) CHECK(read(int16_t(bar), true) == bar);
+    // resumed with the bar down, it still is one
+    read(32767, false);
+    CHECK(read(32767, true) == 32767);
+    CHECK(read(-32768, true) == -32768);
 }

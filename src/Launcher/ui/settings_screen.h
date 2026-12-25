@@ -206,6 +206,8 @@ private:
     void Paragraph(ImDrawList* dl, std::string_view text, float x, float& y, float width,
                    ImU32 color);
     // a status line on the strip for a few seconds
+    // opens the first song folder, made if it isn't there
+    void OpenSongsFolder();
     void Note(std::string text, ImU32 color);
 
     // the rows showing: the category's, or the search's

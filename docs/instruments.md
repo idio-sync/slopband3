@@ -19,7 +19,8 @@ choose Guitar Hero guitars there, or Rock Band guitars to keep a guitar's effect
 ## Playing guitar on a gamepad or the keyboard
 
 A gamepad plays guitar and bass with A, B, Y, X and LB as green, red, yellow, blue and orange,
-the d-pad up and down as the strum bar, and Back for overdrive. Settings > Controllers changes
+the d-pad up and down as the strum bar, the right stick as the whammy bar, and Back for
+overdrive. Settings > Controllers changes
 that, from the launcher or during a song's pause, at once:
 
 - **Green fret** to **Orange fret** (`gamepad_green`, ...) put each fret on another button. For
@@ -30,6 +31,11 @@ that, from the launcher or during a song's pause, at once:
   to other buttons or a stick's up and down, in songs too. The d-pad then stops strumming, and a
   button with a fret on it only frets. With Strum up on the right stick's up, that no longer
   tilts for overdrive; Back still deploys it.
+- **Whammy bar** (`gamepad_whammy`) is the right stick, left or right, unless you choose its up
+  and down, the left stick or a trigger. The further you push, the further the bar goes; move it
+  during a held note. A trigger or direction with a fret or a strum on it doesn't whammy, and on
+  the right stick's up and down, it no longer tilts for overdrive. On the keyboard, it's the
+  keys for the right stick's left and right.
 - **Strum automatically** (`gamepad_auto_strum`, off by default) strums each fret as you press
   it, so the frets alone play. The strum comes 20 ms after the fret, for the rest of a chord to
   come down; **Automatic strum delay** (`gamepad_strum_delay_ms`) changes that. The strum

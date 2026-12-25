@@ -659,6 +659,14 @@ REXCVAR_DEFINE_STRING(gamepad_strum_down, "dpad_down", "Band3/Controllers",
     .allowed({"dpad_up", "dpad_down", "dpad_left", "dpad_right", "a", "b", "x", "y", "lb", "rb",
               "lt", "rt", "ls", "rs", "ls_up", "ls_down", "rs_up", "rs_down"});
 
+// as ParsePadWhammy (src/Input/gamepad_guitar.h) names them
+REXCVAR_DEFINE_STRING(gamepad_whammy, "rs_x", "Band3/Controllers",
+    "The whammy bar of a gamepad playing as a guitar, in songs: a stick pushed either way "
+    "(rs_x = right stick left or right, rs_y = right stick up or down, ls_x, ls_y), a trigger "
+    "(lt, rt) or none. The further it goes, the further the bar. What frets or strums as well "
+    "doesn't whammy. On rs_y, tilting for overdrive goes: Back still deploys it")
+    .allowed({"rs_x", "rs_y", "ls_x", "ls_y", "lt", "rt", "none"});
+
 REXCVAR_DEFINE_BOOL(gamepad_auto_strum, false, "Band3/Controllers",
     "Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is "
     "strummed, so the frets alone play the notes. The strum buttons still strum too");
@@ -2047,6 +2055,7 @@ TrackedString g_username;
 std::array<TrackedString, 5> g_gamepad_frets;
 TrackedString g_gamepad_strum_up;
 TrackedString g_gamepad_strum_down;
+TrackedString g_gamepad_whammy;
 StartupSettings g_startup{};
 // every setting's value as the game started (SnapshotStartupValues)
 std::map<std::string, std::string, std::less<>> g_startup_values;
@@ -2210,6 +2219,7 @@ void Init() {
     for (size_t f = 0; f < g_gamepad_frets.size(); f++) Track(g_gamepad_frets[f], kFrets[f]);
     Track(g_gamepad_strum_up, "gamepad_strum_up");
     Track(g_gamepad_strum_down, "gamepad_strum_down");
+    Track(g_gamepad_whammy, "gamepad_whammy");
 }
 
 const StartupSettings& Startup() { return g_startup; }
@@ -2220,6 +2230,7 @@ GamepadButtons GamepadGuitarButtons() {
     for (size_t f = 0; f < out.frets.size(); f++) out.frets[f] = g_gamepad_frets[f].Get();
     out.strum_up = g_gamepad_strum_up.Get();
     out.strum_down = g_gamepad_strum_down.Get();
+    out.whammy = g_gamepad_whammy.Get();
     return out;
 }
 double SongSpeed() { return g_song_speed; }

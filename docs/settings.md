@@ -313,8 +313,9 @@ PC's.
 
 band3 reads DLC and custom songs (Xbox 360 `CON`, `LIVE` and `PIRS` packages, Rock Band and
 Rock Band 2 DLC included) straight from the folders `content_folders` names (Settings > Game;
-`songs` beside the ini by default). Nothing is installed or unpacked, and band3 never writes
-there.
+`songs` beside the ini by default). Nothing is installed or unpacked: put the files in and
+start band3 again. **Add DLC and songs** (Settings > Game, in the launcher or the pause menu)
+opens the first of the folders, and makes it if it isn't there.
 
 - Separate folders with `|`. Subfolders count, and relative folders work as above.
 - Changes apply at the next launch, except songs the web page's
