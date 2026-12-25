@@ -2,19 +2,24 @@
 #include <rex/input/input.h>
 #include <rex/types.h>
 #include <rex/ui/windowed_app_context.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <string>
 #include "generated/band3_init.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Input/gamepad_guitar.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
 #include "src/Input/menu_shortcut.h"
 #include "src/Input/mouse_menus_driver.h"
+#include "src/Input/song_state.h"
 #include "src/Input/ui_round_trip.h"
 #include "src/Input/xinput_state.h"
+#include "src/settings.h"
 
 // Serializes the game's calls into the SDK's input system (see input_lock.h).
 // These are the only guest functions that call XamInputGetState,
@@ -75,6 +80,55 @@ UiRoundTripStats GetUiRoundTripStats(bool reset) {
     return out;
 }
 
+namespace {
+
+// A gamepad or the keyboard playing as a guitar: its frets where the settings
+// put them, and its strums pressed for it (gamepad_guitar.h). The game's
+// joypad thread only.
+void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
+    struct Player {
+        GamepadGuitar guitar;
+        // what the last read differed from the pad's own in, and how far the
+        // packet numbers have been moved
+        std::array<int, 3> changed{};
+        uint32_t packets = 0;
+    };
+    static std::array<Player, 4> players;
+    if (user >= players.size()) return;
+    Player& player = players[user];
+    const GuitarPad kind = state ? GuitarPadOf(user) : GuitarPad::kNone;
+    if (kind == GuitarPad::kNone) {
+        player.guitar = {};
+        if (!state) return;
+    }
+
+    const Gamepad360 pad = LoadGamepad(state->gamepad);
+    Gamepad360 played = pad;
+    if (kind != GuitarPad::kNone) {
+        GamepadGuitar::Settings wanted;
+        if (kind == GuitarPad::kGamepad) {
+            const std::array<std::string, kFretCount> names = settings::GamepadFrets();
+            for (int f = 0; f < kFretCount; f++) {
+                wanted.frets[f] = ParsePadButton(names[f]).value_or(kGuitarFretButtons[f]);
+            }
+        }
+        wanted.auto_strum = REXCVAR_GET(gamepad_auto_strum);
+        wanted.strum_delay = std::chrono::milliseconds(REXCVAR_GET(gamepad_strum_delay_ms));
+        played = player.guitar.Read(pad, wanted, SongBeingPlayed(), GamepadGuitar::Clock::now());
+    }
+    const std::array<int, 3> changed{played.buttons ^ pad.buttons,
+                                     played.left_trigger ^ pad.left_trigger,
+                                     played.right_trigger ^ pad.right_trigger};
+    if (changed != player.changed) {
+        player.changed = changed;
+        player.packets++;
+    }
+    if (played != pad) StoreGamepad(played, state->gamepad);
+    state->packet_number = state->packet_number + player.packets;
+}
+
+}
+
 }
 
 #define BAND3_INPUT_LOCKED(function)                                           \
@@ -90,7 +144,8 @@ UiRoundTripStats GetUiRoundTripStats(bool reset) {
 // The mouse's menu presses join the lowest connected player's here
 // (mouse_menus_driver.h), and the pause menu's Start the player it's for
 // (song_pause.h). song_pause goes first: it says whether a song is on the
-// screen, which the mouse's presses stop for.
+// screen, which the mouse's presses stop for. A gamepad's frets and strums go
+// last (gamepad_guitar.h), after the menu shortcut has seen its own buttons.
 extern "C" void __imp__rex_sub_8283FB80(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(rex_sub_8283FB80) {
     const uint32_t user = ctx.r3.u32;
@@ -108,6 +163,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     std::optional<uint16_t> buttons;
     if (read) buttons = read->gamepad.buttons;
     band3::input::GameChordPads().OnState(user, buttons, band3::input::ChordPads::Clock::now());
+    band3::input::PlayAsGuitar(user, read);
     band3::input::ProbeUiRoundTrip();
 }
 
@@ -127,6 +183,7 @@ extern "C" REX_FUNC(sub_8283FB78) {
     }
     if (ctx.r3.u32 == 0 && caps) {
         auto* read = reinterpret_cast<rex::input::X_INPUT_CAPABILITIES*>(base + caps);
+        band3::input::NoteReportedSubtype(user, read->sub_type);
         read->sub_type = band3::input::GameGuitarSubtype(user, read->sub_type);
         if (const auto drums =
                 band3::input::GameDrumCaps(user, band3::input::LoadCaps(*read))) {

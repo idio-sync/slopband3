@@ -130,6 +130,17 @@ uint8_t GameGuitarSubtype(uint32_t user, uint8_t reported);
 // tells RB2-or-later kits from RB1 ones (xinput_caps.h). Nothing otherwise.
 std::optional<Caps360> GameDrumCaps(uint32_t user, const Caps360& reported);
 
+// What a player whose device reports itself no instrument plays as a guitar on
+// (controller_type), for its frets and strums (gamepad_guitar.h).
+enum class GuitarPad {
+    kNone,      // an instrument, no device, or controller_type isn't a guitar
+    kGamepad,   // a gamepad, with the keyboard or without
+    kKeyboard,  // the keyboard alone, whose keys say themselves what they fret
+};
+GuitarPad GuitarPadOf(uint32_t user);
+// the type the game read for `user`'s device, as the input system reported it
+void NoteReportedSubtype(uint32_t user, uint8_t reported);
+
 // One device's capabilities, or its state, as the game would read them on its
 // player; nullopt once it's gone, or once the game has the input system. Read
 // on a player the device doesn't feed, so the read can't change which of a

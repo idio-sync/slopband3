@@ -53,6 +53,7 @@ add_executable(band3_tests
     ps4_instruments_test.cpp
     gip_instruments_test.cpp
     hid_capture_test.cpp
+    gamepad_guitar_test.cpp
     midi_drums_test.cpp
     midi_guitar_test.cpp
     midi_keys_test.cpp
@@ -263,6 +264,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
+    ${BAND3_ROOT}/src/Input/gamepad_guitar.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp
     ${BAND3_ROOT}/src/Input/hid_instrument_types.cpp

@@ -16,6 +16,28 @@ plays each guitar as the kind it reports itself (`guitar_type`, **Guitars play a
 Settings > Controllers). It can't tell on Linux, or for a guitar that isn't an Xbox 360 one;
 choose Guitar Hero guitars there, or Rock Band guitars to keep a guitar's effect switch.
 
+## Playing guitar on a gamepad or the keyboard
+
+A gamepad plays guitar and bass with A, B, Y, X and LB as green, red, yellow, blue and orange,
+the d-pad up and down as the strum bar, and Back for overdrive. Settings > Controllers changes
+that, from the launcher or during a song's pause, at once:
+
+- **Green fret** to **Orange fret** (`gamepad_green`, ...) put each fret on another button. For
+  the shoulder buttons and Cross, choose LB / L1, LT / L2, RB / R1, RT / R2 and A / Cross. They
+  count only while a song is played: the menus and the pause menu keep the usual buttons. Every
+  gamepad uses the same ones, and instruments aren't changed.
+- **Strum automatically** (`gamepad_auto_strum`, off by default) strums each fret as you press
+  it, so the frets alone play. The strum comes 20 ms after the fret, for the rest of a chord to
+  come down; **Automatic strum delay** (`gamepad_strum_delay_ms`) changes that. The d-pad
+  still strums, unless a fret is on it.
+- **Play with the keyboard** (`mnk_mode`, off by default) makes the keyboard player 1's
+  controller, and shows which keys press each of its buttons. Until it's on, those keys do
+  nothing. The frets are the keys for A, B, Y, X and the left bumper, whatever the gamepad's
+  frets are; but with a gamepad on player 1 too, the two are one controller, and the keys
+  fret what the gamepad's buttons do.
+
+Test Controllers shows the buttons themselves, not what they fret.
+
 ## Instrument Lab
 
 Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrument

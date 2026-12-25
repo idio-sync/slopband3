@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 #include <toml++/toml.hpp>
+#include "src/Input/gamepad_guitar.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/Launcher/generated_rows.h"
 #include "src/Launcher/launcher_settings.h"
@@ -1695,6 +1696,34 @@ TEST_CASE("a pair split at its bar, a missing side any value") {
     CHECK(SplitPair("true|detailed").companion == "detailed");
     CHECK(SplitPair("*|true").value == kAnyValue);
     CHECK(SplitPair("false").companion == kAnyValue);
+}
+
+TEST_CASE("a gamepad's frets show while gamepads play guitar, the keyboard's keys while it plays") {
+    const auto table = SettingTable();
+    for (const char* fret : {"gamepad_green", "gamepad_red", "gamepad_yellow", "gamepad_blue", "gamepad_orange"}) {
+        INFO(fret);
+        const Setting* s = FindSetting(table, fret);
+        REQUIRE(s);
+        CHECK(s->category == Category::kControllers);
+        CHECK(s->shown_when.cvar == "controller_type");
+        // every button on offer is one the frets can be on
+        CHECK(s->choices.size() == 14);
+        for (const Choice& choice : s->choices) CHECK(band3::input::ParsePadButton(choice.value));
+    }
+    const Setting* keyboard = FindSetting(table, "mnk_mode");
+    REQUIRE(keyboard);
+    CHECK(keyboard->category == Category::kControllers);
+    CHECK(keyboard->shown_when.cvar.empty());
+    int keys = 0;
+    for (const Setting& s : table) {
+        if (!s.cvar.starts_with("keybind_")) continue;
+        INFO(s.cvar);
+        keys++;
+        CHECK(s.widget == Widget::kKeyList);
+        CHECK(s.section == keyboard->section);
+        CHECK(s.shown_when.cvar == "mnk_mode");
+    }
+    CHECK(keys == 25);
 }
 
 TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'") {

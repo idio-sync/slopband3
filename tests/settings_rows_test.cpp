@@ -714,6 +714,7 @@ TEST_CASE("controller keys are lists of chords that say which binds share each")
     for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
     store.values = {{"bind_pause_menu", "Escape"},
                     {"bind_instrument_lab", "F6"},
+                    {"mnk_mode", "true"},
                     {"keybind_a", "Semicolon,Space"},
                     {"keybind_dpad_up", "Shift+Up"},
                     {"keybind_rstick_up", "Up"}};
@@ -723,12 +724,25 @@ TEST_CASE("controller keys are lists of chords that say which binds share each")
     const Setting& rup_row = *model.Find("keybind_rstick_up");
     const Setting& lab_row = *model.Find("bind_instrument_lab");
 
-    // on their own section, spaced out, and A waits for a chord (no list, no typing)
-    const auto page = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
-    REQUIRE(page.size() == 2);
-    CHECK(page[0].name == "Controller keys");
-    CHECK(page[1].name == "Keys");
-    const Row& key = page[0].rows[0];
+    // band3's binds are the SDK page's; the controller's are Controllers', under
+    // the setting that turns the keyboard on, and only while it's on
+    const auto sdk = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
+    REQUIRE(sdk.size() == 1);
+    CHECK(sdk[0].name == "Keys");
+    const auto keyboard = [&] {
+        for (const Section& section : CategoryRows(model, Category::kControllers, RowOptions{.where = Where::kInGame})) {
+            if (section.name == "Keyboard") return section;
+        }
+        return Section{};
+    };
+    store.values["mnk_mode"] = "false";
+    CHECK(keyboard().rows.size() == 1);
+    store.values["mnk_mode"] = "true";
+    const Section page = keyboard();
+    REQUIRE(page.rows.size() == 26);
+    CHECK(page.rows[0].setting->cvar == "mnk_mode");
+    // spaced out, and A waits for a chord (no list, no typing)
+    const Row& key = page.rows[1];
     REQUIRE(key.setting->cvar == "keybind_a");
     CHECK(key.setting->widget == Widget::kKeyList);
     DeviceLists lists;

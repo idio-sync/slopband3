@@ -618,6 +618,44 @@ REXCVAR_DEFINE_INT32(controller_type, 7, "Band3/Controllers",
     .range(-1, 255)
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// a gamepad's frets, as ParsePadButton (src/Input/gamepad_guitar.h) names buttons
+REXCVAR_DEFINE_STRING(gamepad_green, "a", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its green fret on, in songs: a, b, x, y, the "
+    "bumpers lb and rb (L1, R1), the triggers lt and rt (L2, R2), the stick clicks ls and rs, or "
+    "the d-pad. A button that frets does nothing else in a song, and the menus keep the usual "
+    "buttons")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_red, "b", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its red fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_yellow, "y", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its yellow fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_blue, "x", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its blue fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_orange, "lb", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its orange fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_BOOL(gamepad_auto_strum, false, "Band3/Controllers",
+    "Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is "
+    "strummed, so the frets alone play the notes. The d-pad still strums too");
+
+REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 20, "Band3/Controllers",
+    "How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a "
+    "chord's frets to come down. Raise it if chords are missed, lower it if fast notes are")
+    .range(0, 60);
+
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
     "guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero "
@@ -1994,6 +2032,7 @@ TrackedString g_forced_venue;
 std::atomic<double> g_song_speed{1.0};
 std::atomic<double> g_track_speed{1.0};
 TrackedString g_username;
+std::array<TrackedString, 5> g_gamepad_frets;
 StartupSettings g_startup{};
 // every setting's value as the game started (SnapshotStartupValues)
 std::map<std::string, std::string, std::less<>> g_startup_values;
@@ -2152,11 +2191,19 @@ void Init() {
         g_track_speed = REXCVAR_GET(track_speed);
     });
     Track(g_username, "username");
+    constexpr std::string_view kFrets[] = {"gamepad_green", "gamepad_red", "gamepad_yellow",
+                                           "gamepad_blue", "gamepad_orange"};
+    for (size_t f = 0; f < g_gamepad_frets.size(); f++) Track(g_gamepad_frets[f], kFrets[f]);
 }
 
 const StartupSettings& Startup() { return g_startup; }
 std::string ForcedVenue() { return g_forced_venue.Get(); }
 void SetSessionVenue(std::string_view venue) { g_forced_venue.Set(venue); }
+std::array<std::string, 5> GamepadFrets() {
+    std::array<std::string, 5> out;
+    for (size_t f = 0; f < out.size(); f++) out[f] = g_gamepad_frets[f].Get();
+    return out;
+}
 double SongSpeed() { return g_song_speed; }
 double TrackSpeed() { return g_track_speed; }
 void SetSessionSongSpeed(double speed) { g_song_speed = speed; }

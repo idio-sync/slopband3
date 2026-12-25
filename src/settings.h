@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -120,6 +121,13 @@ REXCVAR_DECLARE(bool, usb_mic_monitor);
 
 // Band3/Controllers
 REXCVAR_DECLARE(int32_t, controller_type);
+REXCVAR_DECLARE(std::string, gamepad_green);
+REXCVAR_DECLARE(std::string, gamepad_red);
+REXCVAR_DECLARE(std::string, gamepad_yellow);
+REXCVAR_DECLARE(std::string, gamepad_blue);
+REXCVAR_DECLARE(std::string, gamepad_orange);
+REXCVAR_DECLARE(bool, gamepad_auto_strum);
+REXCVAR_DECLARE(int32_t, gamepad_strum_delay_ms);
 REXCVAR_DECLARE(std::string, guitar_type);
 REXCVAR_DECLARE(bool, hid_instruments);
 REXCVAR_DECLARE(bool, menu_shortcut);
@@ -490,5 +498,7 @@ double TrackSpeed();
 void SetSessionSongSpeed(double speed);
 void SetSessionTrackSpeed(double speed);
 std::string Username();
+// the buttons gamepad_green to gamepad_orange name, green first
+std::array<std::string, 5> GamepadFrets();
 
 }

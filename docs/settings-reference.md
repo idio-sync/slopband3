@@ -243,6 +243,49 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `controller_type`<br>Gamepads play as | `7` | `-1` Game's pick, `1` Vocals, `7` Guitar, `8` Drums | Instrument gamepads and the keyboard play as: -1 = don't override, 1 = vocals, 7 = guitar, 8 = drums. Instruments that report their own type (Xbox 360 instruments with input_backend = xinput, the virtual instrument) keep it *Applies at the next start.* |
 | `guitar_type`<br>Guitars play as | `auto` | `auto` Auto, `rock_band` Rock Band guitars, `guitar_hero` Guitar Hero guitars | What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero guitars, which have no effect switch. A Guitar Hero guitar played as a Rock Band one changes the effect when it's turned face up. auto can't tell on Linux, or for a guitar that isn't an Xbox 360 one; choose guitar_hero for a Guitar Hero guitar there *Applies at the next start.* |
 
+### Gamepad as a guitar
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `gamepad_auto_strum`<br>Strum automatically | `false` | `true`, `false` | Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is strummed, so the frets alone play the notes. The d-pad still strums too |
+| `gamepad_strum_delay_ms`<br>Automatic strum delay | `20` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a chord's frets to come down. Raise it if chords are missed, lower it if fast notes are |
+| `gamepad_green`<br>Green fret | `a` | `a` A / Cross, `b` B / Circle, `x` X / Square, `y` Y / Triangle, `lb` LB / L1, `rb` RB / R1, `lt` LT / L2, `rt` RT / R2, `ls` Left stick click / L3, `rs` Right stick click / R3, `dpad_up` D-pad up, `dpad_down` D-pad down, `dpad_left` D-pad left, `dpad_right` D-pad right | The button a gamepad playing as a guitar has its green fret on, in songs: a, b, x, y, the bumpers lb and rb (L1, R1), the triggers lt and rt (L2, R2), the stick clicks ls and rs, or the d-pad. A button that frets does nothing else in a song, and the menus keep the usual buttons |
+| `gamepad_red`<br>Red fret | `b` | `a` A / Cross, `b` B / Circle, `x` X / Square, `y` Y / Triangle, `lb` LB / L1, `rb` RB / R1, `lt` LT / L2, `rt` RT / R2, `ls` Left stick click / L3, `rs` Right stick click / R3, `dpad_up` D-pad up, `dpad_down` D-pad down, `dpad_left` D-pad left, `dpad_right` D-pad right | The button a gamepad playing as a guitar has its red fret on, in songs, as gamepad_green |
+| `gamepad_yellow`<br>Yellow fret | `y` | `a` A / Cross, `b` B / Circle, `x` X / Square, `y` Y / Triangle, `lb` LB / L1, `rb` RB / R1, `lt` LT / L2, `rt` RT / R2, `ls` Left stick click / L3, `rs` Right stick click / R3, `dpad_up` D-pad up, `dpad_down` D-pad down, `dpad_left` D-pad left, `dpad_right` D-pad right | The button a gamepad playing as a guitar has its yellow fret on, in songs, as gamepad_green |
+| `gamepad_blue`<br>Blue fret | `x` | `a` A / Cross, `b` B / Circle, `x` X / Square, `y` Y / Triangle, `lb` LB / L1, `rb` RB / R1, `lt` LT / L2, `rt` RT / R2, `ls` Left stick click / L3, `rs` Right stick click / R3, `dpad_up` D-pad up, `dpad_down` D-pad down, `dpad_left` D-pad left, `dpad_right` D-pad right | The button a gamepad playing as a guitar has its blue fret on, in songs, as gamepad_green |
+| `gamepad_orange`<br>Orange fret | `lb` | `a` A / Cross, `b` B / Circle, `x` X / Square, `y` Y / Triangle, `lb` LB / L1, `rb` RB / R1, `lt` LT / L2, `rt` RT / R2, `ls` Left stick click / L3, `rs` Right stick click / R3, `dpad_up` D-pad up, `dpad_down` D-pad down, `dpad_left` D-pad left, `dpad_right` D-pad right | The button a gamepad playing as a guitar has its orange fret on, in songs, as gamepad_green |
+
+### Keyboard
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `mnk_mode`<br>Play with the keyboard | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
+| `keybind_a`<br>A button (green fret) | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | A button |
+| `keybind_b`<br>B button (red fret) | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | B button |
+| `keybind_y`<br>Y button (yellow fret) | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Y button |
+| `keybind_x`<br>X button (blue fret) | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | X button |
+| `keybind_left_shoulder`<br>Left bumper (orange fret) | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left shoulder |
+| `keybind_dpad_up`<br>D-pad up (strum) | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad up |
+| `keybind_dpad_down`<br>D-pad down (strum) | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad down |
+| `keybind_dpad_left`<br>D-pad left | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad left |
+| `keybind_dpad_right`<br>D-pad right | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad right |
+| `keybind_start`<br>Start (pause) | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
+| `keybind_back`<br>Back (overdrive) | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
+| `keybind_right_shoulder`<br>Right bumper | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right shoulder |
+| `keybind_left_trigger`<br>Left trigger | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left trigger |
+| `keybind_right_trigger`<br>Right trigger | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right trigger |
+| `keybind_lstick_up`<br>Left stick up | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick up |
+| `keybind_lstick_down`<br>Left stick down | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick down |
+| `keybind_lstick_left`<br>Left stick left | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick left |
+| `keybind_lstick_right`<br>Left stick right | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick right |
+| `keybind_lstick_press`<br>Left stick click | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick press |
+| `keybind_rstick_up`<br>Right stick up | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick up |
+| `keybind_rstick_down`<br>Right stick down | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick down |
+| `keybind_rstick_left`<br>Right stick left | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick left |
+| `keybind_rstick_right`<br>Right stick right | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick right |
+| `keybind_rstick_press`<br>Right stick click | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick press |
+| `keybind_guide`<br>Guide button | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Guide button |
+
 ### Menus
 
 | Setting | Default | Takes | What it does |
@@ -673,36 +716,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 | `clock_no_scaling` | `false` | `true`, `false` | Disable clock scaling (inverted: false = scaling enabled) |
 | `clock_source_raw` | `false` | `true`, `false` | Use raw clock source without scaling |
 
-### Controller keys
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `keybind_a` | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | A button |
-| `keybind_b` | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | B button |
-| `keybind_back` | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
-| `keybind_dpad_down` | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad down |
-| `keybind_dpad_left` | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad left |
-| `keybind_dpad_right` | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad right |
-| `keybind_dpad_up` | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad up |
-| `keybind_guide` | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Guide button |
-| `keybind_left_shoulder` | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left shoulder |
-| `keybind_left_trigger` | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left trigger |
-| `keybind_lstick_down` | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick down |
-| `keybind_lstick_left` | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick left |
-| `keybind_lstick_press` | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick press |
-| `keybind_lstick_right` | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick right |
-| `keybind_lstick_up` | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick up |
-| `keybind_right_shoulder` | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right shoulder |
-| `keybind_right_trigger` | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right trigger |
-| `keybind_rstick_down` | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick down |
-| `keybind_rstick_left` | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick left |
-| `keybind_rstick_press` | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick press |
-| `keybind_rstick_right` | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick right |
-| `keybind_rstick_up` | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick up |
-| `keybind_start` | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
-| `keybind_x` | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | X button |
-| `keybind_y` | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Y button |
-
 ### Display
 
 | Setting | Default | Takes | What it does |
@@ -780,7 +793,6 @@ The SDK's own settings, on their page behind Advanced's **Every SDK setting** an
 |---|---|---|---|
 | `guide_button` | `false` | `true`, `false` | Enable guide button pass-through |
 | `hid_mappings_file` | `gamecontrollerdb.txt` | text | Path to SDL gamecontroller mappings file |
-| `mnk_mode` | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
 | `mnk_mouse` | `false` | `true`, `false` | Use the mouse for the right stick. Off means the right stick comes from the keybind_rstick_\* keys only |
 | `mnk_passthrough` | `false` | `true`, `false` | Surface raw keystrokes to the title instead of emulating a pad, for titles that read a USB keyboard. Enables the device on its own |
 | `mnk_sensitivity` | `1` | `0.01` to `10` | Mouse sensitivity for right stick |

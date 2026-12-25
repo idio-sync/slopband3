@@ -23,7 +23,8 @@
 //   band3 unregisters (bind_settings, bind_console...): band3's and the SDK's
 //   own (Input/Keybinds/System, or plain Keybinds) are kKey rows in "Keys",
 //   the controller's keys (Input/Keybinds/Controller) kKeyList rows in
-//   "Controller keys". The SDK's settings a band3 row sets for the player
+//   "Controller keys", for any the table doesn't have (Controllers >
+//   Keyboard has them all). The SDK's settings a band3 row sets for the player
 //   (window_width, draw_resolution_scale_x, gpu_plugin...) aren't shown.
 //
 // A row of the table's own setting is never made again, whatever its category.
