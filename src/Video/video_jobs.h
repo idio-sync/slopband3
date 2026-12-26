@@ -99,6 +99,11 @@ void ForgetSongVideoStatus(std::string_view shortname);
 // `message`: finding many songs' videos at once then passes it by
 void MarkSongNoVideo(std::string_view shortname, std::string message);
 
+// a downloaded video's sound fetched again from its page, for a sync asked
+// for by hand (video_fetch.h's RefetchSound); on a thread that may wait
+std::vector<float> FetchSoundAgain(const std::filesystem::path& video, const std::string& url,
+                                   std::string& error);
+
 // yt-dlp as music_video_ytdlp_path finds it, checked on a thread: its
 // version, or why it can't be run; `again` checks again (after the setting
 // or yt-dlp changed)

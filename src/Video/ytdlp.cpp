@@ -262,7 +262,7 @@ YtDlp::YtDlp(std::filesystem::path exe, std::vector<std::string> extra_args)
 
 bool YtDlp::Run(std::vector<std::string> args, bool with_extra,
                 const std::function<void(std::string_view)>& on_line, std::string& error,
-                const std::atomic<bool>* cancel) const {
+                const std::atomic<bool>* cancel, bool alone) const {
     if (with_extra) args.insert(args.begin(), extra_.begin(), extra_.end());
     std::string last_error, last_line;
     const ProcessResult r = RunProcess(
@@ -272,7 +272,7 @@ bool YtDlp::Run(std::vector<std::string> args, bool with_extra,
             if (!line.empty()) last_line = line;
             on_line(line);
         },
-        cancel);
+        cancel, ProcessOptions{.end_with_parent = !alone});
     if (!r.started) {
         error = "yt-dlp (" + Path(exe_) + ") " + r.error;
         return false;
@@ -370,7 +370,9 @@ bool YtDlp::Update(std::string& output) const {
                             if (!output.empty()) output += '\n';
                             output += line;
                         },
-                        error, nullptr);
+                        // its .exe deletes the one it replaced from a program
+                        // it leaves running
+                        error, nullptr, true);
     if (!ok && output.empty()) output = error;
     return ok;
 }

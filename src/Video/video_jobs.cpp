@@ -613,6 +613,15 @@ void MarkSongNoVideo(std::string_view shortname, std::string message) {
     Save(text);
 }
 
+std::vector<float> FetchSoundAgain(const fs::path& video, const std::string& url,
+                                   std::string& error) {
+    const YtDlp yt = MakeYtDlp();
+    FetchSetup setup;
+    setup.ytdlp = &yt;
+    setup.folder = video.parent_path();
+    return FetchSoundEnvelope(rex::path_to_utf8(video.stem()), url, setup, error);
+}
+
 YtDlpState YtDlpNow(bool again) {
     auto& j = TheJobs();
     std::lock_guard lock(j.mutex);

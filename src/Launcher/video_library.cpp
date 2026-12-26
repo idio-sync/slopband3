@@ -274,7 +274,7 @@ void VideoLibrary::Sync(const Video& v) {
     sync_taken_ = false;
     std::thread([job = sync_] {
         std::string error;
-        const std::optional<video::Match> m = video::AlignVideo(job->video, {}, true, error);
+        const std::optional<video::Match> m = video::AlignVideo(job->video, {}, true, error, video::FetchSoundAgain);
         std::lock_guard lock(job->mutex);
         if (m) job->result = m->result;
         job->error = error;
@@ -327,7 +327,7 @@ void VideoLibrary::SyncAll() {
             }
             std::string error;
             // its song's sound from its package, its offset saved when it's sure
-            const std::optional<video::Match> m = video::AlignVideo(video, {}, true, error);
+            const std::optional<video::Match> m = video::AlignVideo(video, {}, true, error, video::FetchSoundAgain);
             std::lock_guard lock(job->mutex);
             job->progress.done++;
             if (!m) {
@@ -395,6 +395,7 @@ void VideoLibrary::Delete(const Video& v, const std::string& song, bool no_video
                               video::ThumbnailPath(v.path), video::SizePath(v.path)}) {
         fs::remove(p, ec);
     }
+    video::RemoveKeptSound(v.path);
     if (!song.empty()) {
         if (no_video) {
             video::MarkSongNoVideo(song, "Deleted by hand: no video for this song");

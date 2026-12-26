@@ -126,10 +126,11 @@ public:
 
 private:
     // runs it with these arguments (and the player's), each line to on_line;
-    // false with `error` set if it failed
+    // false with `error` set if it failed. With `alone`, what it starts may
+    // outlast it (child_process.h's end_with_parent off)
     bool Run(std::vector<std::string> args, bool with_extra,
              const std::function<void(std::string_view)>& on_line, std::string& error,
-             const std::atomic<bool>* cancel) const;
+             const std::atomic<bool>* cancel, bool alone = false) const;
 
     std::filesystem::path exe_;
     std::vector<std::string> extra_;

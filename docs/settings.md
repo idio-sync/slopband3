@@ -416,7 +416,8 @@ far into the song.
   matches the song's audio against the video's soundtrack before the song starts. When a match
   isn't clear nothing is written and the log gives the best guess (`Music video auto-sync: ...`).
   An offset already in the `.ini` is never replaced. Its working files are in a `.sync` folder
-  beside the videos, safe to delete.
+  beside the videos. Deleting it loses no offset, but most downloaded videos have no sound of
+  their own, so syncing one again then downloads its sound again (a few MB) with yt-dlp.
 - **A video cut otherwise than its song** (a skit, a radio edit, an extended intro) gets a map
   of its parts: `video_start_time` is the first part's offset, and `video_segments` the rest,
   each part's start in the song and its offset in milliseconds, or `gap` for a part the video
@@ -446,7 +447,9 @@ finding videos.
 - **Only official videos are taken without asking:** the upload YouTube Music lists as the
   song's official video, or the artist's own "official video". Otherwise the song is marked
   **No official video**, with its candidates and why each was passed over: **Use this one** or
-  **Search again**.
+  **Search again**. One whose official video couldn't be downloaded is marked **Failed**
+  instead, and tried again by the next search for many songs; with the network down or the disk
+  full, the search pauses at that song.
 - **Choosing:** **Choose a result** lists the likeliest, with each one's length against the
   song's (Y opens its page). Or **Paste a link** to any video yt-dlp fetches, or **Choose a
   file**. A video you choose is kept: searches for many songs never replace it.
@@ -471,8 +474,8 @@ link**, **Choose a file**, **Delete it**).
 no official video, flagged, failed, and files named for no song (misnamed videos). Two of the
 filters add a row that works on the whole list:
 
-- **Not synced:** **Sync every video not synced** matches each against its song's sound, nothing
-  downloaded again.
+- **Not synced:** **Sync every video not synced** matches each against its song's sound. No video is
+  downloaded again (only a video's sound, if the `.sync` folder's record of it is gone).
 - **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
   keeping the old video until the new one's in. Videos you chose are left alone.
 

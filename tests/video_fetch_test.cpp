@@ -485,4 +485,115 @@ TEST_CASE("a live chart takes the artist's official live video") {
     CHECK(Find(r, "officlive01")->official);
 }
 
+TEST_CASE("an official video that can't be downloaded is a failure, not a song without one") {
+    const auto run = [](const char* id, const char* other = nullptr) {
+        Fixture f;
+        f.Official({});
+        f.setup.results = {Result(id, "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+        if (other)
+            f.setup.results.push_back(
+                Result(other, "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517, 1000));
+        return FindSongVideo(kSong, f.setup);
+    };
+    // the machine's trouble: the queue reads it from the message, and pauses
+    FetchResult r = run("diskfull");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+    r = run("offic_nopicture");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+    // and no other's tried: it would meet the same
+    r = run("netdown", "offic0002");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kNetwork);
+    REQUIRE(Find(r, "offic0002"));
+    CHECK(Find(r, "offic0002")->problem.empty());
+    // the video's own: the next is tried, and without one it's a failure
+    r = run("refused", "offic0002");
+    CHECK(r.end == FetchEnd::kDone);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic0002");
+    r = run("refused");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kNone);
+    CHECK(r.message.find("403") != std::string::npos);
+    CHECK(r.candidates.size() == 1);
+}
+
+TEST_CASE("a replacement that meets a full disk fails, for the queue to try again") {
+    Fixture f;
+    f.Official({});
+    f.setup.replacing = true;
+    f.setup.results = {Result("diskfull", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+}
+
+TEST_CASE("a video downloaded without its sound can be synced again") {
+    Fixture f;
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    std::string error;
+    // the picture alone
+    REQUIRE(SoundtrackEnvelope(r.video, kVideoSoundtrackSeconds, error).empty());
+    int fetched = 0;
+    const RefetchSound again = [&](const fs::path& video, const std::string& url, std::string& why) {
+        fetched++;
+        return FetchSoundEnvelope(video.stem().string(), url, f.setup, why);
+    };
+    const std::vector<float> kept = VideoSoundtrack(r.video, again, error);
+    REQUIRE_FALSE(kept.empty());
+    // its time changed, as a copy's can: what's kept is still its sound
+    fs::last_write_time(r.video, fs::last_write_time(r.video) + std::chrono::hours(1));
+    CHECK_FALSE(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
+    CHECK(VideoSoundtrack(r.video, again, error) == kept);
+    CHECK(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
+    CHECK(fetched == 0);
+    // .sync deleted: not downloaded unasked, and it says what to do
+    fs::remove_all(SyncFolder(r.video));
+    CHECK(VideoSoundtrack(r.video, {}, error).empty());
+    CHECK(error.find("Music Videos screen") != std::string::npos);
+    // asked, it's fetched from its page, once, and matches as it did
+    const std::vector<float> back = VideoSoundtrack(r.video, again, error);
+    CHECK(back == kept);
+    CHECK(VideoSoundtrack(r.video, again, error) == kept);
+    CHECK(fetched == 1);
+    CHECK_FALSE(fs::exists(f.folder / ".downloads"));
+    // one that can't be fetched says why
+    fs::remove_all(SyncFolder(r.video));
+    REQUIRE(WriteIniValues(r.video, {{"video_source", "https://www.youtube.com/watch?v=refused"}}));
+    CHECK(VideoSoundtrack(r.video, again, error).empty());
+    CHECK(error.find("403") != std::string::npos);
+}
+
+TEST_CASE("a video's sound kept is read to sync it again, and goes with the video") {
+    Fixture f;
+    f.setup.keep_audio = true;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    REQUIRE(KeptSound(r.video));
+    fs::remove(VideoEnvelopePath(r.video));
+    std::string error;
+    CHECK_FALSE(VideoSoundtrack(r.video, {}, error).empty());
+    // another video of the song's, its sound not kept: the old one's isn't taken for it
+    f.setup.keep_audio = false;
+    r = FetchSongVideo(kSong, "https://www.youtube.com/watch?v=clicks_late", f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK_FALSE(KeptSound(r.video));
+}
+
+TEST_CASE("a silent file of the player's has no sound to sync by") {
+    Fixture f;
+    const FetchResult r = UseVideoFile(kSong, Clip("music_video_red_blue.mp4"), f.setup);
+    REQUIRE(fs::exists(r.video));
+    std::string error;
+    bool asked = false;
+    CHECK(VideoSoundtrack(r.video, [&](const fs::path&, const std::string&, std::string&) {
+              asked = true;
+              return std::vector<float>();
+          }, error).empty());
+    CHECK_FALSE(asked);
+    CHECK_FALSE(error.empty());
+}
+
 #endif

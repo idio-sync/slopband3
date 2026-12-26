@@ -17,7 +17,7 @@
 #include "src/Video/song_audio.h"
 #include "src/Video/sync_align.h"
 #include "src/Video/sync_cache.h"
-#include "src/Video/video_decoder.h"
+#include "src/Video/video_fetch.h"
 #include "src/Video/video_files.h"
 #include "src/settings.h"
 
@@ -159,7 +159,7 @@ bool SongFromPackage(const std::filesystem::path& video, std::vector<float>& son
 }
 
 std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<const float> song_env,
-                                bool save_offset, std::string& error) {
+                                bool save_offset, std::string& error, const RefetchSound& again) {
     std::vector<float> song;
     if (song_env.empty()) {
         if (std::optional<std::vector<float>> cached = LoadEnvelope(SongEnvelopePath(video), 0))
@@ -168,15 +168,8 @@ std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<co
             return std::nullopt;
         song_env = song;
     }
-    const uint64_t stamp = FileStamp(video);
-    std::vector<float> video_env;
-    if (auto cached = LoadEnvelope(VideoEnvelopePath(video), stamp)) {
-        video_env = std::move(*cached);
-    } else {
-        video_env = SoundtrackEnvelope(video, kVideoSoundtrackSeconds, error);
-        if (video_env.empty()) return std::nullopt;
-        SaveEnvelope(VideoEnvelopePath(video), video_env, stamp);
-    }
+    const std::vector<float> video_env = VideoSoundtrack(video, again, error);
+    if (video_env.empty()) return std::nullopt;
     // the whole song's sound (its package's): a segment map; 45 s taken as
     // it played: one offset
     Match m = MatchSong(song_env, video_env);

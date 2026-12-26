@@ -11,7 +11,13 @@
 //                              sync_clicks.webm; a picture (-f bv*/b or b) the
 //                              red-blue clip (with FAKE_YTDLP_STILL set, a still
 //                              one); "slow" takes 10 s, "fail" fails,
-//                              "agegate" asks to sign in, "flaky" refuses -f bv*/b
+//                              "agegate" asks to sign in, "flaky" refuses -f bv*/b,
+//                              "diskfull", "netdown" and "refused" fail as
+//                              those do, "nopicture" with a full disk once the
+//                              sound's fetched; "slow" also adds to <stem>.part
+//                              as it goes
+//   "onefile" in the link      (Windows) as yt-dlp.exe: this program only starts
+//                              another, which does the above, and waits for it
 
 #include <chrono>
 #include <cstdlib>
@@ -82,6 +88,21 @@ int Run(const std::vector<std::string>& args) {
                      "inappropriate for some users. Use --cookies-from-browser or --cookies\n";
         return 1;
     }
+    if (!dump) {
+        if (Has(url, "diskfull") || (Has(url, "nopicture") && format != "ba/b")) {
+            std::cerr << "ERROR: unable to write data: [Errno 28] No space left on device\n";
+            return 1;
+        }
+        if (Has(url, "netdown")) {
+            std::cerr << "ERROR: [youtube] abc123: Unable to download API page: Failed to resolve "
+                         "'www.youtube.com' ([Errno -3] Temporary failure in name resolution)\n";
+            return 1;
+        }
+        if (Has(url, "refused")) {
+            std::cerr << "ERROR: unable to download video data: HTTP Error 403: Forbidden\n";
+            return 1;
+        }
+    }
     // the picture alone refused, as YouTube now and then does
     if (Has(url, "flaky") && format == "bv*/b") {
         std::cerr << "ERROR: unable to download video data: HTTP Error 403: Forbidden\n";
@@ -111,6 +132,11 @@ int Run(const std::vector<std::string>& args) {
     const int steps = Has(url, "slow") ? 100 : 3;
     for (int i = 1; i <= steps; i++) {
         std::cout << "band3-progress " << size * i / steps << " " << size << " NA" << std::endl;
+        if (Has(url, "slow")) {
+            std::string part = out;
+            part.replace(at, 7, "part");
+            std::ofstream(fs::path(std::u8string(part.begin(), part.end())), std::ios::app) << "x";
+        }
         if (Has(url, "slow")) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     std::error_code ec;
@@ -128,6 +154,22 @@ int Run(const std::vector<std::string>& args) {
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
+    // yt-dlp.exe (PyInstaller's one file) unpacks itself and runs again as
+    // another process, which it waits for
+    if (std::wstring(GetCommandLineW()).find(L"onefile") != std::wstring::npos &&
+        !GetEnvironmentVariableW(L"FAKE_YTDLP_INNER", nullptr, 0)) {
+        SetEnvironmentVariableW(L"FAKE_YTDLP_INNER", L"1");
+        std::wstring command = GetCommandLineW();
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION inner{};
+        if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &inner))
+            return 3;
+        WaitForSingleObject(inner.hProcess, INFINITE);
+        DWORD code = 0;
+        GetExitCodeProcess(inner.hProcess, &code);
+        return int(code);
+    }
     // UTF-8 out, as yt-dlp with PYTHONIOENCODING=utf-8
     std::vector<std::string> args;
     for (int i = 1; i < argc; i++) {

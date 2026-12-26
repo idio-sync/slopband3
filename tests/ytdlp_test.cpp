@@ -70,6 +70,28 @@ TEST_CASE("a program is stopped when asked") {
     fs::remove_all(dir);
 }
 
+#ifdef _WIN32
+TEST_CASE("stopping yt-dlp.exe stops the process it runs its work in") {
+    const fs::path dir = fs::temp_directory_path() / "band3_ytdlp_onefile";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    std::atomic<bool> cancel{false};
+    std::string error;
+    const auto saved = YtDlp(kFake, {}).Download(
+        AudioArgs("https://x/slow_onefile", dir / "x"), [&](const Progress&) { cancel = true; }, error, &cancel);
+    CHECK_FALSE(saved);
+    CHECK(error == "stopped");
+    // it was at work, and adds nothing more
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    std::error_code ec;
+    const auto size = fs::file_size(dir / "x.part", ec);
+    REQUIRE_FALSE(ec);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    CHECK(fs::file_size(dir / "x.part") == size);
+    fs::remove_all(dir, ec);
+}
+#endif
+
 TEST_CASE("yt-dlp's search results and videos are read from its JSON") {
     YtDlp yt(kFake, {});
     std::string error;

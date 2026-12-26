@@ -43,7 +43,9 @@ enum class FetchEnd {
     kUnsynced,    // saved without the song's sound: it syncs as the song first plays
     kReview,      // taking without asking off: the candidates are for the player to choose from
     kNoVideo,     // nothing that looks like the song's video
-    kFailed,      // `message` says why
+    // `message` says why: among others, an official video that couldn't be
+    // downloaded, with none other to take
+    kFailed,
     kStopped,     // cancelled
     kNoOfficial,  // no official music video matched the song: the candidates are the player's to choose from
 };
@@ -120,6 +122,26 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
 // A file of the player's, copied in (not moved), pinned.
 FetchResult UseVideoFile(const SongInfo& song, const std::filesystem::path& file,
                          const FetchSetup& setup);
+
+// A video's sound fetched again from the page it came from, as its rhythm
+// envelope, the sound itself not kept; empty, with why in `error`, without
+// it. Of `setup`, its ytdlp, folder, cancel and progress are used.
+std::vector<float> FetchSoundEnvelope(std::string_view shortname, std::string_view url,
+                                      const FetchSetup& setup, std::string& error);
+
+// fetches the sound of the page at `url` for `video`, as FetchSoundEnvelope does
+using RefetchSound = std::function<std::vector<float>(const std::filesystem::path& video,
+                                                      const std::string& url, std::string& error)>;
+
+// The rhythm envelope of a video's soundtrack, kept beside it (sync_cache.h's
+// VideoEnvelopePath) for the next time. Most downloaded videos are a picture
+// alone, so theirs can't be read again from the file: without a kept one that
+// fits, it's taken from the file's sound, else the sound kept
+// (music_video_keep_audio), else, for a downloaded video, a kept one whose
+// file's time has changed since (copied, say), else `again`, if given. Empty,
+// with why in `error`, without any.
+std::vector<float> VideoSoundtrack(const std::filesystem::path& video, const RefetchSound& again,
+                                   std::string& error);
 
 // a FetchEnd's words, for the log and the Music Videos screen
 std::string_view FetchEndText(FetchEnd end);

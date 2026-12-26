@@ -45,6 +45,12 @@ inline std::filesystem::path ResultPath(const std::filesystem::path& video) {
     return SyncFolder(video) / (video.stem().string() + ".result");
 }
 
+// the video's own sound, as downloaded, where it was kept
+// (music_video_keep_audio): <shortname>.sound.<ext>; none without one
+std::optional<std::filesystem::path> KeptSound(const std::filesystem::path& video);
+// taken away, whichever its extension: another video's now
+void RemoveKeptSound(const std::filesystem::path& video);
+
 // a file's size and modification time, as one number; 0 if it isn't there
 uint64_t FileStamp(const std::filesystem::path& path);
 

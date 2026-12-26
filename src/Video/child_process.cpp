@@ -203,7 +203,9 @@ ProcessResult RunProcess(const std::filesystem::path& program, const std::vector
     char buffer[4096];
     for (;;) {
         if (cancel && cancel->load() && !result.cancelled) {
-            TerminateProcess(process.hProcess, 1);
+            // the programs it started too, where it has a job: yt-dlp.exe only
+            // starts another process that does the work
+            if (!job || !TerminateJobObject(job, 1)) TerminateProcess(process.hProcess, 1);
             result.cancelled = true;
         }
         DWORD available = 0;

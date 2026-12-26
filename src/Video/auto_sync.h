@@ -7,6 +7,7 @@
 #include <string>
 
 #include "src/Video/sync_align.h"
+#include "src/Video/video_fetch.h"
 
 // Auto-sync: when a song with a music video is picked, its audio's first
 // kCaptureSeconds are matched against the video's soundtrack (sync_align.h):
@@ -37,9 +38,12 @@ inline constexpr double kMaxCaptureSeconds = 1200.0;
 // segment map over the whole song, one offset over a capture's 45 s), and
 // saves the result (sync_cache.h's ResultPath). With `save_offset`, a
 // confident one is also written to the .ini (WriteMatch). None, with why in
-// `error`, without the song's sound or the video's soundtrack.
+// `error`, without the song's sound or the video's soundtrack. `again`
+// fetches a downloaded video's sound when nothing of it is kept
+// (video_fetch.h's VideoSoundtrack); without it, nothing's downloaded.
 std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<const float> song_env,
-                                bool save_offset, std::string& error);
+                                bool save_offset, std::string& error,
+                                const RefetchSound& again = {});
 
 // The song's video has just been picked (SetMusicVideoSong): without a start
 // time, it's aligned on a thread of its own from its song's package, before

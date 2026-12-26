@@ -27,6 +27,23 @@ uint64_t FileStamp(const std::filesystem::path& path) {
     return (size * 0x9E3779B97F4A7C15ull) ^ ticks ^ 1;
 }
 
+std::optional<std::filesystem::path> KeptSound(const std::filesystem::path& video) {
+    std::filesystem::path stem = video.stem();
+    stem += ".sound";
+    std::error_code ec;
+    std::filesystem::directory_iterator it(SyncFolder(video), ec);
+    for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+        if (it->path().stem() == stem) return it->path();
+    return std::nullopt;
+}
+
+void RemoveKeptSound(const std::filesystem::path& video) {
+    while (const auto sound = KeptSound(video)) {
+        std::error_code ec;
+        if (!std::filesystem::remove(*sound, ec)) return;
+    }
+}
+
 bool SaveEnvelope(const std::filesystem::path& path, std::span<const float> frames,
                   uint64_t stamp) {
     std::error_code ec;
