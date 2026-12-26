@@ -18,8 +18,9 @@
 // never taken without asking, as its sound matches the song perfectly over a
 // still picture. The score only orders the results. Taken without asking is
 // only the song's official music video: YouTube Music's official upload of it
-// (ytmusic.h), or failing that a strong hit; its sound matching the song's
-// (video_fetch.h) still decides.
+// (ytmusic.h), a strong hit, or the artist's own upload titled as the song and
+// no more (HitOf orders them); its sound matching the song's (video_fetch.h)
+// still decides.
 
 namespace band3::video {
 
@@ -50,7 +51,9 @@ struct ScoredCandidate {
     bool rejected = false;   // an art track: never taken without asking
     std::string note;        // why, for the Music Videos screen; "" for neither
     bool own_channel = false;     // the artist's own channel, or their VEVO
-    bool official_title = false;  // "official video" or "official music video" in its title
+    // "official video" in its title, words for its picture or its edit between
+    // the two or not ("Official Music Video", "Official HD Video"), or "video oficial"
+    bool official_title = false;
     bool other_song = false;      // its title hasn't the song's
 };
 
@@ -90,10 +93,16 @@ bool IsLikely(const ScoredCandidate& c);
 // how often it's watched (Score, not Rank) at kStrongScore or more, not
 // another kind of upload nor an art track, from the artist's own channel (or
 // VEVO, or a verified channel, its score counted as the artist's own
-// channel's would be), with "official video" or "official music video" in
-// its title.
+// channel's would be), with "official video" in its title (official_title).
 inline constexpr double kStrongScore = 0.82;
 bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c);
+
+// The artist's own upload of the song, though nothing calls it official: on
+// their own channel, verified, titled "<artist> - <song>" and no more (Just
+// Like Heaven, Free Bird), not another kind of upload nor an art track. Less
+// sure than a strong hit: a live take or another recording can be titled so
+// too, so it's taken only once its sound matches the song's.
+bool IsOwnUpload(const SongInfo& song, const ScoredCandidate& c);
 
 // YouTube Music's official upload of the song: typed its official music video
 // (OMV), credited to the song's artist ("the", and "vevo" or "official" at
@@ -104,11 +113,30 @@ bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c);
 // another take's ("Hysteria (Live from Wembley Stadium)" for the video).
 bool IsOfficialUpload(const SongInfo& song, const YtMusicVideo& video, std::string_view ytdlp_title = {});
 
+// What a result is to the song, in the order they're tried. YouTube Music's
+// word is mostly the label's, but it also types some others' copies as
+// official (Misery Business's on "Song des Tages", with Paramore's own typed a
+// user's upload): one on a channel neither the artist's nor verified comes
+// after the artist's own strong hit. But for a live chart (or an acoustic
+// one...), a strong hit whose title doesn't say it's that take stays behind.
+enum class Hit {
+    kOfficial,       // YouTube Music's official upload, on the artist's channel or a verified one
+    kOwnStrong,      // a strong hit on the artist's own channel
+    kOfficialOther,  // YouTube Music's official upload, on another's channel
+    kStrong,         // any other strong hit
+    kOwnUpload,      // IsOwnUpload
+    kNone,           // nothing that's taken without asking
+};
+// `official`: IsOfficialUpload's word on it. One YouTube Music alone found has
+// the artist it credits for its channel, so counts as on the artist's.
+Hit HitOf(const SongInfo& song, const ScoredCandidate& c, bool official);
+
 // Why a result isn't the song's official music video, in a few words for
 // the Music Videos screen ("not an official upload", "live", "lyric video",
 // "another song", "another artist's"...); none when it is one: YouTube
-// Music's official upload of the song (by `lookup`, for the same video ID), or
-// a strong hit. A lookup that didn't run knows nothing official but strong hits.
+// Music's official upload of the song (by `lookup`, for the same video ID), a
+// strong hit or the artist's own upload. A lookup that didn't run knows
+// nothing official but those last two.
 std::optional<std::string> NotOfficialReason(const SongInfo& song, const ScoredCandidate& c,
                                              const YtMusicLookup& lookup);
 

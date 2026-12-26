@@ -444,7 +444,10 @@ finding videos.
   the likeliest results by their sound against the song's, and saves the first sure match as
   `<shortname>.<ext>`, synced. Of equally likely uploads, the sharpest is tried first.
 - **Only official videos are taken without asking:** the upload YouTube Music lists as the
-  song's official video, or the artist's own "official video". Otherwise the song is marked
+  song's official video, the artist's own "official video", or an upload on the artist's own
+  verified channel titled just "<artist> - <title>" (only when its sound can be matched with the
+  song's). The artist's own "official video" goes before one YouTube Music lists on a channel
+  that's neither the artist's nor verified. Otherwise the song is marked
   **No official video**, with its candidates and why each was passed over: **Use this one** or
   **Search again**.
 - **Choosing:** **Choose a result** lists the likeliest, with each one's length against the

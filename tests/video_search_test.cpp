@@ -401,6 +401,91 @@ TEST_CASE("a strong hit is the artist's own official video, scored without its v
     CHECK_FALSE(IsStrongHit(relax, ranked[0]));
 }
 
+TEST_CASE("a title says it's the official video with words for its picture between, not for its kind") {
+    const SongInfo everlong{"x", "Everlong", "Foo Fighters", 250000};
+    const auto says = [&](const char* tail) {
+        return Score(everlong, Video("a", std::string("Foo Fighters - Everlong ") + tail, "Foo Fighters", 291))
+            .official_title;
+    };
+    for (const char* tail : {"(Official Video)", "[OFFICIAL MUSIC VIDEO]", "(Official HD Video)", "(Official 4K Video)",
+                             "(Official HD Music Video)", "(Official Remastered Video)", "(Video Oficial)",
+                             "(Videoclip Oficial)"}) {
+        CAPTURE(tail);
+        CHECK(says(tail));
+    }
+    for (const char* tail : {"", "(Official Audio)", "(Official Lyric Video)", "(Official Live Video)",
+                             "(Official Fan Video)", "(Official Visualizer Video)", "(Official) - a video", "(HD Video)",
+                             "(Unofficial Video)"}) {
+        CAPTURE(tail);
+        CHECK_FALSE(says(tail));
+    }
+    // the band's own, on 409 million views, is a strong hit; a fan's named so isn't
+    const auto strong = [&](const char* channel) {
+        return IsStrongHit(everlong,
+                           Score(everlong, Video("a", "Foo Fighters - Everlong (Official HD Video)", channel, 291)));
+    };
+    CHECK(strong("Foo Fighters"));
+    CHECK_FALSE(strong("Shayne Baker"));
+}
+
+TEST_CASE("the artist's own upload is their verified channel's, titled as the song and no more") {
+    const SongInfo heaven{"x", "Just Like Heaven", "The Cure", 212000};
+    const auto own = [](const SongInfo& song, const char* title, const char* channel, bool verified = true,
+                        const char* description = "") {
+        YtCandidate v = Video("a", title, channel, song.length_ms / 1000.0, 1000000, description);
+        v.verified = verified;
+        // never a strong hit too: nothing says it's official
+        CHECK_FALSE(IsStrongHit(song, Score(song, v)));
+        return IsOwnUpload(song, Score(song, v));
+    };
+    CHECK(own(heaven, "The Cure - Just Like Heaven", "The Cure"));
+    CHECK(own({"x", "Foolin'", "Def Leppard", 0}, "Def Leppard - Foolin'", "DEF LEPPARD"));
+    CHECK(own({"x", "Free Bird (RB3 version)", "Lynyrd Skynyrd", 0}, "Lynyrd Skynyrd - Free Bird", "LynyrdSkynyrdVEVO"));
+    CHECK(own({"x", "Relax (Come Fighting)", "Frankie Goes to Hollywood", 0}, "Frankie Goes To Hollywood - Relax",
+              "Frankie Goes To Hollywood"));
+    // a fan's, or a channel only named as the artist's
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven", "daniel banuelos"));
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven", "The Cure", false));
+    // verified, but someone else's: a show's
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven", "The Midnight Special"));
+    // anything more in its title, or less, may be another take or another song
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven (Live)", "The Cure"));
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven - Hyde Park 2018", "The Cure"));
+    CHECK_FALSE(own(heaven, "Just Like Heaven", "The Cure"));
+    CHECK_FALSE(own({"x", "Outer Space", "Ace Frehley", 0}, "Ace Frehley - Space Truckin'", "Ace Frehley"));
+    // an art track
+    CHECK_FALSE(own(heaven, "The Cure - Just Like Heaven", "The Cure", true, "Provided to YouTube by Elektra"));
+}
+
+TEST_CASE("the artist's own official video goes before a copy YouTube Music calls official") {
+    const SongInfo misery{"x", "Misery Business", "Paramore", 211000};
+    const auto hit = [](const SongInfo& song, const char* title, const char* channel, bool verified, bool official) {
+        YtCandidate v = Video("a", title, channel, song.length_ms / 1000.0);
+        v.verified = verified;
+        return HitOf(song, Score(song, v), official);
+    };
+    const char* title = "Paramore - Misery Business (Official Music Video)";
+    // as found: dvHFVGvISSQ, typed official, and aCyGvGEtOwc, the band's, typed a user's
+    CHECK(hit(misery, title, "Song des Tages", false, true) == Hit::kOfficialOther);
+    CHECK(hit(misery, "Paramore: Misery Business [OFFICIAL VIDEO]", "Paramore", true, false) == Hit::kOwnStrong);
+    CHECK(Hit::kOwnStrong < Hit::kOfficialOther);
+    // on the artist's channel or a verified one (a label's), YouTube Music's word still comes first
+    CHECK(hit(misery, title, "Paramore", false, true) == Hit::kOfficial);
+    CHECK(hit(misery, title, "RHINO", true, true) == Hit::kOfficial);
+    CHECK(Hit::kOfficial < Hit::kOwnStrong);
+    // a label's strong hit, or the artist's upload that doesn't say it's official, doesn't go before it
+    CHECK(hit(misery, title, "RHINO", true, false) == Hit::kStrong);
+    CHECK(hit(misery, "Paramore - Misery Business", "Paramore", true, false) == Hit::kOwnUpload);
+    CHECK(Hit::kOfficialOther < Hit::kStrong);
+    CHECK(Hit::kStrong < Hit::kOwnUpload);
+    CHECK(hit(misery, title, "Bad Boy Edd", false, false) == Hit::kNone);
+    // a live chart: the studio video, though the band's own, stays behind the live one
+    const SongInfo live{"x", "Good Vibrations (Live)", "The Beach Boys", 0};
+    const Hit studio = hit(live, "The Beach Boys - Good Vibrations (Official Music Video)", "The Beach Boys", true, false);
+    CHECK(studio == Hit::kStrong);
+    CHECK(hit(live, "The Beach Boys - Good Vibrations (Live Aid 1985)", "Live Aid", false, true) < studio);
+}
+
 namespace {
 
 YtMusicVideo Omv(std::string id, std::string title, std::vector<std::string> artists,
@@ -457,6 +542,10 @@ TEST_CASE("why a result isn't the song's official music video") {
     // YouTube Music's official upload, or a strong hit
     CHECK_FALSE(why(Video("omv", "Master of Puppets", "Metallica", 517)));
     CHECK_FALSE(why(Video("offic", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)));
+    YtCandidate own = Video("own", "Metallica - Master of Puppets", "Metallica", 517);
+    CHECK(why(own) == "not an official upload");
+    own.verified = true;
+    CHECK_FALSE(why(own));
     const YtCandidate fan = Video("fan", "Metallica - Master of Puppets", "A Fan", 517);
     CHECK(why(fan) == "not an official upload");
     CHECK(why(Video("lyric", "Metallica - Master of Puppets (Lyrics)", "Lyric Vault", 515)) == "lyric video");

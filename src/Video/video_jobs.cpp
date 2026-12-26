@@ -192,7 +192,7 @@ YtMusicLookup AskYtMusic(const SongInfo& song) {
     if (g_last_lookup.time_since_epoch().count() != 0 && now - g_last_lookup < kGap) {
         std::this_thread::sleep_for(kGap - (now - g_last_lookup));
     }
-    YtMusicLookup lookup = SearchYtMusic(song.artist + " " + ChartTitle(song.title), 10);
+    YtMusicLookup lookup = SearchYtMusic(song.artist + " " + ChartTitle(song.title), kYtMusicResults);
     g_last_lookup = std::chrono::steady_clock::now();
     return lookup;
 }

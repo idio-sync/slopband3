@@ -20,9 +20,17 @@ struct YtMusicVideo {
     std::string title;                 // as YouTube Music shows it, which may differ from YouTube's
     std::vector<std::string> artists;  // the credited artists
     std::string type;                  // "MUSIC_VIDEO_TYPE_OMV", ...; "" when the result has none
+    // the user's channel it's credited to, when it's no artist's page. Kept out
+    // of `artists`, as it's not the artist's word; it says only that the reply
+    // was read (YtMusicVideosUsable), and isn't kept with a song's status.
+    std::string uploader;
 };
 
 inline constexpr std::string_view kYtMusicOfficial = "MUSIC_VIDEO_TYPE_OMV";
+
+// how many videos a song's lookup reads: all that one reply has. The official
+// one can be near its end (Imagine's is 19th).
+inline constexpr int kYtMusicResults = 20;
 
 // the JSON body of a videos-filtered search for query
 std::string YtMusicSearchBody(std::string_view query);
@@ -32,8 +40,10 @@ std::string YtMusicSearchBody(std::string_view query);
 std::vector<YtMusicVideo> ParseYtMusicSearch(std::string_view reply, int max);
 
 // whether parsed results look like a real answer: some result has a type and
-// some has an artist. Results that lost both mean the reply's shape changed.
-// An empty list is YouTube Music having nothing, which is an answer.
+// some is credited, to an artist or a user's channel (for many a song they're
+// all users' uploads: none official, which is an answer). Results that lost
+// either mean the reply's shape changed. An empty list is YouTube Music having
+// nothing, an answer too.
 bool YtMusicVideosUsable(const std::vector<YtMusicVideo>& videos);
 
 struct YtMusicLookup {
