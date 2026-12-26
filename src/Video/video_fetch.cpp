@@ -496,6 +496,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         return r;
     }
 
+    // the video it has, however its link was written (a pasted youtu.be one)
+    const std::string has_id = YouTubeId(s.has_source);
     int tries = 0;
     // why one that would be taken couldn't be had, and whether that's the
     // machine's trouble (ytdlp.h's TroubleOf), which every other would meet too
@@ -508,7 +510,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     };
     for (TriedCandidate& t : r.candidates) {
         const ScoredCandidate& c = t.candidate;
-        if (!s.has_source.empty() && c.video.url == s.has_source) {
+        if (!s.has_source.empty() &&
+            (c.video.url == s.has_source || (!has_id.empty() && c.video.id == has_id))) {
             t.problem = "the video it has";
             continue;
         }
@@ -633,6 +636,14 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
     if (!broke.empty()) {
         r.end = FetchEnd::kFailed;
         r.message = "its video couldn't be fetched: " + broke;
+        return r;
+    }
+    // a search for another than the one it has
+    if (!s.has_source.empty()) {
+        r.end = FetchEnd::kNoVideo;
+        r.message = lookup.ran ? "its video kept: no other official music video matches the song"
+                               : "its video kept: whether any other is official couldn't be checked "
+                                 "(YouTube Music: " + lookup.error + ")";
         return r;
     }
     r.end = FetchEnd::kNoOfficial;

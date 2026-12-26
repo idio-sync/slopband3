@@ -89,7 +89,8 @@ struct FetchSetup {
     // the video the song has stays unless one taken matches the song's
     // sound (so, as with sharper_than, not without it)
     bool replacing = false;
-    // the page of the video the song has: not fetched again, kept among the results
+    // the page of the video the song has: not fetched again, kept among the
+    // results; with none other to take, the song's video is kept (kNoVideo)
     std::string has_source;
     // YouTube Music's word on which of the song's videos are official
     // (ytmusic.h): asked once a search has its results. Empty, or an answer

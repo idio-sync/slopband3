@@ -683,4 +683,29 @@ TEST_CASE("a search asked for by hand replaces a video chosen by hand; one for m
     CHECK_FALSE(FindIniValue(Read(f.Ini()), "video_pinned"));
 }
 
+TEST_CASE("a search for another video doesn't fetch the one the song has again") {
+    const char* title = "Metallica: Master of Puppets (Official Music Video)";
+    // its link as a search gives it, and as one may be pasted
+    for (const char* has : {"https://www.youtube.com/watch?v=offic0001", "https://youtu.be/offic0001?t=5"}) {
+        Fixture f;
+        f.Official({});
+        f.setup.has_source = has;
+        f.setup.results = {Result("offic0001", title, "Metallica", 517)};
+        // only that one: it's kept, and the song isn't said to have no official video
+        FetchResult r = FindSongVideo(kSong, f.setup);
+        CHECK(r.end == FetchEnd::kNoVideo);
+        CHECK(r.message.find("its video kept") != std::string::npos);
+        CHECK(std::find(f.stages.begin(), f.stages.end(), FetchStage::kFetchingSound) == f.stages.end());
+        REQUIRE(Find(r, "offic0001"));
+        CHECK(Find(r, "offic0001")->problem == "the video it has");
+        // with another, that's taken, the song's sound to match it by or not
+        f.setup.results.push_back(Result("offic0002", title, "Metallica", 517, 1000));
+        r = FindSongVideo(kSong, f.setup);
+        CHECK(r.end == FetchEnd::kDone);
+        CHECK(r.source == "https://www.youtube.com/watch?v=offic0002");
+        f.song_sound = false;
+        CHECK(FindSongVideo(kSong, f.setup).end == FetchEnd::kUnsynced);
+    }
+}
+
 #endif

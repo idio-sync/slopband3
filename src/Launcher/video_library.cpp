@@ -410,6 +410,9 @@ void VideoLibrary::Find(const Song& song, video::VideoJob job) {
     if (folders_.empty()) return;
     job.song = InfoOf(song);
     job.folder = folders_.front();
+    // another than the one it has, not that one again
+    if (job.kind == video::VideoJob::Kind::kFind && song.video >= 0)
+        job.has_source = videos_[size_t(song.video)].source;
     video::QueueVideoJobs({std::move(job)});
 }
 
