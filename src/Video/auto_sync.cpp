@@ -94,7 +94,7 @@ void AlignWhole(VideoFile video, std::vector<float> song_env) {
     const std::string ini = ReadIni(video.path);
     const std::optional<double> set = FindStartTime(ini);
     const std::optional<SyncResult> last = LoadResult(ResultPath(video.path));
-    const bool by_hand = set && !(last && std::abs(*set - last->offset) < 0.0015);
+    const bool by_hand = set && !(last && last->found && std::abs(*set - last->offset) < 0.0015);
     if (EnvelopeFrames(SongEnvelopePath(video.path)) < song_env.size())
         SaveEnvelope(SongEnvelopePath(video.path), song_env, 0);
     std::string error;
@@ -180,11 +180,18 @@ std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<co
     // the whole song's sound (its package's): a segment map; 45 s taken as
     // it played: one offset
     Match m = MatchSong(song_env, video_env);
+    if (KeepsResult(m, LoadResult(ResultPath(video)))) {
+        SaveResult(ResultPath(video), m.result);
+        if (SoundFlagged(m.result, ReadIni(video))) {
+            REXLOG_INFO("Music video auto-sync: {}: its sound isn't surely the song's: flagged on the "
+                        "Music Videos screen",
+                        rex::path_to_utf8(video.filename()));
+        }
+    }
     if (!m.result.found) {
-        error = "its sound and the song's don't overlap";
+        error = m.result.mismatch ? "its sound doesn't match the song's" : "its sound and the song's don't overlap";
         return std::nullopt;
     }
-    SaveResult(ResultPath(video), m.result);
     if (save_offset && m.result.confident && !WriteMatch(video, m)) {
         error = "its .ini couldn't be written";
         return std::nullopt;

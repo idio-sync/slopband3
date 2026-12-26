@@ -632,4 +632,50 @@ TEST_CASE("an alignment's result is saved as text and read back") {
     // one from before speeds: 1
     CHECK(ParseResult("offset = 1.0\nscore = 1\nmargin = 1\nonset = 1\nconfident = 1\n")->rate == 1.0);
     CHECK_FALSE(ParseResult("offset = 1.0\n"));
+    // a mismatch, even one that found no offset at all
+    CHECK(back->found);
+    CHECK_FALSE(back->mismatch);
+    const std::optional<SyncResult> wrong = ParseResult(ResultText({.found = false, .mismatch = true}));
+    REQUIRE(wrong);
+    CHECK_FALSE(wrong->found);
+    CHECK(wrong->mismatch);
+    CHECK_FALSE(wrong->confident);
+    // one from before those: found, and no mismatch
+    const auto old = ParseResult("offset = 1.0\nscore = 1\nmargin = 1\nonset = 1\nconfident = 0\n");
+    CHECK(old->found);
+    CHECK_FALSE(old->mismatch);
+}
+
+TEST_CASE("a mismatch over the song isn't forgotten for an unsure match of its start") {
+    const Match mismatch{.result = {.found = true, .mismatch = true}, .map = SegmentMap{}};
+    const Match nothing_mismatched{.result = {.found = false, .mismatch = true}, .map = SegmentMap{}};
+    const Match unsure_start{.result = {.found = true}, .map = std::nullopt};
+    const Match sure_start{.result = {.found = true, .confident = true}, .map = std::nullopt};
+    const Match sure{.result = {.found = true, .confident = true}, .map = SegmentMap{}};
+    const Match muted{.result = {.found = true}, .map = SegmentMap{}};
+    const Match nothing{.result = {.found = false}, .map = std::nullopt};
+    for (const Match& m : {mismatch, nothing_mismatched, unsure_start, sure_start, sure, muted})
+        CHECK(KeepsResult(m, std::nullopt));
+    CHECK_FALSE(KeepsResult(nothing, std::nullopt));
+    CHECK_FALSE(KeepsResult(unsure_start, mismatch.result));
+    CHECK_FALSE(KeepsResult(nothing, mismatch.result));
+    for (const Match& m : {mismatch, sure_start, sure, muted}) CHECK(KeepsResult(m, mismatch.result));
+    // over another unsure result, as before
+    CHECK(KeepsResult(unsure_start, unsure_start.result));
+}
+
+TEST_CASE("a downloaded video whose sound isn't the song's is flagged until it's settled") {
+    const SyncResult wrong{.found = true, .offset = 12.0, .mismatch = true};
+    const std::string ini = "[song]\nvideo_source = https://www.youtube.com/watch?v=abc\nvideo_official_checked = 1\n";
+    CHECK(SoundFlagged(wrong, ini));
+    // not matched yet, sure, or only unsure
+    CHECK_FALSE(SoundFlagged(std::nullopt, ini));
+    CHECK_FALSE(SoundFlagged(SyncResult{.found = true, .confident = true}, ini));
+    CHECK_FALSE(SoundFlagged(SyncResult{.found = true}, ini));
+    // kept by the player, or its offset set (by hand, the guess, a sure match of its start)
+    CHECK_FALSE(SoundFlagged(wrong, WithIniValues(ini, {{"video_pinned", "1"}})));
+    CHECK_FALSE(SoundFlagged(wrong, WithStartTime(ini, 0.0)));
+    // the player's own file
+    CHECK_FALSE(SoundFlagged(wrong, ""));
+    CHECK_FALSE(SoundFlagged(wrong, WithIniValues(ini, {{"video_source", std::nullopt}})));
 }

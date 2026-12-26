@@ -40,6 +40,14 @@ struct OfficialFlag {
 // as an .ini's text has it
 OfficialFlag ParseOfficialFlag(std::string_view ini);
 
+// Whether a video is flagged for its sound: its last match with its song's
+// (sync_cache.h's LoadResult) says it isn't the song's, and the player hasn't
+// settled it. Only for one downloaded (video_source in its .ini) and not
+// chosen by hand (video_pinned), with no offset set (video_start_time, by a
+// sure match or by hand). So nothing of its own is kept: syncing it surely,
+// moving it, keeping it or finding another each take the flag off.
+bool SoundFlagged(const std::optional<SyncResult>& result, std::string_view ini);
+
 struct VideoFile {
     std::filesystem::path path;
     // seconds into the video at the song's start

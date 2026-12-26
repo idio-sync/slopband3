@@ -195,6 +195,7 @@ void VideoLibrary::ReadVideos() {
             v.source = video::FindIniValue(ini, "video_source").value_or("");
             v.official = video::ParseOfficialFlag(ini);
             v.result = video::LoadResult(video::ResultPath(v.path));
+            v.wrong_sound = video::SoundFlagged(v.result, ini);
             videos_.push_back(std::move(v));
         }
     }
@@ -248,6 +249,7 @@ void VideoLibrary::SetOffset(Video& v, int ms) {
     video::WriteStartTime(v.path, ms / 1000.0);
     ApplyIfPlaying(v.path);
     v.offset = ms / 1000.0;
+    v.wrong_sound = false;
 }
 
 void VideoLibrary::UseGuess(Video& v) {
@@ -259,6 +261,7 @@ void VideoLibrary::UseGuess(Video& v) {
     v.segments.clear();
     ApplyIfPlaying(v.path);
     v.offset = v.result->offset;
+    v.wrong_sound = false;
 }
 
 void VideoLibrary::MergeParts(Video& v) {

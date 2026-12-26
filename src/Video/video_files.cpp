@@ -232,6 +232,12 @@ OfficialFlag ParseOfficialFlag(std::string_view ini) {
     return flag;
 }
 
+bool SoundFlagged(const std::optional<SyncResult>& result, std::string_view ini) {
+    return result && result->mismatch && !FindStartTime(ini) &&
+           !FindIniValue(ini, "video_source").value_or("").empty() &&
+           FindIniValue(ini, "video_pinned").value_or("") != "1";
+}
+
 std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& folders,
                                    std::string_view shortname) {
     if (!PlainName(shortname)) return std::nullopt;

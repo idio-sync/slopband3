@@ -172,6 +172,31 @@ TEST_CASE("without the song's sound, a likely video is taken to sync as it plays
     CHECK(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
 }
 
+TEST_CASE("a video taken without the song's sound, flagged once it's heard, is unflagged by another found") {
+    Fixture f;
+    f.song_sound = false;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kUnsynced, r.message);
+    CHECK_FALSE(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // the song played: its sound's another recording's
+    REQUIRE(SaveResult(ResultPath(r.video), {.found = true, .offset = 12.0, .mismatch = true}));
+    CHECK(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // nothing else matching: it and its flag stay
+    f.song_sound = true;
+    f.setup.replacing = true;
+    f.setup.has_source = r.source;
+    f.setup.results = {Result("offic0001", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+    FetchResult again = FindSongVideo(kSong, f.setup);
+    CHECK(again.end == FetchEnd::kNoVideo);
+    CHECK(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // another whose sound matches takes its place
+    f.setup.results.push_back(Result("offic0002", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517));
+    again = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(again.end == FetchEnd::kDone, again.message);
+    CHECK(again.source == "https://www.youtube.com/watch?v=offic0002");
+    CHECK_FALSE(SoundFlagged(LoadResult(ResultPath(again.video)), Read(f.Ini())));
+}
+
 TEST_CASE("with taking without asking off, a search only proposes") {
     Fixture f;
     f.setup.auto_accept = false;

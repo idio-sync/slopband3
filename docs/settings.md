@@ -459,8 +459,12 @@ finding videos.
   yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to sign in
   for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
 - **Videos downloaded earlier** are checked against YouTube Music in the background while the
-  launcher is open. One that isn't the official video is marked **Flagged: not official**, with
-  **Find the official video** (replaces it once one is found and synced) or **Keep it**.
+  launcher is open, and one that isn't the official video is flagged.
+- **A video whose sound isn't the song's** is flagged too. A song whose audio band3 can't read
+  has its video taken without that check, so it's made once the song has played for a minute or
+  more. Videos you chose, and ones with an offset set, aren't flagged.
+- **Flagged videos** have a yellow dot, and **Show** > **Flagged** lists them. Each has **Find the
+  official video** (replaces it once one is found and synced) or **Keep it**.
 
 ### Music Videos screen
 

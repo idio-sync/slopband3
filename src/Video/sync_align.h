@@ -70,6 +70,11 @@ struct SyncResult {
     double coverage = 0.0;
     // a segment map's speed (SegmentMap::rate); 1 for one offset
     double rate = 1.0;
+    // The song's sound, enough of it for a map, isn't surely the video's
+    // (MatchSong): another recording of it, most likely. The bar a search's
+    // results are held to before one's taken. Never said of a shorter stretch,
+    // nor when either has hardly any sound (MostlySilent): that tells nothing.
+    bool mismatch = false;
 };
 
 // The video envelope's offset against the song's: song frame t matches video

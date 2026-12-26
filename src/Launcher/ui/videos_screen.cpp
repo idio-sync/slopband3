@@ -27,7 +27,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
 constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
                                         "Not sure",   "Under 720p",      "To review",    "No official video",
-                                        "Flagged: not official", "Failed",        "Files named for no song"};
+                                        "Flagged",    "Failed",          "Files named for no song"};
 // a video under this many lines is offered a sharper copy
 constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
@@ -138,7 +138,7 @@ std::vector<std::pair<const VideoLibrary::Song*, int>> VideosScreen::LowResSongs
 const VideoLibrary::Video* VideosScreen::Flagged(const VideoLibrary::Song& s) const {
     if (s.video < 0) return nullptr;
     const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
-    return v.official.not_official && !v.pinned ? &v : nullptr;
+    return (v.official.not_official && !v.pinned) || v.wrong_sound ? &v : nullptr;
 }
 
 void VideosScreen::ShowBox(Box box) {
@@ -246,7 +246,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                            (filter_ == Filter::kLowRes && low_res()) ||
                            (filter_ == Filter::kToReview && state == State::kToReview) ||
                            (filter_ == Filter::kNoOfficial && state == State::kNoOfficial) ||
-                           (filter_ == Filter::kNotOfficial && Flagged(s)) ||
+                           (filter_ == Filter::kFlagged && Flagged(s)) ||
                            (filter_ == Filter::kFailed && state == State::kFailed);
         if (!shown) continue;
         const std::string l = Letter(sort_ == Sort::kArtist ? s.artist : s.title);
@@ -323,7 +323,7 @@ void VideosScreen::Options(int song) {
     if (s.video >= 0) {
         const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
         const fs::path path = v.path;
-        // not its official music video: what the panel offers, first
+        // not its official music video, or its sound not the song's: what the panel offers, first
         if (Flagged(s)) {
             add("Find the official video", [this, song] {
                 if (NeedsYtDlp()) return;
@@ -339,7 +339,7 @@ void VideosScreen::Options(int song) {
             const auto& sg = library_.Songs()[size_t(song)];
             if (sg.video >= 0) library_.Sync(library_.Videos()[size_t(sg.video)]);
         });
-        if (v.result && !v.result->confident) {
+        if (v.result && v.result->found && !v.result->confident) {
             add("Use the guess", [this, song] {
                 const auto& sg = library_.Songs()[size_t(song)];
                 if (sg.video >= 0) {
@@ -1065,7 +1065,7 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             const bool by_artist = sort_ == Sort::kArtist;
             const std::string& first = by_artist ? s.artist : s.title;
             const std::string& second = by_artist ? s.title : s.artist;
-            // its video isn't the song's official music video: a mark before the title
+            // its video isn't the song's official music video, or hasn't its sound: a mark before the title
             const bool flagged = Flagged(s) != nullptr;
             SplitByBar(dl, min, max, bar, [&](bool lit) {
                 if (flagged) {
@@ -1497,11 +1497,17 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             if (v.pinned) kv("Chosen", "By hand", color::kText);
             if (Flagged(s)) {
                 y += 10;
-                std::string line = "Not an official music video";
-                if (!v.official.why.empty() && v.official.why != "not an official upload")
-                    line += " (" + v.official.why + ")";
-                para(line, color::kWarn);
-                if (!v.official.by.empty()) para("Uploaded by " + v.official.by, color::kMuted);
+                if (v.official.not_official) {
+                    std::string line = "Not an official music video";
+                    if (!v.official.why.empty() && v.official.why != "not an official upload")
+                        line += " (" + v.official.why + ")";
+                    para(line, color::kWarn);
+                    if (!v.official.by.empty()) para("Uploaded by " + v.official.by, color::kMuted);
+                }
+                if (v.wrong_sound) {
+                    para("Its sound doesn't surely match the song's: it may be another recording, or a live one.",
+                         color::kWarn);
+                }
                 para("Find the official video, or keep this one, in its options (A).", color::kMuted);
             }
             y += 10;

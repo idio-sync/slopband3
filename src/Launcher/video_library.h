@@ -41,6 +41,8 @@ public:
         // whether it's been checked for being the song's official music
         // video, and flagged if it isn't (video_files.h)
         video::OfficialFlag official;
+        // flagged for its sound not being the song's (video_files.h's SoundFlagged)
+        bool wrong_sound = false;
     };
     struct Song {
         std::string shortname;
@@ -154,11 +156,12 @@ public:
     // kCheck), in the background after everything else. Once a run of the
     // launcher, once the songs and videos are read; how many were queued.
     size_t CheckOfficial();
-    // a flagged video: searches again for the song's official music video,
+    // a flagged video (not official, or its sound not the song's): searches
+    // again for the song's official music video,
     // with YouTube Music asked again, its video replaced only by one found and
     // synced (as ChangePicks)
     void FindOfficial(const Song& song);
-    // a flagged video kept as the song's: chosen by hand (pinned), its flag taken off
+    // a flagged video kept as the song's: chosen by hand (pinned), its flags taken off
     void KeepVideo(const Video& video);
     // the collections of suggested videos some song has one of, in order
     std::vector<std::string_view> SuggestedCollections() const;
