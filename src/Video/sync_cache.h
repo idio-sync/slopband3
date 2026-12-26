@@ -45,6 +45,12 @@ inline std::filesystem::path ResultPath(const std::filesystem::path& video) {
     return SyncFolder(video) / (video.stem().string() + ".result");
 }
 
+// the video's own sound, as downloaded, where it was kept
+// (music_video_keep_audio): <shortname>.sound.<ext>; none without one
+std::optional<std::filesystem::path> KeptSound(const std::filesystem::path& video);
+// taken away, whichever its extension: another video's now
+void RemoveKeptSound(const std::filesystem::path& video);
+
 // a file's size and modification time, as one number; 0 if it isn't there
 uint64_t FileStamp(const std::filesystem::path& path);
 
@@ -57,6 +63,12 @@ std::optional<std::vector<float>> LoadEnvelope(const std::filesystem::path& path
 // how many frames a saved envelope has, from its file's size alone (cheap
 // enough for the audio thread); 0 without one
 size_t EnvelopeFrames(const std::filesystem::path& path);
+
+// Whether so many frames are a song's whole sound: nine tenths of its length
+// (its audio can end a little short of it) or as much as is ever taken; with
+// its length not known (0), enough for a segment map. Less is a play that was
+// left early, whose song is taken again.
+bool WholeSong(size_t frames, double song_seconds);
 
 // an alignment's result as text (key = value lines) and back
 std::string ResultText(const SyncResult& r);

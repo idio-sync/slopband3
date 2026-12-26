@@ -1,5 +1,6 @@
 #include "src/Video/sync_cache.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <format>
@@ -27,6 +28,23 @@ uint64_t FileStamp(const std::filesystem::path& path) {
     return (size * 0x9E3779B97F4A7C15ull) ^ ticks ^ 1;
 }
 
+std::optional<std::filesystem::path> KeptSound(const std::filesystem::path& video) {
+    std::filesystem::path stem = video.stem();
+    stem += ".sound";
+    std::error_code ec;
+    std::filesystem::directory_iterator it(SyncFolder(video), ec);
+    for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+        if (it->path().stem() == stem) return it->path();
+    return std::nullopt;
+}
+
+void RemoveKeptSound(const std::filesystem::path& video) {
+    while (const auto sound = KeptSound(video)) {
+        std::error_code ec;
+        if (!std::filesystem::remove(*sound, ec)) return;
+    }
+}
+
 bool SaveEnvelope(const std::filesystem::path& path, std::span<const float> frames,
                   uint64_t stamp) {
     std::error_code ec;
@@ -50,12 +68,22 @@ size_t EnvelopeFrames(const std::filesystem::path& path) {
     return ec || size < kHeader ? 0 : size_t((size - kHeader) / 4);
 }
 
+bool WholeSong(size_t frames, double song_seconds) {
+    // as much as auto_sync.h's kMaxCaptureSeconds and song_audio.h's
+    // kPackageSongSeconds take, less a little
+    constexpr double kMost = 1190.0;
+    const double seconds = double(frames) / kEnvelopeRate;
+    return seconds >= std::max(kMinMapSeconds, std::min(song_seconds * 0.9, kMost));
+}
+
 std::string ResultText(const SyncResult& r) {
+    const std::string segments = r.segments ? "segments = " + *r.segments + "\n" : std::string();
     return std::format("offset = {:.3f}\nscore = {:.3f}\nmargin = {:.3f}\nonset = {:.3f}\n"
                        "confident = {}\nparts = {}\ncoverage = {:.3f}\nrate = {:.6f}\n"
                        "found = {}\nmismatch = {}\n",
                        r.offset, r.score, r.margin, r.onset_score, r.confident ? 1 : 0, r.parts,
-                       r.coverage, r.rate, r.found ? 1 : 0, r.mismatch ? 1 : 0);
+                       r.coverage, r.rate, r.found ? 1 : 0, r.mismatch ? 1 : 0) +
+           segments;
 }
 
 std::optional<SyncResult> ParseResult(std::string_view text) {
@@ -69,6 +97,11 @@ std::optional<SyncResult> ParseResult(std::string_view text) {
         const size_t eq = line.find(" = ");
         if (eq == std::string_view::npos) continue;
         const std::string_view key = line.substr(0, eq), value = line.substr(eq + 3);
+        // not in a result from before it was kept
+        if (key == "segments") {
+            r.segments = std::string(value);
+            continue;
+        }
         double v = 0;
         if (band3::FromChars(value.data(), value.data() + value.size(), v).ec != std::errc())
             continue;

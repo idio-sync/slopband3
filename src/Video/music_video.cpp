@@ -45,7 +45,7 @@ std::vector<std::filesystem::path> VideoFolders() {
 
 class Player {
 public:
-    void SetSong(std::string_view shortname) {
+    void SetSong(std::string_view shortname, double song_seconds) {
         std::lock_guard lock(mutex_);
         // a song's end with none begun: no thread for that
         if (!started_ && shortname.empty()) return;
@@ -54,6 +54,7 @@ public:
             std::thread(&Player::Run, this).detach();
         }
         Begin(shortname, REXCVAR_GET(music_videos));
+        if (file_) file_->song_seconds = song_seconds;
     }
 
     bool Frame(double song_time, double world_fps, const PlaneSizes& sizes,
@@ -425,10 +426,10 @@ bool HasMusicVideo(std::string_view shortname) {
     return FindVideo(VideoFolders(), shortname).has_value();
 }
 
-void SetMusicVideoSong(std::string_view shortname) {
+void SetMusicVideoSong(std::string_view shortname, int32_t length_ms) {
     // the last song's sound, taken as it played, matched whole
     EndSongCapture();
-    ThePlayer().SetSong(shortname);
+    ThePlayer().SetSong(shortname, length_ms > 0 ? length_ms / 1000.0 : 0.0);
     SyncBeforePlaying();
 }
 

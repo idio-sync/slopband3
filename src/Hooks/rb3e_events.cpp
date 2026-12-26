@@ -295,7 +295,7 @@ extern "C" REX_FUNC(Game____ct)
     if (events || discord || scrobble || record || video || visualizer || song_names) {
         SongInfo song = ReadSongInfo(ctx, base);
         band3::events::BandInfo band = ReadBandInfo(ctx, base);
-        if (video) band3::video::SetMusicVideoSong(song.shortname);
+        if (video) band3::video::SetMusicVideoSong(song.shortname, song.length_ms);
         if (visualizer) band3::visualizer::SetSong(song.shortname, song.id);
 
         if (record) {
@@ -365,7 +365,7 @@ extern "C" REX_FUNC(PresenceMgr__SetSongID)
         id != g_reported_song) {
         SongInfo song = ReadSongInfoById(ctx, base, id);
         if (!song.shortname.empty()) {
-            if (video) band3::video::SetMusicVideoSong(song.shortname);
+            if (video) band3::video::SetMusicVideoSong(song.shortname, song.length_ms);
             if (visualizer) band3::visualizer::SetSong(song.shortname, song.id);
             if (events) SendSong(song);
             if (record) RecordSong(song);

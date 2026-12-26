@@ -98,9 +98,9 @@ void Save(const std::string& text) {
     if (ec) REXLOG_WARN("Music videos: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
 }
 
-// whether the yt-dlp at a path takes --js-runtimes, asked once per path
-std::mutex g_js_mutex;
-std::optional<std::pair<std::string, bool>> g_js_support;
+// whether the yt-dlp at a path takes --js-runtimes; asked again once it may
+// have changed (UpdateYtDlp, YtDlpNow's `again`)
+AskedOnce g_js_support;
 
 bool PathHasJsRuntime() {
     const char* path = std::getenv("PATH");
@@ -134,17 +134,7 @@ YtDlp MakeYtDlp() {
     const std::string path = REXCVAR_GET(music_video_ytdlp_path);
     const fs::path exe = path.empty() ? fs::path() : rex::to_path(path);
     std::vector<std::string> extra = SplitArgs(REXCVAR_GET(music_video_ytdlp_args));
-    std::optional<bool> supported;
-    {
-        std::lock_guard lock(g_js_mutex);
-        if (g_js_support && g_js_support->first == path) supported = g_js_support->second;
-    }
-    if (!supported) {
-        supported = YtDlp(exe, {}).Supports("--js-runtimes");
-        std::lock_guard lock(g_js_mutex);
-        g_js_support = {path, *supported};
-    }
-    if (*supported) {
+    if (g_js_support.Get(path, [&] { return YtDlp(exe, {}).Supports("--js-runtimes"); })) {
         std::vector<std::string> js;
         if (PathHasJsRuntime()) js = JsRuntimeArgs();
         else if (const auto runtime = JsRuntimeOffPath(exe)) js = JsRuntimeArgs(*runtime);
@@ -438,9 +428,9 @@ void Run() {
 }
 
 size_t QueueVideoJobs(std::vector<VideoJob> jobs) {
-    // a song chosen by hand isn't searched for again (looked at outside the lock)
+    // a song chosen by hand isn't searched for again unasked (looked at outside the lock)
     std::erase_if(jobs, [](const VideoJob& job) {
-        if (job.kind != VideoJob::Kind::kFind && !IsCheck(job)) return false;
+        if (!LeavesChosenVideo(job)) return false;
         const auto video = FindVideo({job.folder}, job.song.shortname);
         return video && video->pinned;
     });
@@ -613,12 +603,22 @@ void MarkSongNoVideo(std::string_view shortname, std::string message) {
     Save(text);
 }
 
+std::vector<float> FetchSoundAgain(const fs::path& video, const std::string& url,
+                                   std::string& error) {
+    const YtDlp yt = MakeYtDlp();
+    FetchSetup setup;
+    setup.ytdlp = &yt;
+    setup.folder = video.parent_path();
+    return FetchSoundEnvelope(rex::path_to_utf8(video.stem()), url, setup, error);
+}
+
 YtDlpState YtDlpNow(bool again) {
     auto& j = TheJobs();
     std::lock_guard lock(j.mutex);
     if ((!j.ytdlp_checked || again) && !j.ytdlp.checking && !j.ytdlp.updating) {
         j.ytdlp_checked = true;
         j.ytdlp.checking = true;
+        if (again) g_js_support.Forget();
         std::thread([&j] {
             std::string error;
             const std::optional<std::string> version = MakeYtDlp().Version(error);
@@ -644,6 +644,7 @@ void UpdateYtDlp() {
         const YtDlp yt = MakeYtDlp();
         std::string output;
         yt.Update(output);
+        g_js_support.Forget();
         std::string error;
         const std::optional<std::string> version = yt.Version(error);
         REXLOG_INFO("Music videos: yt-dlp -U: {}", output);

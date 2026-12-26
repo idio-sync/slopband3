@@ -424,6 +424,19 @@ target_include_directories(band3_tests PRIVATE
 target_include_directories(band3_tests SYSTEM PRIVATE ${imgui_SOURCE_DIR})
 target_link_libraries(band3_tests PRIVATE tomlplusplus::tomlplusplus)
 
+# auto-sync logs and reads its setting through the SDK: built, with its test,
+# against stand-ins for the headers it uses
+add_library(band3_auto_sync_test OBJECT
+    auto_sync_test.cpp
+    ${BAND3_ROOT}/src/Video/auto_sync.cpp
+)
+target_include_directories(band3_auto_sync_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+    ${BAND3_ROOT}
+    ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty
+)
+target_sources(band3_tests PRIVATE $<TARGET_OBJECTS:band3_auto_sync_test>)
+
 # src/Content/package_scan.cpp scans folders on threads of its own
 find_package(Threads REQUIRED)
 target_link_libraries(band3_tests PRIVATE Threads::Threads)

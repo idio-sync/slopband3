@@ -25,7 +25,8 @@ struct ProcessOptions {
     bool below_normal_priority = false;
     // ended with band3 should band3 end first (on Windows, a job object that
     // kills it as band3's handle to it closes: closing the window exits
-    // band3 at once); elsewhere it runs on to its own end
+    // band3 at once); elsewhere it runs on to its own end. On Windows the
+    // programs it started go with it, then and when it's cancelled or ends
     bool end_with_parent = false;
 };
 

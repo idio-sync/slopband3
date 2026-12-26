@@ -70,6 +70,28 @@ TEST_CASE("a program is stopped when asked") {
     fs::remove_all(dir);
 }
 
+#ifdef _WIN32
+TEST_CASE("stopping yt-dlp.exe stops the process it runs its work in") {
+    const fs::path dir = fs::temp_directory_path() / "band3_ytdlp_onefile";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    std::atomic<bool> cancel{false};
+    std::string error;
+    const auto saved = YtDlp(kFake, {}).Download(
+        AudioArgs("https://x/slow_onefile", dir / "x"), [&](const Progress&) { cancel = true; }, error, &cancel);
+    CHECK_FALSE(saved);
+    CHECK(error == "stopped");
+    // it was at work, and adds nothing more
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    std::error_code ec;
+    const auto size = fs::file_size(dir / "x.part", ec);
+    REQUIRE_FALSE(ec);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    CHECK(fs::file_size(dir / "x.part") == size);
+    fs::remove_all(dir, ec);
+}
+#endif
+
 TEST_CASE("yt-dlp's search results and videos are read from its JSON") {
     YtDlp yt(kFake, {});
     std::string error;
@@ -187,8 +209,10 @@ TEST_CASE("yt-dlp's errors are cut to their first sentence, with what to do for 
 
 TEST_CASE("yt-dlp is told to use any JavaScript runtime, where it takes the option") {
     YtDlp yt(kFake, {});
-    CHECK(yt.Supports("--js-runtimes"));
-    CHECK_FALSE(yt.Supports("--no-such-option"));
+    CHECK(yt.Supports("--js-runtimes") == true);
+    CHECK(yt.Supports("--no-such-option") == false);
+    // one that can't be asked says neither
+    CHECK_FALSE(YtDlp(kFake.parent_path() / "no_such_program", {}).Supports("--js-runtimes").has_value());
     const auto args = JsRuntimeArgs();
     CHECK(args.size() == 8);
     CHECK(Has(args, "node"));
@@ -207,6 +231,40 @@ TEST_CASE("yt-dlp is told to use any JavaScript runtime, where it takes the opti
     CHECK_FALSE(JsRuntimeOnPath("C:\\nowhere" + sep));
     CHECK_FALSE(JsRuntimeOnPath(""));
     fs::remove_all(dir);
+}
+
+TEST_CASE("what a yt-dlp takes is asked once, and again after it's updated") {
+    AskedOnce support;
+    int asked = 0;
+    std::optional<bool> answer;
+    const auto ask = [&] {
+        asked++;
+        return answer;
+    };
+    // not there yet: asked again once it may be
+    CHECK_FALSE(support.Get("yt-dlp", ask));
+    answer = false;
+    CHECK_FALSE(support.Get("yt-dlp", ask));
+    CHECK(asked == 2);
+    // an old one that doesn't take it: not asked again...
+    answer = true;
+    CHECK_FALSE(support.Get("yt-dlp", ask));
+    CHECK(asked == 2);
+    // ... till it's updated, or another's chosen
+    support.Forget();
+    CHECK(support.Get("yt-dlp", ask));
+    CHECK(support.Get("yt-dlp", ask));
+    CHECK(asked == 3);
+    answer = false;
+    CHECK_FALSE(support.Get("other", ask));
+    // updated while the old one was being asked: its answer isn't kept
+    support.Forget();
+    CHECK_FALSE(support.Get("yt-dlp", [&]() -> std::optional<bool> {
+        support.Forget();
+        return false;
+    }));
+    answer = true;
+    CHECK(support.Get("yt-dlp", ask));
 }
 
 TEST_CASE("a JavaScript runtime off PATH is found in the folders given, and named to yt-dlp by its path") {

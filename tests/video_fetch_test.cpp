@@ -7,6 +7,8 @@
 
 #include <doctest/doctest.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +19,7 @@
 #include "src/Video/video_decoder.h"
 #include "src/Video/video_fetch.h"
 #include "src/Video/video_files.h"
+#include "src/Video/video_jobs.h"
 
 #ifdef BAND3_HAVE_FFMPEG
 
@@ -571,6 +574,226 @@ TEST_CASE("a live chart takes the artist's official live video") {
     REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
     CHECK(r.source == "https://www.youtube.com/watch?v=officlive01");
     CHECK(Find(r, "officlive01")->official);
+}
+
+TEST_CASE("an official video that can't be downloaded is a failure, not a song without one") {
+    const auto run = [](const char* id, const char* other = nullptr) {
+        Fixture f;
+        f.Official({});
+        f.setup.results = {Result(id, "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+        if (other)
+            f.setup.results.push_back(
+                Result(other, "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517, 1000));
+        return FindSongVideo(kSong, f.setup);
+    };
+    // the machine's trouble: the queue reads it from the message, and pauses
+    FetchResult r = run("diskfull");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+    r = run("offic_nopicture");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+    // and no other's tried: it would meet the same
+    r = run("netdown", "offic0002");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kNetwork);
+    REQUIRE(Find(r, "offic0002"));
+    CHECK(Find(r, "offic0002")->problem.empty());
+    // the video's own: the next is tried, and without one it's a failure
+    r = run("refused", "offic0002");
+    CHECK(r.end == FetchEnd::kDone);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic0002");
+    r = run("refused");
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kNone);
+    CHECK(r.message.find("403") != std::string::npos);
+    CHECK(r.candidates.size() == 1);
+}
+
+TEST_CASE("a replacement that meets a full disk fails, for the queue to try again") {
+    Fixture f;
+    f.Official({});
+    f.setup.replacing = true;
+    f.setup.results = {Result("diskfull", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    CHECK(r.end == FetchEnd::kFailed);
+    CHECK(TroubleOf(r.message) == Trouble::kDisk);
+}
+
+TEST_CASE("a video downloaded without its sound can be synced again") {
+    Fixture f;
+    const FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    std::string error;
+    // the picture alone
+    REQUIRE(SoundtrackEnvelope(r.video, kVideoSoundtrackSeconds, error).empty());
+    int fetched = 0;
+    const RefetchSound again = [&](const fs::path& video, const std::string& url, std::string& why) {
+        fetched++;
+        return FetchSoundEnvelope(video.stem().string(), url, f.setup, why);
+    };
+    const std::vector<float> kept = VideoSoundtrack(r.video, again, error);
+    REQUIRE_FALSE(kept.empty());
+    // its time changed, as a copy's can: what's kept is still its sound
+    fs::last_write_time(r.video, fs::last_write_time(r.video) + std::chrono::hours(1));
+    CHECK_FALSE(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
+    CHECK(VideoSoundtrack(r.video, again, error) == kept);
+    CHECK(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
+    CHECK(fetched == 0);
+    // .sync deleted: not downloaded unasked, and it says what to do
+    fs::remove_all(SyncFolder(r.video));
+    CHECK(VideoSoundtrack(r.video, {}, error).empty());
+    CHECK(error.find("Music Videos screen") != std::string::npos);
+    // asked, it's fetched from its page, once, and matches as it did
+    const std::vector<float> back = VideoSoundtrack(r.video, again, error);
+    CHECK(back == kept);
+    CHECK(VideoSoundtrack(r.video, again, error) == kept);
+    CHECK(fetched == 1);
+    CHECK_FALSE(fs::exists(f.folder / ".downloads"));
+    // one that can't be fetched says why
+    fs::remove_all(SyncFolder(r.video));
+    REQUIRE(WriteIniValues(r.video, {{"video_source", "https://www.youtube.com/watch?v=refused"}}));
+    CHECK(VideoSoundtrack(r.video, again, error).empty());
+    CHECK(error.find("403") != std::string::npos);
+}
+
+TEST_CASE("a video's sound kept is read to sync it again, and goes with the video") {
+    Fixture f;
+    f.setup.keep_audio = true;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    REQUIRE(KeptSound(r.video));
+    fs::remove(VideoEnvelopePath(r.video));
+    std::string error;
+    CHECK_FALSE(VideoSoundtrack(r.video, {}, error).empty());
+    // another video of the song's, its sound not kept: the old one's isn't taken for it
+    f.setup.keep_audio = false;
+    r = FetchSongVideo(kSong, "https://www.youtube.com/watch?v=clicks_late", f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK_FALSE(KeptSound(r.video));
+}
+
+TEST_CASE("a silent file of the player's has no sound to sync by") {
+    Fixture f;
+    const FetchResult r = UseVideoFile(kSong, Clip("music_video_red_blue.mp4"), f.setup);
+    REQUIRE(fs::exists(r.video));
+    std::string error;
+    bool asked = false;
+    CHECK(VideoSoundtrack(r.video, [&](const fs::path&, const std::string&, std::string&) {
+              asked = true;
+              return std::vector<float>();
+          }, error).empty());
+    CHECK_FALSE(asked);
+    CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("a download that's stopped or fails leaves nothing behind") {
+    std::atomic<bool> cancel{false};
+    const auto left = [](const fs::path& folder) {
+        std::error_code ec;
+        return fs::exists(folder / ".downloads", ec);
+    };
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        bool part = false;
+        f.setup.progress = [&](FetchStage, double share) {
+            if (share <= 0) return;
+            part = part || fs::exists(f.folder / ".downloads" / "masterofpuppets.chosen.sound.part");
+            cancel = part;
+        };
+        const FetchResult r = FetchSongVideo(kSong, "https://x/slow", f.setup);
+        CHECK(r.end == FetchEnd::kStopped);
+        CHECK(part);
+        CHECK_FALSE(left(f.folder));
+    }
+    // stopped as the picture comes in: its sound goes too
+    cancel = false;
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        f.setup.progress = [&](FetchStage stage, double share) {
+            if (stage == FetchStage::kFetchingVideo && share > 0) cancel = true;
+        };
+        CHECK(FetchSongVideo(kSong, "https://x/clicks_late", f.setup).end == FetchEnd::kStopped);
+        CHECK_FALSE(left(f.folder));
+    }
+    cancel = false;
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        f.setup.progress = [&](FetchStage stage, double share) {
+            if (stage == FetchStage::kFetchingVideo && share > 0) cancel = true;
+        };
+        CHECK(FindSongVideo(kSong, f.setup).end == FetchEnd::kStopped);
+        CHECK_FALSE(left(f.folder));
+    }
+    // a full disk, for the sound and for the picture
+    for (const char* link : {"https://x/diskfull", "https://x/clicks_late_nopicture"}) {
+        Fixture f;
+        CHECK(FetchSongVideo(kSong, link, f.setup).end == FetchEnd::kFailed);
+        CHECK_FALSE(left(f.folder));
+    }
+}
+
+TEST_CASE("what an earlier band3 left half downloaded goes, but not what may still be downloading") {
+    Fixture f;
+    const fs::path work = f.folder / ".downloads";
+    fs::create_directories(work);
+    for (const char* name : {"othersong.picture.mp4.part", "another.again.sound.webm.part"})
+        std::ofstream(work / name) << "x";
+    fs::last_write_time(work / "othersong.picture.mp4.part",
+                        fs::file_time_type::clock::now() - std::chrono::hours(48));
+    REQUIRE(FindSongVideo(kSong, f.setup).end == FetchEnd::kDone);
+    CHECK_FALSE(fs::exists(work / "othersong.picture.mp4.part"));
+    CHECK(fs::exists(work / "another.again.sound.webm.part"));
+}
+
+TEST_CASE("a search asked for by hand replaces a video chosen by hand; one for many songs leaves it") {
+    VideoJob job;
+    CHECK(LeavesChosenVideo(job));
+    job.fresh_lookup = true;
+    CHECK_FALSE(LeavesChosenVideo(job));
+    job.kind = VideoJob::Kind::kCheck;
+    CHECK(LeavesChosenVideo(job));
+    for (const VideoJob::Kind kind : {VideoJob::Kind::kLink, VideoJob::Kind::kFile}) {
+        VideoJob chosen;
+        chosen.kind = kind;
+        CHECK_FALSE(LeavesChosenVideo(chosen));
+    }
+    // the search itself takes the chosen one's place, found and not chosen
+    Fixture f;
+    REQUIRE(UseVideoFile(kSong, Clip("music_video_red_blue.webm"), f.setup).video == f.folder / "masterofpuppets.webm");
+    REQUIRE(FindIniValue(Read(f.Ini()), "video_pinned") == "1");
+    REQUIRE(FindSongVideo(kSong, f.setup).end == FetchEnd::kDone);
+    CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.webm"));
+    CHECK(fs::exists(f.folder / "masterofpuppets.mp4"));
+    CHECK_FALSE(FindIniValue(Read(f.Ini()), "video_pinned"));
+}
+
+TEST_CASE("a search for another video doesn't fetch the one the song has again") {
+    const char* title = "Metallica: Master of Puppets (Official Music Video)";
+    // its link as a search gives it, and as one may be pasted
+    for (const char* has : {"https://www.youtube.com/watch?v=offic0001", "https://youtu.be/offic0001?t=5"}) {
+        Fixture f;
+        f.Official({});
+        f.setup.has_source = has;
+        f.setup.results = {Result("offic0001", title, "Metallica", 517)};
+        // only that one: it's kept, and the song isn't said to have no official video
+        FetchResult r = FindSongVideo(kSong, f.setup);
+        CHECK(r.end == FetchEnd::kNoVideo);
+        CHECK(r.message.find("its video kept") != std::string::npos);
+        CHECK(std::find(f.stages.begin(), f.stages.end(), FetchStage::kFetchingSound) == f.stages.end());
+        REQUIRE(Find(r, "offic0001"));
+        CHECK(Find(r, "offic0001")->problem == "the video it has");
+        // with another, that's taken, the song's sound to match it by or not
+        f.setup.results.push_back(Result("offic0002", title, "Metallica", 517, 1000));
+        r = FindSongVideo(kSong, f.setup);
+        CHECK(r.end == FetchEnd::kDone);
+        CHECK(r.source == "https://www.youtube.com/watch?v=offic0002");
+        f.song_sound = false;
+        CHECK(FindSongVideo(kSong, f.setup).end == FetchEnd::kUnsynced);
+    }
 }
 
 #endif

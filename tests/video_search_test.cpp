@@ -624,4 +624,21 @@ TEST_CASE("a library run leaves out what a search gave up on, and tries again a 
     CHECK(LibraryRunSkips(s));
     s.lookup_failed = true;
     CHECK_FALSE(LibraryRunSkips(s));
+
+    // kept so by a band3 that didn't tell a failed download from no official video
+    s.lookup_failed = false;
+    s.candidates.resize(1);
+    TriedCandidate& t = s.candidates[0];
+    for (const char* problem : {"unable to write data: [Errno 28] No space left on device",
+                                "unable to download video data: HTTP Error 403: Forbidden"}) {
+        t.problem = problem;
+        t.not_official.clear();
+        CHECK_FALSE(LibraryRunSkips(s));
+        // one that wouldn't have been taken anyway changes nothing
+        t.not_official = "live";
+        CHECK(LibraryRunSkips(s));
+    }
+    t.not_official.clear();
+    t.problem = "its picture doesn't move (a still picture)";
+    CHECK(LibraryRunSkips(s));
 }

@@ -632,6 +632,12 @@ TEST_CASE("an alignment's result is saved as text and read back") {
     // one from before speeds: 1
     CHECK(ParseResult("offset = 1.0\nscore = 1\nmargin = 1\nonset = 1\nconfident = 1\n")->rate == 1.0);
     CHECK_FALSE(ParseResult("offset = 1.0\n"));
+    // its later parts, none, or from before they were kept
+    CHECK_FALSE(back->segments);
+    for (const char* segments : {"", "61500:4100, 143000:gap"}) {
+        r.segments = segments;
+        CHECK(ParseResult(ResultText(r))->segments == segments);
+    }
     // a mismatch, even one that found no offset at all
     CHECK(back->found);
     CHECK_FALSE(back->mismatch);
@@ -644,6 +650,45 @@ TEST_CASE("an alignment's result is saved as text and read back") {
     const auto old = ParseResult("offset = 1.0\nscore = 1\nmargin = 1\nonset = 1\nconfident = 0\n");
     CHECK(old->found);
     CHECK_FALSE(old->mismatch);
+}
+
+TEST_CASE("a song's sound is whole near its length, or as long as is ever taken") {
+    const auto frames = [](double seconds) { return size_t(seconds * kEnvelopeRate); };
+    CHECK_FALSE(WholeSong(frames(70), 240.0));
+    CHECK_FALSE(WholeSong(frames(200), 240.0));
+    CHECK(WholeSong(frames(235), 240.0));
+    // its length not known
+    CHECK_FALSE(WholeSong(frames(45), 0.0));
+    CHECK(WholeSong(frames(61), 0.0));
+    // over the 20 minutes taken at most
+    CHECK(WholeSong(frames(1200), 1800.0));
+    CHECK_FALSE(WholeSong(frames(900), 1800.0));
+}
+
+TEST_CASE("an offset or a part set by hand is told from the last match's") {
+    SyncResult last;
+    last.found = last.confident = true;
+    last.offset = 2.5;
+    last.segments = "";
+    const std::string synced = "[song]\nvideo_start_time = 2500\n";
+    const std::string parts = synced + "video_segments = 61500:4100\n";
+    CHECK_FALSE(SyncSetByHand("", last));
+    CHECK_FALSE(SyncSetByHand(synced, last));
+    CHECK(SyncSetByHand("video_start_time = 2550\n", last));
+    CHECK(SyncSetByHand(synced, std::nullopt));
+    CHECK(SyncSetByHand(parts, last));
+    last.parts = 2;
+    last.segments = "61500:4100";
+    CHECK_FALSE(SyncSetByHand(parts, last));
+    CHECK(SyncSetByHand(synced, last));
+    CHECK(SyncSetByHand(synced + "video_segments = 61500:4150\n", last));
+    // a result that doesn't say its parts
+    last.segments.reset();
+    CHECK(SyncSetByHand(parts, last));
+    last.parts = 1;
+    CHECK_FALSE(SyncSetByHand(synced, last));
+    // one that found no offset set none, though it says 0
+    CHECK(SyncSetByHand("video_start_time = 0\n", SyncResult{.found = false, .mismatch = true}));
 }
 
 TEST_CASE("a mismatch over the song isn't forgotten for an unsure match of its start") {
