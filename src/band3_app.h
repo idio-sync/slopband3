@@ -66,6 +66,7 @@
 #include "Launcher/band3_binds.h"
 #include "Launcher/game_data_check.h"
 #include "Launcher/ingame_settings_dialog.h"
+#include "Launcher/fullscreen_key.h"
 #include "Launcher/key_capture.h"
 #include "Launcher/launcher_cvars.h"
 #include "Launcher/launcher_dialog.h"
@@ -238,6 +239,45 @@ class KeyCaptureGuard final : public rex::ui::WindowInputListener, public rex::u
   band3::launcher::BindGuard guard_;
 };
 
+// Alt+Enter: the window to fullscreen and back, by the SDK's fullscreen
+// setting, so fullscreen is borderless unless fullscreen_exclusive is on. Above
+// every other listener on the window (keyboard_search_driver.cpp's 1000), as
+// ImGui and the keyboard's controller binds would take the Enter.
+class FullscreenKeyListener final : public rex::ui::WindowInputListener, public rex::ui::WindowListener {
+ public:
+  static constexpr size_t kZOrder = 2000;
+
+  explicit FullscreenKeyListener(rex::ui::Window* window) : window_(window) {
+    window_->AddInputListener(this, kZOrder);
+    window_->AddListener(this);
+  }
+  ~FullscreenKeyListener() override {
+    window_->RemoveListener(this);
+    window_->RemoveInputListener(this);
+  }
+  FullscreenKeyListener(const FullscreenKeyListener&) = delete;
+  FullscreenKeyListener& operator=(const FullscreenKeyListener&) = delete;
+
+  void OnKeyDown(rex::ui::KeyEvent& e) override {
+    const auto press = key_.Down(static_cast<uint16_t>(e.virtual_key()), e.prev_state(), e.is_shift_pressed(),
+                                 e.is_ctrl_pressed(), e.is_alt_pressed(), e.is_super_pressed(),
+                                 band3::launcher::KeyCaptureActive(ImGui::GetFrameCount()));
+    if (press.consume) e.set_handled(true);
+    if (!press.toggle) return;
+    const bool fullscreen = !rex::cvar::Query<bool>("fullscreen");
+    if (!rex::cvar::SetFlagByName("fullscreen", fullscreen ? "true" : "false")) {
+      REXLOG_WARN("Alt+Enter: couldn't switch fullscreen {}", fullscreen ? "on" : "off");
+    }
+  }
+  // never taken, as KeyCaptureGuard's
+  void OnKeyUp(rex::ui::KeyEvent& e) override { key_.Up(static_cast<uint16_t>(e.virtual_key())); }
+  void OnLostFocus(rex::ui::UISetupEvent&) override { key_.Clear(); }
+
+ private:
+  rex::ui::Window* window_;
+  band3::launcher::FullscreenKey key_;
+};
+
 class Band3App : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
@@ -259,6 +299,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings_;
   // keeps the binds from a key a key bind's settings row is waiting for
   std::unique_ptr<KeyCaptureGuard> key_capture_guard_;
+  // Alt+Enter
+  std::unique_ptr<FullscreenKeyListener> fullscreen_key_;
   // OnFinalizePaths' folders and resume, kept for the launcher's Play, and
   // what the path rule needs from the ini
   rex::PathConfig path_defaults_;
@@ -721,6 +763,7 @@ class Band3App : public rex::ReXApp {
     // before the input system goes: it holds the game's input while open
     ingame_settings_.reset();
     key_capture_guard_.reset();
+    fullscreen_key_.reset();
     // the MiSTer told the stream's over, before the worker that feeds it goes
     band3::groovy::StopCrtOutput();
     // off the presenter, and the GPU done with the textures its paints read,
@@ -798,9 +841,13 @@ class Band3App : public rex::ReXApp {
       CreateSettings(drawer);
       // the launcher's settings and the in-game ones: a key bind's row
       // waiting for a key takes it from the binds (src/Launcher/key_capture.h)
-      if (window()) key_capture_guard_ = std::make_unique<KeyCaptureGuard>(window());
+      if (window()) {
+        key_capture_guard_ = std::make_unique<KeyCaptureGuard>(window());
+        fullscreen_key_ = std::make_unique<FullscreenKeyListener>(window());
+      }
     } else {
       key_capture_guard_.reset();
+      fullscreen_key_.reset();
       ingame_settings_.reset();
       fps_counter_.reset();
       achievement_icons_.reset();

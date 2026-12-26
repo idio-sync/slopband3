@@ -177,6 +177,15 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
   held, it comes out of the list if it's there, and goes in if not. Reset puts the default
   list back.
 
+## Fullscreen
+
+**Alt+Enter** switches between the window and fullscreen, in the launcher and in game. Fullscreen
+is borderless, or exclusive if `fullscreen_exclusive` is on. The key can't be changed, and it
+isn't available to the keyboard's controller binds.
+
+**Window mode** (Settings > Display > Screen) sets what band3 starts in. Alt+Enter alone doesn't
+write that to `band3.toml`, but saving Settings afterwards keeps the mode the window is in.
+
 ## Mouse and keyboard in menus
 
 ### Mouse in menus

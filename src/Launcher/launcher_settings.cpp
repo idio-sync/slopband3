@@ -493,7 +493,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "fullscreen", .category = kDisplay, .section = "Screen", .label = "Window mode",
      .widget = kWindowMode, .companion = "fullscreen_exclusive",
      .about = "Borderless covers the screen like fullscreen and switches away at once. "
-              "Exclusive can take a little delay off on some displays."},
+              "Exclusive can take a little delay off on some displays. Alt+Enter switches "
+              "between the window and fullscreen."},
     {.cvar = "fullscreen_exclusive", .category = kDisplay, .section = "Screen",
      .label = "Exclusive fullscreen", .widget = kNone},
     {.cvar = "resolution", .category = kDisplay, .section = "Screen", .label = "Window size",
