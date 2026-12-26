@@ -171,7 +171,7 @@ band3's own, which RB3E doesn't have:
 | `POST /library/put_back` | `{"file": "<path>"}`, one of the report's `set_aside`: cancels it if it's waiting for the next launch, or renames it back |
 | `/status` | what the game is doing, as JSON: `screen`, `in_library` (the Music Library is open, so `/jump` can select), `ha_state` (the [Home Assistant](#home-assistant-connection) connection) and `playing`, during a song its `shortname`, `title`, `artist`, `score`, `position_ms` (null until the song starts) and `length_ms`, else null |
 | `/album_art?shortname=<name>` | the song's album art as a JPEG, read as the game reads it for the Music Library (from the ARK, or a loose file that replaces it); 404 when the song has none, or no song has that shortname |
-| `/rv/search?text=<text>&page=<n>` | a page of 25 of [RhythmVerse](https://rhythmverse.co)'s Rock Band 3 (Xbox) songs matching the text, or its newest without, as JSON (`total`, `page`, `page_size`, `songs`). Each song has its `file_id`, details, `tiers` (as `/song_details`), `song_id`, `download` (band3 can download it), `downloaded` (its file is in the content folders), `in_library` (null while the game is busy) and `update` (`available`, `pending` or empty). Optional: `sort=` `newest`, `updated`, `downloads`, `title`, `artist` or `length`; `downloadable=1`; `has=` parts (`keys`, `real_guitar`...); `harmonies=1`; `genre=metal,rock`; `decade=1990,2000`; `cap=<part>:<tier>` for a part's difficulty at most |
+| `/rv/search?text=<text>&page=<n>` | a page of 25 of [RhythmVerse](https://rhythmverse.co)'s Rock Band 3 (Xbox) songs matching the text, or its newest without, as JSON (`total`, `page`, `page_size`, `songs`). Each song has its `file_id`, details, `tiers` (as `/song_details`), `song_id`, `download` (band3 can download it), `downloaded` (its file is in the content folders), `in_library` (null while the game is busy) and `update` (`available`, `pending` or empty). Optional: `sort=` `newest`, `updated`, `downloads`, `title`, `artist` or `length`; `downloadable=1`; `has=` parts (`keys`, `real_guitar`...); `harmonies=1`; `genre=metal,rock`; `decade=1990,2000`; `cap=<part>:<tier>` for a part's difficulty at most. 400 for a search RhythmVerse turns down (text under 3 characters), with its reason |
 | `POST /rv/download` | downloads `{"file_id": "<id>"}` from a search into the songs folder, or with `"update": true` the newer version of one band3 downloaded: 404 for a song no search has found, 409 for one RhythmVerse doesn't host, or has nothing newer of |
 | `/rv/downloads` | this session's downloads as JSON: the `folder` they go to, and each one's `state` (`queued`, `downloading`, `done`, `failed`), `received`, `total`, `error`, `song_id`, `update` and `in_library` |
 | `/rv/updates` | newer versions on RhythmVerse of the songs band3 downloaded, as JSON: `checking` (a check is running), `checked` (when the last one finished, in seconds since 1970; 0 for never), `error` (why the last one failed), `downloads` (how many songs band3 has downloaded) and `updates`, songs as `/rv/search` gives them, with `update` `available`, or `pending` once downloaded |
@@ -221,6 +221,9 @@ every request, so edits show on a refresh.
   update downloads beside the old file as `<name>.pending` and replaces it at band3's next
   start, keeping the old one as `<name>.replaced`. `http_rhythmverse` is `[http] rhythmverse`
   in `band3_config.ini`.
+- What band3 downloaded is in `rhythmverse.json` in the download folder. While that can't be
+  read (a network drive that isn't up yet), band3 leaves it as it is and keeps the session's
+  downloads to add to it once it can.
 
 ## Song requests
 
@@ -229,6 +232,8 @@ every request, so edits show on a refresh.
 - Paired, band3 asks the bot for new requests when it starts and then every minute while the
   game runs. If the paired address stops answering, it broadcasts for the bot and takes its new
   address if it answers from one.
+- When RhythmVerse doesn't answer as a request is looked up, the request stays queued and is
+  looked up again after half a minute, then after longer each time, up to 30 minutes.
 - With `requests_share_library` on, the song list goes to the bot when it changes, at most
   every 5 minutes and never during a song.
 - Pairing sets `requests_server`, `requests_token` and `requests_bot_id` in `band3.toml`; the

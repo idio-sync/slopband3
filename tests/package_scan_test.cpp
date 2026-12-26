@@ -116,6 +116,22 @@ TEST_CASE("the first folder listed wins a content ID found in two") {
     fs::remove_all(root);
 }
 
+TEST_CASE("a folder's files are listed with its subfolders', and one that isn't there is a problem") {
+    const fs::path root = fs::temp_directory_path() / "band3_list_files_test";
+    fs::remove_all(root);
+    Write(root / "one", {1, 2, 3});
+    Write(root / "a" / "b" / "two", {1});
+    fs::create_directories(root / "empty");
+    std::vector<std::string> problems;
+    std::set<fs::path> paths;
+    for (const auto& file : ListFiles(root, problems)) paths.insert(file.path());
+    CHECK(paths == std::set<fs::path>{root / "one", root / "a" / "b" / "two"});
+    CHECK(problems.empty());
+    CHECK(ListFiles(root / "gone", problems).empty());
+    CHECK(problems.size() == 1);
+    fs::remove_all(root);
+}
+
 #ifdef _WIN32
 TEST_CASE("a subfolder that can't be listed is a problem, and the rest of its folder is still read") {
     // a path past MAX_PATH can be made through \\?\ but not listed without it
@@ -130,6 +146,9 @@ TEST_CASE("a subfolder that can't be listed is a problem, and the rest of its fo
     CHECK(found[0].header.display_name == u"After");
     REQUIRE(problems.size() == 1);
     CHECK(problems[0].find("0deep") != std::string::npos);
+    problems.clear();
+    CHECK(ListFiles(root / "a", problems).size() == 1);
+    CHECK(problems.size() == 1);
     fs::remove_all(long_root);
 }
 #endif

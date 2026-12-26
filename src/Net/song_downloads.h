@@ -28,6 +28,7 @@ enum class QueueResult {
     kQueued,     // or already queued, or downloading
     kHave,       // already in the content folders (IsDownloaded)
     kUnknown,    // no search has found it (nor, with a hint, RhythmVerse's searches)
+    kUnreachable,  // no search has found it, and RhythmVerse didn't answer: worth asking again
     kNotHosted,  // nowhere band3 downloads from (mega.nz, a zip, the official DLC...)
     kNoFolder,   // content_folders names no folder
     kNoUpdate,   // asked to update one RhythmVerse has nothing newer of (UpdateOf)
@@ -45,7 +46,9 @@ struct SongHint {
 // beside the old one as .pending and takes its place at the next launch. One
 // no search has found is looked up on RhythmVerse with the hint, if there is
 // one (a few requests, 2 s apart, so not from the game thread); without one
-// it's kUnknown, as for the web page, whose songs come from its searches.
+// it's kUnknown, as for the web page, whose songs come from its searches. With
+// one, kUnknown is RhythmVerse saying it doesn't have it, and kUnreachable
+// that it didn't answer.
 QueueResult QueueDownload(std::string_view file_id, bool update = false,
                           const SongHint* hint = nullptr);
 

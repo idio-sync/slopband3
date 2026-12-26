@@ -118,6 +118,7 @@ add_executable(band3_tests
     loose_name_test.cpp
     milo_scene_paths_test.cpp
     package_scan_test.cpp
+    package_list_test.cpp
     stfs_reader_test.cpp
     save_import_test.cpp
     content_import_test.cpp
@@ -127,6 +128,7 @@ add_executable(band3_tests
     json_test.cpp
     score_history_test.cpp
     rhythmverse_test.cpp
+    download_records_test.cpp
     file_hosts_test.cpp
     song_inventory_test.cpp
     song_id_test.cpp
@@ -244,6 +246,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
     ${BAND3_ROOT}/src/Content/package_scan.cpp
+    ${BAND3_ROOT}/src/Content/package_list.cpp
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
     ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/content_import.cpp
@@ -373,6 +376,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/lyrics.cpp
     ${BAND3_ROOT}/src/Net/live_events.cpp
     ${BAND3_ROOT}/src/Net/rhythmverse.cpp
+    ${BAND3_ROOT}/src/Net/download_records.cpp
     ${BAND3_ROOT}/src/Net/file_hosts.cpp
     ${BAND3_ROOT}/src/Net/sha1.cpp
     ${BAND3_ROOT}/src/Net/md5.cpp

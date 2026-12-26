@@ -242,3 +242,55 @@ TEST_CASE("rhythmverse: looking up a request's file ID") {
     CHECK(rv::FindFile(result, "b.2")->title == "Found");
     CHECK_FALSE(rv::FindFile(result, "c.3"));
 }
+
+TEST_CASE("rhythmverse: a request's lookup tells an upload that isn't there from no answer") {
+    const std::string none = R"({"status":"success","data":{"songs":false}})";
+    const std::string has = R"json({"status":"success","data":{"songs":[
+        {"data":{},"file":{"file_id":"a.1"}},{"data":{"title":"Found"},"file":{"file_id":"b.2"}}]}})json";
+    const std::string too_short = R"({"status":"error","error":{"message":"You need to provide a text"}})";
+    size_t seen = 0;
+    // the replies in turn; nullopt for none
+    const auto look_up = [&](std::vector<std::optional<std::string>> replies, size_t asks) {
+        size_t asked = 0;
+        seen = 0;
+        const rv::Lookup lookup = rv::LookUpFile(
+            "b.2", "Title", "Artist",
+            [&](const rv::SearchRequest&) {
+                REQUIRE(asked < replies.size());
+                return replies[asked++];
+            },
+            [&](const std::vector<rv::Song>& songs) { seen += songs.size(); });
+        CHECK(asked == asks);
+        return lookup;
+    };
+
+    // found: no more is asked, and everything the reply had is passed on
+    rv::Lookup lookup = look_up({none, has}, 2);
+    REQUIRE(lookup.song);
+    CHECK(lookup.song->title == "Found");
+    CHECK(lookup.answered);
+    CHECK(seen == 2);
+
+    // every search answered, and none has it
+    lookup = look_up({none, none, none}, 3);
+    CHECK_FALSE(lookup.song);
+    CHECK(lookup.answered);
+
+    // no answer, at first or partway, or a page that isn't the API's
+    CHECK_FALSE(look_up({std::nullopt}, 1).answered);
+    CHECK_FALSE(look_up({none, std::nullopt}, 2).answered);
+    CHECK_FALSE(look_up({"<html>Cloudflare</html>"}, 1).answered);
+
+    // a title too short to search for: on to the artist's songs
+    lookup = look_up({too_short, has}, 2);
+    CHECK(lookup.song);
+}
+
+TEST_CASE("requests: RhythmVerse is asked again after longer and longer") {
+    CHECK(LookUpAgainMs(1) == 30'000);  // the next poll
+    CHECK(LookUpAgainMs(2) == 60'000);
+    CHECK(LookUpAgainMs(5) == 480'000);
+    CHECK(LookUpAgainMs(7) == 1'800'000);
+    CHECK(LookUpAgainMs(1000) == 1'800'000);
+    CHECK(LookUpAgainMs(0) == 30'000);
+}

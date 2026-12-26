@@ -96,6 +96,8 @@ struct Progress {
     int64_t retry_at_ms = 0;
     int64_t received = 0;
     int64_t total = 0;
+    // RhythmVerse has yet to say what song it is: queued until it's asked again
+    bool look_up = false;
 };
 
 struct Pairing {
@@ -132,6 +134,9 @@ struct State_ {
     Cursor cursor;
     bool cursor_loaded = false;
     std::map<int64_t, Progress> progress;
+    // RhythmVerse not answering: how many times in a row, and when to ask again
+    int look_up_failures = 0;
+    int64_t look_up_at_ms = 0;
 
     std::vector<int32_t> library_ids;
     std::vector<LibrarySong> library;
@@ -633,6 +638,7 @@ State StateOf(rhythmverse::QueueResult result) {
     using rhythmverse::QueueResult;
     switch (result) {
         case QueueResult::kQueued: return State::kQueued;
+        case QueueResult::kUnreachable: return State::kQueued;  // asked again (LookUpAgainMs)
         case QueueResult::kHave: return State::kHave;
         case QueueResult::kNotHosted: return State::kNotHosted;
         case QueueResult::kNoFolder: return State::kNoFolder;
@@ -642,8 +648,21 @@ State StateOf(rhythmverse::QueueResult result) {
     return State::kFailed;
 }
 
-// a request taken from the bot, or one picked up again at the start
+// A request taken from the bot, one picked up again at the start, or one
+// RhythmVerse didn't answer for. Its place in the state is the caller's to
+// give, but that it's to be looked up again is noted here: while RhythmVerse
+// isn't answering, no more are looked up until it's time to ask again.
 Active Take(Active a) {
+    auto& state = TheState();
+    {
+        std::lock_guard lock(state.mutex);
+        Progress& p = state.progress[a.id];
+        p.look_up = NowMs() < state.look_up_at_ms;
+        if (p.look_up) {
+            a.state = State::kQueued;
+            return a;
+        }
+    }
     if (!rhythmverse::ValidFileId(a.file_id)) {
         a.state = State::kFailed;
         a.error = "not a RhythmVerse file ID";
@@ -652,6 +671,19 @@ Active Take(Active a) {
     const rhythmverse::SongHint hint{a.title, a.artist};
     const rhythmverse::QueueResult result = rhythmverse::QueueDownload(a.file_id, false, &hint);
     a.state = StateOf(result);
+    if (result == rhythmverse::QueueResult::kUnreachable) {
+        std::lock_guard lock(state.mutex);
+        state.progress[a.id].look_up = true;
+        const int64_t wait = LookUpAgainMs(++state.look_up_failures);
+        state.look_up_at_ms = NowMs() + wait;
+        REXLOG_WARN("Song requests: request {} ({} - {}): RhythmVerse didn't answer, asking again in {} s",
+                    a.id, a.artist, a.title, wait / 1000);
+        return a;
+    }
+    {
+        std::lock_guard lock(state.mutex);
+        state.look_up_failures = 0;
+    }
     if (result == rhythmverse::QueueResult::kUnknown) a.error = "RhythmVerse doesn't list this song";
     REXLOG_INFO("Song requests: request {} ({} - {}): {}", a.id, a.artist, a.title, StateName(a.state));
     return a;
@@ -746,11 +778,14 @@ void PollOnce() {
     {
         std::lock_guard lock(state.mutex);
         CursorFor(state, bot_id, state.bot_name);
-        // picked up from the last run: those that hadn't finished downloading go again
+        // picked up from the last run: those that hadn't finished downloading go
+        // again, and so do those RhythmVerse didn't answer for
+        const bool look_up = NowMs() >= state.look_up_at_ms;
         for (Active& a : state.cursor.active) {
-            if (!state.progress.contains(a.id) && (a.state == State::kQueued || a.state == State::kDownloading)) {
-                resumed.push_back(a);
-            }
+            const auto known = state.progress.find(a.id);
+            const bool again = known == state.progress.end() ? a.state == State::kQueued || a.state == State::kDownloading
+                                                             : look_up && known->second.look_up;
+            if (again) resumed.push_back(a);
             state.progress.try_emplace(a.id);
         }
     }
