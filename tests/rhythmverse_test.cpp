@@ -160,6 +160,23 @@ TEST_CASE("a zipped upload is one whatever type its flag comes as") {
     CHECK(result->songs[2].download_url.empty());
 }
 
+TEST_CASE("a zipped upload RhythmVerse doesn't flag as one is told by its name") {
+    // as RhythmVerse gives them
+    const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
+        {"data":{},"file":{"file_id":"5b560d5d191b41.18158835","file_name":"Izanami Toubatsu.zip","zippata":0,
+         "download_url":"/download_file/ghostbyob/5b560d5d191b41.18158835/Izanami Toubatsu.zip"}},
+        {"data":{},"file":{"file_id":"57cb8baf998564.61681065","file_name":"Guren no Yumiya.rar","zippata":0,
+         "download_url":"/download_file/ghostbyob/57cb8baf998564.61681065/Guren no Yumiya.rar"}},
+        {"data":{},"file":{"file_id":"a3","file_name":"zipper_v1c_rb3con","zippata":0,
+         "download_url":"/download_file/u/a3/zipper_v1c_rb3con"}}]}})json");
+    REQUIRE(result);
+    REQUIRE(result->songs.size() == 3);
+    CHECK(result->songs[0].download_url.empty());
+    CHECK(result->songs[0].host == "rhythmverse.co");  // the page says it's zipped
+    CHECK(result->songs[1].download_url.empty());
+    CHECK(result->songs[2].download_url == "https://rhythmverse.co/download_file/u/a3/zipper_v1c_rb3con");
+}
+
 TEST_CASE("a download link's spaces are escaped, and its own escapes kept") {
     const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
         {"data":{},"file":{"file_id":"1143105492b84e8e8b738f76b8564b1a","zippata":0,
@@ -186,6 +203,17 @@ TEST_CASE("replies that aren't a successful search fail") {
     REQUIRE(none);
     CHECK(none->songs.empty());
     CHECK(none->total == 0);
+}
+
+TEST_CASE("a search RhythmVerse turns down gives its reason") {
+    // its reply (a 200) to a search for "U2"
+    constexpr std::string_view kShort =
+        R"({"status":"error","error":{"message":"You need to provide a text at least 3 characters long"}})";
+    CHECK(!ParseSearch(kShort));
+    CHECK(SearchError(kShort) == "You need to provide a text at least 3 characters long");
+    CHECK(SearchError(R"({"status":"error"})").empty());
+    CHECK(SearchError(R"({"status":"success","data":{"songs":[]}})").empty());
+    CHECK(SearchError("<html>Cloudflare</html>").empty());
 }
 
 TEST_CASE("custom_id is the song ID the game gives the song") {

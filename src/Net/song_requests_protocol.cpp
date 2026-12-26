@@ -168,6 +168,12 @@ bool Finished(State state) {
     return state != State::kQueued && state != State::kDownloading && state != State::kDone;
 }
 
+int64_t LookUpAgainMs(int failures) {
+    constexpr int64_t kFirst = 30 * 1000;
+    constexpr int64_t kMost = 30 * 60 * 1000;
+    return std::min(kFirst << std::clamp(failures - 1, 0, 10), kMost);
+}
+
 std::string StatusUrl(std::string_view server, int64_t id) {
     return Join(server, "/api/v1/requests/" + std::to_string(id) + "/status");
 }

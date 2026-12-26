@@ -107,6 +107,11 @@ std::optional<State> StateFromName(std::string_view name);
 // nothing more happens to a request in this state
 bool Finished(State state);
 
+// RhythmVerse didn't answer when requests were looked up on it: how long to
+// leave it before asking again, by how many times in a row it hasn't. From half
+// a minute (so the next poll, for a network that's still coming up) to 30.
+int64_t LookUpAgainMs(int failures);
+
 // <server>/api/v1/requests/<id>/status
 std::string StatusUrl(std::string_view server, int64_t id);
 // {"state", "received", "total", "error"}

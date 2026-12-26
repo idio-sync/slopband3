@@ -78,6 +78,12 @@ std::optional<PackageHeader> ParsePackageHeader(std::span<const uint8_t> bytes);
 std::optional<Package> ReadPackage(const std::filesystem::path& path,
                                    std::span<const uint32_t> title_ids);
 
+// Every file in folder and its subfolders, as the file system lists them.
+// `problems` gets one line per folder that couldn't be listed, naming it; the
+// rest is still listed. Symlinks to folders and junctions aren't followed.
+std::vector<std::filesystem::directory_entry> ListFiles(const std::filesystem::path& folder,
+                                                        std::vector<std::string>& problems);
+
 // every package for one of title_ids in folders and their subfolders (but not
 // those set aside, IsSetAside, after pending updates are put in place), one
 // per content ID (the first found, in the folders' order); the folders are scanned

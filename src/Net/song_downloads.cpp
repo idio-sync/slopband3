@@ -5,9 +5,7 @@
 #include <chrono>
 #include <deque>
 #include <iterator>
-#include <fstream>
 #include <mutex>
-#include <sstream>
 #include <span>
 #include <thread>
 #include <unordered_map>
@@ -18,6 +16,7 @@
 #include "src/config.h"
 #include "src/paths.h"
 #include "src/settings.h"
+#include "download_records.h"
 #include "file_hosts.h"
 #include "web_client.h"
 
@@ -62,10 +61,8 @@ struct State {
     std::set<fs::path> paths;  // the same files' paths
     std::chrono::steady_clock::time_point files_time;
     bool files_stale = true;
-    // rhythmverse.json's, read when first needed (mutex held)
-    DownloadRecords records;
-    CheckState check;
-    bool records_loaded = false;
+    // rhythmverse.json's; it has a lock of its own, never taken with mutex held
+    RecordsStore records{[](const std::string& what) { REXLOG_WARN("RhythmVerse: {}", what); }};
     // the update check: its thread running, asking RhythmVerse, asked for on
     // the page, and why the last one failed
     bool check_thread = false;
@@ -97,121 +94,18 @@ std::string CheckPackage(std::string_view first) {
     return {};
 }
 
-fs::path RecordsPath() { return DownloadFolder() / "rhythmverse.json"; }
-
 int64_t NowSeconds() {
     return std::chrono::duration_cast<std::chrono::seconds>(
                std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
 
-// rhythmverse.json as written (FormatRecords); the state's mutex not held,
-// since the folder may be on a slow drive. Writes go one at a time.
-void WriteRecords(const std::string& text) {
-    static std::mutex write_mutex;
-    std::lock_guard lock(write_mutex);
-    const fs::path path = RecordsPath();
-    fs::path temp = path;
-    temp += content::kPartialSuffix;
-    {
-        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
-        file << text;
-        if (!file) {
-            REXLOG_WARN("RhythmVerse: couldn't write {}", rex::path_to_utf8(temp));
-            return;
-        }
-    }
-    std::error_code ec;
-    fs::rename(temp, path, ec);
-    if (ec) REXLOG_WARN("RhythmVerse: couldn't write {}: {}", rex::path_to_utf8(path), ec.message());
-}
-
-// The records, read from rhythmverse.json the first time; the state's mutex
-// not held. An update that was waiting is the version downloaded once it's
-// in place (the content scan puts it there, maybe after the first read).
-DownloadRecords CurrentRecords() {
-    auto& state = TheState();
-    const fs::path folder = DownloadFolder();
-    if (folder.empty()) return {};
-    bool loaded;
-    {
-        std::lock_guard lock(state.mutex);
-        loaded = state.records_loaded;
-    }
-    if (!loaded) {
-        std::string text;
-        if (std::ifstream file(RecordsPath(), std::ios::binary); file) {
-            std::ostringstream stream;
-            stream << file.rdbuf();
-            text = stream.str();
-        }
-        DownloadRecords read = ParseRecords(text);
-        // a record from before band3 kept when it downloaded: its file's time
-        bool filled = false;
-        for (auto& [file_id, record] : read) {
-            if (record.downloaded) continue;
-            std::error_code ec;
-            const auto time = fs::last_write_time(folder / rex::to_path(record.file_name), ec);
-            if (ec) continue;
-#ifdef _LIBCPP_VERSION
-            // libc++ (macOS's) has no clock_cast; its file_clock converts itself
-            const auto system_time = std::chrono::file_clock::to_sys(time);
-#else
-            const auto system_time = std::chrono::clock_cast<std::chrono::system_clock>(time);
-#endif
-            record.downloaded =
-                std::chrono::duration_cast<std::chrono::seconds>(system_time.time_since_epoch()).count();
-            filled = true;
-        }
-        std::string written;
-        {
-            std::lock_guard lock(state.mutex);
-            if (!state.records_loaded) {
-                // a download that finished meanwhile is newer than the file
-                for (auto& [id, record] : state.records) read.insert_or_assign(id, record);
-                state.records = std::move(read);
-                state.check = ParseCheckState(text);
-                state.records_loaded = true;
-                if (filled) written = FormatRecords(state.records, state.check);
-            }
-        }
-        if (!written.empty()) WriteRecords(written);
-    }
-    DownloadRecords records;
-    {
-        std::lock_guard lock(state.mutex);
-        records = state.records;
-    }
-    std::vector<std::string> in_place;
-    for (const auto& [file_id, record] : records) {
-        if (record.pending_hash.empty()) continue;
-        std::error_code ec;
-        const fs::path file = folder / rex::to_path(record.file_name);
-        fs::path pending = file;
-        pending += content::kPendingSuffix;
-        if (!fs::exists(pending, ec) && fs::exists(file, ec)) in_place.push_back(file_id);
-    }
-    if (in_place.empty()) return records;
-    std::string text;
-    {
-        std::lock_guard lock(state.mutex);
-        for (const auto& file_id : in_place) {
-            auto it = state.records.find(file_id);
-            if (it == state.records.end() || it->second.pending_hash.empty()) continue;
-            it->second.hash = std::move(it->second.pending_hash);
-            it->second.pending_hash.clear();
-        }
-        records = state.records;
-        text = FormatRecords(state.records, state.check);
-    }
-    WriteRecords(text);
-    return records;
-}
-
 // downloads left half done by a band3 that didn't close normally
 void RemovePartials(const fs::path& folder) {
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(folder, ec)) {
+        // rhythmverse.json's isn't a download: another thread may be writing it
+        if (entry.path().stem() == fs::path(kRecordsFile)) continue;
         if (entry.path().extension() == fs::path(content::kPartialSuffix)) {
             fs::remove(entry.path(), ec);
         }
@@ -274,7 +168,7 @@ void Work() {
     };
     while (true) {
         // first, outside the lock: it may read the download folder
-        const DownloadRecords records = CurrentRecords();
+        const DownloadRecords records = state.records.Current(folder);
         Song song;
         bool update = false;
         // an update goes beside the file it's for, which the game may have
@@ -311,17 +205,15 @@ void Work() {
             std::lock_guard lock(state.files_mutex);
             state.files_stale = true;
         }
-        std::string records_text;
-        {
-            std::lock_guard lock(state.mutex);
-            if (error.empty()) {
-                // what was downloaded, to tell when there's a newer version
+        if (error.empty()) {
+            // what was downloaded, to tell when there's a newer version
+            state.records.Change(folder, [&](DownloadRecords& kept, CheckState&) {
                 if (update) {
-                    DownloadRecord& record = state.records[song.file_id];
+                    DownloadRecord& record = kept[song.file_id];
                     record.pending_hash = VersionOf(song);
                     record.latest = song;
                 } else {
-                    state.records[song.file_id] = {
+                    kept[song.file_id] = {
                         .file_name = rex::path_to_utf8(path.filename()),
                         .hash = VersionOf(song),
                         .pending_hash = {},
@@ -329,14 +221,16 @@ void Work() {
                         .latest = song,
                     };
                 }
-                records_text = FormatRecords(state.records, state.check);
-            }
+                return true;
+            });
+        }
+        {
+            std::lock_guard lock(state.mutex);
             if (Download* d = FindDownload(state, song.file_id)) {
                 d->state = error.empty() ? Download::State::kDone : Download::State::kFailed;
                 d->error = error;
             }
         }
-        if (!records_text.empty()) WriteRecords(records_text);
         // for the game to take it in (live_content.h); an update waits for the
         // next launch
         if (error.empty() && !update) {
@@ -371,23 +265,21 @@ bool Wait(std::chrono::seconds time, bool until_asked) {
 // failed, or neither when there was nothing to ask
 void EndCheck(const std::optional<CheckState>& check, const std::string& error) {
     auto& state = TheState();
-    std::string text;
     size_t updates = 0;
+    state.records.Change(DownloadFolder(), [&](DownloadRecords& records, CheckState& kept) {
+        if (check) kept = *check;
+        for (const auto& [file_id, record] : records) {
+            if (RecordUpdate(file_id, records) == UpdateState::kAvailable) updates++;
+        }
+        return check.has_value();
+    });
     {
         std::lock_guard lock(state.mutex);
         state.check_thread = false;
         state.checking = false;
         state.check_asked = false;
         state.check_error = error;
-        if (check) {
-            state.check = *check;
-            text = FormatRecords(state.records, state.check);
-        }
-        for (const auto& [file_id, record] : state.records) {
-            if (RecordUpdate(file_id, state.records) == UpdateState::kAvailable) updates++;
-        }
     }
-    if (!text.empty()) WriteRecords(text);
     if (!error.empty()) {
         REXLOG_WARN("RhythmVerse: couldn't check for updates: {}", error);
     } else if (check) {
@@ -409,12 +301,9 @@ void CheckWork() {
         std::lock_guard lock(state.mutex);
         asked = state.check_asked;
     }
-    const DownloadRecords records = CurrentRecords();
-    CheckState check;
-    {
-        std::lock_guard lock(state.mutex);
-        check = state.check;
-    }
+    const fs::path folder = DownloadFolder();
+    const DownloadRecords records = state.records.Current(folder);
+    const CheckState check = state.records.Check();
     const auto stop = FeedStop(records, check);
     if (!stop || (!asked && check.at && NowSeconds() - check.at < kCheckInterval)) {
         return EndCheck(std::nullopt, {});
@@ -436,12 +325,9 @@ void CheckWork() {
         const auto result = ParseSearch(reply.body);
         if (!result) return EndCheck(std::nullopt, "RhythmVerse's reply wasn't one band3 can read");
         for (const Song& song : result->songs) newest = std::max(newest, song.updated);
-        std::string text;
-        {
-            std::lock_guard lock(state.mutex);
-            if (NoteLatest(state.records, result->songs)) text = FormatRecords(state.records, state.check);
-        }
-        if (!text.empty()) WriteRecords(text);
+        state.records.Change(folder, [&](DownloadRecords& kept, CheckState&) {
+            return NoteLatest(kept, result->songs);
+        });
         if (FeedReachedBack(result->songs, *stop) || int64_t{page} * request.page_size >= result->total) {
             break;
         }
@@ -461,35 +347,31 @@ bool Known(std::string_view file_id) {
 
 // An upload no search has found, looked for as LookupSearches says: the
 // requests go one at a time across band3, kCheckPause apart, as RhythmVerse's
-// API isn't band3's to load. nullopt when none of them has it, or RhythmVerse
-// didn't answer.
-std::optional<Song> LookUp(std::string_view file_id, const SongHint& hint) {
+// API isn't band3's to load
+Lookup LookUp(std::string_view file_id, const SongHint& hint) {
     static std::mutex lookup_mutex;
     static std::chrono::steady_clock::time_point last{};
     std::lock_guard lock(lookup_mutex);
-    for (const SearchRequest& request : LookupSearches(hint.title, hint.artist)) {
+    const auto ask = [&](const SearchRequest& request) -> std::optional<std::string> {
         const auto wait = last + kCheckPause - std::chrono::steady_clock::now();
         if (wait > std::chrono::steady_clock::duration::zero()) std::this_thread::sleep_for(wait);
         if (TheState().stopping) return std::nullopt;
-        const web::Reply reply = web::PostForm(request.url, request.form);
+        web::Reply reply = web::PostForm(request.url, request.form);
         last = std::chrono::steady_clock::now();
-        if (!reply.error.empty() || reply.status != 200) {
-            REXLOG_WARN("RhythmVerse: couldn't look up {}: {}", file_id,
-                        reply.error.empty() ? "it answered " + std::to_string(reply.status) : reply.error);
-            return std::nullopt;
-        }
-        const auto result = ParseSearch(reply.body);
-        if (!result) continue;
-        // what's found is worth keeping: the next request may be for one of them
-        Remember(result->songs);
-        if (const Song* song = FindFile(*result, file_id)) {
-            REXLOG_INFO("RhythmVerse: found {} ({} - {})", file_id, song->artist, song->title);
-            return *song;
-        }
+        if (reply.error.empty() && reply.status == 200) return std::move(reply.body);
+        REXLOG_WARN("RhythmVerse: couldn't look up {}: {}", file_id,
+                    reply.error.empty() ? "it answered " + std::to_string(reply.status) : reply.error);
+        return std::nullopt;
+    };
+    // what's found is worth keeping: the next request may be for one of them
+    const Lookup lookup = LookUpFile(file_id, hint.title, hint.artist, ask, Remember);
+    if (lookup.song) {
+        REXLOG_INFO("RhythmVerse: found {} ({} - {})", file_id, lookup.song->artist, lookup.song->title);
+    } else if (lookup.answered) {
+        REXLOG_WARN("RhythmVerse: found nothing with the file ID {} ({} - {})", file_id, hint.artist,
+                    hint.title);
     }
-    REXLOG_WARN("RhythmVerse: found nothing with the file ID {} ({} - {})", file_id, hint.artist,
-                hint.title);
-    return std::nullopt;
+    return lookup;
 }
 
 }
@@ -525,13 +407,16 @@ void Remember(const std::vector<Song>& songs) {
 QueueResult QueueDownload(std::string_view file_id, bool update, const SongHint* hint) {
     if (!ValidFileId(file_id)) return QueueResult::kUnknown;
     if (hint && !update && !Known(file_id)) {
-        if (auto song = LookUp(file_id, *hint)) Remember({*song});
+        const Lookup lookup = LookUp(file_id, *hint);
+        if (!lookup.answered) return QueueResult::kUnreachable;
+        // again, in case so many were found that it was forgotten
+        if (lookup.song) Remember({*lookup.song});
     }
     const fs::path folder = DownloadFolder();
     // listed before the lock: the folders may be on a slow drive
     LocalSongs local;
     local.files = LocalFiles();
-    local.records = CurrentRecords();
+    local.records = TheState().records.Current(folder);
 
     auto& state = TheState();
     std::lock_guard lock(state.mutex);
@@ -578,18 +463,12 @@ QueueResult QueueDownload(std::string_view file_id, bool update, const SongHint*
     return QueueResult::kQueued;
 }
 
-DownloadRecords Records() { return CurrentRecords(); }
+DownloadRecords Records() { return TheState().records.Current(DownloadFolder()); }
 
 void NoteSeen(const std::vector<Song>& songs) {
-    // read first, so a record noted here isn't taken for one newer than the file's
-    CurrentRecords();
-    auto& state = TheState();
-    std::string text;
-    {
-        std::lock_guard lock(state.mutex);
-        if (NoteLatest(state.records, songs)) text = FormatRecords(state.records, state.check);
-    }
-    if (!text.empty()) WriteRecords(text);
+    TheState().records.Change(DownloadFolder(), [&](DownloadRecords& records, CheckState&) {
+        return NoteLatest(records, songs);
+    });
 }
 
 void CheckForUpdates(bool at_launch) {
@@ -603,8 +482,9 @@ void CheckForUpdates(bool at_launch) {
 
 UpdateCheckStatus CheckStatus() {
     auto& state = TheState();
+    const int64_t checked = state.records.Check().at;
     std::lock_guard lock(state.mutex);
-    return {state.checking, state.check.at, state.check_error};
+    return {state.checking, checked, state.check_error};
 }
 
 std::vector<Download> Downloads() {
@@ -621,21 +501,27 @@ std::set<std::pair<std::string, int64_t>> LocalFiles() {
 
     std::set<std::pair<std::string, int64_t>> files;
     std::set<fs::path> paths;
+    std::vector<std::string> problems;
     for (const auto& entry : paths::SplitList(REXCVAR_GET(content_folders))) {
+        const fs::path folder = paths::Resolve(entry, IniAnchor());
         std::error_code ec;
-        // as the content scan does: symlinks and junctions aren't followed
-        fs::recursive_directory_iterator it(paths::Resolve(entry, IniAnchor()),
-                                            fs::directory_options::skip_permission_denied, ec);
-        for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            std::error_code file_ec;
-            if (!it->is_regular_file(file_ec)) continue;
-            if (content::IsSetAside(it->path())) continue;
-            const uintmax_t size = it->file_size(file_ec);
-            if (file_ec) continue;
-            files.emplace(LowerAscii(rex::path_to_utf8(it->path().filename())),
+        if (!fs::is_directory(folder, ec)) continue;
+        for (const fs::directory_entry& file : content::ListFiles(folder, problems)) {
+            if (content::IsSetAside(file.path())) continue;
+            const uintmax_t size = file.file_size(ec);
+            if (ec) continue;
+            files.emplace(LowerAscii(rex::path_to_utf8(file.path().filename())),
                           static_cast<int64_t>(size));
-            paths.insert(it->path());
+            paths.insert(file.path());
         }
+    }
+    // a folder that couldn't be listed this time may still have what the last
+    // listing had, which mustn't be downloaded again: that stays until every
+    // folder can be
+    if (!problems.empty()) {
+        for (const std::string& problem : problems) REXLOG_WARN("RhythmVerse: couldn't list {}", problem);
+        files.insert(state.files.begin(), state.files.end());
+        paths.insert(state.paths.begin(), state.paths.end());
     }
     // files copied in by hand (or, at the first listing, since the content
     // scan): the game takes in packages among them (live_content.h), which

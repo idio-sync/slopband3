@@ -53,8 +53,7 @@ std::vector<Package> ReadPackages(const std::vector<fs::path>& files, std::span<
     return packages;
 }
 
-// one folder and its subfolders, listed a folder at a time: recursive_directory_iterator
-// ends at its first error, which would lose the rest of the folder
+// one folder and its subfolders
 FolderScan ScanFolder(const fs::path& folder, std::span<const uint32_t> title_ids) {
     FolderScan out;
     std::error_code ec;
@@ -62,47 +61,15 @@ FolderScan ScanFolder(const fs::path& folder, std::span<const uint32_t> title_id
         out.problems.push_back("no folder " + Utf8(folder));
         return out;
     }
-    std::vector<fs::directory_iterator> listing;  // the folders being listed, innermost last
-    std::vector<fs::path> files;  // the rest, whose headers are read after the walk
-    auto enter = [&](const fs::path& dir) {
-        std::error_code error;
-        fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, error);
-        if (error) {
-            out.problems.push_back(Utf8(dir) + ": " + error.message());
-        } else {
-            listing.push_back(std::move(it));
-        }
-    };
-    enter(folder);
-    while (!listing.empty()) {
-        auto& it = listing.back();
-        if (it == fs::directory_iterator()) {
-            listing.pop_back();
-            continue;
-        }
-        const fs::directory_entry entry = *it;
-        it.increment(ec);
-        if (ec) {
-            // the rest of this folder can't be listed; an iterator that failed
-            // may not have moved, so it's dropped rather than tried again
-            out.problems.push_back(Utf8(entry.path().parent_path()) + ": " + ec.message());
-            listing.pop_back();
-        }
-        // a symlink or junction isn't followed into, as recursive_directory_iterator doesn't
-        if (entry.symlink_status(ec).type() == fs::file_type::directory) {
-            enter(entry.path());
-            continue;
-        }
-        if (!entry.is_regular_file(ec)) continue;
+    std::vector<fs::path> files;  // those whose headers are read after the walk
+    for (const fs::directory_entry& entry : ListFiles(folder, out.problems)) {
         if (entry.path().extension() == fs::path(kPendingSuffix)) {
             out.pending.push_back(entry.path());
-            continue;
-        }
-        if (entry.path().extension() == fs::path(kSetAsideRequestSuffix)) {
+        } else if (entry.path().extension() == fs::path(kSetAsideRequestSuffix)) {
             out.set_aside.push_back(entry.path());
-            continue;
+        } else {
+            files.push_back(entry.path());
         }
-        files.push_back(entry.path());
     }
     out.packages = ReadPackages(files, title_ids);
     return out;
@@ -142,6 +109,46 @@ void ApplyRequests(std::vector<FolderScan>& scans, std::span<const uint32_t> tit
     }
 }
 
+}
+
+// listed a folder at a time: recursive_directory_iterator ends at its first
+// error, which would lose the rest of the folder
+std::vector<fs::directory_entry> ListFiles(const fs::path& folder, std::vector<std::string>& problems) {
+    std::vector<fs::directory_entry> files;
+    std::error_code ec;
+    std::vector<fs::directory_iterator> listing;  // the folders being listed, innermost last
+    auto enter = [&](const fs::path& dir) {
+        std::error_code error;
+        fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, error);
+        if (error) {
+            problems.push_back(Utf8(dir) + ": " + error.message());
+        } else {
+            listing.push_back(std::move(it));
+        }
+    };
+    enter(folder);
+    while (!listing.empty()) {
+        auto& it = listing.back();
+        if (it == fs::directory_iterator()) {
+            listing.pop_back();
+            continue;
+        }
+        const fs::directory_entry entry = *it;
+        it.increment(ec);
+        if (ec) {
+            // the rest of this folder can't be listed; an iterator that failed
+            // may not have moved, so it's dropped rather than tried again
+            problems.push_back(Utf8(entry.path().parent_path()) + ": " + ec.message());
+            listing.pop_back();
+        }
+        // a symlink or junction isn't followed into, as recursive_directory_iterator doesn't
+        if (entry.symlink_status(ec).type() == fs::file_type::directory) {
+            enter(entry.path());
+        } else if (entry.is_regular_file(ec)) {
+            files.push_back(entry);
+        }
+    }
+    return files;
 }
 
 std::optional<PackageHeader> ParsePackageHeader(std::span<const uint8_t> b) {

@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
-#include <deque>
 #include <map>
 #include <set>
 #include <atomic>
@@ -10,7 +9,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <fmt/format.h>
 #include <rex/filesystem.h>
 #include <rex/filesystem/vfs.h>
@@ -22,6 +20,7 @@
 #include "src/settings.h"
 #include "clonehero_import.h"
 #include "content_import.h"
+#include "package_list.h"
 #include "stfs_device.h"
 
 namespace band3::content {
@@ -35,14 +34,8 @@ struct Scan {
     std::condition_variable cv;
     bool done = false;
     bool late = false;  // the listings' wait ran out first
-    // only ever added to, so pointers to them (by_id, FindLivePackage's) stay good
-    std::deque<Package> packages;
-    // packages by content ID (upper-case hex, as the headers give it)
-    std::unordered_map<std::string, const Package*> by_id;
-    // the packages' files, so a file already listed isn't read again
-    std::set<std::filesystem::path> paths;
-    // copies of listed packages, left out
-    std::vector<DroppedPackage> dropped;
+    // only ever added to once done, so FindLivePackage's pointers stay good
+    PackageList list;
 };
 
 Scan& TheScan() {
@@ -92,15 +85,9 @@ void Finish(std::vector<Package> packages, std::vector<DroppedPackage> dropped) 
     bool late;
     {
         std::lock_guard lock(scan.mutex);
-        scan.dropped = std::move(dropped);
-        scan.packages.assign(std::make_move_iterator(packages.begin()),
-                             std::make_move_iterator(packages.end()));
-        for (const auto& package : scan.packages) {
-            scan.by_id[package.header.content_id] = &package;
-            scan.paths.insert(package.path);
-        }
+        scan.list.Assign(std::move(packages), std::move(dropped));
         scan.done = true;
-        late = scan.late && !scan.packages.empty();
+        late = scan.late && !scan.list.packages().empty();
     }
     scan.cv.notify_all();
     // a listing gave the game none while the scan ran: it lists them again now
@@ -220,7 +207,7 @@ std::vector<Package> LivePackages() {
     auto& scan = TheScan();
     std::unique_lock lock(scan.mutex);
     if (scan.cv.wait_until(lock, deadline, [&] { return scan.done; })) {
-        return std::vector<Package>(scan.packages.begin(), scan.packages.end());
+        return {scan.list.packages().begin(), scan.list.packages().end()};
     }
     if (!scan.late) {
         scan.late = true;
@@ -239,15 +226,14 @@ bool LiveContentScanned() {
 std::vector<DroppedPackage> DroppedPackages() {
     auto& scan = TheScan();
     std::lock_guard lock(scan.mutex);
-    return scan.dropped;
+    return scan.list.dropped();
 }
 
 const Package* FindLivePackage(std::string_view file_name) {
     auto& scan = TheScan();
     std::lock_guard lock(scan.mutex);
     if (!scan.done) return nullptr;
-    auto it = scan.by_id.find(Upper(file_name));
-    return it == scan.by_id.end() ? nullptr : it->second;
+    return scan.list.Find(Upper(file_name));
 }
 
 size_t AddLivePackages(const std::vector<std::filesystem::path>& files) {
@@ -262,25 +248,18 @@ size_t AddLivePackages(const std::vector<std::filesystem::path>& files) {
     for (const auto& file : files) {
         {
             std::lock_guard lock(scan.mutex);
-            if (scan.paths.contains(file)) continue;
+            if (scan.list.Knows(file)) continue;
         }
         if (auto package = ReadPackage(file, kRb3TitleIds)) found.push_back(std::move(*package));
     }
     size_t added = 0;
     {
         std::lock_guard lock(scan.mutex);
-        for (auto& package : found) {
-            scan.paths.insert(package.path);
-            // another file of a package already listed (a copy, or a newer
-            // version): the game reads the one it has until the next launch
-            if (const auto it = scan.by_id.find(package.header.content_id); it != scan.by_id.end()) {
-                scan.dropped.push_back({package.path, it->second->path});
-                continue;
-            }
-            REXLOG_INFO("content: found {} ({})", rex::path_to_utf8(package.path),
-                        package.header.content_id);
-            scan.packages.push_back(std::move(package));
-            scan.by_id[scan.packages.back().header.content_id] = &scan.packages.back();
+        // Another file of a package already listed (a copy, or a newer version)
+        // is left out: the game reads the one it has until the next launch
+        for (const Package* package : scan.list.Add(std::move(found))) {
+            REXLOG_INFO("content: found {} ({})", rex::path_to_utf8(package->path),
+                        package->header.content_id);
             added++;
         }
     }
