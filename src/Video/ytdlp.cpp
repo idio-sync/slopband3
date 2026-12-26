@@ -190,6 +190,26 @@ bool JsRuntimeOnPath(std::string_view path) {
     return FindJsRuntime(folders).has_value();
 }
 
+bool AskedOnce::Get(const std::string& path, const std::function<std::optional<bool>()>& ask) {
+    int forgotten = 0;
+    {
+        std::lock_guard lock(mutex_);
+        if (kept_ && kept_->first == path) return kept_->second;
+        forgotten = forgotten_;
+    }
+    // not with the lock held: it runs yt-dlp
+    const std::optional<bool> answer = ask();
+    std::lock_guard lock(mutex_);
+    if (answer && forgotten == forgotten_) kept_ = {path, *answer};
+    return answer.value_or(false);
+}
+
+void AskedOnce::Forget() {
+    std::lock_guard lock(mutex_);
+    kept_.reset();
+    forgotten_++;
+}
+
 std::optional<Progress> ParseProgress(std::string_view line) {
     if (!line.starts_with(kProgress)) return std::nullopt;
     line.remove_prefix(kProgress.size());
@@ -305,14 +325,15 @@ std::optional<std::string> YtDlp::Version(std::string& error) const {
     return version;
 }
 
-bool YtDlp::Supports(std::string_view option) const {
+std::optional<bool> YtDlp::Supports(std::string_view option) const {
     bool found = false;
     std::string error;
-    Run({"--help"}, false,
-        [&](std::string_view line) {
-            if (line.find(option) != std::string_view::npos) found = true;
-        },
-        error, nullptr);
+    if (!Run({"--help"}, false,
+             [&](std::string_view line) {
+                 if (line.find(option) != std::string_view::npos) found = true;
+             },
+             error, nullptr))
+        return std::nullopt;
     return found;
 }
 

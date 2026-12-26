@@ -56,6 +56,9 @@ struct VideoFile {
     // video_rate: the video's seconds a second of the song, for a soundtrack
     // at another speed (SegmentMap::rate); 1 without it
     double rate = 1.0;
+    // the song's length in seconds, from the game (SetMusicVideoSong), not the
+    // .ini; 0 not known
+    double song_seconds = 0.0;
 };
 
 // "61500:4100, 143000:gap": each part's start in the song and its offset (or
@@ -128,6 +131,12 @@ bool SplitMap(const SegmentMap& map, double& start, std::vector<VideoSegment>& l
 // a match (sync_align.h's MatchSong) as the .ini's: a sure map's parts, else
 // its first offset alone, which takes any video_segments and video_rate out
 bool WriteMatch(const std::filesystem::path& video, const Match& match);
+// the match's result saved (sync_cache.h's ResultPath), with the parts
+// WriteMatch would write
+bool SaveMatchResult(const std::filesystem::path& video, const Match& match);
+// Whether an .ini's offset was set, or its parts changed, by hand: it has one,
+// and not what the last result (sync_cache.h's) had written there
+bool SyncSetByHand(std::string_view ini, const std::optional<SyncResult>& last);
 // the video's .ini's text; "" without one
 std::string ReadIni(const std::filesystem::path& video);
 

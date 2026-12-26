@@ -15,7 +15,7 @@
 //                              "diskfull", "netdown" and "refused" fail as
 //                              those do, "nopicture" with a full disk once the
 //                              sound's fetched; "slow" also adds to <stem>.part
-//                              as it goes
+//                              as it goes, and a full disk leaves one
 //   "onefile" in the link      (Windows) as yt-dlp.exe: this program only starts
 //                              another, which does the above, and waits for it
 
@@ -88,8 +88,17 @@ int Run(const std::vector<std::string>& args) {
                      "inappropriate for some users. Use --cookies-from-browser or --cookies\n";
         return 1;
     }
+    // what's downloaded of a file so far
+    const auto add_part = [&out] {
+        const size_t ext = out.find("%(ext)s");
+        if (ext == std::string::npos) return;
+        std::string part = out;
+        part.replace(ext, 7, "part");
+        std::ofstream(fs::path(std::u8string(part.begin(), part.end())), std::ios::app) << "x";
+    };
     if (!dump) {
         if (Has(url, "diskfull") || (Has(url, "nopicture") && format != "ba/b")) {
+            add_part();
             std::cerr << "ERROR: unable to write data: [Errno 28] No space left on device\n";
             return 1;
         }
@@ -133,11 +142,9 @@ int Run(const std::vector<std::string>& args) {
     for (int i = 1; i <= steps; i++) {
         std::cout << "band3-progress " << size * i / steps << " " << size << " NA" << std::endl;
         if (Has(url, "slow")) {
-            std::string part = out;
-            part.replace(at, 7, "part");
-            std::ofstream(fs::path(std::u8string(part.begin(), part.end())), std::ios::app) << "x";
+            add_part();
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
-        if (Has(url, "slow")) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     std::error_code ec;
     fs::copy_file(from, fs::path(std::u8string(to.begin(), to.end())),

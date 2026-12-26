@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 // Finds a music video's offset against its song by their soundtracks: each
@@ -70,6 +71,9 @@ struct SyncResult {
     double coverage = 0.0;
     // a segment map's speed (SegmentMap::rate); 1 for one offset
     double rate = 1.0;
+    // the parts after the first as the .ini has them (video_files.h's
+    // FormatSegments), set as it's saved (SaveMatchResult); none not known
+    std::optional<std::string> segments;
 };
 
 // The video envelope's offset against the song's: song frame t matches video

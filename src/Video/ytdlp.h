@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // yt-dlp, which the player supplies (music_video_ytdlp_path, else on PATH;
@@ -80,6 +82,20 @@ std::optional<JsRuntime> FindJsRuntime(const std::vector<std::filesystem::path>&
 // yt-dlp told to use that one, where it is (for one not on PATH)
 std::vector<std::string> JsRuntimeArgs(const JsRuntime& runtime);
 
+// An answer about the yt-dlp at a path, asked for once and kept while the path
+// stays the same, until Forget (it was updated). One that couldn't be had
+// (yt-dlp isn't there yet) counts as no and isn't kept. For any thread.
+class AskedOnce {
+public:
+    bool Get(const std::string& path, const std::function<std::optional<bool>()>& ask);
+    void Forget();
+
+private:
+    std::mutex mutex_;
+    std::optional<std::pair<std::string, bool>> kept_;
+    int forgotten_ = 0;  // so an answer asked for before a Forget isn't kept after it
+};
+
 // what a download prints, as the arguments above ask for it
 struct Progress {
     int64_t done = 0;
@@ -109,8 +125,9 @@ public:
     YtDlp(std::filesystem::path exe, std::vector<std::string> extra_args);
 
     std::optional<std::string> Version(std::string& error) const;
-    // whether its --help lists `option` (one newer than some yt-dlp's)
-    bool Supports(std::string_view option) const;
+    // whether its --help lists `option` (one newer than some yt-dlp's); none
+    // if it couldn't be run to ask
+    std::optional<bool> Supports(std::string_view option) const;
     std::vector<YtCandidate> Search(std::string_view query, int count, std::string& error,
                                     const std::atomic<bool>* cancel = nullptr) const;
     std::optional<YtCandidate> Info(std::string_view url, std::string& error,

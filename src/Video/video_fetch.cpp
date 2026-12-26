@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <set>
 #include <system_error>
+#include <thread>
 
 #include "src/Video/still_check.h"
 #include "src/Video/sync_cache.h"
@@ -37,15 +39,52 @@ std::string Lower(std::string s) {
     return s;
 }
 
-std::optional<fs::path> Download(const FetchSetup& s, FetchStage stage,
+// What a download that failed or was stopped left at its stem
+// (<stem>.mp4.part, .ytdl, fragments): the next starts afresh
+// (--force-overwrites), so they'd only fill the disk
+void RemoveLeftovers(const fs::path& stem) {
+    fs::path::string_type start = stem.filename().native();
+    start += fs::path::value_type('.');
+    std::error_code ec;
+    std::vector<fs::path> left;
+    fs::directory_iterator it(stem.parent_path(), ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec))
+        if (it->path().filename().native().starts_with(start)) left.push_back(it->path());
+    for (const fs::path& p : left) {
+        // Windows can keep a file a moment past the end of the program that had it
+        for (int tries = 0; tries < 10; tries++) {
+            fs::remove(p, ec);
+            if (!ec) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+}
+
+// What was left by a band3 that ended while fetching, old enough (a day) that
+// no other thread or band3 can be at it still
+void RemoveOldLeftovers(const FetchSetup& s) {
+    std::error_code ec;
+    std::vector<fs::path> old;
+    const auto before = fs::file_time_type::clock::now() - std::chrono::hours(24);
+    fs::directory_iterator it(WorkFolder(s), ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code read;
+        if (it->is_regular_file(read) && it->last_write_time(read) < before && !read) old.push_back(it->path());
+    }
+    for (const fs::path& p : old) Remove(p);
+}
+
+std::optional<fs::path> Download(const FetchSetup& s, FetchStage stage, const fs::path& stem,
                                  const std::vector<std::string>& args, std::string& error) {
     Stage(s, stage);
-    return s.ytdlp->Download(
+    std::optional<fs::path> file = s.ytdlp->Download(
         args,
         [&](const Progress& p) {
             if (p.total > 0) Stage(s, stage, std::clamp(double(p.done) / double(p.total), 0.0, 1.0));
         },
         error, s.cancel);
+    if (!file) RemoveLeftovers(stem);
+    return file;
 }
 
 // a video's sound, fetched, and its rhythm envelope
@@ -59,7 +98,7 @@ std::optional<Sound> FetchSound(const FetchSetup& s, const SongInfo& song, std::
     std::error_code ec;
     fs::create_directories(WorkFolder(s), ec);
     const fs::path stem = WorkFolder(s) / (song.shortname + "." + std::string(tag) + ".sound");
-    std::optional<fs::path> file = Download(s, FetchStage::kFetchingSound, AudioArgs(url, stem), error);
+    std::optional<fs::path> file = Download(s, FetchStage::kFetchingSound, stem, AudioArgs(url, stem), error);
     if (!file) return std::nullopt;
     Sound sound{*file, SoundtrackEnvelope(*file, kVideoSoundtrackSeconds, error)};
     if (sound.envelope.empty()) {
@@ -74,12 +113,12 @@ std::optional<fs::path> FetchPicture(const FetchSetup& s, const SongInfo& song,
                                      std::string_view url, std::string& error) {
     const fs::path stem = WorkFolder(s) / (song.shortname + ".picture");
     std::optional<fs::path> picture =
-        Download(s, FetchStage::kFetchingVideo, VideoArgs(url, stem, s.format), error);
+        Download(s, FetchStage::kFetchingVideo, stem, VideoArgs(url, stem, s.format), error);
     // the picture alone refused (YouTube's 403, now and then): the whole
     // file, picture and sound, is often there
     if (!picture && !Stopped(s)) {
         std::string again;
-        picture = Download(s, FetchStage::kFetchingVideo, VideoArgs(url, stem, s.format, true), again);
+        picture = Download(s, FetchStage::kFetchingVideo, stem, VideoArgs(url, stem, s.format, true), again);
         if (!picture) error += "; as one file: " + again;
     }
     return picture;
@@ -115,7 +154,7 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     if (!sound.envelope.empty()) SaveEnvelope(VideoEnvelopePath(video), sound.envelope, FileStamp(video));
     else Remove(VideoEnvelopePath(video));
     if (song_env) SaveEnvelope(SongEnvelopePath(video), *song_env, 0);
-    if (match) SaveResult(ResultPath(video), match->result);
+    if (match) SaveMatchResult(video, *match);
     else Remove(ResultPath(video));
     // the last video's, if it was kept
     RemoveKeptSound(video);
@@ -356,6 +395,7 @@ std::vector<IniValue> OfficialFlagValues(const OfficialVerdict& verdict) {
 }
 
 FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
+    RemoveOldLeftovers(s);
     FetchResult r;
     std::vector<float> song_env;
     std::string why;
@@ -500,7 +540,10 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         error.clear();
         std::optional<Match> matched;
         std::optional<Sound> sound = FetchSound(s, song, c.video.url, c.video.id, error);
-        if (Stopped(s)) break;
+        if (Stopped(s)) {
+            if (sound) Remove(sound->file);
+            break;
+        }
         if (!sound) {
             failed(t, error);
             continue;
@@ -523,6 +566,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         std::optional<fs::path> picture = FetchPicture(s, song, c.video.url, error);
         if (Stopped(s)) {
+            if (picture) Remove(*picture);
             Remove(sound->file);
             break;
         }
@@ -599,6 +643,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
 }
 
 FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const FetchSetup& s) {
+    RemoveOldLeftovers(s);
     FetchResult r;
     std::string error;
     if (s.known_offset) {
@@ -607,6 +652,7 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
         fs::create_directories(WorkFolder(s), ec);
         std::optional<fs::path> picture = FetchPicture(s, song, url, error);
         if (Stopped(s) || !picture) {
+            if (picture) Remove(*picture);
             Tidy(s);
             r.end = Stopped(s) ? FetchEnd::kStopped : FetchEnd::kFailed;
             r.message = error;
@@ -637,6 +683,7 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
     if (sound && !Stopped(s)) picture = FetchPicture(s, song, url, error);
     if (Stopped(s) || !sound || !picture) {
         if (sound) Remove(sound->file);
+        if (picture) Remove(*picture);
         Tidy(s);
         r.end = Stopped(s) ? FetchEnd::kStopped : FetchEnd::kFailed;
         r.message = error;
@@ -656,6 +703,9 @@ FetchResult UseVideoFile(const SongInfo& song, const fs::path& file, const Fetch
     if (ec) {
         r.end = FetchEnd::kFailed;
         r.message = "it couldn't be copied: " + ec.message();
+        // as much of it as was
+        Remove(copy);
+        Tidy(s);
         return r;
     }
     std::string error;

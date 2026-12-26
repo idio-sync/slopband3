@@ -64,6 +64,12 @@ std::optional<std::vector<float>> LoadEnvelope(const std::filesystem::path& path
 // enough for the audio thread); 0 without one
 size_t EnvelopeFrames(const std::filesystem::path& path);
 
+// Whether so many frames are a song's whole sound: nine tenths of its length
+// (its audio can end a little short of it) or as much as is ever taken; with
+// its length not known (0), enough for a segment map. Less is a play that was
+// left early, whose song is taken again.
+bool WholeSong(size_t frames, double song_seconds);
+
 // an alignment's result as text (key = value lines) and back
 std::string ResultText(const SyncResult& r);
 std::optional<SyncResult> ParseResult(std::string_view text);

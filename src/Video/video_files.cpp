@@ -1,4 +1,5 @@
 #include "src/Video/video_files.h"
+#include "src/Video/sync_cache.h"
 #include "src/from_chars.h"
 
 #include <algorithm>
@@ -219,6 +220,25 @@ bool WriteMatch(const std::filesystem::path& video, const Match& match) {
     return WriteIniValues(video, {{"video_start_time", std::to_string(std::llround(match.result.offset * 1000.0))},
                                   {"video_segments", std::nullopt},
                                   {"video_rate", std::nullopt}});
+}
+
+bool SaveMatchResult(const std::filesystem::path& video, const Match& match) {
+    SyncResult result = match.result;
+    double start = 0;
+    std::vector<VideoSegment> later;
+    if (match.map && match.result.confident) SplitMap(*match.map, start, later);
+    result.segments = FormatSegments(later);
+    return SaveResult(ResultPath(video), result);
+}
+
+bool SyncSetByHand(std::string_view ini, const std::optional<SyncResult>& last) {
+    const std::optional<double> start = FindStartTime(ini);
+    if (!start) return false;
+    if (!last || std::abs(*start - last->offset) >= 0.0015) return true;
+    const std::string segments = FindIniValue(ini, "video_segments").value_or("");
+    // a result that doesn't say its parts: one with any might have been changed
+    if (!last->segments) return last->parts > 1 || !segments.empty();
+    return segments != *last->segments;
 }
 
 OfficialFlag ParseOfficialFlag(std::string_view ini) {

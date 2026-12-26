@@ -48,8 +48,14 @@ struct VideoJob {
     bool fresh_lookup = false;
 };
 
+// whether a video chosen by hand (video_pinned) keeps this job off its song: a
+// check, or a search for many songs, not one asked for by hand (fresh_lookup)
+inline bool LeavesChosenVideo(const VideoJob& job) {
+    return job.kind == VideoJob::Kind::kCheck || (job.kind == VideoJob::Kind::kFind && !job.fresh_lookup);
+}
+
 // Adds jobs at the queue's end, ahead of any check (kCheck). A search (kFind)
-// for a song whose video was chosen by hand (video_pinned), or one already
+// for a song whose video was chosen by hand (LeavesChosenVideo), or one already
 // waiting, is left out; a link or a file for a song replaces a job waiting
 // for it; any job for a song replaces its check, and a check for a song with a
 // job waiting or running is left out. How many were added. A

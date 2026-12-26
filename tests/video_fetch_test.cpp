@@ -7,6 +7,8 @@
 
 #include <doctest/doctest.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +19,7 @@
 #include "src/Video/video_decoder.h"
 #include "src/Video/video_fetch.h"
 #include "src/Video/video_files.h"
+#include "src/Video/video_jobs.h"
 
 #ifdef BAND3_HAVE_FFMPEG
 
@@ -594,6 +597,90 @@ TEST_CASE("a silent file of the player's has no sound to sync by") {
           }, error).empty());
     CHECK_FALSE(asked);
     CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("a download that's stopped or fails leaves nothing behind") {
+    std::atomic<bool> cancel{false};
+    const auto left = [](const fs::path& folder) {
+        std::error_code ec;
+        return fs::exists(folder / ".downloads", ec);
+    };
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        bool part = false;
+        f.setup.progress = [&](FetchStage, double share) {
+            if (share <= 0) return;
+            part = part || fs::exists(f.folder / ".downloads" / "masterofpuppets.chosen.sound.part");
+            cancel = part;
+        };
+        const FetchResult r = FetchSongVideo(kSong, "https://x/slow", f.setup);
+        CHECK(r.end == FetchEnd::kStopped);
+        CHECK(part);
+        CHECK_FALSE(left(f.folder));
+    }
+    // stopped as the picture comes in: its sound goes too
+    cancel = false;
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        f.setup.progress = [&](FetchStage stage, double share) {
+            if (stage == FetchStage::kFetchingVideo && share > 0) cancel = true;
+        };
+        CHECK(FetchSongVideo(kSong, "https://x/clicks_late", f.setup).end == FetchEnd::kStopped);
+        CHECK_FALSE(left(f.folder));
+    }
+    cancel = false;
+    {
+        Fixture f;
+        f.setup.cancel = &cancel;
+        f.setup.progress = [&](FetchStage stage, double share) {
+            if (stage == FetchStage::kFetchingVideo && share > 0) cancel = true;
+        };
+        CHECK(FindSongVideo(kSong, f.setup).end == FetchEnd::kStopped);
+        CHECK_FALSE(left(f.folder));
+    }
+    // a full disk, for the sound and for the picture
+    for (const char* link : {"https://x/diskfull", "https://x/clicks_late_nopicture"}) {
+        Fixture f;
+        CHECK(FetchSongVideo(kSong, link, f.setup).end == FetchEnd::kFailed);
+        CHECK_FALSE(left(f.folder));
+    }
+}
+
+TEST_CASE("what an earlier band3 left half downloaded goes, but not what may still be downloading") {
+    Fixture f;
+    const fs::path work = f.folder / ".downloads";
+    fs::create_directories(work);
+    for (const char* name : {"othersong.picture.mp4.part", "another.again.sound.webm.part"})
+        std::ofstream(work / name) << "x";
+    fs::last_write_time(work / "othersong.picture.mp4.part",
+                        fs::file_time_type::clock::now() - std::chrono::hours(48));
+    REQUIRE(FindSongVideo(kSong, f.setup).end == FetchEnd::kDone);
+    CHECK_FALSE(fs::exists(work / "othersong.picture.mp4.part"));
+    CHECK(fs::exists(work / "another.again.sound.webm.part"));
+}
+
+TEST_CASE("a search asked for by hand replaces a video chosen by hand; one for many songs leaves it") {
+    VideoJob job;
+    CHECK(LeavesChosenVideo(job));
+    job.fresh_lookup = true;
+    CHECK_FALSE(LeavesChosenVideo(job));
+    job.kind = VideoJob::Kind::kCheck;
+    CHECK(LeavesChosenVideo(job));
+    for (const VideoJob::Kind kind : {VideoJob::Kind::kLink, VideoJob::Kind::kFile}) {
+        VideoJob chosen;
+        chosen.kind = kind;
+        CHECK_FALSE(LeavesChosenVideo(chosen));
+    }
+    // the search itself takes the chosen one's place, found and not chosen
+    Fixture f;
+    REQUIRE(UseVideoFile(kSong, Clip("music_video_red_blue.webm"), f.setup).video == f.folder / "masterofpuppets.webm");
+    REQUIRE(FindIniValue(Read(f.Ini()), "video_pinned") == "1");
+    REQUIRE(FindSongVideo(kSong, f.setup).end == FetchEnd::kDone);
+    CHECK_FALSE(fs::exists(f.folder / "masterofpuppets.webm"));
+    CHECK(fs::exists(f.folder / "masterofpuppets.mp4"));
+    CHECK_FALSE(FindIniValue(Read(f.Ini()), "video_pinned"));
 }
 
 #endif

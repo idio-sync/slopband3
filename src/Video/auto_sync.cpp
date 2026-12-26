@@ -63,17 +63,18 @@ void Align(uint64_t song, VideoFile video, std::vector<float> song_env) {
         return;
     }
     const SyncResult& r = match->result;
-    const std::string name = video.path.filename().string();
+    const std::string name = rex::path_to_utf8(video.path.filename());
     if (!r.confident) {
         REXLOG_INFO("Music video auto-sync: {}: best guess {:+.3f} s, not sure enough to save "
                     "(score {:.2f}, margin {:.2f})",
                     name, r.offset, r.score, r.margin);
         return;
     }
-    if (video.start_time_set) {
+    // set while this matched
+    if (const std::optional<double> set = FindStartTime(ReadIni(video.path))) {
         REXLOG_INFO("Music video auto-sync: {}: {:+.3f} s (score {:.2f}, margin {:.2f}); its .ini "
                     "sets {:+.3f} s, kept",
-                    name, r.offset, r.score, r.margin, video.start_time);
+                    name, r.offset, r.score, r.margin, *set);
         return;
     }
     if (!WriteMatch(video.path, *match)) {
@@ -92,11 +93,18 @@ void AlignWhole(VideoFile video, std::vector<float> song_env) {
     const std::string name = rex::path_to_utf8(video.path.filename());
     // what's there now, before this match's result is saved over the last
     const std::string ini = ReadIni(video.path);
-    const std::optional<double> set = FindStartTime(ini);
-    const std::optional<SyncResult> last = LoadResult(ResultPath(video.path));
-    const bool by_hand = set && !(last && std::abs(*set - last->offset) < 0.0015);
-    if (EnvelopeFrames(SongEnvelopePath(video.path)) < song_env.size())
+    const bool by_hand = SyncSetByHand(ini, LoadResult(ResultPath(video.path)));
+    // a play before that went on longer has more to match by; synced by it
+    // already, there's nothing to do
+    if (auto kept = LoadEnvelope(SongEnvelopePath(video.path), 0); kept && kept->size() >= song_env.size()) {
+        if (FindStartTime(ini)) {
+            REXLOG_INFO("Music video auto-sync: {}: left no later than a play before, which synced it", name);
+            return;
+        }
+        song_env = std::move(*kept);
+    } else {
         SaveEnvelope(SongEnvelopePath(video.path), song_env, 0);
+    }
     std::string error;
     const std::optional<Match> match = AlignVideo(video.path, song_env, false, error);
     if (!match) {
@@ -177,7 +185,7 @@ std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<co
         error = "its sound and the song's don't overlap";
         return std::nullopt;
     }
-    SaveResult(ResultPath(video), m.result);
+    SaveMatchResult(video, m);
     if (save_offset && m.result.confident && !WriteMatch(video, m)) {
         error = "its .ini couldn't be written";
         return std::nullopt;
@@ -252,10 +260,9 @@ bool SongAudioWanted() {
     if (song != g_song) {
         Reset(song);
         // nothing to take: no video, or one synced whose song's whole sound
-        // is kept already (from its package, or a play before)
+        // is kept already (from its package, or a play to its end before)
         g_done = !video || (video->start_time_set &&
-                            EnvelopeFrames(SongEnvelopePath(video->path)) >=
-                                size_t(kMinMapSeconds * kEnvelopeRate));
+                            WholeSong(EnvelopeFrames(SongEnvelopePath(video->path)), video->song_seconds));
         g_video = video;
     }
     return !g_done;
@@ -300,7 +307,9 @@ void SongAudio(uint64_t generation, std::span<const float> mono) {
     if (first.empty()) return;
     uint64_t song = 0;
     std::optional<VideoFile> video = CurrentMusicVideo(song);
-    if (!video || song != generation) return;
+    // synced already, by a play left early: only the whole song can do better,
+    // and the last result stays to tell its offset from one set by hand
+    if (!video || song != generation || video->start_time_set) return;
     std::thread(Align, song, std::move(*video), std::move(first)).detach();
 }
 
