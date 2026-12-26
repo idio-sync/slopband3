@@ -36,7 +36,8 @@ inline constexpr double kMaxCaptureSeconds = 1200.0;
 // soundtrack read or taken from its cache (sync_align.h's MatchSong: a
 // segment map over the whole song, one offset over a capture's 45 s), and
 // saves the result (sync_cache.h's ResultPath). With `save_offset`, a
-// confident one is also written to the .ini (WriteMatch). None, with why in
+// confident one is also written to the .ini (WriteMatch); a downloaded video
+// whose sound isn't the song's is flagged by it (SoundFlagged). None, with why in
 // `error`, without the song's sound or the video's soundtrack.
 std::optional<Match> AlignVideo(const std::filesystem::path& video, std::span<const float> song_env,
                                 bool save_offset, std::string& error);

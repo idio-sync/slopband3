@@ -52,13 +52,15 @@ size_t EnvelopeFrames(const std::filesystem::path& path) {
 
 std::string ResultText(const SyncResult& r) {
     return std::format("offset = {:.3f}\nscore = {:.3f}\nmargin = {:.3f}\nonset = {:.3f}\n"
-                       "confident = {}\nparts = {}\ncoverage = {:.3f}\nrate = {:.6f}\n",
+                       "confident = {}\nparts = {}\ncoverage = {:.3f}\nrate = {:.6f}\n"
+                       "found = {}\nmismatch = {}\n",
                        r.offset, r.score, r.margin, r.onset_score, r.confident ? 1 : 0, r.parts,
-                       r.coverage, r.rate);
+                       r.coverage, r.rate, r.found ? 1 : 0, r.mismatch ? 1 : 0);
 }
 
 std::optional<SyncResult> ParseResult(std::string_view text) {
     SyncResult r;
+    r.found = true;  // one from before "found" always was
     int fields = 0;
     while (!text.empty()) {
         const size_t end = text.find('\n');
@@ -80,9 +82,11 @@ std::optional<SyncResult> ParseResult(std::string_view text) {
         else if (key == "coverage") r.coverage = v;
         // not in a result from before speeds
         else if (key == "rate" && v >= 0.9 && v <= 1.1) r.rate = v;
+        // not in a result from before mismatches were told
+        else if (key == "found") r.found = v != 0;
+        else if (key == "mismatch") r.mismatch = v != 0;
     }
     if (fields < 5) return std::nullopt;
-    r.found = true;
     return r;
 }
 
@@ -101,6 +105,13 @@ std::optional<SyncResult> LoadResult(const std::filesystem::path& path) {
     std::stringstream text;
     text << in.rdbuf();
     return ParseResult(text.str());
+}
+
+bool KeepsResult(const Match& match, const std::optional<SyncResult>& last) {
+    const SyncResult& r = match.result;
+    if (r.mismatch) return true;
+    if (!r.found) return false;
+    return r.confident || match.map || !(last && last->mismatch);
 }
 
 std::optional<std::vector<float>> LoadEnvelope(const std::filesystem::path& path,

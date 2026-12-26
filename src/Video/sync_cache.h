@@ -63,5 +63,9 @@ std::string ResultText(const SyncResult& r);
 std::optional<SyncResult> ParseResult(std::string_view text);
 bool SaveResult(const std::filesystem::path& path, const SyncResult& r);
 std::optional<SyncResult> LoadResult(const std::filesystem::path& path);
+// Whether a match just made is kept in place of the last one's result
+// (`last`): not one that found nothing, unless that's a mismatch; nor an
+// unsure one of the song's first seconds, once more of it said it's a mismatch.
+bool KeepsResult(const Match& match, const std::optional<SyncResult>& last);
 
 }

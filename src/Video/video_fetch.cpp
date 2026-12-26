@@ -244,12 +244,16 @@ std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<Tried
     std::set<std::string> official;
     for (const TriedCandidate& t : tried)
         if (t.official) official.insert(t.candidate.video.url);
-    const std::vector<ScoredCandidate> ranked = Rank(song, ResultsWorthTrying(tried));
-    for (const ScoredCandidate& c : ranked)
-        if (official.count(c.video.url)) return c.video;
-    for (const ScoredCandidate& c : ranked)
-        if (IsStrongHit(song, c)) return c.video;
-    return std::nullopt;
+    // the first as ranked of the best kind there is
+    std::optional<YtCandidate> best;
+    Hit best_hit = Hit::kNone;
+    for (const ScoredCandidate& c : Rank(song, ResultsWorthTrying(tried))) {
+        const Hit hit = HitOf(song, c, official.count(c.video.url) > 0);
+        if (hit >= best_hit) continue;
+        best_hit = hit;
+        best = c.video;
+    }
+    return best;
 }
 
 namespace {
@@ -304,7 +308,7 @@ OfficialVerdict CheckDownloadedVideo(
     for (const YtMusicVideo& m : answer.videos)
         if (!m.id.empty() && m.id == (described && !described->id.empty() ? described->id : id)) typed = &m;
     const auto official = [&](const YtCandidate& c) {
-        return (typed && IsOfficialUpload(song, *typed, c.title)) || IsStrongHit(song, Score(song, c));
+        return HitOf(song, Score(song, c), typed && IsOfficialUpload(song, *typed, c.title)) != Hit::kNone;
     };
     if (!described) {
         // YouTube Music's word alone can clear it, never flag it
@@ -428,9 +432,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         PreferSharper(ranked, ties, s.format.max_height);
     }
-    // each said official or not, and why; official uploads first, then
-    // strong hits, then the rest, each kind as ranked
-    std::vector<std::pair<int, TriedCandidate>> kinds;
+    // each said official or not, and why; in HitOf's order, each kind as ranked
+    std::vector<std::pair<Hit, TriedCandidate>> kinds;
     for (ScoredCandidate& c : ranked) {
         TriedCandidate t;
         t.candidate = std::move(c);
@@ -441,11 +444,11 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         const std::optional<std::string> why = NotOfficialReason(song, t.candidate, lookup);
         if (why) t.not_official = *why;
-        const int kind = t.official ? 0 : !why ? 1 : 2;
-        kinds.emplace_back(kind, std::move(t));
+        const Hit hit = HitOf(song, t.candidate, t.official);
+        kinds.emplace_back(hit, std::move(t));
     }
     std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (auto& [kind, t] : kinds) r.candidates.push_back(std::move(t));
+    for (auto& [hit, t] : kinds) r.candidates.push_back(std::move(t));
     if (std::none_of(r.candidates.begin(), r.candidates.end(), [](const TriedCandidate& t) {
             return t.official || t.candidate.score >= kPlausibleScore;
         })) {
@@ -464,6 +467,11 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         // only the song's official music video is taken without asking
         if (!t.not_official.empty()) {
             t.problem = t.not_official;
+            continue;
+        }
+        // the artist's own upload with no word of its being official: its sound has to say so
+        if (!have_song && s.auto_accept && HitOf(song, c, t.official) == Hit::kOwnUpload) {
+            t.problem = "its sound can't be checked against the song's";
             continue;
         }
         if (tries >= kMaxTries) continue;

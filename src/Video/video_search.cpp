@@ -221,6 +221,37 @@ bool HasSongTitle(const SongInfo& song, std::string_view title) {
     return false;
 }
 
+// words that may stand between "official" and "video": which picture or which
+// edit it is, never what kind of upload ("official lyric video", "official fan video")
+constexpr std::string_view kVideoWords[] = {
+    "music", "hd",    "hq",         "uhd",      "4k",       "8k",       "1080p",      "720p",  "60fps",
+    "promo", "remastered", "remaster", "restored", "original", "extended", "uncensored", "uncut", "explicit",
+};
+
+// whether a title (Normalized) calls the video official: "official video",
+// kVideoWords between them or not, or Spanish's and Portuguese's words for it
+bool SaysOfficialVideo(std::string_view title) {
+    const std::vector<std::string> words = Words(title);
+    for (size_t i = 0; i < words.size(); i++) {
+        if (words[i] != "official") continue;
+        size_t k = i + 1;
+        while (k < words.size() &&
+               std::find(std::begin(kVideoWords), std::end(kVideoWords), words[k]) != std::end(kVideoWords)) k++;
+        if (k < words.size() && words[k] == "video") return true;
+    }
+    for (std::string_view phrase : {"video oficial", "videoclip oficial", "video clip oficial", "video musical oficial"})
+        if (HasPhrase(title, phrase)) return true;
+    return false;
+}
+
+// whether a video's title says each kind of take the chart's does ("(Live)")
+bool SaysTheTake(const SongInfo& song, std::string_view video_title) {
+    const std::string chart = Normalized(Unescaped(song.title));
+    const std::string title = Normalized(video_title);
+    return std::all_of(std::begin(kTakeWords), std::end(kTakeWords),
+                       [&](std::string_view w) { return !HasPhrase(chart, w) || HasPhrase(title, w); });
+}
+
 constexpr std::string_view kNotOfficial = "not an official upload";
 
 // whether the chart's artist is a credit: the same name, or the credit's name
@@ -376,7 +407,7 @@ ScoredCandidate Score(const SongInfo& chart_song, const YtCandidate& video) {
     if (artists) s.score += kOwnChannelWeight;
     else if (video.verified) s.score += kVerifiedWeight;
     // "official video" said by anyone is cheap: re-uploaders put it in every title
-    s.official_title = HasPhrase(title, "official video") || HasPhrase(title, "official music video");
+    s.official_title = SaysOfficialVideo(title);
     if (s.official_title || HasPhrase(title, "music video")) s.score += artists || video.verified ? 0.1 : 0.03;
     // a music video is often another edit than the album's: shorter, or with
     // an intro or a skit of its own (Thriller's runs 7 minutes past it), which
@@ -448,8 +479,34 @@ bool IsStrongHit(const SongInfo& song, const ScoredCandidate& c) {
     return c.video.verified && s.score + kOwnChannelWeight - kVerifiedWeight >= kStrongScore;
 }
 
+bool IsOwnUpload(const SongInfo& song, const ScoredCandidate& c) {
+    const ScoredCandidate s = Score(song, c.video);
+    if (s.penalized || s.rejected || c.rejected || !s.own_channel || !c.video.verified) return false;
+    const std::string chart = ChartTitle(Unescaped(song.title));
+    const std::vector<std::string> title = KeyWords(c.video.title);
+    // with a subtitle in brackets or without, as Score takes either
+    for (const std::string& name : {chart, WithoutBrackets(chart)}) {
+        const std::vector<std::string> words = KeyWords(name);
+        if (words.empty()) continue;
+        std::vector<std::string> want = KeyWords(Unescaped(song.artist));
+        want.insert(want.end(), words.begin(), words.end());
+        if (title == want) return true;
+    }
+    return false;
+}
+
 bool IsOfficialUpload(const SongInfo& song, const YtMusicVideo& video, std::string_view ytdlp_title) {
     return UploadFault(song, video, ytdlp_title).empty();
+}
+
+Hit HitOf(const SongInfo& song, const ScoredCandidate& c, bool official) {
+    const bool own = Score(song, c.video).own_channel;
+    if (official && (own || c.video.verified)) return Hit::kOfficial;
+    const bool strong = IsStrongHit(song, c);
+    if (strong && own && SaysTheTake(song, c.video.title)) return Hit::kOwnStrong;
+    if (official) return Hit::kOfficialOther;
+    if (strong) return Hit::kStrong;
+    return IsOwnUpload(song, c) ? Hit::kOwnUpload : Hit::kNone;
 }
 
 std::optional<std::string> NotOfficialReason(const SongInfo& song, const ScoredCandidate& c,
@@ -460,7 +517,7 @@ std::optional<std::string> NotOfficialReason(const SongInfo& song, const ScoredC
             if (v.id == c.video.id) ytm = &v;
     }
     const std::string fault = ytm ? UploadFault(song, *ytm, c.video.title) : std::string(kNotOfficial);
-    if (fault.empty() || IsStrongHit(song, c)) return std::nullopt;
+    if (fault.empty() || IsStrongHit(song, c) || IsOwnUpload(song, c)) return std::nullopt;
     if (c.rejected) return "an art track";
     if (const std::string_view word = OtherUploadWord(song, c.video.title); !word.empty()) return KindOf(word);
     // YouTube Music's official upload, but of another song or another artist's

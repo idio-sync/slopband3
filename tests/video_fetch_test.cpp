@@ -172,6 +172,31 @@ TEST_CASE("without the song's sound, a likely video is taken to sync as it plays
     CHECK(LoadEnvelope(VideoEnvelopePath(r.video), FileStamp(r.video)));
 }
 
+TEST_CASE("a video taken without the song's sound, flagged once it's heard, is unflagged by another found") {
+    Fixture f;
+    f.song_sound = false;
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kUnsynced, r.message);
+    CHECK_FALSE(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // the song played: its sound's another recording's
+    REQUIRE(SaveResult(ResultPath(r.video), {.found = true, .offset = 12.0, .mismatch = true}));
+    CHECK(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // nothing else matching: it and its flag stay
+    f.song_sound = true;
+    f.setup.replacing = true;
+    f.setup.has_source = r.source;
+    f.setup.results = {Result("offic0001", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517)};
+    FetchResult again = FindSongVideo(kSong, f.setup);
+    CHECK(again.end == FetchEnd::kNoVideo);
+    CHECK(SoundFlagged(LoadResult(ResultPath(r.video)), Read(f.Ini())));
+    // another whose sound matches takes its place
+    f.setup.results.push_back(Result("offic0002", "Metallica: Master of Puppets (Official Music Video)", "Metallica", 517));
+    again = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(again.end == FetchEnd::kDone, again.message);
+    CHECK(again.source == "https://www.youtube.com/watch?v=offic0002");
+    CHECK_FALSE(SoundFlagged(LoadResult(ResultPath(again.video)), Read(f.Ini())));
+}
+
 TEST_CASE("with taking without asking off, a search only proposes") {
     Fixture f;
     f.setup.auto_accept = false;
@@ -235,14 +260,18 @@ TEST_CASE("a search's kept results are ranked again, the song's video kept unles
     const auto now = PickNow(kSong, tried);
     REQUIRE(now);
     CHECK(now->id == "offic0001");
-    // the fan's alone is never picked, likely as it looks; YouTube Music's
-    // official upload is, before a strong hit
+    // the fan's alone is never picked, likely as it looks; called official by
+    // YouTube Music it is, but after the artist's own strong hit
     std::vector<TriedCandidate> fans = {tried[2]};
     fans[0].candidate.video.title = "Metallica - Master of Puppets";
     CHECK_FALSE(PickNow(kSong, fans));
-    fans.push_back(tried[0]);
     fans[0].official = true;
     REQUIRE(PickNow(kSong, fans));
+    CHECK(PickNow(kSong, fans)->id == "fan01");
+    fans.push_back(tried[0]);
+    CHECK(PickNow(kSong, fans)->id == "offic0001");
+    // on a verified channel (a label's), YouTube Music's comes first
+    fans[0].candidate.video.verified = true;
     CHECK(PickNow(kSong, fans)->id == "fan01");
 
     // replacing the fan's with them: the official one taken, no search
@@ -473,6 +502,65 @@ TEST_CASE("a sharper copy that's official is taken") {
     r = FindSongVideo(kSong, label.setup);
     REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
     CHECK(r.source == "https://www.youtube.com/watch?v=offic_label");
+}
+
+TEST_CASE("the artist's own official video is tried before a stranger's copy YouTube Music calls official") {
+    const YtCandidate copy = Result("offic_copy", "Metallica - Master of Puppets (Official Music Video)",
+                                    "Song des Tages", 517, 780000);
+    Fixture f;
+    f.Official({Omv("offic_copy", "Master of Puppets", "Metallica")});
+    f.setup.results = {copy, Result("offic_own", "Metallica: Master of Puppets [OFFICIAL VIDEO]", "Metallica", 517)};
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic_own");
+    REQUIRE(Find(r, "offic_copy"));
+    CHECK(Find(r, "offic_copy")->official);
+    CHECK_FALSE(Find(r, "offic_copy")->match);
+    // the copy's still taken when the artist's own can't be had
+    Fixture gone;
+    gone.setup.official_lookup = f.setup.official_lookup;
+    gone.setup.results = {copy, Result("unavailable_own", "Metallica: Master of Puppets [OFFICIAL VIDEO]", "Metallica", 517)};
+    r = FindSongVideo(kSong, gone.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == "https://www.youtube.com/watch?v=offic_copy");
+}
+
+TEST_CASE("the artist's own upload, not called official, is taken only once its sound matches") {
+    YtCandidate own = Result("clicks_late_own", "Metallica - Master of Puppets", "Metallica", 517);
+    own.verified = true;
+    Fixture f;
+    f.Official({});
+    f.setup.results = {own};
+    FetchResult r = FindSongVideo(kSong, f.setup);
+    REQUIRE_MESSAGE(r.end == FetchEnd::kDone, r.message);
+    CHECK(r.source == own.url);
+    // another recording's sound
+    Fixture other;
+    other.Official({});
+    other.setup.results = {own};
+    other.setup.song_envelope = [](const SongInfo&, std::vector<float>& env, std::string&) {
+        uint32_t n = 1;
+        env.assign(size_t(12 * kEnvelopeRate), 0.0f);
+        for (float& e : env) e = float((n = n * 1664525 + 1013904223) >> 24) / 255.0f;
+        return true;
+    };
+    r = FindSongVideo(kSong, other.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK(r.video.empty());
+    REQUIRE(Find(r, own.id));
+    CHECK(Find(r, own.id)->match);
+    CHECK(Find(r, own.id)->problem.find("match") != std::string::npos);
+    // without the song's sound it isn't even fetched, only offered
+    Fixture unheard;
+    unheard.Official({});
+    unheard.song_sound = false;
+    unheard.setup.results = {own};
+    r = FindSongVideo(kSong, unheard.setup);
+    CHECK(r.end == FetchEnd::kNoOfficial);
+    CHECK(r.video.empty());
+    CHECK(std::find(unheard.stages.begin(), unheard.stages.end(), FetchStage::kFetchingSound) == unheard.stages.end());
+    REQUIRE(Find(r, own.id));
+    CHECK(Find(r, own.id)->problem == "its sound can't be checked against the song's");
 }
 
 TEST_CASE("a live chart takes the artist's official live video") {
