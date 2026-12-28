@@ -1641,3 +1641,7 @@ Direct3D 12 and on Vulkan. The Vulkan runs were off-screen, as the remote sessio
 (vkcube never got its third image there either). The first Vulkan start compiled the 3,096 pipelines for
 over a minute on the UI thread, with the window frozen; 2.8 s with the driver's cache. Main warms them the
 same way.
+
+The nightly starts the Linux zip it built as far as the launcher (its `smoke` job, tools/linux_smoke.sh),
+under Xvfb with Mesa's software Vulkan and a PipeWire of its own: the window drawn on Vulkan, the audio
+driver linked to an output, and a clean quit.

@@ -460,6 +460,43 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+  # starts the Linux zip as far as its launcher, on a machine without the build's
+  # packages, a screen, a GPU or a sound card (tools/linux_smoke.sh); its
+  # pictures and logs are the run's artifacts. Not a release's gate yet.
+  smoke:
+    name: Start the Linux build
+    needs: [plan, build]
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: zip-linux-amd64-release
+          path: dist
+
+      - name: Install a display, Vulkan and PipeWire
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers pipewire wireplumber dbus-daemon
+
+      - name: Start band3
+        run: |
+          mkdir band3
+          (cd band3 && unzip -q ../dist/*.zip)
+          bash tools/linux_smoke.sh "$(dirname "$(find band3 -name band3 -type f | head -n 1)")" smoke
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-linux-amd64
+          path: smoke
+          retention-days: 7
+
   # waits for the untested builds, but needs only the build job's; a run on
   # another branch than main tests the build and publishes nothing
   publish:
