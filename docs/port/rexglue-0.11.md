@@ -1588,8 +1588,7 @@ Pacing on a real display wasn't measured.
 
 The ARM build compiles and links on Windows against the sysroot. It hasn't been run.
 
-Still missing on Linux: the native renderer's picture isn't presented (D3D12 and Win32 only), and
-PipeWire playback isn't connected, so sound goes through SDL.
+The native renderer's picture and PipeWire playback were missing on Linux then; both follow below.
 
 ## Main merged in through 8d3939db (2026-12-28)
 
@@ -1597,3 +1596,48 @@ No conflicts. The two new hooks (song_mix.cpp, trainer_gems.cpp) take the port's
 docs/settings-reference.md is regenerated. CI and the trial nightly passed before this, at 9b3ceac3.
 In the game: the song mix part by part (tests/game/song_mix.b3t) and a song with native_sharper_crowd
 on. The trainers' note order (trainer_gems.cpp) compiles but wasn't tried in a trainer.
+
+## Linux: the native picture and PipeWire (2026-12-28)
+
+**The picture.** Band3's graphics driver presents through a small interface now
+(src/Render/v011/present.h), with two implementations:
+
+- Windows: Direct3D 12, as before (present_d3d12.cpp).
+- Linux: SDL_gpu on Vulkan (present_sdl.cpp). The native renderer draws on the same SDL device
+  (GpuRenderer::ShareDevice), so its picture reaches the window without a copy through memory, and the
+  overlays are drawn by Dear ImGui's own SDL_gpu backend (src/ThirdParty/imgui_backends, changes marked
+  "band3 (rexglue port)").
+
+`renderer` native therefore works off Windows (CanPresentNativeOnly). The default stays as on main:
+emulated, with the Steam Deck's preset choosing native.
+
+SDL 3.4.14's Vulkan backend says yes when it claims a window without a size and doesn't keep it, so the
+claim is checked and made again, on the UI thread, once the window has one. Its wait for the window's next
+image has no timeout. Quitting waits 3 s for a present stuck there, then ends band3 (ExitNow) rather than
+hang in the SDK's shutdown.
+
+For tests, in the environment:
+
+| Variable | What it does |
+|---|---|
+| `BAND3_PRESENT=sdl` | Windows presents through SDL_gpu too |
+| `BAND3_PRESENT=offscreen` | every present is drawn, and the window left alone |
+| `BAND3_PRESENT_DUMP=<folder>` | one present in 300 is saved there as a PNG, overlays included |
+| `SDL_GPU_DRIVER=vulkan` | SDL's Vulkan backend; the SDK's Windows SDL3.dll is built without it, so this needs one built with SDL_VULKAN on |
+
+**PipeWire.** `pipewire_audio` works again: band3 has an audio driver for the SDK, `pipewire`
+(src/Audio/pw_audio_driver.cpp), and picks it (`apu.driver`) once the settings are final. The SDK's audio
+system is pulled now, so PipeWire's realtime callback takes the SDK's mix straight into its buffer. The
+ring and the thread that released a game frame for each one played are gone. If the output fails, the SDK
+keeps the game's audio clock running and tries to open it again each second. If PipeWire itself goes away,
+band3 says so and stays silent until it starts again.
+
+The SDK opens its audio before the launcher shows, so Play restarts band3 when the audio output's settings
+changed there (audio::OutputChanged), as it does for the renderer. ConfigureUsbMicAudioBuffers, SDL's short
+buffers for a monitored mic on Linux, had lost its caller in the port and is called again.
+
+Checked on Windows: boot, a song, resize, minimize and restore, quit, and the launcher, through SDL_gpu on
+Direct3D 12 and on Vulkan. The Vulkan runs were off-screen, as the remote session was disconnected
+(vkcube never got its third image there either). The first Vulkan start compiled the 3,096 pipelines for
+over a minute on the UI thread, with the window frozen; 2.8 s with the driver's cache. Main warms them the
+same way.

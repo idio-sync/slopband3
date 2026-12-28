@@ -163,8 +163,8 @@ LiveViewStats GetLiveViewStats();
 // on the worker with each published frame (the driver's WaitForFrame). Stop
 // before GpuRenderer::Shutdown: it waits for the GPU to finish with the
 // outputs its presents sampled.
-class PresentD3D12;
-void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame);
+class Present;
+void StartNativePresent(Present* present, std::function<void()> on_frame);
 // true once the GPU is done with what the native present drew with (or there
 // was none); false if it timed out, and those are kept: don't shut GpuRenderer
 // down then

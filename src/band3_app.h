@@ -47,6 +47,7 @@
 #include "stall_watch.h"
 #include "steam_deck.h"
 #include "window_mode.h"
+#include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
@@ -128,6 +129,9 @@ class Band3App : public rex::app::TitleApp {
     modules.push_back(&band3::input::Band3InputModule());
     // band3's GPU, run when gpu.driver is band3 (Milestone C)
     modules.push_back(&band3::render::Band3GpuModule());
+    // the game's sound through PipeWire itself, run when apu.driver is
+    // pipewire (SetUpOutput, for pipewire_audio on Linux)
+    modules.push_back(&band3::audio::Band3AudioModule());
   }
 
   // Before band3.toml, the environment and the command line apply: band3's
@@ -214,6 +218,9 @@ class Band3App : public rex::app::TitleApp {
       if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
       ResolveFolder(folder, rex::SettingLayer::kFile);
     }
+    // the settings are final and the drivers not picked yet: how the game's
+    // sound goes out (pipewire_audio, or SDL's buffers)
+    band3::audio::SetUpOutput();
     return rex::app::TitleApp::GetCrashOptions();
   }
 
@@ -274,12 +281,7 @@ class Band3App : public rex::app::TitleApp {
       // present (native_view.h's DrawNativeOverlayPicture)
       const band3::render::StartupGpuPlan gpu = band3::render::PlanRunningGpu(
           REXCVAR_GET(renderer), band3::render::sync_gpu::NativeOnly(), true);
-#ifdef _WIN32
-      constexpr bool kPresentable = true;
-#else
-      constexpr bool kPresentable = false;
-#endif
-      band3::render::StartRendererSwitch(gpu, kPresentable);
+      band3::render::StartRendererSwitch(gpu, band3::render::sync_gpu::CanPresentNativeOnly());
       for (const std::string& line : gpu.log) REXLOG_INFO("{}", line);
     }
     app_context_ = std::make_unique<rex::ui::WindowedAppContext>(&GetUI());
@@ -455,7 +457,12 @@ class Band3App : public rex::app::TitleApp {
     if (settled) {
       band3::render::GpuRenderer::Get().Shutdown();
     } else {
-      REXLOG_WARN("native renderer: left running at quit, as the GPU may still read its pictures");
+      // a present that never ends (a hung GPU, a display that takes no more
+      // frames) would hold up the SDK's own shutdown, which waits for the
+      // present thread; everything of band3's is stopped and saved by now
+      REXLOG_WARN("native renderer: left running, as the GPU may still read its pictures; "
+                  "ending band3 without the rest of the shutdown");
+      band3::ExitNow(0);
     }
   }
 

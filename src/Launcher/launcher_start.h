@@ -52,11 +52,14 @@ struct RestartInputs {
     // native, or the emulated GPU for emulated and both): the runtime's
     // graphics system was chosen before the launcher showed
     bool gpu_changed = false;
+    // the audio output was opened before the launcher showed, for other
+    // settings than these (audio::OutputChanged)
+    bool audio_changed = false;
 };
 
 // Whether Play starts band3 again rather than the game, for a new input
-// backend or a renderer that needs the other GPU: neither the input system nor the graphics system
-// can be swapped while band3 runs (input_system.h, Band3App::OnPreSetup), and
+// backend, a renderer that needs the other GPU or another audio output: none
+// can be swapped while band3 runs (input_system.h, Band3App::OnConfigure), and
 // a relaunch skips the launcher. The new run reads band3.toml, so only once
 // it's saved; and never under the test harness, which follows this process.
 // Otherwise the change applies at the next start.

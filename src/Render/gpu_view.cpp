@@ -560,6 +560,8 @@ struct GpuRenderer::Impl {
     bool app_registered = false;
 #endif
     SDL_GPUDevice* device = nullptr;
+    // the present's, drawn on and not ours to destroy (ShareDevice); null for one of our own
+    SDL_GPUDevice* shared_device = nullptr;
     SDL_GPUShader* vertex_shader = nullptr;
     SDL_GPUShader* pixel_shader = nullptr;
     // PSMain's variants, shaders::kMeshVariantDefs' order (MeshVariantFor)
@@ -1557,8 +1559,10 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakeVelocityObjectPipeline(CullWindi
 }
 
 bool GpuRenderer::Impl::Create() {
+    device = shared_device;
     // offscreen first (no windows), then the platform's own driver
     for (const char* driver : {"offscreen", static_cast<const char*>(nullptr)}) {
+        if (device) break;
         if (!StartVideo(driver)) continue;
         device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXBC | SDL_GPU_SHADERFORMAT_SPIRV,
                                      false, nullptr);
@@ -1938,7 +1942,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         if (upload) SDL_ReleaseGPUTransferBuffer(device, upload);
         // (the GPU idle: no command list still writes the heap)
         ReleaseTiming();
-        SDL_DestroyGPUDevice(device);
+        if (device != shared_device) SDL_DestroyGPUDevice(device);
     }
     meshes.clear();
     textures.clear();
@@ -3474,6 +3478,11 @@ void GpuRenderer::Impl::SetZeroCopy(bool ok, const std::string& why) {
 void GpuRenderer::Impl::CheckZeroCopyOnce() {
     if (zero_copy_checked) return;
     zero_copy_checked = true;
+    // the present draws on this device, so it reads the outputs as they are
+    if (device == shared_device) {
+        SetZeroCopy(true, "");
+        return;
+    }
     const SDL_GPUTextureCreateInfo ti = OutputInfo(16, 16);
     SDL_GPUTexture* texture = SDL_CreateGPUTexture(device, &ti);
     if (!texture) {
@@ -4000,7 +4009,7 @@ bool GpuRenderer::Impl::EnsureOutput(int slot, uint32_t w, uint32_t h) {
     out.h = h;
     out.generation = ++output_generations;
     // each checked as the test texture was
-    if (zero_copy) {
+    if (zero_copy && device != shared_device) {
         std::string why;
         out.resource = SdkResource(out.texture, ti, why);
         if (!out.resource) SetZeroCopy(false, "an output failed the checks: " + why);
@@ -7385,6 +7394,7 @@ bool GpuRenderer::RenderFrameToOutput(const FrameCapture& frame, const RasterOpt
     if (!drew) return false;
     const Impl::Output& o = impl_->outputs[slot];
     out.d3d12_resource = o.resource;
+    out.sdl_texture = impl_->device == impl_->shared_device ? o.texture : nullptr;
     out.width = o.w;
     out.height = o.h;
     out.generation = o.generation;
@@ -7587,6 +7597,11 @@ void GpuRenderer::SetPresentDevice(void* d3d12_device, uint64_t timestamp_freque
     impl_->present_device = d3d12_device;
     impl_->timestamp_frequency = timestamp_frequency;
     impl_->kind = std::move(kind);
+}
+
+void GpuRenderer::ShareDevice(void* sdl_device) {
+    std::lock_guard lock(impl_->mutex);
+    impl_->shared_device = static_cast<SDL_GPUDevice*>(sdl_device);
 }
 
 GpuKind GpuRenderer::Kind() {

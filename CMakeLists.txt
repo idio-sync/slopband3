@@ -48,7 +48,7 @@ endif()
 file(GLOB_RECURSE BAND3_SOURCES src/*.cpp src/*.c)
 # Dear ImGui's DX12 backend, for band3's graphics driver's present (Windows only)
 if(NOT WIN32)
-    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/ThirdParty/imgui_backends/")
+    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/ThirdParty/imgui_backends/imgui_impl_dx12")
 endif()
 
 # The rexglue 0.11 port: what its later milestones rebuild on v0.11 (the native
@@ -56,10 +56,8 @@ endif()
 # stays out, with stand-ins in src/port_stubs (README.md there says what's off)
 option(BAND3_PORT_STUBS "Leave out what the rexglue 0.11 port hasn't rebuilt yet" ON)
 if(BAND3_PORT_STUBS)
-    # Audio/pw_audio_driver.cpp: PipeWire playback (pipewire_audio) is a v0.10
-    # audio system; v0.11's audio is driver modules, so it waits for a v0.11 one
     list(FILTER BAND3_SOURCES EXCLUDE REGEX
-        "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$|Audio/pw_audio_driver\\.cpp$)")
+        "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
 else()
     list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/port_stubs/")
 endif()

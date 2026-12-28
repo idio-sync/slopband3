@@ -719,9 +719,14 @@ inline size_t RtsOverCap(std::vector<std::pair<uint64_t, uint32_t>>& forgotten, 
 
 // one of the presenter's output textures, as RenderFrameToOutput left it
 struct GpuOutput {
-    // ID3D12Resource for the presenter to sample in place; null if not
-    // Windows or CheckZeroCopy failed
+    // ID3D12Resource for the presenter to sample in place; null if its
+    // present isn't Direct3D 12 or CheckZeroCopy failed
     void* d3d12_resource = nullptr;
+    // SDL_GPUTexture* for the presenter to read, on the device both use
+    // (ShareDevice); null otherwise
+    void* sdl_texture = nullptr;
+    // whether the presenter can read it where it is
+    bool InPlace() const { return d3d12_resource || sdl_texture; }
     uint32_t width = 0, height = 0;
     // bumped when the texture is remade, so older views are known stale
     uint64_t generation = 0;
@@ -888,6 +893,11 @@ class GpuRenderer {
     // `kind`: what that GPU is (Kind).
     void SetPresentDevice(void* d3d12_device, uint64_t timestamp_frequency = 0,
                           GpuKind kind = {});
+    // The present's own SDL_gpu device (an SDL_GPUDevice*, present_sdl.h) to
+    // draw on, in place of one made by Init: its outputs are then the
+    // presenter's to read. The present's to destroy, after Shutdown. UI
+    // thread, before Init.
+    void ShareDevice(void* sdl_device);
     // The GPU it draws on: on Direct3D 12 the SDK's device's, from
     // SetPresentDevice (zero-copy needs SDL_gpu's device to be that one); on
     // Vulkan SDL's device's type, which Init reads from SDL 3.4.14's renderer

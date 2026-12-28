@@ -345,8 +345,10 @@ Band3GraphicsSystem::~Band3GraphicsSystem() {
     rex::cvar::UnregisterChangeCallbacks("native_vblank_free_running");
 }
 
+// Direct3D 12 (v011/present_d3d12.h) or SDL_gpu's Vulkan (present_sdl.h);
+// SDL_gpu's Metal has no shaders from band3
 bool CanPresentNativeOnly() {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
     return true;
 #else
     return false;

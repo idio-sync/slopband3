@@ -1,6 +1,6 @@
-#include "present_d3d12.h"
-
 #ifdef _WIN32
+
+#include "present_d3d12.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -528,29 +528,6 @@ void PresentD3D12::End() {
   s.fence_values[s.frame] = value;
   s.present_mutex.unlock();
 }
-
-}  // namespace band3::render
-
-#else
-
-namespace band3::render {
-
-struct PresentD3D12::Impl {};
-PresentD3D12::PresentD3D12() = default;
-PresentD3D12::~PresentD3D12() = default;
-void* PresentD3D12::device() const { return nullptr; }
-void* PresentD3D12::queue() const { return nullptr; }
-void* PresentD3D12::factory() const { return nullptr; }
-void PresentD3D12::SetPictureHook(PictureHook) {}
-bool PresentD3D12::ClientSize(uint32_t&, uint32_t&) const { return false; }
-bool PresentD3D12::Minimized() const { return false; }
-bool PresentD3D12::Idle() { return true; }
-void PresentD3D12::Shutdown() {}
-bool PresentD3D12::Create(void*) { return false; }
-void PresentD3D12::Resize(uint32_t, uint32_t) {}
-bool PresentD3D12::Begin() { return false; }
-void PresentD3D12::Overlays(ImDrawData&) {}
-void PresentD3D12::End() {}
 
 }  // namespace band3::render
 

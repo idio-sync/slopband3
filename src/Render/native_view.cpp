@@ -35,7 +35,8 @@
 #include <rex/module.h>
 #include <rex/ui/ui_system.h>
 
-#include "src/Render/v011/present_d3d12.h"
+#include "src/Render/v011/present.h"
+#include "src/Render/v011/present_sdl.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1605,7 +1606,7 @@ class Renderer {
                 if (d.drew_output && !pipeline && !d.upload) WaitFlight(d, nullptr);
                 // an output that failed the zero-copy checks is read back (the
                 // drawer then uploads); reading back waits for the GPU
-                if (d.drew_output && !d.upload && (d.want_rgba || !d.out.d3d12_resource)) {
+                if (d.drew_output && !d.upload && (d.want_rgba || !d.out.InPlace())) {
                     uint32_t w = 0, h = 0;
                     d.drew_gpu = GpuRenderer::Get().DownloadOutput(slot, rgba, w, h);
                     d.want_rgba = true;
@@ -2878,8 +2879,8 @@ void NotePublished(std::chrono::steady_clock::time_point presented) {
     if (presented_ns) g_phase.Published(presented_ns, now);
 }
 
-// PaintRecorder sources; zero-copy is D3D12 only
-[[maybe_unused]] constexpr int kZeroCopyFrames = 0;
+// PaintRecorder sources
+constexpr int kZeroCopyFrames = 0;
 constexpr int kUploadedFrames = 1;
 
 // the SDK's present_letterbox (on if absent); off under native_fill_window
@@ -3219,19 +3220,23 @@ GpuKind PresentGpuKind(ID3D12Device* device, IDXGIFactory4* factory, bool& warp)
 // still exists
 void FollowRendererLater();
 
-// The game's picture on band3's own present (present_d3d12.h): its picture
+// The game's picture on band3's own present (present.h): its picture
 // hook, run each present on the SDK's present thread under the overlays.
 // Draws nothing while emulated. While native it sets the worker's size
-// (LetterboxRect) and draws the newest frame: zero-copy on Direct3D 12, else
-// uploaded into its own texture. mutex_ covers Follow and Draw: the picture
+// (LetterboxRect) and draws the newest frame: zero-copy where the present's
+// device is the native renderer's too, else uploaded into its own texture. mutex_ covers Follow and Draw: the picture
 // listener follows on the UI thread, Draw runs on the present thread.
 class NativePresentDrawer {
  public:
-    explicit NativePresentDrawer(PresentD3D12* present) : present_(present) {}
+    explicit NativePresentDrawer(Present* present) : present_(present) {}
 
     // UI thread (the driver's SetSurface): the GPU device starts here, as
     // SDL's video subsystem wants
     void Start(std::function<void()> on_frame) {
+        if (void* sdl = present_->sdl_device()) {
+            GpuRenderer::Get().ShareDevice(sdl);
+            sdl_ = std::make_unique<SdlPicture>(static_cast<SDL_GPUDevice*>(sdl));
+        }
 #ifdef _WIN32
         auto* device = static_cast<ID3D12Device*>(present_->device());
         auto* queue = static_cast<ID3D12CommandQueue*>(present_->queue());
@@ -3259,10 +3264,10 @@ class NativePresentDrawer {
             });
             auto d3d12 = std::make_unique<D3D12Present>();
             if (d3d12->Init(device)) d3d12_ = std::move(d3d12);
-            else d3d12_why_ = "its Direct3D 12 pipeline couldn't be made (see the log)";
+            else why_no_copy_ = "its Direct3D 12 pipeline couldn't be made (see the log)";
             fence_ = PaintFence::Create(device, queue);
         } else {
-            d3d12_why_ = "band3's present has no Direct3D 12 device";
+            why_no_copy_ = "band3's present has no Direct3D 12 device";
         }
 #endif
         if (REXCVAR_GET(native_view_backend) == "gpu") GpuRenderer::Get().Init();
@@ -3304,14 +3309,14 @@ class NativePresentDrawer {
         // the GPU finishes the presents that sampled outputs and uploads
         // (recorded ones too) before they're released
         const bool settled = present_->Idle();
-#ifdef _WIN32
-        if (settled) {
-            d3d12_.reset();
-        } else {
-            // a present may still read them: leaked, as band3 is quitting
+        // a present may still read them: leaked, as band3 is quitting
+        if (!settled)
             REXLOG_WARN("native present: the GPU may still read its pictures; keeping them");
-            (void)d3d12_.release();
-        }
+        if (settled) sdl_.reset();
+        else (void)sdl_.release();
+#ifdef _WIN32
+        if (settled) d3d12_.reset();
+        else (void)d3d12_.release();
         crash_trace::SetIndexedDrawNamer(nullptr);
 #endif
         return settled;
@@ -3420,7 +3425,6 @@ class NativePresentDrawer {
         rect_ = LetterboxRect(frame.width, frame.height, PresentLetterbox());
         Renderer::Get().SetPresentSize(rect_.w, rect_.h);
         UpdateGpu();
-#ifdef _WIN32
         if (ChoosePath()) {
             int slot = -1;
             GpuOutput out;
@@ -3428,8 +3432,7 @@ class NativePresentDrawer {
             std::chrono::steady_clock::time_point presented;
             if (Renderer::Get().ShowNewest(frame.submission_current, frame.submission_completed,
                                            slot, out, serial, presented) &&
-                out.d3d12_resource) {
-                d3d12_->Draw(frame, rect_, slot, out);
+                DrawOutput(frame, slot, out)) {
                 NotePaint(now, true, kZeroCopyFrames, serial, presented);
             } else {
                 NotePaint(now, true);
@@ -3437,10 +3440,21 @@ class NativePresentDrawer {
             return;
         }
         DrawUploaded(frame, now);
-#else
-        ChoosePath();
-        NotePaint(now, true);
+    }
+
+    // one of gpu_view's outputs, read where it was drawn
+    bool DrawOutput(const PresentFrame& frame, [[maybe_unused]] int slot, const GpuOutput& out) {
+        if (sdl_ && out.sdl_texture) {
+            sdl_->Draw(frame, rect_, out.sdl_texture, out.width, out.height);
+            return true;
+        }
+#ifdef _WIN32
+        if (d3d12_ && out.d3d12_resource) {
+            d3d12_->Draw(frame, rect_, slot, out);
+            return true;
+        }
 #endif
+        return false;
     }
 
     // native_view_backend; the device starts on the UI thread (Start, or
@@ -3462,14 +3476,10 @@ class NativePresentDrawer {
     bool ChoosePath() {
         std::string why;
         bool zero_copy = false;
-#ifdef _WIN32
-        if (!d3d12_) why = d3d12_why_;
+        if (!CanDraw()) why = why_no_copy_;
         else if (!REXCVAR_GET(native_present_zero_copy)) why = "native_present_zero_copy is off";
         else if (REXCVAR_GET(native_view_backend) != "gpu") why = "native_view_backend is cpu";
         else zero_copy = GpuRenderer::Get().CheckZeroCopy(why);
-#else
-        why = "band3's present is Direct3D 12 only";
-#endif
         if (!path_logged_ || zero_copy != zero_copy_ || why != why_) {
             if (zero_copy) REXLOG_INFO("native present: zero-copy");
             else REXLOG_INFO("native present: uploading each frame ({})", why);
@@ -3485,26 +3495,44 @@ class NativePresentDrawer {
         return zero_copy;
     }
 
+    // whether the present's own drawing of the picture is up
+    bool CanDraw() const {
 #ifdef _WIN32
+        if (d3d12_) return true;
+#endif
+        return sdl_ != nullptr;
+    }
+    bool UploadPicture(const PresentFrame& frame, const uint32_t* rgba, uint32_t w, uint32_t h) {
+#ifdef _WIN32
+        if (d3d12_) return d3d12_->Upload(frame, rgba, w, h);
+#endif
+        return sdl_ && sdl_->Upload(frame, rgba, w, h);
+    }
+    bool DrawUploadedPicture(const PresentFrame& frame) {
+#ifdef _WIN32
+        if (d3d12_) return d3d12_->DrawUploaded(frame, rect_);
+#endif
+        return sdl_ && sdl_->DrawUploaded(frame, rect_);
+    }
+
     // made straight from the renderer's picture into an upload texture
     void DrawUploaded(const PresentFrame& frame, std::chrono::steady_clock::time_point now) {
-        if (!d3d12_) {
+        if (!CanDraw()) {
             NotePaint(now, true);
             return;
         }
         Renderer::Get().UseForWindow(
             upload_frame_, upload_presented_, [&](const uint32_t* rgba, uint32_t w, uint32_t h) {
-                if (d3d12_->Upload(frame, rgba, w, h)) upload_shown_ = true;
+                if (UploadPicture(frame, rgba, w, h)) upload_shown_ = true;
             });
-        if (!upload_shown_ || !d3d12_->DrawUploaded(frame, rect_)) {
+        if (!upload_shown_ || !DrawUploadedPicture(frame)) {
             NotePaint(now, true);
             return;
         }
         NotePaint(now, true, kUploadedFrames, upload_frame_, upload_presented_);
     }
-#endif
 
-    PresentD3D12* present_;
+    Present* present_;
     std::mutex mutex_;
     bool active_ = false;
     // turned emulated; drawing on until the emulated picture is fresh (Follow)
@@ -3526,9 +3554,12 @@ class NativePresentDrawer {
     bool upload_shown_ = false;
     std::chrono::steady_clock::time_point upload_presented_{};
     int picture_listener_ = 0;
+    // the picture's drawing with SDL_gpu's present (present_sdl.h), or D3D12's
+    std::unique_ptr<SdlPicture> sdl_;
+    // why neither is up
+    std::string why_no_copy_ = "band3's present can't draw it";
 #ifdef _WIN32
     std::unique_ptr<D3D12Present> d3d12_;
-    std::string d3d12_why_;
     std::shared_ptr<PaintFence> fence_;
 #endif
 };
@@ -3543,7 +3574,7 @@ void FollowRendererLater() {
 
 }  // namespace
 
-void StartNativePresent(PresentD3D12* present, std::function<void()> on_frame) {
+void StartNativePresent(Present* present, std::function<void()> on_frame) {
     std::lock_guard lock(g_present_mutex);
     if (g_present || !present) return;
     g_present = std::make_unique<NativePresentDrawer>(present);

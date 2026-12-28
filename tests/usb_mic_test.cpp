@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include "src/Audio/audio_output_plan.h"
 #include "src/Audio/usb_mic.h"
 
 using namespace band3::audio::usb_mic;
@@ -295,4 +296,30 @@ TEST_CASE("a quiet microphone with a moment of sound after each reopen is soon r
     // three quick ones, then one every 30 s; it was 87, one every 3.8 s
     CHECK(reopens >= Watchdog::kQuickRetries);
     CHECK(reopens <= Watchdog::kQuickRetries + 11);
+}
+
+TEST_CASE("the audio output is opened again only for settings that change it") {
+    using band3::audio::OutputSettings;
+    using band3::audio::PlanOutput;
+    const OutputSettings sdl{.pipewire_audio_frames = 256, .usb_mics = true};
+    OutputSettings changed = sdl;
+    // SDL doesn't use PipeWire's buffer size
+    changed.pipewire_audio_frames = 512;
+    CHECK(PlanOutput(changed) == PlanOutput(sdl));
+    // monitoring needs SDL's short buffers, with the mics on
+    changed.usb_mic_monitor = true;
+    CHECK(PlanOutput(changed).short_buffers);
+    CHECK(PlanOutput(changed) != PlanOutput(sdl));
+    changed.usb_mics = false;
+    CHECK(PlanOutput(changed) == PlanOutput(sdl));
+
+    OutputSettings pipewire = sdl;
+    pipewire.pipewire_audio = true;
+    CHECK(PlanOutput(pipewire) != PlanOutput(sdl));
+    // PipeWire's buffers don't depend on monitoring
+    changed = pipewire;
+    changed.usb_mic_monitor = true;
+    CHECK(PlanOutput(changed) == PlanOutput(pipewire));
+    changed.pipewire_audio_frames = 512;
+    CHECK(PlanOutput(changed) != PlanOutput(pipewire));
 }

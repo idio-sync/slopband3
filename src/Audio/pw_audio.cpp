@@ -6,17 +6,18 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/pod/builder.h>
 #include <dlfcn.h>
-#include <sys/eventfd.h>
-#include <unistd.h>
 #include <rex/logging/logger.h>
 #include "master_volume.h"
 #include "mic_fx.h"
@@ -70,7 +71,6 @@ bool LoadApi() {
     return true;
 }
 
-constexpr int kGameStreams = 8;
 // the most frames a realtime callback works on at once, on the stack
 constexpr size_t kBlock = 1024;
 
@@ -114,16 +114,6 @@ private:
     size_t mask_;
     std::atomic<size_t> write_{0};
     std::atomic<size_t> read_{0};
-};
-
-struct GameStream {
-    // interleaved stereo, 8192 frames (170 ms)
-    Ring ring{1 << 14};
-    // played game frames, for the driver's thread (WaitGameFramesPlayed)
-    int efd = -1;
-    std::atomic<bool> open{false};
-    // frames played toward the next whole game frame; the output's thread only
-    uint32_t played = 0;
 };
 
 struct Mic {
@@ -171,7 +161,16 @@ struct Engine {
     spa_hook output_listener{};
     int frames = 256;
 
-    std::array<GameStream, kGameStreams> games;
+    // the game's mix (OpenGameOutput), which only the output's realtime thread
+    // calls, while fill_open
+    GameFill fill;
+    std::atomic<bool> fill_open{false};
+    std::atomic<bool> filling{false};
+    // the output stopped by itself (GameOutputLost)
+    std::atomic<bool> output_lost{false};
+    // PipeWire closed the connection; band3 doesn't make another
+    bool core_lost = false;
+
     std::array<Mic, kSlots> mics;
 };
 
@@ -196,26 +195,14 @@ void OnOutputProcess(void* data) {
     if (b->requested) n = static_cast<uint32_t>(std::min<uint64_t>(b->requested, n));
     std::fill(dst, dst + n * 2, 0.0f);
 
-    float tmp[kBlock * 2];
-    for (GameStream& g : e.games) {
-        if (!g.open.load(std::memory_order_acquire)) continue;
-        uint32_t done = 0;
-        while (done < n) {
-            const size_t want = std::min<size_t>(n - done, kBlock);
-            const size_t got = g.ring.Read(tmp, want * 2) / 2;
-            for (size_t i = 0; i < got * 2; i++) dst[done * 2 + i] += tmp[i];
-            g.played += static_cast<uint32_t>(got);
-            done += static_cast<uint32_t>(got);
-            if (got < want) break;
-        }
-        if (g.played >= 256) {
-            const uint64_t whole = g.played / 256;
-            g.played %= 256;
-            // eventfd: a counter the driver's thread reads; never blocks here
-            [[maybe_unused]] ssize_t w = write(g.efd, &whole, sizeof whole);
-        }
-    }
+    // the game's mix, made here as it's needed: the SDK takes a frame from what
+    // the game has queued and lets it render the next. Its locks are held for
+    // a copy at most (the SDK's audio_system.cpp).
+    e.filling.store(true);
+    if (e.fill_open.load()) e.fill(std::span<float>(dst, n * 2));
+    e.filling.store(false);
 
+    float tmp[kBlock * 2];
     const float left = kMonitorGainLeft, right = kMonitorGainRight;
     for (Mic& m : e.mics) {
         if (!m.monitored.load(std::memory_order_acquire)) continue;
@@ -313,9 +300,17 @@ void OnStreamState(void* data, pw_stream_state old, pw_stream_state state, const
     }
 }
 
+void OnOutputState(void* data, pw_stream_state old, pw_stream_state state, const char* error) {
+    OnStreamState(const_cast<char*>("the output"), old, state, error);
+    if (state == PW_STREAM_STATE_ERROR ||
+        (state == PW_STREAM_STATE_UNCONNECTED && old != PW_STREAM_STATE_UNCONNECTED)) {
+        static_cast<Engine*>(data)->output_lost.store(true);
+    }
+}
+
 const pw_stream_events kOutputEvents = {
     .version = PW_VERSION_STREAM_EVENTS,
-    .state_changed = OnStreamState,
+    .state_changed = OnOutputState,
     .process = OnOutputProcess,
 };
 
@@ -363,9 +358,20 @@ void OnCoreDone(void* data, uint32_t id, int seq) {
     }
 }
 
+void OnCoreError(void* data, uint32_t id, int, int res, const char* message) {
+    if (id != PW_ID_CORE || res != -EPIPE) return;
+    auto& e = *static_cast<Engine*>(data);
+    if (e.core_lost) return;
+    e.core_lost = true;
+    e.output_lost.store(true);
+    REXLOG_WARN("PipeWire audio: PipeWire closed the connection ({}); there's no sound until band3 "
+                "starts again", message ? message : "?");
+}
+
 const pw_core_events kCoreEvents = {
     .version = PW_VERSION_CORE_EVENTS,
     .done = OnCoreDone,
+    .error = OnCoreError,
 };
 
 // the node to record for `description`: SDL names a device by its description.
@@ -413,7 +419,14 @@ pw_properties* StreamProps(const Engine& e, const char* category) {
 
 // under the loop's lock
 bool OpenOutputLocked(Engine& e) {
-    if (e.output) return true;
+    if (e.core_lost) return false;
+    if (e.output && !e.output_lost.load()) return true;
+    if (e.output) {
+        // it failed: a new one
+        g_api.pw_stream_destroy(e.output);
+        e.output = nullptr;
+    }
+    e.output_lost.store(false);
     pw_properties* props = StreamProps(e, "Playback");
     g_api.pw_properties_set(props, PW_KEY_NODE_ALWAYS_PROCESS, "true");
     e.output = g_api.pw_stream_new(e.core, "band3", props);
@@ -448,10 +461,6 @@ bool Start() {
     auto e = std::make_unique<Engine>();
     e->frames = std::clamp(REXCVAR_GET(pipewire_audio_frames), 32, 4096);
     for (int i = 0; i < kSlots; i++) e->mics[i].slot = i;
-    for (GameStream& g : e->games) {
-        g.efd = eventfd(0, EFD_CLOEXEC);
-        if (g.efd < 0) return false;
-    }
 
     e->loop = g_api.pw_thread_loop_new("band3-pw", nullptr);
     if (!e->loop) {
@@ -496,42 +505,28 @@ bool Start() {
 
 bool Running() { return g_engine != nullptr; }
 
-bool OpenGameStream(int stream) {
-    if (!g_engine || stream < 0 || stream >= kGameStreams) return false;
+bool OpenGameOutput(GameFill fill) {
+    if (!g_engine) return false;
     Engine& e = *g_engine;
+    CloseGameOutput();
     LoopLock lock(e.loop);
-    if (!OpenOutputLocked(e)) {
-        REXLOG_WARN("PipeWire audio: couldn't open the speakers");
-        return false;
-    }
-    e.games[stream].open.store(true, std::memory_order_release);
+    if (!OpenOutputLocked(e)) return false;
+    e.fill = std::move(fill);
+    e.fill_open.store(true);
     return true;
 }
 
-void CloseGameStream(int stream) {
-    if (!g_engine || stream < 0 || stream >= kGameStreams) return;
-    GameStream& g = g_engine->games[stream];
-    g.open.store(false, std::memory_order_release);
-    // wakes the driver's thread, which sees the stream closed
-    const uint64_t one = 1;
-    [[maybe_unused]] ssize_t w = write(g.efd, &one, sizeof one);
+void CloseGameOutput() {
+    if (!g_engine) return;
+    Engine& e = *g_engine;
+    // the output itself stays: the monitored mics play through it. Either the
+    // callback sees the fill closed, or this sees the callback in it
+    e.fill_open.store(false);
+    while (e.filling.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    e.fill = nullptr;
 }
 
-bool WriteGameFrame(int stream, const float* stereo, size_t frames) {
-    if (!g_engine || stream < 0 || stream >= kGameStreams) return false;
-    return g_engine->games[stream].ring.Write(stereo, frames * 2) == frames * 2;
-}
-
-int WaitGameFramesPlayed(int stream) {
-    if (!g_engine || stream < 0 || stream >= kGameStreams) return 0;
-    GameStream& g = g_engine->games[stream];
-    uint64_t count = 0;
-    while (read(g.efd, &count, sizeof count) < 0) {
-        if (errno != EINTR) return 0;
-    }
-    if (!g.open.load(std::memory_order_acquire)) return 0;
-    return static_cast<int>(count);
-}
+bool GameOutputLost() { return g_engine && g_engine->output_lost.load(); }
 
 bool OpenMic(int slot, const std::string& description) {
     if (!g_engine || slot < 0 || slot >= kSlots) return false;
@@ -645,10 +640,9 @@ namespace band3::audio::pw {
 
 bool Start() { return false; }
 bool Running() { return false; }
-bool WriteGameFrame(int, const float*, size_t) { return false; }
-int WaitGameFramesPlayed(int) { return 0; }
-bool OpenGameStream(int) { return false; }
-void CloseGameStream(int) {}
+bool OpenGameOutput(GameFill) { return false; }
+void CloseGameOutput() {}
+bool GameOutputLost() { return false; }
 bool OpenMic(int, const std::string&) { return false; }
 void CloseMic(int) {}
 size_t ReadMic(int, std::span<uint8_t>) { return 0; }

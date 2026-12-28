@@ -26,10 +26,10 @@ find_package(rexglue CONFIG REQUIRED)
 # out (CMakeLists.txt's BAND3_PORT_STUBS, src/port_stubs/README.md)
 file(GLOB_RECURSE BAND3_SOURCES CONFIGURE_DEPENDS
     "${BAND3_ROOT}/src/*.cpp" "${BAND3_ROOT}/src/*.c")
-list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$|Audio/pw_audio_driver\\.cpp$)")
+list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/(Hooks/ring_buffer\\.cpp$|Input/input_system\\.cpp$)")
 # Dear ImGui's DX12 backend, on Windows only, as in band3's CMakeLists.txt
 if(NOT WIN32)
-    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/ThirdParty/imgui_backends/")
+    list(FILTER BAND3_SOURCES EXCLUDE REGEX "/src/ThirdParty/imgui_backends/imgui_impl_dx12")
 endif()
 
 # every recompiled function the sources call as name(<context>, base), whatever

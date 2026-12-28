@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <rex/utility.h>
 
 // pipewire_audio (Linux): band3 plays the game's sound and records its USB mics
 // through PipeWire itself, in PipeWire's realtime thread, instead of through
@@ -11,32 +12,31 @@
 // frames without the song clicking (usb_mic.h, kMonitorBufferFrames). Here the
 // game's sound, the mics and the mics' monitoring (usb_mic_monitor) share one
 // PipeWire group, one clock, at pipewire_audio_frames (256 by default, 5.3 ms),
-// and each realtime callback only copies between lock-free rings and runs the
-// mic effects: a monitored mic reaches the speakers about one buffer a side
+// and each realtime callback only takes the game's mix, copies between
+// lock-free rings and runs the mic effects: a monitored mic reaches the speakers about one buffer a side
 // after it's recorded, plus each device's own headroom.
 //
-// pw_audio_driver.h hands the game's frames in; usb_mic_capture.cpp opens the
+// pw_audio_driver.h hands the game's mix in; usb_mic_capture.cpp opens the
 // mics here while it runs.
 
 namespace band3::audio::pw {
 
 // Connects to PipeWire, when pipewire_audio is on and band3 was built with it.
-// Call once, before the runtime makes its audio system. False leaves SDL to
+// Call once, before the SDK picks its audio driver. False leaves SDL to
 // play and record everything, as without the setting.
 bool Start();
 bool Running();
 
-// The game's sound, from the SDK's audio worker: one game frame (256 stereo
-// float frames, interleaved). `stream` is the SDK's client index (0-7). Returns
-// false when the ring is full (the worker ran ahead; it shouldn't, as the
-// output releases it one frame at a time).
-bool WriteGameFrame(int stream, const float* stereo, size_t frames);
-// Blocks until the output has played one more game frame of `stream` and
-// returns how many it played since the last call (0 when stopping).
-int WaitGameFramesPlayed(int stream);
-// opens the output for `stream` (the first opens the output stream itself)
-bool OpenGameStream(int stream);
-void CloseGameStream(int stream);
+// Fills interleaved stereo floats at 48 kHz, all of them, from PipeWire's
+// realtime thread.
+using GameFill = rex::MoveOnlyFunction<void(std::span<float> stereo)>;
+// Plays the game's sound through the output, opening it first (again, when it
+// was lost).
+bool OpenGameOutput(GameFill fill);
+// returns once the fill isn't running and won't again
+void CloseGameOutput();
+// the output stopped by itself: its stream failed, or PipeWire went away
+bool GameOutputLost();
 
 // Mics. `description` is the PipeWire source's description (what SDL calls the
 // device); empty records the default source.

@@ -379,6 +379,10 @@ TEST_CASE("Play restarts band3 for a renderer needing the other GPU as for a new
     CHECK(RestartsForInput({.backend_changed = true, .saved = true, .gpu_changed = true}));
     CHECK_FALSE(RestartsForInput({.saved = false, .gpu_changed = true}));
     CHECK_FALSE(RestartsForInput({.saved = true, .test_port = true, .gpu_changed = true}));
+    // another audio output, by the same rules
+    CHECK(RestartsForInput({.saved = true, .audio_changed = true}));
+    CHECK_FALSE(RestartsForInput({.saved = false, .audio_changed = true}));
+    CHECK_FALSE(RestartsForInput({.saved = true, .test_port = true, .audio_changed = true}));
 }
 
 

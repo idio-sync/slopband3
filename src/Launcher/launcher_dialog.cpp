@@ -10,6 +10,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include "src/Audio/pw_audio_driver.h"
 #include "src/config.h"
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
@@ -753,16 +754,19 @@ void LauncherDialog::Begin() {
     // now; a restart reads band3.toml, so a failed save keeps band3 from one
     if (model_.HasUnsavedChanges() && !Save().ok) save_failed_ = true;
     const bool gpu_changed = model_.RendererNeedsRestart();
+    const bool audio_changed = audio::OutputChanged();
     restart_ = RestartsForInput({
         .backend_changed = input::InputBackendChanged(),
         .saved = !save_failed_,
         .test_port = REXCVAR_GET(test_port) != 0,
         .gpu_changed = gpu_changed,
+        .audio_changed = audio_changed,
     });
     REXLOG_INFO("Launcher: Play{}{}", save_failed_ ? ", without saving" : "",
-                !restart_     ? ""
-                : gpu_changed ? ", restarting band3 for the new renderer"
-                              : ", restarting band3 for the new input backend");
+                !restart_       ? ""
+                : gpu_changed   ? ", restarting band3 for the new renderer"
+                : audio_changed ? ", restarting band3 for the new audio output"
+                                : ", restarting band3 for the new input backend");
     device_panel_.EndTest();
     // the game's starting: the music videos' check stops
     video::SetLauncherShown(false);

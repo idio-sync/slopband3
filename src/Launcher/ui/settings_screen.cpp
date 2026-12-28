@@ -1,4 +1,5 @@
 #include "settings_screen.h"
+#include "src/Audio/pw_audio_driver.h"
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
@@ -2226,7 +2227,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         }
         if (host_.where == Where::kLauncher &&
             ((cvar == "input_backend" && input::InputBackendChanged()) ||
-             (cvar == "renderer" && model_.RendererNeedsRestart()))) {
+             (cvar == "renderer" && model_.RendererNeedsRestart()) ||
+             ((cvar == "pipewire_audio" || cvar == "pipewire_audio_frames") && audio::OutputChanged()))) {
             chip("Play restarts band3 for this", ChipKind::kInfo);
         }
         if (cvar == "game_data_root" && !model_.ReadOnly(cvar)) {

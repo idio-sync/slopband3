@@ -68,7 +68,7 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// Direct3D 12 here (Windows); the driver presents with it
+// Whether band3's driver can present here (v011/present.h): Windows and Linux
 bool CanPresentNativeOnly();
 
 // null unless renderer native (band3's driver attached). Any thread.
