@@ -971,80 +971,80 @@ constexpr Setting kSettings[] = {
      .label = "Play with the keyboard", .widget = kCheckbox,
      .about = "The keyboard plays as player 1's controller, with the keys Keyboard keys lists. "
               "Off, those keys do nothing in the game."},
-    {.cvar = "midi_drums", .category = kControllers, .section = "MIDI drums",
+    {.cvar = "midi_drums", .category = kControllers, .section = "MIDI",
      .label = "MIDI drum kit", .widget = kCheckbox,
      .about = "Play an electronic drum kit through MIDI as a pro drum kit, without a MIDI Pro "
               "Adapter. Turn it on to pick its port and pads."},
-    {.cvar = "midi_drums_device", .category = kControllers, .section = "MIDI drums",
+    {.cvar = "midi_drums_device", .category = kControllers, .section = "MIDI",
      .label = "Drum kit port", .widget = kMidiPort, .shown_when = kWithMidiDrums,
      .about = "The kit's MIDI port. The first port shows which one band3 takes by itself."},
-    {.cvar = "midi_drums_min_velocity", .category = kControllers, .section = "MIDI drums",
-     .label = "Minimum velocity", .widget = kIntSlider, .range = Range{1, 127, 1},
+    {.cvar = "midi_drums_min_velocity", .category = kControllers, .section = "MIDI",
+     .label = "Drum kit minimum velocity", .widget = kIntSlider, .range = Range{1, 127, 1},
      .shown_when = kWithMidiDrums, .about = "Hits quieter than this are ignored."},
-    {.cvar = "midi_drums_combos", .category = kControllers, .section = "MIDI drums",
+    {.cvar = "midi_drums_combos", .category = kControllers, .section = "MIDI",
      .label = "Menu buttons from the kit", .widget = kCheckbox, .shown_when = kWithMidiDrums,
      .about = "Hi-hat pedal three times, then the snare for Start, the rim for Select, or the "
               "kick to hold the kick."},
-    {.cvar = "midi_drums_notes", .category = kControllers, .section = "MIDI drums",
-     .label = "Note overrides", .widget = kText, .shown_when = kWithMidiDrums,
+    {.cvar = "midi_drums_notes", .category = kControllers, .section = "MIDI",
+     .label = "Drum kit note overrides", .widget = kText, .shown_when = kWithMidiDrums,
      .about = "Which pad a note plays, as note=Part, comma separated (44=Kick,40=Snare). Parts: "
               "Kick, HihatPedal, Snare, SnareRim, HiTom, LowTom, FloorTom, Hihat, Ride, Crash, "
               "None."},
-    {.cvar = "midi_drums_pulse_ms", .category = kControllers, .section = "MIDI drums",
-     .label = "Hit length", .widget = kIntStepper, .range = Range{20, 100, 1}, .unit = "ms",
+    {.cvar = "midi_drums_pulse_ms", .category = kControllers, .section = "MIDI",
+     .label = "Drum kit hit length", .widget = kIntStepper, .range = Range{20, 100, 1}, .unit = "ms",
      .shown_when = kWithMidiDrums,
      .about = "How long each hit is held. Two cymbals hit together are played this far apart."},
-    {.cvar = "midi_keys", .category = kControllers, .section = "MIDI keyboard",
+    {.cvar = "midi_keys", .category = kControllers, .section = "MIDI",
      .label = "MIDI keyboard", .widget = kCheckbox,
      .about = "Play a MIDI keyboard as a Rock Band keytar, for Keys and Pro Keys. Turn it on to "
               "pick its port."},
-    {.cvar = "midi_keys_device", .category = kControllers, .section = "MIDI keyboard",
+    {.cvar = "midi_keys_device", .category = kControllers, .section = "MIDI",
      .label = "Keyboard port", .widget = kMidiPort, .shown_when = kWithMidiKeys,
      .about = "The keyboard's MIDI port. The first port shows which one band3 takes by itself."},
-    {.cvar = "midi_keys_base_note", .category = kControllers, .section = "MIDI keyboard",
+    {.cvar = "midi_keys_base_note", .category = kControllers, .section = "MIDI",
      .label = "Keyboard's lowest C", .widget = kMidiNote, .range = Range{0, 103, 1},
      .shown_when = kWithMidiKeys,
      .about = "The key the keytar's lowest C is on: 48 (C3) on most 25-key keyboards."},
     // the test harness's (`midi`), which nobody playing wants: not drawn, and
     // here so it isn't generated into the Developer settings
-    {.cvar = "midi_keys_test_device", .category = kControllers, .section = "MIDI keyboard",
+    {.cvar = "midi_keys_test_device", .category = kControllers, .section = "MIDI",
      .label = "Harness keyboard", .widget = kNone},
-    {.cvar = "midi_guitar", .category = kControllers, .section = "MIDI guitar (experimental)",
-     .label = "MIDI guitar", .widget = kCheckbox,
+    {.cvar = "midi_guitar", .category = kControllers, .section = "MIDI",
+     .label = "MIDI guitar (experimental)", .widget = kCheckbox,
      .about = "Experimental, untested with a real guitar. Play a guitar with a hexaphonic MIDI "
               "pickup (Fishman TriplePlay, Roland GK) as a Pro Guitar. Set the pickup to send "
               "each string on its own channel."},
     {.cvar = "midi_guitar_device", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Guitar port", .widget = kMidiPort,
+     .section = "MIDI", .label = "Guitar port", .widget = kMidiPort,
      .shown_when = kWithMidiGuitar,
      .about = "The pickup's MIDI port. The first port shows which one band3 takes by itself."},
     {.cvar = "midi_guitar_channels", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "String channels", .widget = kText,
+     .section = "MIDI", .label = "String channels", .widget = kText,
      .shown_when = kWithMidiGuitar,
      .about = "Each string's MIDI channel, low E first; - for none. Most pickups send high E on "
               "channel 1: 6 5 4 3 2 1. A 4-string bass: 4 3 2 1 - -."},
     {.cvar = "midi_guitar_tuning", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Open notes", .widget = kText,
+     .section = "MIDI", .label = "Open notes", .widget = kText,
      .shown_when = kWithMidiGuitar,
      .about = "Each string's open note, low E first. Standard: E2 A2 D3 G3 B3 E4. Drop D: D2 A2 "
               "D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3."},
     {.cvar = "midi_guitar_overdrive_cc", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Overdrive pedal (MIDI CC number)",
+     .section = "MIDI", .label = "Overdrive pedal (MIDI CC number)",
      .widget = kIntStepper, .range = Range{0, 119, 1}, .shown_when = kWithMidiGuitar,
      .about = "The MIDI controller number that deploys overdrive in a song: 64 is a sustain "
               "pedal."},
     {.cvar = "midi_guitar_overdrive_device", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Pedal port", .widget = kMidiPort,
+     .section = "MIDI", .label = "Pedal port", .widget = kMidiPort,
      .shown_when = kWithMidiGuitar,
      .about = "Another MIDI port for the overdrive pedal, for a pickup with no pedal input: a "
               "MIDI foot controller, or a keyboard's sustain jack."},
     {.cvar = "midi_guitar_invert_pedal", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Invert pedal", .widget = kCheckbox,
+     .section = "MIDI", .label = "Invert pedal", .widget = kCheckbox,
      .shown_when = kWithMidiGuitar,
      .about = "For a footswitch that reads down when it's up."},
     // the test harness's (`midi_guitar`): not drawn, as midi_keys_test_device
     {.cvar = "midi_guitar_test_device", .category = kControllers,
-     .section = "MIDI guitar (experimental)", .label = "Harness guitar", .widget = kNone},
+     .section = "MIDI", .label = "Harness guitar", .widget = kNone},
     // Gamepad buttons, a page of Controllers'
     {.cvar = "gamepad_green", .category = kGamepadButtons, .section = "Frets",
      .label = "Green fret", .widget = kCombo, .choices = kPadButtons, .shown_when = kAsGuitar,
@@ -2051,6 +2051,14 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     if ((category == Category::kGameplay && section == "Venue") ||
         (category == Category::kGame && section == "Movies") ||
         (category == Category::kAudio && section == "Sounds")) {
+        // no movies at all is only worth saying to someone who picked one
+        if (section == "Movies" && !HasImported(Imported::kMovies)) {
+            const auto picked = [&](std::string_view cvar) {
+                const std::string movie = Value(cvar);
+                return movie == "rb1" || movie == "rb2";
+            };
+            if (!picked("intro_movie") && !picked("credits_movie")) return std::nullopt;
+        }
         // none for a section whose rows wait for the content
         const bool shown = std::ranges::any_of(table_, [&](const Setting& s) {
             return PageOf(s) == category && s.section == section && Visible(s);

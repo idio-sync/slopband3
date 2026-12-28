@@ -112,8 +112,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGraphics) == Names{"Renderer", "Quality", "Effects", "Timing", "Performance"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
     CHECK(Sections(Category::kControllers) ==
-          Names{"Instruments", "Players", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI drums",
-                "MIDI keyboard", "MIDI guitar (experimental)"});
+          Names{"Instruments", "Players", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Visualizers", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
     CHECK(Sections(Category::kOnline) == Names{"Online play", "Connect by address", "GoCentral"});
@@ -154,8 +153,8 @@ TEST_CASE("the settings once generated into More settings have places of their o
         {"mouse_menus", {Category::kControllers, "Menus"}},
         {"keyboard_search", {Category::kControllers, "Menus"}},
         {"menu_shortcut", {Category::kControllers, "Menus"}},
-        {"midi_drums_notes", {Category::kControllers, "MIDI drums"}},
-        {"midi_drums_pulse_ms", {Category::kControllers, "MIDI drums"}},
+        {"midi_drums_notes", {Category::kControllers, "MIDI"}},
+        {"midi_drums_pulse_ms", {Category::kControllers, "MIDI"}},
         {"liveless_port_mapping", {Category::kOnline, "Online play"}},
         {"liveless_rooms", {Category::kOnline, "Online play"}},
         {"liveless_rooms_server", {Category::kOnline, "Online play"}},
@@ -393,7 +392,13 @@ TEST_CASE("a row for Rock Band 1 and 2 content hides without any, unless it's ch
     CHECK_FALSE(t.model->SectionNote(Category::kAudio, "Sounds"));
     t.store.values["ingame_sounds"] = "classic";
     CHECK(t.model->SectionNote(Category::kAudio, "Sounds"));
-    // the intro has choices without any, so its section says what's missing
+    // the intro has choices without any, so its row stays: its section says
+    // what's missing once one of the missing ones is picked
+    CHECK(t.model->Visible(*FindSetting(SettingTable(), "intro_movie")));
+    CHECK_FALSE(t.model->SectionNote(Category::kGame, "Movies"));
+    t.store.values["intro_movie"] = "none";
+    CHECK_FALSE(t.model->SectionNote(Category::kGame, "Movies"));
+    t.store.values["intro_movie"] = "rb1";
     CHECK(t.model->SectionNote(Category::kGame, "Movies"));
 }
 

@@ -119,11 +119,12 @@ TEST_CASE("a category lists its sections' visible rows, under their labels") {
     CHECK(game[0].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on
     const auto midi = s.Rows(Category::kControllers);
-    REQUIRE(Named(midi, "MIDI drums"));
-    CHECK(Labels(*Named(midi, "MIDI drums")) == std::vector<std::string>{"MIDI drum kit"});
+    REQUIRE(Named(midi, "MIDI"));
+    CHECK(Labels(*Named(midi, "MIDI")) ==
+          std::vector<std::string>{"MIDI drum kit", "MIDI keyboard", "MIDI guitar (experimental)"});
     s.store.values["midi_drums"] = "true";
     const auto with_kit = s.Rows(Category::kControllers);
-    CHECK(Labels(*Named(with_kit, "MIDI drums")).size() == 6);
+    CHECK(Labels(*Named(with_kit, "MIDI")).size() == 8);
 }
 
 TEST_CASE("the save import's rows sit under Profile, Restore once there's a backup") {

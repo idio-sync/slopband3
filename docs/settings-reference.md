@@ -291,31 +291,21 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 |---|---|---|---|
 | `mnk_mode`<br>Play with the keyboard | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
 
-### MIDI drums
+### MIDI
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `midi_drums`<br>MIDI drum kit | `false` | `true`, `false` | Play a MIDI drum kit as a Rock Band pro drum kit, without a MIDI Pro Adapter *Applies at the next start.* |
 | `midi_drums_device`<br>Drum kit port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
-| `midi_drums_min_velocity`<br>Minimum velocity | `10` | `1` to `127` | Quieter hits than this (1-127) are ignored *Applies at the next start.* |
+| `midi_drums_min_velocity`<br>Drum kit minimum velocity | `10` | `1` to `127` | Quieter hits than this (1-127) are ignored *Applies at the next start.* |
 | `midi_drums_combos`<br>Menu buttons from the kit | `true` | `true`, `false` | Menu buttons from the kit: hi-hat pedal three times, then snare for Start, rim for Select, or kick to hold the kick (RB3's song category menu) *Applies at the next start.* |
-| `midi_drums_notes`<br>Note overrides | *(empty)* | text | Note overrides as note=Part, comma separated (e.g. 44=Kick,40=Snare), in RPCS3's format. Parts: Kick, HihatPedal, Snare, SnareRim, HiTom, LowTom, FloorTom, Hihat, Ride, Crash, None *Applies at the next start.* |
-| `midi_drums_pulse_ms`<br>Hit length | `30` | `20` to `100` (ms) | How long each hit is held, in milliseconds. Two cymbals hit together are played one pulse apart, so it must outlast a game frame *Applies at the next start.* |
-
-### MIDI keyboard
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
+| `midi_drums_notes`<br>Drum kit note overrides | *(empty)* | text | Note overrides as note=Part, comma separated (e.g. 44=Kick,40=Snare), in RPCS3's format. Parts: Kick, HihatPedal, Snare, SnareRim, HiTom, LowTom, FloorTom, Hihat, Ride, Crash, None *Applies at the next start.* |
+| `midi_drums_pulse_ms`<br>Drum kit hit length | `30` | `20` to `100` (ms) | How long each hit is held, in milliseconds. Two cymbals hit together are played one pulse apart, so it must outlast a game frame *Applies at the next start.* |
 | `midi_keys`<br>MIDI keyboard | `false` | `true`, `false` | Play a MIDI keyboard as a Rock Band keytar, for Keys and Pro Keys *Applies at the next start.* |
 | `midi_keys_device`<br>Keyboard port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
 | `midi_keys_base_note`<br>Keyboard's lowest C | `48` | `0` to `103` | The MIDI note of the keytar's lowest C: 48 (C3) on most 25-key keyboards. The 25 keys from it play the keytar's |
 | `midi_keys_test_device`<br>Harness keyboard | `false` | `true`, `false` | With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port open, from the first message the harness's midi command hands it *Applies at the next start.* |
-
-### MIDI guitar (experimental)
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `midi_guitar`<br>MIDI guitar | `false` | `true`, `false` | Experimental, untested with a real guitar: play a guitar with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), sending each string on its own channel, as a Pro Guitar *Applies at the next start.* |
+| `midi_guitar`<br>MIDI guitar (experimental) | `false` | `true`, `false` | Experimental, untested with a real guitar: play a guitar with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), sending each string on its own channel, as a Pro Guitar *Applies at the next start.* |
 | `midi_guitar_device`<br>Guitar port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
 | `midi_guitar_channels`<br>String channels | `6 5 4 3 2 1` | text | Each string's MIDI channel, low E first, 1-16, or - for none. Most pickups send string 1 (high E) on channel 1. A 4-string bass: 4 3 2 1 - - |
 | `midi_guitar_tuning`<br>Open notes | `E2 A2 D3 G3 B3 E4` | text | Each string's open note, low E first, as names (E2, F#3, Bb1) or MIDI note numbers. Drop D: D2 A2 D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3 |
