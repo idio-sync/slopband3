@@ -179,6 +179,7 @@ add_executable(band3_tests
     ha_entities_test.cpp
     ha_commands_test.cpp
     master_volume_test.cpp
+    song_mix_test.cpp
     scrobble_test.cpp
     update_release_test.cpp
     update_install_test.cpp
@@ -251,6 +252,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/usb_mic.cpp
     ${BAND3_ROOT}/src/Audio/mic_fx.cpp
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
+    ${BAND3_ROOT}/src/Audio/song_mix.cpp
     ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_mdct.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp

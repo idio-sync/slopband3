@@ -621,6 +621,11 @@ So are RB3E's script checks: `{set}` of something that isn't a variable or prope
 log a warning once for the script line, where the game would read or write memory it
 shouldn't.
 
+band3 has one of its own beside them, also always on: the instrument trainers clear a lesson's
+old notes off the track before replacing the list they point into
+([src/Hooks/trainer_gems.cpp](../../src/Hooks/trainer_gems.cpp)), where the game does it the
+other way round and reads freed memory.
+
 Keys on guitar is always unlocked, as with RB3E: the overshell's part list offers keys to a
 guitar without the career unlock. RB3E's other always-on patches are already in: the
 8000-song limit, and the song blacklist, whose check TU5 itself no longer makes.

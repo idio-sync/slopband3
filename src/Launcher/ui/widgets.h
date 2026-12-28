@@ -68,11 +68,19 @@ struct RowLook {
     bool action = false;
     // the value's colour off the selection bar, when not the usual (a status)
     ImU32 value_color = 0;
+    // 0 to 1: a level, drawn as a bar with a knob between the label and the
+    // value (LevelTrack); none below 0
+    float level = -1;
     // the list's gliding selection bar (motion.h's Glide), when it has one:
     // the row is drawn selected where the bar covers it, rather than all
     // over when `selected`. `selected` still says it has the focus (its arrows).
     const Rect* bar = nullptr;
 };
+
+// where a row's level bar is, for the mouse too: `min`-`max` is the row
+Rect LevelTrack(ImVec2 min, ImVec2 max);
+// the level (0 to 1) at `x` on it
+float LevelAt(const Rect& track, float x);
 
 inline Rect ToRect(ImVec2 min, ImVec2 max) { return {min.x, min.y, max.x, max.y}; }
 inline ImVec2 RectMin(const Rect& r) { return ImVec2(r.x0, r.y0); }

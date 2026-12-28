@@ -1749,6 +1749,58 @@ TEST_CASE("the screen's passes are drawn in proportion to the picture, others as
     CHECK(vp[3] == 1080);
 }
 
+TEST_CASE("the crowd's pictures are drawn at crowd_scale, with a mip more each doubling") {
+    const FrameCapture f;
+    auto pass = [](uint32_t type, uint32_t w, uint32_t h, uint32_t mips) {
+        Pass p;
+        p.tex_obj = 0x1000;
+        p.tex_type = type;
+        p.width = w;
+        p.height = h;
+        p.num_mips = mips;
+        return p;
+    };
+    const Pass crowd = pass(2, 256, 512, 4), far_crowd = pass(2, 128, 256, 3);
+    const Pass portrait = pass(2, 128, 256, 0);
+    const Pass outfit = pass(0x22, 256, 512, 4);
+    CHECK(CrowdPicture(crowd));
+    CHECK(CrowdPicture(far_crowd));
+    CHECK_FALSE(CrowdPicture(portrait));
+    CHECK_FALSE(CrowdPicture(outfit));
+    CHECK_FALSE(CrowdPicture(pass(2, 512, 512, 4)));
+
+    RasterOptions o;
+    uint32_t w = 0, h = 0;
+    auto size = [&](const Pass& p) {
+        PassTargetSize(f, p, o, w, h);
+        return std::pair{w, h};
+    };
+    // the other scales leave it alone
+    o.target_scale = 3;
+    o.shadow_scale = 2;
+    CHECK(size(crowd) == std::pair{256u, 512u});
+    o.crowd_scale = 2;
+    CHECK(size(crowd) == std::pair{512u, 1024u});
+    CHECK(size(far_crowd) == std::pair{256u, 512u});
+    CHECK(size(portrait) == std::pair{128u, 256u});
+    CHECK(size(outfit) == std::pair{256u, 512u});
+
+    // its smallest level stays 32x64
+    CHECK(TargetMips(crowd, 256) == 4);
+    CHECK(TargetMips(crowd, 512) == 5);
+    CHECK(TargetMips(crowd, 1024) == 6);
+    CHECK(TargetMips(portrait, 256) == 0);
+    // and the game's sampler may read it
+    TexSampler s;
+    s.mip_max = 3;
+    CHECK(ScaledSampler(s, 256, 256).mip_max == 3);
+    CHECK(ScaledSampler(s, 256, 512).mip_max == 4);
+    CHECK(ScaledSampler(s, 256, 128).mip_max == 3);
+    CHECK(ScaledSampler(s, 0, 512).mip_max == 3);
+    s.mip_max = 15;
+    CHECK(ScaledSampler(s, 256, 1024).mip_max == 15);
+}
+
 TEST_CASE("a depth volume drawn bigger keeps its camera's viewport, its share of the screen") {
     // a 4x4 depth volume whose camera covers its left half, drawn red
     FrameCapture f;

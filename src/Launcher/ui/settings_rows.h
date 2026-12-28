@@ -111,6 +111,8 @@ enum class Control {
     kCloneHeroPause,
     // every one converted again at the next start
     kCloneHeroRebuild,
+    // Song mix's last row: every part back to its default
+    kResetMix,
 };
 
 struct Row {
@@ -235,6 +237,8 @@ bool ApplyValue(SettingsModel& model, const Row& row, std::string_view value);
 // differs from its default (a lag type's: set at all; a page's: something on it does)
 bool RowChanged(const SettingsModel& model, const Row& row);
 bool ResetRow(SettingsModel& model, const Row& row);
+// Song mix's parts back to their defaults, but for a locked one; whether any changed
+bool ResetMix(SettingsModel& model);
 // A picks from a list beside the row rather than stepping through it: the
 // devices, the window sizes, a list with room for a value typed in, a long one
 bool OpensList(const Row& row);

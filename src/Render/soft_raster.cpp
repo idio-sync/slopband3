@@ -887,7 +887,10 @@ void DrawOne(const DrawItem& it, int32_t index, const ShadeState* state, const R
             PackSampler(o.filtering && state ? s : none, v.Levels(), out);
             ds.lod |= v.px && (out[0] & kSampleFiltered) != 0;
         };
-        pack(state ? state->diffuse_sampler : none, ds.tex, ds.samp_tex);
+        TexSampler diffuse = state ? state->diffuse_sampler : none;
+        if (it.tex && IsPassTarget(it.tex.get()))
+            diffuse = ScaledSampler(diffuse, it.tex->width, ds.tex.w);
+        pack(diffuse, ds.tex, ds.samp_tex);
         pack(state ? state->samplers[kMapSpecular] : none, ds.spec_map, ds.samp_spec);
         pack(state ? state->samplers[kMapGlow] : none, ds.glow, ds.samp_glow);
         pack(state ? state->samplers[kMapNormal] : none, ds.normal, ds.samp_normal);
@@ -1579,8 +1582,8 @@ RasterStats Run(const FrameCapture& frame, const RasterOptions& o, std::vector<u
         // as the GPU makes them after the pass (gpu_view.cpp's TargetFor)
         rt.mips.clear();
         if (o.filtering && !shadow_map && p.num_mips > 1)
-            BuildMips(rt.color.data(), rt.w, rt.h, std::min(p.num_mips, FullMipChain(rt.w, rt.h)),
-                      rt.mips);
+            BuildMips(rt.color.data(), rt.w, rt.h,
+                      std::min(TargetMips(p, rt.w), FullMipChain(rt.w, rt.h)), rt.mips);
         st.passes++;
         if (stop && p.tex_obj == stop && p.version == stop_version) break;
     }
@@ -1624,8 +1627,9 @@ void PassTargetSize(const FrameCapture& f, const Pass& p, const RasterOptions& o
                     uint32_t& h) {
     w = p.width;
     h = p.height;
-    const float scale = p.tex_type == kTexTypeShadowMap         ? o.shadow_scale
+    const float scale = p.tex_type == kTexTypeShadowMap     ? o.shadow_scale
                         : SpotTarget(p) || SoftTarget(f, p) ? o.target_scale
+                        : CrowdPicture(p)                   ? o.crowd_scale
                                                             : 1.0f;
     if (scale == 1.0f || !(scale > 0)) return;
     auto even = [&](uint32_t size) {

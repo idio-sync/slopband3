@@ -116,6 +116,13 @@ What each does, how it was measured and why it defaults as it does. The
 - `native_view_target_scale`: the haze and smoke passes in proportion to the picture (on by
   default; every other texture pass is drawn at the game's size). `native_view_shadow_scale`:
   sharper self-shadows.
+- `native_sharper_crowd` (off): the crowd's pictures (`soft_raster.h`'s `CrowdPicture`: type 2,
+  with mips, 256x512, 128x256 or 64x128) at twice the game's size each way. They get a mip level
+  more (`TargetMips`), and the game's sampler may read it (`ScaledSampler`): with the game's
+  four, a far card would read a level twice as big as before and sparkle. A frame that needs
+  more than 32 layers of one (`kMaxScaledCrowdLayers`, 85 MB; `vr_show_all`'s 84 would be 230)
+  puts that target back at the game's size until 600 frames after the last such. The replay's
+  `--crowd-scale 2` draws a capture so.
 - `native_slow_frame_ms`, `game_stall_log_ms`: log native frames slower than 12 ms and game
   frames slower than 100 ms, with where the time went: for a native frame its planning's
   parts too (the render targets and texture arrays it made, the textures and meshes drawn for

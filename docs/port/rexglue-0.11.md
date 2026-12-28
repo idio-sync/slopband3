@@ -1590,3 +1590,10 @@ The ARM build compiles and links on Windows against the sysroot. It hasn't been 
 
 Still missing on Linux: the native renderer's picture isn't presented (D3D12 and Win32 only), and
 PipeWire playback isn't connected, so sound goes through SDL.
+
+## Main merged in through 8d3939db (2026-12-28)
+
+No conflicts. The two new hooks (song_mix.cpp, trainer_gems.cpp) take the port's headers, and
+docs/settings-reference.md is regenerated. CI and the trial nightly passed before this, at 9b3ceac3.
+In the game: the song mix part by part (tests/game/song_mix.b3t) and a song with native_sharper_crowd
+on. The trainers' note order (trainer_gems.cpp) compiles but wasn't tried in a trainer.

@@ -281,6 +281,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         }
         case Control::kSongsFolder: return "Open folder";
         case Control::kLowestDelay: return "Apply";
+        case Control::kResetMix: return "Reset";
         case Control::kImportSave: return save_import_.ImportValue();
         case Control::kRestoreSave: return save_import_.RestoreValue();
         case Control::kImportAddCopy: return content_import_.AddCopyValue();
@@ -680,6 +681,10 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
              color::kGood);
         break;
     }
+    case Control::kResetMix:
+        if (delta != 0) break;
+        if (ResetMix(model_)) Note("Every part is back to its default", color::kGood);
+        break;
     case Control::kTestControllers:
         if (delta == 0 && host_.test_controllers) host_.test_controllers();
         break;
@@ -1626,8 +1631,16 @@ void SettingsScreen::DrawCategories(ImDrawList* dl) {
     (void)io;
 }
 
+void SettingsScreen::SetLevelAt(const Row& row, float level) {
+    const Range& range = *row.setting->range;
+    const double steps = std::round(level * (range.max - range.min) / range.step);
+    const std::string value = std::to_string(int(range.min + steps * range.step));
+    if (value != model_.Value(row.setting->cvar)) Apply(row, value);
+}
+
 void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
     const bool free = Free();
+    if (!free || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) level_drag_ = nullptr;
     // the layout: a band per section, its rows under it
     struct Placed {
         float y;
@@ -1743,7 +1756,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         // as it is (a file's name, a colour)
         const bool action = r.kind == RowKind::kControl &&
                             (r.control == Control::kSongsFolder ||
-                             r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
+                             r.control == Control::kLowestDelay || r.control == Control::kResetMix ||
+                             r.control == Control::kTestControllers ||
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
                              r.control == Control::kPartyItems ||
                              r.control == Control::kPage || r.control == Control::kGoBack ||
@@ -1763,6 +1777,12 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                                   (r.setting && (r.setting->widget == Widget::kIntStepper ||
                                                  r.setting->widget == Widget::kFloatInput)));
         look.arrows = selected && steps && !locked && !typing_here;
+        const bool level = r.kind == RowKind::kSetting && r.setting && r.setting->level_bar && r.setting->range;
+        if (level) {
+            const Range& range = *r.setting->range;
+            const double now = AsFloat(model_.Value(r.setting->cvar)).value_or(range.min);
+            look.level = float(std::clamp((now - range.min) / (range.max - range.min), 0.0, 1.0));
+        }
         const ImVec2 min = At(kRowsLeft, py), max = At(kRowsRight, py + kRowHeight);
         // a path too long for the row keeps its drive and its last folders
         std::string short_path;
@@ -1782,6 +1802,10 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                               selected ? color::kOnYellow : color::kYellow);
         }
         if (selected && drop_) drop_->top = py;
+        // the knob follows the mouse until the button is let go, wherever the
+        // pointer has gone meanwhile
+        if (level && level_drag_ == r.setting) SetLevelAt(r, LevelAt(LevelTrack(min, max), io.MousePos.x));
+        if (level_drag_) continue;
         if (!free || !ImGui::IsMouseHoveringRect(min, max) || !ImGui::IsMouseHoveringRect(area_min, area_max)) {
             continue;
         }
@@ -1797,7 +1821,11 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
             const TextStyle vs = look.value_caps ? kCaps(text::kValue) : kPlain(text::kValue);
             const float vw = std::min(TextWidth(vs, value), (max.x - min.x) * 0.48f);
             const float right = max.x - Px(22 + 10 + 8);
-            if (look.arrows && mx > right) {
+            const Rect track = LevelTrack(min, max);
+            if (level && !locked && mx > track.x0 - Px(8) && mx < track.x1 + Px(8)) {
+                level_drag_ = r.setting;
+                SetLevelAt(r, LevelAt(track, mx));
+            } else if (look.arrows && mx > right) {
                 NudgeArrow(1, ImGui::GetTime());
                 Step(r, 1);
             } else if (look.arrows && mx > right - vw - Px(30) && mx < right - vw) {
@@ -1980,6 +2008,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kVideosList:
             about = "Manage music videos for each song: find, sync, or adjust offsets.";
             break;
+        case Control::kResetMix: about = "Puts every part back to 100%."; break;
         case Control::kCharactersList:
             about = "Hide custom characters from Rock Band 3 Deluxe or your custom folders.";
             break;
@@ -2045,6 +2074,15 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         break;
     }
     Paragraph(dl, about, x, y, width, kBodyText);
+    if (row.kind == RowKind::kSetting && row.setting->category == Category::kSongMix) {
+        y += 10;
+        Paragraph(dl,
+                  host_.where == Where::kInGame
+                      ? "You'll hear the change when the song resumes. Rock Band 3's own volume "
+                        "sliders still apply on top."
+                      : "Rock Band 3's own volume sliders still apply on top.",
+                  x, y, width, color::kMuted);
+    }
 
     // its notes
     auto chip = [&](std::string_view text, ChipKind kind) {

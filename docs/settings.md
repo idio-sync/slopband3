@@ -70,8 +70,10 @@ A few settings worth knowing about:
 - **Settings > Display > Smoothness** has the settings that trade lag ([Playing with the least
   lag](#playing-with-the-least-lag)).
 - **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).
+- **Settings > Audio > Song mix** has a level for each part of a song's recording: drums, bass,
+  guitar, keys, vocals and backing ([details](#song-mix)).
 - Some rows open a page of their own, and Back returns from it: **VR headset** and **CRT TV**
-  (Display), **Gamepad buttons**, **Keyboard keys** and **Controller delay**
+  (Display), **Song mix** (Audio), **Gamepad buttons**, **Keyboard keys** and **Controller delay**
   (Controllers), and **Test lights** (Lights).
 - **Settings > Advanced** has the settings most players never need, grouped by where they'd
   otherwise be. Its last rows open **Developer settings**, band3's internal settings named as in
@@ -185,6 +187,26 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
   pressed only with exactly those held. Selected, it waits for a key: pressed with what's
   held, it comes out of the list if it's there, and goes in if not. Reset puts the default
   list back.
+
+## Song mix
+
+**Settings > Audio > Song mix**, in the launcher or in game, sets how loud each part of a song's
+recording plays, from 0% (silent) to 100% (the recording's own level, the default). Turn Vocals
+down to hear yourself sing, or one instrument down to play it yourself.
+
+- Left and right step a bar by 5%, the mouse drags it, and A types a number. **Reset the mix**
+  puts every part back.
+- In game, the song is paused while you're there, so you hear the change when it resumes.
+- **Vocals** is the singer on the recording, not your mic. **Backing** is whatever isn't one of
+  the other parts.
+- It depends on how the song was made. Songs keep their parts in separate tracks, but a custom
+  song with a single full mix has only Backing, and one without a keys part has its keys in
+  Backing.
+- The crowd singing along in a live recording follows Rock Band 3's own Crowd volume. The
+  game's other volume settings apply on top, and a missed note still mutes your part.
+
+In `band3.toml` they're `mix_drums`, `mix_bass`, `mix_guitar`, `mix_keys`, `mix_vocals` and
+`mix_backing`.
 
 ## Fullscreen
 

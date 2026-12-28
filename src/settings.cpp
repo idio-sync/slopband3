@@ -447,6 +447,13 @@ REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
     "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
     "without it draws them as before. Applies from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_sharper_crowd, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the pictures the flat crowd (most of it) is "
+    "made of at twice the game's size each way, up to 512x1024, so the crowd stays sharp at 1440p, "
+    "4K and in VR. Some venues use smaller pictures: with force_crowd_detail they start from the "
+    "largest. Uses about 20 MB more video memory in a song; with vr_show_all the pictures stay at "
+    "the game's size, as there are too many. Not how the game looks. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): light per pixel the materials the game lights "
     "per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: "
@@ -613,6 +620,32 @@ REXCVAR_DEFINE_INT32(game_volume, 125, "Band3/Audio",
     "Also the mics band3 plays to the speakers (usb_mic_monitor). Home Assistant's "
     "Volume is on top of it")
     .range(0, 200);
+
+REXCVAR_DEFINE_INT32(mix_drums, 100, "Band3/Audio",
+    "How loud a song's drums play, percent: 100 is the recording's own level, 0 is silent. "
+    "On top of Rock Band 3's own volume settings")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_bass, 100, "Band3/Audio",
+    "How loud a song's bass plays, percent, as mix_drums")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_guitar, 100, "Band3/Audio",
+    "How loud a song's guitar plays, percent, as mix_drums")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_keys, 100, "Band3/Audio",
+    "How loud a song's keys play, percent, as mix_drums. Only in songs with a keys part")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_vocals, 100, "Band3/Audio",
+    "How loud a song's recorded singer is, percent, as mix_drums. Not the players' mics")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_backing, 100, "Band3/Audio",
+    "How loud the rest of a song's recording plays, percent, as mix_drums: whatever isn't one "
+    "of the other parts, which in a song with a single full mix is the whole song")
+    .range(0, 100);
 
 REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
     "Sing through microphones on this PC, as Xbox 360 USB microphones")

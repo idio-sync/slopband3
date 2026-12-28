@@ -3743,6 +3743,7 @@ void ScaleForPicture(RasterOptions& o) {
                          ? float(o.height) / float(post::kGameHeight)
                          : 1.0f;
     o.shadow_scale = float(REXCVAR_GET(native_view_shadow_scale));
+    o.crowd_scale = REXCVAR_GET(native_sharper_crowd) ? 2.0f : 1.0f;
 }
 
 void CameraEffectsFor(RasterOptions& o) {

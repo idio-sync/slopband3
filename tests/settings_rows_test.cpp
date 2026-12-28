@@ -231,6 +231,40 @@ TEST_CASE("the mics and the per-type delays open into a row each") {
     CHECK(delay->rows[0].label == "Guitar");
 }
 
+TEST_CASE("Song mix has a bar for each part, and a row that puts them all back") {
+    Screen s;
+    for (const Setting& part : SettingTable()) {
+        if (part.category == Category::kSongMix) s.Type(part.cvar.data(), ValueType::kInt, "100");
+    }
+    s.Build();
+    CHECK(PageRowIndex(s.Rows(Category::kAudio), Category::kSongMix) >= 0);
+    const auto rows = s.Rows(Category::kSongMix);
+    REQUIRE(rows.size() == 2);
+    CHECK(Labels(rows[0]) == std::vector<std::string>{"Drums", "Bass", "Guitar", "Keys"});
+    CHECK(Labels(rows[1]) == std::vector<std::string>{"Vocals", "Backing", "Reset the mix"});
+    CHECK(rows[1].rows.back().control == Control::kResetMix);
+    for (const Section& section : rows) {
+        for (const Row& r : section.rows) {
+            if (r.kind != RowKind::kSetting) continue;
+            CHECK(r.setting->level_bar);
+            CHECK(r.setting->range);
+        }
+    }
+
+    // nothing to put back yet
+    CHECK_FALSE(ResetMix(*s.model));
+    const Row& drums = rows[0].rows[0];
+    REQUIRE(ApplyValue(*s.model, drums, "100"));
+    CHECK(Stepped(*s.model, drums, -1, s.lists) == "95");
+    CHECK_FALSE(Stepped(*s.model, drums, 1, s.lists));
+    REQUIRE(ApplyValue(*s.model, drums, "40"));
+    REQUIRE(ApplyValue(*s.model, rows[1].rows[0], "0"));
+    CHECK(RowChanged(*s.model, drums));
+    CHECK(ResetMix(*s.model));
+    CHECK_FALSE(RowChanged(*s.model, drums));
+    CHECK_FALSE(RowChanged(*s.model, rows[1].rows[0]));
+}
+
 TEST_CASE("rows that act show where they apply") {
     Screen s;
     // the tester reads the devices itself: the launcher's only

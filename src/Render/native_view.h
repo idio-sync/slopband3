@@ -216,8 +216,8 @@ struct TracksMove {
     float k = 1, du = 0, dv = 0;
 };
 TracksMove WindowTracksMove();
-// sets o's target_scale and shadow_scale for a picture o.height tall
-// (native_view_target_scale, native_view_shadow_scale)
+// sets o's target_scale, shadow_scale and crowd_scale for a picture o.height
+// tall (native_view_target_scale, native_view_shadow_scale, native_sharper_crowd)
 void ScaleForPicture(RasterOptions& o);
 // sets o's post_only and velocity for the camera's effects as set
 // (native_post_effects, and native_bloom, native_depth_of_field and

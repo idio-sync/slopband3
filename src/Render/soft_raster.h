@@ -162,6 +162,9 @@ struct RasterOptions {
     float target_scale = 1.0f;
     // scale for the 512x512 character shadow maps (sharper self-shadows)
     float shadow_scale = 1.0f;
+    // native_sharper_crowd: scale for the pictures the crowd's cards are drawn
+    // from (CrowdPicture)
+    float crowd_scale = 1.0f;
     // draw the passes RB3 draws with TheRnd's default material (NoMaterial);
     // off, leave them out
     bool default_material = true;
@@ -470,14 +473,42 @@ void PlaceBackBufferDraw(const BackBufferLayout& layout, const FrameCapture& fra
 
 // Texture pass p's target size: the game's (Pass::width, height), times
 // target_scale for screen pictures (kTexTypeDepthVolume, kTexTypeDensityMap,
-// PostConsts::soft_surface) and shadow_scale for shadow maps, each side
-// rounded to even. Viewports scale with them (ScalePassViewport); readers
-// use uv, so blurs cover the same screen share at any size, except a shadow
-// map's half-texel offset (RescaleShadowCoord). NgLight's shadow
+// PostConsts::soft_surface), shadow_scale for shadow maps and crowd_scale for
+// the crowd's pictures (CrowdPicture), each side rounded to even. Viewports
+// scale with them (ScalePassViewport); readers use uv, so blurs cover the same
+// screen share at any size, except a shadow map's half-texel offset
+// (RescaleShadowCoord). NgLight's shadow
 // (ShadowCasterPass) stays 256x256: it isn't a picture of the screen and its
 // blurs leave nothing finer than its texels.
 void PassTargetSize(const FrameCapture& frame, const Pass& p, const RasterOptions& options,
                     uint32_t& width, uint32_t& height);
+
+// Whether pass p draws a crowd member's picture, which WorldCrowd::DrawShowing
+// then draws that member's cards from: rb3-xenon world/Crowd.cpp's
+// gImpostorTex, 256x512, 128x256 or 64x128 by the crowd's lod, rendered with
+// depth and mips. A profile's portrait is 128x256 too, without mips.
+inline bool CrowdPicture(const Pass& p) {
+    return p.tex_type == 2 && p.num_mips > 1 && p.height == 2 * p.width &&
+           (p.width == 256 || p.width == 128 || p.width == 64);
+}
+// how many times `now` doubles `game`; 0 at the game's size or smaller
+inline uint32_t Doublings(uint32_t game, uint32_t now) {
+    uint32_t n = 0;
+    while (game && (uint64_t(game) << (n + 1)) <= now) n++;
+    return n;
+}
+// Pass p's mip count in a target `w` wide: the game's, and for a bigger target
+// a level more each doubling, so its smallest is as small as the game's (a far
+// card would otherwise skip texels and sparkle). None stays none.
+inline uint32_t TargetMips(const Pass& p, uint32_t w) {
+    return p.num_mips > 1 ? p.num_mips + Doublings(p.width, w) : p.num_mips;
+}
+// the game's sampler for a target it made `game_w` wide and that's `w`: allowed
+// TargetMips' further levels
+inline TexSampler ScaledSampler(TexSampler s, uint32_t game_w, uint32_t w) {
+    s.mip_max = uint8_t(std::min<uint32_t>(s.mip_max + Doublings(game_w, w), 15));
+    return s;
+}
 // pass p's camera viewport (x, y, w, h) in a w x h target
 inline void ScalePassViewport(const Pass& p, uint32_t w, uint32_t h, float vp[4]) {
     for (int i = 0; i < 4; i++) vp[i] = p.viewport[i];

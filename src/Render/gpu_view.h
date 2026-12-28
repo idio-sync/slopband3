@@ -341,6 +341,20 @@ struct HoistSample {
     bool diffuse = false;
     bool world = false;  // by a draw before post_boundary
 };
+// The most layers a crowd picture's target has while drawn bigger than the
+// game's (RasterOptions::crowd_scale): 32 of 512x1024 with mips are 85 MB. A
+// song's frames need about 8; vr_show_all's 84 would be 230 MB, so that
+// target goes back to the game's size.
+inline constexpr uint32_t kMaxScaledCrowdLayers = 32;
+// It stays there this many frames after the last that needed more, so it
+// isn't remade back and forth as shots change.
+inline constexpr uint64_t kCrowdCapFrames = 600;
+// whether it does in frame `serial`; `over` is the last frame that needed
+// more, 0 none. The same all frame, so a target never changes size within one
+inline bool CrowdCapped(uint64_t over, uint64_t serial) {
+    return over != 0 && serial - over < kCrowdCapFrames;
+}
+
 // a PassRun as PlanHoist sees it
 struct HoistRun {
     bool pass = false;     // a texture pass, else back-buffer draws

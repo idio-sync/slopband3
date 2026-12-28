@@ -122,6 +122,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
                                                  "Music Videos", "Other Apps"});
     CHECK(Sections(Category::kVr) == Names{"VR headset"});
     CHECK(Sections(Category::kCrt) == Names{"MiSTer", "Picture"});
+    CHECK(Sections(Category::kSongMix) == Names{"Instruments", "Everything else"});
     CHECK(Sections(Category::kGamepadButtons) == Names{"Frets", "Strum and whammy"});
     CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "Other buttons"});
 }
@@ -190,6 +191,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"mouse_cursor", Category::kControllers},
         {"vr", Category::kVr},
         {"crt_output", Category::kCrt},
+        {"mix_drums", Category::kSongMix},
         {"gamepad_green", Category::kGamepadButtons},
         {"keybind_a", Category::kKeyboardKeys},
         {"joypad_lag", Category::kDelays},
