@@ -1333,7 +1333,7 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   threads (ExternalMicThreadEntry 82B677C0) sleep-poll for the game's ExternalMic::Terminate,
   which a RequestShutdown never runs, and v0.11's shutdown waits for them ("Guest thread ...
   still running after 2000 ms" forever, 0 CPU, NtDelayExecution). --usb_mics=false quits in
-  0.5 s. Open. Also seen, as on main's own logs: main's Deluxe settings hook logs "no Rock
+  0.5 s. Fixed 2026-12-28 (last section). Also seen, as on main's own logs: main's Deluxe settings hook logs "no Rock
   Band 3 Deluxe, nothing to take out" with Deluxe running.
 
 ## Milestone E result
@@ -1462,8 +1462,19 @@ Checked on Windows (2026-12-28, port 21093):
   right, quit in about 2 s, saves written, band3.toml unchanged.
 - Emulated renderer: first boot to the main menu, picture right.
 
-Still open: with a microphone connected, quit hangs as on v0.11 ("Guest thread ... still running
-after 2000 ms", entry 82B677C0). Tests above used `--usb_mics=false`.
+- Song packages through the patched module, from a network share: 50 customs and RBN packages (133
+  songs, as on main; a custom played) and 37 DLC packs (3,533 songs; a DLC song played). The song
+  list came up in the script's usual time with either.
 
-Not checked: song packages through the patched module in game, online play, real controllers and
+Fixed: with a microphone connected, quit hung ("Guest thread ... still running after 2000 ms", entry
+82B677C0). The SDK ends guest threads by request, which only its own waits and calls into the game
+notice, and usb_mic.cpp's loop for a slot without a microphone only slept with
+std::this_thread::sleep_for. It sleeps with KernelThread::SleepFor now, which ends the thread. With a
+microphone connected, band3 closes in 1.1 s from the intro and 1.7-3.4 s from a song.
+
+A hook that waits in a loop on a game thread needs KernelThread::SleepFor (or CheckStop) for the same
+reason. net_calls.cpp's FinishWaitingReceive still uses sleep_for; whether the game ever waits there at
+quit isn't known.
+
+Not checked: singing into a microphone, online play, real controllers and
 instruments, VR, Linux, CI and the nightly.

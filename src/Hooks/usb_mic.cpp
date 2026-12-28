@@ -1,3 +1,4 @@
+#include <rex/kernel/object/kernel_thread.h>
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/types.h>
@@ -12,7 +13,6 @@
 #include <cstring>
 #include <span>
 #include <string>
-#include <thread>
 #include "generated/band3_init.h"
 #include "src/Audio/mic_health.h"
 #include "src/Audio/usb_mic.h"
@@ -275,7 +275,11 @@ extern "C" REX_FUNC(ExternalMicThreadEntry)
         case Action::kWait:
             break;
         }
-        std::this_thread::sleep_for(UsbMicMonitored(slot) ? kMonitorPollInterval : kPollInterval);
+        // The SDK's sleep, which ends this thread when the title stops: at quit
+        // the game never sets kExternalMic_Quit, and the SDK waits for every
+        // guest thread. A slot without a microphone calls nothing else that
+        // would notice.
+        rex::kernel::KernelThread::SleepFor(UsbMicMonitored(slot) ? kMonitorPollInterval : kPollInterval);
     }
 
     if (state.connected()) {
