@@ -206,6 +206,14 @@ Limits:
 - While a player's overshell menu is open, clicks go to that menu. Clicks on band3's or the
   SDK's windows (the pause menu, F6, F10) stay with them.
 
+### Hiding the pointer
+
+`mouse_cursor` (**Mouse pointer**, Settings > Display > Screen) hides the mouse pointer over the
+game: **Hide when still** (`idle`) a few seconds after the mouse stops, until it moves again, and
+**Always hide** (`hide`) for good. The launcher, the pause menu and band3's other windows still
+show it. The mouse works in the game's menus either way; turn off **Mouse in menus** to stop that
+too.
+
 ### Typing to search songs
 
 On the song list, start typing and Rock Band 3 Deluxe's search opens with what you typed, as

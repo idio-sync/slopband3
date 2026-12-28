@@ -62,6 +62,7 @@
 #include "Video/music_video_icon.h"
 #include "Hooks/open_flash_texture.h"
 #include "Input/menu_shortcut_dialog.h"
+#include "Input/mouse_cursor_dialog.h"
 #include "Input/virtual_instrument.h"
 #include "Launcher/band3_binds.h"
 #include "Launcher/game_data_check.h"
@@ -290,6 +291,8 @@ class Band3App : public rex::ReXApp {
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge_;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab_;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut_;
+  // hides the mouse pointer (mouse_cursor), see src/Input/mouse_cursor_dialog.h
+  std::unique_ptr<band3::input::MouseCursorDialog> mouse_cursor_;
   // the native view, see src/Render/native_view.h
   std::unique_ptr<band3::render::NativeViewDialog> native_view_;
   // the launcher while it's up, before the game starts (src/Launcher/)
@@ -838,6 +841,8 @@ class Band3App : public rex::ReXApp {
                                    : "bind_instrument_lab";
             app_context().CallInUIThreadDeferred([this, bind] { PressBind(bind); });
           });
+      mouse_cursor_ = std::make_unique<band3::input::MouseCursorDialog>(
+          drawer, window(), [this] { return launcher_ != nullptr; });
       CreateSettings(drawer);
       // the launcher's settings and the in-game ones: a key bind's row
       // waiting for a key takes it from the binds (src/Launcher/key_capture.h)
@@ -855,6 +860,7 @@ class Band3App : public rex::ReXApp {
       head_to_head_gauge_.reset();
       instrument_lab_.reset();
       menu_shortcut_.reset();
+      mouse_cursor_.reset();
       native_view_.reset();
     }
   }

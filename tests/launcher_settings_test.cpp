@@ -904,7 +904,7 @@ struct GraphicsTab {
 };
 
 const std::set<std::string> kEveryRenderer = {
-    "monitor", "fullscreen", "resolution", "frame_cap", "renderer",
+    "monitor", "mouse_cursor", "fullscreen", "resolution", "frame_cap", "renderer",
     "background_fps", "disable_approximate_lights",
     "debug_overlay", "force_self_shadow", "force_hair_physics",
     "force_band_detail", "force_crowd_detail",

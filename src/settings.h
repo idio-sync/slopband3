@@ -77,6 +77,7 @@ REXCVAR_DECLARE(std::string, frame_cap);
 REXCVAR_DECLARE(bool, debug_overlay);
 REXCVAR_DECLARE(std::string, fps_counter_style);
 REXCVAR_DECLARE(std::string, fps_counter_corner);
+REXCVAR_DECLARE(std::string, mouse_cursor);
 
 // Band3/Graphics/Native
 REXCVAR_DECLARE(int32_t, native_max_height);

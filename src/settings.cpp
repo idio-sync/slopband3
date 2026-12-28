@@ -369,6 +369,12 @@ REXCVAR_DEFINE_STRING(fps_counter_corner, "top_left", "Band3/Graphics",
     "bottom_right")
     .allowed({"top_left", "top_right", "bottom_left", "bottom_right"});
 
+REXCVAR_DEFINE_STRING(mouse_cursor, "show", "Band3/Graphics",
+    "The mouse pointer over the game: show; idle, hidden while the mouse is still and back when "
+    "it moves; hide, always hidden. It still shows in the launcher, the pause menu and band3's "
+    "other windows. Hidden, the mouse still works in the game's menus (mouse_menus)")
+    .allowed({"show", "idle", "hide"});
+
 // Band3/Graphics/Native: the native renderer, with renderer native or both
 
 REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",

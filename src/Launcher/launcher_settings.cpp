@@ -137,6 +137,10 @@ constexpr Choice kAspect[] = {{"true", "Keep 16:9"}, {"false", "Stretch"}};
 constexpr Choice kPictureShapes[] = {
     {"true|*", "Fill"}, {"false|true", "Keep 16:9"}, {"false|false", "Stretch"}};
 
+// src/Input/mouse_cursor.h's
+constexpr Choice kMouseCursors[] = {
+    {"show", "Show"}, {"idle", "Hide when still"}, {"hide", "Always hide"}};
+
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
@@ -517,6 +521,10 @@ constexpr Setting kSettings[] = {
      .label = "Picture shape", .widget = kCombo, .choices = kAspect, .renderers = kForEmulated,
      .about = "On a screen that isn't 16:9, keep the picture's shape with bars at the edges, "
               "or stretch it to fill the screen."},
+    {.cvar = "mouse_cursor", .category = kDisplay, .section = "Screen",
+     .label = "Mouse pointer", .widget = kCombo, .choices = kMouseCursors,
+     .about = "Hides the mouse pointer over the game: once the mouse has been still for a few "
+              "seconds, or always. These menus always show it."},
     {.cvar = "steam_deck_defaults", .category = kDisplay, .section = "Screen",
      .label = "Steam Deck settings", .widget = kCheckbox, .deck_only = true,
      .about = "Settings that suit the Deck are the defaults (fullscreen, letterboxed, 60 Hz, "
