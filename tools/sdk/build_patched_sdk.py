@@ -4,13 +4,13 @@ band3 builds against the ReXGlue SDK release (docs/building.md), with one module
 replaced by a patched build of the same release's source until upstream ships the
 change (docs/port/rexglue-0.11.md, "After E: the untested items"):
 
-  rexfilesystem  tools/sdk/patches/rexglue-sdk-0.11.0-lazy-stfs.patch
+  rexfilesystem  tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch
                  an STFS package's block chains are followed when a file is first
                  read, not when the package mounts: mounting a 3-4 GB DLC pack on a
                  network share took ~20 s (every hash table read), now well under 1 s
 
 What it does, each step skipped when already done:
-  1. clones rexglue-sdk at the tag, with its submodules, into out/sdk-src
+  1. clones rexglue-sdk at the tag, with its submodules, into out/sdk-src-<tag>
   2. applies the patches
   3. configures the SDK with its own preset (clang, Ninja Multi-Config); the
      SDK's configure wants vk_mem_alloc.h, which a Vulkan SDK install may
@@ -42,9 +42,9 @@ import sys
 import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TAG = "v0.11.0"
+TAG = "v0.16.1"
 SDK_URL = "https://github.com/rexglue/rexglue-sdk.git"
-PATCHES = ["tools/sdk/patches/rexglue-sdk-0.11.0-lazy-stfs.patch"]
+PATCHES = ["tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch"]
 MODULES = ["rexfilesystem"]
 VMA_URL = ("https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/"
            "v3.2.1/include/vk_mem_alloc.h")
@@ -138,7 +138,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sdk", default=os.path.join(REPO, ".rexglue-sdk"),
                         help="the ReXGlue SDK folder band3 builds against")
-    parser.add_argument("--src", default=os.path.join(REPO, "out", "sdk-src"),
+    parser.add_argument("--src", default=os.path.join(REPO, "out", f"sdk-src-{TAG}"),
                         help="where the SDK source goes")
     parser.add_argument("--ninja", default="C:/ninja.exe" if WINDOWS and os.path.isfile("C:/ninja.exe") else "",
                         help="ninja to build with, when it isn't the one on PATH")

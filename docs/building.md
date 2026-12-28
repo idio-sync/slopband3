@@ -2,20 +2,21 @@
 
 ## Requirements
 
-- [rexglue-sdk v0.11.0](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.11.0). Unpack
+- [rexglue-sdk v0.16.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.16.1). Unpack
   the zip for your platform and put the folder inside it (`win-amd64`, `linux-amd64`, ...) at
   `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
   `.rexglue-sdk/include/rex/version.h` exists. (v0.10.1 needed a patched Linux runtime,
-  `tools/linux/rexglue-sdk-thread-release.patch`, for a thread-stack leak; v0.11 splits the
+  `tools/linux/rexglue-sdk-thread-release.patch`, for a thread-stack leak; v0.11 split the
   runtime into modules and its threads are joined or detached, so the release is used as it is.)
   One module is replaced by a patched build of the same release's source until upstream has
   the change: `rexfilesystem`, whose STFS reader read every hash table of a package as it
   mounted it, so a folder of large DLC packs on a network share or a hard disk took minutes
-  to mount (`tools/sdk/patches/rexglue-sdk-0.11.0-lazy-stfs.patch`, described in the `.md`
+  to mount (`tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch`, described in the `.md`
   beside it). After unpacking the SDK, from the repository root and in the environment you
   build band3 in (on Windows a Visual Studio x64 developer prompt with LLVM's clang and ninja
-  on PATH, and a Vulkan SDK 1.4.313 or newer, which the SDK's configure looks for):
-  `python tools/sdk/build_patched_sdk.py` clones the SDK's source into `out/sdk-src`, applies
+  on PATH, plus what the SDK's own build needs: clang 22 or newer on Windows, and a Vulkan SDK
+  1.4.313 or newer, which its configure looks for):
+  `python tools/sdk/build_patched_sdk.py` clones the SDK's source into `out/sdk-src-v0.16.1`, applies
   the patch, builds the module and puts it in `.rexglue-sdk` (keeping the release's file
   beside it); `--test` also runs the SDK's container tests. Without it band3 still builds
   and runs, with the slow mounts. It hasn't been run on Linux yet.

@@ -1,8 +1,8 @@
 diff --git a/src/filesystem/container.cpp b/src/filesystem/container.cpp
-index f32cf4c..ceb7921 100644
+index d3d61fd1c..4c7ce7960 100644
 --- a/src/filesystem/container.cpp
 +++ b/src/filesystem/container.cpp
-@@ -103,7 +103,10 @@ Result<Container> Container::Open(const std::filesystem::path& path) {
+@@ -131,7 +131,10 @@ Result<Container> Container::Open(const std::filesystem::path& path) {
      if (volume_type == XContentVolumeType::kSTFS) {
        container.type_ = ContainerType::kSTFS;
        container.files_.push_back(std::move(map));
@@ -14,7 +14,7 @@ index f32cf4c..ceb7921 100644
      } else if (volume_type == XContentVolumeType::kSVOD) {
        container.type_ = ContainerType::kSVOD;
        if (data_file_count <= 1) {
-@@ -200,11 +203,23 @@ std::string Container::GetNodePath(const ContainerNode& node) const {
+@@ -237,11 +240,23 @@ std::string Container::GetNodePath(const ContainerNode& node) const {
    return result;
  }
  
@@ -38,7 +38,7 @@ index f32cf4c..ceb7921 100644
    u64 remaining = std::min<u64>(buffer.size(), node.info.size - offset);
    u64 source = 0;
    size_t copied = 0;
-@@ -233,6 +248,9 @@ Result<size_t> Container::Read(const ContainerNode& node, u64 offset, std::span<
+@@ -270,6 +285,9 @@ Result<size_t> Container::Read(const ContainerNode& node, u64 offset, std::span<
  }
  
  std::span<const u8> Container::View(const ContainerNode& node) const {
@@ -49,10 +49,10 @@ index f32cf4c..ceb7921 100644
      return {};
    }
 diff --git a/src/filesystem/container.h b/src/filesystem/container.h
-index d87b477..1d71521 100644
+index 3b7680bb5..12bd1240e 100644
 --- a/src/filesystem/container.h
 +++ b/src/filesystem/container.h
-@@ -29,6 +29,10 @@ class MappedMemory;
+@@ -31,6 +31,10 @@ class MappedMemory;
  
  namespace rex::filesystem {
  
@@ -63,7 +63,7 @@ index d87b477..1d71521 100644
  /**
   * Reads the package header from the first bytes of a package.
   *
-@@ -78,11 +82,15 @@ class Container final : public IContainerImage, public MoveOnly {
+@@ -96,11 +100,15 @@ class Container final : public IContainerImage, public MoveOnly {
   private:
    Container();
  
@@ -80,7 +80,7 @@ index d87b477..1d71521 100644
  };
  
 diff --git a/src/filesystem/container_parse.h b/src/filesystem/container_parse.h
-index 52e9deb..f4a0e82 100644
+index 52e9deb71..f4a0e82c6 100644
 --- a/src/filesystem/container_parse.h
 +++ b/src/filesystem/container_parse.h
 @@ -12,9 +12,12 @@
@@ -160,7 +160,7 @@ index 52e9deb..f4a0e82 100644
  /**
   * Parses an SVOD package into nodes. nodes holds the root on entry.
 diff --git a/src/filesystem/stfs.cpp b/src/filesystem/stfs.cpp
-index cf526cb..e4502f5 100644
+index cf526cb94..e4502f526 100644
 --- a/src/filesystem/stfs.cpp
 +++ b/src/filesystem/stfs.cpp
 @@ -31,6 +31,8 @@ constexpr u32 kEndOfChain = 0xFFFFFF;
@@ -287,10 +287,10 @@ index cf526cb..e4502f5 100644
        }
        const auto index = static_cast<u32>(nodes.size());
 diff --git a/tests/unit/base/container_test.cpp b/tests/unit/base/container_test.cpp
-index 1a8341b..b6d209c 100644
+index e9fb69875..047d7a1ce 100644
 --- a/tests/unit/base/container_test.cpp
 +++ b/tests/unit/base/container_test.cpp
-@@ -258,6 +258,45 @@ REX_TEST_CASE("Container reports truncated and out of range images as corrupt",
+@@ -302,6 +302,45 @@ REX_TEST_CASE("Container reports truncated and out of range images as corrupt",
    CHECK(fs::CodeOf(garbage.error()) == fs::FileSystemError::kCorrupt);
  }
  

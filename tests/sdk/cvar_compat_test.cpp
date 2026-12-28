@@ -151,6 +151,26 @@ TEST_CASE("RenamedFolderSettings") {
   CHECK(rex::cvar::GetFlagByName("app.cache_root") == "D:/cache");
 }
 
+// a player's band3.toml from the v0.10 builds has the folders under their old
+// names, which v0.16 retired: its values reach the settings they became
+TEST_CASE("OldFolderNamesInConfigFile") {
+  Fresh fresh;
+  auto& registry = rex::GetSettingsRegistry();
+  (void)REX_PATHS();
+  REQUIRE(static_cast<bool>(band3::sdk_compat::RegisterSettings(registry)));
+  // a value set by an earlier test outranks the file's
+  (void)(*registry.Find("app.cache_root"))->Reset();
+  REQUIRE(static_cast<bool>(registry.SetText(rex::SettingLayer::kFile, "cache_root", "D:/old_cache")));
+  CHECK(FullText("app.cache_root") == "D:/old_cache");
+}
+
+// a name the SDK retired with nothing in its place: v0.16's registry takes the
+// value, drops it and calls that success
+TEST_CASE("RetiredNameWriteFails") {
+  Fresh fresh;
+  CHECK_FALSE(rex::cvar::SetFlagByName("log_noisy", "true"));
+}
+
 // a value band3 itself set before the config applied (OnConfigure's defaults) is
 // still a default to band3_config.ini and the Steam Deck preset
 TEST_CASE("TitleLayerIsDefaultSource") {

@@ -1,7 +1,7 @@
 # filesystem: follow an STFS file's block chain when the file is first read
 
-Pull request text for rexglue-sdk, for `rexglue-sdk-0.11.0-lazy-stfs.patch` (against v0.11.0,
-a3e1d82).
+Pull request text for rexglue-sdk, for `rexglue-sdk-0.16.1-lazy-stfs.patch` (against v0.16.1,
+62ca06cdb).
 
 ## Problem
 

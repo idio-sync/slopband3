@@ -8,7 +8,7 @@ project(band3 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(rexglue 0.11.0 REQUIRED CONFIG)
+find_package(rexglue 0.16.1 REQUIRED CONFIG)
 
 # Cross-compiling (cmake/toolchains/), the target SDK's rexglue can't run here:
 # codegen runs the host's, whose C++ output is the same for every target.

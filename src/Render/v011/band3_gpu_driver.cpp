@@ -57,13 +57,22 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
     crash_trace::WatchD3D12Device(nullptr, nullptr);
 #endif
     gpu_.Detach();
+    window_ = nullptr;
   }
 
   rex::Result<void> SetSurface(const rex::NativeWindow& window) override {
     First(seen_[2], "SetSurface");
+    // called again when the native window changes; a desktop window keeps its
+    // handle, and the device and swap chain made for it stay
+    if (window_ && window.type == rex::NativeWindow::Type::kWin32 && window.window == window_) return rex::Ok();
+    if (window_) {
+      REXLOG_ERROR("gpu band3: the window was replaced, which band3's driver can't follow");
+      return rex::Err(rex::ErrorCategory::kRuntime, "band3's driver can't move to another window");
+    }
     if (window.type != rex::NativeWindow::Type::kWin32 || !present_.Create(window.window)) {
       return rex::Err(rex::ErrorCategory::kNotFound, "band3's driver can't present to this window");
     }
+    window_ = window.window;
     // UI thread, before any title: the native picture follows the renderer
     // from here; each published frame wakes WaitForFrame
     StartNativePresent(&present_, [this] {
@@ -150,6 +159,8 @@ class Band3GpuDriver final : public rex::gpu::IXenosGraphicsDriver {
   bool frame_published_ = false;
   // present thread
   bool minimized_ = false;
+  // the window SetSurface made the swap chain for
+  void* window_ = nullptr;
 };
 
 std::unique_ptr<rex::IDriver> CreateBand3GpuDriver() { return std::make_unique<Band3GpuDriver>(); }
@@ -158,18 +169,10 @@ constexpr rex::DriverRegistration kDrivers[] = {
     {rex::DriverType::kGraphics, kGpuDriverName, rex::GraphicsFamily::kXenos, &CreateBand3GpuDriver},
 };
 
-class Module final : public rex::IModule, public rex::IDriverModule {
+class Module final : public rex::Module, public rex::IDriverModule {
  public:
-  REX_MODULE_SERVES(rex::IDriverModule)
-
-  std::string_view GetName() const override { return "band3-gpu"; }
-  rex::Result<void> Connect(rex::IInterfaceFactory&) override { return rex::Ok(); }
-  void Disconnect() override {}
-  rex::Result<void> Init() override { return rex::Ok(); }
-  void Shutdown() override {}
-  rex::IInterface* QueryInterface(std::string_view name, rex::u32 version) override {
-    return rex::FindModuleInterface<rex::IDriverModule>(*this, name, version);
-  }
+  REX_MODULE_NAME("band3-gpu")
+  REX_SERVES(rex::IDriverModule)
 
   std::span<const rex::DriverRegistration> GetDrivers() const override { return kDrivers; }
 };

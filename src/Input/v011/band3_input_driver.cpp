@@ -23,21 +23,16 @@ constexpr rex::DriverRegistration kDrivers[] = {
     {rex::DriverType::kInput, "band3", rex::GraphicsFamily::kNone, &CreateBand3InputDriver},
 };
 
-class Module final : public rex::IModule, public rex::IDriverModule {
+class Module final : public rex::Module, public rex::IDriverModule {
  public:
-  REX_MODULE_SERVES(rex::IDriverModule)
+  REX_MODULE_NAME("band3-input")
+  REX_SERVES(rex::IDriverModule)
 
-  std::string_view GetName() const override { return "band3-input"; }
   rex::Result<void> Connect(rex::IInterfaceFactory& factory) override {
     g_factory = &factory;
     return rex::Ok();
   }
   void Disconnect() override { g_factory = nullptr; }
-  rex::Result<void> Init() override { return rex::Ok(); }
-  void Shutdown() override {}
-  rex::IInterface* QueryInterface(std::string_view name, rex::u32 version) override {
-    return rex::FindModuleInterface<rex::IDriverModule>(*this, name, version);
-  }
 
   std::span<const rex::DriverRegistration> GetDrivers() const override { return kDrivers; }
 };

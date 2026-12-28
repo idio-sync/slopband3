@@ -213,13 +213,19 @@ bool SetAt(SettingLayer layer, std::string_view name, std::string_view value) {
     return true;
   }
   auto& registry = GetSettingsRegistry();
-  // a full name or one of the SDK's own old names goes through the registry; it
-  // would park any other name for an owner yet to come and call that success
-  if (static_cast<bool>(registry.Find(name)) || registry.IsAlias(name)) {
+  // A full name, or one of the SDK's own old names for a setting it has, goes
+  // through the registry. Any other is looked up here first: the registry parks
+  // a name it doesn't know for an owner yet to come, and drops the value of one
+  // it retired (game_data_root since v0.13), and calls both success.
+  const auto found = registry.Find(name);
+  if (found) {
     if (auto result = registry.SetText(layer, name, value)) return true;
   } else if (SettingBase* s = FindSdk(name)) {
     if (auto result = s->SetText(layer, value)) return true;
     if (s->GetLayer() > layer && static_cast<bool>(s->Check(value))) return true;
+  } else if (registry.IsAlias(name) && !found.error().message.ends_with(" was removed")) {
+    // an old name whose setting isn't registered yet, such as a graphics driver's
+    if (auto result = registry.SetText(layer, name, value)) return true;
   }
   REXLOG_WARN("settings: couldn't set {} to '{}'", name, value);
   return false;
@@ -272,14 +278,14 @@ FlagType FlagTypeOf(SettingType type) {
   return FlagType::String;
 }
 
-Lifecycle LifecycleOf(SettingLife life) {
-  switch (life) {
-    case SettingLife::kLive:
+Lifecycle LifecycleOf(SettingMode mode) {
+  switch (mode) {
+    case SettingMode::kNormal:
       return Lifecycle::kHotReload;
-    case SettingLife::kRestart:
+    case SettingMode::kRequiresRestart:
       return Lifecycle::kRequiresRestart;
-    case SettingLife::kStartupOnly:
-    case SettingLife::kUntilLaunch:
+    case SettingMode::kInitOnly:
+    case SettingMode::kLockedInGame:
       return Lifecycle::kInitOnly;
   }
   return Lifecycle::kHotReload;
@@ -365,7 +371,7 @@ std::vector<FlagEntry> SdkRegistry() {
     }
     e.description = s->GetHelp();
     e.default_value = s->GetDefaultText();
-    e.lifecycle = LifecycleOf(c.life);
+    e.lifecycle = LifecycleOf(c.mode);
     e.constraints.min = c.min;
     e.constraints.max = c.max;
     e.constraints.allowed_values = c.allowed;
@@ -444,7 +450,7 @@ const FlagEntry* GetFlagInfo(std::string_view name) {
   e.category = s->GetOwner().GetScope();
   e.description = s->GetHelp();
   e.default_value = s->GetDefaultText();
-  e.lifecycle = LifecycleOf(c.life);
+  e.lifecycle = LifecycleOf(c.mode);
   e.constraints.min = c.min;
   e.constraints.max = c.max;
   e.constraints.allowed_values = c.allowed;
@@ -570,6 +576,9 @@ rex::Result<void> RegisterSettings(rex::SettingsRegistry& registry) {
   for (const rex::cvar::FlagEntry& e : rex::cvar::Entries()) {
     registry.AddAlias(e.name, std::string(kScope) + "." + e.name);
   }
+  // the names a band3.toml from the v0.10 builds has for SDK settings; v0.16
+  // retired the folders', and would ignore the player's
+  for (const auto& [old_name, new_name] : rex::cvar::kSdkRenames) registry.AddAlias(old_name, new_name);
   return rex::Ok();
 }
 

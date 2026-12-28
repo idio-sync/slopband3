@@ -260,7 +260,7 @@ bool OpenMerged(PPCContext& ctx, uint8_t* base, const GameOverlay& overlay, cons
   if (data_listed && devices.size() > 1) hidden_in_last = band3::content::HiddenChildren(overlay.layers, relative);
   auto handle = objects->AddFile(
       band3::content::MergedDirectory(std::move(first->file), std::move(others), std::move(hidden_in_last)),
-      synchronous);
+      synchronous, false);
   if (!handle) return false;
   static std::once_flag first_log;
   std::call_once(first_log, [&] {

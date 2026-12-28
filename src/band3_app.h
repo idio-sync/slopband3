@@ -95,9 +95,22 @@
 #include "sdk_compat/kernel.h"
 #include "sdk_compat/ui_host.h"
 
+// The recompiled code without the digest of the default.xex it was made from.
+// With one, the SDK refuses any other executable, and band3 runs Rock Band 3's
+// Title Update 5 xex on the code made from Rock Band 3 Deluxe's (rb3dx.cpp);
+// the launcher checks the game's files itself (CheckGameData).
+inline rex::kernel::RecompiledModule& Band3Code() {
+  static rex::kernel::RecompiledModule module("band3", [] {
+    rex::ppc::PPCImage image = GetRecompiledModule().GetImage();
+    image.section_digest = {};
+    return image;
+  }());
+  return module;
+}
+
 class Band3App : public rex::app::TitleApp {
  public:
-  Band3App() : TitleApp("band3", kPPCImageConfig) {}
+  Band3App() : TitleApp("band3", Band3Code()) {}
 
  protected:
   // the SDK's SDL input module, loaded for band3's input driver to start
@@ -134,6 +147,9 @@ class Band3App : public rex::app::TitleApp {
     }
     // band3's input driver (src/Input/v011) alone: it owns every pad
     (void)settings.SetText(rex::SettingLayer::kTitle, "hid.drivers", band3::input::kHidDrivers);
+    // the game reads the pads while another window has the focus, as it always
+    // has in band3; since v0.13 the SDK leaves them neutral without this
+    (void)settings.SetText(rex::SettingLayer::kTitle, "hid.background_input", "true");
     // renderer picks the graphics driver (gpu.driver, read once as the drivers
     // start): band3's for native, the SDK's emulated GPU otherwise
     // (renderer_mode.h GpuDriverFor). Set at the title layer now for the
@@ -183,7 +199,7 @@ class Band3App : public rex::app::TitleApp {
   // the systems run and every settings layer has applied
   rex::Result<void> OnInit() override {
     // band3's first line, so any log says which build wrote it
-    REXLOG_INFO("band3 build {} (rexglue 0.11 port; graphics driver {})", band3::BuildTag(),
+    REXLOG_INFO("band3 build {} (rexglue 0.16.1 port; graphics driver {})", band3::BuildTag(),
                 rex::cvar::GetFlagByName("gpu.driver"));
     for (const std::string& line : held_option_lines_) REXLOG_WARN("{}", line);
     // --settings_reference=<file>: write it and quit, before anything else starts

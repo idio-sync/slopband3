@@ -1,4 +1,4 @@
-# rexglue v0.11.0 port
+# rexglue v0.11.0 port (on v0.16.1 since 2026-12-28; see the last section)
 
 ## Resume here (any session, after compaction or a restart)
 
@@ -1421,3 +1421,49 @@ Hardware-untested: a real pad left out, a real Stage Kit, a Steam Deck.
 - Final: minor (deferred): FindSdk misses aren't cached (registry enumerated per miss, per frame for some names), ambiguous names WARN every call, and user_data_root/game_data_root/cache_root aren't in the rename table (harness cvar and tools/test_config_file.py).
 - Final: minor (deferred): GetFlagInfo rewrites the shared SDK FlagEntry while callers read it unlocked.
 - Task 2: complete (commits <merge>..09f9d76, tests: out/port/compile_band3_objs.ps1 → 114 failed files, all fatal "file not found" for headers in the plan's expected subset; no other errors)
+
+# Moved to rexglue v0.16.1 (2026-12-28)
+
+The port now builds against v0.16.1 (the file and branch keep the 0.11 name). v0.11.0's SDK
+folder is kept in `out/sdk-0.11.0`. What changed in band3:
+
+- `sdk_compat/cvar.cpp`: `SettingLife` is `SettingMode` (kNormal, kRequiresRestart, kInitOnly,
+  kLockedInGame; the last two read as v0.10's kInitOnly).
+- The input and GPU modules derive from `rex::Module` (`REX_MODULE_NAME`, `REX_SERVES`).
+- `game_overlay.cpp`: `IObjectTable::AddFile` takes `unbuffered`; false for a merged folder listing.
+- `Band3GpuDriver::SetSurface` can be called again (v0.16): the same window is a no-op, another one
+  an error, which the SDK logs before going on.
+- `band3_app.h`'s `Band3Code()`: v0.15's `TitleRuntime::Load` refuses a `default.xex` whose section
+  digest isn't the recompiled one's. band3's code is made from Deluxe's (cabb017f…) and also runs
+  TU5's (86277230…), so the module's image is given an all-zero digest, which skips the check.
+- `tools/sdk/patches`: the lazy-stfs patch regenerated for v0.16.1 (it applied unchanged, offsets
+  only); `build_patched_sdk.py` clones each tag into its own `out/sdk-src-<tag>`. Building the SDK
+  on Windows needs clang 22 or newer; building band3 against the release doesn't.
+- CI and the nightly fetch v0.16.1; neither has been run with it.
+
+Settings: v0.16 keeps a list of retired names, and a config file or `SetText` that uses one succeeds
+and drops the value. `game_data_root`, `user_data_root` and `cache_root` are on it, so an existing
+band3.toml (and the launcher's folder choice) would have lost its folders without a word.
+`RegisterSettings` now makes every `kSdkRenames` pair an alias, and `SetAt` reports a retired name as
+a failure (`OldFolderNamesInConfigFile`, `RetiredNameWriteFails`). Of the names v0.11 resolved, only
+`xenos.allow_invalid_fetch_constants` and `xenos.vulkan_cube_map_edge_filtering_off` (emulated GPU)
+are gone.
+
+Pads: since v0.13 they read neutral while the window has no focus. band3 sets
+`hid.background_input` on as its default, as v0.11 behaved; without it the harness's presses don't
+reach the game either.
+
+Checked on Windows (2026-12-28, port 21093):
+
+- band3_tests 2347/2348 (the one failure is main's own, settings_categories' Content Import line);
+  band3_sdk_tests 52/52; the patched module's container, filesystem and content tests 166 passed,
+  1 skipped.
+- Deluxe and vanilla TU5: first boot, then 20th Century Boy on autoplay (native renderer), picture
+  right, quit in about 2 s, saves written, band3.toml unchanged.
+- Emulated renderer: first boot to the main menu, picture right.
+
+Still open: with a microphone connected, quit hangs as on v0.11 ("Guest thread ... still running
+after 2000 ms", entry 82B677C0). Tests above used `--usb_mics=false`.
+
+Not checked: song packages through the patched module in game, online play, real controllers and
+instruments, VR, Linux, CI and the nightly.
