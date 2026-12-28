@@ -57,6 +57,7 @@
 #include "Game/SongCache.h"
 #include "Groovy/groovy_sender.h"
 #include "Hooks/achievement_hooks.h"
+#include "exit_now.h"
 #include "Hooks/frame_pacing.h"
 #include "Hooks/open_flash_texture.h"
 #include "Render/gpu_view.h"
@@ -203,6 +204,12 @@ class Band3App : public rex::app::TitleApp {
   // have applied and before its modules start, which fixes its folders: the one
   // place to resolve band3.toml's relative ones.
   rex::platform::CrashReporterOptions GetCrashOptions() override {
+    // --settings_reference=<file>: write it and quit, before a window, the GPU
+    // or a pad is opened (package.py runs it, on CI's screenless machines too)
+    // and so without the two settings the SDK's SDL drivers register later
+    if (const std::string out = REXCVAR_GET(settings_reference); !out.empty()) {
+      band3::ExitNow(band3::launcher::WriteSettingsReference(rex::string::to_path(out)) ? 0 : 1);
+    }
     for (const char* folder : {"title.game_root", "app.user_root", "app.cache_root"}) {
       if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
       ResolveFolder(folder, rex::SettingLayer::kFile);
@@ -228,10 +235,6 @@ class Band3App : public rex::app::TitleApp {
     REXLOG_INFO("band3 build {} (rexglue 0.16.1 port; graphics driver {})", band3::BuildTag(),
                 rex::cvar::GetFlagByName("gpu.driver"));
     for (const std::string& line : held_option_lines_) REXLOG_WARN("{}", line);
-    // --settings_reference=<file>: write it and quit, before anything else starts
-    if (const std::string out = REXCVAR_GET(settings_reference); !out.empty()) {
-      std::quick_exit(band3::launcher::WriteSettingsReference(rex::string::to_path(out)) ? 0 : 1);
-    }
     // a relaunch (rb3e_relaunch_game) starts before the last run has closed
     band3::relaunch::WaitForPrevious();
     // an update cut off partway is undone before anything opens band3's

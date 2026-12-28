@@ -13,9 +13,9 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `game_data_root`<br>Game data folder | *(empty)* | text | Override game data path *Applies at the next start.* |
+| `game_data_root`<br>Game data folder | *(empty)* | text | Game folder, package or disc image, mounted as game:. A folder is read only unless game_writable is set *Read as band3 starts.* |
 | `content_folders`<br>Song folders | `songs` | text | Folders RB3 reads DLC and custom songs from, without installing them, separated by '\|'. Subfolders count too. A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) *Applies at the next start.* |
-| `user_data_root`<br>User data folder | *(empty)* | text | Override user data path *Applies at the next start.* |
+| `user_data_root`<br>User data folder | `{app.root}/user` | text | Saves, content packages and profile data *Read as band3 starts.* |
 
 ### Profile
 
@@ -102,12 +102,11 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `monitor`<br>Monitor | `0` | `0` to `16`; `0` Default, `1` Primary, `2` Monitor 2, `3` Monitor 3, `4` Monitor 4 | Monitor index to display on (0 = default, 1 = primary, 2 = second monitor, etc.) |
-| `fullscreen`<br>Window mode | `false` | `true`, `false` | Start the window in fullscreen mode |
-| `fullscreen_exclusive`<br>Exclusive fullscreen | `false` | `true`, `false` | Switch the display mode in fullscreen instead of going borderless at the desktop mode |
-| `resolution`<br>Window size | *(empty)* | text; *(empty)* Default, `720p` 1280 x 720, `1080p` 1920 x 1080, `1440p` 2560 x 1440, `4k` 3840 x 2160, `960x720` 960 x 720 (4:3), `1440x1080` 1440 x 1080 (4:3), `1920x1440` 1920 x 1440 (4:3) | Common resolution preset for both guest video mode and window (for example: 720p, 1080p, 1440p, 4k, 1280x720) |
+| `monitor`<br>Monitor | `0` | `0` to `16`; `0` Default, `1` Primary, `2` Monitor 2, `3` Monitor 3, `4` Monitor 4 | Display to open on |
+| `fullscreen`<br>Window mode | `false` | `true`, `false` | Fullscreen |
+| `fullscreen_exclusive`<br>Exclusive fullscreen | `false` | `true`, `false` | Exclusive fullscreen |
+| `resolution`<br>Window size | *(empty)* | text; *(empty)* Default, `720p` 1280 x 720, `1080p` 1920 x 1080, `1440p` 2560 x 1440, `4k` 3840 x 2160, `960x720` 960 x 720 (4:3), `1440x1080` 1440 x 1080 (4:3), `1920x1440` 1920 x 1440 (4:3) | Video mode preset or WxH, empty to use the ui.video_mode_\* settings |
 | `native_fill_window`<br>Picture shape | `true` | `true`, `false` | Native renderer (renderer native or both): draw the game at the window's shape rather than 16:9 with black bars. A wider window (21:9) shows more to the sides, a taller one (16:10) more above and below, with the HUD and tracks at their size in the middle 16:9. A 4:3 window (5:4 to a little over 4:3) is laid out as crt_aspect relayout lays out the CRT's picture: the scene's middle 4:3, the menus, HUD and tracks rearranged in it. The emulated GPU's picture stays 16:9 |
-| `present_letterbox`<br>Picture shape | `true` | `true`, `false` | Enable letterboxing for non-native aspect ratios |
 | `launcher_style`<br>Menu style | `rb3` | `rb3` Rock Band 3, `simple` Simple | How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's own textures, simple with solid color boxes on a plain background, easier to read |
 | `steam_deck_defaults`<br>Steam Deck settings | `true` | `true`, `false` | On a Steam Deck, start fullscreen and letterboxed at the console's 60 Hz with vsync on and the FPS counter off, unless band3.toml or the command line set those *Applies at the next start.* |
 
@@ -116,7 +115,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `frame_cap`<br>Frame rate cap | `display` | text; `display` Match display, `auto` Just under display (VRR), `off` Console timing (60), `60` 60 fps, `120` 120 fps, `144` 144 fps, `180` 180 fps, `240` 240 fps | What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their range; on a fixed-refresh display a cap under the refresh rate shows a frame twice every 1/(refresh - cap) seconds. A number of Hz (24 to 240), e.g. 117. off: the emulated console's vertical blank, paced by vsync and video_mode_refresh_rate (60 unless set). With the cap on, vsync is turned off and an unset video_mode_refresh_rate follows the cap. Without a display whose rate can be told, display and auto are off |
-| `vsync`<br>VSync | `true` | `true`, `false` | Enable vertical sync |
+| `vsync`<br>VSync | `true` | `true`, `false` | Wait for vertical blank when presenting |
 | `gpu_clock`<br>GPU clock | `0` | `0` to `3000`; `0` Auto (SteamOS), `800` 800 MHz, `1000` 1000 MHz, `1200` 1200 MHz, `1400` 1400 MHz, `1600` 1600 MHz (max) | On SteamOS, hold the GPU at this clock in MHz while the game runs, as the Quick Access menu's Manual GPU Clock does, and check that it took: a banner says when it didn't. What was there before is put back as band3 closes or this is set to 0. While it's on it wins over the Quick Access menu's. A Steam Deck's GPU goes from 200 to 1600; higher uses more battery and heat. 0 = leave it to SteamOS |
 | `debug_overlay`<br>FPS counter | `false` | `true`, `false` | Show band3's FPS counter in a corner of the window: the game's frame rate (what frame_cap paces, and hit timing follows), colored amber or red when it falls short of the cap's |
 | `fps_counter_style`<br>FPS counter style | `simple` | `simple` Simple, `detailed` Detailed | The FPS counter's look: simple, the game's frame rate alone; detailed, also its frame time, the rate it should hold, the window's rate (which the display's refresh rate holds back), with the native renderer how long a frame waits before it's shown, and the computer's: band3's CPU (of every core) and memory, and the GPU's load and memory (band3's on Windows, the whole GPU's on Linux) |
@@ -181,9 +180,8 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV via a MiSTer running Groo
 | `resolution_scale`<br>Render scale | `1` | `1` to `8` (x) | How many times the console's 1280 x 720 the emulated GPU draws each way (gpu.resolution_scale_x and _y, which win when set themselves) *Applies at the next start.* |
 | `native_view_msaa`<br>Anti-aliasing | `2` | `1` to `4` | Native renderer (renderer native or both) and the native view (experimental): the samples a pixel they draw the HUD, the track and the menus over the world with, averaged at their edges: 2 = the game's (RB3 multisamples them, not the world), 4 smoother, 1 none |
 | `native_fxaa`<br>Edge smoothing (FXAA) | `false` | `true`, `false` | Native renderer (renderer native or both): smooth the venue's and the band's edges with FXAA, over the finished picture before the HUD, tracks and menus go over it (they keep native_view_msaa's). Well under a millisecond of GPU work; a little softer. Needs the enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and draws as before. Applies from the next frame |
-| `swap_post_effect`<br>Anti-aliasing | `none` | `none` Off, `fxaa` FXAA, `fxaa_extreme` FXAA (extreme) | Swap post effect: none, fxaa, fxaa_extreme *Applies at the next start.* |
 | `native_anisotropic`<br>Texture filtering | `-1` | `-1` Console, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Native renderer (renderer native or both): the anisotropic filtering it samples textures with, as the emulated GPU's anisotropic_override counts it: 0 off, 1 = 1x, 2 = 2x, 3 = 4x, 4 = 8x, 5 = 16x. -1 (the default) follows anisotropic_override where the emulated GPU runs (both), so the two pictures match, and keeps the game's own otherwise |
-| `anisotropic_override`<br>Texture filtering | `3` | `-1` Console, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Forces anisotropic filtering for eligible textures. Higher values keep textures sharper at oblique angles, but increase texture sampling cost.  -1 = No override   0 = Disable anisotropic filtering   1 = Force 1x anisotropic filtering   2 = Force 2x anisotropic filtering   3 = Force 4x anisotropic filtering   4 = Force 8x anisotropic filtering   5 = Force 16x anisotropic filtering |
+| `anisotropic_override`<br>Texture filtering | `3` | `-1` Console, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Anisotropic filtering, -1 for the title's choice, 0 for off, 1 to 5 for 1x to 16x |
 | `native_view_shadow_scale`<br>Shadow detail | `1` | `1` Console (512), `2` High (1024), `3` Higher (1536), `4` Highest (2048) | Draw the characters' self-shadow maps this many times the game's 512x512 in the native renderer and the native view (experimental): sharper shadow edges. 1 = the game's |
 | `native_soft_shadows`<br>Soft shadow edges | `false` | `true`, `false` | Native renderer (renderer native or both), with Shadow detail (native_view_shadow_scale) above the game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, filtering the sharper map over the game's texels, so their edges keep its detail without turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build without it draws them as before. Applies from the next frame |
 | `native_less_banding`<br>Smoother gradients | `false` | `true`, `false` | Native renderer (renderer native or both): less color banding in smoke, haze, glows and dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far more finely, and the finished picture is dithered into its 8 bits. A little more graphics memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines (a short stutter); from the next start they're made at startup. Applies from the next frame |
@@ -216,7 +214,7 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV via a MiSTer running Groo
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `game_volume`<br>Volume | `125` | `0` to `200` (%) | The game's volume, percent: 100 is Rock Band 3's own level, which is quieter than most other apps; above it is louder, rounded off at the top instead of clipping. Also the mics band3 plays to the speakers (usb_mic_monitor). Home Assistant's Volume is on top of it |
-| `audio_maxqframes`<br>Audio buffer | `4` | a whole number (blocks) | Max buffered audio frames (range 4-64). Lower reduces latency but may cause stuttering. |
+| `audio_maxqframes`<br>Audio buffer | `4` | `4` to `64` (blocks) | Frames a stream may queue *Read as band3 starts.* |
 
 ### Sounds
 
@@ -264,7 +262,7 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV via a MiSTer running Groo
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `mnk_mode`<br>Play with keyboard | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
+| `mnk_mode`<br>Play with keyboard | `false` | `true`, `false` | Keyboard and mouse act as a pad |
 
 ### MIDI
 
@@ -319,36 +317,36 @@ Behind Controllers's **Keyboard keys**. Keyboard bindings for each controller bu
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `keybind_a`<br>A button (green fret) | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | A button |
-| `keybind_b`<br>B button (red fret) | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | B button |
-| `keybind_y`<br>Y button (yellow fret) | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Y button |
-| `keybind_x`<br>X button (blue fret) | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | X button |
-| `keybind_left_shoulder`<br>Left bumper (orange fret) | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left shoulder |
-| `keybind_dpad_up`<br>D-pad up (strum) | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad up |
-| `keybind_dpad_down`<br>D-pad down (strum) | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad down |
-| `keybind_start`<br>Start (pause) | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
-| `keybind_back`<br>Back (overdrive) | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
+| `keybind_a`<br>A button (green fret) | `Semicolon,Space` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the A button |
+| `keybind_b`<br>B button (red fret) | `Quote,Backspace` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the B button |
+| `keybind_y`<br>Y button (yellow fret) | `P` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the Y button |
+| `keybind_x`<br>X button (blue fret) | `L` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the X button |
+| `keybind_left_shoulder`<br>Left bumper (orange fret) | `1` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left shoulder |
+| `keybind_dpad_up`<br>D-pad up (strum) | `Shift+Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for D pad up |
+| `keybind_dpad_down`<br>D-pad down (strum) | `Shift+Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for D pad down |
+| `keybind_start`<br>Start (pause) | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the start button |
+| `keybind_back`<br>Back (overdrive) | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the back button |
 
 ### Other buttons
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `keybind_dpad_left`<br>D-pad left | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad left |
-| `keybind_dpad_right`<br>D-pad right | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | D-pad right |
-| `keybind_right_shoulder`<br>Right bumper | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right shoulder |
-| `keybind_left_trigger`<br>Left trigger | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left trigger |
-| `keybind_right_trigger`<br>Right trigger | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right trigger |
-| `keybind_lstick_up`<br>Left stick up | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick up |
-| `keybind_lstick_down`<br>Left stick down | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick down |
-| `keybind_lstick_left`<br>Left stick left | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick left |
-| `keybind_lstick_right`<br>Left stick right | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick right |
-| `keybind_lstick_press`<br>Left stick click | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Left stick press |
-| `keybind_rstick_up`<br>Right stick up | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick up |
-| `keybind_rstick_down`<br>Right stick down | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick down |
-| `keybind_rstick_left`<br>Right stick left | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick left |
-| `keybind_rstick_right`<br>Right stick right | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick right |
-| `keybind_rstick_press`<br>Right stick click | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Right stick press |
-| `keybind_guide`<br>Guide button | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Guide button |
+| `keybind_dpad_left`<br>D-pad left | `Shift+Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for D pad left |
+| `keybind_dpad_right`<br>D-pad right | `Shift+Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for D pad right |
+| `keybind_right_shoulder`<br>Right bumper | `3` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right shoulder |
+| `keybind_left_trigger`<br>Left trigger | `Q,I` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left trigger |
+| `keybind_right_trigger`<br>Right trigger | `E,O` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right trigger |
+| `keybind_lstick_up`<br>Left stick up | `W` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left stick up |
+| `keybind_lstick_down`<br>Left stick down | `S` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left stick down |
+| `keybind_lstick_left`<br>Left stick left | `A` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left stick left |
+| `keybind_lstick_right`<br>Left stick right | `D` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left stick right |
+| `keybind_lstick_press`<br>Left stick click | `F` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the left stick press |
+| `keybind_rstick_up`<br>Right stick up | `Up` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right stick up |
+| `keybind_rstick_down`<br>Right stick down | `Down` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right stick down |
+| `keybind_rstick_left`<br>Right stick left | `Left` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right stick left |
+| `keybind_rstick_right`<br>Right stick right | `Right` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right stick right |
+| `keybind_rstick_press`<br>Right stick click | `K` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the right stick press |
+| `keybind_guide`<br>Guide button | *(empty)* | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Keys for the guide button |
 
 ## Controller delay
 
@@ -504,7 +502,6 @@ Behind Controllers's **Controller delay**. Extra input delay per controller type
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `allow_game_relative_writes`<br>Allow writes to game folder | `true` | `true`, `false` | Not useful to non-developers. Allows code to write to paths relative to game://. Used for generating test data to compare with original hardware. |
 | `autosave`<br>Autosave | `true` | `true`, `false` | Let the game autosave profiles, after songs and setlist edits. Off, they're only saved from the options menu, e.g. to test with autoplay without touching your profile |
 
 ### Display
@@ -539,10 +536,9 @@ Behind Controllers's **Controller delay**. Extra input delay per controller type
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
 | `hid_instruments`<br>Other console instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
-| `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `1` | Deadzone applied to the left stick, as a fraction of its range |
-| `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `1` | Deadzone applied to the right stick, as a fraction of its range |
+| `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `0.99` | Left stick deadzone |
+| `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `0.99` | Right stick deadzone |
 
 ### Music Videos
 
@@ -723,116 +719,67 @@ Behind Advanced's **Developer settings** and its warning. Internal band3 setting
 
 Behind Advanced's **SDK settings** and its warning. The recompiler's low-level settings, for testing and troubleshooting. The key binds are band3's and the SDK's.
 
-### Audio
+### app
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `audio_mute` | `false` | `true`, `false` | Mute audio output |
-| `ffmpeg_verbose` | `false` | `true`, `false` | Verbose FFmpeg output (debug and above) |
+| `app.config_file` | `{app.root}/{app.name}.toml` | text | Config file *Read as band3 starts.* |
+| `app.log_root` | `{app.root}/logs` | text | Log folder *Read as band3 starts.* |
+| `app.name` | *(empty)* | text | App name, set by the constructor *Read as band3 starts.* |
+| `app.root` | *(empty)* | text | Folder the app keeps its files in, the folder of the executable when empty *Read as band3 starts.* |
+| `app.single_instance` | *(empty)* | text | Lock name only one running copy may hold, empty for none *Read as band3 starts.* |
+| `cache_root` | `{app.user_root}/cache` | text | Shader and pipeline caches and the game_writes folder. When empty, the SDK keeps neither *Read as band3 starts.* |
 
-### Clock
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `clock_no_scaling` | `false` | `true`, `false` | Disable clock scaling (inverted: false = scaling enabled) |
-| `clock_source_raw` | `false` | `true`, `false` | Use raw clock source without scaling |
-
-### Display
+### apu
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `video_mode_refresh_rate` | `60` | `24` to `240` | Guest video mode refresh rate in Hz *Applies at the next start.* |
+| `apu.center` | `1` | `0` to `2` | Center level on a surround device |
+| `apu.driver` | `sdl3` | text | Audio driver, none for silence in an app that does not require audio *Read as band3 starts.* |
+| `apu.force_stereo` | `false` | `true`, `false` | Open the device with 2 channels and fold the mix to stereo *Read as band3 starts.* |
+| `apu.gain` | `1` | `0` to `4` | Output gain as a factor |
+| `apu.lfe` | `1` | `0` to `2` | LFE level on a surround device |
+| `apu.mute_unfocused` | `false` | `true`, `false` | Mute while the window does not have focus |
+| `apu.peak_limit` | `0` | `0` to `8` | Silence a stream that stays above this peak. When 0, the limit is off |
+| `apu.surround` | `1` | `0` to `2` | Surround level on a surround device |
+| `audio_mute` | `false` | `true`, `false` | Mute the audio output |
 
-### GPU
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `async_shader_compilation` | `true` | `true`, `false` | Compile shaders and create pipelines asynchronously in background threads. This reduces stutter but may cause brief visual artifacts while pipelines are being prepared. |
-| `clear_memory_page_state` | `true` | `true`, `false` | Refresh page-valid state from GPU-written memory at frame end. Disable for minor CPU overhead reduction, but may break memory coherency. |
-| `depth_float24_convert_in_pixel_shader` | `false` | `true`, `false` | Convert float24 depth in pixel shader |
-| `depth_float24_round` | `false` | `true`, `false` | Round float24 depth values |
-| `depth_transfer_not_equal_test` | `true` | `true`, `false` | Use not-equal test for depth transfer |
-| `direct_host_resolve` | `true` | `true`, `false` | Resolve from host render targets directly to shared memory when possible |
-| `dump_shaders` | *(empty)* | text | Path to dump shaders to |
-| `execute_unclipped_draw_vs_on_cpu` | `false` | `true`, `false` | Execute unclipped draw vertex shader on CPU |
-| `execute_unclipped_draw_vs_on_cpu_for_psi_render_backend` | `true` | `true`, `false` | Execute unclipped draw VS on CPU for PSI render backend |
-| `execute_unclipped_draw_vs_on_cpu_with_scissor` | `false` | `true`, `false` | Execute unclipped draw VS on CPU with scissor |
-| `force_convert_line_loops_to_strips` | `false` | `true`, `false` | Force convert line loops to strips |
-| `force_convert_quad_lists_to_triangle_lists` | `false` | `true`, `false` | Force convert quad lists to triangle lists |
-| `force_convert_triangle_fans_to_lists` | `false` | `true`, `false` | Force convert triangle fans to lists |
-| `gamma_render_target_as_unorm16` | `true` | `true`, `false` | Use R16G16B16A16_UNORM for gamma render targets (more accurate than sRGB) |
-| `gpu_3d_to_2d_texture` | `true` | `true`, `false` | Sample problematic 3D textures through 2D-compatible wrappers |
-| `gpu_allow_invalid_fetch_constants` | `false` | `true`, `false` | Allow invalid fetch constants |
-| `gpu_debug_markers` | `false` | `true`, `false` | Insert debug markers into GPU command streams for tools like PIX and RenderDoc. Automatically enabled when RenderDoc is detected. |
-| `half_pixel_offset` | `true` | `true`, `false` | Enable half pixel offset |
-| `mrt_edram_used_range_clamp_to_min` | `true` | `true`, `false` | Clamp MRT EDRAM used range to minimum |
-| `native_2x_msaa` | `true` | `true`, `false` | Enable native 2x MSAA |
-| `native_stencil_value_output` | `true` | `true`, `false` | Enable native stencil value output |
-| `occlusion_query_enable` | `true` | `true`, `false` | Enable host occlusion query handling |
-| `pre_mask_resolve_l2_block` | `true` | `true`, `false` | Pre-mask scaled resolve L2 blocks to the write range before iterating |
-| `primitive_processor_cache_min_indices` | `0` | `0` to `1000000` | Minimum indices for primitive processor cache |
-| `readback_memexport` | `true` | `true`, `false` | Enable CPU readback of shader memexport writes for guest memory coherency (can reduce correctness issues, but may add GPU/CPU sync cost) |
-| `readback_memexport_fast` | `true` | `true`, `false` | Use fast double-buffered memexport readback when possible, with automatic fallback to full synchronous readback |
-| `readback_resolve` | `none` | `none`, `fast`, `some`, `full` | Controls CPU readback of render-to-texture resolve results.  none: Disable readback (default)  fast: Read previous frame (delayed, copy every frame)  some: Read previous frame (delayed, copy on cache miss)  full: Immediate sync readback (accurate but stalls) |
-| `readback_resolve_half_pixel_offset` | `false` | `true`, `false` | When draw resolution scaling is active, sample from the center of each scaled block during resolve readback downscale |
-| `resolve_resolution_scale_fill_half_pixel_offset` | `true` | `true`, `false` | Fill half pixel offset during resolution scale resolve |
-| `snorm16_render_target_full_range` | `true` | `true`, `false` | Use full range for SNORM16 render targets |
-| `store_shaders` | `true` | `true`, `false` | Store shaders persistently and load them when loading games to avoid runtime spikes and freezes when playing the game not for the first time. |
-| `texture_cache_memory_limit_hard` | `768` | `128` to `8192` | Hard texture cache memory limit (MB) *Applies at the next start.* |
-| `texture_cache_memory_limit_render_to_texture` | `24` | `1` to `256` | Texture cache memory limit for render-to-texture (MB) *Applies at the next start.* |
-| `texture_cache_memory_limit_soft` | `384` | `64` to `4096` | Soft texture cache memory limit (MB) *Applies at the next start.* |
-| `texture_cache_memory_limit_soft_lifetime` | `30` | `1` to `3600` | Soft texture cache memory limit lifetime (seconds) |
-| `use_fuzzy_alpha_epsilon` | `false` | `true`, `false` | Use approximate compare for alpha test values to prevent flickering on NVIDIA graphics cards |
-
-### GPU/D3D12
+### clock
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `d3d12_bindless` | `true` | `true`, `false` | Use bindless resources where available *Applies at the next start.* |
-| `d3d12_dxbc_disasm` | `false` | `true`, `false` | Dump DXBC disassembly |
-| `d3d12_dxbc_disasm_dxilconv` | `false` | `true`, `false` | Dump DXIL conversion disassembly |
-| `d3d12_pipeline_creation_threads` | `-1` | `-1` to `32` | Number of pipeline creation threads (-1 for auto) *Applies at the next start.* |
-| `d3d12_readback_memexport` | `false` | `true`, `false` | Read data written by memory export in shaders on the CPU |
-| `d3d12_readback_resolve` | `false` | `true`, `false` | Read render-to-texture results on the CPU |
-| `d3d12_submit_on_primary_buffer_end` | `true` | `true`, `false` | Submit command list when PM4 primary buffer ends |
-| `d3d12_tessellation_wireframe` | `false` | `true`, `false` | Render tessellation as wireframe |
-| `d3d12_tiled_shared_memory` | `true` | `true`, `false` | Use tiled shared memory on D3D12 *Applies at the next start.* |
-| `native_stencil_value_output_d3d12_intel` | `false` | `true`, `false` | Native stencil value output for Intel D3D12 |
-| `render_target_path_d3d12` | *(empty)* | text | D3D12 render target implementation path *Read as band3 starts.* |
+| `clock.no_scaling` | `false` | `true`, `false` | Follows host time and ignores the guest time scalar when true |
 
-### GPU/Shader
+### gpu
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `draw_resolution_scaled_texture_offsets` | `true` | `true`, `false` | Scale texture offsets with draw resolution |
-| `dxbc_source_map` | `false` | `true`, `false` | Generate source maps for DXBC |
-| `dxbc_switch` | `true` | `true`, `false` | Use switch statements in DXBC |
+| `gpu.frame_limit` | `0` | `0` to `1000` | Most presents per second, 0 for no limit |
+| `gpu.vblank_rate` | `0` | `0` to `1000` | Guest vblank rate in Hz, 0 for the refresh rate of the title's video mode. Ignored when vsync is off |
 
-### Input
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `guide_button` | `false` | `true`, `false` | Enable guide button pass-through |
-| `hid_mappings_file` | `gamecontrollerdb.txt` | text | Path to SDL gamecontroller mappings file |
-| `mnk_mouse` | `false` | `true`, `false` | Use the mouse for the right stick. Off means the right stick comes from the keybind_rstick_\* keys only |
-| `mnk_passthrough` | `false` | `true`, `false` | Surface raw keystrokes to the title instead of emulating a pad, for titles that read a USB keyboard. Enables the device on its own |
-| `mnk_sensitivity` | `1` | `0.01` to `10` | Mouse sensitivity for right stick |
-| `vibration` | `true` | `true`, `false` | Enable controller vibration |
-
-### Kernel
+### hid
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `cl` | *(empty)* | text | Specify additional command-line provided to guest |
-| `headless` | `false` | `true`, `false` | Don't display any UI, using defaults for prompts as needed |
-| `ignore_thread_affinities` | `true` | `true`, `false` | Ignores game-specified thread affinities |
-| `ignore_thread_priorities` | `true` | `true`, `false` | Ignores game-specified thread priorities |
-| `kernel_cert_monitor` | `false` | `true`, `false` | Enable cert monitor |
-| `kernel_debug_monitor` | `false` | `true`, `false` | Enable debug monitor |
-| `license_mask` | `0` | a whole number | Set license mask for activated content |
-| `log_high_frequency_kernel_calls` | `false` | `true`, `false` | Log kernel calls with the kHighFrequency tag |
-| `user_country` | `103` | a whole number | User's country ID |
-| `user_language` | `1` | a whole number | User's language ID |
+| `hid.background_input` | `false` | `true`, `false` | Pads deliver input while the window does not have focus |
+| `hid.drivers` | `sdl3` | text | Input drivers in priority order, comma separated *Read as band3 starts.* |
+| `hid.guide_button` | `false` | `true`, `false` | Pass the guide button to the title |
+| `hid.mnk_mouse` | `false` | `true`, `false` | The mouse moves the right stick |
+| `hid.mnk_passthrough` | `false` | `true`, `false` | Keys reach the title as keystrokes |
+| `hid.mnk_sensitivity` | `1` | `0.01` to `100` | Mouse to stick sensitivity |
+| `hid.shared_pads` | `false` | `true`, `false` | Every pad feeds user 0 *Read as band3 starts.* |
+| `hid.vibration` | `true` | `true`, `false` | Allow vibration |
+
+### kernel
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `kernel.command_line` | *(empty)* | text | Arguments the title sees after default.xex *Read as band3 starts.* |
+| `kernel.debug_text_encoding` | `utf8` | `utf8`, `shift_jis` | Encoding of narrow debug text of the title |
+| `kernel.headless` | `false` | `true`, `false` | System dialogs return immediately without showing |
+| `kernel.license_mask` | `0` | a whole number | Content license mask *Read as band3 starts.* |
+| `kernel.user_country` | `103` | a whole number | Console country code *Read as band3 starts.* |
+| `kernel.user_language` | `1` | a whole number | XLanguage ID. When 0, the title reads the host language *Read as band3 starts.* |
 
 ### Keys
 
@@ -848,73 +795,86 @@ Behind Advanced's **SDK settings** and its warning. The recompiler's low-level s
 | `bind_visualizer_preset` | `Slash` | a key's name: `F6`, `Escape`, `Backtick`... | Change the MilkDrop visualizer showing to its next preset, kept for the song |
 | `bind_visualizer_style` | `Backslash` | a key's name: `F6`, `Escape`, `Backtick`... | Change the visualizer showing to its next style, kept for the song |
 
-### Log
+### log
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `log_file` | *(empty)* | text | Log file path (empty = auto sequential naming) |
-| `log_flush_interval` | `0` | `0` to `60` | Periodic flush interval in seconds (0 = off) *Read as band3 starts.* |
-| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Global log level: trace, debug, info, warn, error, critical, off |
-| `log_noisy` | `false` | `true`, `false` | Enable noisy/high-frequency log macros |
-| `log_verbose` | `false` | `true`, `false` | Enable verbose logging (sets level to trace) |
+| `log.color` | `false` | `true`, `false` | Color the console *Read as band3 starts.* |
+| `log.console` | `true` | `true`, `false` | Write to the console *Read as band3 starts.* |
+| `log.debugger` | `true` | `true`, `false` | Write to an attached debugger *Read as band3 starts.* |
+| `log.file` | `true` | `true`, `false` | Write a log file under app.log_root *Read as band3 starts.* |
+| `log.file_name` | *(empty)* | text | File name. When empty, the file has the name of the app *Read as band3 starts.* |
+| `log.flush_interval` | `1` | `0` to `60` | Seconds between flushes *Read as band3 starts.* |
+| `log.flush_level` | `warn` | `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Lowest level that flushes every sink at once *Read as band3 starts.* |
+| `log.folder_budget` | `0` | `0` to `9007199254740992` | Bytes of old log files to keep. When 0, the logger keeps all of them *Read as band3 starts.* |
+| `log.level` | `info` | `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Lowest level written by a category without its own level |
+| `log.pattern` | `%^%Y-%m-%d %H:%M:%S.%e %Q %-10n %j %v%$` | text | Layout of each line, an spdlog pattern with %Q for the level letter, %j for the thread and %w for the frame number *Read as band3 starts.* |
 
-### Memory
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `protect_on_release` | `false` | `true`, `false` | Protect released memory to prevent accesses |
-| `protect_zero` | `true` | `true`, `false` | Protect the zero page from reads and writes *Applies at the next start.* |
-| `scribble_heap` | `false` | `true`, `false` | Scribble 0xCD into all allocated heap memory |
-| `writable_code_segments` | `false` | `true`, `false` | Enables a program to write to its own code segments in memory *Applies at the next start.* |
-
-### Perf
+### log.categories
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `perf_log_csv` | *(empty)* | text | Path to write per-frame CSV log (empty = disabled) |
+| `log.categories.apu` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | APU emulation, XMA decoding and the audio output modules |
+| `log.categories.console` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Console command output |
+| `log.categories.core` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Core library, provider loading, settings and the app lifecycle |
+| `log.categories.cpu` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Function dispatch and the PPC context |
+| `log.categories.filesystem` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Mount table, links and file providers |
+| `log.categories.gpu` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Xenos emulation, shader translation and the host graphics paths |
+| `log.categories.hid` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Pads, keyboard and pointer, and the hid modules |
+| `log.categories.kernel` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Kernel exports of xboxkrnl |
+| `log.categories.system` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Kernel objects, guest threads, guest memory and modules, and the host threads and memory under them |
+| `log.categories.ui` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Windows, presenters, overlays and ImGui |
+| `log.categories.xam` | *(empty)* | *(empty)* (empty), `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | XAM exports |
 
-### Runtime
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `cache_root` | *(empty)* | text | Override shader cache path *Applies at the next start.* |
-| `metadata_root` | *(empty)* | text | Override metadata path |
-| `update_data_root` | *(empty)* | text | Override update data path |
-
-### UI/D3D12
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `d3d12_adapter` | `-1` | a whole number | Index of the DXGI adapter to use (-1 for any physical, -2 for WARP) *Read as band3 starts.* |
-| `d3d12_allow_variable_refresh_rate_and_tearing` | `true` | `true`, `false` | Allow variable refresh rate and tearing |
-| `d3d12_break_on_error` | `false` | `true`, `false` | Break on Direct3D 12 validation errors |
-| `d3d12_break_on_warning` | `false` | `true`, `false` | Break on Direct3D 12 validation warnings |
-| `d3d12_debug` | `false` | `true`, `false` | Enable Direct3D 12 and DXGI debug layer *Read as band3 starts.* |
-| `d3d12_queue_priority` | `1` | `0` to `2` | Graphics command queue priority (0=normal, 1=high, 2=realtime) |
-
-### UI/Presenter
+### perf
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `host_present_from_non_ui_thread` | `true` | `true`, `false` | Allow presentation from non-UI thread |
-| `present_allow_overscan_cutoff` | `false` | `true`, `false` | Allow overscan cutoff based on safe area settings *Applies at the next start.* |
-| `present_dither` | `false` | `true`, `false` | Enable output dithering in the final present pass *Applies at the next start.* |
-| `present_effect` | `bilinear` | `bilinear` | Guest output effect: bilinear *Applies at the next start.* |
-| `present_safe_area_x` | `90` | `0` to `100` | Horizontal safe area percentage (0-100) |
-| `present_safe_area_y` | `90` | `0` to `100` | Vertical safe area percentage (0-100) |
+| `perf.alloc_stack_depth` | `0` | `0` to `32` | Call stack frames Tracy records for each memory allocation, 0 for none |
+| `perf.counters_csv` | *(empty)* | text | Write the per frame counters CSV to this file while the title runs. Leave it empty to write none. Works in Debug and RelWithDebInfo builds *Read as band3 starts.* |
+| `perf.exit_after_frames` | `0` | `0` to `100000000` | End the program with exit code 0 after this many frames. Leave it at 0 for no limit. Works in Debug and RelWithDebInfo builds *Read as band3 starts.* |
+| `perf.exit_after_seconds` | `0` | `0` to `86400` | End the program with exit code 0 this many seconds after the first frame. Leave it at 0 for no limit. Works in Debug and RelWithDebInfo builds *Read as band3 starts.* |
+| `perf.gpu_timing` | `false` | `true`, `false` | Measure the GPU busy time of each frame with timestamp queries. Works in Debug and RelWithDebInfo builds *Read as band3 starts.* |
+| `perf.profiler` | `false` | `true`, `false` | Start the Tracy profiler at startup when the build has it *Read as band3 starts.* |
 
-### UI/Window
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `video_driver` | *(empty)* | text | SDL video driver to use, such as "wayland" or "x11". Empty picks SDL's default for the session *Applies at the next start.* |
-
-### crt
+### runtime
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `rexcrt_heap_enable` | `false` | `true`, `false` | Enable o1heap-backed CRT heap for RtlAllocateHeap/Free/Size/ReAlloc *Read as band3 starts.* |
-| `rexcrt_heap_size_mb` | `256` | `1` to `2048` | Heap size in megabytes *Read as band3 starts.* |
+| `runtime.ffmpeg_verbose` | `false` | `true`, `false` | Log FFmpeg messages for XMA decoding |
+| `runtime.heap_size_mb` | `256` | `4` to `2048` | First shim heap segment in MiB *Read as band3 starts.* |
+| `runtime.ignore_thread_affinities` | `true` | `true`, `false` | Ignore guest thread affinities |
+| `runtime.ignore_thread_priorities` | `true` | `true`, `false` | Ignore guest thread priorities |
+| `runtime.protect_on_release` | `false` | `true`, `false` | Released memory faults on access *Read as band3 starts.* |
+| `runtime.protect_zero` | `true` | `true`, `false` | The first 64 KiB fault on any access *Read as band3 starts.* |
+| `runtime.scribble_heap` | `false` | `true`, `false` | Fill new heap memory with a pattern *Read as band3 starts.* |
+| `runtime.terminate_timeout_ms` | `2000` | `0` to `60000` | Time Unload waits for guest threads to exit |
+| `runtime.title_memory_mb` | `480` | `0` to `512` | Title memory cap in MiB. When 0, there is no cap *Read as band3 starts.* |
+| `runtime.writable_code_segments` | `false` | `true`, `false` | Load code and read only data writable *Read as band3 starts.* |
+
+### title
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `title.entry` | `default.xex` | text | Executable under game: that TitleRuntime::Load loads. When empty, Load loads no executable *Read as band3 starts.* |
+| `title.game_vfs_overlay` | *(empty)* | text | Host folder, package or disc image laid over game: as a VFS overlay. Its files win over the game source, empty for none *Read as band3 starts.* |
+| `title.game_vfs_write_overlay` | *(empty)* | text | Host folder that keeps the writes to a package or disc image game:. When empty, the writes go to a scratch folder that is emptied at exit *Read as band3 starts.* |
+| `title.game_writable` | `false` | `true`, `false` | Let a folder game: take writes in place instead of being read only *Read as band3 starts.* |
+| `title.imports` | *(empty)* | text | Files under game: the executable may import from, separated by \| *Read as band3 starts.* |
+| `title.metadata_root` | *(empty)* | text | Achievement icons and other title metadata. When empty, the runtime searches near title.game_root *Read as band3 starts.* |
+| `title.update_root` | *(empty)* | text | Folder, package or disc image mounted as update:, empty for none *Read as band3 starts.* |
+
+### ui
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `ui.aspect_ratio` | `stretch` | `stretch`, `4:3`, `5:4`, `3:2`, `16:10`, `16:9`, `21:9`, `32:9` | Window shape |
+| `ui.cursor_timeout` | `0` | `0` to `3600` | Seconds before an idle cursor hides. When 0, the cursor never hides |
+| `ui.driver` | `sdl3` | text | UI driver, none for headless in an app that does not require a UI *Read as band3 starts.* |
+| `ui.min_height` | `0` | `0` to `16384` | Smallest window height |
+| `ui.min_width` | `0` | `0` to `16384` | Smallest window width |
+| `ui.title` | *(empty)* | text | Window title, the app name when empty |
+| `ui.video_mode_refresh_rate` | `60` | `24` to `240` | Refresh rate the title sees *Applies at the next start.* |
 
 ## More of the SDK's settings
 
@@ -922,9 +882,11 @@ The SDK's settings band3_config.ini sets that the launcher's and the in-game set
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `window_width` | `1280` | `0` to `8192` | Window width in logical pixels (0 = use app default) |
-| `window_height` | `720` | `0` to `8192` | Window height in logical pixels (0 = use app default) |
+| `video_mode_refresh_rate` | `60` | `24` to `240` | Refresh rate the title sees *Applies at the next start.* |
+| `window_width` | `1280` | `0` to `16384` | Window width, 0 for the video mode width |
+| `window_height` | `720` | `0` to `16384` | Window height, 0 for the video mode height |
 | `username` | *(empty)* | text | Retired: profiles have their own names now (Settings &gt; Game &gt; Profile). Given on the command line (the test harness's --username), player 1's name for that session; in band3.toml, only the first profile's name when band3 first makes its profiles |
+| `log_level` | `info` | `trace`, `dev`, `debug`, `info`, `warn`, `error`, `critical`, `off` | Lowest level written by a category without its own level |
 
 ## band3_config.ini
 

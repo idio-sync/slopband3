@@ -27,6 +27,7 @@
 
 #include "src/Game/missing_include.h"
 #include "src/config.h"
+#include "src/exit_now.h"
 #include "src/settings.h"
 
 extern "C" void __imp__DataReadFile(PPCContext& ctx, uint8_t* base);
@@ -56,8 +57,7 @@ std::string GuestString(const uint8_t* base, uint32_t addr) {
     if (REXCVAR_GET(test_port) == 0) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "band3", message.c_str(), nullptr);
     }
-    rex::log::Flush();
-    std::quick_exit(1);
+    band3::ExitNow(1);
 }
 
 }  // namespace

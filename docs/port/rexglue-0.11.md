@@ -1578,6 +1578,14 @@ Pacing on a real display wasn't measured.
 - Only main's nightly publishes. `tools/publish_nightly.py --dispatch <commit> --ref <branch>` builds
   another branch's.
 
+- `std::quick_exit` never finished once the SDK's systems were running on Windows (it runs every DLL's
+  clean-up). `--settings_reference` hung on it; undoing a cut-off update and quitting on a missing data
+  file, which called it too, would have as well. All three use band3::ExitNow (src/exit_now.h), and the
+  reference is written before a window, the GPU or a pad is opened.
+- tools/package.py takes the SDK's own LICENSE (licenses/rexglue.txt), and docs/settings-reference.md is
+  the port's.
+- tools/compile_check leaves out Dear ImGui's DX12 backend on Linux, as band3's build does.
+
 The ARM build compiles and links on Windows against the sysroot. It hasn't been run.
 
 Still missing on Linux: the native renderer's picture isn't presented (D3D12 and Win32 only), and

@@ -25,6 +25,7 @@
 #include <rex/logging/logger.h>
 #include <rex/platform/file.h>
 #include <rex/string/text.h>
+#include "src/exit_now.h"
 #include "src/relaunch.h"
 #include "src/settings.h"
 #include "update_apply.h"
@@ -174,8 +175,7 @@ void RecoverAtStart() {
         REXLOG_ERROR("Update: couldn't start the build that's back in place; this one carries on");
         return;
     }
-    rex::log::Flush();
-    std::quick_exit(0);
+    ExitNow(0);
 }
 
 bool StartInstalled() {

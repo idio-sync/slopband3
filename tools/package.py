@@ -143,6 +143,9 @@ def third_party_licenses(build_dir):
         return out
     for lib in sorted(os.listdir(sdk)):
         folder = os.path.join(sdk, lib)
+        if os.path.isfile(folder):  # LICENSE, the SDK's own (v0.16)
+            out["rexglue.txt"] = read(folder)
+            continue
         names = sorted(n for n in os.listdir(folder)
                        if os.path.isfile(os.path.join(folder, n)))
         for n in names:
