@@ -107,7 +107,10 @@ jobs:
           - os: ubuntu-24.04
             sdk: linux-amd64
             preset: linux-amd64-release
-          - os: windows-latest
+          # windows-2022 for its Visual Studio 2022: windows-latest is now
+          # Visual Studio 2026, whose STL refuses the runner's clang (20; it
+          # asks for 22)
+          - os: windows-2022
             sdk: win-amd64
             preset: win-amd64-release
     runs-on: ${{ matrix.os }}
@@ -135,7 +138,9 @@ jobs:
         run: |
           curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-${{ matrix.sdk }}.zip"
           mkdir -p .ci-sdk
-          unzip -q sdk.zip -d .ci-sdk
+          # cmake's tar reads zips on every runner; Git Bash on the Visual
+          # Studio 2026 images has no unzip
+          (cd .ci-sdk && cmake -E tar xf ../sdk.zip)
           rm sdk.zip
 
       # where the presets and package.py (for the SDK's licenses) look for it;
@@ -160,7 +165,9 @@ jobs:
       # v0.10.1's Linux runtime leaked every XAM task's thread, which a patched
       # librexruntime.so fixed (tools/linux/rexglue-sdk-thread-release.patch);
       # v0.11 splits the runtime into modules and its PosixCondition joins or
-      # detaches its thread, so the release's libraries are used as they are
+      # detaches its thread, so the release's libraries are used as they are.
+      # rexglue-sdk-present-device-lost.patch isn't needed either: v0.16.1's
+      # Vulkan presenter reports a device lost at submission
 
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
@@ -214,8 +221,9 @@ jobs:
         run: ninja -C out/build/${{ matrix.preset }}
 
       - name: Cache stats
+        # always(), but sccache is only there once its setup step has run
         if: always()
-        run: sccache --show-stats
+        run: if command -v sccache >/dev/null; then sccache --show-stats; fi
 
       # codegen rewrites the manifest's line endings, which package.py would call
       # uncommitted changes
@@ -285,7 +293,7 @@ jobs:
           fetch() {
             curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-$1.zip"
             mkdir -p "$2"
-            unzip -q sdk.zip -d "$2"
+            (cd "$2" && cmake -E tar xf ../sdk.zip)
             rm sdk.zip
           }
           fetch "${{ matrix.sdk }}" .ci-target-sdk
@@ -340,7 +348,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-runtime
-          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
+          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/linux/rexglue-sdk-present-device-lost.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
 
       # clang 19 or later for the SDK's std::expected; the host's
       # wayland-scanner (libwayland-bin) for SDL's Wayland driver, which SDL
@@ -353,6 +361,7 @@ jobs:
           build="$sdk/out/build/linux-arm64-cross"
           git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$sdk"
           git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
+          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-present-device-lost.patch"
           cmake -G Ninja -S "$sdk" -B "$build" \
                 -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/aarch64-linux-gnu.cmake" \
                 -DBAND3_SYSROOT="$PWD/out/arm64/sysroot" \
@@ -401,8 +410,9 @@ jobs:
         run: ninja -C out/build/${{ matrix.preset }}
 
       - name: Cache stats
+        # always(), but sccache is only there once its setup step has run
         if: always()
-        run: sccache --show-stats
+        run: if command -v sccache >/dev/null; then sccache --show-stats; fi
 
       - name: Package
         run: |

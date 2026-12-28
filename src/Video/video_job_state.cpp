@@ -1,5 +1,6 @@
 #include "src/Video/video_job_state.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -67,11 +68,25 @@ YtMusicLookup ParseLookup(const json::Value& j) {
 
 }
 
+namespace {
+
+// A video that would have been taken, but couldn't be downloaded. A search now
+// ends kFailed for these; one kept from before that ended kNoOfficial.
+bool CouldNotFetch(const TriedCandidate& t) {
+    return t.not_official.empty() &&
+           (TroubleOf(t.problem) != Trouble::kNone || t.problem.find("HTTP Error") != std::string::npos ||
+            t.problem.find("Sign in to confirm") != std::string::npos);
+}
+
+}
+
 bool LibraryRunSkips(const SongVideoStatus& status) {
     switch (status.end) {
         case FetchEnd::kNoVideo:
         case FetchEnd::kReview: return true;
-        case FetchEnd::kNoOfficial: return !status.lookup_failed;
+        case FetchEnd::kNoOfficial:
+            return !status.lookup_failed &&
+                   std::none_of(status.candidates.begin(), status.candidates.end(), CouldNotFetch);
         default: return false;
     }
 }

@@ -27,7 +27,10 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "gh3"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "gh2"))
 sys.path.insert(0, HERE)
 
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\ab"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_OUT = rb_imports.path(r"ab")
 PY = sys.executable
 # prefab: (game, source, reweight preset)
 CHARACTERS = {

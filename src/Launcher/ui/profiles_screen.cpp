@@ -58,18 +58,44 @@ void ProfilesScreen::OpenSignIn(std::optional<int> pad) {
     box.lines.push_back(pad ? "Pick the profile for " + PlayerName(*pad) + "."
                             : "Pick a profile with the controller it's for.");
     const profiles::Store store = host_.store ? host_.store() : profiles::Store{};
+    // free ones first, then those another controller has: ones that can move,
+    // then ones whose players are in the band (only in the box the game asked for)
+    std::vector<Choice> movable, playing;
     for (const profiles::Profile& p : store.profiles) {
-        bool held = false;
+        Choice choice{.xuid = p.xuid, .name = p.name};
         for (int i = 0; i < profiles::kPads; i++) {
             const auto on = host_.on_pad ? host_.on_pad(i) : std::nullopt;
-            if (on && on->xuid == p.xuid) held = true;
+            if (on && on->xuid == p.xuid) choice.held_by = i;
         }
-        if (held) continue;
-        choices_.push_back(p.xuid);
-        box.options.push_back(p.name);
+        if (choice.held_by < 0) {
+            choices_.push_back(std::move(choice));
+        } else if (from_game_ && host_.move) {
+            choice.playing = host_.playing && host_.playing(choice.held_by);
+            (choice.playing ? playing : movable).push_back(std::move(choice));
+        }
+    }
+    choices_.insert(choices_.end(), movable.begin(), movable.end());
+    choices_.insert(choices_.end(), playing.begin(), playing.end());
+    const bool any_held = !movable.empty() || !playing.empty();
+    for (const Choice& choice : choices_) {
+        box.options.push_back(choice.name);
+        box.dimmed.push_back(choice.playing);
+        // a detailed box only when it has ones on other controllers, to say whose
+        if (!any_held) continue;
+        if (choice.held_by < 0) {
+            box.details.push_back("");
+        } else if (choice.playing) {
+            box.details.push_back("Playing as " + PlayerName(choice.held_by));
+        } else {
+            box.details.push_back("On " + PlayerName(choice.held_by) + ", who dropped out: picking it moves it here");
+        }
     }
     box.options.push_back("New Profile");
     box.options.push_back("Back");
+    if (any_held) {
+        box.details.push_back("");
+        box.details.push_back("");
+    }
     box.cancel = int(box.options.size()) - 1;
     box_ = std::move(box);
     Restart();
@@ -166,7 +192,19 @@ void ProfilesScreen::Picked(int pad, int choice) {
             OpenName(for_pad);
             return;
         }
-        const std::string error = host_.sign_in ? host_.sign_in(for_pad, choices_[size_t(choice)]) : "";
+        const Choice& picked = choices_[size_t(choice)];
+        if (picked.playing) {
+            box_->lines = {picked.name + " is playing as " + PlayerName(picked.held_by) + ". To use it here, " +
+                           PlayerName(picked.held_by) + " drops out first, or signs it out in the pause menu's "
+                           "Profiles."};
+            return;
+        }
+        std::string error;
+        if (picked.held_by >= 0) {
+            error = host_.move ? host_.move(for_pad, picked.xuid) : "Profiles can't move here";
+        } else if (host_.sign_in) {
+            error = host_.sign_in(for_pad, picked.xuid);
+        }
         if (!error.empty()) {
             box_->lines = {error + "."};
             return;

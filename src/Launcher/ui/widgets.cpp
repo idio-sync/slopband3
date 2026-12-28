@@ -624,16 +624,18 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     for (size_t i = 0; i < box.options.size(); i++) {
         const ImVec2 omin(col_left, y), omax(col_right, y + heights[i]);
         const std::string& label = box.options[i];
+        const bool dim = i < box.dimmed.size() && box.dimmed[i];
         SplitByBar(dl, omin, omax, bar, [&](bool lit) {
+            const ImU32 ink = lit ? color::kOnYellow : dim ? color::kDimmed : color::kText;
             if (names[i].empty()) {
                 PaintText(dl, ImVec2(col_cx - std::min(TextWidth(option, label), column) * 0.5f, y + Px(6)), option,
-                          lit ? color::kOnYellow : color::kText, label, column);
+                          ink, label, column);
                 return;
             }
             const float x = omin.x + Px(10);
             float ly = y + Px(8);
             for (const std::string& line : names[i]) {
-                PaintText(dl, ImVec2(x, ly), name, lit ? color::kOnYellow : color::kText, line, name_w);
+                PaintText(dl, ImVec2(x, ly), name, ink, line, name_w);
                 ly += Px(text::kValue + 3);
             }
             if (!box.details[i].empty()) {

@@ -44,8 +44,11 @@ import poses as poses_mod  # noqa: E402
 import rb3clip  # noqa: E402
 import rig as rig_mod  # noqa: E402
 
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\ghcheck\ownlen"
-DEFAULT_BASE = r"C:\Users\Virtual\Desktop\rb-imports\ghcheck\baseline"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_OUT = rb_imports.path(r"ghcheck\ownlen")
+DEFAULT_BASE = rb_imports.path(r"ghcheck\baseline")
 VARIANTS = ("rb3", "full", "partial")
 LABEL = {"rb3": "RB3 lengths (baseline)", "full": "own lengths, full", "partial": "own lengths, partial"}
 SHEET_CHARS = ("prefab_gh3_axel_1", "prefab_gh2_deathmetal1", "prefab_gh3_judy_1", "prefab_gh3_satan",

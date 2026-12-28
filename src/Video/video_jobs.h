@@ -48,8 +48,14 @@ struct VideoJob {
     bool fresh_lookup = false;
 };
 
+// whether a video chosen by hand (video_pinned) keeps this job off its song: a
+// check, or a search for many songs, not one asked for by hand (fresh_lookup)
+inline bool LeavesChosenVideo(const VideoJob& job) {
+    return job.kind == VideoJob::Kind::kCheck || (job.kind == VideoJob::Kind::kFind && !job.fresh_lookup);
+}
+
 // Adds jobs at the queue's end, ahead of any check (kCheck). A search (kFind)
-// for a song whose video was chosen by hand (video_pinned), or one already
+// for a song whose video was chosen by hand (LeavesChosenVideo), or one already
 // waiting, is left out; a link or a file for a song replaces a job waiting
 // for it; any job for a song replaces its check, and a check for a song with a
 // job waiting or running is left out. How many were added. A
@@ -98,6 +104,11 @@ void ForgetSongVideoStatus(std::string_view shortname);
 // recorded as if a search found no video (FetchEnd::kNoVideo), with
 // `message`: finding many songs' videos at once then passes it by
 void MarkSongNoVideo(std::string_view shortname, std::string message);
+
+// a downloaded video's sound fetched again from its page, for a sync asked
+// for by hand (video_fetch.h's RefetchSound); on a thread that may wait
+std::vector<float> FetchSoundAgain(const std::filesystem::path& video, const std::string& url,
+                                   std::string& error);
 
 // yt-dlp as music_video_ytdlp_path finds it, checked on a thread: its
 // version, or why it can't be run; `again` checks again (after the setting

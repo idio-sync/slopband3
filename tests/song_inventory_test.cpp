@@ -78,6 +78,19 @@ TEST_CASE("a songs.dta gives each song's audio path, length, album and year") {
     CHECK(songs[0].year_released == 0);
 }
 
+TEST_CASE("a songs.dta string's \\q is a double quote and \\n a new line, as the game reads them") {
+    const auto songs = ParseSongsDta(
+        "(ch_0123456789ab (name \"The \\qSong\\q\") (artist \"A\\nB \\\\ C\\x\") (song (name \"songs/a/a\"))"
+        " (album_name \"\\q\") (encoding utf8) (game_origin clonehero))");
+    REQUIRE(songs.size() == 1);
+    CHECK(songs[0].title == "The \"Song\"");
+    // a backslash before anything else stays
+    CHECK(songs[0].artist == "A\nB \\\\ C\\x");
+    CHECK(songs[0].album_name == "\"");
+    // a 'symbol' isn't a string: left as it is
+    CHECK(ParseSongsDta("('a\\qb' (name \"x\") (song (name \"s\")))")[0].shortname == "a\\qb");
+}
+
 TEST_CASE("a pack's songs.dta gives every song, in its order") {
     const auto songs = ParseSongsDta(R"dta(
 ; a pack, the official DLC's way: bare symbols, [] and {} as well as ()
@@ -220,6 +233,7 @@ TEST_CASE("the game's own song list is kept and read back, origins named") {
     CHECK(OriginName("beatles") == "The Beatles: Rock Band");
     CHECK(OriginName("greenday") == "Green Day: Rock Band");
     CHECK(OriginName("rb3dlc") == "Rock Band 3 DLC");
+    CHECK(OriginName("clonehero") == "Clone Hero and YARG");
     CHECK(OriginName("my_pack") == "my_pack");
 }
 

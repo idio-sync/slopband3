@@ -44,12 +44,12 @@ const Setting* Row(std::span<const Setting> rows, std::string_view cvar) {
 }
 
 TEST_CASE("generated rows go where their category says") {
-    CHECK(PlaceFor("Band3/Advanced/Native renderer")->category == Category::kAdvanced);
+    CHECK(PlaceFor("Band3/Advanced/Native renderer")->category == Category::kDeveloper);
     CHECK(PlaceFor("Band3/Advanced/Native renderer")->section == "Native renderer");
     CHECK(PlaceFor("Band3/Advanced")->section == "Other");
     CHECK(PlaceFor("Band3/Game")->category == Category::kGame);
     CHECK(PlaceFor("Band3/Game")->section == kMoreSettings);
-    CHECK(PlaceFor("Band3/Controllers/MIDI drums")->category == Category::kMidi);
+    CHECK(PlaceFor("Band3/Controllers/MIDI drums")->category == Category::kControllers);
     CHECK(PlaceFor("Band3/Controllers/MIDI drums")->section == kMoreSettings);
     CHECK(PlaceFor("Band3/Online")->category == Category::kOnline);
     CHECK(PlaceFor("Band3/Lights")->category == Category::kLights);
@@ -86,8 +86,8 @@ TEST_CASE("generated rows go where their category says") {
     CHECK(PlaceFor("")->section == "Other");
     CHECK(PlaceFor("Band3x/Game")->category == Category::kSdk);
     CHECK_FALSE(PlaceFor("Band3"));
-    // a band3 category none is for still shows, under Advanced; the retired ones nowhere
-    CHECK(PlaceFor("Band3/Experiments")->category == Category::kAdvanced);
+    // a band3 category none is for still shows, in Developer settings; the retired ones nowhere
+    CHECK(PlaceFor("Band3/Experiments")->category == Category::kDeveloper);
     CHECK(PlaceFor("Band3/Experiments")->section == "Experiments");
     CHECK_FALSE(PlaceFor("Band3/Advanced/Retired"));
 }
@@ -111,7 +111,7 @@ TEST_CASE("a category is key binds by a Keybinds part of its path; the controlle
     CHECK(KeybindsSection("Input/Keybinds") == "Keys (Keybinds)");
 }
 
-TEST_CASE("the Advanced category lists Band3/Advanced's settings by group, then by name") {
+TEST_CASE("the Developer settings page lists Band3/Advanced's settings by group, then by name") {
     const std::vector<RegistryCvar> registry = {
         Cvar("test_port", "Band3/Advanced/Test harness", ValueType::kInt),
         Cvar("native_view_backend", "Band3/Advanced/Native renderer", ValueType::kString),
@@ -126,10 +126,10 @@ TEST_CASE("the Advanced category lists Band3/Advanced's settings by group, then 
     };
     const GeneratedRows generated(registry, kTable);
     const auto rows = generated.Rows();
-    CHECK(Names(rows, Category::kAdvanced) ==
+    CHECK(Names(rows, Category::kDeveloper) ==
           std::vector<std::string>{"native_math", "dred", "char_heap_size", "main_heap_size",
                                    "native_view_backend", "autoplay", "test_port"});
-    CHECK(SectionsOf(rows, Category::kAdvanced) ==
+    CHECK(SectionsOf(rows, Category::kDeveloper) ==
           std::vector<std::string_view>{"Game code", "Logging", "Memory", "Native renderer",
                                         "Test harness"});
     // labelled by name, the detail panel giving the description
@@ -179,8 +179,7 @@ TEST_CASE("the table's own settings aren't generated again; the rest go to More 
     const auto rows = generated.Rows();
     CHECK_FALSE(Row(rows, "lang"));
     CHECK_FALSE(Row(rows, "native_view_msaa"));
-    CHECK(Names(rows, Category::kControllers) == std::vector<std::string>{"menu_shortcut"});
-    CHECK(Names(rows, Category::kMidi) == std::vector<std::string>{"midi_drums_notes"});
+    CHECK(Names(rows, Category::kControllers) == std::vector<std::string>{"menu_shortcut", "midi_drums_notes"});
     CHECK(Row(rows, "menu_shortcut")->section == kMoreSettings);
     CHECK(Row(rows, "liveless_rooms")->category == Category::kOnline);
     CHECK(Row(rows, "debug_overlay")->section == kMoreSettings);
@@ -293,7 +292,7 @@ TEST_CASE("the SDK's settings make their own page, a section per category, by na
     CHECK_FALSE(IsSdkRow(*Row(rows, "dred")));
     // the page isn't a category of the list, nor in Advanced
     CHECK(std::ranges::find(Categories(), Category::kSdk) == Categories().end());
-    CHECK(Names(rows, Category::kAdvanced) == std::vector<std::string>{"dred"});
+    CHECK(Names(rows, Category::kDeveloper) == std::vector<std::string>{"dred"});
 }
 
 TEST_CASE("every key bind is a Keys row of its own widget, but the binds band3 unregisters") {

@@ -330,6 +330,55 @@ void DofTaps(bool vertical, float width_scale, float4 taps[8]) {
         taps[i] = {disc[i][0] * sx * 5.0f, disc[i][1] * sy * 5.0f, 0.125f, 0};
 }
 
+uint32_t MergeBlurTaps(float4 taps[kPostMaxTaps], uint32_t n, uint32_t sub, float step_x,
+                       float step_y, uint32_t w, uint32_t h) {
+    if (!n || n > kPostMaxTaps || !w || !h) return 0;
+    sub = std::max(sub, 1u);
+    // a hundredth of a texel off the line is on it
+    auto same = [](float a, float b, uint32_t size) {
+        return std::abs(a - b) * float(size) < 0.01f;
+    };
+    bool across = same(step_y, 0, h), down = same(step_x, 0, w);
+    for (uint32_t i = 1; i < n; i++) {
+        across = across && same(taps[i].y, taps[0].y, h);
+        down = down && same(taps[i].x, taps[0].x, w);
+    }
+    if (!across && !down) return 0;
+    const float size = float(across ? w : h);
+    const float step = (across ? step_x : step_y) * size;
+    // each texel's weight, from kReach before the pixel's own to kReach after
+    constexpr int kReach = 32;
+    double weight[2 * kReach + 1] = {};
+    for (uint32_t i = 0; i < n; i++) {
+        if (!(taps[i].z >= 0)) return 0;
+        for (uint32_t j = 0; j < sub; j++) {
+            const double at = double(across ? taps[i].x : taps[i].y) * size +
+                              (double(j) - 0.5 * double(sub - 1)) * step;
+            const double texel = std::floor(at);
+            if (!(texel >= -kReach && texel < kReach)) return 0;
+            const double f = at - texel, each = double(taps[i].z) / sub;
+            weight[int(texel) + kReach] += each * (1 - f);
+            weight[int(texel) + kReach + 1] += each * f;
+        }
+    }
+    // (rounding leaves next to nothing on a neighbour)
+    constexpr double kNothing = 1e-5;
+    float4 merged[kPostMaxTaps];
+    uint32_t count = 0;
+    for (int t = 0; t <= 2 * kReach; t++) {
+        if (weight[t] < kNothing) continue;
+        if (count == kPostMaxTaps) return 0;
+        const double next = t < 2 * kReach && weight[t + 1] >= kNothing ? weight[t + 1] : 0;
+        const double sum = weight[t] + next;
+        const float at = float((t - kReach + next / sum) / size);
+        merged[count++] = {across ? at : taps[0].x, across ? taps[0].y : at, float(sum), 0};
+        if (next > 0) t++;
+    }
+    if (!count || count >= n * sub) return 0;
+    std::copy(merged, merged + count, taps);
+    return count;
+}
+
 bool PlanPost(const FrameCapture& frame, uint32_t only, PostPlan& plan, bool noise,
               bool velocity) {
     plan = PostPlan{};

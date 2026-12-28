@@ -66,7 +66,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import milo  # noqa: E402
 
-RB3_CHAR = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_rb3\char\main"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+RB3_CHAR = rb_imports.path(r"extract\x_rb3\char\main")
 
 # CharCollide flag bits as RB3's head and torso collides use them
 F_BACK, F_CHEST, F_FOREHEAD, F_HEAD, F_LEFT, F_RIGHT, F_FACE, F_NECK = 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80

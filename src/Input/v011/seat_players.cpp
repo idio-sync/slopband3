@@ -5,22 +5,65 @@
 // drivers for the launcher's settings (SeatDriver::FollowDriverSettings). Each
 // call holds the seat driver up while it runs (WithSeatDriver).
 
+#include <array>
+#include <mutex>
 #include <optional>
 #include <vector>
 
 #include "src/Input/input_system.h"
+#include "src/Input/guitar_type.h"
+#include "src/Input/instruments.h"
 #include "src/Input/v011/legacy_adapter.h"
 #include "src/Input/v011/pad_convert.h"
 #include "src/Input/v011/seat_driver.h"
 #include "src/Input/xinput_caps.h"
 #include "src/Input/xinput_state.h"
+#include "src/settings.h"
 
 namespace band3::input {
+
+namespace {
+
+// each player's device's type, as the game last read it (NoteReportedSubtype)
+std::mutex g_subtypes_mutex;
+std::array<std::optional<uint8_t>, rex::input::kMaxGuestUsers> g_subtypes;
+
+}
 
 bool RemapPlayers(const PlayerRoute& remap) {
     bool moved = false;
     WithSeatDriver([&](SeatDriver& seats) { moved = seats.Remap(remap); });
+    if (moved) {
+        // the types go with the controllers, in case the game doesn't read them again
+        std::lock_guard lock(g_subtypes_mutex);
+        const auto before = g_subtypes;
+        for (size_t p = 0; p < g_subtypes.size(); p++) g_subtypes[p] = before[remap[p]];
+    }
     return moved;
+}
+
+void NoteReportedSubtype(uint32_t user, uint8_t reported) {
+    if (user >= rex::input::kMaxGuestUsers) return;
+    std::lock_guard lock(g_subtypes_mutex);
+    g_subtypes[user] = reported;
+}
+
+GuitarPad GuitarPadOf(uint32_t user) {
+    const int32_t plays_as = settings::Startup().controller_type;
+    if (user >= rex::input::kMaxGuestUsers || plays_as < 0 || plays_as > 255 ||
+        !IsGuitarSubtype(static_cast<uint8_t>(plays_as))) {
+        return GuitarPad::kNone;
+    }
+    {
+        std::lock_guard lock(g_subtypes_mutex);
+        if (!g_subtypes[user] || IsRb3InstrumentSubtype(*g_subtypes[user])) return GuitarPad::kNone;
+    }
+    for (const InputDevice& device : PlayerDevices()) {
+        if (device.player == static_cast<int>(user) + 1 && device.kind == DeviceKind::kPad) {
+            return GuitarPad::kGamepad;
+        }
+    }
+    return GuitarPad::kKeyboard;
 }
 
 void FollowPlayerSettings() {

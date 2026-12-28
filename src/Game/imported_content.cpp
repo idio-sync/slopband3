@@ -61,21 +61,21 @@ std::optional<std::string> Note(std::string_view section, const Found& found) {
         const int all = found.rb1_venues + found.rb2_venues;
         if (all == 0)
             return std::string(
-                "No Rock Band 1 or 2 venues are in the game folder, so Venues from and the imported "
-                "venue choices play Rock Band 3's own.");
+                "No Rock Band 1 or 2 venues are in the game folder, so the imported choices "
+                "play Rock Band 3's own.");
         std::string s = std::format("In the game folder: {} Rock Band 1 and {} Rock Band 2 venues",
                                     found.rb1_venues, found.rb2_venues);
         s += found.theaters ? std::format(", {} of them theaters.", found.theaters) : ".";
-        if (found.rb1_venues == 0) s += " Venues from Rock Band 1 plays Rock Band 3's.";
-        if (found.rb2_venues == 0) s += " Venues from Rock Band 2 plays Rock Band 3's.";
+        if (found.rb1_venues == 0) s += " Picking Rock Band 1 plays Rock Band 3's.";
+        if (found.rb2_venues == 0) s += " Picking Rock Band 2 plays Rock Band 3's.";
         return s;
     }
-    if (section == "Game movies") {
+    if (section == "Movies") {
         if (found.rb1_movies == 2 && found.rb2_movies == 2) return std::nullopt;
         if (found.rb1_movies == 0 && found.rb2_movies == 0)
             return std::string(
                 "Rock Band 1 and 2's movies aren't in the game folder (videos\\rb1, videos\\rb2), so "
-                "these play the game's own.");
+                "picking them plays the game's own.");
         std::string s;
         if (found.rb2_movies < 2)
             s += found.rb2_movies ? "One of Rock Band 2's movies is missing (videos\\rb2). "

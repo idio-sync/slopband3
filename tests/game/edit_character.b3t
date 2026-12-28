@@ -1,0 +1,129 @@
+# Face and Body in Customize Character (src/Hooks/edit_character.cpp): the
+# character creator on a character already made. Starts on the main menu, the
+# cursor on Play Now and no menu open, with a character of the player's own
+# (character_portrait.b3t makes one).
+#   python tools/band3ctl.py run tests/game/edit_character.b3t
+# Sets the character's weight to its most and leaves without Done, which puts
+# it back: edit-cancelled's Weight slider is where edit-before's is. Then the
+# same with Done: edit-saved's is at its most. Run again after a restart,
+# edit-before's is at its most too (so a second run can't tell the two apart),
+# and the overshell's Characters list has no character it didn't have before.
+# The log has "Edit character: left without saving" and "saved to the
+# character". Ends on the main menu.
+
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 500ms
+press green
+sleep 1500ms
+press down
+sleep 500ms
+press green until screen=customize_clothing_screen timeout=30s every=5s
+sleep 5s
+# Face and Body, under Current Outfit
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 333ms
+press down
+sleep 700ms
+screenshot edit-menu
+press green until screen=charactercreator_screen timeout=20s every=5s
+sleep 4s
+press down
+sleep 500ms
+press green
+sleep 2500ms
+screenshot edit-before
+# Weight, to its most
+press down
+sleep 333ms
+press green
+sleep 500ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press green
+sleep 1500ms
+# out without Done
+press red
+sleep 1500ms
+press red until screen=charactercreator_leave_screen timeout=10s every=3s
+sleep 1s
+press up
+sleep 400ms
+press green until screen=customize_clothing_screen timeout=20s every=5s
+sleep 3s
+# in again: the cursor is still on Face and Body
+screenshot edit-returned
+press green until screen=charactercreator_screen timeout=20s every=5s
+sleep 4s
+press down
+sleep 500ms
+press green
+sleep 2500ms
+screenshot edit-cancelled
+# Weight, to its most
+press down
+sleep 333ms
+press green
+sleep 500ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press right
+sleep 250ms
+press green
+sleep 1500ms
+screenshot edit-saved
+# Done
+press red
+sleep 1500ms
+press down
+sleep 500ms
+press green until screen=customize_clothing_screen timeout=20s every=5s
+sleep 3s
+press red until screen=main_hub_screen timeout=20s every=5s

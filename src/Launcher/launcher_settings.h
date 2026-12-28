@@ -34,24 +34,57 @@ enum class Category {
     kDisplay,
     kGraphics,
     kAudio,
+    // MIDI's too
     kControllers,
-    kMidi,
     kVideos,
     kLights,
     kOnline,
     kOtherApps,
     // Content Import (src/Content/content_import.h)
     kImport,
-    // Band3/Advanced's settings, generated from the registry
+    // the rows marked `advanced`, whatever category they're of
     kAdvanced,
-    // the SDK's own settings, generated from the registry: a page of their
-    // own behind Advanced's Every SDK setting and its warning, so not in
-    // Categories(), the category counts or search
+
+    // Pages: a list of its own behind a row of another category
+    // (SettingsPages), so not in Categories()
+    kVr,
+    kCrt,
+    kGamepadButtons,
+    kKeyboardKeys,
+    kDelays,
+    kLightsTest,
+    // Band3/Advanced's settings by their own names, generated from the registry
+    kDeveloper,
+    // the SDK's own settings, generated from the registry
     kSdk,
 };
 
-// the categories the Settings screen lists (all but kSdk)
+// the categories the Settings screen lists (all but the pages)
 std::span<const Category> Categories();
+
+// A page: rows a category would be long with, behind one row of it.
+struct SettingsPage {
+    Category page;
+    // the category, and its section, with the row that opens it
+    Category parent;
+    std::string_view section;
+    // the row's
+    std::string_view label;
+    std::string_view about;
+    // an on/off setting the row shows the state of ("On"), if any
+    std::string_view shows = {};
+    // asked before it opens, every time; the page then isn't searched either
+    std::string_view warning_title = {};
+    std::string_view warning = {};
+
+    bool Warns() const { return !warning.empty(); }
+};
+std::span<const SettingsPage> SettingsPages();
+// nullptr for a category that isn't a page
+const SettingsPage* FindSettingsPage(Category category);
+// the category a page is in; a category itself
+Category ParentOf(Category category);
+
 // as the screen names it: "Music Videos", "Other Apps"
 std::string_view CategoryName(Category category);
 // what a category is for, in a sentence, for its panel
@@ -96,9 +129,10 @@ enum class Widget {
     // companion (fullscreen_exclusive); see GetWindowMode and SetWindowMode
     kWindowMode,
     // one of the choices, each a value for this setting and one for its
-    // companion: "true|detailed" (PairValues). A side of "*" matches whatever
-    // that setting is, and picking the choice leaves it as it is. The first
-    // choice that matches both is the current one.
+    // companion (and the second one, with one): "true|detailed" (PairValues).
+    // A side of "*" matches whatever that setting is, and picking the choice
+    // leaves it as it is. The first choice that matches them all is the
+    // current one; without one the row reads Custom (kCustomLabel).
     kComboPair,
     // the controllers left out of the band (left_out_controllers): A lists
     // the connected ones, and picking one leaves it out or brings it back
@@ -119,6 +153,10 @@ enum class Widget {
     kNone,
 };
 
+// Rock Band 1/2 content a row or choice does nothing without
+// (SettingsModel::ImportedContent)
+enum class Imported : uint8_t { kNone, kVenues, kSounds, kMovies, kMoviesOrDeluxe };
+
 struct Choice {
     std::string_view value;
     std::string_view label;
@@ -127,16 +165,21 @@ struct Choice {
     // not offered: listed only while it's the setting's value (renderer's
     // Both, a comparison for debugging, set in band3.toml or with --renderer)
     bool unlisted = false;
+    // offered only once this content is imported (or while it's the current value)
+    Imported imported = Imported::kNone;
 };
 
-// a kComboPair choice's value split in two: this setting's, then its
-// companion's ("*" for either: whatever it is)
+// a kComboPair choice's value split at its bars: this setting's, then its
+// companions' ("*" for any: whatever it is)
 struct PairValues {
     std::string_view value;
     std::string_view companion;
+    std::string_view companion2;
 };
 PairValues SplitPair(std::string_view choice);
 inline constexpr std::string_view kAnyValue = "*";
+// a kComboPair row whose settings are a mix none of its choices is
+inline constexpr std::string_view kCustomLabel = "Custom";
 
 struct Range {
     double min = 0;
@@ -151,6 +194,10 @@ struct Condition {
     // shown only while `cvar` isn't empty instead, whatever it is (a host name
     // that turns a feature on, as ha_mqtt_host does); `value` is unused
     bool not_empty = false;
+    // shown only while `cvar` has any other value than `value` instead
+    bool unless = false;
+    // optional second cvar: shown when either `cvar` or `or_cvar` holds
+    std::string_view or_cvar = {};
 };
 
 // the renderer values (src/Render/renderer_mode.h) a row applies to: it shows
@@ -179,10 +226,19 @@ struct Setting {
     uint8_t renderers = kForAnyRenderer;
     // set by this row's widget too, and reset with it
     std::string_view companion = {};
+    std::string_view companion2 = {};
+    // For the few who go looking: listed on the Advanced page, under its
+    // category's name, instead of in its category (PageOf, SectionOf). The
+    // category and the section stay the ones it would have there.
+    bool advanced = false;
+    // shown only once that's imported, or while it's changed
+    Imported imported = Imported::kNone;
     // input_backend's xinput, GoCentral and Liveless are Windows only
     bool windows_only = false;
     // shown only on a Steam Deck (steam_deck_defaults)
     bool deck_only = false;
+    // not in the Windows build, which a Deck can run through Proton (gpu_clock)
+    bool linux_only = false;
     // shown only with Rock Band 3 Deluxe in the game data (Environment::deluxe):
     // a setting that does nothing without it (game_origin_icons)
     bool deluxe_only = false;
@@ -213,10 +269,19 @@ struct Setting {
 // band3 and the SDK set some of them while they run (SettingsModel::IsChanged)
 inline bool IsSdkRow(const Setting& setting) { return setting.category == Category::kSdk; }
 
+// where the screen lists a row: its category and section, or Advanced's
+// section for its category
+inline Category PageOf(const Setting& setting) {
+    return setting.advanced ? Category::kAdvanced : setting.category;
+}
+std::string_view SectionOf(const Setting& setting);
+// the settings its row sets: its own, then its companions
+std::vector<std::string_view> CvarsOf(const Setting& setting);
+
 // every setting the launcher shows, in display order: category, then section, then row
 std::span<const Setting> SettingTable();
 const Setting* FindSetting(std::span<const Setting> table, std::string_view cvar);
-// a category's sections, in order
+// a category's sections, in order, as the screen lists them (PageOf, SectionOf)
 std::vector<std::string_view> SectionsOf(std::span<const Setting> table, Category category);
 
 // The Display category's Lowest delay row's frame_cap for a display of
@@ -224,7 +289,7 @@ std::vector<std::string_view> SectionsOf(std::span<const Setting> table, Categor
 // frames up to 240, so the window's picture still steps evenly; 240 for a
 // display that can't be told
 std::string LowestLatencyCap(double display_hz);
-// Whether that button turns native_present_pacing off too: only where the
+// Whether that row turns native_present_pacing off too: only where the
 // pacing still holds frames at its cap (frame_pacing.h's PacePublishing), a
 // display over 160 Hz (the cap at its refresh) or one that can't be told;
 // below, a cap of two refreshes' worth or more turns it off by itself, and
@@ -285,8 +350,8 @@ struct PageFeatures {
     // a level meter beside each mic slot: it records from the microphone,
     // which in game the game is capturing from
     bool mic_meters = true;
-    // the Advanced category, and the generated rows of band3's settings the
-    // table doesn't have (generated_rows.h)
+    // the generated rows of band3's settings the table doesn't have
+    // (generated_rows.h): the Developer settings page
     bool generated_rows = true;
     // a row says when a change waits for the next start (WaitsForNextStart);
     // on the launcher everything applies at Play, or Play restarts band3
@@ -407,13 +472,14 @@ public:
     // shown and its key is left alone
     bool Available(const Setting& setting) const;
     // Available, drawn (not kNone), on a Deck for a deck_only row, its
-    // shown_when holds (and the row that controls it is visible itself), and
-    // renderer is one it's for
+    // shown_when holds (and the row that controls it is visible itself),
+    // renderer is one it's for, and what it needs imported is there
     bool Visible(const Setting& setting) const;
     // the row's label; with renderer both, a row for one renderer whose label
     // a row of the other's shares says whose it is: "Anti-aliasing (native)"
     std::string Label(const Setting& setting) const;
-    // how many of the category's visible rows differ from their defaults
+    // how many of the category's visible rows differ from their defaults, its
+    // pages' too, but the SDK's page's
     int ChangedIn(Category category) const;
     // the choice is offered on this platform
     bool Offered(const Choice& choice) const;
@@ -434,7 +500,7 @@ public:
     // what the setting is with no band3.toml key (a folder setting's default
     // folder for kPath)
     std::string EffectiveDefault(std::string_view cvar) const;
-    // differs from the effective default, or its companion does: the row
+    // differs from the effective default, or a companion does: the row
     // shows its changed dot, Reset can take it back, and Save writes it. An
     // SDK row (IsSdkRow) only if band3.toml had its key when the settings
     // opened (from_config) or the player set or reset it this session to
@@ -476,9 +542,13 @@ public:
     int ChoiceIndex(const Setting& setting) const;
 
     // a kComboPair row's current choice (the first matching both settings),
-    // or -1 for a pair none of them is
+    // or -1 for a mix none of them is (kCustomLabel)
     int PairIndex(const Setting& setting) const;
-    // sets a kComboPair row to a choice's value (SplitPair): the companion,
+    // the choice its settings' effective defaults are, the same way
+    int DefaultPairIndex(const Setting& setting) const;
+    // its settings' values now, as a choice's value is written (Custom's)
+    std::string PairValue(const Setting& setting) const;
+    // sets a kComboPair row to a choice's value (SplitPair): the companions,
     // then the row's setting, each unless it's "*" or already so
     bool SetPair(const Setting& setting, std::string_view choice);
 
@@ -526,6 +596,7 @@ public:
 private:
     // renderer's value is one of `renderers`
     bool ForRenderer(uint8_t renderers) const;
+    bool HasImported(Imported what) const;
     bool DeckPresetsOn() const;
     std::string DefaultFor(std::string_view cvar, bool deck_on) const;
     bool Same(std::string_view cvar, std::string_view a, std::string_view b) const;

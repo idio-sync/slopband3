@@ -774,6 +774,7 @@ Match MatchSong(std::span<const float> song, std::span<const float> video, doubl
         }
     }
     if (r.margin == 0.0) r.margin = r.confident ? 99.0 : 0.0;
+    r.mismatch = !r.confident && !MostlySilent(song) && !MostlySilent(video);
     return m;
 }
 

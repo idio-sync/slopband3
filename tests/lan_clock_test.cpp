@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <limits>
 #include "src/Net/lan_clock.h"

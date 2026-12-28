@@ -68,8 +68,9 @@ double MusicVideoFrameRate();
 
 // The song played, as its Game is made (or GamePanel::Enter enters one a
 // setlist plays on in the same Game), empty as it ends: its video is looked
-// for, and opened on the player's thread.
-void SetMusicVideoSong(std::string_view shortname);
+// for, and opened on the player's thread. `length_ms`, the song's length, says
+// when auto-sync has the whole of its sound; 0 not known.
+void SetMusicVideoSong(std::string_view shortname, int32_t length_ms = 0);
 
 // For the game's thread, as a venue movie draws: the frame to show at
 // `song_time` (the song's clock, seconds), at `sizes`, with the world drawn

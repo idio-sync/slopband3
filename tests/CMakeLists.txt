@@ -53,6 +53,7 @@ add_executable(band3_tests
     ps4_instruments_test.cpp
     gip_instruments_test.cpp
     hid_capture_test.cpp
+    gamepad_guitar_test.cpp
     midi_drums_test.cpp
     midi_guitar_test.cpp
     midi_keys_test.cpp
@@ -61,6 +62,7 @@ add_executable(band3_tests
     driver_follow_test.cpp
     raw_gamma_test.cpp
     menu_shortcut_test.cpp
+    mouse_cursor_test.cpp
     mouse_menus_test.cpp
     mouse_hover_test.cpp
     keyboard_search_test.cpp
@@ -80,6 +82,7 @@ add_executable(band3_tests
     test_inputs_test.cpp
     capture_file_test.cpp
     shade_model_test.cpp
+    fur_test.cpp
     soft_raster_test.cpp
     char_inspect_test.cpp
     sample_model_test.cpp
@@ -119,6 +122,7 @@ add_executable(band3_tests
     loose_name_test.cpp
     milo_scene_paths_test.cpp
     package_scan_test.cpp
+    package_list_test.cpp
     stfs_reader_test.cpp
     package_files_test.cpp
     game_overlay_paths_test.cpp
@@ -129,10 +133,12 @@ add_executable(band3_tests
     save_import_test.cpp
     content_import_test.cpp
     content_import_runtime_test.cpp
+    clonehero_songs_test.cpp
     profiles_test.cpp
     json_test.cpp
     score_history_test.cpp
     rhythmverse_test.cpp
+    download_records_test.cpp
     file_hosts_test.cpp
     song_inventory_test.cpp
     song_id_test.cpp
@@ -149,6 +155,8 @@ add_executable(band3_tests
     classic_characters_test.cpp
     custom_character_names_test.cpp
     custom_character_lengths_test.cpp
+    head_shape_test.cpp
+    unbaked_ao_test.cpp
     classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp
@@ -164,6 +172,8 @@ add_executable(band3_tests
     song_requests_test.cpp
     liveless_rooms_client_test.cpp
     liveless_rooms_check_test.cpp
+    song_names_test.cpp
+    gocentral_check_test.cpp
     mqtt_protocol_test.cpp
     mqtt_client_test.cpp
     ha_entities_test.cpp
@@ -183,6 +193,7 @@ add_executable(band3_tests
     world_poll_test.cpp
     char_physics_test.cpp
     fast_clock_test.cpp
+    proc_stats_test.cpp
     cpu_check_test.cpp
     xapo_params_test.cpp
     audio_idle_test.cpp
@@ -219,6 +230,7 @@ add_executable(band3_tests
     sync_gpu_test.cpp
     renderer_mode_test.cpp
     gpu_timing_model_test.cpp
+    fsr_model_test.cpp
     stagekit_test.cpp
     pico_fleet_test.cpp
     kit_sender_test.cpp
@@ -226,8 +238,10 @@ add_executable(band3_tests
     hotspot_plan_test.cpp
     hotspot_windows_plan_test.cpp
     heap_report_test.cpp
+    missing_include_test.cpp
     groovy_test.cpp
     crt_layout_test.cpp
+    gpu_clock_watch_test.cpp
     ${BAND3_ROOT}/src/cpu_check.cpp
     ${BAND3_ROOT}/src/Groovy/groovy_protocol.cpp
     ${BAND3_ROOT}/src/Groovy/crt_picture.cpp
@@ -242,6 +256,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
     ${BAND3_ROOT}/src/Content/package_scan.cpp
+    ${BAND3_ROOT}/src/Content/package_list.cpp
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
     ${BAND3_ROOT}/src/Content/package_files.cpp
     ${BAND3_ROOT}/src/Content/game_overlay_paths.cpp
@@ -252,6 +267,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/save_import.cpp
     ${BAND3_ROOT}/src/Content/content_import.cpp
     ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
+    ${BAND3_ROOT}/src/Content/clonehero_songs.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
@@ -261,11 +277,13 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
+    ${BAND3_ROOT}/src/Game/missing_include.cpp
     ${BAND3_ROOT}/src/Game/main_hub_anim.cpp
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
+    ${BAND3_ROOT}/src/Input/gamepad_guitar.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp
     ${BAND3_ROOT}/src/Input/hid_instrument_types.cpp
@@ -283,6 +301,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Input/v011/seat_table.cpp
     ${BAND3_ROOT}/src/Input/steam_pads.cpp
     ${BAND3_ROOT}/src/Input/xbox360_wireless.cpp
+    ${BAND3_ROOT}/src/Input/mouse_cursor.cpp
     ${BAND3_ROOT}/src/Input/mouse_hover.cpp
     ${BAND3_ROOT}/src/Input/mouse_menus.cpp
     ${BAND3_ROOT}/src/Input/ps3_instruments.cpp
@@ -351,6 +370,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/lan_play_protocol.cpp
     ${BAND3_ROOT}/src/Net/lan_clock.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_check.cpp
+    ${BAND3_ROOT}/src/Net/song_names.cpp
+    ${BAND3_ROOT}/src/Net/gocentral_check.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_client.cpp
     ${BAND3_ROOT}/src/Net/liveless_rooms_protocol.cpp
     ${BAND3_ROOT}/src/Net/mqtt_client.cpp
@@ -373,6 +394,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/lyrics.cpp
     ${BAND3_ROOT}/src/Net/live_events.cpp
     ${BAND3_ROOT}/src/Net/rhythmverse.cpp
+    ${BAND3_ROOT}/src/Net/download_records.cpp
     ${BAND3_ROOT}/src/Net/file_hosts.cpp
     ${BAND3_ROOT}/src/Net/sha1.cpp
     ${BAND3_ROOT}/src/Net/md5.cpp
@@ -419,6 +441,19 @@ target_include_directories(band3_tests PRIVATE
 )
 target_include_directories(band3_tests SYSTEM PRIVATE ${imgui_SOURCE_DIR})
 target_link_libraries(band3_tests PRIVATE tomlplusplus::tomlplusplus)
+
+# auto-sync logs and reads its setting through the SDK: built, with its test,
+# against stand-ins for the headers it uses
+add_library(band3_auto_sync_test OBJECT
+    auto_sync_test.cpp
+    ${BAND3_ROOT}/src/Video/auto_sync.cpp
+)
+target_include_directories(band3_auto_sync_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+    ${BAND3_ROOT}
+    ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty
+)
+target_sources(band3_tests PRIVATE $<TARGET_OBJECTS:band3_auto_sync_test>)
 
 # src/Content/package_scan.cpp scans folders on threads of its own
 find_package(Threads REQUIRED)

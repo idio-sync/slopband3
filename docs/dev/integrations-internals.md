@@ -171,7 +171,7 @@ band3's own, which RB3E doesn't have:
 | `POST /library/put_back` | `{"file": "<path>"}`, one of the report's `set_aside`: cancels it if it's waiting for the next launch, or renames it back |
 | `/status` | what the game is doing, as JSON: `screen`, `in_library` (the Music Library is open, so `/jump` can select), `ha_state` (the [Home Assistant](#home-assistant-connection) connection) and `playing`, during a song its `shortname`, `title`, `artist`, `score`, `position_ms` (null until the song starts) and `length_ms`, else null |
 | `/album_art?shortname=<name>` | the song's album art as a JPEG, read as the game reads it for the Music Library (from the ARK, or a loose file that replaces it); 404 when the song has none, or no song has that shortname |
-| `/rv/search?text=<text>&page=<n>` | a page of 25 of [RhythmVerse](https://rhythmverse.co)'s Rock Band 3 (Xbox) songs matching the text, or its newest without, as JSON (`total`, `page`, `page_size`, `songs`). Each song has its `file_id`, details, `tiers` (as `/song_details`), `song_id`, `download` (band3 can download it), `downloaded` (its file is in the content folders), `in_library` (null while the game is busy) and `update` (`available`, `pending` or empty). Optional: `sort=` `newest`, `updated`, `downloads`, `title`, `artist` or `length`; `downloadable=1`; `has=` parts (`keys`, `real_guitar`...); `harmonies=1`; `genre=metal,rock`; `decade=1990,2000`; `cap=<part>:<tier>` for a part's difficulty at most |
+| `/rv/search?text=<text>&page=<n>` | a page of 25 of [RhythmVerse](https://rhythmverse.co)'s Rock Band 3 (Xbox) songs matching the text, or its newest without, as JSON (`total`, `page`, `page_size`, `songs`). Each song has its `file_id`, details, `tiers` (as `/song_details`), `song_id`, `download` (band3 can download it), `downloaded` (its file is in the content folders), `in_library` (null while the game is busy) and `update` (`available`, `pending` or empty). Optional: `sort=` `newest`, `updated`, `downloads`, `title`, `artist` or `length`; `downloadable=1`; `has=` parts (`keys`, `real_guitar`...); `harmonies=1`; `genre=metal,rock`; `decade=1990,2000`; `cap=<part>:<tier>` for a part's difficulty at most. 400 for a search RhythmVerse turns down (text under 3 characters), with its reason |
 | `POST /rv/download` | downloads `{"file_id": "<id>"}` from a search into the songs folder, or with `"update": true` the newer version of one band3 downloaded: 404 for a song no search has found, 409 for one RhythmVerse doesn't host, or has nothing newer of |
 | `/rv/downloads` | this session's downloads as JSON: the `folder` they go to, and each one's `state` (`queued`, `downloading`, `done`, `failed`), `received`, `total`, `error`, `song_id`, `update` and `in_library` |
 | `/rv/updates` | newer versions on RhythmVerse of the songs band3 downloaded, as JSON: `checking` (a check is running), `checked` (when the last one finished, in seconds since 1970; 0 for never), `error` (why the last one failed), `downloads` (how many songs band3 has downloaded) and `updates`, songs as `/rv/search` gives them, with `update` `available`, or `pending` once downloaded |
@@ -221,6 +221,9 @@ every request, so edits show on a refresh.
   update downloads beside the old file as `<name>.pending` and replaces it at band3's next
   start, keeping the old one as `<name>.replaced`. `http_rhythmverse` is `[http] rhythmverse`
   in `band3_config.ini`.
+- What band3 downloaded is in `rhythmverse.json` in the download folder. While that can't be
+  read (a network drive that isn't up yet), band3 leaves it as it is and keeps the session's
+  downloads to add to it once it can.
 
 ## Song requests
 
@@ -229,6 +232,8 @@ every request, so edits show on a refresh.
 - Paired, band3 asks the bot for new requests when it starts and then every minute while the
   game runs. If the paired address stops answering, it broadcasts for the bot and takes its new
   address if it answers from one.
+- When RhythmVerse doesn't answer as a request is looked up, the request stays queued and is
+  looked up again after half a minute, then after longer each time, up to 30 minutes.
 - With `requests_share_library` on, the song list goes to the bot when it changes, at most
   every 5 minutes and never during a song.
 - Pairing sets `requests_server`, `requests_token` and `requests_bot_id` in `band3.toml`; the
@@ -575,7 +580,21 @@ band3 gives the game's scripts these RB3Enhanced functions:
 - `rb3e_relaunch_game` starts band3 again with the same command line (a minimized test run
   stays minimized; the new one waits for this one to close) and closes this one.
 - `rb3e_delete_songcache` deletes the song cache the game mounted (`songcache`, or Deluxe's
-  `rbdxcache`, in the user data root) the next time band3 starts, since the game has it open.
+  `rbdxcache`, in the user data root) the next time band3 starts, since the game has it open,
+  and the copy band3 keeps of it.
+
+The game rewrites its song cache in place: the SDK truncates the file, then the game writes
+it (4.5 MB for 4,232 songs), and nothing flushed it. Linux keeps new bytes up to 30 s before
+writing them out, so a freeze 29 s after a rewrite (2026-11-27) left the cache 0 bytes. The
+game can't read that and never writes it again, so every start scanned the whole library, 5
+to 7 minutes. So band3 flushes the cache to disk once the game has written it
+(`CacheXbox::ThreadWrite`). As the game mounts it (`CacheMgrXbox::MountAsync`), a whole cache
+(one with songs, over the empty cache's 32 bytes) is copied to
+`song_cache_backup/<profile>/<title ID>/<content type>/<file name>` in the user data root, and
+one found missing or cut short gets that copy back, so the game scans only what changed
+since, or else the empty cache a new profile starts with, so it scans once and writes it
+again. Both are written to a temporary file, flushed and renamed over
+(`src/Game/song_cache_files.cpp`).
 
 With `http_allow_scripts` on, the web server's `/execute` runs them, e.g.
 `{print_debug {rb3e_get_song_name 1009}}`.
@@ -637,9 +656,18 @@ needs none of this: it lists every source either way.
 - Rock Band 3 Deluxe's Characters list loads portraits itself, which is why it needs its own
   copy at `char/prefab/images/gen/<name>_keep.bmp_xbox`.
 - Each character's scene is loaded whole when it's on stage, into the game's memory.
-- A headless custom character (its description hides the head) gets its gender's neutral head
-  shape after `BandCharacter::DeformHead` (`Headless character: given the <gender> neutral head
-  shape`, once per gender).
+- A headless character (its description hides the head) gets a head shape after
+  `BandCharacter::DeformHead`, which shapes only an outfit with a `head.mesh` and so would leave
+  the face the pooled BandCharacter last had. One with a `gen/<name>.lengths` gets its gender's
+  neutral shape (`Headless character: given the <gender> neutral head shape`, once per gender).
+  Every other one (Rock Band 3 Deluxe's whole-body prefabs, RB3Enhanced customs) gets the face
+  its meshes were bound at: the outfit's objects are walked (`ObjDirItr<Hmx::Object>`, with
+  subdirectories), the first mesh with `bone_head.mesh` and `bone_L-eye.mesh` (else
+  `bone_L-lid.mesh`) in its bone list gives the eye's bind in the head's frame, and the nearest
+  of the skeleton's rest and the two neutral shapes within 1.5 in is posed
+  (`src/Game/head_shape_model.h`; `Headless character: <prefab> given the <shape> it was bound
+  at (its eye <d> in from it, in <mesh>)`, once per prefab). Without such a mesh, or with a bind
+  near none of them, it keeps the face it had, as on the Xbox 360.
 - `gen/<name>.lengths` (parsing: `src/Game/custom_character_lengths_model.h`; written by
   `tools/gh2/lengths.py`) is read the first time the character is shaped, and set from the
   `CharIKScale::CaptureAfter` hook: `BandCharacter::SetDeformation` calls it on the character's

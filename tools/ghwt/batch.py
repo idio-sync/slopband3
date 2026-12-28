@@ -17,7 +17,10 @@ sys.path.insert(0, HERE)
 import ghwtgltf  # noqa: E402
 import wtskel  # noqa: E402
 
-DEFAULT_WORK = r"C:\Users\Virtual\Desktop\rb-imports\ghwt-work"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_WORK = rb_imports.path(r"ghwt-work")
 RENDER = os.path.join(HERE, "..", "gh2", "render.py")
 RB3_REST = ghwtgltf.DEFAULT_SKELETON
 BENDS = ["bone_L-upperArm.mesh:70", "bone_R-foreArm.mesh:100", "bone_L-thigh.mesh:70",

@@ -5,8 +5,10 @@
 // rbdxcache) the game keeps its scanned song list in, which RB3Enhanced's
 // rb3e_delete_songcache deletes. The game has it open while it runs, so band3
 // deletes it the next time it starts, before the game mounts anything; Deluxe
-// relaunches straight after asking, as it does on RB3E. A song cache package
-// missing its cache file gets an empty one as the game mounts it
+// relaunches straight after asking, as it does on RB3E, and the copy band3
+// keeps of it goes too. A song cache package missing its cache file, or one cut
+// short, gets that copy back as the game mounts it, or else an empty cache; a
+// whole one is copied then, and flushed to disk once the game writes it
 // (song_cache_files.h).
 
 namespace band3::song_cache {

@@ -44,6 +44,10 @@ void PackShade(const DrawItem& item, const ShadeState* state, const RasterOption
 void RescaleShadowCoord(ShadeParams& sp, uint32_t game_w, uint32_t game_h, uint32_t w,
                         uint32_t h);
 
+// Whether ShadePixel's alpha is 0 at every pixel, whatever the maps and vertex
+// colours: the material's alpha is, and nothing else makes one
+bool AlphaZero(const ShadeParams& sp);
+
 inline const ShadeState* ShadeOf(const FrameCapture& frame, const DrawItem& item) {
     return item.shade >= 0 && size_t(item.shade) < frame.shades.size() ? &frame.shades[item.shade]
                                                                          : nullptr;
@@ -57,6 +61,8 @@ void BillboardCpu(const ShadeParams& sp, const float v[3], const float t[3], flo
 void TextureFrameCpu(const ShadeParams& sp, const float n[3], const float t[4], float n_out[3],
                      float u_out[3]);
 void BitangentCpu(const float n[3], const float u[3], float w, float out[3]);
+// where the glow map, or a fur shell's s12, is read
+void GlowUvCpu(const ShadeParams& sp, const float uv[2], float out[2]);
 void DetailUvCpu(const ShadeParams& sp, const float uv[2], float out[2]);
 // interpolated tangent and bitangent, and the two maps' texels
 struct NormalMapInputs {

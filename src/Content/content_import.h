@@ -235,6 +235,13 @@ struct RunnerEvent {
     std::optional<CopyInfo> copy;
     std::vector<CopyInfo> copies;
     std::map<std::string, RunnerTypeSummary> type_summaries;
+    // song_done (`content_import clonehero`): the package made, relative to
+    // --out, and its song; song_skipped gives skipped_reason, song_failed error
+    std::string package;
+    std::string shortname;
+    int64_t song_id = 0;
+    std::string name;
+    std::string artist;
 };
 
 // Returns nullopt for non-protocol log lines (stray warnings/tracebacks).

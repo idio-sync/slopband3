@@ -44,7 +44,10 @@ import wtskin  # noqa: E402
 import wttex  # noqa: E402
 from gh2gltf import DEFAULT_SKELETON, Skeleton  # noqa: E402
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_ghwt")
 BONE_MAP = os.path.join(HERE, "bone_map.json")
 
 # GHWT's character templates (QB keys of the names, as GH3's): SkinShader 852105c8,
@@ -69,8 +72,11 @@ TEMPLATE_SKIN_VC_PASS1 = 0x185E808F
 # plus a fifth DXT1 (14 constants, the env layout).
 TEMPLATE_SKIN_N2 = 0xDB49C07A
 TEMPLATE_ENV_5 = 0x15DAE507
-gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
+# Guitar Hero 5 / Band Hero: HairShader_VertexColor (same 3 textures and 12 pixel constants as HairShader)
+TEMPLATE_HAIR_VC = 0xB7A178FF
+gh3gltf.TEMPLATE_NDS = gh3gltf.TEMPLATE_NDS | {TEMPLATE_SKIN_N2, TEMPLATE_ENV_5, TEMPLATE_HAIR_VC}
 gh3gltf.TEMPLATE_ENV = gh3gltf.TEMPLATE_ENV | {TEMPLATE_ENV_5}
+gh3gltf.TEMPLATE_HAIR_SET = gh3gltf.TEMPLATE_HAIR_SET | {TEMPLATE_HAIR_VC}
 PS_SHIFT_TEMPLATES = {0x852105C8, 0xACD09A98, 0x96A8D9B5, 0x9C2D3C81, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1,
                       TEMPLATE_SKIN_N2, TEMPLATE_ENV_5}
 SKIN_TEMPLATES = {0x852105C8, 0xACD09A98, TEMPLATE_HANDS, TEMPLATE_SKIN_VC_PASS1, TEMPLATE_SKIN_N2}

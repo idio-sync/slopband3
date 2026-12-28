@@ -32,7 +32,7 @@ def newest_log(arg):
 
 def num(row, key, default=0.0):
     try:
-        return float(row.get(key, ""))
+        return float(row.get(key) or "")
     except ValueError:
         return default
 
@@ -48,11 +48,16 @@ def read(path):
     context, lines = [], []
     with open(path, newline="") as f:
         for line in f:
+            # a log cut off by a crash or power loss ends in NUL padding
+            line = line.replace("\0", "")
+            if not line.strip():
+                continue
             if line.startswith("#"):
                 context.append(line[1:].strip())
             else:
                 lines.append(line)
-    return context, list(csv.DictReader(lines))
+    # a partly written last row has too few fields
+    return context, [r for r in csv.DictReader(lines) if None not in r.values()]
 
 
 def mean(rows, key):

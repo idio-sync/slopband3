@@ -1,4 +1,4 @@
-// A spotlight's cone into NgSpotlightDrawer's depth volume, shared by both
+// A spotlight's cone or sheet into NgSpotlightDrawer's depth volume, shared by both
 // backends: mesh.hlsl compiles it as HLSL, spot_model.cpp as C++ through its
 // shim. Keep to what both languages share: float3/4 built from every
 // component, .x .y .z .w, the operators, the shim's functions, `f` on float
@@ -115,5 +115,20 @@ float3 SpotCone(SPOT_IN(SpotParams) sp, float3 p, float w, float scene_depth, fl
     const float fog = saturate((w - sp.fog.x) * sp.fog.y) *
                       (sp.fog.z + sp.fog.w * density / (0.125f + density));
     const float i = 0.004f * depth * SpotFalloff(un, uf) * xsec * (1.0f - saturate(fog));
+    return SpotXyz(sp.color) * i;
+}
+
+// A sheet of light (beam type 2; option bit 1; PS 27E3E9CFBEA49E4C): a flat
+// mesh, brighter the more edge on it's seen, cut off sharply by the scene.
+// texel is the cross-section texture's (s11) red at the mesh's own uv, alpha
+// its vertex colour's.
+float3 SpotSheet(SPOT_IN(SpotParams) sp, float3 p, float w, float scene_depth, float texel,
+                 float alpha, float density) {
+    const float3 d = p - SpotXyz(sp.eye);
+    const float facing = abs(dot(d, SpotXyz(sp.sheet)) / sqrt(dot(d, d)) + 0.01f);
+    const float fog = saturate(w - sp.fog.x) * sp.fog.y *
+                      (sp.fog.z + sp.fog.w * density / (0.125f + density));
+    const float seen = scene_depth >= w ? 1.0f : 0.0f;
+    const float i = sp.sheet.w * texel * alpha * seen * (1.0f - saturate(fog)) / facing;
     return SpotXyz(sp.color) * i;
 }

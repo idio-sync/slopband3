@@ -41,7 +41,8 @@ using SongVideoStatuses = std::map<std::string, SongVideoStatus, std::less<>>;
 
 // whether a library run leaves the song out, as it does a song no search found
 // a video for: it ended with no official video after a lookup that ran. One
-// whose check couldn't run is tried again, and so is any other outcome but
+// whose check couldn't run is tried again, as is one whose official video
+// couldn't be downloaded (kept so by an older band3; now kFailed), and so is any other outcome but
 // "no video" and "to review".
 bool LibraryRunSkips(const SongVideoStatus& status);
 

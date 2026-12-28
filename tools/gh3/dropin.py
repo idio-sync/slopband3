@@ -69,7 +69,10 @@ sys.path.insert(0, HERE)
 import gh3_meta  # noqa: E402
 import gh3gltf  # noqa: E402
 
-DEFAULT_WORK = r"C:\Users\Virtual\Desktop\rb-imports\gh3-work"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_WORK = rb_imports.path(r"gh3-work")
 CUSTOM = gh2d.CUSTOM
 DELUXE_IMAGES = gh2d.DELUXE_IMAGES
 

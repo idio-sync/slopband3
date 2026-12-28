@@ -67,7 +67,7 @@ std::string AllocFailure(std::string_view heap, uint64_t wanted, int64_t left, i
     if (size >= uint64_t(kMaxHeapSize)) {
         out += "; the heap is as big as a heap can be already";
     } else if (const char* setting = Setting(heap)) {
-        out += std::format("; a bigger {} (Advanced, Memory) gives it more room", setting);
+        out += std::format("; a bigger {} (Advanced, Developer settings, Memory) gives it more room", setting);
     }
     return out;
 }

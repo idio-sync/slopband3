@@ -61,12 +61,15 @@ CLIENT_HELLO, CLIENT_LOGIN, PONG, JOIN_REQUEST = 0, 1, 2, 3
 SERVER_HELLO, LOGGED_IN, PING, JOIN_RESPONSE, JOIN_DENIED, NAT_PUNCH = 0, 1, 2, 3, 4, 5
 # band3's own packets, clear of both directions' numbers: band3-rooms sends
 # SERVER_FEATURES and SERVER_INFO (server -> client) to band3 alone, and band3 sends
-# PORT_CHECK_REQUEST and ECHO_REQUEST (client -> server) only to a server that said it
+# PORT_CHECK_REQUEST, ECHO_REQUEST and SONG_NAME (client -> server) only to a server that said it
 # takes them. The mock has none of them, as RBEnhanced's server hasn't; the codec is
 # here for the golden vectors.
 SERVER_FEATURES, PORT_CHECK_REQUEST = 0xB0, 0xB1
 SERVER_INFO, ECHO_REQUEST, ECHO_REPLY = 0xB2, 0xB3, 0xB4
-FEATURE_PORT_CHECK, FEATURE_ECHO = 1, 2
+SONG_NAME = 0xB5
+FEATURE_PORT_CHECK, FEATURE_ECHO, FEATURE_SONG_NAMES = 1, 2, 4
+# SONG_NAME's title and artist fields
+SONG_TEXT_FIELD = 0x100
 TOKEN_SIZE = 16
 # a port check's UDP datagram: this, then the token
 PROBE_MAGIC = b"B3PC"
@@ -92,6 +95,7 @@ _SERVER_FEATURES = struct.Struct(">I")
 _PORT_CHECK_REQUEST = struct.Struct(">H16s")
 _SERVER_INFO = struct.Struct(">I32s")
 _ECHO = struct.Struct(">I")
+_SONG_NAME = struct.Struct(">I%ds%ds" % (SONG_TEXT_FIELD, SONG_TEXT_FIELD))
 
 ClientHello = collections.namedtuple(
     "ClientHello", "emulator language version protocol", defaults=(PROTOCOL_VERSION,))
@@ -108,6 +112,7 @@ PortCheckRequest = collections.namedtuple("PortCheckRequest", "port token")
 ServerInfo = collections.namedtuple("ServerInfo", "features version")
 EchoRequest = collections.namedtuple("EchoRequest", "sequence")
 EchoReply = collections.namedtuple("EchoReply", "sequence")
+SongName = collections.namedtuple("SongName", "song_id title artist")
 
 
 def frame(type_, body=b""):
@@ -331,6 +336,16 @@ def encode_echo_reply(reply):
 def decode_echo_reply(body):
     fields = _unpack(_ECHO, body)
     return None if fields is None else EchoReply(fields[0])
+
+
+def encode_song_name(name):
+    return frame(SONG_NAME, _SONG_NAME.pack(name.song_id, _cstr(name.title, SONG_TEXT_FIELD),
+                                            _cstr(name.artist, SONG_TEXT_FIELD)))
+
+
+def decode_song_name(body):
+    fields = _unpack(_SONG_NAME, body)
+    return None if fields is None else SongName(fields[0], _text(fields[1]), _text(fields[2]))
 
 
 def port_probe(token):

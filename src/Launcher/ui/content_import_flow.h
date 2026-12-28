@@ -11,6 +11,7 @@
 #include <vector>
 #include "box.h"
 #include "settings_rows.h"
+#include "src/Content/clonehero_import.h"
 #include "src/Content/content_import.h"
 #include "src/Content/content_import_runtime.h"
 #include "src/Launcher/launcher_settings.h"
@@ -83,6 +84,23 @@ public:
     // Native folder/file picker callback.
     void Picked(const std::filesystem::path& path);
 
+    // The Clone Hero and YARG songs entry (src/Content/clonehero_import.h):
+    // its rows' values and descriptions, and what they do
+    std::string CloneHeroValue() const;
+    std::string CloneHeroPauseValue() const;
+    std::string CloneHeroRebuildValue() const;
+    std::string CloneHeroAbout() const;
+    std::string CloneHeroPauseAbout() const;
+    std::string CloneHeroRebuildAbout() const;
+    // the found, converted and left out songs; or, while the player hasn't
+    // agreed to the converter's download, the question again
+    void ActivateCloneHero();
+    void ToggleCloneHeroPause();
+    void CloneHeroRebuild();
+    // the Content Import page is showing: in game, the first time songs wait
+    // for the player's answer, it's asked (once a run)
+    void AskCloneHeroOnce();
+
     bool IsRunning() const;
     // Prompts when leaving Settings or pressing Play while an import is active.
     // Calls `proceed` if the user chooses to keep it running in the background or
@@ -130,6 +148,13 @@ private:
     std::string ProgressSummary() const;
     float ProgressFraction() const;
 
+    // reads the Clone Hero songs' status again (at most every second or so,
+    // unless `now`)
+    void RefreshCloneHero(bool now);
+    std::string CloneHeroStatusLine() const;
+    void AskCloneHeroDownload();
+    void ShowCloneHeroSongs();
+
     ContentImportHost host_;
     std::filesystem::path folder_;
     std::filesystem::path game_data_folder_;
@@ -141,6 +166,9 @@ private:
     std::shared_ptr<Job> job_;
     bool progress_box_open_ = false;
     std::function<void()> after_runtime_ready_;
+    content::clonehero::Status clonehero_;
+    std::chrono::steady_clock::time_point clonehero_read_{};
+    bool clonehero_asked_ = false;
 };
 
 }  // namespace band3::launcher::ui

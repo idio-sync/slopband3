@@ -322,20 +322,72 @@ What each does, how it was measured and why it defaults as it does. The
   fixed and its own texture filtering left out (`build_shaders.py`'s `MESH_VARIANTS`,
   `gpu_view.cpp`'s `MeshVariantFor`): lit per vertex, unlit, lit per pixel without and with
   the skin and hair families, all without projected light, refraction, movies, box maps and
-  fades. A single-sampled mesh draw takes the first that fits its flags as planned and its
+  fades; unlit with the fades (the track's lanes, beat lines and gems); and lit per pixel with
+  a multiplying projected light (the stage floor). The first five come a second time without
+  the alpha cut, and so does `PSMain` itself, for opaque draws: with no `discard` in the
+  shader the GPU can test depth before shading, not after, and hidden pixels cost nothing. A
+  single-sampled mesh draw takes the first that fits its flags as planned and its
   maps' samplers (every filtered one the device's), else `PSMain`; `Prewarm` makes their
   pipelines too. On the laptop's 680M (RGA, the installed driver) `PSMain` needs 72 VGPRs, 7
   of 16 waves a SIMD; the variants 24, 26, 48 and 64, and they draw 89.5% of the venue
   pass's GPU time (four venues). The same captured frames drawn with them off, on, each alone
   and off again had no pixel different in 140 frames over four venues on Direct3D 12. Fixing
   the shadow off as well (40 VGPRs) wasn't exact: fxc reordered `Light()`'s colour products,
-  a level or two off in a few pixels a frame, so the shadow stays a run-time branch. In
+  a level or two off in a few pixels a frame, so the shadow stays a run-time branch. Each
+  variant also says which blends and depth rules it's for (`VariantDraws`), as `Prewarm` makes
+  all its pipelines at boot: all twelve for every one was 6,256 pipelines and 190 MB more
+  memory, against 2,416 before the last eight; limited, 3,088 and 90 MB. Those eight
+  (2026-12-21, R9700, Direct3D 12, `redraw`'s timings of eleven captures at 1280x800) took the
+  world pass down 25 to 45% in songs, the overlay with the track in it 15% and the frame's GPU
+  time 6 to 17%, with one pixel of the eleven pictures a level different. Tried and left out:
+  a depth prepass of the world's opaque draws, its world pass up to 18% slower in songs with these;
+  variants of `PSMain` without only its own filtering, no faster; and trimming
+  the crowd's cards to their characters, as leaving the cards out altogether saved only 5% in
+  shots full of crowd. The first four, when they were added: in
   20th Century Boy at 60 Hz (three runs each) the venue pass went from 5.0 to 4.0 ms and,
   with `native_world_ahead`, post frames' GPU p95 from 19.8 to 14.9 ms and repeated frames
   from 83 to 52 a minute. On the Steam Deck (Vulkan, RADV), paused songs in the same four
   venues captured off, on, off, on had no venue pixel different among those that held still;
   at 1080p repeated frames went from 54 to 23 per 28 s and post frames' GPU wait p50 from
   10.9 to 9.2 ms.
+- `PSSoftParticle`'s variant (`native_view_shader_variants`; `build_shaders.py`'s
+  `SOFT_VARIANT`, `kSoftPixelUnlit`): RB3's smoke is unlit, textured and without the alpha cut,
+  so it's drawn with those flags fixed and the device's filtering, as `PSMain`'s unlit variant,
+  rather than with all of `PSMain` (14 KB of SPIR-V, not 162); any other soft particle still
+  has the general one. On the Steam Deck at 1080p (2026-12-22) the smoke's surface went from
+  0.49 to 0.25 ms in a festival song, turned on and off every 0.4 s, and nine captures over
+  three venues had no pixel different. On Direct3D 12 its DXBC is a placeholder until
+  `build_shaders.py mesh.hlsl` runs on Windows, and the general shader draws it as before. The
+  other texture passes, looked at the same day in three venues: under 0.002 ms a frame went on
+  drawing one again with nothing it depends on changed (the outfits', drawn once), so keeping
+  more of them than `native_keep_repeated_passes` does would save nothing.
+- Draws of alpha 0 left out (always; `shade_model.h`'s `AlphaZero`, `invisible_draws`): a
+  SrcAlpha or SrcAlphaAdd draw whose material's alpha is 0, writing no depth, leaves its target
+  as it is. In a song RB3 draws its `dimmer.mesh` so over the whole multisampled overlay every
+  frame: 0.32 ms at 1080p on the Steam Deck, about 40% of the overlay part's time.
+- Small textures in layers of their own shape (with `native_view_wide_layers`; `SizeClass`'s
+  `kMinWideClassSize`, 4): under 64 a side they were padded, so the shader filtered them by the
+  general `PSMain`. A festival's `tent_horizon.mesh`, its glow map 128x32, was 0.4 to 0.7 ms of
+  64 triangles. A 1x1 texture isn't filtered. As with wide ones the device rounds its own
+  way: up to 0.25% of values, most by 1 or 2 levels, a few on a glittering guitar by up to 29.
+  A song's texture arrays took no more memory (427 MB at most, 439 before).
+- The finished picture drawn where it's kept (with a multisampled overlay, `native_fxaa` off):
+  post-processing draws into the post buffer, or `behind` for a REFRACT_WORLD overlay (the
+  scoreboard's), rather than into `color` and copied there; the overlay starts from that and
+  resolves into `color`. 0.14 ms.
+  The three together (2026-12-22, nine captures over three venues, 1080p, Steam Deck): the
+  frame's GPU time 8.14 to 7.32 ms, the overlay 0.82 to 0.38, the world 2.73 to 2.50; the
+  first and third leave every pixel the same.
+- Blur taps merged (always; `post_model.h`'s `MergeBlurTaps`): the spotlights', soft particles'
+  and bloom's blurs run along one line from a source their target's size, so every pixel reads
+  the same few texels at the same weights, and a linear sample between two neighbours reads
+  both at once. At 1080p a spotlight blur takes 5 samples a pixel, not 10, and bloom's 12, not
+  15 (3 of 5 and 8 of 15 at the game's size). The DOF's disc stays as it is. On the Steam
+  Deck (2026-12-21, 1080p, 20th Century Boy at the festival, on and off in turn) `pass_blur`
+  went from 0.77 to 0.45 ms; nine captures drawn both ways differed in at most 0.21% of their
+  values, by 1 to 3 levels (rounding). Tried and left out there: the motion blur's ten taps
+  in the composite (0.56 ms of its 1.16) without the one at the pixel itself, exact but 0.04
+  ms; and in pairs, 0.21 ms, but up to 2.4% of values changed, by up to 9 levels.
 - `native_view_instancing` (on): a run of consecutive draws that differ only in world (a
   multimesh's instances, which `CaptureMultiMesh` unrolls into a draw each: the crowd's
   cards) is one instanced draw. The plan walk folds each into the run's head
@@ -1003,6 +1055,25 @@ so what waits for the pass doesn't make an array grow. `evicted_meshes` and `evi
 come in steps, `meshes_by_time` and `textures_by_time` can be 8 frames old, and render targets
 are checked every frame.
 
+An array grows by making one twice its size and copying the old one into it, so both are held
+until the copy is done. It doubles only up to 64 MB (its whole mip chain, `kArrayCapBytes` in
+`gpu_view.cpp`; `GrownArrayLayers` in `gpu_view.h`). Past that, its size class gets another
+array of the same size beside it, made with nothing to copy, and each of a class's arrays goes
+once it's empty, as one alone would. Before the cap, doubling a 128 MB array held 384 MB at
+once. On a Steam Deck whose 1 GB of video memory was nearly full, making the new one took
+1.9 s in a song and once 26 s, before the GPU ran out of memory (2026-11-27).
+
+An output's fence is waited for before it's released (`ReleaseFence`), even once `OutputDone`
+has seen it signal. SDL_gpu's Vulkan backend lets go of a submitted command buffer, and of
+everything it holds, only when a cleanup pass (a submit or a wait) finds the buffer's fence
+signalled. The command buffer and the caller share the fence's one reference, so a fence
+released unseen goes back to SDL's pool and is reset for a later submission, and the pass
+never comes. The upload buffer is mapped as it cycles, so each such frame left a 32 MB copy of
+it behind. Loading a 4,232-song list left 104 of them (3.3 GB of shared memory), and band3
+grew from 0.8 to 2.2 GB of VRAM, which filled the Steam Deck's GPU memory (2026-11-28). With
+the wait, the same load holds 4 copies. To look for this, count band3's 32 MB
+`/dev/dri/renderD128` mappings in `/proc/<pid>/maps` over time.
+
 ## Filling the window
 
 It changes what the game's cameras see, not the picture after: RB3 builds each camera's
@@ -1062,7 +1133,7 @@ The harness's [`native_view stats`](test-harness.md#native_view-stats) `capture`
 | Field | |
 |---|---|
 | `capture` | what capturing cost the game's thread per game frame: `ms_per_frame` by hook (`mesh`, `multimesh`, `particles`, `rect`, `pass`, `present`, `other`), `us_per_draw`, counts `per_frame`, the caches' `sizes`, and with `native_view_capture_profile` on `steps_ms_per_frame`. Of the counts, `geom_copy_bytes` and `tex_copy_bytes` are the meshes' buffers and the textures' levels the game's thread copied out of guest memory where it saw them first or changed, to be decoded off it (`src/Render/deferred_decode.h`), `tex_decode_bytes` the RGBA it decoded itself (a render target's guest pixels, the noise map), and `deferred_decodes`, `deferred_decode_us` and `deferred_decode_bytes` (decoded Vertex, index and RGBA bytes) what the copies cost whoever took a capture with them first, the native renderer's worker or a `capture`: not the game's thread; of those, `deferred_bc_blocks` the block-compressed textures kept as blocks for the GPU (`native_bc_textures`; their bytes the blocks'), `deferred_bc_swizzled` those decoded to RGBA for a swizzle, and `deferred_bc_rgba` those kept as blocks whose RGBA something asked for after; `deferred_r8` the k_8 textures (movie planes) kept as their bytes for the GPU's R8 (`native_r8_textures`) and `deferred_r8_rgba` those whose RGBA something asked for after. `by_kind`'s `capture` has the game thread's three by kind of frame |
-| `by_kind` | the same frames by what they drew under even/odd rendering ([native renderer](../native-renderer.md)); `{}` while it's off. Each kind's `parts_ms_per_frame` has `decode` (the worker decoding what capture left it to, at first sight of a song's or a shot's content; in `ms` too) and planning's parts too (`plan_setup`, `plan_walk`, `plan_targets`, `premake` (render targets and texture arrays made ahead between frames, `native_view_premake_targets` and `native_view_premake_arrays`: not in the total), `plan_arrays`, `plan_arena`, `plan_reserve`, and record's `post_plan`, `acquire` (getting its command buffers from SDL_gpu), `first_draw` (their first draws, where SDL takes their descriptor heaps), `draw_slow` (later draws over 0.05 ms: another heap pair) and `uniform_slow` (pipeline binds and uniform pushes over 0.05 ms: SDL making a uniform buffer)), which don't add up to the total, the world passes' before the frame (in `pre`: `pre_plan`, `pre_walk`, `pre_targets`, `pre_arrays`, `pre_upload`, `pre_record`, `pre_acquire`, `pre_first_draw`, `pre_draw_slow`, `pre_uniform_slow`, `pre_submit`, `pre_wait`), and `submit`, every submission of the frame's command buffers (those before its end are in `record` too); `per_frame` has the command buffers submitted (`submits`: one, and one more at each texture pass with mips and, with `native_view_submit_points`, at the resolve), `acquires`, `uniform_slow` and `draw_slow` (those slow calls), the world passes' `pre_submits`, `pre_targets_made` and `pre_arrays_grown`, the render targets made (`targets_made`, `targets_returning`), found made ahead (`premade_used`), made ahead between frames (`targets_premade`), made ahead and not yet used (`premade_unused`) and the depth textures targets without depth share (`shared_depths`), texture arrays made ahead between frames (`arrays_premade`, `native_view_premake_arrays`) and those given their first texture (`arrays_premade_used`), forgotten (`evicted_rts`) and released (`rts_released`), the textures and meshes drawn for the first time, the filtered texture reads (a texture a draw) the device's samplers can do (`samples_hw`; they do with `native_view_hardware_sampling`) and why the rest can't: padded into a larger array layer, as not a power of two (`samples_npot`), under 64 (`samples_small`) or past 2:1 (`samples_aspect`), or a sampler mode they lack (`samples_mode`), the arrays grown, an arena rebuild's meshes copied on the GPU (`arena_copied`), what was let go early for room (`textures_pressured`, `meshes_pressured`) and kept by the 30 s alone (`meshes_by_time`, `textures_by_time`, in a song), and `rts_mb`; `plan_max_ms` the most each part took; `plan_spikes` the frames whose planning took over 8 ms, every one, and `plan_spikes_at_cut` those at a camera cut or up to 2 game frames after; with `native_gpu_timestamps` (Direct3D 12) also `gpu_timed` (the frames with GPU timings), `gpu_ms` (the GPU's milliseconds by part, per frame timed; `idle` is the GPU waiting for the CPU between command buffers), `gpu_total_ms` (each frame's busy total, all but `idle`) and `gpu_marks_dropped`/`gpu_bad_spans` (0 when all went well) |
+| `by_kind` | the same frames by what they drew under even/odd rendering ([native renderer](../native-renderer.md)); `{}` while it's off. Each kind's `parts_ms_per_frame` has `decode` (the worker decoding what capture left it to, at first sight of a song's or a shot's content; in `ms` too) and planning's parts too (`plan_setup`, `plan_walk`, `plan_targets`, `premake` (render targets and texture arrays made ahead between frames, `native_view_premake_targets` and `native_view_premake_arrays`: not in the total), `plan_arrays`, `plan_arena`, `plan_reserve`, and record's `post_plan`, `acquire` (getting its command buffers from SDL_gpu), `first_draw` (their first draws, where SDL takes their descriptor heaps), `draw_slow` (later draws over 0.05 ms: another heap pair) and `uniform_slow` (pipeline binds and uniform pushes over 0.05 ms: SDL making a uniform buffer)), which don't add up to the total, the world passes' before the frame (in `pre`: `pre_plan`, `pre_walk`, `pre_targets`, `pre_arrays`, `pre_upload`, `pre_record`, `pre_acquire`, `pre_first_draw`, `pre_draw_slow`, `pre_uniform_slow`, `pre_submit`, `pre_wait`), and `submit`, every submission of the frame's command buffers (those before its end are in `record` too); `per_frame` has the command buffers submitted (`submits`: one, and one more at each texture pass with mips and, with `native_view_submit_points`, at the resolve), `acquires`, `uniform_slow` and `draw_slow` (those slow calls), the world passes' `pre_submits`, `pre_targets_made` and `pre_arrays_grown`, the render targets made (`targets_made`, `targets_returning`), found made ahead (`premade_used`), made ahead between frames (`targets_premade`), made ahead and not yet used (`premade_unused`) and the depth textures targets without depth share (`shared_depths`), texture arrays made ahead between frames (`arrays_premade`, `native_view_premake_arrays`) and those given their first texture (`arrays_premade_used`), forgotten (`evicted_rts`) and released (`rts_released`), the textures and meshes drawn for the first time, the filtered texture reads (a texture a draw) the device's samplers can do (`samples_hw`; they do with `native_view_hardware_sampling`) and why the rest can't: padded into a larger array layer, as not a power of two (`samples_npot`), under a class's least (`samples_small`) or past 2:1 (`samples_aspect`), or a sampler mode they lack (`samples_mode`), the arrays grown, an arena rebuild's meshes copied on the GPU (`arena_copied`), what was let go early for room (`textures_pressured`, `meshes_pressured`) and kept by the 30 s alone (`meshes_by_time`, `textures_by_time`, in a song), and `rts_mb`; `plan_max_ms` the most each part took; `plan_spikes` the frames whose planning took over 8 ms, every one, and `plan_spikes_at_cut` those at a camera cut or up to 2 game frames after; with `native_gpu_timestamps` (Direct3D 12) also `gpu_timed` (the frames with GPU timings), `gpu_ms` (the GPU's milliseconds by part, per frame timed; `idle` is the GPU waiting for the CPU between command buffers), `gpu_total_ms` (each frame's busy total, all but `idle`) and `gpu_marks_dropped`/`gpu_bad_spans` (0 when all went well) |
 
 ## Presenting details moved from the native renderer page
 

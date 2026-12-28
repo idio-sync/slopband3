@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace band3::audio::usb_mic {
 
@@ -104,31 +105,35 @@ void Slot::Disconnected() {
 }
 
 void Watchdog::Reset(Clock::time_point now) {
-    last_audio_ = last_sound_ = now;
+    last_audio_ = last_sound_ = sound_since_ = now;
     next_try_ = {};
     reopens_ = 0;
+    awaiting_sound_ = false;
 }
 
 bool Watchdog::Fed(size_t bytes, bool sound, Clock::time_point now) {
     if (bytes > 0) last_audio_ = now;
     if (!sound) return false;
+    if (now - last_sound_ >= kSoundGap) sound_since_ = now;
     last_sound_ = now;
-    if (reopens_ == 0) return false;
-    reopens_ = 0;
-    next_try_ = {};
-    return true;
+    if (reopens_ > 0 && now - sound_since_ >= kSteadySound) {
+        reopens_ = 0;
+        next_try_ = {};
+    }
+    return std::exchange(awaiting_sound_, false);
 }
 
 Watchdog::Fault Watchdog::Due(Clock::time_point now) const {
     if (now < next_try_) return Fault::kNone;
     if (now - last_audio_ >= kNoAudio) return Fault::kNoAudio;
-    if (now - last_sound_ >= kOnlyZeros) return Fault::kOnlyZeros;
+    if (reopen_on_zeros_ && now - last_sound_ >= kOnlyZeros) return Fault::kOnlyZeros;
     return Fault::kNone;
 }
 
 void Watchdog::Reopened(Clock::time_point now) {
     reopens_++;
-    last_audio_ = last_sound_ = now;
+    awaiting_sound_ = true;
+    last_audio_ = last_sound_ = sound_since_ = now;
     next_try_ = now + (reopens_ < kQuickRetries ? kQuickRetry : kSlowRetry);
 }
 

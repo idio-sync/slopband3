@@ -156,6 +156,14 @@ TEST_CASE("a strong hit isn't flagged, from the song's saved candidates without 
     CHECK(f.infos == 0);
 }
 
+TEST_CASE("the artist's own upload of the song isn't flagged, though nothing calls it official") {
+    Fakes f;
+    f.Answer({});
+    const YtCandidate own = Video("own00000001", "The B-52's - Rock Lobster", "The B-52's", 300, true);
+    CHECK(CheckDownloadedVideo(kLobster, Downloaded(own), {Saved(own)}, f.Lookup(), f.Info()).check ==
+          OfficialCheck::kOfficial);
+}
+
 TEST_CASE("a strong hit kept from before \"verified\" was is cleared by yt-dlp's word, not flagged") {
     Fakes f;
     f.Answer({});

@@ -50,7 +50,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "gh2"))
 import milo  # noqa: E402
 
 TYPES = ("pos", "scale", "quat", "rotx", "roty", "rotz")
-X_RB3 = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_rb3"
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+X_RB3 = rb_imports.path(r"extract\x_rb3")
 SKELETON = os.path.join(X_RB3, "char", "main", "gen", "skeleton.milo_xbox")
 
 

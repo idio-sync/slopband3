@@ -32,7 +32,8 @@ namespace band3::main_hub_anim {
 // main_hub.milo gets the tracks again.
 std::string ExitButtonScript();
 
-// Same for pn_h2h.btn (Play Now's Head to Head button).
-std::string HeadToHeadScript();
+// Same for pn_h2h.btn (Play Now's Head to Head button), its swing in `delay`
+// frames later than one row under Tour (5 more under Deluxe's Brutal Mode).
+std::string HeadToHeadScript(float delay = 0.0f);
 
 }  // namespace band3::main_hub_anim

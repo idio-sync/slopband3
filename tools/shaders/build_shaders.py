@@ -4,7 +4,7 @@
 
 Compiles src/Render/shaders/mesh.hlsl (and the shade*.hlsli and spot*.hlsli it
 includes), post.hlsl (and the post*.hlsli it includes), velocity.hlsl,
-gamma.hlsl, mips.hlsl and enhance.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
+gamma.hlsl, mips.hlsl, enhance.hlsl and fsr.hlsl twice each: DXBC (fxc, shader model 5.1) for SDL_gpu's Direct3D 12 backend and SPIR-V
 (dxc) for its Vulkan backend, checks the SPIR-V (spirv-val, and spirv-cross
 --reflect for the descriptor sets SDL_gpu expects), and writes
 src/Render/shaders/mesh_shaders.gen.h, post_shaders.gen.h and the others'
@@ -15,7 +15,9 @@ Run it after changing a shader and check in the headers; name shader files to
 compile those alone and leave the other headers as they are. --spirv-only, where
 there's no fxc (Linux), compiles the SPIR-V alone and keeps each header's DXBC
 as it is: only for a change Direct3D 12 can do without (the DXBC still works
-with the C++ as changed), and the headers still need a full run on Windows.
+with the C++ as changed), and the headers still need a full run on Windows. A
+header or stage that has no DXBC yet gets a placeholder that isn't DXBC, which
+gpu_view.cpp leaves undrawn on Direct3D 12.
 
 Finds fxc in the Windows 10 SDK and dxc, spirv-val and spirv-cross in the Vulkan
 SDK (VULKAN_SDK, or C:/VulkanSDK/<newest>); FXC, DXC, SPIRV_VAL and SPIRV_CROSS
@@ -40,20 +42,47 @@ SHADER_DIR = os.path.join(REPO, "src", "Render", "shaders")
 # `bits` (shade_params.hlsli's kShade*) and, with `hw`, the shader's own
 # filtering left out (every filtered map kSampleHardware's). gpu_view.cpp draws
 # with the first that fits a draw (kMeshVariantDefs), else the general PSMain.
+# The last is which draws may use it, as (RB3's blends, depth tested, depth
+# written): each variant's pipelines are all made at boot, at about 50 KB each, so
+# only for draws it helps.
+ANY = (0xfe, False, False)  # all but Dest, which writes no colour
+TESTED = (0x1e, True, False)  # Src, Add, SrcAlpha and SrcAlphaAdd
+OPAQUE = (0x02, True, True)  # Src
+FADED = (0x1c, False, False)  # Add, SrcAlpha and SrcAlphaAdd
+FADED_TESTED = (0x1c, True, False)
 MESH_VARIANTS = [
+    # Without the alpha cut (0x20000), so without a discard: the GPU can then
+    # test depth before it shades, and shade nothing hidden. The first five as
+    # the ones with it, below
+    (0x77df8019, 0x00080009, True, TESTED),
+    (0x77d78019, 0x00000001, True, TESTED),
+    (0x78dff819, 0x00000009, True, TESTED),
+    (0x78df8019, 0x00000009, True, TESTED),
+    (0x77d60019, 0x00000001, True, FADED_TESTED),
+    # lit per pixel as the third, and a projected light that multiplies: the
+    # stage floor with the band's shadow on it
+    (0x789ff819, 0x00000009, True, OPAQUE),
+    # everything PSMain does
+    (0x40020000, 0x00000000, False, OPAQUE),
+    # With the alpha cut, or not depth tested:
     # lit per vertex (the crowd's impostors among them): no normal maps, no
     # projected light, shadow, refraction, movie, box map, fades
-    (0x37dd8019, 0x00080009, True),
+    (0x77dd8019, 0x00080009, True, ANY),
     # unlit, likewise
-    (0x37d58019, 0x00000001, True),
+    (0x77d58019, 0x00000001, True, ANY),
     # lit per pixel, without those or the skin and hair families, rim light and
     # billboards, the character's self-shadow as it is. (Shadow fixed off too
     # made 40 VGPRs rather than 48, but fxc then reorders the light colour's
     # products: 1-2 levels off in a few pixels a frame.)
-    (0x38ddf819, 0x00000009, True),
+    (0x78ddf819, 0x00000009, True, ANY),
     # lit per pixel with the families, rim light and shadow as they are
-    (0x38dd8019, 0x00000009, True),
+    (0x78dd8019, 0x00000009, True, ANY),
+    # unlit, with the fades: the track's gems, lanes and beat lines
+    (0x77d40019, 0x00000001, True, FADED),
 ]
+# PSSoftParticle's one variant, as PSMain's: unlit without the alpha cut, the
+# game's smoke (mask, bits); every filtered map the device's sampler's
+SOFT_VARIANT = (0x77d78019, 0x00000001)
 MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0),
                        ("textures", "spec_tex", 2, 1), ("textures", "glow_tex", 2, 2),
                        ("textures", "proj_tex", 2, 3), ("textures", "gobo_tex", 2, 4),
@@ -63,7 +92,7 @@ MESH_PIXEL_BINDINGS = {("ubos", "PixelUniforms", 3, 0), ("textures", "tex", 2, 0
 
 def mesh_variant_stages():
     stages = []
-    for n, (mask, bits, hw) in enumerate(MESH_VARIANTS):
+    for n, (mask, bits, hw, _) in enumerate(MESH_VARIANTS):
         defines = [f"SHADE_FIXED_MASK={mask}", f"SHADE_FIXED_BITS={bits}"]
         if hw:
             defines.append("SHADE_HW_FILTER=1")
@@ -89,6 +118,11 @@ SHADERS = [
           ("textures", "gobo_tex", 2, 4), ("textures", "behind_tex", 2, 5),
           ("textures", "shadow_tex", 2, 6), ("textures", "normal_tex", 2, 7),
           ("textures", "detail_tex", 2, 8), ("textures", "scene_depth_tex", 2, 9)}),
+        ("kSoftPixelUnlit", "PSSoftParticle", "ps_5_1", "ps_6_0",
+         MESH_PIXEL_BINDINGS | {("ubos", "SpotUniforms", 3, 1),
+                                ("textures", "scene_depth_tex", 2, 9)},
+         [f"SHADE_FIXED_MASK={SOFT_VARIANT[0]}", f"SHADE_FIXED_BITS={SOFT_VARIANT[1]}",
+          "SHADE_HW_FILTER=1"]),
         # a shadow map's depth: no resources
         ("kShadowDepthPixel", "PSShadowDepth", "ps_5_1", "ps_6_0", set()),
     ] + mesh_variant_stages()),
@@ -154,6 +188,15 @@ SHADERS = [
         ("kFlareTestPixel", "PSFlareTest", "ps_5_1", "ps_6_0",
          {("ubos", "EnhanceUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
     ]),
+    # native_fsr's FSR 1 passes (EASU, then RCAS) scaling a native_max_height
+    # picture up to the window, drawn with post.hlsl's VSFullscreen
+    # (gpu_view.cpp draws them only where the header has the backend's bytes)
+    ("fsr.hlsl", "fsr_shaders.gen.h", [
+        ("kFsrEasuPixel", "PSFsrEasu", "ps_5_1", "ps_6_0",
+         {("ubos", "FsrUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+        ("kFsrRcasPixel", "PSFsrRcas", "ps_5_1", "ps_6_0",
+         {("ubos", "FsrUniforms", 3, 0), ("textures", "color_tex", 2, 0)}),
+    ]),
     # a texture pass's mips, each level from the one above as SDL's blits
     # make them
     ("mips.hlsl", "mips_shaders.gen.h", [
@@ -174,6 +217,14 @@ SHADERS = [
         ("kPresentPixelHudLinear", "PSPresentHudLinear", "ps_5_1", None, None),
     ]),
 ]
+
+
+# dxc's arguments for a shader file beyond the usual: AMD's FidelityFX headers
+# (ffx/) are HLSL 2018, with ternaries on vectors that HLSL 2021 (dxc's
+# default) refuses. fxc takes them as they are.
+DXC_EXTRA = {
+    "fsr.hlsl": ["-HV", "2018"],
+}
 
 
 def find_tool(env, names, patterns):
@@ -221,6 +272,11 @@ def check_reflection(entry, expected, reflect_json, subset=False):
 
 
 def c_array(name, data):
+    if not data:
+        # --spirv-only's for a stage with no DXBC yet: one zero byte, which
+        # isn't DXBC (gpu_view.cpp checks for its "DXBC" magic)
+        return "\n".join([f"// no DXBC yet (build_shaders.py --spirv-only): rerun on Windows",
+                          f"inline constexpr unsigned char {name}[1] = {{0x00}};"])
     lines = [f"inline constexpr unsigned char {name}[{len(data)}] = {{"]
     for i in range(0, len(data), 16):
         lines.append("    " + ", ".join(f"0x{b:02x}" for b in data[i:i + 16]) + ",")
@@ -229,15 +285,25 @@ def c_array(name, data):
 
 
 def kept_dxbc(header_path, stem):
-    # the DXBC array `stem`Dxbc already in the header, for --spirv-only
+    # the DXBC array `stem`Dxbc already in the header, for --spirv-only; none
+    # (b"") for a header or stage that has none yet, which c_array writes as a
+    # placeholder that isn't DXBC
     import re
+    if not os.path.exists(header_path):
+        print(f"build_shaders: no {os.path.basename(header_path)} yet: {stem} has no DXBC "
+              f"until a run with fxc")
+        return b""
     with open(header_path) as f:
         text = f.read()
     m = re.search(r"inline constexpr unsigned char " + stem + r"Dxbc\[\d+\] = \{(.*?)\};",
                   text, re.S)
     if not m:
-        sys.exit(f"build_shaders: {os.path.basename(header_path)} has no {stem}Dxbc to keep")
-    return bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", m.group(1)))
+        print(f"build_shaders: {os.path.basename(header_path)} has no {stem}Dxbc: it has none "
+              f"until a run with fxc")
+        return b""
+    data = bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", m.group(1)))
+    # the placeholder of an earlier --spirv-only run
+    return data if data[:4] == b"DXBC" else b""
 
 
 def main():
@@ -287,6 +353,7 @@ def main():
                 # at API 1.0, which allows no newer SPIR-V
                 run([dxc, "-spirv", "-fspv-target-env=vulkan1.0", "-O3",
                      "-T", dxc_profile, "-E", entry, "-Fo", spirv]
+                    + DXC_EXTRA.get(source_name, [])
                     + ["-D" + d for d in defines] + [source])
                 run([spirv_val, "--target-env", "vulkan1.0", spirv])
                 check_reflection(stem, expected, run([spirv_cross, spirv, "--reflect"]),
@@ -304,19 +371,28 @@ def main():
             what = ["// DXBC (shader model 5.1) for SDL_gpu's Direct3D 12 backend, SPIR-V for its",
                     f"// Vulkan backend. Entry points {entries}."]
         if source_name == "mesh.hlsl":
-            # gpu_view.cpp's kMeshVariantDefs: mask, bits, hw, in MESH_VARIANTS' order
-            rows = [f"    {{{mask}u, {bits}u, {'true' if hw else 'false'}, "
+            # gpu_view.cpp's kMeshVariantDefs: mask, bits, hw, blends, tested,
+            # written, in MESH_VARIANTS' order
+            arrays.append("\n".join(
+                ["// kSoftPixelUnlit's fixed flags.x bits (build_shaders.py's SOFT_VARIANT)",
+                 f"inline constexpr unsigned kSoftVariantMask = {SOFT_VARIANT[0]}u;",
+                 f"inline constexpr unsigned kSoftVariantBits = {SOFT_VARIANT[1]}u;"]))
+            def b(value):
+                return "true" if value else "false"
+            rows = [f"    {{{mask}u, {bits}u, {b(hw)}, {blends}u, {b(tested)}, {b(written)}, "
                     f"kMeshPixelVariant{i}Dxbc, sizeof(kMeshPixelVariant{i}Dxbc), "
                     f"kMeshPixelVariant{i}Spirv, sizeof(kMeshPixelVariant{i}Spirv)}},"
-                    for i, (mask, bits, hw) in enumerate(MESH_VARIANTS)]
+                    for i, (mask, bits, hw, (blends, tested, written)) in enumerate(MESH_VARIANTS)]
             arrays.append("\n".join(
                 ["// PSMain's variants (build_shaders.py's MESH_VARIANTS): kMeshPixelVariant<n>",
                  "struct MeshVariantDef {", "    unsigned mask, bits;", "    bool hw;",
+                 "    unsigned blends;  // a bit for each it may draw", "    bool tested, written;",
+                
                  "    const unsigned char* dxbc;", "    unsigned long long dxbc_size;",
                  "    const unsigned char* spirv;", "    unsigned long long spirv_size;", "};",
                  f"inline constexpr int kNumMeshVariants = {len(MESH_VARIANTS)};",
                  f"inline constexpr MeshVariantDef kMeshVariantDefs[{max(1, len(rows))}] = {{"]
-                + (rows or ["    {0u, 0u, false, nullptr, 0, nullptr, 0},"]) + ["};"]))
+                + (rows or ["    {0u, 0u, false, 0u, false, false, nullptr, 0, nullptr, 0},"]) + ["};"]))
         header = "\n".join([
             f"// Generated by tools/shaders/build_shaders.py from {source_name}; don't edit.",
             *what,

@@ -170,6 +170,8 @@ void Register(std::string_view setting, std::function<void()> action) {
 
 void Unregister(std::string_view setting) { g_table.Remove(setting); }
 
+int Frame() { return g_frame.load(std::memory_order_relaxed); }
+
 bool RunInFrame(std::function<void()> fn) {
   if (!g_runner) return false;
   std::lock_guard lock(g_pending_mutex);

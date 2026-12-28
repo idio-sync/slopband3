@@ -19,6 +19,7 @@
 #include "src/Net/lan_play.h"
 #include "src/Video/visualizer.h"
 #include "src/sdk_export.h"
+#include "src/settings.h"
 
 namespace {
 // a block: 256 frames of six channels
@@ -43,6 +44,8 @@ extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
     // a visualizer following the mix, for a song whose audio it couldn't read ahead
     if (samples && band3::visualizer::WantsMix()) band3::visualizer::NoteMix(base + samples);
     if (samples) {
+        // the saved volume, followed as it changes (the mic monitor's gain reads it too)
+        band3::audio::SetLevel(REXCVAR_GET(game_volume));
         // the mute as a gain of 0 on top of band3's volume, so the CRT copy below
         // is silent too and the meter reads 0
         const float gain = band3::audio::MasterGain() * (lan_mute ? 0.0f : 1.0f);

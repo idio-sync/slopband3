@@ -7,6 +7,7 @@
 //                               [--dump-rt <hex>[:<version>]]
 //                               [--rt-none | --rt-guest]
 //                               [--no-tex] [--no-blend] [--no-cull] [--no-shadow] [--no-normal]
+//                               [--all-per-pixel] [--no-box]
 //                               [--no-default-mat]
 //                               [--no-depth-clear]
 //                               [--nearest]
@@ -88,7 +89,10 @@
 // cull modes and options. --no-normal shades every normal-mapped material
 // with its vertex normal, leaving its normal map and detail map out
 // (RasterOptions::normal_maps), as captures from before the tangents were
-// kept are drawn. --no-default-mat leaves out the passes RB3 draws without a
+// kept are drawn. --all-per-pixel lights the materials RB3 lights per vertex
+// per pixel too (RasterOptions::all_per_pixel). --no-box leaves the box map
+// (the approximate lights) out, as disable_approximate_lights draws a frame
+// captured with them on (RasterOptions::box_lights). --no-default-mat leaves out the passes RB3 draws without a
 // material, with its default one (scene_capture.h's NoMaterial;
 // RasterOptions::default_material), as captures from before kept none. --nearest reads every texture nearest at level 0, as the
 // native view did before it sampled them as the game's samplers do
@@ -220,7 +224,8 @@
 // of field, the motion blur and trails are left out (--post-only names what to
 // keep instead), as they're the game camera's. --white-vc <hex mesh,...> draws
 // those meshes with white vertex colours (tools/gh2/ao.py's A/B: the same frame
-// without the occlusion baked into the GH characters' meshes).
+// without the occlusion baked into the GH characters' meshes). --no-ao <hex
+// mesh,...> draws those meshes without ENABLE_AO (fix_unbaked_ao's A/B).
 //
 // Build (from the repository root):
 //   clang++ -std=c++20 -O2 -I. tools/native_view_replay/replay.cpp
@@ -498,6 +503,9 @@ void PrintShadeSummary(const FrameCapture& fc) {
     // the texgen's third row, VS c22, other than (0, 0, 1): the frame turned
     size_t nmap = 0, nmap_tangents = 0, nmap_skin = 0, nmap_detail = 0, nmap_c22 = 0,
            nmap_rt = 0;
+    // draws whose specular or glow map is a texture a pass draws (a
+    // TexBlender's output)
+    size_t spec_rt = 0, glow_rt = 0;
     for (const DrawItem& d : fc.draws) {
         const ShadeState* s = ShadeOf(fc, d);
         if (!s) continue;
@@ -511,6 +519,8 @@ void PrintShadeSummary(const FrameCapture& fc) {
             const float* c22 = s->Vs(22);
             if (c22[0] != 0 || c22[1] != 0 || c22[2] != 1) nmap_c22++;
         }
+        if (MapTargetOf(s, kMapSpecular)) spec_rt++;
+        if (MapTargetOf(s, kMapGlow)) glow_rt++;
         types[s->shader_type]++;
         if (!SameColor(s->Vs(0), d.color)) {
             vs_c0++;
@@ -566,6 +576,7 @@ void PrintShadeSummary(const FrameCapture& fc) {
     std::printf("  NORMAL_MAP draws %zu, their geometry with tangents %zu; skin %zu, "
                 "NORM_DETAIL %zu, VS c22 not (0,0,1) %zu, the map a render target %zu\n",
                 nmap, nmap_tangents, nmap_skin, nmap_detail, nmap_c22, nmap_rt);
+    std::printf("  specular map a render target %zu draws, glow map %zu\n", spec_rt, glow_rt);
     for (int m = 0; m < kNumShadeMaps; m++) {
         if (!sampled[m]) continue;
         std::printf("  %-9s sampled by %zu draws, %zu decoded; bound = material's %zu, other %zu\n",
@@ -600,8 +611,12 @@ void PrintShade(const FrameCapture& fc, size_t draw) {
     }
     std::printf("  s0  diffuse: bound %s, material's base %08X\n",
                 FetchString(s->fetch_diffuse).c_str(), s->mat_diffuse_base);
-    std::printf("      %s; texture %s\n", SamplerString(s->diffuse_sampler).c_str(),
+    std::printf("      %s; texture %s", SamplerString(s->diffuse_sampler).c_str(),
                 LevelsString(d.tex.get()).c_str());
+    if (const Texture* t = d.tex.get(); t && t->tex_obj)
+        std::printf(", render target %08X type 0x%X version %u", t->tex_obj, t->tex_type,
+                    t->version);
+    std::printf("\n");
     for (int m = 0; m < kNumShadeMaps; m++) {
         std::printf("  s%-2u %s: bound %s, material %08X (base %08X)", kShadeMapSampler[m],
                     kMapNames[m], FetchString(s->fetch[m]).c_str(), s->mat_maps[m],
@@ -1323,12 +1338,14 @@ int main(int argc, char** argv) {
     float look_eye[3] = {}, look_at[3] = {}, look_dir[3] = {}, look_dist = 0, look_fov = 0;
     long look_draw = -1, look_bone = -1;
     std::vector<uint32_t> white_vc;  // --white-vc's meshes
+    std::vector<uint32_t> no_ao;     // --no-ao's meshes
     for (int i = 3; i < argc; i++) {
         const std::string a = argv[i];
-        if (a == "--white-vc" && i + 1 < argc) {
+        if ((a == "--white-vc" || a == "--no-ao") && i + 1 < argc) {
+            std::vector<uint32_t>& into = a == "--no-ao" ? no_ao : white_vc;
             for (const char* p = argv[++i]; *p;) {
                 char* end = nullptr;
-                white_vc.push_back(uint32_t(std::strtoul(p, &end, 16)));
+                into.push_back(uint32_t(std::strtoul(p, &end, 16)));
                 if (end == p) break;
                 p = *end ? end + 1 : end;
             }
@@ -1397,6 +1414,8 @@ int main(int argc, char** argv) {
         else if (a == "--no-depth-clear") o.clear_depth_per_camera = false;
         else if (a == "--no-shadow") o.self_shadow = false;
         else if (a == "--no-normal") o.normal_maps = false;
+        else if (a == "--all-per-pixel") o.all_per_pixel = true;
+        else if (a == "--no-box") o.box_lights = false;
         else if (a == "--no-default-mat") o.default_material = false;
         else if (a == "--nearest") o.filtering = false;
         else if (a == "--no-tex") o.textures = false;
@@ -1494,6 +1513,23 @@ int main(int argc, char** argv) {
             whitened++;
         }
         std::printf("--white-vc: %zu draws drawn with white vertex colours\n", whitened);
+    }
+    // --no-ao: those meshes' draws without ENABLE_AO, as has_ao_calculation off
+    // gives them (band3's fix_unbaked_ao on the same frame)
+    if (!no_ao.empty()) {
+        size_t cleared = 0;
+        for (DrawItem& c : fc->draws) {
+            if (c.shade < 0 || size_t(c.shade) >= fc->shades.size() ||
+                std::find(no_ao.begin(), no_ao.end(), c.mesh) == no_ao.end())
+                continue;
+            ShadeState s = fc->shades[size_t(c.shade)];
+            if (!s.Option(shader_opt::kEnableAO)) continue;
+            s.options &= ~(uint64_t(1) << shader_opt::kEnableAO);
+            fc->shades.push_back(std::move(s));
+            c.shade = int32_t(fc->shades.size() - 1);
+            cleared++;
+        }
+        std::printf("--no-ao: %zu draws drawn without ambient occlusion\n", cleared);
     }
 
     // the characters' inspection (char_inspect.h): the pose first, so the

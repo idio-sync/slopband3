@@ -154,8 +154,13 @@ private:
 };
 
 // Notices a connected slot whose microphone has stopped: band3 reads nothing
-// from it, or only exact zeros, which a real microphone's noise floor never is.
-// The slot's loop then reopens the microphone, quickly at first, then rarely.
+// from it, or (kReopenOnZeros) only exact zeros. The slot's loop then reopens
+// the microphone, quickly at first, then rarely.
+//
+// Exact zeros don't always mean a fault: a microphone with noise suppression
+// can send them whenever nobody is talking, with a moment of sound each time
+// it's opened. So the retries start over only once sound has lasted
+// (kSteadySound), not at the first sample.
 //
 // Reopening restarts a recording that stalled. It can't mend SteamOS's
 // loopback: applications record each microphone only through WirePlumber's
@@ -164,6 +169,15 @@ private:
 // which WirePlumber doesn't link again (tried 2026-11-17 by unlinking it: a new
 // recording got zeros too). A microphone muted from Steam's menu gives zeros
 // as well; the warnings say which it might be.
+//
+// Zeros that reopening mends have only been seen with PipeWire (its link to
+// band3's recording lost), so elsewhere they're taken as silence.
+#ifdef __linux__
+constexpr bool kReopenOnZeros = true;
+#else
+constexpr bool kReopenOnZeros = false;
+#endif
+
 class Watchdog {
 public:
     static constexpr std::chrono::milliseconds kNoAudio{2000};
@@ -171,24 +185,37 @@ public:
     static constexpr std::chrono::milliseconds kQuickRetry{3000};
     static constexpr std::chrono::milliseconds kSlowRetry{30000};
     static constexpr int kQuickRetries = 3;
+    // sound that has lasted this long, never stopping for kSoundGap, means the
+    // microphone works again
+    static constexpr std::chrono::milliseconds kSteadySound{10000};
+    static constexpr std::chrono::milliseconds kSoundGap{1000};
 
     enum class Fault { kNone, kNoAudio, kOnlyZeros };
+
+    // `reopen_on_zeros`: whether only exact zeros are a fault
+    explicit Watchdog(bool reopen_on_zeros = kReopenOnZeros) : reopen_on_zeros_(reopen_on_zeros) {}
 
     // the slot connected: its microphone gets the full time before a fault
     void Reset(Clock::time_point now);
     // after each read: `bytes` read, `sound` whether any sample wasn't zero.
-    // True when sound came back after reopening, once.
+    // True for the first sound after each reopening.
     bool Fed(size_t bytes, bool sound, Clock::time_point now);
     // what to reopen the microphone for now, kNone for nothing
     Fault Due(Clock::time_point now) const;
     // it was reopened: the new recording gets the full time again
     void Reopened(Clock::time_point now);
 
+    // since sound last lasted
     int reopens() const { return reopens_; }
 
 private:
+    bool reopen_on_zeros_;
+    // reopened, and no sound since
+    bool awaiting_sound_ = false;
     Clock::time_point last_audio_{};
     Clock::time_point last_sound_{};
+    // when the sound that hasn't stopped since began
+    Clock::time_point sound_since_{};
     Clock::time_point next_try_{};
     int reopens_ = 0;
 };

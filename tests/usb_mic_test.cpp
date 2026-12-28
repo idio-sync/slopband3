@@ -235,7 +235,7 @@ TEST_CASE("a microphone that sends nothing is reopened, quickly at first, then r
 }
 
 TEST_CASE("a microphone sending only exact zeros is reopened") {
-    Watchdog dog;
+    Watchdog dog(true);
     dog.Reset(t0);
     dog.Fed(kTenMsBytes, true, t0 + 1s);
     auto t = t0 + 1s;
@@ -247,14 +247,52 @@ TEST_CASE("a microphone sending only exact zeros is reopened") {
     CHECK(dog.Due(t) == Watchdog::Fault::kOnlyZeros);
 }
 
-TEST_CASE("sound after a reopen says so once and starts the retries over") {
+TEST_CASE("exact zeros are left alone where reopening can't mend them") {
+    Watchdog dog(false);
+    dog.Reset(t0);
+    auto t = t0;
+    for (; t < t0 + 60s; t += 10ms) {
+        dog.Fed(kTenMsBytes, false, t);
+        CHECK(dog.Due(t) == Watchdog::Fault::kNone);
+    }
+    // it still notices a microphone that stops altogether
+    CHECK(dog.Due(t + Watchdog::kNoAudio) == Watchdog::Fault::kNoAudio);
+}
+
+TEST_CASE("sound after a reopen says so once, and starts the retries over once it lasts") {
     Watchdog dog;
     dog.Reset(t0);
     dog.Reopened(t0 + 3s);
     dog.Reopened(t0 + 6s);
     CHECK_FALSE(dog.Fed(kTenMsBytes, false, t0 + 7s));
-    CHECK(dog.Fed(kTenMsBytes, true, t0 + 7s));
-    CHECK_FALSE(dog.Fed(kTenMsBytes, true, t0 + 7s + 10ms));
+    const auto back = t0 + 7s;
+    CHECK(dog.Fed(kTenMsBytes, true, back));
+    auto t = back + 10ms;
+    for (; t < back + Watchdog::kSteadySound; t += 10ms) {
+        CHECK_FALSE(dog.Fed(kTenMsBytes, true, t));
+        CHECK(dog.reopens() == 2);
+    }
+    CHECK_FALSE(dog.Fed(kTenMsBytes, true, t));
     CHECK(dog.reopens() == 0);
-    CHECK(dog.Due(t0 + 7s + 10ms + Watchdog::kNoAudio) == Watchdog::Fault::kNoAudio);
+    CHECK(dog.Due(t + Watchdog::kNoAudio) == Watchdog::Fault::kNoAudio);
+}
+
+TEST_CASE("a quiet microphone with a moment of sound after each reopen is soon reopened rarely") {
+    // GitHub issue #8: noise suppression sends exact zeros while nobody talks
+    Watchdog dog(true);
+    dog.Reset(t0);
+    auto opened = t0;
+    int reopens = 0;
+    for (auto t = t0; t < t0 + 330s; t += 10ms) {
+        const bool sound = t - opened >= 500ms && t - opened < 800ms;
+        dog.Fed(kTenMsBytes, sound, t);
+        if (dog.Due(t) != Watchdog::Fault::kNone) {
+            dog.Reopened(t);
+            opened = t;
+            reopens++;
+        }
+    }
+    // three quick ones, then one every 30 s; it was 87, one every 3.8 s
+    CHECK(reopens >= Watchdog::kQuickRetries);
+    CHECK(reopens <= Watchdog::kQuickRetries + 11);
 }

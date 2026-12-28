@@ -1,0 +1,48 @@
+# A second Guitar joins a song in progress (duplicate_parts): player 1 starts
+# 20th Century Boy alone on Guitar, Expert; player 2 drops in mid-song on Guitar,
+# Hard, and gets a clone of the guitar track. Both on autoplay. Before the clone,
+# player 2 was put on player 1's own track, and player 1's multiplier fell to 1x
+# for the rest of the song.
+# Starts on the main menu (main_hub_screen), with player 1 joined, on a fresh
+# profile (tests/game/boot.b3t, then the welcome hint's Continue).
+
+set duplicate_parts true
+set autoplay true
+p2 instrument guitar
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1s
+press green
+sleep 1s
+press green until screen=song_select_screen timeout=30s
+sleep 3s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# player 1: Guitar, the top of the list, Expert
+press up
+press up
+press up
+sleep 500ms
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+expect song=20thcenturyboy
+wait frames=900 timeout=60s
+# player 2 drops in: the list starts on Bass; up to Guitar, then Hard
+p2 press start
+sleep 3s
+p2 press up
+sleep 700ms
+p2 press green
+sleep 1500ms
+p2 press up
+sleep 700ms
+p2 press green
+sleep 3s
+wait frames=3000 timeout=120s
+screenshot duplicate-parts-dropin

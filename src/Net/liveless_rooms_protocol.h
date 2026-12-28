@@ -23,17 +23,19 @@ inline constexpr size_t kHeaderSize = 6, kMaxBody = 0x300, kProofSize = 0x228;
 inline constexpr size_t kMaxCodeLength = 8;
 
 // Each direction numbers its packets from 0, so a type means nothing without one.
-// band3's own (0xB0 to 0xB4) are well clear of both directions' numbers:
+// band3's own (0xB0 to 0xB5) are well clear of both directions' numbers:
 // RB3Enhanced has none of them, and closes its connection on a type it doesn't
 // know, so band3-rooms sends Features and ServerInfo to band3 alone, and band3
-// asks for a port check or an echo only of a server that said it takes them.
+// asks for a port check or an echo, or sends a song name, only to a server
+// that said it takes them.
 enum class ClientType : uint8_t {
     Hello = 0,
     Login = 1,
     Pong = 2,
     JoinRequest = 3,
     PortCheckRequest = 0xB1,
-    EchoRequest = 0xB3
+    EchoRequest = 0xB3,
+    SongName = 0xB5
 };
 enum class ServerType : uint8_t {
     Hello = 0,
@@ -51,8 +53,12 @@ enum class ServerType : uint8_t {
 inline constexpr uint32_t kFeaturePortCheck = 1;
 // answers EchoRequest, logged in or not
 inline constexpr uint32_t kFeatureEcho = 2;
+// takes SongName, logged in or not
+inline constexpr uint32_t kFeatureSongNames = 4;
 // ServerInfo's version field: up to 31 characters and a NUL
 inline constexpr size_t kServerVersionField = 0x20;
+// SongName's title and artist: up to 255 bytes of UTF-8 and a NUL each
+inline constexpr size_t kSongTextField = 0x100;
 // A port check's token, and the UDP datagram the server sends with it: "B3PC",
 // then the token. Not a frame.
 inline constexpr size_t kTokenSize = 16;
@@ -144,6 +150,15 @@ struct EchoRequest {
 struct EchoReply {
     uint32_t sequence;
 };
+// A song's title and artist for its numeric ID, the one GoCentral keeps scores
+// under, so a server's status page can name DLC and customs. band3 sends it for
+// songs it uploads scores for, to a band3-rooms that said kFeatureSongNames.
+// Text over 255 bytes is cut where a UTF-8 character starts.
+struct SongName {
+    uint32_t song_id;
+    std::string title;
+    std::string artist;
+};
 // A packet type this codec doesn't know, which RB3Enhanced logs and ignores.
 struct Unknown {
     uint8_t type;
@@ -165,6 +180,7 @@ Bytes Encode(const PortCheckRequest& request);
 Bytes Encode(const ServerInfo& info);
 Bytes Encode(const EchoRequest& request);
 Bytes Encode(const EchoReply& reply);
+Bytes Encode(const SongName& name);
 
 // A port check's datagram, and the token in one (nothing for any other datagram).
 Bytes PortProbe(const Token& token);
@@ -195,7 +211,7 @@ private:
 using ServerMessage = std::variant<ServerHello, ServerLoggedIn, Ping, JoinResponse, JoinDenied, NatPunchRequest,
                                    ServerFeatures, ServerInfo, EchoReply, Unknown>;
 using ClientMessage =
-    std::variant<ClientHello, ClientLogin, Pong, JoinRequest, PortCheckRequest, EchoRequest, Unknown>;
+    std::variant<ClientHello, ClientLogin, Pong, JoinRequest, PortCheckRequest, EchoRequest, SongName, Unknown>;
 
 // A frame's packet; nothing if its body is shorter than the packet's (a longer
 // one is read as far as the packet goes). Strings end at their first NUL.

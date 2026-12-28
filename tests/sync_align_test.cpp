@@ -310,6 +310,26 @@ TEST_CASE("an unrelated soundtrack maps nothing surely") {
     CHECK_FALSE(m.confident);
 }
 
+TEST_CASE("a whole song's sound that isn't the video's is a mismatch; a short stretch or silence isn't") {
+    const std::vector<float> samples = MakeSong(120.0, 44100, 26);
+    const std::vector<float> song = Envelope(samples, 44100);
+    const std::vector<float> own = Envelope(MakeVideo(samples, 44100, 48000, 0.0, 4.0, 130.0), 48000);
+    const std::vector<float> other = Envelope(MakeSong(150.0, 48000, 999), 48000);
+    CHECK(MatchSong(song, other).result.mismatch);
+    const Match right = MatchSong(song, own);
+    CHECK(right.result.confident);
+    CHECK_FALSE(right.result.mismatch);
+    // the 45 s taken as a song starts are too few to say so
+    const Match start = MatchSong(std::span(song).subspan(0, 45 * kEnvelopeRate), other);
+    CHECK_FALSE(start.result.confident);
+    CHECK_FALSE(start.result.mismatch);
+    // a muted video (or song) says nothing
+    const std::vector<float> muted(size_t(150 * kEnvelopeRate), 0.0f);
+    CHECK_FALSE(MatchSong(song, muted).result.confident);
+    CHECK_FALSE(MatchSong(song, muted).result.mismatch);
+    CHECK_FALSE(MatchSong(std::span(muted).subspan(0, song.size()), other).result.mismatch);
+}
+
 TEST_CASE("silence finds nothing to be sure of") {
     const std::vector<float> quiet(44100 * 30, 0.0f);
     const SyncResult r =

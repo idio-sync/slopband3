@@ -252,6 +252,27 @@ TEST_CASE("the server's info and the echoes encode and decode as band3-rooms has
               .version == std::string(kServerVersionField - 1, 'v'));
 }
 
+TEST_CASE("a song name encodes and decodes as band3-rooms has it") {
+    CHECK(Hex(Encode(SongName{1005740, "First Date", "blink-182"})) == GoldenHex("song_name"));
+    const auto name = As<SongName>(DecodeClient(GoldenFrame("song_name")));
+    CHECK(name.song_id == 1005740);
+    CHECK(name.title == "First Date");
+    CHECK(name.artist == "blink-182");
+    CHECK_FALSE(DecodeClient(MakeFrame(static_cast<uint8_t>(ClientType::SongName), 4 + 2 * kSongTextField - 1)));
+    // text too long for its field keeps room for the NUL, and isn't cut inside a character
+    const Bytes ascii = Encode(SongName{1, std::string(300, 't'), "a"});
+    CHECK(ascii.size() <= kHeaderSize + kMaxBody);
+    const auto cut = As<SongName>(DecodeClient(Frame{ascii[3], Bytes(ascii.begin() + kHeaderSize, ascii.end())}));
+    CHECK(cut.title == std::string(kSongTextField - 1, 't'));
+    CHECK(cut.artist == "a");
+    std::string accents;
+    for (int i = 0; i < 200; i++) accents += "\xC3\xA9";  // é, two bytes each
+    const Bytes utf8 = Encode(SongName{1, accents, "a"});
+    const auto whole = As<SongName>(DecodeClient(Frame{utf8[3], Bytes(utf8.begin() + kHeaderSize, utf8.end())}));
+    CHECK(whole.title.size() == kSongTextField - 2);
+    CHECK(whole.title == accents.substr(0, kSongTextField - 2));
+}
+
 TEST_CASE("a port check's datagram is the magic and the token, and nothing else is") {
     const Bytes probe = GoldenBytes("port_check_probe");
     CHECK(Hex(PortProbe(GoldenToken())) == GoldenHex("port_check_probe"));

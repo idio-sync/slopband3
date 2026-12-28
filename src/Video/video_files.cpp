@@ -1,4 +1,5 @@
 #include "src/Video/video_files.h"
+#include "src/Video/sync_cache.h"
 #include "src/from_chars.h"
 
 #include <algorithm>
@@ -221,6 +222,25 @@ bool WriteMatch(const std::filesystem::path& video, const Match& match) {
                                   {"video_rate", std::nullopt}});
 }
 
+bool SaveMatchResult(const std::filesystem::path& video, const Match& match) {
+    SyncResult result = match.result;
+    double start = 0;
+    std::vector<VideoSegment> later;
+    if (match.map && match.result.confident) SplitMap(*match.map, start, later);
+    result.segments = FormatSegments(later);
+    return SaveResult(ResultPath(video), result);
+}
+
+bool SyncSetByHand(std::string_view ini, const std::optional<SyncResult>& last) {
+    const std::optional<double> start = FindStartTime(ini);
+    if (!start) return false;
+    if (!last || !last->found || std::abs(*start - last->offset) >= 0.0015) return true;
+    const std::string segments = FindIniValue(ini, "video_segments").value_or("");
+    // a result that doesn't say its parts: one with any might have been changed
+    if (!last->segments) return last->parts > 1 || !segments.empty();
+    return segments != *last->segments;
+}
+
 OfficialFlag ParseOfficialFlag(std::string_view ini) {
     OfficialFlag flag;
     flag.checked = FindIniValue(ini, kOfficialCheckedKey).value_or("") == "1";
@@ -230,6 +250,12 @@ OfficialFlag ParseOfficialFlag(std::string_view ini) {
         flag.by = FindIniValue(ini, kNotOfficialByKey).value_or("");
     }
     return flag;
+}
+
+bool SoundFlagged(const std::optional<SyncResult>& result, std::string_view ini) {
+    return result && result->mismatch && !FindStartTime(ini) &&
+           !FindIniValue(ini, "video_source").value_or("").empty() &&
+           FindIniValue(ini, "video_pinned").value_or("") != "1";
 }
 
 std::optional<VideoFile> FindVideo(const std::vector<std::filesystem::path>& folders,

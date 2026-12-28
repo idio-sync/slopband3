@@ -40,6 +40,14 @@ struct OfficialFlag {
 // as an .ini's text has it
 OfficialFlag ParseOfficialFlag(std::string_view ini);
 
+// Whether a video is flagged for its sound: its last match with its song's
+// (sync_cache.h's LoadResult) says it isn't the song's, and the player hasn't
+// settled it. Only for one downloaded (video_source in its .ini) and not
+// chosen by hand (video_pinned), with no offset set (video_start_time, by a
+// sure match or by hand). So nothing of its own is kept: syncing it surely,
+// moving it, keeping it or finding another each take the flag off.
+bool SoundFlagged(const std::optional<SyncResult>& result, std::string_view ini);
+
 struct VideoFile {
     std::filesystem::path path;
     // seconds into the video at the song's start
@@ -56,6 +64,9 @@ struct VideoFile {
     // video_rate: the video's seconds a second of the song, for a soundtrack
     // at another speed (SegmentMap::rate); 1 without it
     double rate = 1.0;
+    // the song's length in seconds, from the game (SetMusicVideoSong), not the
+    // .ini; 0 not known
+    double song_seconds = 0.0;
 };
 
 // "61500:4100, 143000:gap": each part's start in the song and its offset (or
@@ -128,6 +139,12 @@ bool SplitMap(const SegmentMap& map, double& start, std::vector<VideoSegment>& l
 // a match (sync_align.h's MatchSong) as the .ini's: a sure map's parts, else
 // its first offset alone, which takes any video_segments and video_rate out
 bool WriteMatch(const std::filesystem::path& video, const Match& match);
+// the match's result saved (sync_cache.h's ResultPath), with the parts
+// WriteMatch would write
+bool SaveMatchResult(const std::filesystem::path& video, const Match& match);
+// Whether an .ini's offset was set, or its parts changed, by hand: it has one,
+// and not what the last result (sync_cache.h's) had written there
+bool SyncSetByHand(std::string_view ini, const std::optional<SyncResult>& last);
 // the video's .ini's text; "" without one
 std::string ReadIni(const std::filesystem::path& video);
 

@@ -268,7 +268,8 @@ extern "C" REX_FUNC(BandUI__InitPanels) {
     if (done) return;
     done = true;
 
-    band3::RunScript(ctx, base, "{set $band3_dx_on {find_exists $syscfg dx_settings}}");
+    // find_exists gives the array it found (or kDataUnhandled), not an int
+    band3::RunScript(ctx, base, "{set $band3_dx_on {if_else {find_exists $syscfg dx_settings} 1 0}}");
     if (!IntVariable(ctx, base, "band3_dx_on").value_or(0)) {
         REXLOG_INFO("Deluxe settings: no Rock Band 3 Deluxe, nothing to take out");
         return;

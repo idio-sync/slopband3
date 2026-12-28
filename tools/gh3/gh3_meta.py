@@ -53,7 +53,10 @@ import tex as gh3tex  # noqa: E402
 import xtex  # noqa: E402
 import gh2_meta as gm  # noqa: E402
 
-DEFAULT_EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gh3"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_EXTRACT = rb_imports.path(r"extract\x_gh3")
 FEMALE = {"casey", "judy", "midori", "singer_female"}
 # pak (lower case) -> the 256-wide column's left edge in the 512 photo: the face about in the
 # middle (picked by eye from the photos, 2026-11-19)
@@ -120,10 +123,10 @@ GHA = {
     "tag": "GHA",
     "prefab": "prefab_gha_{}",
     "names_file": "names_gha.txt",
-    "extract": r"C:\Users\Virtual\Desktop\rb-imports\extract\x_gha",
-    "god": (r"C:\Users\Virtual\Desktop\rb-imports\Guitar Hero Aerosmith\41560819\00007000"
-            r"\164E316F5E60920CBAF1.data"),
-    "work": r"C:\Users\Virtual\Desktop\rb-imports\gha-work",
+    "extract": rb_imports.path(r"extract\x_gha"),
+    "god": rb_imports.path(r"Guitar Hero Aerosmith\41560819\00007000"
+                           r"\164E316F5E60920CBAF1.data"),
+    "work": rb_imports.path(r"gha-work"),
     # character paks for extract.py (lower case, full disc path), besides the QB and zone paks
     "paks": ["joep_*", "bradw*", "tomh*", "aero_singer*", "aero_drummer*", "dmc_*", "singer_dmc*",
              "bassist_tomh*"],
@@ -146,7 +149,7 @@ GHA = {
 }
 GH3 = {
     "tag": TAG, "prefab": PREFAB, "names_file": NAMES_FILE, "extract": DEFAULT_EXTRACT,
-    "god": None, "work": r"C:\Users\Virtual\Desktop\rb-imports\gh3-work", "paks": None,
+    "god": None, "work": rb_imports.path(r"gh3-work"), "paks": None,
     "roster": ROSTER, "no_profile": NO_PROFILE, "skeleton": SKELETON,
     "render_portrait": RENDER_PORTRAIT, "names": NAMES, "female": FEMALE, "crop_x": CROP_X,
 }

@@ -136,13 +136,17 @@ TEST_CASE("content_import layer discovery respects precedence and valid manifest
     CHECK(WriteManifest(ManifestPath(tmp.path, "rb2"), SampleManifest("rb2")).empty());
     fs::create_directories(GameFolder(tmp.path, "rb2") / "songs");
 
-    // bh, ghwor, gh5, ghwt, gha, and gh3 valid with game/ -> ordered rb2, rb1, bh, ghwor, gh5, ghwt, gha, gh3, gh2
+    // bh, ghwor, gh5, ghvh, ghm, ghwt, gha, and gh3 valid with game/ -> ordered rb2, rb1, bh, ghwor, gh5, ghvh, ghm, ghwt, gha, gh3, gh2
     CHECK(WriteManifest(ManifestPath(tmp.path, "bh"), SampleManifest("bh")).empty());
     fs::create_directories(GameFolder(tmp.path, "bh") / "game");
     CHECK(WriteManifest(ManifestPath(tmp.path, "ghwor"), SampleManifest("ghwor")).empty());
     fs::create_directories(GameFolder(tmp.path, "ghwor") / "game");
     CHECK(WriteManifest(ManifestPath(tmp.path, "gh5"), SampleManifest("gh5")).empty());
     fs::create_directories(GameFolder(tmp.path, "gh5") / "game");
+    CHECK(WriteManifest(ManifestPath(tmp.path, "ghvh"), SampleManifest("ghvh")).empty());
+    fs::create_directories(GameFolder(tmp.path, "ghvh") / "game");
+    CHECK(WriteManifest(ManifestPath(tmp.path, "ghm"), SampleManifest("ghm")).empty());
+    fs::create_directories(GameFolder(tmp.path, "ghm") / "game");
     CHECK(WriteManifest(ManifestPath(tmp.path, "ghwt"), SampleManifest("ghwt")).empty());
     fs::create_directories(GameFolder(tmp.path, "ghwt") / "game");
     CHECK(WriteManifest(ManifestPath(tmp.path, "gha"), SampleManifest("gha")).empty());
@@ -159,14 +163,16 @@ TEST_CASE("content_import layer discovery respects precedence and valid manifest
     CHECK(song_folders[1] == GameFolder(tmp.path, "rb1") / "songs");
 
     const auto game_layers = ImportedGameLayers(tmp.path);
-    REQUIRE(game_layers.size() == 7);
+    REQUIRE(game_layers.size() == 9);
     CHECK(game_layers[0] == GameFolder(tmp.path, "rb1") / "game");
     CHECK(game_layers[1] == GameFolder(tmp.path, "bh") / "game");
     CHECK(game_layers[2] == GameFolder(tmp.path, "ghwor") / "game");
     CHECK(game_layers[3] == GameFolder(tmp.path, "gh5") / "game");
-    CHECK(game_layers[4] == GameFolder(tmp.path, "ghwt") / "game");
-    CHECK(game_layers[5] == GameFolder(tmp.path, "gha") / "game");
-    CHECK(game_layers[6] == GameFolder(tmp.path, "gh3") / "game");
+    CHECK(game_layers[4] == GameFolder(tmp.path, "ghvh") / "game");
+    CHECK(game_layers[5] == GameFolder(tmp.path, "ghm") / "game");
+    CHECK(game_layers[6] == GameFolder(tmp.path, "ghwt") / "game");
+    CHECK(game_layers[7] == GameFolder(tmp.path, "gha") / "game");
+    CHECK(game_layers[8] == GameFolder(tmp.path, "gh3") / "game");
 }
 
 TEST_CASE("content_import staleness and status evaluation") {

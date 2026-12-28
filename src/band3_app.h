@@ -36,6 +36,7 @@
 #include "config.h"
 #include "crash_trace.h"
 #include "game_writes.h"
+#include "gpu_clock_watch.h"
 #include "ingame_ui.h"
 #include "Launcher/binds.h"
 #include "guest_memory_file.h"
@@ -45,6 +46,7 @@
 #include "settings.h"
 #include "stall_watch.h"
 #include "steam_deck.h"
+#include "window_mode.h"
 #include "Audio/usb_mic_capture.h"
 #include "Content/content_hooks.h"
 #include "Content/game_song_list.h"
@@ -56,6 +58,7 @@
 #include "Groovy/groovy_sender.h"
 #include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
+#include "Hooks/open_flash_texture.h"
 #include "Render/gpu_view.h"
 #include "Render/native_view.h"
 #include "Render/renderer_mode.h"
@@ -216,6 +219,7 @@ class Band3App : public rex::app::TitleApp {
     band3::steam_deck::ApplyDefaults();
     band3::ApplyLegacyIni();
     band3::settings::MigrateRendererSettings();
+    band3::settings::MigratePostEffects();
     // what band3.toml, the environment and the command line set past band3's
     // ranges (v0.11's registry doesn't know them) goes back to its default
     rex::cvar::EnforceConstraints();
@@ -295,7 +299,8 @@ class Band3App : public rex::app::TitleApp {
             band3::ui::ImGuiContextScope imgui(GetUI().GetImGuiIO().Ctx);
             launcher_->RequestQuit();
           });
-        });
+        },
+        [this] { GetUI().PostTask([this] { ToggleFullscreen(); }); });
     // content import swaps/removals staged in game, before the launcher reads manifests
     ApplyPendingContentImports(band3::sdk::UserRoot());
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
@@ -337,6 +342,9 @@ class Band3App : public rex::app::TitleApp {
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Music video marks: can't write the icon");
     }
+    if (!band3::open_tap::WriteOpenFlash(band3::GameWritesFolder(user_data))) {
+      REXLOG_WARN("Open and tap notes: can't write the open notes' flash texture");
+    }
     if (!band3::content::ResolveSdkContentExports()) {
       REXLOG_ERROR("content: the SDK's content exports are missing, can't continue");
       std::abort();
@@ -371,6 +379,8 @@ class Band3App : public rex::app::TitleApp {
     // no window object on v0.11: the harness's keys, mouse and pictures wait for D
     band3::test::StartServer(&title, app_context_.get(), nullptr);
     band3::perf_log::Start();
+    // a banner when the GPU runs below the manual clock set for it (Linux)
+    band3::gpu_clock_watch::Start();
     band3::history::OpenForGame();
     band3::http::StartServer();
     // the game's own Quit (its exit DTA function) ends band3
@@ -381,10 +391,12 @@ class Band3App : public rex::app::TitleApp {
   void OnShutdown() override {
     // no more answers from the launcher, which goes below
     band3::close_guard::Stop();
+    StopWindowModeWatch();
     band3::achievements::Attach(nullptr, nullptr);
     band3::pacing::StopFrameCap();
     band3::stall_watch::Stop();
     band3::perf_log::Stop();
+    band3::gpu_clock_watch::Stop();
     // the Rooms client's thread reaches into the game, so it ends first
     band3::online::Stop();
     band3::http::StopServer();
@@ -439,7 +451,7 @@ class Band3App : public rex::app::TitleApp {
     }
     if (!check.ok) {
       REXLOG_WARN("Game data {}: {}", rex::string::PathToUTF8(game_data),
-                  band3::launcher::DescribeProblem(check.problem));
+                  band3::launcher::DescribeCheck(check));
     }
     const auto decision = band3::launcher::DecideLauncher({
         .test_port = REXCVAR_GET(test_port) != 0,
@@ -478,7 +490,58 @@ class Band3App : public rex::app::TitleApp {
             .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
         });
     ingame_ui_->SetHidden(true);
+    // While the launcher is up band3 applies the window mode over the SDK, which
+    // follows the fullscreen setting: it would take a windowed launcher
+    // fullscreen as the game's Window mode is set in it. Posted twice, so this
+    // comes after the SDK's own change. The SDK opened the window by the setting
+    // before OnInit, so a windowed launcher over a fullscreen game starts by
+    // leaving fullscreen.
+    for (const char* cvar : kWindowModeSettings) {
+      rex::cvar::RegisterChangeCallback(cvar, [this](std::string_view, std::string_view) {
+        GetUI().PostTask([this] {
+          GetUI().PostTask([this] {
+            if (launcher_) ApplyWindowMode();
+          });
+        });
+      });
+    }
+    ApplyWindowMode();
     return true;
+  }
+
+  // The launcher's watches on the window mode's settings. Off before the UI
+  // system goes: the SDK clears its settings' values after that, which calls
+  // them.
+  static constexpr const char* kWindowModeSettings[] = {"fullscreen", "launcher_window"};
+  static void StopWindowModeWatch() {
+    for (const char* cvar : kWindowModeSettings) rex::cvar::UnregisterChangeCallbacks(cvar);
+  }
+
+  static bool LauncherIsWindowed() {
+    return band3::launcher::LauncherWindowed(REXCVAR_GET(launcher_window));
+  }
+
+  // the window to the launcher's mode while it's up, otherwise the game's
+  void ApplyWindowMode() {
+    const bool fullscreen = band3::launcher::WindowFullscreen(
+        {.game_fullscreen = rex::cvar::Query<bool>("fullscreen"),
+         .launcher_up = launcher_ != nullptr,
+         .launcher_windowed = LauncherIsWindowed()});
+    if (fullscreen != band3::window_mode::IsFullscreen()) band3::window_mode::SetFullscreen(fullscreen);
+  }
+
+  // Alt+Enter: the window to fullscreen and back, by the fullscreen setting. In
+  // a launcher with a window mode of its own it switches just the window: the
+  // setting is the game's, which Play then applies.
+  void ToggleFullscreen() {
+    if (launcher_ && LauncherIsWindowed()) {
+      band3::window_mode::SetFullscreen(!band3::window_mode::IsFullscreen());
+      return;
+    }
+    const bool fullscreen = !rex::cvar::Query<bool>("fullscreen");
+    if (!rex::cvar::SetFlagByName("fullscreen", fullscreen ? "true" : "false")) {
+      REXLOG_WARN("Alt+Enter: couldn't switch fullscreen {}", fullscreen ? "on" : "off");
+    }
   }
 
   void* NativeWindowHandle() {
@@ -524,6 +587,9 @@ class Band3App : public rex::app::TitleApp {
     // overlaps, whichever GPU draws the overlays
     auto close = [this] {
       launcher_.reset();
+      StopWindowModeWatch();
+      // the game's window mode, before the frame cap reads its display's rate
+      ApplyWindowMode();
       ingame_ui_->SetHidden(false);
       StartFrameCap();
       band3::settings::SnapshotStartupValues();

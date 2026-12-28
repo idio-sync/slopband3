@@ -28,4 +28,11 @@ CloseAnswer AnswerClose(const CloseInputs& in) {
     return CloseAnswer::kClose;
 }
 
+bool LauncherWindowed(std::string_view launcher_window) { return launcher_window == "windowed"; }
+
+bool WindowFullscreen(const WindowInputs& in) {
+    if (in.launcher_up && in.launcher_windowed) return false;
+    return in.game_fullscreen;
+}
+
 }

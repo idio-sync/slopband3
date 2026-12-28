@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -109,6 +110,10 @@ struct SearchResult {
 // nullopt unless `json` is a successful reply to Search (one that found
 // nothing has "songs": false)
 std::optional<SearchResult> ParseSearch(std::string_view json);
+// why RhythmVerse turned a search down, in its words (text shorter than 3
+// characters: "You need to provide a text at least 3 characters long"); ""
+// for any other reply
+std::string SearchError(std::string_view json);
 
 // RhythmVerse's "2026-10-06 13:54:57" as seconds since 1970, read as UTC (its
 // own time zone isn't known, so its times are only compared, with a margin);
@@ -131,6 +136,19 @@ bool ValidFileId(std::string_view file_id);
 std::vector<SearchRequest> LookupSearches(std::string_view title, std::string_view artist);
 // the song with this file ID among a search's; nullptr when it isn't there
 const Song* FindFile(const SearchResult& result, std::string_view file_id);
+
+struct Lookup {
+    std::optional<Song> song;
+    // RhythmVerse answered as far as it was asked. False, with no song, says
+    // nothing about whether it has it: ask again later.
+    bool answered = true;
+};
+// Asks LookupSearches' in turn until one has the file ID. `ask` gives a
+// request's reply, or nullopt when there was none (or not a 200); `found` gets
+// each reply's songs, the one looked for among them.
+Lookup LookUpFile(std::string_view file_id, std::string_view title, std::string_view artist,
+                  const std::function<std::optional<std::string>(const SearchRequest&)>& ask,
+                  const std::function<void(const std::vector<Song>&)>& found);
 
 // author shortnames are lowercase letters, digits, - and _ (at most 64)
 bool ValidAuthorId(std::string_view author_id);

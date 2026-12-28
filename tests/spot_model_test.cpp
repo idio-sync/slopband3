@@ -247,8 +247,39 @@ TEST_CASE("PackSpot takes a cone's registers") {
     CHECK(sp.fog.y == 1 / kFar);
     CHECK(sp.target.x == 640);
     CHECK(sp.target.w == doctest::Approx(1.0f / 360));
+    CHECK(sp.xsec.y == 0);
+    // RenderSheet's option bit, whatever the cone before it left
+    in.options = 2;
+    in.ps[ShadeRegIndex(91)][3] = 0.5f;
+    REQUIRE(PackSpot(in, 640, 360, sp));
+    CHECK(sp.xsec.y == 1);
+    CHECK(sp.sheet.w == 0.5f);
     in.shader_type = 18;
     CHECK_FALSE(PackSpot(in, 640, 360, sp));
+}
+
+TEST_CASE("a sheet of light is brighter the more edge on, up to the scene") {
+    // in the plane x = 0, seen from (-3, 0, -4): facing 3/5
+    SpotParams sp{};
+    sp.xsec = {1, 1, 0, 0};
+    sp.eye = {-3, 0, -4, 1};
+    sp.sheet = {1, 0, 0, 0.5f};
+    sp.color = {8, 4, 2, 0};
+    sp.fog = {0, 1 / kFar, 0, 0};
+    const float p[3] = {0, 0, 0};
+    const float w = 5;
+    float rgb[3];
+    SpotSheetCpu(sp, p, w, kFar, 1, 1, 0, rgb);
+    CHECK(rgb[0] == doctest::Approx(8 * 0.5f / 0.61f));
+    CHECK(rgb[2] == doctest::Approx(2 * 0.5f / 0.61f));
+    // by the texture and the vertex colour's alpha
+    SpotSheetCpu(sp, p, w, kFar, 0.5f, 0.5f, 0, rgb);
+    CHECK(rgb[0] == doctest::Approx(8 * 0.125f / 0.61f));
+    // hidden just behind the scene, whole just in front
+    SpotSheetCpu(sp, p, w, w - 0.01f, 1, 1, 0, rgb);
+    CHECK(rgb[0] == 0);
+    SpotSheetCpu(sp, p, w, w, 1, 1, 0, rgb);
+    CHECK(rgb[0] == doctest::Approx(8 * 0.5f / 0.61f));
 }
 
 namespace {

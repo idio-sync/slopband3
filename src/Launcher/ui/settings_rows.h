@@ -48,6 +48,8 @@ enum class RowKind {
 enum class Control {
     // shows where band3.toml is, and A opens its folder
     kSettingsFile,
+    // opens the first of content_folders, where DLC and custom songs go
+    kSongsFolder,
     // frame_cap and native_present_pacing for the least delay (LowestLatencyCap)
     kLowestDelay,
     kTestControllers,
@@ -67,8 +69,8 @@ enum class Control {
     kPattern,
     kChase,
     kLightsOff,
-    // Advanced's way to the SDK's own settings (Category::kSdk's page)
-    kSdkSettings,
+    // the way to a page (SettingsPages), its category in Row::index
+    kPage,
     // asks ListenBrainz whose listenbrainz_token is (scrobble_account.h)
     kListenBrainzCheck,
     // the Discord song request bot (song_requests.h): A pairs with one found,
@@ -77,6 +79,9 @@ enum class Control {
     // tests the Rooms server typed in (liveless_rooms_check.h): its ping, and
     // band3-rooms' version
     kRoomsCheck,
+    // tests the GoCentral server typed in (gocentral_check.h): whether it
+    // answers as RB3's, and its ping
+    kGoCentralCheck,
     // stages a save from an Xbox 360 for the next start (save_import.h)
     kImportSave,
     // stages a save an import or restore backed up
@@ -99,6 +104,13 @@ enum class Control {
     kImportAll,
     // moves shadowing files in <user data>/game or assets/imports to a backup folder
     kImportShadowed,
+    // Clone Hero and YARG songs (src/Content/clonehero_import.h): what was
+    // found, converted and left out (A lists them, or asks about the download)
+    kCloneHeroSongs,
+    // pauses converting them (On/Off)
+    kCloneHeroPause,
+    // every one converted again at the next start
+    kCloneHeroRebuild,
 };
 
 struct Row {
@@ -126,8 +138,8 @@ struct ImportRowGroup {
 
 struct RowOptions {
     Where where = Where::kLauncher;
-    // Advanced's last row, Every SDK setting (Control::kSdkSettings), which
-    // opens the SDK settings page (Category::kSdk) after a warning
+    // Advanced's last row, Every SDK setting, which opens the SDK settings
+    // page (Category::kSdk) after a warning
     bool sdk_settings = false;
     // the save import's rows, where the host knows the user data folder; Restore
     // a backup only once there's a backup
@@ -138,6 +150,9 @@ struct RowOptions {
     std::vector<ImportRowGroup> import_groups;
     bool import_all = false;
     int import_shadowed_count = 0;
+    // the Clone Hero and YARG songs section, after the copies, with its
+    // status as the section's note; none where the host has no user data folder
+    std::optional<std::string> clonehero_status;
     // the commit update/previous/ holds while going back to it is offered
     // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
     // "" for none
@@ -160,19 +175,19 @@ inline constexpr std::string_view kGpuSection = "gpu";
 inline constexpr std::string_view kEmulatedGpuSection = "gpu.xenos";
 
 // The category list as the screen shows it while `open` is open: the
-// categories, and the SDK settings page after Advanced (a page under it) only
-// while it's the one open. How many entries it has, where `open` is in it,
-// and the category at an index.
+// categories, and `open` itself under its parent if it's a page
+// (SettingsPages). How many entries it has, where `open` is in it, and the
+// category at an index.
 int CategoryListCount(Category open);
-// the category the screen shows again with when `open` was open as it was left:
-// the same, but the SDK settings page, which only its warning leads to, is
-// Advanced
-Category CategoryOnShow(Category open);
 int CategoryListIndex(Category open);
-Category CategoryListEntry(int index);
+Category CategoryListEntry(Category open, int index);
+// the category the screen shows again with when `open` was open as it was left:
+// the same, but a page only its warning leads to is its parent
+Category CategoryOnShow(Category open);
 // the index among all the sections' rows, as the screen counts them, of the
-// first `control` row; -1 without one
+// first `control` row (for kPage, the one of `page`); -1 without one
 int RowIndexOf(const std::vector<Section>& sections, Control control);
+int PageRowIndex(const std::vector<Section>& sections, Category page);
 // another bind pressed by a key of a bind's
 struct SharedKey {
     // the bind's key, or chord of a controller key's ("Shift+Up")
@@ -186,9 +201,10 @@ struct SharedKey {
 // only the same chord ("Up" isn't "Shift+Up"). None for an unset or unknown
 // key.
 std::vector<SharedKey> SameKeyBinds(const SettingsModel& model, const Setting& setting);
-// every category's rows whose label, description, section or setting name has
-// `query` (ignoring case), a section per category; none for an empty query.
-// The SDK settings page's aren't searched: they stay behind its warning.
+// every category's rows whose label, description, section, choices or setting
+// names have `query` (ignoring case), a section per category or page; none for
+// an empty query. The pages behind a warning aren't searched (Developer
+// settings and the SDK's).
 std::vector<Section> SearchRows(const SettingsModel& model, std::string_view query,
                                 const RowOptions& options);
 
@@ -216,7 +232,7 @@ std::optional<std::string> Stepped(const SettingsModel& model, const Row& row, i
 // joypad_lag; the window mode's two settings by "windowed", "borderless" or
 // "exclusive"
 bool ApplyValue(SettingsModel& model, const Row& row, std::string_view value);
-// differs from its default (a lag type's: set at all)
+// differs from its default (a lag type's: set at all; a page's: something on it does)
 bool RowChanged(const SettingsModel& model, const Row& row);
 bool ResetRow(SettingsModel& model, const Row& row);
 // A picks from a list beside the row rather than stepping through it: the

@@ -91,7 +91,7 @@ REXCVAR_DEFINE_BOOL(music_video_song_marks, true, "Band3/Videos",
     "within a few seconds");
 
 REXCVAR_DEFINE_BOOL(music_video_as_is, true, "Band3/Videos",
-    "Show a song's music video as it is: the video venue's colour filter, film grain, glow "
+    "Show a song's music video as it is: the video venue's color filter, film grain, glow "
     "and trails are left off while it plays (and on the black background's black)");
 
 REXCVAR_DEFINE_BOOL(music_video_full_rate, true, "Band3/Videos",
@@ -147,7 +147,7 @@ REXCVAR_DEFINE_STRING(music_video_fit, "fit", "Band3/Videos",
 REXCVAR_DEFINE_BOOL(visualizers, false, "Band3/Videos",
     "Show a music visualizer in a video venue, in place of its background clips, for songs "
     "whose music video isn't showing: drawn from the song itself (its beats and sections from "
-    "its chart, each instrument's sound from its audio, its album art's colours, the venue's "
+    "its chart, each instrument's sound from its audio, its album art's colors, the venue's "
     "lights). Applies from the next venue the game picks");
 
 REXCVAR_DEFINE_INT32(visualizer_venue_chance, 100, "Band3/Videos",
@@ -193,6 +193,15 @@ REXCVAR_DEFINE_BOOL(steam_deck_defaults, true, "Band3/Game",
     "and the FPS counter off, unless band3.toml or the command line set those")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// read by src/gpu_clock_watch.cpp
+REXCVAR_DEFINE_INT32(gpu_clock, 0, "Band3/Game",
+    "On SteamOS, hold the GPU at this clock in MHz while the game runs, as the Quick Access "
+    "menu's Manual GPU Clock does, and check that it took: a banner says when it didn't. "
+    "What was there before is put back as band3 closes or this is set to 0. While it's on it "
+    "wins over the Quick Access menu's. A Steam Deck's GPU goes from 200 to 1600; higher uses "
+    "more battery and heat. 0 = leave it to SteamOS")
+    .range(0, 3000);
+
 REXCVAR_DEFINE_BOOL(autosave, true, "Band3/Game",
     "Let the game autosave profiles, after songs and setlist edits. Off, they're only saved "
     "from the options menu, e.g. to test with autoplay without touching your profile");
@@ -204,13 +213,14 @@ REXCVAR_DEFINE_BOOL(score_history, true, "Band3/Game",
 
 REXCVAR_DEFINE_BOOL(skip_profile_prompt, true, "Band3/Game",
     "Players who join while every profile is signed in join as guests, without the game "
-    "asking them to choose one (No Profile, Sign In, Swap to User). With a profile free, or "
+    "asking them to choose one (No Profile, Choose Profile, Swap to User). With a profile free, or "
     "off, it asks, as on a console");
 
 REXCVAR_DEFINE_BOOL(duplicate_parts, true, "Band3/Game",
     "Let more than one player pick the same part, two guitarists or two drummers, in "
-    "Quickplay songs and setlists. Any instrument joins any player slot. Not while the "
-    "band is online, in a battle, in career or tour, or in training");
+    "Quickplay songs and setlists. Any instrument joins any player slot. Not in an online "
+    "game, in a battle, in career or tour, or in training; while a part is shared, online "
+    "joins are turned away");
 
 REXCVAR_DEFINE_BOOL(head_to_head, true, "Band3/Game",
     "Rock Band 1's Head to Head: a Head to Head entry in Play Now's choices, where two "
@@ -275,8 +285,13 @@ REXCVAR_DEFINE_BOOL(show_launcher, true, "Band3/Game",
 
 REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
     "How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's "
-    "own textures, simple with solid colour boxes on a plain background, easier to read")
+    "own textures, simple with solid color boxes on a plain background, easier to read")
     .allowed({"rb3", "simple"});
+
+REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
+    "The launcher's window: game opens it in the game's own window mode (fullscreen); windowed "
+    "keeps it in a window, and the game switches to its own mode as it starts")
+    .allowed({"game", "windowed"});
 
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
@@ -351,7 +366,7 @@ REXCVAR_DEFINE_STRING(frame_cap, "display", "Band3/Graphics",
 
 REXCVAR_DEFINE_BOOL(debug_overlay, false, "Band3/Graphics",
     "Show band3's FPS counter in a corner of the window: the game's frame rate (what "
-    "frame_cap paces, and hit timing follows), coloured amber or red when it falls short of "
+    "frame_cap paces, and hit timing follows), colored amber or red when it falls short of "
     "the cap's");
 
 // src/Launcher/ui/fps_counter.h
@@ -368,6 +383,12 @@ REXCVAR_DEFINE_STRING(fps_counter_corner, "top_left", "Band3/Graphics",
     "bottom_right")
     .allowed({"top_left", "top_right", "bottom_left", "bottom_right"});
 
+REXCVAR_DEFINE_STRING(mouse_cursor, "show", "Band3/Graphics",
+    "The mouse pointer over the game: show; idle, hidden while the mouse is still and back when "
+    "it moves; hide, always hidden. It still shows in the launcher, the pause menu and band3's "
+    "other windows. Hidden, the mouse still works in the game's menus (mouse_menus)")
+    .allowed({"show", "idle", "hide"});
+
 // Band3/Graphics/Native: the native renderer, with renderer native or both
 
 REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",
@@ -375,6 +396,23 @@ REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",
     "than this has its picture drawn this tall and scaled up to fill it, for 4K on a GPU "
     "that can't draw it at full size. 0 = the window's size")
     .range(0, 4320);
+
+// read by src/Render/native_view.cpp (RasterOptions::upscale_width) and gpu_view.cpp's FSR passes
+REXCVAR_DEFINE_BOOL(native_fsr, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): scale a picture native_max_height capped up to the "
+    "window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then sharpening) "
+    "rather than a plain bilinear stretch: sharper edges and text at the same drawing size, "
+    "for two small passes at the window's size. Off, or with nothing to scale up (no cap, or "
+    "the window no taller than it), the picture is drawn as before; a 4:3 window, VR and the "
+    "CRT output keep their own scaling. Needs src/Render/shaders/fsr_shaders.gen.h's bytes "
+    "for the GPU's API (tools/shaders/build_shaders.py fsr.hlsl): a build without them logs "
+    "it and scales bilinear. Applies from the next frame");
+
+REXCVAR_DEFINE_INT32(native_fsr_sharpness, 90, "Band3/Graphics/Native",
+    "Native renderer, with native_fsr: how much FSR's sharpening pass (RCAS) sharpens the "
+    "scaled-up picture, in percent: 100 is its strongest, each 50 less halves it, 0 is a "
+    "quarter of the strongest. Applies from the next frame")
+    .range(0, 100);
 
 // read by src/Render/native_view.cpp, which hands it to src/Hooks/aspect.cpp
 REXCVAR_DEFINE_BOOL(native_fill_window, true, "Band3/Graphics/Native",
@@ -403,14 +441,21 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
 REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
-    "Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the "
+    "Native renderer (renderer native or both), with Shadow detail (native_view_shadow_scale) above the "
     "game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, "
     "filtering the sharper map over the game's texels, so their edges keep its detail without "
     "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
     "without it draws them as before. Applies from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): light per pixel the materials the game lights "
+    "per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: "
+    "round, smooth highlights instead of triangular ones, and glints on chrome. Close-ups of the "
+    "kit change; venues, the crowd and the band look the same. Not how the game looks. Applies "
+    "from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
-    "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
+    "Native renderer (renderer native or both): less color banding in smoke, haze, glows and "
     "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "
     "more finely, and the finished picture is dithered into its 8 bits. A little more graphics "
     "memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py "
@@ -446,7 +491,7 @@ REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
 REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): the camera's post-processing effects, bloom "
     "(and glare), depth of field and motion blur. Off leaves them out for a slower GPU; the "
-    "venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon "
+    "venue's colors, the spotlights' haze, soft particles and film grain stay. On a Radeon "
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
 
@@ -562,6 +607,13 @@ REXCVAR_DEFINE_STRING(emulated_gpu_while_native, "skip_draws", "Band3/Graphics/E
 
 // Band3/Audio
 
+REXCVAR_DEFINE_INT32(game_volume, 125, "Band3/Audio",
+    "The game's volume, percent: 100 is Rock Band 3's own level, which is quieter than "
+    "most other apps; above it is louder, rounded off at the top instead of clipping. "
+    "Also the mics band3 plays to the speakers (usb_mic_monitor). Home Assistant's "
+    "Volume is on top of it")
+    .range(0, 200);
+
 REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
     "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);
@@ -585,6 +637,64 @@ REXCVAR_DEFINE_INT32(controller_type, 7, "Band3/Controllers",
     "with input_backend = xinput, the virtual instrument) keep it")
     .range(-1, 255)
     .lifecycle(Lifecycle::kRequiresRestart);
+
+// a gamepad's frets, as ParsePadButton (src/Input/gamepad_guitar.h) names buttons
+REXCVAR_DEFINE_STRING(gamepad_green, "a", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its green fret on, in songs: a, b, x, y, the "
+    "bumpers lb and rb (L1, R1), the triggers lt and rt (L2, R2), the stick clicks ls and rs, or "
+    "the d-pad. A button that frets does nothing else in a song, and the menus keep the usual "
+    "buttons")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_red, "b", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its red fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_yellow, "y", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its yellow fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_blue, "x", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its blue fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_orange, "lb", "Band3/Controllers",
+    "The button a gamepad playing as a guitar has its orange fret on, in songs, as gamepad_green")
+    .allowed({"a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_up", "dpad_down",
+              "dpad_left", "dpad_right"});
+
+REXCVAR_DEFINE_STRING(gamepad_strum_up, "dpad_up", "Band3/Controllers",
+    "The button a gamepad playing as a guitar strums up with, in songs, as gamepad_green, or a "
+    "stick's direction: ls_up, ls_down, rs_up, rs_down. A button with a fret on it only frets. "
+    "On the right stick's up, tilting for overdrive goes: Back still deploys it")
+    .allowed({"dpad_up", "dpad_down", "dpad_left", "dpad_right", "a", "b", "x", "y", "lb", "rb",
+              "lt", "rt", "ls", "rs", "ls_up", "ls_down", "rs_up", "rs_down"});
+
+REXCVAR_DEFINE_STRING(gamepad_strum_down, "dpad_down", "Band3/Controllers",
+    "The button a gamepad playing as a guitar strums down with, in songs, as gamepad_strum_up")
+    .allowed({"dpad_up", "dpad_down", "dpad_left", "dpad_right", "a", "b", "x", "y", "lb", "rb",
+              "lt", "rt", "ls", "rs", "ls_up", "ls_down", "rs_up", "rs_down"});
+
+// as ParsePadWhammy (src/Input/gamepad_guitar.h) names them
+REXCVAR_DEFINE_STRING(gamepad_whammy, "rs_x", "Band3/Controllers",
+    "The whammy bar of a gamepad playing as a guitar, in songs: a stick pushed either way "
+    "(rs_x = right stick left or right, rs_y = right stick up or down, ls_x, ls_y), a trigger "
+    "(lt, rt) or none. The further it goes, the further the bar. What frets or strums as well "
+    "doesn't whammy. On rs_y, tilting for overdrive goes: Back still deploys it")
+    .allowed({"rs_x", "rs_y", "ls_x", "ls_y", "lt", "rt", "none"});
+
+REXCVAR_DEFINE_BOOL(gamepad_auto_strum, false, "Band3/Controllers",
+    "Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is "
+    "strummed, so the frets alone play the notes. The strum buttons still strum too");
+
+REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 20, "Band3/Controllers",
+    "How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a "
+    "chord's frets to come down. Raise it if chords are missed, lower it if fast notes are")
+    .range(0, 60);
 
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
@@ -766,6 +876,13 @@ REXCVAR_DEFINE_STRING(gocentral_address, "rockband.idiosynchronic.com", "Band3/O
     "or one you run")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_BOOL(gocentral_song_names, true, "Band3/Online",
+    "Tell the GoCentral server's status page the title and artist of each song you upload a "
+    "score for, so it can name DLC and custom songs (GoCentral itself only keeps their ID "
+    "numbers). Sent to the band3-rooms at gocentral_address's host, if it runs one that "
+    "takes them; nothing else is sent")
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_BOOL(liveless, false, "Band3/Online",
     "Play online with other band3 and RB3Enhanced players without Xbox Live, as "
     "RB3Enhanced's Liveless does: searching for an online game joins liveless_connect's")
@@ -885,7 +1002,7 @@ REXCVAR_DEFINE_STRING(listenbrainz_token, "", "Band3/Online",
 REXCVAR_DEFINE_BOOL(requests_enabled, true, "Band3/Online",
     "Look for Discord song request bots (band3-bot) on the local network, and download the "
     "songs the paired one's requests ask for. Nothing is downloaded until a bot is paired in "
-    "Settings > Online");
+    "Settings > Other Apps");
 
 REXCVAR_DEFINE_STRING(requests_server, "", "Band3/Online",
     "The paired song request bot's address (http://host:port). Pairing sets it; type one in "
@@ -1036,7 +1153,7 @@ REXCVAR_DEFINE_STRING(wifi_hotspot_password, "", "Band3/Lights",
 
 REXCVAR_DEFINE_INT32(main_heap_size, 0, "Band3/Advanced/Memory",
     "Main heap size in bytes, 0 = 134000000, the most a heap can be (mem.dta's is "
-    "105000000, or 113000000 with Rock Band 3 Deluxe)")
+    "105000000, or 119000000 with Rock Band 3 Deluxe)")
     .range(0, band3::heap_report::kMaxHeapSize)
     .validator(ValidHeapSize)
     .lifecycle(Lifecycle::kRequiresRestart);
@@ -1167,6 +1284,14 @@ REXCVAR_DEFINE_BOOL(native_vorbis_check, false, "Band3/Advanced/Game code",
 REXCVAR_DEFINE_BOOL(fullbright, false, "Band3/Advanced/Graphics",
     "Force materials to not use an environ, making most things fullbright. "
     "Applies to materials loaded afterwards");
+
+REXCVAR_DEFINE_BOOL(fix_unbaked_ao, true, "Band3/Advanced/Graphics",
+    "Light meshes that ask for ambient occlusion but have none baked as bare surfaces. "
+    "glTFMilo, which most custom characters are made with, leaves such meshes' vertex "
+    "colors white, which RB3's shader reads as light coming only from one side: the main "
+    "light goes out on those parts when it shines from the other (a Rock Band 3 Deluxe "
+    "character's body going black while its head stays lit). Off lights them as the game "
+    "does on a console. Applies to meshes loaded afterwards");
 
 REXCVAR_DEFINE_BOOL(disable_even_odd_rendering, false, "Band3/Advanced/Graphics",
     "Process every render command each frame instead of alternating even/odd frames");
@@ -1349,7 +1474,7 @@ REXCVAR_DEFINE_BOOL(native_bc_textures, true, "Band3/Advanced/Native renderer",
     "BC3 and BC5, where it has those formats: the native renderer decodes a song's or a shot's "
     "new textures in a fraction of the time, and they take a quarter to an eighth of the video "
     "memory, upload and bandwidth. The picture differs only by the GPU's decoder rounding a "
-    "colour by a step or two. Off decodes them to RGBA as before, to compare; applies to "
+    "color by a step or two. Off decodes them to RGBA as before, to compare; applies to "
     "textures seen after the change");
 
 REXCVAR_DEFINE_BOOL(native_r8_textures, true, "Band3/Advanced/Native renderer",
@@ -1775,7 +1900,8 @@ REXCVAR_DEFINE_BOOL(perf_log, false, "Band3/Advanced/Logging",
 REXCVAR_DEFINE_INT32(game_stall_log_ms, 100, "Band3/Advanced/Logging",
     "Log each of the game's frames that takes longer than this many milliseconds, with "
     "samples of the game thread's stack and what else was going on (src/stall_watch.h); at "
-    "most one every two seconds. 0 = off")
+    "most one every two seconds. Also warns when the window goes 5 s without a paint while the "
+    "game runs. 0 = off")
     .range(0, 100000);
 
 REXCVAR_DEFINE_BOOL(dred, false, "Band3/Advanced/Logging",
@@ -1817,7 +1943,7 @@ REXCVAR_DEFINE_BOOL(stagekit_fake, false, "Band3/Advanced/Test harness",
 
 REXCVAR_DEFINE_BOOL(music_video_test_pattern, false, "Band3/Advanced/Test harness",
     "Draw a test pattern in place of the video venues' movie frames (their "
-    "backgrounds): a white border, a grey ramp, a moving bar and four colour quadrants");
+    "backgrounds): a white border, a gray ramp, a moving bar and four color quadrants");
 
 REXCVAR_DEFINE_BOOL(midi_keys_test_device, false, "Band3/Advanced/Test harness",
     "With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port "
@@ -1946,6 +2072,10 @@ TrackedString g_forced_venue;
 std::atomic<double> g_song_speed{1.0};
 std::atomic<double> g_track_speed{1.0};
 TrackedString g_username;
+std::array<TrackedString, 5> g_gamepad_frets;
+TrackedString g_gamepad_strum_up;
+TrackedString g_gamepad_strum_down;
+TrackedString g_gamepad_whammy;
 StartupSettings g_startup{};
 // every setting's value as the game started (SnapshotStartupValues)
 std::map<std::string, std::string, std::less<>> g_startup_values;
@@ -1995,6 +2125,7 @@ void SnapshotStartupSettings() {
         .rb3e_mode = REXCVAR_GET(rb3e_mode),
         .gocentral = REXCVAR_GET(gocentral),
         .gocentral_address = REXCVAR_GET(gocentral_address),
+        .gocentral_song_names = REXCVAR_GET(gocentral_song_names),
         .liveless = REXCVAR_GET(liveless),
         .liveless_connect = REXCVAR_GET(liveless_connect),
         .liveless_external_ip = REXCVAR_GET(liveless_external_ip),
@@ -2040,7 +2171,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         "lastfm_api_key", "lastfm_api_secret",
         "http_enabled", "http_port",
         "http_address", "ha_mqtt_host", "ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
-        "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "liveless",
+        "ha_discovery_prefix", "ha_stagekit", "ha_commands", "ha_commands_quit", "ha_webhook_url", "rb3e_mode", "gocentral", "gocentral_address", "gocentral_song_names", "liveless",
         "liveless_connect", "liveless_external_ip", "liveless_port", "liveless_port_mapping",
         "liveless_rooms", "liveless_rooms_server", "liveless_gateway", "liveless_upnp_url",
         "lan_play_announce", "lan_guest_audio", "discord_test_ipc",
@@ -2097,6 +2228,25 @@ void MigrateRendererSettings() {
     }
 }
 
+void MigratePostEffects() {
+    if (REXCVAR_GET(native_post_effects) ||
+        SourceOf("native_post_effects") != render::SettingSource::kConfig) {
+        return;
+    }
+    for (const char* effect : {"native_bloom", "native_depth_of_field", "native_motion_blur"}) {
+        // the command line and the environment win over band3.toml
+        const render::SettingSource source = SourceOf(effect);
+        if (source == render::SettingSource::kCommandLine ||
+            source == render::SettingSource::kEnvironment) {
+            continue;
+        }
+        rex::cvar::SetFlagByName(effect, "false");
+    }
+    rex::cvar::ResetToDefault("native_post_effects");
+    REXLOG_INFO("settings: native_post_effects = false in band3.toml is now native_bloom, "
+                "native_depth_of_field and native_motion_blur off");
+}
+
 void Init() {
     Track(g_forced_venue, "forced_venue");
     g_song_speed = REXCVAR_GET(song_speed);
@@ -2108,11 +2258,25 @@ void Init() {
         g_track_speed = REXCVAR_GET(track_speed);
     });
     Track(g_username, "username");
+    constexpr std::string_view kFrets[] = {"gamepad_green", "gamepad_red", "gamepad_yellow",
+                                           "gamepad_blue", "gamepad_orange"};
+    for (size_t f = 0; f < g_gamepad_frets.size(); f++) Track(g_gamepad_frets[f], kFrets[f]);
+    Track(g_gamepad_strum_up, "gamepad_strum_up");
+    Track(g_gamepad_strum_down, "gamepad_strum_down");
+    Track(g_gamepad_whammy, "gamepad_whammy");
 }
 
 const StartupSettings& Startup() { return g_startup; }
 std::string ForcedVenue() { return g_forced_venue.Get(); }
 void SetSessionVenue(std::string_view venue) { g_forced_venue.Set(venue); }
+GamepadButtons GamepadGuitarButtons() {
+    GamepadButtons out;
+    for (size_t f = 0; f < out.frets.size(); f++) out.frets[f] = g_gamepad_frets[f].Get();
+    out.strum_up = g_gamepad_strum_up.Get();
+    out.strum_down = g_gamepad_strum_down.Get();
+    out.whammy = g_gamepad_whammy.Get();
+    return out;
+}
 double SongSpeed() { return g_song_speed; }
 double TrackSpeed() { return g_track_speed; }
 void SetSessionSongSpeed(double speed) { g_song_speed = speed; }

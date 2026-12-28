@@ -113,6 +113,13 @@ struct RasterOptions {
     // NORMAL_MAP/NORM_DETAIL where the capture kept tangents and maps
     // (MappedNormals); off, the vertex normal
     bool normal_maps = true;
+    // light the materials RB3 lights per vertex (no PER_PIXEL) per pixel too,
+    // with the same lights; their projected light, shadow buffer and normal
+    // map stay off, as RB3 has no maps for them (an enhancement, not parity)
+    bool all_per_pixel = false;
+    // the box map (APPROX_LIGHTS) where the capture's is lit; off, those
+    // materials draw as with disable_approximate_lights (replay's --no-box)
+    bool box_lights = true;
     // the game's samplers (TexSampler, sample_model.h); off, nearest at
     // level 0, wrapping
     bool filtering = true;
@@ -164,6 +171,14 @@ struct RasterOptions {
     // native_fxaa: FXAA over the world's resolved picture, before the overlay
     // (the GPU backend's enhance.hlsl; the CPU leaves it out)
     bool fxaa = false;
+    // native_fsr: the window's size when the picture (width x height, capped
+    // by native_max_height) is to be scaled up to it with FSR 1 (the GPU
+    // backend's fsr.hlsl, into an output of this size); 0 0 none, the
+    // presenter scales it. The window frame's output alone (not a 4:3
+    // window's, VR's eyes, the CRT's or a read-back RenderFrame's)
+    uint32_t upscale_width = 0, upscale_height = 0;
+    // native_fsr_sharpness as RCAS's stops (0 its sharpest, each 1 halves it)
+    float fsr_sharpness = 0.2f;
     // native_flare_occlusion: the frame's lens-flare tests measured against
     // the world's depth for the window's frames (the GPU backend's
     // enhance.hlsl; flare_tests.h)
@@ -384,13 +399,15 @@ struct PassRun {
 };
 // The back-buffer runs plus the texture passes something later samples (by
 // texture, any version; a clearing pass hides earlier ones): as diffuse,
-// projected light map (ProjectedTargetOf), normal/detail map with
-// normal_maps (MapTargetOf), or shadow map with self_shadow (ShadowMapOf).
+// projected light map (ProjectedTargetOf), specular/glow map or normal/detail
+// map with normal_maps (MapTargetOf), or shadow map with self_shadow
+// (ShadowMapOf).
 // From post-processing on, only the spotlights' and soft particles' passes,
 // which the composite samples (PlanPost), and shadow maps. A pass one version
 // past what an earlier draw samples, with no pass making that version (last
-// frame's pass unrecorded), is drawn first for that draw. A capture without
-// passes is one back-buffer run.
+// frame's pass unrecorded), is drawn first for that draw, and what that pass
+// reads before it (a TexBlender's chain, drawn last link first). A capture
+// without passes is one back-buffer run.
 std::vector<PassRun> PlanPasses(const FrameCapture& frame, const RasterOptions& options);
 
 // Whether pass p's draw is RndSoftParticleBuffer::BlurSurface's DrawRect blur

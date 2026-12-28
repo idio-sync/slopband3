@@ -72,7 +72,9 @@ std::string Join(const std::vector<std::string>& parts, std::string_view separat
 // or its range or type with the values the launcher names
 std::string Takes(const Setting* row, const RegistryCvar& c) {
     if (c.type == ValueType::kBool) return "`true`, `false`";
-    const std::span<const Choice> choices = row ? row->choices : std::span<const Choice>{};
+    // a row of several settings has choices for all of them, not this one's values
+    const std::span<const Choice> choices =
+        row && row->widget != Widget::kComboPair ? row->choices : std::span<const Choice>{};
     auto with_label = [&](std::string_view value) {
         std::string text = Code(value);
         const auto it = std::ranges::find(choices, value, &Choice::value);
@@ -168,7 +170,7 @@ std::string SettingsReference(const ReferenceInputs& in) {
         for (const std::string_view section : sections) {
             std::string rows;
             for (const Setting& row : in.page) {
-                if (row.category != category || row.section != section) continue;
+                if (PageOf(row) != category || SectionOf(row) != section) continue;
                 if (const RegistryCvar* c = Find(in.cvars, row.cvar)) rows += Line(&row, *c);
             }
             if (rows.empty()) continue;
@@ -182,12 +184,23 @@ std::string SettingsReference(const ReferenceInputs& in) {
             out += category_text;
         }
     };
-    for (const Category category : Categories()) add_category(category, {});
-    // the SDK's own, on their page behind Advanced's Every SDK setting
-    add_category(Category::kSdk,
-                 "The SDK's own settings, on their page behind Advanced's **Every SDK setting** "
-                 "and its warning: the recompiler's low-level settings, for testing and "
-                 "troubleshooting. The key binds are band3's and the SDK's.");
+    // each category's pages after it, saying where they are
+    for (const Category category : Categories()) {
+        add_category(category, {});
+        for (const SettingsPage& page : SettingsPages()) {
+            if (page.parent != category) continue;
+            std::string intro = "Behind " + std::string(CategoryName(category)) + "'s **" +
+                                std::string(page.label) + "**" +
+                                (page.Warns() ? " and its warning. " : ". ");
+            if (page.page == Category::kSdk) {
+                intro += "The recompiler's low-level settings, for testing and troubleshooting. The "
+                         "key binds are band3's and the SDK's.";
+            } else {
+                intro += page.about;
+            }
+            add_category(page.page, intro);
+        }
+    }
 
     // the ini's settings F4 doesn't show, once each
     std::vector<std::string_view> seen;

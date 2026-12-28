@@ -54,6 +54,7 @@
 #include "Hooks/profile_xam.h"
 #include "Input/instrument_lab.h"
 #include "Input/menu_shortcut_dialog.h"
+#include "Input/mouse_cursor_dialog.h"
 #include "Launcher/binds.h"
 #include "Launcher/ingame_settings_dialog.h"
 #include "Launcher/launcher_cvars.h"
@@ -197,6 +198,8 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
+  // hides the mouse pointer (mouse_cursor), see src/Input/mouse_cursor_dialog.h
+  std::unique_ptr<band3::input::MouseCursorDialog> mouse_cursor;
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
   std::unique_ptr<band3::render::NativeViewDialog> native_view;
   bool hidden = false;
@@ -256,6 +259,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
                                                                                   : "bind_instrument_lab";
         if (ui) ui->PostTask([bind] { binds::Press(bind); });
       });
+  // hidden: the launcher is up
+  d.mouse_cursor = std::make_unique<band3::input::MouseCursorDialog>([&d] { return d.hidden; });
   d.ingame_settings = std::make_unique<band3::launcher::InGameSettingsDialog>(
       nullptr,
       band3::launcher::InGameHost{
@@ -279,6 +284,7 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
           .pc_menu_requested = [] { return band3::overshell::PcMenuRequested(); },
           .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
           .signin_closed = [] { band3::profile_xam::SigninClosed(); },
+          .signin_playing = [](int pad) { return band3::profile_xam::PlayingAtSignin(pad); },
           .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
           .notices = [] { return TakeNotices(); },
           .banner_icon = [&d](std::string_view key) { return d.AchievementIcon(key); },

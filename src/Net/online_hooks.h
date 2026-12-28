@@ -20,6 +20,12 @@ void Stop();
 bool LiveSpoofed();
 // Rock Central goes to GoCentral
 bool GoCentral();
+// GoCentral is on with gocentral_song_names: the game's hooks tell
+// NoteSong each song as it starts, and ScoresUploading when the game is about
+// to upload its scores, which sends that song's name (song_names.h)
+bool SongNamesOn();
+void NoteSong(int32_t id, const std::string& title, const std::string& artist);
+void ScoresUploading();
 // online sessions go straight to another player
 bool Liveless();
 

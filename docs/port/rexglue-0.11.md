@@ -1478,3 +1478,41 @@ quit isn't known.
 
 Not checked: singing into a microphone, online play, real controllers and
 instruments, VR, Linux, CI and the nightly.
+
+## Main merged in on v0.16.1 (2026-12-28)
+
+The user's "merge main into the port branch": main's 104 commits a1498b53..e7e2d554. 20 files
+conflicted; the port's SDK names and structure were kept with main's changes in them.
+
+Ported by hand, as the port has its own version of the code:
+
+- Launcher window setting and Alt+Enter: v0.16.1 has no window object, and applies `ui.fullscreen`
+  itself. `src/window_mode.{h,cpp}` switches the SDK's SDL window; while the launcher is up, band3_app.h
+  watches `fullscreen` and `launcher_window` and applies the mode after the SDK's own change. The
+  watches come off as the launcher closes and at shutdown (below). A windowed launcher over a
+  fullscreen game opens fullscreen for a moment first, as the SDK opens the window before OnInit.
+  Alt+Enter is in close_guard's SDL event filter: a listener can't keep a key from ImGui.
+- Mouse pointer setting: `mouse_cursor_dialog.{h,cpp}` hides the pointer through SDL.
+- A gamepad as guitar: `v011/seat_players.cpp` has main's `NoteReportedSubtype` and `GuitarPadOf`.
+- Paint watchdog: `native_view.cpp` tells it whether paints are expected (native only, not minimized).
+- main's `rexglue-sdk-present-device-lost.patch` (Linux) isn't needed: v0.16.1's Vulkan presenter
+  reports a device lost at submission.
+- The unit tests' stand-ins for the SDK's cvar, filesystem and logging headers moved to the port's paths.
+
+Found while testing: quitting after the launcher had been shown, with `--fullscreen` on the command
+line, aborted ("GetUI is valid ... until Shutdown"). The SDK clears its settings' values after the UI
+system is gone, which called the launcher's watches. A change callback that reaches into the UI has to be
+unregistered in OnShutdown.
+
+band3.toml gains `deluxe_settings_taken = true` with Deluxe: main's 93c6174e finds Deluxe where the
+port used to log "no Rock Band 3 Deluxe, nothing to take out".
+
+Checked on Windows (port 21093, a microphone connected): band3_tests 2534/2534 (2 skipped),
+band3_sdk_tests 52/52. Deluxe, vanilla TU5, a custom from a package (50 packages) and the emulated
+renderer each booted a fresh profile, played a song with the picture right, and quit in 1.7-2.3 s. Alt+Enter
+both ways, the windowed launcher over a fullscreen game, Play into fullscreen, quitting from the
+launcher, the pointer setting's hide, and the paint watchdog quiet while minimized.
+
+Not checked: the pointer setting's idle hide, a gamepad as guitar, Clone Hero import, main's other new
+features one by one, and what the section above lists (singing, online, real instruments, VR, Linux,
+CI, the nightly).

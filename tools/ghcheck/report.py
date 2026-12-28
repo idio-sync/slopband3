@@ -11,11 +11,15 @@ import argparse
 import glob
 import json
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\ghcheck"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_OUT = rb_imports.path(r"ghcheck")
 PARTS = ("face", "hands", "shoulders", "arms", "torso", "legs")
 
 

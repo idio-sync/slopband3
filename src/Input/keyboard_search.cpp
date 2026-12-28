@@ -69,7 +69,7 @@ DownAction OnKeyDown(Mode mode, uint16_t vk, bool shift, bool ctrl, bool alt) {
     // a key that types: alone, with shift, or with AltGr (which the window
     // may give as alt alone, or as ctrl and alt); with ctrl alone it doesn't
     if (TypesCharacter(vk) && (alt || !ctrl)) return {true, std::nullopt, true};
-    // the rest with alt are the window's (Alt+Enter)
+    // the rest with alt aren't the search's
     if (alt) return {};
 
     // the list opens the search with any key it gets, and Enter with nothing

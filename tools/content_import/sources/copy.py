@@ -29,12 +29,14 @@ TITLE_IDS: dict[int, str] = {
     0x415607F7: "gh3",
     0x41560819: "gha",
     0x4156081A: "ghwt",
+    0x41560830: "ghm",
+    0x4156083D: "ghvh",
     0x41560840: "gh5",
     0x41560883: "ghwor",
     0x4156085C: "bh",
 }
 
-IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha", "ghwt", "gh5", "ghwor", "bh")
+IMPORTABLE_GAMES = ("rb1", "rb2", "gh2", "gh3", "gha", "ghwt", "ghm", "ghvh", "gh5", "ghwor", "bh")
 
 GAME_NAMES: dict[str, str] = {
     "rb1": "Rock Band",
@@ -44,6 +46,8 @@ GAME_NAMES: dict[str, str] = {
     "gh3": "Guitar Hero III",
     "gha": "Guitar Hero: Aerosmith",
     "ghwt": "Guitar Hero World Tour",
+    "ghm": "Guitar Hero: Metallica",
+    "ghvh": "Guitar Hero: Van Halen",
     "gh5": "Guitar Hero 5",
     "ghwor": "Guitar Hero: Warriors of Rock",
     "bh": "Band Hero",
@@ -75,6 +79,12 @@ TESTED_FINGERPRINTS: dict[str, set[str]] = {
     },
     "ghwt": {
         "c0e35515a57c31f17578cbae8ed8cef40ffe41e914e00a3c7b7c9028dd4e4e42",  # Guitar Hero World Tour (Xbox 360)
+    },
+    "ghm": {
+        "6c2e508a670c4583cbfd36df82b280e84fee70ef99cb55d42556ed1ef28ab7bb",  # Guitar Hero: Metallica (Xbox 360)
+    },
+    "ghvh": {
+        "c5a3c5c993e39b8c067d6f88f115b744f6a4fc1a4c0685596750ae67f8fc521e",  # Guitar Hero: Van Halen (Xbox 360)
     },
     "gh5": {
         "72b93a6bf3ed6f3bbb29a93aa84a534d83626273537331216336fa6f329a60e2",  # Guitar Hero 5 (Xbox 360)
@@ -207,7 +217,7 @@ def _guess_game_from_ark(version: int, paths: set[str], title_id: int | None) ->
     return None
 
 
-_NEVERSOFT_GAMES = ("gh3", "gha", "ghwt", "gh5", "ghwor", "bh")
+_NEVERSOFT_GAMES = ("gh3", "gha", "ghwt", "ghm", "ghvh", "gh5", "ghwor", "bh")
 
 
 def _guess_gh3_family(disc_lower: set[str], title_id: int | None, game_hint: str | None) -> str | None:
@@ -228,6 +238,11 @@ def _guess_gh3_family(disc_lower: set[str], title_id: int | None, game_hint: str
         if "data/compressed/zones/z_carhenge.pak.xen" in disc_lower:
             return "gh5"
         return None
+    if "data/pak/cas/cas_full_parts.pak.xen" in disc_lower:
+        if "data/compressed/zones/z_mop.pak.xen" in disc_lower:
+            return "ghm"
+        if "data/compressed/zones/z_frankenstrat.pak.xen" in disc_lower:
+            return "ghvh"
     if (
         "data/compressed/models/talent/ozzy.skin.xen" in disc_lower
         and "data/compressed/models/talent/hayleywilliams.skin.xen" in disc_lower

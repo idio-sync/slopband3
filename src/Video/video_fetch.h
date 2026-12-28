@@ -43,7 +43,9 @@ enum class FetchEnd {
     kUnsynced,    // saved without the song's sound: it syncs as the song first plays
     kReview,      // taking without asking off: the candidates are for the player to choose from
     kNoVideo,     // nothing that looks like the song's video
-    kFailed,      // `message` says why
+    // `message` says why: among others, an official video that couldn't be
+    // downloaded, with none other to take
+    kFailed,
     kStopped,     // cancelled
     kNoOfficial,  // no official music video matched the song: the candidates are the player's to choose from
 };
@@ -56,7 +58,8 @@ struct FetchResult {
     std::optional<double> offset;  // video_start_time, seconds
     std::string source;            // the link it came from
     // YouTube Music couldn't be asked which are official (or wasn't set up
-    // to be): nothing but a strong hit was taken, and asking again may do better
+    // to be): nothing but a strong hit or the artist's own upload was taken,
+    // and asking again may do better
     bool lookup_failed = false;
 };
 
@@ -87,11 +90,12 @@ struct FetchSetup {
     // the video the song has stays unless one taken matches the song's
     // sound (so, as with sharper_than, not without it)
     bool replacing = false;
-    // the page of the video the song has: not fetched again, kept among the results
+    // the page of the video the song has: not fetched again, kept among the
+    // results; with none other to take, the song's video is kept (kNoVideo)
     std::string has_source;
     // YouTube Music's word on which of the song's videos are official
     // (ytmusic.h): asked once a search has its results. Empty, or an answer
-    // that didn't run, takes nothing but strong hits.
+    // that didn't run, takes nothing but strong hits and the artist's own uploads.
     std::function<YtMusicLookup(const SongInfo&)> official_lookup;
     // its answer had before (kept with the song's status): used in place of asking
     std::optional<YtMusicLookup> official_answer;
@@ -101,17 +105,18 @@ struct FetchSetup {
 // left out (a still picture, an art track, its sound not the song's, the
 // site refusing it): what searching again would try
 std::vector<YtCandidate> ResultsWorthTrying(const std::vector<TriedCandidate>& tried);
-// the first of those, ranked as now, that would be taken without asking: an
-// official upload (as marked when searched), else a strong hit
+// the first of those, ranked as now, that would be taken without asking, in
+// HitOf's order (official uploads as marked when searched)
 std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<TriedCandidate>& tried);
 
 // how many of a search's likely results have their sound fetched, at most
 inline constexpr int kMaxTries = 3;
 
 // A search for the song's video, taken when sure (FetchSetup's auto_accept):
-// YouTube Music's official upload of it first (added to the results if the
-// search hadn't it), then strong hits (IsStrongHit), and nothing else; else
-// its candidates, each with why it isn't official, as kNoOfficial (or
+// YouTube Music's official uploads of it (added to the results if the search
+// hadn't them), strong hits and the artist's own uploads, in HitOf's order,
+// and nothing else (the last only with the song's sound to match); else its
+// candidates, each with why it isn't official, as kNoOfficial (or
 // kReview, auto_accept off). The still check opens video on this
 // thread: StartVideoThread (video_decoder.h) first.
 FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& setup);
@@ -121,12 +126,32 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
 FetchResult UseVideoFile(const SongInfo& song, const std::filesystem::path& file,
                          const FetchSetup& setup);
 
+// A video's sound fetched again from the page it came from, as its rhythm
+// envelope, the sound itself not kept; empty, with why in `error`, without
+// it. Of `setup`, its ytdlp, folder, cancel and progress are used.
+std::vector<float> FetchSoundEnvelope(std::string_view shortname, std::string_view url,
+                                      const FetchSetup& setup, std::string& error);
+
+// fetches the sound of the page at `url` for `video`, as FetchSoundEnvelope does
+using RefetchSound = std::function<std::vector<float>(const std::filesystem::path& video,
+                                                      const std::string& url, std::string& error)>;
+
+// The rhythm envelope of a video's soundtrack, kept beside it (sync_cache.h's
+// VideoEnvelopePath) for the next time. Most downloaded videos are a picture
+// alone, so theirs can't be read again from the file: without a kept one that
+// fits, it's taken from the file's sound, else the sound kept
+// (music_video_keep_audio), else, for a downloaded video, a kept one whose
+// file's time has changed since (copied, say), else `again`, if given. Empty,
+// with why in `error`, without any.
+std::vector<float> VideoSoundtrack(const std::filesystem::path& video, const RefetchSound& again,
+                                   std::string& error);
+
 // a FetchEnd's words, for the log and the Music Videos screen
 std::string_view FetchEndText(FetchEnd end);
 
 // A video downloaded before only official music videos were taken, checked
 // once for being the song's: YouTube Music's official upload of it, or a
-// strong hit (IsStrongHit). Never flagged on doubt: only when YouTube Music
+// strong hit or the artist's own (HitOf). Never flagged on doubt: only when YouTube Music
 // answered and the video's title and channel are known.
 enum class OfficialCheck {
     kSkipped,      // chosen by hand (pinned), not from a page (no video_source), or checked before

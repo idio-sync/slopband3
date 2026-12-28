@@ -16,9 +16,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "gh3"))
 import extract as gh3extract  # noqa: E402
 
-DEFAULT_GOD = (r"C:\Users\Virtual\Desktop\rb-imports\Guitar Hero World Tour\4156081A\00007000"
-               r"\C6748DA8162BF8D77AE7.data")
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_GOD = rb_imports.path(r"Guitar Hero World Tour\4156081A\00007000"
+                               r"\C6748DA8162BF8D77AE7.data")
+DEFAULT_OUT = rb_imports.path(r"extract\x_ghwt")
 
 PATTERNS = [
     "data/compressed/models/talent/*",

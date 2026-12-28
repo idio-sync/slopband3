@@ -70,6 +70,12 @@ void BitangentCpu(const float n[3], const float u[3], float w, float out[3]) {
     out[2] = b.z;
 }
 
+void GlowUvCpu(const ShadeParams& sp, const float uv[2], float out[2]) {
+    const float2 r = GlowUv(sp, float2{uv[0], uv[1]});
+    out[0] = r.x;
+    out[1] = r.y;
+}
+
 void DetailUvCpu(const ShadeParams& sp, const float uv[2], float out[2]) {
     const float2 r = DetailUv(sp, float2{uv[0], uv[1]});
     out[0] = r.x;
@@ -232,6 +238,19 @@ constexpr int32_t kStandardShader = 18;
 
 }  // namespace
 
+bool AlphaZero(const ShadeParams& sp) {
+    const uint f = sp.flags.x;
+    // the placeholder, movies, fur, and the bloom's luminance as alpha
+    if (!(f & kShadeModel) || (f & (kShadeYuv | kShadeFur | kShadePseudoHdr))) return false;
+    // FADE_OUT 1 fades to c104's
+    if ((f & kShadeFadeAlpha) && sp.fade_color.w != 0) return false;
+    const float ambient = sp.ambient.w, color = sp.color.w;
+    if (!std::isfinite(ambient) || !std::isfinite(color) || !std::isfinite(sp.emissive.y))
+        return false;
+    // lit and prelit, the vertex's in place of the material's
+    return ambient == 0 || (color == 0 && !((f & kShadeLit) && (f & kShadePrelit)));
+}
+
 void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, bool textured,
                ShadeParams& sp) {
     using namespace shader_opt;
@@ -280,8 +299,11 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
     Copy(s->Ps(7), sp.bloom);
     sp.eye = {s->eye[0], s->eye[1], s->eye[2], 1};
     sp.ao.x = s->Vs(24)[0];
-    Copy(s->Vs(20), sp.texgen[0]);
-    Copy(s->Vs(21), sp.texgen[1]);
+    // a sheet of light's vertex shader (D4119B29C50939DE) has no texgen
+    if (s->shader_type != kDepthVolumeShader) {
+        Copy(s->Vs(20), sp.texgen[0]);
+        Copy(s->Vs(21), sp.texgen[1]);
+    }
     Copy(s->Vs(22), sp.texgen_n);
     sp.normal_map = {s->Ps(14)[0], s->Ps(106)[0], s->Ps(106)[1], 0};
     for (int i = 0; i < 2; i++) {
@@ -301,6 +323,23 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
 
     // Registers the option word doesn't use may be stale from an earlier
     // draw, so every term is gated on the option word
+    // its own shaders: always vertex lit, with no fades, luminance or added
+    // light
+    if (s->shader_type == kFurShader) {
+        f |= kShadeFur | kShadeLit | kShadePerVertex;
+        Copy(s->Ps(11), sp.refract);
+        Copy(s->Ps(12), sp.specular2);
+        if (o.textures && s->maps[kMapGlow]) f |= kShadeGlow;
+        if (!o.lighting) {
+            sp.ambient = {1, 1, 1, sp.ambient.w};
+            return;
+        }
+        bool box_lit = false;
+        for (const float4& face : sp.box) box_lit |= face.x != 0 || face.y != 0 || face.z != 0;
+        if (box_lit && o.box_lights) f |= kShadeBox;
+        sp.flags.y = 1;
+        return;
+    }
     const bool particles = s->shader_type == 14;
     if (s->Option(kPrelit)) f |= kShadePrelit;
     // NgLight's shadow casters (draw mode 3; options SKINNED alone,
@@ -343,12 +382,12 @@ void PackShade(const DrawItem& it, const ShadeState* s, const RasterOptions& o, 
         return;
     }
     f |= kShadeLit;
-    if (!s->Option(kPerPixel)) f |= kShadePerVertex;
+    if (!s->Option(kPerPixel) && !o.all_per_pixel) f |= kShadePerVertex;
     // a box map of black (band3's disable_approximate_lights, the default)
     // adds nothing, and its specular is the costly part on the CPU
     bool box_lit = false;
     for (const float4& face : sp.box) box_lit |= face.x != 0 || face.y != 0 || face.z != 0;
-    if (s->Option(kApproxLights) && box_lit) f |= kShadeBox;
+    if (s->Option(kApproxLights) && box_lit && o.box_lights) f |= kShadeBox;
     if (s->Option(kRealLights)) sp.flags.y = std::min<uint>(s->OptionBits(kNumPoint, 2), 2);
     if (s->Option(kSpecular)) f |= kShadeSpecular;
     if (s->Option(kSpecularMap) && maps && s->maps[kMapSpecular]) f |= kShadeSpecMap;

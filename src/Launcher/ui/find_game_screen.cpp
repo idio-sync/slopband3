@@ -201,7 +201,7 @@ void FindGameScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                 if (host_.use) host_.use(check.nested);
                 return;
             }
-            problem_ = "No Rock Band 3 in " + *answer->folder + ". " + DescribeProblem(check.problem);
+            problem_ = "No Rock Band 3 in " + *answer->folder + ". " + DescribeCheck(check);
             Open(folder);
         }
     }

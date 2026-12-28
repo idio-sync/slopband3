@@ -10,11 +10,11 @@
 // Rows for the settings made from the cvar registry rather than the table,
 // so a setting band3 adds shows up without anyone editing a table:
 //
-// - Band3/Advanced/<group>: the Advanced category, a section per group,
-//   groups and rows by name. Band3/Advanced/Retired's show nowhere.
+// - Band3/Advanced/<group>: the Developer settings page behind Advanced
+//   (Category::kDeveloper), a section per group, groups and rows by name.
+//   Band3/Advanced/Retired's show nowhere.
 // - Band3/<category>[/<sub>] settings the table doesn't have: a "More
 //   settings" section at the end of their category, by name.
-//   Band3/Controllers/MIDI drums' and MIDI keyboard's go to MIDI;
 //   Band3/Graphics/Native's and Band3/Graphics/Emulated's show for the same
 //   renderers as the table's rows of theirs.
 // - every other registry category (the SDK's): the SDK settings page
@@ -23,7 +23,8 @@
 //   band3 unregisters (bind_settings, bind_console...): band3's and the SDK's
 //   own (Input/Keybinds/System, or plain Keybinds) are kKey rows in "Keys",
 //   the controller's keys (Input/Keybinds/Controller) kKeyList rows in
-//   "Controller keys". The SDK's settings a band3 row sets for the player
+//   "Controller keys", for any the table doesn't have (Controllers' Keyboard
+//   keys page has them all). The SDK's settings a band3 row sets for the player
 //   (window_width, draw_resolution_scale_x, gpu_plugin...) aren't shown.
 //
 // A row of the table's own setting is never made again, whatever its category.
@@ -60,7 +61,7 @@ struct RowPlace {
 // retired ones)
 std::optional<RowPlace> PlaceFor(std::string_view category);
 
-// the section the generated rows of a category other than Advanced go in
+// the section the generated rows of a category other than Developer settings go in
 inline constexpr std::string_view kMoreSettings = "More settings";
 // the SDK settings page's section of key binds, a key each (the registry's
 // Input/Keybinds/System: band3's and the SDK's)
@@ -94,7 +95,7 @@ public:
     GeneratedRows(const GeneratedRows&) = delete;
     GeneratedRows& operator=(const GeneratedRows&) = delete;
 
-    // the rows by category, section and name (Advanced's, then the SDK's, last).
+    // the rows by category, section and name (Developer settings', then the SDK's, last).
     // Their string_views point into this object.
     std::span<const Setting> Rows() const { return rows_; }
 

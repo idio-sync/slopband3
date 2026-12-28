@@ -58,7 +58,7 @@ void SettingsDevices::Refresh(const SettingsModel& model, Category category) {
         }
         mics_listed_ = true;
     }
-    if (due(category == Category::kMidi &&
+    if (due(category == Category::kControllers &&
                 (shown("midi_drums_device") || shown("midi_keys_device") ||
                  shown("midi_guitar_device")),
             next_midi_)) {

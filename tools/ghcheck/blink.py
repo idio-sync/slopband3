@@ -48,7 +48,10 @@ def _own(name):
 
 render = _own("render")
 
-DEFAULT_OUT = r"C:\Users\Virtual\Desktop\rb-imports\gh2-work\blink_ab\offline"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_OUT = rb_imports.path(r"gh2-work\blink_ab\offline")
 BLINKS = (0.0, 0.5, 1.0)
 SIZE = 300
 EYE_COLOR = np.array([[[255, 0, 255, 255]]], np.uint8)

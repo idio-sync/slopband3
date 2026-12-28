@@ -72,6 +72,8 @@ TEST_CASE("only as many videos as asked for are read") {
     CHECK(ParseYtMusicSearch(reply, 3).size() == 3);
     CHECK(ParseYtMusicSearch(reply, 0).empty());
     CHECK(ParseYtMusicSearch(reply, 1000).size() >= 10);
+    // a song's lookup reads all of a reply's
+    CHECK(ParseYtMusicSearch(reply, kYtMusicResults).size() == ParseYtMusicSearch(reply, 1000).size());
 }
 
 TEST_CASE("an empty, broken or differently shaped reply gives no videos") {
@@ -100,6 +102,29 @@ TEST_CASE("a result without a type or artist is still a video") {
     CHECK(videos[0].title == "Song");
     CHECK(videos[0].type.empty());
     CHECK(videos[0].artists.empty());
+}
+
+TEST_CASE("a reply of users' uploads alone is an answer: none is official") {
+    // one result, credited to a page of this type
+    const auto reply = [](const std::string& page) {
+        return R"({"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":
+        {"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":
+        [{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":
+        {"text":{"runs":[{"text":"The Cure - Just Like Heaven","navigationEndpoint":{"watchEndpoint":{"videoId":"abc",
+        "watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}}}}]}}},
+        {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"A Fan","navigationEndpoint":
+        {"browseEndpoint":{"browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":
+        {"pageType":")" + page + R"("}}}}},{"text":" \u2022 "},{"text":"10K views"}]}}}]}}]}}]}}}}]}}})";
+    };
+    const std::vector<YtMusicVideo> videos = ParseYtMusicSearch(reply("MUSIC_PAGE_TYPE_USER_CHANNEL"), 10);
+    REQUIRE(videos.size() == 1);
+    CHECK(videos[0].type == "MUSIC_VIDEO_TYPE_UGC");
+    CHECK(videos[0].uploader == "A Fan");
+    // a user's channel isn't an artist's credit
+    CHECK(videos[0].artists.empty());
+    CHECK(YtMusicVideosUsable(videos));
+    // a credit to a kind of page not known is the reply's shape changed
+    CHECK_FALSE(YtMusicVideosUsable(ParseYtMusicSearch(reply("MUSIC_PAGE_TYPE_NEW"), 10)));
 }
 
 TEST_CASE("a reply whose results lost their types or artists isn't an answer") {

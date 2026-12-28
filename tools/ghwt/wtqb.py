@@ -29,7 +29,11 @@ sys.path.insert(0, HERE)
 import wtpak  # noqa: E402
 
 qbkey = wtpak.qbkey
-DEFAULT_QB = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt\DATA\COMPRESSED\PAK\qb.pak.xen"
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_QB = rb_imports.path(r"extract\x_ghwt\DATA\COMPRESSED\PAK\qb.pak.xen")
 
 T_INT, T_FLOAT, T_STR, T_WSTR, T_VEC2, T_VEC3, T_SCRIPT = 1, 2, 3, 4, 5, 6, 7
 T_STRUCT, T_ARRAY, T_KEY = 0x0A, 0x0C, 0x0D

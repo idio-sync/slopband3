@@ -4,7 +4,7 @@
 // rexglue v0.11's codegen writes band3_init.h as band3_pch.h (these macros) plus
 // band3_funcs.h (a DECLARE_REX_FUNC per recompiled function); this is the first
 // as v0.11.0 emits it, with generic image values, and then every recompiled
-// function the sources call as name(ctx, base), found by scanning them at
+// function the sources call as name(<context>, base), found by scanning them at
 // configure time.
 #pragma once
 

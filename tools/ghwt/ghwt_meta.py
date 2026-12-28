@@ -25,8 +25,12 @@ import wtskel  # noqa: E402
 TAG = "GHWT"
 PREFAB = "prefab_ghwt_{}"
 NAMES_FILE = "names_ghwt.txt"
-WORK = r"C:\Users\Virtual\Desktop\rb-imports\ghwt-work"
-EXTRACT = r"C:\Users\Virtual\Desktop\rb-imports\extract\x_ghwt"
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+WORK = rb_imports.path(r"ghwt-work")
+EXTRACT = rb_imports.path(r"extract\x_ghwt")
 
 # talent (MODELS/TALENT/<name>.skin.xen, lower case) -> name shown. Deluxe already ships an Ozzy
 # ("Ozzy"), so ours carries the tag.

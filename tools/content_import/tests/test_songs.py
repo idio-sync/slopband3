@@ -151,7 +151,7 @@ class SongBuilderAndRunnerTest(unittest.TestCase):
             self.assertEqual(ev_desc[0]["stage"], "describe")
             self.assertEqual(
                 [g["id"] for g in ev_desc[0]["games"]],
-                ["bh", "gh2", "gh3", "gh5", "gha", "ghwor", "ghwt", "rb1", "rb2"],
+                ["bh", "gh2", "gh3", "gh5", "gha", "ghm", "ghvh", "ghwor", "ghwt", "rb1", "rb2"],
             )
 
             p_id = run_cli("identify", str(tmp_path))

@@ -23,7 +23,7 @@
 #include "skin.h"
 
 // The Settings screen, after Rock Band 3's Music Library, shared by the
-// launcher and the in-game settings: the twelve categories on the left with
+// launcher and the in-game settings: the categories on the left with
 // how many of each differ from their defaults, the category's sections as
 // teal bands with their rows, and a framed detail panel on the right saying
 // what the focused row does, its notes and its choices. Long lists open
@@ -33,11 +33,12 @@
 // it started are locked, and leaving with changes that wait for a restart
 // says so.
 //
-// Advanced's last row, Every SDK setting, asks first, then shows the SDK's
-// own settings (Category::kSdk) as a page under Advanced: the category list
-// gains it below Advanced while it's open, and B goes back to that row. A key
-// bind's row (Widget::kKey) waits for a key when selected (key_capture.h); a
-// controller key's (kKeyList) for a chord, which it adds or takes out.
+// Some rows open a page of a category's (SettingsPages), such as Display's CRT
+// TV: the category list gains it under its parent while it's open, and B goes
+// back to that row. Developer settings and the SDK's own settings, Advanced's
+// pages, ask first. A key bind's row (Widget::kKey) waits for a key when
+// selected (key_capture.h); a controller key's (kKeyList) for a chord, which
+// it adds or takes out.
 //
 // Driven by controllers, the keyboard and the mouse alike (navigation.h's
 // actions); draws over the whole window.
@@ -177,11 +178,13 @@ private:
     void OpenSearch();
     void CloseSearch();
     void SetCategory(Category category);
-    // Every SDK setting's box, and the page it shows (Category::kSdk); back
-    // from the page to Advanced, on that row
-    void AskSdkPage();
-    void OpenSdkPage();
-    void LeaveSdkPage();
+    // a page's row (Control::kPage): asks first where it warns, then shows the
+    // page; back from it to its parent, on that row
+    void OpenPage(Category category);
+    void ShowPage(Category category);
+    void LeavePage();
+    // how many settings on a kPage row's page are changed
+    int ChangedOn(const Row& page) const;
     // a key bind's row waiting for a key: starts, takes this frame's key
     // (keyboard only), stops
     void StartCapture(const Row& row);
@@ -206,6 +209,8 @@ private:
     void Paragraph(ImDrawList* dl, std::string_view text, float x, float& y, float width,
                    ImU32 color);
     // a status line on the strip for a few seconds
+    // opens the first song folder, made if it isn't there
+    void OpenSongsFolder();
     void Note(std::string text, ImU32 color);
 
     // the rows showing: the category's, or the search's

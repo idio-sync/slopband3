@@ -51,7 +51,7 @@ import settings_reference
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_BUILD = os.path.join("out", "build", "win-amd64-release")
 OUT = os.path.join(REPO, "out", "package")
-FALLBACK_URL = "https://github.com/idio-sync/band3_recomp"
+FALLBACK_URL = "https://github.com/idio-sync/slopband3"
 VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 
 

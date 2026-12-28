@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
+#include <vector>
 
 // Whether a folder looks like Rock Band 3's game data: the extracted disc,
 // with default.xex and the gen/ folder of archives beside it. The SDK only
@@ -9,6 +11,10 @@
 // The xex must also be the build band3 is recompiled from, Title Update 5's
 // (Rock Band 3 Deluxe patches that one): any other runs band3's code against
 // data it wasn't built for, and crashes as it starts (issue #5).
+// Every .ark part the archive headers list must be there too, at least as big
+// as the header says: a copy missing one (an extraction cut off, a part not
+// copied) passed, and crashed reading the first file the game wanted from it,
+// an #include of a config file at boot (the crash reported 2026-12-19).
 
 namespace band3::launcher {
 
@@ -20,6 +26,9 @@ enum class GameDataProblem {
     kXexNotRockBand3,  // not an XEX2 file, or another game's
     kXexWrongVersion,  // Rock Band 3, but not Title Update 5's build (the disc's, say)
     kArchiveMissing,   // gen/main_xbox.hdr
+    // a part of the archive, or of the title update's (gen/patch_xbox.hdr),
+    // isn't beside its header or is shorter than the header says: `bad_parts`
+    kArchivePartMissing,
     // no default.xex, and the copy is in a form band3 can't play, which players
     // who skipped the instructions pick: what they have, so the message says
     // what to do with it
@@ -34,6 +43,9 @@ struct GameDataCheck {
     GameDataProblem problem = GameDataProblem::kNone;
     // kGameInSubfolder: the folder that holds it
     std::filesystem::path nested;
+    // kArchivePartMissing: each part, as "main_xbox_3.ark (missing)" or
+    // "main_xbox_4.ark (cut short)", in the headers' order
+    std::vector<std::string> bad_parts;
 };
 
 // an Xbox 360 disc image, by its extension
@@ -43,6 +55,8 @@ GameDataCheck CheckGameData(const std::filesystem::path& root);
 
 // what's wrong, as a sentence for the player; empty for kNone
 const char* DescribeProblem(GameDataProblem problem);
+// the same, with the parts named for kArchivePartMissing
+std::string DescribeCheck(const GameDataCheck& check);
 // a heading for it: "Wrong default.xex", "Disc image not extracted"
 const char* ProblemTitle(GameDataProblem problem);
 

@@ -501,6 +501,9 @@ std::string RhythmVerseSearch(const Request& request, bool cors) {
     }
     auto result = rhythmverse::ParseSearch(reply.body);
     if (!result) {
+        if (const std::string why = rhythmverse::SearchError(reply.body); !why.empty()) {
+            return Response(400, kText, "RhythmVerse answered: " + why, cors);
+        }
         REXLOG_WARN("Web server: RhythmVerse's search reply wasn't as expected: {:.200}", reply.body);
         return Response(502, kText, "RhythmVerse's reply wasn't one band3 can read", cors);
     }
@@ -540,6 +543,8 @@ std::string RhythmVerseDownload(const Request& request, bool cors) {
             return Response(200, kText, "Already in the song folders", cors);
         case rhythmverse::QueueResult::kUnknown:
             break;
+        case rhythmverse::QueueResult::kUnreachable:
+            return Response(502, kText, "Couldn't reach RhythmVerse", cors);
         case rhythmverse::QueueResult::kNotHosted:
             return Response(409, kText,
                             "RhythmVerse doesn't host this one: download it from its page", cors);

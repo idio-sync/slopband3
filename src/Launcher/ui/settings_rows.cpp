@@ -108,7 +108,7 @@ const char* WindowModeValue(WindowMode mode) {
 // the MIDI port a driver opens with its setting empty, for "First port (...)"
 std::string FirstPortLabel(const SettingsModel& model, const Setting& s, const DeviceLists& lists) {
     // the guitar's pedal reads the guitar's own port unless it's given one
-    if (s.cvar == "midi_guitar_overdrive_device") return "The guitar's port";
+    if (s.cvar == "midi_guitar_overdrive_device") return "Same as guitar";
     std::vector<std::string> ports;
     for (const MidiPort& p : lists.midi_ports) ports.push_back(p.port);
     // the drivers start kit, keyboard, guitar, each passing over the ports
@@ -248,10 +248,10 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
             std::string label = c.name + " - ";
             if (c.deck_aside) {
                 // the Deck setting's, which picking it here doesn't change
-                out.push_back({.label = label + "Left out (Deck's controls)", .value = value});
+                out.push_back({.label = label + "Ignored (Deck controls)", .value = value});
                 continue;
             }
-            label += c.left_out ? "Left out" : PlayerLabel(c.player);
+            label += c.left_out ? "Ignored" : PlayerLabel(c.player);
             out.push_back({.label = std::move(label), .value = input::ToggleLeftOut(value, c.key)});
         }
         // those left out that aren't connected, to bring back
@@ -260,7 +260,7 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
                 return input::IsLeftOut(key, c.key);
             });
             if (connected) continue;
-            out.push_back({.label = std::string(input::LeftOutName(key)) + " (not connected) - Left out",
+            out.push_back({.label = std::string(input::LeftOutName(key)) + " (not connected) - Ignored",
                            .value = input::ToggleLeftOut(value, key)});
         }
         if (out.empty()) out.push_back({.label = "No controllers found", .value = value});
@@ -268,11 +268,18 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
     }
     case Widget::kComboPair: {
         const int current = model.PairIndex(s);
+        const int usual = model.DefaultPairIndex(s);
         for (size_t i = 0; i < s.choices.size(); i++) {
             const Choice& c = s.choices[i];
             if (!model.Offered(c) && int(i) != current) continue;
             out.push_back({.label = std::string(c.label), .value = std::string(c.value),
-                           .current = int(i) == current});
+                           .current = int(i) == current,
+                           .is_default = int(i) == usual});
+        }
+        // a mix of band3.toml's none of them is: kept until another's picked
+        if (current < 0) {
+            out.push_back({.label = std::string(kCustomLabel), .value = model.PairValue(s),
+                           .current = true});
         }
         break;
     }
@@ -379,10 +386,27 @@ bool Matches(const SettingsModel& model, const Row& row, std::string_view sectio
         const std::string_view about = row.setting->about.empty()
                                            ? model.Description(row.setting->cvar)
                                            : row.setting->about;
-        text += "\n" + std::string(row.setting->label) + "\n" + std::string(about) + "\n" +
-                std::string(row.setting->cvar);
+        text += "\n" + std::string(row.setting->label) + "\n" + std::string(about);
+        for (const std::string_view cvar : CvarsOf(*row.setting)) text += "\n" + std::string(cvar);
+        // "FXAA" finds Anti-aliasing
+        if (row.setting->widget == Widget::kComboPair) {
+            for (const Choice& c : row.setting->choices) text += "\n" + std::string(c.label);
+        }
+    } else if (row.kind == RowKind::kControl && row.control == Control::kPage) {
+        if (const SettingsPage* page = FindSettingsPage(Category(row.index))) {
+            text += "\n" + std::string(page->about);
+        }
     }
     return Lower(text).find(query) != std::string::npos;
+}
+
+// whether a page has anything to show, so whether its row does
+bool PageShown(const SettingsModel& model, const SettingsPage& page, const RowOptions& options) {
+    if (page.page == Category::kLightsTest) return true;
+    if (page.page == Category::kSdk) return options.sdk_settings;
+    return std::ranges::any_of(model.Table(), [&](const Setting& s) {
+        return PageOf(s) == page.page && model.Visible(s);
+    });
 }
 
 }
@@ -394,7 +418,7 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     for (const std::string_view name : SectionsOf(model.Table(), category)) {
         Section section{.name = std::string(name), .note = model.SectionNote(category, name)};
         for (const Setting& s : model.Table()) {
-            if (s.category != category || s.section != name || !model.Visible(s)) continue;
+            if (PageOf(s) != category || SectionOf(s) != name || !model.Visible(s)) continue;
             if (s.widget == Widget::kMicSlots) {
                 for (int i = 0; i < audio::usb_mic::kSingers; i++) {
                     section.rows.push_back({.kind = RowKind::kMicSlot, .setting = &s, .index = i,
@@ -414,19 +438,21 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
 
         if (category == Category::kGame && name == "Folders") {
+            const auto songs = std::ranges::find_if(section.rows, [](const Row& row) {
+                return row.setting && row.setting->cvar == "content_folders";
+            });
+            if (songs != section.rows.end()) {
+                section.rows.insert(songs + 1, ControlRow(Control::kSongsFolder, "Add DLC and songs"));
+            }
             section.rows.push_back(ControlRow(Control::kSettingsFile, "Settings file"));
         }
-        // under the last of the rows it sets
+        // under the cap, which it sets
         if (category == Category::kDisplay && name == "Smoothness") {
-            size_t at = section.rows.size();
-            for (size_t i = 0; i < section.rows.size(); i++) {
-                const Setting* s = section.rows[i].setting;
-                if (s && (s->cvar == "frame_cap" || s->cvar == "native_present_pacing")) at = i + 1;
-            }
-            if (at <= section.rows.size()) {
-                section.rows.insert(section.rows.begin() + static_cast<std::ptrdiff_t>(at),
-                                    ControlRow(Control::kLowestDelay, "Lowest delay"));
-            }
+            const auto cap = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "frame_cap";
+            });
+            section.rows.insert(cap == section.rows.end() ? cap : cap + 1,
+                                ControlRow(Control::kLowestDelay, "Set lowest delay"));
         }
         if (category == Category::kControllers && name == "Instruments" && features.device_tester) {
             section.rows.push_back(ControlRow(Control::kTestControllers, "Test controllers"));
@@ -446,11 +472,20 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 return r.setting && r.setting->cvar == "liveless_rooms_server";
             });
             if (server != section.rows.end()) {
-                section.rows.insert(server + 1, ControlRow(Control::kRoomsCheck, "Test connection"));
+                section.rows.insert(server + 1, ControlRow(Control::kRoomsCheck, "Test Rooms connection"));
             }
         }
-        // under Song requests, while it's on
-        if (category == Category::kOnline && name == "Discord song requests" &&
+        // under the GoCentral server, while it shows
+        if (category == Category::kOnline && name == "GoCentral") {
+            const auto server = std::ranges::find_if(section.rows, [](const Row& r) {
+                return r.setting && r.setting->cvar == "gocentral_address";
+            });
+            if (server != section.rows.end()) {
+                section.rows.insert(server + 1, ControlRow(Control::kGoCentralCheck, "Test GoCentral connection"));
+            }
+        }
+        // under Discord song requests, while it's on
+        if (category == Category::kOtherApps && name == "Discord" &&
             AsBool(model.Value("requests_enabled"))) {
             const auto on = std::ranges::find_if(section.rows, [](const Row& r) {
                 return r.setting && r.setting->cvar == "requests_enabled";
@@ -526,21 +561,24 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
         if (options.import_shadowed_count > 0) {
             copies.note =
-                "Older files in your game folder or assets\\imports shadow " +
-                std::to_string(options.import_shadowed_count) +
-                " imported file(s). Move them to a backup so band3 loads your managed imports.";
+                options.import_shadowed_count == 1
+                    ? "An older file in your game folder or assets\\imports overrides 1 imported "
+                      "file. Move it to a backup so band3 uses your import."
+                    : "Older files in your game folder or assets\\imports override " +
+                          std::to_string(options.import_shadowed_count) +
+                          " imported files. Move them to a backup so band3 uses your imports.";
         } else if (options.import_groups.empty()) {
             copies.note =
                 "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
-                "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, 5, Warriors of "
-                "Rock, or Band Hero. Nothing is searched without asking.";
+                "Rock Band 1 or 2, Guitar Hero II through Warriors of Rock, or Band Hero. Drives are "
+                "never searched automatically.";
         }
-        copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
+        copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy..."));
         if (options.import_all) {
             copies.rows.push_back(ControlRow(Control::kImportAll, "Import all"));
         }
         if (options.import_shadowed_count > 0) {
-            copies.rows.push_back(ControlRow(Control::kImportShadowed, "Resolve shadowed files"));
+            copies.rows.push_back(ControlRow(Control::kImportShadowed, "Resolve file conflicts"));
         }
         out.push_back(std::move(copies));
 
@@ -560,27 +598,43 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             sec.rows.push_back(std::move(act));
             out.push_back(std::move(sec));
         }
+        if (options.clonehero_status) {
+            Section songs;
+            songs.name = "Clone Hero and YARG songs";
+            if (!options.clonehero_status->empty()) songs.note = *options.clonehero_status;
+            songs.rows.push_back(ControlRow(Control::kCloneHeroSongs, "Songs"));
+            songs.rows.push_back(ControlRow(Control::kCloneHeroPause, "Pause converting"));
+            songs.rows.push_back(ControlRow(Control::kCloneHeroRebuild, "Rebuild all"));
+            out.push_back(std::move(songs));
+        }
         return out;
     }
 
-    if (category == Category::kLights) {
-        out.push_back(Section{.name = "Try the lights",
-                              .note = model.SectionNote(category, "Try the lights"),
+    if (category == Category::kLightsTest) {
+        out.push_back(Section{.name = "Test lights",
+                              .note = model.SectionNote(category, "Test lights"),
                               .rows = {ControlRow(Control::kLightsDevice, "Kit to test"),
-                                       ControlRow(Control::kLightsCheck, "Colour check"),
-                                       ControlRow(Control::kLightsHold, "Hold each colour"),
+                                       ControlRow(Control::kLightsCheck, "Color check"),
+                                       ControlRow(Control::kLightsHold, "Hold each color"),
                                        ControlRow(Control::kFog, "Fog"),
                                        ControlRow(Control::kStrobe, "Strobe"),
-                                       ControlRow(Control::kLightsColour, "LED colour"),
+                                       ControlRow(Control::kLightsColour, "LED color"),
                                        ControlRow(Control::kLeds, "Which LED"),
                                        ControlRow(Control::kPattern, "Pattern"),
                                        ControlRow(Control::kChase, "Chase"),
                                        ControlRow(Control::kLightsOff, "All off")}});
     }
-    // the way to the SDK's own page (Category::kSdk), last
-    if (category == Category::kAdvanced && options.sdk_settings) {
-        out.push_back(Section{.name = "SDK",
-                              .rows = {ControlRow(Control::kSdkSettings, "Every SDK setting")}});
+    // the ways to the category's pages, last in their sections
+    for (const SettingsPage& page : SettingsPages()) {
+        if (page.parent != category || !PageShown(model, page, options)) continue;
+        Row row = ControlRow(Control::kPage, std::string(page.label));
+        row.index = int(page.page);
+        const auto section = std::ranges::find(out, page.section, &Section::name);
+        if (section != out.end()) {
+            section->rows.push_back(std::move(row));
+        } else {
+            out.push_back(Section{.name = std::string(page.section), .rows = {std::move(row)}});
+        }
     }
     // rexglue v0.11 has the emulated GPU's own settings (gpu.xenos) only while
     // its driver draws the game, chosen at startup, so without them the page
@@ -590,8 +644,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     };
     if (category == Category::kSdk && !emulated_listed()) {
         const std::string note =
-            "The emulated GPU's own settings are listed here while it draws the game: "
-            "Graphics > Renderer emulated or both, from the next start.";
+            "Emulated GPU settings appear here while it draws the game: when Renderer is Emulated or "
+            "Both, from the next start.";
         const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
         if (gpu != out.end()) {
             gpu->note = gpu->note ? *gpu->note + " " + note : note;
@@ -605,21 +659,29 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
 }
 
 int CategoryListCount(Category open) {
-    return int(Categories().size()) + (open == Category::kSdk ? 1 : 0);
+    return int(Categories().size()) + (FindSettingsPage(open) ? 1 : 0);
 }
 
-Category CategoryOnShow(Category open) { return open == Category::kSdk ? Category::kAdvanced : open; }
+Category CategoryOnShow(Category open) {
+    const SettingsPage* page = FindSettingsPage(open);
+    return page && page->Warns() ? page->parent : open;
+}
 
 int CategoryListIndex(Category open) {
     const auto all = Categories();
-    if (open == Category::kSdk) return int(all.size());
-    const auto at = std::ranges::find(all, open);
-    return at == all.end() ? 0 : int(at - all.begin());
+    const auto at = std::ranges::find(all, ParentOf(open));
+    if (at == all.end()) return 0;
+    return int(at - all.begin()) + (FindSettingsPage(open) ? 1 : 0);
 }
 
-Category CategoryListEntry(int index) {
+Category CategoryListEntry(Category open, int index) {
     const auto all = Categories();
-    return index >= 0 && size_t(index) < all.size() ? all[size_t(index)] : Category::kSdk;
+    if (FindSettingsPage(open)) {
+        const int page = CategoryListIndex(open);
+        if (index == page) return open;
+        if (index > page) index--;
+    }
+    return all[size_t(std::clamp(index, 0, int(all.size()) - 1))];
 }
 
 int RowIndexOf(const std::vector<Section>& sections, Control control) {
@@ -627,6 +689,20 @@ int RowIndexOf(const std::vector<Section>& sections, Control control) {
     for (const Section& section : sections) {
         for (const Row& row : section.rows) {
             if (row.kind == RowKind::kControl && row.control == control) return index;
+            index++;
+        }
+    }
+    return -1;
+}
+
+int PageRowIndex(const std::vector<Section>& sections, Category page) {
+    int index = 0;
+    for (const Section& section : sections) {
+        for (const Row& row : section.rows) {
+            if (row.kind == RowKind::kControl && row.control == Control::kPage &&
+                row.index == int(page)) {
+                return index;
+            }
             index++;
         }
     }
@@ -689,8 +765,17 @@ std::vector<Section> SearchRows(const SettingsModel& model, std::string_view que
     while (!wanted.empty() && wanted.front() == ' ') wanted.erase(wanted.begin());
     std::vector<Section> out;
     if (wanted.empty()) return out;
+    std::vector<Category> searched;
     for (const Category category : Categories()) {
+        searched.push_back(category);
+        for (const SettingsPage& page : SettingsPages()) {
+            if (page.parent == category && !page.Warns()) searched.push_back(page.page);
+        }
+    }
+    for (const Category category : searched) {
+        const Category parent = ParentOf(category);
         Section found{.name = std::string(CategoryName(category))};
+        if (parent != category) found.name = std::string(CategoryName(parent)) + " > " + found.name;
         for (Section& section : CategoryRows(model, category, options)) {
             for (Row& row : section.rows) {
                 if (Matches(model, row, section.name, wanted)) found.rows.push_back(std::move(row));
@@ -717,7 +802,7 @@ std::string ValueText(const SettingsModel& model, const Row& row, const DeviceLi
     case RowKind::kLagType: {
         const LagType& type = LagEditorTypes()[static_cast<size_t>(row.index)];
         const auto lag = LagFor(model.Value(row.setting->cvar), type.type);
-        return lag ? Number(*lag) + " ms" : "Game's own";
+        return lag ? Number(*lag) + " ms" : "Default";
     }
     case RowKind::kControl: break;
     }
@@ -838,6 +923,9 @@ bool ApplyValue(SettingsModel& model, const Row& row, std::string_view value) {
 }
 
 bool RowChanged(const SettingsModel& model, const Row& row) {
+    if (row.kind == RowKind::kControl) {
+        return row.control == Control::kPage && model.ChangedIn(Category(row.index)) > 0;
+    }
     if (!row.setting) return false;
     switch (row.kind) {
     case RowKind::kSetting: return model.IsChanged(row.setting->cvar);
@@ -868,7 +956,8 @@ bool OpensList(const Row& row) {
     case Widget::kComboText:
     case Widget::kFolderList:
     case Widget::kLeftOut: return true;
-    case Widget::kCombo: return row.setting->choices.size() > 6;
+    case Widget::kCombo:
+    case Widget::kComboPair: return row.setting->choices.size() > 6;
     default: return false;
     }
 }

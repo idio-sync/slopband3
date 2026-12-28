@@ -258,7 +258,7 @@ From the worktree, with `W` = the worktree and `M` = the main checkout:
 
 ```
 # 1. RB3's rest pose and the test glb, in Milo space
-python -I tools/gh2/smoke/rb3skel.py C:/Users/Virtual/Desktop/rb-imports/extract/x_rb3/char/main/gen/skeleton.milo_xbox out/gh2_smoke/rb3_skeleton.json M/out/rb12_probe/tools
+python -I tools/gh2/smoke/rb3skel.py <rb-imports>/extract/x_rb3/char/main/gen/skeleton.milo_xbox out/gh2_smoke/rb3_skeleton.json M/out/rb12_probe/tools
 python -I tools/gh2/smoke/make_test_glb.py out/gh2_smoke/rb3_skeleton.json out/gh2_smoke/prefab_gh2test.glb pattern1024
 
 # 2. Convert (from a scratch folder: it writes output_<n>.dds to the current directory)
@@ -505,7 +505,7 @@ strands and `hairphys.py patch` writes one RB3 CharHair (rev 11) per GH2 object.
   players 1-3 on guitar, drums and bass picking the GH2 characters, 6 points x 3 captures 5
   frames apart; `tools/ghvenue/venue_hair.py` in the head's frame and the new
   `venue_cloth.py`, whose `inside` counts cloth vertices gone into the body against where the
-  rigid build has them in the same frame; sheets in `Desktop\rb-imports\gh2-work\phys_ab`):
+  rigid build has them in the same frame; sheets in `<rb-imports>\gh2-work\phys_ab`):
   hair over the face 0-3 vertices a capture (rock2's side locks touch her jaw in some, as GH3
   Casey 1's), swing 3-11 in, hair stretch under 2.6x but metal2 3.4x (one draw); skirts and
   coats into the legs about as the rigid build (funk1 16 / 16, goth2 6 / 10, classic 249 /
@@ -524,7 +524,7 @@ strands and `hairphys.py patch` writes one RB3 CharHair (rev 11) per GH2 object.
 - **At the console's rate** (2026-11-23): band3's `console_hair_physics` steps every CharHair
   at the console's 30 a second (f = 30) at any frame rate; before, the in-game checks above ran
   at up to 210 steps a second, which swings more. tools/ghcheck/clothsim.py at 30 against 60
-  for the 14 simulated outfits (`Desktop\rb-imports\physics_fix\gh_rate_table.txt`): inside,
+  for the 14 simulated outfits (`<rb-imports>\physics_fix\gh_rate_table.txt`): inside,
   ahead, swing and stretch within a few percent, faces past 3x 0-12 either way (glam1, goth2
   and metal1 drums one or two more, glam2 and rockabill2 half as many). No outfit gets worse
   than the rigid build where it wasn't already at 60, so the rules and physics stand.

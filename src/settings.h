@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -46,6 +47,7 @@ REXCVAR_DECLARE(std::string, visualizer_intensity);
 REXCVAR_DECLARE(bool, visualizer_no_flashing);
 REXCVAR_DECLARE(std::string, username);
 REXCVAR_DECLARE(bool, steam_deck_defaults);
+REXCVAR_DECLARE(int32_t, gpu_clock);
 REXCVAR_DECLARE(bool, autosave);
 REXCVAR_DECLARE(bool, score_history);
 REXCVAR_DECLARE(bool, skip_profile_prompt);
@@ -62,6 +64,7 @@ REXCVAR_DECLARE(bool, game_origin_icons);
 REXCVAR_DECLARE(std::string, content_folders);
 REXCVAR_DECLARE(bool, show_launcher);
 REXCVAR_DECLARE(std::string, launcher_style);
+REXCVAR_DECLARE(std::string, launcher_window);
 REXCVAR_DECLARE(std::string, update_check);
 
 // Band3/Graphics
@@ -76,15 +79,19 @@ REXCVAR_DECLARE(std::string, frame_cap);
 REXCVAR_DECLARE(bool, debug_overlay);
 REXCVAR_DECLARE(std::string, fps_counter_style);
 REXCVAR_DECLARE(std::string, fps_counter_corner);
+REXCVAR_DECLARE(std::string, mouse_cursor);
 
 // Band3/Graphics/Native
 REXCVAR_DECLARE(int32_t, native_max_height);
+REXCVAR_DECLARE(bool, native_fsr);
+REXCVAR_DECLARE(int32_t, native_fsr_sharpness);
 REXCVAR_DECLARE(int32_t, native_anisotropic);
 REXCVAR_DECLARE(int32_t, native_view_msaa);
 REXCVAR_DECLARE(bool, native_fxaa);
 REXCVAR_DECLARE(bool, native_flare_occlusion);
 REXCVAR_DECLARE(bool, native_less_banding);
 REXCVAR_DECLARE(bool, native_soft_shadows);
+REXCVAR_DECLARE(bool, native_per_pixel_lighting);
 REXCVAR_DECLARE(int32_t, native_supersampling);
 REXCVAR_DECLARE(bool, native_post_effects);
 REXCVAR_DECLARE(bool, native_bloom);
@@ -110,12 +117,23 @@ REXCVAR_DECLARE(bool, crt_pattern);
 REXCVAR_DECLARE(double, crt_frame_lead_ms);
 
 // Band3/Audio
+REXCVAR_DECLARE(int32_t, game_volume);
 REXCVAR_DECLARE(bool, usb_mics);
 REXCVAR_DECLARE(std::string, usb_mic_devices);
 REXCVAR_DECLARE(bool, usb_mic_monitor);
 
 // Band3/Controllers
 REXCVAR_DECLARE(int32_t, controller_type);
+REXCVAR_DECLARE(std::string, gamepad_green);
+REXCVAR_DECLARE(std::string, gamepad_red);
+REXCVAR_DECLARE(std::string, gamepad_yellow);
+REXCVAR_DECLARE(std::string, gamepad_blue);
+REXCVAR_DECLARE(std::string, gamepad_orange);
+REXCVAR_DECLARE(std::string, gamepad_strum_up);
+REXCVAR_DECLARE(std::string, gamepad_strum_down);
+REXCVAR_DECLARE(std::string, gamepad_whammy);
+REXCVAR_DECLARE(bool, gamepad_auto_strum);
+REXCVAR_DECLARE(int32_t, gamepad_strum_delay_ms);
 REXCVAR_DECLARE(std::string, guitar_type);
 REXCVAR_DECLARE(bool, hid_instruments);
 REXCVAR_DECLARE(bool, menu_shortcut);
@@ -156,6 +174,7 @@ REXCVAR_DECLARE(bool, midi_guitar_invert_pedal);
 // Band3/Online
 REXCVAR_DECLARE(bool, gocentral);
 REXCVAR_DECLARE(std::string, gocentral_address);
+REXCVAR_DECLARE(bool, gocentral_song_names);
 REXCVAR_DECLARE(bool, liveless);
 REXCVAR_DECLARE(std::string, liveless_connect);
 REXCVAR_DECLARE(std::string, liveless_external_ip);
@@ -234,6 +253,7 @@ REXCVAR_DECLARE(bool, fix_gold_star_leak);
 
 // Band3/Advanced/Graphics
 REXCVAR_DECLARE(bool, fullbright);
+REXCVAR_DECLARE(bool, fix_unbaked_ao);
 REXCVAR_DECLARE(bool, disable_even_odd_rendering);
 REXCVAR_DECLARE(bool, force_self_shadow);
 REXCVAR_DECLARE(bool, force_hair_physics);
@@ -387,6 +407,12 @@ inline constexpr StartupDefault kStartupDefaults[] = {
 // configured (Band3App::OnPreSetup reads renderer).
 void MigrateRendererSettings();
 
+// native_post_effects, off in band3.toml, into the three effects it turns off:
+// it has no row of its own to turn it back on, and the launcher's save then
+// removes its key. Off from the command line or the environment, it stays.
+// Call with MigrateRendererSettings.
+void MigratePostEffects();
+
 // Starts tracking the string settings guest threads read. Call once, after the
 // config sources are applied and before the game runs.
 void Init();
@@ -433,6 +459,7 @@ struct StartupSettings {
     bool rb3e_mode;
     bool gocentral;
     std::string gocentral_address;
+    bool gocentral_song_names;
     bool liveless;
     std::string liveless_connect;
     std::string liveless_external_ip;
@@ -483,5 +510,14 @@ double TrackSpeed();
 void SetSessionSongSpeed(double speed);
 void SetSessionTrackSpeed(double speed);
 std::string Username();
+// the buttons gamepad_green to gamepad_orange (green first), gamepad_strum_up
+// and gamepad_strum_down name, and gamepad_whammy's stick or trigger
+struct GamepadButtons {
+    std::array<std::string, 5> frets;
+    std::string strum_up;
+    std::string strum_down;
+    std::string whammy;
+};
+GamepadButtons GamepadGuitarButtons();
 
 }

@@ -151,6 +151,11 @@ class GoldenTest(unittest.TestCase):
                                rooms.decode_echo_reply, rooms.encode_echo_reply)
         self.assertEqual(reply, rooms.EchoReply(0x01020304))
 
+    def test_song_name(self):
+        name = self.roundtrip("song_name", rooms.SONG_NAME,
+                              rooms.decode_song_name, rooms.encode_song_name)
+        self.assertEqual(name, rooms.SongName(1005740, "First Date", "blink-182"))
+
     def test_port_check_probe(self):
         probe = self.golden["port_check_probe"]
         self.assertEqual(rooms.port_probe(KEY), probe)
@@ -163,7 +168,7 @@ class GoldenTest(unittest.TestCase):
                   rooms.SERVER_HELLO, rooms.LOGGED_IN, rooms.PING, rooms.JOIN_RESPONSE,
                   rooms.JOIN_DENIED, rooms.NAT_PUNCH}
         self.assertFalse({rooms.SERVER_FEATURES, rooms.PORT_CHECK_REQUEST, rooms.SERVER_INFO,
-                          rooms.ECHO_REQUEST, rooms.ECHO_REPLY} & theirs)
+                          rooms.ECHO_REQUEST, rooms.ECHO_REPLY, rooms.SONG_NAME} & theirs)
 
     def test_every_vector_has_a_test(self):
         tested = {name[len("test_"):] for name in dir(self) if name.startswith("test_")}

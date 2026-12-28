@@ -50,7 +50,9 @@ struct Screen {
         Type("renderer", ValueType::kString, "native");
         for (const char* b : {"autosave", "fast_start", "usb_mics", "midi_drums", "midi_keys", "midi_guitar",
                               "fullscreen", "fullscreen_exclusive", "native_present_pacing",
-                              "debug_overlay", "http_enabled", "liveless", "stagekit_usb"}) {
+                              "debug_overlay", "http_enabled", "liveless", "stagekit_usb", "vr",
+                              "crt_output", "mnk_mode", "native_fxaa", "force_band_detail",
+                              "force_crowd_detail", "force_reflection_detail"}) {
             Type(b, ValueType::kBool, "false");
         }
         Type("autosave", ValueType::kBool, "true");
@@ -58,6 +60,9 @@ struct Screen {
         Type("background_fps", ValueType::kInt, "0");
         Type("rnd_sync", ValueType::kInt, "1");
         Type("native_view_msaa", ValueType::kInt, "2");
+        Type("native_max_height", ValueType::kInt, "0");
+        Type("native_supersampling", ValueType::kInt, "100");
+        Type("controller_type", ValueType::kInt, "-1");
         Type("monitor", ValueType::kInt, "0");
         Type("midi_keys_base_note", ValueType::kInt, "48");
         Type("song_speed", ValueType::kFloat, "1.000000");
@@ -101,21 +106,25 @@ const Section* Named(const std::vector<Section>& sections, std::string_view name
 TEST_CASE("a category lists its sections' visible rows, under their labels") {
     Screen s;
     const auto game = s.Rows(Category::kGame);
-    REQUIRE(game.size() == 4);
+    REQUIRE(game.size() == 6);
     // party mode's switch, with the screen of what it hides under it
-    CHECK(game[3].name == "Party mode");
-    CHECK(Labels(game[3]) == std::vector<std::string>{"Party mode", "Party mode items"});
-    CHECK(game[3].rows.back().control == Control::kPartyItems);
+    CHECK(game[5].name == "Party mode");
+    CHECK(Labels(game[5]) == std::vector<std::string>{"Party mode", "Party mode items"});
+    CHECK(game[5].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Folders");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Song folders",
-                                                      "User data folder", "Settings file"});
+                                                      "Add DLC and songs", "User data folder", "Settings file"});
+    CHECK(game[0].rows[2].control == Control::kSongsFolder);
     CHECK(game[0].rows.back().kind == RowKind::kControl);
     CHECK(game[0].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on
-    const auto midi = s.Rows(Category::kMidi);
-    CHECK(Labels(midi[0]) == std::vector<std::string>{"MIDI drum kit"});
+    const auto midi = s.Rows(Category::kControllers);
+    REQUIRE(Named(midi, "MIDI"));
+    CHECK(Labels(*Named(midi, "MIDI")) ==
+          std::vector<std::string>{"MIDI drum kit", "MIDI keyboard", "MIDI guitar (experimental)"});
     s.store.values["midi_drums"] = "true";
-    CHECK(Labels(s.Rows(Category::kMidi)[0]).size() == 6);
+    const auto with_kit = s.Rows(Category::kControllers);
+    CHECK(Labels(*Named(with_kit, "MIDI")).size() == 8);
 }
 
 TEST_CASE("the save import's rows sit under Profile, Restore once there's a backup") {
@@ -192,13 +201,13 @@ TEST_CASE("the profiles come first under Profile, a row each, then New profile")
     CHECK(profile->rows[2].control == Control::kNewProfile);
 }
 
-TEST_CASE("Lowest delay sits under the rows it sets") {
+TEST_CASE("Set lowest delay sits under the cap it sets") {
     Screen s;
     const auto display = s.Rows(Category::kDisplay);
     const Section* smooth = Named(display, "Smoothness");
     REQUIRE(smooth);
-    CHECK(Labels(*smooth) == std::vector<std::string>{"Frame rate cap", "Smooth frame pacing",
-                                                      "Lowest delay", "FPS counter"});
+    CHECK(Labels(*smooth) == std::vector<std::string>{"Frame rate cap", "Set lowest delay",
+                                                      "FPS counter"});
     // the calibration note goes with them
     CHECK(smooth->note);
 }
@@ -210,13 +219,13 @@ TEST_CASE("the mics and the per-type delays open into a row each") {
     const Section* mics = Named(audio, "Microphones");
     REQUIRE(mics);
     // PC microphones itself is Advanced's
-    CHECK(Labels(*mics) == std::vector<std::string>{"Mic 1", "Mic 2", "Mic 3", "Hear yourself sooner"});
+    CHECK(Labels(*mics) == std::vector<std::string>{"Mic 1", "Mic 2", "Mic 3", "Faster mic playback"});
     CHECK(mics->rows[0].kind == RowKind::kMicSlot);
     CHECK(mics->rows[2].index == 2);
 
-    const auto controllers = s.Rows(Category::kControllers);
-    const Section* delay = Named(controllers, "Delay");
-    REQUIRE(delay);
+    const auto delays = s.Rows(Category::kDelays);
+    REQUIRE(delays.size() == 1);
+    const Section* delay = &delays[0];
     REQUIRE(delay->rows.size() == LagEditorTypes().size());
     CHECK(delay->rows[0].kind == RowKind::kLagType);
     CHECK(delay->rows[0].label == "Guitar");
@@ -236,24 +245,137 @@ TEST_CASE("rows that act show where they apply") {
     CHECK(has(s.Rows(Category::kControllers), Control::kTestControllers));
     CHECK_FALSE(has(s.Rows(Category::kControllers, Where::kInGame), Control::kTestControllers));
     CHECK(has(s.Rows(Category::kVideos), Control::kVideosList));
-    const auto lights_rows = s.Rows(Category::kLights);
-    const Section* lights = Named(lights_rows, "Try the lights");
+    const auto lights_rows = s.Rows(Category::kLightsTest);
+    const Section* lights = Named(lights_rows, "Test lights");
     REQUIRE(lights);
     CHECK(lights->rows.size() >= 6);
     // where the host can open the SDK's page, the launcher too
-    CHECK_FALSE(has(s.Rows(Category::kAdvanced), Control::kSdkSettings));
-    CHECK(has(s.Rows(Category::kAdvanced, Where::kInGame, true), Control::kSdkSettings));
-    CHECK(has(s.Rows(Category::kAdvanced, Where::kLauncher, true), Control::kSdkSettings));
+    CHECK(PageRowIndex(s.Rows(Category::kAdvanced), Category::kSdk) == -1);
+    CHECK(PageRowIndex(s.Rows(Category::kAdvanced, Where::kInGame, true), Category::kSdk) >= 0);
+    CHECK(PageRowIndex(s.Rows(Category::kAdvanced, Where::kLauncher, true), Category::kSdk) >= 0);
+}
+
+TEST_CASE("a page's row is in its section while the page has something to show") {
+    Screen s;
+    const auto labels = [&](Category c, std::string_view section) {
+        const auto rows = s.Rows(c);
+        const Section* found = Named(rows, section);
+        return found ? Labels(*found) : std::vector<std::string>{};
+    };
+    using List = std::vector<std::string>;
+    CHECK(labels(Category::kDisplay, "Other screens") ==
+          List{"VR headset (experimental)", "CRT TV (MiSTer)"});
+    CHECK(s.Rows(Category::kDisplay).back().name == "Other screens");
+    // both are the native renderer's
+    s.store.values["renderer"] = "emulated";
+    CHECK(labels(Category::kDisplay, "Other screens").empty());
+    s.store.values["renderer"] = "native";
+    // the buttons while gamepads play guitar, the keys while the keyboard plays
+    CHECK(PageRowIndex(s.Rows(Category::kControllers), Category::kGamepadButtons) == -1);
+    s.store.values["controller_type"] = "7";
+    CHECK(labels(Category::kControllers, "Gamepad as a guitar").back() == "Gamepad buttons");
+    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with keyboard"});
+    s.store.values["mnk_mode"] = "true";
+    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with keyboard", "Keyboard keys"});
+    CHECK(labels(Category::kControllers, "Instruments").back() == "Controller delay");
+    CHECK(labels(Category::kLights, "Stage Kits").back() == "Test lights");
+    // the index is the row's among all the rows
+    const auto controllers = s.Rows(Category::kControllers);
+    const int at = PageRowIndex(controllers, Category::kDelays);
+    REQUIRE(at >= 0);
+    CHECK(controllers[0].rows[size_t(at)].index == int(Category::kDelays));
+
+    // changed while something on it is
+    const Row crt = [&] {
+        for (const Section& section : s.Rows(Category::kDisplay)) {
+            for (const Row& row : section.rows) {
+                if (row.kind == RowKind::kControl && row.control == Control::kPage &&
+                    row.index == int(Category::kCrt)) {
+                    return row;
+                }
+            }
+        }
+        return Row{};
+    }();
+    REQUIRE(crt.control == Control::kPage);
+    CHECK_FALSE(RowChanged(*s.model, crt));
+    s.store.values["crt_output"] = "true";
+    CHECK(RowChanged(*s.model, crt));
+}
+
+TEST_CASE("Advanced has the rarely needed rows by category, none of them in its own") {
+    Screen s;
+    const auto advanced = s.Rows(Category::kAdvanced);
+    const Section* game = Named(advanced, "Game");
+    REQUIRE(game);
+    CHECK(Labels(*game) == std::vector<std::string>{"Allow writes to game folder", "Autosave"});
+    const Section* display = Named(advanced, "Display");
+    REQUIRE(display);
+    CHECK(Labels(*display) == std::vector<std::string>{"Smooth frame pacing", "Game frame sync"});
+    // the notes of the category's own sections aren't Advanced's
+    CHECK_FALSE(display->note);
+    for (const Section& section : s.Rows(Category::kGame)) {
+        for (const Row& row : section.rows) CHECK(row.label != "Autosave");
+    }
+}
+
+TEST_CASE("Render resolution is one row over the cap and the supersampling, any other mix Custom") {
+    Screen s;
+    const Row row = s.Of("native_max_height");
+    CHECK(OpensList(row));
+    CHECK(s.Value("native_max_height") == "Window size");
+    CHECK(ApplyValue(*s.model, row, "720|100"));
+    CHECK(s.Value("native_max_height") == "720p");
+    CHECK(ApplyValue(*s.model, row, "0|200"));
+    CHECK(s.store.values["native_max_height"] == "0");
+    CHECK(s.store.values["native_supersampling"] == "200");
+    CHECK(s.Value("native_max_height") == "2x window");
+    CHECK(RowChanged(*s.model, row));
+    // both set in band3.toml: kept as they are, last in the list
+    s.store.values["native_max_height"] = "900";
+    CHECK(s.Value("native_max_height") == "Custom");
+    const auto choices = Choices(*s.model, row, s.lists);
+    CHECK(choices.front().is_default);
+    CHECK(choices.back().label == "Custom");
+    CHECK(choices.back().current);
+    CHECK(ApplyValue(*s.model, row, choices.back().value));
+    CHECK(s.store.values["native_max_height"] == "900");
+    CHECK(s.store.values["native_supersampling"] == "200");
+    // left goes to the list's last, right nowhere
+    CHECK(Stepped(*s.model, row, -1, s.lists) == "0|200");
+    CHECK_FALSE(Stepped(*s.model, row, 1, s.lists));
+    // Reset takes both back
+    CHECK(ResetRow(*s.model, row));
+    CHECK(s.Value("native_max_height") == "Window size");
+    CHECK_FALSE(RowChanged(*s.model, row));
+}
+
+TEST_CASE("Band and crowd detail is one row over its three settings") {
+    Screen s;
+    const Row row = s.Of("force_band_detail");
+    CHECK(s.Value("force_band_detail") == "Console");
+    CHECK(ApplyValue(*s.model, row, "true|true|true"));
+    for (const char* cvar : {"force_band_detail", "force_crowd_detail", "force_reflection_detail"}) {
+        CHECK(s.store.values[cvar] == "true");
+    }
+    CHECK(s.Value("force_band_detail") == "High");
+    s.store.values["force_band_detail"] = "false";
+    s.store.values["force_crowd_detail"] = "false";
+    // the last one alone still counts as a change, and as Custom
+    CHECK(s.Value("force_band_detail") == "Custom");
+    CHECK(RowChanged(*s.model, row));
+    CHECK(ResetRow(*s.model, row));
+    CHECK(s.store.values["force_reflection_detail"] == "false");
 }
 
 TEST_CASE("each kind of row shows its value as the screen words it") {
     Screen s;
     CHECK(s.Value("autosave") == "On");
     CHECK(s.Value("fast_start") == "Off");
-    CHECK(s.Value("native_view_msaa") == "Game's (2x)");
+    CHECK(s.Value("native_view_msaa") == "Console (2x)");
     CHECK(s.Value("disable_hair_shader") == "On");
-    CHECK(s.Value("audio_maxqframes") == "8 frames");
-    CHECK(s.Value("background_fps") == "Venue's own");
+    CHECK(s.Value("audio_maxqframes") == "8 blocks");
+    CHECK(s.Value("background_fps") == "Venue default");
     CHECK(s.Value("song_speed") == "1.00x");
     CHECK(s.Value("left_stick_deadzone_percentage") == "15%");
     CHECK(s.Value("midi_keys_base_note") == "48 (C3)");
@@ -296,7 +418,30 @@ TEST_CASE("online play: Test connection sits under the Rooms server, while it sh
     REQUIRE(server + 1 != online->rows.end());
     CHECK((server + 1)->kind == RowKind::kControl);
     CHECK((server + 1)->control == Control::kRoomsCheck);
-    CHECK((server + 1)->label == "Test connection");
+    CHECK((server + 1)->label == "Test Rooms connection");
+}
+
+TEST_CASE("GoCentral: Test GoCentral connection sits under its server, while it shows") {
+    Screen s;
+    const auto off = s.Rows(Category::kOnline);
+    const auto has_check = [](const Section* section) {
+        return section && std::ranges::any_of(section->rows, [](const Row& r) {
+            return r.kind == RowKind::kControl && r.control == Control::kGoCentralCheck;
+        });
+    };
+    CHECK_FALSE(has_check(Named(off, "GoCentral")));
+    s.store.values["gocentral"] = "true";
+    const auto rows = s.Rows(Category::kOnline);
+    const Section* gocentral = Named(rows, "GoCentral");
+    REQUIRE(gocentral);
+    const auto server = std::ranges::find_if(gocentral->rows, [](const Row& r) {
+        return r.setting && r.setting->cvar == "gocentral_address";
+    });
+    REQUIRE(server != gocentral->rows.end());
+    REQUIRE(server + 1 != gocentral->rows.end());
+    CHECK((server + 1)->kind == RowKind::kControl);
+    CHECK((server + 1)->control == Control::kGoCentralCheck);
+    CHECK((server + 1)->label == "Test GoCentral connection");
 }
 
 TEST_CASE("scrobbling: the Last.fm account says whose it is, and Check token sits under the token") {
@@ -343,7 +488,7 @@ TEST_CASE("a mic slot and a controller type's delay show theirs") {
 
     const Setting* lag = FindSetting(SettingTable(), "joypad_lag");
     const Row guitar{.kind = RowKind::kLagType, .setting = lag, .index = 0, .label = "Guitar"};
-    CHECK(ValueText(*s.model, guitar, s.lists) == "Game's own");
+    CHECK(ValueText(*s.model, guitar, s.lists) == "Default");
     CHECK_FALSE(RowChanged(*s.model, guitar));
     const auto first = Stepped(*s.model, guitar, 1, s.lists);
     REQUIRE(first);
@@ -353,15 +498,16 @@ TEST_CASE("a mic slot and a controller type's delay show theirs") {
     CHECK(ValueText(*s.model, guitar, s.lists) == "1 ms");
     CHECK(RowChanged(*s.model, guitar));
     CHECK(ResetRow(*s.model, guitar));
-    CHECK(ValueText(*s.model, guitar, s.lists) == "Game's own");
+    CHECK(ValueText(*s.model, guitar, s.lists) == "Default");
 }
 
 TEST_CASE("left and right change a value, and stop at its ends") {
     Screen s;
     const Row msaa = s.Of("native_view_msaa");
-    CHECK(Stepped(*s.model, msaa, 1, s.lists) == "4");
-    CHECK(Stepped(*s.model, msaa, -1, s.lists) == "1");
+    CHECK(Stepped(*s.model, msaa, 1, s.lists) == "2|true");
+    CHECK(Stepped(*s.model, msaa, -1, s.lists) == "1|true");
     s.store.values["native_view_msaa"] = "4";
+    s.store.values["native_fxaa"] = "true";
     CHECK_FALSE(Stepped(*s.model, msaa, 1, s.lists));
     CHECK(Stepped(*s.model, s.Of("fast_start"), 1, s.lists) == "true");
     CHECK_FALSE(Stepped(*s.model, s.Of("fast_start"), -1, s.lists));
@@ -386,9 +532,9 @@ TEST_CASE("a list's choices mark the current one and the default") {
     Screen s;
     s.store.values["native_view_msaa"] = "4";
     const auto choices = Choices(*s.model, s.Of("native_view_msaa"), s.lists);
-    REQUIRE(choices.size() == 3);
-    CHECK(choices[2].current);
-    CHECK(choices[1].is_default);
+    REQUIRE(choices.size() == 6);
+    CHECK(choices[4].current);
+    CHECK(choices[2].is_default);
     CHECK_FALSE(choices[0].current);
     // a value typed in that the list doesn't have is a choice of its own, current
     s.store.values["forced_venue"] = "arena_04";
@@ -396,6 +542,13 @@ TEST_CASE("a list's choices mark the current one and the default") {
     REQUIRE_FALSE(venues.empty());
     CHECK(venues.back().current);
     CHECK(venues.back().label == "arena_04");
+    // imported venue choices are hidden until imported, unless already chosen
+    CHECK(std::ranges::none_of(venues, [](const ChoiceItem& c) { return c.value == "rb1"; }));
+    s.store.values["forced_venue"] = "rb1";
+    const auto picked_rb1 = Choices(*s.model, s.Of("forced_venue"), s.lists);
+    CHECK(std::ranges::any_of(picked_rb1, [](const ChoiceItem& c) {
+        return c.value == "rb1" && c.current;
+    }));
     // monitors by name once they're listed
     s.lists.monitors.push_back({.name = "DELL U2720Q", .primary = true});
     s.lists.monitors.push_back({.name = "LG OLED"});
@@ -453,6 +606,15 @@ TEST_CASE("search finds rows in every category by label and description") {
     const auto crackle = SearchRows(*s.model, "crackles", RowOptions{});
     REQUIRE(crackle.size() == 1);
     CHECK(crackle[0].rows[0].label == "Audio buffer");
+    // a merged row by the names of all it sets
+    const auto merged = SearchRows(*s.model, "native_supersampling", RowOptions{});
+    REQUIRE(merged.size() == 1);
+    CHECK(merged[0].rows[0].label == "Render resolution");
+    // a page's rows too, under where they are
+    const auto page = SearchRows(*s.model, "Groovy_MiSTer core for", RowOptions{});
+    REQUIRE(page.size() == 1);
+    CHECK(page[0].name == "Display > CRT TV");
+    CHECK(page[0].rows[0].label == "Play on CRT TV");
     CHECK(SearchRows(*s.model, "", RowOptions{}).empty());
     CHECK(SearchRows(*s.model, "zzzz nothing", RowOptions{}).empty());
 }
@@ -504,28 +666,31 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
     CHECK(SearchRows(model, "gpu_debug", RowOptions{}).empty());
     CHECK(SearchRows(model, "debug layer", RowOptions{}).empty());
     CHECK(SearchRows(model, "bind_pause", RowOptions{.sdk_settings = true}).empty());
-    // band3's own generated rows still are
-    CHECK(SearchRows(model, "native_new_switch", RowOptions{}).size() == 1);
+    // nor are band3's internal ones, on their own page behind a warning
+    CHECK(SearchRows(model, "native_new_switch", RowOptions{}).empty());
+    const auto developer = CategoryRows(model, Category::kDeveloper, RowOptions{});
+    REQUIRE(developer.size() == 1);
+    CHECK(developer[0].name == "Logging");
 
     // Advanced ends with the way there, in the launcher and in game
     for (const Where where : {Where::kLauncher, Where::kInGame}) {
         const auto advanced = CategoryRows(model, Category::kAdvanced, RowOptions{.where = where, .sdk_settings = true});
-        // the table's own Advanced sections first (Folders, Controllers...),
-        // then the registry's Logging, then the way to the SDK's page
+        // the table's advanced rows by category, then the ways to the two pages
         REQUIRE(advanced.size() >= 2);
-        CHECK(advanced.front().name == "Folders");
-        CHECK(advanced[advanced.size() - 2].name == "Logging");
-        CHECK(advanced.back().name == "SDK");
-        REQUIRE(advanced.back().rows.size() == 1);
-        CHECK(advanced.back().rows[0].kind == RowKind::kControl);
-        CHECK(advanced.back().rows[0].control == Control::kSdkSettings);
-        CHECK(advanced.back().rows[0].label == "Every SDK setting");
+        CHECK(advanced.front().name == "Game");
+        CHECK(advanced.back().name == "More");
+        CHECK(Labels(advanced.back()) == std::vector<std::string>{"Developer settings", "SDK settings"});
+        for (const Row& row : advanced.back().rows) {
+            CHECK(row.kind == RowKind::kControl);
+            CHECK(row.control == Control::kPage);
+        }
         // and B from the page goes back to that row
         int before = 0;
         for (size_t i = 0; i + 1 < advanced.size(); i++) before += int(advanced[i].rows.size());
-        CHECK(RowIndexOf(advanced, Control::kSdkSettings) == before);
+        CHECK(PageRowIndex(advanced, Category::kDeveloper) == before);
+        CHECK(PageRowIndex(advanced, Category::kSdk) == before + 1);
     }
-    CHECK(RowIndexOf(page, Control::kSdkSettings) == -1);
+    CHECK(PageRowIndex(page, Category::kSdk) == -1);
 
     // without the emulated GPU's own settings (rexglue v0.11 has them only
     // while its driver draws), the page's gpu section says when they're
@@ -534,7 +699,7 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
         const auto rows = CategoryRows(model, Category::kSdk, RowOptions{.where = where});
         REQUIRE(rows.size() == 2);
         REQUIRE(rows[0].note);
-        CHECK(rows[0].note->find("emulated GPU") != std::string::npos);
+        CHECK(rows[0].note->find("Emulated GPU") != std::string::npos);
         CHECK(rows[0].note->find("Renderer") != std::string::npos);
     }
 }
@@ -581,26 +746,35 @@ TEST_CASE("a page without the SDK's gpu settings gets a gpu section saying when 
         CHECK(page[1].name == kGpuSection);
         CHECK(page[1].rows.empty());
         REQUIRE(page[1].note);
-        CHECK(page[1].note->find("emulated GPU") != std::string::npos);
+        CHECK(page[1].note->find("Emulated GPU") != std::string::npos);
         CHECK(page[2].name == "kernel");
     }
 }
 
-TEST_CASE("the category list has the SDK page after Advanced only while it's open") {
+TEST_CASE("the category list has a page under its parent only while it's open") {
     const int n = int(Categories().size());
     REQUIRE(Categories().back() == Category::kAdvanced);
-    CHECK(CategoryListCount(Category::kGame) == n);
-    CHECK(CategoryListCount(Category::kAdvanced) == n);
-    CHECK(CategoryListCount(Category::kSdk) == n + 1);
-    CHECK(CategoryListIndex(Category::kGame) == 0);
-    CHECK(CategoryListIndex(Category::kAdvanced) == n - 1);
-    CHECK(CategoryListIndex(Category::kSdk) == n);
-    for (int i = 0; i < n; i++) CHECK(CategoryListEntry(i) == Categories()[size_t(i)]);
-    CHECK(CategoryListEntry(n) == Category::kSdk);
-    // up from the page is Advanced; LB and RB step through it as any entry
-    CHECK(CategoryListEntry(CategoryListIndex(Category::kSdk) - 1) == Category::kAdvanced);
-    // shown again (after Play or Rooms) it's Advanced: only the warning leads there
-    CHECK(CategoryOnShow(Category::kSdk) == Category::kAdvanced);
+    for (const Category open : Categories()) {
+        CHECK(CategoryListCount(open) == n);
+        for (int i = 0; i < n; i++) CHECK(CategoryListEntry(open, i) == Categories()[size_t(i)]);
+        CHECK(Categories()[size_t(CategoryListIndex(open))] == open);
+    }
+    for (const SettingsPage& page : SettingsPages()) {
+        INFO(page.label);
+        CHECK(CategoryListCount(page.page) == n + 1);
+        const int at = CategoryListIndex(page.page);
+        CHECK(CategoryListEntry(page.page, at) == page.page);
+        // up from it is its parent; the others keep their order around it
+        CHECK(CategoryListEntry(page.page, at - 1) == page.parent);
+        std::vector<Category> others;
+        for (int i = 0; i <= n; i++) {
+            if (i != at) others.push_back(CategoryListEntry(page.page, i));
+        }
+        CHECK(std::ranges::equal(others, Categories()));
+        // shown again (after Play or Rooms), one behind a warning is its
+        // parent: only the warning leads there
+        CHECK(CategoryOnShow(page.page) == (page.Warns() ? page.parent : page.page));
+    }
     for (const Category c : Categories()) CHECK(CategoryOnShow(c) == c);
 }
 
@@ -648,6 +822,17 @@ TEST_CASE("Content Import shows Add a copy, per-game sections, and Import all") 
     CHECK(filled[1].rows[1].index == 0);
     CHECK(filled[2].rows[0].index == ((1 << 8) | 0));
     CHECK(filled[2].rows[1].index == 1);
+
+    // Clone Hero and YARG songs: last, its status the section's note
+    opts.clonehero_status = "3 found, 2 converted, 1 left out.";
+    const auto with_ch = CategoryRows(model, Category::kImport, opts);
+    REQUIRE(with_ch.size() == 4);
+    CHECK(with_ch[3].name == "Clone Hero and YARG songs");
+    CHECK(with_ch[3].note == "3 found, 2 converted, 1 left out.");
+    REQUIRE(with_ch[3].rows.size() == 3);
+    CHECK(with_ch[3].rows[0].control == Control::kCloneHeroSongs);
+    CHECK(with_ch[3].rows[1].control == Control::kCloneHeroPause);
+    CHECK(with_ch[3].rows[2].control == Control::kCloneHeroRebuild);
 }
 
 TEST_CASE("a key bind says which other binds have its key, by the key, not its name") {
@@ -704,6 +889,7 @@ TEST_CASE("controller keys are lists of chords that say which binds share each")
     for (const Setting& s : table) env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
     store.values = {{"bind_pause_menu", "Escape"},
                     {"bind_instrument_lab", "F6"},
+                    {"mnk_mode", "true"},
                     {"keybind_a", "Semicolon,Space"},
                     {"keybind_dpad_up", "Shift+Up"},
                     {"keybind_rstick_up", "Up"}};
@@ -713,15 +899,25 @@ TEST_CASE("controller keys are lists of chords that say which binds share each")
     const Setting& rup_row = *model.Find("keybind_rstick_up");
     const Setting& lab_row = *model.Find("bind_instrument_lab");
 
-    // on their own section, spaced out, and A waits for a chord (no list, no typing)
-    // (the gpu section between them, by name whatever the case, is the note
-    // that the emulated GPU's settings aren't listed)
-    const auto page = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
-    REQUIRE(page.size() == 3);
-    CHECK(page[0].name == "Controller keys");
-    CHECK(page[1].name == kGpuSection);
-    CHECK(page[1].rows.empty());
-    CHECK(page[2].name == "Keys");
+    // band3's binds are the SDK page's; the controller's are the Keyboard keys
+    // page's, and only while the keyboard plays
+    const auto sdk = CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame});
+    // (the gpu section before it, by name whatever the case, is the note that
+    // the emulated GPU's settings aren't listed)
+    REQUIRE(sdk.size() == 2);
+    CHECK(sdk[0].name == kGpuSection);
+    CHECK(sdk[0].rows.empty());
+    CHECK(sdk[1].name == "Keys");
+    const auto keyboard = [&] {
+        return CategoryRows(model, Category::kKeyboardKeys, RowOptions{.where = Where::kInGame});
+    };
+    store.values["mnk_mode"] = "false";
+    CHECK(keyboard().empty());
+    store.values["mnk_mode"] = "true";
+    const std::vector<Section> page = keyboard();
+    REQUIRE(page.size() == 2);
+    CHECK(page[0].rows.size() + page[1].rows.size() == 25);
+    // spaced out, and A waits for a chord (no list, no typing)
     const Row& key = page[0].rows[0];
     REQUIRE(key.setting->cvar == "keybind_a");
     CHECK(key.setting->widget == Widget::kKeyList);
@@ -783,8 +979,8 @@ TEST_CASE("long lists open beside their row; short ones step") {
 
 TEST_CASE("the lights' tries carry their note") {
     Screen s;
-    const auto sections = s.Rows(Category::kLights);
-    const auto it = std::ranges::find(sections, std::string("Try the lights"), &Section::name);
+    const auto sections = s.Rows(Category::kLightsTest);
+    const auto it = std::ranges::find(sections, std::string("Test lights"), &Section::name);
     REQUIRE(it != sections.end());
     CHECK(it->note);
 }
@@ -822,14 +1018,14 @@ TEST_CASE("the controllers left out: a list of the connected ones, each picked t
     const auto choices = Choices(*s.model, row, s.lists);
     REQUIRE(choices.size() == 4);
     // the Deck setting's: picking it changes nothing here
-    CHECK(choices[0].label == "Steam Deck - Left out (Deck's controls)");
+    CHECK(choices[0].label == "Steam Deck - Ignored (Deck controls)");
     CHECK(choices[0].value == "Guitar|33;Drums|44");
     CHECK(choices[1].label == "Xbox Series X Controller - Player 1");
     CHECK(choices[1].value == "Guitar|33;Drums|44;Xbox Series X Controller|22");
-    CHECK(choices[2].label == "Guitar - Left out");
+    CHECK(choices[2].label == "Guitar - Ignored");
     CHECK(choices[2].value == "Drums|44");
     // one left out that isn't connected, to bring back
-    CHECK(choices[3].label == "Drums (not connected) - Left out");
+    CHECK(choices[3].label == "Drums (not connected) - Ignored");
     CHECK(choices[3].value == "Guitar|33");
     CHECK(std::ranges::none_of(choices, &ChoiceItem::current));
 
@@ -858,7 +1054,7 @@ TEST_CASE("each MIDI driver's first port passes over the ports those starting be
     s.store.values["midi_drums_device"] = "Keystation";
     CHECK(first("midi_guitar_device") == "First port (TD-17)");
     // the pedal reads the guitar's port unless it's given one
-    CHECK(first("midi_guitar_overdrive_device") == "The guitar's port");
+    CHECK(first("midi_guitar_overdrive_device") == "Same as guitar");
 }
 
 TEST_CASE("with no controllers and none left out, the list says so") {

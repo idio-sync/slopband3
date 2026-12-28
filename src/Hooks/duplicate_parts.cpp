@@ -21,6 +21,7 @@
 #include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Net/online_hooks.h"
 #include "src/settings.h"
 
 // Several players on one part (duplicate_parts): two guitarists, two drummers.
@@ -43,9 +44,10 @@ constexpr uint32_t kTheMetaPerformer = 0x82DFE954;  // MetaPerformer* (MetaPerfo
 constexpr uint32_t kTheNetSession = 0x82CBFAF8;     // NetSession*
 // GameMode: mMode (Symbol) +28
 constexpr uint32_t kGameModeMode = 28;
-// NetSession: mState +104 (3-6 joining or in an online game), mOnlineEnabled +108
+// NetSession: mState +104 (3-6 joining or in an online game)
 constexpr uint32_t kNetSessionState = 104;
-constexpr uint32_t kNetSessionOnlineEnabled = 108;
+constexpr uint32_t kTheBandUserMgr = 0x82E023B8;  // BandUserMgr*
+constexpr int kSlots = 4;
 
 uint8_t* GuestBase() { return band3::sdk::Membase(); }
 
@@ -55,13 +57,15 @@ uint32_t Load32(uint8_t* base, uint32_t addr) { return REX_LOAD_U32(addr); }
 // are on one part whatever the setting says (head_to_head.cpp)
 bool SharingOn() { return REXCVAR_GET(duplicate_parts) || band3::head_to_head::Active(); }
 
-// the band is online, or can be joined online (NetSession::IsLocal's tests): its
-// peers build their own tracks and would fail a doubled part's song
+// the band is joining or in an online game: its peers build their own tracks
+// and would fail a doubled part's song. A band that can merely be joined online
+// (signed in, mOnlineEnabled) still shares parts: a join while a part is shared
+// is turned away instead (RefuseOnlineJoin).
 bool Online(uint8_t* base) {
     const uint32_t session = Load32(base, kTheNetSession);
     if (!session) return false;
     const int32_t state = static_cast<int32_t>(Load32(base, session + kNetSessionState));
-    return (state >= 3 && state <= 6) || REX_LOAD_U8(session + kNetSessionOnlineEnabled) != 0;
+    return state >= 3 && state <= 6;
 }
 
 // players may join with any instrument in any slot
@@ -445,6 +449,234 @@ extern "C" REX_FUNC(PlayerTrackConfigList__TrackNumOfExactType) {
     }
 }
 
+// Joining mid-song (prototype) ------------------------------------------------
+//
+// A player who joins a song in progress is given a track by Game::AddPlayer:
+// PlayerTrackConfigList::ProcessConfig (by user guid) hands their new config the
+// first free track of its type, then SongData::UpdatePlayerTrackConfigList sets
+// each track's difficulty. Tracks are cloned at load only, so a part someone
+// already plays had none free, and the joiner was put on the first player's own
+// track: one track's difficulty, overdrive and stars for both, the difficulty
+// picked last, so the first player's notes no longer matched their inputs.
+//
+// So before the track is handed out, a joiner who'd find none free gets a clone
+// of the part's first track, made as at load (CloneTrack), its notes reset for
+// a player starting now; the config list gets the track (its type, not taken).
+// Once ProcessConfig has handed it out, SongData::SetUpTrackDifficulties gives
+// it the joiner's difficulty, and PostLoadTrack registers it as PostLoad does
+// each track (the beat matchers, its phrases), which reads that difficulty.
+
+extern "C" void __imp__PlayerTrackConfigList__ProcessConfig_8276FB98(PPCContext& ctx,
+                                                                     uint8_t* base);
+REX_EXTERN(PlayerTrackConfigList__GetConfigByUserGuid);
+REX_EXTERN(SongData__PostLoadTrack);
+REX_EXTERN(SongData__SetUpTrackDifficulties);
+// vector<4-byte>::push_back(const T&)
+REX_EXTERN(stlpmtx_std__vector_ChatReceiver_Ptr_stlpmtx_std_StlNodeAlloc_ChatReceiver_Ptr__push_back);
+
+namespace {
+constexpr uint32_t kTheSongDBJoin = 0x82E023F8;  // SongDB*: its SongData* +4
+constexpr uint32_t kSongDBSongDataJoin = 4;
+// PlayerTrackConfigList's per-track vectors (begin, end, capacity), Process
+// makes one entry each per track: +0 and +12 (0 until handed out), the track
+// types +24, taken (int) +36
+constexpr uint32_t kConfigListPerTrack[] = {0, 12, kTrackTypesBegin, 36};
+constexpr uint32_t kTrackTaken = 36;
+// GameGemDB's lists
+constexpr uint32_t kGemDBLists = 0;
+
+// the first track of `type` (or its fallback) in `list` not taken, or -1
+int32_t FreeConfigTrack(uint8_t* base, uint32_t list, int32_t type) {
+    const uint32_t begin = Load32(base, list + kTrackTypesBegin);
+    const uint32_t count = (Load32(base, list + kTrackTypesEnd) - begin) / 4;
+    const uint32_t taken = Load32(base, list + kTrackTaken);
+    for (const int32_t t : {type, FallbackType(type)}) {
+        if (t < 0) continue;
+        for (uint32_t i = 0; i < count; i++) {
+            if (static_cast<int32_t>(Load32(base, begin + i * 4)) == t &&
+                !Load32(base, taken + i * 4)) {
+                return static_cast<int32_t>(i);
+            }
+        }
+    }
+    return -1;
+}
+
+void PushBack(PPCContext& ctx, uint8_t* base, uint32_t vector, uint32_t value) {
+    const uint32_t node = ctx.r1.u32 - 0x300;
+    REX_STORE_U32(node, value);
+    PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+    call.r3.u64 = vector;
+    call.r4.u64 = node;
+    stlpmtx_std__vector_ChatReceiver_Ptr_stlpmtx_std_StlNodeAlloc_ChatReceiver_Ptr__push_back(call,
+                                                                                            base);
+}
+
+// gives the joining player whose config is `list`'s for `guid` a clone of their
+// part's track when none is free; false when it doesn't
+bool CloneTrackForJoiner(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t guid) {
+    PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+    call.r3.u64 = list;
+    call.r4.u64 = guid;
+    PlayerTrackConfigList__GetConfigByUserGuid(call, base);
+    const uint32_t config = call.r3.u32;
+    if (!config) return false;
+    const int32_t type = static_cast<int32_t>(Load32(base, config + kConfigType));
+    if (type < 0 || type >= kTrackNone || type == static_cast<int32_t>(kTrackVocals)) return false;
+    if (FreeConfigTrack(base, list, type) >= 0) return false;  // as the game would
+
+    const uint32_t song_db = Load32(base, kTheSongDBJoin);
+    const uint32_t song_data = song_db ? Load32(base, song_db + kSongDBSongDataJoin) : 0;
+    if (!song_data) return false;
+    std::vector<int32_t> types;
+    const uint32_t infos_end = Load32(base, song_data + kSongDataTrackInfos + 4);
+    for (uint32_t i = Load32(base, song_data + kSongDataTrackInfos); i < infos_end; i += 4) {
+        types.push_back(static_cast<int32_t>(Load32(base, Load32(base, i) + kTrackInfoType)));
+    }
+    const uint32_t list_tracks =
+        (Load32(base, list + kTrackTypesEnd) - Load32(base, list + kTrackTypesBegin)) / 4;
+    if (list_tracks != types.size()) {
+        REXLOG_WARN("duplicate_parts: a player joining mid-song: the song has {} tracks, its "
+                    "players' list {}; no clone",
+                    types.size(), list_tracks);
+        return false;
+    }
+    int32_t source = FirstTrack(types, type);
+    if (source < 0 && FallbackType(type) >= 0) source = FirstTrack(types, FallbackType(type));
+    if (source < 0) return false;
+    if (types.size() >= kMaxTracks) {
+        REXLOG_WARN("duplicate_parts: the song has {} tracks, so a player joining mid-song "
+                    "shares track {}",
+                    types.size(), source);
+        return false;
+    }
+
+    std::vector<OwnObject> own;
+    const uint32_t clone = CloneTrack(ctx, base, song_data, source, own);
+    // the clone's notes start unplayed, as a joiner's own track's would be
+    const uint32_t db = VectorAt(base, song_data, kSongDataGemDBs, clone);
+    const uint32_t lists = (Load32(base, db + kGemDBLists + 4) - Load32(base, db + kGemDBLists)) / 4;
+    for (uint32_t d = 0; d < lists; d++) {
+        call = CallContext(ctx.r1.u32, ctx.r13);
+        call.r3.u64 = VectorAt(base, db, kGemDBLists, d);
+        GameGemList__Reset(call, base);
+    }
+    for (const uint32_t vector : kConfigListPerTrack) {
+        PushBack(ctx, base, list + vector,
+                 vector == kTrackTypesBegin ? static_cast<uint32_t>(types[source]) : 0);
+    }
+
+    {
+        std::lock_guard lock(g_mutex);
+        auto& objects = g_own_objects[song_data];
+        objects.insert(objects.end(), own.begin(), own.end());
+        PartAudio& audio = g_part_audio[song_data];
+        while (audio.source.size() < clone) {
+            audio.source.push_back(static_cast<uint32_t>(audio.source.size()));
+        }
+        audio.source.push_back(static_cast<uint32_t>(source));
+        audio.failing.resize(audio.source.size(), 0);
+        audio.left.resize(audio.source.size(), 0);
+    }
+    g_shared_part = true;
+    REXLOG_INFO("duplicate_parts: a player joining mid-song plays track {}, a clone of track {} "
+                "(type {})",
+                clone, source, types[source]);
+    return true;
+}
+
+// PhraseAnalyzer (SongData +200): its overdrive phrases (PhraseData, 8 bytes:
+// tracks mask (16 bits) +2) +8 begin, +12 end; its raw phrases (24 bytes: track
+// +0, start tick +8, phrase id +20, -1 until Analyze) +20 begin, +24 end
+constexpr uint32_t kSongDataAnalyzer = 200;
+constexpr uint32_t kAnalyzerPhrasesBegin = 8;
+constexpr uint32_t kPhraseDataSize = 8;
+constexpr uint32_t kPhraseDataTracks = 2;
+constexpr uint32_t kAnalyzerRawBegin = 20;
+constexpr uint32_t kRawSize = 24;
+constexpr uint32_t kRawTrack = 0;
+constexpr uint32_t kRawStart = 8;
+constexpr uint32_t kRawId = 20;
+
+// PhraseAnalyzer::Analyze ran at load, before the clone: PostLoadTrack added
+// the clone's raw phrases unnumbered. Running Analyze again would number every
+// phrase afresh under the players already playing them, so the clone's phrases
+// are given what Analyze gives a clone at load: its source's phrase at the same
+// tick, and a place in each of those phrases' tracks.
+void JoinPhrases(uint8_t* base, uint32_t song_data, uint32_t clone) {
+    const uint32_t analyzer = Load32(base, song_data + kSongDataAnalyzer);
+    if (!analyzer) return;
+    uint32_t source = clone;
+    {
+        std::lock_guard lock(g_mutex);
+        if (const auto it = g_part_audio.find(song_data);
+            it != g_part_audio.end() && clone < it->second.source.size()) {
+            source = it->second.source[clone];
+        }
+    }
+    if (source == clone) return;
+    const uint32_t raw_begin = Load32(base, analyzer + kAnalyzerRawBegin);
+    const uint32_t raw_end = Load32(base, analyzer + kAnalyzerRawBegin + 4);
+    int numbered = 0;
+    int unnumbered = 0;
+    for (uint32_t r = raw_begin; r < raw_end; r += kRawSize) {
+        if (Load32(base, r + kRawTrack) != clone ||
+            static_cast<int32_t>(Load32(base, r + kRawId)) != -1) {
+            continue;
+        }
+        const uint32_t start = Load32(base, r + kRawStart);
+        bool found = false;
+        for (uint32_t s = raw_begin; s < raw_end; s += kRawSize) {
+            if (Load32(base, s + kRawTrack) == source && Load32(base, s + kRawStart) == start) {
+                REX_STORE_U32(r + kRawId, Load32(base, s + kRawId));
+                found = true;
+                break;
+            }
+        }
+        found ? numbered++ : unnumbered++;
+    }
+    const uint16_t source_bit = static_cast<uint16_t>(1u << source);
+    const uint16_t clone_bit = static_cast<uint16_t>(1u << clone);
+    int phrases = 0;
+    const uint32_t end = Load32(base, analyzer + kAnalyzerPhrasesBegin + 4);
+    for (uint32_t p = Load32(base, analyzer + kAnalyzerPhrasesBegin); p < end; p += kPhraseDataSize) {
+        const uint16_t tracks = REX_LOAD_U16(p + kPhraseDataTracks);
+        if (!(tracks & source_bit)) continue;
+        REX_STORE_U16(p + kPhraseDataTracks, tracks | clone_bit);
+        phrases++;
+    }
+    REXLOG_INFO("duplicate_parts: track {} joins {} overdrive phrases of track {} ({} raw phrases "
+                "numbered, {} without a match)",
+                clone, phrases, source, numbered, unnumbered);
+}
+
+// once the joiner has the clone (and the list its difficulty): the tracks'
+// difficulties, then the clone registered as PostLoad registers each track
+void RegisterClone(PPCContext& ctx, uint8_t* base, uint32_t list) {
+    const uint32_t song_data = Load32(base, Load32(base, kTheSongDBJoin) + kSongDBSongDataJoin);
+    const uint32_t clone = (Load32(base, song_data + kSongDataTrackInfos + 4) -
+                            Load32(base, song_data + kSongDataTrackInfos)) / 4 - 1;
+    PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+    call.r3.u64 = song_data;
+    call.r4.u64 = list;
+    SongData__SetUpTrackDifficulties(call, base);
+    call = CallContext(ctx.r1.u32, ctx.r13);
+    call.r3.u64 = song_data;
+    call.r4.u64 = clone;
+    SongData__PostLoadTrack(call, base);
+    JoinPhrases(base, song_data, clone);
+}
+}  // namespace
+
+// PlayerTrackConfigList::ProcessConfig(const UserGuid&), from Game::AddPlayer:
+// a player joining a song in progress gets their track
+extern "C" REX_FUNC(PlayerTrackConfigList__ProcessConfig_8276FB98) {
+    const uint32_t list = ctx.r3.u32;
+    const bool cloned = SharingOn() && CloneTrackForJoiner(ctx, base, list, ctx.r4.u32);
+    __imp__PlayerTrackConfigList__ProcessConfig_8276FB98(ctx, base);
+    if (cloned) RegisterClone(ctx, base, list);
+}
+
 // The strikeline (smasher plate): GemTrackResourceManager's pool has one per
 // instrument (InitSmasherPlates), each its own .milo, and a track takes one
 // (GemTrackDir::SetupSmasherPlate) for its frets' smash and flame animations. A
@@ -782,6 +1014,29 @@ bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
 
 bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
 
+REX_EXTERN(BandUserMgr__GetUserFromSlot);
+
+bool band3::duplicate_parts::RefuseOnlineJoin(PPCContext& ctx, uint8_t* base) {
+    if (band3::head_to_head::Active()) return true;
+    if (!REXCVAR_GET(duplicate_parts)) return false;
+    const uint32_t mgr = Load32(base, kTheBandUserMgr);
+    if (!mgr) return false;
+    std::vector<uint32_t> parts;
+    for (int slot = 0; slot < kSlots; slot++) {
+        PPCContext call = CallContext(ctx.r1.u32, ctx.r13);
+        call.r3.u64 = mgr;
+        call.r4.u64 = static_cast<uint32_t>(slot);
+        BandUserMgr__GetUserFromSlot(call, base);
+        const uint32_t user = call.r3.u32;
+        if (!user) continue;
+        const uint32_t type = Load32(base, user + kBandUserTrackType);
+        if (type == kTrackVocals || type >= static_cast<uint32_t>(kTrackNone)) continue;
+        if (std::find(parts.begin(), parts.end(), type) != parts.end()) return true;
+        parts.push_back(type);
+    }
+    return false;
+}
+
 extern "C" void __imp__MetaPerformer__CanUpdateScoreLeaderboards(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__BandProfile__UpdatePerformanceData(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__AccomplishmentManager__HandlePreSongCompleted(PPCContext& ctx, uint8_t* base);
@@ -798,6 +1053,8 @@ extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
         return;
     }
     __imp__MetaPerformer__CanUpdateScoreLeaderboards(ctx, base);
+    // the scores go up: the song's name goes to the GoCentral server's status page too
+    if (ctx.r3.u32 & 0xFF) band3::online::ScoresUploading();
 }
 
 // BandProfile::UpdatePerformanceData: each player's and the band's stats for the
@@ -1207,25 +1464,56 @@ void CreateCallback(PPCContext& ctx, uint8_t* base, uint32_t array) {
                 key);
 }
 
-// {$player add_sink fc_<instrument>_callback ...}: a later player's own callback
+// a later player's own callback symbol, when `name` is its instrument's shared
+// fc_<instrument>_callback, or 0
+uint32_t OwnCallback(uint32_t r1, const PPCRegister& r13, uint8_t* base, uint32_t player,
+                     std::string_view name) {
+    const auto it = g_dx_later.find(player);
+    if (it == g_dx_later.end() || name != "fc_" + it->second.instrument + "_callback") return 0;
+    return SymbolOf(r1, r13, base, "fc_" + it->second.key + "_callback");
+}
+
+// {$player add_sink fc_<instrument>_callback ...}, or since Deluxe's c64c3c7
+// (in r1774) {$player add_sink {sprint "fc_" {$player instrument} "_callback"}
+// ...}: a later player's own callback
 bool AddSink(PPCContext& ctx, uint8_t* base, uint32_t array) {
     const uint32_t nodes = Load32(base, array);
+    const uint32_t sink_type = Load32(base, nodes + 2 * kNodeSize + 4);
     if (Load32(base, nodes + 4) != band3::kDataVar ||
-        Load32(base, nodes + 2 * kNodeSize + 4) != band3::kDataSymbol) {
+        (sink_type != band3::kDataSymbol && sink_type != band3::kDataCommand)) {
         return false;
     }
     const Node who = Evaluate(ctx.r1.u32, ctx.r13, base, array, 0);
-    if (who.type != band3::kDataObject) return false;
-    const auto it = g_dx_later.find(who.value);
-    if (it == g_dx_later.end()) return false;
-    if (GuestText(base, Load32(base, nodes + 2 * kNodeSize)) !=
-        "fc_" + it->second.instrument + "_callback") {
-        return false;
-    }
-    const uint32_t own = SymbolOf(ctx.r1.u32, ctx.r13, base, "fc_" + it->second.key + "_callback");
+    if (who.type != band3::kDataObject || !g_dx_later.contains(who.value)) return false;
+    const std::string sink = NodeText(base, Evaluate(ctx.r1.u32, ctx.r13, base, array, 2));
+    const uint32_t own = OwnCallback(ctx.r1.u32, ctx.r13, base, who.value, sink);
     if (!own) return false;
     RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 2, own);
+    REXLOG_INFO("duplicate_parts: {} added in place of {}", GuestText(base, own), sink);
     return true;
+}
+
+// {$cb ...} where $cb names fc_<instrument>_callback, as Deluxe's
+// dx_reset_dropped_in_player has it for a player who drops in: a later
+// player's own callback
+bool CallbackByVariable(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    const std::string name = NodeText(base, Evaluate(ctx.r1.u32, ctx.r13, base, array, 0));
+    if (!name.starts_with("fc_") || !name.ends_with("_callback")) return false;
+    const uint32_t player = ScriptPlayer(ctx.r1.u32, ctx.r13, base);
+    const uint32_t own = OwnCallback(ctx.r1.u32, ctx.r13, base, player, name);
+    if (!own) return false;
+    RunWithSymbol<__imp__DataArray__Execute>(ctx, base, array, 0, own);
+    REXLOG_DEBUG("duplicate_parts: {} in place of {}", GuestText(base, own), name);
+    return true;
+}
+
+// whether {dx_add_player_sinks [all]} adds every player's sinks afresh: Deluxe
+// before c64c3c7 (in r1774) had no argument, and since passes FALSE when it
+// only adds the players who dropped in mid-song
+bool AddsAllSinks(PPCContext& ctx, uint8_t* base, uint32_t array) {
+    if (ArraySize(base, array) < 2) return true;
+    const Node all = Evaluate(ctx.r1.u32, ctx.r13, base, array, 1);
+    return !(all.type == band3::kDataInt && all.value == 0);
 }
 
 // {var name} and {set_var name value}: a later player's variable by its key
@@ -1270,10 +1558,14 @@ bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
         if (!g_dx.ready) PrepareDeluxeSymbols(ctx, base);
         const uint32_t first = Load32(base, nodes);
         if (first == g_dx.add_player_sinks) {
-            // a song's players (or the song's again, after someone joins)
-            g_dx_first.clear();
-            g_dx_later.clear();
-            g_dx_callbacks.clear();
+            // a song's players (or the song's again, after someone joins
+            // before it starts); players dropping in mid-song are added to
+            // those already counted
+            if (AddsAllSinks(ctx, base, array)) {
+                g_dx_first.clear();
+                g_dx_later.clear();
+                g_dx_callbacks.clear();
+            }
             return false;
         }
         if (first == g_dx.create_callback && size >= 4) {
@@ -1282,12 +1574,12 @@ bool band3::duplicate_parts::RunDeluxeCommand(PPCContext& ctx, uint8_t* base) {
         }
         return false;
     }
-    if (size >= 3 && !g_dx_later.empty() &&
-        Load32(base, nodes + kNodeSize + 4) == band3::kDataSymbol &&
+    if (g_dx_later.empty() || size < 2 || Load32(base, nodes + 4) != band3::kDataVar) return false;
+    if (size >= 3 && Load32(base, nodes + kNodeSize + 4) == band3::kDataSymbol &&
         Load32(base, nodes + kNodeSize) == g_dx.add_sink) {
         return AddSink(ctx, base, array);
     }
-    return false;
+    return CallbackByVariable(ctx, base, array);
 }
 
 extern "C" REX_FUNC(DataVar) { KeyedVariable<__imp__DataVar>(ctx, base, false); }

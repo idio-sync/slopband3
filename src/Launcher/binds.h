@@ -28,6 +28,10 @@ void Unregister(std::string_view setting);
 // its key does); false for no such bind. Any thread.
 bool Press(std::string_view setting);
 
+// ImGui's frame as the dialogs last drew, for key code outside a frame
+// (launcher::KeyCaptureActive takes it). Any thread.
+int Frame();
+
 // Runs `fn` in the dialogs' next draw, inside a frame's build: ImGui's context
 // is current and no overlay render can overlap it (whichever GPU renders them),
 // and a dialog may be closed there (not its own). False before Start or after

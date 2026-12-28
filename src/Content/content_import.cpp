@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::array<std::string_view, 9> kLayerOrder = {"rb2", "rb1", "bh", "ghwor", "gh5", "ghwt", "gha", "gh3", "gh2"};
+constexpr std::array<std::string_view, 11> kLayerOrder = {"rb2", "rb1", "bh", "ghwor", "gh5", "ghvh", "ghm", "ghwt", "gha", "gh3", "gh2"};
 constexpr size_t kMaxSongsDta = size_t{16} << 20;
 
 std::string LowerAscii(std::string_view s) {
@@ -811,9 +811,15 @@ std::optional<RunnerEvent> ParseRunnerLine(std::string_view line) {
     ev.recipe_version = int(obj["recipe_version"].Number(0));
     ev.item = obj["item"].Text();
     if (obj["skipped"].IsString()) ev.skipped_reason = obj["skipped"].Text();
+    if (obj["skipped_reason"].IsString()) ev.skipped_reason = obj["skipped_reason"].Text();
     ev.error = obj["error"].Text();
     ev.rb3_fingerprint = obj["rb3_fingerprint"].Text();
     ev.rb2_fingerprint = obj["rb2_fingerprint"].Text();
+    ev.package = obj["package"].Text();
+    ev.shortname = obj["shortname"].Text();
+    ev.song_id = int64_t(obj["song_id"].Number(0));
+    ev.name = obj["name"].Text();
+    ev.artist = obj["artist"].Text();
 
     if (obj["copy"].IsObject()) ev.copy = ParseCopyObject(obj["copy"]);
     if (obj["copies"].IsArray()) {

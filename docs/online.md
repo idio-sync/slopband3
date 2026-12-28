@@ -25,7 +25,7 @@ Xbox LIVE**, **Xbox LIVE Options** and **Find Xbox LIVE Players** are **Play Onl
 
 **Playing:**
 
-1. The host leaves **Game to join** (`liveless_connect`) at `127.0.0.1`. Each joining player
+1. The host leaves **Host address** (`liveless_connect`) at `127.0.0.1`. Each joining player
    sets it to the host's address: the local one on the same network, the public one over the
    internet. To join by code instead, use [Liveless Rooms](#liveless-rooms-joining-by-code).
 2. Everyone presses Start for the overshell, picks **Play Online**, backs out, then
@@ -40,7 +40,7 @@ two band3s on one PC can play each other.
 
 ### Port mapping
 
-With **Open the port on the router** (`liveless_port_mapping`, on by default), band3 asks the
+With **Auto-open router port (UPnP)** (`liveless_port_mapping`, on by default), band3 asks the
 router to forward UDP 9103 to this PC, as RB3Enhanced does, but only while the game is online
 (from **Play Online** until you leave online or close band3). While the port is open,
 anyone on the internet can send packets to the game's 2010 network code, so band3 keeps it
@@ -51,7 +51,7 @@ works: [internals](dev/integrations-internals.md#port-mapping).
 
 - If the router or network came up after band3 started, leave online and go online again, or
   restart band3.
-- If the router won't map it, forward UDP 9103 to this PC by hand and set **Your address**
+- If the router won't map it, forward UDP 9103 to this PC by hand and set **Public address**
   (`liveless_external_ip`) to your public IP.
 - A router can forward a port to only one PC, so two PCs behind one router can't both use 9103.
 - A router behind another router (it has a private address such as 192.168.x or 100.64-127.x)
@@ -74,7 +74,7 @@ joining each other needs the same server. As with [GoCentral](#gocentral-rock-ce
 RBEnhanced before using theirs. The server knows you by your name alone, so band3 won't log
 in while it's blank or "User".
 
-**Test connection**, under **Rooms server** in Settings > Online, connects to the server as
+**Test Rooms connection**, under **Rooms server** in Settings > Online, connects to the server as
 it's typed (saved or not, and without logging in or restarting) and shows your ping to it,
 then, for a band3-rooms 0.3.0 or later, its version: `34 ms, v0.3.0`. Select the row for the
 details: the round trips it timed, or why it couldn't connect. Another Rooms server (RBEnhanced's,
@@ -158,7 +158,7 @@ joins its band, through [Liveless](#liveless-online-play) as any other join does
 
 **Setup:** turn on **Play online** (`liveless`) on every PC, name player 1's
 [profile](settings.md#profiles) (the name others see in the list), then restart. **Rooms**
-can stay off. **Show this game on the LAN** (`lan_play_announce`) is on by default.
+can stay off. **Show game on LAN** (`lan_play_announce`) is on by default.
 
 **Hosting:** take your game online (**Play Online** in the overshell, or **LAN Play** in the
 pause menu) and
@@ -168,7 +168,7 @@ your game once a second, under player 1's name. You don't have to pick Find Onli
 It stops while a song plays, once your band is full, and while your game is in someone
 else's band. It's only sent from a private address (10.x, 172.16-31.x, 192.168.x or
 100.64-127.x), so a PC on a public address never puts its name on the network. To keep your
-game off the list, turn **Show this game on the LAN** off and restart; LAN Play still joins
+game off the list, turn **Show game on LAN** off and restart; LAN Play still joins
 others' games then.
 
 **To join a game:**
@@ -189,7 +189,7 @@ others' games then.
 its players hear the song from the host's PC, and band3 keeps the guest's notes, and its
 judging, in step with the host's song as it comes out of those speakers. Each PC's own
 audio calibration still counts, so calibrate each one as usual. Players on headphones turn
-on **LAN guests play the song too** (`lan_guest_audio`) on their PC and restart: that PC
+on **Play song audio in LAN games** (`lan_guest_audio`) on their PC and restart: that PC
 then plays the song itself and keeps its own time, as any online game does.
 
 **If the host leaves** (quits, drops out of the network, or its PC can't be reached), the
@@ -247,7 +247,7 @@ How it works, and how to test it: [internals](dev/integrations-internals.md#lan-
 
 ## Ask to Join
 
-With **Let Discord friends ask to join** (`discord_join`) on, Discord friends join each
+With **Allow Discord join requests** (`discord_join`) on, Discord friends join each
 other's games without addresses or codes: Discord is the friend list and the invite, and the
 game goes through [Liveless](#liveless-online-play). Both players need **Play online**
 (`liveless`) and [Discord status](integrations.md#discord-rich-presence) (`discord_enabled`)
@@ -288,7 +288,7 @@ Central's goals) talked to Harmonix's Rock Central, which closed.
 
 **Setup:** name the profile player 1 starts with after yourself ([Profiles](settings.md#profiles)),
 turn on **Leaderboards and battles** (`gocentral`), then restart, or do it in the
-[launcher](settings.md#the-launcher) and press Play. **Server** (`gocentral_address`) is
+[launcher](settings.md#the-launcher) and press Play. **GoCentral server** (`gocentral_address`) is
 band3's own, `rockband.idiosynchronic.com`, unless you change it to one you run. band3
 sends the game's Rock Central traffic to that server, as RB3Enhanced does on a console with
 Xbox Live blocked.
@@ -299,9 +299,22 @@ Xbox Live blocked.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
   logs in as you, posting scores and changing your bands and setlists. Pick a name nobody
   else is likely to use. band3 won't connect while player 1's profile is named "User", the
-  first profile's name until you change it.
+  first profile's name until you change it, and the game then says so in a banner at the top of
+  the screen when it starts: it plays offline, and its scores stay on that PC.
+- **Test GoCentral connection**, under **GoCentral server**, asks the server for a connection as the game
+  does first (UDP port 7020), without logging in, and shows your ping to it: `34 ms`. It fails
+  when nothing answers, and when the server is a GoCentral set up for another console. It tests
+  GoCentral alone: the Rooms test above is a separate server, even on the same host.
 - So that players can find each other, GoCentral gives your internet address (and your
   address on your home network) to other players logged in to the same server, as Xbox Live
   did.
-- To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Logging): the
+- **Send song names to GoCentral** (`gocentral_song_names`, on by default): GoCentral keeps
+  scores by song ID number alone, so a server's status page (such as
+  [rockband.idiosynchronic.com](https://rockband.idiosynchronic.com)) can name the disc's
+  songs but not DLC or customs. With this on, each time the game uploads a score band3 also
+  tells the [band3-rooms](https://github.com/idio-sync/band3-rooms) at the same host name
+  that song's ID, title and artist, over a short connection of its own (no login, and Rooms
+  needn't be on). The page shows the name most players sent for an ID. A server that doesn't
+  take names is sent none, and band3 stops asking it until the next start.
+- To see how a connection goes, turn on `log_net_calls` (Settings > Advanced > Developer settings > Logging): the
   log then has each of the game's network calls and each step of its Rock Central login.

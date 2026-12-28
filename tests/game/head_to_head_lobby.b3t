@@ -16,9 +16,11 @@ set autoplay false
 p2 instrument guitar
 p3 instrument drums
 sleep 2s
-# Play Now: Quickplay, Tour, Head to Head; then Score Duel
+# Play Now: Quickplay, Tour, Brutal Mode (Deluxe r1799 on), Head to Head; then Score Duel
 press green
 sleep 1500ms
+press down
+sleep 300ms
 press down
 sleep 300ms
 press down

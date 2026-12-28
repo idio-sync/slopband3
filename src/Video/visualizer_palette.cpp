@@ -188,4 +188,47 @@ Picture ShrinkPicture(const uint8_t* rgba, int width, int height, int size) {
     return out;
 }
 
+void LevelPicture(Picture& picture) {
+    if (picture.pixels.empty()) return;
+    const auto luma = [](const Rgb& c) { return 0.3f * c.r + 0.59f * c.g + 0.11f * c.b; };
+
+    // the range: its darkest and brightest 2% left out, so a speck of white
+    // or a black border doesn't hold the rest back
+    std::vector<float> lumas;
+    lumas.reserve(picture.pixels.size());
+    for (const Rgb& c : picture.pixels) lumas.push_back(luma(c));
+    std::sort(lumas.begin(), lumas.end());
+    const size_t n = lumas.size();
+    // the black point moves down only from near black: a pale cover with no
+    // blacks of its own is scaled up toward white, never darkened
+    constexpr float kMaxBlackPoint = 0.08f;
+    const float lo = std::min(lumas[n * 2 / 100], kMaxBlackPoint);
+    const float hi = lumas[std::min(n - 1, n * 98 / 100)];
+    // under this the picture is one colour: nothing to stretch
+    constexpr float kMinRange = 0.05f;
+    if (hi - lo >= kMinRange) {
+        const float scale = 1.0f / (hi - lo);
+        for (Rgb& c : picture.pixels) {
+            c.r = std::clamp((c.r - lo) * scale, 0.0f, 1.0f);
+            c.g = std::clamp((c.g - lo) * scale, 0.0f, 1.0f);
+            c.b = std::clamp((c.b - lo) * scale, 0.0f, 1.0f);
+        }
+    }
+
+    // a dark picture's mid-tones lifted until its average reaches this
+    constexpr float kTargetMean = 0.42f;
+    // no lift past this gamma, so a nearly black cover doesn't wash out grey
+    constexpr float kMinGamma = 0.35f;
+    double sum = 0;
+    for (const Rgb& c : picture.pixels) sum += luma(c);
+    const float mean = float(sum / double(n));
+    if (mean <= 0.0f || mean >= kTargetMean) return;
+    const float gamma = std::max(kMinGamma, std::log(kTargetMean) / std::log(mean));
+    for (Rgb& c : picture.pixels) {
+        c.r = std::pow(c.r, gamma);
+        c.g = std::pow(c.g, gamma);
+        c.b = std::pow(c.b, gamma);
+    }
+}
+
 }

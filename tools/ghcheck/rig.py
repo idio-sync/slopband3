@@ -19,8 +19,10 @@ SetDeformation, system/char/CharFaceServo, CharUpperTwist, CharForeTwist), in or
     head.mesh: a headless prefab (ours, Deluxe's GH3 pair) keeps whatever shape the pooled
     BandCharacter last had (the skeleton's when fresh, else the last stock head's, either
     gender: venue captures show male GH characters with the female shape, eye-base 0.9 in
-    low). band3 shapes headless characters with their gender's neutral shape ("base" alone;
-    src/Hooks/custom_characters.cpp), which is the default here (`shape`).
+    low). band3 shapes headless characters with a .lengths sidecar (the converted ones) with
+    their gender's neutral shape ("base" alone), and other headless prefabs with the shape
+    their meshes were bound at (src/Hooks/custom_characters.cpp, src/Game/head_shape_model.h);
+    the neutral shape is the default here (`shape`).
  3. Body clips set their channels each frame (mostly rotations, the pelvis position).
  4. CharFaceServo: identity + sum of weighted relative viseme channels, rotated by the
     viseme set's "Base" clip (char/main/shared/gen/viseme_<gender>.milo_xbox), every frame.

@@ -3,6 +3,7 @@
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -17,6 +18,7 @@
 // RB3Enhanced finds it (source/xbox360_content.c), and deleting it.
 
 extern "C" void __imp__CacheMgrXbox__MountAsync(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__CacheXbox__ThreadWrite(PPCContext& ctx, uint8_t* base);
 
 namespace band3::song_cache {
 
@@ -74,6 +76,12 @@ bool RequestDelete() {
         const std::filesystem::path package = title_dir / type / file_name;
         if (!std::filesystem::is_directory(package, ec)) continue;
         found.push_back(std::filesystem::relative(package, root, ec));
+        // and its copy, so a cache deleted on purpose isn't put back from it
+        const std::filesystem::path backup =
+            BackupPath(root, profile.path().filename(), title, type, file_name);
+        if (std::filesystem::exists(backup, ec)) {
+            found.push_back(std::filesystem::relative(backup, root, ec));
+        }
         const std::filesystem::path header =
             title_dir / "Headers" / type / (file_name + ".header");
         if (std::filesystem::exists(header, ec)) {
@@ -133,18 +141,36 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
         file_name.assign(raw, strnlen(raw, kFileNameLength));
         content_type = *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, data + kContentData_Type);
     }
-    // a song cache package whose cache file went: the game fails to read it and
+    // A song cache package whose cache file went, or was cut short (the
+    // machine going down as the game rewrote it): the game fails to read it and
     // never writes a cache to it again, so every start would scan the whole
-    // library. It gets the empty cache a new profile starts with, which the
-    // game reads, then writes the full one once it has scanned.
+    // library. It gets back the copy kept of it (BackUpCaches), so the game
+    // scans only what changed since, or else the empty cache a new profile
+    // starts with, which the game reads, then writes the full one once it has
+    // scanned. A whole cache is copied before the game reads or rewrites it.
     if (IsSongCache(file_name)) {
-        auto* kernel = band3::sdk::Runtime();
-        if (kernel) {
-            for (const auto& path : RestoreMissingCaches(band3::sdk::UserRoot(),
-                                                          Hex(kernel->GetTitleID()),
-                                                          Hex(content_type), file_name)) {
-                REXLOG_INFO("Song cache: {} was missing; wrote an empty one, so the game "
-                            "writes it again after this scan", rex::string::PathToUTF8(path));
+        if (auto* kernel = band3::sdk::Runtime()) {
+            const std::string title = Hex(kernel->GetTitleID());
+            const std::string type = Hex(content_type);
+            const auto restored =
+                RestoreMissingCaches(band3::sdk::UserRoot(), title, type, file_name);
+            for (const Restored& r : restored) {
+                if (r.from_backup) {
+                    REXLOG_WARN("Song cache: {} was missing or cut short; put back the copy "
+                                "kept of it, so the game scans only what changed since",
+                                rex::string::PathToUTF8(r.cache));
+                } else {
+                    REXLOG_WARN("Song cache: {} was missing or cut short, with no copy kept; "
+                                "wrote an empty one, so the game scans the library once and "
+                                "writes it again",
+                                rex::string::PathToUTF8(r.cache));
+                }
+            }
+            if (restored.empty()) {
+                for (const auto& copy :
+                     BackUpCaches(band3::sdk::UserRoot(), title, type, file_name)) {
+                    REXLOG_INFO("Song cache: kept a copy at {}", rex::string::PathToUTF8(copy));
+                }
             }
         }
     }
@@ -154,4 +180,33 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
     g_file_name = file_name;
     g_content_type = content_type;
     REXLOG_INFO("Song cache: the game mounted {}", file_name);
+}
+
+// CacheXbox::ThreadWrite: the cache's worker writing a file into the mounted
+// package (the song cache, rewritten whole). The SDK truncates the file and the
+// game writes it with nothing flushing it, so a crash in the next ~30 s left it
+// cut short (2026-11-27); flushed here once it's written.
+extern "C" REX_FUNC(CacheXbox__ThreadWrite)
+{
+    using namespace band3::song_cache;
+    __imp__CacheXbox__ThreadWrite(ctx, base);
+    std::string file_name;
+    uint32_t content_type = 0;
+    {
+        std::lock_guard lock(g_mutex);
+        file_name = g_file_name;
+        content_type = g_content_type;
+    }
+    if (file_name.empty()) return;
+    auto* kernel = band3::sdk::Runtime();
+    if (!kernel) return;
+    const auto start = std::chrono::steady_clock::now();
+    const auto synced = SyncCaches(band3::sdk::UserRoot(), Hex(kernel->GetTitleID()),
+                                   Hex(content_type), file_name);
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+            .count();
+    for (const auto& path : synced)
+        REXLOG_INFO("Song cache: the game wrote {}; flushed it to disk ({:.1f} ms)",
+                    rex::string::PathToUTF8(path), ms);
 }

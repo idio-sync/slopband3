@@ -289,19 +289,27 @@ float SceneInvW(const Target& t, float u, float v) {
     return t.scene_depth[size_t(sy) * t.scene_w + sx];
 }
 
-// spot_model.hlsli's SpotCone at depth-volume pixel x, y; wp the proxy's
-// world position, w its clip w. Scene depth point-sampled, density bilinear.
+// spot_model.hlsli's SpotCone, or SpotSheet, at depth-volume pixel x, y; wp the
+// proxy's world position, w its clip w, uv and alpha a sheet's own. Scene depth point-sampled, density bilinear.
 void SpotPixel(const DrawState& ds, const Target& t, int x, int y, const float wp[3], float w,
-               float out[4]) {
+               const float uv[2], float alpha, float out[4]) {
     const float u = (float(x) + ds.centre - t.vx) / t.vw;
     const float v = (float(y) + ds.centre - t.vy) / t.vh;
     const float inv_w = SceneInvW(t, u, v);
     const spot::SpotParams& sp = ds.spot_params;
     float texel[4] = {1, 1, 1, 1};
-    if (ds.tex.px) TexelClamped(ds.tex, spot::SpotGoboCoordCpu(sp, wp), 0.0f, texel);
+    const bool sheet = sp.xsec.y != 0;
+    if (ds.tex.px && sheet)
+        SampleLinear(ds.tex, uv[0], uv[1], texel);
+    else if (ds.tex.px)
+        TexelClamped(ds.tex, spot::SpotGoboCoordCpu(sp, wp), 0.0f, texel);
     float density[4] = {0, 0, 0, 0};
     if (ds.density.px) SampleLinear(ds.density, u, v, density);
-    spot::SpotConeCpu(sp, wp, w, spot::SpotSceneDepthCpu(sp, inv_w), texel[0], density[1], out);
+    const float scene = spot::SpotSceneDepthCpu(sp, inv_w);
+    if (sheet)
+        spot::SpotSheetCpu(sp, wp, w, scene, texel[0], alpha, density[1], out);
+    else
+        spot::SpotConeCpu(sp, wp, w, scene, texel[0], density[1], out);
     out[3] = 0;
 }
 
@@ -342,7 +350,13 @@ void Shade(const DrawState& ds, int x, int y, const float uv[2], const float n[3
     }
     if (ds.tex.px) Read(ds.tex, ds.samp_tex, uv, d, texel);
     if (ds.spec_map.px) Read(ds.spec_map, ds.samp_spec, uv, d, spec_map);
-    if (ds.glow.px) Read(ds.glow, ds.samp_glow, uv, d, glow);
+    if (ds.glow.px) {
+        float guv[2], gd[4];
+        shade::GlowUvCpu(ds.shade, uv, guv);
+        shade::GlowUvCpu(ds.shade, d, gd);
+        shade::GlowUvCpu(ds.shade, d + 2, gd + 2);
+        Read(ds.glow, ds.samp_glow, guv, gd, glow);
+    }
     shade::NormalMapInputs nm{};
     if (ds.normal_map) {
         for (int i = 0; i < 3; i++) nm.u[i] = u[i];
@@ -585,7 +599,7 @@ void RasterTri(const ClipVert& a, const ClipVert& b, const ClipVert& c, const Dr
         }
         float transmit = 0;
         if (ds.spot) {
-            SpotPixel(ds, t, x, y, wp, 1.0f / z, col);
+            SpotPixel(ds, t, x, y, wp, 1.0f / z, uv, vc[3], col);
         } else {
             Shade(ds, x, y, uv, n, vc, wp, 1.0f / z, ao, ld, la, tu, tb, quad, col, transmit);
             if (ds.soft) col[3] *= SoftPixelFade(ds, t, x, y, 1.0f / z);
@@ -785,10 +799,11 @@ TexView Projected(const ShadeState* state, const RasterOptions& o, const RtTarge
     return o.rt_guest_pixels ? View(rt) : TexView{};
 }
 
-// A normal or detail map. A drawn one (MapTargetOf: a head's normal map)
+// A normal, detail, specular or glow map. A drawn one (MapTargetOf: a head's
+// normal map, a TexBlender's output as a custom character's eyes' glow)
 // resolves as in Diffuse; none (counted) drops the map, as gpu_view.cpp does.
-TexView NormalMap(const ShadeState* state, int map, const RasterOptions& o, const RtTargets& rts,
-                  const Target& t, RasterStats& st) {
+TexView MaterialMap(const ShadeState* state, int map, const RasterOptions& o,
+                    const RtTargets& rts, const Target& t, RasterStats& st) {
     const Texture* tex = state->maps[map].get();
     const Texture* rt = MapTargetOf(state, map);
     if (!rt) return View(tex);
@@ -821,19 +836,24 @@ void DrawOne(const DrawItem& it, int32_t index, const ShadeState* state, const R
     ds.soft = t.tex_obj && IsSoftParticle(it, state);
     if (ds.soft) ds.soft_far = state->Ps(89)[1];
     shade::PackShade(it, state, o, ds.tex.px != nullptr, ds.shade);
-    if (ds.shade.flags.x & shade::kShadeSpecMap)
-        ds.spec_map = View(state->maps[kMapSpecular].get());
-    if (ds.shade.flags.x & shade::kShadeGlow) ds.glow = View(state->maps[kMapGlow].get());
+    if (ds.shade.flags.x & shade::kShadeSpecMap) {
+        ds.spec_map = MaterialMap(state, kMapSpecular, o, rts, t, st);
+        if (!ds.spec_map.px) ds.shade.flags.x &= ~shade::kShadeSpecMap;
+    }
+    if (ds.shade.flags.x & shade::kShadeGlow) {
+        ds.glow = MaterialMap(state, kMapGlow, o, rts, t, st);
+        if (!ds.glow.px) ds.shade.flags.x &= ~shade::kShadeGlow;
+    }
     if (ds.shade.flags.x & shade::kShadeNormalMap) {
-        ds.normal = NormalMap(state, kMapNormal, o, rts, t, st);
+        ds.normal = MaterialMap(state, kMapNormal, o, rts, t, st);
         if (ds.shade.flags.x & shade::kShadeDetailMap)
-            ds.detail = NormalMap(state, kMapDetailNormal, o, rts, t, st);
+            ds.detail = MaterialMap(state, kMapDetailNormal, o, rts, t, st);
         if (!ds.detail.px) ds.shade.flags.x &= ~shade::kShadeDetailMap;
         if (!ds.normal.px) ds.shade.flags.x &= ~(shade::kShadeNormalMap | shade::kShadeDetailMap);
     }
     // REFRACT_WORLD's refract normal map is s1 too, read as a normal map is
     if (ds.shade.flags.x & shade::kShadeRefractMap) {
-        if (!ds.normal.px) ds.normal = NormalMap(state, kMapNormal, o, rts, t, st);
+        if (!ds.normal.px) ds.normal = MaterialMap(state, kMapNormal, o, rts, t, st);
         if (!ds.normal.px) ds.shade.flags.x &= ~shade::kShadeRefractMap;
     }
     if (ds.shade.flags.x & (shade::kShadeProjMultiply | shade::kShadeProjGobo)) {
@@ -1112,22 +1132,75 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
     // sampled before this frame's pass redraws it, its previous version made
     // in an uncaptured frame (scene_capture.cpp's BeginPass). The later pass
     // is drawn first instead, one frame newer, rather than black. Not for
-    // version 0, shadow maps, or passes from post_boundary on.
-    std::unordered_set<uint64_t> made;
+    // version 0, shadow maps, or passes from post_boundary on. What a
+    // stand-in reads goes before it too (depth: how many stand-ins read it):
+    // a later pass's version a stand-in of its own, an earlier pass's that
+    // pass, if its target's first. A TexBlender's chain is drawn last link
+    // first, each reading the one before as the frame before left it (a
+    // custom character's eyes).
+    std::unordered_map<uint64_t, const Pass*> made;
     for (const Pass& p : f.passes)
-        if (p.tex_obj) made.insert(uint64_t(p.tex_obj) << 32 | p.version);
+        if (p.tex_obj) made.emplace(uint64_t(p.tex_obj) << 32 | p.version, &p);
     std::vector<const Pass*> early;
-    auto stand_in = [&](const Texture* t, uint32_t d) {
-        if (!t->version || t->tex_type == kTexTypeShadowMap ||
-            made.count(uint64_t(t->tex_obj) << 32 | t->version))
-            return;
-        for (const Pass& p : f.passes) {
-            if (p.tex_obj != t->tex_obj || p.version != t->version + 1 || p.first_draw <= d)
-                continue;
-            if (p.first_draw >= f.post_boundary) return;
-            if (std::find(early.begin(), early.end(), &p) == early.end()) early.push_back(&p);
-            return;
+    std::unordered_map<const Pass*, uint32_t> early_depth;
+    // what draw d samples as it stands, which a stand-in can stand for: its
+    // diffuse render target; a head's normal map (s1) or a drawn detail map
+    // (s14); a TexBlender's output as a specular (s2) or glow map (s3)
+    auto drawn_maps = [&](uint32_t d, auto&& fn) {
+        const DrawItem& it = f.draws[d];
+        if (!o.textures) return;
+        if (IsPassTarget(it.tex.get()) && SamplesDiffuse(it)) fn(it.tex.get());
+        const ShadeState* state = shade::ShadeOf(f, it);
+        for (int m : kTargetMaps) {
+            const bool normal = m == kMapNormal || m == kMapDetailNormal;
+            if (normal && !o.normal_maps) continue;
+            if (const Texture* map = MapTargetOf(state, m)) fn(map);
         }
+    };
+    // the stand-ins whose reads are being followed, so a loop of reads (A
+    // reads B as the frame before left it, B A's from this frame) ends where
+    // it comes back round, the same way whatever the frame's pass count
+    std::unordered_set<const Pass*> following;
+    // draw d's read of t, from a stand-in (depth > 0) or not
+    auto stand_in = [&](auto&& self, const Texture* t, uint32_t d, uint32_t depth) -> void {
+        if (!t->version || t->tex_type == kTexTypeShadowMap) return;
+        const Pass* p = nullptr;
+        if (auto m = made.find(uint64_t(t->tex_obj) << 32 | t->version); m != made.end()) {
+            if (!depth || m->second->first_draw >= d) return;
+            p = m->second;
+        } else {
+            // the version after it. Before d only among passes carried in
+            // from the frame before (CarryPasses puts what a pass reads
+            // first, whatever order the game drew them in): d finds it in
+            // the target, unless d is a stand-in's, which goes ahead of it
+            for (const Pass& q : f.passes) {
+                if (q.tex_obj != t->tex_obj || q.version != t->version + 1 ||
+                    q.first_draw == d || (!depth && q.first_draw < d))
+                    continue;
+                p = &q;
+                break;
+            }
+        }
+        // an earlier pass, only if its target's first in the frame: one
+        // before it, drawn after it, would leave its picture for what reads
+        // the target after (the stand-in reads what the target holds then)
+        if (p && p->first_draw < d)
+            for (const Pass* q = f.passes.data(); q != p; q++)
+                if (q->tex_obj == p->tex_obj) return;
+        if (!p || p->first_draw >= f.post_boundary || following.count(p)) return;
+        // already going at least this deep (the depth cap a backstop)
+        auto [at, added] = early_depth.emplace(p, depth);
+        if (added) early.push_back(p);
+        else if (at->second >= depth || depth > f.passes.size()) return;
+        at->second = depth;
+        following.insert(p);
+        const uint32_t first = std::min(p->first_draw, n);
+        const uint32_t end = std::min(first + p->draw_count, n);
+        for (uint32_t e = first; e < end; e++) {
+            if (!DrawnInTexturePass(f.draws[e])) continue;
+            drawn_maps(e, [&](const Texture* read) { self(self, read, e, depth + 1); });
+        }
+        following.erase(p);
     };
     auto samples = [&](uint32_t first, uint32_t end, bool texture) {
         for (uint32_t d = first; d < end; d++) {
@@ -1135,10 +1208,10 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
             if (texture ? !DrawnInTexturePass(it) : !DrawnToBackBuffer(it)) continue;
             // the other VR picture's draws need nothing here
             if (!texture && !DrawnInPart(o, f, d)) continue;
-            if (o.textures && IsPassTarget(it.tex.get()) && SamplesDiffuse(it)) {
-                needed.insert(it.tex->tex_obj);
-                stand_in(it.tex.get(), d);
-            }
+            drawn_maps(d, [&](const Texture* t) {
+                needed.insert(t->tex_obj);
+                stand_in(stand_in, t, d, 0);
+            });
             const ShadeState* state = shade::ShadeOf(f, it);
             // projected light's s5 (NgLight's shadow)
             if (o.textures)
@@ -1146,14 +1219,6 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
             // SHADOW_BUFFER's shadow map (s5)
             if (o.self_shadow)
                 if (const Texture* map = ShadowMapOf(state)) needed.insert(map->tex_obj);
-            // a head's normal map (s1), or a drawn detail map (s14)
-            if (o.textures && o.normal_maps)
-                for (int m : {kMapNormal, kMapDetailNormal}) {
-                    if (const Texture* map = MapTargetOf(state, m)) {
-                        needed.insert(map->tex_obj);
-                        stand_in(map, d);
-                    }
-                }
         }
     };
     for (size_t i = f.passes.size(); i-- > 0;) {
@@ -1199,10 +1264,16 @@ std::vector<PassRun> Plan(const FrameCapture& f, const RasterOptions& o, uint32_
         }
     }
     std::reverse(runs.begin(), runs.end());
-    if (!early.empty())
-        std::stable_partition(runs.begin(), runs.end(), [&](const PassRun& r) {
-            return r.pass && std::find(early.begin(), early.end(), r.pass) != early.end();
+    if (!early.empty()) {
+        const auto stand_ins =
+            std::stable_partition(runs.begin(), runs.end(), [&](const PassRun& r) {
+                return r.pass && early_depth.count(r.pass);
+            });
+        // what a stand-in reads before it
+        std::stable_sort(runs.begin(), stand_ins, [&](const PassRun& a, const PassRun& b) {
+            return early_depth.at(a.pass) > early_depth.at(b.pass);
         });
+    }
     return runs;
 }
 

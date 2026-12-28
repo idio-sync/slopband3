@@ -47,7 +47,7 @@ public:
     void Back() { Handle(Action::kBack); }
 
 private:
-    enum class Filter { kAll, kWithout, kWith, kNotSynced, kNotSure, kLowRes, kToReview, kNoOfficial, kNotOfficial, kFailed, kUnmatched };
+    enum class Filter { kAll, kWithout, kWith, kNotSynced, kNotSure, kLowRes, kToReview, kNoOfficial, kFlagged, kFailed, kUnmatched };
     enum class Sort { kTitle, kArtist };
     struct Item {
         enum Kind {

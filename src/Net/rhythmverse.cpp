@@ -119,7 +119,9 @@ std::optional<Song> ParseSong(const json::Value& entry) {
     // a bool, a number, or a string of one as PHP sends them
     const json::Value& zip = file["zippata"];
     const bool zipped = zip.Bool(false) || zip.Number(0) != 0;
-    if (hosted && !zipped) {
+    // zippata is 0 for the .zip and .rar files among RhythmVerse's own too, which
+    // their names give away
+    if (hosted && !zipped && file_hosts::CanDownload(Absolute(url))) {
         song.download_url = Absolute(url);
     } else if (!hosted && file_hosts::CanDownload(url)) {
         // on a site band3 can download from too (file_hosts.h)
@@ -408,6 +410,12 @@ std::optional<SearchResult> ParseSearch(std::string_view text) {
     return result;
 }
 
+std::string SearchError(std::string_view text) {
+    const auto reply = json::Parse(text);
+    if (!reply || (*reply)["status"].Text() != "error") return {};
+    return (*reply)["error"]["message"].Text().substr(0, 200);
+}
+
 int32_t SongIdOf(std::string_view custom_id) {
     if (custom_id.empty() || custom_id == "0") return 0;
     int64_t id = 0;
@@ -608,6 +616,24 @@ const Song* FindFile(const SearchResult& result, std::string_view file_id) {
         if (song.file_id == file_id) return &song;
     }
     return nullptr;
+}
+
+Lookup LookUpFile(std::string_view file_id, std::string_view title, std::string_view artist,
+                  const std::function<std::optional<std::string>(const SearchRequest&)>& ask,
+                  const std::function<void(const std::vector<Song>&)>& found) {
+    for (const SearchRequest& request : LookupSearches(title, artist)) {
+        const std::optional<std::string> reply = ask(request);
+        if (!reply) return {std::nullopt, false};
+        const auto result = ParseSearch(*reply);
+        if (!result) {
+            // a title too short to search for; the next search may have it
+            if (!SearchError(*reply).empty()) continue;
+            return {std::nullopt, false};
+        }
+        found(result->songs);
+        if (const Song* song = FindFile(*result, file_id)) return {*song, true};
+    }
+    return {std::nullopt, true};
 }
 
 bool ValidAuthorId(std::string_view author_id) {

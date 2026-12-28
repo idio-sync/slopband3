@@ -18,9 +18,15 @@ namespace band3::close_guard {
 // thread), inside SDL's event code: it only reads state. kRefuse and kAsk drop
 // the close; kAsk then calls `ask` once (a close and the quit after it ask
 // once), which should post its work rather than do it there.
-void Start(std::function<launcher::CloseAnswer()> answer, std::function<void()> ask);
+//
+// Alt+Enter goes the same way (launcher/fullscreen_key.h): the filter takes the
+// Enter, so it isn't the game's, a bind's or ImGui's, which v0.11's UI system
+// feeds keys its listeners mark handled too, and calls `fullscreen`, which
+// should post its work.
+void Start(std::function<launcher::CloseAnswer()> answer, std::function<void()> ask,
+           std::function<void()> fullscreen);
 
-// closes go through untouched again
+// closes and keys go through untouched again
 void Stop();
 
 }  // namespace band3::close_guard

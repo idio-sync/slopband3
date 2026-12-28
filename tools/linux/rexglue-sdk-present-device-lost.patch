@@ -1,0 +1,22 @@
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 23645ef..e7e94d1 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -2220,6 +2220,17 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+         paint_context_.ui_setup_command_buffers[ui_setup_command_buffer_index]
+             .last_usage_submission_index = 0;
+       }
++      // A lost device fails every submission the same way, so recreating the
++      // swapchain can't help: the presenter would recreate it and fail again
++      // on every paint, hundreds of times a second, with the last picture held
++      // forever and the GPU loss callback never called. Report the loss as the
++      // acquire and present paths do.
++      if (submit_result == VK_ERROR_DEVICE_LOST) {
++        REXLOG_ERROR(
++            "VulkanPresenter: Failed to submit command buffers as the device "
++            "has been lost");
++        return PaintResult::kGpuLostResponsible;
++      }
+       // The image is in an acquired state - but now, it will be in it forever.
+       // To avoid that, recreate the swapchain - don't return just
+       // kNotPresented.

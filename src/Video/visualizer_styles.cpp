@@ -251,12 +251,15 @@ void Renderer::DrawAlbumArt(const FrameInputs& in) {
     const float m = Motion(in.intensity);
     const float t = float(in.t);
     const float seed = float(std::max(0, in.section)) * 3.7f;
-    const float zoom = 0.62f - 0.04f * in.kick * m;
+    // most of the cover across the screen's width, so it reads as the cover
+    const float zoom = 0.85f - 0.05f * in.kick * m;
     const float cx = 0.5f + 0.14f * std::sin(t * 0.045f * m + seed);
     const float cy = 0.5f + 0.14f * std::cos(t * 0.037f * m + seed * 1.3f);
     const float angle = 0.08f * std::sin(t * 0.03f * m + seed);
     const float ca = std::cos(angle), sa = std::sin(angle);
-    const float lift = 0.42f + 0.25f * in.kick * m + 0.1f * in.audio.band[kLow];
+    // the cover's levelled (LevelPicture); Finish dims it under the band and
+    // the highways as it does every look
+    const float lift = 0.6f + 0.2f * in.kick * m + 0.1f * in.audio.band[kLow];
     const float aspect = float(w_) / float(h_);
     const Picture* art = in.art;
     for (int y = 0; y < h_; y++) {

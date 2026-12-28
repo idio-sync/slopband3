@@ -16,6 +16,7 @@
 #include "src/Hooks/gold_star_guard.h"
 #include "src/Hooks/heap_track.h"
 #include "src/Hooks/overshell_power_off.h"
+#include "src/Hooks/profile_xam.h"
 #include "src/Net/local_address.h"
 #include "src/relaunch.h"
 #include "src/settings.h"
@@ -581,6 +582,8 @@ extern "C" REX_FUNC(DataInitFuncs) {
 	                band3::overshell_power_off::CanPowerOffHandler);
 	RegisterDTAFunc(ctx, base, "band3_power_off_controller",
 	                band3::overshell_power_off::PowerOffHandler);
+	// band3's own: who's in the band when the sign-in screen opens (profile_xam.h)
+	RegisterDTAFunc(ctx, base, "band3_note_playing", band3::profile_xam::NotePlayingHandler);
 
 	// custom functions should go here
 }

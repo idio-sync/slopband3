@@ -72,26 +72,24 @@ void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64
 
 std::string SaveImportFlow::ImportAbout() const {
     std::string about =
-        "Brings your Rock Band 3 progress over from an Xbox 360. Copy the save to a USB stick on the "
-        "360 (Settings > System > Storage), copy it to this PC with Horizon, Velocity or FATXplorer, "
-        "then pick the package named band3, or the save.dat inside it. It replaces your save at the "
-        "next start, and your current save is backed up first.";
+        "Imports your Xbox 360 Rock Band 3 save. Copy it to USB on the 360, extract it with "
+        "Horizon, Velocity, or FATXplorer, then pick the band3 package or save.dat. Replaces your "
+        "save on next start (current save is backed up first).";
     if (pending_) {
-        about += "\n\nWaiting: " + pending_->source;
+        about += "\n\nPending: " + pending_->source;
         if (pending_->xuid && host_.profiles) {
             const profiles::Store store = host_.profiles();
-            if (const profiles::Profile* p = profiles::Find(store, pending_->xuid)) about += ", for " + p->name;
+            if (const profiles::Profile* p = profiles::Find(store, pending_->xuid)) about += " (for " + p->name + ")";
         }
         about += ".";
     }
-    if (pending_ && !problem_.empty()) about += " The last start couldn't apply it: " + problem_;
+    if (pending_ && !problem_.empty()) about += " Last start couldn't apply it: " + problem_;
     return about;
 }
 
 std::string SaveImportFlow::RestoreAbout() const {
-    return "Every save an import or restore replaced, kept in " +
-           rex::string::PathToUTF8(folder_ / "save_backups") +
-           ". Pick one to put it back at the next start; the save it replaces is backed up too.";
+    return "Previous saves backed up to " + rex::string::PathToUTF8(folder_ / "save_backups") +
+           ". Pick one to restore on next start; your current save is backed up first.";
 }
 
 void SaveImportFlow::Import() {

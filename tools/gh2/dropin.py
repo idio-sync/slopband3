@@ -56,7 +56,10 @@ import gh2_meta  # noqa: E402
 import gh2gltf  # noqa: E402
 import milo  # noqa: E402
 
-DEFAULT_WORK = r"C:\Users\Virtual\Desktop\rb-imports\gh2-work"
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rb_imports  # noqa: E402  (tools/rb_imports.py: the RB_IMPORTS folder)
+
+DEFAULT_WORK = rb_imports.path(r"gh2-work")
 DEFAULT_GLTFMILO = os.path.join(REPO, "out", "thirdparty", "gltfmilo", "release", "MiloGLTFUtils.exe")
 DEFAULT_VALIDATOR = os.path.join(REPO, "out", "gltfval", "validate.js")
 CUSTOM = ("char", "main", "custom", "characters")

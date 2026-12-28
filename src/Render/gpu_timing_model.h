@@ -36,6 +36,7 @@ enum Part : uint8_t {
     kPreWorld,       // a world pass before the frame (soft_raster.h's kPreBufferPasses)
     kWorldAhead,     // the world drawn ahead (native_world_ahead), timed with the frame after it
     kOverlayStart,   // the multisampled overlay's start: the picture into its every sample
+    kUpscale,        // native_fsr's EASU and RCAS: the capped picture up to the window's size
     kParts
 };
 // a mark that starts no part: the end of a ladder, or a gap that isn't one
@@ -47,7 +48,8 @@ inline const char* PartName(uint8_t p) {
     static constexpr const char* kNames[kParts] = {
         "upload", "world", "pass_shadow", "pass_spot", "pass_other", "pass_blur",
         "mips", "idle", "copies", "velocity", "dof", "bloom", "composite",
-        "overlay", "overlay_resolve", "gamma", "readback", "pre_world", "world_ahead", "overlay_start"};
+        "overlay", "overlay_resolve", "gamma", "readback", "pre_world", "world_ahead", "overlay_start",
+        "upscale"};
     return p < kParts ? kNames[p] : "none";
 }
 

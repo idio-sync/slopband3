@@ -4,21 +4,27 @@
 #include <rex/types.h>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include "generated/band3_init.h"
 #include "src/Game/Script.h"
+#include "src/build_tag.h"
 #include "src/Net/http_server.h"
 #include "src/Net/lan_play.h"
 #include "src/Net/liveless_join.h"
 #include "src/Net/liveless_rooms.h"
+#include "src/Net/liveless_rooms_client.h"
 #include "src/Net/local_address.h"
 #include "src/Net/native_socket.h"
 #include "src/Net/online.h"
 #include "src/Render/native_view.h"
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
+#include "src/Net/song_names.h"
+#include "src/notices.h"
 #include "src/settings.h"
+#include "src/text_encoding.h"
 
 // RB3 online without Xbox Live, as RB3Enhanced's xbox360_liveless.c has it on
 // a console with Live blocked. RB3 goes online through Quazal, behind Live's
@@ -111,12 +117,28 @@ std::string Ipv4(uint32_t address) {
            std::to_string((address >> 16) & 0xFF) + "." + std::to_string(address >> 24);
 }
 
+// A banner in the game when a server it's set to use is skipped for player
+// 1's name: the log alone goes unread, and the game then plays offline,
+// keeping its scores to itself
+void NotOnline(std::string_view service) {
+    const std::string name(service);
+    const std::string& profile = band3::settings::Username();
+    const std::string why = profile.find_first_not_of(' ') == std::string::npos
+                                ? "Player 1's profile has no name"
+                                : "Player 1's profile is named \"" + profile + "\"";
+    band3::notices::Post({.key = name + " off",
+                          .title = name + ": not signed in",
+                          .line = why + ". Rename it under Settings > Game > Profile, then restart band3: " + name +
+                                  " signs in with that name."});
+}
+
 bool StartGoCentral() {
     const auto& startup = band3::settings::Startup();
     if (!startup.gocentral) return false;
     if (!band3::online::IsOwnAccountName(band3::settings::Username())) {
         REXLOG_ERROR("gocentral: not connecting as '{}': set username to a name of your own "
                      "first, it's your account on GoCentral", band3::settings::Username());
+        NotOnline("GoCentral");
         return false;
     }
     // band3's own server by default; an empty setting means none (RBEnhanced's
@@ -124,6 +146,10 @@ bool StartGoCentral() {
     const std::string& address = startup.gocentral_address;
     if (address.empty()) {
         REXLOG_ERROR("gocentral: no gocentral_address set: enter the GoCentral server you'll use");
+        band3::notices::Post({.key = "gocentral off",
+                              .title = "GoCentral: not signed in",
+                              .line = "No GoCentral server is set. Type one in under Settings > Online > "
+                                      "GoCentral server, then restart band3."});
         return false;
     }
     g_gocentral_server = GuestCopy(address);
@@ -170,6 +196,7 @@ void StartLivelessRooms() {
         REXLOG_ERROR("rooms: not connecting as '{}': set username to a name of your own "
                      "first, it's your account on the Liveless Rooms server",
                      band3::settings::Username());
+        NotOnline("Liveless Rooms");
         return;
     }
     band3::rooms::Start();
@@ -190,12 +217,51 @@ void StartPortMapping() {
     band3::port_mapping::Start(config);
 }
 
+// Song names for the GoCentral server's status page (song_names.h): to the
+// band3-rooms at gocentral_address's host, on the Rooms port, whatever
+// liveless_rooms_server says (that's for finding games, and needn't be on)
+std::atomic<bool> g_song_names{false};
+std::mutex g_song_mutex;
+band3::rooms::SongName g_song;
+
+void StartSongNames() {
+    const auto& startup = band3::settings::Startup();
+    if (!startup.gocentral_song_names) return;
+    const auto endpoint = band3::online::ParseEndpoint(startup.gocentral_address, band3::rooms::kPort);
+    if (!endpoint || endpoint->host.empty()) return;
+    band3::song_names::Start(endpoint->host, band3::rooms::kPort, band3::rooms::HelloVersion(band3::BuildTag()),
+                             [](const std::string& line) { REXLOG_INFO("{}", line); });
+    g_song_names = true;
+    REXLOG_INFO("gocentral: the titles of songs with scores go to {}:{} for its status page",
+                endpoint->host, band3::rooms::kPort);
+}
+
 }  // namespace
 
 namespace band3::online {
 
+bool SongNamesOn() { return g_song_names; }
+
+void NoteSong(int32_t id, const std::string& title, const std::string& artist) {
+    if (!g_song_names) return;
+    std::lock_guard lock(g_song_mutex);
+    g_song = id > 0 ? rooms::SongName{static_cast<uint32_t>(id), text::AsUtf8(title), text::AsUtf8(artist)}
+                    : rooms::SongName{};
+}
+
+void ScoresUploading() {
+    if (!g_song_names) return;
+    rooms::SongName song;
+    {
+        std::lock_guard lock(g_song_mutex);
+        song = g_song;
+    }
+    if (song.song_id) song_names::Add(std::move(song));
+}
+
 void Start() {
     g_gocentral = StartGoCentral();
+    if (g_gocentral) StartSongNames();
     g_liveless = StartLiveless();
     g_live = g_gocentral || g_liveless;
     StartPortMapping();

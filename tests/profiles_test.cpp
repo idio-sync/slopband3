@@ -206,6 +206,38 @@ TEST_CASE("profiles: pads") {
     CHECK(m.StartupName() == "Sam");
 }
 
+TEST_CASE("profiles: a profile moves from one pad to another") {
+    TempRoot root("band3_profiles_move");
+    REQUIRE(SaveStore(root.path, TwoProfiles()) == "");
+    Manager m;
+    Notices notices;
+    m.SetNotifier(notices.Notifier());
+    m.Open(root.path, "", "x", true);
+    REQUIRE(m.SignIn(2, 0xE000000000000002ull) == "");
+    notices.seen.clear();
+
+    // from pad 2 to pad 1: signed out there, in here, the game told once
+    CHECK(m.Move(1, 0xE000000000000002ull) == "");
+    CHECK(m.PadOf(0xE000000000000002ull) == 1);
+    CHECK_FALSE(m.OnPad(2).has_value());
+    CHECK(m.SignedInMask() == 0b11);
+    REQUIRE(notices.seen.size() == 1);
+    CHECK(notices.seen[0] == std::pair<uint32_t, uint32_t>{kXnSysSigninChanged, 0b11});
+
+    // where it is already: nothing to tell
+    CHECK(m.Move(1, 0xE000000000000002ull) == "");
+    CHECK(notices.seen.size() == 1);
+    // a free one moves as a sign-in does
+    REQUIRE(m.SignOut(0) == "");
+    CHECK(m.Move(3, kSdkXuid) == "");
+    CHECK(m.PadOf(kSdkXuid) == 3);
+    // to pad 0: the one used last, saved
+    CHECK(m.Move(0, 0xE000000000000002ull) == "");
+    CHECK(LoadStore(root.path, "", "x").store.last_used == 0xE000000000000002ull);
+    CHECK_FALSE(m.Move(4, kSdkXuid).empty());
+    CHECK_FALSE(m.Move(1, 0x99).empty());
+}
+
 TEST_CASE("profiles: not started, nothing's signed in or told") {
     TempRoot root("band3_profiles_launcher");
     Manager m;

@@ -27,7 +27,7 @@ struct Found {
 // first that has a file winning, as the game's own mount does
 Found Scan(std::span<const std::filesystem::path> folders);
 
-// The note for a section with such settings (Gameplay's Venue, Videos' Game movies,
+// The note for a section with such settings (Gameplay's Venue, Game's Movies,
 // Audio's Sounds), or nothing for another section
 std::optional<std::string> Note(std::string_view section, const Found& found);
 

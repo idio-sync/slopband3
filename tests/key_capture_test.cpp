@@ -7,6 +7,7 @@
 #include <ostream>
 #include <string_view>
 #include <vector>
+#include "src/Launcher/fullscreen_key.h"
 #include "src/Launcher/key_capture.h"
 #include "src/Launcher/key_names.h"
 
@@ -92,4 +93,44 @@ TEST_CASE("a key whose coming up the guard missed is the binds' again on its nex
     // losing focus lets go of every key it took
     guard.Clear();
     CHECK_FALSE(guard.Down(kTab, true, false));
+}
+
+TEST_CASE("Alt+Enter switches fullscreen once a press, and its Enter reaches nothing else") {
+    FullscreenKey key;
+    constexpr uint16_t kReturn = 0x0D, kAlt = 0x12, kF4 = 0x73;
+    const auto down = [&](uint16_t vk, bool repeat, bool alt) {
+        return key.Down(vk, repeat, false, false, alt, false, false);
+    };
+    CHECK_FALSE(down(kAlt, false, true).consume);
+    auto press = down(kReturn, false, true);
+    CHECK(press.toggle);
+    CHECK(press.consume);
+    // held: taken, without switching again, with Alt let go first too
+    press = down(kReturn, true, true);
+    CHECK_FALSE(press.toggle);
+    CHECK(press.consume);
+    press = down(kReturn, true, false);
+    CHECK_FALSE(press.toggle);
+    CHECK(press.consume);
+    key.Up(kReturn);
+    // pressed again, it switches back
+    CHECK(down(kReturn, false, true).toggle);
+    key.Up(kReturn);
+    // Enter alone, Enter held before Alt, and Alt with another key are left alone
+    for (const auto& other : {down(kReturn, false, false), down(kReturn, true, true), down(kF4, false, true)}) {
+        CHECK_FALSE(other.toggle);
+        CHECK_FALSE(other.consume);
+    }
+}
+
+TEST_CASE("Alt+Enter with another modifier, or while a row waits for a key, isn't the fullscreen switch") {
+    FullscreenKey key;
+    constexpr uint16_t kReturn = 0x0D;
+    for (const auto& press : {key.Down(kReturn, false, true, false, true, false, false),
+                              key.Down(kReturn, false, false, true, true, false, false),
+                              key.Down(kReturn, false, false, false, true, true, false),
+                              key.Down(kReturn, false, false, false, true, false, true)}) {
+        CHECK_FALSE(press.toggle);
+        CHECK_FALSE(press.consume);
+    }
 }

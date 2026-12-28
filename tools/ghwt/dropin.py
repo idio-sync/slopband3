@@ -86,8 +86,13 @@ PANELS = {
 }
 
 
-def physics_for(talent, what, mode):
+def physics_for(talent, what, mode, game="ghwt"):
     if mode == "auto":
+        g = games.GAMES.get(game)
+        if g:
+            if what == "hair":
+                return "physics" if talent in g.hair_auto else "rigid"
+            return "rigid"
         return "physics" if talent in (HAIR_AUTO if what == "hair" else CLOTH_AUTO) else "rigid"
     return mode
 
@@ -127,8 +132,9 @@ def build_talent(talent, cfg):
             ex = ghwtgltf.export(talent, glb, cfg["extract"], "gh3", cfg["skeleton"], r0["gender"],
                                  names_path=r0.get("names_cache"), skel_name=r0.get("skeleton"),
                                  reweight="hair", lip_damp=cfg["lip_damp"], brows=cfg["brows"],
-                                 coat_pelvis=cfg["coat_pelvis"], hair=physics_for(talent, "hair", cfg["hair"]),
-                                 cloth=physics_for(talent, "cloth", cfg["cloth"]),
+                                 coat_pelvis=cfg["coat_pelvis"],
+                                 hair=physics_for(talent, "hair", cfg["hair"], cfg["game"]),
+                                 cloth=physics_for(talent, "cloth", cfg["cloth"], cfg["game"]),
                                  leg_smooth=(cfg["leg_smooth"] if cfg["leg_smooth"] >= 0
                                              else pk.pop("leg_smooth", LEG_SMOOTH.get(talent, 0))),
                                  **{k: v for k, v in pk.items() if k != "leg_smooth"})

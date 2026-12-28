@@ -12,6 +12,7 @@
 #include "src/Render/capture_file.h"
 #include "src/Render/deferred_decode.h"
 #include "src/Render/frame_compose.h"
+#include "src/Render/fsr_model.h"
 #include "src/Render/gpu_skip.h"
 #include "src/Render/gpu_view.h"
 #include "src/Render/png_writer.h"
@@ -298,6 +299,7 @@ void AddGpu(GpuStats& sum, const GpuStats& g) {
     sum.textures_first += g.textures_first;
     sum.samples_hw += g.samples_hw;
     sum.variant_draws += g.variant_draws;
+    sum.invisible_draws += g.invisible_draws;
     sum.samples_npot += g.samples_npot;
     sum.samples_small += g.samples_small;
     sum.samples_aspect += g.samples_aspect;
@@ -571,6 +573,19 @@ void CutToWindow(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
     rgba.swap(out);
     width = w.width;
     height = w.height;
+}
+
+// native_fsr: a picture CapHeight (or native_view_render_scale) made smaller
+// than the window, `window_w` x `window_h`, is scaled up to it with FSR 1 in
+// gpu_view.cpp rather than by the presenter. Only upward: a supersampled
+// picture the window's size or larger is left to the presenter.
+void UpscaleTo(RasterOptions& o, uint32_t window_w, uint32_t window_h) {
+    o.upscale_width = o.upscale_height = 0;
+    if (!REXCVAR_GET(native_fsr) || !fsr::Upscales(o.width, o.height, window_w, window_h))
+        return;
+    o.upscale_width = window_w;
+    o.upscale_height = window_h;
+    o.fsr_sharpness = fsr::SharpnessStops(REXCVAR_GET(native_fsr_sharpness));
 }
 
 // native_view_render_scale (debug): the picture drawn at that times its size,
@@ -1259,6 +1274,8 @@ class Renderer {
                         window43.width = o.width;
                         window43.height = o.height;
                         o.width = std::max<uint32_t>(1, uint32_t(std::lround(o.height * 16.0 / 9.0)));
+                    } else {
+                        UpscaleTo(o, present_w_, present_h_);
                     }
                     band3::aspect::CurrentOverlayEdge(o.overlay_edge);
                     // the in-song HUD under the track runs past 16:9's bottom
@@ -1282,6 +1299,7 @@ class Renderer {
                 o.flare_occlusion = REXCVAR_GET(native_flare_occlusion);
                 o.less_banding = REXCVAR_GET(native_less_banding);
                 o.soft_shadows = REXCVAR_GET(native_soft_shadows);
+                o.all_per_pixel = REXCVAR_GET(native_per_pixel_lighting);
                 // off: no bloom, DOF or motion blur (the velocity pass and
                 // its object meshes too); each of them can be off alone
                 CameraEffectsFor(o);
@@ -2395,7 +2413,7 @@ class Renderer {
                     f.gpu_post = float(g[kCopies] + g[kVelocity] + g[kDof] + g[kBloom] +
                                        g[kComposite]);
                     f.gpu_overlay = float(g[kOverlayStart] + g[kOverlay] + g[kOverlayResolve] +
-                                          g[kGamma] + g[kReadback]);
+                                          g[kGamma] + g[kUpscale] + g[kReadback]);
                 }
                 perf_log::FrameDrawn(f);
             }
@@ -2816,6 +2834,7 @@ void NotePaint(std::chrono::steady_clock::time_point now, bool native, int sourc
                                       100);
     }
     perf_log::Paint(Nanoseconds(now), native, serial, presented_ns);
+    stall_watch::Painted();
     if (native && REXCVAR_GET(native_present_trace)) {
         PresentTraceEntry e;
         e.paint = true;
@@ -3267,6 +3286,7 @@ class NativePresentDrawer {
         // each published frame wakes the present (the driver's WaitForFrame)
         if (on_frame) Renderer::Get().SetPublished(std::move(on_frame));
         present_->SetPictureHook([this](const PresentFrame& frame) { Draw(frame); });
+        stall_watch::PaintsWanted(sync_gpu::NativeOnly());
     }
 
     // true once the GPU has finished every present that read what this drew
@@ -3301,6 +3321,9 @@ class NativePresentDrawer {
     // when that changes
     void SetMinimized(bool minimized) {
         if (sync_gpu::NativeOnly()) Renderer::Get().SetPaused(minimized);
+        // the port's driver presents by itself while the window shows (nothing asks
+        // for paints), so the paint watchdog speaks unless it's minimized
+        stall_watch::PaintsWanted(sync_gpu::NativeOnly() && !minimized);
     }
 
     void FollowShown() {

@@ -28,6 +28,13 @@ TEST_CASE("Deluxe's platform line says PC, with RB3E mode on or off") {
     CHECK(Text("platform_rpcs3") == nullptr);
 }
 
+TEST_CASE("going online without a profile asks for a profile, not Xbox LIVE") {
+    CHECK(std::string_view(Text("mm_need_a_profile_net_msg")) == "To play online, sign into a profile.");
+    CHECK(std::string_view(Text("overshell_sign_in")) == "Choose Profile");
+    CHECK(Text("tour_choose_band_online_no_connection") != nullptr);
+    CHECK(Text("error_lost_connection") != nullptr);
+}
+
 TEST_CASE("other text is the game's") {
     CHECK(Text("overshell_leave") == nullptr);
     CHECK(Text("overshell_invite_xbox_party") == nullptr);

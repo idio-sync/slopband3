@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <set>
 #include <system_error>
+#include <thread>
 
 #include "src/Video/still_check.h"
 #include "src/Video/sync_cache.h"
@@ -37,15 +39,52 @@ std::string Lower(std::string s) {
     return s;
 }
 
-std::optional<fs::path> Download(const FetchSetup& s, FetchStage stage,
+// What a download that failed or was stopped left at its stem
+// (<stem>.mp4.part, .ytdl, fragments): the next starts afresh
+// (--force-overwrites), so they'd only fill the disk
+void RemoveLeftovers(const fs::path& stem) {
+    fs::path::string_type start = stem.filename().native();
+    start += fs::path::value_type('.');
+    std::error_code ec;
+    std::vector<fs::path> left;
+    fs::directory_iterator it(stem.parent_path(), ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec))
+        if (it->path().filename().native().starts_with(start)) left.push_back(it->path());
+    for (const fs::path& p : left) {
+        // Windows can keep a file a moment past the end of the program that had it
+        for (int tries = 0; tries < 10; tries++) {
+            fs::remove(p, ec);
+            if (!ec) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+}
+
+// What was left by a band3 that ended while fetching, old enough (a day) that
+// no other thread or band3 can be at it still
+void RemoveOldLeftovers(const FetchSetup& s) {
+    std::error_code ec;
+    std::vector<fs::path> old;
+    const auto before = fs::file_time_type::clock::now() - std::chrono::hours(24);
+    fs::directory_iterator it(WorkFolder(s), ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code read;
+        if (it->is_regular_file(read) && it->last_write_time(read) < before && !read) old.push_back(it->path());
+    }
+    for (const fs::path& p : old) Remove(p);
+}
+
+std::optional<fs::path> Download(const FetchSetup& s, FetchStage stage, const fs::path& stem,
                                  const std::vector<std::string>& args, std::string& error) {
     Stage(s, stage);
-    return s.ytdlp->Download(
+    std::optional<fs::path> file = s.ytdlp->Download(
         args,
         [&](const Progress& p) {
             if (p.total > 0) Stage(s, stage, std::clamp(double(p.done) / double(p.total), 0.0, 1.0));
         },
         error, s.cancel);
+    if (!file) RemoveLeftovers(stem);
+    return file;
 }
 
 // a video's sound, fetched, and its rhythm envelope
@@ -59,7 +98,7 @@ std::optional<Sound> FetchSound(const FetchSetup& s, const SongInfo& song, std::
     std::error_code ec;
     fs::create_directories(WorkFolder(s), ec);
     const fs::path stem = WorkFolder(s) / (song.shortname + "." + std::string(tag) + ".sound");
-    std::optional<fs::path> file = Download(s, FetchStage::kFetchingSound, AudioArgs(url, stem), error);
+    std::optional<fs::path> file = Download(s, FetchStage::kFetchingSound, stem, AudioArgs(url, stem), error);
     if (!file) return std::nullopt;
     Sound sound{*file, SoundtrackEnvelope(*file, kVideoSoundtrackSeconds, error)};
     if (sound.envelope.empty()) {
@@ -74,12 +113,12 @@ std::optional<fs::path> FetchPicture(const FetchSetup& s, const SongInfo& song,
                                      std::string_view url, std::string& error) {
     const fs::path stem = WorkFolder(s) / (song.shortname + ".picture");
     std::optional<fs::path> picture =
-        Download(s, FetchStage::kFetchingVideo, VideoArgs(url, stem, s.format), error);
+        Download(s, FetchStage::kFetchingVideo, stem, VideoArgs(url, stem, s.format), error);
     // the picture alone refused (YouTube's 403, now and then): the whole
     // file, picture and sound, is often there
     if (!picture && !Stopped(s)) {
         std::string again;
-        picture = Download(s, FetchStage::kFetchingVideo, VideoArgs(url, stem, s.format, true), again);
+        picture = Download(s, FetchStage::kFetchingVideo, stem, VideoArgs(url, stem, s.format, true), again);
         if (!picture) error += "; as one file: " + again;
     }
     return picture;
@@ -115,8 +154,10 @@ bool Install(const FetchSetup& s, const SongInfo& song, const fs::path& picture,
     if (!sound.envelope.empty()) SaveEnvelope(VideoEnvelopePath(video), sound.envelope, FileStamp(video));
     else Remove(VideoEnvelopePath(video));
     if (song_env) SaveEnvelope(SongEnvelopePath(video), *song_env, 0);
-    if (match) SaveResult(ResultPath(video), match->result);
+    if (match) SaveMatchResult(video, *match);
     else Remove(ResultPath(video));
+    // the last video's, if it was kept
+    RemoveKeptSound(video);
     if (!sound.file.empty()) {
         if (s.keep_audio) {
             fs::create_directories(SyncFolder(video), ec);
@@ -244,12 +285,16 @@ std::optional<YtCandidate> PickNow(const SongInfo& song, const std::vector<Tried
     std::set<std::string> official;
     for (const TriedCandidate& t : tried)
         if (t.official) official.insert(t.candidate.video.url);
-    const std::vector<ScoredCandidate> ranked = Rank(song, ResultsWorthTrying(tried));
-    for (const ScoredCandidate& c : ranked)
-        if (official.count(c.video.url)) return c.video;
-    for (const ScoredCandidate& c : ranked)
-        if (IsStrongHit(song, c)) return c.video;
-    return std::nullopt;
+    // the first as ranked of the best kind there is
+    std::optional<YtCandidate> best;
+    Hit best_hit = Hit::kNone;
+    for (const ScoredCandidate& c : Rank(song, ResultsWorthTrying(tried))) {
+        const Hit hit = HitOf(song, c, official.count(c.video.url) > 0);
+        if (hit >= best_hit) continue;
+        best_hit = hit;
+        best = c.video;
+    }
+    return best;
 }
 
 namespace {
@@ -304,7 +349,7 @@ OfficialVerdict CheckDownloadedVideo(
     for (const YtMusicVideo& m : answer.videos)
         if (!m.id.empty() && m.id == (described && !described->id.empty() ? described->id : id)) typed = &m;
     const auto official = [&](const YtCandidate& c) {
-        return (typed && IsOfficialUpload(song, *typed, c.title)) || IsStrongHit(song, Score(song, c));
+        return HitOf(song, Score(song, c), typed && IsOfficialUpload(song, *typed, c.title)) != Hit::kNone;
     };
     if (!described) {
         // YouTube Music's word alone can clear it, never flag it
@@ -354,6 +399,7 @@ std::vector<IniValue> OfficialFlagValues(const OfficialVerdict& verdict) {
 }
 
 FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
+    RemoveOldLeftovers(s);
     FetchResult r;
     std::vector<float> song_env;
     std::string why;
@@ -428,9 +474,8 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         PreferSharper(ranked, ties, s.format.max_height);
     }
-    // each said official or not, and why; official uploads first, then
-    // strong hits, then the rest, each kind as ranked
-    std::vector<std::pair<int, TriedCandidate>> kinds;
+    // each said official or not, and why; in HitOf's order, each kind as ranked
+    std::vector<std::pair<Hit, TriedCandidate>> kinds;
     for (ScoredCandidate& c : ranked) {
         TriedCandidate t;
         t.candidate = std::move(c);
@@ -441,11 +486,11 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         const std::optional<std::string> why = NotOfficialReason(song, t.candidate, lookup);
         if (why) t.not_official = *why;
-        const int kind = t.official ? 0 : !why ? 1 : 2;
-        kinds.emplace_back(kind, std::move(t));
+        const Hit hit = HitOf(song, t.candidate, t.official);
+        kinds.emplace_back(hit, std::move(t));
     }
     std::stable_sort(kinds.begin(), kinds.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (auto& [kind, t] : kinds) r.candidates.push_back(std::move(t));
+    for (auto& [hit, t] : kinds) r.candidates.push_back(std::move(t));
     if (std::none_of(r.candidates.begin(), r.candidates.end(), [](const TriedCandidate& t) {
             return t.official || t.candidate.score >= kPlausibleScore;
         })) {
@@ -454,16 +499,34 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         return r;
     }
 
+    // the video it has, however its link was written (a pasted youtu.be one)
+    const std::string has_id = YouTubeId(s.has_source);
     int tries = 0;
+    // why one that would be taken couldn't be had, and whether that's the
+    // machine's trouble (ytdlp.h's TroubleOf), which every other would meet too
+    std::string broke;
+    bool trouble = false;
+    const auto failed = [&](TriedCandidate& t, const std::string& why_not) {
+        t.problem = why_not;
+        trouble = TroubleOf(why_not) != Trouble::kNone;
+        if (trouble || broke.empty()) broke = why_not;
+    };
     for (TriedCandidate& t : r.candidates) {
         const ScoredCandidate& c = t.candidate;
-        if (!s.has_source.empty() && c.video.url == s.has_source) {
+        if (!s.has_source.empty() &&
+            (c.video.url == s.has_source || (!has_id.empty() && c.video.id == has_id))) {
             t.problem = "the video it has";
             continue;
         }
         // only the song's official music video is taken without asking
         if (!t.not_official.empty()) {
             t.problem = t.not_official;
+            continue;
+        }
+        if (trouble) break;
+        // the artist's own upload with no word of its being official: its sound has to say so
+        if (!have_song && s.auto_accept && HitOf(song, c, t.official) == Hit::kOwnUpload) {
+            t.problem = "its sound can't be checked against the song's";
             continue;
         }
         if (tries >= kMaxTries) continue;
@@ -473,6 +536,10 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
                 std::string info_error;
                 if (const auto info = s.ytdlp->Info(v.url, info_error, s.cancel)) v.max_height = info->max_height;
                 if (Stopped(s)) break;
+                if (TroubleOf(info_error) != Trouble::kNone) {
+                    failed(t, info_error);
+                    break;
+                }
             }
             if (std::min(v.max_height, s.format.max_height) <= s.sharper_than) {
                 t.problem = v.max_height > 0 ? std::format("no sharper than the video it has ({}p)", v.max_height)
@@ -484,9 +551,12 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         error.clear();
         std::optional<Match> matched;
         std::optional<Sound> sound = FetchSound(s, song, c.video.url, c.video.id, error);
-        if (Stopped(s)) break;
+        if (Stopped(s)) {
+            if (sound) Remove(sound->file);
+            break;
+        }
         if (!sound) {
-            t.problem = error;
+            failed(t, error);
             continue;
         }
         if (have_song) {
@@ -507,11 +577,12 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         }
         std::optional<fs::path> picture = FetchPicture(s, song, c.video.url, error);
         if (Stopped(s)) {
+            if (picture) Remove(*picture);
             Remove(sound->file);
             break;
         }
         if (!picture) {
-            t.problem = error;
+            failed(t, error);
             Remove(sound->file);
             continue;
         }
@@ -528,7 +599,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
             have_song ? std::optional<double>(t.match->offset) : std::nullopt;
         if (!Install(s, song, *picture, *sound, have_song ? &song_env : nullptr, matched, c.video.url,
                      false, r.video, error)) {
-            t.problem = error;
+            failed(t, error);
             Remove(*picture);
             Remove(sound->file);
             continue;
@@ -547,6 +618,12 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.end = FetchEnd::kStopped;
         return r;
     }
+    // the queue pauses on these, and tries the song again (video_jobs.cpp)
+    if (trouble) {
+        r.end = FetchEnd::kFailed;
+        r.message = broke;
+        return r;
+    }
     if (s.sharper_than > 0) {
         r.end = FetchEnd::kNoVideo;
         r.message = std::format("no sharper copy than its {}p one matches the song", s.sharper_than);
@@ -562,6 +639,21 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
         r.message = "choose one, or paste a link";
         return r;
     }
+    // it has an official video, which another time may be had: not one to
+    // leave out of the next library run
+    if (!broke.empty()) {
+        r.end = FetchEnd::kFailed;
+        r.message = "its video couldn't be fetched: " + broke;
+        return r;
+    }
+    // a search for another than the one it has
+    if (!s.has_source.empty()) {
+        r.end = FetchEnd::kNoVideo;
+        r.message = lookup.ran ? "its video kept: no other official music video matches the song"
+                               : "its video kept: whether any other is official couldn't be checked "
+                                 "(YouTube Music: " + lookup.error + ")";
+        return r;
+    }
     r.end = FetchEnd::kNoOfficial;
     r.message = lookup.ran ? "no official music video matches the song: choose one, or paste a link"
                            : "whether any is the official music video couldn't be checked (YouTube Music: " +
@@ -570,6 +662,7 @@ FetchResult FindSongVideo(const SongInfo& song, const FetchSetup& s) {
 }
 
 FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const FetchSetup& s) {
+    RemoveOldLeftovers(s);
     FetchResult r;
     std::string error;
     if (s.known_offset) {
@@ -578,6 +671,7 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
         fs::create_directories(WorkFolder(s), ec);
         std::optional<fs::path> picture = FetchPicture(s, song, url, error);
         if (Stopped(s) || !picture) {
+            if (picture) Remove(*picture);
             Tidy(s);
             r.end = Stopped(s) ? FetchEnd::kStopped : FetchEnd::kFailed;
             r.message = error;
@@ -608,6 +702,7 @@ FetchResult FetchSongVideo(const SongInfo& song, std::string_view url, const Fet
     if (sound && !Stopped(s)) picture = FetchPicture(s, song, url, error);
     if (Stopped(s) || !sound || !picture) {
         if (sound) Remove(sound->file);
+        if (picture) Remove(*picture);
         Tidy(s);
         r.end = Stopped(s) ? FetchEnd::kStopped : FetchEnd::kFailed;
         r.message = error;
@@ -627,6 +722,9 @@ FetchResult UseVideoFile(const SongInfo& song, const fs::path& file, const Fetch
     if (ec) {
         r.end = FetchEnd::kFailed;
         r.message = "it couldn't be copied: " + ec.message();
+        // as much of it as was
+        Remove(copy);
+        Tidy(s);
         return r;
     }
     std::string error;
@@ -635,6 +733,51 @@ FetchResult UseVideoFile(const SongInfo& song, const fs::path& file, const Fetch
     r = TakeChosen(song, s, copy, std::move(sound), {});
     Tidy(s);
     return r;
+}
+
+std::vector<float> FetchSoundEnvelope(std::string_view shortname, std::string_view url,
+                                      const FetchSetup& setup, std::string& error) {
+    SongInfo song;
+    song.shortname = shortname;
+    std::optional<Sound> sound = FetchSound(setup, song, url, "again", error);
+    if (sound) Remove(sound->file);
+    Tidy(setup);
+    return sound ? std::move(sound->envelope) : std::vector<float>();
+}
+
+std::vector<float> VideoSoundtrack(const fs::path& video, const RefetchSound& again,
+                                   std::string& error) {
+    const fs::path kept = VideoEnvelopePath(video);
+    const uint64_t stamp = FileStamp(video);
+    if (auto cached = LoadEnvelope(kept, stamp)) return std::move(*cached);
+    std::vector<float> envelope = SoundtrackEnvelope(video, kVideoSoundtrackSeconds, error);
+    const bool own = !envelope.empty();
+    if (!own) {
+        if (const auto sound = KeptSound(video)) {
+            std::string why;
+            envelope = SoundtrackEnvelope(*sound, kVideoSoundtrackSeconds, why);
+        }
+    }
+    const std::string source = FindIniValue(ReadIni(video), "video_source").value_or("");
+    if (envelope.empty() && !source.empty()) {
+        if (auto old = LoadEnvelope(kept, 0)) envelope = std::move(*old);
+        if (envelope.empty() && again) {
+            std::string why;
+            envelope = again(video, source, why);
+            if (envelope.empty()) error = "its sound couldn't be fetched again: " + why;
+        } else if (envelope.empty()) {
+            error = "it was downloaded without its sound, and what was kept of that is gone: sync it "
+                    "from the Music Videos screen, which fetches it again";
+        }
+    }
+    if (envelope.empty()) return {};
+    // as when it was first fetched: a guess from what's left isn't a match
+    if (!own && MostlySilent(envelope)) {
+        error = "its sound is silent for most of it (muted?)";
+        return {};
+    }
+    SaveEnvelope(kept, envelope, stamp);
+    return envelope;
 }
 
 }

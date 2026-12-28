@@ -130,6 +130,20 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             }
                             return error;
                         },
+                    .move =
+                        [](int pad, uint64_t xuid) {
+                            const int from = profiles::Live().PadOf(xuid);
+                            std::string error = profiles::Live().Move(pad, xuid);
+                            if (error.empty()) {
+                                const auto on = profiles::Live().OnPad(pad);
+                                REXLOG_INFO("profiles: {} moved from player {} to player {}", on ? on->name : "?",
+                                            from + 1, pad + 1);
+                            } else {
+                                REXLOG_INFO("profiles: player {} can't take that profile: {}", pad + 1, error);
+                            }
+                            return error;
+                        },
+                    .playing = [this](int pad) { return host_.signin_playing && host_.signin_playing(pad); },
                     .sign_out =
                         [](int pad) {
                             std::string error = profiles::Live().SignOut(pad);

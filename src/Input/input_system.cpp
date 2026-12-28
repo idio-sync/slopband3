@@ -46,6 +46,8 @@ namespace {
 // PlayerAssignment's last view of the devices, for PlayerDevices
 std::mutex g_devices_mutex;
 std::vector<InputDevice> g_devices;
+// each player's device's type, as the game last read it (NoteReportedSubtype)
+std::array<std::optional<uint8_t>, kMaxGuestUsers> g_subtypes;
 
 // band3 lights a Stage Kit itself (src/Lights/), so it's no player, as on the
 // Xbox 360, where one takes a controller's place
@@ -643,6 +645,12 @@ bool RemapPlayers(const PlayerRoute& remap) {
     if (!g_assignment) return false;
     std::lock_guard<std::recursive_mutex> lock(InputLock());
     if (!g_assignment->Remap(remap)) return false;
+    {
+        // the types go with the controllers, in case the game doesn't read them again
+        std::lock_guard<std::mutex> devices(g_devices_mutex);
+        const auto before = g_subtypes;
+        for (size_t p = 0; p < g_subtypes.size(); p++) g_subtypes[p] = before[remap[p]];
+    }
     REXLOG_INFO("Input: the game moved controllers between players: each takes player {}, {}, {}, {}'s",
                 remap[0] + 1, remap[1] + 1, remap[2] + 1, remap[3] + 1);
     return true;
@@ -740,6 +748,28 @@ std::optional<Caps360> GameDrumCaps(uint32_t user, const Caps360& reported) {
     }
     if (guid.empty()) return std::nullopt;
     return WindowsDrumCaps(guid, reported);
+}
+
+void NoteReportedSubtype(uint32_t user, uint8_t reported) {
+    if (user >= kMaxGuestUsers) return;
+    std::lock_guard<std::mutex> lock(g_devices_mutex);
+    g_subtypes[user] = reported;
+}
+
+GuitarPad GuitarPadOf(uint32_t user) {
+    const int32_t plays_as = settings::Startup().controller_type;
+    if (user >= kMaxGuestUsers || plays_as < 0 || plays_as > 255 ||
+        !IsGuitarSubtype(static_cast<uint8_t>(plays_as))) {
+        return GuitarPad::kNone;
+    }
+    std::lock_guard<std::mutex> lock(g_devices_mutex);
+    if (!g_subtypes[user] || IsRb3InstrumentSubtype(*g_subtypes[user])) return GuitarPad::kNone;
+    for (const InputDevice& device : g_devices) {
+        if (device.player == static_cast<int>(user) + 1 && device.kind == DeviceKind::kPad) {
+            return GuitarPad::kGamepad;
+        }
+    }
+    return GuitarPad::kKeyboard;
 }
 
 namespace {

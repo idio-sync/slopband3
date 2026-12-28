@@ -7,7 +7,9 @@
   `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
   `.rexglue-sdk/include/rex/version.h` exists. (v0.10.1 needed a patched Linux runtime,
   `tools/linux/rexglue-sdk-thread-release.patch`, for a thread-stack leak; v0.11 split the
-  runtime into modules and its threads are joined or detached, so the release is used as it is.)
+  runtime into modules and its threads are joined or detached, so the release is used as it is.
+  `rexglue-sdk-present-device-lost.patch` isn't needed either: v0.16.1's Vulkan presenter reports
+  a device lost while submitting.)
   One module is replaced by a patched build of the same release's source until upstream has
   the change: `rexfilesystem`, whose STFS reader read every hash table of a package as it
   mounted it, so a folder of large DLC packs on a network share or a hard disk took minutes
@@ -53,8 +55,8 @@
 
 1. Clone the repository:
    ```
-   git clone https://github.com/idio-sync/band3_recomp
-   cd band3_recomp
+   git clone https://github.com/idio-sync/slopband3
+   cd slopband3
    ```
 2. Create an `assets` folder in the repository root and put in it:
    - the TU5 (or Deluxe) `default.xex`
@@ -109,9 +111,10 @@ Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
 remove them with `rmdir` before deleting the folder. The build uses the
 system's FFmpeg at run time, not band3's x86-64 one.
 
-The SDK zip's runtime leaks a thread for every XAM task on Linux. The nightly
-replaces it with one built from the SDK's source with
-`tools/linux/rexglue-sdk-thread-release.patch`, cross-compiled the same way (the
+The SDK zip's runtime leaks a thread for every XAM task on Linux, and its Vulkan
+presenter never reports a device lost at submission. The nightly replaces it with one
+built from the SDK's source with `tools/linux/rexglue-sdk-thread-release.patch` and
+`tools/linux/rexglue-sdk-present-device-lost.patch`, cross-compiled the same way (the
 toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
 job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
 the host has `wayland-scanner`.
@@ -180,7 +183,7 @@ it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the 
   `.github/ISSUE_TEMPLATE/crash.yml` form, with the start of the report filled in (user
   paths scrubbed, cut to fit a link), and the `logs` folder for attaching the files
   (`src/issue_report.h`). It reports to the repository a nightly was built from, else
-  `idio-sync/band3_recomp`.
+  `idio-sync/slopband3`.
 - On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
   WinDbg with the build's `band3.pdb`.
 
@@ -252,6 +255,6 @@ win-amd64-relwithdebinfo`) and connect the [Tracy](https://github.com/wolfpld/tr
 profiler to the running game. band3 adds zones for RB3's engine systems (`RB3 Game::Poll`,
 `RB3 WorldCrowd::DrawShowing`, ...) next to the SDK's.
 
-For comparable captures, turn on `autoplay` (Settings > Advanced > Test harness), play the same
-song in the same venue each time, and turn `autosave` off (Settings > Game) to keep the runs out
-of your profile.
+For comparable captures, turn on `autoplay` (Settings > Advanced > Developer settings > Test harness),
+play the same song in the same venue each time, and turn `autosave` off (Settings > Advanced) to
+keep the runs out of your profile.

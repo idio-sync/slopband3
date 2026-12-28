@@ -80,13 +80,17 @@ bool ParseItem(const json::Value& item, YtMusicVideo& out) {
                     ["musicVideoType"].Text();
     for (const json::Value& run : Runs(item, 0)) out.title += run["text"].Text();
     // the second column is "artist . views . length": the artists are the runs
-    // that link to an artist's page (several, for a collaboration)
+    // that link to an artist's page (several, for a collaboration); a user's
+    // upload has their channel there
     for (const json::Value& run : Runs(item, 1)) {
         const json::Value& browse = run["navigationEndpoint"]["browseEndpoint"];
-        if (browse["browseEndpointContextSupportedConfigs"]["browseEndpointContextMusicConfig"]
-                  ["pageType"].Text() == "MUSIC_PAGE_TYPE_ARTIST") {
-            const std::string name = run["text"].Text();
+        const std::string page = browse["browseEndpointContextSupportedConfigs"]
+                                       ["browseEndpointContextMusicConfig"]["pageType"].Text();
+        const std::string name = run["text"].Text();
+        if (page == "MUSIC_PAGE_TYPE_ARTIST") {
             if (!name.empty()) out.artists.push_back(name);
+        } else if (page == "MUSIC_PAGE_TYPE_USER_CHANNEL") {
+            out.uploader = name;
         }
     }
     return true;
@@ -124,7 +128,7 @@ bool YtMusicVideosUsable(const std::vector<YtMusicVideo>& videos) {
     bool typed = false, credited = false;
     for (const YtMusicVideo& v : videos) {
         typed = typed || !v.type.empty();
-        credited = credited || !v.artists.empty();
+        credited = credited || !v.artists.empty() || !v.uploader.empty();
     }
     return typed && credited;
 }

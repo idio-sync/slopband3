@@ -17,6 +17,11 @@ Commands:
         [--jobs N]
       Build the requested content types into <dir>, emitting `@@IMPORT {...}`
       JSON progress lines and a final `@@IMPORT {"stage": "done", ...}` summary.
+
+  clonehero --songs <songs.json> --out <dir> [--skip-songs <json>] [--jobs N]
+      Convert Clone Hero / YARG songs (folders or .sng files) into single-song
+      packages in <dir>/songs/, recorded in <dir>/clonehero_manifest.json, with
+      start / song_done / song_failed / song_skipped / progress / done lines.
 """
 import argparse
 from contextlib import ExitStack
@@ -257,6 +262,41 @@ def cmd_build(args) -> int:
         return 0
 
 
+def cmd_clonehero(args) -> int:
+    from .games import clonehero  # noqa: PLC0415 (numpy and soundfile load only for this)
+    from .clonehero import audio  # noqa: PLC0415
+
+    clonehero.end_with_parent()  # Linux: ends with band3 (Windows: band3's job object)
+    # a runtime without a working soundfile stops the run before any song: each song would
+    # otherwise be recorded as failed, and a failed song isn't tried again until it changes
+    try:
+        audio.require_soundfile()
+    except audio.AudioError as exc:
+        print(f"clonehero: soundfile: {exc.__cause__!r}", file=sys.stderr)
+        emit({"stage": "error", "error": str(exc)})
+        return 1
+    try:
+        songs = clonehero.load_songs_json(args.songs)
+    except (OSError, ValueError) as exc:
+        emit({"stage": "error", "error": f"could not read --songs: {exc}"})
+        return 1
+    try:
+        skip_ids, skip_names = _load_skip_songs(args.skip_songs)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        emit({"stage": "error", "error": f"could not read --skip-songs: {exc}"})
+        return 1
+    try:
+        clonehero.run(songs, args.out, skip_ids=skip_ids, skip_shortnames=skip_names,
+                      jobs=args.jobs, emit=emit)
+    except clonehero.ConverterBusy as exc:
+        emit({"stage": "error", "error": str(exc)})
+        return 1
+    except OSError as exc:
+        emit({"stage": "error", "error": f"could not write to {args.out}: {exc}"})
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="content_import",
@@ -291,6 +331,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--reference", type=Path, help="optional export STFS package for metadata")
     p_build.add_argument("--jobs", type=int, default=1, help="worker count")
     p_build.set_defaults(func=cmd_build)
+
+    p_ch = sub.add_parser("clonehero", help="convert Clone Hero / YARG songs to packages")
+    p_ch.add_argument("--songs", type=Path, required=True,
+                      help='JSON {"schema_version":1,"songs":[{source,kind,size,mtime}]}')
+    p_ch.add_argument("--out", type=Path, required=True, help="output folder (<user data>/imports/clonehero)")
+    p_ch.add_argument("--skip-songs", type=Path, help="JSON {song_ids:[], shortnames:[]} already taken")
+    p_ch.add_argument("--jobs", type=int, default=1, help="songs converted at once (processes)")
+    p_ch.set_defaults(func=cmd_clonehero)
 
     return parser
 

@@ -13,9 +13,11 @@
 
 set head_to_head true
 expect mode=init
-# Play Now: Quickplay, Tour, Head to Head
+# Play Now: Quickplay, Tour, Brutal Mode (Deluxe r1799 on), Head to Head
 press green
 sleep 1500ms
+press down
+sleep 300ms
 press down
 sleep 300ms
 press down
@@ -47,6 +49,8 @@ sleep 1500ms
 press down
 sleep 300ms
 press down
+sleep 300ms
+press down
 sleep 600ms
 press green until screen=head_to_head_screen timeout=10s
 sleep 1500ms
@@ -59,7 +63,7 @@ press red until screen=main_hub_screen timeout=30s
 wait mode=init timeout=10s
 sleep 2s
 
-# with the setting off, Play Now's choices end at Tour again
+# with the setting off, Play Now's choices end at Tour (Brutal Mode on r1799) again
 set head_to_head false
 press green
 sleep 1500ms
