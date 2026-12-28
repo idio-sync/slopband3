@@ -153,6 +153,10 @@ enum class Widget {
     kNone,
 };
 
+// Rock Band 1/2 content a row or choice does nothing without
+// (SettingsModel::ImportedContent)
+enum class Imported : uint8_t { kNone, kVenues, kSounds, kMovies, kMoviesOrDeluxe };
+
 struct Choice {
     std::string_view value;
     std::string_view label;
@@ -161,6 +165,8 @@ struct Choice {
     // not offered: listed only while it's the setting's value (renderer's
     // Both, a comparison for debugging, set in band3.toml or with --renderer)
     bool unlisted = false;
+    // offered only once this content is imported (or while it's the current value)
+    Imported imported = Imported::kNone;
 };
 
 // a kComboPair choice's value split at its bars: this setting's, then its
@@ -190,10 +196,9 @@ struct Condition {
     bool not_empty = false;
     // shown only while `cvar` has any other value than `value` instead
     bool unless = false;
+    // optional second cvar: shown when either `cvar` or `or_cvar` holds
+    std::string_view or_cvar = {};
 };
-
-// Rock Band 1/2 content a row does nothing without (SettingsModel::ImportedContent)
-enum class Imported : uint8_t { kNone, kVenues, kSounds, kMovies };
 
 // the renderer values (src/Render/renderer_mode.h) a row applies to: it shows
 // only while renderer is one of them

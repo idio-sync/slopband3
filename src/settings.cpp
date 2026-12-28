@@ -91,7 +91,7 @@ REXCVAR_DEFINE_BOOL(music_video_song_marks, true, "Band3/Videos",
     "within a few seconds");
 
 REXCVAR_DEFINE_BOOL(music_video_as_is, true, "Band3/Videos",
-    "Show a song's music video as it is: the video venue's colour filter, film grain, glow "
+    "Show a song's music video as it is: the video venue's color filter, film grain, glow "
     "and trails are left off while it plays (and on the black background's black)");
 
 REXCVAR_DEFINE_BOOL(music_video_full_rate, true, "Band3/Videos",
@@ -147,7 +147,7 @@ REXCVAR_DEFINE_STRING(music_video_fit, "fit", "Band3/Videos",
 REXCVAR_DEFINE_BOOL(visualizers, false, "Band3/Videos",
     "Show a music visualizer in a video venue, in place of its background clips, for songs "
     "whose music video isn't showing: drawn from the song itself (its beats and sections from "
-    "its chart, each instrument's sound from its audio, its album art's colours, the venue's "
+    "its chart, each instrument's sound from its audio, its album art's colors, the venue's "
     "lights). Applies from the next venue the game picks");
 
 REXCVAR_DEFINE_INT32(visualizer_venue_chance, 100, "Band3/Videos",
@@ -285,7 +285,7 @@ REXCVAR_DEFINE_BOOL(show_launcher, true, "Band3/Game",
 
 REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
     "How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's "
-    "own textures, simple with solid colour boxes on a plain background, easier to read")
+    "own textures, simple with solid color boxes on a plain background, easier to read")
     .allowed({"rb3", "simple"});
 
 REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
@@ -357,7 +357,7 @@ REXCVAR_DEFINE_STRING(frame_cap, "display", "Band3/Graphics",
 
 REXCVAR_DEFINE_BOOL(debug_overlay, false, "Band3/Graphics",
     "Show band3's FPS counter in a corner of the window: the game's frame rate (what "
-    "frame_cap paces, and hit timing follows), coloured amber or red when it falls short of "
+    "frame_cap paces, and hit timing follows), colored amber or red when it falls short of "
     "the cap's");
 
 // src/Launcher/ui/fps_counter.h
@@ -432,7 +432,7 @@ REXCVAR_DEFINE_INT32(native_view_msaa, 2, "Band3/Graphics/Native",
     .validator([](std::string_view v) { return v == "1" || v == "2" || v == "4"; });
 
 REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
-    "Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the "
+    "Native renderer (renderer native or both), with Shadow detail (native_view_shadow_scale) above the "
     "game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, "
     "filtering the sharper map over the game's texels, so their edges keep its detail without "
     "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
@@ -446,7 +446,7 @@ REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
     "from the next frame");
 
 REXCVAR_DEFINE_BOOL(native_less_banding, false, "Band3/Graphics/Native",
-    "Native renderer (renderer native or both): less colour banding in smoke, haze, glows and "
+    "Native renderer (renderer native or both): less color banding in smoke, haze, glows and "
     "dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far "
     "more finely, and the finished picture is dithered into its 8 bits. A little more graphics "
     "memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py "
@@ -482,7 +482,7 @@ REXCVAR_DEFINE_INT32(native_supersampling, 100, "Band3/Graphics/Native",
 REXCVAR_DEFINE_BOOL(native_post_effects, true, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): the camera's post-processing effects, bloom "
     "(and glare), depth of field and motion blur. Off leaves them out for a slower GPU; the "
-    "venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon "
+    "venue's colors, the spotlights' haze, soft particles and film grain stay. On a Radeon "
     "680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to "
     "10.7 ms). Applies from the next frame");
 
@@ -1279,7 +1279,7 @@ REXCVAR_DEFINE_BOOL(fullbright, false, "Band3/Advanced/Graphics",
 REXCVAR_DEFINE_BOOL(fix_unbaked_ao, true, "Band3/Advanced/Graphics",
     "Light meshes that ask for ambient occlusion but have none baked as bare surfaces. "
     "glTFMilo, which most custom characters are made with, leaves such meshes' vertex "
-    "colours white, which RB3's shader reads as light coming only from one side: the main "
+    "colors white, which RB3's shader reads as light coming only from one side: the main "
     "light goes out on those parts when it shines from the other (a Rock Band 3 Deluxe "
     "character's body going black while its head stays lit). Off lights them as the game "
     "does on a console. Applies to meshes loaded afterwards");
@@ -1465,7 +1465,7 @@ REXCVAR_DEFINE_BOOL(native_bc_textures, true, "Band3/Advanced/Native renderer",
     "BC3 and BC5, where it has those formats: the native renderer decodes a song's or a shot's "
     "new textures in a fraction of the time, and they take a quarter to an eighth of the video "
     "memory, upload and bandwidth. The picture differs only by the GPU's decoder rounding a "
-    "colour by a step or two. Off decodes them to RGBA as before, to compare; applies to "
+    "color by a step or two. Off decodes them to RGBA as before, to compare; applies to "
     "textures seen after the change");
 
 REXCVAR_DEFINE_BOOL(native_r8_textures, true, "Band3/Advanced/Native renderer",
@@ -1934,7 +1934,7 @@ REXCVAR_DEFINE_BOOL(stagekit_fake, false, "Band3/Advanced/Test harness",
 
 REXCVAR_DEFINE_BOOL(music_video_test_pattern, false, "Band3/Advanced/Test harness",
     "Draw a test pattern in place of the video venues' movie frames (their "
-    "backgrounds): a white border, a grey ramp, a moving bar and four colour quadrants");
+    "backgrounds): a white border, a gray ramp, a moving bar and four color quadrants");
 
 REXCVAR_DEFINE_BOOL(midi_keys_test_device, false, "Band3/Advanced/Test harness",
     "With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port "

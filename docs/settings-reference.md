@@ -21,7 +21,7 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `skip_profile_prompt`<br>Join as a guest automatically | `true` | `true`, `false` | Players who join while every profile is signed in join as guests, without the game asking them to choose one (No Profile, Choose Profile, Swap to User). With a profile free, or off, it asks, as on a console |
+| `skip_profile_prompt`<br>Auto-join as guest | `true` | `true`, `false` | Players who join while every profile is signed in join as guests, without the game asking them to choose one (No Profile, Choose Profile, Swap to User). With a profile free, or off, it asks, as on a console |
 | `score_history`<br>Score history | `true` | `true`, `false` | Keep every finished song's results (score, stars, notes hit, streak, overdrive) in score_history.jsonl in the user data folder, for the web page's History tab and its played and stars filters. Songs played on autoplay aren't kept |
 | `hidden_characters`<br>Hidden characters | *(empty)* | text | Characters that don't appear in the game: not in its lists, not picked at random, and replaced in a slot saved with one. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it. The game's own 19 can't be hidden |
 | `favorite_characters`<br>Favorite characters | *(empty)* | text | Characters listed under Favorites at the top of the overshell's character list, as well as in their own section. Their names, separated by ';'. The Characters screen in Settings &gt; Game sets it (X on a character). A hidden character stays hidden |
@@ -30,13 +30,13 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `show_launcher`<br>Open the launcher at startup | `true` | `true`, `false` | Show the launcher, band3's setup screen, before the game starts. Off, band3 starts the game straight away; hold Shift as it starts, or start it with --launcher, to see the launcher anyway *Applies at the next start.* |
-| `launcher_window`<br>Launcher window | `game` | `game` Same as the game, `windowed` Windowed | The launcher's window: game opens it in the game's own window mode (fullscreen); windowed keeps it in a window, and the game switches to its own mode as it starts |
+| `show_launcher`<br>Open launcher at startup | `true` | `true`, `false` | Show the launcher, band3's setup screen, before the game starts. Off, band3 starts the game straight away; hold Shift as it starts, or start it with --launcher, to see the launcher anyway *Applies at the next start.* |
+| `launcher_window`<br>Launcher window | `game` | `game` Same as game, `windowed` Windowed | The launcher's window: game opens it in the game's own window mode (fullscreen); windowed keeps it in a window, and the game switches to its own mode as it starts |
 | `update_check`<br>Check for updates | `ask` | `ask` Ask me, `on` On, `off` Off | Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now (which downloads it, installs it over this build and restarts band3) when there is one: on, off, or ask, which the launcher asks once. Only the nightly builds check; nothing is downloaded until Update now is picked |
-| `fast_start`<br>Skip the splash screens | `false` | `true`, `false` | Skip the splash screens once the game has finished initializing *Applies at the next start.* |
-| `deluxe_settings_taken`<br>Deluxe's settings carried over | `false` | `true`, `false` | Set by band3 the first time it starts with Rock Band 3 Deluxe after taking Deluxe's Venue FPS, FPS counter, Controller Input Offsets, intro movie and song speed out of Deluxe's menu: the ones you had changed went into background_fps, debug_overlay, joypad_lag and intro_movie then, and aren't read again |
+| `fast_start`<br>Skip splash screens | `false` | `true`, `false` | Skip the splash screens once the game has finished initializing *Applies at the next start.* |
+| `deluxe_settings_taken`<br>Deluxe settings carried over | `false` | `true`, `false` | Set by band3 the first time it starts with Rock Band 3 Deluxe after taking Deluxe's Venue FPS, FPS counter, Controller Input Offsets, intro movie and song speed out of Deluxe's menu: the ones you had changed went into background_fps, debug_overlay, joypad_lag and intro_movie then, and aren't read again |
 
-### In the game
+### General
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
@@ -47,8 +47,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `intro_movie`<br>Intro movie | `game` | `game` The game's, `rb3` Rock Band 3's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them, `none` None | The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random (one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own intro setting, which band3 takes out of its menu |
-| `credits_movie`<br>End credits movie | `game` | `game` The game's, `rb2` Rock Band 2's, `rb1` Rock Band 1's, `random` Any of them | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
+| `intro_movie`<br>Intro movie | `game` | `game` Default, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1, `random` Random, `none` None | The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random (one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own intro setting, which band3 takes out of its menu |
+| `credits_movie`<br>End credits movie | `game` | `game` Default, `rb2` Rock Band 2, `rb1` Rock Band 1, `random` Random | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
 
 ### Party mode
 
@@ -59,17 +59,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 ## Gameplay
 
-### Speed
+### Speed and timing
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `song_speed`<br>Song speed | `1` | `0.1` to `10` (x) | Plays songs faster or slower: 1.5 is half again as fast, 0.75 three quarters. Applies from the next song. A speed other than 1 that practice mode or Rock Band 3 Deluxe's song speed sets is left as it is |
 | `track_speed`<br>Note speed | `1` | `0.1` to `10` (x) | Scrolls the note highway faster or slower: 2 is twice as fast, with the notes twice as far apart. Applies from the next song |
-
-### Timing
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
 | `casual_timing`<br>Casual timing | `false` | `true`, `false` | Keeps the timing windows from shrinking on fast runs of notes, down to casual_timing_window. A song played with it on saves no score, as with autoplay. Not while the band is online |
 | `casual_timing_window`<br>Smallest timing window | `150` | `0` to `150` (ms) | With casual_timing on: the smallest a note's timing window gets, each side, in ms. A window is never wider than the track's own (100 ms, 125 on Pro Guitar), so 150 means windows never shrink, as in Guitar Hero: Van Halen. 0 is the game's own timing |
 
@@ -78,32 +73,27 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `unlock_clothing`<br>Unlock all clothing | `false` | `true`, `false` | Unlock every piece of clothing, tattoo and face paint for your characters, and the video venues, without earning them (RB3Enhanced's UnlockClothing) |
-| `gold_on_all_difficulties`<br>Gold stars on every difficulty | `false` | `true`, `false` | Let gold stars be earned on every difficulty, not only expert (RB3Enhanced's AllowGoldOnAllDifficulties). Applies from the next song |
-
-### Song list
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `game_origin_icons`<br>Song source icons | `true` | `true`, `false` | Show an icon in the song list for the game or pack each song came from (RB3Enhanced's GameOriginIcons). Needs Rock Band 3 Deluxe's icons and a song list with a game_origin_icon slot. Applies the next time the song list opens |
+| `gold_on_all_difficulties`<br>Gold stars on all difficulties | `false` | `true`, `false` | Let gold stars be earned on every difficulty, not only expert (RB3Enhanced's AllowGoldOnAllDifficulties). Applies from the next song |
 
 ### Venue
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `forced_venue`<br>Venue | `false` | text; `false` Game's pick, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `visualizer` Visualizer venue, `theater` Theater (imported), `rb1` Rock Band 1 venue (imported), `rb2` Rock Band 2 venue (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), visualizer (a video venue showing the music visualizer), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
+| `forced_venue`<br>Venue | `false` | text; `false` Default, `arena` Arena, `big_club` Big club, `small_club` Small club, `festival` Festival, `video` Video venue, `visualizer` Visualizer venue, `theater` Theater (imported), `rb1` Rock Band 1 (imported), `rb2` Rock Band 2 (imported), `none` None (black) | Venue to force, applied from the next venue load. false = don't force. A venue (arena_04), a class (arena, big_club, small_club, festival, video), visualizer (a video venue showing the music visualizer), an imported group (theater, rb1, rb2: Rock Band 1 and 2 venues in the game folder), none for a black background, or a comma separated list to pick from at random |
 | `venue_era`<br>Pick venues from | `mixed` | `mixed` All three games, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1 | Which game's venues play when the game picks a club or arena itself, once Rock Band 1 or 2 venues are imported into the game folder: mixed (a game at random, then one of its venues of that kind), rb3 (Rock Band 3's own), rb2 or rb1 (that game's, where it has one of that kind). Theaters play for big clubs. Not online, where other players may not have them. Applies from the next venue the game picks |
 
 ### Band
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `duplicate_parts`<br>Players can share a part (experimental) | `true` | `true`, `false` | Let more than one player pick the same part, two guitarists or two drummers, in Quickplay songs and setlists. Any instrument joins any player slot. Not in an online game, in a battle, in career or tour, or in training; while a part is shared, online joins are turned away |
+| `duplicate_parts`<br>Allow shared parts (experimental) | `true` | `true`, `false` | Let more than one player pick the same part, two guitarists or two drummers, in Quickplay songs and setlists. Any instrument joins any player slot. Not in an online game, in a battle, in career or tour, or in training; while a part is shared, online joins are turned away |
 | `head_to_head`<br>Head to Head (experimental) | `true` | `true`, `false` | Rock Band 1's Head to Head: a Head to Head entry in Play Now's choices, where two players on one part play Score Duel or Tug of War against each other. Not while the band is online. Off hides the entry |
 
-### Clone Hero and YARG charts
+### Song list and charts
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `game_origin_icons`<br>Song source icons | `true` | `true`, `false` | Show an icon in the song list for the game or pack each song came from (RB3Enhanced's GameOriginIcons). Needs Rock Band 3 Deluxe's icons and a song list with a game_origin_icon slot. Applies the next time the song list opens |
 | `open_and_tap_notes`<br>Open and tap notes (experimental) | `false` | `true`, `false` | Experimental: play the open notes and tap notes that Clone Hero, YARG and Guitar Hero charts add to PART GUITAR and PART BASS. Open notes are strummed with no frets held (or, as a HOPO, hit by letting go of every fret); taps are hit by fretting alone, whether or not the note before was hit. A chart opts in by having them: [ENHANCED_OPENS] with notes 95, 83 and 71 (expert, hard, medium), or Phase Shift's open and tap sysex events, or note 104 for taps. Songs without any play as they always have. Not while the band is online. Applies to songs loaded afterwards |
 
 ## Display
@@ -118,28 +108,23 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `resolution`<br>Window size | *(empty)* | text; *(empty)* Default, `720p` 1280 x 720, `1080p` 1920 x 1080, `1440p` 2560 x 1440, `4k` 3840 x 2160, `960x720` 960 x 720 (4:3), `1440x1080` 1440 x 1080 (4:3), `1920x1440` 1920 x 1440 (4:3) | Common resolution preset for both guest video mode and window (for example: 720p, 1080p, 1440p, 4k, 1280x720) |
 | `native_fill_window`<br>Picture shape | `true` | `true`, `false` | Native renderer (renderer native or both): draw the game at the window's shape rather than 16:9 with black bars. A wider window (21:9) shows more to the sides, a taller one (16:10) more above and below, with the HUD and tracks at their size in the middle 16:9. A 4:3 window (5:4 to a little over 4:3) is laid out as crt_aspect relayout lays out the CRT's picture: the scene's middle 4:3, the menus, HUD and tracks rearranged in it. The emulated GPU's picture stays 16:9 |
 | `present_letterbox`<br>Picture shape | `true` | `true`, `false` | Enable letterboxing for non-native aspect ratios |
+| `launcher_style`<br>Menu style | `rb3` | `rb3` Rock Band 3, `simple` Simple | How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's own textures, simple with solid color boxes on a plain background, easier to read |
 | `steam_deck_defaults`<br>Steam Deck settings | `true` | `true`, `false` | On a Steam Deck, start fullscreen and letterboxed at the console's 60 Hz with vsync on and the FPS counter off, unless band3.toml or the command line set those *Applies at the next start.* |
 
 ### Smoothness
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `frame_cap`<br>Frame rate cap | `display` | text; `display` Match the display, `auto` Just under the display (G-Sync, FreeSync), `off` Console timing (60), `60` 60 fps, `120` 120 fps, `144` 144 fps, `180` 180 fps, `240` 240 fps | What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their range; on a fixed-refresh display a cap under the refresh rate shows a frame twice every 1/(refresh - cap) seconds. A number of Hz (24 to 240), e.g. 117. off: the emulated console's vertical blank, paced by vsync and video_mode_refresh_rate (60 unless set). With the cap on, vsync is turned off and an unset video_mode_refresh_rate follows the cap. Without a display whose rate can be told, display and auto are off |
+| `frame_cap`<br>Frame rate cap | `display` | text; `display` Match display, `auto` Just under display (VRR), `off` Console timing (60), `60` 60 fps, `120` 120 fps, `144` 144 fps, `180` 180 fps, `240` 240 fps | What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their range; on a fixed-refresh display a cap under the refresh rate shows a frame twice every 1/(refresh - cap) seconds. A number of Hz (24 to 240), e.g. 117. off: the emulated console's vertical blank, paced by vsync and video_mode_refresh_rate (60 unless set). With the cap on, vsync is turned off and an unset video_mode_refresh_rate follows the cap. Without a display whose rate can be told, display and auto are off |
 | `vsync`<br>VSync | `true` | `true`, `false` | Enable vertical sync |
-| `gpu_clock`<br>GPU clock | `0` | `0` to `3000`; `0` Leave it to SteamOS, `800` 800 MHz, `1000` 1000 MHz, `1200` 1200 MHz, `1400` 1400 MHz, `1600` 1600 MHz (fastest) | On SteamOS, hold the GPU at this clock in MHz while the game runs, as the Quick Access menu's Manual GPU Clock does, and check that it took: a banner says when it didn't. What was there before is put back as band3 closes or this is set to 0. While it's on it wins over the Quick Access menu's. A Steam Deck's GPU goes from 200 to 1600; higher uses more battery and heat. 0 = leave it to SteamOS |
-| `debug_overlay`<br>FPS counter | `false` | `true`, `false` | Show band3's FPS counter in a corner of the window: the game's frame rate (what frame_cap paces, and hit timing follows), coloured amber or red when it falls short of the cap's |
+| `gpu_clock`<br>GPU clock | `0` | `0` to `3000`; `0` Auto (SteamOS), `800` 800 MHz, `1000` 1000 MHz, `1200` 1200 MHz, `1400` 1400 MHz, `1600` 1600 MHz (max) | On SteamOS, hold the GPU at this clock in MHz while the game runs, as the Quick Access menu's Manual GPU Clock does, and check that it took: a banner says when it didn't. What was there before is put back as band3 closes or this is set to 0. While it's on it wins over the Quick Access menu's. A Steam Deck's GPU goes from 200 to 1600; higher uses more battery and heat. 0 = leave it to SteamOS |
+| `debug_overlay`<br>FPS counter | `false` | `true`, `false` | Show band3's FPS counter in a corner of the window: the game's frame rate (what frame_cap paces, and hit timing follows), colored amber or red when it falls short of the cap's |
 | `fps_counter_style`<br>FPS counter style | `simple` | `simple` Simple, `detailed` Detailed | The FPS counter's look: simple, the game's frame rate alone; detailed, also its frame time, the rate it should hold, the window's rate (which the display's refresh rate holds back), with the native renderer how long a frame waits before it's shown, and the computer's: band3's CPU (of every core) and memory, and the GPU's load and memory (band3's on Windows, the whole GPU's on Linux) |
 | `fps_counter_corner`<br>FPS counter position | `top_left` | `top_left` Top left, `top_right` Top right, `bottom_left` Bottom left, `bottom_right` Bottom right | Which corner of the window the FPS counter sits in: top_left, top_right, bottom_left or bottom_right |
 
-### Menus
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `launcher_style`<br>Menu style | `rb3` | `rb3` Rock Band 3, `simple` Simple | How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's own textures, simple with solid colour boxes on a plain background, easier to read |
-
 ## VR headset
 
-Behind Display's **VR headset (experimental)**. Play in a VR headset through SteamVR: where you stand in the venue, and how it's drawn.
+Behind Display's **VR headset (experimental)**. Play in a VR headset via SteamVR: viewpoint, window width, and eye resolution.
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
@@ -150,17 +135,17 @@ Behind Display's **VR headset (experimental)**. Play in a VR headset through Ste
 
 ## CRT TV
 
-Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running the Groovy_MiSTer core: its address, the TV's standard, and the picture's size and position.
+Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV via a MiSTer running Groovy_MiSTer: address, video standard, and picture geometry.
 
 ### MiSTer
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `crt_output`<br>Play on a CRT TV | `false` | `true`, `false` | Native renderer (renderer native or both): stream the game's picture and sound over the network to a MiSTer running the Groovy_MiSTer core (load it on the MiSTer first), which plays them on a CRT TV as NTSC 480i or PAL 576i (crt_video). The window's picture stays as it is. While it's on, the game runs at the CRT's field rate (59.94 or 50 a second), locked to it. Run the game's calibration again for the CRT |
-| `crt_mister_address`<br>MiSTer's address | *(empty)* | text | With crt_output: the MiSTer's address or host name (UDP port 32100) |
+| `crt_output`<br>Play on CRT TV | `false` | `true`, `false` | Native renderer (renderer native or both): stream the game's picture and sound over the network to a MiSTer running the Groovy_MiSTer core (load it on the MiSTer first), which plays them on a CRT TV as NTSC 480i or PAL 576i (crt_video). The window's picture stays as it is. While it's on, the game runs at the CRT's field rate (59.94 or 50 a second), locked to it. Run the game's calibration again for the CRT |
+| `crt_mister_address`<br>MiSTer address | *(empty)* | text | With crt_output: the MiSTer's address or host name (UDP port 32100) |
 | `crt_video`<br>Video standard | `ntsc` | `ntsc` NTSC 480i (60 Hz), `pal` PAL 576i (50 Hz) | With crt_output: the CRT's video standard. ntsc: 480i at 59.94 fields a second; pal: 576i at 50, the game running at 50 frames a second with it. MiSTer_GroovyRelay's modelines |
-| `crt_audio`<br>Sound on the CRT | `true` | `true`, `false` | With crt_output: send the game's sound to the MiSTer too, as stereo. The PC's sound plays as well; mute it (audio_mute) to hear the MiSTer alone |
-| `crt_lz4`<br>Compress the picture | `true` | `true`, `false` | With crt_output: compress each field (LZ4) before it's sent, a third or less of the network's load. Off sends 518 KB a field, 31 MB/s |
+| `crt_audio`<br>Sound on CRT | `true` | `true`, `false` | With crt_output: send the game's sound to the MiSTer too, as stereo. The PC's sound plays as well; mute it (audio_mute) to hear the MiSTer alone |
+| `crt_lz4`<br>Compress picture | `true` | `true`, `false` | With crt_output: compress each field (LZ4) before it's sent, a third or less of the network's load. Off sends 518 KB a field, 31 MB/s |
 | `crt_frame_lead_ms`<br>Frame lead | `4` | `1` to `12` (ms) | With crt_output: how long before each field is sent the game's frame for it should be ready, in ms; the game's frames are moved to keep it. Less is less delay, but a frame a little slower than the rest then misses its field (the CRT shows the frame before again) |
 
 ### Picture
@@ -173,8 +158,8 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 | `crt_field_order`<br>Field order | `bff` | `bff` Bottom first, `tff` Top first | With crt_output: bff sends each field to the lines the MiSTer scans it on. tff swaps them; only for something between the MiSTer and the TV that swaps them back |
 | `crt_h_size`<br>Picture width | `100` | `80` to `100` (%) | With crt_output: the picture's width, percent of the CRT's (80 to 100), smaller to see edges a CRT cuts off; the border is black. As MiSTer_GroovyRelay's picture_h_size |
 | `crt_v_size`<br>Picture height | `100` | `80` to `100` (%) | With crt_output: the picture's height, percent of the CRT's (80 to 100). As MiSTer_GroovyRelay's picture_v_size |
-| `crt_h_offset`<br>Move right | `0` | `-72` to `72` (px) | With crt_output: moves the picture right (+) or left, in pixels of 720. As MiSTer_GroovyRelay's picture_h_offset |
-| `crt_v_offset`<br>Move down | `0` | `-28` to `28` (lines) | With crt_output: moves the picture down (+) or up, in lines of a field. As MiSTer_GroovyRelay's picture_v_offset |
+| `crt_h_offset`<br>Horizontal offset | `0` | `-72` to `72` (px) | With crt_output: moves the picture right (+) or left, in pixels of 720. As MiSTer_GroovyRelay's picture_h_offset |
+| `crt_v_offset`<br>Vertical offset | `0` | `-28` to `28` (lines) | With crt_output: moves the picture down (+) or up, in lines of a field. As MiSTer_GroovyRelay's picture_v_offset |
 | `crt_pattern`<br>Calibration pattern | `false` | `true`, `false` | With crt_output: show MiSTer_GroovyRelay's calibration pattern on the CRT in place of the game (a grid, the 95 and 90 percent safe areas, a circle), to set the picture's size and position |
 
 ## Graphics
@@ -200,9 +185,10 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 | `native_anisotropic`<br>Texture filtering | `-1` | `-1` Console, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Native renderer (renderer native or both): the anisotropic filtering it samples textures with, as the emulated GPU's anisotropic_override counts it: 0 off, 1 = 1x, 2 = 2x, 3 = 4x, 4 = 8x, 5 = 16x. -1 (the default) follows anisotropic_override where the emulated GPU runs (both), so the two pictures match, and keeps the game's own otherwise |
 | `anisotropic_override`<br>Texture filtering | `3` | `-1` Console, `0` Off, `1` 1x, `2` 2x, `3` 4x, `4` 8x, `5` 16x | Forces anisotropic filtering for eligible textures. Higher values keep textures sharper at oblique angles, but increase texture sampling cost.  -1 = No override   0 = Disable anisotropic filtering   1 = Force 1x anisotropic filtering   2 = Force 2x anisotropic filtering   3 = Force 4x anisotropic filtering   4 = Force 8x anisotropic filtering   5 = Force 16x anisotropic filtering |
 | `native_view_shadow_scale`<br>Shadow detail | `1` | `1` Console (512), `2` High (1024), `3` Higher (1536), `4` Highest (2048) | Draw the characters' self-shadow maps this many times the game's 512x512 in the native renderer and the native view (experimental): sharper shadow edges. 1 = the game's |
-| `native_soft_shadows`<br>Soft shadow edges | `false` | `true`, `false` | Native renderer (renderer native or both), with Shadows (native_view_shadow_scale) above the game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, filtering the sharper map over the game's texels, so their edges keep its detail without turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build without it draws them as before. Applies from the next frame |
-| `native_less_banding`<br>Smoother gradients | `false` | `true`, `false` | Native renderer (renderer native or both): less colour banding in smoke, haze, glows and dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far more finely, and the finished picture is dithered into its 8 bits. A little more graphics memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines (a short stutter); from the next start they're made at startup. Applies from the next frame |
-| `native_per_pixel_lighting`<br>Smoother drum kit highlights | `false` | `true`, `false` | Native renderer (renderer native or both): light per pixel the materials the game lights per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: round, smooth highlights instead of triangular ones, and glints on chrome. Close-ups of the kit change; venues, the crowd and the band look the same. Not how the game looks. Applies from the next frame |
+| `native_soft_shadows`<br>Soft shadow edges | `false` | `true`, `false` | Native renderer (renderer native or both), with Shadow detail (native_view_shadow_scale) above the game's: keep the characters' self-shadows as soft as the game's 512x512 makes them, filtering the sharper map over the game's texels, so their edges keep its detail without turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build without it draws them as before. Applies from the next frame |
+| `native_less_banding`<br>Smoother gradients | `false` | `true`, `false` | Native renderer (renderer native or both): less color banding in smoke, haze, glows and dark fades. The venue is drawn into 16 bits a channel instead of 8, so its layers round far more finely, and the finished picture is dithered into its 8 bits. A little more graphics memory and bandwidth. The dither needs post.hlsl rebuilt (tools/shaders/build_shaders.py post.hlsl); the 16 bits don't. Turned on while playing, the first frames make its pipelines (a short stutter); from the next start they're made at startup. Applies from the next frame |
+| `native_per_pixel_lighting`<br>Smoother drum highlights | `false` | `true`, `false` | Native renderer (renderer native or both): light per pixel the materials the game lights per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: round, smooth highlights instead of triangular ones, and glints on chrome. Close-ups of the kit change; venues, the crowd and the band look the same. Not how the game looks. Applies from the next frame |
+| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue default | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), whatever the game's refresh rate, or that many fps (at most the refresh rate), 60 for what Rock Band 3 Deluxe's Venue FPS did (band3 takes that out of Deluxe's menu and keeps Deluxe's at 30). RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
 
 ### Effects
 
@@ -211,17 +197,11 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 | `force_band_detail`<br>Band and crowd detail | `false` | `true`, `false` | Draw the band at full detail however far from the camera they are: the game swaps in simpler meshes for far members, and in the far shots that ask for them. Far members then also get their self-shadows (with force_self_shadow, in every shot), and their hair keeps moving in those shots. Takes effect at once; a shot's own request from the next shot |
 | `force_crowd_detail`<br>Sharp crowd | `false` | `true`, `false` | Draw the flat crowd (most of it) from its sharpest picture of each crowd member, 256x512, in every venue: some venues use 128x256 or 64x128. Takes effect at once |
 | `force_reflection_detail`<br>Full-detail reflections | `false` | `true`, `false` | Draw the characters in reflections (shiny floors) at full detail when they're drawn at full detail themselves: the venue may list some to draw at lower detail there. With force_band_detail, the band always is. Takes effect at once |
-| `native_flare_occlusion`<br>Lens flares hide behind the band | `false` | `true`, `false` | Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim the lens flares behind characters and the set, as a 360 does, measuring each flare's visibility tests against the native renderer's depth. The answers are a frame or two late, so a flare fades a little behind what passes in front of it. Needs the enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and leaves the flares as before. Applies from the next frame |
+| `native_flare_occlusion`<br>Hide lens flares behind band | `false` | `true`, `false` | Native renderer (renderer native or both), with native_query_sample_count -1: hide or dim the lens flares behind characters and the set, as a 360 does, measuring each flare's visibility tests against the native renderer's depth. The answers are a frame or two late, so a flare fades a little behind what passes in front of it. Needs the enhance shaders (tools/shaders/build_shaders.py enhance.hlsl): a build without them logs it and leaves the flares as before. Applies from the next frame |
 | `native_bloom`<br>Bloom | `true` | `true`, `false` | Native renderer (renderer native or both), with native_post_effects: the camera's bloom (the glow around bright lights) and glare. Off leaves them out and keeps depth of field and motion blur. Applies from the next frame |
 | `native_depth_of_field`<br>Depth of field | `true` | `true`, `false` | Native renderer (renderer native or both), with native_post_effects: the camera's depth of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion blur. Applies from the next frame |
 | `native_motion_blur`<br>Motion blur | `true` | `true`, `false` | Native renderer (renderer native or both), with native_post_effects: the camera's motion blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth of field. The venues' own trails stay. Applies from the next frame |
-| `native_post_effects`<br>Bloom, depth of field, motion blur | `true` | `true`, `false` | Native renderer (renderer native or both): the camera's post-processing effects, bloom (and glare), depth of field and motion blur. Off leaves them out for a slower GPU; the venue's colours, the spotlights' haze, soft particles and film grain stay. On a Radeon 680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to 10.7 ms). Applies from the next frame |
-
-### Timing
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `background_fps`<br>Venue frame rate | `0` | `0` to `240` (fps); `0` Venue's own | The venue's frame rate under even/odd rendering: 0 = the venue's own (30 in most), whatever the game's refresh rate, or that many fps (at most the refresh rate), 60 for what Rock Band 3 Deluxe's Venue FPS did (band3 takes that out of Deluxe's menu and keeps Deluxe's at 30). RB3 counts it as if the game ran at 60, so at a video_mode_refresh_rate of 120 a venue's 30 drew at 60 |
+| `native_post_effects`<br>Bloom, depth of field, motion blur | `true` | `true`, `false` | Native renderer (renderer native or both): the camera's post-processing effects, bloom (and glare), depth of field and motion blur. Off leaves them out for a slower GPU; the venue's colors, the spotlights' haze, soft particles and film grain stay. On a Radeon 680M at 1920x1200 in arena_04 that's 1.5 ms less GPU work a post frame (busy 11.8 to 10.7 ms). Applies from the next frame |
 
 ### Performance
 
@@ -257,17 +237,12 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `controller_type`<br>Gamepads play as | `7` | `-1` Game's pick, `1` Vocals, `7` Guitar, `8` Drums | Instrument gamepads and the keyboard play as: -1 = don't override, 1 = vocals, 7 = guitar, 8 = drums. Instruments that report their own type (Xbox 360 instruments with input_backend = xinput, the virtual instrument) keep it *Applies at the next start.* |
+| `controller_type`<br>Gamepads play as | `7` | `-1` Default, `1` Vocals, `7` Guitar, `8` Drums | Instrument gamepads and the keyboard play as: -1 = don't override, 1 = vocals, 7 = guitar, 8 = drums. Instruments that report their own type (Xbox 360 instruments with input_backend = xinput, the virtual instrument) keep it *Applies at the next start.* |
 | `guitar_type`<br>Guitars play as | `auto` | `auto` Auto, `rock_band` Rock Band guitars, `guitar_hero` Guitar Hero guitars | What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero guitars, which have no effect switch. A Guitar Hero guitar played as a Rock Band one changes the effect when it's turned face up. auto can't tell on Linux, or for a guitar that isn't an Xbox 360 one; choose guitar_hero for a Guitar Hero guitar there *Applies at the next start.* |
-
-### Players
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
 | `left_out_controllers`<br>Ignored controllers | *(empty)* | text | Controllers that play no part in the band, as name\|guid, separated by ';': they feed no player, as if they weren't connected, and the other controllers take the players. For a Steam Deck's own controls while it's docked. Test Controllers' X button sets it |
-| `leave_out_deck_controls`<br>Ignore the Deck's controls while another is connected | `true` | `true`, `false` | While another controller is connected, leave a Steam Deck's own controls out of the band, so a docked Deck doesn't take a player. Unplug the others and they play again |
+| `leave_out_deck_controls`<br>Auto-ignore Deck controls | `true` | `true`, `false` | While another controller is connected, leave a Steam Deck's own controls out of the band, so a docked Deck doesn't take a player. Unplug the others and they play again |
 | `steam_input_direct`<br>Bypass Steam Input | `true` | `true`, `false` | On Linux, when Steam Input gives band3 its virtual pads, read the controllers themselves too and leave out the pads that copy them, so each keeps its own type and name (Steam's pads can lose them as controllers come and go). Pads that copy nothing band3 reads, such as the Deck's own controls, still play *Applies at the next start.* |
-| `xbox360_wireless_adapter`<br>Read the Xbox 360 wireless adapter | `true` | `true`, `false` | On Linux, read Xbox 360 wireless adapters directly, so each controller on one plays as what it is: a guitar as a guitar, a drum kit as drums, a 360 controller as a gamepad (the system's driver reads them all as gamepads). band3 takes the adapter from the system's driver while it runs and gives it back as it ends *Applies at the next start.* |
+| `xbox360_wireless_adapter`<br>Xbox 360 wireless adapter | `true` | `true`, `false` | On Linux, read Xbox 360 wireless adapters directly, so each controller on one plays as what it is: a guitar as a guitar, a drum kit as drums, a 360 controller as a gamepad (the system's driver reads them all as gamepads). band3 takes the adapter from the system's driver while it runs and gives it back as it ends *Applies at the next start.* |
 
 ### Menus
 
@@ -276,20 +251,20 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 | `mouse_menus`<br>Mouse in menus | `true` | `true`, `false` | Use the mouse in the game's menus: pointing at a button or a list's row highlights it, left click selects (A), right click goes back (B), and the wheel moves up and down. Off during songs, where A and B are frets |
 | `mouse_cursor`<br>Mouse pointer | `show` | `show` Show, `idle` Hide when still, `hide` Always hide | The mouse pointer over the game: show; idle, hidden while the mouse is still and back when it moves; hide, always hidden. It still shows in the launcher, the pause menu and band3's other windows. Hidden, the mouse still works in the game's menus (mouse_menus) |
 | `keyboard_search`<br>Type to search | `true` | `true`, `false` | Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock Band 3 Deluxe with keyboard search. There the keys that type stop pressing their controller buttons, and while the search is typed in, the arrows, Enter and Backspace edit it. Off during songs |
-| `menu_shortcut`<br>Open the pause menu with both sticks | `true` | `true`, `false` | Open menus from a controller: hold both stick clicks for a second for this settings menu, or both stick clicks and the left bumper for the Instrument Lab |
+| `menu_shortcut`<br>Pause menu stick shortcut | `true` | `true`, `false` | Open menus from a controller: hold both stick clicks for a second for this settings menu, or both stick clicks and the left bumper for the Instrument Lab |
 
 ### Gamepad as a guitar
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `gamepad_auto_strum`<br>Strum automatically | `false` | `true`, `false` | Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is strummed, so the frets alone play the notes. The strum buttons still strum too |
-| `gamepad_strum_delay_ms`<br>Automatic strum delay | `20` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a chord's frets to come down. Raise it if chords are missed, lower it if fast notes are |
+| `gamepad_auto_strum`<br>Auto-strum | `false` | `true`, `false` | Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is strummed, so the frets alone play the notes. The strum buttons still strum too |
+| `gamepad_strum_delay_ms`<br>Auto-strum delay | `20` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a chord's frets to come down. Raise it if chords are missed, lower it if fast notes are |
 
 ### Keyboard
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `mnk_mode`<br>Play with the keyboard | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
+| `mnk_mode`<br>Play with keyboard | `false` | `true`, `false` | Enable keyboard/mouse controller emulation |
 
 ### MIDI
 
@@ -298,25 +273,25 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV through a MiSTer running 
 | `midi_drums`<br>MIDI drum kit | `false` | `true`, `false` | Play a MIDI drum kit as a Rock Band pro drum kit, without a MIDI Pro Adapter *Applies at the next start.* |
 | `midi_drums_device`<br>Drum kit port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
 | `midi_drums_min_velocity`<br>Drum kit minimum velocity | `10` | `1` to `127` | Quieter hits than this (1-127) are ignored *Applies at the next start.* |
-| `midi_drums_combos`<br>Menu buttons from the kit | `true` | `true`, `false` | Menu buttons from the kit: hi-hat pedal three times, then snare for Start, rim for Select, or kick to hold the kick (RB3's song category menu) *Applies at the next start.* |
+| `midi_drums_combos`<br>Drum kit menu combos | `true` | `true`, `false` | Menu buttons from the kit: hi-hat pedal three times, then snare for Start, rim for Select, or kick to hold the kick (RB3's song category menu) *Applies at the next start.* |
 | `midi_drums_notes`<br>Drum kit note overrides | *(empty)* | text | Note overrides as note=Part, comma separated (e.g. 44=Kick,40=Snare), in RPCS3's format. Parts: Kick, HihatPedal, Snare, SnareRim, HiTom, LowTom, FloorTom, Hihat, Ride, Crash, None *Applies at the next start.* |
 | `midi_drums_pulse_ms`<br>Drum kit hit length | `30` | `20` to `100` (ms) | How long each hit is held, in milliseconds. Two cymbals hit together are played one pulse apart, so it must outlast a game frame *Applies at the next start.* |
 | `midi_keys`<br>MIDI keyboard | `false` | `true`, `false` | Play a MIDI keyboard as a Rock Band keytar, for Keys and Pro Keys *Applies at the next start.* |
 | `midi_keys_device`<br>Keyboard port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
-| `midi_keys_base_note`<br>Keyboard's lowest C | `48` | `0` to `103` | The MIDI note of the keytar's lowest C: 48 (C3) on most 25-key keyboards. The 25 keys from it play the keytar's |
+| `midi_keys_base_note`<br>Keyboard lowest C | `48` | `0` to `103` | The MIDI note of the keytar's lowest C: 48 (C3) on most 25-key keyboards. The 25 keys from it play the keytar's |
 | `midi_keys_test_device`<br>Harness keyboard | `false` | `true`, `false` | With test_port set and midi_keys on: report a MIDI keyboard named harness, with no port open, from the first message the harness's midi command hands it *Applies at the next start.* |
 | `midi_guitar`<br>MIDI guitar (experimental) | `false` | `true`, `false` | Experimental, untested with a real guitar: play a guitar with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK), sending each string on its own channel, as a Pro Guitar *Applies at the next start.* |
 | `midi_guitar_device`<br>Guitar port | *(empty)* | text | MIDI input port to play, or part of its name. Empty takes the first one no other band3 MIDI device has *Applies at the next start.* |
-| `midi_guitar_channels`<br>String channels | `6 5 4 3 2 1` | text | Each string's MIDI channel, low E first, 1-16, or - for none. Most pickups send string 1 (high E) on channel 1. A 4-string bass: 4 3 2 1 - - |
-| `midi_guitar_tuning`<br>Open notes | `E2 A2 D3 G3 B3 E4` | text | Each string's open note, low E first, as names (E2, F#3, Bb1) or MIDI note numbers. Drop D: D2 A2 D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3 |
-| `midi_guitar_overdrive_cc`<br>Overdrive pedal (MIDI CC number) | `64` | `0` to `119` | The MIDI controller that deploys overdrive in a song: 64 is a sustain pedal |
-| `midi_guitar_overdrive_device`<br>Pedal port | *(empty)* | text | A second MIDI input port for the overdrive pedal, for a pickup with no pedal input: a MIDI foot controller, or a keyboard's sustain jack. Empty reads it from the guitar's port *Applies at the next start.* |
-| `midi_guitar_invert_pedal`<br>Invert pedal | `false` | `true`, `false` | For a footswitch that reads down when it's up |
+| `midi_guitar_channels`<br>Guitar string channels | `6 5 4 3 2 1` | text | Each string's MIDI channel, low E first, 1-16, or - for none. Most pickups send string 1 (high E) on channel 1. A 4-string bass: 4 3 2 1 - - |
+| `midi_guitar_tuning`<br>Guitar open notes | `E2 A2 D3 G3 B3 E4` | text | Each string's open note, low E first, as names (E2, F#3, Bb1) or MIDI note numbers. Drop D: D2 A2 D3 G3 B3 E4. A bass: E1 A1 D2 G2 C3 F3 |
+| `midi_guitar_overdrive_cc`<br>Guitar overdrive pedal (MIDI CC) | `64` | `0` to `119` | The MIDI controller that deploys overdrive in a song: 64 is a sustain pedal |
+| `midi_guitar_overdrive_device`<br>Guitar pedal port | *(empty)* | text | A second MIDI input port for the overdrive pedal, for a pickup with no pedal input: a MIDI foot controller, or a keyboard's sustain jack. Empty reads it from the guitar's port *Applies at the next start.* |
+| `midi_guitar_invert_pedal`<br>Invert guitar pedal | `false` | `true`, `false` | For a footswitch that reads down when it's up |
 | `midi_guitar_test_device`<br>Harness guitar | `false` | `true`, `false` | With test_port set and midi_guitar on: report a MIDI guitar named harness, with no port open, from the first message the harness's midi_guitar command hands it *Applies at the next start.* |
 
 ## Gamepad buttons
 
-Behind Controllers's **Gamepad buttons**. The buttons for the frets, the strum and the whammy bar when a gamepad plays guitar.
+Behind Controllers's **Gamepad buttons**. Fret, strum, and whammy bindings when using a gamepad as a guitar.
 
 ### Frets
 
@@ -338,7 +313,7 @@ Behind Controllers's **Gamepad buttons**. The buttons for the frets, the strum a
 
 ## Keyboard keys
 
-Behind Controllers's **Keyboard keys**. The keys that press each of a controller's buttons.
+Behind Controllers's **Keyboard keys**. Keyboard bindings for each controller button.
 
 ### Playing
 
@@ -354,7 +329,7 @@ Behind Controllers's **Keyboard keys**. The keys that press each of a controller
 | `keybind_start`<br>Start (pause) | `X,Return` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Start button |
 | `keybind_back`<br>Back (overdrive) | `Z,Tab` | keys, comma-separated, each with `Shift+`, `Ctrl+` or `Alt+` before it if those are held: `Semicolon,Space`, `Shift+Down`... | Back button |
 
-### The rest of the controller
+### Other buttons
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
@@ -377,11 +352,11 @@ Behind Controllers's **Keyboard keys**. The keys that press each of a controller
 
 ## Controller delay
 
-Behind Controllers's **Delay per controller type**. The delay the game allows each kind of controller, for one that lags behind the rest.
+Behind Controllers's **Controller delay**. Extra input delay per controller type, for instruments that lag behind the rest.
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `joypad_lag`<br>Delay per controller type | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. It takes the place of Rock Band 3 Deluxe's Controller Input Offsets, which band3 takes out of Deluxe's menu (the offsets saved there were carried into this the first time); the numbers it sets win over any a script sets. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
+| `joypad_lag`<br>Controller delay | *(empty)* | text | Change the extra lag the game builds in per controller type, as type=ms, comma separated (e.g. 5=20,8=30). type=ms/video/audio also sets the calibration tests' lag; a blank part keeps the game's. It takes the place of Rock Band 3 Deluxe's Controller Input Offsets, which band3 takes out of Deluxe's menu (the offsets saved there were carried into this the first time); the numbers it sets win over any a script sets. The Instrument Lab's Lag tab shows each player's type *Applies at the next start.* |
 
 ## Music Videos
 
@@ -390,24 +365,24 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `music_videos`<br>Music videos | `true` | `true`, `false` | Play a song's music video in the video venues, in place of their background clips, when music_videos_folder has one for it: &lt;shortname&gt;.mp4 (or .mkv, .mov, .webm...), and optionally &lt;shortname&gt;.ini with Clone Hero's video_start_time. forced_venue video picks the video venues. Turned on, it applies from the next song |
-| `music_video_venue_chance`<br>How often videos play | `100` | `0` Never, `25` A quarter of the time, `50` Half the time, `75` Most of the time, `100` Always | How often a song with a music video is put in a video venue, so its video shows, in percent: 0 never (the game's venue), 25, 50, 75 or 100 always. A forced venue and the black background modifier still win. Applies from the next venue the game picks |
-| `music_video_hide_band`<br>Hide the band | `true` | `true`, `false` | Leave the band out of the picture while a song's music video plays, so only the video shows behind the highways. The venue's lights (and Stage Kit) go on as before |
+| `music_video_venue_chance`<br>Video frequency | `100` | `0` Never, `25` 25%, `50` 50%, `75` 75%, `100` Always | How often a song with a music video is put in a video venue, so its video shows, in percent: 0 never (the game's venue), 25, 50, 75 or 100 always. A forced venue and the black background modifier still win. Applies from the next venue the game picks |
+| `music_video_hide_band`<br>Hide band | `true` | `true`, `false` | Leave the band out of the picture while a song's music video plays, so only the video shows behind the highways. The venue's lights (and Stage Kit) go on as before |
 | `music_video_song_marks`<br>Mark songs with videos | `true` | `true`, `false` | Mark each song with a music video in the Music Library's song list with a video icon, at the right of its row before its score, while music_videos is on. A video added while the game runs is marked within a few seconds |
-| `music_video_as_is`<br>Venue filters on videos | `true` | `true`, `false` | Show a song's music video as it is: the video venue's colour filter, film grain, glow and trails are left off while it plays (and on the black background's black) |
+| `music_video_as_is`<br>Venue filters on videos | `true` | `true`, `false` | Show a song's music video as it is: the video venue's color filter, film grain, glow and trails are left off while it plays (and on the black background's black) |
 | `music_video_fit`<br>Video shape | `fit` | `fit` Letterbox, `fill` Crop to fill, `stretch` Stretch | How a music video whose shape isn't the screen's is shown: fit (all of it, with black bars), fill (the whole screen, its edges cut off) or stretch |
-| `music_video_auto_sync`<br>Sync videos automatically | `true` | `true`, `false` | Find each music video's offset from its sound: when its song is picked, the song's audio (read from its package or the game's archive, decrypted if need be, or for a song band3 can't read taken as it first plays, about 45 s in) is matched against the video's and a sure match is saved as video_start_time in the video's .ini, and used at once. An .ini that sets one is left alone |
-| `music_video_full_rate`<br>Play videos at full frame rate | `true` | `true`, `false` | Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at the venue's rate (24 or 30 fps), which holds some frames longer and skips some. A visualizer is drawn at 60 with it on |
+| `music_video_auto_sync`<br>Auto-sync videos | `true` | `true`, `false` | Find each music video's offset from its sound: when its song is picked, the song's audio (read from its package or the game's archive, decrypted if need be, or for a song band3 can't read taken as it first plays, about 45 s in) is matched against the video's and a sure match is saved as video_start_time in the video's .ini, and used at once. An .ini that sets one is left alone |
+| `music_video_full_rate`<br>Full-rate videos and visualizers | `true` | `true`, `false` | Draw the venue every frame while a music video plays (at refresh rates past 60, the slowest rate of 60 or more the video's divides), so each of its frames, at 24, 25, 30, 50 or 60 fps, is held evenly and none is skipped; about twice the venue's drawing. Off, it shows at the venue's rate (24 or 30 fps), which holds some frames longer and skips some. A visualizer is drawn at 60 with it on |
 | `music_videos_folder`<br>Videos folder | `videos` | text | The folder music videos are looked for in (empty: videos). A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) |
 
 ### Visualizers
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `visualizers`<br>Visualizers | `false` | `true`, `false` | Show a music visualizer in a video venue, in place of its background clips, for songs whose music video isn't showing: drawn from the song itself (its beats and sections from its chart, each instrument's sound from its audio, its album art's colours, the venue's lights). Applies from the next venue the game picks |
-| `visualizer_venue_chance`<br>How often visualizers play | `100` | `0` Never, `25` A quarter of the time, `50` Half the time, `75` Most of the time, `100` Always | How often a song is put in a visualizer venue while visualizers is on, in percent: 0 never, 25, 50, 75 or 100 always. A song whose music video is picked to show keeps it; a forced venue and the black background modifier still win, and forced_venue visualizer puts every song in one. Applies from the next venue the game picks |
-| `visualizer_style`<br>Style | `auto` | `auto` Picked for each song, `album_art` Album art, `band` A light for each player, `warp` Warp, `lyrics` Lyrics, `led_wall` LED wall, `spectrum` Spectrum bars, `milkdrop` MilkDrop presets | The visualizer's look: auto (one picked for each song, from its genre, that suits the band being shown or not), album_art, band (a light for each instrument where its player stands), warp, lyrics, led_wall, spectrum or milkdrop (MilkDrop presets from visualizer_presets_folder, played by projectM). A song's own pick (the visualizer style key, saved as visualizer in its .ini in the videos folder) wins |
+| `visualizers`<br>Visualizers | `false` | `true`, `false` | Show a music visualizer in a video venue, in place of its background clips, for songs whose music video isn't showing: drawn from the song itself (its beats and sections from its chart, each instrument's sound from its audio, its album art's colors, the venue's lights). Applies from the next venue the game picks |
+| `visualizer_venue_chance`<br>Visualizer frequency | `100` | `0` Never, `25` 25%, `50` 50%, `75` 75%, `100` Always | How often a song is put in a visualizer venue while visualizers is on, in percent: 0 never, 25, 50, 75 or 100 always. A song whose music video is picked to show keeps it; a forced venue and the black background modifier still win, and forced_venue visualizer puts every song in one. Applies from the next venue the game picks |
+| `visualizer_style`<br>Style | `auto` | `auto` Auto (by song), `album_art` Album art, `band` Player lights, `warp` Warp, `lyrics` Lyrics, `led_wall` LED wall, `spectrum` Spectrum bars, `milkdrop` MilkDrop presets | The visualizer's look: auto (one picked for each song, from its genre, that suits the band being shown or not), album_art, band (a light for each instrument where its player stands), warp, lyrics, led_wall, spectrum or milkdrop (MilkDrop presets from visualizer_presets_folder, played by projectM). A song's own pick (the visualizer style key, saved as visualizer in its .ini in the videos folder) wins |
 | `visualizer_presets_folder`<br>MilkDrop presets folder | `milkdrop` | text | The folder the milkdrop visualizer's MilkDrop presets (.milk files, in folders under it too) are found in (empty: milkdrop); a pack's textures folder can go in it. A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini). They play through projectM, which comes with band3 on Windows and Linux |
-| `visualizer_hide_band`<br>Hide the band during visualizers | `false` | `true`, `false` | Leave the band out of the picture while a visualizer shows, so only the visualizer shows behind the highways |
+| `visualizer_hide_band`<br>Hide band in visualizers | `false` | `true`, `false` | Leave the band out of the picture while a visualizer shows, so only the visualizer shows behind the highways |
 | `visualizer_intensity`<br>Intensity | `normal` | `calm` Calm, `normal` Normal, `wild` Wild | How much a visualizer moves and how bright it gets: calm, normal or wild |
 | `visualizer_no_flashing`<br>No flashing | `false` | `true`, `false` | Keep a visualizer from flashing: its brightness rises at most three times a second, and the venue's strobe doesn't reach it |
 
@@ -417,7 +392,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 |---|---|---|---|
 | `music_video_max_height`<br>Download quality | `1080` | `480` 480p, `720` 720p, `1080` 1080p, `1440` 1440p, `2160` 4K | The tallest picture a downloaded music video has, in lines: 480, 720, 1080, 1440 or 2160. Taller ones take more space and decoding |
 | `music_video_prefer_60fps`<br>Download 60 fps videos | `true` | `true`, `false` | Download a music video's 60 fps picture where it has one (music_video_full_rate shows all of it); off, its 30 fps one |
-| `music_video_auto_accept`<br>Download sure matches without asking | `true` | `true`, `false` | When finding music videos, take one without asking when it's surely the song's: its title, channel and length look right and its sound matches the song's. Off, every song's results wait on the Music Videos screen for you to choose |
+| `music_video_auto_accept`<br>Auto-download sure matches | `true` | `true`, `false` | When finding music videos, take one without asking when it's surely the song's: its title, channel and length look right and its sound matches the song's. Off, every song's results wait on the Music Videos screen for you to choose |
 
 ## Lights
 
@@ -427,7 +402,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 |---|---|---|---|
 | `stagekit_usb`<br>USB Stage Kits | `true` | `true`, `false` | Light the Stage Kits plugged into this PC as the game lights them: Santroller Stage Kits (which a PC sees in HID mode) and Xbox 360 Stage Kits (XInput, each taking one of Windows' four XInput slots). They don't take a player's place |
 | `pico_discovery`<br>Wireless Stage Kits | `true` | `true`, `false` | Find the RB3E Dashboard's wireless Stage Kits (Pico W) on the network, to list and test them in Settings &gt; Lights. A Pico answers whichever program found it last, so turn this off while the RB3E Dashboard runs. They follow the game through the RB3Enhanced events. Under the test harness nothing is broadcast, so the network's Picos are left alone |
-| `black_background_lights`<br>Stage Kits with the Black Background modifier | `false` | `true`, `false` | With RB3Enhanced's Black Background modifier, play in a video venue drawn black with the band hidden instead of in no venue, so the venue's lights still reach the Stage Kits. The venue still loads and draws, which costs what a venue costs |
+| `black_background_lights`<br>Lights with Black Background | `false` | `true`, `false` | With RB3Enhanced's Black Background modifier, play in a video venue drawn black with the band hidden instead of in no venue, so the venue's lights still reach the Stage Kits. The venue still loads and draws, which costs what a venue costs |
 
 ### RB3E events
 
@@ -454,17 +429,17 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | `liveless`<br>Play online | `false` | `true`, `false` | Play online with other band3 and RB3Enhanced players without Xbox Live, as RB3Enhanced's Liveless does: searching for an online game joins liveless_connect's *Applies at the next start.* |
 | `liveless_rooms`<br>Rooms | `false` | `true`, `false` | Join friends by a room code (1-8 letters and digits) through a Liveless Rooms server (RB3Enhanced's), instead of typing an address. Needs liveless *Applies at the next start.* |
 | `liveless_rooms_server`<br>Rooms server | `rockband.idiosynchronic.com` | text | The Liveless Rooms server's host name, as the server knows itself (host[:port], port 19532 by default). By default band3's own, rockband.idiosynchronic.com; everyone joining each other needs the same one. Logging in registers your username there *Applies at the next start.* |
-| `lan_play_announce`<br>Show this game on the LAN | `true` | `true`, `false` | Show this game on the LAN: while it's online with room in its band, band3s on the same network list it (with player 1's name) and can join it without a code. Only sent from a private address (10.x, 172.16-31.x, 192.168.x, 100.64-127.x). Needs liveless *Applies at the next start.* |
-| `lan_guest_audio`<br>Play the song myself in LAN games | `false` | `true`, `false` | LAN guests play the song too: a game that joined from the LAN list plays the song's audio itself instead of listening to the host's speakers. Needs liveless *Applies at the next start.* |
+| `lan_play_announce`<br>Show game on LAN | `true` | `true`, `false` | Show this game on the LAN: while it's online with room in its band, band3s on the same network list it (with player 1's name) and can join it without a code. Only sent from a private address (10.x, 172.16-31.x, 192.168.x, 100.64-127.x). Needs liveless *Applies at the next start.* |
+| `lan_guest_audio`<br>Play song audio in LAN games | `false` | `true`, `false` | LAN guests play the song too: a game that joined from the LAN list plays the song's audio itself instead of listening to the host's speakers. Needs liveless *Applies at the next start.* |
 | `liveless_port`<br>Online play port | `9103` | `1024` to `65000` | The UDP port this game plays online on, which players joining you need open. RB3Enhanced's is 9103; another (9203, say) lets a second band3 on this PC join the first *Applies at the next start.* |
-| `liveless_port_mapping`<br>Open the port on the router | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP) while the game is online, as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. At start band3 only asks the router its public address; the port opens when the game goes online, and closes when it leaves online or band3 closes *Applies at the next start.* |
+| `liveless_port_mapping`<br>Auto-open router port (UPnP) | `true` | `true`, `false` | Ask the router to forward liveless_port to this PC (PCP, NAT-PMP or UPnP) while the game is online, as RB3Enhanced does, so players over the internet reach you without a port forward made by hand. At start band3 only asks the router its public address; the port opens when the game goes online, and closes when it leaves online or band3 closes *Applies at the next start.* |
 
 ### Connect by address
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `liveless_connect`<br>Host's address | `127.0.0.1` | text | The game to join when searching online: its player's address, and :port if it isn't 9103. 127.0.0.1 to host *Applies at the next start.* |
-| `liveless_external_ip`<br>Your public address | *(empty)* | text | This PC's address as players joining you reach it: your public IP for players over the internet. Empty uses this PC's address on the local network *Applies at the next start.* |
+| `liveless_connect`<br>Host address | `127.0.0.1` | text | The game to join when searching online: its player's address, and :port if it isn't 9103. 127.0.0.1 to host *Applies at the next start.* |
+| `liveless_external_ip`<br>Public address | *(empty)* | text | This PC's address as players joining you reach it: your public IP for players over the internet. Empty uses this PC's address on the local network *Applies at the next start.* |
 
 ### GoCentral
 
@@ -483,18 +458,18 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | `http_enabled`<br>Web song browser | `false` | `true`, `false` | Serve RB3Enhanced's web page and API to this PC and the local network: browse the song library from a phone and select songs in the Music Library *Applies at the next start.* |
 | `http_port`<br>Web page port | `21070` | `1` to `65535` | TCP port the web server listens on (RB3Enhanced's is 21070) *Applies at the next start.* |
 | `http_rhythmverse`<br>RhythmVerse downloads | `true` | `true`, `false` | Let the web page search RhythmVerse (rhythmverse.co) for custom songs and download the ones it hosts, or that are on MediaFire, Google Drive, Dropbox or dingorb, into a rhythmverse folder in the first of content_folders. Downloaded songs join the game without a restart, as songs bought from the Xbox store did, and band3 checks RhythmVerse for newer versions of them when it starts |
-| `http_qr_code`<br>QR code in the Music Library | `true` | `true`, `false` | Show a QR code for the web page, and its address, at the top of the Music Library, so a phone can open it by scanning the screen |
-| `http_address`<br>Who can open the web page | `0.0.0.0` | text; `0.0.0.0` Your network, `127.0.0.1` This PC only | Address the web server listens on: 0.0.0.0 for the local network, 127.0.0.1 for this PC only *Applies at the next start.* |
+| `http_qr_code`<br>QR code in Music Library | `true` | `true`, `false` | Show a QR code for the web page, and its address, at the top of the Music Library, so a phone can open it by scanning the screen |
+| `http_address`<br>Web access | `0.0.0.0` | text; `0.0.0.0` Your network, `127.0.0.1` This PC only | Address the web server listens on: 0.0.0.0 for the local network, 127.0.0.1 for this PC only *Applies at the next start.* |
 
 ### Discord
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `discord_enabled`<br>Discord status | `false` | `true`, `false` | Show the current song as Discord Rich Presence (needs the Discord desktop app) *Applies at the next start.* |
-| `discord_join`<br>Let Discord friends ask to join | `false` | `true`, `false` | Let Discord friends ask to join your game from your Discord profile, and join theirs: you say yes or no to each in band3. Needs discord_enabled and liveless, a public address and UDP liveless_port reachable; the friend's band3 has to be running *Applies at the next start.* |
+| `discord_join`<br>Allow Discord join requests | `false` | `true`, `false` | Let Discord friends ask to join your game from your Discord profile, and join theirs: you say yes or no to each in band3. Needs discord_enabled and liveless, a public address and UDP liveless_port reachable; the friend's band3 has to be running *Applies at the next start.* |
 | `requests_enabled`<br>Discord song requests | `true` | `true`, `false` | Look for Discord song request bots (band3-bot) on the local network, and download the songs the paired one's requests ask for. Nothing is downloaded until a bot is paired in Settings &gt; Other Apps |
-| `requests_server`<br>Request bot's address | *(empty)* | text | The paired song request bot's address (http://host:port). Pairing sets it; type one in for a bot the network's broadcasts can't reach |
-| `requests_share_library`<br>Share your song list | `true` | `true`, `false` | Send the paired song request bot your song list, and album art when it asks, for its browse page and its requests |
+| `requests_server`<br>Request bot address | *(empty)* | text | The paired song request bot's address (http://host:port). Pairing sets it; type one in for a bot the network's broadcasts can't reach |
+| `requests_share_library`<br>Share song list | `true` | `true`, `false` | Send the paired song request bot your song list, and album art when it asks, for its browse page and its requests |
 | `requests_token`<br>Request bot token | *(empty)* | text | The token the paired song request bot gave this game. Set by pairing; band3 never shows it or writes it to its log |
 | `requests_bot_id`<br>Request bot ID | *(empty)* | text | The paired song request bot's ID; set by pairing |
 | `requests_game_id`<br>Request game ID | *(empty)* | text | This game's ID for song request bots, made at random once and kept |
@@ -513,14 +488,14 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `ha_mqtt_host`<br>Home Assistant's MQTT broker | *(empty)* | text | Home Assistant's MQTT broker (host name or address), which band3 tells the song, score, screen and more as Home Assistant entities. Empty leaves MQTT off *Applies at the next start.* |
+| `ha_mqtt_host`<br>MQTT broker | *(empty)* | text | Home Assistant's MQTT broker (host name or address), which band3 tells the song, score, screen and more as Home Assistant entities. Empty leaves MQTT off *Applies at the next start.* |
 | `ha_mqtt_port`<br>MQTT port | `1883` | `1` to `65535` | TCP port of Home Assistant's MQTT broker (1883 unless it was changed) *Applies at the next start.* |
-| `ha_mqtt_username`<br>MQTT user name | *(empty)* | text | User name for the MQTT broker. Empty connects without one *Applies at the next start.* |
+| `ha_mqtt_username`<br>MQTT username | *(empty)* | text | User name for the MQTT broker. Empty connects without one *Applies at the next start.* |
 | `ha_mqtt_password`<br>MQTT password | *(empty)* | text | Password for the MQTT broker, sent only with a user name. band3 never writes it to its log *Applies at the next start.* |
 | `ha_discovery_prefix`<br>Discovery prefix | `homeassistant` | text | Home Assistant's MQTT discovery prefix (homeassistant unless it was changed) *Applies at the next start.* |
 | `ha_stagekit`<br>Stage Kit lights | `false` | `true`, `false` | Also tell Home Assistant the Stage Kit's lights, strobe and fog. They change many times a second, so leave them out of Home Assistant's recorder *Applies at the next start.* |
-| `ha_commands`<br>Let Home Assistant control the game | `true` | `true`, `false` | Let Home Assistant control the game over MQTT: pause and resume the song, pick a song in the Music Library, force the venue for this session, and set band3's volume or mute it. Off, band3 only reports *Applies at the next start.* |
-| `ha_commands_quit`<br>Quit band3 button | `false` | `true`, `false` | Also give Home Assistant a Quit band3 button, which closes the game as its window's close button does, song or not. Needs ha_commands *Applies at the next start.* |
+| `ha_commands`<br>Allow Home Assistant control | `true` | `true`, `false` | Let Home Assistant control the game over MQTT: pause and resume the song, pick a song in the Music Library, force the venue for this session, and set band3's volume or mute it. Off, band3 only reports *Applies at the next start.* |
+| `ha_commands_quit`<br>Allow quitting band3 | `false` | `true`, `false` | Also give Home Assistant a Quit band3 button, which closes the game as its window's close button does, song or not. Needs ha_commands *Applies at the next start.* |
 | `ha_webhook_url`<br>Webhook URL | *(empty)* | text | A Home Assistant webhook URL told when a song starts, ends and changes, as the RB3E Dashboard tells it, so its rb3e_lighting automation works unchanged. Empty leaves it off *Applies at the next start.* |
 
 ## Advanced
@@ -529,7 +504,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `allow_game_relative_writes`<br>Allow writes to the game folder | `true` | `true`, `false` | Not useful to non-developers. Allows code to write to paths relative to game://. Used for generating test data to compare with original hardware. |
+| `allow_game_relative_writes`<br>Allow writes to game folder | `true` | `true`, `false` | Not useful to non-developers. Allows code to write to paths relative to game://. Used for generating test data to compare with original hardware. |
 | `autosave`<br>Autosave | `true` | `true`, `false` | Let the game autosave profiles, after songs and setlist edits. Off, they're only saved from the options menu, e.g. to test with autoplay without touching your profile |
 
 ### Display
@@ -537,7 +512,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `native_present_pacing`<br>Smooth frame pacing | `true` | `true`, `false` | With the native picture shown, publish each frame to the window a steady delay after the game presented it (about the slowest recent frame's), so frames that draw quickly (with even/odd rendering, every other one) don't reach a paint together with the one before; off publishes each as soon as it's drawn, to compare. Only while the game runs under 1.5 times the display's refresh rate, frame_cap isn't auto and native_phase_lock isn't steering the cap on a display of 100 Hz or more: faster, each refresh shows the newest frame anyway, auto's variable refresh display shows each as it comes, and there the phase lock already has each frame reach the window before its paint, so the delay would only add lag. Below 100 Hz the lock keeps it, as frames vary more against the refresh |
-| `rnd_sync`<br>Game frame sync | `1` | `-1` Game's pick, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
+| `rnd_sync`<br>Game frame sync | `1` | `-1` Default, `0` Off, `1` On | Vertical sync: -1 = don't override, 0 = off, 1 = on *Applies at the next start.* |
 
 ### Graphics
 
@@ -552,7 +527,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | `compress_character_textures`<br>Compress character textures | `false` | `true`, `false` | Compress character textures. Needs the emulated GPU (renderer emulated or both): it's ignored with renderer native, where nothing composes the outfits to read back and they'd show black. Needs readback resolve, or the textures appear bugged. Applies to characters loaded afterwards |
 | `native_world_ahead_auto`<br>Draw ahead | `true` | `true`, `false` | Draw the world ahead (native_world_ahead) by itself on an integrated GPU (one that shares the system's memory, as a laptop's does) and on a Steam Deck: on a Radeon 680M at 1920x1200, 60 Hz, a song's post frames went from 11.1 to 6.2 ms, latency from 22.5 to 17.5 ms and repeated frames fell by a sixth, the picture the same. Not on other GPUs: a fast desktop one at 120 Hz did worse with it. native_world_ahead on draws it ahead on any GPU either way; with this off, only that does. On Linux neither does while native_upload_pipeline is on, its default. The log says which applied, with the GPU's name *Windows only.* |
 | `native_deferred_decode_threads`<br>Texture decode threads | `2` | `0` to `3`; `0` Off | How many threads help the native renderer decode the textures and meshes a song's first frames and a camera cut show for the first time (over 4 MB of them), so it holds the last frame for less time; they sleep the rest of the time. 0 decodes them on the renderer's own thread, as before. The picture is the same either way |
-| `emulated_gpu_while_native`<br>Emulated GPU's work | `skip_draws` | `full` Everything, `skip_draws` Only what's needed, `swap_only` What the game waits on (test) | Renderer both only: what the emulated GPU still does while the native picture shows: skip_draws leaves out the game's draws nobody sees (the native renderer draws them), keeping what RB3 draws once (outfits) so F8 back shows the game's picture; full draws everything, as with the emulated picture shown. swap_only also skips clears, resolves, the flares' occlusion-test quads and the passes RB3 draws once, leaving only what the game waits on: a test and performance mode, after which F8 back to emulated may show black outfits, portraits and other stale pictures until RB3 draws them again |
+| `emulated_gpu_while_native`<br>Emulated GPU work | `skip_draws` | `full` Everything, `skip_draws` Only what's needed, `swap_only` Sync only (test) | Renderer both only: what the emulated GPU still does while the native picture shows: skip_draws leaves out the game's draws nobody sees (the native renderer draws them), keeping what RB3 draws once (outfits) so F8 back shows the game's picture; full draws everything, as with the emulated picture shown. swap_only also skips clears, resolves, the flares' occlusion-test quads and the passes RB3 draws once, leaving only what the game waits on: a test and performance mode, after which F8 back to emulated may show black outfits, portraits and other stale pictures until RB3 draws them again |
 
 ### Audio
 
@@ -565,7 +540,7 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `input_backend`<br>Controller reading | `sdl` | `sdl` SDL, `xinput` XInput | Input backend: sdl, xinput *Applies at the next start.* *Windows only.* |
-| `hid_instruments`<br>Other consoles' instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
+| `hid_instruments`<br>Other console instruments | `true` | `true`, `false` | Play PS3, Wii, PS4 and PS5 Rock Band guitars and drum kits (and the MIDI Pro Adapter in drum mode) through their USB dongles, and on Windows Xbox One ones through GameInput 3, as Xbox 360 instruments *Applies at the next start.* |
 | `left_stick_deadzone_percentage`<br>Left stick deadzone | `0` | `0` to `1` | Deadzone applied to the left stick, as a fraction of its range |
 | `right_stick_deadzone_percentage`<br>Right stick deadzone | `0` | `0` to `1` | Deadzone applied to the right stick, as a fraction of its range |
 
@@ -574,20 +549,20 @@ Behind Controllers's **Delay per controller type**. The delay the game allows ea
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `music_video_ytdlp_path`<br>yt-dlp program | *(empty)* | text | yt-dlp, which finds and downloads songs' music videos from the Music Videos screen: its program file (yt-dlp.exe). Empty looks for yt-dlp on PATH. band3 doesn't come with it: get it from github.com/yt-dlp/yt-dlp |
-| `music_video_ytdlp_args`<br>More yt-dlp options | *(empty)* | text | More yt-dlp options for finding and downloading music videos, as typed on its command line, e.g. --cookies-from-browser firefox for videos YouTube asks to sign in for |
-| `music_video_keep_audio`<br>Keep the videos' sound | `false` | `true`, `false` | Keep a downloaded music video's sound (in the videos folder's .sync folder), so it can be aligned again with its song; band3 plays the video under the game's own sound, so it's otherwise deleted once the video is synced |
+| `music_video_ytdlp_args`<br>Extra yt-dlp options | *(empty)* | text | More yt-dlp options for finding and downloading music videos, as typed on its command line, e.g. --cookies-from-browser firefox for videos YouTube asks to sign in for |
+| `music_video_keep_audio`<br>Keep video audio | `false` | `true`, `false` | Keep a downloaded music video's sound (in the videos folder's .sync folder), so it can be aligned again with its song; band3 plays the video under the game's own sound, so it's otherwise deleted once the video is synced |
 
 ### Other Apps
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `http_allow_scripts`<br>Let the web page run scripts | `false` | `true`, `false` | Let the web server's /execute run DTA scripts sent to it. Anyone on the local network could then run any script in the game |
+| `http_allow_scripts`<br>Allow web scripts | `false` | `true`, `false` | Let the web server's /execute run DTA scripts sent to it. Anyone on the local network could then run any script in the game |
 | `http_allow_cors`<br>Other sites (CORS) | `false` | `true`, `false` | Let web pages from other sites use the web server's API (Access-Control-Allow-Origin) |
 | `rb3e_mode`<br>RB3E mode | `true` | `true`, `false` | Tell the game's scripts RB3Enhanced is running (they see RB3E and RB3E_HAS_VERSION defined), so Rock Band 3 Deluxe turns on its RB3E features: its version line, party mode, song lookups, and clearing the song cache and restarting after an update *Applies at the next start.* |
 
-## Developer
+## Developer settings
 
-Behind Advanced's **Developer settings** and its warning. band3's own internal settings, by the names they have in band3.toml.
+Behind Advanced's **Developer settings** and its warning. Internal band3 settings by their band3.toml names.
 
 ### Game code
 
@@ -613,7 +588,7 @@ Behind Advanced's **Developer settings** and its warning. band3's own internal s
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `disable_even_odd_rendering` | `false` | `true`, `false` | Process every render command each frame instead of alternating even/odd frames |
-| `fix_unbaked_ao` | `true` | `true`, `false` | Light meshes that ask for ambient occlusion but have none baked as bare surfaces. glTFMilo, which most custom characters are made with, leaves such meshes' vertex colours white, which RB3's shader reads as light coming only from one side: the main light goes out on those parts when it shines from the other (a Rock Band 3 Deluxe character's body going black while its head stays lit). Off lights them as the game does on a console. Applies to meshes loaded afterwards |
+| `fix_unbaked_ao` | `true` | `true`, `false` | Light meshes that ask for ambient occlusion but have none baked as bare surfaces. glTFMilo, which most custom characters are made with, leaves such meshes' vertex colors white, which RB3's shader reads as light coming only from one side: the main light goes out on those parts when it shines from the other (a Rock Band 3 Deluxe character's body going black while its head stays lit). Off lights them as the game does on a console. Applies to meshes loaded afterwards |
 | `fullbright` | `false` | `true`, `false` | Force materials to not use an environ, making most things fullbright. Applies to materials loaded afterwards |
 
 ### Logging
@@ -638,7 +613,7 @@ Behind Advanced's **Developer settings** and its warning. band3's own internal s
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `native_bc_textures` | `true` | `true`, `false` | Keep RB3's compressed textures (DXT1, DXT3, DXT5, DXN) compressed on the GPU, as BC1, BC2, BC3 and BC5, where it has those formats: the native renderer decodes a song's or a shot's new textures in a fraction of the time, and they take a quarter to an eighth of the video memory, upload and bandwidth. The picture differs only by the GPU's decoder rounding a colour by a step or two. Off decodes them to RGBA as before, to compare; applies to textures seen after the change |
+| `native_bc_textures` | `true` | `true`, `false` | Keep RB3's compressed textures (DXT1, DXT3, DXT5, DXN) compressed on the GPU, as BC1, BC2, BC3 and BC5, where it has those formats: the native renderer decodes a song's or a shot's new textures in a fraction of the time, and they take a quarter to an eighth of the video memory, upload and bandwidth. The picture differs only by the GPU's decoder rounding a color by a step or two. Off decodes them to RGBA as before, to compare; applies to textures seen after the change |
 | `native_gpu_draw_profile` | `false` | `true`, `false` | With native_gpu_timestamps, also time each world draw on the GPU (a timestamp before every one) and log every 10 seconds the meshes and materials that took the most, for finding what makes the world slow. Its timestamps cost GPU time of their own, so it's off unless profiling |
 | `native_gpu_timestamps` | `false` | `true`, `false` | Time each native renderer frame's parts on the GPU (the world, its texture passes, post-processing, the overlay...) with GPU timestamps, for the slow-frame log and the test harness's numbers. Direct3D 12 and Vulkan. On costs a few dozen timestamps a frame, 0.1 to 0.2 ms of the frame's wait for the GPU, so it's off unless measuring |
 | `native_keep_carried_passes` | `true` | `true`, `false` | Keep what the native renderer drew for a texture the game drew in an earlier frame and hasn't drawn since (the characters' outfits, skin and hair, carried into each frame's capture), rather than drawing it again every frame: it's drawn again when the game draws it again, or a setting that changes how it's drawn does. The picture is the same; at 1080p on a Steam Deck the texture passes took about 4 ms of the GPU a frame. Off draws them every frame, as before, to compare |
@@ -736,7 +711,7 @@ Behind Advanced's **Developer settings** and its warning. band3's own internal s
 | `discord_test_ipc` | *(empty)* | text | With test_port set: Discord presence and joining talk to a stand-in Discord (tools/fake_discord.py) on this IPC name instead of the Discord app: a named pipe of this name on Windows, the socket at this path elsewhere. Under the test harness, empty connects to no Discord at all *Applies at the next start.* |
 | `liveless_gateway` | *(empty)* | text | Where liveless_port_mapping sends PCP and NAT-PMP (host[:port], port 5351 by default) instead of the router, for testing against a stand-in. Empty asks the default gateway; under the test harness, empty skips PCP and NAT-PMP *Applies at the next start.* |
 | `liveless_upnp_url` | *(empty)* | text | The UPnP router description liveless_port_mapping uses (http://host:port/desc.xml) instead of looking for one on the network, for testing against a stand-in. Under the test harness, empty skips UPnP *Applies at the next start.* |
-| `music_video_test_pattern` | `false` | `true`, `false` | Draw a test pattern in place of the video venues' movie frames (their backgrounds): a white border, a grey ramp, a moving bar and four colour quadrants |
+| `music_video_test_pattern` | `false` | `true`, `false` | Draw a test pattern in place of the video venues' movie frames (their backgrounds): a white border, a gray ramp, a moving bar and four color quadrants |
 | `stagekit_fake` | `false` | `true`, `false` | With stagekit_usb on: add a pretend USB Stage Kit that keeps the commands it's sent, for the harness's lights command |
 | `test_port` | `0` | `0` to `65535` | Take test harness commands on this local TCP port (0 = off), for tools/band3ctl.py. Connects the virtual instrument as player 1 *Applies at the next start.* |
 | `test_random_seed` | `0` | `0` to `2147483647` | Seed the game's random numbers with this instead of the clock (0 = off), so a fresh profile gets the same band on every launch, for render checks *Applies at the next start.* |
@@ -748,7 +723,7 @@ Behind Advanced's **Developer settings** and its warning. band3's own internal s
 
 ## SDK settings
 
-Behind Advanced's **Every SDK setting** and its warning. The recompiler's low-level settings, for testing and troubleshooting. The key binds are band3's and the SDK's.
+Behind Advanced's **SDK settings** and its warning. The recompiler's low-level settings, for testing and troubleshooting. The key binds are band3's and the SDK's.
 
 ### Audio
 

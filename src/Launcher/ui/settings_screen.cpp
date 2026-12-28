@@ -47,8 +47,8 @@ constexpr float kHelpTop = 664;
 
 // the Last.fm account row's note when there's no API account to sign in with
 constexpr std::string_view kNoLastfmApp =
-    "This build has no Last.fm API key, so it can't sign in. Give your own in Advanced > "
-    "Developer settings: lastfm_api_key and lastfm_api_secret, from last.fm/api/account/create.";
+    "This build has no Last.fm API key. Add your own lastfm_api_key and lastfm_api_secret "
+    "(from last.fm/api/account/create) in Advanced > Developer settings.";
 
 // a drop list's entry that types a value in instead of picking one
 constexpr std::string_view kTypeOne = "\x01" "type";
@@ -791,7 +791,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string server = model_.Value("liveless_rooms_server");
         if (server.empty()) {
-            Note("Type the Rooms server in first", color::kWarn);
+            Note("Enter a Rooms server first", color::kWarn);
             break;
         }
         REXLOG_INFO("Settings: testing the connection to the Rooms server {}", server);
@@ -802,7 +802,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string server = model_.Value("gocentral_address");
         if (server.empty()) {
-            Note("Type the GoCentral server in first", color::kWarn);
+            Note("Enter a GoCentral server first", color::kWarn);
             break;
         }
         REXLOG_INFO("Settings: testing the connection to the GoCentral server {}", server);
@@ -813,7 +813,7 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         if (delta != 0) break;
         const std::string token = model_.Value("listenbrainz_token");
         if (token.empty()) {
-            Note("Type your token in first", color::kWarn);
+            Note("Enter your token first", color::kWarn);
             break;
         }
         scrobble::CheckListenBrainzToken(token, model_.Value("listenbrainz_api_url"));
@@ -1156,13 +1156,13 @@ void SettingsScreen::ProfileTyped(uint64_t profile, const std::string& name) {
         if (error.empty()) REXLOG_INFO("profiles: made {} ({})", name, profiles::XuidText(xuid));
     }
     if (!error.empty()) {
-        ShowBox(Box{.title = profile ? "Couldn't rename it" : "Couldn't make it",
+        ShowBox(Box{.title = profile ? "Couldn't rename profile" : "Couldn't create profile",
                     .lines = {error + "."},
                     .options = {"OK"},
                     .cancel = 0});
         return;
     }
-    Note(profile ? "Renamed to " + name : "Made " + name, color::kGood);
+    Note(profile ? "Renamed to " + name : "Created " + name, color::kGood);
 }
 
 void SettingsScreen::OpenSearch() {
@@ -1701,9 +1701,9 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         if (sections_.empty()) {
             float py = top + kSearchHeight + 18;
             Paragraph(dl,
-                      search_->empty() ? "Type part of a setting's name or what it does."
-                                       : "Nothing matches. Try another word, like \"delay\" or \"video\". Advanced's "
-                                         "Developer settings and SDK settings aren't searched.",
+                      search_->empty() ? "Type part of a setting's name or description."
+                                       : "No matches. Try another word like \"delay\" or \"video\". "
+                                         "Developer and SDK settings aren't included in search.",
                       kRowsLeft + 20, py, kRowsRight - kRowsLeft - 40, color::kMuted);
         }
     }
@@ -1842,7 +1842,7 @@ void SettingsScreen::DrawPanel(ImDrawList* dl) {
     } else if (const Row* row = SelectedRow()) {
         DrawRowDetail(dl, *row, kBodyLeft, y, kBodyWidth);
     } else if (search_) {
-        Paragraph(dl, "Search finds a setting in any category by its name or what it does.", kBodyLeft, y,
+        Paragraph(dl, "Search finds settings across all categories by name or description.", kBodyLeft, y,
                   kBodyWidth, kBodyText);
     }
     dl->PopClipRect();
@@ -1945,62 +1945,60 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                                            : std::string(row.setting->about);
         break;
     case RowKind::kMicSlot:
-        about = "The microphone singer " + std::to_string(row.index + 1) +
-                " uses. Select it to list the microphones on this PC.";
+        about = "Microphone for singer " + std::to_string(row.index + 1) +
+                ". Select to choose from connected PC microphones.";
         break;
     case RowKind::kLagType:
-        about = "Extra delay the game allows " + row.label +
-                " controllers, in milliseconds, for one that lags behind the rest. Game's own keeps "
-                "its built-in delay.";
+        about = "Extra input delay for " + row.label +
+                " controllers (in ms), for instruments that lag behind the rest. Default uses "
+                "the game's built-in delay.";
         break;
     case RowKind::kControl:
         switch (row.control) {
         case Control::kSettingsFile:
-            about = "Every setting here is saved to " +
+            about = "All settings are saved to " +
                     (host_.config_path ? rex::path_to_utf8(host_.config_path()) : std::string("band3.toml")) +
-                    ". Select it to open its folder.";
+                    ". Select to open its folder.";
             break;
         case Control::kSongsFolder:
-            about = "Opens the first song folder. Put DLC and custom songs in it as they are (Xbox 360 "
-                    "packages, or Clone Hero and YARG songs), in folders of their own if you like: there's "
-                    "nothing to install. They're in the Music Library the next time band3 starts.";
+            about = "Opens your first song folder. Drop in DLC or custom songs (Xbox 360 packages, "
+                    "Clone Hero, or YARG folders) -- no installation needed. They appear in the "
+                    "Music Library on next launch.";
             break;
         case Control::kLowestDelay: {
             const double hz = DisplayRefreshRate(host_.native_window ? host_.native_window() : nullptr);
-            about = "Changes settings for the least delay this display allows: Frame rate cap to " +
+            about = "Sets the lowest delay your display supports: Frame rate cap to " +
                     LowestLatencyCap(hz) +
-                    (LowestLatencyPacingOff(hz) ? ", and Smooth frame pacing, in Advanced, off." : ".") +
-                    " If the FPS counter's game rate falls short of the cap, lower it.";
+                    (LowestLatencyPacingOff(hz) ? " and Smooth frame pacing (Advanced) off." : ".") +
+                    " Lower the cap if the FPS counter shows drops.";
             break;
         }
         case Control::kTestControllers:
-            about = "Each controller, instrument and MIDI device band3 finds, and a live view of its "
-                    "buttons as you press them.";
+            about = "Lists connected controllers, instruments, and MIDI devices with a live button "
+                    "tester.";
             break;
         case Control::kVideosList:
-            about = "Every song and its music video: find one, sync it with the song, or change its "
-                    "offset.";
+            about = "Manage music videos for each song: find, sync, or adjust offsets.";
             break;
         case Control::kCharactersList:
-            about = "The characters Rock Band 3 Deluxe and your custom folder add: hide any you don't "
-                    "want appearing in the game.";
+            about = "Hide custom characters from Rock Band 3 Deluxe or your custom folders.";
             break;
         case Control::kPartyItems:
-            about = "Which menu items party mode hides: main menu buttons, entries in the players' "
-                    "Start menus, and the song pause's Quit and Restart. Kept for next time.";
+            about = "Choose which menu items Party mode hides (main menu, Start menu, and song "
+                    "pause options). Saved between sessions.";
             break;
         case Control::kProfile:
-            about = row.label + "'s band, career and characters are in a save of its own. A renames "
-                    "it or deletes it. Players pick a profile with Sign In when they join, and "
-                    "change it from the pause menu's Profiles.";
+            about = row.label + "'s band, career, and characters have their own save. Select to "
+                    "rename or delete it. Switch profiles at Sign In or from the pause menu's "
+                    "Profiles.";
             break;
         case Control::kNewProfile:
-            about = "Adds a profile with a save of its own, for another player's band and career. "
-                    "Players can also make one as they sign in.";
+            about = "Creates a new profile with its own save for another player's band and career. "
+                    "Players can also create one at Sign In.";
             break;
         case Control::kGoBack:
-            about = "Puts back the build band3 had before its last update, and restarts band3 on it. "
-                    "The build you have now is kept, so you can switch back to it here.";
+            about = "Restores the previous band3 build and restarts into it. Your current build is "
+                    "kept so you can switch back.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
@@ -2015,36 +2013,33 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kPage:
             if (const SettingsPage* page = FindSettingsPage(Category(row.index))) about = page->about;
             break;
-        case Control::kLightsDevice: about = "Which Stage Kit the rows below test. All kits tests every one."; break;
-        case Control::kLightsCheck: about = "Lights each colour in turn, then turns them off."; break;
+        case Control::kLightsDevice: about = "Stage Kit targeted by the tests below. All kits tests every connected kit."; break;
+        case Control::kLightsCheck: about = "Cycles through each color in turn, then turns lights off."; break;
         case Control::kLightsHold:
-            about = "How long Colour check holds each colour: long enough to place the kits, if you like. All off "
-                    "stops it early.";
+            about = "How long Color check holds each color. All off stops it early.";
             break;
-        case Control::kFog: about = "Runs the fog machine, or stops it."; break;
-        case Control::kStrobe: about = "The strobe, at a speed, now."; break;
-        case Control::kLightsColour: about = "The colour the LED and Pattern rows light."; break;
-        case Control::kLeds: about = "Lights one LED in the LED colour. Left and right move along."; break;
-        case Control::kPattern: about = "Lights a pattern of LEDs in the LED colour."; break;
-        case Control::kChase: about = "Odd and even LEDs in turn, in red, green and blue, then off."; break;
-        case Control::kLightsOff: about = "Turns every light, the strobe and the fog off."; break;
+        case Control::kFog: about = "Turns the fog machine on or off."; break;
+        case Control::kStrobe: about = "Tests the strobe light at the selected speed."; break;
+        case Control::kLightsColour: about = "Color used by the Which LED and Pattern tests."; break;
+        case Control::kLeds: about = "Lights a single LED in the selected color. Use Left and Right to step."; break;
+        case Control::kPattern: about = "Lights a pattern of LEDs in the selected color."; break;
+        case Control::kChase: about = "Alternates odd and even LEDs in red, green, and blue, then turns off."; break;
+        case Control::kLightsOff: about = "Turns off all lights, strobe, and fog."; break;
         case Control::kListenBrainzCheck:
-            about = "Asks ListenBrainz whether the token above is right, and whose account it's for.";
+            about = "Checks whether the token above is valid and shows the linked account.";
             break;
         case Control::kRoomsCheck:
-            about = "Connects to the Rooms server above and times a few round trips to it, without logging in: "
-                    "your ping to it, and band3-rooms' version. Friends joining you each have their own ping to it. "
-                    "This tests Rooms only: GoCentral (leaderboards, battles) has its own test.";
+            about = "Pings the Rooms server above without logging in and reports latency and server "
+                    "version. Tests Rooms only (GoCentral has its own test).";
             break;
         case Control::kGoCentralCheck:
-            about = "Asks the GoCentral server above for a connection, as the game does first, and times its "
-                    "answer, without logging in. When you play, Rock Central signs in with player 1's profile "
-                    "name, which can't be \"User\".";
+            about = "Tests connectivity and latency to the GoCentral server above without logging "
+                    "in. In game, Rock Central signs in with Player 1's profile name (can't be "
+                    "\"User\").";
             break;
         case Control::kRequestsBot:
-            about = "The band3-bot this game takes song requests from. Select it to pair with one "
-                    "found on your network: it shows a code to type in Discord as /pair <code>. "
-                    "Select it again to unpair.";
+            about = "Paired band3-bot for Discord song requests. Select to pair with a bot on your "
+                    "network (type /pair <code> in Discord), or select again to unpair.";
             break;
         }
         break;
@@ -2134,8 +2129,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                           width - 14, color::kMuted);
             }
         } else if (!s.paired) {
-            note("No request bots found yet. band3 looks while this page shows; one it can't find can be "
-                 "typed in as Request bot's address.",
+            note("No request bots found yet. band3 scans while this page is open; if a bot isn't "
+                 "discovered, enter its URL under Request bot address.",
                  color::kMuted);
         }
     }
@@ -2323,7 +2318,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             const std::vector<lights::DeviceRow> devices = lights::Devices();
             y += 12;
             if (devices.empty()) {
-                Paragraph(dl, "No Stage Kits found yet. Plug one into this PC, or switch on a Pico W kit on this "
+                Paragraph(dl, "No Stage Kits found yet. Plug one in via USB or power on a Pico W kit on your "
                               "network.",
                           x, y, width, color::kMuted);
             }

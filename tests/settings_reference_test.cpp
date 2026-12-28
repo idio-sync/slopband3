@@ -92,7 +92,7 @@ TEST_CASE("the reference goes tab by tab, then section by section, in the page's
     const size_t game = text.find("\n## Game\n");
     const size_t graphics = text.find("\n## Graphics\n");
     const size_t controllers = text.find("\n## Controllers\n");
-    const size_t advanced = text.find("\n## Developer\n");
+    const size_t advanced = text.find("\n## Developer settings\n");
     REQUIRE(game != std::string::npos);
     CHECK(game < graphics);
     CHECK(graphics < controllers);
@@ -157,7 +157,7 @@ TEST_CASE("the SDK settings page's rows come after Advanced, a section each, bin
     cvars.push_back(Cvar("bind_pause_menu", ValueType::kString, "Escape", "Open the pause menu"));
     const std::string text =
         SettingsReference({.page = page, .cvars = cvars, .ini_keys = kIni, .platform = "Windows"});
-    const size_t advanced = text.find("\n## Developer\n");
+    const size_t advanced = text.find("\n## Developer settings\n");
     const size_t sdk = text.find("\n## SDK settings\n");
     const size_t more = text.find("\n## More of the SDK's settings\n");
     REQUIRE(sdk != std::string::npos);
@@ -165,7 +165,7 @@ TEST_CASE("the SDK settings page's rows come after Advanced, a section each, bin
     CHECK(text.find("Behind Advanced's **Developer settings** and its warning.", advanced) < sdk);
     CHECK(advanced < sdk);
     CHECK(sdk < more);
-    CHECK(text.find("Every SDK setting", sdk) < text.find("### Display", sdk));
+    CHECK(text.find("Behind Advanced's **SDK settings**", sdk) < text.find("### Display", sdk));
     CHECK(text.find("### Display", sdk) < text.find("### Keys", sdk));
     CHECK(Row(text, "bind_pause_menu") ==
           "| `bind_pause_menu` | `Escape` | a key's name: `F6`, `Escape`, `Backtick`... | Open the "

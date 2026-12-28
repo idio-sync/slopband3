@@ -931,10 +931,9 @@ TEST_CASE("Display and Graphics show each group only for the renderers it applie
     CHECK(GraphicsTab("both").Shown() == Union({kEveryRenderer, kNativeRows, kEmulatedRows}));
     // the groups have their own sections
     CHECK(SectionsOf(SettingTable(), Category::kDisplay) ==
-          std::vector<std::string_view>{"Screen", "Smoothness", "Menus"});
+          std::vector<std::string_view>{"Screen", "Smoothness"});
     CHECK(SectionsOf(SettingTable(), Category::kGraphics) ==
-          std::vector<std::string_view>{"Renderer", "Quality", "Effects", "Timing",
-                                        "Performance"});
+          std::vector<std::string_view>{"Renderer", "Quality", "Effects", "Performance"});
 }
 
 TEST_CASE("the Smoothness section says what its rows cost and to calibrate again") {
@@ -946,7 +945,7 @@ TEST_CASE("the Smoothness section says what its rows cost and to calibrate again
     }
     const auto note = GraphicsTab("native").model->SectionNote(Category::kDisplay, "Smoothness");
     REQUIRE(note);
-    CHECK(note->find("calibration") != std::string::npos);
+    CHECK(note->find("Recalibrate") != std::string::npos);
 }
 
 TEST_CASE("Lowest latency turns pacing off only where its cap is still paced") {

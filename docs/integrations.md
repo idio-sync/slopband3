@@ -27,8 +27,8 @@ address (e.g. 192.168.1.255) or one device's IP, then restart. The port is `even
 
 band3 lights Stage Kits itself, as YARG does, so a kit needs no RB3E Dashboard or bridge in
 between. The game's lighting goes to every kit band3 can reach. Settings > **Lights** (on the
-launcher and in game) lists them. Its **Test the lights** page has the dashboard's test controls
-(colours, fog, strobe, LED patterns, a chase), for one kit or all (**Kit to test**), until the
+launcher and in game) lists them. Its **Test lights** page has the dashboard's test controls
+(colors, fog, strobe, LED patterns, a chase), for one kit or all (**Kit to test**), until the
 song's next lighting command.
 
 - **USB** (**USB Stage Kits**, `stagekit_usb`, on by default): Santroller Stage Kits in HID
@@ -55,8 +55,8 @@ password.
 - Not through Proton.
 
 **Black background:** the kits' lighting comes from the venue, so with no venue (the Black
-Background modifier, or `forced_venue = none`) they stay dark. **Stage Kits with the
-Black Background modifier** (`black_background_lights`, Settings > Lights) instead plays the song in a video venue drawn
+Background modifier, or `forced_venue = none`) they stay dark. **Lights with Black
+Background** (`black_background_lights`, Settings > Lights) instead plays the song in a video venue drawn
 black, with the band hidden, so the kits light as usual. It costs what a venue costs. A forced
 venue still wins.
 
@@ -73,7 +73,7 @@ up for the relay needs the same values here. They're in Settings > Display > **C
 (MiSTer)**, with the native renderer (`renderer native`, the Windows default).
 
 1. Load the Groovy core on the MiSTer.
-2. Turn on **Play on a CRT TV** (`crt_output`) and set the **MiSTer's address**
+2. Turn on **Play on CRT TV** (`crt_output`) and set the **MiSTer address**
    (`crt_mister_address`). band3 keeps asking until the MiSTer answers.
 3. Run the game's calibration again for the CRT. While connected, the game runs at the CRT's
    59.94 fields a second (50 with PAL) in place of `frame_cap`, one frame a field as on a 360,
@@ -126,7 +126,7 @@ restart.
    which usually finds the broker by itself.
 2. Make a Home Assistant user for band3 (Settings → People → Users). The Mosquitto add-on
    accepts Home Assistant's users.
-3. In band3, set **Home Assistant's MQTT broker** (`ha_mqtt_host`) to Home Assistant's address (e.g.
+3. In band3, set **MQTT broker** (`ha_mqtt_host`) to Home Assistant's address (e.g.
    `homeassistant.local` or `192.168.1.10`), and **MQTT user name** and **MQTT password** to
    that user's. Leave **MQTT port** (1883) and **Discovery prefix** (`homeassistant`) alone
    unless you changed them in Home Assistant.
@@ -145,7 +145,7 @@ last song's after it ends. The entities are unavailable while band3 isn't runnin
 crash. Every entity and its MQTT topic: [internals](dev/integrations-internals.md#home-assistant-entities).
 
 With **Stage Kit lights** (`ha_stagekit`) on, band3 also reports what it sends to a Stage Kit:
-each colour's lit LEDs, the strobe and the fog. These change many times a second during a
+each color's lit LEDs, the strobe and the fog. These change many times a second during a
 song, so keep them out of Home Assistant's recorder, in `configuration.yaml`:
 
 ```yaml
@@ -160,7 +160,7 @@ Turning **Stage Kit lights** off removes these entities the next time band3 conn
 
 ### Controlling the game
 
-With **Let Home Assistant control the game** (`ha_commands`, on by default) these appear on
+With **Allow Home Assistant control** (`ha_commands`, on by default) these appear on
 the same device too:
 
 - **Pause** and **Resume**: pause the song as Start does (resume with Start on your
@@ -171,7 +171,7 @@ the same device too:
   `rb3e_set_venue`. Changing the venue in Settings replaces it.
 - **Volume** and **Mute**: band3's own volume over everything it plays. Back to 100 % and
   unmuted at every start.
-- **Quit band3**: closes band3, even mid-song. Only with **Quit band3 button**
+- **Quit band3**: closes band3, even mid-song. Only with **Allow quitting band3**
   (`ha_commands_quit`, off by default).
 - **Last command**: how the last command went, e.g. `pause: no song playing`.
 
@@ -201,7 +201,7 @@ automation:
           entity_id: button.band3_desktop_abc_pause
 ```
 
-Turning **Let Home Assistant control the game** off removes these entities the next time band3
+Turning **Allow Home Assistant control** off removes these entities the next time band3
 connects.
 
 ### Connection state
@@ -273,8 +273,8 @@ key and shared secret in Settings > Advanced > Developer settings (`lastfm_api_k
 
 Turn on **Web song browser** (`http_enabled`, Settings > Other Apps, then restart) and band3
 serves a web page on port 21070 (`http_port`) to this PC and the local network. The Music
-Library shows its address at the top, with a QR code a phone can scan (**QR code in the Music
-Library**, `http_qr_code`, turns that off). **Who can open the web page** (`http_address`) set to
+Library shows its address at the top, with a QR code a phone can scan (**QR code in Music
+Library**, `http_qr_code`, turns that off). **Web access** (`http_address`) set to
 **This PC only** keeps it to this PC, and hides the QR code. Windows asks once whether to let
 band3 through the firewall: allow it on private networks for other devices to reach it.
 
@@ -294,7 +294,7 @@ The page lists the song library with album art and part difficulties, searchable
 It answers RB3Enhanced's API, so RB3E's page and tools written for it work too, and an
 `rb3e_index.html` at `game:\` (the user data root's `game` folder, or the game data folder)
 replaces band3's page. Two settings are in Settings > Advanced:
-**Let the web page run scripts** (`http_allow_scripts`, off) lets the API run DTA scripts, which
+**Allow web scripts** (`http_allow_scripts`, off) lets the API run DTA scripts, which
 anyone on the network could then do. **Other sites (CORS)** (`http_allow_cors`) is for pages
 served from elsewhere. Every endpoint: [internals](dev/integrations-internals.md#web-api).
 

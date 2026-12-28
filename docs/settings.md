@@ -27,7 +27,7 @@ game window before the game starts, with **Play**, **Settings**, **Music Videos*
 Controllers**, **Report a Bug** and **Quit**. A card beside the menu says whether Rock Band 3
 was found, which Rock Band 3 Deluxe it has, how many songs there are and which controllers are
 connected. If the game data folder doesn't hold the game, **Find Rock Band 3** comes first: it
-searches the PC's drives for it, and Play stays greyed out until it's found.
+searches the PC's drives for it, and Play stays grayed out until it's found.
 
 **Controls:** the d-pad, left stick or arrow keys move, A (Enter) picks, B (Esc) goes back and
 Start (F5) plays. A guitar's frets and a kit's pads work as the face buttons. The mouse works
@@ -43,7 +43,7 @@ too: a click picks, a right click goes back. The bar along the bottom says what 
 
 **When it opens:** the first time band3 starts, when the game data folder doesn't look like Rock
 Band 3's, when Shift is held as band3 starts (Windows) or with `--launcher`, and after that only
-if **Open the launcher at startup** (Settings > Game) is on. It's off by default, so after the
+if **Open launcher at startup** (Settings > Game) is on. It's off by default, so after the
 first Play band3 goes straight into the game. To get it back, do one of those. On a Steam Deck in
 Game Mode, add `--launcher` to band3's launch options in Steam for one start.
 
@@ -71,11 +71,11 @@ A few settings worth knowing about:
   lag](#playing-with-the-least-lag)).
 - **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).
 - Some rows open a page of their own, and Back returns from it: **VR headset** and **CRT TV**
-  (Display), **Gamepad buttons**, **Keyboard keys** and **Delay per controller type**
-  (Controllers), and **Test the lights** (Lights).
+  (Display), **Gamepad buttons**, **Keyboard keys** and **Controller delay**
+  (Controllers), and **Test lights** (Lights).
 - **Settings > Advanced** has the settings most players never need, grouped by where they'd
   otherwise be. Its last rows open **Developer settings**, band3's internal settings named as in
-  `band3.toml`, and [**Every SDK setting**](#the-sdks-own-settings).
+  `band3.toml`, and [**SDK settings**](#the-sdks-own-settings).
 - A row shows only when it does something: a setting of the other renderer's, or of a feature
   that's off, is hidden. A row that stands for several settings shows **Custom** when `band3.toml`
   sets them to a mix it doesn't offer.
@@ -96,7 +96,7 @@ Settings > Display > **Smoothness** has the settings that trade lag:
   Advanced) hands each frame to the window a steady delay after it's made, so motion steps evenly. Off is about 3 to
   4 ms sooner at 120 fps, with the occasional uneven step. It only holds frames with the cap
   under 1.5 times the display's refresh rate and not `auto`.
-- **Set up for lowest delay** sets the cap to the most whole refreshes' worth of frames up to 240 (240
+- **Set lowest delay** sets the cap to the most whole refreshes' worth of frames up to 240 (240
   on a 60 or 120 Hz display, 144 on a 144 Hz one), and over 160 Hz turns smooth frame pacing
   off too; Y (R) then undoes it. If the game can't hold that rate, lower the cap.
 
@@ -144,7 +144,7 @@ at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
 
 `bind_pause_menu` changes the Escape key. The stick-click chords need a controller connected as
 a player (instruments don't count, since their solo frets and pads send stick clicks too).
-`menu_shortcut` (**Open the pause menu with both sticks**, Settings > Controllers > Menus) turns
+`menu_shortcut` (**Pause menu stick shortcut**, Settings > Controllers > Menus) turns
 them off.
 
 **Settings** opens the launcher's Settings screen over the dimmed game, with the same
@@ -157,12 +157,12 @@ game.
 - The folders the game took as it started are locked: **Change this from the launcher**.
 - Test Controllers and the mic level meters aren't here, since the game is using the devices.
   Use the Instrument Lab (F6).
-- **Every SDK setting** (Advanced) shows a warning, then the SDK's own settings as a page of
+- **SDK settings** (Advanced) shows a warning, then the SDK's own settings as a page of
   rows (see [The SDK's own settings](#the-sdks-own-settings)).
 
 ### The SDK's own settings
 
-Advanced > **Every SDK setting**, in the launcher and in game, asks first (**Show them**
+Advanced > **SDK settings**, in the launcher and in game, asks first (**Show them**
 or **Back**), then shows the recompiler's low-level settings: every setting the SDK registers
 but those a band3 setting sets for you (the window and video mode sizes, which **Window size**
 sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
@@ -181,7 +181,7 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
 - A key bind's row waits for a key when selected: the next key pressed, Escape too, becomes
   its key (B on a controller, or a click, cancels). While it waits, the key doesn't reach the
   game or the other binds. A key another bind uses is allowed, and the row says which.
-- A controller key (Controllers > Keyboard keys, once **Play with the keyboard** is on) has a list of keys, each maybe with Shift, Ctrl or Alt (`Shift+Down`),
+- A controller key (Controllers > Keyboard keys, once **Play with keyboard** is on) has a list of keys, each maybe with Shift, Ctrl or Alt (`Shift+Down`),
   pressed only with exactly those held. Selected, it waits for a key: pressed with what's
   held, it comes out of the list if it's there, and goes in if not. Reset puts the default
   list back.
@@ -285,7 +285,7 @@ deleting that folder resets them.
 A few of Deluxe's settings are band3's instead, and band3 takes them out of Deluxe's settings
 menu so each is in one place: **Venue FPS** (band3's **Venue frame rate**, Settings > Graphics),
 Deluxe's **FPS counter** (band3's **FPS counter**, Settings > Display), **Controller Input
-Offsets** (**Delay per controller type**, Settings > Controllers), the **intro movie** (**Intro
+Offsets** (**Controller delay**, Settings > Controllers), the **intro movie** (**Intro
 movie**, Settings > Game) and **Song speed** (**Song speed**, Settings > Gameplay).
 Deluxe's per-instrument track speeds stay in Deluxe. The first time band3 starts with Deluxe,
 what you had changed in those Deluxe settings is carried into band3's.
@@ -311,7 +311,7 @@ progress, in a save of its own. A player without one plays as a guest, whose pro
   profile's save to `save_backups` in the user data folder; the first profile always stays.
 
 When every profile is signed in, a player who joins plays as a guest without being asked
-(`skip_profile_prompt`, **Join as a guest automatically**; turn it off to be asked anyway).
+(`skip_profile_prompt`, **Auto-join as guest**; turn it off to be asked anyway).
 
 The profiles are listed in `profiles.toml` in the user data folder, and each one's save is in
 the folder named after its ID (`<user data>/<ID>/45410914/`). The first profile is the one
@@ -382,8 +382,8 @@ and appear in the Music Library, with Clone Hero and YARG as their source.
 ### Open and tap notes (experimental)
 
 Charts made for Clone Hero, YARG and Guitar Hero can have open notes and tap notes on guitar
-and bass, which Rock Band 3 doesn't have. With **Settings > Gameplay > Clone Hero and YARG
-charts > Open and tap notes** on (`open_and_tap_notes`), band3 plays them on `PART GUITAR` and
+and bass, which Rock Band 3 doesn't have. With **Settings > Gameplay > Song list and charts
+> Open and tap notes** on (`open_and_tap_notes`), band3 plays them on `PART GUITAR` and
 `PART BASS` (not keys):
 
 - **Open notes** are strummed with no frets held. One that's a HOPO can also be hit by letting
@@ -404,10 +404,10 @@ band3 reads them the ways those games do:
 An open note in a chord with fretted notes is left out of it. On the track an open note is the
 drums' kick bar, in purple, across the middle, and its sustain the yellow lane's; a tap looks
 like its lane's HOPO. The purple bar is flat, without the gems' shading, and stays purple in
-Overdrive; a drummer's kick bar keeps its colour. Hitting an open note flashes the strikeline
+Overdrive; a drummer's kick bar keeps its color. Hitting an open note flashes the strikeline
 the way a kick does on drums, in purple, instead of lighting green's fret; a held open note has
 no flame. A track with widgets named `gem_open.wid`, `gem_open_hopo.wid`,
-`gem_open_star.wid`, `gem_open_star_hopo.wid` or `gem_<colour>_tap.wid` (`gem_green_tap.wid`...)
+`gem_open_star.wid`, `gem_open_star_hopo.wid` or `gem_<color>_tap.wid` (`gem_green_tap.wid`...)
 draws those instead. It's off while the band is online, where other players would have other
 notes, and applies to songs loaded after it's turned on. The log says what it found in each
 song (`Open and tap notes: ...`).
@@ -521,7 +521,7 @@ filters add a row that works on the whole list:
 With `visualizers` on, a video venue can show a music visualizer in place of its background
 clips, drawn from the song as it plays. It's separate from music videos: a song whose music
 video is picked to show keeps it, and every other song is put in a visualizer venue
-`visualizer_venue_chance` percent of the time (Never, a quarter, half, most of the time, or
+`visualizer_venue_chance` percent of the time (Never, 25%, 50%, 75%, or
 Always). `forced_venue = visualizer` puts every song in one. A forced venue and the Black
 Background modifier win, as they do over music videos.
 
@@ -534,9 +534,9 @@ What it draws from, read as the song is picked:
   gives each part (`tracks`), so the drums, bass, guitar, keys, vocals and backing move apart.
   The game's own songs, and an encrypted song band3 can't decrypt, follow the mix's lows, mids
   and highs as it plays instead.
-- **The album art**: its strongest colours make the palette. A song without art gets colours
+- **The album art**: its strongest colors make the palette. A song without art gets colors
   of its own, the same each time.
-- **The game as it plays**: the venue's lights (the Stage Kit's colours, strobe and fog), a
+- **The game as it plays**: the venue's lights (the Stage Kit's colors, strobe and fog), a
   player's overdrive, and a broken streak.
 
 The styles (`visualizer_style`):
@@ -545,10 +545,10 @@ The styles (`visualizer_style`):
 |---|---|
 | `album_art` | the album art, big and blurred, drifting and pulsing on the kick, a ring out from the middle on each beat |
 | `band` | a light for each part where its player stands, swelling with its part and flaring, with a beam, on its notes |
-| `warp` | swirling trails pushed by the drums and bass, with a ring each beat in the palette's colours |
+| `warp` | swirling trails pushed by the drums and bass, with a ring each beat in the palette's colors |
 | `lyrics` | the lead vocals' line, big and faint, lit as it's sung, with the next line under it |
-| `led_wall` | a stage's LED wall, in the venue's light colours, its pattern changing every eight bars and each section |
-| `spectrum` | an arena screen's bars, a group in each part's colour, with falling peaks |
+| `led_wall` | a stage's LED wall, in the venue's light colors, its pattern changing every eight bars and each section |
+| `spectrum` | an arena screen's bars, a group in each part's color, with falling peaks |
 | `milkdrop` | MilkDrop presets, played by projectM ([below](#milkdrop-presets)) |
 
 `auto` (the default) picks one for each song from its genre, the same each time, and with the
@@ -568,7 +568,7 @@ what it found for each song (`Visualizer for ...`).
 The `milkdrop` style plays MilkDrop presets (`.milk` files) through
 [projectM](https://github.com/projectM-visualizer/projectm), which comes with band3 on Windows
 and Linux. band3 doesn't come with presets: MilkDrop presets were shared freely but almost never
-under a licence, so each stays its author's to hand out. To add some:
+under a license, so each stays its author's to hand out. To add some:
 
 1. Download [Cream of the Crop](https://github.com/projectM-visualizer/presets-cream-of-the-crop)
    (**Code > Download ZIP**), projectM's own pick of about 10,000 of the best presets, or any
@@ -637,7 +637,7 @@ Metallica**, **Guitar Hero: Van Halen**, **Guitar Hero 5**, **Guitar Hero: Warri
 
 ### Adding copies
 
-Pick **Add a copy…** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
+Pick **Add a copy...** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
 or `<hash>.data`), a `.iso` disc image, or an extracted Xbox 360 disc folder. Picking a folder
 holding several copies adds them together. band3 never searches your drives on its own.
 
@@ -655,14 +655,14 @@ and kept in `<user data>\runtime\`).
   theaters): converts the clubs, arenas, and theaters with their crowd reactions, theater crowd
   loops, and band-name sign fonts. Use **Settings > Gameplay > Venue** (**Pick venues from**
   and **Venue**) to pick them.
-- **Characters** (Rock Band 2, requires **Clothes**): adds the 99 classic stock Rock Band 1 & 2
-  characters to the character roster (**Settings > Gameplay > Characters** and in-game).
+- **Characters** (Rock Band 2, requires **Clothes**): adds the 99 classic stock Rock Band 1 and 2
+  characters to the character roster (**Settings > Game > Profile > Characters screen** and in-game).
 - **Clothes** (Rock Band 2): adds 241 classic Rock Band 2 tops, hair, hats, bandanas, and gloves
   to the character creator's shops.
-- **In-game sounds** (Rock Band 1 & 2): builds the classic misses, overdrive, fail-out, and
+- **In-game sounds** (Rock Band 1 and 2): builds the classic misses, overdrive, fail-out, and
   count-in sound bank (**Settings > Audio > In-game sounds: Classic**). When both games are added,
   Rock Band 2 supplies the shared bank.
-- **Intro & credits movies** (Rock Band 1 & 2): copies the intro cinematic and end credits videos
+- **Intro and credits movies** (Rock Band 1 and 2): copies the intro cinematic and end credits videos
   (**Settings > Game > Movies**).
 - **Characters** (Guitar Hero II: 19 characters; Guitar Hero III: 23 characters; Guitar Hero:
   Aerosmith: 6 characters; Guitar Hero World Tour: 28 characters — 10 guest rockers and 18 story
@@ -681,7 +681,7 @@ and kept in `<user data>\runtime\`).
   existing imports while the game is running, band3 stages the change and applies it cleanly at the
   next start.
 - If you previously copied a manual drop-in into `<user data>\game\` or `assets\imports`, Content
-  Import detects those overlapping files and offers **Resolve shadowed files**, moving only the
+  Import detects those overlapping files and offers **Resolve file conflicts**, moving only the
   shadowing files to `<user data>\imports\shadowed_backup_<date>\` while leaving your settings and
   other mods untouched.
 

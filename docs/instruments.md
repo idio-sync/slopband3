@@ -36,11 +36,11 @@ that, from the launcher or during a song's pause, at once:
   during a held note. A trigger or direction with a fret or a strum on it doesn't whammy, and on
   the right stick's up and down, it no longer tilts for overdrive. On the keyboard, it's the
   keys for the right stick's left and right.
-- **Strum automatically** (`gamepad_auto_strum`, off by default) strums each fret as you press
+- **Auto-strum** (`gamepad_auto_strum`, off by default) strums each fret as you press
   it, so the frets alone play. The strum comes 20 ms after the fret, for the rest of a chord to
-  come down; **Automatic strum delay** (`gamepad_strum_delay_ms`) changes that. The strum
+  come down; **Auto-strum delay** (`gamepad_strum_delay_ms`) changes that. The strum
   buttons still strum too.
-- **Play with the keyboard** (`mnk_mode`, off by default) makes the keyboard player 1's
+- **Play with keyboard** (`mnk_mode`, off by default) makes the keyboard player 1's
   controller, and shows which keys press each of its buttons. Until it's on, those keys do
   nothing. The frets are the keys for A, B, Y, X and the left bumper, whatever the gamepad's
   frets are; but with a gamepad on player 1 too, the two are one controller, and the keys
@@ -62,7 +62,7 @@ described below.
 ## PlayStation and Wii instruments
 
 band3 plays Rock Band guitars and drum kits through their USB dongles (`hid_instruments`, on
-by default; **Other consoles' instruments** in Settings > Advanced turns it off, after a
+by default; **Other console instruments** in Settings > Advanced turns it off, after a
 restart):
 
 - PS3 and Wii guitars and drum kits, and a PS3 or Wii MIDI Pro Adapter in drum mode
@@ -126,10 +126,10 @@ menus, pausing and overdrive come from the keyboard too. It joins as its own pla
 - **Port:** the first MIDI input no other band3 MIDI device has, so a kit and a keyboard take
   one each, unless `midi_keys_device` names one. Settings > Controllers' **Keyboard port** says which
   it will open. A keyboard plugged in later is picked up.
-- **Range:** the keytar's 25 keys start at `midi_keys_base_note` (**Keyboard's lowest C**), 48 (C3) by
+- **Range:** the keytar's 25 keys start at `midi_keys_base_note` (**Keyboard lowest C**), 48 (C3) by
   default, the lowest C of most 25-key keyboards. On a bigger or transposed keyboard, press
   the C you want lowest, read its note off the Instrument Lab's **MIDI keyboard** tab and set
-  Keyboard's lowest C to it. Notes outside the 25 keys play nothing.
+  Keyboard lowest C to it. Notes outside the 25 keys play nothing.
 
 In a song (practice included) every key plays, as hard as it's struck, on Keys and Pro Keys
 alike. Outside a song, and while one is paused, the lowest octave is the menu buttons; the
@@ -146,7 +146,7 @@ G# and A# do nothing. To join a song, press Start: the octave's B, or the sustai
   Start once; let go of one of them before it can pause again. Both still play while held;
   no chart asks for the two at once, so at worst they cost an overhit.
 - **Overdrive:** the mod wheel at least half way up, or the pitch bend more than half way
-  from centre either way, whichever the keyboard has.
+  from center either way, whichever the keyboard has.
 - **Sustain pedal:** Start, held while the pedal is, in a song or not.
 
 The Instrument Lab's **MIDI keyboard** tab shows the port it plays, the base note, whether
@@ -154,7 +154,7 @@ keys are playing or menu buttons right now, and what each of the last messages d
 first keyboard, check:
 
 1. The tab says it's playing your keyboard's port, and each key you press shows its note.
-2. Keyboard's lowest C is right: the lowest C shows `Left` in the menus (`key 0` in a song), and the
+2. Keyboard lowest C is right: the lowest C shows `Left` in the menus (`key 0` in a song), and the
    highest `key 24`.
 3. The lowest octave gets you through the menus to a song.
 4. A song scores on Keys and on Pro Keys.
@@ -301,7 +301,7 @@ xinput`, and both score in game.
 
 ## Sharing a part (experimental)
 
-With `duplicate_parts` (**Players can share a part**, Settings > Gameplay, on by default), more than one
+With `duplicate_parts` (**Allow shared parts**, Settings > Gameplay, on by default), more than one
 player can pick the same part, such as two guitarists or two drummers, up to the game's four
 players. Each gets a track of their own, at their own difficulty, and plays their own notes,
 overdrive and streak. On Rock Band 3 Deluxe, each also gets their own end-of-song count of
@@ -332,11 +332,11 @@ Duel** or **Tug of War**, then goes to the song select as Quickplay does. Backin
 song select to the main menu leaves Head to Head; quitting a song, or carrying on from the
 results, goes back to its song select.
 
-**The lobby.** Exactly two players, whatever **Players can share a part** is set to:
+**The lobby.** Exactly two players, whatever **Allow shared parts** is set to:
 
 - A third controller can't join.
 - Both play the same part. The first to pick one fixes it, and the second can pick only that
-  one (on Rock Band 3 Deluxe the other parts are greyed out). It's the exact part: guitar
+  one (on Rock Band 3 Deluxe the other parts are grayed out). It's the exact part: guitar
   against guitar, not bass, and Pro Guitar or Pro Drums only against the same.
 - Each player picks their own difficulty.
 - Vocals can't be picked.
@@ -347,10 +347,10 @@ results, goes back to its song select.
 - Nobody fails. A player who would fail out keeps playing to the end of the song.
 - There's no band: no band meter, band score or band stars, and one player's overdrive
   doesn't multiply the other's score. Beside each highway are that player's accuracy so far
-  (the share of their notes hit) and score, with a gem of the player's colour by it: blue
+  (the share of their notes hit) and score, with a gem of the player's color by it: blue
   for the left highway, orange for the right.
 - **The gauge** between the highways shows who's ahead: a chrome tube that fills from the
-  centre toward the leader in their colour, a needle that glides there, the mode on the left
+  center toward the leader in their color, a needle that glides there, the mode on the left
   above it, and each player's gem and name at their end below. In Score Duel it leans toward
   the better accuracy (a 10-point lead pins it to that end) and the gold text above it names
   the leader and their lead, or says EVEN; in Tug of War it's the meter (below). It shows only
@@ -416,7 +416,7 @@ hardware's own delay (45 ms for an Xbox guitar, 36 ms for Xbox drums). band3's P
 Wii and MIDI instruments reach the game as Xbox ones, so they get those numbers too. The
 Instrument Lab's **Lag** tab shows, per player, the type the game sees and the lag it uses.
 
-`joypad_lag` (**Delay per controller type** in Settings > Controllers, then restart) changes it per type, comma
+`joypad_lag` (**Controller delay** in Settings > Controllers, then restart) changes it per type, comma
 separated. It's per type, so a real Xbox instrument of the same type changes too:
 
 | Value | Means |

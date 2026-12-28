@@ -16,9 +16,9 @@ constexpr float kPanelLeft = 576, kPanelRight = 1256;
 // the settings row after the devices
 constexpr int kSettingsRows = 1;
 
-// the player it feeds, or that it's left out
+// the player it feeds, or that it's ignored
 std::string PlayerOf(const DevicePanel::Entry& e) {
-    return e.left_out || e.deck_aside ? "Left out" : PlayerLabel(e.player);
+    return e.left_out || e.deck_aside ? "Ignored" : PlayerLabel(e.player);
 }
 
 std::optional<IconCell> EntryIcon(const DevicePanel::Entry& e) {
@@ -197,8 +197,8 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         py += 16;
         for (const std::string& line :
              WrapText(kPlain(text::kBody),
-                      "Opens Settings at Controllers: what gamepads and guitars play as, MIDI drums, "
-                      "keyboards and guitars, and the delay per controller type.",
+                      "Opens Settings > Controllers: gamepad and guitar types, MIDI instruments, "
+                      "and controller delay.",
                       Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);
             py += text::kBodyLine;
@@ -229,14 +229,14 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                                           "presses lights up here as you use it.";
         std::string about = what;
         if (testing != e.id && e.deck_aside) {
-            about += " The Deck's own controls are left out of the band while another controller is "
-                     "connected (Settings > Controllers), so the others take the players. They still "
-                     "move these menus.";
+            about += " Built-in Deck controls are ignored while another controller is connected "
+                     "(Settings > Controllers), so others take player slots. They still navigate "
+                     "these menus.";
         } else if (testing != e.id && e.left_out) {
-            about += " Left out of the band: it plays no part in the game, and the other controllers take "
-                     "the players. It still moves these menus. X brings it back.";
+            about += " Ignored in game so other controllers take player slots. Still navigates "
+                     "these menus. Press X to re-enable.";
         } else if (testing != e.id && e.can_leave_out) {
-            about += " X leaves it out of the band, as for a docked Steam Deck's own controls.";
+            about += " Press X to ignore in game (e.g. docked Steam Deck controls).";
         }
         for (const std::string& line : WrapText(kPlain(text::kBody), about, Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);
@@ -270,7 +270,7 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         if (!device) help.push_back({HelpButton::kA, "Open"});
         else if (entries_[size_t(selected_)].testable) help.push_back({HelpButton::kA, "Test"});
         if (device && entries_[size_t(selected_)].can_leave_out) {
-            help.push_back({HelpButton::kX, entries_[size_t(selected_)].left_out ? "Bring back" : "Leave out"});
+            help.push_back({HelpButton::kX, entries_[size_t(selected_)].left_out ? "Re-enable" : "Ignore"});
         }
         help.push_back({HelpButton::kB, host_.back_label ? host_.back_label() : std::string("Back to menu")});
     }

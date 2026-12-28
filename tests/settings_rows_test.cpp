@@ -201,12 +201,12 @@ TEST_CASE("the profiles come first under Profile, a row each, then New profile")
     CHECK(profile->rows[2].control == Control::kNewProfile);
 }
 
-TEST_CASE("Set up for lowest delay sits under the cap it sets") {
+TEST_CASE("Set lowest delay sits under the cap it sets") {
     Screen s;
     const auto display = s.Rows(Category::kDisplay);
     const Section* smooth = Named(display, "Smoothness");
     REQUIRE(smooth);
-    CHECK(Labels(*smooth) == std::vector<std::string>{"Frame rate cap", "Set up for lowest delay",
+    CHECK(Labels(*smooth) == std::vector<std::string>{"Frame rate cap", "Set lowest delay",
                                                       "FPS counter"});
     // the calibration note goes with them
     CHECK(smooth->note);
@@ -246,7 +246,7 @@ TEST_CASE("rows that act show where they apply") {
     CHECK_FALSE(has(s.Rows(Category::kControllers, Where::kInGame), Control::kTestControllers));
     CHECK(has(s.Rows(Category::kVideos), Control::kVideosList));
     const auto lights_rows = s.Rows(Category::kLightsTest);
-    const Section* lights = Named(lights_rows, "Test the lights");
+    const Section* lights = Named(lights_rows, "Test lights");
     REQUIRE(lights);
     CHECK(lights->rows.size() >= 6);
     // where the host can open the SDK's page, the launcher too
@@ -274,11 +274,11 @@ TEST_CASE("a page's row is in its section while the page has something to show")
     CHECK(PageRowIndex(s.Rows(Category::kControllers), Category::kGamepadButtons) == -1);
     s.store.values["controller_type"] = "7";
     CHECK(labels(Category::kControllers, "Gamepad as a guitar").back() == "Gamepad buttons");
-    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with the keyboard"});
+    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with keyboard"});
     s.store.values["mnk_mode"] = "true";
-    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with the keyboard", "Keyboard keys"});
-    CHECK(labels(Category::kControllers, "Instruments").back() == "Delay per controller type");
-    CHECK(labels(Category::kLights, "Stage Kits").back() == "Test the lights");
+    CHECK(labels(Category::kControllers, "Keyboard") == List{"Play with keyboard", "Keyboard keys"});
+    CHECK(labels(Category::kControllers, "Instruments").back() == "Controller delay");
+    CHECK(labels(Category::kLights, "Stage Kits").back() == "Test lights");
     // the index is the row's among all the rows
     const auto controllers = s.Rows(Category::kControllers);
     const int at = PageRowIndex(controllers, Category::kDelays);
@@ -308,7 +308,7 @@ TEST_CASE("Advanced has the rarely needed rows by category, none of them in its 
     const auto advanced = s.Rows(Category::kAdvanced);
     const Section* game = Named(advanced, "Game");
     REQUIRE(game);
-    CHECK(Labels(*game) == std::vector<std::string>{"Allow writes to the game folder", "Autosave"});
+    CHECK(Labels(*game) == std::vector<std::string>{"Allow writes to game folder", "Autosave"});
     const Section* display = Named(advanced, "Display");
     REQUIRE(display);
     CHECK(Labels(*display) == std::vector<std::string>{"Smooth frame pacing", "Game frame sync"});
@@ -323,13 +323,13 @@ TEST_CASE("Render resolution is one row over the cap and the supersampling, any 
     Screen s;
     const Row row = s.Of("native_max_height");
     CHECK(OpensList(row));
-    CHECK(s.Value("native_max_height") == "Window's size");
+    CHECK(s.Value("native_max_height") == "Window size");
     CHECK(ApplyValue(*s.model, row, "720|100"));
     CHECK(s.Value("native_max_height") == "720p");
     CHECK(ApplyValue(*s.model, row, "0|200"));
     CHECK(s.store.values["native_max_height"] == "0");
     CHECK(s.store.values["native_supersampling"] == "200");
-    CHECK(s.Value("native_max_height") == "2x the window");
+    CHECK(s.Value("native_max_height") == "2x window");
     CHECK(RowChanged(*s.model, row));
     // both set in band3.toml: kept as they are, last in the list
     s.store.values["native_max_height"] = "900";
@@ -346,7 +346,7 @@ TEST_CASE("Render resolution is one row over the cap and the supersampling, any 
     CHECK_FALSE(Stepped(*s.model, row, 1, s.lists));
     // Reset takes both back
     CHECK(ResetRow(*s.model, row));
-    CHECK(s.Value("native_max_height") == "Window's size");
+    CHECK(s.Value("native_max_height") == "Window size");
     CHECK_FALSE(RowChanged(*s.model, row));
 }
 
@@ -375,7 +375,7 @@ TEST_CASE("each kind of row shows its value as the screen words it") {
     CHECK(s.Value("native_view_msaa") == "Console (2x)");
     CHECK(s.Value("disable_hair_shader") == "On");
     CHECK(s.Value("audio_maxqframes") == "8 blocks");
-    CHECK(s.Value("background_fps") == "Venue's own");
+    CHECK(s.Value("background_fps") == "Venue default");
     CHECK(s.Value("song_speed") == "1.00x");
     CHECK(s.Value("left_stick_deadzone_percentage") == "15%");
     CHECK(s.Value("midi_keys_base_note") == "48 (C3)");
@@ -488,7 +488,7 @@ TEST_CASE("a mic slot and a controller type's delay show theirs") {
 
     const Setting* lag = FindSetting(SettingTable(), "joypad_lag");
     const Row guitar{.kind = RowKind::kLagType, .setting = lag, .index = 0, .label = "Guitar"};
-    CHECK(ValueText(*s.model, guitar, s.lists) == "Game's own");
+    CHECK(ValueText(*s.model, guitar, s.lists) == "Default");
     CHECK_FALSE(RowChanged(*s.model, guitar));
     const auto first = Stepped(*s.model, guitar, 1, s.lists);
     REQUIRE(first);
@@ -498,7 +498,7 @@ TEST_CASE("a mic slot and a controller type's delay show theirs") {
     CHECK(ValueText(*s.model, guitar, s.lists) == "1 ms");
     CHECK(RowChanged(*s.model, guitar));
     CHECK(ResetRow(*s.model, guitar));
-    CHECK(ValueText(*s.model, guitar, s.lists) == "Game's own");
+    CHECK(ValueText(*s.model, guitar, s.lists) == "Default");
 }
 
 TEST_CASE("left and right change a value, and stop at its ends") {
@@ -542,6 +542,13 @@ TEST_CASE("a list's choices mark the current one and the default") {
     REQUIRE_FALSE(venues.empty());
     CHECK(venues.back().current);
     CHECK(venues.back().label == "arena_04");
+    // imported venue choices are hidden until imported, unless already chosen
+    CHECK(std::ranges::none_of(venues, [](const ChoiceItem& c) { return c.value == "rb1"; }));
+    s.store.values["forced_venue"] = "rb1";
+    const auto picked_rb1 = Choices(*s.model, s.Of("forced_venue"), s.lists);
+    CHECK(std::ranges::any_of(picked_rb1, [](const ChoiceItem& c) {
+        return c.value == "rb1" && c.current;
+    }));
     // monitors by name once they're listed
     s.lists.monitors.push_back({.name = "DELL U2720Q", .primary = true});
     s.lists.monitors.push_back({.name = "LG OLED"});
@@ -604,10 +611,10 @@ TEST_CASE("search finds rows in every category by label and description") {
     REQUIRE(merged.size() == 1);
     CHECK(merged[0].rows[0].label == "Render resolution");
     // a page's rows too, under where they are
-    const auto page = SearchRows(*s.model, "Groovy_MiSTer core, which", RowOptions{});
+    const auto page = SearchRows(*s.model, "Groovy_MiSTer core for", RowOptions{});
     REQUIRE(page.size() == 1);
     CHECK(page[0].name == "Display > CRT TV");
-    CHECK(page[0].rows[0].label == "Play on a CRT TV");
+    CHECK(page[0].rows[0].label == "Play on CRT TV");
     CHECK(SearchRows(*s.model, "", RowOptions{}).empty());
     CHECK(SearchRows(*s.model, "zzzz nothing", RowOptions{}).empty());
 }
@@ -672,7 +679,7 @@ TEST_CASE("the SDK's settings have their own page, which Advanced's last row lea
         REQUIRE(advanced.size() >= 2);
         CHECK(advanced.front().name == "Game");
         CHECK(advanced.back().name == "More");
-        CHECK(Labels(advanced.back()) == std::vector<std::string>{"Developer settings", "Every SDK setting"});
+        CHECK(Labels(advanced.back()) == std::vector<std::string>{"Developer settings", "SDK settings"});
         for (const Row& row : advanced.back().rows) {
             CHECK(row.kind == RowKind::kControl);
             CHECK(row.control == Control::kPage);
@@ -715,7 +722,7 @@ TEST_CASE("on the launcher, a page without the GPU's settings gets a GPU section
     CHECK(page[1].name == kGpuSection);
     CHECK(page[1].rows.empty());
     REQUIRE(page[1].note);
-    CHECK(page[1].note->find("emulated GPU") != std::string::npos);
+    CHECK(page[1].note->find("Emulated GPU") != std::string::npos);
     CHECK(page[2].name == "Kernel");
     CHECK(CategoryRows(model, Category::kSdk, RowOptions{.where = Where::kInGame}).size() == 2);
 }
@@ -945,7 +952,7 @@ TEST_CASE("long lists open beside their row; short ones step") {
 TEST_CASE("the lights' tries carry their note") {
     Screen s;
     const auto sections = s.Rows(Category::kLightsTest);
-    const auto it = std::ranges::find(sections, std::string("Test the lights"), &Section::name);
+    const auto it = std::ranges::find(sections, std::string("Test lights"), &Section::name);
     REQUIRE(it != sections.end());
     CHECK(it->note);
 }
@@ -983,14 +990,14 @@ TEST_CASE("the controllers left out: a list of the connected ones, each picked t
     const auto choices = Choices(*s.model, row, s.lists);
     REQUIRE(choices.size() == 4);
     // the Deck setting's: picking it changes nothing here
-    CHECK(choices[0].label == "Steam Deck - Left out (Deck's controls)");
+    CHECK(choices[0].label == "Steam Deck - Ignored (Deck controls)");
     CHECK(choices[0].value == "Guitar|33;Drums|44");
     CHECK(choices[1].label == "Xbox Series X Controller - Player 1");
     CHECK(choices[1].value == "Guitar|33;Drums|44;Xbox Series X Controller|22");
-    CHECK(choices[2].label == "Guitar - Left out");
+    CHECK(choices[2].label == "Guitar - Ignored");
     CHECK(choices[2].value == "Drums|44");
     // one left out that isn't connected, to bring back
-    CHECK(choices[3].label == "Drums (not connected) - Left out");
+    CHECK(choices[3].label == "Drums (not connected) - Ignored");
     CHECK(choices[3].value == "Guitar|33");
     CHECK(std::ranges::none_of(choices, &ChoiceItem::current));
 
@@ -1019,7 +1026,7 @@ TEST_CASE("each MIDI driver's first port passes over the ports those starting be
     s.store.values["midi_drums_device"] = "Keystation";
     CHECK(first("midi_guitar_device") == "First port (TD-17)");
     // the pedal reads the guitar's port unless it's given one
-    CHECK(first("midi_guitar_overdrive_device") == "The guitar's port");
+    CHECK(first("midi_guitar_overdrive_device") == "Same as guitar");
 }
 
 TEST_CASE("with no controllers and none left out, the list says so") {

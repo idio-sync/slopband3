@@ -107,7 +107,7 @@ const char* WindowModeValue(WindowMode mode) {
 // the MIDI port a driver opens with its setting empty, for "First port (...)"
 std::string FirstPortLabel(const SettingsModel& model, const Setting& s, const DeviceLists& lists) {
     // the guitar's pedal reads the guitar's own port unless it's given one
-    if (s.cvar == "midi_guitar_overdrive_device") return "The guitar's port";
+    if (s.cvar == "midi_guitar_overdrive_device") return "Same as guitar";
     std::vector<std::string> ports;
     for (const MidiPort& p : lists.midi_ports) ports.push_back(p.port);
     // the drivers start kit, keyboard, guitar, each passing over the ports
@@ -247,10 +247,10 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
             std::string label = c.name + " - ";
             if (c.deck_aside) {
                 // the Deck setting's, which picking it here doesn't change
-                out.push_back({.label = label + "Left out (Deck's controls)", .value = value});
+                out.push_back({.label = label + "Ignored (Deck controls)", .value = value});
                 continue;
             }
-            label += c.left_out ? "Left out" : PlayerLabel(c.player);
+            label += c.left_out ? "Ignored" : PlayerLabel(c.player);
             out.push_back({.label = std::move(label), .value = input::ToggleLeftOut(value, c.key)});
         }
         // those left out that aren't connected, to bring back
@@ -259,7 +259,7 @@ std::vector<ChoiceItem> SettingChoices(const SettingsModel& model, const Setting
                 return input::IsLeftOut(key, c.key);
             });
             if (connected) continue;
-            out.push_back({.label = std::string(input::LeftOutName(key)) + " (not connected) - Left out",
+            out.push_back({.label = std::string(input::LeftOutName(key)) + " (not connected) - Ignored",
                            .value = input::ToggleLeftOut(value, key)});
         }
         if (out.empty()) out.push_back({.label = "No controllers found", .value = value});
@@ -451,7 +451,7 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                 return r.setting && r.setting->cvar == "frame_cap";
             });
             section.rows.insert(cap == section.rows.end() ? cap : cap + 1,
-                                ControlRow(Control::kLowestDelay, "Set up for lowest delay"));
+                                ControlRow(Control::kLowestDelay, "Set lowest delay"));
         }
         if (category == Category::kControllers && name == "Instruments" && features.device_tester) {
             section.rows.push_back(ControlRow(Control::kTestControllers, "Test controllers"));
@@ -560,21 +560,24 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
         }
         if (options.import_shadowed_count > 0) {
             copies.note =
-                "Older files in your game folder or assets\\imports shadow " +
-                std::to_string(options.import_shadowed_count) +
-                " imported file(s). Move them to a backup so band3 loads your managed imports.";
+                options.import_shadowed_count == 1
+                    ? "An older file in your game folder or assets\\imports overrides 1 imported "
+                      "file. Move it to a backup so band3 uses your import."
+                    : "Older files in your game folder or assets\\imports override " +
+                          std::to_string(options.import_shadowed_count) +
+                          " imported files. Move them to a backup so band3 uses your imports.";
         } else if (options.import_groups.empty()) {
             copies.note =
                 "Pick a Games on Demand folder, an .iso disc image, or an extracted Xbox 360 copy of "
-                "Rock Band 1, Rock Band 2, Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van "
-                "Halen, 5, Warriors of Rock, or Band Hero. Nothing is searched without asking.";
+                "Rock Band 1 or 2, Guitar Hero II through Warriors of Rock, or Band Hero. Drives are "
+                "never searched automatically.";
         }
-        copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy\xE2\x80\xA6"));
+        copies.rows.push_back(ControlRow(Control::kImportAddCopy, "Add a copy..."));
         if (options.import_all) {
             copies.rows.push_back(ControlRow(Control::kImportAll, "Import all"));
         }
         if (options.import_shadowed_count > 0) {
-            copies.rows.push_back(ControlRow(Control::kImportShadowed, "Resolve shadowed files"));
+            copies.rows.push_back(ControlRow(Control::kImportShadowed, "Resolve file conflicts"));
         }
         out.push_back(std::move(copies));
 
@@ -607,14 +610,14 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     }
 
     if (category == Category::kLightsTest) {
-        out.push_back(Section{.name = "Test the lights",
-                              .note = model.SectionNote(category, "Test the lights"),
+        out.push_back(Section{.name = "Test lights",
+                              .note = model.SectionNote(category, "Test lights"),
                               .rows = {ControlRow(Control::kLightsDevice, "Kit to test"),
-                                       ControlRow(Control::kLightsCheck, "Colour check"),
-                                       ControlRow(Control::kLightsHold, "Hold each colour"),
+                                       ControlRow(Control::kLightsCheck, "Color check"),
+                                       ControlRow(Control::kLightsHold, "Hold each color"),
                                        ControlRow(Control::kFog, "Fog"),
                                        ControlRow(Control::kStrobe, "Strobe"),
-                                       ControlRow(Control::kLightsColour, "LED colour"),
+                                       ControlRow(Control::kLightsColour, "LED color"),
                                        ControlRow(Control::kLeds, "Which LED"),
                                        ControlRow(Control::kPattern, "Pattern"),
                                        ControlRow(Control::kChase, "Chase"),
@@ -636,8 +639,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     // settings, so its page says where they are, where they'd be listed
     if (category == Category::kSdk && options.where == Where::kLauncher) {
         const std::string note =
-            "The emulated GPU's own settings show here in game while the renderer is emulated or both: "
-            "they're added as the game starts.";
+            "Emulated GPU settings appear here in game when Renderer is Emulated or Both (they are "
+            "registered when the game starts).";
         const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
         if (gpu != out.end()) {
             gpu->note = gpu->note ? *gpu->note + " " + note : note;
@@ -793,7 +796,7 @@ std::string ValueText(const SettingsModel& model, const Row& row, const DeviceLi
     case RowKind::kLagType: {
         const LagType& type = LagEditorTypes()[static_cast<size_t>(row.index)];
         const auto lag = LagFor(model.Value(row.setting->cvar), type.type);
-        return lag ? Number(*lag) + " ms" : "Game's own";
+        return lag ? Number(*lag) + " ms" : "Default";
     }
     case RowKind::kControl: break;
     }

@@ -17,7 +17,7 @@ For contributors: [internals](dev/native-renderer-internals.md) and
   is untested (it runs on the Deck's Vulkan driver, RADV).
 - **Both (debug)**: both, with **F8** switching pictures. For comparing them; it costs the GPU
   both. It isn't in the list: set `renderer = "both"` in band3.toml, or start band3 with
-  `--renderer=both`. Settings > Advanced then has **Emulated GPU's work**.
+  `--renderer=both`. Settings > Advanced then has **Emulated GPU work**.
 
 Changing to or from Native restarts band3 at Play.
 
@@ -92,7 +92,7 @@ stretched (**Picture shape**, `present_letterbox`).
 ## What still differs
 
 - **Lens flares aren't hidden** behind characters or the set, where a 360 dims or hides them,
-  unless **Lens flares hide behind the band** (`native_flare_occlusion`, off) is on: then they are,
+  unless **Hide lens flares behind band** (`native_flare_occlusion`, off) is on: then they are,
   a frame or two late.
 - **Edges above 720p** shimmer a little, where the emulated GPU's stretched picture blurs them.
 - **120 Hz:** at a 120 Hz `video_mode_refresh_rate` it shows about two in three of the game's

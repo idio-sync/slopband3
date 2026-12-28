@@ -104,15 +104,14 @@ TEST_CASE("a page is a category of its own behind a row of another's") {
 
 TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGame) ==
-          Names{"Folders", "Profile", "Startup", "In the game", "Movies", "Party mode"});
+          Names{"Folders", "Profile", "Startup", "General", "Movies", "Party mode"});
     CHECK(Sections(Category::kGameplay) ==
-          Names{"Speed", "Timing", "Unlocks", "Song list", "Venue", "Band",
-                "Clone Hero and YARG charts"});
-    CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness", "Menus"});
-    CHECK(Sections(Category::kGraphics) == Names{"Renderer", "Quality", "Effects", "Timing", "Performance"});
+          Names{"Speed and timing", "Unlocks", "Venue", "Band", "Song list and charts"});
+    CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness"});
+    CHECK(Sections(Category::kGraphics) == Names{"Renderer", "Quality", "Effects", "Performance"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
     CHECK(Sections(Category::kControllers) ==
-          Names{"Instruments", "Players", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI"});
+          Names{"Instruments", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Visualizers", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
     CHECK(Sections(Category::kOnline) == Names{"Online play", "Connect by address", "GoCentral"});
@@ -124,7 +123,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kVr) == Names{"VR headset"});
     CHECK(Sections(Category::kCrt) == Names{"MiSTer", "Picture"});
     CHECK(Sections(Category::kGamepadButtons) == Names{"Frets", "Strum and whammy"});
-    CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "The rest of the controller"});
+    CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "Other buttons"});
 }
 
 TEST_CASE("an advanced row shows on Advanced under its own category's name, not in the category") {
@@ -137,7 +136,7 @@ TEST_CASE("an advanced row shows on Advanced under its own category's name, not 
     const Setting* lang = FindSetting(SettingTable(), "lang");
     REQUIRE(lang);
     CHECK(PageOf(*lang) == Category::kGame);
-    CHECK(SectionOf(*lang) == "In the game");
+    CHECK(SectionOf(*lang) == "General");
     // the flag is the only way there: a row's own category is where it would
     // be without it
     for (const Setting& s : SettingTable()) {
@@ -374,6 +373,17 @@ TEST_CASE("a row that does nothing yet waits for what it needs") {
     CHECK(t.model->Visible(*quit));
     t.store.values["ha_commands"] = "false";
     CHECK_FALSE(t.model->Visible(*quit));
+    // full-rate playback shows while either videos or visualizers is on
+    const Setting* full_rate = FindSetting(SettingTable(), "music_video_full_rate");
+    REQUIRE(full_rate);
+    t.store.values["music_videos"] = "false";
+    t.store.values["visualizers"] = "false";
+    CHECK_FALSE(t.model->Visible(*full_rate));
+    t.store.values["visualizers"] = "true";
+    CHECK(t.model->Visible(*full_rate));
+    t.store.values["visualizers"] = "false";
+    t.store.values["music_videos"] = "true";
+    CHECK(t.model->Visible(*full_rate));
 }
 
 TEST_CASE("a row for Rock Band 1 and 2 content hides without any, unless it's changed") {
@@ -392,7 +402,13 @@ TEST_CASE("a row for Rock Band 1 and 2 content hides without any, unless it's ch
     CHECK_FALSE(t.model->SectionNote(Category::kAudio, "Sounds"));
     t.store.values["ingame_sounds"] = "classic";
     CHECK(t.model->SectionNote(Category::kAudio, "Sounds"));
-    // the intro has choices without any, so its row stays: its section says
+    // Venue stays silent about missing imports unless an imported venue is picked
+    CHECK_FALSE(t.model->SectionNote(Category::kGameplay, "Venue"));
+    t.store.values["forced_venue"] = "arena";
+    CHECK_FALSE(t.model->SectionNote(Category::kGameplay, "Venue"));
+    t.store.values["forced_venue"] = "rb1";
+    CHECK(t.model->SectionNote(Category::kGameplay, "Venue"));
+    // the intro has choices with Deluxe without imports: its section says
     // what's missing once one of the missing ones is picked
     CHECK(t.model->Visible(*FindSetting(SettingTable(), "intro_movie")));
     CHECK_FALSE(t.model->SectionNote(Category::kGame, "Movies"));
@@ -400,6 +416,13 @@ TEST_CASE("a row for Rock Band 1 and 2 content hides without any, unless it's ch
     CHECK_FALSE(t.model->SectionNote(Category::kGame, "Movies"));
     t.store.values["intro_movie"] = "rb1";
     CHECK(t.model->SectionNote(Category::kGame, "Movies"));
+    // without Deluxe and without imported movies, intro_movie hides unless changed
+    RealTable plain;
+    plain.env.deluxe = false;
+    plain.model.emplace(SettingTable(), plain.env, plain.store);
+    CHECK_FALSE(plain.model->Visible(*FindSetting(SettingTable(), "intro_movie")));
+    plain.store.values["intro_movie"] = "rb1";
+    CHECK(plain.model->Visible(*FindSetting(SettingTable(), "intro_movie")));
 }
 
 TEST_CASE("the generated rows go into the categories, band3's internal ones into Developer settings") {

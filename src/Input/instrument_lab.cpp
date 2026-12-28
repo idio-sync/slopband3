@@ -214,7 +214,7 @@ void DrawConnectedInstruments() {
     if (!REXCVAR_GET(hid_instruments)) {
         ImGui::TextWrapped("PlayStation, Wii and Xbox One Rock Band instruments are read when "
                            "the hid_instruments setting is on (Escape > Settings > "
-                           "Advanced, Other consoles' instruments). It takes a restart.");
+                           "Advanced, Other console instruments). It takes a restart.");
         return;
     }
     if (!HidInstrumentsActive()) {
@@ -385,7 +385,7 @@ void DrawMidiKeys() {
     }
     ImGui::TextWrapped("To set the lowest C, press your keyboard's lowest C, read its note here "
                        "and set midi_keys_base_note to it (Escape > Settings > "
-                       "Controllers, Keyboard's lowest C). It takes at once.");
+                       "Controllers, Keyboard lowest C). It takes at once.");
 }
 
 void DrawMidiGuitar() {
@@ -699,7 +699,7 @@ void DrawLag() {
     ImGui::TextWrapped("The extra lag, in ms, RB3 builds in for each player's controller type, "
                        "on top of calibration. band3's instruments reach the game as Xbox ones, "
                        "so they get the Xbox hardware's numbers unless joypad_lag (Escape > "
-                       "Settings > Controllers, Delay per controller type) changes them, by the type number shown "
+                       "Settings > Controllers, Controller delay) changes them, by the type number shown "
                        "here. The game sets these at startup.");
 
     const auto pads = ProPadStatuses();
