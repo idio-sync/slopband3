@@ -9,6 +9,7 @@
 #include <rex/system/gpu_plugin.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/ui/flags.h>
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/overlay/achievement_icon_cache.h>
@@ -241,14 +242,17 @@ class KeyCaptureGuard final : public rex::ui::WindowInputListener, public rex::u
 };
 
 // Alt+Enter: the window to fullscreen and back, by the SDK's fullscreen
-// setting, so fullscreen is borderless unless fullscreen_exclusive is on. Above
+// setting, so fullscreen is borderless unless fullscreen_exclusive is on. In a
+// launcher with a window mode of its own (`window_only`) it switches just the
+// window: the setting is the game's, which Play then applies. Above
 // every other listener on the window (keyboard_search_driver.cpp's 1000), as
 // ImGui and the keyboard's controller binds would take the Enter.
 class FullscreenKeyListener final : public rex::ui::WindowInputListener, public rex::ui::WindowListener {
  public:
   static constexpr size_t kZOrder = 2000;
 
-  explicit FullscreenKeyListener(rex::ui::Window* window) : window_(window) {
+  FullscreenKeyListener(rex::ui::Window* window, std::function<bool()> window_only)
+      : window_(window), window_only_(std::move(window_only)) {
     window_->AddInputListener(this, kZOrder);
     window_->AddListener(this);
   }
@@ -265,6 +269,10 @@ class FullscreenKeyListener final : public rex::ui::WindowInputListener, public 
                                  band3::launcher::KeyCaptureActive(ImGui::GetFrameCount()));
     if (press.consume) e.set_handled(true);
     if (!press.toggle) return;
+    if (window_only_()) {
+      window_->SetFullscreen(!window_->IsFullscreen());
+      return;
+    }
     const bool fullscreen = !rex::cvar::Query<bool>("fullscreen");
     if (!rex::cvar::SetFlagByName("fullscreen", fullscreen ? "true" : "false")) {
       REXLOG_WARN("Alt+Enter: couldn't switch fullscreen {}", fullscreen ? "on" : "off");
@@ -276,6 +284,7 @@ class FullscreenKeyListener final : public rex::ui::WindowInputListener, public 
 
  private:
   rex::ui::Window* window_;
+  std::function<bool()> window_only_;
   band3::launcher::FullscreenKey key_;
 };
 
@@ -314,6 +323,8 @@ class Band3App : public rex::ReXApp {
   bool quit_confirmed_ = false;
   // --launcher, once read (LauncherFlag)
   std::optional<bool> launcher_flag_;
+  // the fullscreen setting, while SetupPresentation opens the window without it
+  std::optional<bool> held_fullscreen_;
 
   static std::unique_ptr<rex::ui::WindowedApp> Create(
       rex::ui::WindowedAppContext& ctx) {
@@ -461,27 +472,22 @@ class Band3App : public rex::ReXApp {
       REXLOG_WARN("Game data {}: {}", rex::path_to_utf8(paths.game_data_root),
                   band3::launcher::DescribeCheck(check));
     }
-    const auto decision = band3::launcher::DecideLauncher({
-        .test_port = REXCVAR_GET(test_port) != 0,
-        .relaunched = band3::relaunch::WasRelaunched(),
-        .game_data_ok = check.ok,
-        .launcher_flag = LauncherFlag(),
-        .shift_held = band3::launcher::ShiftHeld(),
-        .show_launcher = REXCVAR_GET(show_launcher),
-        .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
-    });
+    const auto decision = DecideLauncher(check.ok, LauncherFlag());
     // cleared, so no later save keeps it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
       REXLOG_WARN("Launcher: couldn't clear the launcher setting");
     }
     REXLOG_INFO("Launcher: {}", decision.reason);
     if (!decision.show) {
+      // SetupPresentation opened it windowed if Shift was only held until now
+      ApplyWindowMode();
       StartFrameCap();
       band3::settings::SnapshotStartupValues();
       return paths;
     }
     if (!imgui_drawer()) {
       REXLOG_WARN("Launcher: no ImGui to draw it with, starting the game");
+      ApplyWindowMode();
       StartFrameCap();
       band3::settings::SnapshotStartupValues();
       return paths;
@@ -517,7 +523,64 @@ class Band3App : public rex::ReXApp {
     if (fps_counter_) fps_counter_->set_hidden(true);
     if (song_pick_qr_) song_pick_qr_->set_hidden(true);
     if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(true);
+    // from here on band3 applies the window mode, in place of the SDK's callback
+    // on fullscreen, which would take a windowed launcher fullscreen as the
+    // game's Window mode is set in it
+    rex::cvar::UnregisterChangeCallbacks("fullscreen");
+    for (const char* cvar : {"fullscreen", "launcher_window"}) {
+      rex::cvar::RegisterChangeCallback(cvar, [this](std::string_view, std::string_view) {
+        app_context().CallInUIThread([this] { ApplyWindowMode(); });
+      });
+    }
+    ApplyWindowMode();
     return std::nullopt;
+  }
+
+  static band3::launcher::StartDecision DecideLauncher(bool game_data_ok, bool launcher_flag) {
+    return band3::launcher::DecideLauncher({
+        .test_port = REXCVAR_GET(test_port) != 0,
+        .relaunched = band3::relaunch::WasRelaunched(),
+        .game_data_ok = game_data_ok,
+        .launcher_flag = launcher_flag,
+        .shift_held = band3::launcher::ShiftHeld(),
+        .show_launcher = REXCVAR_GET(show_launcher),
+        .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
+    });
+  }
+
+  static bool LauncherIsWindowed() {
+    return band3::launcher::LauncherWindowed(REXCVAR_GET(launcher_window));
+  }
+
+  // the window to the launcher's mode while it's up, otherwise the game's
+  void ApplyWindowMode() {
+    if (!window()) return;
+    const bool fullscreen = band3::launcher::WindowFullscreen(
+        {.game_fullscreen = REXCVAR_GET(fullscreen),
+         .launcher_up = launcher_ != nullptr,
+         .launcher_windowed = LauncherIsWindowed()});
+    if (fullscreen != window()->IsFullscreen()) window()->SetFullscreen(fullscreen);
+  }
+
+  // The SDK opens the window here by the fullscreen setting, before
+  // OnFinalizePaths decides on the launcher. For a windowed launcher
+  // OnPreSetup (HoldFullscreen) has it open as a window instead of going
+  // fullscreen and back, and the setting is the game's again after.
+  bool SetupPresentation() override {
+    const bool ok = rex::ReXApp::SetupPresentation();
+    if (held_fullscreen_) REXCVAR_SET(fullscreen, *held_fullscreen_);
+    held_fullscreen_.reset();
+    return ok;
+  }
+
+  // The storage alone, not SetFlagByName: the setting's source, which the
+  // settings lock and save by, stays as it was. The game data isn't checked
+  // yet, so a launcher that shows only as it's missing opens fullscreen first.
+  void HoldFullscreen() {
+    if (!REXCVAR_GET(fullscreen) || !LauncherIsWindowed()) return;
+    if (!DecideLauncher(true, LauncherFlag()).show) return;
+    held_fullscreen_ = true;
+    REXCVAR_SET(fullscreen, false);
   }
 
   // --launcher, for this start only: a value saved in band3.toml (the SDK's old
@@ -563,6 +626,8 @@ class Band3App : public rex::ReXApp {
     // native renderer on the same drawer
     app_context().CallInUIThreadDeferred([this, paths = std::move(paths)] {
       launcher_.reset();
+      // the game's window mode, before the frame cap reads its display's rate
+      ApplyWindowMode();
       if (fps_counter_) fps_counter_->set_hidden(false);
       if (song_pick_qr_) song_pick_qr_->set_hidden(false);
       if (head_to_head_gauge_) head_to_head_gauge_->set_hidden(false);
@@ -666,6 +731,8 @@ class Band3App : public rex::ReXApp {
     } else {
       band3::audio::ConfigureUsbMicAudioBuffers();
     }
+    // last: the defaults applied above can set fullscreen
+    HoldFullscreen();
   }
 
   // before the game starts, so its mic threads find the microphones running
@@ -848,7 +915,8 @@ class Band3App : public rex::ReXApp {
       // waiting for a key takes it from the binds (src/Launcher/key_capture.h)
       if (window()) {
         key_capture_guard_ = std::make_unique<KeyCaptureGuard>(window());
-        fullscreen_key_ = std::make_unique<FullscreenKeyListener>(window());
+        fullscreen_key_ = std::make_unique<FullscreenKeyListener>(
+            window(), [this] { return launcher_ && LauncherIsWindowed(); });
       }
     } else {
       key_capture_guard_.reset();

@@ -1,7 +1,9 @@
 #pragma once
 
 // Whether band3 shows the launcher before the game starts. Decided once, in
-// Band3App::OnFinalizePaths.
+// Band3App::OnFinalizePaths. And whether its window is fullscreen.
+
+#include <string_view>
 
 namespace band3::launcher {
 
@@ -59,5 +61,21 @@ struct RestartInputs {
 // it's saved; and never under the test harness, which follows this process.
 // Otherwise the change applies at the next start.
 bool RestartsForInput(const RestartInputs& in);
+
+// launcher_window: "windowed" keeps the launcher in a window whatever the
+// game's window mode is; "game" (and anything else) follows it
+bool LauncherWindowed(std::string_view launcher_window);
+
+struct WindowInputs {
+    // the fullscreen setting: always the game's, never the launcher's own
+    bool game_fullscreen = false;
+    // the launcher is showing, or is about to
+    bool launcher_up = false;
+    // LauncherWindowed
+    bool launcher_windowed = false;
+};
+
+// Whether band3's window is fullscreen: the launcher and the game share it.
+bool WindowFullscreen(const WindowInputs& in);
 
 }

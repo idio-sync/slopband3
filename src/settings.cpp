@@ -288,6 +288,11 @@ REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
     "own textures, simple with solid colour boxes on a plain background, easier to read")
     .allowed({"rb3", "simple"});
 
+REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
+    "The launcher's window: game opens it in the game's own window mode (fullscreen); windowed "
+    "keeps it in a window, and the game switches to its own mode as it starts")
+    .allowed({"game", "windowed"});
+
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
     "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "

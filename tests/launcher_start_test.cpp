@@ -349,6 +349,22 @@ TEST_CASE("every decision says why") {
     CHECK_FALSE(std::string(DecideLauncher(in).reason).empty());
 }
 
+TEST_CASE("launcher_window windowed keeps the launcher in a window, and the game has its own mode") {
+    for (const bool game_fullscreen : {false, true}) {
+        // the game, and a launcher that follows it
+        CHECK(WindowFullscreen({.game_fullscreen = game_fullscreen, .launcher_windowed = true}) == game_fullscreen);
+        CHECK(WindowFullscreen({.game_fullscreen = game_fullscreen, .launcher_up = true}) == game_fullscreen);
+        CHECK_FALSE(WindowFullscreen(
+            {.game_fullscreen = game_fullscreen, .launcher_up = true, .launcher_windowed = true}));
+    }
+}
+
+TEST_CASE("launcher_window's values, and anything else follows the game") {
+    CHECK(LauncherWindowed("windowed"));
+    CHECK_FALSE(LauncherWindowed("game"));
+    CHECK_FALSE(LauncherWindowed(""));
+}
+
 TEST_CASE("Play restarts band3 for a new input backend only once it's saved, outside the harness") {
     CHECK(RestartsForInput({.backend_changed = true, .saved = true, .test_port = false}));
     CHECK_FALSE(RestartsForInput({.backend_changed = false, .saved = true, .test_port = false}));

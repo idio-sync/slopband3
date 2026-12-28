@@ -186,6 +186,10 @@ isn't available to the keyboard's controller binds.
 **Window mode** (Settings > Display > Screen) sets what band3 starts in. Alt+Enter alone doesn't
 write that to `band3.toml`, but saving Settings afterwards keeps the mode the window is in.
 
+**Launcher window** (`launcher_window`, beside it) can keep the launcher in a window while the
+game plays fullscreen: on **Windowed**, the game switches to its own **Window mode** when you
+press Play. Alt+Enter in the launcher then switches only the launcher, and is never saved.
+
 ## Mouse and keyboard in menus
 
 ### Mouse in menus

@@ -131,6 +131,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
     const std::map<std::string_view, Category> places = {
         {"show_launcher", Category::kGame},
         {"launcher_style", Category::kDisplay},
+        {"launcher_window", Category::kDisplay},
         {"score_history", Category::kGame},
         {"song_speed", Category::kGameplay},
         {"forced_venue", Category::kGameplay},

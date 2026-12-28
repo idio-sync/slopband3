@@ -141,6 +141,9 @@ constexpr Choice kPictureShapes[] = {
 constexpr Choice kMouseCursors[] = {
     {"show", "Show"}, {"idle", "Hide when still"}, {"hide", "Always hide"}};
 
+// launcher_start.h's LauncherWindowed
+constexpr Choice kLauncherWindows[] = {{"game", "Same as the game"}, {"windowed", "Windowed"}};
+
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
@@ -501,6 +504,10 @@ constexpr Setting kSettings[] = {
               "between the window and fullscreen."},
     {.cvar = "fullscreen_exclusive", .category = kDisplay, .section = "Screen",
      .label = "Exclusive fullscreen", .widget = kNone},
+    {.cvar = "launcher_window", .category = kDisplay, .section = "Screen",
+     .label = "Launcher window", .widget = kCombo, .choices = kLauncherWindows,
+     .about = "Windowed keeps the launcher in a window, and the game switches to its own Window "
+              "mode when you press Play."},
     {.cvar = "resolution", .category = kDisplay, .section = "Screen", .label = "Window size",
      .widget = kResolution, .choices = kResolutions,
      .about = "The game window's size. The monitor's own sizes come first, then common ones. "
