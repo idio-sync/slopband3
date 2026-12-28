@@ -21,7 +21,8 @@
 //                                --post-only xfm|dof|bloom|spot|soft|noise|velocity]
 //                               [--no-grain] [--no-velocity | --no-velocity-objects]
 //                               [--no-gamma | --gamma-from <other.cap>]
-//                               [--scale <f>] [--shadow-scale <f>] [--msaa 1|2|4]
+//                               [--scale <f>] [--shadow-scale <f>] [--crowd-scale <f>]
+//                               [--msaa 1|2|4]
 //                               [--overlay-only | --split-check] [--hud-from <draw>]
 //                               [--track-eyes] [--hud-pieces]
 //                               [--track-at x,y,z [--track-layout f,d,p,s]
@@ -160,8 +161,9 @@
 // soft-particle surfaces) f times their game size, as the native renderer
 // draws them at a window f times 720 lines tall (RasterOptions::
 // target_scale); --shadow-scale draws the characters' shadow maps f times
-// theirs (RasterOptions::shadow_scale). --dump-rt writes a scaled pass at
-// its scaled size.
+// theirs (RasterOptions::shadow_scale), --crowd-scale the pictures the crowd's
+// cards are drawn from (RasterOptions::crowd_scale; native_sharper_crowd's is
+// 2). --dump-rt writes a scaled pass at its scaled size.
 // --msaa draws the overlay (the draws from post-processing on: the track, the
 // HUD) with that many samples a pixel, averaged (RasterOptions::msaa,
 // native_view_msaa): 2, the default, as RB3 does, 4 smoother, 1 none.
@@ -1432,6 +1434,8 @@ int main(int argc, char** argv) {
         else if (a == "--scale" && i + 1 < argc) scale = std::strtof(argv[++i], nullptr);
         else if (a == "--shadow-scale" && i + 1 < argc)
             o.shadow_scale = std::strtof(argv[++i], nullptr);
+        else if (a == "--crowd-scale" && i + 1 < argc)
+            o.crowd_scale = std::strtof(argv[++i], nullptr);
         else if (a == "--msaa" && i + 1 < argc) {
             o.msaa = uint32_t(std::strtoul(argv[++i], nullptr, 0));
             if (o.msaa != 1 && o.msaa != 2 && o.msaa != 4) {
@@ -1598,8 +1602,9 @@ int main(int argc, char** argv) {
             o.height = uint32_t(std::lround(post::kGameHeight * double(scale)));
         }
     }
-    if (!(o.shadow_scale > 0) || o.shadow_scale > 8) {
-        std::fprintf(stderr, "--shadow-scale takes a number above 0, at most 8\n");
+    if (!(o.shadow_scale > 0) || o.shadow_scale > 8 || !(o.crowd_scale > 0) ||
+        o.crowd_scale > 8) {
+        std::fprintf(stderr, "--shadow-scale and --crowd-scale take a number above 0, at most 8\n");
         return 2;
     }
 

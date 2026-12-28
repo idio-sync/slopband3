@@ -959,6 +959,9 @@ struct GpuRenderer::Impl {
         // the pass's size in the game; w x h unless drawn bigger
         // (soft_raster.h's PassTargetSize)
         uint32_t game_w = 0, game_h = 0;
+        // a crowd picture's: the last frame that needed more than
+        // kMaxScaledCrowdLayers (gpu_view.h's CrowdCapped); 0 none
+        uint64_t crowd_over = 0;
         bool shadow = false;    // a shadow map's
         // its depth is its size's shared one (target_premake.h's SharesDepth)
         bool depth_shared = false;
@@ -2789,7 +2792,7 @@ GpuRenderer::Impl::Rt* GpuRenderer::Impl::TargetFor(const Pass& p, uint32_t w, u
     rt.game_h = p.height;
     // read by Load: no mips
     const bool shadow = p.tex_type == kTexTypeShadowMap;
-    const uint32_t levels = TargetLevels(p.num_mips, w, h, shadow);
+    const uint32_t levels = TargetLevels(TargetMips(p, w), w, h, shadow);
     const bool may_share = SharesDepth(p.tex_type, shadow);
     if (rt.color && rt.w == w && rt.h == h && rt.levels == levels && rt.shadow == shadow &&
         rt.layers >= layers && (may_share || !rt.depth_shared)) {
@@ -2970,7 +2973,7 @@ bool GpuRenderer::Impl::Premake(const RasterOptions& o) {
         PassTargetSize(kNoFrame, p, o, w, h);
         const bool shadow = p.tex_type == kTexTypeShadowMap;
         Rt& rt = rts[a.tex_obj];
-        if (!MakeRt(rt, w, h, TargetLevels(p.num_mips, w, h, shadow), shadow,
+        if (!MakeRt(rt, w, h, TargetLevels(TargetMips(p, w), w, h, shadow), shadow,
                     SharesDepth(p.tex_type, shadow))) {
             rts.erase(a.tex_obj);
             break;
@@ -4684,8 +4687,16 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             uint32_t tw, th;
             PassTargetSize(frame, *run.pass, o, tw, th);
             const auto renamed = hoist.layers.find(run.pass->tex_obj);
-            target = TargetFor(*run.pass, tw, th, o.premake_targets,
-                               renamed == hoist.layers.end() ? 1 : renamed->second);
+            const uint32_t layers = renamed == hoist.layers.end() ? 1 : renamed->second;
+            if (tw > run.pass->width && CrowdPicture(*run.pass)) {
+                Rt& rt = rts[run.pass->tex_obj];
+                if (layers > kMaxScaledCrowdLayers) rt.crowd_over = serial;
+                if (CrowdCapped(rt.crowd_over, serial)) {
+                    tw = run.pass->width;
+                    th = run.pass->height;
+                }
+            }
+            target = TargetFor(*run.pass, tw, th, o.premake_targets, layers);
             if (!target) continue;
             // RasterOptions::keep_carried: a pass the game drew in an earlier
             // frame, whose version the target holds (versions count each draw
@@ -6410,7 +6421,10 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                 for (int s : {kSlotDiffuse, kSlotSpecular, kSlotGlow, kSlotNormal, kSlotDetail}) {
                     if (!tex[s].texture) continue;
                     uint32_t* packed = packed_sampler[s];
-                    PackSampler(sampler_of(s), tex[s].levels, packed);
+                    TexSampler game = sampler_of(s);
+                    if (s == kSlotDiffuse && it.tex && IsPassTarget(it.tex.get()))
+                        game = ScaledSampler(game, it.tex->width, tex[s].w);
+                    PackSampler(game, tex[s].levels, packed);
                     if (!(packed[0] & kSampleFiltered)) continue;
                     // one texel, whatever the filter, but for a border's: read
                     // as it is

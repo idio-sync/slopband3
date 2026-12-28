@@ -679,6 +679,10 @@ constexpr Setting kSettings[] = {
      .label = "Sharp crowd", .widget = kNone},
     {.cvar = "force_reflection_detail", .category = kGraphics, .section = "Effects",
      .label = "Full-detail reflections", .widget = kNone},
+    {.cvar = "native_sharper_crowd", .category = kGraphics, .section = "Effects",
+     .label = "Sharper crowd", .widget = kCheckbox, .renderers = kWithNative,
+     .about = "Draws the crowd at twice the console's resolution. Most visible at 1440p, 4K, and "
+              "in VR. Works best with Band and crowd detail on High."},
     {.cvar = "native_flare_occlusion", .category = kGraphics, .section = "Effects",
      .label = "Hide lens flares behind band", .widget = kCheckbox, .renderers = kWithNative,
      .about = "Dims or hides lens flares behind characters and stage props like on console, with "

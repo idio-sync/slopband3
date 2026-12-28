@@ -286,3 +286,11 @@ TEST_CASE("drawn over two frames, every layer is drawn every other frame") {
     }
     for (uint32_t n : drawn) CHECK(n == 5);
 }
+
+TEST_CASE("a crowd picture's target stays at the game's size a while after needing too many layers") {
+    CHECK_FALSE(CrowdCapped(0, 1));     // never needed them
+    CHECK_FALSE(CrowdCapped(0, 5000));
+    CHECK(CrowdCapped(100, 100));
+    CHECK(CrowdCapped(100, 100 + kCrowdCapFrames - 1));
+    CHECK_FALSE(CrowdCapped(100, 100 + kCrowdCapFrames));
+}

@@ -64,6 +64,9 @@ In Settings > Display and Settings > Graphics:
   game lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead
   of triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
   same. Not how the game looks.
+- **Sharper crowd** (`native_sharper_crowd`, off): draws the pictures the flat crowd is made of at
+  twice the game's size each way, so nearby crowd members stay sharp at 1440p, 4K and in VR. At
+  1080p and below, **Band and crowd detail** at **High** is nearly as good. Not how the game looks.
 - **Smoother gradients** (`native_less_banding`, off): the venue drawn at 16 bits a channel
   and the picture dithered, for less banding in smoke, haze, glows and dark fades.
 - **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`, in Settings > Advanced):

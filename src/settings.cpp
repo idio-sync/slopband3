@@ -438,6 +438,13 @@ REXCVAR_DEFINE_BOOL(native_soft_shadows, false, "Band3/Graphics/Native",
     "turning hard. Needs mesh.hlsl rebuilt (tools/shaders/build_shaders.py mesh.hlsl): a build "
     "without it draws them as before. Applies from the next frame");
 
+REXCVAR_DEFINE_BOOL(native_sharper_crowd, false, "Band3/Graphics/Native",
+    "Native renderer (renderer native or both): draw the pictures the flat crowd (most of it) is "
+    "made of at twice the game's size each way, up to 512x1024, so the crowd stays sharp at 1440p, "
+    "4K and in VR. Some venues use smaller pictures: with force_crowd_detail they start from the "
+    "largest. Uses about 20 MB more video memory in a song; with vr_show_all the pictures stay at "
+    "the game's size, as there are too many. Not how the game looks. Applies from the next frame");
+
 REXCVAR_DEFINE_BOOL(native_per_pixel_lighting, false, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): light per pixel the materials the game lights "
     "per vertex, the drum kits' shells, cymbals and stands most visibly, with the same lights: "
