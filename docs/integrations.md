@@ -6,14 +6,14 @@ behaviour natively, so tools and mods written for RB3E (including
 page covers Stage Kits, a CRT TV, Home Assistant, Discord, scrobbling, the web page and RB3E
 compatibility; online play is in [Playing online](online.md).
 
-The settings are in Settings > Lights, Settings > Online and Settings > Other Apps, on the
+The settings are in Settings > Lights and Settings > Other Apps, on the
 launcher or in game, unless noted.
 [Settings reference](settings-reference.md) lists every one. How things work, the web API and
 the test tools: [Integrations internals](dev/integrations-internals.md).
 
 ## Network events (Stage Kit, song and venue info)
 
-Set **Send events** (`events_enabled`, Settings > Lights > RB3E events) to **On** to send RB3Enhanced-compatible
+Set **Send RB3E events** (`events_enabled`, Settings > Lights > RB3E events) to **On** to send RB3Enhanced-compatible
 events over UDP: Stage Kit lighting, the song, band, venue and screen, and Rock Band 3 Deluxe's
 `rb3e_send_event_string` data. Existing receivers (Stage Kit lighting bridges, RB3E
 dashboards) work unchanged.
@@ -27,7 +27,7 @@ address (e.g. 192.168.1.255) or one device's IP, then restart. The port is `even
 
 band3 lights Stage Kits itself, as YARG does, so a kit needs no RB3E Dashboard or bridge in
 between. The game's lighting goes to every kit band3 can reach. Settings > **Lights** (on the
-launcher and in game) lists them. Its **Try the lights** rows are the dashboard's test controls
+launcher and in game) lists them. Its **Test the lights** page has the dashboard's test controls
 (colours, fog, strobe, LED patterns, a chase), for one kit or all (**Kit to test**), until the
 song's next lighting command.
 
@@ -38,7 +38,7 @@ song's next lighting command.
 - **Wireless, Pico W** (**Wireless Stage Kits**, `pico_discovery`, on by default): the
   [RB3E Dashboard's](https://github.com/idio-sync/rb3e-stagekit-networked) Pico W firmware.
   Picos follow the game through the [network events](#network-events-stage-kit-song-and-venue-info),
-  which band3 sends while a Pico is found (**Send events**' **Auto**, the default). A Pico answers
+  which band3 sends while a Pico is found (**Send RB3E events**' **Auto**, the default). A Pico answers
   whichever program found it last, so turn this off while the dashboard itself runs.
 
 **Wi-Fi hotspot:** where there's no Wi-Fi for the Picos to join, band3 can run its own network
@@ -55,8 +55,8 @@ password.
 - Not through Proton.
 
 **Black background:** the kits' lighting comes from the venue, so with no venue (the Black
-Background modifier, or `forced_venue = none`) they stay dark. **Black background**
-(`black_background_lights`, Settings > Lights) instead plays the song in a video venue drawn
+Background modifier, or `forced_venue = none`) they stay dark. **Stage Kits with the
+Black Background modifier** (`black_background_lights`, Settings > Lights) instead plays the song in a video venue drawn
 black, with the band hidden, so the kits light as usual. It costs what a venue costs. A forced
 venue still wins.
 
@@ -69,7 +69,7 @@ band3 can play on a CRT TV through a [MiSTer](https://github.com/MiSTer-devel) r
 and sound over the network, and the MiSTer turns them into a real NTSC 480i or PAL 576i signal
 (**Video standard**, `crt_video`). The PC's window keeps its own picture. The settings match
 [MiSTer_GroovyRelay](https://github.com/idio-sync/MiSTer_GroovyRelay)'s, so a CRT already set
-up for the relay needs the same values here. They're in Settings > Graphics > **CRT TV
+up for the relay needs the same values here. They're in Settings > Display > **CRT TV
 (MiSTer)**, with the native renderer (`renderer native`, the Windows default).
 
 1. Load the Groovy core on the MiSTer.
@@ -126,7 +126,7 @@ restart.
    which usually finds the broker by itself.
 2. Make a Home Assistant user for band3 (Settings → People → Users). The Mosquitto add-on
    accepts Home Assistant's users.
-3. In band3, set **MQTT broker** (`ha_mqtt_host`) to Home Assistant's address (e.g.
+3. In band3, set **Home Assistant's MQTT broker** (`ha_mqtt_host`) to Home Assistant's address (e.g.
    `homeassistant.local` or `192.168.1.10`), and **MQTT user name** and **MQTT password** to
    that user's. Leave **MQTT port** (1883) and **Discovery prefix** (`homeassistant`) alone
    unless you changed them in Home Assistant.
@@ -266,7 +266,7 @@ why anything wasn't; they never show your token or session.
 The nightly builds come with band3's Last.fm API key. A build of your own needs one at
 configure time ([Building](building.md#lastfm-api-key)), or you can use an API account of your
 own: make one at [last.fm/api/account/create](https://www.last.fm/api/account/create), give its
-key and shared secret in Settings > Advanced > Scrobbling (`lastfm_api_key`,
+key and shared secret in Settings > Advanced > Developer settings (`lastfm_api_key`,
 `lastfm_api_secret`), then restart and sign in again. ListenBrainz needs no key.
 
 ## Web server
@@ -274,7 +274,7 @@ key and shared secret in Settings > Advanced > Scrobbling (`lastfm_api_key`,
 Turn on **Web song browser** (`http_enabled`, Settings > Other Apps, then restart) and band3
 serves a web page on port 21070 (`http_port`) to this PC and the local network. The Music
 Library shows its address at the top, with a QR code a phone can scan (**QR code in the Music
-Library**, `http_qr_code`, turns that off). **Who can reach it** (`http_address`) set to
+Library**, `http_qr_code`, turns that off). **Who can open the web page** (`http_address`) set to
 **This PC only** keeps it to this PC, and hides the QR code. Windows asks once whether to let
 band3 through the firewall: allow it on private networks for other devices to reach it.
 
@@ -293,10 +293,10 @@ The page lists the song library with album art and part difficulties, searchable
 
 It answers RB3Enhanced's API, so RB3E's page and tools written for it work too, and an
 `rb3e_index.html` at `game:\` (the user data root's `game` folder, or the game data folder)
-replaces band3's page. **Scripts from the page**
-(`http_allow_scripts`, off) lets the API run DTA scripts, which anyone on the network could
-then do. **Other sites (CORS)** (`http_allow_cors`) is for pages served from elsewhere. Every
-endpoint: [internals](dev/integrations-internals.md#web-api).
+replaces band3's page. Two settings are in Settings > Advanced:
+**Let the web page run scripts** (`http_allow_scripts`, off) lets the API run DTA scripts, which
+anyone on the network could then do. **Other sites (CORS)** (`http_allow_cors`) is for pages
+served from elsewhere. Every endpoint: [internals](dev/integrations-internals.md#web-api).
 
 ### Score history
 
@@ -405,7 +405,7 @@ have. Requests work without the web server: band3 only talks to the bot.
 
 1. Start the bot, on the same network as the PC (its Unraid template uses `br0`, so broadcasts
    reach it).
-2. In band3, Settings > Online > **Discord song requests**: with **Song requests** on (the
+2. In band3, Settings > Other Apps > Discord: with **Discord song requests** on (the
    default), **Request bot** says which bots answered. Select it (and pick a bot, if there are
    several).
 3. It shows a 4-digit code. In Discord, someone with the bot's approver role (or the server's
@@ -413,8 +413,8 @@ have. Requests work without the web server: band3 only talks to the bot.
 
 band3 saves the pairing, so it's done once. Select **Request bot** again to unpair; `/games` and
 `/unpair` in Discord remove a game from the bot's side. For a bot broadcasts don't reach
-(another network, or behind a reverse proxy), type its address (`http://host:port`) in **Bot
-address** (`requests_server`), and **Request bot** pairs with that.
+(another network, or behind a reverse proxy), type its address (`http://host:port`) in
+**Request bot's address** (`requests_server`), and **Request bot** pairs with that.
 
 **What happens to a request:** while band3 runs, it downloads each new request as the
 [RhythmVerse tab](#rhythmverse)'s **Download** does (so not mega.nz, zips or official DLC), and

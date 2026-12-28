@@ -1,10 +1,11 @@
-// Checks the settings' twelve categories (src/Launcher/launcher_settings.h):
+// Checks the settings' categories and their pages (src/Launcher/launcher_settings.h):
 // every setting the launcher and the in-game settings show has its place, in
 // the order and sections the redesign laid out, under a label no other row
 // of its category shares; the rows generated from the registry land in them
 // too; and what the Settings screen asks of the model per category.
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -57,12 +58,12 @@ using Names = std::vector<std::string_view>;
 
 }
 
-TEST_CASE("there are thirteen categories, in the redesign's order") {
+TEST_CASE("there are twelve categories, in order") {
     const std::span<const Category> all = Categories();
-    REQUIRE(all.size() == 13);
+    REQUIRE(all.size() == 12);
     std::vector<std::string_view> names;
     for (const Category c : all) names.push_back(CategoryName(c));
-    CHECK(names == Names{"Game", "Gameplay", "Display", "Graphics", "Audio", "Controllers", "MIDI",
+    CHECK(names == Names{"Game", "Gameplay", "Display", "Graphics", "Audio", "Controllers",
                          "Music Videos", "Lights", "Online", "Other Apps", "Content Import",
                          "Advanced"});
 }
@@ -77,31 +78,75 @@ TEST_CASE("each category says in a line what it's for") {
     }
 }
 
+TEST_CASE("a page is a category of its own behind a row of another's") {
+    std::set<Category> pages;
+    for (const SettingsPage& page : SettingsPages()) {
+        INFO(page.label);
+        CHECK(pages.insert(page.page).second);
+        // not in the list, and its parent is
+        CHECK(std::ranges::find(Categories(), page.page) == Categories().end());
+        CHECK(std::ranges::find(Categories(), page.parent) != Categories().end());
+        CHECK(FindSettingsPage(page.page) == &page);
+        CHECK(ParentOf(page.page) == page.parent);
+        CHECK_FALSE(CategoryName(page.page).empty());
+        CHECK_FALSE(CategoryAbout(page.page).empty());
+        CHECK_FALSE(page.about.empty());
+        if (!page.shows.empty()) CHECK(FindSetting(SettingTable(), page.shows));
+        // only the raw settings' are behind a warning
+        CHECK(page.Warns() == (page.page == Category::kDeveloper || page.page == Category::kSdk));
+        CHECK(page.Warns() == !page.warning_title.empty());
+    }
+    for (const Category c : Categories()) {
+        CHECK_FALSE(FindSettingsPage(c));
+        CHECK(ParentOf(c) == c);
+    }
+}
+
 TEST_CASE("each category's sections are the redesign's, in order") {
-    CHECK(Sections(Category::kGame) == Names{"Folders", "Profile", "Startup", "Party mode"});
+    CHECK(Sections(Category::kGame) ==
+          Names{"Folders", "Profile", "Startup", "In the game", "Movies", "Party mode"});
     CHECK(Sections(Category::kGameplay) ==
           Names{"Speed", "Timing", "Unlocks", "Song list", "Venue", "Band",
                 "Clone Hero and YARG charts"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness", "Menus"});
-    CHECK(Sections(Category::kGraphics) ==
-          Names{"Renderer", "Quality", "Effects", "Timing", "Performance", "VR (experimental)",
-                "CRT TV (MiSTer)"});
+    CHECK(Sections(Category::kGraphics) == Names{"Renderer", "Quality", "Effects", "Timing", "Performance"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
-    CHECK(Sections(Category::kControllers) == Names{"Instruments", "Gamepad as a guitar", "Keyboard", "Menus", "Delay",
-                                                      "Players"});
-    CHECK(Sections(Category::kMidi) == Names{"Drums", "Keyboard", "Guitar (experimental)"});
-    CHECK(Sections(Category::kVideos) ==
-          Names{"Playback", "Visualizers", "Game movies", "Finding videos"});
+    CHECK(Sections(Category::kControllers) ==
+          Names{"Instruments", "Players", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI drums",
+                "MIDI keyboard", "MIDI guitar (experimental)"});
+    CHECK(Sections(Category::kVideos) == Names{"Playback", "Visualizers", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
-    CHECK(Sections(Category::kOnline) ==
-          Names{"Online play", "Connect by address", "Discord song requests", "GoCentral"});
+    CHECK(Sections(Category::kOnline) == Names{"Online play", "Connect by address", "GoCentral"});
     CHECK(Sections(Category::kOtherApps) ==
-          Names{"Web song browser", "Scrobbling", "Home Assistant", "Discord"});
-    // the table's few rows for troubleshooting go first; the registry's join
-    // these sections where they share a name, or follow
-    CHECK(Sections(Category::kAdvanced) ==
-          Names{"Folders", "Controllers", "Audio", "Graphics", "Native renderer", "Web song browser",
-                "RB3Enhanced", "Startup"});
+          Names{"Web song browser", "Discord", "Scrobbling", "Home Assistant"});
+    // the rows few need, by the category each is of
+    CHECK(Sections(Category::kAdvanced) == Names{"Game", "Display", "Graphics", "Audio", "Controllers",
+                                                 "Music Videos", "Other Apps"});
+    CHECK(Sections(Category::kVr) == Names{"VR headset"});
+    CHECK(Sections(Category::kCrt) == Names{"MiSTer", "Picture"});
+    CHECK(Sections(Category::kGamepadButtons) == Names{"Frets", "Strum and whammy"});
+    CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "The rest of the controller"});
+}
+
+TEST_CASE("an advanced row shows on Advanced under its own category's name, not in the category") {
+    const Setting* autosave = FindSetting(SettingTable(), "autosave");
+    REQUIRE(autosave);
+    CHECK(autosave->advanced);
+    CHECK(autosave->category == Category::kGame);
+    CHECK(PageOf(*autosave) == Category::kAdvanced);
+    CHECK(SectionOf(*autosave) == "Game");
+    const Setting* lang = FindSetting(SettingTable(), "lang");
+    REQUIRE(lang);
+    CHECK(PageOf(*lang) == Category::kGame);
+    CHECK(SectionOf(*lang) == "In the game");
+    // the flag is the only way there: a row's own category is where it would
+    // be without it
+    for (const Setting& s : SettingTable()) {
+        INFO(s.cvar);
+        CHECK(s.category != Category::kAdvanced);
+        CHECK(s.category != Category::kDeveloper);
+        CHECK(s.category != Category::kSdk);
+    }
 }
 
 TEST_CASE("the settings once generated into More settings have places of their own") {
@@ -109,13 +154,13 @@ TEST_CASE("the settings once generated into More settings have places of their o
         {"mouse_menus", {Category::kControllers, "Menus"}},
         {"keyboard_search", {Category::kControllers, "Menus"}},
         {"menu_shortcut", {Category::kControllers, "Menus"}},
-        {"midi_drums_notes", {Category::kMidi, "Drums"}},
-        {"midi_drums_pulse_ms", {Category::kMidi, "Drums"}},
+        {"midi_drums_notes", {Category::kControllers, "MIDI drums"}},
+        {"midi_drums_pulse_ms", {Category::kControllers, "MIDI drums"}},
         {"liveless_port_mapping", {Category::kOnline, "Online play"}},
         {"liveless_rooms", {Category::kOnline, "Online play"}},
         {"liveless_rooms_server", {Category::kOnline, "Online play"}},
         {"http_address", {Category::kOtherApps, "Web song browser"}},
-        {"http_allow_cors", {Category::kAdvanced, "Web song browser"}},
+        {"http_allow_cors", {Category::kOtherApps, "Web song browser"}},
         {"http_allow_scripts", {Category::kOtherApps, "Web song browser"}},
     };
     for (const auto& [cvar, place] : places) {
@@ -131,7 +176,7 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
     const std::map<std::string_view, Category> places = {
         {"show_launcher", Category::kGame},
         {"launcher_style", Category::kDisplay},
-        {"launcher_window", Category::kDisplay},
+        {"launcher_window", Category::kGame},
         {"score_history", Category::kGame},
         {"song_speed", Category::kGameplay},
         {"forced_venue", Category::kGameplay},
@@ -141,15 +186,25 @@ TEST_CASE("settings sit in the categories the redesign gave them") {
         {"steam_deck_defaults", Category::kDisplay},
         {"renderer", Category::kGraphics},
         {"vsync", Category::kDisplay},
-        {"midi_drums", Category::kMidi},
-        {"midi_keys_base_note", Category::kMidi},
-        {"midi_guitar_tuning", Category::kMidi},
+        {"midi_drums", Category::kControllers},
+        {"midi_keys_base_note", Category::kControllers},
+        {"midi_guitar_tuning", Category::kControllers},
+        {"mouse_cursor", Category::kControllers},
+        {"vr", Category::kVr},
+        {"crt_output", Category::kCrt},
+        {"gamepad_green", Category::kGamepadButtons},
+        {"keybind_a", Category::kKeyboardKeys},
+        {"joypad_lag", Category::kDelays},
+        {"intro_movie", Category::kGame},
+        {"credits_movie", Category::kGame},
+        {"discord_join", Category::kOtherApps},
+        {"requests_enabled", Category::kOtherApps},
         {"music_video_fit", Category::kVideos},
         {"stagekit_usb", Category::kLights},
         {"gocentral", Category::kOnline},
         {"http_enabled", Category::kOtherApps},
         {"lastfm_enabled", Category::kOtherApps},
-        {"rb3e_mode", Category::kAdvanced},
+        {"rb3e_mode", Category::kOtherApps},
         {"ha_mqtt_host", Category::kOtherApps},
         {"discord_enabled", Category::kOtherApps},
     };
@@ -167,15 +222,20 @@ TEST_CASE("no two rows a category shows share a label, whichever renderer runs")
         // what turns rows on, on
         for (const char* on : {"midi_drums", "midi_keys", "midi_guitar", "usb_mics", "http_enabled",
                                "events_enabled", "gocentral", "liveless", "liveless_rooms",
-                               "lastfm_enabled", "listenbrainz_enabled", "vr"}) {
+                               "lastfm_enabled", "listenbrainz_enabled", "vr", "crt_output",
+                               "music_videos", "visualizers", "discord_enabled", "requests_enabled",
+                               "mnk_mode", "ha_commands"}) {
             t.store.values[on] = "true";
         }
         t.store.values["ha_mqtt_host"] = "broker";
         t.store.values["frame_cap"] = "off";
-        for (const Category c : Categories()) {
+        t.store.values["controller_type"] = "7";
+        std::vector<Category> all(Categories().begin(), Categories().end());
+        for (const SettingsPage& page : SettingsPages()) all.push_back(page.page);
+        for (const Category c : all) {
             std::set<std::string> labels;
             for (const Setting& s : SettingTable()) {
-                if (s.category != c || !t.model->Visible(s)) continue;
+                if (PageOf(s) != c || !t.model->Visible(s)) continue;
                 INFO(renderer, " ", s.cvar);
                 CHECK(labels.insert(t.model->Label(s)).second);
             }
@@ -257,31 +317,92 @@ TEST_CASE("in game, the folders are changed from the launcher only") {
     CHECK_FALSE(in_game.model->ReadOnly("music_videos_folder"));
 }
 
-TEST_CASE("a category counts its shown settings that differ from their defaults") {
+TEST_CASE("a category counts its shown settings that differ from their defaults, its pages' too") {
     RealTable t;
-    t.env.cvars["autosave"].type = ValueType::kBool;
-    t.env.cvars["autosave"].registry_default = "true";
-    t.env.cvars["fast_start"].type = ValueType::kBool;
-    t.env.cvars["fast_start"].registry_default = "false";
-    t.store.values["autosave"] = "true";
-    t.store.values["fast_start"] = "false";
+    for (const char* cvar : {"score_history", "fast_start", "autosave", "crt_output"}) {
+        t.env.cvars[cvar].type = ValueType::kBool;
+        t.env.cvars[cvar].registry_default = "false";
+        t.store.values[cvar] = "false";
+    }
     t.model.emplace(SettingTable(), t.env, t.store);
     const int before = t.model->ChangedIn(Category::kGame);
     CHECK(t.model->Set("fast_start", "true"));
     CHECK(t.model->ChangedIn(Category::kGame) == before + 1);
-    CHECK(t.model->Set("autosave", "false"));
+    CHECK(t.model->Set("score_history", "true"));
     CHECK(t.model->ChangedIn(Category::kGame) == before + 2);
     CHECK(t.model->ChangedIn(Category::kGameplay) == 0);
     CHECK(t.model->Reset("fast_start"));
     CHECK(t.model->ChangedIn(Category::kGame) == before + 1);
+    // an advanced one is Advanced's, where its row is
+    const int advanced = t.model->ChangedIn(Category::kAdvanced);
+    CHECK(t.model->Set("autosave", "true"));
+    CHECK(t.model->ChangedIn(Category::kGame) == before + 1);
+    CHECK(t.model->ChangedIn(Category::kAdvanced) == advanced + 1);
+    // a page's count in its parent's too
+    const int display = t.model->ChangedIn(Category::kDisplay);
+    CHECK(t.model->Set("crt_output", "true"));
+    CHECK(t.model->ChangedIn(Category::kCrt) == 1);
+    CHECK(t.model->ChangedIn(Category::kDisplay) == display + 1);
 }
 
-TEST_CASE("the generated rows go into the twelve categories") {
-    CHECK(PlaceFor("Band3/Advanced/Native renderer")->category == Category::kAdvanced);
+TEST_CASE("a row that does nothing yet waits for what it needs") {
+    const std::map<std::string_view, std::pair<std::string_view, std::string_view>> waits = {
+        {"native_fsr", {"native_max_height", "720"}},
+        {"native_soft_shadows", {"native_view_shadow_scale", "2"}},
+        {"music_video_venue_chance", {"music_videos", "true"}},
+        {"music_video_as_is", {"music_videos", "true"}},
+        {"visualizer_style", {"visualizers", "true"}},
+        {"discord_join", {"discord_enabled", "true"}},
+    };
+    for (const auto& [cvar, needs] : waits) {
+        INFO(cvar);
+        RealTable t;
+        t.store.values["native_max_height"] = "0";
+        t.store.values["native_view_shadow_scale"] = "1";
+        const Setting* s = FindSetting(SettingTable(), cvar);
+        REQUIRE(s);
+        CHECK_FALSE(t.model->Visible(*s));
+        t.store.values[std::string(needs.first)] = std::string(needs.second);
+        CHECK(t.model->Visible(*s));
+    }
+    // quitting from Home Assistant needs its control, which needs a broker
+    RealTable t;
+    const Setting* quit = FindSetting(SettingTable(), "ha_commands_quit");
+    REQUIRE(quit);
+    t.store.values["ha_commands"] = "true";
+    CHECK_FALSE(t.model->Visible(*quit));
+    t.store.values["ha_mqtt_host"] = "broker";
+    CHECK(t.model->Visible(*quit));
+    t.store.values["ha_commands"] = "false";
+    CHECK_FALSE(t.model->Visible(*quit));
+}
+
+TEST_CASE("a row for Rock Band 1 and 2 content hides without any, unless it's changed") {
+    for (const char* cvar : {"venue_era", "ingame_sounds", "credits_movie"}) {
+        INFO(cvar);
+        RealTable t;
+        const Setting* s = FindSetting(SettingTable(), cvar);
+        REQUIRE(s);
+        CHECK(s->imported != Imported::kNone);
+        CHECK_FALSE(t.model->Visible(*s));
+        t.store.values[cvar] = "rb2";
+        CHECK(t.model->Visible(*s));
+    }
+    // and its section's note goes with it
+    RealTable t;
+    CHECK_FALSE(t.model->SectionNote(Category::kAudio, "Sounds"));
+    t.store.values["ingame_sounds"] = "classic";
+    CHECK(t.model->SectionNote(Category::kAudio, "Sounds"));
+    // the intro has choices without any, so its section says what's missing
+    CHECK(t.model->SectionNote(Category::kGame, "Movies"));
+}
+
+TEST_CASE("the generated rows go into the categories, band3's internal ones into Developer settings") {
+    CHECK(PlaceFor("Band3/Advanced/Native renderer")->category == Category::kDeveloper);
     CHECK(PlaceFor("Band3/Advanced/Native renderer")->section == "Native renderer");
-    CHECK(PlaceFor("Band3/Controllers/MIDI drums")->category == Category::kMidi);
-    CHECK(PlaceFor("Band3/Controllers/MIDI keyboard")->category == Category::kMidi);
-    CHECK(PlaceFor("Band3/Controllers/MIDI guitar")->category == Category::kMidi);
+    CHECK(PlaceFor("Band3/Controllers/MIDI drums")->category == Category::kControllers);
+    CHECK(PlaceFor("Band3/Controllers/MIDI keyboard")->category == Category::kControllers);
+    CHECK(PlaceFor("Band3/Controllers/MIDI guitar")->category == Category::kControllers);
     CHECK(PlaceFor("Band3/Controllers")->category == Category::kControllers);
     CHECK(PlaceFor("Band3/Videos")->category == Category::kVideos);
     CHECK(PlaceFor("Band3/Graphics")->category == Category::kGraphics);

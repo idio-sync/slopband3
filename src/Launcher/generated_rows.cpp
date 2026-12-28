@@ -53,7 +53,6 @@ struct RegistryPlace {
     Category category;
 };
 constexpr RegistryPlace kRegistryPlaces[] = {
-    {"Controllers/MIDI", Category::kMidi},
     {"Game", Category::kGame},
     {"Graphics", Category::kGraphics},
     {"Audio", Category::kAudio},
@@ -98,9 +97,9 @@ std::optional<RowPlace> PlaceFor(std::string_view category) {
     }
     const std::string_view rest = category.substr(kBand3.size());
     if (rest.empty() || rest == "Advanced/Retired") return std::nullopt;
-    if (rest == "Advanced") return RowPlace{Category::kAdvanced, "Other"};
+    if (rest == "Advanced") return RowPlace{Category::kDeveloper, "Other"};
     if (rest.starts_with(kAdvancedPrefix)) {
-        return RowPlace{Category::kAdvanced, std::string(rest.substr(kAdvancedPrefix.size()))};
+        return RowPlace{Category::kDeveloper, std::string(rest.substr(kAdvancedPrefix.size()))};
     }
     // the native renderer's and the emulated GPU's, for the renderers the
     // table's rows of theirs are
@@ -115,9 +114,9 @@ std::optional<RowPlace> PlaceFor(std::string_view category) {
             return RowPlace{place.category, std::string(kMoreSettings)};
         }
     }
-    // a category of band3's none is for: Advanced, so nothing of band3's is
-    // left to the SDK's settings alone
-    return RowPlace{Category::kAdvanced, std::string(rest)};
+    // a category of band3's none is for: Developer settings, so nothing of
+    // band3's is left to the SDK's settings alone
+    return RowPlace{Category::kDeveloper, std::string(rest)};
 }
 
 std::string_view GeneratedRows::Keep(std::string text) {

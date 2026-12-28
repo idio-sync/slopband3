@@ -406,6 +406,12 @@ inline constexpr StartupDefault kStartupDefaults[] = {
 // configured (Band3App::OnPreSetup reads renderer).
 void MigrateRendererSettings();
 
+// native_post_effects, off in band3.toml, into the three effects it turns off:
+// it has no row of its own to turn it back on, and the launcher's save then
+// removes its key. Off from the command line or the environment, it stays.
+// Call with MigrateRendererSettings.
+void MigratePostEffects();
+
 // Starts tracking the string settings guest threads read. Call once, after the
 // config sources are applied and before the game runs.
 void Init();

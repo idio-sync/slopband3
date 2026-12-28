@@ -271,7 +271,7 @@ void DrawConnectedInstruments() {
 void DrawMidiDrums() {
     if (!REXCVAR_GET(midi_drums)) {
         ImGui::TextWrapped("MIDI drum kits are read when the midi_drums setting is on (Escape > "
-                           "Settings > MIDI, MIDI drum kit). It takes a restart.");
+                           "Settings > Controllers, MIDI drum kit). It takes a restart.");
         return;
     }
     const MidiDrumsStatus status = GetMidiDrumsStatus();
@@ -327,7 +327,7 @@ void DrawMidiDrums() {
 void DrawMidiKeys() {
     if (!REXCVAR_GET(midi_keys)) {
         ImGui::TextWrapped("MIDI keyboards are read when the midi_keys setting is on (Escape > "
-                           "Settings > MIDI, MIDI keyboard). It takes a restart.");
+                           "Settings > Controllers, MIDI keyboard). It takes a restart.");
         return;
     }
     const MidiKeysStatus status = GetMidiKeysStatus();
@@ -384,14 +384,14 @@ void DrawMidiKeys() {
         ImGui::EndTable();
     }
     ImGui::TextWrapped("To set the lowest C, press your keyboard's lowest C, read its note here "
-                       "and set midi_keys_base_note to it (Escape > Settings > MIDI, "
-                       "Lowest C). It takes at once.");
+                       "and set midi_keys_base_note to it (Escape > Settings > "
+                       "Controllers, Keyboard's lowest C). It takes at once.");
 }
 
 void DrawMidiGuitar() {
     if (!REXCVAR_GET(midi_guitar)) {
         ImGui::TextWrapped("MIDI guitars (experimental) are read when the midi_guitar setting is on "
-                           "(Escape > Settings > MIDI, MIDI guitar). It takes a restart.");
+                           "(Escape > Settings > Controllers, MIDI guitar). It takes a restart.");
         return;
     }
     const MidiGuitarStatus status = GetMidiGuitarStatus();
@@ -490,7 +490,7 @@ void DrawMidiGuitar() {
     }
     ImGui::TextWrapped("Set the pickup to mono mode, one channel per string. If notes land on the "
                        "wrong strings, set midi_guitar_channels; if frets are off, "
-                       "midi_guitar_tuning (Escape > Settings > MIDI). Both take at once.");
+                       "midi_guitar_tuning (Escape > Settings > Controllers). Both take at once.");
 }
 
 // the JoypadTypes whose pro data RB3 reads (UsbMidiGuitar::Poll and
@@ -564,7 +564,7 @@ void DrawProInstruments() {
 void DrawUsbMics() {
     if (!REXCVAR_GET(usb_mics)) {
         ImGui::TextWrapped("Microphones are used when the usb_mics setting is on (Escape > "
-                           "Settings > Audio, PC microphones). It takes a restart.");
+                           "Settings > Advanced, PC microphones). It takes a restart.");
         return;
     }
     const audio::UsbMicStatus status = audio::GetUsbMicStatus();

@@ -17,7 +17,7 @@ For contributors: [internals](dev/native-renderer-internals.md) and
   is untested (it runs on the Deck's Vulkan driver, RADV).
 - **Both (debug)**: both, with **F8** switching pictures. For comparing them; it costs the GPU
   both. It isn't in the list: set `renderer = "both"` in band3.toml, or start band3 with
-  `--renderer=both`. Settings > Advanced > Graphics then has **Emulated GPU's work**.
+  `--renderer=both`. Settings > Advanced then has **Emulated GPU's work**.
 
 Changing to or from Native restarts band3 at Play.
 
@@ -37,40 +37,43 @@ In Settings > Display and Settings > Graphics:
 
 - **Picture shape** **Fill** (`native_fill_window`, the default): draws at the window's shape,
   with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
-- **Render size cap** (`native_max_height`, 0): the most lines drawn; a taller window's picture
-  is scaled up. 0 draws at the window's size.
-- **Sharper scaling (FSR)** (`native_fsr`, off): with a render size cap, scales the picture up
-  to the window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then
+- **Render resolution** (`native_max_height` and `native_supersampling`): how many lines are
+  drawn. **Window's size** is the default. A number draws at most that many, and a taller
+  window's picture is scaled up. **1.5x** and **2x the window** draw the picture larger each way
+  and scale it down, which smooths the venue's and band's edges too; 2x is four times the GPU
+  work.
+- **Sharper upscaling (FSR)** (`native_fsr`, off): with a render resolution below the window's,
+  scales the picture up with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then
   sharpening) rather than stretching it, for sharper edges and text. **FSR sharpening**
-  (`native_fsr_sharpness`, 90%) sets how much. A 4:3 window, VR and the CRT output keep their own
-  scaling. Windows needs the FSR shaders built for Direct3D 12 (`tools/shaders/build_shaders.py
-  fsr.hlsl`); a build without them logs `native_fsr: no FSR` and stretches as before.
-- **Bloom, depth of field, motion blur** (`native_post_effects`, on), and with it on each of them
-  alone: **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion
-  blur** (`native_motion_blur`), all on.
-- **Texture filtering** (`native_anisotropic`) and **Anti-aliasing** (`native_view_msaa`, 2 as
-  RB3 does). Anti-aliasing smooths the HUD, tracks and menus only: RB3 draws the venue and band
-  without it.
-- **Edge smoothing (FXAA)** (`native_fxaa`, off): smooths the venue's and band's edges for well
-  under a millisecond of GPU work, a little softer.
-- **Keep shadows soft** (`native_soft_shadows`, off): with **Shadows** above the game's 512x512,
-  the self-shadows' edges stay as soft as the game's rather than getting harder.
-- **Per-pixel lighting** (`native_per_pixel_lighting`, off): lights per pixel what the game
-  lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead of
-  triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
+  (`native_fsr_sharpness`, 90%, in Settings > Advanced) sets how much. A 4:3 window, VR and the
+  CRT output keep their own scaling. Windows needs the FSR shaders built for Direct3D 12
+  (`tools/shaders/build_shaders.py fsr.hlsl`); a build without them logs `native_fsr: no FSR` and
+  stretches as before.
+- **Bloom** (`native_bloom`), **Depth of field** (`native_depth_of_field`) and **Motion blur**
+  (`native_motion_blur`), all on. `native_post_effects = false`, which turned all three off at
+  once, becomes the three set to off when band3 starts.
+- **Texture filtering** (`native_anisotropic`).
+- **Anti-aliasing** (`native_view_msaa` and `native_fxaa`): **Console (2x)** (the default) and
+  **4x** smooth the HUD, tracks and menus only: RB3 draws the venue and band without it.
+  **FXAA**, alone or with either, smooths the venue's and band's edges as well, for well under a
+  millisecond of GPU work, a little softer.
+- **Soft shadow edges** (`native_soft_shadows`, off): with **Shadow detail**
+  (`native_view_shadow_scale`) above the game's 512x512, the self-shadows' edges stay as soft as
+  the game's rather than getting harder.
+- **Smoother drum kit highlights** (`native_per_pixel_lighting`, off): lights per pixel what the
+  game lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead
+  of triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
   same. Not how the game looks.
-- **Less colour banding** (`native_less_banding`, off): the venue drawn at 16 bits a channel
-  and the picture dithered, for smoother smoke, haze, glows and dark fades.
-- **Supersampling** (`native_supersampling`, off): the picture drawn 1.5 or 2 times its size
-  each way and scaled down, which smooths the venue's and band's edges too. 2x is four times
-  the GPU work.
-- **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`): **Auto** (the default)
-  draws the venue ahead on a laptop's or handheld's graphics and the Steam Deck, which cuts
-  latency and repeated frames, and not on other graphics cards. **On** does it on any graphics
-  card; on a fast discrete GPU it made things worse. **Off** never does.
+- **Smoother gradients** (`native_less_banding`, off): the venue drawn at 16 bits a channel
+  and the picture dithered, for less banding in smoke, haze, glows and dark fades.
+- **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`, in Settings > Advanced):
+  **Auto** (the default) draws the venue ahead on a laptop's or handheld's graphics and the Steam
+  Deck, which cuts latency and repeated frames, and not on other graphics cards. **On** does it on
+  any graphics card; on a fast discrete GPU it made things worse. **Off** never does.
 
-Settings > Advanced > Native renderer has the rest, mostly for measuring: leave them at their
-defaults. The [settings reference](settings-reference.md#native-renderer) describes each, and
+Settings > Advanced > Developer settings has the rest, under Native renderer. They're mostly for
+measuring: leave them at their defaults. The
+[settings reference](settings-reference.md#native-renderer) describes each, and
 [details](dev/render-checks.md#native-settings-in-detail) has more on the ones above.
 
 ## Filling the window
@@ -89,7 +92,7 @@ stretched (**Picture shape**, `present_letterbox`).
 ## What still differs
 
 - **Lens flares aren't hidden** behind characters or the set, where a 360 dims or hides them,
-  unless **Hide lens flares behind things** (`native_flare_occlusion`, off) is on: then they are,
+  unless **Lens flares hide behind the band** (`native_flare_occlusion`, off) is on: then they are,
   a frame or two late.
 - **Edges above 720p** shimmer a little, where the emulated GPU's stretched picture blurs them.
 - **120 Hz:** at a 120 Hz `video_mode_refresh_rate` it shows about two in three of the game's

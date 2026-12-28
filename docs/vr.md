@@ -14,8 +14,8 @@ For contributors: the VR parts of the [native renderer's internals](dev/native-r
 
 1. **Renderer** must be **Native** (Settings > Graphics), the default on Windows. VR doesn't
    work with the emulated GPU.
-2. Turn on **VR headset** in Settings > Graphics > VR (experimental), in the launcher or the
-   pause menu. It applies at the next start.
+2. Turn on **Play in VR** in Settings > Display > VR headset (experimental), in the launcher or
+   the pause menu. It applies at the next start.
 3. **Start SteamVR (or your OpenXR runtime) first, with the headset connected,** and give it
    about a minute to bring its compositor up. If band3 starts SteamVR itself, starting VR
    can fail (`xrCreateInstance failed (-2)` in the log). With a Steam Frame, SteamVR won't
@@ -32,7 +32,7 @@ started again.
 
 ## Where you are in the venue
 
-**Where you stand** (`vr_viewpoint`, Settings > Graphics) picks your place during songs. It
+**Where you stand** (`vr_viewpoint`, on the same page) picks your place during songs. It
 takes effect at once.
 
 - **Game camera** (the default): you stand where the game's camera is and see the venue in 3D
@@ -71,10 +71,10 @@ either way.
 
 ## Settings worth knowing
 
-Settings > Graphics > VR (experimental) has the four you're most likely to want: **VR headset**
-(`vr`), **Where you stand** (`vr_viewpoint`), **Window width** (`vr_window_width`) and **Eye
+Settings > Display > VR headset (experimental) has the four you're most likely to want: **Play in
+VR** (`vr`), **Where you stand** (`vr_viewpoint`), **Window width** (`vr_window_width`) and **Eye
 resolution** (`vr_eye_scale`); the last three show once VR is on. The rest are in Settings >
-Advanced > Native renderer, by their names. They take effect at once unless noted. The
+Advanced > Developer settings, under Native renderer, by their names. They take effect at once unless noted. The
 [settings reference](settings-reference.md) has every `vr_` setting.
 
 | Setting | Default | What it's for |

@@ -269,7 +269,7 @@ web::Reply Call(std::string_view method, const std::string& url, std::vector<std
 void Dropped() {
     auto& state = TheState();
     REXLOG_WARN("Song requests: the bot doesn't know this game any more (unpaired in Discord?), "
-                "so band3 has forgotten its token; pair again in Settings > Online");
+                "so band3 has forgotten its token; pair again in Settings > Other Apps");
     SaveSettings({{"requests_token", ""}});
     std::lock_guard lock(state.mutex);
     state.dropped = true;

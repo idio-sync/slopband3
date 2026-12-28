@@ -9,7 +9,7 @@
 // Discord song requests: band3's side of a band3-bot (song_requests_protocol.h
 // has the protocol). On a thread of its own, band3 looks for request bots on
 // the local network (UDP broadcasts on kDiscoveryPort), pairs with one when
-// the player asks in Settings > Online (the bot gives a code, someone types it
+// the player asks in Settings > Other Apps (the bot gives a code, someone types it
 // in Discord), and then asks the paired bot for new requests every minute:
 // each is downloaded from RhythmVerse (song_downloads.h's QueueDownload), and
 // its progress reported back. With requests_share_library it also sends the

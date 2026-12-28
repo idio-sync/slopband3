@@ -389,6 +389,7 @@ class Band3App : public rex::ReXApp {
 
     // before OnPreSetup reads renderer
     band3::settings::MigrateRendererSettings();
+    band3::settings::MigratePostEffects();
     band3::AddSettingArgs();
     band3::settings::Init();
     band3::settings::SnapshotStartupSettings();

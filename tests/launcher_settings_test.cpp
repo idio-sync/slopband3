@@ -869,10 +869,10 @@ struct GraphicsTab {
     std::optional<SettingsModel> model;
 
     GraphicsTab(const char* renderer, bool plugin = true) {
-        // and Advanced's, where the rarely needed of them went
+        // Advanced's of them and Display's pages too
         for (const Setting& s : SettingTable()) {
             if (s.category != Category::kGraphics && s.category != Category::kDisplay &&
-                s.category != Category::kAdvanced) {
+                s.category != Category::kVr && s.category != Category::kCrt) {
                 continue;
             }
             f.env.cvars[std::string(s.cvar)] = Facts(ValueType::kString, "");
@@ -895,28 +895,22 @@ struct GraphicsTab {
     std::set<std::string> Shown() const {
         std::set<std::string> shown;
         for (const Setting& s : SettingTable()) {
-            const bool graphics =
-                s.category == Category::kGraphics || s.category == Category::kDisplay;
-            if (graphics && model->Visible(s)) shown.insert(std::string(s.cvar));
+            const Category page = PageOf(s);
+            if ((page == Category::kGraphics || page == Category::kDisplay) && model->Visible(s)) shown.insert(std::string(s.cvar));
         }
         return shown;
     }
 };
 
 const std::set<std::string> kEveryRenderer = {
-    "monitor", "mouse_cursor", "fullscreen", "launcher_window", "resolution", "frame_cap", "renderer",
-    "background_fps", "disable_approximate_lights",
-    "debug_overlay", "force_self_shadow", "force_hair_physics",
-    "force_band_detail", "force_crowd_detail",
-    "force_reflection_detail", "force_3d_crowd", "launcher_style"};
+    "monitor",   "fullscreen",     "resolution",    "frame_cap",         "renderer",
+    "background_fps", "debug_overlay", "force_band_detail", "launcher_style"};
 const std::set<std::string> kNativeRows = {
-    "native_fill_window",       "native_view_msaa",        "native_anisotropic",
-    "native_max_height",        "native_view_shadow_scale", "native_present_pacing",
-    "native_world_ahead_auto",  "native_post_effects",     "crt_output",
-    "native_bloom",             "native_depth_of_field",   "native_motion_blur",
-    "native_supersampling",     "native_fxaa",             "native_flare_occlusion",
-    "native_less_banding",      "native_soft_shadows",     "native_per_pixel_lighting",
-    "native_fsr",               "vr"};
+    "native_fill_window",       "native_view_msaa",      "native_anisotropic",
+    "native_max_height",        "native_view_shadow_scale", "native_bloom",
+    "native_depth_of_field",    "native_motion_blur",    "native_flare_occlusion",
+    "native_less_banding",      "native_soft_shadows",   "native_per_pixel_lighting",
+    "native_fsr"};
 const std::set<std::string> kEmulatedRows = {"resolution_scale", "swap_post_effect",
                                              "anisotropic_override", "vsync"};
 
@@ -940,7 +934,7 @@ TEST_CASE("Display and Graphics show each group only for the renderers it applie
           std::vector<std::string_view>{"Screen", "Smoothness", "Menus"});
     CHECK(SectionsOf(SettingTable(), Category::kGraphics) ==
           std::vector<std::string_view>{"Renderer", "Quality", "Effects", "Timing",
-                                        "Performance", "VR (experimental)", "CRT TV (MiSTer)"});
+                                        "Performance"});
 }
 
 TEST_CASE("the Smoothness section says what its rows cost and to calibrate again") {
@@ -1032,7 +1026,7 @@ TEST_CASE("VR's rows show on Windows with the native renderer, its others once i
     const char* const kVrRows[] = {"vr_viewpoint", "vr_window_width", "vr_eye_scale"};
     const Setting* vr = FindSetting(SettingTable(), "vr");
     REQUIRE(vr);
-    CHECK(vr->category == Category::kGraphics);
+    CHECK(vr->category == Category::kVr);
     GraphicsTab off("native");
     CHECK(off.model->Visible(*vr));
     for (const char* cvar : kVrRows) {
@@ -1056,7 +1050,7 @@ TEST_CASE("VR's rows show on Windows with the native renderer, its others once i
     linux_tab.f.store.values["vr"] = "true";
     linux_tab.model.emplace(SettingTable(), linux_tab.f.env, linux_tab.f.store);
     CHECK_FALSE(linux_tab.model->Visible(*vr));
-    // the table's rows leave Advanced; the rest of vr_* stay there
+    // the table's rows leave Developer settings; the rest of vr_* stay there
     const std::vector<RegistryCvar> registry = {
         {.name = "vr", .category = "Band3/Advanced/Native renderer", .type = ValueType::kBool},
         {.name = "vr_hud", .category = "Band3/Advanced/Native renderer", .type = ValueType::kBool},
@@ -1064,7 +1058,7 @@ TEST_CASE("VR's rows show on Windows with the native renderer, its others once i
     const GeneratedRows generated(registry, SettingTable());
     REQUIRE(generated.Rows().size() == 1);
     CHECK(generated.Rows()[0].cvar == "vr_hud");
-    CHECK(generated.Rows()[0].category == Category::kAdvanced);
+    CHECK(generated.Rows()[0].category == Category::kDeveloper);
 }
 
 TEST_CASE("Save removes the retired emulated_gpu's key") {
@@ -1133,25 +1127,21 @@ TEST_CASE("the launcher's table is consistent") {
     for (const auto& s : table) {
         INFO(s.cvar);
         if (!s.shown_when.cvar.empty()) CHECK(FindSetting(table, s.shown_when.cvar));
-        if (!s.companion.empty()) CHECK(FindSetting(table, s.companion));
+        for (const std::string_view cvar : CvarsOf(s)) CHECK(FindSetting(table, cvar));
+        // a pair's choices say a value for each setting it sets
+        if (s.widget == Widget::kComboPair) {
+            for (const Choice& c : s.choices) {
+                CHECK(size_t(std::ranges::count(c.value, '|')) + 1 == CvarsOf(s).size());
+            }
+            for (const std::string_view cvar : CvarsOf(s)) {
+                if (cvar != s.cvar) CHECK(FindSetting(table, cvar)->widget != Widget::kComboPair);
+            }
+        }
     }
     // debug settings aren't the launcher's: the in-game Advanced tab has them
     for (const char* debug : {"autoplay", "test_port", "native_view_backend",
                               "virtual_instrument", "main_heap_size", "char_heap_size"}) {
         CHECK_FALSE(FindSetting(table, debug));
-    }
-    // Advanced's table rows are the few for troubleshooting, the rest generated
-    for (const auto& s : table) {
-        if (s.category != Category::kAdvanced) continue;
-        INFO(s.cvar);
-        CHECK(std::set<std::string_view>{"allow_game_relative_writes", "input_backend", "rnd_sync",
-                                         "emulated_gpu_while_native", "native_deferred_decode_threads",
-                                         "http_allow_cors", "deluxe_settings_taken", "hid_instruments",
-                                         "left_stick_deadzone_percentage",
-                                         "right_stick_deadzone_percentage", "usb_mics",
-                                         "disable_hair_shader", "compress_character_textures",
-                                         "rb3e_mode"}
-                  .contains(s.cvar));
     }
     for (const char* wanted : {"game_data_root", "user_data_root", "content_folders",
                                "show_launcher", "steam_deck_defaults", "joypad_lag"}) {
@@ -1174,8 +1164,7 @@ TEST_CASE("the launcher's table is consistent") {
     // Home Assistant: the broker's settings show once there's a broker; the
     // webhook doesn't need one
     for (const char* needs_broker : {"ha_mqtt_port", "ha_mqtt_username", "ha_mqtt_password",
-                                     "ha_discovery_prefix", "ha_stagekit", "ha_commands",
-                                     "ha_commands_quit"}) {
+                                     "ha_discovery_prefix", "ha_stagekit", "ha_commands"}) {
         INFO(needs_broker);
         const Setting* s = FindSetting(table, needs_broker);
         REQUIRE(s);
@@ -1183,6 +1172,7 @@ TEST_CASE("the launcher's table is consistent") {
         CHECK(s->shown_when.cvar == "ha_mqtt_host");
         CHECK(s->shown_when.not_empty);
     }
+    CHECK(FindSetting(table, "ha_commands_quit")->shown_when.cvar == "ha_commands");
     CHECK(FindSetting(table, "ha_mqtt_host")->shown_when.cvar.empty());
     CHECK(FindSetting(table, "ha_webhook_url")->shown_when.cvar.empty());
     CHECK(FindSetting(table, "ha_mqtt_password")->widget == Widget::kPassword);
@@ -1363,7 +1353,7 @@ TEST_CASE("the lights' tries say they play now and aren't saved") {
     InGame f;
     f.env.in_game = false;
     SettingsModel launcher(kTable, f.env, f.store);
-    const auto note = launcher.SectionNote(Category::kLights, "Try the lights");
+    const auto note = launcher.SectionNote(Category::kLightsTest, "Test the lights");
     REQUIRE(note);
     CHECK(note->find("aren't saved") != std::string::npos);
     CHECK_FALSE(launcher.SectionNote(Category::kLights, "Stage Kits"));
@@ -1696,6 +1686,10 @@ TEST_CASE("a pair split at its bar, a missing side any value") {
     CHECK(SplitPair("true|detailed").companion == "detailed");
     CHECK(SplitPair("*|true").value == kAnyValue);
     CHECK(SplitPair("false").companion == kAnyValue);
+    CHECK(SplitPair("true|detailed").companion2 == kAnyValue);
+    CHECK(SplitPair("1|2|3").value == "1");
+    CHECK(SplitPair("1|2|3").companion == "2");
+    CHECK(SplitPair("1|2|3").companion2 == "3");
 }
 
 TEST_CASE("a gamepad's frets show while gamepads play guitar, the keyboard's keys while it plays") {
@@ -1704,7 +1698,7 @@ TEST_CASE("a gamepad's frets show while gamepads play guitar, the keyboard's key
         INFO(fret);
         const Setting* s = FindSetting(table, fret);
         REQUIRE(s);
-        CHECK(s->category == Category::kControllers);
+        CHECK(s->category == Category::kGamepadButtons);
         CHECK(s->shown_when.cvar == "controller_type");
         // every button on offer is one the frets can be on
         CHECK(s->choices.size() == 14);
@@ -1733,7 +1727,7 @@ TEST_CASE("a gamepad's frets show while gamepads play guitar, the keyboard's key
         INFO(s.cvar);
         keys++;
         CHECK(s.widget == Widget::kKeyList);
-        CHECK(s.section == keyboard->section);
+        CHECK(s.category == Category::kKeyboardKeys);
         CHECK(s.shown_when.cvar == "mnk_mode");
     }
     CHECK(keys == 25);
@@ -1744,11 +1738,16 @@ TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'"
                              "emulated_gpu_while_native", "native_deferred_decode_threads",
                              "http_allow_cors", "hid_instruments", "usb_mics", "disable_hair_shader",
                              "compress_character_textures", "left_stick_deadzone_percentage",
-                             "right_stick_deadzone_percentage", "rb3e_mode"}) {
+                             "right_stick_deadzone_percentage", "rb3e_mode", "autosave",
+                             "native_present_pacing", "native_fsr_sharpness",
+                             "disable_approximate_lights", "force_self_shadow", "force_hair_physics",
+                             "force_3d_crowd", "native_world_ahead_auto", "music_video_ytdlp_path",
+                             "music_video_ytdlp_args", "music_video_keep_audio",
+                             "http_allow_scripts"}) {
         INFO(cvar);
         const Setting* row = FindSetting(SettingTable(), cvar);
         REQUIRE(row);
-        CHECK(row->category == Category::kAdvanced);
+        CHECK(PageOf(*row) == Category::kAdvanced);
     }
     for (const char* cvar : {"events_enabled", "events_target", "events_port"}) {
         INFO(cvar);
@@ -1760,13 +1759,12 @@ TEST_CASE("the rarely needed rows are Advanced's, and RB3E's events the Lights'"
     REQUIRE(vsync);
     CHECK(vsync->section == "Smoothness");
     CHECK(SectionsOf(SettingTable(), Category::kOnline) ==
-          std::vector<std::string_view>{"Online play", "Connect by address", "Discord song requests",
-                                        "GoCentral"});
+          std::vector<std::string_view>{"Online play", "Connect by address", "GoCentral"});
     // labels stay unique within a category, the table's Advanced rows included
     for (const Category category : Categories()) {
         std::set<std::string_view> labels;
         for (const Setting& s : SettingTable()) {
-            if (s.category != category || s.widget == Widget::kNone) continue;
+            if (PageOf(s) != category || s.widget == Widget::kNone) continue;
             INFO(s.cvar);
             const bool twin = s.renderers != kForAnyRenderer;
             if (!twin) CHECK(labels.insert(s.label).second);

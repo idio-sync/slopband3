@@ -993,7 +993,7 @@ REXCVAR_DEFINE_STRING(listenbrainz_token, "", "Band3/Online",
 REXCVAR_DEFINE_BOOL(requests_enabled, true, "Band3/Online",
     "Look for Discord song request bots (band3-bot) on the local network, and download the "
     "songs the paired one's requests ask for. Nothing is downloaded until a bot is paired in "
-    "Settings > Online");
+    "Settings > Other Apps");
 
 REXCVAR_DEFINE_STRING(requests_server, "", "Band3/Online",
     "The paired song request bot's address (http://host:port). Pairing sets it; type one in "
@@ -2212,6 +2212,25 @@ void MigrateRendererSettings() {
         rex::cvar::ResetToDefault("emulated_gpu");
         rex::cvar::ClearPendingRestartFlags();
     }
+}
+
+void MigratePostEffects() {
+    if (REXCVAR_GET(native_post_effects) ||
+        SourceOf("native_post_effects") != render::SettingSource::kConfig) {
+        return;
+    }
+    for (const char* effect : {"native_bloom", "native_depth_of_field", "native_motion_blur"}) {
+        // the command line and the environment win over band3.toml
+        const render::SettingSource source = SourceOf(effect);
+        if (source == render::SettingSource::kCommandLine ||
+            source == render::SettingSource::kEnvironment) {
+            continue;
+        }
+        rex::cvar::SetFlagByName(effect, "false");
+    }
+    rex::cvar::ResetToDefault("native_post_effects");
+    REXLOG_INFO("settings: native_post_effects = false in band3.toml is now native_bloom, "
+                "native_depth_of_field and native_motion_blur off");
 }
 
 void Init() {

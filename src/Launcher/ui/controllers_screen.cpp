@@ -13,8 +13,8 @@ constexpr float kRowsLeft = 40, kRowsRight = 560, kTop = 140;
 constexpr float kDeviceHeight = 48, kRowHeight = 40, kBand = 34;
 constexpr float kPanelLeft = 576, kPanelRight = 1256;
 
-// the settings rows after the devices
-constexpr int kSettingsRows = 2;
+// the settings row after the devices
+constexpr int kSettingsRows = 1;
 
 // the player it feeds, or that it's left out
 std::string PlayerOf(const DevicePanel::Entry& e) {
@@ -75,7 +75,7 @@ void ControllersScreen::Activate(int index) {
         return;
     }
     if (!host_.settings) return;
-    host_.settings(index == int(entries_.size()) ? Category::kControllers : Category::kMidi);
+    host_.settings(Category::kControllers);
 }
 
 void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
@@ -166,7 +166,7 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     y += 14;
     DrawBand(dl, page.At(kRowsLeft, y), page.At(kRowsRight, y + kBand), "Their settings", BandKind::kSection, skin_);
     y += kBand;
-    const char* settings[kSettingsRows] = {"Controllers", "MIDI"};
+    const char* settings[kSettingsRows] = {"Controllers"};
     for (int k = 0; k < kSettingsRows; k++) {
         const int index = int(entries_.size()) + k;
         const ImVec2 min = page.At(kRowsLeft, y), max = page.At(kRowsRight, y + kRowHeight);
@@ -191,16 +191,14 @@ void ControllersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const float px = kPanelLeft + 26, pw = kPanelRight - kPanelLeft - 52;
     float py = 120;
     if (selected_ >= int(entries_.size())) {
-        const bool midi = selected_ > int(entries_.size());
-        PaintText(dl, page.At(px, py), kCaps(text::kPanelHeading), color::kText, midi ? "MIDI" : "Controllers");
+        PaintText(dl, page.At(px, py), kCaps(text::kPanelHeading), color::kText, "Controllers");
         py += 36;
         DrawRule(dl, page.At(px, py), page.At(px + pw, py + 4), skin_);
         py += 16;
         for (const std::string& line :
              WrapText(kPlain(text::kBody),
-                      midi ? "Opens Settings at MIDI: a MIDI drum kit or keyboard, its port and pads."
-                           : "Opens Settings at Controllers: what gamepads and guitars play as, the "
-                             "sticks, and the delay per controller type.",
+                      "Opens Settings at Controllers: what gamepads and guitars play as, MIDI drums, "
+                      "keyboards and guitars, and the delay per controller type.",
                       Px(pw))) {
             PaintText(dl, page.At(px, py), kPlain(text::kBody), color::kBody, line);
             py += text::kBodyLine;

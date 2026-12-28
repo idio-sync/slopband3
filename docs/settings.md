@@ -70,7 +70,15 @@ A few settings worth knowing about:
 - **Settings > Display > Smoothness** has the settings that trade lag ([Playing with the least
   lag](#playing-with-the-least-lag)).
 - **Settings > Online** and **Other Apps** turn on online play and the [integrations](integrations.md).
-- **Settings > Advanced** lists band3's technical settings, named as in `band3.toml`.
+- Some rows open a page of their own, and Back returns from it: **VR headset** and **CRT TV**
+  (Display), **Gamepad buttons**, **Keyboard keys** and **Delay per controller type**
+  (Controllers), and **Test the lights** (Lights).
+- **Settings > Advanced** has the settings most players never need, grouped by where they'd
+  otherwise be. Its last rows open **Developer settings**, band3's internal settings named as in
+  `band3.toml`, and [**Every SDK setting**](#the-sdks-own-settings).
+- A row shows only when it does something: a setting of the other renderer's, or of a feature
+  that's off, is hidden. A row that stands for several settings shows **Custom** when `band3.toml`
+  sets them to a mix it doesn't offer.
 
 A device (a mic, a MIDI port, a monitor) is picked from a list of what's connected. A saved
 device that isn't plugged in shows as "(not connected)" and stays chosen.
@@ -84,11 +92,11 @@ Settings > Display > **Smoothness** has the settings that trade lag:
 - **Frame rate cap** (`frame_cap`) paces the game, up to 240, and can run it faster than the
   display: each refresh then shows the newest frame, so a higher cap also means a fresher
   picture.
-- **Smooth frame pacing** (`native_present_pacing`, native renderer, on by default) hands each
-  frame to the window a steady delay after it's made, so motion steps evenly. Off is about 3 to
+- **Smooth frame pacing** (`native_present_pacing`, native renderer, on by default, in Settings >
+  Advanced) hands each frame to the window a steady delay after it's made, so motion steps evenly. Off is about 3 to
   4 ms sooner at 120 fps, with the occasional uneven step. It only holds frames with the cap
   under 1.5 times the display's refresh rate and not `auto`.
-- **Lowest delay** sets the cap to the most whole refreshes' worth of frames up to 240 (240
+- **Set up for lowest delay** sets the cap to the most whole refreshes' worth of frames up to 240 (240
   on a 60 or 120 Hz display, 144 on a 144 Hz one), and over 160 Hz turns smooth frame pacing
   off too; Y (R) then undoes it. If the game can't hold that rate, lower the cap.
 
@@ -112,7 +120,7 @@ After changing any of these, run the game's calibration again (in its Options).
 
 None of these change how the characters' hair and clothes move: band3 runs their physics at the
 console's 30 steps a second whatever the frame rate, and draws the pose between steps so it
-stays smooth (Advanced > Game code > `console_hair_physics`, on by default).
+stays smooth (Advanced > Developer settings > `console_hair_physics`, on by default).
 
 ## Pause menu and in-game settings
 
@@ -136,7 +144,8 @@ at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
 
 `bind_pause_menu` changes the Escape key. The stick-click chords need a controller connected as
 a player (instruments don't count, since their solo frets and pads send stick clicks too).
-`menu_shortcut` (**Stick-click shortcut**, Settings > Controllers > Menus) turns them off.
+`menu_shortcut` (**Open the pause menu with both sticks**, Settings > Controllers > Menus) turns
+them off.
 
 **Settings** opens the launcher's Settings screen over the dimmed game, with the same
 categories and controls. B or Escape goes back to the pause menu, and Start straight back to the
@@ -153,12 +162,12 @@ game.
 
 ### The SDK's own settings
 
-Advanced > SDK > **Every SDK setting**, in the launcher and in game, asks first (**Show them**
+Advanced > **Every SDK setting**, in the launcher and in game, asks first (**Show them**
 or **Back**), then shows the recompiler's low-level settings: every setting the SDK registers
 but those a band3 setting sets for you (the window and video mode sizes, which **Window size**
 sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
 **Renderer** picks; `query_occlusion_fake_sample_count`, which `native_query_sample_count`
-answers for; the keyboard as a controller, in Controllers > **Keyboard**), a section per SDK
+answers for; the keyboard as a controller, in Controllers > **Keyboard keys**), a section per SDK
 category, labelled with its own name, with the key binds (band3's and the
 SDK's) in **Keys**. They're for testing and troubleshooting; some can stop band3 starting, or
 break the picture or the sound, and Reset (Y, or R) puts one back. B goes back to Advanced.
@@ -172,7 +181,7 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
 - A key bind's row waits for a key when selected: the next key pressed, Escape too, becomes
   its key (B on a controller, or a click, cancels). While it waits, the key doesn't reach the
   game or the other binds. A key another bind uses is allowed, and the row says which.
-- A controller key (Controllers > Keyboard, once **Play with the keyboard** is on) has a list of keys, each maybe with Shift, Ctrl or Alt (`Shift+Down`),
+- A controller key (Controllers > Keyboard keys, once **Play with the keyboard** is on) has a list of keys, each maybe with Shift, Ctrl or Alt (`Shift+Down`),
   pressed only with exactly those held. Selected, it waits for a key: pressed with what's
   held, it comes out of the list if it's there, and goes in if not. Reset puts the default
   list back.
@@ -186,7 +195,7 @@ isn't available to the keyboard's controller binds.
 **Window mode** (Settings > Display > Screen) sets what band3 starts in. Alt+Enter alone doesn't
 write that to `band3.toml`, but saving Settings afterwards keeps the mode the window is in.
 
-**Launcher window** (`launcher_window`, beside it) can keep the launcher in a window while the
+**Launcher window** (`launcher_window`, Settings > Game > Startup) can keep the launcher in a window while the
 game plays fullscreen: on **Windowed**, the game switches to its own **Window mode** when you
 press Play. Alt+Enter in the launcher then switches only the launcher, and is never saved.
 
@@ -212,7 +221,7 @@ Limits:
 
 ### Hiding the pointer
 
-`mouse_cursor` (**Mouse pointer**, Settings > Display > Screen) hides the mouse pointer over the
+`mouse_cursor` (**Mouse pointer**, Settings > Controllers > Menus) hides the mouse pointer over the
 game: **Hide when still** (`idle`) a few seconds after the mouse stops, until it moves again, and
 **Always hide** (`hide`) for good. The launcher, the pause menu and band3's other windows still
 show it. The mouse works in the game's menus either way; turn off **Mouse in menus** to stop that
@@ -277,7 +286,7 @@ A few of Deluxe's settings are band3's instead, and band3 takes them out of Delu
 menu so each is in one place: **Venue FPS** (band3's **Venue frame rate**, Settings > Graphics),
 Deluxe's **FPS counter** (band3's **FPS counter**, Settings > Display), **Controller Input
 Offsets** (**Delay per controller type**, Settings > Controllers), the **intro movie** (**Intro
-movie**, Settings > Music Videos) and **Song speed** (**Song speed**, Settings > Gameplay).
+movie**, Settings > Game) and **Song speed** (**Song speed**, Settings > Gameplay).
 Deluxe's per-instrument track speeds stay in Deluxe. The first time band3 starts with Deluxe,
 what you had changed in those Deluxe settings is carried into band3's.
 
@@ -302,7 +311,7 @@ progress, in a save of its own. A player without one plays as a guest, whose pro
   profile's save to `save_backups` in the user data folder; the first profile always stays.
 
 When every profile is signed in, a player who joins plays as a guest without being asked
-(`skip_profile_prompt`, **Guests without a profile**; turn it off to be asked anyway).
+(`skip_profile_prompt`, **Join as a guest automatically**; turn it off to be asked anyway).
 
 The profiles are listed in `profiles.toml` in the user data folder, and each one's save is in
 the folder named after its ID (`<user data>/<ID>/45410914/`). The first profile is the one
@@ -453,7 +462,7 @@ far into the song.
 ### Finding videos
 
 band3 finds and downloads songs' videos with [yt-dlp](https://github.com/yt-dlp/yt-dlp), which
-it doesn't come with: set `music_video_ytdlp_path` (**yt-dlp program**) to `yt-dlp.exe`, or put
+it doesn't come with: set `music_video_ytdlp_path` (**yt-dlp program**, in Settings > Advanced) to `yt-dlp.exe`, or put
 it on PATH. For YouTube, yt-dlp also needs a JavaScript runtime: [Deno](https://deno.com) or
 Node.js (Bun and QuickJS work too), on PATH or beside yt-dlp or band3. A game started from
 Steam on Linux (a Steam Deck) has none of these on its PATH, so band3 also looks in
@@ -644,8 +653,8 @@ and kept in `<user data>\runtime\`).
   Quickplay right away without restarting.
 - **Venues** (Rock Band 1: 41 venues including 9 theaters; Rock Band 2: 56 venues including 11
   theaters): converts the clubs, arenas, and theaters with their crowd reactions, theater crowd
-  loops, and band-name sign fonts. Use **Settings > Gameplay > Venue** (**Venues from** and
-  **Venue**) to pick them.
+  loops, and band-name sign fonts. Use **Settings > Gameplay > Venue** (**Pick venues from**
+  and **Venue**) to pick them.
 - **Characters** (Rock Band 2, requires **Clothes**): adds the 99 classic stock Rock Band 1 & 2
   characters to the character roster (**Settings > Gameplay > Characters** and in-game).
 - **Clothes** (Rock Band 2): adds 241 classic Rock Band 2 tops, hair, hats, bandanas, and gloves
@@ -654,7 +663,7 @@ and kept in `<user data>\runtime\`).
   count-in sound bank (**Settings > Audio > In-game sounds: Classic**). When both games are added,
   Rock Band 2 supplies the shared bank.
 - **Intro & credits movies** (Rock Band 1 & 2): copies the intro cinematic and end credits videos
-  (**Settings > Videos > Game movies**).
+  (**Settings > Game > Movies**).
 - **Characters** (Guitar Hero II: 19 characters; Guitar Hero III: 23 characters; Guitar Hero:
   Aerosmith: 6 characters; Guitar Hero World Tour: 28 characters — 10 guest rockers and 18 story
   characters; Guitar Hero: Metallica: 16 characters; Guitar Hero: Van Halen: 8 characters; Guitar

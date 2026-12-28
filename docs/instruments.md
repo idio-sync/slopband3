@@ -23,7 +23,7 @@ the d-pad up and down as the strum bar, the right stick as the whammy bar, and B
 overdrive. Settings > Controllers changes
 that, from the launcher or during a song's pause, at once:
 
-- **Green fret** to **Orange fret** (`gamepad_green`, ...) put each fret on another button. For
+- **Green fret** to **Orange fret** (`gamepad_green`, ..., on the **Gamepad buttons** page) put each fret on another button. For
   the shoulder buttons and Cross, choose LB / L1, LT / L2, RB / R1, RT / R2 and A / Cross. They
   count only while a song is played: the menus and the pause menu keep the usual buttons. Every
   gamepad uses the same ones, and instruments aren't changed.
@@ -103,7 +103,7 @@ certain part.
 
 ## MIDI drum kits
 
-Turn on `midi_drums` (**MIDI drum kit** in Settings > MIDI, then restart) to play an electronic drum kit
+Turn on `midi_drums` (**MIDI drum kit** in Settings > Controllers, then restart) to play an electronic drum kit
 over MIDI as a Rock Band pro drum kit, without a MIDI Pro Adapter. It uses the first MIDI
 input unless `midi_drums_device` names one (or part of one's name), and picks up a kit
 plugged in after the game starts.
@@ -119,17 +119,17 @@ floor tom lets go). Turn these off with `midi_drums_combos`.
 
 ## MIDI keyboards
 
-Turn on `midi_keys` (**MIDI keyboard** in Settings > MIDI, then restart) to play a USB MIDI
+Turn on `midi_keys` (**MIDI keyboard** in Settings > Controllers, then restart) to play a USB MIDI
 keyboard as Rock Band 3's keytar, for Keys and Pro Keys, with no other controller: the
 menus, pausing and overdrive come from the keyboard too. It joins as its own player.
 
 - **Port:** the first MIDI input no other band3 MIDI device has, so a kit and a keyboard take
-  one each, unless `midi_keys_device` names one. Settings > MIDI's **Keyboard port** says which
+  one each, unless `midi_keys_device` names one. Settings > Controllers' **Keyboard port** says which
   it will open. A keyboard plugged in later is picked up.
-- **Range:** the keytar's 25 keys start at `midi_keys_base_note` (**Lowest C**), 48 (C3) by
+- **Range:** the keytar's 25 keys start at `midi_keys_base_note` (**Keyboard's lowest C**), 48 (C3) by
   default, the lowest C of most 25-key keyboards. On a bigger or transposed keyboard, press
   the C you want lowest, read its note off the Instrument Lab's **MIDI keyboard** tab and set
-  Lowest C to it. Notes outside the 25 keys play nothing.
+  Keyboard's lowest C to it. Notes outside the 25 keys play nothing.
 
 In a song (practice included) every key plays, as hard as it's struck, on Keys and Pro Keys
 alike. Outside a song, and while one is paused, the lowest octave is the menu buttons; the
@@ -154,7 +154,7 @@ keys are playing or menu buttons right now, and what each of the last messages d
 first keyboard, check:
 
 1. The tab says it's playing your keyboard's port, and each key you press shows its note.
-2. Lowest C is right: the lowest C shows `Left` in the menus (`key 0` in a song), and the
+2. Keyboard's lowest C is right: the lowest C shows `Left` in the menus (`key 0` in a song), and the
    highest `key 24`.
 3. The lowest octave gets you through the menus to a song.
 4. A song scores on Keys and on Pro Keys.
@@ -163,7 +163,7 @@ first keyboard, check:
 
 ## MIDI guitars (experimental)
 
-Turn on `midi_guitar` (**MIDI guitar** in Settings > MIDI, then restart) to play a real guitar
+Turn on `midi_guitar` (**MIDI guitar** in Settings > Controllers, then restart) to play a real guitar
 with a hexaphonic MIDI pickup, such as a Fishman TriplePlay or a Roland GK pickup into a
 GK-to-MIDI converter, as Rock Band 3's Pro Guitar (a 22-fret Squier). It joins as its own
 player, and the menus come from the guitar too.
@@ -181,7 +181,7 @@ sends.
 - **Pickup:** set it to **mono mode**, one MIDI channel per string. In poly mode every string
   arrives on one channel and can't be told apart.
 - **Port:** the first MIDI input no other band3 MIDI device has, unless `midi_guitar_device`
-  names one. Settings > MIDI's **Guitar port** says which it will open.
+  names one. Settings > Controllers' **Guitar port** says which it will open.
 - **String channels** (`midi_guitar_channels`): each string's channel, low E first. The default
   `6 5 4 3 2 1` is the usual layout, with string 1 (high E) on channel 1. `-` leaves a string
   out.
@@ -216,7 +216,7 @@ there.
 
 - A picked open string waits 40 ms before it presses its button, to tell it from a strum.
 - **Overdrive:** a MIDI pedal or footswitch, MIDI controller 64 (sustain) by default
-  (`midi_guitar_overdrive_cc`). Pressed in a song, it deploys overdrive; in menus it does
+  (**Overdrive pedal**, `midi_guitar_overdrive_cc`). Pressed in a song, it deploys overdrive; in menus it does
   nothing. If your pickup has no pedal input, plug the pedal into another MIDI device, such as a
   MIDI foot controller or a keyboard's sustain jack, and set **Pedal port**
   (`midi_guitar_overdrive_device`) to it; only its pedal is read. If pressing the pedal reads
@@ -264,7 +264,7 @@ test yet.
 - **Instrument Lab:** the **Microphones** tab shows what records each slot, whether the game
   has connected it and how much audio it has taken (also logged as `USB mics: ...`).
 
-The game plays your voice back about 80 ms late. **Hear yourself sooner**
+The game plays your voice back about 80 ms late. **Faster mic playback**
 (`usb_mic_monitor`, under Microphones) has band3 play the mics to the speakers itself, in
 about 30 ms, through its own copy of the game's mic EQ and compressor. The game still adds its
 reverb and overdrive echo; the song, calibration and scoring don't change.

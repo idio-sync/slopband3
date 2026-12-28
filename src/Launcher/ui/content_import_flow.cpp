@@ -66,7 +66,7 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
              "In-game sounds: Classic). When Rock Band 2 is also added, Rock Band 2 supplies them."},
             {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
              "Intro & credits movies",
-             "Rock Band 1's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
+             "Rock Band 1's intro cinematic and end credits movies (Settings > Game > Movies)."},
         };
     }
     if (game == "rb2") {
@@ -94,7 +94,7 @@ std::vector<UiTypeMeta> MetaForGame(std::string_view game) {
              "In-game sounds: Classic)."},
             {ci::TypeSpec{"movies", 1, {}, false, false, 220ull << 20, 5},
              "Intro & credits movies",
-             "Rock Band 2's intro cinematic and end credits movies (Settings > Videos > Game movies)."},
+             "Rock Band 2's intro cinematic and end credits movies (Settings > Game > Movies)."},
         };
     }
     if (game == "gh2") {

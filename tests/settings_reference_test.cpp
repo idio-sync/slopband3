@@ -43,7 +43,7 @@ constexpr Setting kPage[] = {
     // registered in another build only
     {.cvar = "missing", .category = Category::kGame, .section = "Game", .label = "Missing",
      .widget = Widget::kCheckbox},
-    {.cvar = "test_port", .category = Category::kAdvanced, .section = "Test harness", .label = "test_port",
+    {.cvar = "test_port", .category = Category::kDeveloper, .section = "Test harness", .label = "test_port",
      .widget = Widget::kIntStepper},
 };
 
@@ -92,7 +92,7 @@ TEST_CASE("the reference goes tab by tab, then section by section, in the page's
     const size_t game = text.find("\n## Game\n");
     const size_t graphics = text.find("\n## Graphics\n");
     const size_t controllers = text.find("\n## Controllers\n");
-    const size_t advanced = text.find("\n## Advanced\n");
+    const size_t advanced = text.find("\n## Developer\n");
     REQUIRE(game != std::string::npos);
     CHECK(game < graphics);
     CHECK(graphics < controllers);
@@ -157,10 +157,12 @@ TEST_CASE("the SDK settings page's rows come after Advanced, a section each, bin
     cvars.push_back(Cvar("bind_pause_menu", ValueType::kString, "Escape", "Open the pause menu"));
     const std::string text =
         SettingsReference({.page = page, .cvars = cvars, .ini_keys = kIni, .platform = "Windows"});
-    const size_t advanced = text.find("\n## Advanced\n");
+    const size_t advanced = text.find("\n## Developer\n");
     const size_t sdk = text.find("\n## SDK settings\n");
     const size_t more = text.find("\n## More of the SDK's settings\n");
     REQUIRE(sdk != std::string::npos);
+    REQUIRE(advanced != std::string::npos);
+    CHECK(text.find("Behind Advanced's **Developer settings** and its warning.", advanced) < sdk);
     CHECK(advanced < sdk);
     CHECK(sdk < more);
     CHECK(text.find("Every SDK setting", sdk) < text.find("### Display", sdk));
@@ -172,6 +174,20 @@ TEST_CASE("the SDK settings page's rows come after Advanced, a section each, bin
     const std::string more_text = text.substr(more, text.find("\n## band3_config.ini\n") - more);
     CHECK(more_text.find("`window_height`") == std::string::npos);
     CHECK(more_text.find("| `window_width` |") != std::string::npos);
+}
+
+TEST_CASE("a row of several settings gives each its own values, not the row's choices") {
+    static constexpr Choice kPairs[] = {{"2|false", "Console (2x)"}, {"2|true", "Console + FXAA"}};
+    const Setting page[] = {{.cvar = "native_view_msaa", .category = Category::kGraphics,
+                             .section = "Quality", .label = "Anti-aliasing",
+                             .widget = Widget::kComboPair, .choices = kPairs,
+                             .companion = "native_fxaa"}};
+    const std::vector<RegistryCvar> cvars = {
+        Cvar("native_view_msaa", ValueType::kInt, "2", "Samples a pixel")};
+    const std::string text =
+        SettingsReference({.page = page, .cvars = cvars, .ini_keys = {}, .platform = "Windows"});
+    CHECK(Row(text, "native_view_msaa").find("| a whole number |") != std::string::npos);
+    CHECK(text.find("Console + FXAA") == std::string::npos);
 }
 
 TEST_CASE("a cell keeps its text whole: |, <...> and * are escaped") {

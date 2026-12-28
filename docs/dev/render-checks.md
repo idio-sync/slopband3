@@ -41,8 +41,8 @@ and vertical blanks, and draws nothing.
 The native view (F9, experimental) draws the game's frames from a capture of what RB3 drew,
 on the GPU or on a reference CPU rasterizer: its shading, textures, texture passes (outfits,
 the crowd, shadow maps), post-processing and the display's gamma ramp. Render checks set its
-picture against the game's. Its settings are in Settings > Advanced > Native
-renderer, described in the [settings reference](../settings-reference.md#native-renderer).
+picture against the game's. Its settings are in Settings > Advanced > Developer
+settings > Native renderer, described in the [settings reference](../settings-reference.md#native-renderer).
 
 Launch render checks with:
 

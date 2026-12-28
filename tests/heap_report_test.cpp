@@ -47,7 +47,7 @@ TEST_CASE("an allocation failure in the main heap, as in the crash it explains")
     CHECK(AllocFailure("main", 0xAB8A8, 342, 15, 293916, 2006388, 113000000) ==
           "Out of memory: the game's main heap (107.8 MB) has no room for 686 KB: "
           "1.9 MB free in 358 blocks, the largest 287 KB. The game crashes next; "
-          "a bigger main_heap_size (Advanced, Memory) gives it more room");
+          "a bigger main_heap_size (Advanced, Developer settings, Memory) gives it more room");
 }
 
 TEST_CASE("the char heap's own setting, and none for other heaps") {
@@ -55,7 +55,7 @@ TEST_CASE("the char heap's own setting, and none for other heaps") {
     CHECK(AllocFailure("char", 4096, -1, 0, 0, 0, 32000000) ==
           "Out of memory: the game's char heap (30.5 MB) has no room for 4 KB: "
           "0 bytes free in 0 blocks, the largest 0 bytes. The game crashes next; "
-          "a bigger char_heap_size (Advanced, Memory) gives it more room");
+          "a bigger char_heap_size (Advanced, Developer settings, Memory) gives it more room");
     CHECK(AllocFailure("fast", 4096, 1, 0, 1024, 2048, 0) ==
           "Out of memory: the game's fast heap has no room for 4 KB: "
           "2 KB free in 2 blocks, the largest 1 KB. The game crashes next");

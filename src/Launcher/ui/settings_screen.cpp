@@ -47,8 +47,8 @@ constexpr float kHelpTop = 664;
 
 // the Last.fm account row's note when there's no API account to sign in with
 constexpr std::string_view kNoLastfmApp =
-    "This build has no Last.fm API key, so it can't sign in. Give your own in Advanced: "
-    "lastfm_api_key and lastfm_api_secret, from last.fm/api/account/create.";
+    "This build has no Last.fm API key, so it can't sign in. Give your own in Advanced > "
+    "Developer settings: lastfm_api_key and lastfm_api_secret, from last.fm/api/account/create.";
 
 // a drop list's entry that types a value in instead of picking one
 constexpr std::string_view kTypeOne = "\x01" "type";
@@ -76,7 +76,7 @@ bool IsShowLauncher(const Row& row) {
     return row.kind == RowKind::kSetting && row.setting && row.setting->cvar == "show_launcher";
 }
 
-// a generated row (Advanced's): labelled with its name, described by the registry
+// a generated row (Developer settings'): labelled with its name, described by the registry
 bool Generated(const Row& row) {
     return row.kind == RowKind::kSetting && row.setting && row.setting->about.empty() &&
            row.setting->label == row.setting->cvar;
@@ -196,9 +196,9 @@ void SettingsScreen::Show() {
     pads_ = PadActions{};
     shown_frame_ = ImGui::GetFrameCount();
     if (capture_) EndCapture();
-    // the SDK's page is never shown again without its warning: left open (Play,
-    // Rooms), the screen comes back on Advanced's row that leads there
-    if (CategoryOnShow(category_) != category_) LeaveSdkPage();
+    // a page behind a warning is never shown again without it: left open (Play,
+    // Rooms), the screen comes back on the row that leads there
+    if (CategoryOnShow(category_) != category_) LeavePage();
 }
 
 void SettingsScreen::ShowBox(Box box) {
@@ -245,8 +245,9 @@ const Row* SettingsScreen::SelectedRow() const {
 bool SettingsScreen::Locked(const Row& row) const {
     if (!row.setting || row.kind == RowKind::kControl) return false;
     const Setting& s = *row.setting;
-    return model_.IsLocked(s.cvar) || (!s.companion.empty() && model_.IsLocked(s.companion)) ||
-           model_.ReadOnly(s.cvar);
+    return model_.ReadOnly(s.cvar) || std::ranges::any_of(CvarsOf(s), [&](std::string_view cvar) {
+               return model_.IsLocked(cvar);
+           });
 }
 
 std::string SettingsScreen::LockedWhy(const Row& row) const {
@@ -254,8 +255,10 @@ std::string SettingsScreen::LockedWhy(const Row& row) const {
     const Setting& s = *row.setting;
     if (s.command_line_only) return "Set on the command line only";
     if (model_.ReadOnly(s.cvar)) return "Change this from the launcher";
-    const Lock lock = model_.IsLocked(s.cvar) ? model_.LockOf(s.cvar) : model_.LockOf(s.companion);
-    return LockReason(lock);
+    for (const std::string_view cvar : CvarsOf(s)) {
+        if (model_.IsLocked(cvar)) return LockReason(model_.LockOf(cvar));
+    }
+    return {};
 }
 
 std::string SettingsScreen::RowValue(const Row& row) const {
@@ -304,8 +307,11 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
-        case Control::kPartyItems:
-        case Control::kSdkSettings: return "Open";
+        case Control::kPartyItems: return "Open";
+        case Control::kPage: {
+            const SettingsPage* page = FindSettingsPage(Category(row.index));
+            return page && !page->shows.empty() && AsBool(model_.Value(page->shows)) ? "On" : "Open";
+        }
         case Control::kLightsDevice: {
             if (!lights_target_) return "All kits";
             for (const lights::DeviceRow& d : lights::Devices()) {
@@ -409,7 +415,7 @@ void SettingsScreen::Handle(Action action) {
         const int next = Wrap(CategoryListIndex(category_), action == Action::kNextCategory ? 1 : -1,
                               CategoryListCount(category_));
         if (search_) CloseSearch();
-        SetCategory(CategoryListEntry(next));
+        SetCategory(CategoryListEntry(category_, next));
         return;
     }
     case Action::kPlay: Leave(After::kPlay); return;
@@ -427,7 +433,8 @@ void SettingsScreen::HandleCategories(Action action) {
     switch (action) {
     case Action::kUp:
     case Action::kDown:
-        SetCategory(CategoryListEntry(MoveSelection(CategoryListIndex(category_), action == Action::kUp ? -1 : 1,
+        SetCategory(CategoryListEntry(category_,
+                                      MoveSelection(CategoryListIndex(category_), action == Action::kUp ? -1 : 1,
                                                     CategoryListCount(category_), true)));
         break;
     case Action::kSelect:
@@ -438,9 +445,9 @@ void SettingsScreen::HandleCategories(Action action) {
         }
         break;
     case Action::kBack:
-        // the SDK page is Advanced's: back to its row, not out of the settings
-        if (category_ == Category::kSdk) {
-            LeaveSdkPage();
+        // a page goes back to the row that opened it, not out of the settings
+        if (FindSettingsPage(category_)) {
+            LeavePage();
         } else {
             Leave(After::kLeave);
         }
@@ -473,9 +480,9 @@ void SettingsScreen::HandleRows(Action action) {
     case Action::kBack:
         if (search_) {
             CloseSearch();
-        } else if (category_ == Category::kSdk) {
+        } else if (FindSettingsPage(category_)) {
             // to the row that opened the page, not the category list
-            LeaveSdkPage();
+            LeavePage();
         } else {
             focus_ = Focus::kCategories;
         }
@@ -685,8 +692,8 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     case Control::kPartyItems:
         if (delta == 0 && host_.party_items) host_.party_items();
         break;
-    case Control::kSdkSettings:
-        if (delta == 0) AskSdkPage();
+    case Control::kPage:
+        if (delta == 0) OpenPage(Category(row.index));
         break;
     case Control::kImportSave:
         if (delta == 0) save_import_.Import();
@@ -1188,35 +1195,42 @@ void SettingsScreen::SetCategory(Category category) {
     drop_.reset();
 }
 
-void SettingsScreen::AskSdkPage() {
+void SettingsScreen::OpenPage(Category category) {
+    const SettingsPage* page = FindSettingsPage(category);
+    if (!page) return;
+    if (!page->Warns()) {
+        ShowPage(category);
+        return;
+    }
     // every time: nothing leads there without it
-    ShowBox(Box{.title = "THE SDK'S OWN SETTINGS",
-                .lines = {"These are the recompiler's low-level settings, for testing and troubleshooting. "
-                          "Some can stop band3 starting, or break the picture or the sound. Reset puts a "
-                          "setting back."},
+    ShowBox(Box{.title = std::string(page->warning_title),
+                .lines = {std::string(page->warning)},
                 .options = {"Show them", "Back"},
                 .cancel = 1,
-                .chosen = [this](int choice) {
-                    if (choice == 0) OpenSdkPage();
+                .chosen = [this, category](int choice) {
+                    if (choice == 0) ShowPage(category);
                 }});
 }
 
-void SettingsScreen::OpenSdkPage() {
-    // from a search's result too: the page is Advanced's whatever led there
+void SettingsScreen::ShowPage(Category category) {
+    // from a search's result too: the page is its parent's whatever led there
     CloseSearch();
-    SetCategory(Category::kSdk);
-    // on the page's entry in the list, as a category is opened: its panel
-    // repeats the warning and counts its sections; A goes to the rows
-    focus_ = Focus::kCategories;
+    SetCategory(category);
+    sections_ = CategoryRows(model_, category_, options_);
+    // on its rows; one behind a warning on its entry in the list, as a category
+    // is opened: its panel repeats the warning and counts its sections
+    const bool warned = CategoryOnShow(category) != category;
+    focus_ = warned || RowCount() == 0 ? Focus::kCategories : Focus::kRows;
     row_ = 0;
     scroll_ = 0;
-    REXLOG_INFO("Settings: showing the SDK's own settings");
+    if (warned) REXLOG_INFO("Settings: showing {}", CategoryName(category));
 }
 
-void SettingsScreen::LeaveSdkPage() {
-    SetCategory(Category::kAdvanced);
-    sections_ = CategoryRows(model_, Category::kAdvanced, options_);
-    const int at = RowIndexOf(sections_, Control::kSdkSettings);
+void SettingsScreen::LeavePage() {
+    const Category page = category_;
+    SetCategory(ParentOf(page));
+    sections_ = CategoryRows(model_, category_, options_);
+    const int at = PageRowIndex(sections_, page);
     focus_ = at >= 0 ? Focus::kRows : Focus::kCategories;
     row_ = std::max(at, 0);
     reveal_ = true;
@@ -1577,22 +1591,22 @@ void SettingsScreen::DrawCategories(ImDrawList* dl) {
         // the text only turns dark on the yellow one
         if (!focused) bar = Rect{};
     }
-    // the SDK settings page, while it's open, is one more entry: under
-    // Advanced and set in from it, as a page of Advanced's
+    // a page, while it's open, is one more entry: under its parent and set in
+    // from it
     for (size_t i = 0; i < count; i++) {
-        const Category c = CategoryListEntry(int(i));
-        const bool sub_page = c == Category::kSdk;
+        const Category c = CategoryListEntry(category_, int(i));
+        const bool sub_page = FindSettingsPage(c) != nullptr;
         const float indent = sub_page ? 22 : 0;
         const float y = kCategoriesTop + float(i) * kCategoryPitch;
         const ImVec2 min = item_min(i), max = item_max(i);
-        // Advanced reads as open while its page is
-        const bool current = !search_ && (c == category_ || (category_ == Category::kSdk && c == Category::kAdvanced));
+        // the parent reads as open while its page is
+        const bool current = !search_ && (c == category_ || c == ParentOf(category_));
         const ImU32 col = !current && (focus_ == Focus::kRows || search_) ? IM_COL32(242, 242, 242, 140) : color::kText;
         const int changed = model_.ChangedIn(c);
         float count_w = 0;
         if (changed > 0) count_w = DrawCount(dl, max.x - Px(8), (min.y + max.y) * 0.5f, changed) + Px(8);
         if (sub_page) {
-            // the line from Advanced down to it
+            // the line from its parent down to it
             const float lx = kCategoriesLeft + 8;
             dl->AddLine(At(lx, y - 4), At(lx, y + kCategoryPitch * 0.5f), IM_COL32(242, 242, 242, 90), Px(2));
             dl->AddLine(At(lx, y + kCategoryPitch * 0.5f), At(lx + 8, y + kCategoryPitch * 0.5f),
@@ -1688,7 +1702,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
             float py = top + kSearchHeight + 18;
             Paragraph(dl,
                       search_->empty() ? "Type part of a setting's name or what it does."
-                                       : "Nothing matches. Try another word, like \"delay\" or \"video\".",
+                                       : "Nothing matches. Try another word, like \"delay\" or \"video\". Advanced's "
+                                         "Developer settings and SDK settings aren't searched.",
                       kRowsLeft + 20, py, kRowsRight - kRowsLeft - 40, color::kMuted);
         }
     }
@@ -1719,7 +1734,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
         look.selected = selected;
         look.bar = &bar;
         look.locked = locked;
-        look.changed = r.kind == RowKind::kControl ? false : RowChanged(model_, r);
+        look.changed = RowChanged(model_, r);
         look.error = r.setting && r.kind != RowKind::kControl && problems_.contains(r.setting->cvar);
         // on and off read as a toggle, however the setting stores them
         const bool toggle = value == "On" || value == "Off";
@@ -1731,7 +1746,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                              r.control == Control::kLowestDelay || r.control == Control::kTestControllers ||
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
                              r.control == Control::kPartyItems ||
-                             r.control == Control::kSdkSettings || r.control == Control::kGoBack ||
+                             r.control == Control::kPage || r.control == Control::kGoBack ||
                              r.control == Control::kImportAddCopy || r.control == Control::kImportGameAction ||
                              r.control == Control::kImportAll || r.control == Control::kImportShadowed ||
                              r.control == Control::kCloneHeroSongs || r.control == Control::kCloneHeroRebuild ||
@@ -1833,6 +1848,8 @@ void SettingsScreen::DrawPanel(ImDrawList* dl) {
     dl->PopClipRect();
 }
 
+int SettingsScreen::ChangedOn(const Row& page) const { return model_.ChangedIn(Category(page.index)); }
+
 void SettingsScreen::DrawCategoryDetail(ImDrawList* dl, float x, float& y, float width) {
     const TextStyle heading = kCaps(text::kPanelHeading + 4);
     for (const std::string& line : WrapText(heading, CategoryName(category_), Px(width))) {
@@ -1848,14 +1865,21 @@ void SettingsScreen::DrawCategoryDetail(ImDrawList* dl, float x, float& y, float
     for (const Section& s : sections_) {
         int changed_here = 0;
         size_t settings = 0;
+        size_t pages = 0;
         for (const Row& r : s.rows) {
+            if (r.kind == RowKind::kControl && r.control == Control::kPage) pages++;
+            // a page's changes, which the category's count has too
+            if (r.kind == RowKind::kControl && RowChanged(model_, r)) changed_here += ChangedOn(r);
             if (r.kind == RowKind::kControl) continue;
             settings++;
             if (RowChanged(model_, r)) changed_here++;
         }
-        // the rows that hold a setting, not the ones that do something
+        // the rows that hold a setting, not the ones that do something; a
+        // section of page rows alone says how many
         const std::string count =
-            settings == 0 ? std::string() : std::to_string(settings) + (settings == 1 ? " setting" : " settings");
+            settings > 0 ? std::to_string(settings) + (settings == 1 ? " setting" : " settings")
+            : pages > 0  ? std::to_string(pages) + (pages == 1 ? " page" : " pages")
+                         : std::string();
         const std::string changed_text = changed_here > 0 ? std::to_string(changed_here) + " changed" : "";
         const TextStyle count_style = kPlain(20);
         float right = TextWidth(count_style, count);
@@ -1872,9 +1896,12 @@ void SettingsScreen::DrawCategoryDetail(ImDrawList* dl, float x, float& y, float
         y += 2;
     }    y += 14;
     std::vector<const Row*> changed;
+    int total = 0;
     for (const Section& s : sections_) {
         for (const Row& r : s.rows) {
-            if (r.kind != RowKind::kControl && RowChanged(model_, r)) changed.push_back(&r);
+            if (!RowChanged(model_, r)) continue;
+            changed.push_back(&r);
+            total += r.kind == RowKind::kControl ? ChangedOn(r) : 1;
         }
     }
     if (changed.empty()) {
@@ -1882,11 +1909,13 @@ void SettingsScreen::DrawCategoryDetail(ImDrawList* dl, float x, float& y, float
         return;
     }
     PaintText(dl, At(x, y), kCaps(text::kBody), color::kChanged,
-              std::to_string(changed.size()) + " changed from default");
+              std::to_string(total) + " changed from default");
     y += 30;
     for (const Row* r : changed) {
         if (y > kBodyBottom - 28) break;
-        const std::string value = RowValue(*r);
+        const std::string value = r->kind == RowKind::kControl
+                                      ? std::to_string(ChangedOn(*r)) + " changed"
+                                      : RowValue(*r);
         const TextStyle style = kPlain(20);
         const float vw = std::min(TextWidth(style, value), Px(width * 0.45f));
         PaintText(dl, ImVec2(At(x + width, 0).x - vw, At(0, y + 5).y), style, color::kText, value, Px(width * 0.45f));
@@ -1938,9 +1967,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             break;
         case Control::kLowestDelay: {
             const double hz = DisplayRefreshRate(host_.native_window ? host_.native_window() : nullptr);
-            about = "Sets the rows above for the least delay this display allows: a frame rate cap of " +
+            about = "Changes settings for the least delay this display allows: Frame rate cap to " +
                     LowestLatencyCap(hz) +
-                    (LowestLatencyPacingOff(hz) ? ", with smooth frame pacing off." : ".") +
+                    (LowestLatencyPacingOff(hz) ? ", and Smooth frame pacing, in Advanced, off." : ".") +
                     " If the FPS counter's game rate falls short of the cap, lower it.";
             break;
         }
@@ -1983,9 +2012,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kCloneHeroSongs: about = content_import_.CloneHeroAbout(); break;
         case Control::kCloneHeroPause: about = content_import_.CloneHeroPauseAbout(); break;
         case Control::kCloneHeroRebuild: about = content_import_.CloneHeroRebuildAbout(); break;
-        case Control::kSdkSettings:
-            about = "The SDK's own settings, the key binds too, on a page of their own after a warning. "
-                    "They save as these do: only what you change.";
+        case Control::kPage:
+            if (const SettingsPage* page = FindSettingsPage(Category(row.index))) about = page->about;
             break;
         case Control::kLightsDevice: about = "Which Stage Kit the rows below test. All kits tests every one."; break;
         case Control::kLightsCheck: about = "Lights each colour in turn, then turns them off."; break;
@@ -2107,7 +2135,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             }
         } else if (!s.paired) {
             note("No request bots found yet. band3 looks while this page shows; one it can't find can be "
-                 "typed in as the Bot address.",
+                 "typed in as Request bot's address.",
                  color::kMuted);
         }
     }
@@ -2419,6 +2447,7 @@ void SettingsScreen::DrawDrop(ImDrawList* dl) {
 void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
     const Row* row = SelectedRow();
     std::vector<HelpItem> items;
+    const std::string back_to_parent = "Back to " + std::string(CategoryName(ParentOf(category_)));
     if (box_) {
         items = {{HelpButton::kA, "Select"}};
         if (box_->cancel >= 0) items.push_back({HelpButton::kB, "Back"});
@@ -2431,7 +2460,7 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
         items = {{HelpButton::kB, "Cancel"}};
     } else if (focus_ == Focus::kCategories && !search_) {
         items = {{HelpButton::kA, "Open"},
-                 {HelpButton::kB, category_ == Category::kSdk     ? std::string("Back to Advanced")
+                 {HelpButton::kB, FindSettingsPage(category_)     ? back_to_parent
                                   : host_.where == Where::kInGame ? std::string("Back to pause")
                                   : host_.back_label                ? host_.back_label()
                                                                     : std::string("Back to menu")},
@@ -2441,7 +2470,7 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                           !undo_.empty();
         items = {{HelpButton::kA, "Change"},
                  {HelpButton::kB, search_                         ? "Close search"
-                                  : category_ == Category::kSdk ? "Back to Advanced"
+                                  : FindSettingsPage(category_) ? back_to_parent
                                                                 : "Back"},
                  {HelpButton::kY, undo ? "Undo" : "Reset"},
                  {HelpButton::kX, search_ ? "Type more" : "Search"}};

@@ -150,7 +150,7 @@ bool StartGoCentral() {
         band3::notices::Post({.key = "gocentral off",
                               .title = "GoCentral: not signed in",
                               .line = "No GoCentral server is set. Type one in under Settings > Online > "
-                                      "GoCentral, then restart band3."});
+                                      "GoCentral server, then restart band3."});
         return false;
     }
     g_gocentral_server = GuestCopy(address);
