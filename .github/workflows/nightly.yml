@@ -1,7 +1,9 @@
 # Builds a commit's zip for Linux and Windows, then makes a release of both,
 # tagged nightly-<date>-<commit> and marked the latest, keeping the 10 newest
 # nightlies to roll back to (tools/publish_nightly.py --release). Nothing is
-# published unless both build.
+# published unless both build, nor by a run started on a branch other than main
+# (publish_nightly.py --dispatch <commit> --ref <branch>), which only tests the
+# build; its zips are the run's artifacts.
 #
 # Untested builds (the untested job) go on the same release when they build,
 # called untested there and in their README, and never hold it back: 64-bit
@@ -43,12 +45,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   REXGLUE_SDK_TAG: v0.16.1
   REXGLUE_SDK_VERSION: 0.16.1
+  LLVM_VERSION: 22.1.8  # Windows' clang, the one the SDK's release is built with
   # Deluxe's default.xex as of 12ff022 ("Fix an exploitable security issue in the executables")
   XEX_URL: https://raw.githubusercontent.com/hmxmilohax/rock-band-3-deluxe/12ff02206ef64aceee0a6b35cf4a7f93c6ab0755/platform/xbox/default.xex
   XEX_SHA256: 6639ce25745505b598480499ca53b421fdec5604d813f5ee2c8152ecdad2a5ea
@@ -107,10 +110,7 @@ jobs:
           - os: ubuntu-24.04
             sdk: linux-amd64
             preset: linux-amd64-release
-          # windows-2022 for its Visual Studio 2022: windows-latest is now
-          # Visual Studio 2026, whose STL refuses the runner's clang (20; it
-          # asks for 22)
-          - os: windows-2022
+          - os: windows-latest
             sdk: win-amd64
             preset: win-amd64-release
     runs-on: ${{ matrix.os }}
@@ -156,18 +156,15 @@ jobs:
             ln -s "$(cd "$(dirname "$config")/../../.." && pwd)" .rexglue-sdk
           fi
 
+      # clang 20 or later and lld, which the SDK asks for on Linux, and GCC 13's
+      # C++ library, the one its release is built with (its CMake config picks
+      # it over the runner's newer ones); libvulkan-dev for Vulkan's headers
+      # (src/Render/gpu_view.cpp)
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang libstdc++-14-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
-
-      # v0.10.1's Linux runtime leaked every XAM task's thread, which a patched
-      # librexruntime.so fixed (tools/linux/rexglue-sdk-thread-release.patch);
-      # v0.11 splits the runtime into modules and its PosixCondition joins or
-      # detaches its thread, so the release's libraries are used as they are.
-      # rexglue-sdk-present-device-lost.patch isn't needed either: v0.16.1's
-      # Vulkan presenter reports a device lost at submission
+          sudo apt-get install -y ninja-build clang-20 lld-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
@@ -177,12 +174,52 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      # the runner's LLVM, ahead of anything the MSVC environment put on PATH
-      - name: Put LLVM first (Windows)
+      # the SDK's own Windows toolchain (its setup-toolchain action), ahead of
+      # the runner's clang and anything the MSVC environment put on PATH: the
+      # SDK asks for clang 22 on Windows, as Visual Studio 2026's STL does
+      - name: Install LLVM (Windows)
         if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
-          "/c/Program Files/LLVM/bin/clang++" --version
+          $installer = "$env:RUNNER_TEMP\LLVM.exe"
+          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          if ($LASTEXITCODE -ne 0) { throw "couldn't download LLVM $env:LLVM_VERSION" }
+          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\Program Files\LLVM" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the LLVM installer failed with exit code $($install.ExitCode)" }
+          'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & 'C:\Program Files\LLVM\bin\clang++.exe' --version
+
+      # rexfilesystem with band3's patch (tools/sdk/patches), which mounts big
+      # song packages without reading all of them first: built from the SDK's
+      # source at the same tag, in place of the release's. Kept by tag, patch
+      # and compiler.
+      - name: Cache patched SDK module
+        id: module-cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-module
+          key: rexfilesystem-${{ env.REXGLUE_SDK_TAG }}-${{ matrix.sdk }}-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/sdk/build_patched_sdk.py', 'tools/sdk/patches/*.patch') }}
+
+      # with what the SDK's configure looks for on Linux (its setup-toolchain
+      # action), though only the one module is built
+      - name: Build patched SDK module
+        if: steps.module-cache.outputs.cache-hit != 'true'
+        run: |
+          py=python; dir=bin; name=rexfilesystem.dll
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y libgtk-3-dev libx11-xcb-dev libxss-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev libpulse-dev
+            py=python3; dir=lib; name=librexfilesystem.so
+            export CC=clang-20 CXX=clang++-20
+          fi
+          $py tools/sdk/build_patched_sdk.py --src "$RUNNER_TEMP/rexglue-sdk"
+          mkdir -p ".ci-module/$dir"
+          cp ".rexglue-sdk/$dir/$name" ".ci-module/$dir/"
+
+      # into the SDK, so the build copies it beside band3
+      - name: Use patched SDK module
+        run: |
+          cp .ci-module/*/* ".rexglue-sdk/$(ls .ci-module)/"
+          ls -l .ci-module/*
 
       - name: Fetch default.xex
         run: |
@@ -211,6 +248,9 @@ jobs:
                 -DBAND3_UPDATE_BUILD=${{ matrix.preset }}
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
                 -DBAND3_REQUIRE_PIPEWIRE=ON)
+          if [ "$RUNNER_OS" = Linux ]; then
+            args+=(-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20)
+          fi
           if [ "$RUNNER_OS" = Windows ]; then
             libs="-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames"
             args+=("-DCMAKE_CXX_STANDARD_LIBRARIES=$libs" "-DCMAKE_C_STANDARD_LIBRARIES=$libs")
@@ -258,7 +298,7 @@ jobs:
   # UNTESTED). A failure here doesn't fail the run or stop the release.
   # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
   # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py), with the
-  # SDK runtime patched as the build job's x64 one is, also cross-compiled.
+  # SDK's rexfilesystem patched as the build job's is, also cross-compiled.
   untested:
     name: Build untested (${{ matrix.preset }})
     needs: plan
@@ -324,7 +364,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang lld pkg-config python3-zstandard
+          sudo apt-get install -y ninja-build clang-20 lld-20 pkg-config python3-zstandard
 
       - name: Cache arm64 sysroot (Linux cross)
         if: runner.os == 'Linux'
@@ -338,49 +378,30 @@ jobs:
         if: runner.os == 'Linux' && steps.sysroot-cache.outputs.cache-hit != 'true'
         run: python3 tools/arm64_sysroot.py out/arm64/sysroot --cache "$RUNNER_TEMP/debs"
 
-      # The build job's thread-release patch (tools/linux/), on the SDK's
-      # source at the same tag, cross-compiled with the toolchain file against
-      # the sysroot, which has SDL's dependencies too; its library takes the
-      # zip's place. Kept by tag, patch, sysroot and toolchain.
-      - name: Cache patched SDK runtime (Linux cross)
+      # the build job's patched module, cross-compiled against the sysroot with
+      # the toolchain file. Kept by tag, patch, sysroot and toolchain.
+      - name: Cache patched SDK module (Linux cross)
         if: runner.os == 'Linux'
-        id: runtime-cache
+        id: module-cache
         uses: actions/cache@v4
         with:
-          path: .ci-runtime
-          key: rexruntime-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/linux/rexglue-sdk-thread-release.patch', 'tools/linux/rexglue-sdk-present-device-lost.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
+          path: .ci-module
+          key: rexfilesystem-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/sdk/build_patched_sdk.py', 'tools/sdk/patches/*.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
 
-      # clang 19 or later for the SDK's std::expected; the host's
-      # wayland-scanner (libwayland-bin) for SDL's Wayland driver, which SDL
-      # otherwise leaves out quietly, so it's checked for
-      - name: Build patched SDK runtime (Linux cross)
-        if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
+      - name: Build patched SDK module (Linux cross)
+        if: runner.os == 'Linux' && steps.module-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get install -y clang-20 libwayland-bin
-          sdk="$RUNNER_TEMP/rexglue-sdk"
-          build="$sdk/out/build/linux-arm64-cross"
-          git clone -q --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git "$sdk"
-          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-thread-release.patch"
-          git -C "$sdk" apply "$PWD/tools/linux/rexglue-sdk-present-device-lost.patch"
-          cmake -G Ninja -S "$sdk" -B "$build" \
-                -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/aarch64-linux-gnu.cmake" \
-                -DBAND3_SYSROOT="$PWD/out/arm64/sysroot" \
-                -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 \
-                -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 \
-                -DCMAKE_C_FLAGS=-march=armv8-a -DCMAKE_CXX_FLAGS=-march=armv8-a
-          config=$(find "$build" -name SDL_build_config.h | head -n 1)
-          grep -q "^#define SDL_VIDEO_DRIVER_WAYLAND 1" "$config" ||
-            { echo "SDL left out its Wayland driver: see the configure output"; exit 1; }
-          cmake --build "$build" --target rexruntime --parallel
-          mkdir -p .ci-runtime
-          cp "$sdk/out/linux-arm64/librexruntime.so" .ci-runtime/
+          CC=clang-20 CXX=clang++-20 python3 tools/sdk/build_patched_sdk.py \
+            --platform linux-arm64 --sdk out/arm64/sdk/linux-arm64 --src "$RUNNER_TEMP/rexglue-sdk"
+          mkdir -p .ci-module
+          cp out/arm64/sdk/linux-arm64/lib/librexfilesystem.so .ci-module/
 
       # into the target's SDK, so the build copies it beside band3
-      - name: Use patched SDK runtime (Linux cross)
+      - name: Use patched SDK module (Linux cross)
         if: runner.os == 'Linux'
         run: |
-          cp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
-          cmp .ci-runtime/librexruntime.so out/arm64/sdk/linux-arm64/lib/librexruntime.so
+          cp .ci-module/librexfilesystem.so out/arm64/sdk/linux-arm64/lib/
+          ls -l .ci-module
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
@@ -402,7 +423,11 @@ jobs:
           BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
           BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
         run: |
-          cmake --preset=${{ matrix.preset }} -DBAND3_UPDATE_BUILD=${{ matrix.preset }} \
+          compilers=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            compilers=(-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20)
+          fi
+          cmake --preset=${{ matrix.preset }} -DBAND3_UPDATE_BUILD=${{ matrix.preset }} "${compilers[@]}" \
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
                 -DBAND3_REQUIRE_PIPEWIRE=ON
 
@@ -435,11 +460,12 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
-  # waits for the untested builds, but needs only the build job's
+  # waits for the untested builds, but needs only the build job's; a run on
+  # another branch than main tests the build and publishes nothing
   publish:
     name: Publish
     needs: [plan, build, untested]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -71,6 +71,16 @@ else()
 endif()
 
 rexglue_setup_target(band3)
+# band3_register.cpp is one function of a call per recompiled function, 69,000
+# lines, run once at startup. LLVM's ARM code generator takes minutes over it at
+# any -O (instruction selection, or at -O0 GlobalISel's localizer); -O0 with the
+# older selector takes seconds. Other options than the precompiled header's, so
+# without it. After rexglue_setup_target, which clears these files' options.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/generated/band3_register.cpp
+        PROPERTIES COMPILE_OPTIONS "-O0;-fno-global-isel"
+        SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 # the CPU check (src/cpu_check.h) runs on processors without the presets'
 # x86-64-v3, so it's compiled for plain x86-64: the last -march wins, and

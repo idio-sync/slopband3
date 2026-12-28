@@ -33,11 +33,11 @@ COMPONENTS = ["main", "universe"]
 
 # What ci.yml installs for the Linux build, plus the toolchain's C/C++ runtime.
 ROOTS = [
-    "libc6-dev", "libgcc-14-dev", "libstdc++-14-dev", "linux-libc-dev",
+    "libc6-dev", "libgcc-13-dev", "libstdc++-13-dev", "linux-libc-dev",
     "libxcb1-dev", "libx11-dev", "libwayland-dev", "libasound2-dev",
     "libcurl4-openssl-dev", "libavformat-dev", "libavcodec-dev", "libavutil-dev",
-    "libswscale-dev", "libpipewire-0.3-dev",
-    # and what nightly.yml's patched SDK runtime build installs (SDL3 and the
+    "libswscale-dev", "libpipewire-0.3-dev", "libvulkan-dev",
+    # and what nightly.yml's patched SDK module build installs (SDL3 and the
     # SDK's file dialogs)
     "libgtk-3-dev", "libx11-xcb-dev", "libxss-dev", "wayland-protocols",
     "libxkbcommon-dev", "libdecor-0-dev", "libpulse-dev",
@@ -49,8 +49,8 @@ ROOTS = [
 SKIP = re.compile(
     r"^(perl.*|python3.*|debconf.*|dpkg.*|coreutils|bash|dash|init-system-helpers|adduser|"
     r"passwd|systemd.*|sensible-utils|tzdata|base-files|base-passwd|libpam.*|login|"
-    r"mount|util-linux|ucf|gcc-14-base|install-info|readline-common|lsb-base|"
-    r"libc-dev-bin|rpcsvc-proto|binutils.*|cpp.*|gcc(-14)?|g\+\+.*|pkgconf.*|pkg-config|"
+    r"mount|util-linux|ucf|gcc-1[34]-base|install-info|readline-common|lsb-base|"
+    r"libc-dev-bin|rpcsvc-proto|binutils.*|cpp.*|gcc(-1[34])?|g\+\+.*|pkgconf.*|pkg-config|"
     r"libpipewire-0\.3-modules|pipewire.*|wireplumber.*|alsa-ucm-conf|alsa-topology-conf|"
     r"libgl1-mesa-dri|mesa-.*|ocl-icd.*|fontconfig-config|fonts-.*|libdrm-common|"
     r"libwayland-bin|xkb-data|x11-common|xorg-sgml-doctools|"

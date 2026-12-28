@@ -241,10 +241,10 @@ def release(gh, commit, zips):
         print(f"removed {r['tag_name']}")
 
 
-def dispatch(gh, commit):
+def dispatch(gh, commit, ref):
     full = full_commit(commit)
     gh.api("POST", f"/actions/workflows/{WORKFLOW}/dispatches",
-           {"ref": "main", "inputs": {"commit": full}})
+           {"ref": ref, "inputs": {"commit": full}})
     print(f"started {WORKFLOW} for {full[:7]}: https://github.com/{gh.repo}/actions/workflows/{WORKFLOW}")
 
 
@@ -259,13 +259,15 @@ def main(argv):
                       help="make a nightly release at COMMIT of the zips, pruning old ones")
     mode.add_argument("--notes", metavar="COMMIT",
                       help="print the notes a release at COMMIT would have, making nothing")
+    p.add_argument("--ref", default="main",
+                   help="--dispatch: the branch whose workflow runs; only main's publishes")
     p.add_argument("zips", nargs="*", help="--release: a zip from tools/package.py per build")
     args = p.parse_args(argv)
     if bool(args.zips) != bool(args.release):
         p.error("zips go with --release, and only with it")
     gh = GitHub()
     if args.dispatch:
-        dispatch(gh, args.dispatch)
+        dispatch(gh, args.dispatch, args.ref)
     elif args.published:
         return 0 if published(gh, args.published) else 1
     elif args.notes:

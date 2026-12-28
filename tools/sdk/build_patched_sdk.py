@@ -12,9 +12,7 @@ change (docs/port/rexglue-0.11.md, "After E: the untested items"):
 What it does, each step skipped when already done:
   1. clones rexglue-sdk at the tag, with its submodules, into out/sdk-src-<tag>
   2. applies the patches
-  3. configures the SDK with its own preset (clang, Ninja Multi-Config); the
-     SDK's configure wants vk_mem_alloc.h, which a Vulkan SDK install may
-     lack, so a pinned copy is fetched into out/sdk-deps when it does
+  3. configures the SDK with its own preset (clang, Ninja Multi-Config)
   4. builds the patched modules (Release) and, with --test, the SDK's unit
      tests, running the container tests
   5. copies each module over the release's in the SDK folder (.rexglue-sdk by
@@ -26,10 +24,15 @@ developer prompt with LLVM's clang and ninja on PATH), from the repository root:
 
   python tools/sdk/build_patched_sdk.py [--test] [--sdk .rexglue-sdk] [--ninja C:/ninja.exe]
 
-Needs git, CMake 3.28+, clang, ninja, and a Vulkan SDK (1.4.313+, which the
-SDK's configure checks for even though the patched module doesn't use it).
-Linux follows the same steps with the linux-amd64 preset and lib/*.so; it hasn't
-been run there yet.
+Needs git, CMake 3.28+, ninja and clang: 22 or newer on Windows, 20 or newer and
+lld on Linux, where the C++ library has to be GCC 13's, as the release's is
+(g++-13, which it picks over a newer one). CC and CXX name other compilers than
+clang and clang++. ARM Linux is cross-compiled from any host against
+tools/arm64_sysroot.py's sysroot, into the ARM SDK:
+
+  python tools/sdk/build_patched_sdk.py --platform linux-arm64 --sdk out/arm64/sdk/linux-arm64
+
+.github/workflows/nightly.yml runs it for each platform it builds.
 """
 
 import argparse
@@ -39,17 +42,17 @@ import platform
 import shutil
 import subprocess
 import sys
-import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TAG = "v0.16.1"
 SDK_URL = "https://github.com/rexglue/rexglue-sdk.git"
 PATCHES = ["tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch"]
 MODULES = ["rexfilesystem"]
-VMA_URL = ("https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/"
-           "v3.2.1/include/vk_mem_alloc.h")
 WINDOWS = platform.system() == "Windows"
-PRESET = "win-amd64" if WINDOWS else "linux-amd64"
+HOST_PLATFORM = "win-amd64" if WINDOWS else "linux-amd64"
+# the release's C++ library on Linux; clang otherwise takes the newest installed
+GCC_13 = "/usr/lib/gcc/x86_64-linux-gnu/13"
+TOOLCHAIN = "cmake/toolchains/aarch64-linux-gnu.cmake"
 
 
 def run(cmd, cwd=None):
@@ -82,56 +85,54 @@ def apply_patches(src):
         run(["git", "apply", path], cwd=src)
 
 
-def vma_include():
-    """A folder holding vk_mem_alloc.h: the Vulkan SDK's, or a pinned copy."""
-    vulkan = os.environ.get("VULKAN_SDK", "")
-    for sub in ("Include", "include", os.path.join("Include", "vma"), os.path.join("include", "vma")):
-        if vulkan and os.path.isfile(os.path.join(vulkan, sub, "vk_mem_alloc.h")):
-            return None  # the SDK's configure finds it on its own
-    folder = os.path.join(REPO, "out", "sdk-deps", "vma")
-    header = os.path.join(folder, "vk_mem_alloc.h")
-    if not os.path.isfile(header):
-        os.makedirs(folder, exist_ok=True)
-        print(f"fetching {VMA_URL}")
-        urllib.request.urlretrieve(VMA_URL, header)
-    return folder.replace("\\", "/")
-
-
-def configure(src, build, ninja):
-    if os.path.isfile(os.path.join(build, "CMakeCache.txt")):
-        return
+def configure(src, build, target, ninja, tests):
     # newer clang (23) warns on code the SDK's CI clang accepts, and the SDK
     # builds with -Werror: that one warning stays a warning
-    flags = "-march=x86-64-v2 -Wno-error=unused-but-set-global"
-    cmd = ["cmake", "--preset", PRESET, "-DREXGLUE_BUILD_TESTS=ON", f"-DCMAKE_CXX_FLAGS={flags}"]
+    lenient = "-Wno-error=unused-but-set-global -Wno-unknown-warning-option"
+    tests_on = "ON" if tests else "OFF"
+    if target == "linux-arm64":
+        # what the SDK's linux-arm64 preset sets, which only takes a Linux host
+        sysroot = os.path.join(REPO, "out", "arm64", "sysroot").replace("\\", "/")
+        cmd = ["cmake", "-S", ".", "-B", build, "-G", "Ninja Multi-Config",
+               f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(REPO, TOOLCHAIN)}", f"-DBAND3_SYSROOT={sysroot}",
+               "-DCMAKE_CONFIGURATION_TYPES=Release", "-DCMAKE_C_FLAGS=-march=armv8-a",
+               f'-DCMAKE_CXX_FLAGS=-march=armv8-a --target=aarch64-linux-gnu "--sysroot={sysroot}" {lenient}']
+    else:
+        cmd = ["cmake", "--preset", target, f"-DCMAKE_CXX_FLAGS=-march=x86-64-v2 {lenient}"]
+        if target == "linux-amd64" and os.path.isdir(GCC_13):
+            cmd.append(f"-DREXGLUE_GCC_INSTALL_DIR={GCC_13}")
+    cmd.append(f"-DREXGLUE_BUILD_TESTS={tests_on}")
+    for name, variable in (("CMAKE_C_COMPILER", "CC"), ("CMAKE_CXX_COMPILER", "CXX")):
+        if os.environ.get(variable):
+            cmd.append(f"-D{name}={os.environ[variable]}")
     if ninja:
         cmd.append(f"-DCMAKE_MAKE_PROGRAM={ninja}")
-    vma = vma_include()
-    if vma:
-        cmd.append(f"-DREXGLUE_VMA_INCLUDE_DIR={vma}")
     run(cmd, cwd=src)
 
 
-def module_file(name):
-    return f"{name}.dll" if WINDOWS else f"lib{name}.so"
+def module_file(name, target):
+    return f"{name}.dll" if target.startswith("win") else f"lib{name}.so"
 
 
-def install(src, sdk):
-    out = os.path.join(src, "out", PRESET, "Release")
-    target_dir = os.path.join(sdk, "bin" if WINDOWS else "lib")
+def built_file(src, name, target):
+    return os.path.join(src, "out", target, "Release", module_file(name, target))
+
+
+def install(src, sdk, target):
+    target_dir = os.path.join(sdk, "bin" if target.startswith("win") else "lib")
     for name in MODULES:
-        built = os.path.join(out, module_file(name))
-        target = os.path.join(target_dir, module_file(name))
-        backup = f"{target}.{TAG}-release"
+        built = built_file(src, name, target)
+        release = os.path.join(target_dir, module_file(name, target))
+        backup = f"{release}.{TAG}-release"
         if not os.path.isfile(built):
             sys.exit(f"{built} wasn't built")
-        if not os.path.isfile(target):
-            sys.exit(f"{target} isn't in the SDK folder: is --sdk the ReXGlue SDK?")
+        if not os.path.isfile(release):
+            sys.exit(f"{release} isn't in the SDK folder: is --sdk the ReXGlue SDK?")
         if not os.path.isfile(backup):
-            shutil.copy2(target, backup)
-            print(f"kept the release's {module_file(name)} as {backup}")
-        shutil.copy2(built, target)
-        print(f"{target}: patched build, sha256 {sha256(target)[:16]}")
+            shutil.copy2(release, backup)
+            print(f"kept the release's {module_file(name, target)} as {backup}")
+        shutil.copy2(built, release)
+        print(f"{release}: patched build, sha256 {sha256(release)[:16]}")
 
 
 def main():
@@ -142,19 +143,26 @@ def main():
                         help="where the SDK source goes")
     parser.add_argument("--ninja", default="C:/ninja.exe" if WINDOWS and os.path.isfile("C:/ninja.exe") else "",
                         help="ninja to build with, when it isn't the one on PATH")
+    parser.add_argument("--platform", choices=["win-amd64", "linux-amd64", "linux-arm64"], default=HOST_PLATFORM,
+                        help="the SDK package to build for; linux-arm64 is cross-compiled")
     parser.add_argument("--test", action="store_true", help="build and run the SDK's container tests too")
     args = parser.parse_args()
 
+    if args.platform != "linux-arm64" and args.platform != HOST_PLATFORM:
+        parser.error(f"{args.platform} is built on {args.platform.split('-')[0]}")
+    if args.test and args.platform == "linux-arm64":
+        parser.error("--test runs the SDK's tests, which a cross-compiled build can't here")
+    args.src = os.path.abspath(args.src)
     clone(args.src)
     apply_patches(args.src)
-    build = os.path.join(args.src, "out", "build", PRESET)
-    configure(args.src, build, args.ninja)
+    build = os.path.join(args.src, "out", "build", args.platform)
+    configure(args.src, build, args.platform, args.ninja, args.test)
     targets = MODULES + (["unit_tests"] if args.test else [])
     run(["cmake", "--build", build, "--config", "Release", "--target", *targets], cwd=args.src)
     if args.test:
-        exe = os.path.join(args.src, "out", PRESET, "Release", "unit_tests" + (".exe" if WINDOWS else ""))
+        exe = os.path.join(args.src, "out", args.platform, "Release", "unit_tests" + (".exe" if WINDOWS else ""))
         run([exe, "[container],[filesystem],[content]"], cwd=os.path.join(build, "tests", "unit"))
-    install(args.src, args.sdk)
+    install(args.src, args.sdk, args.platform)
 
 
 if __name__ == "__main__":

@@ -5,23 +5,19 @@
 - [rexglue-sdk v0.16.1](https://github.com/rexglue/rexglue-sdk/releases/tag/v0.16.1). Unpack
   the zip for your platform and put the folder inside it (`win-amd64`, `linux-amd64`, ...) at
   `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
-  `.rexglue-sdk/include/rex/version.h` exists. (v0.10.1 needed a patched Linux runtime,
-  `tools/linux/rexglue-sdk-thread-release.patch`, for a thread-stack leak; v0.11 split the
-  runtime into modules and its threads are joined or detached, so the release is used as it is.
-  `rexglue-sdk-present-device-lost.patch` isn't needed either: v0.16.1's Vulkan presenter reports
-  a device lost while submitting.)
+  `.rexglue-sdk/include/rex/version.h` exists.
   One module is replaced by a patched build of the same release's source until upstream has
   the change: `rexfilesystem`, whose STFS reader read every hash table of a package as it
   mounted it, so a folder of large DLC packs on a network share or a hard disk took minutes
   to mount (`tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch`, described in the `.md`
   beside it). After unpacking the SDK, from the repository root and in the environment you
   build band3 in (on Windows a Visual Studio x64 developer prompt with LLVM's clang and ninja
-  on PATH, plus what the SDK's own build needs: clang 22 or newer on Windows, and a Vulkan SDK
-  1.4.313 or newer, which its configure looks for):
+  on PATH; the SDK's own build needs clang 22 or newer on Windows, and clang 20 or newer, lld
+  and g++-13 on Linux):
   `python tools/sdk/build_patched_sdk.py` clones the SDK's source into `out/sdk-src-v0.16.1`, applies
   the patch, builds the module and puts it in `.rexglue-sdk` (keeping the release's file
   beside it); `--test` also runs the SDK's container tests. Without it band3 still builds
-  and runs, with the slow mounts. It hasn't been run on Linux yet.
+  and runs, with the slow mounts. The nightly does this for each platform.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
 - A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
@@ -34,16 +30,17 @@
     videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build
     (rebuilt by `tools/build_ffmpeg.sh` in MSYS2's MinGW64 shell). `-DBAND3_FFMPEG_ROOT=<folder>`
     uses another; `-DBAND3_FFMPEG=OFF` leaves it out.
-  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang libasound2-dev
-    libcurl4-openssl-dev libpipewire-0.3-dev`. ALSA is for MIDI drum kits, libcurl for
+  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang-20 lld-20 g++-13
+    libasound2-dev libcurl4-openssl-dev libpipewire-0.3-dev libvulkan-dev`. The SDK asks for
+    clang 20 or newer, lld and GCC 13's C++ library, and picks GCC 13's over a newer one that's
+    installed too. libvulkan-dev is for Vulkan's headers. ALSA is for MIDI drum kits, libcurl for
     [RhythmVerse](integrations.md#rhythmverse) and PipeWire's headers for `pipewire_audio`
     (band3 opens PipeWire's library itself, so it still starts without it); band3 builds
     without them, minus those features. FFmpeg for music videos comes with the source in `deps/`, as on Windows
     (rebuilt by `tools/build_ffmpeg_linux.sh`), since distributions ship different FFmpeg
     versions and band3 runs only with the one it was built with; without the zip, it builds
     against the system's (`pkg-config libavformat-dev libavcodec-dev libavutil-dev
-    libswscale-dev`). It needs GCC 13's libstdc++ or later (Ubuntu 24.04
-    has it), for `std::format` and `std::byteswap`.
+    libswscale-dev`).
 - projectM, which plays MilkDrop presets for the [visualizer](settings.md#milkdrop-presets),
   comes with the source in `deps/` for Windows and Linux (LGPL, built from a pinned commit of
   projectM's master by `tools/build_projectm.sh`, which also cross-builds the Windows DLL from
@@ -81,7 +78,7 @@ saying so.
 
 ```
 rexglue codegen band3_manifest.toml
-cmake --preset=linux-amd64-release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --preset=linux-amd64-release -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20
 ninja -C out/build/linux-amd64-release
 ```
 
@@ -111,13 +108,10 @@ Windows, `/bin`, `/sbin` and `/lib/aarch64-linux-gnu` in it are junctions:
 remove them with `rmdir` before deleting the folder. The build uses the
 system's FFmpeg at run time, not band3's x86-64 one.
 
-The SDK zip's runtime leaks a thread for every XAM task on Linux, and its Vulkan
-presenter never reports a device lost at submission. The nightly replaces it with one
-built from the SDK's source with `tools/linux/rexglue-sdk-thread-release.patch` and
-`tools/linux/rexglue-sdk-present-device-lost.patch`, cross-compiled the same way (the
-toolchain file and `-DBAND3_SYSROOT=...`, target `rexruntime`); see the untested
-job in `.github/workflows/nightly.yml`. SDL leaves out its Wayland driver unless
-the host has `wayland-scanner`.
+The sysroot has GCC 13's C++ library, the one the SDK is built with; the SDK refuses any
+other. Its patched `rexfilesystem` (above) is cross-compiled too, after the sysroot and the SDK
+are in place, and goes into the ARM SDK:
+`python tools/sdk/build_patched_sdk.py --platform linux-arm64 --sdk out/arm64/sdk/linux-arm64`.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets

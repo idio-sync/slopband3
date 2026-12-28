@@ -36,6 +36,10 @@ endif()
 set(CMAKE_C_COMPILER_TARGET aarch64-linux-gnu)
 set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-gnu)
 set(CMAKE_ASM_COMPILER_TARGET aarch64-linux-gnu)
+# also in the flags: the SDK (rexglue_stdlib.cmake) runs the compiler with
+# CMAKE_CXX_FLAGS alone to see which C++ library it uses, and refuses to
+# configure on any but the one its package was built with (GCC 13's)
+set(CMAKE_CXX_FLAGS_INIT "--target=aarch64-linux-gnu \"--sysroot=${BAND3_SYSROOT}\"")
 set(CMAKE_LINKER_TYPE LLD)
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")

@@ -17,8 +17,7 @@
 #include <dlfcn.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
-#include <rex/audio/flags.h>
-#include <rex/logging.h>
+#include <rex/logging/logger.h>
 #include "master_volume.h"
 #include "mic_fx.h"
 #include "src/settings.h"
@@ -246,7 +245,7 @@ void OnOutputProcess(void* data) {
         }
     }
 
-    if (REXCVAR_GET(audio_mute)) std::fill(dst, dst + n * 2, 0.0f);
+    if (rex::cvar::Query<bool>("audio_mute")) std::fill(dst, dst + n * 2, 0.0f);
     d.chunk->offset = 0;
     d.chunk->stride = kStride;
     d.chunk->size = n * kStride;

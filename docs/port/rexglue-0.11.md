@@ -1560,3 +1560,25 @@ of 45 s each, over Remote Desktop: both hold 120 fps. The native renderer takes 
 port and 1.40 on main, slower in all three pairs; GPU time a pass is within 0.02 ms. Hitches (3-77 on the
 port, 6-34 on main) and game-thread time (2.49-3.20 ms, 2.29-2.94) vary too much between runs to tell.
 Pacing on a real display wasn't measured.
+
+## The nightly and Linux on v0.16.1 (2026-12-28)
+
+- Compilers: Clang 22 on Windows, Clang 20 with lld and GCC 13's libstdc++ on Linux, which is what the
+  SDK's packages are built with; its CMake config refuses others. nightly.yml, ci.yml and
+  docs/building.md have them.
+- Each platform builds the patched `rexfilesystem` module (tools/sdk/build_patched_sdk.py --platform) and
+  puts it over the released SDK's, cached by the patch.
+- The old SDK's Linux workarounds are gone: src/{heap,memory,renderdoc,timer_queue,wait_multiple}_posix.cpp
+  and the two patches in tools/linux. v0.16.1 fixes timers, waits, /proc/self/maps and RenderDoc itself.
+  Lost with them: the faster heap search, about 40 ms per 28 s on a Deck, and its `fast_heap_search`
+  settings.
+- ARM: band3_register.cpp is compiled at -O0 with the older instruction selector; at -O3 it took minutes.
+- tests/launcher_settings_test.cpp was missing `<algorithm>`, which failed the Linux unit tests in CI (on
+  main too).
+- Only main's nightly publishes. `tools/publish_nightly.py --dispatch <commit> --ref <branch>` builds
+  another branch's.
+
+The ARM build compiles and links on Windows against the sysroot. It hasn't been run.
+
+Still missing on Linux: the native renderer's picture isn't presented (D3D12 and Win32 only), and
+PipeWire playback isn't connected, so sound goes through SDL.
