@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <system_error>
+#include <thread>
 #include "src/Net/sha256.h"
 #include "src/Net/zip_reader.h"
 #include "src/Video/child_process.h"
@@ -390,6 +392,17 @@ std::string VerifyArchive(const fs::path& archive_path,
     return {};
 }
 
+std::error_code MoveIntoPlace(const fs::path& from, const fs::path& to, std::chrono::milliseconds patience) {
+    constexpr std::chrono::milliseconds kWait{100};
+    const auto until = std::chrono::steady_clock::now() + patience;
+    std::error_code ec;
+    for (;;) {
+        fs::rename(from, to, ec);
+        if (!ec || std::chrono::steady_clock::now() >= until) return ec;
+        std::this_thread::sleep_for(kWait);
+    }
+}
+
 std::string InstallRuntimeFromArchive(const fs::path& archive_path,
                                       const fs::path& user_data,
                                       const RuntimeArtifact& artifact,
@@ -462,10 +475,9 @@ std::string InstallRuntimeFromArchive(const fs::path& archive_path,
             return "Could not replace previous runtime folder: " + ec.message();
         }
     }
-    fs::rename(staging, final_dir, ec);
-    if (ec) {
+    if (const std::error_code moved = MoveIntoPlace(staging, final_dir)) {
         fs::remove_all(staging, ec);
-        return "Could not move unpacked runtime into place: " + ec.message();
+        return "Could not move unpacked runtime into place: " + moved.message();
     }
 
     PruneOldRuntimes(user_data, artifact.lock_hash);
