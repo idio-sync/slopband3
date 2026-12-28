@@ -1,0 +1,82 @@
+# Plays 20th Century Boy on autoplay and records the song mix (mix_drums and the rest): the
+# whole mix, each part alone, all of them at 0, and the whole mix again, 3 s of each as
+# songmix-<what>.wav beside the screenshots. All at 0 leaves only the crowd and the game's own
+# sounds; the log's "song mix:" line says how many channels each part has. Starts where
+# boot.b3t leaves Rock Band 3 Deluxe (on a fresh profile):
+#   python tools/band3ctl.py launch --fresh -- --autoplay=true
+#   python tools/band3ctl.py run tests/game/boot.b3t
+#   python tools/band3ctl.py run tests/game/song_mix.b3t
+
+# the welcome hint, whose first choice customizes the band; back out of that
+# to the main menu
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 1s
+set autoplay true
+set forced_venue arena_04
+# Play Now, Quickplay, Choose Songs
+press green
+sleep 1500ms
+press green
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+# past the 123 heading to 20th Century Boy
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+# Guitar, Expert
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+# past the song's loading
+sleep 5s
+# past the count-in, to where every part plays
+sleep 25s
+record_audio 3s songmix-all
+set mix_drums 0
+set mix_bass 0
+set mix_guitar 0
+set mix_keys 0
+set mix_vocals 0
+set mix_backing 0
+sleep 500ms
+record_audio 3s songmix-none
+set mix_drums 100
+sleep 300ms
+record_audio 3s songmix-drums
+set mix_drums 0
+set mix_bass 100
+sleep 300ms
+record_audio 3s songmix-bass
+set mix_bass 0
+set mix_guitar 100
+sleep 300ms
+record_audio 3s songmix-guitar
+set mix_guitar 0
+set mix_keys 100
+sleep 300ms
+record_audio 3s songmix-keys
+set mix_keys 0
+set mix_vocals 100
+sleep 300ms
+record_audio 3s songmix-vocals
+set mix_vocals 0
+set mix_backing 100
+sleep 300ms
+record_audio 3s songmix-backing
+set mix_backing 0
+set mix_drums 100
+set mix_bass 100
+set mix_guitar 100
+set mix_keys 100
+set mix_vocals 100
+set mix_backing 100
+sleep 300ms
+record_audio 3s songmix-again

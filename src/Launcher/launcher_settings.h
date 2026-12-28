@@ -49,6 +49,7 @@ enum class Category {
     // (SettingsPages), so not in Categories()
     kVr,
     kCrt,
+    kSongMix,
     kGamepadButtons,
     kKeyboardKeys,
     kDelays,
@@ -256,6 +257,8 @@ struct Setting {
     // set and saved by band3 itself, never by the settings (a song request
     // bot's pairing, song_requests.h): not shown, and Save leaves it as it is
     bool saved_by_band3 = false;
+    // a kIntSlider drawn as a bar with a knob, which the mouse drags
+    bool level_bar = false;
     // a warning about the choice, for the detail panel: what it costs the
     // game, where the row's label can't say it
     std::string_view note = {};

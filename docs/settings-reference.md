@@ -232,6 +232,26 @@ Behind Display's **CRT TV (MiSTer)**. Play on a CRT TV via a MiSTer running Groo
 | `usb_mic_devices`<br>Microphones | *(empty)* | text | Microphones to sing through, or part of their names, comma separated, one per mic slot (up to 3). Empty uses the system's default recording device *Applies at the next start.* |
 | `usb_mic_monitor`<br>Faster mic playback | `false` | `true`, `false` | band3 plays the microphones to the speakers itself, with the game's mic EQ and compressor at its mic volume, and the game adds only its reverb and overdrive echo: you hear yourself in roughly 30 ms instead of 80. The game's gentle pitch correction (Solo vocals) isn't heard |
 
+## Song mix
+
+Behind Audio's **Song mix**. How loud each part of a song's recording plays: drums, bass, guitar, keys, vocals, and backing.
+
+### Instruments
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `mix_drums`<br>Drums | `100` | `0` to `100` (%) | How loud a song's drums play, percent: 100 is the recording's own level, 0 is silent. On top of Rock Band 3's own volume settings |
+| `mix_bass`<br>Bass | `100` | `0` to `100` (%) | How loud a song's bass plays, percent, as mix_drums |
+| `mix_guitar`<br>Guitar | `100` | `0` to `100` (%) | How loud a song's guitar plays, percent, as mix_drums |
+| `mix_keys`<br>Keys | `100` | `0` to `100` (%) | How loud a song's keys play, percent, as mix_drums. Only in songs with a keys part |
+
+### Everything else
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `mix_vocals`<br>Vocals | `100` | `0` to `100` (%) | How loud a song's recorded singer is, percent, as mix_drums. Not the players' mics |
+| `mix_backing`<br>Backing | `100` | `0` to `100` (%) | How loud the rest of a song's recording plays, percent, as mix_drums: whatever isn't one of the other parts, which in a song with a single full mix is the whole song |
+
 ## Controllers
 
 ### Instruments

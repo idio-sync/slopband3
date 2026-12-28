@@ -853,6 +853,28 @@ constexpr Setting kSettings[] = {
      .about = "Uses PC microphones (USB mics, headsets, audio interfaces) as console USB mics, "
               "configured in Audio > Microphones. Leave on unless troubleshooting."},
 
+    // Song mix
+    {.cvar = "mix_drums", .category = kSongMix, .section = "Instruments", .label = "Drums",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "The drums on the recording."},
+    {.cvar = "mix_bass", .category = kSongMix, .section = "Instruments", .label = "Bass",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "The bass on the recording."},
+    {.cvar = "mix_guitar", .category = kSongMix, .section = "Instruments", .label = "Guitar",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "The guitar on the recording."},
+    {.cvar = "mix_keys", .category = kSongMix, .section = "Instruments", .label = "Keys",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "The keys on the recording, in songs that have a keys part."},
+    {.cvar = "mix_vocals", .category = kSongMix, .section = "Everything else", .label = "Vocals",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "The singer on the recording. Turn it down to hear yourself. Your own mic "
+              "isn't affected."},
+    {.cvar = "mix_backing", .category = kSongMix, .section = "Everything else", .label = "Backing",
+     .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
+     .about = "Everything that isn't one of the parts above. In songs with a single full "
+              "mix, this is the whole song."},
+
     // Controllers
     {.cvar = "controller_type", .category = kControllers, .section = "Instruments",
      .label = "Gamepads play as", .widget = kCombo, .choices = kControllerTypes,
@@ -1396,6 +1418,9 @@ constexpr SettingsPage kPages[] = {
      .about = "Play on a CRT TV via a MiSTer running Groovy_MiSTer: address, video standard, and "
               "picture geometry.",
      .shows = "crt_output"},
+    {.page = kSongMix, .parent = kAudio, .section = "Output", .label = "Song mix",
+     .about = "How loud each part of a song's recording plays: drums, bass, guitar, keys, vocals, "
+              "and backing."},
     {.page = kGamepadButtons, .parent = kControllers, .section = "Gamepad as a guitar",
      .label = "Gamepad buttons",
      .about = "Fret, strum, and whammy bindings when using a gamepad as a guitar."},
@@ -1525,6 +1550,7 @@ std::string_view CategoryName(Category category) {
     case Category::kAdvanced: return "Advanced";
     case Category::kVr: return "VR headset";
     case Category::kCrt: return "CRT TV";
+    case Category::kSongMix: return "Song mix";
     case Category::kGamepadButtons: return "Gamepad buttons";
     case Category::kKeyboardKeys: return "Keyboard keys";
     case Category::kDelays: return "Controller delay";
@@ -1565,6 +1591,8 @@ std::string_view CategoryAbout(Category category) {
         return "Play in a VR headset via SteamVR: viewpoint, window width, and eye resolution.";
     case Category::kCrt:
         return "Play on a CRT TV via a MiSTer running the Groovy_MiSTer core.";
+    case Category::kSongMix:
+        return "How loud each part of a song's recording plays.";
     case Category::kGamepadButtons:
         return "Fret, strum, and whammy bindings when using a gamepad as a guitar. Menus stay unchanged.";
     case Category::kKeyboardKeys:

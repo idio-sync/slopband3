@@ -623,6 +623,9 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                        ControlRow(Control::kChase, "Chase"),
                                        ControlRow(Control::kLightsOff, "All off")}});
     }
+    if (category == Category::kSongMix && !out.empty()) {
+        out.back().rows.push_back(ControlRow(Control::kResetMix, "Reset the mix"));
+    }
     // the ways to the category's pages, last in their sections
     for (const SettingsPage& page : SettingsPages()) {
         if (page.parent != category || !PageShown(model, page, options)) continue;
@@ -938,6 +941,15 @@ bool ResetRow(SettingsModel& model, const Row& row) {
     if (!row.setting) return false;
     if (row.kind == RowKind::kSetting) return model.Reset(row.setting->cvar);
     return ApplyValue(model, row, "");
+}
+
+bool ResetMix(SettingsModel& model) {
+    bool changed = false;
+    for (const Setting& s : model.Table()) {
+        if (s.category != Category::kSongMix || !model.IsChanged(s.cvar) || model.IsLocked(s.cvar)) continue;
+        changed |= model.Reset(s.cvar);
+    }
+    return changed;
 }
 
 bool OpensList(const Row& row) {

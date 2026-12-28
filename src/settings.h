@@ -118,6 +118,12 @@ REXCVAR_DECLARE(double, crt_frame_lead_ms);
 
 // Band3/Audio
 REXCVAR_DECLARE(int32_t, game_volume);
+REXCVAR_DECLARE(int32_t, mix_drums);
+REXCVAR_DECLARE(int32_t, mix_bass);
+REXCVAR_DECLARE(int32_t, mix_guitar);
+REXCVAR_DECLARE(int32_t, mix_keys);
+REXCVAR_DECLARE(int32_t, mix_vocals);
+REXCVAR_DECLARE(int32_t, mix_backing);
 REXCVAR_DECLARE(bool, usb_mics);
 REXCVAR_DECLARE(std::string, usb_mic_devices);
 REXCVAR_DECLARE(bool, usb_mic_monitor);

@@ -612,6 +612,32 @@ REXCVAR_DEFINE_INT32(game_volume, 125, "Band3/Audio",
     "Volume is on top of it")
     .range(0, 200);
 
+REXCVAR_DEFINE_INT32(mix_drums, 100, "Band3/Audio",
+    "How loud a song's drums play, percent: 100 is the recording's own level, 0 is silent. "
+    "On top of Rock Band 3's own volume settings")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_bass, 100, "Band3/Audio",
+    "How loud a song's bass plays, percent, as mix_drums")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_guitar, 100, "Band3/Audio",
+    "How loud a song's guitar plays, percent, as mix_drums")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_keys, 100, "Band3/Audio",
+    "How loud a song's keys play, percent, as mix_drums. Only in songs with a keys part")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_vocals, 100, "Band3/Audio",
+    "How loud a song's recorded singer is, percent, as mix_drums. Not the players' mics")
+    .range(0, 100);
+
+REXCVAR_DEFINE_INT32(mix_backing, 100, "Band3/Audio",
+    "How loud the rest of a song's recording plays, percent, as mix_drums: whatever isn't one "
+    "of the other parts, which in a song with a single full mix is the whole song")
+    .range(0, 100);
+
 REXCVAR_DEFINE_BOOL(usb_mics, true, "Band3/Audio",
     "Sing through microphones on this PC, as Xbox 360 USB microphones")
     .lifecycle(Lifecycle::kRequiresRestart);

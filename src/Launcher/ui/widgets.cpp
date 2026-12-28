@@ -292,6 +292,15 @@ void DrawBand(ImDrawList* dl, ImVec2 min, ImVec2 max, std::string_view text, Ban
 }
 
 // a row drawn as on the selection bar (`lit`) or off it
+Rect LevelTrack(ImVec2 min, ImVec2 max) {
+    const float cy = (min.y + max.y) * 0.5f;
+    return {min.x + Px(170), cy - Px(5), min.x + Px(460), cy + Px(5)};
+}
+
+float LevelAt(const Rect& track, float x) {
+    return std::clamp((x - track.x0) / (track.x1 - track.x0), 0.0f, 1.0f);
+}
+
 static void DrawRowAs(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row, const Skin& skin, bool lit) {
     const float h = max.y - min.y;
     if (SimpleLook()) {
@@ -365,7 +374,23 @@ static void DrawRowAs(ImDrawList* dl, ImVec2 min, ImVec2 max, const RowLook& row
         dl->AddCircleFilled(ImVec2(max.x - Px(9), min.y + h * 0.5f), Px(3),
                             on_yellow ? IM_COL32(90, 50, 5, 255) : color::kChanged);
     }
-    const float label_room = value_x - min.x - Px(20) - Px(24);
+    float label_room = value_x - min.x - Px(20) - Px(24);
+    if (row.level >= 0) {
+        const Rect track = LevelTrack(min, max);
+        const float at = track.x0 + (track.x1 - track.x0) * std::min(row.level, 1.0f);
+        const float shade = lit && row.locked ? 0.8f : fade;
+        const ImU32 fill = on_yellow ? color::kOnYellow : color::kLevel;
+        dl->AddRectFilled(RectMin(track), RectMax(track),
+                          WithAlpha(on_yellow ? color::kOnYellow : IM_COL32_WHITE, (on_yellow ? 0.35f : 0.16f) * shade),
+                          Px(5));
+        if (row.level > 0) {
+            dl->AddRectFilled(RectMin(track), ImVec2(at, track.y1), WithAlpha(fill, shade), Px(5));
+        }
+        const float cy = (track.y0 + track.y1) * 0.5f;
+        dl->AddRectFilled(ImVec2(at - Px(4), cy - Px(10)), ImVec2(at + Px(4), cy + Px(10)),
+                          WithAlpha(on_yellow ? color::kOnYellow : color::kLevelKnob, shade), Px(3));
+        label_room = std::min(label_room, track.x0 - min.x - Px(20) - Px(12));
+    }
     PaintText(dl, ImVec2(min.x + Px(20), min.y + (h - Px(text::kRow)) * 0.5f), kPlain(text::kRow),
              label_col, row.label, std::max(label_room, Px(60)));
 }

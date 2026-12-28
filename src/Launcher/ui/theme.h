@@ -46,6 +46,9 @@ inline constexpr ImU32 kHairline = IM_COL32(255, 255, 255, 18);
 inline constexpr ImU32 kTitle = IM_COL32(205, 208, 220, 107);
 // text on the yellow selection bar
 inline constexpr ImU32 kOnYellow = IM_COL32(23, 23, 10, 255);
+// a row's level bar and its knob, off the selection bar
+inline constexpr ImU32 kLevel = IM_COL32(70, 150, 165, 255);
+inline constexpr ImU32 kLevelKnob = IM_COL32(238, 246, 248, 255);
 inline constexpr ImU32 kYellow = IM_COL32(230, 220, 31, 255);
 inline constexpr ImU32 kTeal = IM_COL32(70, 150, 165, 128);
 inline constexpr ImU32 kTealEdge = IM_COL32(120, 200, 215, 90);

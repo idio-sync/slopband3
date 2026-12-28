@@ -198,6 +198,8 @@ private:
     // drawing
     void DrawCategories(ImDrawList* dl);
     void DrawRows(ImDrawList* dl, ImGuiIO& io);
+    // a level row's value where the mouse is on its bar (0 to 1), to the nearest step
+    void SetLevelAt(const Row& row, float level);
     void DrawPanel(ImDrawList* dl);
     void DrawRowDetail(ImDrawList* dl, const Row& row, float x, float& y, float width);
     void DrawCategoryDetail(ImDrawList* dl, float x, float& y, float width);
@@ -248,6 +250,8 @@ private:
     std::optional<Typing> typing_;
     OnScreenKeyboard keyboard_;
     std::optional<DropList> drop_;
+    // the level row whose knob the mouse has, while its button is down
+    const Setting* level_drag_ = nullptr;
     std::optional<Box> box_;
     // the key bind's row waiting for a key, and the frame its wait ended in
     // (whose click or key was the wait's, not the screen's)
