@@ -1516,3 +1516,47 @@ launcher, the pointer setting's hide, and the paint watchdog quiet while minimiz
 Not checked: the pointer setting's idle hide, a gamepad as guitar, Clone Hero import, main's other new
 features one by one, and what the section above lists (singing, online, real instruments, VR, Linux,
 CI, the nightly).
+
+## Every feature that can be tested on one PC (2026-12-28)
+
+The user's "test the new features, singing, online etc as much as we can automated on this pc". Found and
+fixed:
+
+- Player 1's virtual instrument kept its old type: the SDK's keyboard and idle pad always answer for user
+  0, so RB3 never saw the disconnect it reads a new type on (the ruling under "Final" accepted this).
+  `band3::input::ReadsDisconnected` now answers as v0.10 did while that seat waits for its instrument
+  (SeatTable::AwaitsInstrument, input_lock.cpp). Real controllers share the slot with the keyboard on
+  main too, so they're as they were.
+- Relative folders in band3.toml were taken from the folder band3 started in, not band3's own
+  (docs/settings.md): GetCrashOptions in band3_app.h resolves them after the SDK's layers apply.
+- The compile check's stand-in header had no GetRecompiledModule, so CI would have failed.
+- On main as well: a first Clone Hero import could fail with "Could not move unpacked runtime into place".
+  Windows refused the rename for a moment ("Access is denied", moved 0.2 s later), as something had a new
+  file open. MoveIntoPlace tries again for 10 s, and the message now has the real reason.
+
+Passed on fresh profiles, with no new errors in the logs:
+
+- Singing: a 220 Hz test tone through the USB microphone path scores, the monitor, harmony falling back to
+  vocals, the karaoke page.
+- Play: two and four players, duplicate parts, Head to Head (Duel, Tug of War), drums and the other
+  instruments' screens, MIDI keys and MIDI guitar (test devices), a pretend Xbox 360 pad as a guitar
+  (remapped frets, auto-strum, unplug and replug), score history, overdrive in both renderers.
+- Online: a LAN pair and a Rooms pair with the same band score on both sides, the host leaving, joining
+  from the offline screen, reconnecting, joining through Discord (a stand-in), port mapping; a login to
+  GoCentral and to the Rooms server (no scores sent).
+- Songs and looks: Clone Hero songs converted, found by keyboard search and played; music videos,
+  visualizers, FSR, per-pixel lighting, 4:3, black background, CRT layouts for one and two players (a fake
+  MiSTer).
+- Menus and the rest: character lists and editor, Art Library, mouse in menus, the pointer's idle hide,
+  party mode, profiles, the quit button, Home Assistant and Stage Kit (stand-ins).
+
+band3_tests 2536/2536 (2 skipped), tools/compile_check passes locally.
+
+Not checked: a real voice and real instruments, two PCs, a VR headset, a real CRT, Linux, CI and the
+nightly themselves. MilkDrop ran without preset files.
+
+Speed against main (e7e2d554's code, SDK v0.10) at 2560x1440 off screen, 120 fps, three alternating runs
+of 45 s each, over Remote Desktop: both hold 120 fps. The native renderer takes 1.51 ms a frame on the
+port and 1.40 on main, slower in all three pairs; GPU time a pass is within 0.02 ms. Hitches (3-77 on the
+port, 6-34 on main) and game-thread time (2.49-3.20 ms, 2.29-2.94) vary too much between runs to tell.
+Pacing on a real display wasn't measured.

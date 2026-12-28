@@ -101,6 +101,9 @@ public:
     void GameStarted() { game_started_ = true; }
     // the keys of the controllers the game's `player` (0-3) reads
     const std::vector<uint64_t>& Player(uint32_t player) const;
+    // the game's `player` (0-3) reads a virtual instrument's seat, and it isn't
+    // there now: unplugged for a type change (virtual_instrument.cpp)
+    bool AwaitsInstrument(uint32_t player) const;
     // every source, with the player it feeds (1-4, 0 for none) and why not
     std::vector<InputDevice> Devices() const;
 

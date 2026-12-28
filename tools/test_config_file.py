@@ -175,8 +175,16 @@ def main(argv):
                              got.get("value") == value and got.get("source") == source,
                              json.dumps(reply))
 
+            def folder(name, value, source="config"):
+                # resolved, and with the slashes the SDK keeps a path setting in
+                reply = conn.command(f"cvar {name}")
+                got = reply.get("cvar", {})
+                checks.check(f"{name} is {value} from {source}",
+                             same_path(got.get("value", ""), value) and got.get("source") == source,
+                             json.dumps(reply))
+
             cvar("game_data_root", game_data)
-            cvar("cache_root", "cache")
+            folder("cache_root", os.path.join(anchor, "cache"))
             cvar("content_folders", settings["content_folders"])
             cvar("controller_type", "8")
             cvar("lang", "eng")
@@ -190,8 +198,7 @@ def main(argv):
                 speed = None
             checks.check("song_speed is 1.25 from config",
                          speed == 1.25 and got.get("source") == "config", json.dumps(reply))
-            cvar("user_data_root", os.path.abspath(os.path.join(REPO, "out", "test_user_data")),
-                 "command_line")
+            folder("user_data_root", os.path.join(REPO, "out", "test_user_data"), "command_line")
 
             reply = conn.command("folders")
             folders = reply.get("folders", {})

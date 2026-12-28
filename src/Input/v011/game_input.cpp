@@ -27,6 +27,7 @@
 #include "src/Input/midi_keys_driver.h"
 #include "src/Input/v011/band3_input_driver.h"
 #include "src/Input/v011/pad_convert.h"
+#include "src/Input/v011/seat_driver.h"
 #include "src/Input/virtual_instrument.h"
 #include "src/Input/xinput_caps.h"
 #include "src/settings.h"
@@ -140,6 +141,14 @@ uint8_t GameGuitarSubtype(uint32_t user, uint8_t reported) {
                 settings::Startup().guitar_type);
   }
   return played;
+}
+
+bool ReadsDisconnected(uint32_t user) {
+  // the SDK's own devices are only ever player 1's
+  if (user != 0) return false;
+  bool awaits = false;
+  WithSeatDriver([&](SeatDriver& seats) { awaits = seats.AwaitsInstrument(user); });
+  return awaits;
 }
 
 std::optional<Caps360> GameDrumCaps(uint32_t user, const Caps360& reported) {

@@ -7,12 +7,14 @@
 
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 #include "content_import.h"
 
@@ -84,6 +86,12 @@ std::string InstallRuntimeFromArchive(const std::filesystem::path& archive_path,
                                       const std::filesystem::path& user_data,
                                       const RuntimeArtifact& artifact,
                                       const std::vector<std::filesystem::path>& wheel_paths = {});
+
+// Renames a folder just unpacked. Windows refuses ("Access is denied") while
+// anything has a file in it open, as a virus scanner has a new .exe or .dll for
+// a moment, so it tries again until `patience` runs out. The last try's error.
+std::error_code MoveIntoPlace(const std::filesystem::path& from, const std::filesystem::path& to,
+                              std::chrono::milliseconds patience = std::chrono::seconds(10));
 
 // Builds isolated-mode arguments (`python -I -c ... <scripts_parent> <args...>`)
 // so both Windows embeddable Python (regardless of `._pth`) and Linux standalone

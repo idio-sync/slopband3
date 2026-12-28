@@ -307,5 +307,10 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
 
 #define REX_LEAVE_GLOBAL_LOCK() ((void)0)
 
+// the module those functions make up, as band3_init.h declares it (v0.12 on)
+#include <rex/kernel/recompiled_module.h>
+
+rex::kernel::RecompiledModule& GetRecompiledModule();
+
 // recompiled functions the sources call
 @BAND3_GUEST_FUNCTION_DECLS@

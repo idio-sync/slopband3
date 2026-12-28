@@ -165,6 +165,11 @@ const std::vector<uint64_t>& SeatTable::Player(uint32_t player) const {
     return player < kPlayers ? players_[player] : kNone;
 }
 
+bool SeatTable::AwaitsInstrument(uint32_t player) const {
+    return player < kPlayers && route_[player] < kPlayers && options_.reserved[route_[player]] &&
+           players_[player].empty();
+}
+
 std::vector<InputDevice> SeatTable::Devices() const { return devices_; }
 
 std::optional<uint32_t> MatchSdlGamepad(const std::vector<SdlGamepadInfo>& gamepads, std::string_view name,

@@ -199,6 +199,29 @@ class Band3App : public rex::app::TitleApp {
     return rex::Ok();
   }
 
+  // The SDK asks for these once band3.toml, the environment and the command line
+  // have applied and before its modules start, which fixes its folders: the one
+  // place to resolve band3.toml's relative ones.
+  rex::platform::CrashReporterOptions GetCrashOptions() override {
+    for (const char* folder : {"title.game_root", "app.user_root", "app.cache_root"}) {
+      if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
+      ResolveFolder(folder, rex::SettingLayer::kFile);
+    }
+    return rex::app::TitleApp::GetCrashOptions();
+  }
+
+  // A folder saved relative (band3.toml, the launcher) is relative to
+  // band3_config.ini's folder, or band3's own without one (paths.h); the SDK
+  // would take it from the folder band3 was started in.
+  static void ResolveFolder(const char* setting, rex::SettingLayer layer) {
+    const std::string value = rex::cvar::GetFlagByName(setting);
+    if (value.empty() || rex::string::to_path(value).is_absolute()) return;
+    const std::string resolved = rex::string::PathToUTF8(band3::paths::Resolve(value, band3::IniAnchor()));
+    if (auto set = rex::GetSettingsRegistry().SetText(layer, setting, resolved); !set) {
+      REXLOG_WARN("Folders: {} stays {} ({})", setting, value, set.error().GetDescription());
+    }
+  }
+
   // the systems run and every settings layer has applied
   rex::Result<void> OnInit() override {
     // band3's first line, so any log says which build wrote it
@@ -581,6 +604,7 @@ class Band3App : public rex::app::TitleApp {
     band3::launcher::CloseMicMeters();
     band3::settings::SnapshotStartupSettings();
     band3::AddSettingArgs();
+    ResolveFolder("title.game_root", rex::SettingLayer::kRuntime);
     band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
     // not inside the launcher's draw, which this runs in, but in the next
     // frame's (another dialog's): its textures go where no overlay render

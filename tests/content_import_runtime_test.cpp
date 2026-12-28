@@ -8,6 +8,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 #include "src/Content/content_import_runtime.h"
 #include "src/Net/json.h"
@@ -207,4 +208,25 @@ TEST_CASE("content_import_runtime RunImportCommand runs describe with logging an
     const std::string log_text = ReadFile(log_file);
     CHECK(log_text.find("@@IMPORT ") != std::string::npos);
     CHECK(log_text.find("# exit_code: 0") != std::string::npos);
+}
+
+TEST_CASE("a folder just unpacked moves once whatever has a file in it open lets go") {
+    TempRoot root("band3_move_into_place_test");
+    const fs::path from = root.path / "staging", to = root.path / "final";
+    WriteFile(from / "python.exe", "x");
+    std::ifstream held(from / "python.exe", std::ios::binary);
+    REQUIRE(held);
+#ifdef _WIN32
+    // still held when it gives up: the reason, and nothing moved
+    CHECK(MoveIntoPlace(from, to, std::chrono::milliseconds(0)));
+    CHECK(fs::exists(from / "python.exe"));
+#endif
+    std::thread scanner([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        held.close();
+    });
+    CHECK_FALSE(MoveIntoPlace(from, to));
+    scanner.join();
+    CHECK(fs::exists(to / "python.exe"));
+    CHECK_FALSE(fs::exists(from));
 }

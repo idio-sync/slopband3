@@ -53,6 +53,8 @@ public:
     // what's known of the sources changed outside their drivers' revisions (a
     // Steam pad found to copy a controller): looked at again now
     void SourcesChanged();
+    // SeatTable::AwaitsInstrument, as of the SDK's last read
+    bool AwaitsInstrument(uint32_t player) const;
     // every controller, with the player it feeds (PlayerDevices)
     std::vector<InputDevice> Devices() const;
     // one controller by its key (InputDevice::id), as its driver reads it

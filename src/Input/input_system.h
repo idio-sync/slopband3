@@ -124,6 +124,14 @@ std::vector<InputDevice> PlayerDevices();
 // was when the game started (guitar_type.h). Anything else is left alone.
 uint8_t GameGuitarSubtype(uint32_t user, uint8_t reported);
 
+// (rexglue 0.11 port) Whether the game is to read `user` as disconnected
+// although the SDK answers: player 1's slot always holds the SDK's keyboard and
+// idle pad there, so a virtual instrument unplugged for a type change would
+// never show, and RB3 only reads a pad's type when its slot connects. As on
+// v0.10, where a virtual instrument had player 1's slot to itself. After the
+// SDK's read, which brings the players up to date.
+bool ReadsDisconnected(uint32_t user);
+
 // The capabilities the game is to read for `user`'s device, which the input
 // system reported as `reported`, where they change: an Xbox 360 drum kit SDL
 // reads gets the flags and stick capabilities Windows reports for it, so RB3

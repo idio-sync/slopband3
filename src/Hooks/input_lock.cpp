@@ -135,6 +135,9 @@ void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
 
 }
 
+// ERROR_DEVICE_NOT_CONNECTED, XInput's answer for a player without a controller
+constexpr uint32_t kNotConnected = 1167;
+
 #define BAND3_INPUT_LOCKED(function)                                           \
     extern "C" void __imp__##function(PPCContext& ctx, uint8_t* base);         \
     extern "C" REX_FUNC(function)                                              \
@@ -158,6 +161,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
         std::lock_guard<std::recursive_mutex> lock(band3::input::InputLock());
         __imp__rex_sub_8283FB80(ctx, base);
     }
+    if (ctx.r3.u32 == 0 && band3::input::ReadsDisconnected(user)) ctx.r3.u64 = kNotConnected;
     rex::input::X_INPUT_STATE* read = nullptr;
     if (ctx.r3.u32 == 0 && state) {
         read = reinterpret_cast<rex::input::X_INPUT_STATE*>(base + state);
@@ -188,6 +192,7 @@ extern "C" REX_FUNC(sub_8283FB78) {
         std::lock_guard<std::recursive_mutex> lock(band3::input::InputLock());
         __imp__sub_8283FB78(ctx, base);
     }
+    if (ctx.r3.u32 == 0 && band3::input::ReadsDisconnected(user)) ctx.r3.u64 = kNotConnected;
     if (ctx.r3.u32 == 0 && caps) {
         auto* read = reinterpret_cast<rex::input::X_INPUT_CAPABILITIES*>(base + caps);
         band3::input::NoteReportedSubtype(user, read->sub_type);

@@ -510,6 +510,11 @@ void SeatDriver::GameStarted() {
     s.table.GameStarted();
 }
 
+bool SeatDriver::AwaitsInstrument(uint32_t player) const {
+    std::lock_guard lock(impl_->mutex);
+    return impl_->table.AwaitsInstrument(player);
+}
+
 std::vector<InputDevice> SeatDriver::Devices() const {
     Impl& s = *impl_;
     std::lock_guard lock(s.mutex);

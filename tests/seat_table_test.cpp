@@ -213,6 +213,35 @@ TEST_CASE("Swap to User moves controllers, and a bad remap changes nothing") {
     CHECK(table.Player(1) == Keys{1});
 }
 
+SeatSource Virtual(uint64_t key, int player) {
+    SeatSource s = Pad(key, "band3 virtual Guitar");
+    s.kind = DeviceKind::kVirtual;
+    s.virtual_player = player;
+    return s;
+}
+
+TEST_CASE("a virtual instrument between types leaves its player waiting for it") {
+    SeatTable table;
+    SeatOptions options;
+    CHECK(table.Assign({}, options) == false);
+    CHECK_FALSE(table.AwaitsInstrument(0));  // nobody's seat: the keyboard's
+    options.reserved[0] = true;
+    table.Assign({Virtual(7, 1)}, options);
+    CHECK_FALSE(table.AwaitsInstrument(0));
+    table.Assign({}, options);
+    CHECK(table.AwaitsInstrument(0));
+    CHECK_FALSE(table.AwaitsInstrument(1));
+    CHECK_FALSE(table.AwaitsInstrument(4));
+    // a pad takes a free player, not the instrument's
+    table.Assign({Pad(1)}, options);
+    CHECK(table.AwaitsInstrument(0));
+    // the players swapped: its seat is player 2's now
+    table.Assign({}, options);
+    CHECK(table.Remap({1, 0, 2, 3}));
+    CHECK_FALSE(table.AwaitsInstrument(0));
+    CHECK(table.AwaitsInstrument(1));
+}
+
 TEST_CASE("an SDL pad is a Stage Kit by Windows' subtype for its XInput slot, or its own") {
     // SDL reads an XInput Stage Kit as a plain gamepad (0x01); Windows says 9
     CHECK(ClassifySdlPad("Controller (XBOX 360 For Windows)", 0x045E, 0x028E, 0x01, 9).stage_kit);
