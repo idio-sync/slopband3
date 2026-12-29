@@ -1652,3 +1652,13 @@ with), a second's wait for the game's first frame and none after it through the 
 The nightly starts the Linux zip it built as far as the launcher (its `smoke` job, tools/linux_smoke.sh),
 under Xvfb with Mesa's software Vulkan and a PipeWire of its own: the window drawn on Vulkan, the audio
 driver linked to an output, and a clean quit.
+
+That quit failed once (2026-12-29: glibc's "corrupted size vs. prev_size", then a hang, as the crash
+handler waits for the allocator the abort holds). band3 never ended its PipeWire streams, so PipeWire's
+realtime thread went on calling the output's callback while exit destroyed the program's statics, and the
+callback looked `audio_mute` up by name, through the settings layer's maps (since the move to v0.11's
+settings; main reads a variable). The lookup also wrote the SDK's "audio_mute is now apu.mute" line at
+every buffer, some 190 a second. The callback reads a flag a watch keeps now, and main ends the streams
+after the app's Shutdown (pw_audio.h's `Stop`). It's a rare race: 26 plain quits of that build were
+clean, and glibc's checks (MALLOC_CHECK_, MALLOC_PERTURB_, with libc_malloc_debug.so.0 preloaded) caught
+it in 2 of 8.

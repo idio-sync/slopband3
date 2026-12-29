@@ -19,6 +19,10 @@ rex::IModule& Band3AudioModule();
 // while the mics are monitored. Linux only.
 void SetUpOutput();
 
+// Ends what SetUpOutput opened. After the app's Shutdown, before main returns
+// (pw_audio.h's Stop).
+void StopOutput();
+
 // The settings ask for another output than SetUpOutput set up, which band3
 // opens at its next start. An output that couldn't be had doesn't count.
 bool OutputChanged();

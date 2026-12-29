@@ -94,6 +94,8 @@ void SetUpOutput() {
 #endif
 }
 
+void StopOutput() { pw::Stop(); }
+
 bool OutputChanged() {
 #ifdef __linux__
     return g_plan && CurrentPlan() != *g_plan;

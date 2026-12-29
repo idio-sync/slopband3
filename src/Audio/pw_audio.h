@@ -26,6 +26,10 @@ namespace band3::audio::pw {
 // play and record everything, as without the setting.
 bool Start();
 bool Running();
+// Ends the game's output and the mics: none of band3's callbacks runs from then
+// on. Once, after the SDK's shutdown and before main returns; PipeWire's thread
+// would go on calling into what exit is destroying.
+void Stop();
 
 // Fills interleaved stereo floats at 48 kHz, all of them, from PipeWire's
 // realtime thread.

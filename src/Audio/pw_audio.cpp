@@ -176,6 +176,9 @@ struct Engine {
 
 Engine* g_engine = nullptr;
 
+// audio_mute, kept by a watch (Start): the realtime threads look no setting up
+std::atomic<bool> g_muted{false};
+
 float MsFor(size_t samples) { return static_cast<float>(samples) * 1000.0f / kSampleRate; }
 
 // --- the output: the game's sound plus the monitored mics ---
@@ -232,7 +235,7 @@ void OnOutputProcess(void* data) {
         }
     }
 
-    if (rex::cvar::Query<bool>("audio_mute")) std::fill(dst, dst + n * 2, 0.0f);
+    if (g_muted.load(std::memory_order_relaxed)) std::fill(dst, dst + n * 2, 0.0f);
     d.chunk->offset = 0;
     d.chunk->stride = kStride;
     d.chunk->size = n * kStride;
@@ -499,8 +502,31 @@ bool Start() {
     }
     REXLOG_INFO("PipeWire audio: band3 plays and records through PipeWire, {} frames ({:.1f} ms)",
                 e->frames, e->frames * 1000.0 / kSampleRate);
+    auto muted = [] { g_muted.store(rex::cvar::Query<bool>("audio_mute")); };
+    rex::cvar::RegisterChangeCallback("audio_mute",
+                                      [muted](std::string_view, std::string_view) { muted(); });
+    muted();
     g_engine = e.release();
     return true;
+}
+
+void Stop() {
+    if (!g_engine) return;
+    CloseGameOutput();
+    Engine& e = *g_engine;
+    {
+        LoopLock lock(e.loop);
+        // pw_stream_destroy waits out the realtime thread
+        for (Mic& m : e.mics) {
+            if (m.stream) g_api.pw_stream_destroy(m.stream);
+            m.stream = nullptr;
+        }
+        if (e.output) g_api.pw_stream_destroy(e.output);
+        e.output = nullptr;
+    }
+    g_api.pw_thread_loop_stop(e.loop);
+    // (the engine is left, as the process ends: the core and the registry still point at it)
+    g_engine = nullptr;
 }
 
 bool Running() { return g_engine != nullptr; }
@@ -639,6 +665,7 @@ void TakeMonitorPlayed(int slot, uint64_t& samples, float& peak) {
 namespace band3::audio::pw {
 
 bool Start() { return false; }
+void Stop() {}
 bool Running() { return false; }
 bool OpenGameOutput(GameFill) { return false; }
 void CloseGameOutput() {}

@@ -125,12 +125,14 @@ constexpr std::pair<std::string_view, std::string_view> kSdkRenames[] = {
 // whose name ends in "." + name.
 SettingBase* FindSdk(std::string_view name) {
   auto& registry = GetSettingsRegistry();
-  if (auto found = registry.Find(name)) return *found;
+  // (first: the registry finds some by their old names too, with a line in the
+  // log every time)
   for (const auto& [old_name, new_name] : kSdkRenames) {
     if (old_name == name) {
       if (auto found = registry.Find(new_name)) return *found;
     }
   }
+  if (auto found = registry.Find(name)) return *found;
   // a miss is looked for again a while later (an SDK owner may register after
   // startup), so a frame's lookups don't each walk the registry
   constexpr auto kMissRetry = std::chrono::seconds(1);

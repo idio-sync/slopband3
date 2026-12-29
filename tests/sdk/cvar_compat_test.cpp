@@ -125,6 +125,19 @@ TEST_CASE("RenamedSdkSetting") {
   CHECK(rex::cvar::SetFlagByName("audio_mute", "true"));
   CHECK(mute->Get() == true);
   CHECK(rex::cvar::Query<bool>("audio_mute") == true);
+  // a watch by the old name, for PipeWire's threads (pw_audio.cpp), sees a
+  // change made by either
+  static bool seen;
+  seen = true;
+  rex::cvar::RegisterChangeCallback("audio_mute", [](std::string_view, std::string_view) {
+    seen = rex::cvar::Query<bool>("audio_mute");
+  });
+  CHECK(rex::cvar::SetFlagByName("audio_mute", "false"));
+  CHECK(seen == false);
+  CHECK(static_cast<bool>(
+      rex::GetSettingsRegistry().SetText(rex::SettingLayer::kRuntime, "apu.mute", "true")));
+  CHECK(seen == true);
+  rex::cvar::UnregisterChangeCallbacks("audio_mute");
 }
 
 // the folder settings keep their v0.10 names in band3's launcher and settings

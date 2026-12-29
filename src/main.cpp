@@ -32,7 +32,9 @@ static int Band3Main(Band3App& app, const rex::CLIArgList& args) {
       app.Run();
     }
   }
-  return app.Shutdown();
+  const int code = app.Shutdown();
+  band3::audio::StopOutput();
+  return code;
 }
 
 REX_TITLE_APP_MAIN(Band3App, Band3Main)
