@@ -2,6 +2,11 @@
 
 ## Resume here (any session, after compaction or a restart)
 
+**Merged into main on 2026-12-29**, with SDK v0.16.1. What follows is the port's working log, kept
+for its reasons and rulings; where it says the branch waits or isn't pushed, that was then. Not yet
+tried by a person: real instruments and a microphone on Windows, and a song on a real Linux PC or
+Steam Deck.
+
 State: Milestones A, B and F done (A: boots on the emulated GPU; B: band3's instruments as
 v0.11 hid drivers, songs play; F: game:\ writes, content hooks, online sockets). Next: D, then
 C. D's plan: `docs/superpowers/plans/2026-11-18-rexglue-0-11-milestone-d.md`; done tasks
@@ -900,7 +905,7 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   Exclusive not tried (meaningless over Remote Desktop). The harness's `mouse click` didn't pick
   the pause menu's Settings (the keyboard did) — minor (deferred), same as the launcher's
   first-click note.
-- Live packages (the user's T:\Microsoft - Xbox 360\_Rock Band Customs, its Customs and RB3 RBN
+- Live packages (the user's folder of customs, its Customs and RB3 RBN
   subfolders, 50 packages): **songs missing** — the scan found 50 and band3 listed them to the
   game, but the library showed 83 songs where main (787dda1, same folders) shows 133, and no
   package was ever opened. Cause (F's Task 3, unit-checked only): RB3 reads its cross-title lists
