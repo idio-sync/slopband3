@@ -28,8 +28,9 @@ public:
     Skin(const Skin&) = delete;
     Skin& operator=(const Skin&) = delete;
 
-    // starts reading this game data folder's textures, or does nothing if
-    // it's the one already read; the old ones stay until the new ones are in
+    // starts reading this game's textures, or does nothing if it's the one
+    // already read, with the same version over it (content::VersionRevision);
+    // the old ones stay until the new ones are in
     void Load(const std::filesystem::path& game_data_root);
     // once a frame on the UI thread, before drawing: makes textures of what
     // the thread has read
@@ -57,6 +58,7 @@ private:
 
     // the folder asked for, and what the thread has read from it
     std::filesystem::path root_;
+    uint64_t versions_ = 0;
     bool started_ = false;
     std::thread loader_;
     std::mutex mutex_;

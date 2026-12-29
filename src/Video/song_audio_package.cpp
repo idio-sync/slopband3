@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "src/Content/ark_archive.h"
-#include "src/Content/game_copy.h"
+#include "src/Content/game_version.h"
 #include "src/Content/live_content.h"
 #include "src/Content/package_songs.h"
 #include "src/Content/package_files.h"
@@ -133,19 +133,21 @@ std::vector<std::shared_ptr<const content::ArkArchive>> Archives() {
     static std::vector<Kept> kept;
     std::lock_guard lock(mutex);
     std::vector<std::shared_ptr<const content::ArkArchive>> out;
-    const content::GameCopy copy = content::OpenGameCopy(GameDataRoot());
-    for (const char* name : {"patch_xbox.hdr", "main_xbox.hdr"}) {
-        const std::filesystem::path header = copy.file / "gen" / name;
+    const content::Game game = content::OpenGame(GameDataRoot());
+    const content::GameCopy& copy = game.copy;
+    for (const std::string name : {"patch_xbox.hdr", "main_xbox.hdr"}) {
+        // the version's own, when one's added over the copy
+        const bool added = game.added && name == "patch_xbox.hdr";
+        const std::filesystem::path header = (added ? game.added->folder : copy.file) / "gen" / name;
         std::error_code ec;
         // a disc image's own time, for what's in it
         const auto stamp =
-            std::filesystem::last_write_time(copy.kind == content::CopyKind::kFolder ? header : copy.file, ec);
+            std::filesystem::last_write_time(added || copy.kind == content::CopyKind::kFolder ? header : copy.file, ec);
         if (ec) continue;
         auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.header == header; });
         if (it == kept.end() || it->stamp != stamp) {
             std::string error;
-            std::optional<content::ArkArchive> ark = 
-                content::ArkArchive::Open(copy.files, std::string("gen/") + name, error);
+            std::optional<content::ArkArchive> ark = content::ArkArchive::Open(game.files, "gen/" + name, error);
             if (!ark) continue;
             if (it == kept.end()) it = kept.insert(kept.end(), Kept{header, stamp, nullptr});
             it->stamp = stamp;

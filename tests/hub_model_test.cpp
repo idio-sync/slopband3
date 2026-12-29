@@ -8,6 +8,7 @@
 #include <ostream>
 #include <string>
 #include <vector>
+#include "src/Content/game_version.h"
 #include "src/Launcher/ui/hub_model.h"
 
 using namespace band3::launcher::ui;
@@ -149,6 +150,7 @@ TEST_CASE("an update's reason reads as a sentence in a box") {
 }
 
 TEST_CASE("Deluxe's version is read from its dx_version file") {
+    using band3::content::DeluxeVersion;
     CHECK(DeluxeVersion(Dtb("rb3dx_version", "r1736+84a0b08")) == "r1736");
     // the whole string where there's no commit after it
     CHECK(DeluxeVersion(Dtb("rb3dx_version", "1.1.6")) == "1.1.6");

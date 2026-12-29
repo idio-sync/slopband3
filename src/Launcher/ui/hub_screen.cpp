@@ -8,6 +8,7 @@
 #include "src/sdk_compat/filesystem.h"
 #include "src/Content/ark_archive.h"
 #include "src/Content/game_song_list.h"
+#include "src/Content/game_version.h"
 #include "src/Content/package_songs.h"
 #include "src/Launcher/launcher_style.h"
 #include "src/Net/update_release.h"
@@ -46,7 +47,7 @@ void ReadFacts(const std::shared_ptr<HubScreen::Facts>& facts, std::filesystem::
     std::optional<std::string> deluxe;
     if (const auto dtb = GameFiles(root).Read("dx/locale/gen/dx_version.dtb")) {
         const auto bytes = std::span(reinterpret_cast<const uint8_t*>(dtb->data()), dtb->size());
-        deluxe = DeluxeVersion(content::DecryptDtb(bytes));
+        deluxe = content::DeluxeVersion(content::DecryptDtb(bytes));
     }
     // the songs the game listed when it last ran, and band3's packages', once each
     std::set<std::string> shortnames;
@@ -118,9 +119,11 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     menu_ = HubMenu(found, update_ ? update_->offer : UpdateOffer::kNone, host_.play_ok ? host_.play_ok() : true);
     selected_ = std::clamp(selected_, 0, int(menu_.size()) - 1);
 
-    // the card's facts, again when the game data folder changes
+    // the card's facts, again when the game or its version changes
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
-    if (!facts_started_ || root != facts_root_) {
+    const uint64_t versions = content::VersionRevision();
+    if (!facts_started_ || root != facts_root_ || versions != facts_versions_) {
+        facts_versions_ = versions;
         facts_started_ = true;
         facts_root_ = root;
         facts_ = std::make_shared<Facts>();

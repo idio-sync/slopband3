@@ -13,8 +13,16 @@ std::string Download(const Asset& asset, const std::filesystem::path& root, cons
     std::error_code ec;
     fs::create_directories(PathIn(root, "update"), ec);
     if (ec) return "couldn't make band3's update folder: " + ec.message();
-    const fs::path part = PathIn(root, "update/download.zip.part"), zip = PathIn(root, "update/download.zip");
-    fs::remove(zip, ec);
+    return DownloadFile(asset, PathIn(root, "update/download.zip"), progress, cancel);
+}
+
+std::string DownloadFile(const Asset& asset, const std::filesystem::path& file, const DownloadProgress& progress,
+                         const std::atomic<bool>* cancel) {
+    namespace fs = std::filesystem;
+    fs::path part = file;
+    part += ".part";
+    std::error_code ec;
+    fs::remove(file, ec);
     fs::remove(part, ec);
 
     bool stopped = false;
@@ -31,7 +39,7 @@ std::string Download(const Asset& asset, const std::filesystem::path& root, cons
         fs::remove(part, ec);
         return stopped ? "the download was cancelled" : error;
     }
-    return FinishDownload(root, asset);
+    return FinishFile(part, file, asset);
 }
 
 }

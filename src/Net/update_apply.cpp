@@ -741,7 +741,10 @@ std::string CleanUpAfterStart(const fs::path& root) {
 }
 
 std::string FinishDownload(const fs::path& root, const Asset& asset) {
-    const fs::path part = PathIn(root, kDownloadPart), zip = PathIn(root, kDownload);
+    return FinishFile(PathIn(root, kDownloadPart), PathIn(root, kDownload), asset);
+}
+
+std::string FinishFile(const fs::path& part, const fs::path& file, const Asset& asset) {
     std::error_code ec;
     auto fail = [&](std::string why) {
         std::error_code ignored;
@@ -753,9 +756,9 @@ std::string FinishDownload(const fs::path& root, const Asset& asset) {
     if (size != static_cast<uintmax_t>(asset.size)) {
         return fail("the download is " + std::to_string(size) + " bytes, not " + std::to_string(asset.size));
     }
-    if (Sha256OfFile(part) != asset.sha256) return fail("the download doesn't match the SHA-256 GitHub lists for it");
-    fs::remove(zip, ec);
-    fs::rename(part, zip, ec);
+    if (Sha256OfFile(part) != asset.sha256) return fail("the download doesn't match the SHA-256 it should have");
+    fs::remove(file, ec);
+    fs::rename(part, file, ec);
     if (ec) return fail("couldn't rename the download: " + ec.message());
     return "";
 }

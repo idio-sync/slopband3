@@ -89,6 +89,7 @@ private:
     int box_frame_ = -1;
     std::shared_ptr<Facts> facts_;
     std::filesystem::path facts_root_;
+    uint64_t facts_versions_ = 0;
     bool facts_started_ = false;
     std::vector<HubEntry> menu_;
     // this frame's host_.update

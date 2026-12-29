@@ -83,10 +83,6 @@ std::string DownloadingLine(std::string_view date, int64_t received, int64_t tot
 // as a box's line: a capital first letter and a full stop
 std::string AsSentence(std::string_view reason);
 
-// the version Deluxe's dx/locale/gen/dx_version.dtb (decrypted) gives as
-// rb3dx_version: "r1736" of "r1736+84a0b08"; nullopt without one
-std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb);
-
 struct Played {
     std::string title;
     std::string artist;

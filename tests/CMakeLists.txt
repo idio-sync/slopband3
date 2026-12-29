@@ -186,6 +186,7 @@ add_executable(band3_tests
     update_install_test.cpp
     sha256_test.cpp
     zip_reader_test.cpp
+    inflate_test.cpp
     update_apply_test.cpp
     update_notice_test.cpp
     port_mapping_protocol_test.cpp
@@ -215,6 +216,8 @@ add_executable(band3_tests
     game_source_test.cpp
     disc_image_test.cpp
     game_copy_test.cpp
+    game_version_test.cpp
+    version_job_test.cpp
     generated_rows_test.cpp
     key_names_test.cpp
     key_capture_test.cpp
@@ -269,6 +272,11 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/game_source.cpp
     ${BAND3_ROOT}/src/Content/disc_image.cpp
     ${BAND3_ROOT}/src/Content/game_copy.cpp
+    ${BAND3_ROOT}/src/Content/xex_identity.cpp
+    ${BAND3_ROOT}/src/Content/archive_parts.cpp
+    ${BAND3_ROOT}/src/Content/game_version.cpp
+    ${BAND3_ROOT}/src/Content/version_install.cpp
+    ${BAND3_ROOT}/src/Launcher/version_job.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
     ${BAND3_ROOT}/src/sdk_compat/legacy_options.cpp
     ${BAND3_ROOT}/src/Game/achievement_banners.cpp
@@ -413,6 +421,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/update_install.cpp
     ${BAND3_ROOT}/src/Net/sha256.cpp
     ${BAND3_ROOT}/src/Net/zip_reader.cpp
+    ${BAND3_ROOT}/src/Net/inflate.cpp
     ${BAND3_ROOT}/src/Net/update_apply.cpp
     ${BAND3_ROOT}/src/Net/update_notice.cpp
     ${BAND3_ROOT}/src/paths.cpp

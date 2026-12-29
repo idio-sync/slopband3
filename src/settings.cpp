@@ -283,6 +283,14 @@ REXCVAR_DEFINE_BOOL(show_launcher, true, "Band3/Game",
     "the launcher anyway")
     .lifecycle(Lifecycle::kRequiresRestart);
 
+REXCVAR_DEFINE_STRING(game_version, "auto", "Band3/Game",
+    "Which version's files play over your copy of the game: auto uses the copy's own when band3 "
+    "can run them, otherwise an added Title Update 5, otherwise an added Rock Band 3 Deluxe; "
+    "copy always uses the copy's own; tu5 and deluxe use the one added to band3 (kept in "
+    "game_versions in the user data folder), over any copy")
+    .allowed({"auto", "copy", "tu5", "deluxe"})
+    .lifecycle(Lifecycle::kRequiresRestart);
+
 REXCVAR_DEFINE_STRING(launcher_style, "rb3", "Band3/Game",
     "How the launcher and the in-game settings look: rb3 draws them with Rock Band 3's "
     "own textures, simple with solid color boxes on a plain background, easier to read")
@@ -2204,7 +2212,7 @@ bool ReadAtStartupOnly(std::string_view name) {
         // the input system is made once (input_system.h)
         "input_backend",
         // the folders the runtime was built with (Band3App::OnFinalizePaths)
-        "game_data_root", "user_data_root", "cache_root", "content_folders",
+        "game_data_root", "game_version", "user_data_root", "cache_root", "content_folders",
     };
     return std::ranges::find(kNames, name) != std::end(kNames);
 }

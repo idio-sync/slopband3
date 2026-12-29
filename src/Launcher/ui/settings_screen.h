@@ -292,6 +292,7 @@ private:
 
     // the game data folder's last check
     std::filesystem::path checked_root_;
+    uint64_t checked_versions_ = 0;
     GameDataCheck check_;
     bool check_done_ = false;
     std::chrono::steady_clock::time_point next_check_{};

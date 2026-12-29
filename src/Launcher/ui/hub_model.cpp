@@ -83,22 +83,6 @@ std::string AsSentence(std::string_view reason) {
     return out;
 }
 
-std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb) {
-    // the key's symbol, then a string node: its type (0x12), length and text
-    constexpr std::string_view kKey = "rb3dx_version";
-    const auto key = std::search(dtb.begin(), dtb.end(), kKey.begin(), kKey.end());
-    if (key == dtb.end()) return std::nullopt;
-    const size_t at = size_t(key - dtb.begin()) + kKey.size();
-    if (at + 8 > dtb.size() || U32(dtb, at) != 0x12) return std::nullopt;
-    const uint32_t length = U32(dtb, at + 4);
-    if (length == 0 || at + 8 + length > dtb.size()) return std::nullopt;
-    std::string version(reinterpret_cast<const char*>(dtb.data() + at + 8), length);
-    // the revision, without the commit after it
-    version = version.substr(0, version.find('+'));
-    if (version.empty()) return std::nullopt;
-    return version;
-}
-
 std::optional<Played> LastPlayed(std::string_view tail) {
     while (!tail.empty()) {
         const size_t newline = tail.find_last_of('\n', tail.size() - 1);

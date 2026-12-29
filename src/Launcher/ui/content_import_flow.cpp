@@ -8,7 +8,7 @@
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/Content/content_import_fetch.h"
-#include "src/Content/game_copy.h"
+#include "src/Content/game_version.h"
 #include "src/Content/save_import.h"
 #include "src/Launcher/game_search.h"
 #include "src/Net/sha256.h"
@@ -193,7 +193,7 @@ std::string TypeLabel(std::string_view game, std::string_view type_id) {
 // Matches tools/content_import/sources/rb3.py's fingerprint exactly so staleness
 // checks work instantly in C++ without launching Python.
 std::string ComputeRb3Fingerprint(const fs::path& game_data_root) {
-    const auto files = content::OpenGameCopy(game_data_root).files;
+    const auto files = content::OpenGame(game_data_root).files;
     // a header is half a megabyte
     const auto sha = [&](std::string_view header) -> std::string {
         const auto bytes = files->ReadAll(header, uint64_t{64} << 20);

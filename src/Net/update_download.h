@@ -23,4 +23,9 @@ using DownloadProgress = std::function<bool(int64_t received, int64_t total)>;
 std::string Download(const Asset& asset, const std::filesystem::path& root, const DownloadProgress& progress,
                      const std::atomic<bool>* cancel = nullptr);
 
+// the same for any file: to `file` with .part after its name, checked, then
+// renamed to `file`, whose folder must be there
+std::string DownloadFile(const Asset& asset, const std::filesystem::path& file, const DownloadProgress& progress,
+                         const std::atomic<bool>* cancel = nullptr);
+
 }

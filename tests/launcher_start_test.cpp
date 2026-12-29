@@ -8,72 +8,19 @@
 #include <string>
 #include <vector>
 #include "disc_builder.h"
-#include "src/Content/ark_archive.h"
+#include "game_files_builder.h"
 #include "src/Launcher/game_data_check.h"
 #include "src/Launcher/launcher_start.h"
 
 namespace fs = std::filesystem;
 using namespace band3::launcher;
+using namespace game_test;
+using band3::content::ReadXexIdentity;
 
 namespace {
 
-constexpr uint32_t kRb3TitleId = 0x45410914;
-constexpr uint32_t kTu5Timestamp = 0x4E60C7FE;
-constexpr uint32_t kDiscTimestamp = 0x4C5DE3A7;
-
-// an XEX2 header with only the fields the check reads, where Rock Band 3's has
-// them: execution info (key 0x40006) and the PE checksum and timestamp (0x18002)
-std::string XexHeader(uint32_t title_id, uint32_t version, uint32_t pe_timestamp,
-                      bool with_timestamp = true) {
-    std::string h(0x100, '\0');
-    auto put = [&](size_t at, uint32_t v) {
-        for (int i = 0; i < 4; i++) h[at + i] = char(v >> (24 - 8 * i));
-    };
-    put(0x00, 0x58455832);  // "XEX2"
-    put(0x08, 0x100);       // the image starts where the header ends
-    put(0x14, with_timestamp ? 2 : 1);
-    put(0x18, 0x00040006);
-    put(0x1C, 0x40);
-    put(0x20, 0x00018002);
-    put(0x24, 0x60);
-    put(0x40 + 4, version);
-    put(0x40 + 8, version);
-    put(0x40 + 12, title_id);
-    put(0x60 + 4, pe_timestamp);
-    return h;
-}
-
 void WriteFile(const fs::path& path, const std::string& bytes) {
     std::ofstream(path, std::ios::binary) << bytes;
-}
-
-// a version 6 archive header (ark_archive.cpp) listing parts of these names
-// and sizes and no files, ciphered as the game's are
-std::string ArkHeader(const std::vector<std::pair<std::string, uint32_t>>& parts) {
-    std::vector<uint8_t> h;
-    auto le32 = [&](uint32_t v) {
-        for (int i = 0; i < 4; i++) h.push_back(uint8_t(v >> (8 * i)));
-    };
-    le32(6);
-    le32(1);
-    h.insert(h.end(), 16, 0);
-    le32(uint32_t(parts.size()));
-    le32(uint32_t(parts.size()));
-    for (const auto& part : parts) le32(part.second);
-    le32(uint32_t(parts.size()));
-    for (const auto& part : parts) {
-        const std::string name = "gen/" + part.first;
-        le32(uint32_t(name.size()));
-        h.insert(h.end(), name.begin(), name.end());
-    }
-    le32(0);  // checksums
-    le32(0);  // the names' blob
-    le32(0);  // their offsets
-    le32(0);  // files
-    std::vector<uint8_t> seeded = {0x67, 0x45, 0x23, 0x01};
-    seeded.insert(seeded.end(), h.begin(), h.end());
-    const std::vector<uint8_t> ciphered = band3::content::DecryptDtb(seeded);
-    return std::string(seeded.begin(), seeded.begin() + 4) + std::string(ciphered.begin(), ciphered.end());
 }
 
 }  // namespace
@@ -135,10 +82,10 @@ TEST_CASE("only Title Update 5's default.xex passes, as vanilla or as Deluxe pat
     WriteFile(xex, "");
     CHECK(CheckGameData(root).problem == GameDataProblem::kXexNotRockBand3);
 
-    // the xex is checked before the archives
+    // a copy that's missing its archive is that first: a version wouldn't help it
     WriteFile(xex, XexHeader(kRb3TitleId, 0x1, kDiscTimestamp));
     fs::remove(root / "gen" / "main_xbox.hdr");
-    CHECK(CheckGameData(root).problem == GameDataProblem::kXexWrongVersion);
+    CHECK(CheckGameData(root).problem == GameDataProblem::kArchiveMissing);
     fs::remove_all(root);
 }
 
@@ -221,6 +168,32 @@ TEST_CASE("an .iso and a Games on Demand copy are checked as a folder is") {
     const GameDataCheck part = CheckGameData(root / "part.iso");
     CHECK(part.problem == GameDataProblem::kArchivePartMissing);
     CHECK(part.bad_parts == std::vector<std::string>{"main_xbox_1.ark (missing)"});
+    fs::remove_all(root);
+}
+
+TEST_CASE("a version added to band3 counts, and a chosen one that's gone is named") {
+    using namespace band3::content;
+    const fs::path root = fs::temp_directory_path() / "band3_version_check_test";
+    fs::remove_all(root);
+    for (const auto& [name, data] : Disc()) disc_test::WriteFile(root / "disc" / name, data);
+    const VersionSettings before = CurrentVersionSettings();
+    const fs::path versions = root / "game_versions";
+    SetVersionSettings({versions, VersionChoice::kAuto});
+    CHECK(CheckGameData(root / "disc").problem == GameDataProblem::kXexWrongVersion);
+    for (const auto& [name, data] : Tu5()) disc_test::WriteFile(versions / "tu5" / name, data);
+    CHECK(CheckGameData(root / "disc").ok);
+
+    SetVersionSettings({versions, VersionChoice::kDeluxe});
+    GameDataCheck check = CheckGameData(root / "disc");
+    CHECK(check.problem == GameDataProblem::kVersionMissing);
+    CHECK(check.version == GameVersion::kDeluxe);
+    CHECK(DescribeCheck(check).find("Rock Band 3 Deluxe") != std::string::npos);
+    CHECK(DescribeCheck(check).find(check.detail) != std::string::npos);
+
+    // a disc copy that's cut short is said before its version
+    disc_test::WriteFile(root / "disc" / "gen" / "main_xbox_0.ark", "d");
+    CHECK(CheckGameData(root / "disc").problem == GameDataProblem::kArchivePartMissing);
+    SetVersionSettings(before);
     fs::remove_all(root);
 }
 
@@ -315,6 +288,7 @@ TEST_CASE("every problem has a description, and none has none") {
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGamesOnDemand)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kDiscImageInside)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kPackedArchive)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kVersionMissing)).empty());
     // band3 plays disc images now: nothing sends the player off to extract one
     for (const GameDataProblem p : {GameDataProblem::kXexMissing, GameDataProblem::kDiscImage,
                                     GameDataProblem::kGamesOnDemand, GameDataProblem::kDiscImageInside}) {
@@ -324,7 +298,8 @@ TEST_CASE("every problem has a description, and none has none") {
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGameInSubfolder)).empty());
     // the heading says what was found, so it doesn't say "not found" over a disc image
     CHECK(std::string(ProblemTitle(GameDataProblem::kFolderMissing)) == "Rock Band 3 not found");
-    CHECK(std::string(ProblemTitle(GameDataProblem::kXexWrongVersion)) == "Wrong default.xex");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kXexWrongVersion)) == "Game version needed");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kVersionMissing)) == "Game version missing");
     CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImage)) == "Disc image can't be read");
     CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImageInside)) == "Choose the .iso itself");
 }

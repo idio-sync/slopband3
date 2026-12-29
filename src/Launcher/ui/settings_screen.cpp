@@ -1,5 +1,6 @@
 #include "settings_screen.h"
 #include "src/Audio/pw_audio_driver.h"
+#include "src/Content/game_version.h"
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
@@ -216,8 +217,10 @@ ImVec2 SettingsScreen::At(float x, float y) const {
 const GameDataCheck& SettingsScreen::GameData(bool now) {
     using Clock = std::chrono::steady_clock;
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
-    if (now || !check_done_ || root != checked_root_ || Clock::now() >= next_check_) {
+    const uint64_t versions = content::VersionRevision();
+    if (now || !check_done_ || root != checked_root_ || versions != checked_versions_ || Clock::now() >= next_check_) {
         checked_root_ = root;
+        checked_versions_ = versions;
         check_ = CheckGameData(root);
         check_done_ = true;
         next_check_ = Clock::now() + std::chrono::seconds(1);

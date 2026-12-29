@@ -145,6 +145,9 @@ constexpr Choice kMouseCursors[] = {
 constexpr Choice kLauncherWindows[] = {{"game", "Same as game"}, {"windowed", "Windowed"}};
 
 // ui/theme.h's Look
+// game_version's (src/Content/game_version.h)
+constexpr Choice kGameVersions[] = {
+    {"auto", "Automatic"}, {"copy", "The copy's own"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
 // the FPS counter's (src/Launcher/ui/fps_counter_model.h)
@@ -395,6 +398,10 @@ constexpr Setting kSettings[] = {
      .label = "Game data folder", .widget = kPath, .launcher_only = true,
      .about = "Extracted Rock Band 3 folder with Title Update 5 or Rock Band 3 Deluxe "
               "(must include default.xex and a gen folder). Validated automatically when picked."},
+    {.cvar = "game_version", .category = kGame, .section = "Folders", .label = "Game version",
+     .widget = kCombo, .choices = kGameVersions, .launcher_only = true,
+     .about = "Which version's files play over your copy of the game. Automatic uses the copy's own "
+              "when band3 can run them, otherwise the one you added."},
     {.cvar = "content_folders", .category = kGame, .section = "Folders", .label = "Song folders",
      .widget = kFolderList, .launcher_only = true,
      .about = "Folders of extra songs (customs, exports, and DLC), loose or in packages, "

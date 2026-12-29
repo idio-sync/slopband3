@@ -1,4 +1,5 @@
 #include "skin.h"
+#include "src/Content/game_version.h"
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include <cmath>
@@ -55,7 +56,9 @@ ImVec2 Skin::Size(SkinPart part) const {
 }
 
 void Skin::Load(const std::filesystem::path& game_data_root) {
-    if (started_ && game_data_root == root_) return;
+    const uint64_t versions = content::VersionRevision();
+    if (started_ && game_data_root == root_ && versions == versions_) return;
+    versions_ = versions;
     started_ = true;
     // a folder changed while the last one is still read: that one finishes first
     if (loader_.joinable()) loader_.join();

@@ -12,6 +12,7 @@
 #include <utility>
 #include "src/Audio/pw_audio_driver.h"
 #include "src/config.h"
+#include "src/Content/game_version.h"
 #include "src/Input/input_system.h"
 #include "src/Input/player_slots.h"
 #include "src/Net/update_apply.h"
@@ -22,6 +23,7 @@
 #include "src/Video/video_jobs.h"
 #include "src/build_tag.h"
 #include "src/crash_trace.h"
+#include "src/game_writes.h"
 #include "src/issue_report.h"
 #include "src/paths.h"
 #include "src/settings.h"
@@ -658,6 +660,11 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     const ImGuiStyle sdk_style = style;
     SetScale(ScaleFor(io.DisplaySize));
     ApplyStyle(style, Scale());
+    // before anything reads the game this frame: a setting changed here counts at once
+    if (host_.user_data_root) {
+        content::SetVersionSettings({GameVersionsFolder(host_.user_data_root()),
+                                     content::VersionChoiceFrom(REXCVAR_GET(game_version))});
+    }
     skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
     skin_->Poll();
     ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));

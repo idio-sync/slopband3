@@ -1,14 +1,17 @@
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "inflate.h"
 
 // Reading a zip held in memory: a nightly's download, as an update unpacks it
-// (src/Net/update_install.h). Pure. Only what tools/package.py writes: entries
-// stored or deflated, without zip64, encryption or more than one disk. A
-// broken zip is an error, never a read past its end.
+// (src/Net/update_install.h). And one in a file, for a game version's
+// (src/Content/version_install.h), too big to hold. Only what tools/package.py
+// writes: entries stored or deflated, without zip64, encryption or more than
+// one disk. A broken zip is an error, never a read past its end.
 
 namespace band3::zip {
 
@@ -37,5 +40,13 @@ std::optional<std::vector<Entry>> List(std::string_view zip, std::string* error 
 // why, when its data isn't within the zip, doesn't inflate, or doesn't match
 // its size or CRC-32.
 std::optional<std::string> Extract(std::string_view zip, const Entry& entry, std::string* error = nullptr);
+
+// List for a zip in a file, of which only its end is read
+std::optional<std::vector<Entry>> ListFile(const std::filesystem::path& zip, std::string* error = nullptr);
+
+// An entry's data, as ListFile gave it for this zip, handed to `write` in
+// pieces. "" when all of it went and matched its size and CRC-32; otherwise
+// why not, `write` having had some of it.
+std::string ExtractFile(const std::filesystem::path& zip, const Entry& entry, const ByteWriter& write);
 
 }

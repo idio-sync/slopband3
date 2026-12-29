@@ -42,6 +42,9 @@ inline constexpr const char* kImportDevicePrefix = "\\Device\\Band3Import";
 // the folder game:\ writes go to
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root);
 
+// the folder the game versions added to band3 are kept in (src/Content/game_version.h)
+std::filesystem::path GameVersionsFolder(const std::filesystem::path& user_data_root);
+
 // the legacy imports folder: assets\imports beside band3.exe (it needn't exist)
 std::filesystem::path GameImportsFolder();
 

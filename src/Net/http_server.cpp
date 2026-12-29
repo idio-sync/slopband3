@@ -42,7 +42,7 @@
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include "src/config.h"
-#include "src/Content/game_copy.h"
+#include "src/Content/game_version.h"
 #include "src/Content/package_songs.h"
 #include "src/History/score_history.h"
 #include "src/game_writes.h"
@@ -174,7 +174,7 @@ std::optional<std::string> ReadGameFile(const char* name) {
         contents << file.rdbuf();
         return contents.str();
     }
-    const auto files = band3::content::OpenGameCopy(band3::GameDataRoot()).files;
+    const auto files = band3::content::OpenGame(band3::GameDataRoot()).files;
     if (const auto bytes = files->ReadAll(name, kMaxFile)) return std::string(bytes->begin(), bytes->end());
     return std::nullopt;
 }

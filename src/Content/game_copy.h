@@ -1,8 +1,8 @@
 #pragma once
 // The player's copy of Rock Band 3 from the game_data_root setting: a folder
 // it was extracted to, an .iso, or a Games on Demand copy (its package, or a
-// folder holding it). Everything on the host that reads the game's files opens
-// them through this, by that same path.
+// folder holding it). What reads the game's files opens them through
+// src/Content/game_version.h's OpenGame, which adds the version over the copy.
 
 #include <cstdint>
 #include <filesystem>
@@ -10,10 +10,9 @@
 #include <string>
 
 #include "src/Content/game_source.h"
+#include "src/Content/xex_identity.h"
 
 namespace band3::content {
-
-inline constexpr uint32_t kRockBand3Title = 0x45410914;
 
 // what a path is as a copy of the game, by what's there
 enum class CopyKind {
@@ -38,9 +37,5 @@ struct GameCopy {
 // time stay the same, so this may be asked every frame. A folder with an
 // extracted game in it is that, whatever else it holds.
 GameCopy OpenGameCopy(const std::filesystem::path& path);
-
-// The files of the copy at `path` when they can't be read as a plain folder's
-// (GameLayers::data, and what the SDK mounts); null when they can.
-std::shared_ptr<const GameSource> GameDataFiles(const std::filesystem::path& path);
 
 }  // namespace band3::content

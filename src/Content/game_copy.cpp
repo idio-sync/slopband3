@@ -82,10 +82,4 @@ GameCopy OpenGameCopy(const fs::path& path) {
     return {CopyKind::kFolder, path, std::move(files), {}};
 }
 
-std::shared_ptr<const GameSource> GameDataFiles(const fs::path& path) {
-    GameCopy copy = OpenGameCopy(path);
-    if (copy.kind != CopyKind::kDiscImage && copy.kind != CopyKind::kGamesOnDemand) return nullptr;
-    return std::move(copy.files);
-}
-
 }  // namespace band3::content

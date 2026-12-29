@@ -50,8 +50,9 @@
 #include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
 #include "Content/content_hooks.h"
-#include "Content/game_copy.h"
 #include "Content/game_source_provider.h"
+#include "Content/game_version.h"
+#include "Content/version_install.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
@@ -270,6 +271,10 @@ class Band3App : public rex::app::TitleApp {
 
     band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
     band3::SetUserDataRoot(band3::sdk::UserRoot());
+    // the version of the game over the player's copy, before anything reads it
+    band3::content::RecoverVersions(band3::GameVersionsFolder(band3::sdk::UserRoot()));
+    band3::content::SetVersionSettings({band3::GameVersionsFolder(band3::sdk::UserRoot()),
+                                        band3::content::VersionChoiceFrom(REXCVAR_GET(game_version))});
     REXLOG_INFO("Folders: game data {}, user data {}, cache {} (ini: {})",
                 rex::string::PathToUTF8(band3::GameDataRoot()),
                 rex::string::PathToUTF8(band3::sdk::UserRoot()),
@@ -348,12 +353,13 @@ class Band3App : public rex::app::TitleApp {
 
  protected:
 
-  // game:\ for a disc image or a Games on Demand copy: band3 reads its files
-  // (game_copy.h). A plain folder is left to the SDK.
+  // game:\ for a disc image, a Games on Demand copy, or any copy with a version
+  // added over it: band3 reads its files (game_version.h). A plain folder is
+  // left to the SDK.
   rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
     auto files = band3::content::GameDataFiles(band3::GameDataRoot());
     if (!files) return std::shared_ptr<rex::filesystem::IFileSystemProvider>();
-    REXLOG_INFO("game:\\ is read from the disc image at {}", rex::string::PathToUTF8(band3::GameDataRoot()));
+    REXLOG_INFO("game:\\ is read by band3 from {}", rex::string::PathToUTF8(band3::GameDataRoot()));
     return band3::content::GameSourceProvider(std::move(files));
   }
 
@@ -489,8 +495,12 @@ class Band3App : public rex::app::TitleApp {
     const std::filesystem::path game_data = band3::GameDataRoot();
     const auto check = band3::launcher::CheckGameData(game_data);
     // which game, version and build the player's xex is, for crash reports
-    if (const auto xex = band3::launcher::
-            ReadXexIdentity(*band3::content::OpenGameCopy(game_data).files, "default.xex")) {
+    const auto game = band3::content::OpenGame(game_data);
+    if (game.added) {
+      REXLOG_INFO("Game version: {}, over the player's copy", band3::content::VersionName(game.added->version));
+    }
+    if (const auto xex = band3::content::
+            ReadXexIdentity(*game.files, "default.xex")) {
       REXLOG_INFO("default.xex: title {:08X}, version {:08X}, executable linked {:08X}", xex->title_id,
                   xex->version, xex->pe_timestamp);
     }

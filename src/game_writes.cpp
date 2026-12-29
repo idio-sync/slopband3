@@ -8,7 +8,7 @@
 #include <rex/string/text.h>
 
 #include "src/Content/content_import.h"
-#include "src/Content/game_copy.h"
+#include "src/Content/game_version.h"
 #include "src/Content/game_overlay_paths.h"
 #include "src/config.h"
 
@@ -44,6 +44,10 @@ bool MountFolder(rex::filesystem::IFileSystem& fs, const std::string& device,
 
 std::filesystem::path GameWritesFolder(const std::filesystem::path& user_data_root) {
     return user_data_root / "game";
+}
+
+std::filesystem::path GameVersionsFolder(const std::filesystem::path& user_data_root) {
+    return user_data_root / "game_versions";
 }
 
 std::filesystem::path GameImportsFolder() {

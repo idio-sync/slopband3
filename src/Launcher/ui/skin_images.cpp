@@ -4,7 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include "src/Content/game_copy.h"
+#include "src/Content/game_version.h"
 #include "src/Net/milo.h"
 
 namespace band3::launcher::ui {
@@ -56,7 +56,7 @@ std::vector<float> BoxBlur(const std::vector<float>& in, int w, int h, int radiu
 std::span<const SkinSource> SkinSources() { return kSources; }
 
 GameFiles::GameFiles(const std::filesystem::path& root)
-    : files_(content::OpenGameCopy(root).files),
+    : files_(content::OpenGame(root).files),
       patch_(OpenArchive(files_, "gen/patch_xbox.hdr")),
       main_(OpenArchive(files_, "gen/main_xbox.hdr")) {}
 

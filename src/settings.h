@@ -63,6 +63,7 @@ REXCVAR_DECLARE(bool, gold_on_all_difficulties);
 REXCVAR_DECLARE(bool, game_origin_icons);
 REXCVAR_DECLARE(std::string, content_folders);
 REXCVAR_DECLARE(bool, show_launcher);
+REXCVAR_DECLARE(std::string, game_version);
 REXCVAR_DECLARE(std::string, launcher_style);
 REXCVAR_DECLARE(std::string, launcher_window);
 REXCVAR_DECLARE(std::string, update_check);

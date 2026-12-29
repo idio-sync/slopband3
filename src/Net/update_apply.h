@@ -181,6 +181,8 @@ std::string CleanUpAfterStart(const std::filesystem::path& root);
 // update/download.zip. "" when it matches; otherwise the .part is deleted and
 // it says why.
 std::string FinishDownload(const std::filesystem::path& root, const Asset& asset);
+// the same for any file: `part` checked against `asset`, then renamed to `file`
+std::string FinishFile(const std::filesystem::path& part, const std::filesystem::path& file, const Asset& asset);
 
 // the SHA-256 of a file as 64 lowercase hex digits, read in pieces; "" when
 // it can't be read

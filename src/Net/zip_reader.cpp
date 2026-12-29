@@ -1,8 +1,11 @@
 #include "zip_reader.h"
 
 #include <array>
+#include <algorithm>
 #include <climits>
+#include <fstream>
 #include <string>
+#include <system_error>
 
 // clang targeting MSVC defines _MSC_VER too, but takes GCC's pragmas
 #if defined(__clang__) || defined(__GNUC__)
@@ -79,43 +82,49 @@ std::optional<T> Fail(std::string* error, std::string_view why) {
     return std::nullopt;
 }
 
-}  // namespace
+// where a zip's central directory is, from its end record
+struct Central {
+    uint64_t at = 0;
+    uint64_t size = 0;
+    uint16_t count = 0;
+};
 
-uint32_t Crc32(std::string_view data, uint32_t crc) {
-    crc = ~crc;
-    for (const char ch : data) crc = kCrcTable[(crc ^ static_cast<uint8_t>(ch)) & 0xff] ^ (crc >> 8);
-    return ~crc;
-}
-
-std::optional<std::vector<Entry>> List(std::string_view zip, std::string* error) {
-    using Result = std::vector<Entry>;
-    if (zip.size() < kEndSize) return Fail<Result>(error, "too short to be a zip");
+// `tail` is the zip's last bytes, from `tail_at` of it: all a comment allows
+// before the end record, or the whole zip
+std::optional<Central> FindCentral(std::string_view tail, uint64_t tail_at, std::string* error) {
+    using Result = Central;
+    if (tail.size() < kEndSize) return Fail<Result>(error, "too short to be a zip");
 
     // the end record: the last 22 bytes, or before a comment of up to 64 KiB
     // that runs exactly to the end
     std::optional<size_t> end;
-    const size_t last = zip.size() - kEndSize;
+    const size_t last = tail.size() - kEndSize;
     for (size_t back = 0; back <= kMaxComment && back <= last; back++) {
         const size_t at = last - back;
-        if (Read32(zip, at) == kEndSignature && Read16(zip, at + 20) == back) {
+        if (Read32(tail, at) == kEndSignature && Read16(tail, at + 20) == back) {
             end = at;
             break;
         }
     }
     if (!end) return Fail<Result>(error, "no end of central directory record");
-    if (*end >= kZip64LocatorSize && Read32(zip, *end - kZip64LocatorSize) == kZip64LocatorSignature) {
+    if (*end >= kZip64LocatorSize && Read32(tail, *end - kZip64LocatorSize) == kZip64LocatorSignature) {
         return Fail<Result>(error, "a zip64 zip");
     }
-    const uint16_t disk = Read16(zip, *end + 4), central_disk = Read16(zip, *end + 6);
-    const uint16_t count_here = Read16(zip, *end + 8), count = Read16(zip, *end + 10);
-    const uint32_t central_size = Read32(zip, *end + 12), central_at = Read32(zip, *end + 16);
+    const uint16_t disk = Read16(tail, *end + 4), central_disk = Read16(tail, *end + 6);
+    const uint16_t count_here = Read16(tail, *end + 8), count = Read16(tail, *end + 10);
+    const uint32_t central_size = Read32(tail, *end + 12), central_at = Read32(tail, *end + 16);
     if (count == 0xffff || central_size == 0xffffffffu || central_at == 0xffffffffu) {
         return Fail<Result>(error, "a zip64 zip");
     }
     if (disk != 0 || central_disk != 0 || count_here != count) return Fail<Result>(error, "a zip on more than one disk");
-    if (!Within(central_at, central_size, *end)) return Fail<Result>(error, "the central directory is outside the zip");
+    if (!Within(central_at, central_size, tail_at + *end)) {
+        return Fail<Result>(error, "the central directory is outside the zip");
+    }
+    return Central{central_at, central_size, count};
+}
 
-    const std::string_view central = zip.substr(central_at, central_size);
+std::optional<std::vector<Entry>> ParseCentral(std::string_view central, uint16_t count, std::string* error) {
+    using Result = std::vector<Entry>;
     Result entries;
     entries.reserve(count);
     size_t at = 0;
@@ -162,6 +171,20 @@ std::optional<std::vector<Entry>> List(std::string_view zip, std::string* error)
     return entries;
 }
 
+}  // namespace
+
+uint32_t Crc32(std::string_view data, uint32_t crc) {
+    crc = ~crc;
+    for (const char ch : data) crc = kCrcTable[(crc ^ static_cast<uint8_t>(ch)) & 0xff] ^ (crc >> 8);
+    return ~crc;
+}
+
+std::optional<std::vector<Entry>> List(std::string_view zip, std::string* error) {
+    const auto central = FindCentral(zip, 0, error);
+    if (!central) return std::nullopt;
+    return ParseCentral(zip.substr(central->at, central->size), central->count, error);
+}
+
 std::optional<std::string> Extract(std::string_view zip, const Entry& entry, std::string* error) {
     using Result = std::string;
     if (entry.method != kStored && entry.method != kDeflated) return Fail<Result>(error, "not stored or deflated");
@@ -191,6 +214,92 @@ std::optional<std::string> Extract(std::string_view zip, const Entry& entry, std
     }
     if (Crc32(out) != entry.crc32) return Fail<Result>(error, "its CRC-32 doesn't match");
     return out;
+}
+
+namespace {
+
+// `size` bytes at `at` of an open file; false when they aren't all there
+bool ReadAt(std::ifstream& file, uint64_t at, std::string& into, size_t size) {
+    into.resize(size);
+    file.clear();
+    file.seekg(static_cast<std::streamoff>(at));
+    file.read(into.data(), static_cast<std::streamsize>(size));
+    return static_cast<size_t>(file.gcount()) == size;
+}
+
+}  // namespace
+
+std::optional<std::vector<Entry>> ListFile(const std::filesystem::path& zip, std::string* error) {
+    using Result = std::vector<Entry>;
+    std::error_code ec;
+    const uintmax_t size = std::filesystem::file_size(zip, ec);
+    std::ifstream file(zip, std::ios::binary);
+    if (ec || !file) return Fail<Result>(error, "it can't be opened");
+    const uint64_t tail_size = std::min<uint64_t>(size, kZip64LocatorSize + kEndSize + kMaxComment);
+    std::string bytes;
+    if (!ReadAt(file, size - tail_size, bytes, tail_size)) return Fail<Result>(error, "it can't be read");
+    const auto central = FindCentral(bytes, size - tail_size, error);
+    if (!central) return std::nullopt;
+    if (!ReadAt(file, central->at, bytes, central->size)) return Fail<Result>(error, "it can't be read");
+    return ParseCentral(bytes, central->count, error);
+}
+
+std::string ExtractFile(const std::filesystem::path& zip, const Entry& entry, const ByteWriter& write) {
+    if (entry.method != kStored && entry.method != kDeflated) return "not stored or deflated";
+    if (entry.method == kStored && entry.size != entry.compressed_size) return "stored, but its sizes differ";
+    std::error_code ec;
+    const uintmax_t zip_size = std::filesystem::file_size(zip, ec);
+    std::ifstream file(zip, std::ios::binary);
+    if (ec || !file) return "it can't be opened";
+    std::string header;
+    if (!Within(entry.offset, kLocalSize, zip_size) || !ReadAt(file, entry.offset, header, kLocalSize) ||
+        Read32(header, 0) != kLocalSignature) {
+        return "its local header isn't within the zip";
+    }
+    const uint64_t data_at = entry.offset + kLocalSize + Read16(header, 26) + Read16(header, 28);
+    if (!Within(data_at, entry.compressed_size, zip_size)) return "its data isn't within the zip";
+    file.seekg(static_cast<std::streamoff>(data_at));
+
+    uint64_t left = entry.compressed_size, written = 0;
+    uint32_t crc = 0;
+    bool read_failed = false, too_long = false;
+    const ByteReader read = [&](std::span<uint8_t> into) -> size_t {
+        const size_t want = static_cast<size_t>(std::min<uint64_t>(left, into.size()));
+        if (want == 0) return 0;
+        file.read(reinterpret_cast<char*>(into.data()), static_cast<std::streamsize>(want));
+        const size_t got = static_cast<size_t>(file.gcount());
+        read_failed = got < want;
+        left -= got;
+        return got;
+    };
+    const ByteWriter checked = [&](std::span<const uint8_t> bytes) {
+        if (bytes.size() > entry.size - written) {
+            too_long = true;
+            return false;
+        }
+        written += bytes.size();
+        crc = Crc32(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), crc);
+        return write(bytes);
+    };
+
+    InflateResult result = InflateResult::kDone;
+    if (entry.method == kDeflated) {
+        result = Inflate(read, checked);
+    } else {
+        std::vector<uint8_t> bytes(size_t{1} << 18);
+        while (result == InflateResult::kDone) {
+            const size_t got = read(bytes);
+            if (got == 0) break;
+            if (!checked(std::span(bytes).first(got))) result = InflateResult::kStopped;
+        }
+    }
+    if (read_failed) return "it can't be read";
+    if (too_long) return "it's more than its size";
+    if (result == InflateResult::kStopped) return "it was stopped";
+    if (result == InflateResult::kBroken) return "its data doesn't inflate";
+    if (written != entry.size) return "it's short of its size";
+    if (crc != entry.crc32) return "its CRC-32 doesn't match";
+    return "";
 }
 
 }
