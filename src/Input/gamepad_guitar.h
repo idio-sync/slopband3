@@ -82,8 +82,10 @@ public:
         // a direction or a trigger that frets or strums as well doesn't whammy
         PadWhammy whammy = PadWhammy::kRightStickX;
         bool auto_strum = false;
-        // from a fret to its strum, for the rest of a chord's to come down in
-        Clock::duration strum_delay = std::chrono::milliseconds(20);
+        // from a fret to its strum. RB3 waits 60 ms after a strum for its frets
+        // itself, and judges a note late half way to the next, so a delay only
+        // costs fast notes their time.
+        Clock::duration strum_delay{};
     };
 
     // The guitar `pad` plays at `now`, for each read the game makes. A button

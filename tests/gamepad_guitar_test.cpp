@@ -44,6 +44,8 @@ GamepadGuitar::Settings Shoulders(bool auto_strum = false) {
 
 GamepadGuitar::Settings AutoStrum() { return {.auto_strum = true}; }
 
+GamepadGuitar::Settings DelayedStrum() { return {.auto_strum = true, .strum_delay = 20ms}; }
+
 // Plays the pad `at` gives for each ms, read every 4 ms as the game does, and
 // says which reads a strum starts at, with the frets it's on.
 struct Strum {
@@ -133,8 +135,18 @@ TEST_CASE("without auto strum, nothing strums") {
     CHECK(Strums({}, 400, [](int ms) { return Pad(ms < 200 ? kFrets[kGreen] : 0); }).empty());
 }
 
-TEST_CASE("a fret is strummed once, after the delay, however long it's held") {
+TEST_CASE("a fret is strummed at once unless there's a delay") {
     CHECK(Strums(AutoStrum(), 1000, [](int) { return Pad(kFrets[kGreen]); }) ==
+          std::vector<Strum>{{0, kFrets[kGreen]}});
+    // a note each 60 ms, held for half of it
+    const auto run = [](int ms) { return Pad(ms % 60 < 30 ? kFrets[ms / 60 % 5] : 0); };
+    CHECK(Strums(AutoStrum(), 300, run) == std::vector<Strum>{{0, kFrets[0]}, {60, kFrets[1]},
+                                                              {120, kFrets[2]}, {180, kFrets[3]},
+                                                              {240, kFrets[4]}});
+}
+
+TEST_CASE("a fret is strummed once, after the delay, however long it's held") {
+    CHECK(Strums(DelayedStrum(), 1000, [](int) { return Pad(kFrets[kGreen]); }) ==
           std::vector<Strum>{{20, kFrets[kGreen]}});
 }
 
@@ -142,21 +154,21 @@ TEST_CASE("a chord's frets a few ms apart are one strum") {
     const auto at = [](int ms) {
         return Pad(static_cast<uint16_t>(kFrets[kGreen] | (ms >= 12 ? kFrets[kYellow] : 0)));
     };
-    CHECK(Strums(AutoStrum(), 400, at) ==
+    CHECK(Strums(DelayedStrum(), 400, at) ==
           std::vector<Strum>{{20, static_cast<uint16_t>(kFrets[kGreen] | kFrets[kYellow])}});
 }
 
 TEST_CASE("a tap shorter than the delay still frets its strum") {
-    CHECK(Strums(AutoStrum(), 400, [](int ms) { return Pad(ms < 8 ? kFrets[kRed] : 0); }) ==
+    CHECK(Strums(DelayedStrum(), 400, [](int ms) { return Pad(ms < 8 ? kFrets[kRed] : 0); }) ==
           std::vector<Strum>{{20, kFrets[kRed]}});
 }
 
-TEST_CASE("a fast run strums each note, on its own fret") {
+TEST_CASE("a fast run strums each note, on its own fret, with a delay too") {
     // a note each 60 ms, held for half of it
     const auto at = [](int ms) { return Pad(ms % 60 < 30 ? kFrets[ms / 60 % 5] : 0); };
-    CHECK(Strums(AutoStrum(), 300, at) == std::vector<Strum>{{20, kFrets[0]}, {80, kFrets[1]},
-                                                             {140, kFrets[2]}, {200, kFrets[3]},
-                                                             {260, kFrets[4]}});
+    CHECK(Strums(DelayedStrum(), 300, at) == std::vector<Strum>{{20, kFrets[0]}, {80, kFrets[1]},
+                                                                {140, kFrets[2]}, {200, kFrets[3]},
+                                                                {260, kFrets[4]}});
 }
 
 TEST_CASE("letting a fret go doesn't strum the one under it") {
@@ -165,12 +177,12 @@ TEST_CASE("letting a fret go doesn't strum the one under it") {
     };
     const auto strums = Strums(AutoStrum(), 400, at);
     REQUIRE(strums.size() == 2);
-    CHECK(strums[1].ms == 120);
+    CHECK(strums[1].ms == 100);
 }
 
 TEST_CASE("the new buttons strum too") {
     CHECK(Strums(Shoulders(true), 200, [](int) { return Pad(xbox::kLeftShoulder, 255); }) ==
-          std::vector<Strum>{{20, static_cast<uint16_t>(kFrets[kGreen] | kFrets[kRed])}});
+          std::vector<Strum>{{0, static_cast<uint16_t>(kFrets[kGreen] | kFrets[kRed])}});
 }
 
 TEST_CASE("the frets held as a song resumes aren't strummed") {

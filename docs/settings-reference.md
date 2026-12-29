@@ -279,7 +279,7 @@ Behind Audio's **Song mix**. How loud each part of a song's recording plays: dru
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
 | `gamepad_auto_strum`<br>Auto-strum | `false` | `true`, `false` | Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is strummed, so the frets alone play the notes. The strum buttons still strum too |
-| `gamepad_strum_delay_ms`<br>Auto-strum delay | `20` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a chord's frets to come down. Raise it if chords are missed, lower it if fast notes are |
+| `gamepad_strum_delay_ms`<br>Auto-strum delay | `0` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms. 0, at once, suits chords too: the game gives a strummed chord's frets time to come down. A delay makes the notes late, and fast ones are missed |
 
 ### Keyboard
 

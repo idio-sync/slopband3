@@ -37,9 +37,9 @@ that, from the launcher or during a song's pause, at once:
   the right stick's up and down, it no longer tilts for overdrive. On the keyboard, it's the
   keys for the right stick's left and right.
 - **Auto-strum** (`gamepad_auto_strum`, off by default) strums each fret as you press
-  it, so the frets alone play. The strum comes 20 ms after the fret, for the rest of a chord to
-  come down; **Auto-strum delay** (`gamepad_strum_delay_ms`) changes that. The strum
-  buttons still strum too.
+  it, so the frets alone play. The strum buttons still strum too. Leave **Auto-strum delay**
+  (`gamepad_strum_delay_ms`) at 0: the game gives a chord's frets time to come down by itself,
+  and a delay makes fast notes and solos drop.
 - **Play with keyboard** (`mnk_mode`, off by default) makes the keyboard player 1's
   controller, and shows which keys press each of its buttons. Until it's on, those keys do
   nothing. The frets are the keys for A, B, Y, X and the left bumper, whatever the gamepad's
