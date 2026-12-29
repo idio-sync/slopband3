@@ -1186,14 +1186,14 @@ REXCVAR_DEFINE_STRING(wifi_hotspot_password, "", "Band3/Lights",
 // Band3/Advanced/Memory
 
 REXCVAR_DEFINE_INT32(main_heap_size, 0, "Band3/Advanced/Memory",
-    "Main heap size in bytes, 0 = 134000000, the most a heap can be (mem.dta's is "
+    "Main heap size in bytes, 0 = 200000000, the most a heap can be (mem.dta's is "
     "105000000, or 119000000 with Rock Band 3 Deluxe)")
     .range(0, band3::heap_report::kMaxHeapSize)
     .validator(ValidHeapSize)
     .lifecycle(Lifecycle::kRequiresRestart);
 
 REXCVAR_DEFINE_INT32(char_heap_size, 0, "Band3/Advanced/Memory",
-    "Character heap size in bytes, 0 = mem.dta's 32000000. At most 134000000")
+    "Character heap size in bytes, 0 = mem.dta's 32000000. At most 200000000")
     .range(0, band3::heap_report::kMaxHeapSize)
     .validator(ValidHeapSize)
     .lifecycle(Lifecycle::kRequiresRestart);

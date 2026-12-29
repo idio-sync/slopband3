@@ -66,17 +66,17 @@ using band3::heap_report::kMaxHeapSize;
 
 TEST_CASE("no setting to raise when the heap is as big as a heap can be") {
     CHECK(AllocFailure("main", 4096, 0, 0, 1024, 1024, kMaxHeapSize) ==
-          "Out of memory: the game's main heap (127.8 MB) has no room for 4 KB: "
+          "Out of memory: the game's main heap (190.7 MB) has no room for 4 KB: "
           "1 KB free in 1 block, the largest 1 KB. The game crashes next; the heap is "
           "as big as a heap can be already");
 }
 
 TEST_CASE("the main heap is as big as a heap can be unless it's set") {
     // Rock Band 3 Deluxe's mem.dta, then the game's as it shipped
-    CHECK(HeapSize("main", 0, 113000000) == kMaxHeapSize);
-    CHECK(HeapSize("main", 0, 105000000) == kMaxHeapSize);
+    CHECK(HeapSize("main", 0, 119000000) == 200000000);
+    CHECK(HeapSize("main", 0, 105000000) == 200000000);
     // a mem.dta asking for more than that keeps its own
-    CHECK(HeapSize("main", 0, 134100000) == 134100000);
+    CHECK(HeapSize("main", 0, 200100000) == 200100000);
     CHECK(HeapSize("main", 120000000, 113000000) == 120000000);
     CHECK(HeapSize("main", 60000000, 113000000) == 60000000);
 }
@@ -87,8 +87,8 @@ TEST_CASE("the char heap keeps mem.dta's size unless it's set") {
 }
 
 TEST_CASE("a size set over what a heap can be is brought down to it") {
-    // a 226000000-byte main heap fails at boot (SDK's o1heap: 256 MiB block)
-    CHECK(HeapSize("main", 226000000, 113000000) == kMaxHeapSize);
+    // a 400000000-byte main heap fails at boot
+    CHECK(HeapSize("main", 400000000, 113000000) == kMaxHeapSize);
     CHECK(HeapSize("char", 300000000, 32000000) == kMaxHeapSize);
 }
 
