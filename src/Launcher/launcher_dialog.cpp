@@ -13,7 +13,9 @@
 #include "src/Audio/pw_audio_driver.h"
 #include "src/config.h"
 #include "src/Content/game_version.h"
+#include "src/Content/live_content.h"
 #include "src/Input/input_system.h"
+#include "src/Input/instruments.h"
 #include "src/Input/player_slots.h"
 #include "src/Net/update_apply.h"
 #include "src/Net/update_check.h"
@@ -28,6 +30,8 @@
 #include "src/paths.h"
 #include "src/settings.h"
 #include "config_file.h"
+#include "game_search.h"
+#include "key_names.h"
 #include "launcher_start.h"
 #include "launcher_style.h"
 #include "setup_facts.h"
@@ -172,6 +176,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .use = [this](const std::filesystem::path& picked) { return UseCopy(picked); },
                     .back = [this] { Back(View::kFindGame); },
                     .back_label = [this] { return BackLabel(View::kFindGame); },
+                    .steps = [this] { return Steps(View::kFindGame); },
                 });
     version_ = std::make_unique<ui::GameVersionScreen>(
         *skin_, ui::GameVersionHost{
@@ -179,6 +184,66 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .choose = [this](const std::string& version) { return UseVersion(version); },
                     .back = [this] { Back(View::kGameVersion); },
                     .back_label = [this] { return BackLabel(View::kGameVersion); },
+                    .steps = [this] { return Steps(View::kGameVersion); },
+                });
+    play_with_ = std::make_unique<ui::PlayWithScreen>(
+        *skin_, ui::PlayWithHost{
+                    .settings = {.value = [this](std::string_view setting) { return model_.Value(setting); },
+                                 .changed = [this](std::string_view setting) { return model_.IsChanged(setting); }},
+                    .label =
+                        [this](std::string_view setting, const std::string& value) {
+                            const Setting* found = model_.Find(setting);
+                            if (!found || found->choices.empty()) return KeyListLabel(value);
+                            for (const Choice& c : found->choices) {
+                                if (c.value == value) return std::string(c.label);
+                            }
+                            return value;
+                        },
+                    .gamepad = [this] { return HasGamepad(); },
+                    .done =
+                        [this](const std::vector<std::pair<std::string, std::string>>& settings) {
+                            for (const auto& [setting, value] : settings) {
+                                if (!model_.Set(setting, value)) {
+                                    REXLOG_WARN("Launcher: setup couldn't set {} to {}", setting, value);
+                                }
+                            }
+                            Save();
+                            Show(View::kReady);
+                        },
+                    .back = [this] { Back(View::kPlayWith); },
+                    .back_label = [this] { return BackLabel(View::kPlayWith); },
+                    .steps = [this] { return Steps(View::kPlayWith); },
+                });
+    ready_ = std::make_unique<ui::ReadyScreen>(
+        *skin_, ui::ReadyHost{
+                    .rows = [this] { return ReadyRows(); },
+                    .problem =
+                        [this] {
+                            return save_failed_ ? std::string("band3.toml couldn't be saved, so you'll have to do this "
+                                                              "again next time.")
+                                                : std::string();
+                        },
+                    .play = [this] { Play(); },
+                    .menu = [this] { ShowHub(); },
+                    .steps = [this] { return Steps(View::kReady); },
+                });
+    songs_ = std::make_unique<ui::SongsScreen>(
+        *skin_, ui::SongsScreenHost{
+                    .import = {.where = Where::kLauncher,
+                               .user_data_root = host_.user_data_root,
+                               .game_data_root = host_.game_data_root,
+                               .legacy_imports_folder = [this] { return model_.Env().imports_folder; },
+                               .content_folders =
+                                   [this] { return content::ContentFolders(model_.Value("content_folders")); },
+                               .changed = [this] { screen_->RereadImports(); }},
+                    .open_songs = [this] { return screen_->OpenSongs(); },
+                    .add_folder = [this](const std::filesystem::path& folder) { return AddSongFolder(folder); },
+                    .search = [this] { find_->SearchOnce(); },
+                    .searching = [this] { return find_->Searching(); },
+                    .older = [this] { return find_->Older(); },
+                    .back = [this] { Back(View::kSongs); },
+                    .play = [this] { Play(); },
+                    .steps = [this] { return Steps(View::kSongs); },
                 });
     controllers_ = std::make_unique<ui::ControllersScreen>(
         *skin_, device_panel_,
@@ -553,6 +618,8 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
     if (view != View::kTestControllers) device_panel_.EndTest();
     if (view != View::kSettings) screen_->CloseMeters();
     if (view == View::kHub || view == View::kSettings) setting_up_ = false;
+    if (view == View::kReady) setting_up_ = true;
+    if (view == View::kHub || view == View::kSettings || view == View::kReady) changing_ = false;
     switch (view) {
     case View::kHub: hub_->Show(); break;
     case View::kSettings:
@@ -561,6 +628,9 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
         break;
     case View::kFindGame: find_->Show(); break;
     case View::kGameVersion: version_->Show(); break;
+    case View::kPlayWith: play_with_->Show(); break;
+    case View::kReady: ready_->Show(); break;
+    case View::kSongs: songs_->Show(); break;
     case View::kTestControllers: controllers_->Show(); break;
     case View::kVideos: videos_->Show(); break;
     case View::kCharacters: characters_->Show(); break;
@@ -592,6 +662,9 @@ std::string LauncherDialog::BackLabel(View from) const {
     case View::kTestControllers: return "Back to Test Controllers";
     case View::kFindGame: return "Back to your copy";
     case View::kGameVersion: return "Back to Game version";
+    case View::kPlayWith: return "Back to your controls";
+    case View::kReady:
+    case View::kSongs: return "Back";
     case View::kHub: break;
     }
     return "Back to menu";
@@ -629,6 +702,7 @@ void LauncherDialog::SetUp() {
         find_->Say(model_.Value("game_data_root") + ": " + DescribeCheck(check));
     }
     setting_up_ = true;
+    controls_step_ = AsksControls();
 }
 
 void LauncherDialog::ApplyVersionSettings() {
@@ -665,7 +739,7 @@ void LauncherDialog::KeepCopy(const std::filesystem::path& copy, const std::stri
     ApplyVersionSettings();
     REXLOG_INFO("Launcher: the game is now {}, version {}", rex::string::PathToUTF8(copy), version);
     if (screen_->GameData(true).ok) {
-        ShowReady();
+        AfterGame();
     } else {
         // the version's step
         SetUp();
@@ -681,24 +755,110 @@ std::string LauncherDialog::UseVersion(const std::string& version) {
     REXLOG_INFO("Launcher: the game version is now {}", version);
     const GameDataCheck check = screen_->GameData(true);
     if (!check.ok) return DescribeCheck(check);
-    if (setting_up_) ShowReady();
+    if (setting_up_) AfterGame();
     return "";
 }
 
-void LauncherDialog::ShowReady() {
+bool LauncherDialog::HasGamepad() const {
+    return std::ranges::any_of(device_panel_.Entries(), [](const DevicePanel::Entry& e) {
+        return e.kind == input::DeviceKind::kPad && !(e.sub_type && input::IsRb3InstrumentSubtype(*e.sub_type));
+    });
+}
+
+bool LauncherDialog::HasInstrument() const {
+    return std::ranges::any_of(device_panel_.Entries(), [](const DevicePanel::Entry& e) {
+        switch (e.kind) {
+        case input::DeviceKind::kPad: return e.sub_type && input::IsRb3InstrumentSubtype(*e.sub_type);
+        case input::DeviceKind::kHidInstrument:
+        case input::DeviceKind::kMidiDrums:
+        case input::DeviceKind::kMidiKeys:
+        case input::DeviceKind::kMidiGuitar: return true;
+        default: return false;
+        }
+    });
+}
+
+bool LauncherDialog::AsksControls() const {
+    if (HasInstrument()) return false;
+    // the profiles are made as the game first starts
+    std::error_code ec;
+    return !host_.user_data_root || !std::filesystem::exists(host_.user_data_root() / "profiles.toml", ec);
+}
+
+std::optional<ui::SetupSteps> LauncherDialog::Steps(View now) const {
+    if (!setting_up_) return std::nullopt;
+    ui::SetupSteps steps{.names = {"Your copy", "Version"}};
+    if (controls_step_) steps.names.push_back("Controls");
+    steps.names.push_back("Ready");
+    switch (now) {
+    case View::kFindGame: steps.now = 0; break;
+    case View::kGameVersion: steps.now = 1; break;
+    case View::kPlayWith: steps.now = 2; break;
+    default: steps.now = int(steps.names.size()) - 1; break;
+    }
+    return steps;
+}
+
+void LauncherDialog::AfterGame() {
+    if (!setting_up_) {
+        Back(View::kFindGame);
+        return;
+    }
+    if (changing_) {
+        Show(View::kReady);
+        return;
+    }
+    controls_step_ = AsksControls();
+    if (controls_step_) Open(View::kPlayWith);
+    else Show(View::kReady);
+}
+
+void LauncherDialog::Change(View step) {
+    changing_ = true;
+    if (step == View::kPlayWith) controls_step_ = true;
+    Open(step);
+}
+
+std::vector<ui::ReadyRow> LauncherDialog::ReadyRows() {
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
-    std::vector<std::string> lines = {
-        "Game: " + rex::string::PathToUTF8(root.filename()),
-        "Version: " + ui::InUseText(ReadVersionFacts(root, content::CurrentVersionSettings()))};
-    if (save_failed_) lines.push_back("band3.toml couldn't be saved, so band3 asks again the next time it starts.");
-    ShowHub();
-    hub_->ShowBox(ui::Box{.title = "Ready to play",
-                          .lines = std::move(lines),
-                          .options = {"Play", "Back to menu"},
-                          .cancel = 1,
-                          .chosen = [this](int choice) {
-                              if (choice == 0) Play();
-                          }});
+    std::vector<ui::ReadyRow> rows;
+    // a Games on Demand copy's folder is named by numbers
+    rows.push_back({"Game",
+                    HoldsGamesOnDemand(root) ? std::string("Rock Band 3 (Games on Demand)")
+                                             : rex::string::PathToUTF8(root.filename()),
+                    "Change", [this] { Change(View::kFindGame); }});
+    rows.push_back({"Version", ui::InUseText(ReadVersionFacts(root, content::CurrentVersionSettings())), "Change",
+                    [this] { Change(View::kGameVersion); }});
+    if (HasInstrument()) {
+        rows.push_back({"Controls", "Instrument connected", "Test", [this] { Open(View::kTestControllers); }});
+    } else {
+        std::string with(ui::PlayWithName(ui::PlayWithNow(
+            {.value = [this](std::string_view setting) { return model_.Value(setting); },
+             .changed = [this](std::string_view setting) { return model_.IsChanged(setting); }},
+            HasGamepad())));
+        if (AsBool(model_.Value("gamepad_auto_strum"))) with += ", auto-strum";
+        rows.push_back({"Controls", with, "Change", [this] { Change(View::kPlayWith); }});
+    }
+    rows.push_back({"Songs",
+                    ui::SongsText(songs_->Imported("rb1"), songs_->Imported("rb2"), model_.IsChanged("content_folders")),
+                    "Add songs", [this] { Open(View::kSongs); }});
+    return rows;
+}
+
+std::string LauncherDialog::AddSongFolder(const std::filesystem::path& folder) {
+    if (model_.IsLocked("content_folders")) {
+        return std::string("The song folders can't be changed here: ") + LockReason(model_.LockOf("content_folders")) +
+               ".";
+    }
+    std::string list = model_.Value("content_folders");
+    for (const std::filesystem::path& has : content::ContentFolders(list)) {
+        std::error_code ec;
+        if (std::filesystem::equivalent(has, folder, ec)) return "band3 already uses this folder.";
+    }
+    if (!paths::SplitList(list).empty()) list += '|';
+    if (!model_.Set("content_folders", list + rex::string::PathToUTF8(folder))) return "The folder couldn't be added.";
+    Save();
+    return "";
 }
 
 void LauncherDialog::Quit() {
@@ -785,6 +945,9 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kSettings: screen_->Draw(io, pads, false); break;
             case View::kFindGame: find_->Draw(io, pads); break;
             case View::kGameVersion: version_->Draw(io, pads); break;
+            case View::kPlayWith: play_with_->Draw(io, pads); break;
+            case View::kReady: ready_->Draw(io, pads); break;
+            case View::kSongs: songs_->Draw(io, pads); break;
             case View::kTestControllers: controllers_->Draw(io, pads); break;
             case View::kVideos: videos_->Draw(io, pads, false); break;
             case View::kCharacters: characters_->Draw(io, pads, false); break;

@@ -124,39 +124,34 @@ const char* DescribeProblem(GameDataProblem problem) {
         case GameDataProblem::kNone:
             return "";
         case GameDataProblem::kFolderMissing:
-            return "No copy of the game is chosen, or it isn't there any more (moved, renamed, or on a "
-                   "drive that isn't plugged in).";
+            return "band3 can't find your copy of the game. It may have been moved or renamed, or its "
+                   "drive isn't plugged in.";
         case GameDataProblem::kXexMissing:
-            return "There's no Rock Band 3 in it: choose the disc image (.iso), the Games on "
-                   "Demand copy, or the folder the game was extracted to.";
+            return "Rock Band 3 isn't in there. Choose the .iso, the Games on Demand copy or the "
+                   "folder the game was extracted to.";
         case GameDataProblem::kXexNotRockBand3:
-            return "The default.xex here isn't Rock Band 3's: choose the folder holding Rock "
-                   "Band 3's files.";
+            return "This is a different game. Choose the folder with Rock Band 3's files in it.";
         case GameDataProblem::kXexWrongVersion:
-            return "This is Rock Band 3 without the update band3 needs, such as the original disc "
-                   "version: add Title Update 5 or Rock Band 3 Deluxe to play it.";
+            return "This copy needs an update before band3 can run it. Add Title Update 5 or Rock "
+                   "Band 3 Deluxe.";
         case GameDataProblem::kVersionMissing:
             return "The game version band3 is set to use can't be used.";
         case GameDataProblem::kArchiveMissing:
-            return "There's a default.xex, but not the game's data (the gen folder): choose the "
-                   "disc image (.iso) itself, or extract all of it into this folder again.";
+            return "The gen folder is missing, so most of the game isn't here. Choose the .iso itself, "
+                   "or extract the whole disc again.";
         case GameDataProblem::kArchivePartMissing:
-            return "Some of the game's data (the .ark files in the gen folder) is missing or "
-                   "incomplete, as when an extraction or a copy stopped partway: copy the disc "
-                   "image, or the folder's files, here again.";
+            return "Some of the game's files are missing or cut short. Copy or extract the game again.";
         case GameDataProblem::kDiscImage:
-            return "band3 can't read this disc image (.iso): it may be damaged, or only partly "
-                   "copied or downloaded.";
+            return "band3 can't read this .iso. It may be damaged, or not fully copied or downloaded.";
         case GameDataProblem::kGamesOnDemand:
-            return "band3 can't read the Games on Demand copy here: it needs the package in the "
-                   "00007000 folder and all the files in the .data folder beside it.";
+            return "band3 can't read this Games on Demand copy. It needs the file in the 00007000 "
+                   "folder and everything in the .data folder next to it.";
         case GameDataProblem::kDiscImageInside:
-            return "There's a disc image (.iso) in this folder: choose the .iso itself.";
+            return "There's an .iso in this folder. Choose the .iso itself.";
         case GameDataProblem::kPackedArchive:
-            return "There's no default.xex here, only a .zip, .7z or .rar: if Rock Band 3 is in "
-                   "it, unpack it first, then choose the folder it unpacked to.";
+            return "The game here is still zipped. Unzip it, then choose the .iso or folder you get.";
         case GameDataProblem::kGameInSubfolder:
-            return "Rock Band 3 is in a folder inside this one: choose that folder instead.";
+            return "Rock Band 3 is in a folder inside this one. Choose that folder.";
     }
     return "";
 }

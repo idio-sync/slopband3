@@ -3,12 +3,13 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <imgui.h>
+#include "board.h"
 #include "box_layer.h"
 #include "find_game_screen.h"
-#include "item_list.h"
 #include "screen_kit.h"
 #include "setup_model.h"
 #include "skin.h"
@@ -29,6 +30,8 @@ struct GameVersionHost {
     std::function<std::string(const std::string& value)> choose;
     std::function<void()> back;
     std::function<std::string()> back_label;
+    // setup's steps, while it's setup showing the screen
+    std::function<std::optional<SetupSteps>()> steps;
 };
 
 class GameVersionScreen {
@@ -53,13 +56,12 @@ private:
     void PollJob();
     void Choose(const std::string& value);
     void RefreshFacts();
-    void DrawPanelText(ImDrawList* dl, const Page& page, VersionAction action) const;
 
     Skin& skin_;
     GameVersionHost host_;
     ScreenInput input_;
     BoxLayer box_;
-    ItemList list_;
+    Board board_;
     // picking a version's files, over this screen
     FindGameScreen files_;
     bool picking_ = false;

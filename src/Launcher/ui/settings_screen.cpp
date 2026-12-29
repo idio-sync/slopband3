@@ -5,7 +5,6 @@
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
-#include <SDL3/SDL_misc.h>
 #include <imgui_internal.h>
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
@@ -120,10 +119,6 @@ constexpr std::string_view kContentImportPickFolder = "content_import_folder";
 constexpr std::string_view kContentImportPickFile = "content_import_file";
 
 int Wrap(int value, int delta, int count) { return ((value + delta) % count + count) % count; }
-
-void OpenFolder(const std::filesystem::path& folder) {
-    SDL_OpenURL(("file:///" + rex::string::PathToUTF8(folder.generic_wstring())).c_str());
-}
 
 }
 
@@ -376,19 +371,20 @@ std::string SettingsScreen::RowValue(const Row& row) const {
     return ValueText(model_, row, devices_.Lists());
 }
 
-void SettingsScreen::OpenSongsFolder() {
+std::string SettingsScreen::OpenSongs() {
     const auto folders = content::ContentFolders(model_.Value("content_folders"));
-    if (folders.empty()) {
-        Note("Choose a folder in Song folders first", color::kBad);
-        return;
-    }
+    if (folders.empty()) return "Choose a folder in Song folders first";
     std::error_code ec;
     std::filesystem::create_directories(folders.front(), ec);
     if (!std::filesystem::is_directory(folders.front(), ec)) {
-        Note("Couldn't open " + rex::string::PathToUTF8(folders.front()), color::kBad);
-        return;
+        return "Couldn't open " + rex::string::PathToUTF8(folders.front());
     }
     OpenFolder(folders.front());
+    return "";
+}
+
+void SettingsScreen::OpenSongsFolder() {
+    if (std::string problem = OpenSongs(); !problem.empty()) Note(std::move(problem), color::kBad);
 }
 
 void SettingsScreen::Note(std::string text, ImU32 color) {

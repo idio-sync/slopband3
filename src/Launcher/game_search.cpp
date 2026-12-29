@@ -46,9 +46,17 @@ bool PassedOver(const fs::path& folder) {
 
 bool ByName(const fs::path& a, const fs::path& b) { return LowerName(a) < LowerName(b); }
 
-// a folder's folders, and its files with `extension` when `files` is given,
-// both by name
-std::vector<fs::path> ListFolder(const fs::path& folder, std::string_view extension, std::vector<fs::path>* files) {
+bool IsPacked(const fs::directory_entry& file, uint64_t bytes) {
+    const std::string extension = LowerName(file.path().extension());
+    if (extension != ".zip" && extension != ".7z" && extension != ".rar") return false;
+    std::error_code ec;
+    const uint64_t size = file.file_size(ec);
+    return !ec && size >= bytes;
+}
+
+// a folder's folders, by name; `file` is given each of its files
+template <class File>
+std::vector<fs::path> ListFolder(const fs::path& folder, File&& file) {
     std::vector<fs::path> out;
     std::error_code ec;
     fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
@@ -56,13 +64,24 @@ std::vector<fs::path> ListFolder(const fs::path& folder, std::string_view extens
         std::error_code type_ec;
         if (it->is_directory(type_ec)) {
             if (!PassedOver(it->path())) out.push_back(it->path());
-        } else if (files && LowerName(it->path().extension()) == extension && it->is_regular_file(type_ec)) {
-            files->push_back(it->path());
+        } else if (it->is_regular_file(type_ec)) {
+            file(*it);
         }
     }
     std::ranges::sort(out, ByName);
-    if (files) std::ranges::sort(*files, ByName);
     return out;
+}
+
+bool HasExtension(const fs::directory_entry& file, std::string_view extension) {
+    return LowerName(file.path().extension()) == extension;
+}
+
+// a Games on Demand copy of Rock Band 1 or 2: 1 or 2, or 0
+int HoldsOlderOnDemand(const fs::path& folder) {
+    const std::string name = LowerName(folder);
+    if (name == "45410829" && !content::FindGodPackage(folder, 0x45410829).empty()) return 1;
+    if (name == "45410869" && !content::FindGodPackage(folder, 0x45410869).empty()) return 2;
+    return 0;
 }
 
 }
@@ -83,11 +102,25 @@ bool HoldsVersion(const fs::path& folder) {
            fs::is_regular_file(folder / "gen" / "patch_xbox.hdr", ec);
 }
 
-std::vector<fs::path> ListFolders(const fs::path& folder) { return ListFolder(folder, {}, nullptr); }
+std::vector<fs::path> ListFolders(const fs::path& folder) {
+    return ListFolder(folder, [](const fs::directory_entry&) {});
+}
 
 std::vector<fs::path> ListFiles(const fs::path& folder, std::string_view extension) {
     std::vector<fs::path> files;
-    ListFolder(folder, extension, &files);
+    ListFolder(folder, [&](const fs::directory_entry& file) {
+        if (HasExtension(file, extension)) files.push_back(file.path());
+    });
+    std::ranges::sort(files, ByName);
+    return files;
+}
+
+std::vector<fs::path> ListPacked(const fs::path& folder, uint64_t bytes) {
+    std::vector<fs::path> files;
+    ListFolder(folder, [&](const fs::directory_entry& file) {
+        if (IsPacked(file, bytes)) files.push_back(file.path());
+    });
+    std::ranges::sort(files, ByName);
     return files;
 }
 
@@ -97,6 +130,20 @@ bool NamedLikeRockBand3(const fs::path& file) {
         if (std::isalnum(static_cast<unsigned char>(c))) name += c;
     }
     return name.find("rockband3") != std::string::npos || name.starts_with("rb3");
+}
+
+int NamedLikeOlderRockBand(const fs::path& file) {
+    // without what's in brackets: the region, the languages
+    std::string name;
+    int brackets = 0;
+    for (const char c : LowerName(file.stem())) {
+        if (c == '(' || c == '[') brackets++;
+        else if (c == ')' || c == ']') brackets = std::max(0, brackets - 1);
+        else if (!brackets && std::isalnum(static_cast<unsigned char>(c))) name += c;
+    }
+    if (name == "rockband2" || name == "rb2") return 2;
+    if (name == "rockband" || name == "rockband1" || name == "rb1") return 1;
+    return 0;
 }
 
 FoundCopies FindGameCopies(std::span<const fs::path> roots, const SearchLimits& limits, const std::atomic<bool>* stop,
@@ -124,15 +171,29 @@ FoundCopies FindGameCopies(std::span<const fs::path> roots, const SearchLimits& 
             found.on_demand.push_back(next.folder);
             continue;
         }
+        if (const int game = HoldsOlderOnDemand(next.folder)) {
+            found.older.push_back({game, next.folder});
+            continue;
+        }
         if (next.depth >= limits.depth) continue;
         if (++opened > limits.max_folders) break;
-        std::vector<fs::path> images;
-        for (fs::path& child : ListFolder(next.folder, ".iso", &images)) {
-            queue.push_back({std::move(child), next.depth + 1});
-        }
-        for (fs::path& image : images) {
-            if (NamedLikeRockBand3(image)) found.disc_images.push_back(std::move(image));
-        }
+        std::vector<fs::path> images, packed;
+        std::vector<OlderCopy> older;
+        const auto file = [&](const fs::directory_entry& entry) {
+            if (const int game = NamedLikeOlderRockBand(entry.path()); game && HasExtension(entry, ".iso")) {
+                older.push_back({game, entry.path()});
+            }
+            if (!NamedLikeRockBand3(entry.path())) return;
+            if (HasExtension(entry, ".iso")) images.push_back(entry.path());
+            else if (IsPacked(entry, limits.packed_bytes)) packed.push_back(entry.path());
+        };
+        for (fs::path& child : ListFolder(next.folder, file)) queue.push_back({std::move(child), next.depth + 1});
+        std::ranges::sort(images, ByName);
+        std::ranges::sort(packed, ByName);
+        std::ranges::sort(older, ByName, &OlderCopy::path);
+        found.older.insert(found.older.end(), older.begin(), older.end());
+        found.disc_images.insert(found.disc_images.end(), images.begin(), images.end());
+        found.packed.insert(found.packed.end(), packed.begin(), packed.end());
     }
     return found;
 }

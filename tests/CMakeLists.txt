@@ -221,6 +221,7 @@ add_executable(band3_tests
     game_version_test.cpp
     version_job_test.cpp
     setup_model_test.cpp
+    board_model_test.cpp
     setup_facts_test.cpp
     generated_rows_test.cpp
     key_names_test.cpp
@@ -282,6 +283,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/version_install.cpp
     ${BAND3_ROOT}/src/Launcher/version_job.cpp
     ${BAND3_ROOT}/src/Launcher/ui/setup_model.cpp
+    ${BAND3_ROOT}/src/Launcher/ui/board_model.cpp
     ${BAND3_ROOT}/src/Launcher/setup_facts.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
     ${BAND3_ROOT}/src/sdk_compat/legacy_options.cpp

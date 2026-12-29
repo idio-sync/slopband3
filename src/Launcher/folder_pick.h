@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,5 +37,8 @@ private:
     std::shared_ptr<Pick> pick_;
     std::string target_;
 };
+
+// shows a folder in the system's file manager
+void OpenFolder(const std::filesystem::path& folder);
 
 }

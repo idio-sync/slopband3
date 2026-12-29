@@ -99,6 +99,10 @@ public:
 
     // starts on `category`'s rows
     void Open(Category category);
+    // opens the first song folder, made if it isn't there; "" or why not
+    std::string OpenSongs();
+    // More songs imported something: what Content Import shows is read again
+    void RereadImports() { content_import_.Reread(); }
     // shown again where it was left: the press that opened it isn't one, and
     // a key bind's row left waiting for a key waits no more
     void Show();

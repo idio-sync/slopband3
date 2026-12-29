@@ -33,12 +33,23 @@ struct SearchLimits {
     std::chrono::milliseconds time{8000};
     // how many folders it may open
     size_t max_folders = 40000;
+    // the smallest packed archive that could be the game (ListPacked)
+    uint64_t packed_bytes = 3'000'000'000;
+};
+
+// a copy of Rock Band 1 or 2, whose songs can be imported
+struct OlderCopy {
+    int game = 0;  // 1 or 2
+    std::filesystem::path path;
+    bool operator==(const OlderCopy&) const = default;
 };
 
 struct FoundCopies {
     std::vector<std::filesystem::path> disc_images;  // .iso files named like Rock Band 3
     std::vector<std::filesystem::path> on_demand;    // Games on Demand copies' folders
     std::vector<std::filesystem::path> folders;      // extracted
+    std::vector<std::filesystem::path> packed;       // archives named like Rock Band 3, big enough to be it
+    std::vector<OlderCopy> older;                    // Rock Band 1 and 2, disc images and Games on Demand
 };
 // the copies under `roots` (the roots too), nearest first; the system's
 // folders and hidden ones are passed over. `stop`, when set, ends the search
@@ -50,8 +61,17 @@ FoundCopies FindGameCopies(std::span<const std::filesystem::path> roots, const S
 std::vector<std::filesystem::path> ListFolders(const std::filesystem::path& folder);
 // a folder's files with this extension (".iso"), by name ignoring case
 std::vector<std::filesystem::path> ListFiles(const std::filesystem::path& folder, std::string_view extension);
+// a folder's .zip, .7z and .rar files of at least `bytes`, by name ignoring
+// case: a copy of the game that hasn't been unpacked. The game takes over 6 GB
+// and hardly packs any smaller, so the size leaves out Rock Band 3 Deluxe's and
+// Title Update 5's own archives, which are named like it too.
+std::vector<std::filesystem::path> ListPacked(const std::filesystem::path& folder,
+                                              uint64_t bytes = SearchLimits{}.packed_bytes);
 // a file named like Rock Band 3: "Rock Band 3 (USA).iso", "rb3.iso"
 bool NamedLikeRockBand3(const std::filesystem::path& file);
+// 1 or 2 for a file named like that Rock Band ("Rock Band (USA).iso", "rb2.iso"),
+// 0 for anything else, the track packs and The Beatles among them
+int NamedLikeOlderRockBand(const std::filesystem::path& file);
 
 // where a search starts: the drives on Windows; elsewhere the home folder and
 // the mounted drives

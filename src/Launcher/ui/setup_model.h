@@ -1,13 +1,18 @@
 #pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/Content/game_version.h"
 
 // Setting the game up, apart from drawing it: which version a copy of the game
-// needs once it's picked, and what the Game version screen offers. Pure.
+// needs once it's picked, what the Game version screen offers, and what the
+// player plays with when no instrument is plugged in. Pure.
 
 namespace band3::launcher::ui {
 
@@ -75,7 +80,42 @@ std::vector<std::string> DeluxeNotice();
 inline constexpr std::string_view kDeluxePage = "https://github.com/hmxmilohax/rock-band-3-deluxe/releases";
 inline constexpr std::string_view kDeluxeFile = "RB3DX-Xbox.zip";
 
+// a file's size: "7.3 GB"; "" when it's not known
+std::string SizeText(uint64_t bytes);
+// what's in the song list: "Rock Band 3", "Rock Band 3, Rock Band 2, your song folder"
+std::string SongsText(bool rb1, bool rb2, bool own_folder);
+
 // "12.3 of 17.3 MB"; just the size until anything's done
 std::string ProgressText(int64_t done, int64_t total);
+
+// what a player without an instrument plays guitar with
+enum class PlayWith {
+    kFaceButtons,  // a gamepad, its frets as an Xbox 360 guitar reports them
+    kShoulders,    // a gamepad, its frets on the bumpers and triggers
+    kOwnButtons,   // a gamepad, its frets as the player already put them
+    kKeyboard,
+};
+std::string_view PlayWithName(PlayWith with);
+
+// a setting's value now, and whether it's not its default
+struct SettingReader {
+    std::function<std::string(std::string_view)> value;
+    std::function<bool(std::string_view)> changed;
+};
+// what the settings say now; with nothing chosen yet, the keyboard when
+// there's no gamepad
+PlayWith PlayWithNow(const SettingReader& settings, bool gamepad);
+// the ways offered: the player's own buttons only when they have some
+std::vector<PlayWith> PlayWithChoices(const SettingReader& settings);
+// The settings `with` plays by, as (setting, value). The keyboard gets keys that
+// can be played: as the SDK has them a strum is Shift and an arrow, and a fret's
+// key doesn't count while Shift is held. Keys the player has set stay theirs.
+std::vector<std::pair<std::string, std::string>> SettingsFor(PlayWith with, const SettingReader& settings);
+
+// the settings each fret is on, green first: a gamepad's, or the keyboard's
+inline constexpr std::array<std::string_view, 5> kGamepadFrets{"gamepad_green", "gamepad_red", "gamepad_yellow",
+                                                               "gamepad_blue", "gamepad_orange"};
+inline constexpr std::array<std::string_view, 5> kKeyboardFrets{"keybind_a", "keybind_b", "keybind_y", "keybind_x",
+                                                                "keybind_left_shoulder"};
 
 }

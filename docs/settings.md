@@ -22,7 +22,9 @@
 ## Setting up the game
 
 band3 plays your own Xbox 360 copy of Rock Band 3. The first time it starts, the launcher asks
-for two things; both can be changed later in Settings > Game, under **Game files**.
+for your copy, its version and, with no instrument plugged in, your controls. The first two can be
+changed later in Settings > Game, under **Game files**, and the controls in Settings >
+Controllers.
 
 **1. Your copy.** The launcher looks for one on this PC's drives, or you can pick it yourself:
 
@@ -31,6 +33,9 @@ for two things; both can be changed later in Settings > Game, under **Game files
 
 Either is played as it is: nothing is extracted, copied or changed, so it has to stay where it
 is. If it's on a removable drive, keep the drive connected while you play.
+
+band3 can't play a zipped copy. If the launcher finds a `.zip`, `.7z` or `.rar` that looks like the
+game, **Open folder** shows you where it is. Unzip it, then choose **Search again**.
 
 If you've already extracted the disc, **Use an extracted folder** takes the folder with
 `default.xex` and `gen` in it.
@@ -52,6 +57,21 @@ instead.
 You can add both and switch between them with **Game version**. They're kept in `game_versions`
 in the [user data folder](#folders), so your copy is never written to. **Automatic** uses the
 copy's own version when band3 can run it, then Title Update 5, then Deluxe.
+
+**3. Your controls.** Choose what you play guitar and bass on: a gamepad's face buttons, its
+shoulder buttons, or the keyboard. Each one shows its button for every fret. With **Auto-strum** on
+you only press the frets. The keyboard uses 1 to 5 for the frets and Up and Down to strum. The
+launcher skips this step when an instrument is plugged in, or if you've played before.
+
+**4. Ready to play.** This lists what you picked. You can change any of it here, or press **Play**.
+
+**Add songs**, on the same screen, is optional:
+
+- **Songs folder** opens the folder to copy your DLC and custom songs into.
+- **Another folder** uses a folder that already has songs in it.
+- **Rock Band 1 and 2** imports the songs from your own Xbox 360 copies. The launcher lists the
+  ones it finds on this PC, or you can choose one. For their venues, characters and sounds, use
+  [Content Import](#content-import).
 
 ## The launcher
 
@@ -695,7 +715,7 @@ Metallica**, **Guitar Hero: Van Halen**, **Guitar Hero 5**, **Guitar Hero: Warri
 
 Pick **Add a copy...** and choose a Games on Demand folder (either the title-ID folder, `00007000`,
 or `<hash>.data`), a `.iso` disc image, or an extracted Xbox 360 disc folder. Picking a folder
-holding several copies adds them together. band3 never searches your drives on its own.
+holding several copies adds them together. This page doesn't search your drives for copies.
 
 The first time you add or import a copy, band3 asks before doing a one-time download of a pinned
 Python 3.11 runtime and its required packages (NumPy, Pillow, and Embree — verified by SHA-256

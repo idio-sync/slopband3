@@ -1,4 +1,5 @@
 #include "game_version_screen.h"
+#include <algorithm>
 #include <chrono>
 #include <utility>
 #include <SDL3/SDL_misc.h>
@@ -33,14 +34,14 @@ GameVersionScreen::GameVersionScreen(Skin& skin, GameVersionHost host)
                                         picking_ = false;
                                         input_.Show();
                                     },
-                                .back_label = [] { return std::string("Back to Game version"); }}) {}
+                                .back_label = [] { return std::string("Back"); }}) {}
 
 void GameVersionScreen::Show() {
     input_.Show();
     picking_ = false;
     // one still adding keeps its box
     if (!job_) box_.Close();
-    list_.Reset();
+    board_.Reset();
     facts_read_ = false;
 }
 
@@ -143,8 +144,8 @@ void GameVersionScreen::WarnUnknown(const VersionCandidate& candidate) {
         Start(VersionJob::Add(candidate, VersionsFolder(), Today()), false);
         return;
     }
-    box_.Show(Box{.title = "A Deluxe band3 doesn't know",
-                  .lines = {"This Deluxe has changed in a way this band3 doesn't know. Look for a newer band3 first."},
+    box_.Show(Box{.title = "This Deluxe is new to band3",
+                  .lines = {"It may not work with this version of band3. Check for a band3 update first."},
                   .options = {"Keep what I have", "Use it anyway"},
                   .cancel = 0,
                   .chosen = [this, candidate](int choice) {
@@ -191,7 +192,7 @@ void GameVersionScreen::PollJob() {
     if (downloading_) {
         box_.Show(Box{.title = "Couldn't download it",
                       .lines = {done->Error()},
-                      .options = {"Try again", "Use a .zip or folder I have", "Cancel"},
+                      .options = {"Try again", "Use files I already have", "Cancel"},
                       .cancel = 2,
                       .chosen = [this](int choice) {
                           if (choice == 0) Run(VersionAction::kDownloadTu5);
@@ -199,7 +200,7 @@ void GameVersionScreen::PollJob() {
                       }});
     } else {
         box_.Show(Box{.title = "Couldn't add it",
-                      .lines = {done->Error(), "What you had is as it was."},
+                      .lines = {done->Error(), "Nothing was changed."},
                       .options = {"OK"},
                       .cancel = 0});
     }
@@ -211,78 +212,85 @@ void GameVersionScreen::Choose(const std::string& value) {
     box_.Show(Box{.title = "Not ready to play yet", .lines = {problem}, .options = {"OK"}, .cancel = 0});
 }
 
+namespace {
+
+struct Panel {
+    Rect at;
+    std::string title, status;
+    GameVersion version = GameVersion::kTu5;
+    bool own = false;
+};
+struct Layout {
+    std::vector<Panel> panels;
+    std::vector<Card> cards;
+    std::vector<VersionAction> actions;  // each card's
+};
+
+// a panel each for the versions, side by side, and one under them for the
+// copy's own files: the first thing to do in each is its button, the rest
+// links. Getting Deluxe takes two, its page and then the file: both buttons.
+Layout LayOut(const std::vector<VersionRow>& rows) {
+    constexpr float kTop = 196, kWide = 580, kFoot = 18;
+    Layout out;
+    float y = 0, bottom = kTop;
+    bool first = false;
+    VersionAction before = VersionAction::kNone;
+    for (const VersionRow& r : rows) {
+        if (r.action == VersionAction::kNone) {
+            const size_t n = out.panels.size();
+            Panel p{.title = r.label, .status = r.status};
+            const float x = n == 1 ? 660.0f : 40.0f;
+            if (n == 1) p.version = GameVersion::kDeluxe;
+            p.own = n == 2;
+            p.at = {x, p.own ? bottom + 14 : kTop, x + kWide, p.own ? bottom + 14 + 52 : bottom};
+            y = p.at.y0 + (p.own ? 50 : 146);
+            first = !p.own;
+            out.panels.push_back(std::move(p));
+            continue;
+        }
+        const Rect in = out.panels.back().at;
+        const bool button = first || (r.action == VersionAction::kAddDeluxe && before == VersionAction::kDeluxePage);
+        const float height = button ? 52.0f : 36.0f;
+        out.cards.push_back({.id = std::to_string(int(r.action)),
+                             .look = button ? Card::Look::kButton : Card::Look::kLink,
+                             .at = button ? Rect{in.x0 + 20, y, in.x1 - 20, y + height}
+                                         : Rect{in.x0 + 12, y, in.x0 + 372, y + height},
+                             .title = r.label});
+        out.actions.push_back(r.action);
+        // as tall as what's in them, the versions' the same
+        if (out.panels.back().own) {
+            out.panels.back().at.y1 = y + height + kFoot;
+        } else {
+            bottom = std::max(bottom, y + height + kFoot);
+            for (Panel& p : out.panels) p.at.y1 = bottom;
+        }
+        y += height + (button ? 10 : 2);
+        first = false;
+        before = r.action;
+    }
+    return out;
+}
+
+}
+
 void GameVersionScreen::Handle(Action action) {
     if (box_.Up()) {
         box_.Handle(action);
         return;
     }
-    const std::vector<VersionRow> rows = VersionRows(facts_);
-    std::vector<ListItem> items;
-    for (const VersionRow& r : rows) {
-        items.push_back({.kind = r.action == VersionAction::kNone ? ListItem::Kind::kBand : ListItem::Kind::kRow});
-    }
+    const Layout layout = LayOut(VersionRows(facts_));
     switch (action) {
     case Action::kUp:
-    case Action::kDown: list_.Move(items, action == Action::kUp ? -1 : 1); break;
+    case Action::kDown:
+    case Action::kLeft:
+    case Action::kRight: board_.Move(layout.cards, action); break;
     case Action::kSelect:
-        if (const int at = list_.Selected(items); at >= 0) Activate(rows[size_t(at)].action);
+        if (const int at = board_.Selected(layout.cards); at >= 0) Activate(layout.actions[size_t(at)]);
         break;
     case Action::kBack:
         if (host_.back) host_.back();
         break;
     default: break;
-    }
-}
-
-void GameVersionScreen::DrawPanelText(ImDrawList* dl, const Page& page, VersionAction action) const {
-    PanelText panel(dl, page, skin_);
-    const ImU32 body = color::kBody, muted = color::kMuted;
-    const auto problem = [&](const std::optional<VersionFacts::Added>& added) {
-        if (!added || added->problem.empty()) return;
-        panel.Gap(10);
-        panel.Para("The one you added can't be used. " + added->problem + " Add it again to replace it.", color::kBad);
-    };
-    switch (action) {
-    case VersionAction::kUseTu5:
-    case VersionAction::kDownloadTu5:
-    case VersionAction::kAddTu5:
-        panel.Heading("Title Update 5");
-        panel.Para("Rock Band 3 as Harmonix last updated it.", body);
-        panel.Gap(10);
-        if (action == VersionAction::kDownloadTu5) {
-            panel.Para("Downloads 17 MB from archive.org, checks it, and adds it.", body);
-        } else if (action == VersionAction::kAddTu5) {
-            panel.Para("A .zip or a folder with its three files: default.xex, and patch_xbox.hdr and patch_xbox_0.ark "
-                       "in a folder named gen.",
-                       body);
-        }
-        problem(facts_.tu5);
-        break;
-    case VersionAction::kUseDeluxe:
-    case VersionAction::kAddDeluxe:
-    case VersionAction::kDeluxePage:
-    case VersionAction::kGoBackDeluxe:
-        panel.Heading("Rock Band 3 Deluxe");
-        panel.Para("A mod of Rock Band 3 by MiloHax. You download it yourself.", body);
-        panel.Gap(10);
-        if (action == VersionAction::kAddDeluxe) {
-            panel.Para("Pick " + std::string(kDeluxeFile) + " as you downloaded it, or a folder it was unpacked to.", body);
-            if (facts_.deluxe) {
-                panel.Gap(8);
-                panel.Para("The Deluxe you have now is kept, so you can go back to it.", muted);
-            }
-        } else if (action == VersionAction::kDeluxePage) {
-            panel.Para("Opens its releases in your browser. The file to get is " + std::string(kDeluxeFile) + ".", body);
-        } else if (action == VersionAction::kGoBackDeluxe) {
-            panel.Para("Puts back the Deluxe you had before the last one you added. The two change places.", body);
-        }
-        problem(facts_.deluxe);
-        break;
-    case VersionAction::kUseOwn:
-        panel.Heading("Your copy's own files");
-        panel.Para("Your copy already has a version band3 can run in it: play that one, with nothing over it.", body);
-        break;
-    case VersionAction::kNone: break;
     }
 }
 
@@ -296,33 +304,37 @@ void GameVersionScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     for (const Action a : input_.Read(pads)) Handle(a);
     RefreshFacts();
 
-    const std::vector<VersionRow> rows = VersionRows(facts_);
-    std::vector<ListItem> items;
-    for (const VersionRow& r : rows) {
-        const bool band = r.action == VersionAction::kNone;
-        const bool use = r.action == VersionAction::kUseTu5 || r.action == VersionAction::kUseDeluxe ||
-                         r.action == VersionAction::kUseOwn;
-        items.push_back({.kind = band ? ListItem::Kind::kBand : ListItem::Kind::kRow,
-                         .label = r.label,
-                         .value = band                                      ? r.status
-                                  : use                                     ? "Use"
-                                  : r.action == VersionAction::kDownloadTu5 ? "Download"
-                                  : r.action == VersionAction::kGoBackDeluxe ? "Go back"
-                                                                             : "Open",
-                         .action = !band});
-    }
-    const int at = list_.Selected(items);
-
+    const Layout layout = LayOut(VersionRows(facts_));
     const Page page = PageFor(io);
     ImDrawList* dl = BeginScreen("band3##game_version", io, skin_);
-    DrawTitle(dl, page.At(70, 14), "Game version");
-    DrawStrip(dl, page.At(0, 96), page.At(890, 132), skin_);
-    PaintText(dl, page.At(40, 100), kCaps(text::kStrip), color::kStripText,
-              facts_.in_use ? "In use: " + InUseText(facts_)
-                            : std::string("band3 needs one of these to play your copy"),
-              Px(840));
-    const int clicked = list_.Draw(dl, page, io, input_, skin_, items, !box_.Up());
-    DrawPanelText(dl, page, at < 0 ? VersionAction::kNone : rows[size_t(at)].action);
+    DrawSetupHeader(dl, page, skin_, "Game version", host_.steps ? host_.steps() : std::nullopt,
+                    "In use: " + InUseText(facts_));
+    DrawPageText(dl, page, 40, 152, 1200,
+                 facts_.in_use ? "You can add both and switch between them here."
+                               : "Your copy needs an update before band3 can run it. Pick one. You can switch later in "
+                                 "Settings.",
+                 color::kBody);
+    for (const Panel& p : layout.panels) {
+        const ImVec2 min = page.At(p.at.x0, p.at.y0), max = page.At(p.at.x1, p.at.y1);
+        DrawPanel(dl, min, max, skin_);
+        const float x = p.at.x0 + 22, width = p.at.x1 - p.at.x0 - 44;
+        const float status = TextWidth(kPlain(text::kBody), p.status);
+        PaintText(dl, page.At(x, p.at.y0 + 18), kCaps(text::kPanelHeading), color::kText, p.title,
+                  Px(width) - status - Px(12));
+        const auto& added = p.version == GameVersion::kDeluxe ? facts_.deluxe : facts_.tu5;
+        const bool broken = !p.own && added && !added->problem.empty();
+        PaintText(dl, ImVec2(max.x - Px(22) - status, page.At(0, p.at.y0 + 22).y), kPlain(text::kBody),
+                  broken ? color::kBad : color::kGood, p.status);
+        if (p.own) continue;
+        DrawPageText(dl, page, x, p.at.y0 + 58, width,
+                     broken ? "This one can't be used. " + added->problem + " Add it again to replace it."
+                     : p.version == GameVersion::kTu5
+                         ? "The last official update from Harmonix. band3 downloads it from archive.org."
+                         : "A mod by MiloHax. Get " + std::string(kDeluxeFile) +
+                               " from their download page, then add it here. You don't have to unzip it.",
+                     broken ? color::kBad : color::kBody);
+    }
+    const int clicked = board_.Draw(dl, page, io, input_, skin_, layout.cards, !box_.Up());
 
     const HelpItem help[] = {{HelpButton::kA, "Select"},
                              {HelpButton::kB, box_.Up()          ? std::string("Cancel")
@@ -333,7 +345,7 @@ void GameVersionScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     if (box_.Up()) {
         box_.Draw(dl, io, skin_, input_, hovered);
     } else if (clicked >= 0) {
-        Activate(rows[size_t(clicked)].action);
+        Activate(layout.actions[size_t(clicked)]);
     } else if (hovered >= 0 && input_.Clicked()) {
         Handle(hovered == 0 ? Action::kSelect : Action::kBack);
     }

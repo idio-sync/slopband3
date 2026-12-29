@@ -1,5 +1,6 @@
 #include "setup_model.h"
 #include <algorithm>
+#include <cstdio>
 
 namespace band3::launcher::ui {
 
@@ -35,17 +36,20 @@ std::vector<VersionRow> VersionRows(const VersionFacts& facts) {
             rows.push_back({use, std::string("Use ") + content::VersionName(v)});
         }
     };
-    constexpr const char* kOwnFiles = "Use a .zip or folder I have";
+    constexpr const char* kOwnFiles = "I already have the files";
+    constexpr const char* kDownloadPage = "Open the download page";
     version(GameVersion::kTu5, facts.tu5, VersionAction::kUseTu5);
     rows.push_back({VersionAction::kDownloadTu5, facts.tu5 ? "Download again (17 MB)" : "Download (17 MB)"});
     rows.push_back({VersionAction::kAddTu5, kOwnFiles});
     version(GameVersion::kDeluxe, facts.deluxe, VersionAction::kUseDeluxe);
-    rows.push_back({VersionAction::kAddDeluxe, kOwnFiles});
+    // its page first, until there's a Deluxe: that's where it comes from
+    if (!facts.deluxe) rows.push_back({VersionAction::kDeluxePage, kDownloadPage});
+    rows.push_back({VersionAction::kAddDeluxe, "Add the files I downloaded"});
     if (facts.previous_deluxe) {
         rows.push_back({VersionAction::kGoBackDeluxe,
                         "Go back to " + (facts.previous_deluxe->empty() ? "the one before" : *facts.previous_deluxe)});
     }
-    rows.push_back({VersionAction::kDeluxePage, "Open Deluxe's download page"});
+    if (facts.deluxe) rows.push_back({VersionAction::kDeluxePage, kDownloadPage});
     if (facts.own) {
         rows.push_back({VersionAction::kNone, "Your copy's own files",
                         VersionText(*facts.own, facts.own_build) + (facts.in_use_is_own ? ", in use" : "")});
@@ -82,6 +86,90 @@ std::vector<std::string> DeluxeNotice() {
     return {"This project isn't affiliated with or endorsed by MiloHax, who make Rock Band 3 Deluxe.",
             "If you use Deluxe with this recomp, please don't go to them for help, support or bug reports. "
             "Report problems to this project instead."};
+}
+
+std::string_view PlayWithName(PlayWith with) {
+    switch (with) {
+    case PlayWith::kFaceButtons: return "Face buttons";
+    case PlayWith::kShoulders: return "Shoulder buttons";
+    case PlayWith::kOwnButtons: return "My own buttons";
+    case PlayWith::kKeyboard: return "Keyboard";
+    }
+    return "";
+}
+
+namespace {
+
+using Frets = std::array<std::string_view, 5>;
+constexpr Frets kFace{"a", "b", "y", "x", "lb"};
+constexpr Frets kShoulder{"lb", "lt", "rb", "rt", "a"};
+
+constexpr std::pair<std::string_view, std::string_view> kKeys[] = {
+    {"keybind_a", "1,Space"},
+    {"keybind_b", "2,Backspace"},
+    {"keybind_y", "3"},
+    {"keybind_x", "4"},
+    {"keybind_left_shoulder", "5"},
+    {"keybind_right_shoulder", "6"},
+    {"keybind_dpad_up", "Up"},
+    {"keybind_dpad_down", "Down"},
+    // where the arrows were
+    {"keybind_rstick_up", "Shift+Up"},
+    {"keybind_rstick_down", "Shift+Down"},
+};
+
+PlayWith ButtonsNow(const SettingReader& settings) {
+    const auto on = [&](const Frets& frets) {
+        for (size_t f = 0; f < frets.size(); f++) {
+            if (settings.value(kGamepadFrets[f]) != frets[f]) return false;
+        }
+        return true;
+    };
+    return on(kFace) ? PlayWith::kFaceButtons : on(kShoulder) ? PlayWith::kShoulders : PlayWith::kOwnButtons;
+}
+
+}
+
+PlayWith PlayWithNow(const SettingReader& settings, bool gamepad) {
+    if (settings.value("mnk_mode") == "true") return PlayWith::kKeyboard;
+    const PlayWith buttons = ButtonsNow(settings);
+    return buttons == PlayWith::kFaceButtons && !gamepad ? PlayWith::kKeyboard : buttons;
+}
+
+std::vector<PlayWith> PlayWithChoices(const SettingReader& settings) {
+    std::vector<PlayWith> out;
+    if (ButtonsNow(settings) == PlayWith::kOwnButtons) out.push_back(PlayWith::kOwnButtons);
+    out.insert(out.end(), {PlayWith::kFaceButtons, PlayWith::kShoulders, PlayWith::kKeyboard});
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> SettingsFor(PlayWith with, const SettingReader& settings) {
+    std::vector<std::pair<std::string, std::string>> out{{"mnk_mode", with == PlayWith::kKeyboard ? "true" : "false"}};
+    if (with == PlayWith::kFaceButtons || with == PlayWith::kShoulders) {
+        const Frets& frets = with == PlayWith::kFaceButtons ? kFace : kShoulder;
+        for (size_t f = 0; f < frets.size(); f++) out.emplace_back(kGamepadFrets[f], frets[f]);
+    } else if (with == PlayWith::kKeyboard &&
+               std::ranges::none_of(kKeys, [&](const auto& key) { return settings.changed(key.first); })) {
+        for (const auto& [setting, keys] : kKeys) out.emplace_back(setting, keys);
+    }
+    return out;
+}
+
+std::string SizeText(uint64_t bytes) {
+    if (bytes == 0) return "";
+    char text[32];
+    const double gb = double(bytes) / 1e9;
+    if (gb >= 1) std::snprintf(text, sizeof(text), "%.1f GB", gb);
+    else std::snprintf(text, sizeof(text), "%.0f MB", std::max(1.0, double(bytes) / 1e6));
+    return text;
+}
+
+std::string SongsText(bool rb1, bool rb2, bool own_folder) {
+    std::string text = "Rock Band 3";
+    if (rb2) text += ", Rock Band 2";
+    if (rb1) text += ", Rock Band 1";
+    if (own_folder) text += ", your song folder";
+    return text;
 }
 
 std::string ProgressText(int64_t done, int64_t total) {

@@ -2,7 +2,9 @@
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_misc.h>
 #include <mutex>
+#include "src/sdk_compat/filesystem.h"
 
 namespace band3::launcher {
 
@@ -68,6 +70,10 @@ std::optional<FolderPicker::Answer> FolderPicker::Take() {
     }
     pick_.reset();
     return answer;
+}
+
+void OpenFolder(const std::filesystem::path& folder) {
+    SDL_OpenURL(("file:///" + rex::string::PathToUTF8(folder.generic_wstring())).c_str());
 }
 
 }

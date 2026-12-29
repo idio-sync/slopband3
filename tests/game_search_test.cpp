@@ -126,6 +126,35 @@ TEST_CASE("a folder's disc images are listed, and the search notes Rock Band 3's
     CHECK(found.disc_images == std::vector<fs::path>{t.root / "Downloads" / "Rock Band 3 (USA, Europe).iso"});
 }
 
+TEST_CASE("a copy that's still packed is found by its size, which tells it from Deluxe's zip") {
+    Tree t;
+    const fs::path downloads = t.root / "Downloads";
+    t.Folder("Downloads");
+    const auto file = [&](const char* name, size_t bytes) {
+        std::ofstream(downloads / name) << std::string(bytes, 'x');
+    };
+    file("Rock Band 3 (USA).7z", 200);
+    file("rb3.ZIP", 200);
+    file("Another Game.rar", 200);
+    file("RB3DX-Xbox.zip", 50);
+    file("RB3 TU5.zip", 5);
+    file("rb3 notes.txt", 200);
+
+    const std::vector<fs::path> packed = ListPacked(downloads, 100);
+    REQUIRE(packed.size() == 3);
+    CHECK(packed[0].filename() == "Another Game.rar");
+    CHECK(packed[1].filename() == "rb3.ZIP");
+    CHECK(packed[2].filename() == "Rock Band 3 (USA).7z");
+    // none of them is as big as the game
+    CHECK(ListPacked(downloads).empty());
+
+    const fs::path roots[] = {t.root};
+    const FoundCopies found = FindGameCopies(roots, SearchLimits{.packed_bytes = 100});
+    CHECK(found.packed == std::vector<fs::path>{downloads / "rb3.ZIP", downloads / "Rock Band 3 (USA).7z"});
+    CHECK(found.disc_images.empty());
+    CHECK(FindGameCopies(roots, SearchLimits{}).packed.empty());
+}
+
 TEST_CASE("the search finds Games on Demand copies, and not the game's DLC") {
     Tree t;
     const std::string volume = disc_test::Volume({{"default.xex", "xex"}, {"gen/main_xbox.hdr", "hdr"}}).bytes();
@@ -180,4 +209,30 @@ TEST_CASE("a drive reads with its name and size") {
     // nothing known: the root alone
     CHECK(DriveText("F:\\", "", 0) == "F:\\");
     CHECK(DriveText("G:\\", "Card", 0) == "G:\\  Card");
+}
+
+TEST_CASE("the search notes copies of Rock Band 1 and 2 for their songs") {
+    CHECK(NamedLikeOlderRockBand("Rock Band 2 (USA) (En,Fr).iso") == 2);
+    CHECK(NamedLikeOlderRockBand("RB2.iso") == 2);
+    CHECK(NamedLikeOlderRockBand("Rock Band (USA).iso") == 1);
+    CHECK(NamedLikeOlderRockBand("rock_band_1.iso") == 1);
+    CHECK(NamedLikeOlderRockBand("Rock Band 3 (USA).iso") == 0);
+    CHECK(NamedLikeOlderRockBand("Rock Band Blitz.iso") == 0);
+    CHECK(NamedLikeOlderRockBand("The Beatles Rock Band.iso") == 0);
+
+    Tree t;
+    t.Folder("Discs");
+    std::ofstream(t.root / "Discs" / "Rock Band 2 (USA).iso") << "x";
+    std::ofstream(t.root / "Discs" / "Rock Band 2 notes.txt") << "x";
+    std::ofstream(t.root / "Discs" / "Rock Band 3.iso") << "x";
+    const std::string volume(64 * 1024, 'v');
+    const fs::path god = t.root / "Usb" / "45410829";
+    disc_test::WriteGod(god / "00007000" / "AABB", 0x45410829, volume);
+    const fs::path roots[] = {t.root};
+    const FoundCopies found = FindGameCopies(roots, SearchLimits{});
+    REQUIRE(found.older.size() == 2);
+    CHECK(found.older[0] == OlderCopy{2, t.root / "Discs" / "Rock Band 2 (USA).iso"});
+    CHECK(found.older[1] == OlderCopy{1, god});
+    CHECK(found.disc_images == std::vector<fs::path>{t.root / "Discs" / "Rock Band 3.iso"});
+    CHECK(found.on_demand.empty());
 }

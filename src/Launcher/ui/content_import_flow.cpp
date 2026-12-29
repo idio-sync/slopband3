@@ -371,6 +371,15 @@ ContentImportFlow::GameEntry* ContentImportFlow::EntryAt(int game_index) {
     return &entries_[size_t(game_index)];
 }
 
+bool ContentImportFlow::HasSongs(std::string_view game) const {
+    for (const auto& e : entries_) {
+        if (e.game != game) continue;
+        const auto it = e.manifest.types.find("songs");
+        return it != e.manifest.types.end() && it->second.enabled && it->second.recipe_version > 0;
+    }
+    return false;
+}
+
 bool ContentImportFlow::Rb2ProvidesSounds() const {
     for (const auto& e : entries_) {
         if (e.game != "rb2") continue;
@@ -395,6 +404,7 @@ std::vector<std::string> ContentImportFlow::TypesToBuildFor(const GameEntry& ent
     const bool skip_rb1_sounds = entry.game == "rb1" && Rb2ProvidesSounds();
     for (const auto& spec : specs) {
         if (skip_rb1_sounds && spec.id == "sounds") continue;
+        if (host_.songs_only && spec.id != "songs") continue;
         const auto it = entry.manifest.types.find(spec.id);
         const bool enabled = (it != entry.manifest.types.end()) ? it->second.enabled : false;
         if (!enabled) continue;
@@ -646,8 +656,8 @@ void ContentImportFlow::AddCopy() {
     }
     Box box;
     box.title = "Add an Xbox 360 copy";
-    box.lines = {"Pick a Games on Demand folder, a .iso disc image, or an extracted disc folder.",
-                 "A folder holding several copies adds all of them at once."};
+    box.lines = {"Pick an .iso, a Games on Demand folder or an extracted folder.",
+                 "If a folder has several copies in it, they're all added."};
     box.options = {"Browse drives and folders", "Choose a folder...",
                    "Choose an .iso...", "Cancel"};
     box.cancel = 3;
@@ -962,14 +972,14 @@ void ContentImportFlow::EnsureRuntimeThen(std::function<void()> after_ready) {
     }
 
     Box box;
-    box.title = "Download Python runtime";
+    box.title = "Importing needs Python";
     box.lines = {
-        "Content Import needs a one-time download of Python " + artifact->python_version +
-            (artifact->wheels.empty() ? "" : " and required packages (NumPy, Pillow, Embree)") + " (" +
-            FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source + ").",
-        "band3 verifies every SHA-256 and keeps it in your user data folder.",
+        "band3 will download Python " + artifact->python_version +
+            (artifact->wheels.empty() ? "" : " and the packages it uses (NumPy, Pillow, Embree)") + ": " +
+            FormatMb(artifact->TotalDownloadBytes()) + " from " + artifact->source + ".",
+        "You only do this once. It goes in your user data folder.",
     };
-    box.options = {"Download and continue", "Cancel"};
+    box.options = {"Download", "Cancel"};
     box.cancel = 1;
     box.chosen = [this, after_ready = std::move(after_ready)](int choice) mutable {
         if (choice == 0) StartRuntimeDownload(std::move(after_ready));
@@ -1567,6 +1577,20 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
             }
             return;
         }
+        if (host_.songs_only) {
+            std::erase_if(done->identified,
+                          [](const ci::CopyInfo& info) { return info.game != "rb1" && info.game != "rb2"; });
+        }
+        if (done->identified.empty() && host_.songs_only) {
+            if (host_.show_box) {
+                host_.show_box(Box{.title = "Not Rock Band 1 or 2",
+                                   .lines = {ShortLeaf(rex::string::PathToUTF8(done->picked_path)) +
+                                             " isn't an Xbox 360 copy of Rock Band 1 or 2."},
+                                   .options = {"OK"},
+                                   .cancel = 0});
+            }
+            return;
+        }
         if (done->identified.empty()) {
             if (host_.show_box) {
                 host_.show_box(Box{
@@ -1582,6 +1606,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
             return;
         }
         std::string added_names;
+        std::vector<std::string> added_games;
         for (const ci::CopyInfo& info : done->identified) {
             ci::Manifest m = ci::ReadGameManifest(folder_, info.game).value_or(ci::Manifest{});
             m.schema_version = ci::kSchemaVersion;
@@ -1590,9 +1615,10 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
             for (const auto& spec : SpecsForGame(info.game)) {
                 if (!m.types.contains(spec.id)) {
                     ci::TypeRecord rec;
-                    rec.enabled = true;
+                    rec.enabled = !host_.songs_only || spec.id == "songs";
                     m.types[spec.id] = std::move(rec);
                 }
+                if (host_.songs_only && spec.id == "songs") m.types[spec.id].enabled = true;
             }
             const std::string err = ci::WriteManifest(ci::ManifestPath(folder_, info.game), m);
             if (!err.empty()) {
@@ -1601,8 +1627,24 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
             }
             if (!added_names.empty()) added_names += " and ";
             added_names += info.display_name.empty() ? DisplayNameForGame(info.game) : info.display_name;
+            added_games.push_back(info.game);
         }
         Reload();
+        if (host_.changed) host_.changed();
+        if (host_.songs_only) {
+            const bool all_in = std::ranges::all_of(added_games, [this](const std::string& game) {
+                const auto e = std::ranges::find(entries_, game, &GameEntry::game);
+                return e != entries_.end() && TypesToBuildFor(*e, false).empty();
+            });
+            if (added_games.empty()) {
+                if (host_.note) host_.note("Couldn't save the copy's details", false);
+            } else if (all_in) {
+                if (host_.note) host_.note(added_names + "'s songs are already imported", true);
+            } else {
+                ConfirmAndStartBuild(added_games, false);
+            }
+            return;
+        }
         if (host_.note && !added_names.empty()) {
             host_.note("Added " + added_names, true);
         }
@@ -1611,6 +1653,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
 
     // Build job finished
     Reload();
+    if (host_.changed) host_.changed();
     if (done->cancelled) {
         if (host_.note) host_.note("Import cancelled; existing content stays intact", false);
         return;
@@ -1657,7 +1700,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
     if (summary_lines.empty()) return;
 
     Box box;
-    box.title = "Content Import finished";
+    box.title = host_.songs_only ? "Songs imported" : "Content Import finished";
     box.lines = std::move(summary_lines);
     std::vector<std::function<void()>> actions;
     if (any_staged && host_.restart) {

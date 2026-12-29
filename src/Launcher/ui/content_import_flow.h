@@ -27,6 +27,9 @@ namespace band3::launcher::ui {
 
 struct ContentImportHost {
     Where where = Where::kLauncher;
+    // setup's: Rock Band 1 and 2 only, their songs only, imported as soon as
+    // they're picked
+    bool songs_only = false;
     std::function<std::filesystem::path()> user_data_root;
     std::function<std::filesystem::path()> game_data_root;
     std::function<std::filesystem::path()> legacy_imports_folder;
@@ -46,6 +49,8 @@ struct ContentImportHost {
     std::function<void()> restart;
     // in game: announces newly imported STFS packages to live_content without restarting
     std::function<void(std::vector<std::filesystem::path>)> on_songs_added;
+    // copies were added, or an import finished: what's on disk has changed
+    std::function<void()> changed;
 };
 
 class ContentImportFlow {
@@ -57,6 +62,10 @@ public:
 
     // Polls background jobs and reloads manifests when the user data folder changes.
     void Refresh();
+    // reads the manifests again at the next Refresh: another flow changed them
+    void Reread() { loaded_ = false; }
+    // the game's ("rb1") songs have been imported
+    bool HasSongs(std::string_view game) const;
 
     // Builds the current RowOptions snapshot for Category::kImport.
     void FillRowOptions(RowOptions& options) const;
@@ -102,6 +111,8 @@ public:
     void AskCloneHeroOnce();
 
     bool IsRunning() const;
+    // what it's doing now: "Rock Band 2 songs 12/84"
+    std::string ProgressSummary() const;
     // Prompts when leaving Settings or pressing Play while an import is active.
     // Calls `proceed` if the user chooses to keep it running in the background or
     // after cancelling.
@@ -145,7 +156,6 @@ private:
     std::vector<std::string> PendingGames() const;
     const GameEntry* EntryAt(int game_index) const;
     GameEntry* EntryAt(int game_index);
-    std::string ProgressSummary() const;
     float ProgressFraction() const;
 
     // reads the Clone Hero songs' status again (at most every second or so,

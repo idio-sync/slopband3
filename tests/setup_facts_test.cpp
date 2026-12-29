@@ -109,10 +109,10 @@ TEST_CASE("setup: what isn't the game says why") {
     Pc pc;
     disc_test::WriteFile(pc.root / "notes.txt", "hello");
     CHECK(LookAtCopy(pc.root / "notes.txt", pc.Now()).problem.find("isn't a disc image") != std::string::npos);
-    CHECK(LookAtCopy(pc.root, pc.Now()).problem.find("no Rock Band 3 in it") != std::string::npos);
+    CHECK(LookAtCopy(pc.root, pc.Now()).problem.find("Rock Band 3 isn't in there") != std::string::npos);
     Files other = game_test::Disc();
     other["default.xex"] = game_test::XexHeader(0x45410869, 0x100, 0x12345678);
-    CHECK(LookAtCopy(pc.Iso("other.iso", other), pc.Now()).problem.find("isn't Rock Band 3's") != std::string::npos);
+    CHECK(LookAtCopy(pc.Iso("other.iso", other), pc.Now()).problem.find("a different game") != std::string::npos);
     Files cut = game_test::Disc();
     cut.erase("gen/main_xbox_0.ark");
     CHECK(LookAtCopy(pc.Folder("cut", cut), pc.Now()).problem.find("main_xbox_0.ark (missing)") != std::string::npos);

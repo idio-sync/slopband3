@@ -22,6 +22,9 @@
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
 #include "ui/party_items_screen.h"
+#include "ui/play_with_screen.h"
+#include "ui/ready_screen.h"
+#include "ui/songs_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 #include "ui/widget_gallery.h"
@@ -59,10 +62,9 @@ struct LauncherHost {
 // The launcher: band3's screens before the game starts (Band3App::
 // OnFinalizePaths), after Rock Band 3's menus: the hub (Play, Settings, Music
 // Videos, Test Controllers, Quit, and Set Up Rock Band 3 while there's no game
-// to play), setting the game up (the copy, then its version), the Settings
-// screen with every category, and Starting. Setup opens by itself while
-// there's no game. Driven
-// with the mouse, the keyboard or a controller; Start plays from any of them.
+// to play), setting the game up (the copy, its version, what the player plays
+// with, then Ready to play), the Settings screen with every category, and
+// Starting. Setup opens by itself while there's no game. Driven with the mouse, the keyboard or a controller; Start plays from any of them.
 // Every edit is applied to its cvar at once; leaving Settings, or Play, saves
 // the overrides to band3.toml.
 //
@@ -110,6 +112,9 @@ private:
         kSettings,
         kFindGame,
         kGameVersion,
+        kPlayWith,
+        kReady,
+        kSongs,
         kTestControllers,
         kVideos,
         kCharacters,
@@ -134,8 +139,23 @@ private:
     void KeepCopy(const std::filesystem::path& copy, const std::string& version);
     // the version picked: "" when the game can be played with it, or why not
     std::string UseVersion(const std::string& version);
-    // setup's last step, on the menu: what plays, with Play
-    void ShowReady();
+    // the game can be played: setup's controls step when it's needed, then Ready
+    // to play; or back to Settings, when the copy was picked from there
+    void AfterGame();
+    // whether setup asks what to play with: no instrument is plugged in, and
+    // band3 hasn't been played on this PC (then the player knows)
+    bool AsksControls() const;
+    bool HasInstrument() const;
+    // a gamepad, not an instrument, is plugged in
+    bool HasGamepad() const;
+    // setup's steps for the strip, with `now` showing; none outside setup
+    std::optional<ui::SetupSteps> Steps(View now) const;
+    // Ready to play's: the copy, the version, the controls and the songs
+    std::vector<ui::ReadyRow> ReadyRows();
+    // opens one of setup's steps from Ready to play, which comes after it again
+    void Change(View step);
+    // More songs' folder, added to the song folders; "" or why it isn't
+    std::string AddSongFolder(const std::filesystem::path& folder);
     // the settings OpenGame goes by, as they are now
     void ApplyVersionSettings();
     // Quit, asking first when changes are kept unsaved
@@ -195,6 +215,10 @@ private:
     bool save_failed_ = false;
     // in setup, from the menu: its steps follow one another
     bool setting_up_ = false;
+    // setup has its controls step
+    bool controls_step_ = false;
+    // a step opened from Ready to play goes back to it
+    bool changing_ = false;
     // the update check's question waits for the menu: setup opened instead
     bool ask_updates_later_ = false;
 
@@ -219,6 +243,9 @@ private:
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::FindGameScreen> find_;
     std::unique_ptr<ui::GameVersionScreen> version_;
+    std::unique_ptr<ui::PlayWithScreen> play_with_;
+    std::unique_ptr<ui::ReadyScreen> ready_;
+    std::unique_ptr<ui::SongsScreen> songs_;
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
