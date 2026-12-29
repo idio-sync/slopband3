@@ -6,18 +6,6 @@
   the zip for your platform and put the folder inside it (`win-amd64`, `linux-amd64`, ...) at
   `.rexglue-sdk` in the repository root, where the CMake presets look for it, so that
   `.rexglue-sdk/include/rex/version.h` exists.
-  One module is replaced by a patched build of the same release's source until upstream has
-  the change: `rexfilesystem`, whose STFS reader read every hash table of a package as it
-  mounted it, so a folder of large DLC packs on a network share or a hard disk took minutes
-  to mount (`tools/sdk/patches/rexglue-sdk-0.16.1-lazy-stfs.patch`, described in the `.md`
-  beside it). After unpacking the SDK, from the repository root and in the environment you
-  build band3 in (on Windows a Visual Studio x64 developer prompt with LLVM's clang and ninja
-  on PATH; the SDK's own build needs clang 22 or newer on Windows, and clang 20 or newer, lld
-  and g++-13 on Linux):
-  `python tools/sdk/build_patched_sdk.py` clones the SDK's source into `out/sdk-src-v0.16.1`, applies
-  the patch, builds the module and puts it in `.rexglue-sdk` (keeping the release's file
-  beside it); `--test` also runs the SDK's container tests. Without it band3 still builds
-  and runs, with the slow mounts. The nightly does this for each platform.
 - A copy of Rock Band 3 (Xbox 360) with the Title Update 5 (TU5) `default.xex`, or Rock
   Band 3 Deluxe's patched XEX.
 - A processor with x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE), to run the build: the
@@ -109,9 +97,7 @@ remove them with `rmdir` before deleting the folder. The build uses the
 system's FFmpeg at run time, not band3's x86-64 one.
 
 The sysroot has GCC 13's C++ library, the one the SDK is built with; the SDK refuses any
-other. Its patched `rexfilesystem` (above) is cross-compiled too, after the sysroot and the SDK
-are in place, and goes into the ARM SDK:
-`python tools/sdk/build_patched_sdk.py --platform linux-arm64 --sdk out/arm64/sdk/linux-arm64`.
+other.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets

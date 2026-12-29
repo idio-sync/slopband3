@@ -21,6 +21,7 @@
 #include "clonehero_import.h"
 #include "content_import.h"
 #include "package_list.h"
+#include "stfs_provider.h"
 
 namespace band3::content {
 
@@ -276,13 +277,22 @@ bool MountLivePackage(const Package& package, std::string_view root_name) {
     (void)band3::sdk::Runtime()->GetContentManager().CloseContent(root_name);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
-    // the package through the SDK's STFS/SVOD reader (rexglue v0.11 mounts only
-    // its own providers)
     const std::string mount = std::format("\\Device\\Band3Content\\{}", ++g_next_mount);
     rex::filesystem::MountEntry entry;
     entry.path = mount;
-    entry.type = rex::filesystem::ProviderType::kSTFS;
-    entry.source = package.path;
+    // read by band3 (stfs_provider.h), which mounts a big pack without reading
+    // all its hash tables; what it can't read (SVOD) by the SDK
+    std::string why;
+    if (auto provider = OpenStfsProvider(package.path, &why)) {
+        entry.type = rex::filesystem::ProviderType::kProvider;
+        entry.provider = std::move(provider);
+        // the game's reads of it finish as an STFS package's do on the console
+        entry.flags = rex::filesystem::MountFlags::kSTFS;
+    } else {
+        REXLOG_DEBUG("content: {}: {}, so the SDK reads it", rex::string::PathToUTF8(package.path), why);
+        entry.type = rex::filesystem::ProviderType::kSTFS;
+        entry.source = package.path;
+    }
     if (auto mounted = g_fs->Mount(entry); !mounted) {
         REXLOG_WARN("content: can't read {}: {}", rex::string::PathToUTF8(package.path),
                     mounted.error().GetDescription());

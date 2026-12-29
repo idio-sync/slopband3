@@ -189,38 +189,6 @@ jobs:
           'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           & 'C:\Program Files\LLVM\bin\clang++.exe' --version
 
-      # rexfilesystem with band3's patch (tools/sdk/patches), which mounts big
-      # song packages without reading all of them first: built from the SDK's
-      # source at the same tag, in place of the release's. Kept by tag, patch
-      # and compiler.
-      - name: Cache patched SDK module
-        id: module-cache
-        uses: actions/cache@v4
-        with:
-          path: .ci-module
-          key: rexfilesystem-${{ env.REXGLUE_SDK_TAG }}-${{ matrix.sdk }}-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/sdk/build_patched_sdk.py', 'tools/sdk/patches/*.patch') }}
-
-      # with what the SDK's configure looks for on Linux (its setup-toolchain
-      # action), though only the one module is built
-      - name: Build patched SDK module
-        if: steps.module-cache.outputs.cache-hit != 'true'
-        run: |
-          py=python; dir=bin; name=rexfilesystem.dll
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get install -y libgtk-3-dev libx11-xcb-dev libxss-dev libwayland-bin wayland-protocols libxkbcommon-dev libdecor-0-dev libpulse-dev
-            py=python3; dir=lib; name=librexfilesystem.so
-            export CC=clang-20 CXX=clang++-20
-          fi
-          $py tools/sdk/build_patched_sdk.py --src "$RUNNER_TEMP/rexglue-sdk"
-          mkdir -p ".ci-module/$dir"
-          cp ".rexglue-sdk/$dir/$name" ".ci-module/$dir/"
-
-      # into the SDK, so the build copies it beside band3
-      - name: Use patched SDK module
-        run: |
-          cp .ci-module/*/* ".rexglue-sdk/$(ls .ci-module)/"
-          ls -l .ci-module/*
-
       - name: Fetch default.xex
         run: |
           mkdir -p assets
@@ -297,8 +265,7 @@ jobs:
   # Zips that compile but nobody has run yet (tools/publish_nightly.py's
   # UNTESTED). A failure here doesn't fail the run or stop the release.
   # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
-  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py), with the
-  # SDK's rexfilesystem patched as the build job's is, also cross-compiled.
+  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py).
   untested:
     name: Build untested (${{ matrix.preset }})
     needs: plan
@@ -377,31 +344,6 @@ jobs:
       - name: Build arm64 sysroot (Linux cross)
         if: runner.os == 'Linux' && steps.sysroot-cache.outputs.cache-hit != 'true'
         run: python3 tools/arm64_sysroot.py out/arm64/sysroot --cache "$RUNNER_TEMP/debs"
-
-      # the build job's patched module, cross-compiled against the sysroot with
-      # the toolchain file. Kept by tag, patch, sysroot and toolchain.
-      - name: Cache patched SDK module (Linux cross)
-        if: runner.os == 'Linux'
-        id: module-cache
-        uses: actions/cache@v4
-        with:
-          path: .ci-module
-          key: rexfilesystem-${{ env.REXGLUE_SDK_TAG }}-linux-arm64-${{ hashFiles('tools/sdk/build_patched_sdk.py', 'tools/sdk/patches/*.patch', 'tools/arm64_sysroot.py', 'cmake/toolchains/aarch64-linux-gnu.cmake') }}
-
-      - name: Build patched SDK module (Linux cross)
-        if: runner.os == 'Linux' && steps.module-cache.outputs.cache-hit != 'true'
-        run: |
-          CC=clang-20 CXX=clang++-20 python3 tools/sdk/build_patched_sdk.py \
-            --platform linux-arm64 --sdk out/arm64/sdk/linux-arm64 --src "$RUNNER_TEMP/rexglue-sdk"
-          mkdir -p .ci-module
-          cp out/arm64/sdk/linux-arm64/lib/librexfilesystem.so .ci-module/
-
-      # into the target's SDK, so the build copies it beside band3
-      - name: Use patched SDK module (Linux cross)
-        if: runner.os == 'Linux'
-        run: |
-          cp .ci-module/librexfilesystem.so out/arm64/sdk/linux-arm64/lib/
-          ls -l .ci-module
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'

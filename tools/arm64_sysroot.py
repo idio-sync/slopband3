@@ -37,8 +37,8 @@ ROOTS = [
     "libxcb1-dev", "libx11-dev", "libwayland-dev", "libasound2-dev",
     "libcurl4-openssl-dev", "libavformat-dev", "libavcodec-dev", "libavutil-dev",
     "libswscale-dev", "libpipewire-0.3-dev", "libvulkan-dev",
-    # and what nightly.yml's patched SDK module build installs (SDL3 and the
-    # SDK's file dialogs)
+    # and what building the SDK itself takes (SDL3 and its file dialogs), for a
+    # patched SDK module; band3's own build hasn't been tried without them
     "libgtk-3-dev", "libx11-xcb-dev", "libxss-dev", "wayland-protocols",
     "libxkbcommon-dev", "libdecor-0-dev", "libpulse-dev",
     # egl.pc, without which SDL leaves out its Wayland driver

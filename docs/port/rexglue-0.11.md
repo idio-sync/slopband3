@@ -1667,3 +1667,19 @@ every buffer, some 190 a second. The callback reads a flag a watch keeps now, an
 after the app's Shutdown (pw_audio.h's `Stop`). It's a rare race: 26 plain quits of that build were
 clean, and glibc's checks (MALLOC_CHECK_, MALLOC_PERTURB_, with libc_malloc_debug.so.0 preloaded) caught
 it in 2 of 8.
+
+## The patched rexfilesystem is gone (2026-12-29)
+
+v0.14 mounts a file tree a program supplies (`IFileSystemProvider`), so band3 serves song packages
+itself again, as it did before the port: `src/Content/stfs_provider.cpp` over `stfs_reader.cpp`. The
+lazy-stfs patch, `tools/sdk/build_patched_sdk.py` and the nightly's steps for them are removed (in git
+before this), and band3 runs on the released SDK as it is. An SVOD package still goes to the SDK's reader.
+A package the SDK opens from its own content folder does too, and mounts slowly there if it's big.
+
+The mount keeps `MountFlags::kSTFS`, which the game's asynchronous reads depend on. A file with damaged
+blocks fails its own reads (`band3_sdk_tests`, stfs_provider_test.cpp).
+
+Checked on Windows with the released module: 37 DLC packs (87 GB) on a network share opened in 9.10 s,
+9.08 with the patched one (both with warm caches; 10.02 and 9.73 on each one's first run), and a song
+from a 3.7 GB pack played; 50 customs and RBN packages listed and one played. The ARM Linux compile
+check passes for the changed files. Not checked: an SVOD package, Linux at run time, the nightly.
