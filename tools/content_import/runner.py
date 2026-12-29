@@ -4,7 +4,7 @@ Commands:
   identify <path> [--max-depth N] [--include-rb3]
       Emit a JSON object listing discovered copies in <path>.
 
-  rb3-info --rb3 <dir>
+  rb3-info --rb3 <copy> [--rb3-version <dir>]
       Emit a JSON object with RB3/Deluxe fingerprint and whether Deluxe is present.
 
   describe [--game rb1|rb2]
@@ -12,8 +12,8 @@ Commands:
       and disk/duration estimates.
 
   build --copy <path> --game <rb1|rb2> --types <csv> --out <dir>
-        [--rb3 <dir>] [--peer-copy <path>] [--existing-clothes <file>]
-        [--skip-songs <json>] [--song <name>...] [--reference <pkg>]
+        [--rb3 <copy>] [--rb3-version <dir>] [--peer-copy <path>]
+        [--existing-clothes <file>] [--skip-songs <json>] [--song <name>...] [--reference <pkg>]
         [--jobs N]
       Build the requested content types into <dir>, emitting `@@IMPORT {...}`
       JSON progress lines and a final `@@IMPORT {"stage": "done", ...}` summary.
@@ -92,12 +92,12 @@ def cmd_identify(args) -> int:
 
 def cmd_rb3_info(args) -> int:
     try:
-        with Rb3Source(args.rb3) as rb3:
+        with Rb3Source(args.rb3, args.rb3_version) as rb3:
             emit({
                 "stage": "rb3_info",
                 "schema_version": SCHEMA_VERSION,
                 "rb3_fingerprint": rb3.fingerprint,
-                "is_deluxe": rb3.is_deluxe,
+                "has_patch": rb3.has_patch,
             })
             return 0
     except SourceError as exc:
@@ -135,7 +135,7 @@ def cmd_build(args) -> int:
 
     needs_rb3 = any(spec.content_type(t).requires_rb3 for t in types)
     if needs_rb3 and not args.rb3:
-        emit({"stage": "error", "error": "Rock Band 3 game data folder (--rb3) is required for these types"})
+        emit({"stage": "error", "error": "a copy of Rock Band 3 (--rb3) is required for these types"})
         return 1
 
     try:
@@ -154,7 +154,7 @@ def cmd_build(args) -> int:
         rb3_source: Rb3Source | None = None
         if args.rb3:
             try:
-                rb3_source = stack.enter_context(Rb3Source(args.rb3))
+                rb3_source = stack.enter_context(Rb3Source(args.rb3, args.rb3_version))
             except SourceError as exc:
                 emit({"stage": "error", "error": str(exc)})
                 return 1
@@ -297,6 +297,10 @@ def cmd_clonehero(args) -> int:
     return 0
 
 
+RB3_HELP = "Rock Band 3: its folder, an .iso, or a Games on Demand package"
+RB3_VERSION_HELP = "folder of the game version whose files are used over the copy's"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="content_import",
@@ -310,8 +314,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_id.add_argument("--include-rb3", action="store_true", help="also report Rock Band 3 copies")
     p_id.set_defaults(func=cmd_identify)
 
-    p_rb3 = sub.add_parser("rb3-info", help="fingerprint a Rock Band 3 game data directory")
-    p_rb3.add_argument("--rb3", type=Path, required=True, help="Rock Band 3 game data directory")
+    p_rb3 = sub.add_parser("rb3-info", help="fingerprint a copy of Rock Band 3")
+    p_rb3.add_argument("--rb3", type=Path, required=True, help=RB3_HELP)
+    p_rb3.add_argument("--rb3-version", type=Path, help=RB3_VERSION_HELP)
     p_rb3.set_defaults(func=cmd_rb3_info)
 
     p_desc = sub.add_parser("describe", help="describe supported games and content types")
@@ -323,7 +328,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("--game", required=True, help="game id (rb1, rb2)")
     p_build.add_argument("--types", required=True, help="comma-separated content types")
     p_build.add_argument("--out", type=Path, required=True, help="output directory (e.g. imports/rb2.new)")
-    p_build.add_argument("--rb3", type=Path, help="Rock Band 3 game data folder (used by asset types)")
+    p_build.add_argument("--rb3", type=Path, help=RB3_HELP + " (used by asset types)")
+    p_build.add_argument("--rb3-version", type=Path, help=RB3_VERSION_HELP)
     p_build.add_argument("--peer-copy", type=Path, help="optional companion RB1/RB2 copy")
     p_build.add_argument("--existing-clothes", type=Path, help="optional existing clothes.txt for partial character rebuild")
     p_build.add_argument("--skip-songs", type=Path, help="JSON file of {song_ids:[], shortnames:[]} to skip")

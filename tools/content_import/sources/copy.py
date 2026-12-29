@@ -191,6 +191,15 @@ def _sibling_god_title_id(data_dir: Path) -> int | None:
     return None
 
 
+def god_data_dir(path: Path) -> Path | None:
+    """The `<hash>.data` folder of the GoD package `path`, or of the one copy in the folder `path`."""
+    if path.is_file():
+        data_dir = path.with_name(path.name + ".data")
+        return data_dir if _is_god_data_dir(data_dir) else None
+    found = _resolve_god_data_dir(path)
+    return found[0] if found else None
+
+
 def _find_main_hdr(names: list[str]) -> str | None:
     """Pick the main ARK header from a list of disc paths (preferring main*.hdr over patch*.hdr)."""
     hdrs = [p for p in names if p.lower().startswith("gen/") and p.lower().endswith(".hdr")]

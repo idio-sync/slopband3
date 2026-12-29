@@ -22,12 +22,16 @@ def make_xex2(title_id: int, version: int = 0x01000000) -> bytes:
     return bytes(buf)
 
 
-def make_god_header(title_id: int) -> bytes:
+def make_god_header(title_id: int, *, enhanced: bool = False, start_block: int = 0) -> bytes:
     """Build a minimal GoD container header (LIVE, content_type=0x7000)."""
     buf = bytearray(0x400)
     buf[0:4] = b"LIVE"
     struct.pack_into(">II", buf, 0x340, 0xA000, 0x7000)
     struct.pack_into(">I", buf, 0x360, title_id)
+    buf[0x391] = 0x40 if enhanced else 0
+    buf[0x395:0x398] = start_block.to_bytes(3, "little")
+    struct.pack_into(">I", buf, 0x39D, 1)  # data files
+    struct.pack_into(">I", buf, 0x3A9, 1)  # SVOD volume
     return bytes(buf)
 
 
@@ -110,8 +114,10 @@ def make_ark(
     return raw_hdr, part_map
 
 
-def make_xdvdfs(files: dict[str, bytes]) -> bytes:
-    """Build a minimal valid XDVDFS image (partition base = 0) containing `files`."""
+def make_xdvdfs(files: dict[str, bytes], *, first_sector: int = 0) -> bytes:
+    """Build a minimal valid XDVDFS image (partition base = 0) containing `files`.
+
+    Its sectors are numbered from `first_sector`, as a GoD copy's with a start block are."""
     # Group files into nested directory dicts
     root: dict = {}
     for path, data in sorted(files.items()):
@@ -131,7 +137,7 @@ def make_xdvdfs(files: dict[str, bytes]) -> bytes:
         padded = payload + b"\0" * ((-len(payload)) % SECTOR)
         for i in range(0, len(padded), SECTOR):
             sectors.append(bytearray(padded[i:i + SECTOR]))
-        return start, len(payload)
+        return first_sector + start, len(payload)
 
     def build_dir(tree: dict) -> tuple[int, int]:
         # Build flat records linked via right-child chain (valid BST for sorted names).
@@ -169,13 +175,29 @@ def make_xdvdfs(files: dict[str, bytes]) -> bytes:
     return b"".join(sectors)
 
 
-def write_god_copy(root_dir: Path, title_id: int, xdvdfs_bytes: bytes, hash_name: str = "AABBCCDD") -> Path:
-    """Write a synthetic GoD layout `<root>/<tid>/00007000/<hash>` + `<hash>.data/Data0000`."""
+def write_god_copy(
+    root_dir: Path,
+    title_id: int,
+    xdvdfs_bytes: bytes,
+    hash_name: str = "AABBCCDD",
+    *,
+    enhanced: bool = False,
+    start_block: int = 0,
+) -> Path:
+    """Write a synthetic GoD layout `<root>/<tid>/00007000/<hash>` + `<hash>.data/Data0000`.
+
+    `enhanced` is the layout of the Xbox's own copies: the volume's header first, then the
+    sectors from the start block on."""
+    if enhanced:
+        start_block = 16
+        xdvdfs_bytes = xdvdfs_bytes[32 * SECTOR:34 * SECTOR] + xdvdfs_bytes[32 * SECTOR:]
     tid_str = f"{title_id:08X}"
     god_dir = root_dir / tid_str / "00007000"
     data_dir = god_dir / f"{hash_name}.data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    (god_dir / hash_name).write_bytes(make_god_header(title_id))
+    (god_dir / hash_name).write_bytes(
+        make_god_header(title_id, enhanced=enhanced, start_block=start_block)
+    )
 
     # Pack 4 KiB blocks into Data0000 (header: 2 hash blocks, then groups of 1 sub-hash + DATA_PER_SUB data blocks)
     padded = xdvdfs_bytes + b"\0" * ((-len(xdvdfs_bytes)) % BLOCK)

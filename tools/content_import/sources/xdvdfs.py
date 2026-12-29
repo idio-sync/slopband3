@@ -9,15 +9,18 @@ DATA_PER_SUB = 0xCC           # data blocks after each sub hash table
 SUBS_PER_FILE = 0xCB          # sub hash tables per DataNNNN file
 DATA_PER_FILE = DATA_PER_SUB * SUBS_PER_FILE
 SECTOR = 0x800
+VOLUME_SECTOR = 32            # the volume's header: its magic, then the root folder
+ENHANCED_LAYOUT = 0x40        # in a GoD header's flags: see GodStream.volume_places
 MAGIC = b"MICROSOFT*XBOX*MEDIA"
 
 # Known Xbox 360 XDVDFS partition base offsets:
-#   0x0        - GoD game partition / raw XDVDFS image
+#   0x0        - raw XDVDFS image
+#   0xFB20, 0x20600 - images other tools cut
 #   0xFD90000  - Redump / standard XGD2
 #   0x2080000  - XGD3
 #   0x18300000 - XGD1
 #   0x1FB20000 - alternate XGD2 offset
-PARTITION_BASES = (0, 0xFD90000, 0x2080000, 0x18300000, 0x1FB20000)
+PARTITION_BASES = (0, 0xFB20, 0x20600, 0xFD90000, 0x2080000, 0x18300000, 0x1FB20000)
 
 
 class VolumeError(ValueError):
@@ -38,6 +41,27 @@ class GodStream:
         self.files = [open(self.data_dir / n, "rb") for n in names]
         self.base = 0
         self._lock = threading.Lock()
+        self.enhanced, self.start_block = self._read_header()
+
+    def _read_header(self) -> tuple[bool, int]:
+        """(layout, first block kept) from the container header beside `<hash>.data`."""
+        try:
+            with open(self.data_dir.with_suffix(""), "rb") as f:
+                h = f.read(0x398)
+        except OSError:
+            return False, 0
+        if len(h) < 0x398 or h[:4] not in (b"LIVE", b"PIRS", b"CON "):
+            return False, 0
+        return bool(h[0x391] & ENHANCED_LAYOUT), int.from_bytes(h[0x395:0x398], "little")
+
+    def volume_places(self) -> list[tuple[int, int]]:
+        """Where the volume may be, as (offset of its header, offset of its sector 0)."""
+        first = 2 * self.start_block * SECTOR
+        places = [(VOLUME_SECTOR * SECTOR, -first)]
+        if self.enhanced:
+            # the header is kept apart, in two sectors before the first kept
+            places.insert(0, (0, 2 * SECTOR - first))
+        return places
 
     def close(self):
         for f in self.files:
@@ -89,6 +113,10 @@ class IsoStream:
         self.base = 0
         self._lock = threading.Lock()
 
+    def volume_places(self) -> list[tuple[int, int]]:
+        """Where the volume may be, as (offset of its header, offset of its sector 0)."""
+        return [(base + VOLUME_SECTOR * SECTOR, base) for base in PARTITION_BASES]
+
     def close(self):
         self._file.close()
 
@@ -112,14 +140,14 @@ class IsoStream:
 
 def find_volume(stream) -> tuple[int, int]:
     """Locate the XDVDFS header, set stream.base, and return (root_sector, root_size)."""
-    for base in PARTITION_BASES:
+    for header, base in stream.volume_places():
         stream.base = 0
         try:
-            if stream.read(base + 32 * SECTOR, 20) == MAGIC:
-                stream.base = base
+            if stream.read(header, len(MAGIC)) == MAGIC:
                 root_sector, root_size = struct.unpack(
-                    "<II", stream.read(32 * SECTOR + 20, 8)
+                    "<II", stream.read(header + len(MAGIC), 8)
                 )
+                stream.base = base
                 return root_sector, root_size
         except (EOFError, IndexError, OSError):
             pass

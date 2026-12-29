@@ -158,6 +158,7 @@ private:
     ContentImportHost host_;
     std::filesystem::path folder_;
     std::filesystem::path game_data_folder_;
+    uint64_t versions_ = 0;  // content::VersionRevision when it was read
     std::string rb3_fingerprint_;
     bool loaded_ = false;
     std::vector<GameEntry> entries_;

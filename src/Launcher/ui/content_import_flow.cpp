@@ -8,10 +8,10 @@
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/Content/content_import_fetch.h"
+#include "src/Content/content_import_rb3.h"
 #include "src/Content/game_version.h"
 #include "src/Content/save_import.h"
 #include "src/Launcher/game_search.h"
-#include "src/Net/sha256.h"
 
 namespace band3::launcher::ui {
 
@@ -190,25 +190,6 @@ std::string TypeLabel(std::string_view game, std::string_view type_id) {
     return std::string(type_id);
 }
 
-// Matches tools/content_import/sources/rb3.py's fingerprint exactly so staleness
-// checks work instantly in C++ without launching Python.
-std::string ComputeRb3Fingerprint(const fs::path& game_data_root) {
-    const auto files = content::OpenGame(game_data_root).files;
-    // a header is half a megabyte
-    const auto sha = [&](std::string_view header) -> std::string {
-        const auto bytes = files->ReadAll(header, uint64_t{64} << 20);
-        if (!bytes) return {};
-        return band3::net::Sha256Hex(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
-    };
-    const std::string main_sha = sha("gen/main_xbox.hdr");
-    if (main_sha.empty()) return {};
-    const std::string patch_sha = sha("gen/patch_xbox.hdr");
-
-    const std::string payload =
-        "rb3-main:" + main_sha + "|patch:" + (patch_sha.empty() ? "none" : patch_sha);
-    return band3::net::Sha256Hex(payload);
-}
-
 std::string FormatMb(uint64_t bytes) {
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.1f MB", double(bytes) / (1024.0 * 1024.0));
@@ -322,10 +303,12 @@ ContentImportFlow::~ContentImportFlow() {
 void ContentImportFlow::Refresh() {
     const fs::path folder = host_.user_data_root ? host_.user_data_root() : fs::path();
     const fs::path game_data = host_.game_data_root ? host_.game_data_root() : fs::path();
-    if (!loaded_ || folder != folder_ || game_data != game_data_folder_) {
+    const uint64_t versions = content::VersionRevision();
+    if (!loaded_ || folder != folder_ || game_data != game_data_folder_ || versions != versions_) {
         folder_ = folder;
         game_data_folder_ = game_data;
-        rb3_fingerprint_ = ComputeRb3Fingerprint(game_data_folder_);
+        versions_ = versions;
+        rb3_fingerprint_ = ci::Rb3Fingerprint(*content::OpenGame(game_data_folder_).files);
         Reload();
     }
     PollJob();
@@ -1109,9 +1092,10 @@ void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& gam
     if (needs_rb3 && rb3_fingerprint_.empty()) {
         if (host_.show_box) {
             host_.show_box(Box{
-                .title = "Rock Band 3 game data needed",
-                .lines = {"Venues, sounds, clothes, and characters need your Rock Band 3 game data "
-                          "folder set in Settings > Game > Folders (gen\\main_xbox.hdr)."},
+                .title = "Rock Band 3 needed",
+                .lines = {"Venues, sounds, clothes and characters are made to fit your copy of "
+                          "Rock Band 3. Pick it first in the launcher: Set Up Rock Band 3, or "
+                          "Settings > Game > Game copy."},
                 .options = {"OK"},
                 .cancel = 0,
             });
@@ -1223,7 +1207,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool f
         host_.content_folders ? host_.content_folders() : std::vector<fs::path>{};
     const bool in_game = host_.where == Where::kInGame;
     const fs::path user_data = folder_;
-    const fs::path rb3_dir = game_data_folder_;
+    const std::vector<std::string> rb3_args = ci::Rb3Args(content::OpenGame(game_data_folder_));
     const fs::path py = *python_exe;
     const fs::path sc = *scripts;
     const std::string lock_hash = artifact->lock_hash;
@@ -1237,7 +1221,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool f
     job_ = job;
     ShowProgressBox();
 
-    std::thread([job, targets = std::move(targets), content_folders, in_game, user_data, rb3_dir,
+    std::thread([job, targets = std::move(targets), content_folders, in_game, user_data, rb3_args,
                  py, sc, lock_hash] {
         // Scan player's existing content_folders once if any target builds songs.
         bool any_songs = false;
@@ -1308,10 +1292,7 @@ void ContentImportFlow::StartBuild(const std::vector<std::string>& games, bool f
                 "--out", rex::string::PathToUTF8(staged),
                 "--jobs", std::to_string(jobs_arg),
             };
-            if (!rb3_dir.empty()) {
-                call.args.push_back("--rb3");
-                call.args.push_back(rex::string::PathToUTF8(rb3_dir));
-            }
+            call.args.insert(call.args.end(), rb3_args.begin(), rb3_args.end());
             if (!target.peer_copy_path.empty()) {
                 call.args.push_back("--peer-copy");
                 call.args.push_back(target.peer_copy_path);

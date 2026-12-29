@@ -1,9 +1,12 @@
-"""Rock Band 3 (+ optional Rock Band 3 Deluxe patch) ARK v6 reader.
+"""Rock Band 3 ARK v6 reader: the game's main archive and the patch archive over it.
 
-Reads `gen/main_xbox.hdr` + `gen/main_xbox_*.ark` and, when present,
-`gen/patch_xbox.hdr` + `gen/patch_xbox_*.ark` from band3's `game_data_root`.
-Computes a deterministic `fingerprint` covering both headers so switching
-between plain RB3 and RB3 Deluxe (or updating Deluxe) marks RB3-dependent
+Reads `gen/main_xbox.hdr` + `gen/main_xbox_*.ark` and, when present, `gen/patch_xbox.hdr` +
+`gen/patch_xbox_*.ark` from the player's copy, as band3 plays it (src/Content/game_version.h):
+a folder, an `.iso` or a Games on Demand copy, with an added version's files (Title Update 5's
+or Rock Band 3 Deluxe's) in place of the copy's own patch.
+
+Computes a deterministic `fingerprint` covering both headers, the same for the same files
+whatever they're read from, so switching version (or updating Deluxe) marks RB3-dependent
 import types stale.
 """
 from __future__ import annotations
@@ -11,34 +14,33 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from .ark import ArkError, DirArk
-from .copy import SourceError
+from .ark import ArkError, DirArk, StreamArk
+from .copy import SourceError, god_data_dir
+from .xdvdfs import SECTOR, GodStream, IsoStream, VolumeError, find_volume, walk
+
+MAIN_HDR = "main_xbox.hdr"
+PATCH_HDR = "patch_xbox.hdr"
 
 
 class Rb3Source:
-    """Read-only view over a Rock Band 3 game data directory."""
+    """Read-only view over a copy of Rock Band 3, with a version's files over it."""
 
-    def __init__(self, game_data_root: Path | str):
-        self.root = Path(game_data_root).resolve()
-        if not self.root.is_dir():
-            raise SourceError(f"Rock Band 3 game data folder not found: {self.root}")
-        main_hdr = self._find_hdr("main_xbox.hdr")
-        if main_hdr is None:
-            raise SourceError(
-                f"Rock Band 3 archive header (gen/main_xbox.hdr) not found in {self.root}"
-            )
+    def __init__(self, copy: Path | str, version: Path | str | None = None):
+        self.root = Path(copy).resolve()
+        self._stream: GodStream | IsoStream | None = None
+        self._disc_files: dict[str, tuple[int, int]] = {}
+        if not self.root.exists():
+            raise SourceError(f"Rock Band 3 not found: {self.root}")
         try:
-            self.main_ark = DirArk(self.root, main_hdr)
-        except ArkError as exc:
-            raise SourceError(f"Could not open Rock Band 3 main ARK: {exc}") from exc
-
-        patch_hdr = self._find_hdr("patch_xbox.hdr")
-        self.patch_ark: DirArk | None = None
-        if patch_hdr is not None:
-            try:
-                self.patch_ark = DirArk(self.root, patch_hdr)
-            except ArkError as exc:
-                raise SourceError(f"Could not open Rock Band 3 patch ARK: {exc}") from exc
+            if self._find_hdr(self.root, MAIN_HDR) is None:
+                self._open_image()
+            self._open_arks(Path(version) if version else None)
+        except (ArkError, VolumeError, OSError) as exc:
+            self.close()
+            raise SourceError(f"Could not open Rock Band 3 at {self.root}: {exc}") from exc
+        except SourceError:
+            self.close()
+            raise
 
         self._main_list = self.main_ark.list()
         self._main_set = set(self._main_list)
@@ -56,8 +58,41 @@ class Rb3Source:
             h.update(b"|patch:none")
         self.fingerprint = h.hexdigest()
 
-    def _find_hdr(self, filename: str) -> Path | None:
-        gen = self.root / "gen"
+    def _open_image(self) -> None:
+        """Open the copy as a disc image."""
+        data_dir = god_data_dir(self.root)
+        if data_dir is not None:
+            self._stream = GodStream(data_dir)
+        elif self.root.is_file():
+            self._stream = IsoStream(self.root)
+        else:
+            return  # a folder without the game: _open_arks says so
+        sector, size = find_volume(self._stream)
+        self._disc_files = {
+            path: (start * SECTOR, length) for path, start, length in walk(self._stream, sector, size)
+        }
+
+    def _open_arks(self, version: Path | None) -> None:
+        main_ark = self._copy_ark(MAIN_HDR)
+        if main_ark is None:
+            raise SourceError(f"Rock Band 3 archive header (gen/{MAIN_HDR}) not found in {self.root}")
+        self.main_ark = main_ark
+        version_hdr = self._find_hdr(version, PATCH_HDR) if version else None
+        self.patch_ark = DirArk(version, version_hdr) if version_hdr else self._copy_ark(PATCH_HDR)
+
+    def _copy_ark(self, hdr_name: str) -> DirArk | StreamArk | None:
+        """An archive of the copy itself; None when it doesn't have it."""
+        if self._stream is None:
+            hdr = self._find_hdr(self.root, hdr_name)
+            return DirArk(self.root, hdr) if hdr else None
+        for path in self._disc_files:
+            if path.lower() == f"gen/{hdr_name}":
+                return StreamArk(self._stream, self._disc_files, path)
+        return None
+
+    @staticmethod
+    def _find_hdr(root: Path, filename: str) -> Path | None:
+        gen = root / "gen"
         if not gen.is_dir():
             return None
         direct = gen / filename
@@ -70,7 +105,7 @@ class Rb3Source:
         return None
 
     @property
-    def is_deluxe(self) -> bool:
+    def has_patch(self) -> bool:
         return self.patch_ark is not None
 
     def list_main(self) -> list[str]:
@@ -101,10 +136,9 @@ class Rb3Source:
         return self.main_ark.read(key)
 
     def close(self) -> None:
-        if hasattr(self.main_ark, "close"):
-            self.main_ark.close()
-        if self.patch_ark is not None and hasattr(self.patch_ark, "close"):
-            self.patch_ark.close()
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
 
     def __enter__(self) -> Rb3Source:
         return self

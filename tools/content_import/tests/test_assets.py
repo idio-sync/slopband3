@@ -55,7 +55,7 @@ class Rb3AndAssetsTest(unittest.TestCase):
                 (gen / fname).write_bytes(part)
 
             with Rb3Source(root) as plain:
-                self.assertFalse(plain.is_deluxe)
+                self.assertFalse(plain.has_patch)
                 self.assertEqual(plain.read("ui/customize/gen/assets.dtb"), b"MAIN_ASSETS")
                 plain_fp = plain.fingerprint
                 self.assertEqual(len(plain_fp), 64)
@@ -74,7 +74,7 @@ class Rb3AndAssetsTest(unittest.TestCase):
                 (gen / fname).write_bytes(part)
 
             with Rb3Source(root) as dx:
-                self.assertTrue(dx.is_deluxe)
+                self.assertTrue(dx.has_patch)
                 self.assertNotEqual(dx.fingerprint, plain_fp)
                 self.assertEqual(dx.read("ui/customize/gen/assets.dtb"), b"DX_ASSETS")
                 self.assertEqual(dx.read_main("ui/customize/gen/assets.dtb"), b"MAIN_ASSETS")
@@ -83,7 +83,7 @@ class Rb3AndAssetsTest(unittest.TestCase):
             code, events = _run_cli(["rb3-info", "--rb3", str(root)])
             self.assertEqual(code, 0)
             self.assertEqual(events[0]["stage"], "rb3_info")
-            self.assertTrue(events[0]["is_deluxe"])
+            self.assertTrue(events[0]["has_patch"])
             self.assertEqual(events[0]["rb3_fingerprint"], dx.fingerprint)
 
     def test_describe_lists_all_rb1_and_rb2_phase5_types(self):
