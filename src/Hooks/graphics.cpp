@@ -21,6 +21,7 @@
 #include "src/Launcher/launcher_platform.h"
 #include "src/Render/sync_gpu/native_only.h"
 #include "src/Render/sync_gpu/sync_graphics_system.h"
+#include "src/Render/vblank_clock.h"
 #include "src/Video/music_video.h"
 #include "src/Video/visualizer.h"
 #include "src/settings.h"
@@ -365,6 +366,8 @@ struct CapState {
     std::function<void(std::function<void()>)> post_to_ui;
     FrameCapSetting setting;
     RefreshRate display;  // the last rate read
+    // the display the window is on, for the refreshes native_phase_lock follows
+    launcher::WindowDisplay on;
     FrameCap vr;          // SetVrCap's, in place of the setting's while set
     FrameCap crt;         // SetCrtCap's, in place of both while set
     FrameCap cap;         // what's published
@@ -461,8 +464,18 @@ void Poll() {
         if (g_cap.stop) break;
         g_cap.setting_changed = false;
         void* window = g_cap.window;
+        const launcher::WindowDisplay on_display = g_cap.on;
+        // for the next time around: only the UI thread may ask SDL
+        if (g_cap.post_to_ui) {
+            g_cap.post_to_ui([] {
+                const launcher::WindowDisplay d = launcher::DisplayOfWindow();
+                std::lock_guard lock(g_cap.mutex);
+                g_cap.on = d;
+            });
+        }
         lock.unlock();
         const RefreshRate rate = launcher::DisplayRefresh(window);
+        render::vblank::Follow({on_display.width, on_display.height, on_display.hz});
         lock.lock();
         // a display that can't be read for a moment (changing modes, a remote
         // session reconnecting) keeps the rate it had
@@ -511,6 +524,8 @@ void StartFrameCap(void* native_window, std::function<void(std::function<void()>
     g_cap.post_to_ui = std::move(post_to_ui);
     g_cap.setting = ParseFrameCap(REXCVAR_GET(frame_cap)).value_or(FrameCapSetting{});
     g_cap.display = launcher::DisplayRefresh(native_window);
+    g_cap.on = launcher::DisplayOfWindow();
+    render::vblank::Follow({g_cap.on.width, g_cap.on.height, g_cap.on.hz});
     const bool on = Publish();
     // the CRT output runs the game at its field rate once its MiSTer answers
     // (SetCrtCap: 59.94, or 50 for PAL), so the guest's rate goes with that,

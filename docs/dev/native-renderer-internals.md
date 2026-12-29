@@ -1153,7 +1153,10 @@ The harness's [`native_view stats`](test-harness.md#native_view-stats) `capture`
 
 - **Phase lock** (`native_phase_lock_slack`): the cap's beat is moved so each frame reaches the
   window a set time before the refresh that shows it: 65% of a refresh at 100 Hz or more, 50%
-  below.
+  below. On band3's SDL_gpu present (Linux) a paint follows its frame at once, so the refresh
+  comes from the kernel (`vblank_clock.h`: DRM's vblank times, of the only display lit or the one
+  with the window's size and rate), less a quarter of one for the window's draw and the desktop
+  taking the picture (`vblank_model.h`'s `kTakenShare`); without one the beat isn't moved.
 - **Pacing** (`native_present_pacing`) is skipped while the phase lock steers on a display of
   100 Hz or more (frames already arrive ahead of their refresh, and holding them only adds
   lag), when the game runs at 1.5 times the display's refresh rate or more, with `frame_cap`

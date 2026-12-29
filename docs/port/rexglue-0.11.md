@@ -1683,3 +1683,30 @@ Checked on Windows with the released module: 37 DLC packs (87 GB) on a network s
 9.08 with the patched one (both with warm caches; 10.02 and 9.73 on each one's first run), and a song
 from a 3.7 GB pack played; 50 customs and RBN packages listed and one played. The ARM Linux compile
 check passes for the changed files. Not checked: an SVOD package, Linux at run time, the nightly.
+
+## Linux on a real Steam Deck: the phase lock and the Deck's renderer (2026-12-29)
+
+Nightly 6ef0948f ran a song on a Steam Deck through SDL_gpu's present: zero-copy, the world drawn ahead, the
+window's picture done on the GPU 9 ms after the game's Present (26 ms on SDK v0.10.1). Two faults, both fixed:
+
+- **native_phase_lock ran away.** It steers the cap by the time from a frame's publishing to its paint. This
+  present paints as each frame is published, so that was always about 0 against a target of half a refresh,
+  and the cap moved 4.1 ms earlier every 30 frames for ever: 60.5 fps on a 60 Hz display. The lock now goes by
+  the display's refreshes, which the kernel tells (src/Render/vblank_clock.cpp: DRM's vblank times), less a
+  quarter of a refresh for the window's draw and the desktop taking the picture. Without a display it can tell,
+  it doesn't steer. present_stats can't see any of this: its repeats are always 0 on this present.
+- **A Steam Deck ran the emulated GPU** unless band3.toml set `renderer`: the Deck's defaults were applied in
+  OnInit, after gpu.driver was read. They're applied in GetCrashOptions now, where the audio driver is picked.
+
+Three runs each, 1080p in a headless gamescope, 20 s of a song. When each picture was finished on the GPU, set
+against the monitor's own refreshes, a picture having to be done 2 or 4 ms before one to make it:
+
+| | 6ef0948f | fixed |
+|---|---|---|
+| Game rate | 60.6 fps | 60.1 fps |
+| Repeats in 10 s, 2 ms before | 39 (33-44) | 0.3 (0-1) |
+| Repeats in 10 s, 4 ms before | 33 (25-38) | 1.5 (1-2) |
+| The picture's age at its refresh, p50 / p95 | 19.6 / 27.0 ms | 20.0 / 22.8 ms |
+
+Not tested: how it looks on the monitor itself, Game Mode, two displays, other GPUs, and Windows, whose present
+waits for the display and still steers by its paints.

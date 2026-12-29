@@ -1389,7 +1389,10 @@ REXCVAR_DEFINE_BOOL(native_phase_lock, true, "Band3/Advanced/Native renderer",
     "matching the display's), move the cap's beat so each frame reaches the window a set "
     "time (native_phase_lock_slack) before the paint that shows it, rather than wherever the "
     "cap's clock happens to fall against the display's: a frame a little slower than the rest then "
-    "still makes its paint instead of being shown a refresh late and the next skipped");
+    "still makes its paint instead of being shown a refresh late and the next skipped. On Linux "
+    "the time is to the display's own next refresh, as the kernel tells it; where it can't (no "
+    "access to the graphics card's /dev/dri/card, or several displays of one size and rate) the "
+    "beat isn't moved, and the log says so");
 
 REXCVAR_DEFINE_INT32(native_phase_lock_slack, 0, "Band3/Advanced/Native renderer",
     "With native_phase_lock, how long before the paint that shows it the median frame should "
