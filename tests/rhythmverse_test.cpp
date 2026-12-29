@@ -148,6 +148,21 @@ TEST_CASE("a stored song keeps only a download link band3 would follow") {
     CHECK(back.at("c2").latest->download_url.empty());
 }
 
+TEST_CASE("a stored song's links are escaped as they're read, once") {
+    Song song;
+    song.file_id = "c1";
+    song.download_url = "https://rhythmverse.co/download_file/u/c1/PJ Harvey - Victory %26 More";
+    song.art_url = "https://rhythmverse.co/assets/album_art/a b/c1.png";
+    DownloadRecords records;
+    records["c1"] = DownloadRecord{"x_c1", "v", "", 1, song};
+    const auto back = ParseRecords(FormatRecords(records));
+    const std::string escaped =
+        "https://rhythmverse.co/download_file/u/c1/PJ%20Harvey%20-%20Victory%20%26%20More";
+    CHECK(back.at("c1").latest->download_url == escaped);
+    CHECK(back.at("c1").latest->art_url == "https://rhythmverse.co/assets/album_art/a%20b/c1.png");
+    CHECK(ParseRecords(FormatRecords(back)).at("c1").latest->download_url == escaped);
+}
+
 TEST_CASE("a zipped upload is one whatever type its flag comes as") {
     const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
         {"data":{},"file":{"file_id":"a1","zippata":"1","download_url":"/download_file/u/a1/x"}},

@@ -125,7 +125,7 @@ std::optional<Song> ParseSong(const json::Value& entry) {
         song.download_url = Absolute(url);
     } else if (!hosted && file_hosts::CanDownload(url)) {
         // on a site band3 can download from too (file_hosts.h)
-        song.download_url = url;
+        song.download_url = Escaped(url);
         song.host = host;
     } else {
         song.host = hosted ? "rhythmverse.co" : host;
@@ -276,13 +276,15 @@ Song ReadStoredSong(const json::Value& v, const std::string& file_id) {
             s.tiers.emplace_back(part, static_cast<int32_t>(std::clamp<int64_t>(Whole(tier), 0, 6)));
         }
     }
-    s.art_url = v["art"].Text();
-    s.page_url = v["page"].Text();
+    // escaped as a search's are: records from tools/rv_import.py, and ones
+    // band3 kept before it escaped them, have the links' spaces as they were
+    s.art_url = Escaped(v["art"].Text());
+    s.page_url = Escaped(v["page"].Text());
     s.file_name = v["file_name"].Text();
     s.song_id = Whole32(v["song_id"]);
     s.hash = v["hash"].Text();
     // only ever RhythmVerse's or a site band3 downloads from, whatever the file says
-    s.download_url = v["download_url"].Text();
+    s.download_url = Escaped(v["download_url"].Text());
     if (!s.download_url.starts_with(std::string(kSite) + "/") && !file_hosts::CanDownload(s.download_url)) {
         s.download_url.clear();
     }

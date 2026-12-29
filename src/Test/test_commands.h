@@ -495,6 +495,9 @@ public:
     // logs/heap_track-<n>-<name>.csv beside the exe (`path`); returns an
     // error, or empty
     virtual std::string HeapTrack(const std::string& name, std::string& path) = 0;
+    // adds a package to the game's content, as a finished download is; how many
+    // were new to it (0 or 1)
+    virtual size_t AddContent(const std::string& file) = 0;
     // with `vr`: the capture `capture` saved as screenshots/<name>.cap drawn
     // into VR's eyes as `capture` draws them, as <out>.gpu.L.png and the
     // rest, laid out as in a song (a fixed viewpoint from `anchor`, "x,y,z,yaw",

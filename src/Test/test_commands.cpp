@@ -853,6 +853,15 @@ std::string HeapTrackCommand(TestTarget& target, const std::vector<std::string_v
     return Ok(fields);
 }
 
+// `add_content <file>`: a song package (its path may have spaces) added to the
+// game's content as a finished download is
+std::string AddContentCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    if (args.size() < 2) return Error(target, "usage: add_content <file>");
+    std::string file(args[1]);
+    for (size_t i = 2; i < args.size(); i++) file += " " + std::string(args[i]);
+    return Ok("\"added\":" + std::to_string(target.AddContent(file)));
+}
+
 // native_view stats' `capture`: what capture cost the game's thread, per game
 // frame (0 with no frames), and per draw recorded
 std::string CaptureCostJson(const NativeViewStats::Capture& c) {
@@ -2329,6 +2338,7 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
         return Ok(json);
     }
     if (verb == "heap_track") return HeapTrackCommand(target, args);
+    if (verb == "add_content") return AddContentCommand(target, args);
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
     if (verb == "redraw") return RedrawCommand(target, args);

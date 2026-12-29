@@ -225,6 +225,10 @@ class Band3App : public rex::app::TitleApp {
       if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
       ResolveFolder(folder, rex::SettingLayer::kFile);
     }
+    // the Steam Deck's defaults, for what those left unset: before the drivers
+    // are picked, as they choose the renderer and with it the graphics driver
+    // (OnConfigure). Applied in OnInit, a Deck ran the emulated GPU.
+    band3::steam_deck::ApplyDefaults();
     // the settings are final and the drivers not picked yet: how the game's
     // sound goes out (pipewire_audio, or SDL's buffers)
     band3::audio::SetUpOutput();
@@ -256,7 +260,6 @@ class Band3App : public rex::app::TitleApp {
     // update that finished has its leftovers cleared, now that the build
     // before it has exited
     band3::update::RecoverAtStart();
-    band3::steam_deck::ApplyDefaults();
     band3::ApplyLegacyIni();
     band3::settings::MigrateRendererSettings();
     band3::settings::MigratePostEffects();

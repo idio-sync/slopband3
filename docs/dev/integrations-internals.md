@@ -596,6 +596,13 @@ since, or else the empty cache a new profile starts with, so it scans once and w
 again. Both are written to a temporary file, flushed and renamed over
 (`src/Game/song_cache_files.cpp`).
 
+The game saves its song cache after every content refresh that found new songs, in the Music
+Library too, so once for each song downloaded there on its own. `src/Hooks/song_cache_memory.cpp`
+keeps those saves out of the main heap: RB3 never frees a save's buffer (the whole cache, 4.6 MB
+for 5200 songs), and measured the cache by writing it into memory first, which took 8 MB in one
+piece for a cache over 4 MB. The two ran the heap out on 2026-12-23, and the game hung. The
+`Memory (songs refreshed)` log line has the heaps after each refresh.
+
 With `http_allow_scripts` on, the web server's `/execute` runs them, e.g.
 `{print_debug {rb3e_get_song_name 1009}}`.
 

@@ -294,8 +294,15 @@ def rv_time(value):
     return int(t.replace(tzinfo=timezone.utc).timestamp())
 
 
+def escaped(url):
+    """src/Net/rhythmverse.cpp's Escaped: what a URL can't hold as it is (the
+    spaces of an uploaded file's name), its own escapes left as they are."""
+    return "".join(c if " " < c < "\x7f" and c not in "\"<>\\^`{|}" else urllib.parse.quote(c, safe="")
+                   for c in url)
+
+
 def absolute(url):
-    return SITE + url if url.startswith("/") else url
+    return escaped(SITE + url if url.startswith("/") else url)
 
 
 def can_download(url):
@@ -375,7 +382,7 @@ def song(entry):
         "file_name": text(file.get("file_name")),
         "song_id": song_id_of(file.get("custom_id")),
         "hash": "/".join(hashes) if any(hashes) else "",
-        "download_url": (absolute(url) if own else url) if hosted and not zipped else "",
+        "download_url": (absolute(url) if own else escaped(url)) if hosted and not zipped else "",
         "host": ("" if own else host) if hosted and not zipped else ("rhythmverse.co" if hosted else host),
         "updated": rv_time(file.get("update_date")),
     }

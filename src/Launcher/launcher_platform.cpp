@@ -1,5 +1,6 @@
 #include "launcher_platform.h"
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
@@ -106,6 +107,19 @@ RefreshRate DisplayRefresh(void* native_window) {
     if (mode->refresh_rate > 0) return {static_cast<uint32_t>(mode->refresh_rate * 1000 + 0.5), 1000};
     return {};
 #endif
+}
+
+WindowDisplay DisplayOfWindow() {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) return {};
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    const SDL_DisplayID display = count > 0 ? SDL_GetDisplayForWindow(windows[0]) : 0;
+    SDL_free(windows);
+    const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    if (!mode || mode->w <= 0 || mode->h <= 0) return {};
+    const double density = mode->pixel_density > 0 ? mode->pixel_density : 1;
+    return {uint32_t(mode->w * density + 0.5), uint32_t(mode->h * density + 0.5),
+            mode->refresh_rate};
 }
 
 double DisplayRefreshRate(void* native_window) {

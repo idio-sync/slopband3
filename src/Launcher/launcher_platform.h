@@ -23,7 +23,15 @@ struct RefreshRate {
 // primary display's, and only while band3's SDL has video (the native view)
 RefreshRate DisplayRefresh(void* native_window);
 
-// the same in Hz; 0 when it can't be told
+// The display band3's window is on, as SDL tells it: its size in pixels and its
+// rate; 0 where it can't. UI thread, as SDL's displays and windows are its.
+struct WindowDisplay {
+    uint32_t width = 0, height = 0;
+    double hz = 0;
+};
+WindowDisplay DisplayOfWindow();
+
+// DisplayRefresh in Hz; 0 when it can't be told
 double DisplayRefreshRate(void* native_window);
 
 // what can be seen of a native window (HWND)

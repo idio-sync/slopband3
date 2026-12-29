@@ -13,6 +13,7 @@
 #include <vector>
 #include "src/Game/SongCache.h"
 #include "src/Game/song_cache_files.h"
+#include "src/Hooks/song_cache_memory.h"
 
 // Which song cache the game mounted, from CacheMgrXbox::MountAsync, as
 // RB3Enhanced finds it (source/xbox360_content.c), and deleting it.
@@ -189,7 +190,9 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
 extern "C" REX_FUNC(CacheXbox__ThreadWrite)
 {
     using namespace band3::song_cache;
+    const uint32_t buffer = WriteBuffer(base, ctx.r3.u32);
     __imp__CacheXbox__ThreadWrite(ctx, base);
+    FreeSaveBuffer(buffer);
     std::string file_name;
     uint32_t content_type = 0;
     {

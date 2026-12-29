@@ -37,6 +37,7 @@
 
 #include "src/Render/v011/present.h"
 #include "src/Render/v011/present_sdl.h"
+#include "src/Render/vblank_clock.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1401,8 +1402,7 @@ class Renderer {
             if (pace) {
                 const pacing::FrameCapStats cap = pacing::GetFrameCapStats();
                 const double game_hz = pacing::GameHz(), display_hz = pacing::DisplayHz();
-                const bool locked = pacing::PhaseLockSteers(REXCVAR_GET(native_phase_lock),
-                                                            cap.mode, cap.hz, display_hz);
+                const bool locked = PhaseLockPeriodNs() != 0;
                 pace = pacing::PacePublishing(cap.mode, game_hz, display_hz, locked);
                 if (int(pace) != pace_logged) {
                     pace_logged = int(pace);
@@ -2808,11 +2808,18 @@ pacing::PhaseLock g_phase;
 constexpr size_t kPresentTraceMax = size_t(1) << 17;
 std::vector<PresentTraceEntry> g_present_trace;
 
+// Whether the window's present paints as soon as a frame is published, never
+// waiting for the display (SDL_gpu's, present_sdl.h): a paint's own time then
+// says nothing of when the display shows it, and steering by it ran the cap
+// 0.8% fast for ever. The lock goes by the display's refreshes instead
+// (vblank_clock.h), and doesn't steer where those can't be told.
+std::atomic<bool> g_paints_at_once{false};
+
 // The display's period while native_phase_lock can steer the cap: the cap at
 // a fixed rate within 0.5% of the display's; else 0
 int64_t PhaseLockPeriodNs() {
     const pacing::FrameCapStats cap = pacing::GetFrameCapStats();
-    const double display = pacing::DisplayHz();
+    const double display = g_paints_at_once ? vblank::Hz() : pacing::DisplayHz();
     if (!pacing::PhaseLockSteers(REXCVAR_GET(native_phase_lock), cap.mode, cap.hz, display))
         return 0;
     return int64_t(1e9 / display);
@@ -2822,13 +2829,20 @@ int64_t PhaseLockPeriodNs() {
 void NotePaint(std::chrono::steady_clock::time_point now, bool native, int source = 0,
                uint64_t serial = 0, std::chrono::steady_clock::time_point presented = {}) {
     const int64_t presented_ns = presented.time_since_epoch().count() ? Nanoseconds(presented) : 0;
-    const int64_t period = native && serial && presented_ns ? PhaseLockPeriodNs() : 0;
+    int64_t period = native && serial && presented_ns ? PhaseLockPeriodNs() : 0;
+    // when it has to be there for the refresh that shows it
+    int64_t shown_ns = Nanoseconds(now);
+    if (period && g_paints_at_once) {
+        const std::optional<int64_t> taken = vblank::NextTaken(shown_ns);
+        if (taken) shown_ns = *taken;
+        else period = 0;
+    }
     int64_t nudge = 0;
     {
         std::lock_guard lock(g_paints_mutex);
         g_paints.Paint(Nanoseconds(now), native, source, serial, presented_ns);
         if (period)
-            nudge = g_phase.Shown(serial, presented_ns, Nanoseconds(now), period,
+            nudge = g_phase.Shown(serial, presented_ns, shown_ns, period,
                                   period *
                                       pacing::PhaseLockSlackPercent(
                                           REXCVAR_GET(native_phase_lock_slack), 1e9 / period) /
@@ -3236,6 +3250,7 @@ class NativePresentDrawer {
         if (void* sdl = present_->sdl_device()) {
             GpuRenderer::Get().ShareDevice(sdl);
             sdl_ = std::make_unique<SdlPicture>(static_cast<SDL_GPUDevice*>(sdl));
+            g_paints_at_once = true;
         }
 #ifdef _WIN32
         auto* device = static_cast<ID3D12Device*>(present_->device());

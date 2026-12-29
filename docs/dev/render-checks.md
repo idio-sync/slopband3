@@ -215,11 +215,14 @@ shows:
 
 ## Presenting
 
-- **Zero-copy.** On Windows frames reach the window without leaving the GPU. Elsewhere, or with
+- **Zero-copy.** Frames reach the window without leaving the GPU, on Windows and Linux. With
   `native_view_backend` cpu, each frame is read back and uploaded. The log says which
   (`native present: zero-copy` or `uploading each frame`).
 - **Phase lock** (`native_phase_lock`). With `frame_cap` at the display's rate, the cap's beat
-  is moved so each frame reaches the window a set time before the refresh that shows it.
+  is moved so each frame reaches the window a set time before the refresh that shows it. On Linux
+  the refreshes are the kernel's own (`src/Render/vblank_clock.h`): the log has `following the
+  display's refreshes`, or `no display to follow` when it can't tell them, and then the beat isn't
+  moved. `present_stats`' `repeats` stay 0 there, as each frame is painted once, when it's ready.
 - **Pacing** (`native_present_pacing`). Each frame is handed to the window a steady delay after
   it's drawn, never more than a frame, where the phase lock can't help: at 60 Hz, to a cap the
   lock can't steer (such as 100 on a 120 Hz display), and with `native_phase_lock` off. It's
