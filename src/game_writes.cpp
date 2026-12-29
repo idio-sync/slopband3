@@ -8,6 +8,7 @@
 #include <rex/string/text.h>
 
 #include "src/Content/content_import.h"
+#include "src/Content/game_copy.h"
 #include "src/Content/game_overlay_paths.h"
 #include "src/config.h"
 
@@ -20,7 +21,9 @@ GameOverlay g_overlay;
 bool g_active = false;
 
 // game:\ before the mount: the game data alone, as the SDK mounts it
-content::GameLayers DataAlone() { return content::GameLayers{{}, {GameDataRoot()}, {}}; }
+content::GameLayers DataAlone() {
+    return content::GameLayers{{}, {GameDataRoot()}, {}, content::GameDataFiles(GameDataRoot())};
+}
 
 bool MountFolder(rex::filesystem::IFileSystem& fs, const std::string& device,
                  const std::filesystem::path& folder, bool writable) {
@@ -101,6 +104,7 @@ bool MountGameWrites(rex::filesystem::IFileSystem& fs, const std::filesystem::pa
     g_overlay.layers.read_only = g_overlay.imports;
     g_overlay.layers.read_only.push_back(data);
     g_overlay.layers.hidden = content::HiddenIn(data, g_overlay.imports);
+    g_overlay.layers.data = content::GameDataFiles(data);
     g_active = true;
     REXLOG_INFO("game:\\ ({}) writes go to {}", g_overlay.game_device, rex::string::PathToUTF8(writes));
     return true;

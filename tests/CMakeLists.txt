@@ -212,6 +212,9 @@ add_executable(band3_tests
     fps_counter_test.cpp
     hub_model_test.cpp
     game_search_test.cpp
+    game_source_test.cpp
+    disc_image_test.cpp
+    game_copy_test.cpp
     generated_rows_test.cpp
     key_names_test.cpp
     key_capture_test.cpp
@@ -263,6 +266,9 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
     ${BAND3_ROOT}/src/Content/package_files.cpp
     ${BAND3_ROOT}/src/Content/game_overlay_paths.cpp
+    ${BAND3_ROOT}/src/Content/game_source.cpp
+    ${BAND3_ROOT}/src/Content/disc_image.cpp
+    ${BAND3_ROOT}/src/Content/game_copy.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
     ${BAND3_ROOT}/src/sdk_compat/legacy_options.cpp
     ${BAND3_ROOT}/src/Game/achievement_banners.cpp

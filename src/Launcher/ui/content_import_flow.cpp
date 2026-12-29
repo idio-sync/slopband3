@@ -8,6 +8,7 @@
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
 #include "src/Content/content_import_fetch.h"
+#include "src/Content/game_copy.h"
 #include "src/Content/save_import.h"
 #include "src/Launcher/game_search.h"
 #include "src/Net/sha256.h"
@@ -189,49 +190,19 @@ std::string TypeLabel(std::string_view game, std::string_view type_id) {
     return std::string(type_id);
 }
 
-std::string Sha256File(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return {};
-    band3::net::Sha256 h;
-    std::array<uint8_t, 65536> buf{};
-    while (in) {
-        in.read(reinterpret_cast<char*>(buf.data()), std::streamsize(buf.size()));
-        const auto got = size_t(in.gcount());
-        if (got > 0) h.Update({buf.data(), got});
-    }
-    if (!in.eof()) return {};
-    return band3::net::Hex(h.Finish());
-}
-
 // Matches tools/content_import/sources/rb3.py's fingerprint exactly so staleness
 // checks work instantly in C++ without launching Python.
 std::string ComputeRb3Fingerprint(const fs::path& game_data_root) {
-    if (game_data_root.empty()) return {};
-    std::error_code ec;
-    const fs::path gen = game_data_root / "gen";
-    if (!fs::is_directory(gen, ec)) return {};
-
-    auto find_hdr = [&](std::string_view want) -> fs::path {
-        const fs::path direct = gen / rex::string::to_path(std::string(want));
-        if (fs::is_regular_file(direct, ec)) return direct;
-        for (const auto& e : fs::directory_iterator(gen, ec)) {
-            if (!e.is_regular_file(ec)) continue;
-            std::string name = rex::string::PathToUTF8(e.path().filename());
-            std::string lower = name;
-            std::transform(lower.begin(), lower.end(), lower.begin(),
-                           [](unsigned char c) { return char(std::tolower(c)); });
-            if (lower == want) return e.path();
-        }
-        return {};
+    const auto files = content::OpenGameCopy(game_data_root).files;
+    // a header is half a megabyte
+    const auto sha = [&](std::string_view header) -> std::string {
+        const auto bytes = files->ReadAll(header, uint64_t{64} << 20);
+        if (!bytes) return {};
+        return band3::net::Sha256Hex(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
     };
-
-    const fs::path main_hdr = find_hdr("main_xbox.hdr");
-    if (main_hdr.empty()) return {};
-    const std::string main_sha = Sha256File(main_hdr);
+    const std::string main_sha = sha("gen/main_xbox.hdr");
     if (main_sha.empty()) return {};
-
-    const fs::path patch_hdr = find_hdr("patch_xbox.hdr");
-    const std::string patch_sha = patch_hdr.empty() ? std::string() : Sha256File(patch_hdr);
+    const std::string patch_sha = sha("gen/patch_xbox.hdr");
 
     const std::string payload =
         "rb3-main:" + main_sha + "|patch:" + (patch_sha.empty() ? "none" : patch_sha);

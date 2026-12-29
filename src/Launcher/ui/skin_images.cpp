@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include "src/Content/game_copy.h"
 #include "src/Net/milo.h"
 
 namespace band3::launcher::ui {
@@ -24,11 +25,11 @@ constexpr SkinSource kSources[] = {
     {SkinPart::kIcons, "ui/track/gen/track_shared.milo_xbox", "rb3_icons.bmp"},
 };
 
-std::optional<content::ArkArchive> OpenArchive(const std::filesystem::path& header) {
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(header, ec)) return std::nullopt;
+std::optional<content::ArkArchive> OpenArchive(const std::shared_ptr<const content::GameSource>& files,
+                                               std::string_view header) {
+    if (!files->HasFile(header)) return std::nullopt;
     std::string error;
-    return content::ArkArchive::Open(header, error);
+    return content::ArkArchive::Open(files, header, error);
 }
 
 // a box blur of `radius` along x (step 1) or y (step w) of a w x h map
@@ -55,17 +56,12 @@ std::vector<float> BoxBlur(const std::vector<float>& in, int w, int h, int radiu
 std::span<const SkinSource> SkinSources() { return kSources; }
 
 GameFiles::GameFiles(const std::filesystem::path& root)
-    : root_(root),
-      patch_(OpenArchive(root / "gen" / "patch_xbox.hdr")),
-      main_(OpenArchive(root / "gen" / "main_xbox.hdr")) {}
+    : files_(content::OpenGameCopy(root).files),
+      patch_(OpenArchive(files_, "gen/patch_xbox.hdr")),
+      main_(OpenArchive(files_, "gen/main_xbox.hdr")) {}
 
 std::optional<std::string> GameFiles::Read(std::string_view path) const {
-    std::error_code ec;
-    const std::filesystem::path loose = root_ / std::filesystem::path(path);
-    if (std::filesystem::is_regular_file(loose, ec)) {
-        std::ifstream in(loose, std::ios::binary);
-        if (in) return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    }
+    if (const auto loose = files_->ReadAll(path)) return std::string(loose->begin(), loose->end());
     for (const auto* archive : {&patch_, &main_}) {
         if (!*archive || !(*archive)->Has(path)) continue;
         std::vector<uint8_t> bytes;

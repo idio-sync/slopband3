@@ -8,10 +8,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "src/Content/game_source.h"
 
 namespace band3::content {
 
@@ -59,6 +62,9 @@ struct GameLayers {
     std::filesystem::path writes;
     std::vector<std::filesystem::path> read_only;
     std::vector<std::string> hidden;
+    // the game data's files when it isn't a plain folder (a disc image): the
+    // last of read_only is then only its name
+    std::shared_ptr<const GameSource> data = nullptr;
 };
 
 // the paths of `layers` inside `data`, relative to it, for GameLayers::hidden
@@ -88,6 +94,12 @@ bool GameFileExistsIn(const GameLayers& layers, std::string_view relative);
 std::vector<std::string> GameFolderFilesIn(const GameLayers& layers, std::string_view relative);
 std::vector<std::string> GameFolderDirsIn(const GameLayers& layers, std::string_view relative);
 std::optional<std::vector<uint8_t>> ReadGameFileIn(const GameLayers& layers, std::string_view relative);
+
+// Copies read-only layer `layer`'s file at `relative` to `to`, whose folder
+// must be there: false, with nothing left at `to`, when it can't. Through a
+// name beside it first, so a copy cut short is never taken as the whole file.
+bool CopyLayerFile(const GameLayers& layers, size_t layer, std::string_view relative,
+                   const std::filesystem::path& to, std::string& error);
 
 // game:\ as the game sees it, read on the host: whether it has a file at
 // `relative`, and the names of the files (not folders) in its folder at

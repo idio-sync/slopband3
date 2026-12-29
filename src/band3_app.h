@@ -50,6 +50,8 @@
 #include "Audio/pw_audio_driver.h"
 #include "Audio/usb_mic_capture.h"
 #include "Content/content_hooks.h"
+#include "Content/game_copy.h"
+#include "Content/game_source_provider.h"
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
@@ -346,6 +348,15 @@ class Band3App : public rex::app::TitleApp {
 
  protected:
 
+  // game:\ for a disc image or a Games on Demand copy: band3 reads its files
+  // (game_copy.h). A plain folder is left to the SDK.
+  rex::Result<std::shared_ptr<rex::filesystem::IFileSystemProvider>> CreateGameSource() override {
+    auto files = band3::content::GameDataFiles(band3::GameDataRoot());
+    if (!files) return std::shared_ptr<rex::filesystem::IFileSystemProvider>();
+    REXLOG_INFO("game:\\ is read from the disc image at {}", rex::string::PathToUTF8(band3::GameDataRoot()));
+    return band3::content::GameSourceProvider(std::move(files));
+  }
+
   // the title is loaded and its main thread not started yet
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
     const std::filesystem::path user_data = band3::sdk::UserRoot();
@@ -478,7 +489,8 @@ class Band3App : public rex::app::TitleApp {
     const std::filesystem::path game_data = band3::GameDataRoot();
     const auto check = band3::launcher::CheckGameData(game_data);
     // which game, version and build the player's xex is, for crash reports
-    if (const auto xex = band3::launcher::ReadXexIdentity(game_data / "default.xex")) {
+    if (const auto xex = band3::launcher::
+            ReadXexIdentity(*band3::content::OpenGameCopy(game_data).files, "default.xex")) {
       REXLOG_INFO("default.xex: title {:08X}, version {:08X}, executable linked {:08X}", xex->title_id,
                   xex->version, xex->pe_timestamp);
     }

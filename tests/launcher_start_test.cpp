@@ -7,6 +7,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include "disc_builder.h"
 #include "src/Content/ark_archive.h"
 #include "src/Launcher/game_data_check.h"
 #include "src/Launcher/launcher_start.h"
@@ -153,10 +154,16 @@ TEST_CASE("a copy band3 can't play as it is is named, so the player learns what 
     fs::create_directories(root / "45410914" / "00007000");
     CHECK(CheckGameData(root).problem == GameDataProblem::kGamesOnDemand);
     WriteFile(root / "Rock Band 3 (USA).ISO", "MICROSOFT*XBOX*MEDIA");
-    CHECK(CheckGameData(root).problem == GameDataProblem::kDiscImage);
+    GameDataCheck image = CheckGameData(root);
+    CHECK(image.problem == GameDataProblem::kDiscImageInside);
+    CHECK(image.nested == root / "Rock Band 3 (USA).ISO");
 
-    // the image or the archive chosen as the folder itself
-    CHECK(CheckGameData(root / "Rock Band 3 (USA).ISO").problem == GameDataProblem::kDiscImage);
+    // the image chosen itself: it isn't one inside, and the check says so
+    image = CheckGameData(root / "Rock Band 3 (USA).ISO");
+    CHECK(image.problem == GameDataProblem::kDiscImage);
+    CHECK_FALSE(image.detail.empty());
+    CHECK(DescribeCheck(image).find(image.detail) != std::string::npos);
+    // the archive chosen itself
     CHECK(CheckGameData(root / "Rock Band 3.zip").problem == GameDataProblem::kPackedArchive);
     // the Games on Demand folders themselves
     CHECK(CheckGameData(root / "45410914").problem == GameDataProblem::kGamesOnDemand);
@@ -180,6 +187,40 @@ TEST_CASE("a copy band3 can't play as it is is named, so the player learns what 
     WriteFile(root / "notes.txt", "x");
     CHECK(CheckGameData(root / "notes.txt").problem == GameDataProblem::kFolderMissing);
     CHECK(CheckGameData(root).problem == GameDataProblem::kXexMissing);
+    fs::remove_all(root);
+}
+
+TEST_CASE("an .iso and a Games on Demand copy are checked as a folder is") {
+    const fs::path root = fs::temp_directory_path() / "band3_image_check_test";
+    fs::remove_all(root);
+    disc_test::Files game = {{"default.xex", XexHeader(kRb3TitleId, 0x501, kTu5Timestamp)},
+                             {"gen/main_xbox.hdr", ArkHeader({{"main_xbox_0.ark", 10}, {"main_xbox_1.ark", 5000}})},
+                             {"gen/main_xbox_0.ark", std::string(10, 'a')},
+                             {"gen/main_xbox_1.ark", std::string(5000, 'b')}};
+    const std::string volume = disc_test::Volume(game).bytes();
+    disc_test::WriteFile(root / "game.iso", volume);
+    CHECK(CheckGameData(root / "game.iso").ok);
+    disc_test::WriteGod(root / "45410914" / "00007000" / "AABB", kRb3TitleId, volume);
+    CHECK(CheckGameData(root / "45410914").ok);
+    CHECK(CheckGameData(root / "45410914" / "00007000" / "AABB").ok);
+
+    // the disc's own xex
+    game["default.xex"] = XexHeader(kRb3TitleId, 0x100, kDiscTimestamp);
+    disc_test::WriteFile(root / "disc.iso", disc_test::Volume(game).bytes());
+    CHECK(CheckGameData(root / "disc.iso").problem == GameDataProblem::kXexWrongVersion);
+
+    // another game's image
+    disc_test::WriteFile(root / "other.iso",
+                         disc_test::Volume({{"default.xex", XexHeader(0x45410869, 1, 1)}}).bytes());
+    CHECK(CheckGameData(root / "other.iso").problem == GameDataProblem::kXexNotRockBand3);
+
+    // a part of the archive the image hasn't all of
+    game["default.xex"] = XexHeader(kRb3TitleId, 0x501, kTu5Timestamp);
+    game.erase("gen/main_xbox_1.ark");
+    disc_test::WriteFile(root / "part.iso", disc_test::Volume(game).bytes());
+    const GameDataCheck part = CheckGameData(root / "part.iso");
+    CHECK(part.problem == GameDataProblem::kArchivePartMissing);
+    CHECK(part.bad_parts == std::vector<std::string>{"main_xbox_1.ark (missing)"});
     fs::remove_all(root);
 }
 
@@ -272,12 +313,20 @@ TEST_CASE("every problem has a description, and none has none") {
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kArchivePartMissing)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kDiscImage)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGamesOnDemand)).empty());
+    CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kDiscImageInside)).empty());
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kPackedArchive)).empty());
+    // band3 plays disc images now: nothing sends the player off to extract one
+    for (const GameDataProblem p : {GameDataProblem::kXexMissing, GameDataProblem::kDiscImage,
+                                    GameDataProblem::kGamesOnDemand, GameDataProblem::kDiscImageInside}) {
+        CHECK(std::string(DescribeProblem(p)).find("extract-xiso") == std::string::npos);
+        CHECK(std::string(DescribeProblem(p)).find("god2iso") == std::string::npos);
+    }
     CHECK_FALSE(std::string(DescribeProblem(GameDataProblem::kGameInSubfolder)).empty());
     // the heading says what was found, so it doesn't say "not found" over a disc image
     CHECK(std::string(ProblemTitle(GameDataProblem::kFolderMissing)) == "Rock Band 3 not found");
     CHECK(std::string(ProblemTitle(GameDataProblem::kXexWrongVersion)) == "Wrong default.xex");
-    CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImage)) == "Disc image not extracted");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImage)) == "Disc image can't be read");
+    CHECK(std::string(ProblemTitle(GameDataProblem::kDiscImageInside)) == "Choose the .iso itself");
 }
 
 TEST_CASE("the launcher shows on a first run, and not once show_launcher is off") {

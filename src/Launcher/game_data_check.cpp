@@ -7,6 +7,8 @@
 #include <string_view>
 #include <system_error>
 #include "src/Content/ark_archive.h"
+#include "src/Content/disc_image.h"
+#include "src/Content/game_copy.h"
 
 namespace band3::launcher {
 
@@ -14,7 +16,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr uint32_t kRockBand3TitleId = 0x45410914;
 // Title Update 5's executable, which every Rock Band 3 Deluxe xex keeps (they
 // patch its code in place); the disc's is 0x4C5DE3A7
 constexpr uint32_t kTu5PeTimestamp = 0x4E60C7FE;
@@ -55,7 +56,8 @@ GameDataCheck WhyNoXex(const fs::path& root) {
     if (Named(root, kTitleFolder) || (Named(root, kGodFolder) && Named(root.parent_path(), kTitleFolder))) {
         return fail(GameDataProblem::kGamesOnDemand);
     }
-    bool disc_image = false, archive = false, god = false;
+    fs::path disc_image;
+    bool archive = false, god = false;
     std::error_code ec;
     fs::directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
     for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
@@ -67,61 +69,45 @@ GameDataCheck WhyNoXex(const fs::path& root) {
             }
             god = god || Named(path, kTitleFolder);
         } else if (it->is_regular_file(type_ec)) {
-            disc_image = disc_image || IsDiscImage(path);
+            if (disc_image.empty() && IsDiscImage(path)) disc_image = path;
             archive = archive || IsPackedArchive(path);
         }
     }
-    if (disc_image) return fail(GameDataProblem::kDiscImage);
+    if (!disc_image.empty()) return {false, GameDataProblem::kDiscImageInside, disc_image};
     if (god) return fail(GameDataProblem::kGamesOnDemand);
     if (archive) return fail(GameDataProblem::kPackedArchive);
     return fail(GameDataProblem::kXexMissing);
 }
 
-bool SameNameAnyCase(const fs::path& a, std::string_view b) {
-    const std::u8string name = a.filename().u8string();
-    return std::equal(name.begin(), name.end(), b.begin(), b.end(), [](char8_t x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-    });
-}
-
-// a part's file beside its header: by its name, or with the letters in
-// another case (the game finds it either way); empty if there's none
-fs::path FindPart(const fs::path& folder, const std::string& name) {
-    std::error_code ec;
-    const fs::path exact = folder / fs::path(std::u8string(name.begin(), name.end()));
-    if (fs::is_regular_file(exact, ec)) return exact;
-    fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
-    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
-        std::error_code type_ec;
-        if (it->is_regular_file(type_ec) && SameNameAnyCase(it->path(), name)) return it->path();
-    }
-    return {};
-}
-
 // A header's parts, read once and kept while the header's size and time stay
 // the same (the launcher checks the folder every second). Nothing if it can't
 // be read as Rock Band 3's: the game is left to make of it what it does.
-std::optional<std::vector<content::ArkArchive::Part>> HeaderParts(const fs::path& header) {
+std::optional<std::vector<content::ArkArchive::Part>> HeaderParts(const content::GameCopy& copy,
+                                                                  const std::string& header) {
     struct Kept {
-        fs::path header;
+        fs::path file;
         uintmax_t size = 0;
         fs::file_time_type stamp;
         std::optional<std::vector<content::ArkArchive::Part>> parts;
     };
     static std::mutex mutex;
     static std::vector<Kept> kept;
+    // an image's own size and time stand for a header's in it
+    const bool folder = copy.kind == content::CopyKind::kFolder;
+    const fs::path key = copy.file / header;
+    const fs::path file = folder ? key : copy.file;
     std::error_code ec;
-    const uintmax_t size = fs::file_size(header, ec);
+    const uintmax_t size = fs::file_size(file, ec);
     if (ec) return std::nullopt;
-    const fs::file_time_type stamp = fs::last_write_time(header, ec);
+    const fs::file_time_type stamp = fs::last_write_time(file, ec);
     if (ec) return std::nullopt;
     std::lock_guard lock(mutex);
-    auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.header == header; });
+    auto it = std::find_if(kept.begin(), kept.end(), [&](const Kept& k) { return k.file == key; });
     if (it != kept.end() && it->size == size && it->stamp == stamp) return it->parts;
     std::string error;
     std::optional<std::vector<content::ArkArchive::Part>> parts;
-    if (const auto ark = content::ArkArchive::Open(header, error)) parts = ark->Parts();
-    if (it == kept.end()) it = kept.insert(kept.end(), Kept{header});
+    if (const auto ark = content::ArkArchive::Open(copy.files, header, error)) parts = ark->Parts();
+    if (it == kept.end()) it = kept.insert(kept.end(), Kept{key});
     it->size = size;
     it->stamp = stamp;
     it->parts = parts;
@@ -129,36 +115,25 @@ std::optional<std::vector<content::ArkArchive::Part>> HeaderParts(const fs::path
 }
 
 // the parts of gen/'s archives that are missing or cut short
-std::vector<std::string> BadParts(const fs::path& gen) {
+std::vector<std::string> BadParts(const content::GameCopy& copy) {
     std::vector<std::string> bad;
-    for (const char* name : {"main_xbox.hdr", "patch_xbox.hdr"}) {
-        const fs::path header = gen / name;
-        std::error_code ec;
-        if (!fs::is_regular_file(header, ec)) continue;
-        const auto parts = HeaderParts(header);
+    for (const char* header : {"gen/main_xbox.hdr", "gen/patch_xbox.hdr"}) {
+        const auto parts = HeaderParts(copy, header);
         if (!parts) continue;
         for (const auto& part : *parts) {
-            const fs::path file = FindPart(gen, part.name);
-            if (file.empty()) {
+            const auto file = copy.files->Stat("gen/" + part.name);
+            if (!file || file->directory) {
                 bad.push_back(part.name + " (missing)");
-                continue;
+            } else if (!file->complete || file->size < part.size) {
+                bad.push_back(part.name + " (cut short)");
             }
-            const uintmax_t size = fs::file_size(file, ec);
-            if (ec || size < part.size) bad.push_back(part.name + " (cut short)");
         }
     }
     return bad;
 }
 
-}  // namespace
-
-std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex) {
-    std::ifstream file(xex, std::ios::binary);
-    if (!file) return std::nullopt;
-    std::string header(kMaxHeader, '\0');
-    file.read(header.data(), header.size());
-    header.resize(static_cast<size_t>(file.gcount()));
-
+// what a xex's first bytes say it is
+std::optional<XexIdentity> IdentityIn(std::string_view header) {
     auto word = [&](size_t at) -> std::optional<uint32_t> {
         if (at + 4 > header.size()) return std::nullopt;
         const auto* b = reinterpret_cast<const unsigned char*>(header.data() + at);
@@ -188,33 +163,61 @@ std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex) {
     return id;
 }
 
+}  // namespace
+
+std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex) {
+    std::ifstream file(xex, std::ios::binary);
+    if (!file) return std::nullopt;
+    std::string header(kMaxHeader, '\0');
+    file.read(header.data(), header.size());
+    header.resize(static_cast<size_t>(file.gcount()));
+    return IdentityIn(header);
+}
+
+std::optional<XexIdentity> ReadXexIdentity(const content::GameSource& files, std::string_view path) {
+    const auto file = files.Open(path);
+    if (!file) return std::nullopt;
+    std::vector<uint8_t> header(kMaxHeader);
+    const auto read = file->Read(0, header);
+    if (!read) return std::nullopt;
+    return IdentityIn(std::string_view(reinterpret_cast<const char*>(header.data()), *read));
+}
+
 bool IsDiscImage(const fs::path& file) { return LowerExtension(file) == ".iso"; }
 
 GameDataCheck CheckGameData(const fs::path& root) {
     std::error_code ec;
     auto fail = [](GameDataProblem problem) { return GameDataCheck{false, problem}; };
-    if (!root.empty() && fs::is_regular_file(root, ec)) {
-        // the file itself, typed in or pasted as the folder
-        if (IsDiscImage(root)) return fail(GameDataProblem::kDiscImage);
-        if (IsPackedArchive(root)) return fail(GameDataProblem::kPackedArchive);
-    }
-    if (root.empty() || !fs::is_directory(root, ec)) {
+    const content::GameCopy copy = content::OpenGameCopy(root);
+    if (copy.kind == content::CopyKind::kNone) {
+        if (!copy.error.empty()) {
+            // a Games on Demand package that didn't open, found by its header
+            const bool god = content::ReadGodHeader(copy.file).has_value();
+            if (god || IsDiscImage(root)) {
+                GameDataCheck check = fail(god ? GameDataProblem::kGamesOnDemand : GameDataProblem::kDiscImage);
+                check.detail = copy.error;
+                return check;
+            }
+            // the archive itself, typed in or pasted as the folder
+            if (IsPackedArchive(root)) return fail(GameDataProblem::kPackedArchive);
+        }
         return fail(GameDataProblem::kFolderMissing);
     }
-    if (!fs::is_regular_file(root / "default.xex", ec)) {
-        return WhyNoXex(root);
+    if (!copy.files->HasFile("default.xex")) {
+        if (copy.kind == content::CopyKind::kFolder) return WhyNoXex(root);
+        return fail(GameDataProblem::kXexNotRockBand3);
     }
-    const auto xex = ReadXexIdentity(root / "default.xex");
-    if (!xex || xex->title_id != kRockBand3TitleId) {
+    const auto xex = ReadXexIdentity(*copy.files, "default.xex");
+    if (!xex || xex->title_id != content::kRockBand3Title) {
         return fail(GameDataProblem::kXexNotRockBand3);
     }
     if (xex->pe_timestamp != kTu5PeTimestamp) {
         return fail(GameDataProblem::kXexWrongVersion);
     }
-    if (!std::filesystem::is_regular_file(root / "gen" / "main_xbox.hdr", ec)) {
+    if (!copy.files->HasFile("gen/main_xbox.hdr")) {
         return fail(GameDataProblem::kArchiveMissing);
     }
-    if (std::vector<std::string> bad = BadParts(root / "gen"); !bad.empty()) {
+    if (std::vector<std::string> bad = BadParts(copy); !bad.empty()) {
         GameDataCheck check = fail(GameDataProblem::kArchivePartMissing);
         check.bad_parts = std::move(bad);
         return check;
@@ -230,8 +233,8 @@ const char* DescribeProblem(GameDataProblem problem) {
             return "No folder is chosen, or it isn't there any more (moved, renamed, or on a "
                    "drive that isn't plugged in).";
         case GameDataProblem::kXexMissing:
-            return "There's no default.xex in it: choose the folder Rock Band 3's disc image "
-                   "(.iso) was extracted to.";
+            return "There's no Rock Band 3 in it: choose the disc image (.iso), the Games on "
+                   "Demand copy, or the folder the game was extracted to.";
         case GameDataProblem::kXexNotRockBand3:
             return "The default.xex here isn't Rock Band 3's: choose the folder holding Rock "
                    "Band 3's files.";
@@ -249,15 +252,13 @@ const char* DescribeProblem(GameDataProblem problem) {
                    "disc image into this folder again, then copy Title Update 5's files or Rock "
                    "Band 3 Deluxe's over it again.";
         case GameDataProblem::kDiscImage:
-            return "Rock Band 3 is still a disc image (.iso) here, which band3 can't play as it "
-                   "is. Extract its files to a folder with extract-xiso, copy Title Update 5's "
-                   "files or Rock Band 3 Deluxe's into that folder, replacing the ones there, "
-                   "then choose it.";
+            return "band3 can't read this disc image (.iso): it may be damaged, or only partly "
+                   "copied or downloaded.";
         case GameDataProblem::kGamesOnDemand:
-            return "Rock Band 3 is a Games on Demand copy here (a 45410914 folder), not the "
-                   "disc's files. Turn it back into an .iso with god2iso, extract that with "
-                   "extract-xiso, copy Title Update 5's files or Rock Band 3 Deluxe's in, then "
-                   "choose that folder.";
+            return "band3 can't read the Games on Demand copy here: it needs the package in the "
+                   "00007000 folder and all the files in the .data folder beside it.";
+        case GameDataProblem::kDiscImageInside:
+            return "There's a disc image (.iso) in this folder: choose the .iso itself.";
         case GameDataProblem::kPackedArchive:
             return "There's no default.xex here, only a .zip, .7z or .rar: if Rock Band 3 is in "
                    "it, unpack it first, then choose the folder it unpacked to.";
@@ -269,6 +270,7 @@ const char* DescribeProblem(GameDataProblem problem) {
 
 std::string DescribeCheck(const GameDataCheck& check) {
     std::string text = DescribeProblem(check.problem);
+    if (!check.detail.empty()) text += " The file " + check.detail + ".";
     if (check.problem != GameDataProblem::kArchivePartMissing || check.bad_parts.empty()) return text;
     // a few by name: a copy that stopped early can miss most of them
     constexpr size_t kNamed = 4;
@@ -289,8 +291,9 @@ const char* ProblemTitle(GameDataProblem problem) {
         case GameDataProblem::kXexWrongVersion: return "Wrong default.xex";
         case GameDataProblem::kArchiveMissing:
         case GameDataProblem::kArchivePartMissing: return "Game files incomplete";
-        case GameDataProblem::kDiscImage: return "Disc image not extracted";
-        case GameDataProblem::kGamesOnDemand: return "Games on Demand copy";
+        case GameDataProblem::kDiscImage: return "Disc image can't be read";
+        case GameDataProblem::kDiscImageInside: return "Choose the .iso itself";
+        case GameDataProblem::kGamesOnDemand: return "Games on Demand copy can't be read";
         case GameDataProblem::kPackedArchive: return "Game still packed";
         case GameDataProblem::kGameInSubfolder: return "One folder too high";
         default: return "Rock Band 3 not found";

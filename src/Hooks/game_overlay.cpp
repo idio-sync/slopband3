@@ -149,21 +149,13 @@ bool Plain(const std::string& name, const std::string& relative) {
 bool CopyUp(const GameOverlay& overlay, size_t layer, const std::string& relative) {
   std::lock_guard lock(g_copy_mutex);
   if (band3::content::PresenceIn(overlay.writes, relative) == Presence::kFile) return true;
-  const auto from = band3::content::HostPathIn(overlay.layers.read_only[layer], relative);
   const auto to = band3::content::HostPathIn(overlay.writes, relative);
   std::error_code ec;
   std::filesystem::create_directories(to.parent_path(), ec);
-  // under a temporary name first: a copy cut short (a crash, a full disk)
-  // would otherwise be taken as the copied file from then on
-  auto partial = to;
-  partial += L".band3-copying";
-  std::filesystem::copy_file(from, partial, std::filesystem::copy_options::overwrite_existing, ec);
-  if (!ec) std::filesystem::rename(partial, to, ec);
-  if (ec) {
-    std::error_code ignored;
-    std::filesystem::remove(partial, ignored);
+  std::string why;
+  if (!band3::content::CopyLayerFile(overlay.layers, layer, relative, to, why)) {
     REXLOG_ERROR("game:\\{} stays read-only: can't copy it to {} ({})", relative,
-                 rex::string::PathToUTF8(to), ec.message());
+                 rex::string::PathToUTF8(to), why);
     return false;
   }
   REXLOG_INFO("game:\\{}: the game changes it, so it's copied from {} to {}", relative,

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
-#include <fstream>
+#include <utility>
 
 namespace band3::content {
 
@@ -12,7 +12,7 @@ namespace {
 // the header's own version: Rock Band 3's
 constexpr int32_t kArkVersion = 6;
 // bigger than any header (Rock Band 3's is half a megabyte)
-constexpr uintmax_t kMaxHeader = 64u << 20;
+constexpr uint64_t kMaxHeader = 64u << 20;
 
 std::string Lower(std::string_view s) {
     std::string out(s);
@@ -91,18 +91,19 @@ std::vector<uint8_t> DecryptDtb(std::span<const uint8_t> data) {
 }
 
 std::optional<ArkArchive> ArkArchive::Open(const std::filesystem::path& header, std::string& error) {
-    std::error_code ec;
-    const uintmax_t size = std::filesystem::file_size(header, ec);
-    if (ec || size < 4 || size > kMaxHeader) {
+    const std::filesystem::path folder = header.has_parent_path() ? header.parent_path() : ".";
+    const std::u8string name = header.filename().u8string();
+    return Open(FolderSource(folder), std::string(name.begin(), name.end()), error);
+}
+
+std::optional<ArkArchive> ArkArchive::Open(std::shared_ptr<const GameSource> files, std::string_view header,
+                                           std::string& error) {
+    const std::optional<std::vector<uint8_t>> read = files->ReadAll(header, kMaxHeader);
+    if (!read || read->size() < 4) {
         error = "its header can't be read";
         return std::nullopt;
     }
-    std::vector<uint8_t> raw(size_t(size), 0);
-    std::ifstream in(header, std::ios::binary);
-    if (!in.read(reinterpret_cast<char*>(raw.data()), std::streamsize(raw.size()))) {
-        error = "its header can't be read";
-        return std::nullopt;
-    }
+    const std::vector<uint8_t>& raw = *read;
     const std::vector<uint8_t> h = DecryptDtb(raw);
     Reader r(h);
     const int32_t version = r.I32();
@@ -111,7 +112,8 @@ std::optional<ArkArchive> ArkArchive::Open(const std::filesystem::path& header, 
         return std::nullopt;
     }
     ArkArchive ark;
-    ark.folder_ = header.parent_path();
+    ark.source_ = std::move(files);
+    ark.folder_ = std::string(header.substr(0, header.find_last_of("/\\") + 1));
     r.I32();      // unknown, 1
     r.Take(16);   // a hash
     r.I32();      // the part count, again below
@@ -173,9 +175,8 @@ bool ArkArchive::Read(std::string_view name, std::vector<uint8_t>& out, std::str
             continue;
         }
         const size_t n = size_t(std::min<uint64_t>(part_sizes_[part] - offset, out.size() - done));
-        std::ifstream in(folder_ / part_names_[part], std::ios::binary);
-        if (!in.seekg(std::streamoff(offset)) ||
-            !in.read(reinterpret_cast<char*>(out.data() + done), std::streamsize(n))) {
+        const std::unique_ptr<GameFile> in = source_->Open(folder_ + part_names_[part]);
+        if (!in || in->Read(offset, std::span(out).subspan(done, n)) != n) {
             error = "the archive's " + part_names_[part] + " can't be read";
             out.clear();
             return false;

@@ -42,6 +42,7 @@
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 #include "src/config.h"
+#include "src/Content/game_copy.h"
 #include "src/Content/package_songs.h"
 #include "src/History/score_history.h"
 #include "src/game_writes.h"
@@ -162,7 +163,6 @@ std::optional<std::string> ReadGameFile(const char* name) {
     for (auto& layer : band3::GameImportLayers(user_data)) {
         roots.push_back(std::move(layer));
     }
-    roots.push_back(band3::GameDataRoot());
     for (const auto& root : roots) {
         std::error_code ec;
         const std::filesystem::path path = root / name;
@@ -174,6 +174,8 @@ std::optional<std::string> ReadGameFile(const char* name) {
         contents << file.rdbuf();
         return contents.str();
     }
+    const auto files = band3::content::OpenGameCopy(band3::GameDataRoot()).files;
+    if (const auto bytes = files->ReadAll(name, kMaxFile)) return std::string(bytes->begin(), bytes->end());
     return std::nullopt;
 }
 

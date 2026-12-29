@@ -16,6 +16,7 @@ add_executable(band3_sdk_tests
     key_names_sdk_test.cpp
     sdk_settings_owned_test.cpp
     stfs_provider_test.cpp
+    game_source_provider_test.cpp
     ${BAND3_ROOT}/src/Launcher/key_names.cpp
     ${BAND3_ROOT}/src/Launcher/sdk_overlays.cpp
     ${BAND3_ROOT}/src/Render/v011/resolution_scale.cpp
@@ -26,6 +27,9 @@ add_executable(band3_sdk_tests
     ${BAND3_ROOT}/src/Content/merged_directory.cpp
     ${BAND3_ROOT}/src/Content/stfs_provider.cpp
     ${BAND3_ROOT}/src/Content/stfs_reader.cpp
+    ${BAND3_ROOT}/src/Content/game_source_provider.cpp
+    ${BAND3_ROOT}/src/Content/game_source.cpp
+    ${BAND3_ROOT}/src/Content/disc_image.cpp
     ${BAND3_ROOT}/src/Input/v011/pad_convert.cpp
     ${BAND3_ROOT}/src/Input/v011/legacy_adapter.cpp
 )

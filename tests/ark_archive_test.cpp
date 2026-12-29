@@ -11,7 +11,9 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "disc_builder.h"
 #include "src/Content/ark_archive.h"
+#include "src/Content/disc_image.h"
 #include "src/Video/mogg.h"
 #include "src/Video/mogg_crypt.h"
 
@@ -113,6 +115,28 @@ TEST_CASE("the DTB cipher's stream matches read_game_config.py's") {
     CHECK(DecryptDtb(Hex("ccedffff" "0000000000000000")) == Hex("13a72a1ee563440c"));
     CHECK(DecryptDtb(Hex("00000000" "0000000000000000")) == Hex("ffffffffffffffff"));
     CHECK(DecryptDtb(Hex("000000")).empty());
+}
+
+TEST_CASE("an archive read out of a disc image") {
+    TempDir dir;
+    const auto text = [](const Bytes& bytes) { return std::string(bytes.begin(), bytes.end()); };
+    Bytes part0(3000, uint8_t('a')), part1(50, uint8_t('b'));
+    const Bytes header = Cipher(0x1234567, Header({3000, 50}, {"songs/x", "x.mogg"}, {{2990, 1, 0, 20}}));
+    const std::filesystem::path iso = dir.path / "game.iso";
+    disc_test::WriteFile(iso, disc_test::Volume({{"gen/test.hdr", text(header)},
+                                                 {"gen/test_0.ark", text(part0)},
+                                                 {"gen/test_1.ark", text(part1)}})
+                                  .bytes());
+    std::string error;
+    const auto files = OpenDiscImage(iso, &error);
+    REQUIRE_MESSAGE(files, error);
+    const std::optional<ArkArchive> ark = ArkArchive::Open(files, "gen/test.hdr", error);
+    REQUIRE_MESSAGE(ark, error);
+    Bytes out;
+    REQUIRE_MESSAGE(ark->Read("songs/x/x.mogg", out, error), error);
+    CHECK(text(out) == "aaaaaaaaaabbbbbbbbbb");
+    CHECK_FALSE(ArkArchive::Open(files, "gen/none.hdr", error));
+    CHECK_FALSE(error.empty());
 }
 
 TEST_CASE("a made-up archive's files read from their parts") {

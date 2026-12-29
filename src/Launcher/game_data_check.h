@@ -3,7 +3,10 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "src/Content/game_source.h"
 
 // Whether a folder looks like Rock Band 3's game data: the extracted disc,
 // with default.xex and the gen/ folder of archives beside it. The SDK only
@@ -32,8 +35,9 @@ enum class GameDataProblem {
     // no default.xex, and the copy is in a form band3 can't play, which players
     // who skipped the instructions pick: what they have, so the message says
     // what to do with it
-    kDiscImage,        // an .iso, never extracted (or the folder holding one)
-    kGamesOnDemand,    // a 45410914 title folder: a Games on Demand / USB copy
+    kDiscImage,        // an .iso band3 can't open: `detail`
+    kGamesOnDemand,    // a Games on Demand copy band3 can't open: `detail`, when it got that far
+    kDiscImageInside,  // a folder holding an .iso: `nested`
     kPackedArchive,    // a .zip, .7z or .rar, never unpacked
     kGameInSubfolder,  // the game is in a folder inside this one: `nested`
 };
@@ -41,8 +45,10 @@ enum class GameDataProblem {
 struct GameDataCheck {
     bool ok = true;
     GameDataProblem problem = GameDataProblem::kNone;
-    // kGameInSubfolder: the folder that holds it
+    // kGameInSubfolder: the folder that holds it; kDiscImageInside: the .iso
     std::filesystem::path nested;
+    // why a disc image couldn't be opened: a sentence's end, as GameCopy::error's
+    std::string detail = {};
     // kArchivePartMissing: each part, as "main_xbox_3.ark (missing)" or
     // "main_xbox_4.ark (cut short)", in the headers' order
     std::vector<std::string> bad_parts;
@@ -70,5 +76,7 @@ struct XexIdentity {
 // nullopt when the file can't be read or isn't an XEX2 file. Reads only the
 // header, which isn't encrypted or compressed even when the image is.
 std::optional<XexIdentity> ReadXexIdentity(const std::filesystem::path& xex);
+// the same for a file of the game's ("default.xex")
+std::optional<XexIdentity> ReadXexIdentity(const content::GameSource& files, std::string_view path);
 
 }

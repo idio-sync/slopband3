@@ -42,7 +42,8 @@ struct SkinSource {
 };
 std::span<const SkinSource> SkinSources();
 
-// The game data's files as the game finds them: loose in the folder first,
+// The game data's files (a folder's, or a disc image's) as the game finds
+// them: loose in it first,
 // then in the title update's archive (gen/patch_xbox.hdr), then the main one
 // (gen/main_xbox.hdr).
 class GameFiles {
@@ -54,7 +55,7 @@ public:
     bool HasArchives() const { return patch_.has_value() || main_.has_value(); }
 
 private:
-    std::filesystem::path root_;
+    std::shared_ptr<const content::GameSource> files_;
     std::optional<content::ArkArchive> patch_;
     std::optional<content::ArkArchive> main_;
 };

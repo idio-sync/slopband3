@@ -2,12 +2,15 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+#include "src/Content/game_source.h"
 
 // Rock Band 3's archive, read without the game: a header (gen/main_xbox.hdr,
 // or the title update's gen/patch_xbox.hdr) listing every file at its offset
@@ -27,6 +30,10 @@ public:
     // the archive this header lists; nullopt, with why in `error`, if it can't
     // be read or isn't a version 6 one
     static std::optional<ArkArchive> Open(const std::filesystem::path& header, std::string& error);
+    // the same for a header in the game's files ("gen/main_xbox.hdr"), whose
+    // parts are read from beside it there
+    static std::optional<ArkArchive> Open(std::shared_ptr<const GameSource> files, std::string_view header,
+                                          std::string& error);
 
     // whether it has this file ("songs/x/x.mogg"), matched without minding case
     bool Has(std::string_view name) const;
@@ -49,7 +56,8 @@ private:
         uint32_t size;
     };
 
-    std::filesystem::path folder_;
+    std::shared_ptr<const GameSource> source_;
+    std::string folder_;  // the header's, in source_: "gen/"
     std::vector<uint64_t> part_sizes_;
     std::vector<std::string> part_names_;  // their file names in folder_
     std::unordered_map<std::string, Entry> files_;  // by lowercase name
