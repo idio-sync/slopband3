@@ -62,6 +62,8 @@ bool IsDiscImage(const std::filesystem::path& file);
 
 // the copy at `root`, with the version OpenGame puts over it
 GameDataCheck CheckGameData(const std::filesystem::path& root);
+// the same with other settings than the ones OpenGame goes by now
+GameDataCheck CheckGameData(const std::filesystem::path& root, const content::VersionSettings& settings);
 
 // what's wrong, as a sentence for the player; empty for kNone
 const char* DescribeProblem(GameDataProblem problem);

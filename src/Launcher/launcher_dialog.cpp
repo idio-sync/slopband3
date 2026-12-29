@@ -30,6 +30,7 @@
 #include "config_file.h"
 #include "launcher_start.h"
 #include "launcher_style.h"
+#include "setup_facts.h"
 #include "ui/screen_kit.h"
 #include "ui/widgets.h"
 
@@ -161,21 +162,23 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .videos_list = [this] { Pick(ui::HubItem::kMusicVideos); },
             .characters_list = [this] { Open(View::kCharacters); },
             .party_items = [this] { Open(View::kPartyItems); },
-            .find_game = [this] { Pick(ui::HubItem::kFindGame); },
+            .find_game = [this] { Open(View::kFindGame); },
+            .game_version = [this] { Open(View::kGameVersion); },
             .go_back_commit = [this] { return go_back_commit_; },
             .go_back = [this] { AskGoBack(); },
         });
     find_ = std::make_unique<ui::FindGameScreen>(
         *skin_, ui::FindGameHost{
-                    .use =
-                        [this](const std::filesystem::path& folder) {
-                            model_.Set("game_data_root", rex::string::PathToUTF8(folder));
-                            Save();
-                            REXLOG_INFO("Launcher: the game data folder is now {}", rex::string::PathToUTF8(folder));
-                            ShowHub();
-                        },
+                    .use = [this](const std::filesystem::path& picked) { return UseCopy(picked); },
                     .back = [this] { Back(View::kFindGame); },
                     .back_label = [this] { return BackLabel(View::kFindGame); },
+                });
+    version_ = std::make_unique<ui::GameVersionScreen>(
+        *skin_, ui::GameVersionHost{
+                    .game_data_root = host_.game_data_root,
+                    .choose = [this](const std::string& version) { return UseVersion(version); },
+                    .back = [this] { Back(View::kGameVersion); },
+                    .back_label = [this] { return BackLabel(View::kGameVersion); },
                 });
     controllers_ = std::make_unique<ui::ControllersScreen>(
         *skin_, device_panel_,
@@ -279,8 +282,15 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
         const auto state = update::ReadInstalledState(update::InstallFolder());
         if (update::CanGoBack(state)) go_back_commit_ = update::ShortCommit(state->previous);
     }
+    ApplyVersionSettings();
+    // nothing to play yet: setup, unless a box has something to say first
+    const bool set_up = !problem && !notice && !install_broken_ && !show_gallery_ && !screen_->GameData(true).ok;
     // asked about only with no box up already
-    StartUpdateCheck(!problem && !notice);
+    StartUpdateCheck(!problem && !notice && !set_up);
+    if (set_up) {
+        ask_updates_later_ = true;
+        SetUp();
+    }
     REXLOG_INFO("Launcher: {} rows, {} of them from the registry", table_.size(), generated_->Rows().size());
     // the music videos' check of old downloads runs only now, never in game
     video::SetLauncherShown(true);
@@ -542,6 +552,7 @@ void LauncherDialog::ShowHub() { Show(View::kHub); }
 void LauncherDialog::Show(View view, std::optional<Category> category) {
     if (view != View::kTestControllers) device_panel_.EndTest();
     if (view != View::kSettings) screen_->CloseMeters();
+    if (view == View::kHub || view == View::kSettings) setting_up_ = false;
     switch (view) {
     case View::kHub: hub_->Show(); break;
     case View::kSettings:
@@ -549,6 +560,7 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
         screen_->Show();
         break;
     case View::kFindGame: find_->Show(); break;
+    case View::kGameVersion: version_->Show(); break;
     case View::kTestControllers: controllers_->Show(); break;
     case View::kVideos: videos_->Show(); break;
     case View::kCharacters: characters_->Show(); break;
@@ -578,7 +590,8 @@ std::string LauncherDialog::BackLabel(View from) const {
     case View::kCharacters: return "Back to Characters";
     case View::kPartyItems: return "Back to Party mode items";
     case View::kTestControllers: return "Back to Test Controllers";
-    case View::kFindGame: return "Back to Find Rock Band 3";
+    case View::kFindGame: return "Back to your copy";
+    case View::kGameVersion: return "Back to Game version";
     case View::kHub: break;
     }
     return "Back to menu";
@@ -588,7 +601,7 @@ void LauncherDialog::Pick(ui::HubItem item) {
     // only the update box's own choices while an update runs
     if (update_job_) return;
     switch (item) {
-    case ui::HubItem::kFindGame: Open(View::kFindGame); break;
+    case ui::HubItem::kFindGame: SetUp(); break;
     case ui::HubItem::kPlay: Play(); break;
     case ui::HubItem::kSettings: Open(View::kSettings); break;
     case ui::HubItem::kMusicVideos: Open(View::kVideos); break;
@@ -604,6 +617,88 @@ void LauncherDialog::Pick(ui::HubItem item) {
         break;
     case ui::HubItem::kQuit: Quit(); break;
     }
+}
+
+void LauncherDialog::SetUp() {
+    const GameDataCheck check = screen_->GameData(true);
+    const bool version =
+        check.problem == GameDataProblem::kXexWrongVersion || check.problem == GameDataProblem::kVersionMissing;
+    Open(version ? View::kGameVersion : View::kFindGame);
+    // a copy was set, and it's that one something's wrong with
+    if (!version && !check.ok && model_.IsChanged("game_data_root")) {
+        find_->Say(model_.Value("game_data_root") + ": " + DescribeCheck(check));
+    }
+    setting_up_ = true;
+}
+
+void LauncherDialog::ApplyVersionSettings() {
+    if (!host_.user_data_root) return;
+    content::SetVersionSettings(
+        {GameVersionsFolder(host_.user_data_root()), content::VersionChoiceFrom(REXCVAR_GET(game_version))});
+}
+
+std::string LauncherDialog::UseCopy(const std::filesystem::path& picked) {
+    if (model_.IsLocked("game_data_root")) {
+        return std::string("The game copy can't be changed here: ") + LockReason(model_.LockOf("game_data_root")) + ".";
+    }
+    const PickedCopy copy = LookAtCopy(picked, content::CurrentVersionSettings());
+    if (!copy.problem.empty()) return copy.problem;
+    if (copy.own != content::GameVersion::kDeluxe) {
+        KeepCopy(copy.path, copy.choice.game_version);
+        return "";
+    }
+    // Deluxe is in it already: its notice, as for every way to it
+    find_->ShowBox(ui::Box{.title = content::VersionName(content::GameVersion::kDeluxe),
+                           .lines = ui::DeluxeNotice(),
+                           .options = {"I understand", "Back"},
+                           .cancel = 1,
+                           .chosen = [this, copy](int choice) {
+                               if (choice == 0) KeepCopy(copy.path, copy.choice.game_version);
+                           }});
+    return "";
+}
+
+void LauncherDialog::KeepCopy(const std::filesystem::path& copy, const std::string& version) {
+    model_.Set("game_data_root", rex::string::PathToUTF8(copy));
+    model_.Set("game_version", version);
+    Save();
+    ApplyVersionSettings();
+    REXLOG_INFO("Launcher: the game is now {}, version {}", rex::string::PathToUTF8(copy), version);
+    if (screen_->GameData(true).ok) {
+        ShowReady();
+    } else {
+        // the version's step
+        SetUp();
+    }
+}
+
+std::string LauncherDialog::UseVersion(const std::string& version) {
+    if (!model_.Set("game_version", version)) {
+        return std::string("The game version can't be changed here: ") + LockReason(model_.LockOf("game_version")) + ".";
+    }
+    Save();
+    ApplyVersionSettings();
+    REXLOG_INFO("Launcher: the game version is now {}", version);
+    const GameDataCheck check = screen_->GameData(true);
+    if (!check.ok) return DescribeCheck(check);
+    if (setting_up_) ShowReady();
+    return "";
+}
+
+void LauncherDialog::ShowReady() {
+    const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
+    std::vector<std::string> lines = {
+        "Game: " + rex::string::PathToUTF8(root.filename()),
+        "Version: " + ui::InUseText(ReadVersionFacts(root, content::CurrentVersionSettings()))};
+    if (save_failed_) lines.push_back("band3.toml couldn't be saved, so band3 asks again the next time it starts.");
+    ShowHub();
+    hub_->ShowBox(ui::Box{.title = "Ready to play",
+                          .lines = std::move(lines),
+                          .options = {"Play", "Back to menu"},
+                          .cancel = 1,
+                          .chosen = [this](int choice) {
+                              if (choice == 0) Play();
+                          }});
 }
 
 void LauncherDialog::Quit() {
@@ -661,10 +756,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
     SetScale(ScaleFor(io.DisplaySize));
     ApplyStyle(style, Scale());
     // before anything reads the game this frame: a setting changed here counts at once
-    if (host_.user_data_root) {
-        content::SetVersionSettings({GameVersionsFolder(host_.user_data_root()),
-                                     content::VersionChoiceFrom(REXCVAR_GET(game_version))});
-    }
+    ApplyVersionSettings();
     skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
     skin_->Poll();
     ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
@@ -683,11 +775,16 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             // the devices are read only until Play: then they're the game's
             device_panel_.Poll(view_ == View::kTestControllers);
             PollUpdate();
+            if (ask_updates_later_ && view_ == View::kHub && !hub_->CurrentBox()) {
+                ask_updates_later_ = false;
+                if (model_.Value("update_check") == "ask") StartUpdateCheck(true);
+            }
             const std::vector<NavPad>& pads = device_panel_.NavPads();
             switch (view_) {
             case View::kHub: hub_->Draw(io, pads); break;
             case View::kSettings: screen_->Draw(io, pads, false); break;
             case View::kFindGame: find_->Draw(io, pads); break;
+            case View::kGameVersion: version_->Draw(io, pads); break;
             case View::kTestControllers: controllers_->Draw(io, pads); break;
             case View::kVideos: videos_->Draw(io, pads, false); break;
             case View::kCharacters: characters_->Draw(io, pads, false); break;
@@ -745,10 +842,10 @@ void LauncherDialog::Play() {
     ShowHub();
     hub_->ShowBox(ui::Box{
         .title = ProblemTitle(check.problem),
-        .lines = {"Game data folder: " + (root.empty() ? std::string("none set") : rex::string::PathToUTF8(root)),
+        .lines = {"Game copy: " + (root.empty() ? std::string("none set") : rex::string::PathToUTF8(root)),
                   DescribeCheck(check)},
         // no Play anyway: without the game it can't run
-        .options = {"Find Rock Band 3", "Cancel"},
+        .options = {"Set Up Rock Band 3", "Cancel"},
         .cancel = 1,
         .chosen = [this](int choice) {
             if (choice == 0) Pick(ui::HubItem::kFindGame);

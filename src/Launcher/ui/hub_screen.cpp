@@ -141,7 +141,7 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     PaintText(dl, page.At(96, 138), kCaps(text::kStrip), color::kStripText, "Rock Band 3 for PC");
 
     // the menu, its items closer together when there are too many to fit
-    // above the help bar (Find Rock Band 3 and an update's two)
+    // above the help bar (Set Up Rock Band 3 and an update's two)
     const TextStyle item_style = kCaps(text::kHubMenu);
     const float top = found ? 212 : 200;
     const float step = std::min(54.0f, (656.0f - top) / float(std::max<size_t>(menu_.size(), 1)));
@@ -174,7 +174,7 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     }
 
     // why Get update only opens the page, under the menu, where it fits above
-    // the help bar (with Find Rock Band 3 too it doesn't; the log says why)
+    // the help bar (with Set Up Rock Band 3 too it doesn't; the log says why)
     if (update_ && update_->offer == UpdateOffer::kPage && !update_->why_not.empty()) {
         float ty = top + step * float(menu_.size()) + 10;
         const auto lines = WrapText(kPlain(text::kBody), update_->why_not, Px(600));
@@ -260,8 +260,10 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
     };
     if (!found) {
         const GameDataProblem problem = host_.game_problem ? host_.game_problem() : GameDataProblem::kNone;
-        const bool wrong_xex =
-            problem == GameDataProblem::kXexNotRockBand3 || problem == GameDataProblem::kXexWrongVersion;
+        const bool wrong_xex = problem == GameDataProblem::kXexNotRockBand3;
+        // the copy is fine; it's its version that's to be added
+        const bool version =
+            problem == GameDataProblem::kXexWrongVersion || problem == GameDataProblem::kVersionMissing;
         // nothing chosen or nothing there: what band3 needs, not what's wrong
         const bool nothing = problem == GameDataProblem::kNone || problem == GameDataProblem::kFolderMissing;
         PaintText(dl, at(x, y), heading, color::kText, ProblemTitle(problem), Px(width));
@@ -270,17 +272,16 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         y += 18;
         for (const std::string& l :
              WrapText(kPlain(text::kBody),
-                      nothing ? "band3 plays your own copy of Rock Band 3: the files extracted from your Xbox "
-                                "360 disc image (.iso), with Title Update 5 or Rock Band 3 Deluxe copied over "
-                                "them. Find Rock Band 3 looks for it, then lets you browse."
+                      nothing ? "band3 plays your own copy of Rock Band 3: a disc image (.iso) or a Games on "
+                                "Demand copy. Set Up Rock Band 3 looks for it, then lets you browse."
                               : DescribeProblem(problem),
                       Px(width))) {
             PaintText(dl, at(x, y), kPlain(text::kBody), color::kBody, l);
             y += text::kBodyLine;
         }
         y += 12;
-        PaintText(dl, at(x, y + 7), key, color::kText, "Looked in");
-        const char* none = wrong_xex ? "Can't run it" : "No game here";
+        PaintText(dl, at(x, y + 7), key, color::kText, version ? "Your copy" : "Looked in");
+        const char* none = version ? "Needs a version" : wrong_xex ? "Can't run it" : "No game here";
         const float vw = TextWidth(key, none);
         PaintText(dl, ImVec2(at(x + width, 0).x - vw, at(0, y + 7).y), key, color::kBad, none);
         dl->AddCircleFilled(ImVec2(at(x + width, 0).x - vw - Px(12), at(0, y + 18).y), Px(5), color::kBad);
@@ -319,7 +320,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         last = facts_->last;
     }
     if (done) {
-        line("Deluxe", deluxe ? *deluxe : "Not installed", deluxe ? color::kText : color::kMuted);
+        line("Version", deluxe ? "Deluxe " + *deluxe : std::string("Title Update 5"), color::kText);
         // the songs the game listed when it last ran: none before its first
         if (songs > 0) line("Songs", Thousands(size_t(songs)), color::kText);
     }

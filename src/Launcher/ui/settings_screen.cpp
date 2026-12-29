@@ -1,6 +1,7 @@
 #include "settings_screen.h"
 #include "src/Audio/pw_audio_driver.h"
 #include "src/Content/game_version.h"
+#include "src/Launcher/setup_facts.h"
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Content/save_import.h"
@@ -219,6 +220,10 @@ const GameDataCheck& SettingsScreen::GameData(bool now) {
     const std::filesystem::path root = host_.game_data_root ? host_.game_data_root() : std::filesystem::path();
     const uint64_t versions = content::VersionRevision();
     if (now || !check_done_ || root != checked_root_ || versions != checked_versions_ || Clock::now() >= next_check_) {
+        // read only as they change: it opens the archive for Deluxe's version
+        if (!check_done_ || root != checked_root_ || versions != checked_versions_) {
+            version_text_ = InUseText(ReadVersionFacts(root, content::CurrentVersionSettings()));
+        }
         checked_root_ = root;
         checked_versions_ = versions;
         check_ = CheckGameData(root);
@@ -277,6 +282,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
     }
     if (Capturing(row)) return "Press a key...";
     if (IsShowLauncher(row)) return model_.ShowAtStartup() ? "On" : "Off";
+    if (IsGameVersion(row)) return version_text_;
     if (row.kind == RowKind::kControl) {
         switch (row.control) {
         case Control::kSettingsFile: {
@@ -592,6 +598,10 @@ void SettingsScreen::Activate(const Row& row) {
         host_.find_game();
         return;
     }
+    if (IsGameVersion(row)) {
+        if (host_.game_version) host_.game_version();
+        return;
+    }
     if (row.kind == RowKind::kSetting && s.widget == Widget::kPath) {
         std::string from = model_.Value(s.cvar);
         from = from.empty() ? model_.EffectiveDefault(s.cvar)
@@ -629,6 +639,7 @@ void SettingsScreen::Step(const Row& row, int delta) {
         model_.SetShowAtStartup(delta > 0);
         return;
     }
+    if (IsGameVersion(row)) return;
     if (const auto value = Stepped(model_, row, delta, devices_.Lists())) Apply(row, *value);
 }
 
@@ -657,7 +668,8 @@ void SettingsScreen::ResetRow(const Row& row) {
         if (row.setting) problems_.erase(std::string(row.setting->cvar));
         // signed out: the scrobbler stops using the session now
         if (row.setting && row.setting->widget == Widget::kLastfmAccount) scrobble::SetLastfmSession("");
-        Note("Reset " + row.label + " to " + RowValue(row), color::kGood);
+        // which version that leaves in use is known a frame later
+        Note("Reset " + row.label + (IsGameVersion(row) ? "" : " to " + RowValue(row)), color::kGood);
     }
 }
 
@@ -1776,7 +1788,8 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                                ? (r.control == Control::kLightsDevice || r.control == Control::kLightsHold || r.control == Control::kFog ||
                                   r.control == Control::kStrobe || r.control == Control::kLightsColour ||
                                   r.control == Control::kLeds || r.control == Control::kPattern)
-                               : (!Choices(model_, r, devices_.Lists()).empty() || Slider(r) ||
+                               : !IsGameVersion(r) &&
+                                  (!Choices(model_, r, devices_.Lists()).empty() || Slider(r) ||
                                   r.kind == RowKind::kLagType ||
                                   (r.setting && (r.setting->widget == Widget::kIntStepper ||
                                                  r.setting->widget == Widget::kFloatInput)));
@@ -2238,7 +2251,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
             if (check_.ok) {
                 chip("Rock Band 3 found here", ChipKind::kGood);
             } else {
-                note(checked_root_.empty() ? std::string("No folder chosen yet: select this row to find Rock Band 3.")
+                note(checked_root_.empty() ? std::string("No copy chosen yet: select this row to find Rock Band 3.")
                                            : DescribeCheck(check_),
                      color::kBad);
             }
@@ -2382,7 +2395,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
     // the choices, the current one marked; each can be clicked
     if (Locked(row) || OpensList(row) || row.kind == RowKind::kControl) return;
     const std::vector<ChoiceItem> choices = Choices(model_, row, devices_.Lists());
-    if (choices.size() < 2 || IsShowLauncher(row)) return;
+    if (choices.size() < 2 || IsShowLauncher(row) || IsGameVersion(row)) return;
     y += 14;
     const bool free = Free();
     for (const ChoiceItem& c : choices) {

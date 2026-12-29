@@ -144,10 +144,10 @@ constexpr Choice kMouseCursors[] = {
 // launcher_start.h's LauncherWindowed
 constexpr Choice kLauncherWindows[] = {{"game", "Same as game"}, {"windowed", "Windowed"}};
 
-// ui/theme.h's Look
 // game_version's (src/Content/game_version.h)
 constexpr Choice kGameVersions[] = {
     {"auto", "Automatic"}, {"copy", "The copy's own"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
+// ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
 // the FPS counter's (src/Launcher/ui/fps_counter_model.h)
@@ -394,14 +394,14 @@ using enum Widget;
 
 constexpr Setting kSettings[] = {
     // Game
-    {.cvar = "game_data_root", .category = kGame, .section = "Folders",
-     .label = "Game data folder", .widget = kPath, .launcher_only = true,
-     .about = "Extracted Rock Band 3 folder with Title Update 5 or Rock Band 3 Deluxe "
-              "(must include default.xex and a gen folder). Validated automatically when picked."},
-    {.cvar = "game_version", .category = kGame, .section = "Folders", .label = "Game version",
+    {.cvar = "game_data_root", .category = kGame, .section = "Game files",
+     .label = "Game copy", .widget = kPath, .launcher_only = true,
+     .about = "Your copy of Rock Band 3: a disc image (.iso), a Games on Demand copy, or a folder the "
+              "game was extracted to. band3 reads it where it is and never changes it."},
+    {.cvar = "game_version", .category = kGame, .section = "Game files", .label = "Game version",
      .widget = kCombo, .choices = kGameVersions, .launcher_only = true,
-     .about = "Which version's files play over your copy of the game. Automatic uses the copy's own "
-              "when band3 can run them, otherwise the one you added."},
+     .about = "Which version's files play over your copy: Title Update 5 or Rock Band 3 Deluxe, added "
+              "here, or the copy's own when band3 can run them."},
     {.cvar = "content_folders", .category = kGame, .section = "Folders", .label = "Song folders",
      .widget = kFolderList, .launcher_only = true,
      .about = "Folders of extra songs (customs, exports, and DLC), loose or in packages, "
@@ -2015,6 +2015,9 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
         return "These test connected kits right away and aren't saved.";
     }
     // the game has its folders: the game data, the user data and the songs
+    if (env_.in_game && category == Category::kGame && section == "Game files") {
+        return "The game is running from these; change them from the launcher.";
+    }
     if (env_.in_game && category == Category::kGame && section == "Folders") {
         return "Folders are loaded at startup; change them from the launcher. New songs added to "
                "them appear on the next launch.";

@@ -17,6 +17,7 @@
 #include "src/Net/update_release.h"
 #include "ui/controllers_screen.h"
 #include "ui/find_game_screen.h"
+#include "ui/game_version_screen.h"
 #include "ui/hub_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
@@ -57,8 +58,10 @@ struct LauncherHost {
 
 // The launcher: band3's screens before the game starts (Band3App::
 // OnFinalizePaths), after Rock Band 3's menus: the hub (Play, Settings, Music
-// Videos, Test Controllers, Quit, and Find Rock Band 3 while the game can't
-// be found), the Settings screen with every category, and Starting. Driven
+// Videos, Test Controllers, Quit, and Set Up Rock Band 3 while there's no game
+// to play), setting the game up (the copy, then its version), the Settings
+// screen with every category, and Starting. Setup opens by itself while
+// there's no game. Driven
 // with the mouse, the keyboard or a controller; Start plays from any of them.
 // Every edit is applied to its cvar at once; leaving Settings, or Play, saves
 // the overrides to band3.toml.
@@ -106,6 +109,7 @@ private:
         kHub,
         kSettings,
         kFindGame,
+        kGameVersion,
         kTestControllers,
         kVideos,
         kCharacters,
@@ -122,6 +126,18 @@ private:
     // where Back on `from` goes: "Back to menu", "Back to Settings"
     std::string BackLabel(View from) const;
     void Pick(ui::HubItem item);
+    // setting the game up, at what it needs: the copy, or the version for it
+    void SetUp();
+    // the copy the player picked: "" once it's in use (or its box is up), or
+    // why it can't be
+    std::string UseCopy(const std::filesystem::path& picked);
+    void KeepCopy(const std::filesystem::path& copy, const std::string& version);
+    // the version picked: "" when the game can be played with it, or why not
+    std::string UseVersion(const std::string& version);
+    // setup's last step, on the menu: what plays, with Play
+    void ShowReady();
+    // the settings OpenGame goes by, as they are now
+    void ApplyVersionSettings();
     // Quit, asking first when changes are kept unsaved
     void Quit();
     // the update check, as update_check says: started, or (if `may_ask`)
@@ -177,6 +193,10 @@ private:
     bool restart_ = false;
     // the last save failed
     bool save_failed_ = false;
+    // in setup, from the menu: its steps follow one another
+    bool setting_up_ = false;
+    // the update check's question waits for the menu: setup opened instead
+    bool ask_updates_later_ = false;
 
     // an update under way, until it's done
     std::shared_ptr<UpdateJob> update_job_;
@@ -198,6 +218,7 @@ private:
     std::unique_ptr<ui::HubScreen> hub_;
     std::unique_ptr<ui::SettingsScreen> screen_;
     std::unique_ptr<ui::FindGameScreen> find_;
+    std::unique_ptr<ui::GameVersionScreen> version_;
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;

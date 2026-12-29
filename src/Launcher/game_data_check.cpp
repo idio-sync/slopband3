@@ -68,9 +68,11 @@ GameDataCheck WhyNoXex(const fs::path& root) {
 
 bool IsDiscImage(const fs::path& file) { return LowerExtension(file) == ".iso"; }
 
-GameDataCheck CheckGameData(const fs::path& root) {
+GameDataCheck CheckGameData(const fs::path& root) { return CheckGameData(root, content::CurrentVersionSettings()); }
+
+GameDataCheck CheckGameData(const fs::path& root, const content::VersionSettings& settings) {
     auto fail = [](GameDataProblem problem) { return GameDataCheck{false, problem}; };
-    const content::Game game = content::OpenGame(root);
+    const content::Game game = content::OpenGame(root, settings);
     const content::GameCopy& copy = game.copy;
     if (copy.kind == content::CopyKind::kNone) {
         if (!copy.error.empty()) {
@@ -122,7 +124,7 @@ const char* DescribeProblem(GameDataProblem problem) {
         case GameDataProblem::kNone:
             return "";
         case GameDataProblem::kFolderMissing:
-            return "No folder is chosen, or it isn't there any more (moved, renamed, or on a "
+            return "No copy of the game is chosen, or it isn't there any more (moved, renamed, or on a "
                    "drive that isn't plugged in).";
         case GameDataProblem::kXexMissing:
             return "There's no Rock Band 3 in it: choose the disc image (.iso), the Games on "

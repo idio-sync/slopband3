@@ -218,6 +218,8 @@ add_executable(band3_tests
     game_copy_test.cpp
     game_version_test.cpp
     version_job_test.cpp
+    setup_model_test.cpp
+    setup_facts_test.cpp
     generated_rows_test.cpp
     key_names_test.cpp
     key_capture_test.cpp
@@ -277,6 +279,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/game_version.cpp
     ${BAND3_ROOT}/src/Content/version_install.cpp
     ${BAND3_ROOT}/src/Launcher/version_job.cpp
+    ${BAND3_ROOT}/src/Launcher/ui/setup_model.cpp
+    ${BAND3_ROOT}/src/Launcher/setup_facts.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
     ${BAND3_ROOT}/src/sdk_compat/legacy_options.cpp
     ${BAND3_ROOT}/src/Game/achievement_banners.cpp
@@ -449,8 +453,10 @@ target_compile_definitions(band3_tests PRIVATE
     BAND3_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
     BAND3_ROOT_DIR="${BAND3_ROOT}"
 )
-# capture_file.cpp saves with fopen, as band3's own build lets it
-set_source_files_properties(${BAND3_ROOT}/src/Render/capture_file.cpp PROPERTIES
+# capture_file.cpp saves with fopen and game_search.cpp reads getenv, as band3's
+# own build lets them
+set_source_files_properties(${BAND3_ROOT}/src/Render/capture_file.cpp
+    ${BAND3_ROOT}/src/Launcher/game_search.cpp PROPERTIES
     COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS
 )
 target_include_directories(band3_tests PRIVATE

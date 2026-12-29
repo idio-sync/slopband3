@@ -1,4 +1,4 @@
-// Checks Find Rock Band 3's folder search (src/Launcher/game_search.h): it
+// Checks setup's search for the game (src/Launcher/game_search.h): it
 // finds a folder holding the game in a tree, stops at its depth and folder
 // limits, leaves system folders alone, and lists a folder's folders in order.
 
@@ -8,6 +8,7 @@
 #include <ostream>
 #include <string>
 #include <vector>
+#include "disc_builder.h"
 #include "src/Launcher/game_search.h"
 
 namespace fs = std::filesystem;
@@ -52,7 +53,7 @@ TEST_CASE("the search finds the game's folders under the roots it's given") {
     const fs::path b = t.Game("Backup/RB3/disc");
     t.Folder("Music/Albums");
     const fs::path roots[] = {t.root};
-    std::vector<fs::path> found = FindGameFolders(roots, SearchLimits{});
+    std::vector<fs::path> found = FindGameCopies(roots, SearchLimits{}).folders;
     std::sort(found.begin(), found.end());
     CHECK(found == std::vector<fs::path>{b, a});
 }
@@ -61,11 +62,11 @@ TEST_CASE("the search stops at its depth and its folder count") {
     Tree t;
     t.Game("one/two/three/four/game");
     const fs::path roots[] = {t.root};
-    CHECK(FindGameFolders(roots, SearchLimits{.depth = 3}).empty());
-    CHECK(FindGameFolders(roots, SearchLimits{.depth = 5}).size() == 1);
+    CHECK(FindGameCopies(roots, SearchLimits{.depth = 3}).folders.empty());
+    CHECK(FindGameCopies(roots, SearchLimits{.depth = 5}).folders.size() == 1);
     // so many folders before it that it gives up first
     for (int i = 0; i < 30; i++) t.Folder("aaa/f" + std::to_string(i));
-    CHECK(FindGameFolders(roots, SearchLimits{.depth = 5, .max_folders = 10}).empty());
+    CHECK(FindGameCopies(roots, SearchLimits{.depth = 5, .max_folders = 10}).folders.empty());
 }
 
 TEST_CASE("the search counts the folders it has looked in, as it goes") {
@@ -73,7 +74,7 @@ TEST_CASE("the search counts the folders it has looked in, as it goes") {
     t.Game("one/two/game");
     const fs::path roots[] = {t.root};
     std::atomic<size_t> looked_in{0};
-    CHECK(FindGameFolders(roots, SearchLimits{}, nullptr, &looked_in).size() == 1);
+    CHECK(FindGameCopies(roots, SearchLimits{}, nullptr, &looked_in).folders.size() == 1);
     // the root, one, two and the game's folder
     CHECK(looked_in.load() == 4);
 }
@@ -83,7 +84,7 @@ TEST_CASE("the search leaves the system's folders alone") {
     t.Game("Windows/Rock Band 3");
     t.Game("$Recycle.Bin/Rock Band 3");
     const fs::path roots[] = {t.root};
-    CHECK(FindGameFolders(roots, SearchLimits{}).empty());
+    CHECK(FindGameCopies(roots, SearchLimits{}).folders.empty());
 }
 
 TEST_CASE("a folder's folders are listed by name, files left out") {
@@ -106,7 +107,7 @@ TEST_CASE("a folder's disc images are listed, and the search notes Rock Band 3's
     std::ofstream(t.root / "Downloads" / "a.ISO") << "x";
     std::ofstream(t.root / "Downloads" / "Windows 11.iso") << "x";
     std::ofstream(t.root / "Downloads" / "rb3.zip") << "x";
-    const std::vector<fs::path> images = ListDiscImages(t.root / "Downloads");
+    const std::vector<fs::path> images = ListFiles(t.root / "Downloads", ".iso");
     REQUIRE(images.size() == 3);
     CHECK(images[0].filename() == "a.ISO");
     CHECK(images[2].filename() == "Windows 11.iso");
@@ -120,9 +121,37 @@ TEST_CASE("a folder's disc images are listed, and the search notes Rock Band 3's
     CHECK_FALSE(NamedLikeRockBand3("Windows 11.iso"));
 
     const fs::path roots[] = {t.root};
-    std::vector<fs::path> found;
-    CHECK(FindGameFolders(roots, SearchLimits{}, nullptr, nullptr, &found).empty());
-    CHECK(found == std::vector<fs::path>{t.root / "Downloads" / "Rock Band 3 (USA, Europe).iso"});
+    const FoundCopies found = FindGameCopies(roots, SearchLimits{});
+    CHECK(found.folders.empty());
+    CHECK(found.disc_images == std::vector<fs::path>{t.root / "Downloads" / "Rock Band 3 (USA, Europe).iso"});
+}
+
+TEST_CASE("the search finds Games on Demand copies, and not the game's DLC") {
+    Tree t;
+    const std::string volume = disc_test::Volume({{"default.xex", "xex"}, {"gen/main_xbox.hdr", "hdr"}}).bytes();
+    const fs::path god = t.root / "Content" / "0000000000000000" / "45410914";
+    disc_test::WriteGod(god / "00007000" / "AABB", 0x45410914, volume);
+    // the same title's folder with only DLC, and another game's copy
+    t.Folder("Usb/45410914/00000002");
+    std::ofstream(t.root / "Usb" / "45410914" / "00000002" / "SONGPACK") << "CON not a game";
+    disc_test::WriteGod(t.root / "Other" / "45410869" / "00007000" / "CCDD", 0x45410869, volume);
+    CHECK(HoldsGamesOnDemand(god));
+    CHECK_FALSE(HoldsGamesOnDemand(god.parent_path()));
+    CHECK_FALSE(HoldsGamesOnDemand(t.root / "Usb" / "45410914"));
+    const fs::path roots[] = {t.root};
+    const FoundCopies found = FindGameCopies(roots, SearchLimits{});
+    CHECK(found.on_demand == std::vector<fs::path>{god});
+    CHECK(found.folders.empty());
+}
+
+TEST_CASE("a folder holds a game version with default.xex and the patch beside it") {
+    Tree t;
+    t.Folder("tu5/gen");
+    std::ofstream(t.root / "tu5" / "default.xex") << "x";
+    CHECK_FALSE(HoldsVersion(t.root / "tu5"));
+    std::ofstream(t.root / "tu5" / "gen" / "patch_xbox.hdr") << "x";
+    CHECK(HoldsVersion(t.root / "tu5"));
+    CHECK_FALSE(HoldsVersion(t.root));
 }
 
 // names outside the system's code page (Japanese, emoji) on an English
@@ -137,7 +166,7 @@ TEST_CASE("folders named outside the code page are listed and searched") {
     CHECK_NOTHROW(folders = ListFolders(t.root));
     CHECK(folders.size() == 3);
     std::vector<fs::path> found;
-    CHECK_NOTHROW(found = FindGameFolders(roots, SearchLimits{}));
+    CHECK_NOTHROW(found = FindGameCopies(roots, SearchLimits{}).folders);
     CHECK(found == std::vector<fs::path>{game});
 }
 

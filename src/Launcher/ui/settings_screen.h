@@ -71,8 +71,10 @@ struct SettingsScreenHost {
     std::function<void()> videos_list;
     std::function<void()> characters_list;
     std::function<void()> party_items;
-    // the Game data folder row opens Find Rock Band 3 (the launcher's)
+    // the Game copy row opens where it's picked, and Game version's the screen
+    // with the versions (the launcher's)
     std::function<void()> find_game;
+    std::function<void()> game_version;
     // in game: restarts band3 now, for changes that wait for the next start
     std::function<void()> restart;
     // in game: announces newly imported song STFS packages to live_content
@@ -220,6 +222,11 @@ private:
     const Row* SelectedRow() const;
     int RowCount() const;
     bool Locked(const Row& row) const;
+    // the Game version row: its screen changes it, never a step, so no way
+    // round Deluxe's notice
+    static bool IsGameVersion(const Row& row) {
+        return row.kind == RowKind::kSetting && row.setting && row.setting->cvar == "game_version";
+    }
     // why a locked row can't be changed, for its chip and the strip
     std::string LockedWhy(const Row& row) const;
     // the value as the row shows it, a password as dots while it's typed
@@ -295,6 +302,8 @@ private:
     uint64_t checked_versions_ = 0;
     GameDataCheck check_;
     bool check_done_ = false;
+    // the version it plays with, for the Game version row
+    std::string version_text_;
     std::chrono::steady_clock::time_point next_check_{};
 
     // the frame a box, a list or the keyboard opened in: its own click doesn't

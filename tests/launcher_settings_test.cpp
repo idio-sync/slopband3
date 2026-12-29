@@ -1183,7 +1183,7 @@ TEST_CASE("the launcher's table is consistent") {
     CHECK(port->range->max == 65000);
     const auto sections = SectionsOf(table, Category::kGame);
     REQUIRE_FALSE(sections.empty());
-    CHECK(sections.front() == "Folders");
+    CHECK(sections.front() == "Game files");
 }
 
 // In game (F4)
@@ -1343,10 +1343,12 @@ TEST_CASE("in game, the folders say they're changed from the launcher") {
     InGame f;
     SettingsModel in_game(kTable, f.env, f.store);
     CHECK(in_game.SectionNote(Category::kGame, "Folders"));
+    CHECK(in_game.SectionNote(Category::kGame, "Game files"));
     CHECK_FALSE(in_game.SectionNote(Category::kGame, "Game"));
     f.env.in_game = false;
     SettingsModel launcher(kTable, f.env, f.store);
     CHECK_FALSE(launcher.SectionNote(Category::kGame, "Folders"));
+    CHECK_FALSE(launcher.SectionNote(Category::kGame, "Game files"));
 }
 
 TEST_CASE("the lights' tries say they play now and aren't saved") {

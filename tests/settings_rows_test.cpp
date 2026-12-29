@@ -106,17 +106,19 @@ const Section* Named(const std::vector<Section>& sections, std::string_view name
 TEST_CASE("a category lists its sections' visible rows, under their labels") {
     Screen s;
     const auto game = s.Rows(Category::kGame);
-    REQUIRE(game.size() == 6);
+    REQUIRE(game.size() == 7);
     // party mode's switch, with the screen of what it hides under it
-    CHECK(game[5].name == "Party mode");
-    CHECK(Labels(game[5]) == std::vector<std::string>{"Party mode", "Party mode items"});
-    CHECK(game[5].rows.back().control == Control::kPartyItems);
-    CHECK(game[0].name == "Folders");
-    CHECK(Labels(game[0]) == std::vector<std::string>{"Game data folder", "Game version", "Song folders",
-                                                      "Add DLC and songs", "User data folder", "Settings file"});
-    CHECK(game[0].rows[3].control == Control::kSongsFolder);
-    CHECK(game[0].rows.back().kind == RowKind::kControl);
-    CHECK(game[0].rows.back().control == Control::kSettingsFile);
+    CHECK(game[6].name == "Party mode");
+    CHECK(Labels(game[6]) == std::vector<std::string>{"Party mode", "Party mode items"});
+    CHECK(game[6].rows.back().control == Control::kPartyItems);
+    CHECK(game[0].name == "Game files");
+    CHECK(Labels(game[0]) == std::vector<std::string>{"Game copy", "Game version"});
+    CHECK(game[1].name == "Folders");
+    CHECK(Labels(game[1]) ==
+          std::vector<std::string>{"Song folders", "Add DLC and songs", "User data folder", "Settings file"});
+    CHECK(game[1].rows[1].control == Control::kSongsFolder);
+    CHECK(game[1].rows.back().kind == RowKind::kControl);
+    CHECK(game[1].rows.back().control == Control::kSettingsFile);
     // MIDI's port rows show once the kit is on
     const auto midi = s.Rows(Category::kControllers);
     REQUIRE(Named(midi, "MIDI"));

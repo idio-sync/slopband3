@@ -104,7 +104,7 @@ TEST_CASE("a page is a category of its own behind a row of another's") {
 
 TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGame) ==
-          Names{"Folders", "Profile", "Startup", "General", "Movies", "Party mode"});
+          Names{"Game files", "Folders", "Profile", "Startup", "General", "Movies", "Party mode"});
     CHECK(Sections(Category::kGameplay) ==
           Names{"Speed and timing", "Unlocks", "Venue", "Band", "Song list and charts"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness"});
@@ -301,7 +301,7 @@ TEST_CASE("a row whose controlling row is hidden is hidden too") {
 }
 
 TEST_CASE("in game, the folders are changed from the launcher only") {
-    for (const char* cvar : {"game_data_root", "content_folders", "user_data_root"}) {
+    for (const char* cvar : {"game_data_root", "game_version", "content_folders", "user_data_root"}) {
         INFO(cvar);
         const Setting* s = FindSetting(SettingTable(), cvar);
         REQUIRE(s);

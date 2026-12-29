@@ -37,7 +37,7 @@ std::vector<HubEntry> HubMenu(bool game_found, UpdateOffer update, bool play_ok)
 
 std::string_view HubItemName(HubItem item) {
     switch (item) {
-    case HubItem::kFindGame: return "Find Rock Band 3";
+    case HubItem::kFindGame: return "Set Up Rock Band 3";
     case HubItem::kPlay: return "Play";
     case HubItem::kSettings: return "Settings";
     case HubItem::kMusicVideos: return "Music Videos";

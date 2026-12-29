@@ -761,7 +761,7 @@ void ContentImportFlow::OpenDriveBrowser(std::optional<fs::path> folder) {
 
         constexpr size_t kMaxShown = 14;
         size_t shown = 0;
-        for (const fs::path& iso : ListDiscImages(*folder)) {
+        for (const fs::path& iso : ListFiles(*folder, ".iso")) {
             if (shown++ >= kMaxShown) break;
             box.options.push_back(rex::string::PathToUTF8(iso.filename()));
             box.details.push_back("Disc image (.iso)");

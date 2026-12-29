@@ -47,6 +47,7 @@ TEST_CASE("the hub's menu starts with Play, or with finding the game when it's m
     CHECK(missing[1].item == HubItem::kPlay);
     CHECK_FALSE(missing[1].enabled);
     CHECK(HubItemName(HubItem::kTestControllers) == "Test Controllers");
+    CHECK(HubItemName(HubItem::kFindGame) == "Set Up Rock Band 3");
 }
 
 TEST_CASE("Get update shows above Report a Bug and Quit only while a newer nightly is out") {

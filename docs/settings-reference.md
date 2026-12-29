@@ -9,12 +9,17 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 ## Game
 
+### Game files
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `game_data_root`<br>Game copy | *(empty)* | text | Game folder, package or disc image, mounted as game:. A folder is read only unless game_writable is set *Read as band3 starts.* |
+| `game_version`<br>Game version | `auto` | `auto` Automatic, `copy` The copy's own, `tu5` Title Update 5, `deluxe` Rock Band 3 Deluxe | Which version's files play over your copy of the game: auto uses the copy's own when band3 can run them, otherwise an added Title Update 5, otherwise an added Rock Band 3 Deluxe; copy always uses the copy's own; tu5 and deluxe use the one added to band3 (kept in game_versions in the user data folder), over any copy *Applies at the next start.* |
+
 ### Folders
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `game_data_root`<br>Game data folder | *(empty)* | text | Game folder, package or disc image, mounted as game:. A folder is read only unless game_writable is set *Read as band3 starts.* |
-| `game_version`<br>Game version | `auto` | `auto` Automatic, `copy` The copy's own, `tu5` Title Update 5, `deluxe` Rock Band 3 Deluxe | Which version's files play over your copy of the game: auto uses the copy's own when band3 can run them, otherwise an added Title Update 5, otherwise an added Rock Band 3 Deluxe; copy always uses the copy's own; tu5 and deluxe use the one added to band3 (kept in game_versions in the user data folder), over any copy *Applies at the next start.* |
 | `content_folders`<br>Song folders | `songs` | text | Folders RB3 reads DLC and custom songs from, without installing them, separated by '\|'. Subfolders count too. A relative folder is relative to band3_config.ini's folder (or band3's own folder if there is no ini) *Applies at the next start.* |
 | `user_data_root`<br>User data folder | `{app.root}/user` | text | Saves, content packages and profile data *Read as band3 starts.* |
 

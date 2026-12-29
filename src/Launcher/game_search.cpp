@@ -12,7 +12,8 @@
 #endif
 #include <windows.h>
 #endif
-#include "game_data_check.h"
+#include "src/Content/disc_image.h"
+#include "src/Content/xex_identity.h"
 
 namespace band3::launcher {
 
@@ -45,9 +46,9 @@ bool PassedOver(const fs::path& folder) {
 
 bool ByName(const fs::path& a, const fs::path& b) { return LowerName(a) < LowerName(b); }
 
-// a folder's folders, and its disc images when `disc_images` is given, both
-// by name
-std::vector<fs::path> ListFolder(const fs::path& folder, std::vector<fs::path>* disc_images) {
+// a folder's folders, and its files with `extension` when `files` is given,
+// both by name
+std::vector<fs::path> ListFolder(const fs::path& folder, std::string_view extension, std::vector<fs::path>* files) {
     std::vector<fs::path> out;
     std::error_code ec;
     fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
@@ -55,12 +56,12 @@ std::vector<fs::path> ListFolder(const fs::path& folder, std::vector<fs::path>* 
         std::error_code type_ec;
         if (it->is_directory(type_ec)) {
             if (!PassedOver(it->path())) out.push_back(it->path());
-        } else if (disc_images && IsDiscImage(it->path()) && it->is_regular_file(type_ec)) {
-            disc_images->push_back(it->path());
+        } else if (files && LowerName(it->path().extension()) == extension && it->is_regular_file(type_ec)) {
+            files->push_back(it->path());
         }
     }
     std::ranges::sort(out, ByName);
-    if (disc_images) std::ranges::sort(*disc_images, ByName);
+    if (files) std::ranges::sort(*files, ByName);
     return out;
 }
 
@@ -71,12 +72,23 @@ bool HoldsGame(const fs::path& folder) {
     return fs::is_regular_file(folder / "gen" / "main_xbox.hdr", ec);
 }
 
-std::vector<fs::path> ListFolders(const fs::path& folder) { return ListFolder(folder, nullptr); }
+bool HoldsGamesOnDemand(const fs::path& folder) {
+    // by name first: the search asks this of every folder
+    return LowerName(folder) == "45410914" && !content::FindGodPackage(folder, content::kRockBand3Title).empty();
+}
 
-std::vector<fs::path> ListDiscImages(const fs::path& folder) {
-    std::vector<fs::path> images;
-    ListFolder(folder, &images);
-    return images;
+bool HoldsVersion(const fs::path& folder) {
+    std::error_code ec;
+    return fs::is_regular_file(folder / "default.xex", ec) &&
+           fs::is_regular_file(folder / "gen" / "patch_xbox.hdr", ec);
+}
+
+std::vector<fs::path> ListFolders(const fs::path& folder) { return ListFolder(folder, {}, nullptr); }
+
+std::vector<fs::path> ListFiles(const fs::path& folder, std::string_view extension) {
+    std::vector<fs::path> files;
+    ListFolder(folder, extension, &files);
+    return files;
 }
 
 bool NamedLikeRockBand3(const fs::path& file) {
@@ -87,11 +99,10 @@ bool NamedLikeRockBand3(const fs::path& file) {
     return name.find("rockband3") != std::string::npos || name.starts_with("rb3");
 }
 
-std::vector<fs::path> FindGameFolders(std::span<const fs::path> roots, const SearchLimits& limits,
-                                      const std::atomic<bool>* stop, std::atomic<size_t>* looked_in,
-                                      std::vector<fs::path>* disc_images) {
+FoundCopies FindGameCopies(std::span<const fs::path> roots, const SearchLimits& limits, const std::atomic<bool>* stop,
+                           std::atomic<size_t>* looked_in) {
     const auto deadline = std::chrono::steady_clock::now() + limits.time;
-    std::vector<fs::path> found;
+    FoundCopies found;
     struct Pending {
         fs::path folder;
         int depth;
@@ -104,19 +115,23 @@ std::vector<fs::path> FindGameFolders(std::span<const fs::path> roots, const Sea
         const Pending next = std::move(queue.front());
         queue.pop_front();
         if (looked_in) ++*looked_in;
+        // a copy's own folders hold no other
         if (HoldsGame(next.folder)) {
-            found.push_back(next.folder);
-            // the game's own folders hold no other copy
+            found.folders.push_back(next.folder);
+            continue;
+        }
+        if (HoldsGamesOnDemand(next.folder)) {
+            found.on_demand.push_back(next.folder);
             continue;
         }
         if (next.depth >= limits.depth) continue;
         if (++opened > limits.max_folders) break;
         std::vector<fs::path> images;
-        for (fs::path& child : ListFolder(next.folder, disc_images ? &images : nullptr)) {
+        for (fs::path& child : ListFolder(next.folder, ".iso", &images)) {
             queue.push_back({std::move(child), next.depth + 1});
         }
         for (fs::path& image : images) {
-            if (NamedLikeRockBand3(image)) disc_images->push_back(std::move(image));
+            if (NamedLikeRockBand3(image)) found.disc_images.push_back(std::move(image));
         }
     }
     return found;
@@ -124,6 +139,10 @@ std::vector<fs::path> FindGameFolders(std::span<const fs::path> roots, const Sea
 
 std::vector<fs::path> SearchRoots() {
     std::vector<fs::path> roots;
+    if (const char* only = std::getenv("BAND3_SEARCH_ROOT")) {
+        roots.emplace_back(only);
+        return roots;
+    }
 #ifdef _WIN32
     const DWORD drives = GetLogicalDrives();
     for (int i = 0; i < 26; i++) {

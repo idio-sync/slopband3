@@ -45,8 +45,8 @@ enum class UpdateOffer {
     kInstall,
 };
 
-// the menu: Play first, or Find Rock Band 3 first (and Play greyed) when the
-// game data folder doesn't hold the game; the update's items while a newer
+// the menu: Play first, or Set Up Rock Band 3 first (and Play greyed) while
+// there's no game to play; the update's items while a newer
 // nightly is out, then Report a Bug and Quit. Play is greyed too while
 // `play_ok` is false: an update was cut off and couldn't be undone.
 std::vector<HubEntry> HubMenu(bool game_found, UpdateOffer update = UpdateOffer::kNone, bool play_ok = true);
