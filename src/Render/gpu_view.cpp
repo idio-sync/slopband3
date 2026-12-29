@@ -8,6 +8,7 @@
 #include "src/Render/post_model.h"
 #include "src/Render/sample_model.h"
 #include "src/Render/shade_model.h"
+#include "src/Render/song_memory.h"
 #include "src/Render/spot_model.h"
 #include "src/Render/target_premake.h"
 #include "src/Render/vr_pose.h"
@@ -611,6 +612,8 @@ struct GpuRenderer::Impl {
     // Create), so RasterOptions::bc_textures can keep blocks; bc_now is this
     // frame's choice, by which UseTexture places new textures
     bool bc_formats = false;
+    // SDL_gpu's device is Vulkan (song_memory.h)
+    bool vulkan = false;
     bool bc_now = false;
     // likewise R8 texture arrays, for k_8's bytes (RasterOptions::r8_textures)
     bool r8_format = false;
@@ -1042,6 +1045,12 @@ struct GpuRenderer::Impl {
     // is in a song (RasterOptions::clock_keep; ClockKeep)
     uint64_t frame_world = 0;
     bool frame_in_song = false;
+    // the GPU memory set aside for the song (song_memory.h): the textures
+    // filling it, null where let go
+    song_memory::Plan song_memory_plan;
+    std::vector<SDL_GPUTexture*> song_memory_fills;
+    void KeepSongMemory(const RasterOptions& o);
+    void DropSongMemory();
     // seconds a Mesh or Tex is kept after this frame
     template <typename T>
     double KeepSecondsOf(const T& m) const {
@@ -1846,6 +1855,7 @@ bool GpuRenderer::Impl::Create() {
     // Inline mips on Direct3D 12 only, whose GenerateMipmaps they copy
     // (Vulkan's differs, untested); otherwise SDL's in a command buffer of
     // their own. The sampler is SDL's blit one: every level reachable.
+    vulkan = std::strcmp(SDL_GetGPUDeviceDriver(device), "vulkan") == 0;
     sdl_mips_own_buffer = std::strcmp(SDL_GetGPUDeviceDriver(device), "direct3d12") == 0;
     if (std::strcmp(SDL_GetGPUDeviceDriver(device), "direct3d12") == 0) {
         mip_vertex_shader = MakeShader(format, SDL_GPU_SHADERSTAGE_VERTEX, kMipVertexDxbc,
@@ -1944,6 +1954,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         for (auto& [k, a] : tex_arrays)
             if (a.texture) SDL_ReleaseGPUTexture(device, a.texture);
         for (auto& [k, rt] : rts) ReleaseRt(rt);
+        DropSongMemory();
         pipelines.Clear(
             [&](SDL_GPUGraphicsPipeline* p) { SDL_ReleaseGPUGraphicsPipeline(device, p); });
         for (SDL_GPUGraphicsPipeline* p :
@@ -2000,6 +2011,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     rts_forgotten.clear();
     // (the targets let go of theirs)
     shared_depths.clear();
+    song_memory_plan.Reset();
     premake_pending.Clear();
     premake_textures.Clear();
     premade_since = arrays_premade_since = 0;
@@ -7310,8 +7322,69 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
     }
     const auto evict_start = Clock::now();
     Evict();
+    KeepSongMemory(o);
     st.evict_ms = ms_since(evict_start);
     return true;
+}
+
+void GpuRenderer::Impl::KeepSongMemory(const RasterOptions& o) {
+    // the arena and both frames' pools at a song's size
+    const bool ready = arena_verts.size >= kSongArenaBytes &&
+                       pool_verts[0].size >= kSongPoolBytes && pool_verts[1].size >= kSongPoolBytes;
+    const double now = std::chrono::duration<double>(frame_now.time_since_epoch()).count();
+    switch (song_memory_plan.Next(frame_in_song && o.song_memory && vulkan && bc_formats, ready,
+                                  now)) {
+    case song_memory::Step::kNone: return;
+    case song_memory::Step::kGiveBack: DropSongMemory(); return;
+    case song_memory::Step::kSettle: SDL_WaitForGPUIdle(device); return;
+    case song_memory::Step::kOpen: {
+        size_t at = 0;
+        for (const song_memory::Fill& f : song_memory::kFills) {
+            for (uint32_t i = 0; i < f.count(); i++, at++) {
+                if (song_memory::Stays(f, i)) continue;
+                SDL_ReleaseGPUTexture(device, song_memory_fills[at]);
+                song_memory_fills[at] = nullptr;
+            }
+        }
+        return;
+    }
+    case song_memory::Step::kTake: break;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    uint64_t bytes = 0;
+    for (const song_memory::Fill& f : song_memory::kFills) {
+        SDL_GPUTextureCreateInfo ti{};
+        ti.type = SDL_GPU_TEXTURETYPE_2D;
+        // block-compressed, so exactly its texels' size on every GPU
+        ti.format = SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
+        ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ti.width = ti.height = f.edge;
+        ti.layer_count_or_depth = 1;
+        ti.num_levels = 1;
+        for (uint32_t i = 0; i < f.count(); i++) {
+            SDL_GPUTexture* t = SDL_CreateGPUTexture(device, &ti);
+            if (!t) {
+                REXLOG_WARN("native view gpu: couldn't set memory aside for the song ({}); some "
+                            "camera cuts may stutter",
+                            SDL_GetError());
+                DropSongMemory();
+                song_memory_plan.Failed();
+                return;
+            }
+            song_memory_fills.push_back(t);
+        }
+        bytes += f.bytes();
+    }
+    REXLOG_INFO("native view gpu: set {} MB aside for the song's textures in {:.1f} ms",
+                bytes >> 20,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                    .count());
+}
+
+void GpuRenderer::Impl::DropSongMemory() {
+    for (SDL_GPUTexture* t : song_memory_fills)
+        if (t) SDL_ReleaseGPUTexture(device, t);
+    song_memory_fills.clear();
 }
 
 void GpuRenderer::Impl::Evict() {

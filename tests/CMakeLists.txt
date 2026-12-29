@@ -111,6 +111,7 @@ add_executable(band3_tests
     query_coverage_test.cpp
     present_model_test.cpp
     vblank_model_test.cpp
+    song_memory_test.cpp
     aspect_model_test.cpp
     http_request_test.cpp
     album_art_test.cpp

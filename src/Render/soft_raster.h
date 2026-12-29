@@ -265,6 +265,9 @@ struct RasterOptions {
     // GPU (native_view_premake_arrays): texture arrays for the size classes
     // and formats of textures RB3 loads made ahead between frames
     bool premake_arrays = true;
+    // GPU (native_view_song_memory): the memory a song's later shots need set
+    // aside while it loads (song_memory.h)
+    bool song_memory = true;
     // GPU (native_view_submit_points): extra submits besides each texture
     // pass with mips: 0 none, 1 at the resolve (SubmitAtResolve)
     uint32_t submit_points = 0;

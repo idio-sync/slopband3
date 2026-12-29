@@ -1323,6 +1323,7 @@ class Renderer {
                 o.inline_mips = REXCVAR_GET(native_view_inline_mips);
                 o.premake_targets = REXCVAR_GET(native_view_premake_targets);
                 o.premake_arrays = REXCVAR_GET(native_view_premake_arrays);
+                o.song_memory = REXCVAR_GET(native_view_song_memory);
                 o.submit_points = uint32_t(REXCVAR_GET(native_view_submit_points));
                 o.mip_submits = REXCVAR_GET(native_view_mip_submits);
                 o.bc_textures = REXCVAR_GET(native_bc_textures);

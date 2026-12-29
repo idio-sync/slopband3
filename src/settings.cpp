@@ -1558,6 +1558,13 @@ REXCVAR_DEFINE_BOOL(native_view_premake_arrays, true, "Band3/Advanced/Native ren
     "between frames, rather than in the frame that first draws them: a song's first frame "
     "made 19 (about 12 ms). The picture is the same; off makes them as before, to compare");
 
+REXCVAR_DEFINE_BOOL(native_view_song_memory, true, "Band3/Advanced/Native renderer",
+    "On Vulkan (Linux), set about 144 MB of video memory aside as a song loads, for the textures "
+    "its later shots show for the first time. Without it SDL_gpu may need another block of memory "
+    "at a camera cut, and then rearranges what it has for several frames, 10 to 30 ms each: a "
+    "stutter. Given back when the song ends. The picture is the same. Off takes memory only as "
+    "it's needed, as before, to compare; applies from the next song");
+
 REXCVAR_DEFINE_INT32(native_view_submit_points, 1, "Band3/Advanced/Native renderer",
     "Where the native renderer hands a frame to the GPU in parts, so the GPU draws the first "
     "while the worker records the rest: 0 = only after each texture pass with mips (the "
