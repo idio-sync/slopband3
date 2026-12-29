@@ -38,6 +38,7 @@ add_executable(band3_tests
     instruments_test.cpp
     gpu_residency_test.cpp
     gpu_submit_test.cpp
+    pipeline_cache_test.cpp
     gpu_instancing_test.cpp
     gpu_hoist_test.cpp
     vr_pose_test.cpp

@@ -40,15 +40,15 @@ unset WAYLAND_DISPLAY
   --user_data_root="$out/user" > "$out/band3.txt" 2>&1 &
 pid=$!
 
-# the first saved picture is the 300th present; software Vulkan takes its time
-# over the native renderer's pipelines first
+# the first saved picture is the 300th present; software Vulkan is slow, and
+# makes the native renderer's pipelines meanwhile
 for _ in $(seq 180); do
   kill -0 $pid 2>/dev/null || break
   compgen -G "$out/present-*.png" > /dev/null && break
   sleep 1
 done
 kill -0 $pid 2>/dev/null
-check "band3 is running" $?
+check "band3 is running (${SECONDS} s in)" $?
 pw-link -l > "$out/links.txt" 2>&1
 grep -A2 'band3:output' "$out/links.txt" | grep -q 'smoke-sink'
 check "PipeWire has band3 playing to the output" $?

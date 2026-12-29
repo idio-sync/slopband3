@@ -3382,7 +3382,7 @@ class NativePresentDrawer {
         }
         active_ = true;
         passes_dropped_on_ = GetGpuSkipStats().passes_dropped;
-        // make pipelines now rather than stall the worker's first frame
+        // start making pipelines now, before the worker's first frame
         if (UpdateGpu())
             GpuRenderer::Get().Prewarm(uint32_t(REXCVAR_GET(native_view_msaa)), REXCVAR_GET(vr),
                                        REXCVAR_GET(native_less_banding));

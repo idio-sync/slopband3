@@ -4,6 +4,7 @@
 #include "src/Render/frame_compose.h"
 #include "src/Render/gamma_ramp.h"
 #include "src/Render/guest_formats.h"
+#include "src/Render/pipeline_cache.h"
 #include "src/Render/post_model.h"
 #include "src/Render/sample_model.h"
 #include "src/Render/shade_model.h"
@@ -64,10 +65,12 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -417,6 +420,34 @@ int MeshVariantFor(uint32_t flags, bool shader_filters, int blend, const DepthRu
     return -1;
 }
 
+// What Pipeline() and OverlayStartPipeline() make, and Prewarm lists
+struct PipelineDesc {
+    int blend = kBlendDest;
+    DepthRules rules{};
+    AlphaMode alpha = AlphaMode::kNone;
+    CullWinding cull = CullWinding::kNone;
+    PixelKind pixel = PixelKind::kMesh;
+    uint32_t samples = 1;
+    int variant = -1;
+    bool wide = false;
+    // PSOverlayStart's instead, by `samples` and whether it writes depth
+    bool overlay_start = false, start_depth = false;
+
+    int Key() const {
+        // above any other's, whose variant field reaches bit 18
+        if (overlay_start) return 1 << 28 | (start_depth ? 0 : 1 << 27) | SampleBits(samples);
+        return (wide ? 1 << 20 : 0) | (variant + 1) << 15 | SampleBits(samples) << 13 |
+               int(pixel) << 11 | int(cull) << 9 | int(alpha) << 6 | blend << 3 | rules.Key();
+    }
+    // the same for pipelines a driver compiles alike: any culling and depth
+    int Compiled() const {
+        PipelineDesc d = *this;
+        d.cull = CullWinding::kNone;
+        d.rules = {};
+        return d.Key();
+    }
+};
+
 // `no_z`: into a texture without a depth buffer, where nothing tests or
 // writes depth
 DepthRules RulesFor(const DrawItem& it, const RasterOptions& o, bool no_z) {
@@ -631,13 +662,13 @@ struct GpuRenderer::Impl {
     // SDL's own mips need a command buffer of their own (Direct3D 12: below)
     bool sdl_mips_own_buffer = true;
     // by blend mode, DepthRules::Key, AlphaMode, CullWinding, PixelKind and
-    // sample count, all made before the first frame; and the overlay start's,
-    // by sample count (OverlayStartPipeline)
-    std::unordered_map<int, SDL_GPUGraphicsPipeline*> pipelines;
-    // Prewarm has started (read without the mutex) / finished; a pipeline made
-    // after it is one it missed, which a frame waited for (logged)
+    // sample count; and the overlay start's, by sample count
+    // (OverlayStartPipeline). Prewarm has them all made ahead, on threads of
+    // their own; one made after those are done is one it missed (logged).
+    PipelineCache<SDL_GPUGraphicsPipeline*, PipelineDesc> pipelines{
+        [this](const PipelineDesc& d) { return MakePipeline(d); }};
+    // Prewarm has started (read without the mutex)
     std::atomic<bool> warm{false};
-    bool warmed_up = false;
     // PrewarmHud has run: VR's HUD panel's pipelines, made only with `vr`
     bool hud_warm = false;
     // RasterOptions::gpu_labels: the last frame submitted and its indexed
@@ -1207,9 +1238,20 @@ struct GpuRenderer::Impl {
     // `variant`: PSMain's variant (MeshVariantFor), -1 PSMain itself; 0 for
     // soft_unlit_shader with kSoft
     // `wide`: into the kWideFormat scene (native_less_banding)
+    // A variant whose turn Prewarm's threads haven't come to is null: PSMain
+    // draws the same picture meanwhile. Any other is made on the spot.
     SDL_GPUGraphicsPipeline* Pipeline(int blend, const DepthRules& rules, AlphaMode alpha,
                                       CullWinding cull, PixelKind pixel = PixelKind::kMesh,
                                       uint32_t samples = 1, int variant = -1, bool wide = false);
+    // Makes one, on any thread, several at once: SDL's Direct3D 12 and Vulkan
+    // backends allow it (3.4.14: what they share is locked or atomic), and it
+    // reads only what Create made
+    SDL_GPUGraphicsPipeline* MakePipeline(const PipelineDesc& d) const;
+    SDL_GPUGraphicsPipeline* MakeOverlayStartPipeline(uint32_t samples, bool depth) const;
+    // one a frame had to make or wait for: counted, and logged if Prewarm
+    // missed it
+    void NotePipeline(const PipelineDesc& d,
+                      const PipelineCache<SDL_GPUGraphicsPipeline*, PipelineDesc>::Miss& miss);
     // PSOverlayStart's, into the overlay's targets at `samples`: depth
     // written, not tested; without `depth`, depth left alone (the pass clears
     // it)
@@ -1242,15 +1284,18 @@ struct GpuRenderer::Impl {
     // spare_targets let go of
     void SwapTargets();
     void ReleaseSpareTargets();
-    // makes every pipeline a frame can ask for (the overlay's at
-    // DeviceSamples(overlay_samples)) and the usual upload buffer, so no
-    // frame stalls on them; with `hud`, PrewarmHud's too
+    // Makes the usual upload buffer, and starts threads making every pipeline
+    // a frame can ask for (the overlay's at DeviceSamples(overlay_samples)),
+    // so few frames stall on them; with `hud`, PrewarmHud's too. Doesn't wait:
+    // with an empty driver cache they took over a minute, one after another.
     // `wide`: the kWideFormat scene's world pipelines too (native_less_banding)
     void Prewarm(uint32_t overlay_samples, bool hud, bool wide = false);
     // VR's HUD panel's pipelines (AlphaMode::kCoverage, single-sampled
     // without PSMain's variants and at the overlay's samples), which other
-    // frames never ask for
+    // frames never ask for; made as Prewarm's are, after them
     void PrewarmHud(uint32_t overlay_samples);
+    // the threads' (PipelineCache::Start)
+    void MakeAhead(std::vector<PipelineDesc> descs, const char* what);
     // SDL_gpu's Direct3D 12 pools, grown only when a frame finds them empty,
     // and never shrunk: command buffers (a command list and allocator, ~7 ms
     // each on the R9700 in its VM), their fences (made at submit, ~6.5 ms),
@@ -1888,6 +1933,8 @@ bool GpuRenderer::Impl::Create() {
 }
 
 void GpuRenderer::Impl::Release(bool stop_video) {
+    // the threads making pipelines finish the one each is on
+    pipelines.Stop();
     if (device) {
         SDL_WaitForGPUIdle(device);
         for (Buffer* b : {&arena_verts, &arena_indices, &old_arena_verts, &old_arena_indices,
@@ -1897,7 +1944,8 @@ void GpuRenderer::Impl::Release(bool stop_video) {
         for (auto& [k, a] : tex_arrays)
             if (a.texture) SDL_ReleaseGPUTexture(device, a.texture);
         for (auto& [k, rt] : rts) ReleaseRt(rt);
-        for (auto& [k, p] : pipelines) SDL_ReleaseGPUGraphicsPipeline(device, p);
+        pipelines.Clear(
+            [&](SDL_GPUGraphicsPipeline* p) { SDL_ReleaseGPUGraphicsPipeline(device, p); });
         for (SDL_GPUGraphicsPipeline* p :
              {resolve_pipeline, downsample_pipeline, blur_pipeline, glare_pipeline,
               composite_pipeline, composite_history_pipeline, velocity_pipeline, gamma_pipeline,
@@ -1957,9 +2005,7 @@ void GpuRenderer::Impl::Release(bool stop_video) {
     premade_since = arrays_premade_since = 0;
     premade_ms_since = 0;
     arena_vert_count = arena_index_count = 0;
-    pipelines.clear();
     warm = false;
-    warmed_up = false;
     hud_warm = false;
     pools_warm = false;
     device = nullptr;
@@ -2023,12 +2069,47 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
                                                      AlphaMode alpha, CullWinding cull,
                                                      PixelKind pixel, uint32_t samples,
                                                      int variant, bool wide) {
-    const int key = (wide ? 1 << 20 : 0) | (variant + 1) << 15 | SampleBits(samples) << 13 |
-                    int(pixel) << 11 | int(cull) << 9 | int(alpha) << 6 | blend << 3 |
-                    rules.Key();
-    if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
-    const auto start = std::chrono::steady_clock::now();
+    const PipelineDesc d{blend, rules, alpha, cull, pixel, samples, variant, wide};
+    decltype(pipelines)::Miss miss;
+    SDL_GPUGraphicsPipeline* p =
+        variant >= 0 ? pipelines.IfMade(d, &miss) : pipelines.Get(d, &miss);
+    if (miss.made || miss.waited) NotePipeline(d, miss);
+    return p;
+}
 
+SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t samples, bool depth) {
+    PipelineDesc d;
+    d.samples = samples;
+    d.overlay_start = true;
+    d.start_depth = depth;
+    decltype(pipelines)::Miss miss;
+    SDL_GPUGraphicsPipeline* p = pipelines.Get(d, &miss);
+    if (miss.made || miss.waited) NotePipeline(d, miss);
+    return p;
+}
+
+void GpuRenderer::Impl::NotePipeline(
+    const PipelineDesc& d,
+    const PipelineCache<SDL_GPUGraphicsPipeline*, PipelineDesc>::Miss& miss) {
+    counts.pipelines++;
+    // before its turn: the threads' line counts it (MakeAhead)
+    if (miss.waited || pipelines.Making()) return;
+    // Prewarm missed it and a frame waited (add it there)
+    if (d.overlay_start) {
+        REXLOG_INFO("native view gpu: pipeline made after warm-up: the overlay's start at {} "
+                    "samples ({:.1f} ms)",
+                    d.samples, miss.ms);
+        return;
+    }
+    REXLOG_INFO("native view gpu: pipeline made after warm-up: {:#x} (pixel {}, cull {}, "
+                "alpha {}, blend {}, depth rules {}, samples {}) ({:.1f} ms)",
+                d.Key(), int(d.pixel), int(d.cull), int(d.alpha), d.blend, d.rules.Key(),
+                d.samples, miss.ms);
+}
+
+SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakePipeline(const PipelineDesc& d) const {
+    if (d.overlay_start) return MakeOverlayStartPipeline(d.samples, d.start_depth);
+    const auto& [blend, rules, alpha, cull, pixel, samples, variant, wide, start, start_depth] = d;
     // scene_capture.h's Vertex as it is, 56 bytes
     const SDL_GPUVertexBufferDescription buffer{0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX,
                                                 0};
@@ -2180,24 +2261,11 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::Pipeline(int blend, const DepthRules
     pi.multisample_state.sample_count = SampleCount(samples);
     SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
     if (!p) REXLOG_WARN("native view gpu: no pipeline ({})", SDL_GetError());
-    pipelines[key] = p;
-    counts.pipelines++;
-    // Prewarm missed it and a frame waited (add it there)
-    if (warmed_up) {
-        REXLOG_INFO("native view gpu: pipeline made after warm-up: {:#x} (pixel {}, cull {}, "
-                    "alpha {}, blend {}, depth rules {}, samples {}) ({:.1f} ms)",
-                    key, int(pixel), int(cull), int(alpha), blend, rules.Key(), samples,
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                              start).count());
-    }
     return p;
 }
 
-SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t samples, bool depth) {
-    // above any Pipeline() key, whose variant field reaches bit 18
-    const int key = 1 << 28 | (depth ? 0 : 1 << 27) | SampleBits(samples);
-    if (auto it = pipelines.find(key); it != pipelines.end()) return it->second;
-    const auto start = std::chrono::steady_clock::now();
+SDL_GPUGraphicsPipeline* GpuRenderer::Impl::MakeOverlayStartPipeline(uint32_t samples,
+                                                                     bool depth) const {
     SDL_GPUColorTargetDescription target{};
     target.format = kColorFormat;
     SDL_GPUGraphicsPipelineCreateInfo pi{};
@@ -2217,15 +2285,6 @@ SDL_GPUGraphicsPipeline* GpuRenderer::Impl::OverlayStartPipeline(uint32_t sample
     pi.target_info.has_depth_stencil_target = true;
     SDL_GPUGraphicsPipeline* p = SDL_CreateGPUGraphicsPipeline(device, &pi);
     if (!p) REXLOG_WARN("native view gpu: no overlay start pipeline ({})", SDL_GetError());
-    pipelines[key] = p;
-    counts.pipelines++;
-    if (warmed_up) {
-        REXLOG_INFO("native view gpu: pipeline made after warm-up: the overlay's start at {} "
-                    "samples ({:.1f} ms)",
-                    samples,
-                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                              start).count());
-    }
     return p;
 }
 
@@ -2284,73 +2343,69 @@ constexpr DepthRules kPrewarmRules[] = {{false, false, false}, {true, true, fals
 
 void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
     warm = true;
-    const auto start = std::chrono::steady_clock::now();
+    // Those a frame can't be drawn without, the menus' (the overlay's) first,
+    // then PSMain's variants, which it draws without until they're there
+    std::vector<PipelineDesc> needed, variants;
     // culling none, D3DCULL_CW (RndMat's cull flag) or D3DCULL_CCW
     // (reflections, with several blends and alphas)
-    const auto& kRules = kPrewarmRules;
-    auto drawn_by = [](int v, int blend, const DepthRules& r) {
-        return v < 0 || VariantDraws(shaders::kMeshVariantDefs[v], blend, r);
+    constexpr CullWinding kCulls[] = {CullWinding::kNone, CullWinding::kClockwise,
+                                      CullWinding::kCounterClockwise};
+    // PSMain's and its variants', into a target with these alphas
+    auto mesh = [&](std::initializer_list<AlphaMode> alphas, uint32_t samples, bool into_wide) {
+        for (CullWinding cull : kCulls)
+            for (AlphaMode alpha : alphas)
+                for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
+                    for (const DepthRules& r : kPrewarmRules) {
+                        PipelineDesc d{blend, r, alpha, cull, PixelKind::kMesh, samples, -1,
+                                       into_wide};
+                        needed.push_back(d);
+                        for (d.variant = 0; d.variant < shaders::kNumMeshVariants; d.variant++)
+                            if (VariantDraws(shaders::kMeshVariantDefs[d.variant], blend, r))
+                                variants.push_back(d);
+                    }
     };
-    for (CullWinding cull :
-         {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-        for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
-            for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                for (const DepthRules& r : kRules) Pipeline(blend, r, AlphaMode(alpha), cull);
+    // the multisampled overlay's (AlphaMode::kNone), with the menus' big
+    // quads: at the setting's samples, and at the game's 2 whatever the
+    // setting, so turning it back on doesn't stall
+    const uint32_t set = DeviceSamples(overlay_samples), game = DeviceSamples(2);
+    for (uint32_t samples : {set, game == set ? 1u : game}) {
+        if (samples <= 1) continue;
+        for (bool depth : {true, false}) {
+            PipelineDesc d;
+            d.samples = samples;
+            d.overlay_start = true;
+            d.start_depth = depth;
+            needed.push_back(d);
+        }
+        mesh({AlphaMode::kNone}, samples, false);
+    }
+    // every frame's, single-sampled
+    static_assert(kNumFrameAlphaModes == 3);
+    const auto frame_alphas = {AlphaMode::kNone, AlphaMode::kTexture, AlphaMode::kScene};
+    mesh(frame_alphas, 1, false);
+    // native_less_banding's: the world's into the 16-bit scene (the overlay's
+    // single-sampled draws go into `color`, made above)
+    if (wide && wide_supported) mesh(frame_alphas, 1, true);
     // spotlight cones: Add into the depthless depth volume (RenderConeDefs
     // sets D3DCULL_CCW)
-    for (CullWinding cull :
-         {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-        Pipeline(kBlendAdd, {false, false, false}, AlphaMode::kTexture, cull, PixelKind::kSpot);
+    for (CullWinding cull : kCulls)
+        needed.push_back({kBlendAdd, {false, false, false}, AlphaMode::kTexture, cull,
+                          PixelKind::kSpot});
     // soft particles: into the depthless soft-particle buffer, never culled
     for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
         for (int v = -1; v < (soft_unlit_shader ? 1 : 0); v++)
-            Pipeline(blend, {false, false, false}, AlphaMode::kTexture, CullWinding::kNone,
-                     PixelKind::kSoft, 1, v);
-    // PSMain's variants, single-sampled (MeshVariantFor)
-    for (int v = 0; v < shaders::kNumMeshVariants; v++)
-        for (CullWinding cull :
-             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
-                for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                    for (const DepthRules& r : kRules)
-                        if (drawn_by(v, blend, r))
-                            Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v);
-    // native_less_banding's: the world's into the 16-bit scene, and its
-    // variants (the overlay's single-sampled draws go into `color`, made above)
-    if (wide && wide_supported)
-        for (CullWinding cull :
-             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            for (int alpha = 0; alpha < kNumFrameAlphaModes; alpha++)
-                for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                    for (const DepthRules& r : kRules)
-                        for (int v = -1; v < shaders::kNumMeshVariants; v++)
-                            if (drawn_by(v, blend, r))
-                                Pipeline(blend, r, AlphaMode(alpha), cull, PixelKind::kMesh, 1, v,
-                                         true);
-    // shadow maps (PrepShadow sets D3DCULL_CCW)
+            (v < 0 ? needed : variants)
+                .push_back({blend, {false, false, false}, AlphaMode::kTexture, CullWinding::kNone,
+                            PixelKind::kSoft, 1, v});
+    // shadow maps (PrepShadow sets D3DCULL_CCW): ShadowDepthPipeline's
     if (shadow_maps)
-        for (CullWinding cull :
-             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            ShadowDepthPipeline(cull);
-    // the multisampled overlay's (AlphaMode::kNone): at the game's 2 samples
-    // whatever the setting, so turning it back on doesn't stall, and at the
-    // setting's
-    for (uint32_t samples : {DeviceSamples(2), DeviceSamples(overlay_samples)}) {
-        if (samples <= 1) continue;
-        OverlayStartPipeline(samples);
-        OverlayStartPipeline(samples, false);
-        for (CullWinding cull :
-             {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise})
-            for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
-                for (const DepthRules& r : kRules) {
-                    Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples);
-                    // and PSMain's variants for it (the menus' big quads)
-                    for (int v = 0; v < shaders::kNumMeshVariants; v++)
-                        if (drawn_by(v, blend, r))
-                            Pipeline(blend, r, AlphaMode::kNone, cull, PixelKind::kMesh, samples,
-                                     v);
-                }
-    }
+        for (CullWinding cull : kCulls)
+            needed.push_back({kBlendSrc, {true, false, true}, AlphaMode::kNone, cull,
+                              PixelKind::kShadowDepth});
+    needed = KindsFirst(needed, std::mem_fn(&PipelineDesc::Compiled));
+    variants = KindsFirst(variants, std::mem_fn(&PipelineDesc::Compiled));
+    needed.insert(needed.end(), variants.begin(), variants.end());
+    MakeAhead(std::move(needed), "pipelines");
     if (hud) PrewarmHud(overlay_samples);
     if (upload_size < kInitialUploadBytes) {
         if (upload) SDL_ReleaseGPUTransferBuffer(device, upload);
@@ -2360,19 +2415,11 @@ void GpuRenderer::Impl::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
         upload = SDL_CreateGPUTransferBuffer(device, &tbi);
         upload_size = upload ? tbi.size : 0;
     }
-    REXLOG_INFO("native view gpu: {} pipelines and a {} MB upload buffer in {:.1f} ms",
-                pipelines.size(), upload_size >> 20,
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                          start).count());
-    warmed_up = true;
 }
 
 void GpuRenderer::Impl::PrewarmHud(uint32_t overlay_samples) {
     hud_warm = true;
-    const auto start = std::chrono::steady_clock::now();
-    const size_t before = pipelines.size();
-    // made ahead, not missed: Pipeline() doesn't log them
-    const bool was_warmed_up = std::exchange(warmed_up, false);
+    std::vector<PipelineDesc> descs;
     // single-sampled (no variants: the draw's MeshVariantFor isn't asked),
     // and at the game's 2 samples and the setting's, as Prewarm's overlay
     for (uint32_t samples : {1u, DeviceSamples(2), DeviceSamples(overlay_samples)})
@@ -2380,17 +2427,29 @@ void GpuRenderer::Impl::PrewarmHud(uint32_t overlay_samples) {
              {CullWinding::kNone, CullWinding::kClockwise, CullWinding::kCounterClockwise}) {
             for (int blend = kBlendDest; blend <= kBlendPreMultAlpha; blend++)
                 for (const DepthRules& r : kPrewarmRules)
-                    Pipeline(blend, r, AlphaMode::kCoverage, cull, PixelKind::kMesh, samples);
+                    descs.push_back(
+                        {blend, r, AlphaMode::kCoverage, cull, PixelKind::kMesh, samples});
             // Multiply's hue pass, depth not written (Render's draw)
             for (const DepthRules& r : kPrewarmRules)
-                Pipeline(kBlendMultiply, {r.test, r.equal_passes, false},
-                         AlphaMode::kCoverageHue, cull, PixelKind::kMesh, samples);
+                descs.push_back({kBlendMultiply, {r.test, r.equal_passes, false},
+                                 AlphaMode::kCoverageHue, cull, PixelKind::kMesh, samples});
         }
-    warmed_up = was_warmed_up;
-    REXLOG_INFO("native view gpu: {} pipelines for VR's HUD panel in {:.1f} ms",
-                pipelines.size() - before,
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
-                                                          start).count());
+    MakeAhead(std::move(descs), "pipelines for VR's HUD panel");
+}
+
+void GpuRenderer::Impl::MakeAhead(std::vector<PipelineDesc> descs, const char* what) {
+    // half the computer's threads, for the game and the driver to have the rest
+    const unsigned threads = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 8u);
+    REXLOG_INFO("native view gpu: making {} {} on {} threads{}", descs.size(), what, threads,
+                pipelines.Making() ? ", after those being made" : "");
+    pipelines.Start(
+        std::move(descs), threads,
+        [] { SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW); },
+        [](const decltype(pipelines)::Made& made) {
+            REXLOG_INFO("native view gpu: {} pipelines made in {:.0f} ms, {} more by frames that "
+                        "needed them first ({:.0f} ms)",
+                        made.ahead, made.ms, made.needed, made.needed_ms);
+        });
 }
 
 void GpuRenderer::Impl::WarmPools() {
@@ -7582,11 +7641,17 @@ void GpuRenderer::Prewarm(uint32_t overlay_samples, bool hud, bool wide) {
     if (impl_->device && !impl_->warm) impl_->Prewarm(overlay_samples, hud, wide);
 }
 
+void GpuRenderer::FinishPrewarm(const RasterOptions& options) {
+    Prewarm(OverlaySamples(options), false, options.less_banding);
+    // (the mutex free for the frames being drawn meanwhile)
+    impl_->pipelines.Wait();
+}
+
 bool GpuRenderer::Idle(const RasterOptions& options) {
     // only after Draw or Prewarm has set up the device
     if (!impl_->warm) return false;
     std::lock_guard lock(impl_->mutex);
-    if (!impl_->device || !impl_->warmed_up) return false;
+    if (!impl_->device) return false;
     impl_->WarmPools();
     return impl_->Premake(options);
 }
@@ -7642,7 +7707,8 @@ bool GpuRenderer::CheckZeroCopy(std::string& why) {
 bool GpuRenderer::Draw(const FrameCapture& frame, const RasterOptions& options, int slot,
                        std::vector<uint32_t>* rgba, GpuStats& stats) {
     if (!impl_->device) return false;
-    // before the clock starts: device setup, not frame time
+    // before the clock starts: device setup, not frame time. Neither waits for
+    // the pipelines.
     if (!impl_->warm) impl_->Prewarm(OverlaySamples(options), false, options.less_banding);
     // VR's HUD panel's, once it's first drawn (`vr` turned on in game)
     if (options.part == BackBufferPart::kHud && !impl_->hud_warm)

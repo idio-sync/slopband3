@@ -1638,9 +1638,16 @@ buffers for a monitored mic on Linux, had lost its caller in the port and is cal
 
 Checked on Windows: boot, a song, resize, minimize and restore, quit, and the launcher, through SDL_gpu on
 Direct3D 12 and on Vulkan. The Vulkan runs were off-screen, as the remote session was disconnected
-(vkcube never got its third image there either). The first Vulkan start compiled the 3,096 pipelines for
-over a minute on the UI thread, with the window frozen; 2.8 s with the driver's cache. Main warms them the
-same way.
+(vkcube never got its third image there either).
+
+The first start on a computer compiles the native renderer's 3,096 pipelines (the driver's cache has them
+after). It did so on the UI thread, one after another, with the window frozen for over a minute on this
+PC's Vulkan driver and 105 s on the nightly's software Vulkan; main still does. The port makes them on
+threads of their own (src/Render/pipeline_cache.h), those a frame can't be drawn without first. On this PC,
+Vulkan, nothing cached (a copy of the exe with its shaders' SPIR-V generator word changed): all made in
+16 s, the window's longest silence 0.9 s (0.5 of it the 20-odd full-screen pipelines the device starts
+with), a second's wait for the game's first frame and none after it through the menus and a song. Cached:
+0.3 s instead of 2.8 on Vulkan, 0.1 instead of 0.3 on Direct3D 12.
 
 The nightly starts the Linux zip it built as far as the launcher (its `smoke` job, tools/linux_smoke.sh),
 under Xvfb with Mesa's software Vulkan and a PipeWire of its own: the window drawn on Vulkan, the audio

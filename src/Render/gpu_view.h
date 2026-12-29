@@ -749,13 +749,18 @@ class GpuRenderer {
     // UI thread only: SDL starts its video subsystem on the main thread.
     bool Init();
     bool Ready();
-    // Makes every pipeline (overlay's at 2 samples and overlay_samples) and
-    // the upload buffer once, on the UI thread as the native renderer turns
-    // on, so the first frames don't wait. Later pipelines are logged
-    // ("pipeline made after warm-up"). With `hud` (the `vr` setting), VR's
-    // HUD panel's too, which a first HUD frame otherwise makes.
+    // Starts making every pipeline (overlay's at 2 samples and
+    // overlay_samples) on threads of their own, once, on the UI thread as the
+    // native renderer turns on, so few frames wait for one. It doesn't wait
+    // itself: the first time on a computer the driver compiles each, over a
+    // minute's work (pipeline_cache.h). Later pipelines are logged ("pipeline
+    // made after warm-up"). With `hud` (the `vr` setting), VR's HUD panel's
+    // too, which a first HUD frame otherwise starts.
     // `wide`: native_less_banding's 16-bit scene's pipelines too
     void Prewarm(uint32_t overlay_samples, bool hud = false, bool wide = false);
+    // Prewarm for frames with `options`, if it hasn't been, and waits until
+    // the pipelines are made: for tests and timings, not the UI thread
+    void FinishPrewarm(const RasterOptions& options);
     // The worker, waiting for a capture, once Prewarm has run. The first
     // time it grows SDL_gpu's Direct3D 12 pools (command buffers and their
     // fences, uniform buffers, descriptor heap pairs) to what a song's

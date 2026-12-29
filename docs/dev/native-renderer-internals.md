@@ -14,8 +14,15 @@ each is read back and uploaded (the log says which: `native present: zero-copy` 
 `native present: uploading each frame (<why>)`). On Microsoft's software rasterizer (WARP)
 it draws on the CPU, since sharing the emulated GPU's Direct3D 12 device there crashes.
 
-Its GPU pipelines are made as the native renderer starts (about 100 ms, once a session), so
-no frame waits for one; the log names any made later (`pipeline made after warm-up`). Each
+Its 3,096 GPU pipelines are made as the native renderer starts, once a session, on up to 8
+low-priority threads of their own while the window and the game go on (`pipeline_cache.h`):
+about 100 ms with the driver's shader cache filled, but the driver compiles each the first
+time on a computer or after its update (16 s on the R9700 with Vulkan). A frame that needs one
+before its turn makes it itself; one of `PSMain`'s faster variants isn't needed, as `PSMain`
+draws the same picture until it's there. So one of each kind the driver compiles separately
+(culling and depth aside) goes first, those a frame can't do without before the variants. The
+log says when they're done and how many frames came first, and names any made later (`pipeline
+made after warm-up`). Each
 frame is drawn as soon as the game presents it and handed to the window a steady delay
 later, about the slowest recent frame's drawing time and never more than a frame, so the
 window gets one new frame a refresh (`native_present_pacing`). That's only while the game

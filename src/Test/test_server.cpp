@@ -495,10 +495,7 @@ public:
         // as the native renderer's frames keep what they draw, so this one
         // doesn't let it go (gpu_view.h's residency)
         options.clock_keep = render::InSong();
-        bool ready = false;
-        // SDL starts video on the main thread only
-        if (REXCVAR_GET(native_view_backend) == "gpu")
-            OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        const bool ready = REXCVAR_GET(native_view_backend) == "gpu" && GpuReady(options);
         render::GpuStats stats;
         if (!ready || !render::GpuRenderer::Get().RenderFrame(*frame, options, rgba, stats))
             render::Rasterize(*frame, options, rgba);
@@ -1175,9 +1172,7 @@ public:
                             ", so no GPU drawing";
             return;
         }
-        bool ready = false;
-        // SDL starts video on the main thread only
-        OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        const bool ready = GpuReady(CaptureOptions(1280, 720));
         if (!ready) {
             out.gpu_error = "no GPU device for the native view (see the log)";
             return;
@@ -1204,8 +1199,7 @@ public:
         if (!REXCVAR_GET(vr)) return "vr is off";
         if (REXCVAR_GET(native_view_backend) != "gpu")
             return "native_view_backend is " + REXCVAR_GET(native_view_backend);
-        bool ready = false;
-        OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        const bool ready = GpuReady(CaptureOptions(1280, 720));
         if (!ready) return "no GPU device for the native view (see the log)";
         const std::filesystem::path path =
             rex::platform::GetExecutableFolder() / "screenshots" / (name + ".cap");
@@ -1238,8 +1232,7 @@ public:
                        uint32_t width, uint32_t height, std::string& cost) override {
         if (REXCVAR_GET(native_view_backend) != "gpu")
             return "native_view_backend is " + REXCVAR_GET(native_view_backend);
-        bool ready = false;
-        OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        const bool ready = GpuReady(CaptureOptions(1280, 720));
         if (!ready) return "no GPU device for the native view (see the log)";
         const std::filesystem::path folder = rex::platform::GetExecutableFolder() / "screenshots";
         auto frame = render::LoadCapture((folder / (name + ".cap")).string());
@@ -1979,6 +1972,17 @@ private:
     // cvars and their change callbacks belong to the UI thread
     void OnUIThread(const std::function<void()>& function) {
         app_context_->CallInUIThreadSynchronous(function);
+    }
+
+    // the native renderer's GPU device, with the pipelines frames with these
+    // options draw with all made, so a timed or compared frame is drawn as a
+    // song's are
+    bool GpuReady(const render::RasterOptions& options) {
+        bool ready = false;
+        // SDL starts video on the main thread only
+        OnUIThread([&] { ready = render::GpuRenderer::Get().Init(); });
+        if (ready) render::GpuRenderer::Get().FinishPrewarm(options);
+        return ready;
     }
 
     // sends a mouse event to the window as a focused window's (MouseAsFocused)
