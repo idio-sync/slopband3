@@ -93,3 +93,103 @@ registers = ["r29", "r30"]
 name = "UIPolledScreenHook"
 address = 0x82803F60
 registers = ["r29", "r30"]
+
+# Steps once a frame, as if each were 1/60 s: src/Hooks/frame_steps.cpp
+
+# Tail::Poll, a held note's wave: TaskMgr::DeltaSeconds
+[[midasm_hook]]
+name = "FrameStepTailHook"
+address = 0x82BB13A0
+registers = ["f1"]
+
+# and how far its glow goes to its target
+[[midasm_hook]]
+name = "FrameStepShareHook"
+address = 0x82BB14B0
+registers = ["f12"]
+
+# Game::HandleRollbackAnimation, the track's rewind: the frame it's at
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x82678F18
+registers = ["f13"]
+
+# PitchArrow::PollHelix: the arrow's spin
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x822F200C
+registers = ["f13"]
+
+# BandCrowdMeter::Poll: the icons at the top moving to their places, up
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x822BF8A8
+registers = ["f12"]
+
+# and down
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x822BF8DC
+registers = ["f12"]
+
+# PatchPanel::Poll, the art maker: how far a sticker moves (both ways)
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x8262B0A4
+registers = ["f12"]
+
+# turns
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x8262B134
+registers = ["f0"]
+
+# grows (both ways)
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x8262B188
+registers = ["f0"]
+
+# and bends
+[[midasm_hook]]
+name = "FrameStepScaleHook"
+address = 0x8262B27C
+registers = ["f0"]
+
+# GuitarFx::Poll and KeysFx::Poll: the frames the whammy has been still, 120
+# until the effect moves by itself
+[[midasm_hook]]
+name = "FrameStepCountHook"
+address = 0x826F5174
+registers = ["r11"]
+
+# (the same)
+[[midasm_hook]]
+name = "FrameStepCountHook"
+address = 0x826F4358
+registers = ["r11"]
+
+# AnySignMercurySwitchFilter::Poll: the frames the guitar has been tilted, 12
+# until that deploys Overdrive
+[[midasm_hook]]
+name = "FrameStepCountHook"
+address = 0x8279E940
+registers = ["r11"]
+
+# Singer::Poll: how much of the last volume the smoothed one keeps
+[[midasm_hook]]
+name = "FrameStepKeepHook"
+address = 0x826F72D8
+registers = ["f0"]
+
+# GemPlayer::FilteredWhammyBar: the whammy's speed since it was last measured
+[[midasm_hook]]
+name = "FrameStepWhammySpeedHook"
+address = 0x826C18C8
+registers = ["f0"]
+
+# and keeping where it is now for the next
+[[midasm_hook]]
+name = "FrameStepWhammyKeepHook"
+address = 0x826C1B0C
+jump_address_on_true = 0x826C1B1C

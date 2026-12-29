@@ -200,6 +200,7 @@ add_executable(band3_tests
     port_mapping_lifecycle_test.cpp
     native_socket_test.cpp
     frame_pacing_test.cpp
+    frame_steps_test.cpp
     world_poll_test.cpp
     char_physics_test.cpp
     fast_clock_test.cpp
