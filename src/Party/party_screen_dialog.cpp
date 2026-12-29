@@ -1,6 +1,5 @@
 #include "party_screen_dialog.h"
 #include <imgui.h>
-#include <chrono>
 #include <optional>
 #include <string>
 #include "party.h"
@@ -14,11 +13,8 @@
 namespace band3::party_queue {
 
 struct PartyScreenDialog::State {
-    using Clock = std::chrono::steady_clock;
     std::string url;
     std::optional<song_pick_qr::Modules> code;
-    std::optional<ImVec2> mouse;
-    std::optional<Clock::time_point> moved;
 };
 
 PartyScreenDialog::PartyScreenDialog(rex::ui::ImGuiDrawer* imgui_drawer)
@@ -29,17 +25,8 @@ PartyScreenDialog::~PartyScreenDialog() = default;
 void PartyScreenDialog::OnDraw(ImGuiIO& io) {
     if (hidden_ || io.DisplaySize.x < 1 || io.DisplaySize.y < 1) return;
     State& s = *state_;
-    const auto now = State::Clock::now();
-    if (ImGui::IsMousePosValid(&io.MousePos)) {
-        if (s.mouse && (s.mouse->x != io.MousePos.x || s.mouse->y != io.MousePos.y)) s.moved = now;
-        s.mouse = io.MousePos;
-    }
     const auto info = Screen();
     if (!info) return;
-    if (info->kind == ScreenKind::kBoard && s.moved &&
-        std::chrono::duration<double>(now - *s.moved).count() < kStepAside) {
-        return;
-    }
     if (info->url != s.url) {
         s.url = info->url;
         s.code = s.url.empty() ? std::nullopt : song_pick_qr::Encode(s.url, song_pick_qr::kQuiet);

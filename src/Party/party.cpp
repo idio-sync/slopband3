@@ -389,19 +389,22 @@ void Run(Runtime& rt) {
         }
         const std::string pin = HostPin(rt);
         const GameView view = View(url);
-        const PadPresses presses = TakePadPresses();
         {
             std::lock_guard lock(rt.mutex);
             rt.party.SetPin(pin);
             rt.party.Tick(view, rt.pilot, UnixNow(), now);
-            if (presses.any) rt.party.PadPressed(presses.back, now);
             LockRules rules = rt.party.Lock(now);
+            *screen = rt.party.Screen(now);
             // no host's page to press the buttons from: never a hold
-            if (!http::ListeningOn()) rules.lock = false;
+            if (!http::ListeningOn()) {
+                rules.lock = false;
+                if (screen->kind == ScreenKind::kBoard) screen->kind = ScreenKind::kNone;
+            }
             SetLockRules(rules);
             const HostSettings& set = rt.party.Settings();
-            SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join});
-            *screen = rt.party.Screen(now);
+            const bool board = screen->kind == ScreenKind::kBoard;
+            SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join, board,
+                          board && screen->over_scene});
         }
         screen->url = url;
         screen->wifi = wifi;

@@ -16,6 +16,7 @@
 #include "src/Net/local_address.h"
 #include "src/Net/milo.h"
 #include "src/Net/song_pick_qr_model.h"
+#include "src/Party/party_band.h"
 #include "src/Render/renderer_switch.h"
 #include "src/settings.h"
 
@@ -115,7 +116,7 @@ SongPickQrDialog::SongPickQrDialog(rex::ui::ImGuiDrawer* imgui_drawer, DrawerGet
 SongPickQrDialog::~SongPickQrDialog() = default;
 
 void SongPickQrDialog::OnDraw(ImGuiIO& io) {
-    if (hidden_ || !REXCVAR_GET(http_qr_code) || !aspect::SongListShowing()) return;
+    if (hidden_ || !REXCVAR_GET(http_qr_code) || !aspect::SongListShowing() || party_queue::QueueScreenUp()) return;
     State& s = *state_;
 
     const auto now = std::chrono::steady_clock::now();

@@ -4,8 +4,10 @@
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include "generated/band3_init.h"
+#include "src/Game/Script.h"
 #include "src/notices.h"
 
 // Joining a song under way is the game's own: Start opens the player's
@@ -70,6 +72,15 @@ bool Choosing(uint32_t state) {
     }
 }
 
+// where an open panel starts on a 720 high screen, a little above its frame
+int PanelTop(uint32_t state) {
+    switch (state) {
+        case 6: return 126;  // the characters, under a portrait
+        case 7: return 500;  // the first menu
+        default: return 446;
+    }
+}
+
 struct Shared {
     std::mutex mutex;
     std::array<BandMember, kPads> band{};
@@ -78,7 +89,8 @@ Shared& State() {
     static Shared shared;
     return shared;
 }
-std::atomic<bool> g_on{false}, g_no_fail{false}, g_keep_playing{false};
+std::atomic<bool> g_on{false}, g_no_fail{false}, g_keep_playing{false}, g_queue_screen{false},
+    g_hide_song_list{false};
 std::atomic<uint32_t> g_leaving{0};  // a bit for each pad asked to leave
 
 // the band's four slots, as their views update; they live as long as the game
@@ -151,11 +163,28 @@ bool OnlyNewcomersChoosing(const PPCContext& ctx, uint8_t* base) {
     return newcomer && playing;
 }
 
+// The song list and its button hints are one panel. Without it the game draws
+// the scene behind and the players' panels, which the queue screen goes with.
+void HideSongList(PPCContext& ctx, uint8_t* base) {
+    using Clock = std::chrono::steady_clock;
+    static bool hidden = false;
+    static Clock::time_point said{};
+    const bool hide = g_hide_song_list.load(std::memory_order_relaxed);
+    const auto now = Clock::now();
+    // again now and then, as the panel may have been loaded since
+    if (hide == hidden && (!hide || now - said < std::chrono::seconds(1))) return;
+    hidden = hide;
+    said = now;
+    RunScriptInMainDir(ctx, base, hide ? "{song_select_panel set_showing FALSE}" : "{song_select_panel set_showing TRUE}");
+}
+
 }  // namespace
 
 void SetBandRules(const BandRules& rules) {
     g_no_fail.store(rules.on && rules.no_fail, std::memory_order_relaxed);
     g_keep_playing.store(rules.on && rules.keep_playing, std::memory_order_relaxed);
+    g_queue_screen.store(rules.on && rules.queue_screen, std::memory_order_relaxed);
+    g_hide_song_list.store(rules.on && rules.hide_song_list, std::memory_order_relaxed);
     g_on.store(rules.on, std::memory_order_relaxed);
 }
 
@@ -170,12 +199,17 @@ BandPlace PlaceOf(uint32_t pad) {
     return State().band[pad].place;
 }
 
-std::array<bool, kPads> JoinedPads() {
-    std::array<bool, kPads> out{};
+std::array<bool, kPads> PressingPads() {
+    std::array<bool, kPads> joined{}, free{};
     const auto band = Band();
-    for (size_t i = 0; i < kPads; i++) out[i] = band[i].place.known && band[i].place.joined;
-    return out;
+    for (size_t i = 0; i < kPads; i++) {
+        joined[i] = band[i].place.known && band[i].place.joined;
+        free[i] = joined[i] && !band[i].place.menu;
+    }
+    return QueueScreenUp() && std::ranges::find(free, true) != free.end() ? free : joined;
 }
+
+bool QueueScreenUp() { return g_queue_screen.load(std::memory_order_relaxed); }
 
 bool OutOfBand(uint32_t pad) {
     const BandPlace place = PlaceOf(pad);
@@ -195,6 +229,7 @@ void OnSlotUpdateView(uint32_t slot) {
 }
 
 void RunBandFrame(PPCContext& ctx, uint8_t* base) {
+    HideSongList(ctx, base);
     const uint32_t leaving = g_leaving.exchange(0);
     std::array<BandMember, kPads> band{};
     const uint32_t mgr = g_on.load(std::memory_order_relaxed) ? REX_LOAD_U32(kTheBandUserMgr) : 0;
@@ -211,11 +246,15 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
             if (!call.r3.u32) continue;
             const uint32_t user = call.r3.u32 + kLocalBandUser_BandUser;
             band[pad].place.known = true;
-            if (std::ranges::find(users, user) == users.end()) continue;
+            const auto at = std::ranges::find(users, user);
+            if (at == users.end()) continue;
             found++;
             of_pad[pad] = user;
             const uint32_t state = REX_LOAD_U32(user + kBandUser_OvershellState);
-            band[pad].place = {true, true, Choosing(state), state == kState_ChooseDiff};
+            band[pad].place = {true, true, Choosing(state), state == kState_ChooseDiff,
+                               state != kState_JoinedDefault && !Ready(state)};
+            band[pad].slot = static_cast<int>(at - users.begin());
+            if (band[pad].place.menu) band[pad].panel_top = PanelTop(state);
             band[pad].controller = static_cast<int>(REX_LOAD_U32(user + kBandUser_ControllerType));
             band[pad].track = static_cast<int>(REX_LOAD_U32(user + kBandUser_TrackType));
         }

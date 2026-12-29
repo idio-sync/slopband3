@@ -26,6 +26,15 @@ input::Gamepad360 Filter(const input::Gamepad360& in, Where where, const LockRul
         if (rules.players_join && where != Where::kPaused) out.buttons = in.buttons & xbox::kStart;
         return out;
     }
+    if (rules.queue_screen && where == Where::kMenus) {
+        if (place.menu) {
+            out = in;
+            out.buttons &= static_cast<uint16_t>(~kGuide);
+        } else if (place.joined) {
+            out.buttons = in.buttons & xbox::kStart;
+        }
+        return out;
+    }
     if (place.choosing) {
         // no red from the first choice: it leaves the song
         const int buttons = kDpad | xbox::kButtonA | (place.can_back ? xbox::kButtonB : 0);

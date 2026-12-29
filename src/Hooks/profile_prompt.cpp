@@ -47,9 +47,9 @@ extern "C" REX_FUNC(OvershellSlot__OnMsg_825E17A8)
     const uint32_t slot = ctx.r4.u32;
     PPCContext call = CallContext(ctx);
     __imp__OvershellSlot__OnMsg_825E17A8(ctx, base);
-    // at a party with the menus locked, always as a guest: the sign-in screen
-    // is one the instruments can't work
-    const bool party = band3::party_queue::Locked();
+    // at a party with the menus locked, always as a guest, but on the queue
+    // screen, where there's time and the panels work
+    const bool party = band3::party_queue::Locked() && !band3::party_queue::QueueScreenUp();
     if (!party && (!REXCVAR_GET(skip_profile_prompt) || band3::profiles::Live().AnyFree())) return;
 
     call.r3.u64 = slot;

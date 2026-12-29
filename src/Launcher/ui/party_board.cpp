@@ -18,6 +18,12 @@ constexpr float kMargin = 56;
 constexpr float kCodeSide = 330;
 constexpr float kColumnGap = 48;
 constexpr float kCornerCode[] = {104, 132, 168};
+// the game's row of player panels at the foot of its screen: where it starts,
+// and each panel's column
+constexpr float kPanelRow = 634;
+constexpr float kPanelLeft = 58, kPanelWidth = 295, kPanelStep = 290;
+// the menus' scene shows through a little
+constexpr ImU32 kOverScene = IM_COL32(8, 13, 40, 222);
 
 ImVec2 At(float x, float y) { return ImVec2(std::round(x), std::round(y)); }
 
@@ -91,9 +97,10 @@ void Centred(ImDrawList* dl, float centre, float y, const TextStyle& style, ImU3
 
 void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, const ScreenInfo& info,
                const song_pick_qr::Modules* code) {
-    // all the window, so nothing of the menu under it shows at its sides
-    dl->AddRectFilled(ImVec2(0, 0), window, color::kFlatPage);
-    const float bottom = frame.y + frame.h - Px(36);
+    // all the window's width, so nothing of the menu under it shows at its sides
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(window.x, frame.y + Px(kPanelRow)),
+                      info.over_scene ? kOverScene : color::kFlatPage);
+    const float bottom = frame.y + Px(kPanelRow - 12);
     const float left = frame.x + Px(kMargin);
     float right = frame.x + frame.w - Px(kMargin);
 
@@ -112,12 +119,8 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         DrawCode(dl, At(x, y), *code, side);
         Centred(dl, centre, y + side + Px(12), kPlain(22), color::kSoft, Address(info.url), side + Px(40));
         if (info.can_join) {
-            const float top = y + side + Px(56);
-            Centred(dl, centre, top, kPlain(18), color::kMuted, "Got an instrument? Press Start to join in.", side + Px(40));
-            Centred(dl, centre, top + Px(23), kPlain(18), color::kMuted, "Hold Start to drop out.", side + Px(40));
-        }
-        if (info.back_opens) {
-            Centred(dl, centre, y + side + Px(102), kPlain(18), color::kMuted, "Press Back for the song list.", side + Px(40));
+            Centred(dl, centre, y + side + Px(50), kPlain(18), color::kMuted, "Got an instrument? Press Start to join in.",
+                    side + Px(40));
         }
         right = x - Px(kColumnGap);
     }
@@ -128,7 +131,9 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
     const bool on = !info.next.empty() && !info.next[0].players.empty();
     PaintText(dl, At(left, y), kCaps(34), color::kYellow, on ? "You're up" : "Up next");
     if (info.starts_s) {
-        const std::string when = *info.starts_s > 0 ? "Starts in " + Clock(*info.starts_s) : "Starting now";
+        const std::string when = !info.waiting_for.empty() ? "Waiting for " + info.waiting_for
+                                 : *info.starts_s > 0      ? "Starts in " + Clock(*info.starts_s)
+                                                           : "Starting now";
         PaintText(dl, At(right - TextWidth(kCaps(34), when), y), kCaps(34), color::kText, when);
     }
     y += Px(54);
@@ -164,6 +169,27 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
     }
     const int more = int(info.next.size()) - shown + info.more;
     if (more > 0) PaintText(dl, At(left, bottom - Px(22)), kPlain(20), color::kMuted, "and " + std::to_string(more) + " more");
+}
+
+// The board everywhere but over the players' open panels, which are under it
+void DrawBoardAround(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, const ScreenInfo& info,
+                     const song_pick_qr::Modules* code) {
+    const auto part = [&](float left, float right, float bottom) {
+        if (right <= left) return;
+        dl->PushClipRect(ImVec2(left, 0), ImVec2(right, bottom));
+        DrawBoard(dl, window, frame, info, code);
+        dl->PopClipRect();
+    };
+    float from = 0;
+    for (size_t i = 0; i < info.panel_tops.size(); i++) {
+        if (!info.panel_tops[i]) continue;
+        const float left = std::round(frame.x + Px(kPanelLeft + kPanelStep * float(i)));
+        const float right = std::round(left + Px(kPanelWidth));
+        part(from, left, window.y);
+        part(std::max(from, left), right, std::round(frame.y + Px(float(info.panel_tops[i]))));
+        from = right;
+    }
+    part(from, window.x, window.y);
 }
 
 void DrawCorner(ImDrawList* dl, const song_pick_qr::Rect& frame, const ScreenInfo& info,
@@ -222,7 +248,7 @@ void DrawCorner(ImDrawList* dl, const song_pick_qr::Rect& frame, const ScreenInf
 void DrawPartyScreen(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, const ScreenInfo& info,
                      const song_pick_qr::Modules* code) {
     switch (info.kind) {
-        case party_queue::ScreenKind::kBoard: DrawBoard(dl, window, frame, info, code); break;
+        case party_queue::ScreenKind::kBoard: DrawBoardAround(dl, window, frame, info, code); break;
         case party_queue::ScreenKind::kCorner: DrawCorner(dl, frame, info, code); break;
         case party_queue::ScreenKind::kNone: break;
     }

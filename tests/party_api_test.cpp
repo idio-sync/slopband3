@@ -294,6 +294,7 @@ TEST_CASE("What the game's own screen shows") {
     CHECK(kind() == ScreenKind::kNone);
     r.Play("one");
     CHECK(kind() == ScreenKind::kCorner);
+    CHECK(r.Guest(ann, "add", ",\"song\":\"two\"")["ok"].Bool());
     r.Go("coop_endgame_screen", true);
     CHECK(kind() == ScreenKind::kNone);  // the scores first
     r.Tick(13000);
@@ -419,51 +420,117 @@ TEST_CASE("The host puts players in the band and takes them out") {
     CHECK(r.Host("nothing")["state"]["band"].Items()[1]["joined"].Bool());
 }
 
-TEST_CASE("The board holds the menus, and Back opens them") {
+TEST_CASE("The menus are the players' until a song is queued") {
     Rig r;
-    const std::string ann = r.Join("Ann");
-    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
-    r.Go("song_select_screen");
     const auto kind = [&] { return r.party.Screen(r.now).kind; };
-    CHECK(r.party.Lock(r.now).lock);
-    CHECK_FALSE(r.party.Settings().lock.lock);  // the host's own switch is as it was
-    CHECK(r.party.Screen(r.now).back_opens);
-    r.party.PadPressed(false, r.now);
-    CHECK(kind() == ScreenKind::kBoard);
-    r.party.PadPressed(true, r.now);
-    CHECK(kind() == ScreenKind::kNone);
-    CHECK_FALSE(r.party.Lock(r.now).lock);
-    // any button keeps them open, and no song starts meanwhile
-    for (int i = 0; i < 5; i++) {
-        r.Tick(8000);
-        r.party.PadPressed(false, r.now);
-        CHECK(kind() == ScreenKind::kNone);
-    }
-    CHECK(r.game.greens == 0);
-    r.Tick(13000);
-    CHECK(kind() == ScreenKind::kBoard);
-    r.Tick(12000);
-    CHECK(r.game.greens == 1);
-    // the host's lock is for the host to lift
-    r.Go("main_hub_screen");
-    r.Go("song_select_screen");
+    const std::string ann = r.Join("Ann");
     r.Login();
-    CHECK_FALSE(r.party.Screen(r.now).back_opens);
-    r.party.PadPressed(true, r.now);
-    CHECK(r.party.Lock(r.now).lock);
+    CHECK(r.party.Settings().lock.lock);
+    for (const char* screen : {"main_hub_screen", "song_select_screen", "part_difficulty_screen"}) {
+        r.Go(screen);
+        CHECK_FALSE(r.party.Lock(r.now).lock);
+        CHECK(kind() != ScreenKind::kBoard);
+    }
+    // a song someone picked themselves is theirs, to its results and out of them
+    r.Play("three");
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    r.Go("coop_endgame_screen", true);
+    r.Tick(13000);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    CHECK(kind() == ScreenKind::kNone);
+    r.Go("song_select_screen");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
     CHECK(kind() == ScreenKind::kBoard);
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK(r.party.Lock(r.now).queue_screen);
+    // the last song of the queue: locked while it plays, then the menus are back
+    r.Play("one");
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK_FALSE(r.party.Lock(r.now).queue_screen);
+    r.Go("coop_endgame_screen", true);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    r.Go("song_select_screen");
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    CHECK(kind() == ScreenKind::kNone);
 }
 
-TEST_CASE("Playing a song doesn't open the menus after it") {
+TEST_CASE("The queue screen locks the menus with no host, and while the host uses the remote") {
     Rig r;
+    r.Go("song_select_screen");
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK_FALSE(r.party.Settings().lock.lock);  // the host's own switch is as it was
+    CHECK(r.party.Lock(r.now).lock);
+    r.Login();
+    CHECK(r.Host("press", ",\"button\":\"down\"")["ok"].Bool());
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kNone);
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK(r.Host("clear")["ok"].Bool());
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+}
+
+TEST_CASE("The host takes the queue screen down and puts it up") {
+    Rig r;
+    const auto kind = [&] { return r.party.Screen(r.now).kind; };
+    r.Login();
     const std::string ann = r.Join("Ann");
-    r.Guest(ann, "add", ",\"song\":\"two\"");
-    r.Play("one");
-    r.party.PadPressed(true, r.now);
-    r.Go("coop_endgame_screen", true);
-    r.party.PadPressed(false, r.now);
-    r.Tick(13000);
-    CHECK(r.party.Screen(r.now).kind == ScreenKind::kBoard);
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK_FALSE(r.Guest(ann, "host_queue_screen", ",\"on\":false")["ok"].Bool());
+    r.Tick(15000);
+    auto s = r.Host("queue_screen", ",\"on\":false")["state"];
+    CHECK_FALSE(s["queue_screen"].Bool(true));
+    CHECK_FALSE(s["locked"].Bool(true));
+    CHECK(kind() == ScreenKind::kNone);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    // it stays down, and no song starts under whoever is in the menus
+    r.Tick(60000);
+    CHECK(r.Guest(ann, "add", ",\"song\":\"two\"")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kNone);
+    CHECK(r.game.greens == 0);
+    // back up, the wait is a whole one again
+    s = r.Host("queue_screen", ",\"on\":true")["state"];
+    CHECK(s["queue_screen"].Bool());
+    CHECK(s["locked"].Bool());
+    CHECK(kind() == ScreenKind::kBoard);
+    r.Tick(19000);
+    CHECK(r.game.greens == 0);
+    r.Tick(5000);
+    CHECK(r.game.greens == 1);
+    // only until a song plays
+    CHECK(r.Host("queue_screen", ",\"on\":false")["ok"].Bool());
+    r.Play("three");
+    CHECK_FALSE(r.Host("queue_screen", ",\"on\":true")["ok"].Bool());  // not over a song
+    r.Go("song_select_screen");
+    CHECK(kind() == ScreenKind::kBoard);
+    // up with nothing queued, too, or with the setting off
+    CHECK(r.Host("clear")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kNone);
+    CHECK(r.Host("set", ",\"board\":false")["ok"].Bool());
+    CHECK(r.Host("queue_screen", ",\"on\":true")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kBoard);
+    CHECK(r.party.Lock(r.now).lock);
+    // nowhere but the song list and the results
+    r.Go("main_hub_screen");
+    CHECK(kind() != ScreenKind::kBoard);
+    CHECK_FALSE(r.Host("queue_screen", ",\"on\":true")["ok"].Bool());
+}
+
+TEST_CASE("A song waits for the menu of the player who'd start it") {
+    Rig r;
+    r.view.band[0].place = {true, true, false, false, true};
+    r.view.band[0].slot = 2;
+    r.view.band[0].panel_top = 446;
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);
+    CHECK(r.party.Screen(r.now).waiting_for == "Player 1");
+    CHECK(r.party.Screen(r.now).panel_tops == std::array<int, 4>{0, 0, 446, 0});
+    r.Login();
+    CHECK_FALSE(r.Host("start")["ok"].Bool());
+    // another player in the band can start it
+    r.view.band[1].place = {true, true, false, false, false};
+    r.Tick(3000);
+    CHECK(r.game.greens == 1);
+    CHECK(r.party.Screen(r.now).waiting_for.empty());
 }
 
 TEST_CASE("The board says when the songs start") {

@@ -116,12 +116,11 @@ public:
     // what the game's screen shows of it (the address and Wi-Fi are the caller's)
     ScreenInfo Screen(Clock::time_point now) const;
 
-    // the host's lock, which the board over the menus holds too: nobody can
-    // see what they'd be pressing
+    // What the instruments may press. The queue screen locks the menus, also
+    // while it's aside for the host's remote. The host's own lock holds while
+    // the queue has a song, or is playing one: with none, the menus are how
+    // anyone plays. Neither does with the queue screen taken down by the host.
     LockRules Lock(Clock::time_point now) const;
-    // A button was pressed on a controller, `back` if Back was. Without the
-    // host's lock, Back opens the menus under the board.
-    void PadPressed(bool back, Clock::time_point now);
 
     const HostSettings& Settings() const { return settings_; }
     const Queue& TheQueue() const { return queue_; }
@@ -141,11 +140,16 @@ private:
     std::string HostCall(std::string_view what, const CallArgs& args, Clock::time_point now, int64_t unix_now);
     std::string GuestCall(std::string_view what, const CallArgs& args, int guest);
     std::string Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token);
-    std::string StateJson(const Caller& caller) const;
+    std::string StateJson(const Caller& caller, Clock::time_point now) const;
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
     std::string StartEntry(int entry, Clock::time_point now);
     void SetDifficulties(const CallArgs& args, int guest);
-    ScreenKind Showing(Clock::time_point now) const;
+    // `aside` false: as if the host weren't using the remote
+    ScreenKind Showing(Clock::time_point now, bool aside = true) const;
+    // where the queue screen can be: the song list and the results
+    bool BetweenSongs() const;
+    // the players whose open panels would take the button that starts a song
+    std::string PanelsInTheWay() const;
     // the song playing is nearly over
     bool Soon() const;
     // the entry whose players should be at their instruments; 0 for none
@@ -179,7 +183,8 @@ private:
     bool was_in_song_ = false;
     std::string last_screen_;
     std::string named_screen_;  // the last with a name: there's none between two
-    std::optional<Clock::time_point> menus_used_;  // by the host's remote, or past the board
+    std::optional<Clock::time_point> menus_used_;  // by the host's remote
+    std::optional<bool> queue_screen_;  // the host put it up or took it down, until the next song
     std::optional<Clock::time_point> results_since_;
     bool said_soon_ = false;  // the next players have been told, this song
     std::optional<Clock::time_point> auto_since_;  // a song has been waiting to start

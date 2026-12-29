@@ -30,6 +30,7 @@ struct BandPlace {
     bool joined = false;    // in the band
     bool choosing = false;  // their own panel is asking: a part, a difficulty, a profile
     bool can_back = false;  // red there goes back a step, not out of the song
+    bool menu = false;      // their own panel is open, whatever it shows
 };
 
 struct LockRules {
@@ -37,6 +38,9 @@ struct LockRules {
     bool players_join = true;    // Start joins the band at any time; held, it leaves
     bool players_pick = true;    // up, down and green reach the part select
     bool players_pause = false;  // Start pauses a song
+    // The queue screen is over the menus. Start opens a player's own panel, at
+    // its foot, and the panel takes everything while it's open.
+    bool queue_screen = false;
 };
 
 // what the game is to read of a controller's state

@@ -97,7 +97,7 @@
   <div id="offline" class="note bad" role="status" hidden></div>
   <form id="login" class="panel" hidden>
     <h1>Host PIN</h1>
-    <p class="muted">It's in band3's Settings, under Other Apps, Party queue. Press Escape in the game to open them. Signing in locks the menus: you work them from here.</p>
+    <p class="muted">It's in band3's Settings, under Other Apps, Party queue. Press Escape in the game to open them. Signing in locks the menus while songs are queued: you work them from here.</p>
     <div class="row">
       <input id="pin" class="grow" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Host PIN" required>
       <button>Sign in</button>
@@ -115,6 +115,7 @@
         <div class="row">
           <button id="pause" class="plain" type="button">Pause</button>
           <button id="library" class="plain" type="button">Go to the song list</button>
+          <button id="queue-screen" class="plain" type="button"></button>
         </div>
         <div class="row">
           <label for="volume" class="muted">Volume</label>
@@ -122,7 +123,7 @@
           <button id="mute" class="plain" type="button">Mute</button>
         </div>
         <label class="switch"><input id="lock" type="checkbox"><span><b>Lock the menus</b>
-          <span class="muted">Instruments only work for playing songs and choosing parts. The mouse still works.</span></span></label>
+          <span class="muted">While songs are queued, instruments only work for playing songs, choosing parts and each player's own menu.</span></span></label>
         <label class="switch"><input type="checkbox" data-set="no_fail"><span><b>No Fail</b>
           <span class="muted">Nobody fails and the song always finishes</span></span></label>
       </div>
@@ -185,8 +186,8 @@
         </div>
         <h2>On the game's screen</h2>
         <div class="panel">
-          <label class="switch"><input type="checkbox" data-set="board"><span>Show who's up next over the song list
-            <span class="muted">With a big code to scan. It also covers the results after a few seconds, and steps aside when you use the remote, Back on a controller or the PC's mouse.</span></span></label>
+          <label class="switch"><input type="checkbox" data-set="board"><span>Show the queue screen while songs are waiting
+            <span class="muted">It covers the song list, and the results after a few seconds. It steps aside while you use the remote.</span></span></label>
           <label class="field"><span>During songs, a code and the next song</span><select data-set="spot">
             <option value="1">Under the score</option><option value="2">Top left</option><option value="3">Top right</option>
             <option value="4">Bottom left</option><option value="5">Bottom right</option><option value="0">Off</option></select></label>
@@ -247,6 +248,7 @@ $("login").onsubmit = async (e) => {
 $("start").onclick = () => act("host_start");
 $("stop").onclick = () => act("host_stop");
 $("library").onclick = () => act("host_library");
+$("queue-screen").onclick = () => act("host_queue_screen", {on: !state.queue_screen});
 $("pause").onclick = () => act(state.game.paused ? "host_resume" : "host_pause");
 $("mute").onclick = () => act("host_mute", {on: !state.settings.muted});
 $("lock").onchange = () => act("host_set", {lock: $("lock").checked});
@@ -287,11 +289,13 @@ function drawGame() {
   $("pause").textContent = g.paused ? "Resume" : "Pause";
   $("pause").disabled = !g.in_song;
   $("library").disabled = g.in_song || g.screen === "song_select_screen" || p.busy;
+  $("queue-screen").textContent = state.queue_screen ? "Hide the queue screen" : "Show the queue screen";
+  $("queue-screen").disabled = !state.between_songs;
   $("mute").textContent = s.muted ? "Unmute" : "Mute";
   if (!sliding && document.activeElement !== $("volume")) $("volume").value = s.volume;
   $("lock").checked = s.lock;
   $("screen").textContent = "The game: " + where(g).toLowerCase() + (g.screen ? " (" + g.screen + ")" : "") + ". " +
-      (s.lock ? "The menus are locked." : "The menus aren't locked.");
+      (state.locked ? "The menus are locked." : "The menus aren't locked.");
 }
 
 // ---- the queue

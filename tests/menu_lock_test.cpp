@@ -128,6 +128,29 @@ TEST_CASE("Joining the band through the lock") {
     CHECK(Filter(in, Where::kPlaying, rules, out).buttons == 0);
 }
 
+TEST_CASE("The queue screen leaves players their own panels") {
+    const auto in = Everything();
+    LockRules rules;
+    rules.lock = rules.queue_screen = true;
+    // Start opens it
+    const auto closed = Filter(in, Where::kMenus, rules, {true, true, false, false, false});
+    CHECK(closed.buttons == input::xbox::kStart);
+    CHECK(closed.right_trigger == 0);
+    // and all of it works while it's open, but the guide button
+    const auto open = Filter(in, Where::kMenus, rules, {true, true, false, false, true});
+    CHECK(open.buttons == static_cast<uint16_t>(0xFFFF & ~0x0400));
+    CHECK(open.thumb_ly == in.thumb_ly);
+    // a profile prompt too, which is a choice as well
+    CHECK((Filter(in, Where::kMenus, rules, {true, true, true, false, true}).buttons & input::xbox::kButtonB) != 0);
+    // someone not in the band can only join
+    CHECK(Filter(in, Where::kMenus, rules, {true, false, false, false, false}).buttons == input::xbox::kStart);
+    CHECK(Filter(in, Where::kMenus, rules).buttons == 0);
+    // a song on its way: the part select's rules
+    CHECK((Filter(in, Where::kPartSelect, rules, {true, true, false, false, true}).buttons & input::xbox::kButtonB) == 0);
+    rules.queue_screen = false;
+    CHECK(Filter(in, Where::kMenus, rules, {true, true, false, false, true}).buttons == 0);
+}
+
 TEST_CASE("Holding Start leaves the band") {
     LeaveHold hold;
     auto now = LeaveHold::Clock::now();

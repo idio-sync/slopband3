@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -13,7 +14,7 @@ namespace band3::party_queue {
 
 enum class ScreenKind {
     kNone,
-    kBoard,   // the whole screen, over the song list and old results
+    kBoard,   // the queue screen: over the song list and old results
     kCorner,  // a code and the next song, beside the game
 };
 // where kCorner goes: under the score is clear of three highways and the vocals
@@ -31,14 +32,15 @@ struct ScreenNow {
     bool in_song = false;     // Party's: not at the results
     bool results = false;
     bool locked = false;       // the host has the menus
-    bool guests = false;       // someone's using the queue
+    bool queued = false;       // a song is waiting
+    std::optional<bool> forced;  // the host put the queue screen up, or took it down
     bool failed = false;       // starting a song did: the host needs to
     double results_s = 0;      // how long they've been up
-    double since_menus_s = 1e9;  // the last press of a menu button
+    double since_menus_s = 1e9;  // the host's last press of a menu button
 };
 // the results are the players' to look at first, for this long
 inline constexpr double kResultsFirst = 12;
-// someone's working the menus, for this long after a press
+// the host is working the menus, for this long after a press
 inline constexpr double kStepAside = 12;
 ScreenKind WhatToShow(const ScreenNow& now, const ScreenRules& rules);
 
@@ -60,7 +62,11 @@ struct ScreenInfo {
     std::string wifi, password;  // band3's own network, while phones can join it
     bool soon = false;           // the song playing is nearly over: the next players get ready
     bool can_join = false;       // Start joins the band, and held, leaves it
-    bool back_opens = false;     // Back on a controller opens the song list
+    bool over_scene = false;     // the song list is hidden: the menus' scene is behind
+    // The players' own open panels, from the left: how far down a 720 high screen
+    // each starts, 0 for a closed one
+    std::array<int, 4> panel_tops{};
+    std::string waiting_for;     // the song waits for these to close their panels
     std::optional<int> starts_s;  // the first song starts by itself in this long, 0 now
     std::vector<ScreenSong> next;
     int more = 0;  // songs after those

@@ -15,12 +15,6 @@ namespace band3::party_queue {
 // party.cpp, as the host's settings change
 void SetLockRules(const LockRules& rules);
 
-// what was pressed on the controllers themselves since the last call, locked or not
-struct PadPresses {
-    bool any = false;
-    bool back = false;
-};
-PadPresses TakePadPresses();
 // the host's remote; false when that player has no controller (0: the first)
 bool PressRemote(int player, uint16_t buttons);
 std::array<bool, Remote::kPlayers> ConnectedPads();

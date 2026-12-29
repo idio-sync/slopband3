@@ -149,6 +149,10 @@ std::string Party::Login(std::string_view pin, const std::string& client, Clock:
 std::string Party::StartEntry(int entry, Clock::time_point now) {
     const Entry* e = queue_.Get(entry);
     if (!e) return "That song isn't in the queue any more";
+    if (BetweenSongs()) {
+        if (const std::string who = PanelsInTheWay(); !who.empty()) return who + " has their menu open. It has to be closed first";
+    }
+    queue_screen_.reset();
     starting_ = entry;
     auto_done_ = true;
     auto_running_ = false;
@@ -212,7 +216,7 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
         error = GuestCall(what, args, caller.guest);
     }
     return std::string("{\"ok\":") + (error.empty() ? "true" : "false,\"error\":" + JsonString(error)) + extra +
-           ",\"state\":" + StateJson(caller) + "}";
+           ",\"state\":" + StateJson(caller, now) + "}";
 }
 
 // {"difficulty":{"guitar":"hard"}}, as they'd have it from now on
@@ -343,6 +347,15 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         pilot_.Start({}, now);
         return {};
     }
+    if (what == "queue_screen") {
+        if (!BetweenSongs()) return "Open the song list first";
+        queue_screen_ = args.Bool("on");
+        menus_used_.reset();
+        // the next song starts by itself again, after the whole wait
+        if (*queue_screen_) auto_done_ = false;
+        auto_since_.reset();
+        return {};
+    }
     if (what == "stop") {
         auto_done_ = true;
         pilot_.Cancel();
@@ -457,6 +470,7 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
             else queue_.Finish();
         }
         starting_ = 0;
+        queue_screen_.reset();
         pilot_.Cancel();
     }
     // over once the game is back at its song list or the main menu: until
@@ -514,13 +528,14 @@ void Party::AutoStart(bool in_song, bool between_songs, Clock::time_point now) {
         return;
     }
     const std::vector<int> order = queue_.Order();
-    if (order.empty()) {
+    // with the queue screen taken down, the menus are being used
+    if (order.empty() || queue_screen_ == false) {
         auto_since_.reset();
         return;
     }
     if (!auto_since_) auto_since_ = now;
     if (!settings_.auto_next || auto_done_ || pilot_.Busy() ||
-        now - *auto_since_ < std::chrono::seconds(settings_.auto_delay_s)) {
+        now - *auto_since_ < std::chrono::seconds(settings_.auto_delay_s) || !PanelsInTheWay().empty()) {
         return;
     }
     StartEntry(order.front(), now);
@@ -537,33 +552,45 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
 }
 
-ScreenKind Party::Showing(Clock::time_point now) const {
+bool Party::BetweenSongs() const {
+    return !was_in_song_ && (named_screen_ == "song_select_screen" || (results_since_ && Autopilot::AfterSong(named_screen_)));
+}
+
+std::string Party::PanelsInTheWay() const {
+    std::string out;
+    for (size_t i = 0; i < game_.band.size(); i++) {
+        const BandPlace& place = game_.band[i].place;
+        if (!place.known || !place.joined || (settings_.menu_player && settings_.menu_player != static_cast<int>(i) + 1)) continue;
+        // someone else can press it (party_band.h's PressingPads)
+        if (!place.menu) return {};
+        out += (out.empty() ? "Player " : ", player ") + std::to_string(i + 1);
+    }
+    return out;
+}
+
+ScreenKind Party::Showing(Clock::time_point now, bool aside) const {
     const auto seconds = [&](Clock::time_point from) { return std::chrono::duration<double>(now - from).count(); };
     ScreenNow s;
     s.screen = named_screen_;
     s.in_song = was_in_song_;
     s.results = !was_in_song_ && results_since_ && Autopilot::AfterSong(named_screen_);
     s.locked = settings_.lock.lock;
-    s.guests = !queue_.Guests().empty();
+    s.queued = !queue_.Order().empty();
+    s.forced = queue_screen_;
     s.failed = pilot_.Failed();
     if (results_since_) s.results_s = seconds(*results_since_);
-    if (menus_used_) s.since_menus_s = seconds(*menus_used_);
+    if (aside && menus_used_) s.since_menus_s = seconds(*menus_used_);
     return WhatToShow(s, settings_.screen);
 }
 
 LockRules Party::Lock(Clock::time_point now) const {
     LockRules rules = settings_.lock;
-    if (Showing(now) == ScreenKind::kBoard) rules.lock = true;
+    if (Showing(now, false) == ScreenKind::kBoard) {
+        rules.lock = rules.queue_screen = true;
+    } else if (queue_screen_ == false || (queue_.Order().empty() && !(was_in_song_ && queue_.Current()))) {
+        rules.lock = false;
+    }
     return rules;
-}
-
-void Party::PadPressed(bool back, Clock::time_point now) {
-    if (settings_.lock.lock || was_in_song_) return;
-    const bool open = menus_used_ && now - *menus_used_ < std::chrono::duration<double>(kStepAside);
-    if (!open && !(back && Showing(now) == ScreenKind::kBoard)) return;
-    menus_used_ = now;
-    // no song starts under someone choosing one
-    if (auto_since_) auto_since_ = now;
 }
 
 ScreenInfo Party::Screen(Clock::time_point now) const {
@@ -575,7 +602,10 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
     out.soon = Soon();
     const LockRules lock = Lock(now);
     out.can_join = lock.lock && lock.players_join;
-    out.back_opens = !settings_.lock.lock;
+    out.over_scene = named_screen_ == "song_select_screen";
+    for (const BandMember& m : game_.band) {
+        if (m.slot >= 0 && m.slot < static_cast<int>(out.panel_tops.size())) out.panel_tops[static_cast<size_t>(m.slot)] = m.panel_top;
+    }
     constexpr size_t kShown = 6;
     const std::vector<int> order = queue_.Order();
     if (!order.empty() && !was_in_song_) {
@@ -584,6 +614,7 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
         } else if (settings_.auto_next && !auto_done_ && auto_since_) {
             const std::chrono::duration<double> left = *auto_since_ + std::chrono::seconds(settings_.auto_delay_s) - now;
             out.starts_s = std::max(0, static_cast<int>(std::ceil(left.count())));
+            if (*out.starts_s == 0) out.waiting_for = PanelsInTheWay();
         }
     }
     // as the phones' waits() has it (web/party.js)
@@ -644,7 +675,7 @@ std::string Party::EntryState(const Entry& e, const Caller& caller, bool playing
     return out + "]}";
 }
 
-std::string Party::StateJson(const Caller& caller) const {
+std::string Party::StateJson(const Caller& caller, Clock::time_point now) const {
     const Rules& r = queue_.rules;
     std::string out = std::string("{\"host\":") + Bool(caller.host) + ",\"catalog\":" + std::to_string(catalog_version_);
     if (const Guest* me = queue_.Find(caller.guest)) {
@@ -692,6 +723,8 @@ std::string Party::StateJson(const Caller& caller) const {
     out += "]";
 
     if (caller.host) {
+        out += std::string(",\"queue_screen\":") + Bool(Showing(now, false) == ScreenKind::kBoard) + ",\"between_songs\":" + Bool(BetweenSongs()) +
+               ",\"locked\":" + Bool(Lock(now).lock);
         out += std::string(",\"settings\":{\"lock\":") + Bool(settings_.lock.lock) +
                ",\"players_pick\":" + Bool(settings_.lock.players_pick) +
                ",\"players_pause\":" + Bool(settings_.lock.players_pause) +

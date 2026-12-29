@@ -322,6 +322,7 @@ people without a phone and blocks guests.
 from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
 connected, and doesn't leave the main menu: open the song list first. The players still choose
 their parts and difficulty. Pressing a button on the Remote calls it off until the next song.
+It waits while the player who'd start it has their own menu open.
 **Start the next song by itself** on the host page turns it off, and the wait can be changed there.
 
 **Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
@@ -333,27 +334,34 @@ needs the page open: a locked phone shows nothing, so the game's screen says it 
 
 **Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
 band joins it, even during a song: its player chooses a part and a difficulty while the others
-keep playing. Holding Start for two seconds drops out. The host page lists the four players, with
+keep playing. Holding Start for two seconds drops out. On the queue screen (below), Start
+opens the player's own menu instead, which has **Drop Out**. The host page lists the four players, with
 a button to join or drop each, which also takes out one whose controller has died. The last player
 can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
 
 **No Fail** is on while the party queue is, until you turn it off on the host page. As with the
 game's own, those runs don't count as bests in Score history.
 
-**Locked menus.** Signing in as the host locks the menus. Instruments and pads then work during a
+**Locked menus.** Signing in as the host locks the menus while songs are queued. With an empty queue
+they work as usual. Locked, instruments and pads work during a
 song, except Start, and for joining, choosing a part and difficulty and dropping out, but nowhere else. **Remote** on the
-host page presses the menus' buttons instead, as any connected player. The mouse still works.
+host page presses the menus' buttons instead, as any connected player. The mouse still works, except on the queue screen.
 Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
 does too.
 
-**On the game's screen.** Once a guest has joined, or while the menus are locked, a board covers
+**The queue screen.** While a song is queued, the queue screen replaces
 the song list. It shows how long until the next song starts, the songs after it with about how
 long each will be, who plays what, which instruments are free, and a large QR code for the guests'
 page. It also covers the results 12 seconds after a song.
 
-While the board is up, instruments and pads can only join, drop out and choose a part. To see the
-song list, press Back on a controller (unless the menus are locked), press a button on the Remote,
-or move the mouse. The board returns 12 seconds after the last press. During a song there's a small code and the next
+The menus are locked while it's up, with a host signed in or not. The players' panels at the bottom
+still work: press Start to join, or to open your own menu for your profile, character and options.
+
+**Hide the queue screen** on the host page brings the song list back and unlocks it, and no queued song starts
+by itself meanwhile. **Show the queue screen** puts it up again, also with nothing queued. Either lasts
+until the next song. It also steps aside for 12 seconds after a button on the Remote.
+
+**During a song** there's a small code and the next
 song's title under the score; for the last 40 seconds it lists the next players instead, so they
 can get ready. The host page's Settings tab turns each off, moves the small one to
 a corner and sets its size.
