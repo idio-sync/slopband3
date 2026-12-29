@@ -724,9 +724,10 @@ REXCVAR_DEFINE_BOOL(gamepad_auto_strum, false, "Band3/Controllers",
     "Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is "
     "strummed, so the frets alone play the notes. The strum buttons still strum too");
 
-REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 20, "Band3/Controllers",
-    "How long gamepad_auto_strum waits after a fret before it strums, in ms, for the rest of a "
-    "chord's frets to come down. Raise it if chords are missed, lower it if fast notes are")
+REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 0, "Band3/Controllers",
+    "How long gamepad_auto_strum waits after a fret before it strums, in ms. 0, at once, suits "
+    "chords too: the game gives a strummed chord's frets time to come down. A delay makes the "
+    "notes late, and fast ones are missed")
     .range(0, 60);
 
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",

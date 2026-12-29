@@ -941,8 +941,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "gamepad_strum_delay_ms", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum delay", .widget = kIntSlider, .range = Range{0, 60, 1}, .unit = "ms",
      .shown_when = kWithAutoStrum,
-     .about = "Wait time for extra chord frets before strumming. Raise if chords drop; lower if "
-              "fast single notes drop."},
+     .about = "Wait time before strumming. Best at 0, for chords too: a delay makes fast notes "
+              "drop."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,
