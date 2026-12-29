@@ -153,6 +153,10 @@ class Band3App : public rex::app::TitleApp {
     from_ini("title.game_root", band3::ReadIniGameDataRoot());
     from_ini("app.user_root", band3::ReadIniString("user_data_root"));
     from_ini("app.cache_root", band3::ReadIniString("cache_root"));
+    // the folders with nothing set in band3.toml, the environment or the
+    // command line, which apply after this: the launcher's defaults
+    default_folders_ = {rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")),
+                        band3::sdk::UserRoot()};
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
     }
@@ -533,7 +537,8 @@ class Band3App : public rex::app::TitleApp {
         nullptr,
         band3::launcher::LauncherHost{
             .config_path = REX_PATHS().config_file.Get(),
-            .path_defaults = {game_data, startup_user_root_},
+            // not the folders in use: a save leaves out what's at its default
+            .path_defaults = default_folders_,
             .anchor = band3::IniAnchor(),
             .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")); },
             .user_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("app.user_root")); },
@@ -701,6 +706,8 @@ class Band3App : public rex::app::TitleApp {
   std::unique_ptr<band3::InGameUI> ingame_ui_;
   // the launcher while it's up, before the title starts (src/Launcher/)
   std::unique_ptr<band3::launcher::LauncherDialog> launcher_;
+  // the game data and user data folders with nothing set (OnConfigure)
+  band3::launcher::PathDefaults default_folders_;
   std::filesystem::path startup_user_root_;
   std::string startup_cache_root_;
 };
