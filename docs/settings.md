@@ -6,28 +6,61 @@
   an AMD Ryzen or a 2015 or newer AMD).
 - **Windows says a DLL is missing** (`MSVCP140.dll`, `VCRUNTIME140.dll`): install the
   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- **The launcher can't find the game, or says it's the disc's:** band3 needs Title Update 5's
-  or Rock Band 3 Deluxe's `default.xex`, with the `gen` folder holding the `main` and `patch`
-  ARKs. **Find Rock Band 3** in the launcher searches for it, and the launcher says what's
-  wrong with a folder it's pointed at, down to an ARK part (`main_xbox_3.ark`) that's missing
-  or only partly copied.
-- **It closes at start saying Rock Band 3 couldn't read a file:** the game folder is missing
-  files that the checks above don't cover. Extract the whole disc image again, then copy
-  Title Update 5's or Rock Band 3 Deluxe's files over it again.
+- **The launcher can't find the game, or says it needs a version:** see [Setting up the
+  game](#setting-up-the-game). The launcher says what's wrong with a copy it's pointed at, down
+  to an ARK part (`main_xbox_3.ark`) that's missing or only partly copied.
+- **It closes at start saying Rock Band 3 couldn't read a file:** the copy is damaged or
+  missing files in a way the launcher's checks don't cover. Copy the `.iso` or Games on Demand
+  copy again, or extract the whole disc again if you play from a folder. If the copy is on
+  another drive, check it's still connected.
 - **It crashes:** the next start says so and offers **Report on GitHub**. The `logs` folder
   beside band3 has the log and the crash report; attach them. If it happened with a frozen or
   wrong picture, try **Renderer** Emulated ([native renderer](native-renderer.md)).
 - **Anything else:** **Report a Bug** in the launcher or the [pause
   menu](#pause-menu-and-in-game-settings) opens a GitHub issue with your build filled in.
 
+## Setting up the game
+
+band3 plays your own Xbox 360 copy of Rock Band 3. The first time it starts, the launcher asks
+for two things; both can be changed later in Settings > Game, under **Game files**.
+
+**1. Your copy.** The launcher looks for one on this PC's drives, or you can pick it yourself:
+
+- **An `.iso`** of the disc.
+- **A Games on Demand copy**: its package, or the folder it's in (`45410914` or `00007000`).
+
+Either is played as it is: nothing is extracted, copied or changed, so it has to stay where it
+is. If it's on a removable drive, keep the drive connected while you play.
+
+If you've already extracted the disc, **Use an extracted folder** takes the folder with
+`default.xex` and `gen` in it.
+
+**2. The version.** band3 can't run the game as it was first sold on disc, so a disc copy needs
+one of these. The launcher skips this step when the copy already has one.
+
+- **Title Update 5**, the last official update. **Download** gets it (17 MB), or pick a zip or
+  folder you have, with `default.xex`, `gen/patch_xbox.hdr` and `gen/patch_xbox_0.ark`.
+- **Rock Band 3 Deluxe**, a mod by MiloHax. Download its Xbox 360 zip from [its releases
+  page](https://github.com/hmxmilohax/rock-band-3-deluxe/releases), then pick the zip in the
+  launcher; there's no need to unzip it. To update it, add the newer zip the same way. The one
+  before it is kept, so you can go back.
+
+This project isn't affiliated with or endorsed by MiloHax. If you use Deluxe with band3, don't go
+to them for help or support: report problems [here](https://github.com/idio-sync/slopband3/issues)
+instead.
+
+You can add both and switch between them with **Game version**. They're kept in `game_versions`
+in the [user data folder](#folders), so your copy is never written to. **Automatic** uses the
+copy's own version when band3 can run it, then Title Update 5, then Deluxe.
+
 ## The launcher
 
 The launcher is band3's setup screen, laid out like Rock Band 3's own menus. It opens in the
 game window before the game starts, with **Play**, **Settings**, **Music Videos**, **Test
 Controllers**, **Report a Bug** and **Quit**. A card beside the menu says whether Rock Band 3
-was found, which Rock Band 3 Deluxe it has, how many songs there are and which controllers are
-connected. If the game data folder doesn't hold the game, **Find Rock Band 3** comes first: it
-searches the PC's drives for it, and Play stays grayed out until it's found.
+was found, which version it plays, how many songs there are and which controllers are
+connected. If the game can't be played yet, **Set Up Rock Band 3** comes first ([Setting up the
+game](#setting-up-the-game)), and Play stays grayed out until it's done.
 
 **Controls:** the d-pad, left stick or arrow keys move, A (Enter) picks, B (Esc) goes back and
 Start (F5) plays. A guitar's frets and a kit's pads work as the face buttons. The mouse works
@@ -41,8 +74,8 @@ too: a click picks, a right click goes back. The bar along the bottom says what 
   read it.
 - **Music Videos** opens the [music videos](#music-videos) screen.
 
-**When it opens:** the first time band3 starts, when the game data folder doesn't look like Rock
-Band 3's, when Shift is held as band3 starts (Windows) or with `--launcher`, and after that only
+**When it opens:** the first time band3 starts, when the game isn't set up or its copy can't be
+found, when Shift is held as band3 starts (Windows) or with `--launcher`, and after that only
 if **Open launcher at startup** (Settings > Game) is on. It's off by default, so after the
 first Play band3 goes straight into the game. To get it back, do one of those. On a Steam Deck in
 Game Mode, add `--launcher` to band3's launch options in Steam for one start.
@@ -54,9 +87,9 @@ variable is shown locked.
 
 A few settings worth knowing about:
 
-- **Settings > Game** has the [folders](#folders), the [profile](#profiles) and, for nightly
-  builds, **Check for updates**: when it's on, the menu shows **Update now** while a newer
-  nightly is out. It downloads the nightly, installs it over the build you have and restarts
+- **Settings > Game** has the [game files](#setting-up-the-game), the [folders](#folders), the
+  [profile](#profiles) and, for nightly builds, **Check for updates**: when it's on, the menu
+  shows **Update now** while a newer nightly is out. It downloads the nightly, installs it over the build you have and restarts
   band3 on the menu; your settings, saves and game files aren't touched. Where band3 can't do
   that (for example, its folder can't be written to), the menu shows **Get update** instead,
   which opens the nightly's page on GitHub, and says why. After an update, **Go back to
@@ -292,8 +325,8 @@ place, the first of these wins:
 
 | Setting | Default | Holds |
 |---|---|---|
-| `game_data_root` | `assets` | the game's files; never written |
-| `user_data_root` | `Documents\band3` | saves, profiles and the `game` folder |
+| `game_data_root` | `assets` | your copy of the game: a folder, an `.iso` or a Games on Demand copy; never written |
+| `user_data_root` | `Documents\band3` | saves, profiles, added game versions and the `game` folder |
 | `cache_root` | `cache` in the user data folder | the shader cache |
 
 Set them on the launcher (Settings > Game), in `band3.toml` or in `band3_config.ini`. A relative path
@@ -628,11 +661,12 @@ projectM's own clock.
 ## Loose files (mods)
 
 As with RB3Enhanced, a file on disk replaces the same file in the ARK, so mods such as custom
-characters install without rebuilding the ARK. Put the file in the game data folder (`assets`,
-or `game_data_root`) at its path inside the ARK, with its Xbox name (`gen` folders and `_xbox`
+characters install without rebuilding the ARK. Put the file in the user data root's `game` folder
+([Folders](#folders)) at its path inside the ARK, with its Xbox name (`gen` folders and `_xbox`
 extensions). Files packaged for RB3Enhanced go in as they are, `(..)` folders included.
 
-- Files in the user data root's `game` folder ([Folders](#folders)) replace ARK files too.
+- If you play from an extracted folder, files in it replace ARK files too. An `.iso` or Games on
+  Demand copy is never changed, so mods for one go in the `game` folder.
 - So do files in `assets\imports` beside `band3.exe`, laid out like the `game` folder
   (`assets\imports\char\...`, `assets\imports\world\...`): a place for add-ons, such as converted
   Rock Band 1/2 or Guitar Hero content, that go with the install rather than the user data. When

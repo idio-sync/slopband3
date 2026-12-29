@@ -252,11 +252,13 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
             "  ffmpeg package); the log says which one band3 looks for if it's missing.",
         ]
     lines += [
-        "- Bring your own Rock Band 3 (Xbox 360): the Title Update 5 default.xex, or",
-        "  Rock Band 3 Deluxe's (the disc's won't run), and the gen folder with the",
-        "  main and patch ARK files. Put them in a folder named assets beside band3,",
-        "  or pick their folder with Find Rock Band 3 in the launcher, which opens on",
-        "  the first start. No game files are included.",
+        "- Bring your own Rock Band 3 (Xbox 360): an .iso or a Games on Demand copy,",
+        "  played as it is, or a folder you've extracted it to. The launcher, which",
+        "  opens on the first start, asks for it, then for the version to play:",
+        "  Title Update 5, which it can download, or Rock Band 3 Deluxe, which you",
+        "  download yourself. No game files are included.",
+        "- This project isn't affiliated with MiloHax, who make Rock Band 3 Deluxe.",
+        "  Please don't go to them for help with it here.",
         "",
         "Settings: the launcher, which "
         + ("holding Shift as band3 starts brings back" if windows

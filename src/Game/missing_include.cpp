@@ -10,17 +10,18 @@ std::string Message(std::string_view included, std::string_view including, std::
         text += including;
         text += " includes";
     }
-    text += ", so it can't go on.\n\nThe game data folder";
+    text += ", so it can't go on.\n\nYour copy of the game";
     if (!game_data.empty()) {
         text += " (";
         text += game_data;
         text += ")";
     }
     text +=
-        " is missing some of its files, as when an extraction or a copy stopped partway, or a "
-        "mod's files were only partly copied in. Extract the whole disc image into it again, then "
-        "copy Title Update 5's files or Rock Band 3 Deluxe's over it again.\n\nband3 will close "
-        "now. Its log says the same.";
+        " is missing some of its files, as when a copy or an extraction stopped partway, or a mod's "
+        "files were only partly copied in. If it's on another drive, check it's still connected. "
+        "Otherwise copy it again, or extract the whole disc again if you play from a folder. If you "
+        "added Title Update 5 or Rock Band 3 Deluxe, add it again under Settings > Game > Game "
+        "version in the launcher.\n\nband3 will close now. Its log says the same.";
     return text;
 }
 
