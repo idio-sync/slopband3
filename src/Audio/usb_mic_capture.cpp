@@ -236,13 +236,18 @@ public:
         if (slot < 0 || slot >= kSlots) return 0;
         // whole samples only
         out = out.first(out.size() & ~size_t{1});
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!running_) return 0;
-        if (tone_) return slot == 0 ? tone_->Read(out, Clock::now()) : 0;
+        std::lock_guard<std::mutex> reading(read_mutexes_[slot]);
+        SDL_AudioStream* stream = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!running_) return 0;
+            if (tone_) return slot == 0 ? tone_->Read(out, Clock::now()) : 0;
 
-        if (slots_[slot].pw) return pw::ReadMic(slot, out);
-        SDL_AudioStream* stream = slots_[slot].stream;
+            if (slots_[slot].pw) return pw::ReadMic(slot, out);
+            stream = slots_[slot].stream;
+        }
         if (!stream) return 0;
+        // may wait for SDL's audio thread (read_mutexes_)
         DropBacklog(stream);
         const int got = SDL_GetAudioStreamData(stream, out.data(), static_cast<int>(out.size()));
         return got > 0 ? static_cast<size_t>(got) : 0;
@@ -348,7 +353,11 @@ private:
             pw = std::exchange(slot.pw, false);
             slot.device = 0;
         }
-        if (stream) SDL_DestroyAudioStream(stream);
+        if (stream) {
+            // once a Read that took it before is done with it
+            std::lock_guard<std::mutex> reading(read_mutexes_[slot.index]);
+            SDL_DestroyAudioStream(stream);
+        }
         if (pw) pw::CloseMic(slot.index);
     }
 
@@ -588,6 +597,13 @@ private:
     // before mutex_. What a slot records and monitors changes only with both
     // held, so either is enough to read it.
     std::mutex devices_mutex_;
+    // Held while a slot's SDL recording is read, and to destroy it once it's out
+    // of the slot. SDL's audio thread holds the recording's own lock for its
+    // first buffer, about 20 ms with PipeWire, and a read waits for that; done
+    // with mutex_ held, it froze the game that long each time a silent
+    // microphone was reopened, every 30 s. Locked before mutex_, and never by
+    // the game thread; no other lock but mutex_ is taken with it held.
+    std::array<std::mutex, kSlots> read_mutexes_;
     // shared by the watcher, the game's mic threads and the game thread; held
     // only briefly
     std::mutex mutex_;
