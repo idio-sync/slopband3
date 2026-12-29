@@ -42,8 +42,9 @@ void SetParts(CatalogSong& song, const std::vector<std::pair<std::string, int32_
 // what the host set for the game, beside the queue's Rules
 struct HostSettings {
     LockRules lock;
-    // the next song starts by itself, this long after the results show
-    bool auto_next = false;
+    // the next song starts by itself, after this long at the results or the
+    // song list with one waiting
+    bool auto_next = true;
     int auto_delay_s = 20;
     // whose controller the menus' buttons are pressed as: 1-4, 0 the first connected
     int menu_player = 0;
@@ -115,6 +116,13 @@ public:
     // what the game's screen shows of it (the address and Wi-Fi are the caller's)
     ScreenInfo Screen(Clock::time_point now) const;
 
+    // the host's lock, which the board over the menus holds too: nobody can
+    // see what they'd be pressing
+    LockRules Lock(Clock::time_point now) const;
+    // A button was pressed on a controller, `back` if Back was. Without the
+    // host's lock, Back opens the menus under the board.
+    void PadPressed(bool back, Clock::time_point now);
+
     const HostSettings& Settings() const { return settings_; }
     const Queue& TheQueue() const { return queue_; }
     const Autopilot& ThePilot() const { return pilot_; }
@@ -137,11 +145,14 @@ private:
     std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
     std::string StartEntry(int entry, Clock::time_point now);
     void SetDifficulties(const CallArgs& args, int guest);
+    ScreenKind Showing(Clock::time_point now) const;
     // the song playing is nearly over
     bool Soon() const;
     // the entry whose players should be at their instruments; 0 for none
     int Up() const;
     void Follow(int64_t unix_now, Clock::time_point now);
+    // starts the next song by itself; `between_songs` at the results or the song list
+    void AutoStart(bool in_song, bool between_songs, Clock::time_point now);
     std::string Lineup(const Entry& entry) const;
     void Touch() { revision_++; }
 
@@ -168,10 +179,12 @@ private:
     bool was_in_song_ = false;
     std::string last_screen_;
     std::string named_screen_;  // the last with a name: there's none between two
-    std::optional<Clock::time_point> host_pressed_;
+    std::optional<Clock::time_point> menus_used_;  // by the host's remote, or past the board
     std::optional<Clock::time_point> results_since_;
     bool said_soon_ = false;  // the next players have been told, this song
-    bool auto_done_ = false;  // this results screen's automatic start was made or called off
+    std::optional<Clock::time_point> auto_since_;  // a song has been waiting to start
+    bool auto_done_ = false;     // its automatic start was made or called off
+    bool auto_running_ = false;  // the autopilot is on one
 };
 
 }  // namespace band3::party_queue

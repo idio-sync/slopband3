@@ -389,11 +389,13 @@ void Run(Runtime& rt) {
         }
         const std::string pin = HostPin(rt);
         const GameView view = View(url);
+        const PadPresses presses = TakePadPresses();
         {
             std::lock_guard lock(rt.mutex);
             rt.party.SetPin(pin);
             rt.party.Tick(view, rt.pilot, UnixNow(), now);
-            LockRules rules = rt.party.Settings().lock;
+            if (presses.any) rt.party.PadPressed(presses.back, now);
+            LockRules rules = rt.party.Lock(now);
             // no host's page to press the buttons from: never a hold
             if (!http::ListeningOn()) rules.lock = false;
             SetLockRules(rules);
@@ -451,9 +453,10 @@ void Stop() {
 std::string Api(std::string_view body, const std::string& client) {
     Runtime& rt = Rt();
     std::lock_guard lock(rt.mutex);
-    std::string reply = rt.party.Call(body, client, UnixNow(), Clock::now());
+    const auto now = Clock::now();
+    std::string reply = rt.party.Call(body, client, UnixNow(), now);
     // the lock follows the host's switch at once
-    LockRules rules = rt.party.Settings().lock;
+    LockRules rules = rt.party.Lock(now);
     if (!On()) rules.lock = false;
     SetLockRules(rules);
     return reply;

@@ -12,6 +12,7 @@ namespace {
 std::atomic<bool> g_lock{false}, g_join{true}, g_pick{true}, g_pause{false};
 // where the last read was, for FilterPad, which reads right after
 std::atomic<Where> g_where{Where::kMenus};
+std::atomic<bool> g_any_pressed{false}, g_back_pressed{false};
 
 struct Shared {
     std::mutex mutex;
@@ -28,6 +29,9 @@ struct Shared {
     };
     std::array<Applied, Remote::kPlayers> applied{};
     std::array<LeaveHold, Remote::kPlayers> holds{};
+    std::array<uint16_t, Remote::kPlayers> raw{};  // the buttons down at the last read
+    // Back went down while locked: the press that opens the menus isn't theirs
+    std::array<bool, Remote::kPlayers> back_hidden{};
 };
 
 Shared& State() {
@@ -51,6 +55,11 @@ void SetLockRules(const LockRules& rules) {
     g_lock.store(rules.lock, std::memory_order_relaxed);
 }
 
+PadPresses TakePadPresses() {
+    return {g_any_pressed.exchange(false, std::memory_order_relaxed),
+            g_back_pressed.exchange(false, std::memory_order_relaxed)};
+}
+
 bool PressRemote(int player, uint16_t buttons) {
     std::lock_guard lock(State().mutex);
     return State().remote.Press(player, buttons, Remote::Clock::now(), JoinedPads());
@@ -67,6 +76,20 @@ void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     Where where = Where::kMenus;
     BandPlace place;
     bool hidden = false;
+    bool back_hidden = false;
+    if (state) {
+        const uint16_t down = state->gamepad.buttons;
+        std::lock_guard lock(State().mutex);
+        const auto pressed = static_cast<uint16_t>(down & ~State().raw[user]);
+        State().raw[user] = down;
+        if (pressed) g_any_pressed.store(true, std::memory_order_relaxed);
+        if (pressed & input::xbox::kBack) {
+            g_back_pressed.store(true, std::memory_order_relaxed);
+            State().back_hidden[user] = rules.lock;
+        }
+        if (!(down & input::xbox::kBack)) State().back_hidden[user] = false;
+        back_hidden = State().back_hidden[user];
+    }
     if (rules.lock && state) {
         place = PlaceOf(user);
         const bool gameplay = song_pause::OnGameplayScreen(base);
@@ -87,6 +110,9 @@ void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
         }
         if (hidden) kept.buttons &= static_cast<uint16_t>(~input::xbox::kStart);
         input::StoreGamepad(kept, state->gamepad);
+    }
+    if (back_hidden && !rules.lock) {
+        state->gamepad.buttons = static_cast<uint16_t>(state->gamepad.buttons & ~input::xbox::kBack);
     }
     Shared& shared = State();
     std::lock_guard lock(shared.mutex);

@@ -1,5 +1,7 @@
 #include "party_api.h"
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <utility>
 #include "src/Net/http_request.h"
 #include "src/Net/json.h"
@@ -149,6 +151,7 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
     if (!e) return "That song isn't in the queue any more";
     starting_ = entry;
     auto_done_ = true;
+    auto_running_ = false;
     pilot_.Start(e->song.shortname, now);
     return {};
 }
@@ -349,7 +352,7 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         const auto button = RemoteButton(args.Text("button"));
         if (!button) return "No such button";
         // the host has taken over, and needs to see the menus
-        host_pressed_ = now;
+        menus_used_ = now;
         auto_done_ = true;
         pilot_.Cancel();
         return control_.Press(args.Int("player", settings_.menu_player), *button) ? std::string() : "That player's controller isn't connected";
@@ -477,21 +480,9 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
         last_screen_ = game_.screen;
     }
 
-    // the next song by itself
-    if (results && !in_song) {
-        if (!results_since_) {
-            results_since_ = now;
-            auto_done_ = false;
-        }
-        if (settings_.auto_next && !auto_done_ && !pilot_.Busy() &&
-            now - *results_since_ >= std::chrono::seconds(settings_.auto_delay_s)) {
-            auto_done_ = true;
-            const std::vector<int> order = queue_.Order();
-            if (!order.empty()) StartEntry(order.front(), now);
-        }
-    } else if (in_song) {
-        results_since_.reset();
-    }
+    if (in_song) results_since_.reset();
+    else if (results && !results_since_) results_since_ = now;
+    AutoStart(in_song, results || game_.screen == "song_select_screen", now);
     was_in_song_ = in_song;
     if (!Soon()) {
         said_soon_ = false;
@@ -507,6 +498,35 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
     }
 }
 
+void Party::AutoStart(bool in_song, bool between_songs, Clock::time_point now) {
+    if (auto_running_ && !pilot_.Busy()) {
+        auto_running_ = false;
+        // such as with no controller on yet: again after another wait
+        if (pilot_.Failed()) {
+            auto_done_ = false;
+            auto_since_ = now;
+        }
+    }
+    // a screen has no name on the way to the next
+    if (in_song || (!between_songs && !game_.screen.empty())) {
+        auto_since_.reset();
+        auto_done_ = false;
+        return;
+    }
+    const std::vector<int> order = queue_.Order();
+    if (order.empty()) {
+        auto_since_.reset();
+        return;
+    }
+    if (!auto_since_) auto_since_ = now;
+    if (!settings_.auto_next || auto_done_ || pilot_.Busy() ||
+        now - *auto_since_ < std::chrono::seconds(settings_.auto_delay_s)) {
+        return;
+    }
+    StartEntry(order.front(), now);
+    auto_running_ = true;
+}
+
 void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now, Clock::time_point now) {
     game_ = game;
     Follow(unix_now, now);
@@ -517,26 +537,58 @@ void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now,
     pilot_.Tick({game_.screen, game_.in_game}, pilot, now);
 }
 
-ScreenInfo Party::Screen(Clock::time_point now) const {
+ScreenKind Party::Showing(Clock::time_point now) const {
     const auto seconds = [&](Clock::time_point from) { return std::chrono::duration<double>(now - from).count(); };
     ScreenNow s;
     s.screen = named_screen_;
     s.in_song = was_in_song_;
     s.results = !was_in_song_ && results_since_ && Autopilot::AfterSong(named_screen_);
     s.locked = settings_.lock.lock;
+    s.guests = !queue_.Guests().empty();
     s.failed = pilot_.Failed();
     if (results_since_) s.results_s = seconds(*results_since_);
-    if (host_pressed_) s.since_host_s = seconds(*host_pressed_);
+    if (menus_used_) s.since_menus_s = seconds(*menus_used_);
+    return WhatToShow(s, settings_.screen);
+}
 
+LockRules Party::Lock(Clock::time_point now) const {
+    LockRules rules = settings_.lock;
+    if (Showing(now) == ScreenKind::kBoard) rules.lock = true;
+    return rules;
+}
+
+void Party::PadPressed(bool back, Clock::time_point now) {
+    if (settings_.lock.lock || was_in_song_) return;
+    const bool open = menus_used_ && now - *menus_used_ < std::chrono::duration<double>(kStepAside);
+    if (!open && !(back && Showing(now) == ScreenKind::kBoard)) return;
+    menus_used_ = now;
+    // no song starts under someone choosing one
+    if (auto_since_) auto_since_ = now;
+}
+
+ScreenInfo Party::Screen(Clock::time_point now) const {
     ScreenInfo out;
-    out.kind = WhatToShow(s, settings_.screen);
+    out.kind = Showing(now);
     out.spot = settings_.screen.spot;
     out.size = settings_.screen.size;
     if (out.kind == ScreenKind::kNone) return out;
     out.soon = Soon();
-    out.can_join = settings_.lock.lock && settings_.lock.players_join;
+    const LockRules lock = Lock(now);
+    out.can_join = lock.lock && lock.players_join;
+    out.back_opens = !settings_.lock.lock;
     constexpr size_t kShown = 6;
     const std::vector<int> order = queue_.Order();
+    if (!order.empty() && !was_in_song_) {
+        if (pilot_.Busy() && !pilot_.Song().empty()) {
+            out.starts_s = 0;
+        } else if (settings_.auto_next && !auto_done_ && auto_since_) {
+            const std::chrono::duration<double> left = *auto_since_ + std::chrono::seconds(settings_.auto_delay_s) - now;
+            out.starts_s = std::max(0, static_cast<int>(std::ceil(left.count())));
+        }
+    }
+    // as the phones' waits() has it (web/party.js)
+    constexpr int kBetweenS = 60, kUnknownS = 210;
+    int wait_s = out.starts_s.value_or(0);
     for (size_t n = 0; n < order.size() && n < kShown; n++) {
         const Entry& e = *queue_.Get(order[n]);
         ScreenSong song{e.song.title, e.song.artist, {}, {}};
@@ -553,6 +605,8 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
         const auto band = std::ranges::count_if(e.slots.begin(), e.slots.begin() + 4, [](const Slot& x) { return x.guest != 0; }) +
                           (e.slots[4].guest || e.slots[5].guest || e.slots[6].guest ? 1 : 0);
         if (band >= queue_.rules.max_players) song.free.clear();
+        song.wait_s = wait_s;
+        wait_s += (e.song.length_ms > 0 ? e.song.length_ms / 1000 : kUnknownS) + kBetweenS;
         out.next.push_back(std::move(song));
     }
     out.more = static_cast<int>(order.size() - out.next.size());
@@ -719,7 +773,7 @@ bool Party::Load(std::string_view text, bool same_party) {
     settings_.lock.players_join = s["players_join"].Bool(true);
     settings_.no_fail = s["no_fail"].Bool(true);
     settings_.keep_playing = s["keep_playing"].Bool(true);
-    settings_.auto_next = s["auto_next"].Bool();
+    settings_.auto_next = s["auto_next"].Bool(true);
     settings_.auto_delay_s = std::clamp(static_cast<int>(s["auto_delay"].Number(20)), 5, 300);
     settings_.menu_player = std::clamp(static_cast<int>(s["menu_player"].Number(0)), 0, 4);
     settings_.screen.board = s["board"].Bool(true);

@@ -52,6 +52,16 @@ def art(shortname):
             f'fill="hsl({hue} 45% 40%)"/><circle cx="7" cy="3" r="4" fill="hsl({hue + 40} 60% 60%)"/></svg>')
 
 
+def icons():
+    """A stand-in for the game's instrument icons, in the places its sheet has them."""
+    cells = {"B": (0, 0), "G": (1, 0), "D": (2, 0), "K": (3, 0), "V": (0, 2), "H": (2, 2)}
+    drawn = "".join(f'<circle cx="{x * 64 + 32}" cy="{y * 64 + 32}" r="28" stroke="#fff" stroke-width="4"/>'
+                    f'<text x="{x * 64 + 32}" y="{y * 64 + 43}" fill="#fff">{letter}</text>'
+                    for letter, (x, y) in cells.items())
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" font-family="sans-serif" '
+            f'font-size="32" text-anchor="middle">{drawn}</svg>')
+
+
 def handler(sim, url):
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, kind, body):
@@ -74,6 +84,8 @@ def handler(sim, url):
                 self.reply(200, "image/svg+xml", json.loads(sim.ask({"qr": url}))["svg"])
             elif path == "/album_art":
                 self.reply(200, "image/svg+xml", art(query.removeprefix("shortname=")))
+            elif path == "/game_asset/milo_texture":
+                self.reply(200, "image/svg+xml", icons())
             else:
                 self.reply(404, "text/plain", "Not Found")
 

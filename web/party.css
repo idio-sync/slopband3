@@ -1,7 +1,8 @@
 /* The party queue's pages (party.html, host.html, board.html), after Rock
    Band 3's menus as src/Launcher/ui/theme.h has them: its colours, its yellow
-   bar and its type. Always dark, as the game is. The pictures are drawn here,
-   none are the game's, and nothing comes from the internet. */
+   bar and its type. Always dark, as the game is. The instruments' icons
+   are the game's, read from it; the other pictures are drawn here. Nothing comes
+   from the internet. */
 :root {
   color-scheme: dark;
   --deep: #02041a; --navy: #050a2c; --page: #080d28; --box: #0a1030; --row: rgba(1, 3, 16, .62);
@@ -182,33 +183,26 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
   .chip.danger:nth-child(odd), .chip.more:nth-child(odd) { grid-column: 1 / -1; }
 }
 
-/* an instrument on a disc of its colour, as the game marks its players */
-.ico { flex: none; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: var(--c); color: #070a1c; --hole: var(--c); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
-.ico.guitar { --c: var(--green); } .ico.bass { --c: var(--red); } .ico.drums { --c: var(--yellow); }
-.ico.keys { --c: var(--blue); } .ico.vocals { --c: var(--orange); }
-.ico svg { display: block; width: 100%; height: 100%; fill: currentColor; stroke: none; }
-.ico .hole { fill: var(--hole); }
+/* an instrument: a cell of the game's icons, which party.js loads */
+.ico { flex: none; width: 32px; height: 32px; background: var(--icons, none) 0 0 / 400% 400% no-repeat; }
 .chip.part .ico { grid-area: icon; align-self: center; }
 @media (max-width: 380px) {
   .chip.part { grid-template-columns: 28px minmax(0, 1fr); column-gap: 7px; padding: 5px 5px 5px 6px; }
-  .chip.part .ico { width: 28px; height: 28px; padding: 4px; }
+  .chip.part .ico { width: 28px; height: 28px; }
   dialog .chip.part b { font-size: 14px; }
 }
-.chip.mine .ico, .chip[aria-pressed=true] .ico { background: #0b0e22; color: var(--c); --hole: #0b0e22; }
 
 /* how hard each part is: five dots, all red when it's impossible */
 .meters { display: flex; gap: 8px; margin-top: 8px; }
 .meter { width: 33px; }
-.meter .ico { display: block; width: 20px; height: 20px; padding: 0; margin: 0 auto 4px; border-radius: 0; background: none; box-shadow: none; color: var(--c); --hole: #050820; }
+.meter .ico { display: block; width: 24px; height: 24px; margin: 0 auto 4px; }
 .meter.none { opacity: .28; }
-.meter.none .ico { --c: #a3aabb; }
 .dots { display: flex; justify-content: center; gap: 2px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: #475079; }
 .dots i.on { background: var(--text); }
 .dots.devil i { background: #ff4a3d; }
 .song.pick:active .dots i { background: #8d8718; }
 .song.pick:active .dots i.on { background: var(--on-yellow); }
-.song.pick:active .ico { color: var(--on-yellow); --hole: var(--yellow); }
 
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .row > .grow { flex: 1; min-width: 0; }
@@ -247,7 +241,7 @@ dialog h2 { margin: 0 0 6px; font-size: 24px; color: var(--text); }
 dialog.up { width: 100vw; height: 100dvh; max-height: none; margin: 0; text-align: center; }
 dialog.up h2 { font-size: clamp(44px, 15vw, 84px); line-height: 1; margin: 5vh 0 3vh; color: var(--yellow); }
 dialog.up .grab { display: flex; justify-content: center; gap: 28px; margin-bottom: 3vh; font-size: 22px; font-weight: 600; }
-dialog.up .grab .ico { display: block; width: 104px; height: 104px; padding: 18px; margin: 0 auto 12px; }
+dialog.up .grab .ico { display: block; width: 104px; height: 104px; margin: 0 auto 12px; }
 dialog.up .title { font-size: 28px; }
 dialog.up .chips { text-align: left; }
 dialog h3 { font-size: 15px; line-height: 1.3; margin: 18px 0 10px; color: var(--yellow); text-transform: none; font-weight: 600; text-wrap: pretty; }

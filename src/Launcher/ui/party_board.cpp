@@ -70,6 +70,19 @@ std::string Address(const std::string& url) {
     return out;
 }
 
+// "0:14"
+std::string Clock(int seconds) {
+    const std::string s = std::to_string(seconds % 60);
+    return std::to_string(seconds / 60) + (s.size() < 2 ? ":0" : ":") + s;
+}
+
+std::string About(int seconds) {
+    const int minutes = std::max(1, (seconds + 30) / 60);
+    if (minutes < 60) return "about " + std::to_string(minutes) + " min";
+    return "about " + std::to_string(minutes / 60) + " h" +
+           (minutes % 60 ? " " + std::to_string(minutes % 60) + " min" : "");
+}
+
 void Centred(ImDrawList* dl, float centre, float y, const TextStyle& style, ImU32 tint, const std::string& text,
              float width) {
     const float w = std::min(TextWidth(style, text), width);
@@ -103,6 +116,9 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
             Centred(dl, centre, top, kPlain(18), color::kMuted, "Got an instrument? Press Start to join in.", side + Px(40));
             Centred(dl, centre, top + Px(23), kPlain(18), color::kMuted, "Hold Start to drop out.", side + Px(40));
         }
+        if (info.back_opens) {
+            Centred(dl, centre, y + side + Px(102), kPlain(18), color::kMuted, "Press Back for the song list.", side + Px(40));
+        }
         right = x - Px(kColumnGap);
     }
 
@@ -111,6 +127,10 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
     // nobody's playing while the board's up, so the first song's players are on
     const bool on = !info.next.empty() && !info.next[0].players.empty();
     PaintText(dl, At(left, y), kCaps(34), color::kYellow, on ? "You're up" : "Up next");
+    if (info.starts_s) {
+        const std::string when = *info.starts_s > 0 ? "Starts in " + Clock(*info.starts_s) : "Starting now";
+        PaintText(dl, At(right - TextWidth(kCaps(34), when), y), kCaps(34), color::kText, when);
+    }
     y += Px(54);
     if (info.next.empty()) {
         PaintText(dl, At(left, y), kCaps(44), color::kText, "The queue is empty", width);
@@ -133,7 +153,8 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         }
         PaintText(dl, At(left, y), kCaps(title), color::kText, song.title, width);
         y += Px(title * 1.12f);
-        std::string line = song.artist;
+        std::string line = first ? "" : About(song.wait_s);
+        if (!song.artist.empty()) line += (line.empty() ? "" : "   ") + song.artist;
         if (!song.free.empty()) line += (line.empty() ? "Free: " : "   Free: ") + song.free;
         PaintText(dl, At(left, y), kPlain(sub), color::kMuted, line, width);
         y += Px(sub * 1.2f);

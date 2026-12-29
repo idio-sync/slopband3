@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,14 +30,15 @@ struct ScreenNow {
     std::string_view screen;  // the last one with a name
     bool in_song = false;     // Party's: not at the results
     bool results = false;
-    bool locked = false;       // else the players need to see the menus
+    bool locked = false;       // the host has the menus
+    bool guests = false;       // someone's using the queue
     bool failed = false;       // starting a song did: the host needs to
     double results_s = 0;      // how long they've been up
-    double since_host_s = 1e9;  // the host's last press of a menu button
+    double since_menus_s = 1e9;  // the last press of a menu button
 };
 // the results are the players' to look at first, for this long
 inline constexpr double kResultsFirst = 12;
-// the host's working the menus, for this long after a press
+// someone's working the menus, for this long after a press
 inline constexpr double kStepAside = 12;
 ScreenKind WhatToShow(const ScreenNow& now, const ScreenRules& rules);
 
@@ -48,6 +50,7 @@ struct ScreenSong {
     std::string title, artist;
     std::vector<ScreenPlayer> players;
     std::string free;  // "bass, drums": parts nobody's on
+    int wait_s = 0;    // about how long until it, past the first song's own wait
 };
 struct ScreenInfo {
     ScreenKind kind = ScreenKind::kNone;
@@ -57,6 +60,8 @@ struct ScreenInfo {
     std::string wifi, password;  // band3's own network, while phones can join it
     bool soon = false;           // the song playing is nearly over: the next players get ready
     bool can_join = false;       // Start joins the band, and held, leaves it
+    bool back_opens = false;     // Back on a controller opens the song list
+    std::optional<int> starts_s;  // the first song starts by itself in this long, 0 now
     std::vector<ScreenSong> next;
     int more = 0;  // songs after those
 };

@@ -8,8 +8,8 @@ ScreenKind WhatToShow(const ScreenNow& now, const ScreenRules& rules) {
     // the players read these
     if (now.screen == "part_difficulty_screen") return ScreenKind::kNone;
     const bool library = now.screen == "song_select_screen";
-    const bool board = rules.board && now.locked && !now.failed && now.since_host_s >= kStepAside &&
-                       (library || (now.results && now.results_s >= kResultsFirst));
+    const bool board = rules.board && (now.locked || now.guests) && !now.failed &&
+                       now.since_menus_s >= kStepAside && (library || (now.results && now.results_s >= kResultsFirst));
     if (board) return ScreenKind::kBoard;
     // The song list has a code of its own (song_pick_qr.h), the corner could
     // cover a score at the results, and an unlocked menu is being used

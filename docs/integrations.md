@@ -316,8 +316,13 @@ taken. Each guest can have three songs waiting. All of it can be changed on the 
 
 **The host page** starts the next song (it leaves the results, finds the song and picks it),
 pauses, sets the volume and venue, reorders and removes songs, puts anyone on any instrument, adds
-people without a phone and blocks guests. **Start the next song by itself** does without you
-between songs.
+people without a phone and blocks guests.
+
+**Between songs** the next song starts by itself, 20 seconds after the results show. It also does
+from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
+connected, and doesn't leave the main menu: open the song list first. The players still choose
+their parts and difficulty. Pressing a button on the Remote calls it off until the next song.
+**Start the next song by itself** on the host page turns it off, and the wait can be changed there.
 
 **Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
 that instrument. It shows beside their name; they still choose it in the game before the song.
@@ -341,10 +346,14 @@ host page presses the menus' buttons instead, as any connected player. The mouse
 Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
 does too.
 
-**On the game's screen.** While the menus are locked, a board covers the song list: the next
-songs, who plays what, which instruments are free, and a large QR code for the guests' page. It
-also covers the results 12 seconds after a song, and gets out of the way for 12 seconds when you
-press a button on the Remote or move the mouse. During a song there's a small code and the next
+**On the game's screen.** Once a guest has joined, or while the menus are locked, a board covers
+the song list. It shows how long until the next song starts, the songs after it with about how
+long each will be, who plays what, which instruments are free, and a large QR code for the guests'
+page. It also covers the results 12 seconds after a song.
+
+While the board is up, instruments and pads can only join, drop out and choose a part. To see the
+song list, press Back on a controller (unless the menus are locked), press a button on the Remote,
+or move the mouse. The board returns 12 seconds after the last press. During a song there's a small code and the next
 song's title under the score; for the last 40 seconds it lists the next players instead, so they
 can get ready. The host page's Settings tab turns each off, moves the small one to
 a corner and sets its size.

@@ -29,7 +29,8 @@ struct Pretend : Party::Control, Autopilot::Game {
         banners.push_back(a + "|" + b + "|" + c);
     }
     Select SelectSong(const std::string&) override { return Select::kHighlighted; }
-    bool PressGreen() override { return ++greens; }
+    bool controller = true;
+    bool PressGreen() override { return controller && ++greens; }
 };
 
 CatalogSong Make(const std::string& name) {
@@ -216,13 +217,65 @@ TEST_CASE("The host starts the next song, and it can start by itself") {
     CHECK_FALSE(r.party.ThePilot().Busy());
 }
 
+TEST_CASE("The first song starts by itself from the song list, with no host") {
+    Rig r;
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);  // nothing asked for
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    // time for others to sign up, from when it was asked for
+    r.Tick(19000);
+    CHECK_FALSE(r.party.ThePilot().Busy());
+    r.Tick(5000);
+    CHECK(r.game.greens == 1);
+    r.Go("part_difficulty_screen");
+    r.Tick(60000);
+    CHECK(r.game.greens == 1);  // the players are choosing
+    r.Play("one");
+    REQUIRE(r.party.TheQueue().Current());
+    CHECK(r.party.TheQueue().Current()->song.shortname == "one");
+}
+
+TEST_CASE("A song starts by itself only between songs, and only when it's on") {
+    Rig r;
+    r.Login();
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Go("main_hub_screen");
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);
+    CHECK_FALSE(r.party.ThePilot().Failed());
+    CHECK(r.Host("set", ",\"auto_next\":false")["ok"].Bool());
+    r.Go("song_select_screen");
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);
+    // the remote on the way there doesn't call it off
+    r.Go("main_hub_screen");
+    CHECK(r.Host("set", ",\"auto_next\":true")["ok"].Bool());
+    CHECK(r.Host("press", ",\"button\":\"green\"")["ok"].Bool());
+    r.Tick();
+    r.Go("song_select_screen");
+    r.Tick(24000);
+    CHECK(r.game.greens == 1);
+}
+
+TEST_CASE("An automatic start that fails is tried again") {
+    Rig r;
+    r.game.controller = false;
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick(24000);
+    CHECK(r.party.ThePilot().Failed());
+    r.game.controller = true;
+    r.Tick(24000);
+    CHECK(r.game.greens == 1);
+}
+
 TEST_CASE("What the game's own screen shows") {
     Rig r;
-    const std::string ann = r.Join("Ann");
-    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\",\"vocals\"]")["ok"].Bool());
     r.Go("song_select_screen");
     const auto kind = [&] { return r.party.Screen(r.now).kind; };
-    CHECK(kind() == ScreenKind::kNone);  // unlocked: the players are choosing
+    CHECK(kind() == ScreenKind::kNone);  // nobody's using the queue
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\",\"vocals\"]")["ok"].Bool());
+    CHECK(kind() == ScreenKind::kBoard);
     r.Login();
     CHECK(kind() == ScreenKind::kBoard);
     const ScreenInfo info = r.party.Screen(r.now);
@@ -271,7 +324,7 @@ TEST_CASE("Kept over a restart") {
     r.Login();
     const std::string ann = r.Join("Ann");
     CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]")["ok"].Bool());
-    CHECK(r.Host("set", ",\"auto_next\":true,\"menu_player\":2,\"max_requests\":5")["ok"].Bool());
+    CHECK(r.Host("set", ",\"auto_next\":false,\"menu_player\":2,\"max_requests\":5")["ok"].Bool());
     const std::string saved = r.party.Save();
 
     Rig back;
@@ -287,7 +340,7 @@ TEST_CASE("Kept over a restart") {
     CHECK(later.party.Load(saved, false));
     CHECK(later.party.TheQueue().Size() == 0);
     CHECK(later.party.TheQueue().rules.max_requests == 5);
-    CHECK(later.party.Settings().auto_next);
+    CHECK_FALSE(later.party.Settings().auto_next);
     CHECK_FALSE(later.party.Settings().lock.lock);
     CHECK_FALSE(later.party.Load("{}", true));
     CHECK_FALSE(later.party.Load("", true));
@@ -364,6 +417,81 @@ TEST_CASE("The host puts players in the band and takes them out") {
     CHECK(r.Host("player_leave", ",\"player\":2")["ok"].Bool());
     CHECK(r.game.left == std::vector<int>{2});
     CHECK(r.Host("nothing")["state"]["band"].Items()[1]["joined"].Bool());
+}
+
+TEST_CASE("The board holds the menus, and Back opens them") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Go("song_select_screen");
+    const auto kind = [&] { return r.party.Screen(r.now).kind; };
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK_FALSE(r.party.Settings().lock.lock);  // the host's own switch is as it was
+    CHECK(r.party.Screen(r.now).back_opens);
+    r.party.PadPressed(false, r.now);
+    CHECK(kind() == ScreenKind::kBoard);
+    r.party.PadPressed(true, r.now);
+    CHECK(kind() == ScreenKind::kNone);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    // any button keeps them open, and no song starts meanwhile
+    for (int i = 0; i < 5; i++) {
+        r.Tick(8000);
+        r.party.PadPressed(false, r.now);
+        CHECK(kind() == ScreenKind::kNone);
+    }
+    CHECK(r.game.greens == 0);
+    r.Tick(13000);
+    CHECK(kind() == ScreenKind::kBoard);
+    r.Tick(12000);
+    CHECK(r.game.greens == 1);
+    // the host's lock is for the host to lift
+    r.Go("main_hub_screen");
+    r.Go("song_select_screen");
+    r.Login();
+    CHECK_FALSE(r.party.Screen(r.now).back_opens);
+    r.party.PadPressed(true, r.now);
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK(kind() == ScreenKind::kBoard);
+}
+
+TEST_CASE("Playing a song doesn't open the menus after it") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    r.Guest(ann, "add", ",\"song\":\"two\"");
+    r.Play("one");
+    r.party.PadPressed(true, r.now);
+    r.Go("coop_endgame_screen", true);
+    r.party.PadPressed(false, r.now);
+    r.Tick(13000);
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kBoard);
+}
+
+TEST_CASE("The board says when the songs start") {
+    Rig r;
+    const std::string ann = r.Join("Ann");
+    r.Guest(ann, "add", ",\"song\":\"one\"");
+    r.Guest(ann, "add", ",\"song\":\"two\"");
+    r.Guest(ann, "add", ",\"song\":\"three\"");
+    r.Tick(5000);
+    ScreenInfo info = r.party.Screen(r.now);
+    REQUIRE(info.starts_s);
+    CHECK(*info.starts_s >= 15);
+    CHECK(*info.starts_s <= 16);
+    // each song before it (200 s), and the minute between two
+    REQUIRE(info.next.size() == 3);
+    CHECK(info.next[1].wait_s == *info.starts_s + 260);
+    CHECK(info.next[2].wait_s == *info.starts_s + 520);
+    r.Tick(15500);
+    info = r.party.Screen(r.now);
+    REQUIRE(info.starts_s);
+    CHECK(*info.starts_s == 0);
+    // nothing starts by itself: no time to give
+    Rig off;
+    off.Login();
+    off.Host("set", ",\"auto_next\":false");
+    off.Guest(off.Join("Bo"), "add", ",\"song\":\"one\"");
+    off.Tick();
+    CHECK_FALSE(off.party.Screen(off.now).starts_s);
 }
 
 TEST_CASE("The next players are told as a song ends") {
