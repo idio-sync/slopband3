@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 #include "src/Content/save_import.h"
@@ -357,6 +358,71 @@ TEST_CASE("A start without playing makes no backup, and one after playing does")
     }
     CHECK(Stamps(root.path) == std::vector<std::string>{Stamp(1)});
     CHECK_FALSE(PlayAndStart(root.path, 14).folder.empty());
+    CHECK(Stamps(root.path) == std::vector<std::string>{Stamp(14), Stamp(1)});
+}
+
+namespace {
+
+// a save whose scores are all `score`, saved with `seed` as the game does
+std::vector<uint8_t> ScrambledSave(int32_t seed, uint8_t score, uint8_t fill = 0x33) {
+    std::vector<uint8_t> save = SaveBytes(kNewestRevision, fill);
+    for (int i = 0; i < 4; i++) save[kScoresAt + size_t(i)] = uint8_t(uint32_t(seed) >> (8 * i));
+    // the "minimal standard" generator, worked out the plain way
+    uint64_t state = uint64_t(seed);
+    for (size_t i = 0; i < kScoresBytes; i++) {
+        state = state * 16807 % 0x7FFFFFFF;
+        save[kScoresAt + 4 + i] = uint8_t(score ^ uint8_t(state));
+    }
+    return save;
+}
+
+}
+
+TEST_CASE("A save written again with nothing played holds the same, though its scores' bytes differ") {
+    const auto save = ScrambledSave(1, 7);
+    // the generator's first numbers from 1: 16807, 282475249, 1622650073
+    CHECK(save[kScoresAt + 4] == (7 ^ 0xA7));
+    CHECK(save[kScoresAt + 5] == (7 ^ 0xF1));
+    CHECK(save[kScoresAt + 6] == (7 ^ 0xD9));
+    const auto again = ScrambledSave(1234567890, 7);
+    CHECK(save != again);
+    CHECK(SameProgress(save, save));
+    CHECK(SameProgress(save, again));
+    // another score, the first or the last byte of them
+    for (const size_t at : {kScoresAt + 4, kScoresAt + 4 + kScoresBytes - 1}) {
+        auto played = again;
+        played[at] ^= 1;
+        CHECK_FALSE(SameProgress(save, played));
+    }
+    // anything else, right before the scores and right after
+    for (const size_t at : {size_t(4), kScoresAt - 1, kScoresAt + 4 + kScoresBytes, size_t(kNewestSaveBytes - 1)}) {
+        auto played = again;
+        played[at] ^= 1;
+        CHECK_FALSE(SameProgress(save, played));
+    }
+    // an older revision's scores are somewhere else
+    auto older_a = save, older_b = again;
+    older_a[0] = older_b[0] = 0x97;
+    CHECK_FALSE(SameProgress(older_a, older_b));
+    CHECK(SameProgress(older_a, older_a));
+    CHECK_FALSE(SameProgress(save, std::span(again).first(again.size() - 1)));
+    CHECK_FALSE(SameProgress(save, {}));
+}
+
+TEST_CASE("Starts that save again without playing push no backup out") {
+    TempRoot root("band3_save_backup_rewritten");
+    const fs::path file = root.path / kSdkPackage / "save.dat";
+    Write(file, ScrambledSave(1, 7));
+    CHECK_FALSE(Start(root.path, Stamp(1)).folder.empty());
+    for (int n = 2; n < 14; n++) {
+        Write(file, ScrambledSave(n * 1000, 7));
+        const StartBackup done = Start(root.path, Stamp(n));
+        CHECK(done.folder.empty());
+        CHECK(done.problem == "");
+    }
+    CHECK(Stamps(root.path) == std::vector<std::string>{Stamp(1)});
+    Write(file, ScrambledSave(99, 8));
+    CHECK_FALSE(Start(root.path, Stamp(14)).folder.empty());
     CHECK(Stamps(root.path) == std::vector<std::string>{Stamp(14), Stamp(1)});
 }
 

@@ -46,6 +46,11 @@ inline constexpr uint64_t kMaxSaveBytes = 16ull << 20;
 // everything a save can hold, and the game always writes that much. It loads a
 // shorter one without a word, the rest being whatever its buffer held.
 inline constexpr uint64_t kNewestSaveBytes = 4434217;
+// Where a save of kNewestRevision has the scores (SongStatusMgr), which
+// BandProfile::SaveFixed encrypts: a seed of 4 bytes, little-endian, picked at
+// random for every save, then kScoresBytes scrambled with it (Rand2).
+inline constexpr size_t kScoresAt = 2912547;
+inline constexpr size_t kScoresBytes = 1422136;
 // the automatic backups kept of each profile
 inline constexpr size_t kAutomaticKept = 10;
 
@@ -65,6 +70,11 @@ struct Inspection {
 Inspection Inspect(const std::filesystem::path& file);
 // the checks on a save.dat's own bytes: "" or why the game wouldn't read it
 std::string CheckSave(std::span<const uint8_t> save, uint32_t* revision = nullptr);
+// Whether two saves hold the same: the same bytes, or the same once the scores
+// are unscrambled. The game saves on its way to the main menu though nothing
+// was played, and the new seed changes all of the scores' bytes. False when it
+// can't be told (another revision or size, whose scores' place isn't known).
+bool SameProgress(std::span<const uint8_t> a, std::span<const uint8_t> b);
 
 // Staging. "" or why not, for each that can fail.
 

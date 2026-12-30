@@ -229,8 +229,9 @@ std::optional<StartBackup> BackUpSave(const fs::path& user_data, uint64_t xuid, 
     std::ranges::stable_sort(automatic, std::greater{}, [](const Backup* b) { return *b->automatic; });
     // starting without playing mustn't push the older saves out
     const auto has_save = [&](const std::vector<const Backup*>& list) {
-        return !list.empty() && list[0]->size == save->size() &&
-               ReadFile(list[0]->folder / kPackageName / kSaveFile, kMaxSaveBytes) == save;
+        if (list.empty() || list[0]->size != save->size()) return false;
+        const auto kept = ReadFile(list[0]->folder / kPackageName / kSaveFile, kMaxSaveBytes);
+        return kept && SameProgress(*kept, *save);
     };
     if (has_save(automatic) || has_save(own)) return out;
 
@@ -270,6 +271,27 @@ std::optional<StartBackup> BackUpSave(const fs::path& user_data, uint64_t xuid, 
     }
     return out;
 }
+
+// the game's Rand2 (rb3-xenon, src/system/math/Rand2.cpp), whose low bytes
+// scramble a save's scores
+class ScoreScrambler {
+public:
+    // from the seed in the save, little-endian
+    explicit ScoreScrambler(std::span<const uint8_t> seed)
+        : state_(int32_t(uint32_t(seed[0]) | uint32_t(seed[1]) << 8 | uint32_t(seed[2]) << 16 |
+                         uint32_t(seed[3]) << 24)) {
+        if (state_ == 0) state_ = 1;
+        if (state_ < 0) state_ = -state_;
+    }
+    uint8_t Next() {
+        state_ = (state_ % 127773) * 16807 - (state_ / 127773) * 2836;
+        if (state_ <= 0) state_ += 0x7FFFFFFF;
+        return uint8_t(state_);
+    }
+
+private:
+    int64_t state_;
+};
 
 // 2026-11-12_143005 as 2026-11-12 14:30:05 (a -2 after it stays)
 std::string When(const std::string& stamp) {
@@ -451,6 +473,26 @@ std::vector<uint8_t> SaveHeader() {
     h[0x142] = 0x09;
     h[0x143] = 0x14;
     return h;
+}
+
+bool SameProgress(std::span<const uint8_t> a, std::span<const uint8_t> b) {
+    if (std::ranges::equal(a, b)) return true;
+    if (a.size() != kNewestSaveBytes || b.size() != kNewestSaveBytes) return false;
+    uint32_t revision = 0;
+    if (!CheckSave(a, &revision).empty() || revision != kNewestRevision) return false;
+    constexpr size_t kSeedBytes = 4;
+    constexpr size_t kScoresEnd = kScoresAt + kSeedBytes + kScoresBytes;
+    static_assert(kScoresEnd < kNewestSaveBytes);
+    // all but the scores (the revision too)
+    if (!std::ranges::equal(a.first(kScoresAt), b.first(kScoresAt)) ||
+        !std::ranges::equal(a.subspan(kScoresEnd), b.subspan(kScoresEnd))) {
+        return false;
+    }
+    ScoreScrambler scramble_a(a.subspan(kScoresAt, kSeedBytes)), scramble_b(b.subspan(kScoresAt, kSeedBytes));
+    for (size_t i = kScoresAt + kSeedBytes; i < kScoresEnd; i++) {
+        if ((a[i] ^ scramble_a.Next()) != (b[i] ^ scramble_b.Next())) return false;
+    }
+    return true;
 }
 
 ApplyResult ApplyPending(const fs::path& user_data, std::string_view stamp) {
