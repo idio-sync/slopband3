@@ -1,6 +1,8 @@
 #pragma once
 // Adding a version of the game (src/Content/game_version.h) to band3 from
 // files the player has: a .zip, a folder or a default.xex with gen beside it.
+// Title Update 5 can also be the package an Xbox 360 downloads, zipped or not,
+// whose default.xexp goes on the disc's default.xex (src/Content/tu5_xex.h).
 //
 // In game_versions:
 //   tu5/, deluxe/       the version's three files, and version.toml
@@ -12,11 +14,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "src/Content/game_source.h"
 #include "src/Content/game_version.h"
 #include "src/Net/zip_reader.h"
 
@@ -31,6 +36,8 @@ struct VersionCandidate {
         uint64_t size = 0;
         std::filesystem::path path;  // from a folder
         zip::Entry entry;            // from a zip
+        // out of an Xbox 360's package, or made for it; the others unused then
+        std::shared_ptr<const std::vector<uint8_t>> bytes{};
     };
     std::string from;           // what the player picked, by name alone
     std::filesystem::path zip;  // empty when they're in a folder
@@ -44,9 +51,25 @@ struct VersionCandidate {
     std::string error;
 };
 
+// what an Xbox 360's own Title Update 5 needs, to become a whole default.xex
+struct UpdateBase {
+    std::shared_ptr<const GameSource> copy;  // the player's copy, whose default.xex it goes on; may be null
+    // MakeTu5Xex (src/Content/tu5_xex.h)
+    std::function<std::string(std::span<const uint8_t> disc_xex, std::span<const uint8_t> xexp,
+                              std::vector<uint8_t>& xex)>
+        make_xex;
+};
+
 // Looks through what the player picked, also one folder down. Which version
 // it is comes from the files, not from what the player said.
-VersionCandidate InspectVersion(const std::filesystem::path& picked);
+VersionCandidate InspectVersion(const std::filesystem::path& picked, const UpdateBase& base = {});
+
+// Rock Band 3's update packages in a folder, named as an Xbox 360 names them
+// ("tu00000001_00000000"), by name
+std::vector<std::filesystem::path> TitleUpdatesIn(const std::filesystem::path& folder);
+// whether there's one where a console keeps it in here: 45410914/000B0000, or
+// from a folder inside that
+bool HoldsTitleUpdate(const std::filesystem::path& folder);
 
 // whether band3 was built from or tried with a Deluxe default.xex with this CRC-32
 bool IsKnownDeluxeXex(uint32_t crc32);

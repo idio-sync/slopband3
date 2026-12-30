@@ -22,7 +22,8 @@ bool HoldsGame(const std::filesystem::path& folder);
 // the folder is a Games on Demand copy of Rock Band 3: named for its title,
 // with the game's package in it (not just its DLC)
 bool HoldsGamesOnDemand(const std::filesystem::path& folder);
-// the folder holds a game version's files: default.xex and gen/patch_xbox.hdr
+// the folder holds a game version's files: default.xex and gen/patch_xbox.hdr,
+// or Title Update 5 where an Xbox 360 keeps it
 bool HoldsVersion(const std::filesystem::path& folder);
 
 struct SearchLimits {

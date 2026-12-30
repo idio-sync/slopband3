@@ -68,7 +68,9 @@ If you've already extracted the disc, **Use an extracted folder** takes the fold
 one of these. The launcher skips this step when the copy already has one.
 
 - **Title Update 5**, the last official update. **Download** gets it (17 MB), or pick a zip or
-  folder you have, with `default.xex`, `gen/patch_xbox.hdr` and `gen/patch_xbox_0.ark`.
+  folder you have, with `default.xex`, `gen/patch_xbox.hdr` and `gen/patch_xbox_0.ark`. The update
+  as an Xbox 360 downloads it (`tu00000001_00000000`, zipped or not) works too, as long as your copy
+  has the original disc's `default.xex`.
 - **Rock Band 3 Deluxe**, a mod by MiloHax. Download its Xbox 360 zip from [its releases
   page](https://github.com/hmxmilohax/rock-band-3-deluxe/releases), then pick the zip in the
   launcher; there's no need to unzip it. To update it, add the newer zip the same way. The one

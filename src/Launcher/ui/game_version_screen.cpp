@@ -4,7 +4,9 @@
 #include <utility>
 #include <SDL3/SDL_misc.h>
 #include <rex/logging/logger.h>
+#include "src/Content/game_copy.h"
 #include "src/Content/game_version.h"
+#include "src/Content/tu5_xex.h"
 #include "src/Launcher/launcher_style.h"
 #include "src/Launcher/setup_facts.h"
 #include "src/Net/tu5_download.h"
@@ -109,7 +111,9 @@ void GameVersionScreen::PickFiles(GameVersion version) {
 }
 
 std::string GameVersionScreen::UseFiles(const fs::path& picked) {
-    const VersionCandidate candidate = content::InspectVersion(picked);
+    const fs::path root = host_.game_data_root ? host_.game_data_root() : fs::path();
+    const VersionCandidate candidate =
+        content::InspectVersion(picked, {content::OpenGameCopy(root).files, content::MakeTu5Xex});
     if (!candidate.error.empty()) return candidate.error;
     picking_ = false;
     input_.Show();

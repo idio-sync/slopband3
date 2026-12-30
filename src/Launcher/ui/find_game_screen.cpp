@@ -5,6 +5,7 @@
 #include <thread>
 #include <SDL3/SDL_filesystem.h>
 #include "src/sdk_compat/filesystem.h"
+#include "src/Content/version_install.h"
 #include "src/Launcher/game_search.h"
 #include "src/Launcher/launcher_style.h"
 #include "hub_model.h"
@@ -147,7 +148,13 @@ void FindGameScreen::Open(std::optional<fs::path> folder) {
                             {.label = name, .value = version ? "Zip" : kImage, .on = version || NamedLikeRockBand3(file)},
                             std::move(file)});
     }
-    if (version) return;
+    if (version) {
+        for (fs::path& file : content::TitleUpdatesIn(*folder_)) {
+            const std::string name = rex::string::PathToUTF8(file.filename());
+            listing_.push_back({Item::kUse, Found(name, "Title update"), std::move(file)});
+        }
+        return;
+    }
     for (fs::path& file : ListPacked(*folder_)) {
         listing_.push_back({Item::kPacked,
                             {.label = rex::string::PathToUTF8(file.filename()), .value = kUnzip},
