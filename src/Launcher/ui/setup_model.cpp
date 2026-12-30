@@ -1,6 +1,7 @@
 #include "setup_model.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
 namespace band3::launcher::ui {
 
@@ -87,6 +88,43 @@ std::vector<std::string> DeluxeNotice() {
     return {"This project isn't affiliated with or endorsed by MiloHax, who make Rock Band 3 Deluxe.",
             "If you use Deluxe with this recomp, please don't go to them for help, support or bug reports. "
             "Report problems to this project instead."};
+}
+
+std::string DeluxeCommit(const VersionFacts& facts) {
+    if (facts.deluxe) return facts.deluxe->commit;
+    return facts.own == GameVersion::kDeluxe ? facts.own_commit : "";
+}
+
+std::string DeluxeAge(int days) {
+    const auto count = [](int n, const char* what) {
+        return std::to_string(n) + " " + what + (n == 1 ? "" : "s");
+    };
+    if (days < 1) return "less than a day";
+    if (days < 21) return count(days, "day");
+    if (days < 120) return count(days / 7, "week");
+    if (days < 730) return count(int(days / 30.44), "month");
+    return count(int(days / 365.25), "year");
+}
+
+std::string DeluxeCardText(const update::DeluxeNews& news) {
+    std::string age = DeluxeAge(news.Days());
+    if (age.front() == 'l') age.front() = 'L';
+    return age + " out of date. The latest is r" + std::to_string(news.revision) + ".";
+}
+
+std::string DeluxeNewsText(const update::DeluxeNews& news) {
+    const bool years = news.own_date.substr(0, 4) != news.date.substr(0, 4);
+    // "2026-10-12" as "Oct 12", or "Oct 12, 2026" when the player's is from another year
+    const auto day = [&](const std::string& date) {
+        constexpr const char* kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        const int month = std::clamp(std::atoi(date.substr(5, 2).c_str()), 1, 12);
+        return std::string(kMonths[month - 1]) + " " + std::to_string(std::atoi(date.substr(8, 2).c_str())) +
+               (years ? ", " + date.substr(0, 4) : "");
+    };
+    return "Your Deluxe is " + DeluxeAge(news.Days()) + " out of date. The latest is r" +
+           std::to_string(news.revision) + " from " + day(news.date) + ", with " + std::to_string(news.changes) +
+           (news.changes == 1 ? " change" : " changes") + " since yours.";
 }
 
 std::string_view PlayWithName(PlayWith with) {

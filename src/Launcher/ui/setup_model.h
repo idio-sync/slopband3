@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/Content/game_version.h"
+#include "src/Net/deluxe_news.h"
 
 // Setting the game up, apart from drawing it: which version a copy of the game
 // needs once it's picked, what the Game version screen offers, and what the
@@ -32,6 +33,7 @@ struct VersionFacts {
     struct Added {
         std::string build;    // Deluxe's "r1799"
         std::string problem;  // why it can't be used; empty when it can
+        std::string commit{};  // Deluxe's, to look for a newer one by
     };
     std::optional<Added> tu5, deluxe;
     // the Deluxe kept from before the last one added
@@ -39,6 +41,7 @@ struct VersionFacts {
     // what the copy's own files are, when band3 can run them
     std::optional<content::GameVersion> own;
     std::string own_build;
+    std::string own_commit;
     // the copy has the original disc's default.xex: the smaller download will do
     bool disc_xex = false;
     // the version the game would start with, and whether it's the copy's own
@@ -81,6 +84,20 @@ std::vector<std::string> DeluxeNotice();
 
 inline constexpr std::string_view kDeluxePage = "https://github.com/hmxmilohax/rock-band-3-deluxe/releases";
 inline constexpr std::string_view kDeluxeFile = "RB3DX-Xbox.zip";
+
+// the Deluxe there is, added or the copy's own, by its commit; "" for none
+std::string DeluxeCommit(const VersionFacts& facts);
+// from this many days behind, a newer Deluxe is shown in a colour: it has a new
+// build most weeks, so one that's a little behind is as it should be
+inline constexpr int kDeluxeOldDays = 30;
+// how far apart two Deluxes are: "15 days", "11 weeks", "5 months"
+std::string DeluxeAge(int days);
+// a newer one on the hub's card, under the version: "11 weeks out of date. The
+// latest is r1815."
+std::string DeluxeCardText(const update::DeluxeNews& news);
+// and on the Game version screen: "Your Deluxe is 11 weeks out of date. The
+// latest is r1815 from Dec 29, with 181 changes since yours."
+std::string DeluxeNewsText(const update::DeluxeNews& news);
 
 // a file's size: "7.3 GB"; "" when it's not known
 std::string SizeText(uint64_t bytes);

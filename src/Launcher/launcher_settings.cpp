@@ -438,8 +438,8 @@ constexpr Setting kSettings[] = {
               "when you press Play."},
     {.cvar = "update_check", .category = kGame, .section = "Startup",
      .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
-     .about = "Checks GitHub at startup for newer nightly builds and offers to update in place. "
-              "Nothing downloads until you confirm. Only applies to nightly builds."},
+     .about = "Checks GitHub at startup for a newer band3 (nightly builds only), which it offers to install, "
+              "and tells you when your Rock Band 3 Deluxe is out of date. Nothing downloads until you confirm."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip splash screens", .widget = kCheckbox,
      .about = "Skips startup logos and goes straight to the title screen once loaded."},

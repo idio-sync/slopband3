@@ -163,6 +163,23 @@ TEST_CASE("Deluxe's version is read from its dx_version file") {
     CHECK_FALSE(DeluxeVersion(torn));
 }
 
+TEST_CASE("Deluxe's commit is read from beside its version") {
+    using band3::content::DeluxeBuildOf;
+    const auto commit = [](const std::string& version) {
+        const auto build = DeluxeBuildOf(Dtb("rb3dx_version", version));
+        REQUIRE(build);
+        CHECK(build->version == "r1736");
+        return build->commit;
+    };
+    CHECK(commit("r1736+84a0b08") == "84a0b08");
+    CHECK(commit("r1736") == "");
+    CHECK(commit("r1736+") == "");
+    // built from changed files, or nothing GitHub could be asked about
+    CHECK(commit("r1736+84a0b08-dirty") == "");
+    CHECK(commit("r1736+../../x") == "");
+    CHECK(commit("r1736+abc") == "");
+}
+
 TEST_CASE("the last song played is the history's last line that reads") {
     const std::string tail =
         "{\"v\":1,\"t\":100,\"shortname\":\"a\",\"song_id\":1,\"title\":\"First\",\"artist\":\"One\","

@@ -304,9 +304,10 @@ REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
     "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "
-    "(which downloads it, installs it over this build and restarts band3) when there is one: "
-    "on, off, or ask, which the launcher asks once. Only the nightly builds check; nothing is "
-    "downloaded until Update now is picked")
+    "(which downloads it, installs it over this build and restarts band3) when there is one, "
+    "and whether a newer Rock Band 3 Deluxe is out than the one there is, and by how much: "
+    "on, off, or ask, which the launcher asks once. Only the nightly builds check for band3's; "
+    "nothing is downloaded until Update now is picked, and Deluxe never is")
     .allowed({"ask", "on", "off"});
 
 // Band3/Graphics

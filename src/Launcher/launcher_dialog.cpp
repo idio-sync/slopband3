@@ -18,6 +18,7 @@
 #include "src/Input/instruments.h"
 #include "src/Input/player_slots.h"
 #include "src/Net/update_apply.h"
+#include "src/Net/deluxe_check.h"
 #include "src/Net/update_check.h"
 #include "src/Net/update_download.h"
 #include "src/Net/update_notice.h"
@@ -148,6 +149,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                         },
                     .user_data_root = [] { return UserDataRoot(); },
                     .update = [this] { return UpdateForHub(); },
+                    .newer_deluxe = [this](std::string_view commit) { return NewerDeluxe(commit); },
                 });
     screen_ = std::make_unique<ui::SettingsScreen>(
         model_, *skin_,
@@ -185,6 +187,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .choose = [this](const std::string& version) { return UseVersion(version); },
                     .back = [this] { Back(View::kGameVersion); },
                     .back_label = [this] { return BackLabel(View::kGameVersion); },
+                    .newer_deluxe = [this](std::string_view commit) { return NewerDeluxe(commit); },
                     .steps = [this] { return Steps(View::kGameVersion); },
                 });
     play_with_ = std::make_unique<ui::PlayWithScreen>(
@@ -629,14 +632,20 @@ void LauncherDialog::RestartInstalled(bool from_settings) {
 
 void LauncherDialog::StartUpdateCheck(bool may_ask) {
     // a test run asks nothing of GitHub, and has no one to answer the box
-    if (!update::Checks() || REXCVAR_GET(test_port) != 0) return;
+    if (REXCVAR_GET(test_port) != 0) return;
     const std::string choice = model_.Value("update_check");
     if (choice == "on") update::Start();
-    if (choice != "ask" || !may_ask) return;
+    const bool deluxe = !hub_->DeluxeCommit().empty();
+    if (choice != "ask" || !may_ask || !(update::Checks() || deluxe)) return;
+    // a build that isn't a nightly looks for a newer Deluxe alone
     hub_->ShowBox(ui::Box{
         .title = "Check for updates?",
-        .lines = {"band3 can ask GitHub for a newer nightly each time the launcher opens, and "
-                  "offer Update now here when there is one. Nothing is downloaded until you pick it.",
+        .lines = {update::Checks()
+                      ? "band3 can ask GitHub for a newer nightly each time the launcher opens, and "
+                        "offer Update now here when there is one. Nothing is downloaded until you pick it. "
+                        "If you use Rock Band 3 Deluxe, it also says when yours is out of date."
+                      : "band3 can ask GitHub each time the launcher opens whether your Rock Band 3 Deluxe is "
+                        "out of date, and say so here. Nothing is downloaded.",
                   "You can change this in Settings > Game."},
         .options = {"Check for updates", "Don't check"},
         .cancel = 1,
@@ -645,6 +654,11 @@ void LauncherDialog::StartUpdateCheck(bool may_ask) {
             Save();
             if (choice == 0) update::Start();
         }});
+}
+
+std::optional<update::DeluxeNews> LauncherDialog::NewerDeluxe(std::string_view commit) const {
+    if (REXCVAR_GET(test_port) != 0 || model_.Value("update_check") != "on") return std::nullopt;
+    return update::NewerDeluxe(commit);
 }
 
 bool LauncherDialog::HasUnsavedChanges() const { return model_.HasUnsavedChanges(); }
@@ -985,6 +999,12 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             if (ask_updates_later_ && view_ == View::kHub && !hub_->CurrentBox()) {
                 ask_updates_later_ = false;
                 if (model_.Value("update_check") == "ask") StartUpdateCheck(true);
+            }
+            // the nightlies asked as the launcher opened; another build has
+            // something to ask about once the card has found a Deluxe
+            if (!update::Checks() && view_ == View::kHub && !hub_->CurrentBox() &&
+                model_.Value("update_check") == "ask") {
+                StartUpdateCheck(true);
             }
             const std::vector<NavPad>& pads = device_panel_.NavPads();
             switch (view_) {

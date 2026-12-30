@@ -47,8 +47,12 @@ ui::VersionFacts ReadVersionFacts(const fs::path& root, const content::VersionSe
     const auto added = [&](GameVersion version) -> std::optional<ui::VersionFacts::Added> {
         const auto found = content::FindAdded(settings.folder, version);
         if (!found) return std::nullopt;
-        return ui::VersionFacts::Added{.build = content::ReadVersionNote(found->folder).build,
-                                       .problem = found->problem};
+        ui::VersionFacts::Added out{.build = content::ReadVersionNote(found->folder).build,
+                                    .problem = found->problem};
+        if (version == GameVersion::kDeluxe) {
+            if (auto build = content::DeluxeBuildIn(content::FolderSource(found->folder))) out.commit = build->commit;
+        }
+        return out;
     };
     out.tu5 = added(GameVersion::kTu5);
     out.deluxe = added(GameVersion::kDeluxe);
@@ -58,7 +62,11 @@ ui::VersionFacts ReadVersionFacts(const fs::path& root, const content::VersionSe
     const content::Game game = content::OpenGame(root, settings);
     out.own = content::VersionOf(game.copy.files);
     out.disc_xex = content::HasDiscXex(*game.copy.files);
-    if (out.own == GameVersion::kDeluxe) out.own_build = content::DeluxeVersionIn(game.copy.files).value_or("");
+    if (out.own == GameVersion::kDeluxe) {
+        const auto build = content::DeluxeBuildIn(game.copy.files).value_or(content::DeluxeBuild{});
+        out.own_build = build.version;
+        out.own_commit = build.commit;
+    }
     if (game.added) {
         out.in_use = game.added->version;
     } else if (!game.missing) {

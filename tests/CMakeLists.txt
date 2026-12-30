@@ -193,6 +193,7 @@ add_executable(band3_tests
     song_mix_test.cpp
     scrobble_test.cpp
     update_release_test.cpp
+    deluxe_news_test.cpp
     update_install_test.cpp
     sha256_test.cpp
     zip_reader_test.cpp
@@ -447,6 +448,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/scrobble_protocol.cpp
     ${BAND3_ROOT}/src/Net/song_requests_protocol.cpp
     ${BAND3_ROOT}/src/Net/update_release.cpp
+    ${BAND3_ROOT}/src/Net/deluxe_news.cpp
     ${BAND3_ROOT}/src/Net/update_install.cpp
     ${BAND3_ROOT}/src/Net/sha256.cpp
     ${BAND3_ROOT}/src/Net/zip_reader.cpp
