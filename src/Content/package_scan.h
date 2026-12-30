@@ -78,7 +78,7 @@ std::optional<PackageHeader> ParsePackageHeader(std::span<const uint8_t> bytes);
 std::optional<Package> ReadPackage(const std::filesystem::path& path,
                                    std::span<const uint32_t> title_ids);
 
-// Every file in folder and its subfolders, as the file system lists them.
+// Every file in folder and its subfolders, in no particular order.
 // `problems` gets one line per folder that couldn't be listed, naming it; the
 // rest is still listed. Symlinks to folders and junctions aren't followed.
 std::vector<std::filesystem::directory_entry> ListFiles(const std::filesystem::path& folder,
@@ -97,9 +97,13 @@ struct DroppedPackage {
     std::filesystem::path kept;  // the file found first, which is listed
 };
 
-// (dropped gets the copies left out)
+class HeaderCache;  // header_cache.h
+
+// dropped gets the copies left out. With a cache, only the files it doesn't
+// know are opened, and it learns them; the caller loads and saves it.
 std::vector<Package> ScanFolders(const std::vector<std::filesystem::path>& folders,
                                  std::span<const uint32_t> title_ids, std::vector<std::string>* problems,
-                                 std::vector<DroppedPackage>* dropped = nullptr);
+                                 std::vector<DroppedPackage>* dropped = nullptr,
+                                 HeaderCache* cache = nullptr);
 
 }

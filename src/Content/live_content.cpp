@@ -20,6 +20,7 @@
 #include <rex/filesystem/mount.h>
 #include "clonehero_import.h"
 #include "content_import.h"
+#include "header_cache.h"
 #include "package_list.h"
 #include "stfs_provider.h"
 
@@ -139,7 +140,11 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
 
     std::vector<std::string> problems;
     std::vector<DroppedPackage> dropped;
-    auto packages = ScanFolders(folders, kRb3TitleIds, &problems, &dropped);
+    // what the last launch read of each file, so an unchanged one isn't opened
+    HeaderCache cache;
+    const std::filesystem::path cache_file = user_data / "band3_package_headers.bin";
+    if (!user_data.empty()) cache.Load(cache_file);
+    auto packages = ScanFolders(folders, kRb3TitleIds, &problems, &dropped, &cache);
     prepare.join();
     const std::filesystem::path converted = clonehero::SongsFolder(user_data);
     if (!user_data.empty() && std::filesystem::is_directory(converted, ec)) {
@@ -147,7 +152,7 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
         names += rex::string::PathToUTF8(converted);
         std::set<std::string> ids;
         for (const auto& package : packages) ids.insert(package.header.content_id);
-        for (auto& package : ScanFolders({converted}, kRb3TitleIds, &problems)) {
+        for (auto& package : ScanFolders({converted}, kRb3TitleIds, &problems, nullptr, &cache)) {
             if (!ids.insert(package.header.content_id).second) {
                 const auto kept = std::ranges::find(packages, package.header.content_id,
                                                     [](const Package& p) { return p.header.content_id; });
@@ -161,10 +166,16 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)
                         .count();
-    REXLOG_INFO("content: {} packages from {} in {} ms", packages.size(),
-                names.empty() ? "no folders" : names, ms);
+    REXLOG_INFO("content: {} packages from {} in {} ms ({} files read)", packages.size(),
+                names.empty() ? "no folders" : names, ms, cache.added());
     if (!dropped.empty()) REXLOG_INFO("content: {} copies of packages left out", dropped.size());
     Finish(std::move(packages), std::move(dropped));
+    if (!user_data.empty()) {
+        // with a folder out of reach, what's known of its files is kept for when it's back
+        if (const std::string problem = cache.Save(cache_file, !problems.empty()); !problem.empty()) {
+            REXLOG_WARN("content: {}", problem);
+        }
+    }
     // then the Clone Hero songs not converted yet, in the background
     clonehero::StartAfterScan(user_data, content_folders);
 }

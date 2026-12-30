@@ -1,11 +1,13 @@
 // Checks reading STFS package headers and finding packages in folders
 // (src/Content/package_scan.cpp), with headers built here.
 
+#include <chrono>
 #include <doctest/doctest.h>
 #include <filesystem>
 #include <fstream>
 #include <set>
 #include <vector>
+#include "src/Content/header_cache.h"
 #include "src/Content/package_scan.h"
 
 namespace fs = std::filesystem;
@@ -152,6 +154,139 @@ TEST_CASE("a subfolder that can't be listed is a problem, and the rest of its fo
     fs::remove_all(long_root);
 }
 #endif
+
+TEST_CASE("every file of a big tree of folders is listed once") {
+    const fs::path root = fs::temp_directory_path() / "band3_list_many_test";
+    fs::remove_all(root);
+    std::set<fs::path> made;
+    for (int i = 0; i < 40; i++) {
+        const fs::path folder = root / std::to_string(i % 7) / std::to_string(i) / "deep";
+        for (const fs::path& file : {folder / "one", folder.parent_path() / "two"}) {
+            Write(file, {1});
+            made.insert(file);
+        }
+    }
+    std::vector<std::string> problems;
+    const auto files = ListFiles(root, problems);
+    std::set<fs::path> paths;
+    for (const auto& file : files) paths.insert(file.path());
+    CHECK(files.size() == made.size());
+    CHECK(paths == made);
+    CHECK(problems.empty());
+    fs::remove_all(root);
+}
+
+TEST_CASE("a scan with a cache opens only new and changed files") {
+    const fs::path root = fs::temp_directory_path() / "band3_header_cache_test";
+    fs::remove_all(root);
+    const fs::path songs = root / "songs", saved = root / "headers.bin";
+    const std::vector<uint8_t> audio(kHeaderBytes * 2, 'x');
+    Write(songs / "a" / "Song", MakeHeader("CON ", 1, kRb3TitleId, 0x10, u"S\u00f8ng"));
+    Write(songs / "b" / fs::path(u8"\u00c9t\u00e9"), MakeHeader("CON ", 1, kRb3TitleId, 0x40, u"Other"));
+    Write(songs / "forza", MakeHeader("CON ", 2, 0x4D5307E6, 0x90, u"Car"));
+    Write(songs / "song.ogg", audio);
+    Write(songs / "song.ini", {1, 2, 3});  // too short to be a package: never opened
+    // the names found, and how many files were opened, starting from what's saved
+    size_t opened = 0;
+    auto scan = [&](const std::vector<fs::path>& folders) {
+        HeaderCache cache;
+        cache.Load(saved);
+        std::vector<std::string> problems;
+        std::set<std::u16string> names;
+        for (const auto& package : ScanFolders(folders, kRb3TitleIds, &problems, nullptr, &cache)) {
+            CHECK(package.header.magic == 0x434F4E20);
+            CHECK(package.header.content_id.size() == 40);
+            names.insert(package.header.display_name);
+        }
+        opened = cache.added();
+        CHECK(cache.Save(saved, !problems.empty()).empty());
+        return names;
+    };
+    using Names = std::set<std::u16string>;
+    CHECK(scan({songs}) == Names{u"S\u00f8ng", u"Other"});
+    CHECK(opened == 4);
+    // nothing changed: nothing opened, and the file isn't written again
+    const auto written = fs::last_write_time(saved);
+    CHECK(scan({songs}) == Names{u"S\u00f8ng", u"Other"});
+    CHECK(opened == 0);
+    CHECK(fs::last_write_time(saved) == written);
+
+    // another time or another size is another file
+    const auto time = fs::last_write_time(songs / "a" / "Song");
+    Write(songs / "a" / "Song", MakeHeader("CON ", 1, kRb3TitleId, 0x10, u"Newer"));
+    fs::last_write_time(songs / "a" / "Song", time + std::chrono::seconds(5));
+    CHECK(scan({songs}) == Names{u"Newer", u"Other"});
+    CHECK(opened == 1);
+    auto longer = MakeHeader("CON ", 1, kRb3TitleId, 0x10, u"Longer");
+    longer.push_back(0);
+    Write(songs / "a" / "Song", longer);
+    fs::last_write_time(songs / "a" / "Song", time + std::chrono::seconds(5));
+    CHECK(scan({songs}) == Names{u"Longer", u"Other"});
+    CHECK(opened == 1);
+
+    // a folder out of reach: its files are still known once it's back
+    fs::rename(songs / "b", root / "away");
+    CHECK(scan({songs / "a", songs / "b"}) == Names{u"Longer"});
+    fs::rename(root / "away", songs / "b");
+    CHECK(scan({songs}) == Names{u"Longer", u"Other"});
+    CHECK(opened == 0);
+
+    // a file that's gone is dropped, not listed from the cache
+    fs::remove(songs / "a" / "Song");
+    CHECK(scan({songs}) == Names{u"Other"});
+    HeaderCache cache;
+    REQUIRE(cache.Load(saved));
+    CHECK(!cache.Find(songs / "a" / "Song", {longer.size(), 0}));
+
+    // an update put in place is read, whatever its size and time
+    Write(songs / "b" / "New", MakeHeader("CON ", 1, kRb3TitleId, 0x70, u"Old"));
+    fs::last_write_time(songs / "b" / "New", time);
+    CHECK(scan({songs}) == Names{u"Old", u"Other"});
+    Write(songs / "b" / "New.pending", MakeHeader("CON ", 1, kRb3TitleId, 0x70, u"New"));
+    fs::last_write_time(songs / "b" / "New.pending", time);
+    CHECK(scan({songs}) == Names{u"New", u"Other"});
+    CHECK(scan({songs}) == Names{u"New", u"Other"});
+    fs::remove_all(root);
+}
+
+TEST_CASE("a damaged header cache is ignored") {
+    const fs::path root = fs::temp_directory_path() / "band3_header_cache_bad_test";
+    fs::remove_all(root);
+    const fs::path saved = root / "headers.bin";
+    fs::create_directories(root);
+    HeaderCache cache;
+    CHECK(!cache.Load(saved));
+    const auto header = ParsePackageHeader(MakeHeader("LIVE", 2, kRb3TitleId, 0x10, u"Song"));
+    cache.Add("a/Song", {5000, -7}, header);
+    cache.Add("a/junk", {6000, 8}, std::nullopt);
+    CHECK(cache.Save(saved, false).empty());
+    REQUIRE(cache.Load(saved));
+    const auto song = cache.Find("a/Song", {5000, -7});
+    REQUIRE(song);
+    REQUIRE(song->header);
+    CHECK(song->header->display_name == u"Song");
+    CHECK(song->header->content_id == header->content_id);
+    CHECK(song->header->content_type == 2);
+    CHECK(!cache.Find("a/Song", {5000, -8}));
+    const auto junk = cache.Find("a/junk", {6000, 8});
+    REQUIRE(junk);
+    CHECK(!junk->header);
+
+    std::vector<uint8_t> bytes(fs::file_size(saved));
+    std::ifstream(saved, std::ios::binary).read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));
+    for (const size_t cut : {size_t{0}, size_t{4}, size_t{12}, bytes.size() / 2, bytes.size() - 1}) {
+        Write(saved, {bytes.begin(), bytes.begin() + std::ptrdiff_t(cut)});
+        CHECK(!cache.Load(saved));
+    }
+    for (size_t at = 0; at < bytes.size(); at++) {
+        auto bad = bytes;
+        bad[at] ^= 0x10;
+        Write(saved, bad);
+        CHECK(!cache.Load(saved));
+    }
+    CHECK(!cache.Find("a/Song", {5000, -7}));
+    fs::remove_all(root);
+}
 
 TEST_CASE("one file reads as a package when it's an RB3 one, whole") {
     const fs::path root = fs::temp_directory_path() / "band3_read_package_test";

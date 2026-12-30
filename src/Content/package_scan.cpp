@@ -1,13 +1,17 @@
 #include "package_scan.h"
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
 #include <system_error>
 #include <thread>
+#include "header_cache.h"
 
 namespace band3::content {
 
@@ -33,14 +37,54 @@ struct FolderScan {
     std::vector<fs::path> set_aside;  // requests to set packages aside
 };
 
-// the packages among files, their headers read a few at once: on a network
-// share each read is mostly waiting for the answer
-std::vector<Package> ReadPackages(const std::vector<fs::path>& files, std::span<const uint32_t> title_ids) {
-    constexpr size_t kReaders = 16;
+// on a network share each read or listing is mostly waiting for the answer, so
+// this many wait at once
+constexpr size_t kReaders = 16;
+
+// what path's first bytes say it is; not known when they couldn't be read
+struct HeaderRead {
+    bool known = false;
+    std::optional<PackageHeader> header;  // none: not a package
+};
+
+HeaderRead ReadHeader(const fs::path& path) {
+    std::vector<uint8_t> bytes(kHeaderBytes);
+    std::ifstream file(path, std::ios::binary);
+    if (!file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()))) return {};
+    return {true, ParsePackageHeader(bytes)};
+}
+
+std::optional<Package> PackageOf(const fs::path& path, const std::optional<PackageHeader>& header,
+                                 std::span<const uint32_t> title_ids) {
+    if (!header || std::ranges::find(title_ids, header->title_id) == title_ids.end()) return std::nullopt;
+    return Package{path, *header};
+}
+
+// file's package, read only if cache (when there is one) doesn't know it
+std::optional<Package> ReadListed(const fs::directory_entry& file, std::span<const uint32_t> title_ids,
+                                  HeaderCache* cache) {
+    if (IsSetAside(file.path())) return std::nullopt;
+    // the size and time are the listing's: asking for them opens nothing
+    std::error_code size_ec, time_ec;
+    const HeaderCache::Stamp stamp{file.file_size(size_ec),
+                                   int64_t(file.last_write_time(time_ec).time_since_epoch().count())};
+    if (!size_ec && stamp.size < kHeaderBytes) return std::nullopt;
+    if (size_ec || time_ec) cache = nullptr;
+    if (cache) {
+        if (const auto known = cache->Find(file.path(), stamp)) return PackageOf(file.path(), known->header, title_ids);
+    }
+    const HeaderRead read = ReadHeader(file.path());
+    if (cache && read.known) cache->Add(file.path(), stamp, read.header);
+    return PackageOf(file.path(), read.header, title_ids);
+}
+
+// the packages among files
+std::vector<Package> ReadPackages(const std::vector<fs::directory_entry>& files,
+                                  std::span<const uint32_t> title_ids, HeaderCache* cache) {
     std::vector<std::optional<Package>> read(files.size());
     std::atomic<size_t> next{0};
     auto work = [&] {
-        for (size_t i; (i = next++) < files.size();) read[i] = ReadPackage(files[i], title_ids);
+        for (size_t i; (i = next++) < files.size();) read[i] = ReadListed(files[i], title_ids, cache);
     };
     std::vector<std::thread> threads;
     for (size_t t = 1; t < std::min(kReaders, files.size()); t++) threads.emplace_back(work);
@@ -53,25 +97,59 @@ std::vector<Package> ReadPackages(const std::vector<fs::path>& files, std::span<
     return packages;
 }
 
+// a folder being listed
+struct Listing {
+    fs::path folder;
+    std::vector<fs::directory_entry> files;
+    std::vector<fs::path> subfolders;
+    std::string problem;
+};
+
+void List(Listing& out) {
+    std::error_code ec;
+    fs::directory_iterator it(out.folder, fs::directory_options::skip_permission_denied, ec);
+    if (ec) {
+        out.problem = Utf8(out.folder) + ": " + ec.message();
+        return;
+    }
+    while (it != fs::directory_iterator()) {
+        const fs::directory_entry entry = *it;
+        std::error_code entry_ec;
+        // a symlink or junction isn't followed into, as recursive_directory_iterator doesn't
+        if (entry.symlink_status(entry_ec).type() == fs::file_type::directory) {
+            out.subfolders.push_back(entry.path());
+        } else if (entry.is_regular_file(entry_ec)) {
+            out.files.push_back(entry);
+        }
+        it.increment(ec);
+        if (ec) {
+            // the rest of this folder can't be listed; an iterator that failed
+            // may not have moved, so it's dropped rather than tried again
+            out.problem = Utf8(out.folder) + ": " + ec.message();
+            return;
+        }
+    }
+}
+
 // one folder and its subfolders
-FolderScan ScanFolder(const fs::path& folder, std::span<const uint32_t> title_ids) {
+FolderScan ScanFolder(const fs::path& folder, std::span<const uint32_t> title_ids, HeaderCache* cache) {
     FolderScan out;
     std::error_code ec;
     if (!fs::is_directory(folder, ec)) {
         out.problems.push_back("no folder " + Utf8(folder));
         return out;
     }
-    std::vector<fs::path> files;  // those whose headers are read after the walk
+    std::vector<fs::directory_entry> files;  // those whose headers are read after the walk
     for (const fs::directory_entry& entry : ListFiles(folder, out.problems)) {
         if (entry.path().extension() == fs::path(kPendingSuffix)) {
             out.pending.push_back(entry.path());
         } else if (entry.path().extension() == fs::path(kSetAsideRequestSuffix)) {
             out.set_aside.push_back(entry.path());
         } else {
-            files.push_back(entry.path());
+            files.push_back(entry);
         }
     }
-    out.packages = ReadPackages(files, title_ids);
+    out.packages = ReadPackages(files, title_ids, cache);
     return out;
 }
 
@@ -80,7 +158,7 @@ FolderScan ScanFolder(const fs::path& folder, std::span<const uint32_t> title_id
 // Windows won't rename a file that's open, and folders that overlap ("songs"
 // and "songs/rhythmverse") read the same one. They also list the same requests,
 // so one already gone was done for another folder.
-void ApplyRequests(std::vector<FolderScan>& scans, std::span<const uint32_t> title_ids) {
+void ApplyRequests(std::vector<FolderScan>& scans, std::span<const uint32_t> title_ids, HeaderCache* cache) {
     std::error_code ec;
     for (FolderScan& scan : scans) {
         for (const fs::path& update : scan.pending) {
@@ -93,6 +171,7 @@ void ApplyRequests(std::vector<FolderScan>& scans, std::span<const uint32_t> tit
             // the old file may have been read already
             const fs::path target = fs::path(update).replace_extension();
             std::erase_if(scan.packages, [&](const Package& p) { return p.path == target; });
+            if (cache) cache->Forget(target);
             if (auto package = ReadPackage(target, title_ids)) scan.packages.push_back(std::move(*package));
         }
     }
@@ -111,42 +190,45 @@ void ApplyRequests(std::vector<FolderScan>& scans, std::span<const uint32_t> tit
 
 }
 
-// listed a folder at a time: recursive_directory_iterator ends at its first
-// error, which would lose the rest of the folder
+// listed folder by folder: recursive_directory_iterator ends at its first
+// error, which would lose the rest of the folder, and waits for one at a time
 std::vector<fs::directory_entry> ListFiles(const fs::path& folder, std::vector<std::string>& problems) {
-    std::vector<fs::directory_entry> files;
-    std::error_code ec;
-    std::vector<fs::directory_iterator> listing;  // the folders being listed, innermost last
-    auto enter = [&](const fs::path& dir) {
-        std::error_code error;
-        fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, error);
-        if (error) {
-            problems.push_back(Utf8(dir) + ": " + error.message());
-        } else {
-            listing.push_back(std::move(it));
+    std::deque<Listing> listings;  // a deque: those being listed stay put as more are added
+    listings.push_back({folder});
+    List(listings.front());
+    std::mutex mutex;
+    std::condition_variable cv;
+    size_t next = 1;     // the first listing no thread has taken
+    size_t running = 0;  // those taken and not done, which may add more
+    auto add_subfolders = [&](const Listing& of) {  // mutex held, but for the first
+        for (const fs::path& subfolder : of.subfolders) listings.push_back({subfolder});
+    };
+    add_subfolders(listings.front());
+    auto work = [&] {
+        std::unique_lock lock(mutex);
+        while (true) {
+            cv.wait(lock, [&] { return next < listings.size() || !running; });
+            if (next == listings.size()) return;
+            Listing& listing = listings[next++];
+            running++;
+            lock.unlock();
+            List(listing);
+            lock.lock();
+            running--;
+            add_subfolders(listing);
+            cv.notify_all();
         }
     };
-    enter(folder);
-    while (!listing.empty()) {
-        auto& it = listing.back();
-        if (it == fs::directory_iterator()) {
-            listing.pop_back();
-            continue;
-        }
-        const fs::directory_entry entry = *it;
-        it.increment(ec);
-        if (ec) {
-            // the rest of this folder can't be listed; an iterator that failed
-            // may not have moved, so it's dropped rather than tried again
-            problems.push_back(Utf8(entry.path().parent_path()) + ": " + ec.message());
-            listing.pop_back();
-        }
-        // a symlink or junction isn't followed into, as recursive_directory_iterator doesn't
-        if (entry.symlink_status(ec).type() == fs::file_type::directory) {
-            enter(entry.path());
-        } else if (entry.is_regular_file(ec)) {
-            files.push_back(entry);
-        }
+    if (listings.size() > 1) {
+        std::vector<std::thread> threads;
+        for (size_t t = 1; t < kReaders; t++) threads.emplace_back(work);
+        work();
+        for (auto& thread : threads) thread.join();
+    }
+    std::vector<fs::directory_entry> files;
+    for (Listing& listing : listings) {
+        std::ranges::move(listing.files, std::back_inserter(files));
+        if (!listing.problem.empty()) problems.push_back(std::move(listing.problem));
     }
     return files;
 }
@@ -282,17 +364,12 @@ std::string ApplyPendingUpdate(const fs::path& pending) {
 
 std::optional<Package> ReadPackage(const fs::path& path, std::span<const uint32_t> title_ids) {
     if (IsSetAside(path)) return std::nullopt;
-    std::vector<uint8_t> bytes(kHeaderBytes);
-    std::ifstream file(path, std::ios::binary);
-    if (!file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()))) return std::nullopt;
-    auto header = ParsePackageHeader(bytes);
-    if (!header || std::ranges::find(title_ids, header->title_id) == title_ids.end()) return std::nullopt;
-    return Package{path, std::move(*header)};
+    return PackageOf(path, ReadHeader(path).header, title_ids);
 }
 
 std::vector<Package> ScanFolders(const std::vector<fs::path>& folders,
                                  std::span<const uint32_t> title_ids, std::vector<std::string>* problems,
-                                 std::vector<DroppedPackage>* dropped) {
+                                 std::vector<DroppedPackage>* dropped, HeaderCache* cache) {
     // one thread a folder, so a slow network folder doesn't hold up a local one
     std::vector<FolderScan> scans(folders.size());
     // shared to read, exclusive to rename: another scan may be running (the asset import's)
@@ -301,13 +378,13 @@ std::vector<Package> ScanFolders(const std::vector<fs::path>& folders,
         std::shared_lock lock(files_mutex);
         std::vector<std::thread> threads;
         for (size_t i = 0; i < folders.size(); i++) {
-            threads.emplace_back([&, i] { scans[i] = ScanFolder(folders[i], title_ids); });
+            threads.emplace_back([&, i] { scans[i] = ScanFolder(folders[i], title_ids, cache); });
         }
         for (auto& thread : threads) thread.join();
     }
     if (std::ranges::any_of(scans, [](const FolderScan& s) { return !s.pending.empty() || !s.set_aside.empty(); })) {
         std::lock_guard lock(files_mutex);
-        ApplyRequests(scans, title_ids);
+        ApplyRequests(scans, title_ids, cache);
     }
     // in path order, so which copy of a content ID comes first doesn't depend on
     // the order the file system lists (NTFS's is by name, ext4's by hash)
