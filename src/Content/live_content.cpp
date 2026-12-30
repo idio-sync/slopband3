@@ -21,6 +21,7 @@
 #include "clonehero_import.h"
 #include "content_import.h"
 #include "header_cache.h"
+#include "open_ahead.h"
 #include "package_list.h"
 #include "stfs_provider.h"
 
@@ -180,6 +181,25 @@ void RunScan(std::string setting, std::filesystem::path user_data) {
     clonehero::StartAfterScan(user_data, content_folders);
 }
 
+using Provider = std::shared_ptr<rex::filesystem::IFileSystemProvider>;
+
+// leaked, as the scan is: one may still be opening when the game quits
+OpenAhead<Provider>& PackagesAhead() {
+    static auto* ahead = new OpenAhead<Provider>([](const std::filesystem::path& path) {
+        Provider provider = OpenStfsProvider(path, nullptr);
+        if (!provider) return provider;
+        // The game reads the song list next. Reading it here has Windows keep
+        // it, so the game's own read doesn't wait for the network.
+        constexpr size_t kMost = size_t{4} << 20;
+        if (auto songs = provider->Open("songs\\songs.dta")) {
+            std::vector<rex::u8> bytes(std::min<size_t>((*songs)->GetSize(), kMost));
+            (void)(*songs)->Read(bytes, 0);
+        }
+        return provider;
+    });
+    return *ahead;
+}
+
 // band3's mount of root_name, if any; g_mutex held
 bool UnmountLocked(std::string_view root_name) {
     auto it = g_mounts.find(Lower(root_name));
@@ -283,12 +303,23 @@ void StopLiveContent() {
     clonehero::Stop();
     TheScan().cv.notify_all();
 }
+
+void OpenPackagesAhead(const std::vector<std::string>& file_names) {
+    for (const std::string& name : file_names) {
+        if (const Package* package = FindLivePackage(name)) PackagesAhead().Start(package->path);
+    }
+}
+
+void ForgetPackagesAhead() { PackagesAhead().Clear(); }
+
 bool MountLivePackage(const Package& package, std::string_view root_name) {
     // a package the SDK has open on this root goes first, as it does for CREATE_ALWAYS
     // (none once band3 is quitting, which the thread opening a package may outlive)
     rex::kernel::TitleRuntime* runtime = band3::sdk::Runtime();
     if (!runtime) return false;
     (void)runtime->GetContentManager().CloseContent(root_name);
+    // opened ahead, if it was; waited for here, not with the lock held
+    Provider provider = PackagesAhead().Take(package.path).value_or(nullptr);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
     const std::string mount = std::format("\\Device\\Band3Content\\{}", ++g_next_mount);
@@ -297,7 +328,8 @@ bool MountLivePackage(const Package& package, std::string_view root_name) {
     // read by band3 (stfs_provider.h), which mounts a big pack without reading
     // all its hash tables; what it can't read (SVOD) by the SDK
     std::string why;
-    if (auto provider = OpenStfsProvider(package.path, &why)) {
+    if (!provider) provider = OpenStfsProvider(package.path, &why);
+    if (provider) {
         entry.type = rex::filesystem::ProviderType::kProvider;
         entry.provider = std::move(provider);
         // the game's reads of it finish as an STFS package's do on the console

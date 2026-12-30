@@ -3,6 +3,7 @@
 // so nothing is installed or unpacked (see content_hooks.cpp)
 #pragma once
 #include <filesystem>
+#include <string>
 #include <string_view>
 #include <vector>
 #include "package_scan.h"
@@ -51,6 +52,15 @@ size_t AddLivePackages(const std::vector<std::filesystem::path>& files);
 
 // band3 is closing: nothing more is added or announced
 void StopLiveContent();
+
+// how many packages are worth opening ahead at once
+inline constexpr size_t kOpenAhead = 16;
+// Starts opening the packages of these names (their content IDs), and reading
+// their song lists, for MountLivePackage to find open; those that aren't
+// band3's are passed over. Each holds its file open until it's mounted, or
+// until ForgetPackagesAhead.
+void OpenPackagesAhead(const std::vector<std::string>& file_names);
+void ForgetPackagesAhead();
 
 // mounts package as root_name: (as XamContentCreateEx does); false if it won't mount
 bool MountLivePackage(const Package& package, std::string_view root_name);
