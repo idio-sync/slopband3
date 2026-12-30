@@ -242,7 +242,12 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
         const std::string error = queue_.Add(guest, catalog_[it->second].song, args.Parts(), false);
         if (error.empty() && !HostIn() && !asked_host_) {
             asked_host_ = true;
-            control_.Announce("A guest asked for a song", "To start the party, open the web page's address with /host after it",
+            // "http://192.168.1.5:21070/"
+            std::string_view at = game_.url;
+            if (at.starts_with("http://")) at.remove_prefix(7);
+            control_.Announce("A guest asked for a song",
+                              at.empty() ? "To start the party, open the web page's address with /host after it"
+                                         : "To start the party, open " + std::string(at) + "host on your phone",
                               "The Host PIN is in Settings > Game > Party");
         }
         return error;
@@ -462,7 +467,8 @@ std::string Party::Lineup(const Entry& entry) const {
         if (!out.empty()) out += "   ";
         const Part p = static_cast<Part>(i);
         out += (p == Part::kHarm2 || p == Part::kHarm3 ? std::string("Harmony") : Capitalized(PartName(p))) + ": " + g->name;
-        if (const auto d = DifficultyName(entry.slots[i].difficulty); !d.empty()) out += " (" + Capitalized(d) + ")";
+        // a space that a line isn't broken at
+        if (const auto d = DifficultyName(entry.slots[i].difficulty); !d.empty()) out += "\xC2\xA0(" + Capitalized(d) + ")";
     }
     return out;
 }
@@ -731,6 +737,8 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
     constexpr size_t kShown = 6;
     std::vector<int> order = queue_.Order();
     std::erase_if(order, [&](int id) { return !queue_.Get(id)->aside.empty(); });
+    // on its way in, it isn't what comes after
+    if (out.kind == ScreenKind::kCorner && !was_in_song_) std::erase(order, starting_);
     out.held = held_ && !order.empty() && !was_in_song_;
     if (!order.empty() && !was_in_song_) {
         if (pilot_.Busy() && !pilot_.Song().empty()) {

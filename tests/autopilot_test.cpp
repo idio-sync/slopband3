@@ -41,7 +41,7 @@ TEST_CASE("From the results to choosing parts") {
     r.pilot.Start("song", r.now);
     r.Run("coop_endgame_screen", 1000, true);
     CHECK(r.game.greens == 1);
-    r.Run("coop_endgame_screen", 4000, true);
+    r.Run("coop_endgame_screen", 2000, true);
     CHECK(r.game.greens == 2);
     r.Run("", 1000);  // between screens
     CHECK(r.game.greens == 2);

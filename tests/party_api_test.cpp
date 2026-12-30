@@ -670,11 +670,14 @@ TEST_CASE("The next players are told as a song ends") {
 
 TEST_CASE("Without a host, guests fill the queue and the game stays the players'") {
     Rig r;
+    r.view.url = "http://10.0.0.1:21070/";
+    r.Tick();
     CHECK_FALSE(r.Raw("{\"do\":\"state\"}")["state"]["host_in"].Bool(true));
     CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
     REQUIRE(r.game.banners.size() == 1);  // someone at the TV can do something about it
     CHECK(r.game.banners[0].starts_with("A guest asked for a song|"));
     CHECK(r.game.banners[0].find("4321") == std::string::npos);
+    CHECK(r.game.banners[0].find("open 10.0.0.1:21070/host on your phone") != std::string::npos);
     CHECK(r.Guest(r.Join("Bo"), "add", ",\"song\":\"two\"")["ok"].Bool());
     CHECK(r.game.banners.size() == 1);  // said once
     r.Tick(60000);
@@ -872,4 +875,19 @@ TEST_CASE("The host lets a guest back in on another phone") {
     const auto back = other();
     CHECK(back["ok"].Bool());
     CHECK(std::to_string(int(back["state"]["me"]["id"].Number())) == id);
+}
+
+TEST_CASE("The corner doesn't call the song that's starting the next one") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(r.Guest(ann, "add", ",\"song\":\"two\"")["ok"].Bool());
+    r.Tick(24000);
+    r.Go("part_difficulty_screen");
+    r.Go("game_screen");  // before the game says which song
+    const ScreenInfo info = r.party.Screen(r.now);
+    REQUIRE(info.kind == ScreenKind::kCorner);
+    REQUIRE(info.next.size() == 1);
+    CHECK(info.next[0].shortname == "two");
 }

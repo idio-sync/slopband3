@@ -10,7 +10,7 @@ using std::chrono::seconds;
 
 // green again on a screen that hasn't changed: the harness's own scripts
 // leave the results this way (tests/game/head_to_head_duel.b3t)
-constexpr auto kPressEvery = seconds(4);
+constexpr auto kPressEvery = seconds(2);
 constexpr auto kLeaveResults = seconds(90);
 // the main menu waits for the band to be ready first
 constexpr auto kOpenLibrary = seconds(20);
@@ -93,7 +93,7 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
                 return;
             }
             if (view.screen == kPartSelect) {
-                return Fail("Players are choosing parts. Press Red on the remote to go back first");
+                return Fail("Players are choosing parts. To go back, press Red and then Green on the remote");
             }
             if (view.screen == kMainMenu && !was_after_song_ && !opening_) {
                 opening_ = true;

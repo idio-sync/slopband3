@@ -287,14 +287,15 @@ function drawGame() {
     now.replaceChildren(el("div", "title", where(g)));
   }
   const next = state.queue.find((e) => !e.aside);
-  $("start").textContent = g.in_song ? (next ? "Next: " + next.title : "Nothing up next") : next ? "Start " + next.title : "Nothing to start";
-  $("start").disabled = !next || g.in_song || p.busy;
+  const choosing = g.screen === "part_difficulty_screen";
+  $("start").textContent = g.in_song || choosing && next ? (next ? "Next: " + next.title : "Nothing up next") : next ? "Start " + next.title : "Nothing to start";
+  $("start").disabled = !next || g.in_song || choosing || p.busy;
   $("stop").hidden = !p.busy;
-  $("pilot").textContent = p.message || (state.held && next && !g.in_song ? "Songs won't start by themselves until you start this one." : "");
+  $("pilot").textContent = p.message || (choosing ? "To go back to the song list, press Red and then Green on the remote." : state.held && next && !g.in_song ? "Songs won't start by themselves until you start this one." : "");
   $("pilot").style.color = p.failed ? "var(--devil)" : "";
   $("pause").textContent = g.paused ? "Resume" : "Pause";
   $("pause").disabled = !g.in_song;
-  $("library").disabled = g.in_song || g.screen === "song_select_screen" || p.busy;
+  $("library").disabled = g.in_song || choosing || g.screen === "song_select_screen" || p.busy;
   $("queue-screen").textContent = state.queue_screen ? "Hide the queue screen" : "Show the queue screen";
   $("queue-screen").disabled = !state.between_songs;
   $("mute").textContent = s.muted ? "Unmute" : "Mute";

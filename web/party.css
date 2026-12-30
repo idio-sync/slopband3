@@ -181,6 +181,7 @@ button.chip.danger { color: var(--devil); }
 button.chip.danger, button.chip.more { justify-content: center; text-align: center; padding: 5px 8px; }
 @media (max-width: 440px) {
   .chip.danger:nth-child(odd), .chip.more:nth-child(odd) { grid-column: 1 / -1; }
+  .chip.part span:not(.ico) { font-size: 11px; letter-spacing: 0; white-space: normal; }
 }
 
 /* an instrument: a cell of the game's icons, which party.js loads */
