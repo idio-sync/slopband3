@@ -135,6 +135,7 @@ add_executable(band3_tests
     game_overlay_paths_test.cpp
     enumerated_items_test.cpp
     open_ahead_test.cpp
+    announce_batch_test.cpp
     legacy_options_test.cpp
     achievement_banners_test.cpp
     window_capture_test.cpp

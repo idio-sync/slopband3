@@ -16,6 +16,7 @@
 #include "src/config.h"
 #include "src/paths.h"
 #include "src/settings.h"
+#include "announce_batch.h"
 #include "download_records.h"
 #include "file_hosts.h"
 #include "web_client.h"
@@ -45,6 +46,11 @@ constexpr std::chrono::seconds kCheckPause{2};
 // which only a download folder older than band3's downloading would need
 constexpr int32_t kMaxCheckPages = 50;
 
+// Finished downloads are told to the game at least this far apart: in the Music
+// Library it lists its songs again and saves its song cache each time, so a
+// queue of small ones would have it doing that over and over
+constexpr std::chrono::seconds kAnnounceGap{10};
+
 // leaked, so a download still running when band3 closes never touches a
 // destroyed object
 struct State {
@@ -61,6 +67,10 @@ struct State {
     std::set<fs::path> paths;  // the same files' paths
     std::chrono::steady_clock::time_point files_time;
     bool files_stale = true;
+    // finished downloads the game hasn't been told of (once band3 is closing,
+    // AddLivePackages adds nothing)
+    AnnounceBatch finished{kAnnounceGap,
+                           [](const AnnounceBatch::Files& files) { content::AddLivePackages(files); }};
     // rhythmverse.json's; it has a lock of its own, never taken with mutex held
     RecordsStore records{[](const std::string& what) { REXLOG_WARN("RhythmVerse: {}", what); }};
     // the update check: its thread running, asking RhythmVerse, asked for on
@@ -146,26 +156,10 @@ std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path
     return {};
 }
 
-// how long a finished download may wait for those queued after it, before
-// the game is told of it anyway
-constexpr std::chrono::seconds kMaxAnnounceWait{30};
-
 void Work() {
     auto& state = TheState();
     const fs::path folder = DownloadFolder();
     RemovePartials(folder);
-    // finished downloads the game hasn't been told of: it's told of them
-    // together once the queue is empty, so songs queued close together cost
-    // the game one refresh of its listings (in the Music Library it refreshes
-    // at each announcement), or after kMaxAnnounceWait, so a long queue
-    // doesn't hold back the first songs
-    std::vector<fs::path> finished;
-    std::chrono::steady_clock::time_point first_finished;
-    const auto announce = [&] {
-        if (finished.empty()) return;
-        content::AddLivePackages(finished);
-        finished.clear();
-    };
     while (true) {
         // first, outside the lock: it may read the download folder
         const DownloadRecords records = state.records.Current(folder);
@@ -233,16 +227,9 @@ void Work() {
         }
         // for the game to take it in (live_content.h); an update waits for the
         // next launch
-        if (error.empty() && !update) {
-            if (finished.empty()) first_finished = std::chrono::steady_clock::now();
-            finished.push_back(path);
-            if (std::chrono::steady_clock::now() - first_finished >= kMaxAnnounceWait) announce();
-        }
+        if (error.empty() && !update) state.finished.Add(path);
     }
-    // after the lock: AddLivePackages waits for the first scan and reads the
-    // files. A download queued meanwhile starts its own worker, which tells
-    // the game separately. When band3 is closing, AddLivePackages adds nothing.
-    announce();
+    state.finished.Flush();
 }
 
 // a while, or less once band3 is closing (false) or, with `until_asked`, once
