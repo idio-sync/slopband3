@@ -11,9 +11,10 @@
 #include "skin.h"
 
 // band3's pause menu in game, as Rock Band 3's: its pause container over the
-// darkened game, with Resume, Settings, Profiles, Instrument Lab, Rooms (while
-// Liveless Rooms or LAN Play is on), the web page (while the web server is up), Report a
-// Bug and Quit Game in caps (Quit Game asks first). Driven by controllers, the keyboard and the mouse.
+// darkened game, with Resume, Settings, Profiles, Calibration, Instrument Lab,
+// Rooms (while Liveless Rooms or LAN Play is on), the web page (while the web
+// server is up), Report a Bug and Quit Game in caps (Quit Game asks first).
+// Driven by controllers, the keyboard and the mouse.
 
 namespace band3::launcher::ui {
 
@@ -22,6 +23,8 @@ struct PauseHost {
     std::function<void()> settings;
     // who's signed in on each controller, to switch or sign out (profiles_screen.h)
     std::function<void()> profiles;
+    // the calibration presets (calibration_screen.h)
+    std::function<void()> calibration;
     std::function<void()> instrument_lab;
     // the Liveless Rooms menu's item, while liveless_rooms or LAN Play
     // (liveless) is on: the menu is LAN GAMES' too. Named LAN Play while
@@ -54,7 +57,8 @@ public:
     void Back();
 
 private:
-    enum class Item { kResume, kSettings, kProfiles, kInstrumentLab, kRooms, kWebPage, kReportBug, kQuit };
+    enum class Item { kResume, kSettings, kProfiles, kCalibration, kInstrumentLab, kRooms, kWebPage, kReportBug,
+                      kQuit };
     struct Entry {
         Item item;
         std::string label;

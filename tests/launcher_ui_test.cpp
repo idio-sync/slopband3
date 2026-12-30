@@ -14,6 +14,7 @@
 #include "src/Launcher/ui/font_plan.h"
 #include "src/Launcher/ui/motion.h"
 #include "src/Launcher/ui/navigation.h"
+#include "src/Launcher/ui/pause_layout.h"
 #include "src/Launcher/ui/skin_images.h"
 #include "src/Input/instruments.h"
 
@@ -214,6 +215,23 @@ TEST_CASE("the pause menu's darkening fades in, or is there at once without moti
     SetMotionForTests(false);
     CHECK(FadeIn(5.0, 5.0) == 1);
     SetMotionForTests(true);
+}
+
+TEST_CASE("the pause menu's box stays clear of the help bar however many items it has") {
+    // Resume, Settings, Profiles, Calibration, Instrument Lab, Rooms, the web
+    // page, Report a Bug and Quit Game: all it can have
+    for (int items = 6; items <= 9; items++) {
+        const float top = PauseBoxTop(items), bottom = top + PauseBoxHeight(items);
+        CAPTURE(items);
+        CHECK(top >= 16);
+        CHECK(bottom <= kPauseHelpTop - 16);
+        // the last item inside the box
+        CHECK(top + kPauseBoxHead + kPauseItemPitch * float(items - 1) + kPauseItemHeight < bottom - 16);
+    }
+    // where it was, until the ninth
+    CHECK(PauseBoxTop(6) == 220);
+    CHECK(PauseBoxTop(8) == 220);
+    CHECK(PauseBoxTop(9) == 190);
 }
 
 TEST_CASE("a held button fires once it has been held long enough") {

@@ -7,6 +7,7 @@
 #include "generated/band3_init.h"
 #include "src/Hooks/autoplay.h"
 #include "src/Hooks/band_size.h"
+#include "src/Hooks/calibration.h"
 #include "src/Hooks/char_physics_hooks.h"
 #include "src/Hooks/frame_steps.h"
 #include "src/Hooks/head_to_head.h"
@@ -28,7 +29,8 @@
 // to Join how many are in the band (band_size.h), writes Head to Head's
 // readouts by the highways (head_to_head.h), applies the harness's
 // per-player autoplay mid-song (autoplay.h), and has the main menu follow
-// party mode's settings as they change (quit_button.h), and counts the
+// party mode's settings as they change (quit_button.h), reads the calibration
+// and sets a preset picked in the pause menu (calibration.h), and counts the
 // unpaused frames character physics steps by (char_physics_hooks.h) and the
 // 60 Hz ones the once-a-frame effects do (frame_steps.h).
 // App::DrawRegular runs once per frame; profiling builds also give it its zone
@@ -83,5 +85,6 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::head_to_head::RunFrame(ctx, base);
     band3::autoplay::RunFrame(ctx, base);
     band3::quit_button::RunFrame(ctx, base);
+    band3::calibration::RunFrame(ctx, base);
     __imp__App__DrawRegular(ctx, base);
 }

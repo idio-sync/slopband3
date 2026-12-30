@@ -229,7 +229,8 @@ follows, and turns amber when the game falls more than 5% short of its frame rat
   band3's own, from the counters Task Manager reads; on Linux they're the whole GPU's, and
   only with an AMD GPU. They're read once a second, and only while Detailed shows.
 
-After changing any of these, run the game's calibration again (in its Options).
+After changing any of these, run the game's calibration again (in its Options). If you switch
+between headphones, a TV or a receiver, save a [calibration preset](#calibration-presets) for each.
 
 None of these change how the characters' hair and clothes move: band3 runs their physics at the
 console's 30 steps a second whatever the frame rate, and draws the pose between steps so it
@@ -239,7 +240,8 @@ stays smooth (Advanced > Developer settings > `console_hair_physics`, on by defa
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
 player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
-3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Instrument Lab**,
+3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Calibration**
+([Calibration presets](#calibration-presets)), **Instrument Lab**,
 **Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on; **LAN Play**, the
 [LAN's games](online.md#lan-play-joining-on-the-local-network), with only Play online on), **RhythmVerse**
 or **Song Browser** (with the [web page](integrations.md#web-server) on: opens it in the browser,
@@ -271,6 +273,29 @@ game.
   Use the Instrument Lab (F6).
 - **SDK settings** (Advanced) shows a warning, then the SDK's own settings as a page of
   rows (see [The SDK's own settings](#the-sdks-own-settings)).
+
+### Calibration presets
+
+Headphones, a TV and a receiver each need their own calibration, and the game keeps only one.
+**Calibration** in the pause menu saves the one you have under a name, so you can go back to it
+without calibrating again:
+
+1. Run the game's own calibration (in its Options) for what you're playing through.
+2. Open the pause menu, pick **Calibration**, then **Save this calibration**, and name it.
+3. Do the same for each of the others. To switch, pick a preset and **Use**.
+
+- The screen shows the game's audio and video lag now and which preset has the same numbers. If
+  you calibrate again, the preset keeps its old numbers until you pick it and **Update to current
+  numbers**. **Rename** and **Delete** are there too.
+- In the menus a preset applies at once. During a song, paused or not, it applies when the song
+  is over. The game saves it as it saves its own calibration, so it's still there next time.
+- A preset remembers the audio device, the display and whether **Play on CRT TV** was on when you
+  saved it. When exactly one preset matches what's plugged in and you're using another, band3 says
+  so at the top of the screen. It never switches by itself.
+- Over Remote Desktop, band3 can't tell which device or display you're on, so it says nothing. With
+  `pipewire_audio` on (Linux), it goes by the display alone.
+
+They're kept in `calibrations.toml` in the user data folder, with the lags in milliseconds.
 
 ### The SDK's own settings
 
