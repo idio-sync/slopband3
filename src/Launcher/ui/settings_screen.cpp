@@ -310,6 +310,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         }
         case Control::kNewProfile: return "Add";
         case Control::kGoBack: return "Restart";
+        case Control::kAddToSteam: return options_.add_to_steam;
         case Control::kTestControllers:
         case Control::kVideosList:
         case Control::kCharactersList:
@@ -750,6 +751,9 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
         break;
     case Control::kGoBack:
         if (delta == 0 && host_.go_back) host_.go_back();
+        break;
+    case Control::kAddToSteam:
+        if (delta == 0 && host_.add_to_steam) host_.add_to_steam();
         break;
     case Control::kLightsDevice: {
         const std::vector<DeviceRow> devices = Devices();
@@ -1448,6 +1452,7 @@ void SettingsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_g
     content_import_.FillRowOptions(options_);
     EnsureProfiles();
     options_.go_back = host_.go_back && host_.go_back_commit ? host_.go_back_commit() : "";
+    options_.add_to_steam = host_.add_to_steam && host_.steam_value ? host_.steam_value() : "";
     devices_.Refresh(model_, category_);
 
     // the rows showing, before the input moves over them
@@ -1773,6 +1778,7 @@ void SettingsScreen::DrawRows(ImDrawList* dl, ImGuiIO& io) {
                              r.control == Control::kVideosList || r.control == Control::kCharactersList ||
                              r.control == Control::kPartyItems ||
                              r.control == Control::kPage || r.control == Control::kGoBack ||
+                             r.control == Control::kAddToSteam ||
                              r.control == Control::kImportAddCopy || r.control == Control::kImportGameAction ||
                              r.control == Control::kImportAll || r.control == Control::kImportShadowed ||
                              r.control == Control::kCloneHeroSongs || r.control == Control::kCloneHeroRebuild ||
@@ -2041,6 +2047,10 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kGoBack:
             about = "Restores the previous band3 build and restarts into it. Your current build is "
                     "kept so you can switch back.";
+            break;
+        case Control::kAddToSteam:
+            about = "Adds this band3 to your Steam library as Rock Band 3, with artwork from SteamGridDB. "
+                    "Asks first, and restarts Steam if it's running.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;

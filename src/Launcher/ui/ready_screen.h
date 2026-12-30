@@ -6,6 +6,7 @@
 #include <vector>
 #include <imgui.h>
 #include "board.h"
+#include "box_layer.h"
 #include "screen_kit.h"
 #include "skin.h"
 
@@ -37,6 +38,11 @@ public:
 
     void Show();
     void Draw(ImGuiIO& io, std::span<const NavPad> pads);
+    // the rows read again, the card picked left as it is
+    void Reread();
+    void ShowBox(Box box) { box_.Show(std::move(box)); }
+    Box* CurrentBox() { return box_.Current(); }
+    void CloseBox() { box_.Close(); }
 
 private:
     std::vector<Card> Cards() const;
@@ -47,6 +53,7 @@ private:
     ReadyHost host_;
     ScreenInput input_;
     Board board_;
+    BoxLayer box_;
     std::vector<ReadyRow> rows_;
     std::string problem_;
 };

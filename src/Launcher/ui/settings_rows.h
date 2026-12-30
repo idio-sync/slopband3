@@ -94,6 +94,8 @@ enum class Control {
     // goes back to the build before the last in-place update (the
     // launcher's only: update_apply.h's GoBack), then restarts band3
     kGoBack,
+    // puts band3 in the player's Steam library (the launcher's only: steam_flow.h)
+    kAddToSteam,
     // Content Import (src/Content/content_import.h)
     kImportAddCopy,
     // per-game content type toggle; Row::index = (game_idx << 8) | type_idx
@@ -159,6 +161,9 @@ struct RowOptions {
     // (CanGoBack, on a nightly): Go back to <commit>, in the launcher only;
     // "" for none
     std::string go_back;
+    // Add to Steam's value (SteamFlow::Value), in the launcher only; "" for no
+    // such row
+    std::string add_to_steam;
     // the profiles' names, a row each, where the host knows the user data folder
     bool profiles_shown = false;
     std::vector<std::string> profiles;
