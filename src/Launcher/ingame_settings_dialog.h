@@ -13,6 +13,7 @@
 #include <rex/ui/immediate_drawer.h>
 #include "src/Input/instruments.h"
 #include "src/Input/menu_shortcut.h"
+#include "calibration_keeper.h"
 #include "device_view_model.h"
 #include "generated_rows.h"
 #include "launcher_cvars.h"
@@ -24,6 +25,7 @@
 #include "ui/report_screen.h"
 #include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
+#include "ui/calibration_screen.h"
 #include "ui/characters_screen.h"
 #include "ui/party_items_screen.h"
 #include "ui/text_entry_screen.h"
@@ -118,9 +120,10 @@ struct InGameHost {
 
 // band3's pause menu, and band3's settings in game, which its Settings opens.
 // Escape (bind_pause_menu) and the menu shortcut open the pause menu: Resume,
-// Settings, Instrument Lab and Quit game. During a song it pauses the song
-// under it, as the player's Start would (src/Hooks/song_pause.h), and Resume
-// resumes it; elsewhere the game keeps running underneath.
+// Settings, Calibration, Instrument Lab and Quit game among them. During a song
+// it pauses the song under it, as the player's Start would
+// (src/Hooks/song_pause.h), and Resume resumes it; elsewhere the game keeps
+// running underneath.
 //
 // The settings are the launcher's Settings screen (ui/settings_screen.h) over
 // the dimmed game, from the same table and model, less what reads the devices
@@ -175,6 +178,8 @@ private:
         kCharacters,
         // the Party mode items screen
         kPartyItems,
+        // the calibration presets, from the pause menu
+        kCalibration,
         // the Liveless Rooms menu
         kRooms,
         // the sign-in screen the game asked for, or the pause menu's Profiles
@@ -252,6 +257,8 @@ private:
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
     std::unique_ptr<ui::PartyItemsScreen> party_items_;
+    CalibrationKeeper calibrations_;
+    std::unique_ptr<ui::CalibrationScreen> calibration_;
     std::unique_ptr<ui::RoomsScreen> rooms_;
     std::unique_ptr<ui::ReportScreen> report_;
     std::unique_ptr<ui::ProfilesScreen> profiles_;

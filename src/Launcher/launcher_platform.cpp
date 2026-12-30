@@ -109,17 +109,41 @@ RefreshRate DisplayRefresh(void* native_window) {
 #endif
 }
 
-WindowDisplay DisplayOfWindow() {
-    if (!SDL_WasInit(SDL_INIT_VIDEO)) return {};
+namespace {
+
+// the display band3's window is on; 0 when it can't be told
+SDL_DisplayID WindowsDisplay() {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) return 0;
     int count = 0;
     SDL_Window** windows = SDL_GetWindows(&count);
     const SDL_DisplayID display = count > 0 ? SDL_GetDisplayForWindow(windows[0]) : 0;
     SDL_free(windows);
+    return display;
+}
+
+}
+
+WindowDisplay DisplayOfWindow() {
+    const SDL_DisplayID display = WindowsDisplay();
     const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
     if (!mode || mode->w <= 0 || mode->h <= 0) return {};
     const double density = mode->pixel_density > 0 ? mode->pixel_density : 1;
     return {uint32_t(mode->w * density + 0.5), uint32_t(mode->h * density + 0.5),
             mode->refresh_rate};
+}
+
+std::string DisplayNameOfWindow() {
+    const SDL_DisplayID display = WindowsDisplay();
+    const char* name = display ? SDL_GetDisplayName(display) : nullptr;
+    return name ? name : "";
+}
+
+bool RemoteSession() {
+#ifdef _WIN32
+    return GetSystemMetrics(SM_REMOTESESSION) != 0;
+#else
+    return false;
+#endif
 }
 
 double DisplayRefreshRate(void* native_window) {

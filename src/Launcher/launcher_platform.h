@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 // What band3 asks the system directly, outside the SDK: the launcher before
 // the game (and its input system) runs, and the frame cap (frame_pacing.h)
@@ -30,6 +31,10 @@ struct WindowDisplay {
     double hz = 0;
 };
 WindowDisplay DisplayOfWindow();
+// that display's name, a monitor's or TV's; empty when it can't be told. UI thread too
+std::string DisplayNameOfWindow();
+// whether this is a Remote Desktop session; Windows only (false elsewhere)
+bool RemoteSession();
 
 // DisplayRefresh in Hz; 0 when it can't be told
 double DisplayRefreshRate(void* native_window);

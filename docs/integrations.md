@@ -75,7 +75,8 @@ up for the relay needs the same values here. They're in Settings > Display > **C
 1. Load the Groovy core on the MiSTer.
 2. Turn on **Play on CRT TV** (`crt_output`) and set the **MiSTer address**
    (`crt_mister_address`). band3 keeps asking until the MiSTer answers.
-3. Run the game's calibration again for the CRT. While connected, the game runs at the CRT's
+3. Run the game's calibration again for the CRT, and save it as a
+   [calibration preset](settings.md#calibration-presets) if you also play without it. While connected, the game runs at the CRT's
    59.94 fields a second (50 with PAL) in place of `frame_cap`, one frame a field as on a 360,
    and each frame reaches the TV a fixed delay after it's drawn.
 

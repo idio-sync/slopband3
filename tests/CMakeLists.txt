@@ -146,6 +146,7 @@ add_executable(band3_tests
     content_import_rb3_test.cpp
     clonehero_songs_test.cpp
     profiles_test.cpp
+    calibration_presets_test.cpp
     json_test.cpp
     score_history_test.cpp
     rhythmverse_test.cpp
@@ -318,6 +319,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/character_sections.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
+    ${BAND3_ROOT}/src/Game/calibration_presets.cpp
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp

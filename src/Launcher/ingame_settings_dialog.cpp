@@ -13,6 +13,7 @@
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Game/party_mode.h"
+#include "src/Hooks/calibration.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -32,7 +33,9 @@
 namespace band3::launcher {
 
 InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, InGameHost host)
-    : rex::ui::ImGuiDialog(imgui_drawer), host_(std::move(host)) {
+    : rex::ui::ImGuiDialog(imgui_drawer),
+      host_(std::move(host)),
+      calibrations_([this] { return host_.user_data_root ? host_.user_data_root() : std::filesystem::path(); }) {
     skin_ = std::make_unique<ui::Skin>(host_.immediate_drawer);
     pause_ = std::make_unique<ui::PauseScreen>(
         *skin_, ui::PauseHost{
@@ -44,6 +47,12 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             profiles_->ShowPlayers();
                             SetView(View::kProfiles);
                             REXLOG_INFO("Profiles: opened from the pause menu");
+                        },
+                    .calibration =
+                        [this] {
+                            calibration_->Show();
+                            SetView(View::kCalibration);
+                            REXLOG_INFO("Calibration: opened from the pause menu");
                         },
                     .instrument_lab =
                         [this] {
@@ -163,6 +172,26 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             }
                         },
                 });
+    calibration_ = std::make_unique<ui::CalibrationScreen>(
+        *skin_, ui::CalibrationHost{
+                    .game = [] { return calibration::Status(); },
+                    .setup = [this] { return calibrations_.Now(); },
+                    .presets = [this]() -> const calibration::Store& { return calibrations_.Presets(); },
+                    .save = [this](calibration::Store next) { return calibrations_.Save(std::move(next)); },
+                    .use =
+                        [](const calibration::Preset& preset) {
+                            REXLOG_INFO("Calibration: '{}' picked", preset.name);
+                            calibration::Request(preset.name, preset.lag);
+                        },
+                    .cancel = [] { calibration::Cancel(); },
+                    .renamed =
+                        [](const std::string& from, const std::string& to) { calibration::RenameRequest(from, to); },
+                    .back =
+                        [this] {
+                            SetView(View::kPause);
+                            pause_->Show();
+                        },
+                });
     report_ = std::make_unique<ui::ReportScreen>(*skin_, MakeReportHost(bug_report::Opened::kInGame, "pause menu",
                                                                         [this] {
                                                                             SetView(View::kPause);
@@ -245,6 +274,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kVideos:
     case View::kCharacters:
     case View::kPartyItems:
+    case View::kCalibration:
     case View::kRooms:
     case View::kProfiles:
     case View::kReport:
@@ -682,6 +712,7 @@ const ui::Skin& InGameSettingsDialog::ReadySkin() {
 void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     const ui::OnlineClock::time_point now = ui::OnlineClock::now();
     PollOnline(now);
+    calibrations_.Poll();
     if (host_.notices) {
         for (ui::Banner& notice : host_.notices()) banners_.Show(std::move(notice), now);
     }
@@ -771,6 +802,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 party_items_->Back();
             }
             if (view_ == View::kPartyItems) party_items_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kCalibration) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                calibration_->Back();
+            }
+            if (view_ == View::kCalibration) calibration_->Draw(io, pads.nav);
         } else if (view_ == View::kRooms) {
             if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
                 ImGui::GetFrameCount() > view_frame_ + 1) {
