@@ -12,6 +12,8 @@ using std::chrono::seconds;
 // leave the results this way (tests/game/head_to_head_duel.b3t)
 constexpr auto kPressEvery = seconds(4);
 constexpr auto kLeaveResults = seconds(90);
+// the main menu waits for the band to be ready first
+constexpr auto kOpenLibrary = seconds(20);
 // the song list's transition in, before it takes a press
 constexpr auto kLibrarySettle = milliseconds(1000);
 // the highlight's scroll, before the check and the press
@@ -22,6 +24,7 @@ constexpr int kPickTries = 3;
 
 constexpr std::string_view kLibrary = "song_select_screen";
 constexpr std::string_view kPartSelect = "part_difficulty_screen";
+constexpr std::string_view kMainMenu = "main_hub_screen";
 
 }  // namespace
 
@@ -32,9 +35,10 @@ bool Autopilot::AfterSong(std::string_view screen) {
 
 void Autopilot::Start(std::string song, Clock::time_point now) {
     song_ = std::move(song);
-    message_ = song_.empty() ? "Going back to the song list" : "Starting the song";
+    message_ = song_.empty() ? "Opening the song list" : "Starting the song";
     failed_ = false;
     was_after_song_ = false;
+    opening_ = false;
     tries_ = 0;
     pressed_.reset();
     library_since_.reset();
@@ -51,6 +55,7 @@ void Autopilot::Cancel(std::string why) {
 void Autopilot::Fail(std::string why) {
     step_ = Step::kIdle;
     failed_ = true;
+    failed_screen_.clear();
     message_ = std::move(why);
 }
 
@@ -61,7 +66,12 @@ void Autopilot::Done() {
 }
 
 void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
-    if (step_ == Step::kIdle) return;
+    if (step_ == Step::kIdle) {
+        if (!failed_ || view.screen.empty()) return;
+        if (failed_screen_.empty()) failed_screen_ = view.screen;
+        else if (failed_screen_ != view.screen) Done();
+        return;
+    }
     // a song going: its own doing at the end, someone else's before that
     const bool library = view.screen == kLibrary;
     if (view.in_game && !library && !AfterSong(view.screen)) {
@@ -83,6 +93,17 @@ void Autopilot::Tick(const View& view, Game& game, Clock::time_point now) {
             }
             if (view.screen == kPartSelect) {
                 return Fail("Players are choosing parts. Press red on the remote to go back first");
+            }
+            if (view.screen == kMainMenu && !was_after_song_ && !opening_) {
+                opening_ = true;
+                game.OpenLibrary();
+                return;
+            }
+            if (opening_) {
+                if (now - started_ > kOpenLibrary) {
+                    return Fail("The Music Library didn't open. Check the game's screen and use the remote");
+                }
+                return;
             }
             // only from the results on: green elsewhere could start anything
             if (AfterSong(view.screen)) was_after_song_ = true;

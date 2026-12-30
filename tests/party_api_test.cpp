@@ -29,6 +29,8 @@ struct Pretend : Party::Control, Autopilot::Game {
         banners.push_back(a + "|" + b + "|" + c);
     }
     Select SelectSong(const std::string&) override { return Select::kHighlighted; }
+    int opened = 0;
+    void OpenLibrary() override { opened++; }
     bool controller = true;
     bool PressGreen() override { return controller && ++greens; }
 };
@@ -242,6 +244,7 @@ TEST_CASE("A song starts by itself only between songs, and only when it's on") {
     r.Go("main_hub_screen");
     r.Tick(60000);
     CHECK(r.game.greens == 0);
+    CHECK(r.game.opened == 0);
     CHECK_FALSE(r.party.ThePilot().Failed());
     CHECK(r.Host("set", ",\"auto_next\":false")["ok"].Bool());
     r.Go("song_select_screen");

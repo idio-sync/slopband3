@@ -314,9 +314,9 @@ spread out as others ask. A guest signed up for the same instrument on several s
 later ones to someone with fewer. Their own requests, the next song and your choices are never
 taken. Each guest can have three songs waiting. All of it can be changed on the host page.
 
-**The host page** starts the next song (it leaves the results, finds the song and picks it),
-pauses, sets the volume and venue, reorders and removes songs, puts anyone on any instrument, adds
-people without a phone and blocks guests.
+**The host page** starts the next song (it leaves the results or the main menu, finds the song
+and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
+songs, puts anyone on any instrument, adds people without a phone and blocks guests.
 
 **Between songs** the next song starts by itself, 20 seconds after the results show. It also does
 from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument

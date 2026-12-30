@@ -21,6 +21,7 @@
 #include "party_input.h"
 #include "queue_preview.h"
 #include "src/Audio/master_volume.h"
+#include "src/Game/Script.h"
 #include "src/Hooks/auto_singer.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
@@ -90,6 +91,22 @@ public:
     }
 };
 
+// What the main menu's Choose Songs does (ui/main/main_hub.dta's
+// qp_quickplay.btn), for the first player in the band. The menu then opens the
+// song list itself, once the band is ready. Not while it's waiting for
+// something already. RunScript has no macros: 4 is kNetUI_WaitingChooseSong, 1
+// is kMainHubOverride_Waiting.
+constexpr char kOpenLibraryScript[] = R"({if {&& {== {ui current_screen} main_hub_screen} {! {main_hub_panel get_override}}}
+   {do
+      ($band3_first 0)
+      {user_mgr foreach_local_user $band3_user
+         {if {&& {! $band3_first} {$band3_user is_participating}}
+            {set $band3_first $band3_user}}}
+      {if $band3_first
+         {profile_mgr set_primary_profile_by_user $band3_first}
+         {net_sync set_ui_state 4}
+         {main_hub_panel set_override 1}}}})";
+
 // The autopilot's hands on the game. A song is selected on the game thread, on
 // a thread that waits for it, so the queue never waits with it.
 class PilotGame final : public Autopilot::Game {
@@ -118,6 +135,12 @@ public:
             job->done.store(true, std::memory_order_release);
         }).detach();
         return Select::kBusy;
+    }
+    void OpenLibrary() override {
+        std::thread([] {
+            http::RunOnGameThreadAndWait(
+                [](PPCContext& ctx, uint8_t* base) { RunScriptInMainDir(ctx, base, kOpenLibraryScript); });
+        }).detach();
     }
     bool PressGreen() override {
         return PressRemote(party_.Settings().menu_player, input::xbox::kButtonA);

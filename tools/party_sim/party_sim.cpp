@@ -71,6 +71,7 @@ public:
     void Announce(const std::string& title, const std::string& line, const std::string& detail) override {
         std::cerr << "[banner] " << title << " | " << line << " | " << detail << "\n";
     }
+    void OpenLibrary() override { Go("song_select_screen"); }
     Select SelectSong(const std::string& shortname) override {
         if (screen_ != "song_select_screen") return Select::kNotInLibrary;
         for (const SongRow& s : kSongs) {
