@@ -263,6 +263,15 @@ Until 2026-12-30 it never slept, for two reasons:
   kernel as the wait type, where 0 means all of them, so datagrams came in and the thread slept
   on. band3 makes that wait through `NtWaitForMultipleObjectsEx` itself.
 
+### Xbox Live's text check
+
+Before a name goes to GoCentral the game has Xbox Live check it (`XStringVerify`): a battle's name
+and description, and the names of bands, characters and setlists. The SDK doesn't serve that
+message (`Unimplemented XLIVEBASE message ... msg=0005000C`), so until 2026-12-30 creating a battle
+ended in "An unknown error occurred", and band names, characters and shared setlists never reached
+the server. `src/Hooks/string_verify.cpp` passes every text, as RB3Enhanced's PR #65 does, and logs
+`Live text check: 2 text(s) -> 0`. What a server allows is up to its own `profanity_list`.
+
 ### Port mapping
 
 band3 asks the router to forward `liveless_port` with PCP, then NAT-PMP, then UPnP, as

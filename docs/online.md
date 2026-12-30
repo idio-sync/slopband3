@@ -296,6 +296,8 @@ Xbox Live blocked.
 - To run your own, build GoCentral from its source; it needs a MongoDB database. RBEnhanced's
   servers (GoCentral and Liveless Rooms) are for RB3Enhanced on real consoles and the
   emulators they approve, and band3 is neither: ask them before connecting to one.
+- If you run one that others use, fill in `profanity_list` in its database's `config`: it's empty
+  to begin with, and it's the only check on the names of bands, characters, setlists and battles.
 - GoCentral knows Xbox players by their name alone, with no password: anyone using your name
   logs in as you, posting scores and changing your bands and setlists. Pick a name nobody
   else is likely to use. band3 won't connect while player 1's profile is named "User", the
