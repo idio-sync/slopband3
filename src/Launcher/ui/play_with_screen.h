@@ -22,6 +22,7 @@ struct PlayWithHost {
     // a setting's value as a player reads it: "LB / L1", "1, Space"
     std::function<std::string(std::string_view setting, const std::string& value)> label;
     std::function<bool()> gamepad;  // one is plugged in
+    std::function<bool()> first;    // setup is asking, and nothing's been chosen yet
     // Continue: these settings, saved, then setup's next step
     std::function<void(const std::vector<std::pair<std::string, std::string>>&)> done;
     std::function<void()> back;

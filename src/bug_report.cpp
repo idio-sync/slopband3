@@ -403,17 +403,40 @@ std::string CrashWord(std::string_view report) {
 }
 
 std::string Signature(std::string_view report) {
-    constexpr std::string_view kGuest = " guest 0x";
+    constexpr size_t kFunctions = 3, kAtLeast = 2;
+    if (KindOf(report) == crash_report::Kind::kGpuHang) return {};
+    std::vector<std::string> functions;
+    ForLines(LastTrace(report), [&](std::string_view line, bool) {
+        // "  #03 guest 0x82803F00 (band3.exe+0x30E1C49)"
+        constexpr std::string_view kStart = "  #", kGuest = "guest 0x", kIn = " (fn+";
+        if (functions.size() == kFunctions || !line.starts_with(kStart)) return;
+        const size_t space = line.find(' ', kStart.size());
+        if (space == std::string_view::npos) return;
+        line.remove_prefix(space + 1);
+        if (line.starts_with(kGuest)) {
+            const std::string_view address = line.substr(kGuest.size(), 8);
+            if (address.size() == 8 && std::ranges::all_of(address, Hex)) functions.push_back(Upper(address));
+            return;
+        }
+        // "  #02 band3.exe+0x3B2D03 (fn+0x53 of 0x1A4)": not by its place in the module
+        const size_t in = line.find(kIn), plus = line.find('+');
+        if (in == std::string_view::npos || plus > in) return;
+        const size_t end = line.find(')', in);
+        if (end == std::string_view::npos) return;
+        // FNV-1a
+        uint32_t hash = 2166136261u;
+        for (const std::string_view part : {line.substr(0, plus), line.substr(in, end - in)}) {
+            for (const char c : part) hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
+        }
+        // the game's code isn't at F0000000
+        char text[16];
+        std::snprintf(text, sizeof(text), "F%07X", hash & 0x0FFFFFFF);
+        functions.emplace_back(text);
+    });
+    if (functions.size() < kAtLeast) return {};
+    functions.resize(kFunctions, "00000000");
     std::string out = CrashWord(report);
-    std::string_view rest = LastTrace(report);
-    for (int i = 0; i < 3; i++) {
-        const size_t at = rest.find(kGuest);
-        if (at == std::string_view::npos) return {};
-        const std::string_view address = rest.substr(at + kGuest.size(), 8);
-        if (address.size() != 8 || !std::ranges::all_of(address, Hex)) return {};
-        out += ":" + Upper(address);
-        rest.remove_prefix(at + kGuest.size() + 8);
-    }
+    for (const std::string& f : functions) out += ":" + f;
     return out;
 }
 

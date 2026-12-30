@@ -187,10 +187,23 @@ TEST_CASE("setup: what's played with is read back as it was chosen") {
     CHECK(PlayWithNow(Settings{}.Reader(), false) == PlayWith::kKeyboard);
 }
 
+TEST_CASE("setup: the shoulder buttons are marked as it first asks") {
+    using enum PlayWith;
+    CHECK(PlayWithAtFirst(Settings{}.Reader(), true) == kShoulders);
+    CHECK(PlayWithAtFirst(Settings{}.Reader(), false) == kKeyboard);
+    // buttons the player has set already stay marked
+    Settings own;
+    own.values["gamepad_green"] = "rt";
+    CHECK(PlayWithAtFirst(own.Reader(), true) == kOwnButtons);
+    Settings keyboard;
+    keyboard.Apply(kKeyboard);
+    CHECK(PlayWithAtFirst(keyboard.Reader(), true) == kKeyboard);
+}
+
 TEST_CASE("setup: a player's own buttons are offered, and kept") {
     Settings s;
     CHECK(PlayWithChoices(s.Reader()) ==
-          std::vector<PlayWith>{PlayWith::kFaceButtons, PlayWith::kShoulders, PlayWith::kKeyboard});
+          std::vector<PlayWith>{PlayWith::kShoulders, PlayWith::kFaceButtons, PlayWith::kKeyboard});
     s.values["gamepad_green"] = "rt";
     CHECK(PlayWithChoices(s.Reader()).front() == PlayWith::kOwnButtons);
     CHECK(PlayWithNow(s.Reader(), false) == PlayWith::kOwnButtons);

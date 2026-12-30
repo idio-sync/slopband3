@@ -83,6 +83,26 @@ inline std::string FormatHeader(const Run& run) {
     return text + " ===\n";
 }
 
+// A stack's frame: "band3.exe+0x3B2D03". With where its function starts, also
+// how far into it that is and, if known (not 0), how long the function is:
+// "band3.exe+0x3B2D03 (fn+0x53 of 0x1A4)". Builds move functions about, but one
+// whose code is the same keeps those, so bug_report.h's Signature can tell the
+// same crash in another build.
+inline std::string FormatFrame(std::string_view module, uint64_t offset, std::optional<uint64_t> in_function,
+                               uint64_t size) {
+    char text[64];
+    std::snprintf(text, sizeof(text), "+0x%llX", static_cast<unsigned long long>(offset));
+    std::string out = std::string(module) + text;
+    if (!in_function) return out;
+    std::snprintf(text, sizeof(text), " (fn+0x%llX", static_cast<unsigned long long>(*in_function));
+    out += text;
+    if (size) {
+        std::snprintf(text, sizeof(text), " of 0x%llX", static_cast<unsigned long long>(size));
+        out += text;
+    }
+    return out + ")";
+}
+
 // what ended a run, as last_crash.txt records it
 enum class Kind {
     kAbort,      // abort(), the SDK's way out of most errors

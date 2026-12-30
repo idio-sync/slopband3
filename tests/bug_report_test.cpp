@@ -301,7 +301,35 @@ TEST_CASE("a crash report's text says what ended the run") {
     CHECK(KindOf("[crash-trace] abort() on thread 1") == Kind::kAbort);
 }
 
-TEST_CASE("a crash's signature is its kind and the game's functions, from its last trace") {
+TEST_CASE("a crash in band3's own code has the same signature in another build") {
+    using band3::crash_report::FormatFrame;
+    const auto trace = [](uint64_t moved, uint64_t size, std::string_view why = "unhandled exception: access violation (0xC0000005)") {
+        return "[crash-trace] " + std::string(why) + " on thread 1\n" +
+               // Windows', a graphics driver's and a function with no length: not told by
+               "  #00 ntdll.dll+0x4CC91\n  #01 amdxx64.dll+0x" + std::to_string(moved) + "\n" +
+               "  #02 " + FormatFrame("band3.exe", 0x3B2D03 + moved, std::nullopt, 0) + "\n" +
+               "  #03 " + FormatFrame("band3.exe", 0x49268B + moved, 0x53, size) + "\n" +
+               "  #04 " + FormatFrame("rexui.dll", 0x29D0, 0x20, 0) + "\n" +
+               "  #05 guest 0x82803F00 (" + FormatFrame("band3.exe", 0x5FE0F0 + moved, std::nullopt, 0) + ")\n" +
+               "  #06 " + FormatFrame("band3.exe", 0x5FE31A + moved, 0x99, size + moved) + "\n";
+    };
+    CHECK(FormatFrame("band3.exe", 0x3B2D03, 0x53, 0x1A4) == "band3.exe+0x3B2D03 (fn+0x53 of 0x1A4)");
+    CHECK(FormatFrame("band3", 0x3B2D03, 0x53, 0) == "band3+0x3B2D03 (fn+0x53)");
+    const std::string signature = Signature(trace(0, 0x1A4));
+    REQUIRE(signature.size() == std::string("access-violation:F0000000:F0000000:82803F00").size());
+    CHECK(signature.starts_with("access-violation:F"));
+    CHECK(signature.ends_with(":82803F00"));
+    CHECK(Signature(trace(0x1000, 0x1A4)) == signature);
+    // another function, or another end
+    CHECK(Signature(trace(0, 0x1A8)) != signature);
+    CHECK(Signature(trace(0, 0x1A4, "abort()")) == "abort" + signature.substr(signature.find(':')));
+    // GPU hangs all end in the same place
+    CHECK(Signature(trace(0, 0x1A4, "abort()") + "DRED: no page fault\n") == "");
+    // a report from before frames had their functions
+    CHECK(Signature("[crash-trace] abort() on thread 1\n  #00 band3.exe+0x1\n  #01 band3.exe+0x2\n") == "");
+}
+
+TEST_CASE("a crash's signature is its kind and its first functions, from its last trace") {
     const std::string report =
         "=== band3 x ===\n"
         "[crash-trace] unhandled exception: stack overflow (0xC00000FD) on thread 1\n"
@@ -315,8 +343,9 @@ TEST_CASE("a crash's signature is its kind and the game's functions, from its la
         "  #05 guest 0x82272E68 (band3.exe+0x3F6DF7)\n";
     CHECK(CrashWord(report) == "access-violation");
     CHECK(Signature(report) == "access-violation:82803F00:825381C0:82270080");
-    // two of the game's aren't enough to tell it by
-    CHECK(Signature(report.substr(0, report.find("  #04"))) == "");
+    CHECK(Signature(report.substr(0, report.find("  #04"))) == "access-violation:82803F00:825381C0:00000000");
+    // one isn't enough to tell it by
+    CHECK(Signature(report.substr(0, report.find("  #03"))) == "");
     CHECK(CrashWord("[crash-trace] segmentation fault (SIGSEGV), nothing mapped at 0x10 on thread 1\n") == "sigsegv");
     CHECK(CrashWord("[crash-trace] unhandled exception: in-page error (0xC0000006) on thread 1\n") == "in-page-error");
     CHECK(CrashWord("[crash-trace] unhandled exception: exception (0xE06D7363) on thread 1\n") == "exception");

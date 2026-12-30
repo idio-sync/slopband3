@@ -222,6 +222,8 @@ private:
     bool setting_up_ = false;
     // setup has its controls step
     bool controls_step_ = false;
+    // its Continue was pressed: it shows what was chosen from then on
+    bool controls_chosen_ = false;
     // a step opened from Ready to play goes back to it
     bool changing_ = false;
     // the update check's question waits for the menu: setup opened instead

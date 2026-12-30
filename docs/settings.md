@@ -82,10 +82,11 @@ You can add both and switch between them with **Game version**. They're kept in 
 in the [user data folder](#folders), so your copy is never written to. **Automatic** uses the
 copy's own version when band3 can run it, then Title Update 5, then Deluxe.
 
-**3. Your controls.** Choose what you play guitar and bass on: a gamepad's face buttons, its
-shoulder buttons, or the keyboard. Each one shows its button for every fret. With **Auto-strum** on
-you only press the frets. The keyboard uses 1 to 5 for the frets and Up and Down to strum. The
-launcher skips this step when an instrument is plugged in, or if you've played before.
+**3. Your controls.** Choose what you play guitar and bass on: a gamepad's shoulder buttons,
+its face buttons, or the keyboard. The shoulder buttons are already chosen when a gamepad is plugged
+in. Each one shows its button for every fret. With **Auto-strum** on you only press the frets. The
+keyboard uses 1 to 5 for the frets and Up and Down to strum. The launcher skips this step when an
+instrument is plugged in, or if you've played before.
 
 **4. Ready to play.** This lists what you picked. You can change any of it here, or press **Play**.
 

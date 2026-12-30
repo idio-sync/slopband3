@@ -26,6 +26,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <time.h>
+#include <unwind.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -43,6 +44,7 @@
 
 #include <rex/platform/exception_handler.h>
 #include <rex/logging/logger.h>
+#include <rex/ppc/recompiled_code.h>
 #include "src/sdk_compat/kernel.h"
 
 #include "src/build_tag.h"
@@ -57,7 +59,10 @@
 #include <exception>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <typeinfo>
 
 namespace {
@@ -205,33 +210,70 @@ void RecordFatal(band3::crash_report::Kind kind) {
     }
 }
 
-// this thread's stack as module+offset, one frame a line, from `skip` frames
+// recompiled functions by their host address, to their guest address
+// (WatchGuestFaults fills it)
+std::unordered_map<uintptr_t, uint32_t> g_guest_functions;
+
+// where the function a frame is in starts, or 0
+uintptr_t FunctionStart(uintptr_t pc, bool return_address) {
+    // libgcc's looks at the byte before what it's given, for a return address,
+    // which can be just past its function's end; LLVM's (macOS) at the byte itself
+#ifdef __APPLE__
+    const uintptr_t at = return_address ? pc - 1 : pc;
+#else
+    const uintptr_t at = return_address ? pc : pc + 1;
+#endif
+    return reinterpret_cast<uintptr_t>(_Unwind_FindEnclosingFunction(reinterpret_cast<void*>(at)));
+}
+
+// whether a function is one that writes crashes up (below), which every abort()
+// has on its stack: it says nothing of which crash it was
+bool WritesCrashes(uintptr_t start);
+
+// "guest 0x82517400 (band3+0x1234)" for a recompiled function's frame, else
+// module+offset, with where in the function for band3's own and the SDK's
+std::string DescribeFrame(uintptr_t pc, bool return_address) {
+    Dl_info dl{};
+    std::string_view module = "?";
+    uintptr_t base = 0;
+    if (dladdr(reinterpret_cast<void*>(pc), &dl) && dl.dli_fname) {
+        const char* slash = std::strrchr(dl.dli_fname, '/');
+        module = slash ? slash + 1 : dl.dli_fname;
+        base = reinterpret_cast<uintptr_t>(dl.dli_fbase);
+    }
+    Dl_info exe{};
+    const bool own = base && ((dladdr(reinterpret_cast<void*>(&FunctionStart), &exe) && exe.dli_fbase == dl.dli_fbase) ||
+                              module.starts_with("librex"));
+    const uintptr_t start = own ? FunctionStart(pc, return_address) : 0;
+    if (!start || start > pc || WritesCrashes(start)) {
+        return band3::crash_report::FormatFrame(module, pc - base, std::nullopt, 0);
+    }
+    if (auto it = g_guest_functions.find(start); it != g_guest_functions.end()) {
+        char guest[32];
+        std::snprintf(guest, sizeof(guest), "guest 0x%08X (", it->second);
+        return guest + band3::crash_report::FormatFrame(module, pc - base, std::nullopt, 0) + ")";
+    }
+    return band3::crash_report::FormatFrame(module, pc - base, pc - start, 0);
+}
+
+// this thread's stack, one frame a line (DescribeFrame), from `skip` frames
 // in, or from the frame at `from` (a signal's faulting instruction: backtrace
 // goes through the signal handler's frame to the code that faulted)
 std::string Frames(int skip, uintptr_t from = 0) {
     void* frames[64];
     const int n = backtrace(frames, 64);
+    int fault = -1;
     for (int i = skip; from && i < n; i++) {
         if (reinterpret_cast<uintptr_t>(frames[i]) == from) {
-            skip = i;
+            skip = fault = i;
             break;
         }
     }
     std::string text;
     for (int i = skip; i < n; i++) {
-        Dl_info dl{};
-        const char* module = "?";
-        uintptr_t base = 0;
-        if (dladdr(frames[i], &dl) && dl.dli_fname) {
-            const char* slash = std::strrchr(dl.dli_fname, '/');
-            module = slash ? slash + 1 : dl.dli_fname;
-            base = reinterpret_cast<uintptr_t>(dl.dli_fbase);
-        }
-        char line[512];
-        const uintptr_t pc = reinterpret_cast<uintptr_t>(frames[i]);
-        std::snprintf(line, sizeof(line), "  #%02d %s+0x%llX\n", i - skip, module,
-                      static_cast<unsigned long long>(pc - base));
-        text += line;
+        char number[16];
+        std::snprintf(number, sizeof(number), "  #%02d ", i - skip);
+        text += number + DescribeFrame(reinterpret_cast<uintptr_t>(frames[i]), i != fault) + "\n";
     }
     return text;
 }
@@ -353,9 +395,9 @@ void OnTerminate() {
 // An exception the SDK hands its handlers, last of them. Once set up the SDK
 // takes SIGSEGV and SIGILL, and doesn't hand one its handlers pass by on to
 // OnFatalSignal, so this is where a crash shows. A guest access violation is
-// logged with the host frames it happened in, which tools/symbolize.py names
-// (the recompiled functions are named as in band3_functions.toml): the game may
-// handle it. Any other is band3's crash.
+// logged with the frames it happened in, the game's by guest address (as in
+// band3_functions.toml) and the rest for tools/symbolize.py to name: the game
+// may handle it. Any other is band3's crash.
 bool OnSdkException(rex::platform::Exception* ex, void*) {
     using rex::platform::Exception;
     const bool access = ex->GetCode() == Exception::Code::kAccessViolation;
@@ -372,8 +414,8 @@ bool OnSdkException(rex::platform::Exception* ex, void*) {
             // the first few: one the game catches itself comes on every boot
             static std::atomic<int> reports{0};
             if (reports++ >= 8) return false;
-            REXLOG_ERROR("Guest fault: {} guest 0x{:08X} on thread {}; the host frames it was "
-                         "in, innermost first (tools/symbolize.py names them):\n{}",
+            REXLOG_ERROR("Guest fault: {} guest 0x{:08X} on thread {}; the frames it was in, "
+                         "innermost first (tools/symbolize.py names them):\n{}",
                          op, static_cast<uint32_t>(fault - membase), ThreadId(),
                          Frames(1, ex->GetPC()));
             rex::GetLogger().Flush();
@@ -393,6 +435,12 @@ bool OnSdkException(rex::platform::Exception* ex, void*) {
     // happens again: in place of the SDK's handler
     signal(access ? SIGSEGV : SIGILL, SIG_DFL);
     return false;
+}
+
+bool WritesCrashes(uintptr_t start) {
+    return start == reinterpret_cast<uintptr_t>(&Frames) || start == reinterpret_cast<uintptr_t>(&DumpStack) ||
+           start == reinterpret_cast<uintptr_t>(&ReportCrash) || start == reinterpret_cast<uintptr_t>(&OnFatalSignal) ||
+           start == reinterpret_cast<uintptr_t>(&OnTerminate) || start == reinterpret_cast<uintptr_t>(&OnSdkException);
 }
 
 // BAND3_CRASH_TEST's: past the end of a stack
@@ -420,6 +468,14 @@ void SdkHandlersOnAlternateStack() {
     }
 }
 
+void InstallHandler(int sig) {
+    struct sigaction action{};
+    action.sa_sigaction = OnFatalSignal;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&action.sa_mask);
+    sigaction(sig, &action, nullptr);
+}
+
 struct Install {
     Install() {
         SetUpReportFile();
@@ -427,11 +483,7 @@ struct Install {
         stack.ss_sp = g_signal_stack;
         stack.ss_size = sizeof(g_signal_stack);
         sigaltstack(&stack, nullptr);
-        struct sigaction action{};
-        action.sa_sigaction = OnFatalSignal;
-        action.sa_flags = SA_SIGINFO | SA_ONSTACK;
-        sigemptyset(&action.sa_mask);
-        for (int sig : kFatalSignals) sigaction(sig, &action, nullptr);
+        for (int sig : kFatalSignals) InstallHandler(sig);
         std::set_terminate(OnTerminate);
 #ifdef __APPLE__
         // a peer that goes away is an error to send to, not the end of band3:
@@ -446,8 +498,15 @@ struct Install {
 namespace band3::crash_trace {
 
 void WatchGuestFaults() {
+    for (const PPCFuncMapping* m = kPPCFuncMappings; m->host; m++) {
+        g_guest_functions.emplace(reinterpret_cast<uintptr_t>(m->host), static_cast<uint32_t>(m->address));
+    }
     rex::platform::ExceptionHandler::Install(OnSdkException, nullptr);
     SdkHandlersOnAlternateStack();
+    // again, in place of the SDK's crash reporter's, which only logs: no report
+    // or notice at the next start
+    InstallHandler(SIGABRT);
+    std::set_terminate(OnTerminate);
 }
 
 void RunCrashTest() {
