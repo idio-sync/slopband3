@@ -78,3 +78,18 @@ registers = ["r27", "r30"]
 name = "SongIdCachedHook"
 address = 0x8257B054
 registers = ["r29", "r31"]
+
+# Screens pushed while the pushed screens are polled: src/Hooks/ui_stack.cpp
+
+# UIManager::Poll, its loop over the pushed screens, before it loads the one at
+# r29 to poll it; r30 is the UIManager
+[[midasm_hook]]
+name = "UIPollScreenHook"
+address = 0x82803F4C
+registers = ["r29", "r30"]
+
+# the same loop, its `addi r29,r29,4` after the screen's Poll
+[[midasm_hook]]
+name = "UIPolledScreenHook"
+address = 0x82803F60
+registers = ["r29", "r30"]

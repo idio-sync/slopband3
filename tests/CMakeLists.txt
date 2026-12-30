@@ -147,6 +147,7 @@ add_executable(band3_tests
     song_inventory_test.cpp
     song_id_test.cpp
     song_id_list_test.cpp
+    screen_list_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
     open_tap_test.cpp

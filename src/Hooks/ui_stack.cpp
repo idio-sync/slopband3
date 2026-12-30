@@ -3,6 +3,8 @@
 #include "src/sdk_compat/kernel.h"
 #include <rex/types.h>
 #include <cstdint>
+#include "generated/band3_init.h"
+#include "src/Game/screen_list.h"
 
 // A push that arrives while a pop is still pending. UIManager::PopScreen only
 // marks the pop (kTransitionPop) and UIManager::Poll finishes it later, so a
@@ -29,7 +31,11 @@ REX_EXTERN(UIManager__GotoScreenImpl);
 namespace {
 
 constexpr uint32_t kUIManager_TransitionState = 0x10;
+// the pushed screens, a std::vector<UIScreen*>: its first, and the end of its last
+constexpr uint32_t kUIManager_PushedBegin = 0x18;
+constexpr uint32_t kUIManager_PushedEnd = 0x1c;
 constexpr uint32_t kUIManager_CurrentScreen = 0x2c;
+constexpr uint32_t kUIManager_TransitionScreen = 0x30;
 constexpr uint32_t kUIScreen_Name = 0x18;
 constexpr uint32_t kTransitionPop = 3;
 
@@ -66,4 +72,42 @@ extern "C" REX_FUNC(UIManager__PushScreen)
     call.r5.u64 = 0;
     call.r6.u64 = 0;
     UIManager__GotoScreenImpl(call, base);
+}
+
+// A screen pushed while the pushed screens are polled. UIManager::Poll goes over
+// them with a pointer into their vector until it equals the vector's end. When
+// one's Poll pushes another screen, the vector takes new memory for it, so the
+// pointer is left in the old, never meets the end, and the game crashes calling
+// whatever comes after. A Rock Band 3 Deluxe main menu under a warning screen
+// does that when the songs finish loading and there's an award to show.
+//
+// The position is kept over each Poll here, and the pointer made again from it.
+
+namespace {
+
+// the screen UIManager::Poll is polling, and the vector then
+struct PolledScreen {
+    uint32_t begin, end, index;
+};
+thread_local PolledScreen t_polled;
+
+uint8_t* GuestBase() { return band3::sdk::Membase(); }
+
+}
+
+void UIPollScreenHook(PPCRegister& r29, PPCRegister& r30) {
+    uint8_t* base = GuestBase();
+    const uint32_t begin = Load32(base, r30.u32 + kUIManager_PushedBegin);
+    t_polled = {begin, Load32(base, r30.u32 + kUIManager_PushedEnd), (r29.u32 - begin) / 4};
+}
+
+void UIPolledScreenHook(PPCRegister& r29, PPCRegister& r30) {
+    uint8_t* base = GuestBase();
+    const uint32_t begin = Load32(base, r30.u32 + kUIManager_PushedBegin);
+    const uint32_t end = Load32(base, r30.u32 + kUIManager_PushedEnd);
+    if (begin == t_polled.begin && end == t_polled.end) return;
+    REXLOG_INFO("UI: the pushed screens went from {} to {} while they were polled; going to {}",
+                (t_polled.end - t_polled.begin) / 4, (end - begin) / 4,
+                ScreenName(base, Load32(base, r30.u32 + kUIManager_TransitionScreen)));
+    r29.u64 = band3::ScreenListEntry(begin, end, t_polled.index);
 }
