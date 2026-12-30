@@ -591,7 +591,7 @@ Behind Advanced's **Developer settings** and its warning. Internal band3 setting
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `report_url` | *(empty)* | text | Where Report a Bug sends its reports: the https address of a band3-reports server, which passes them on to a private GitHub repository. Empty sends nothing: band3 makes a file for you to attach to GitHub's public form |
+| `report_url` | `https://rockband.idiosynchronic.com/api/reports` | text | Where Report a Bug sends a report when you press Send: the https address of a band3-reports server, which passes it on to a private GitHub repository. Empty takes Send away: band3 makes a file for you to attach to GitHub's public form instead |
 
 ### Game code
 

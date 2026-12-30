@@ -9,7 +9,7 @@
 namespace band3::report_sender {
 
 // whether `url` (report_url) is one to send to: https, or this PC for tests.
-// Empty, as it is until there's a server, isn't.
+// Empty, for GitHub's form alone, isn't.
 bool Usable(std::string_view url);
 
 struct Sent {

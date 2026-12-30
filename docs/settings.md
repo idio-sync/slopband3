@@ -21,21 +21,27 @@
 
 ## Reporting a bug
 
-**Report a Bug** asks what happened and which time you played it was, then makes one file with
-what's needed to fix it. GitHub's form opens in your browser: drag the file into its **Log** box
-and press **Create**. You need a GitHub account, and nothing is sent until you press it.
+**Report a Bug** asks what happened and which time you played it was. Press **Send the report** and
+you get its number. You don't need an account, and nothing is sent until you press it.
 
-- The file is `band3-report-<time>.zip`, in the `logs` folder beside band3, which opens with it.
-  It has what you wrote, band3's log from that time, the crash report if it crashed, and the
-  settings you've changed (which you can leave out). The newest five are kept.
-- Reports are public. band3 takes out your profile names, Xbox IDs, network and email
-  addresses, passwords and keys, and your account's name in folder paths. **See what's in it**
-  makes the file and opens it, so you can look first. What you type is left as it is.
+- It has what you wrote, band3's log from that time, the crash report if it crashed, and the
+  settings you've changed (which you can leave out).
+- band3 takes out your profile names, Xbox IDs, network and email addresses, passwords and keys,
+  and your account's name in folder paths. What you type is left as it is. **See what's in it**
+  opens the report as a file, so you can look first.
+- It goes through band3's server to a private GitHub repository that only band3's developer can
+  see. Its files are deleted after 90 days. The server keeps your network address in memory for a
+  day, to limit reports to 5 a day, and doesn't save it or pass it on.
+- **How to reach you** is optional: a Discord name or an email address, in case there's a question.
+- If band3 left a crash dump, you can add it. It's part of band3's memory, so private details
+  can't be taken out of it. It's left out unless you include it.
 - In the launcher it picks the last time you played, not the launcher's own log.
-- With `report_url` set to a server of [band3-reports](https://github.com/idio-sync/band3-rooms#bug-reports),
-  band3 sends the report itself, to a private GitHub repository, and you don't need an account.
-  You can leave a way to reach you, and add the crash dump. GitHub's public form is still there
-  if you'd rather use it, or if sending fails. It's empty for now, so nothing is sent.
+
+**Use GitHub's public form instead** makes a file and opens the form in your browser: drag the file
+into its **Log** box and press **Create**. You need a GitHub account, and anyone can see the report
+and the file. band3 offers this too if sending fails. The file is `band3-report-<time>.zip`, in the
+`logs` folder beside band3, and never has the crash dump or how to reach you. The newest five are
+kept. To have only this form, set `report_url` to nothing.
 
 ## Setting up the game
 

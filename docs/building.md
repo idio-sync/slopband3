@@ -162,10 +162,13 @@ it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the 
   `renderer = emulated`. Its **Report** button opens the launcher on **Report a Bug**, which
   zips the run's log and crash report with the player's details taken out
   (`src/bug_report.h`; a new setting holding a password or account belongs in its
-  `PrivateSetting` unless its name says so) and opens the
-  `.github/ISSUE_TEMPLATE/crash.yml` form with the start of the report filled in, cut to fit a
-  link (`src/issue_report.h`). It reports to the repository a nightly was built from, else
-  `idio-sync/slopband3`.
+  `PrivateSetting` unless its name says so) and sends it to `report_url`, a
+  [band3-reports](https://github.com/idio-sync/band3-rooms#bug-reports) server, which files it in a
+  private repository. `tools/report.py` lists and fetches those. A fork that wants its players'
+  reports needs its own server, or an empty `report_url`.
+- The public way, or with `report_url` empty, opens the `.github/ISSUE_TEMPLATE/crash.yml` form with
+  the start of the report filled in, cut to fit a link (`src/issue_report.h`). That goes to the
+  repository a nightly was built from, else `idio-sync/slopband3`.
 - Each run logs its ID (`band3 run 20261006-142122-29936`), which its crash report's name has
   too, so a log and a crash can be matched.
 - On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
