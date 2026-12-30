@@ -168,8 +168,11 @@ private:
     // Quit, asking first when changes are kept unsaved
     void Quit();
     // the update check, as update_check says: started, or (if `may_ask`)
-    // asked about
+    // asked about, when there's anything here to check for
     void StartUpdateCheck(bool may_ask);
+    // the Deluxe newer than one of this commit, asked for only as
+    // update_check allows
+    std::optional<update::DeluxeNews> NewerDeluxe(std::string_view commit) const;
 
     // the newer nightly as the hub offers it: Update now, or Get update and
     // why not, worked out once per release

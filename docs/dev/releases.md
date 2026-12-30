@@ -29,6 +29,17 @@ the nightlies; the repository is `GITHUB_REPOSITORY` in Actions, else origin's
 (`-DBAND3_UPDATE_REPO=owner/name` sets it). A build whose tag says `-dirty`, or names no
 commit, never checks.
 
+### Rock Band 3 Deluxe's
+
+With the same setting on, any build also says when the player's Deluxe is out of date
+(`src/Net/deluxe_check.h`): on the hub's card, in a colour from 30 days behind, and on the
+Game version screen. Deluxe's version file has the commit it was built from
+(`r1799+228fb43`), and the last successful run of its `build.yml` on `develop` has the commit
+of the zips on its rolling release, whose tag never moves. GitHub's comparison of the two
+gives their dates and the number of changes; Deluxe's r-number is the days from its first
+commit to the build's. A Deluxe whose commit isn't in its repository, or isn't an ancestor of
+the latest, is left alone. band3 never downloads Deluxe.
+
 ### Installing it in place
 
 The hub offers **Update now**, with **Open release page** under it, when all of these hold:

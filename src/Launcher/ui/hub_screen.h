@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <imgui.h>
 #include "box.h"
@@ -13,12 +14,13 @@
 #include "src/Launcher/game_data_check.h"
 #include "screen_kit.h"
 #include "skin.h"
+#include "src/Net/deluxe_news.h"
 
 // The launcher's first screen, after Rock Band 3's main menu: BAND3 over the
 // menu (Play first, or Set Up Rock Band 3 first while there's no game to play)
 // and a status card for the player: whether Rock Band 3 is found and where,
-// Deluxe's version, how many songs, band3's build (and a newer nightly when
-// there is one), the controllers plugged in, and the last song played. Start
+// Deluxe's version (and a newer one when there is one), how many songs,
+// band3's build (and a newer nightly when there is one), the controllers plugged in, and the last song played. Start
 // plays from here as from every launcher screen.
 
 namespace band3::launcher::ui {
@@ -54,6 +56,8 @@ struct HubHost {
     std::function<std::filesystem::path()> user_data_root;
     // the newer nightly, for its items and the card; nullopt for none
     std::function<std::optional<HubUpdate>()> update;
+    // the Deluxe newer than one of this commit, for the card; nullopt for none
+    std::function<std::optional<update::DeluxeNews>(std::string_view commit)> newer_deluxe;
 };
 
 class HubScreen {
@@ -68,6 +72,9 @@ public:
     // the box up now, to change as it's shown (an update's progress); null for none
     Box* CurrentBox() { return box_ ? &*box_ : nullptr; }
     void CloseBox() { box_.reset(); }
+    // the commit of the Deluxe the game would start with; "" for none, or
+    // until the card has read it
+    std::string DeluxeCommit() const;
 
     // what the card reads off the disk, on a thread of its own
     struct Facts;

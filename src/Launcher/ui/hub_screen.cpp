@@ -13,6 +13,7 @@
 #include "src/Launcher/launcher_style.h"
 #include "src/Net/update_release.h"
 #include "src/build_tag.h"
+#include "setup_model.h"
 #include "skin_images.h"
 #include "widgets.h"
 
@@ -21,7 +22,7 @@ namespace band3::launcher::ui {
 struct HubScreen::Facts {
     std::mutex mutex;
     bool done = false;
-    std::optional<std::string> deluxe;
+    std::optional<content::DeluxeBuild> deluxe;
     int songs = 0;
     std::optional<Played> last;
 };
@@ -44,10 +45,10 @@ std::string HistoryTail(const std::filesystem::path& file) {
 // the card's facts, read off the disk
 void ReadFacts(const std::shared_ptr<HubScreen::Facts>& facts, std::filesystem::path root,
                std::filesystem::path user_data) {
-    std::optional<std::string> deluxe;
+    std::optional<content::DeluxeBuild> deluxe;
     if (const auto dtb = GameFiles(root).Read("dx/locale/gen/dx_version.dtb")) {
         const auto bytes = std::span(reinterpret_cast<const uint8_t*>(dtb->data()), dtb->size());
-        deluxe = content::DeluxeVersion(content::DecryptDtb(bytes));
+        deluxe = content::DeluxeBuildOf(content::DecryptDtb(bytes));
     }
     // the songs the game listed when it last ran, and band3's packages', once each
     std::set<std::string> shortnames;
@@ -83,6 +84,12 @@ void HubScreen::Show() {
 void HubScreen::ShowBox(Box box) {
     box_ = std::move(box);
     box_frame_ = ImGui::GetFrameCount();
+}
+
+std::string HubScreen::DeluxeCommit() const {
+    if (!facts_) return "";
+    std::lock_guard lock(facts_->mutex);
+    return facts_->deluxe ? facts_->deluxe->commit : "";
 }
 
 void HubScreen::Handle(Action action) {
@@ -308,7 +315,7 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         dl->AddLine(at(x, y), at(x + width, y), color::kHairline);
     }
 
-    std::optional<std::string> deluxe;
+    std::optional<content::DeluxeBuild> deluxe;
     int songs = 0;
     std::optional<Played> last;
     bool done = false;
@@ -320,7 +327,21 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         last = facts_->last;
     }
     if (done) {
-        line("Version", deluxe ? "Deluxe " + *deluxe : std::string("Title Update 5"), color::kText);
+        const auto news = deluxe && host_.newer_deluxe ? host_.newer_deluxe(deluxe->commit) : std::nullopt;
+        const std::string version = deluxe ? "Deluxe " + deluxe->version : std::string("Title Update 5");
+        if (!news) {
+            line("Version", version, color::kText);
+        } else {
+            // how old it is under it, as the game's folder is under Found
+            PaintText(dl, at(x, y + 7), key, color::kText, "Version");
+            PaintText(dl, ImVec2(at(x + width, 0).x - TextWidth(key, version), at(0, y + 7).y), key, color::kText,
+                      version);
+            y += 34;
+            PaintText(dl, at(x, y), kPlain(20), news->Days() >= kDeluxeOldDays ? color::kWarn : color::kMuted,
+                      DeluxeCardText(*news));
+            y += 26;
+            dl->AddLine(at(x, y), at(x + width, y), color::kHairline);
+        }
         // the songs the game listed when it last ran: none before its first
         if (songs > 0) line("Songs", Thousands(size_t(songs)), color::kText);
     }

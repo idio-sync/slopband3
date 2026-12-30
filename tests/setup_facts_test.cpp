@@ -156,3 +156,17 @@ TEST_CASE("setup: the versions there are, and the one in use") {
     CHECK(facts.own == GameVersion::kDeluxe);
     CHECK_FALSE(facts.in_use_is_own);
 }
+
+TEST_CASE("setup: the Deluxe to look for a newer one by") {
+    using band3::launcher::ui::DeluxeCommit;
+    Pc pc;
+    const fs::path disc = pc.Iso("disc.iso", game_test::Disc());
+    CHECK(DeluxeCommit(ReadVersionFacts(disc, pc.Now())) == "");
+    // the copy's own
+    const fs::path own = pc.Folder("own", Over(game_test::Deluxe("r1736+84a0b08")));
+    CHECK(DeluxeCommit(ReadVersionFacts(own, pc.Now())) == "84a0b08");
+    // the one added comes first: it's what adding a newer one replaces
+    pc.Add(game_test::Deluxe("r1799+228fb43"));
+    CHECK(DeluxeCommit(ReadVersionFacts(disc, pc.Now())) == "228fb43");
+    CHECK(DeluxeCommit(ReadVersionFacts(own, pc.Now())) == "228fb43");
+}

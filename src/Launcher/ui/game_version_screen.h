@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <imgui.h>
 #include "board.h"
 #include "box_layer.h"
@@ -30,6 +31,8 @@ struct GameVersionHost {
     std::function<std::string(const std::string& value)> choose;
     std::function<void()> back;
     std::function<std::string()> back_label;
+    // the Deluxe newer than one of this commit; nullopt for none, or not known
+    std::function<std::optional<update::DeluxeNews>(std::string_view commit)> newer_deluxe;
     // setup's steps, while it's setup showing the screen
     std::function<std::optional<SetupSteps>()> steps;
 };

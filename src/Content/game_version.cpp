@@ -24,6 +24,12 @@ uint32_t U32(std::span<const uint8_t> bytes, size_t at) {
            uint32_t(bytes[at + 3]) << 24;
 }
 
+bool IsCommit(std::string_view s) {
+    return s.size() >= 7 && s.size() <= 40 && std::ranges::all_of(s, [](char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+           });
+}
+
 std::mutex g_mutex;
 VersionSettings g_settings;
 uint64_t g_revision = 1;
@@ -51,7 +57,7 @@ std::optional<GameVersion> VersionOf(const std::shared_ptr<const GameSource>& fi
     return patch && patch->Has(kDeluxeVersionFile) ? GameVersion::kDeluxe : GameVersion::kTu5;
 }
 
-std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb) {
+std::optional<DeluxeBuild> DeluxeBuildOf(std::span<const uint8_t> dtb) {
     // the key's symbol, then a string node: its type (0x12), length and text
     constexpr std::string_view kKey = "rb3dx_version";
     const auto key = std::search(dtb.begin(), dtb.end(), kKey.begin(), kKey.end());
@@ -60,19 +66,33 @@ std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb) {
     if (at + 8 > dtb.size() || U32(dtb, at) != 0x12) return std::nullopt;
     const uint32_t length = U32(dtb, at + 4);
     if (length == 0 || at + 8 + length > dtb.size()) return std::nullopt;
-    std::string version(reinterpret_cast<const char*>(dtb.data() + at + 8), length);
-    // the revision, without the commit after it
-    version = version.substr(0, version.find('+'));
-    if (version.empty()) return std::nullopt;
-    return version;
+    const std::string_view text(reinterpret_cast<const char*>(dtb.data() + at + 8), length);
+    // the revision, and the commit after it
+    const size_t plus = text.find('+');
+    DeluxeBuild build{.version = std::string(text.substr(0, plus))};
+    if (build.version.empty()) return std::nullopt;
+    if (plus != std::string_view::npos && IsCommit(text.substr(plus + 1))) build.commit = text.substr(plus + 1);
+    return build;
 }
 
-std::optional<std::string> DeluxeVersionIn(const std::shared_ptr<const GameSource>& files) {
+std::optional<DeluxeBuild> DeluxeBuildIn(const std::shared_ptr<const GameSource>& files) {
     std::string error;
     const auto patch = ArkArchive::Open(files, kPatch, error);
     std::vector<uint8_t> dtb;
     if (!patch || !patch->Has(kDeluxeVersionFile) || !patch->Read(kDeluxeVersionFile, dtb, error)) return std::nullopt;
-    return DeluxeVersion(DecryptDtb(dtb));
+    return DeluxeBuildOf(DecryptDtb(dtb));
+}
+
+std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb) {
+    auto build = DeluxeBuildOf(dtb);
+    if (!build) return std::nullopt;
+    return std::move(build->version);
+}
+
+std::optional<std::string> DeluxeVersionIn(const std::shared_ptr<const GameSource>& files) {
+    auto build = DeluxeBuildIn(files);
+    if (!build) return std::nullopt;
+    return std::move(build->version);
 }
 
 std::optional<AddedVersion> FindAdded(const fs::path& versions_folder, GameVersion version) {

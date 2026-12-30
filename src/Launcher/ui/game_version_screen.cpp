@@ -339,9 +339,13 @@ void GameVersionScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         PaintText(dl, ImVec2(max.x - Px(22) - status, page.At(0, p.at.y0 + 22).y), kPlain(text::kBody),
                   broken ? color::kBad : color::kGood, p.status);
         if (p.own) continue;
+        const bool deluxe = p.version == GameVersion::kDeluxe;
+        const auto news = deluxe && !broken && host_.newer_deluxe ? host_.newer_deluxe(DeluxeCommit(facts_)) : std::nullopt;
         DrawPageText(dl, page, x, p.at.y0 + 58, width,
                      broken ? "This one can't be used. " + added->problem + " Add it again to replace it."
-                     : p.version == GameVersion::kTu5
+                     : news ? DeluxeNewsText(*news) + " Get " + std::string(kDeluxeFile) +
+                                  " from their download page, then add it here."
+                     : !deluxe
                          ? "The last official update from Harmonix. band3 downloads it from archive.org."
                          : "A mod by MiloHax. Get " + std::string(kDeluxeFile) +
                                " from their download page, then add it here. You don't have to unzip it.",

@@ -44,10 +44,18 @@ VersionChoice VersionChoiceFrom(std::string_view setting);
 // band3 can't run the xex. Deluxe by its own file in the patch archive.
 std::optional<GameVersion> VersionOf(const std::shared_ptr<const GameSource>& files);
 
-// the version Deluxe's dx/locale/gen/dx_version.dtb (decrypted) gives as
-// rb3dx_version: "r1736" of "r1736+84a0b08"; nullopt without one
-std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb);
+// which Deluxe it is, as its version file gives it: "r1736+84a0b08"
+struct DeluxeBuild {
+    std::string version;  // "r1736"
+    std::string commit;   // "84a0b08", the commit it was built from; empty when it names none
+};
+// out of dx/locale/gen/dx_version.dtb (decrypted), its rb3dx_version; nullopt
+// without one
+std::optional<DeluxeBuild> DeluxeBuildOf(std::span<const uint8_t> dtb);
 // the same, read out of the patch archive in `files`
+std::optional<DeluxeBuild> DeluxeBuildIn(const std::shared_ptr<const GameSource>& files);
+// their version alone
+std::optional<std::string> DeluxeVersion(std::span<const uint8_t> dtb);
 std::optional<std::string> DeluxeVersionIn(const std::shared_ptr<const GameSource>& files);
 
 // a version added to band3
