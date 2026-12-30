@@ -17,6 +17,7 @@
 #include "src/Input/input_system.h"
 #include "src/Input/mouse_menus.h"
 #include "src/Input/song_state.h"
+#include "src/Party/party_band.h"
 #include "src/settings.h"
 
 namespace band3::input {
@@ -81,7 +82,8 @@ std::optional<MouseMenus::Button> ButtonFor(rex::MouseButton button) {
 // the controller: a song's pause menu, its loading screen and results take
 // the mouse
 bool GameTakesPresses() {
-    return REXCVAR_GET(mouse_menus) && !SongBeingPlayed() && !GameInputBlocked();
+    return REXCVAR_GET(mouse_menus) && !SongBeingPlayed() && !GameInputBlocked() &&
+           !party_queue::QueueScreenUp();
 }
 
 // the window's size in pixels: band3's only SDL window

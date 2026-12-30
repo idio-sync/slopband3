@@ -48,6 +48,16 @@ enum class Endpoint {
     kDuplicates,   // /library/duplicates  songs that are in more than one package (band3's)
     kSetAside,     // POST /library/set_aside {"file": ...} or {"left_out": true}  at the next launch
     kPutBack,      // POST /library/put_back {"file": ...}  a package set aside
+    kLibrary,      // /library          the web page, wherever / goes (band3's)
+    // the party queue (band3's; src/Party/party.h). While it's on, / is its page
+    kPartyPage,    // /party            the guests' page
+    kPartyHost,    // /host             the host's
+    kPartyBoard,   // /board            the queue for a TV
+    kPartyApi,     // POST /party/api {"do": ...}  what the pages ask (party_api.h)
+    kPartyScript,  // /party/shared.js  what the pages share
+    kPartyStyle,   // /party/style.css
+    kPartySongs,   // /party/songs      the songs to ask for
+    kPartyQr,      // /party/qr.svg     the guests' page's address as a QR code
     // RhythmVerse (band3's; src/Net/rhythmverse.h)
     kRvSearch,     // /rv/search?text=&page=  a page of RhythmVerse's songs
     kRvDownload,   // POST /rv/download {"file_id": ...}  download one to the songs folder
@@ -79,6 +89,10 @@ struct Route {
     // kGameMiloTexture's texture name (its milo's path is the argument), decoded
     std::string name;
 };
+
+// What only this PC may ask for while the party queue is on, as guests have
+// the address: the endpoints that act on the game or its songs past the host
+bool HostsOnly(Endpoint endpoint);
 
 // RB3E matches the decoded target, so /jump?shortname=a%26b jumps to "a&b"
 Route MatchRoute(std::string_view target);

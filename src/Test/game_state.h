@@ -85,6 +85,9 @@ struct GaugeState {
     bool rope = false;       // the text rope draws too (crt_output or vr)
 };
 
+// what the singer without a controller sings (src/Hooks/auto_singer.h)
+enum class AutoSinger : uint8_t { kNone, kLead, kHarmonies };
+
 struct GameStateSnapshot {
     std::string screen;
     bool in_game = false;
@@ -103,6 +106,8 @@ struct GameStateSnapshot {
     // Quickplay, h2h_duel...), as GameMode::SetMode last set it
     std::string game_mode;
     std::array<BandMember, 4> band{};
+    // of the last song, who isn't in `band`
+    AutoSinger auto_singer = AutoSinger::kNone;
     // the band's vocalist sings harmonies (MetaPerformer::IsNowUsingVocalHarmony
     // as the song starts); false with no vocalist
     bool harmonies = false;
@@ -184,6 +189,7 @@ public:
     void SetGameMode(std::string mode);
     void SetBand(const std::array<BandMember, 4>& band);
     void SetHarmonies(bool harmonies);
+    void SetAutoSinger(AutoSinger singer);
     void SetScore(int64_t score);
     void SetH2H(std::vector<H2HStanding> standings);
     void SetTug(TugState tug);

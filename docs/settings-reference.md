@@ -499,6 +499,13 @@ Behind Controllers's **Controller delay**. Extra input delay per controller type
 | `requests_bot_id`<br>Request bot ID | *(empty)* | text | The paired song request bot's ID; set by pairing |
 | `requests_game_id`<br>Request game ID | *(empty)* | text | This game's ID for song request bots, made at random once and kept |
 
+### Party queue
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
+| `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
+
 ### Scrobbling
 
 | Setting | Default | Takes | What it does |

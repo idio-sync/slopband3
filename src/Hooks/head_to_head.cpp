@@ -30,6 +30,7 @@
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Party/party_band.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
 
@@ -585,9 +586,11 @@ namespace {
 // -1 not yet, then 0 or 1
 int g_deluxe_lists = -1;
 
-// whether Deluxe's part lists are the ones shown: a script sets a variable,
-// read back (DataVariable: the variable's DataNode, value +0)
-bool DeluxeLists(PPCContext& ctx, uint8_t* base) {
+}  // namespace
+
+// a script sets a variable, read back (DataVariable: the variable's DataNode,
+// value +0)
+bool band3::head_to_head::DeluxeLists(PPCContext& ctx, uint8_t* base) {
     if (g_deluxe_lists < 0) {
         band3::RunScript(ctx, base, "{set $band3_h2h_dx_lists {exists dx_track_label}}");
         PPCContext call = CallContext(ctx);
@@ -601,8 +604,6 @@ bool DeluxeLists(PPCContext& ctx, uint8_t* base) {
     }
     return g_deluxe_lists == 1;
 }
-
-}  // namespace
 
 // A player's part list on Deluxe (a script's rows, which Deluxe's functions
 // tell it by, such as dx_track_label) gets the parts they can't pick dimmed,
@@ -1086,9 +1087,9 @@ extern "C" REX_FUNC(Game__Restart) {
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
 // it), which keeps a player who'd fail playing (Player::CheckCrowdFailure)
 // and the band from losing (BandPerformer::SetCrowdMeter). Always in head to
-// head.
+// head, and when the party queue's host has it on.
 extern "C" REX_FUNC(MetaPerformer__IsNoFailActive) {
-    if (band3::head_to_head::Active()) {
+    if (band3::head_to_head::Active() || band3::party_queue::NoFail()) {
         ctx.r3.u64 = 1;
         return;
     }

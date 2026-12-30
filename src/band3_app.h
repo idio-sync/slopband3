@@ -94,6 +94,7 @@
 #include "Net/home_assistant.h"
 #include "Net/http_server.h"
 #include "Net/online_hooks.h"
+#include "Party/party.h"
 #include "Net/scrobble.h"
 #include "Net/song_requests.h"
 #include "Net/update_notice.h"
@@ -440,6 +441,8 @@ class Band3App : public rex::app::TitleApp {
     // a banner when the GPU runs below the manual clock set for it (Linux)
     band3::gpu_clock_watch::Start();
     band3::history::OpenForGame();
+    // before it too: the party queue, which it serves
+    band3::party_queue::Start(REX_PATHS().config_file.Get());
     band3::http::StartServer();
     // the game's own Quit (its exit DTA function) ends band3
     band3::app::SetQuit([this] { Quit(); });
@@ -458,6 +461,8 @@ class Band3App : public rex::app::TitleApp {
     // the Rooms client's thread reaches into the game, so it ends first
     band3::online::Stop();
     band3::http::StopServer();
+    // after it: what it's waiting on the game for has been given up
+    band3::party_queue::Stop();
     band3::test::StopServer();
     band3::discord::Stop();
     band3::scrobble::Stop();

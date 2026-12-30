@@ -15,6 +15,7 @@
 #include "src/Input/input_system.h"
 #include "src/Input/mouse_menus_driver.h"
 #include "src/Input/song_state.h"
+#include "src/Party/party_band.h"
 #include "src/Render/native_view.h"
 #include "src/Render/present_model.h"
 #include "src/Render/renderer_switch.h"
@@ -443,7 +444,7 @@ bool ContentRefreshing(PPCContext& ctx, uint8_t* base) {
 
 bool HoverAllowed(PPCContext& ctx, uint8_t* base) {
     return REXCVAR_GET(mouse_menus) && !input::SongBeingPlayed() && !input::GameInputBlocked() &&
-           !OvershellTakesInput(ctx, base) && !ContentRefreshing(ctx, base);
+           !party_queue::QueueScreenUp() && !OvershellTakesInput(ctx, base) && !ContentRefreshing(ctx, base);
 }
 
 // selects the list's row under the pointer; whether the pointer is on the

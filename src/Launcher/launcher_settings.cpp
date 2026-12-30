@@ -352,6 +352,7 @@ constexpr Condition kWithAutoStrum{"gamepad_auto_strum", "true"};
 constexpr Condition kWithKeyboard{"mnk_mode", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
 constexpr Condition kWithHttp{"http_enabled", "true"};
+constexpr Condition kWithPartyQueue{"party_queue", "true"};
 constexpr Condition kWithLastfm{"lastfm_enabled", "true"};
 constexpr Condition kWithListenBrainz{"listenbrainz_enabled", "true"};
 constexpr Condition kWithEvents{"events_enabled", "true"};
@@ -465,13 +466,21 @@ constexpr Setting kSettings[] = {
      .widget = kCombo, .choices = kOldGameMovies, .imported = Imported::kMovies,
      .about = "Video played before the end credits. Rock Band 1 and 2 require imported movies "
               "(Content Import)."},
-    {.cvar = "party_mode", .category = kGame, .section = "Party mode", .label = "Party mode",
+    {.cvar = "party_queue", .category = kGame, .section = "Party", .label = "Party queue",
+     .widget = kCheckbox, .note = "Needs Web song browser (Other Apps) on",
+     .about = "Guests scan a QR code to ask for songs and sign up for instruments. You run the "
+              "party from the host page: open the web page's address with /host after it."},
+    {.cvar = "party_host_pin", .category = kGame, .section = "Party", .label = "Host PIN",
+     .widget = kText, .shown_when = kWithPartyQueue,
+     .about = "The host page asks for this. band3 makes one when it's empty. Changing it signs "
+              "every host out."},
+    {.cvar = "party_mode", .category = kGame, .section = "Party", .label = "Party mode",
      .widget = kCheckbox,
      .about = "Hides selected menu items (like Career, Options, Quit, and PC Menu) for parties "
               "or events. Disables the controller pause shortcut while PC Menu is hidden; Escape "
               "still opens it. Configure hidden items below."},
     // set by the Party mode items screen, under the switch
-    {.cvar = "party_hidden_items", .category = kGame, .section = "Party mode",
+    {.cvar = "party_hidden_items", .category = kGame, .section = "Party",
      .label = "Party mode items", .widget = kNone},
 
     // Gameplay

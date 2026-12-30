@@ -153,6 +153,20 @@ std::string UrlDecode(std::string_view text) {
     return out;
 }
 
+bool HostsOnly(Endpoint endpoint) {
+    switch (endpoint) {
+        case Endpoint::kJump:
+        case Endpoint::kExecute:
+        case Endpoint::kRvDownload:
+        case Endpoint::kRvCheck:
+        case Endpoint::kSetAside:
+        case Endpoint::kPutBack:
+            return true;
+        default:
+            return false;
+    }
+}
+
 Route MatchRoute(std::string_view target) {
     const std::string path = UrlDecode(target);
     // band3's newer endpoints take their parameters from the query, by name
@@ -170,6 +184,24 @@ Route MatchRoute(std::string_view target) {
         route.endpoint = Endpoint::kRvUpdates;
     } else if (target == "/rv/check") {
         route.endpoint = Endpoint::kRvCheck;
+    } else if (bare == "/library") {
+        route.endpoint = Endpoint::kLibrary;
+    } else if (bare == "/party") {
+        route.endpoint = Endpoint::kPartyPage;
+    } else if (bare == "/host") {
+        route.endpoint = Endpoint::kPartyHost;
+    } else if (bare == "/board") {
+        route.endpoint = Endpoint::kPartyBoard;
+    } else if (target == "/party/api") {
+        route.endpoint = Endpoint::kPartyApi;
+    } else if (bare == "/party/shared.js") {
+        route.endpoint = Endpoint::kPartyScript;
+    } else if (bare == "/party/style.css") {
+        route.endpoint = Endpoint::kPartyStyle;
+    } else if (bare == "/party/songs") {
+        route.endpoint = Endpoint::kPartySongs;
+    } else if (bare == "/party/qr.svg") {
+        route.endpoint = Endpoint::kPartyQr;
     } else if (bare == "/karaoke") {
         route.endpoint = Endpoint::kKaraoke;
     } else if (bare == "/karaoke/model.js") {

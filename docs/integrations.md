@@ -298,6 +298,98 @@ replaces band3's page. Two settings are in Settings > Advanced:
 anyone on the network could then do. **Other sites (CORS)** (`http_allow_cors`) is for pages
 served from elsewhere. Every endpoint: [internals](dev/integrations-internals.md#web-api).
 
+### Party queue
+
+For a party: guests scan a QR code, ask for songs and sign up for instruments, and you run the
+night from your own phone.
+
+1. Turn on **Web song browser** and **Party queue** (`http_enabled`, `party_queue`, Settings >
+   Other Apps), and restart if the browser was off.
+2. The game's own screen shows guests how to join and who's next (below). For a second screen,
+   open `/board` at the same address.
+3. Open `/host` on your phone and sign in with the **Host PIN** from the same settings.
+
+**Turns.** The next song is from whoever has gone longest without one, so five requests in a row
+spread out as others ask. A guest signed up for the same instrument on several songs can lose the
+later ones to someone with fewer. Their own requests, the next song and your choices are never
+taken. Each guest can have three songs waiting. All of it can be changed on the host page.
+
+**The host page** starts the next song (it leaves the results or the main menu, finds the song
+and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
+songs, puts anyone on any instrument, adds people without a phone and blocks guests.
+
+**Between songs** the next song starts by itself, 20 seconds after the results show. It also does
+from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
+connected, and doesn't leave the main menu: open the song list first. Pressing a button on the
+Remote calls it off until the next song.
+It waits while the player who'd start it has their own menu open.
+**Start the next song by itself** on the host page turns it off, and the wait can be changed there.
+
+**Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
+that instrument. It shows beside their name.
+
+**Parts.** When a queued song starts, the game gives each player the instrument and difficulty they
+signed up with, on a controller that plays it. Someone who gave no difficulty chooses just that, and
+a player nobody signed up for chooses both. Two guitar controllers go to whoever had them
+last, otherwise guitar to the first and bass to the second. Vocals only go to a player with a
+microphone's controller. Without one, the game adds a singer, as **All Instruments Mode** does, so
+nobody with an instrument is made to sing. A player can go back and change theirs while others are
+still choosing.
+
+**Names.** During a song, and once a player has picked their part, the game shows the name of the
+guest signed up for that instrument in place of the player's own.
+
+**You're up.** When someone's song is next and the last one is ending, or the host starts it, the
+page on their phone fills with "You're up!", their instrument and who's playing with them. It
+needs the page open: a locked phone shows nothing, so the game's screen says it too.
+
+**Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
+band joins it, even during a song: its player chooses a part and a difficulty while the others
+keep playing. Holding Start for two seconds drops out. On the queue screen (below), Start
+opens the player's own menu instead, which has **Drop Out**. The host page lists the four players, with
+a button to join or drop each, which also takes out one whose controller has died. The last player
+can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
+
+**No Fail** is on while the party queue is, until you turn it off on the host page. As with the
+game's own, those runs don't count as bests in Score history.
+
+**Locked menus.** Signing in as the host locks the menus while songs are queued. With an empty queue
+they work as usual. Locked, instruments and pads work during a
+song, except Start, and for joining, choosing a part and difficulty and dropping out, but nowhere else. **Remote** on the
+host page presses the menus' buttons instead, as any connected player. The mouse still works, except on the queue screen.
+Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
+does too.
+
+**The queue screen.** While a song is queued, the queue screen replaces
+the song list. It shows how long until the next song starts, the songs after it with about how
+long each will be, who plays what, which instruments are free, and a large QR code for the guests'
+page. It also covers the results 12 seconds after a song.
+
+Over the song list, the next song's preview plays, muffled and without its vocals.
+
+The menus are locked while it's up, with a host signed in or not. The players' panels at the bottom
+still work: press Start to join, or to open your own menu for your profile, character and options.
+
+**Hide the queue screen** on the host page brings the song list back and unlocks it, and no queued song starts
+by itself meanwhile. **Show the queue screen** puts it up again, also with nothing queued. Either lasts
+until the next song. It also steps aside for 12 seconds after a button on the Remote.
+
+**During a song** there's a small code and the next
+song's title under the score; for the last 40 seconds it lists the next players instead, so they
+can get ready. The host page's Settings tab turns each off, moves the small one to
+a corner and sets its size.
+
+Before guests arrive:
+
+- Join at least one instrument to the band before you sign in as the host: the Remote needs a
+  player in the band to press for.
+- Try joining and dropping out during a song with each instrument you'll use.
+- Start one song from the host page and let it end, so you know it works with your setup. If a
+  press doesn't take, set **Press as** on the Remote to a player who's in the band.
+
+While it's on, guests' phones can't use the song browser's Select, RhythmVerse downloads or
+scripts; this PC still can, at `/library`. The queue is kept if band3 restarts within 12 hours.
+
 ### Score history
 
 With **Score history** (`score_history`) on, the default, band3 keeps each player's results

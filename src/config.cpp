@@ -228,7 +228,8 @@ void ApplyLegacyIni() {
             // the MQTT password and the ListenBrainz token stay out of the log,
             // whatever they are
             if (std::string_view(s.cvar) == "ha_mqtt_password" ||
-                std::string_view(s.cvar) == "listenbrainz_token") {
+                std::string_view(s.cvar) == "listenbrainz_token" ||
+                std::string_view(s.cvar) == "party_host_pin") {
                 REXLOG_WARN("{}: [{}] {} is not valid", path, s.section, s.key);
             } else {
                 REXLOG_WARN("{}: [{}] {} = {} is not valid, keeping {}", path, s.section, s.key,

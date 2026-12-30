@@ -43,6 +43,9 @@ bool SlotClosed(PPCContext& ctx, uint8_t* base, uint32_t slot);
 // player's part list shows the parts they can't pick dimmed
 void OnSlotUpdateView(PPCContext& ctx, uint8_t* base, uint32_t slot);
 
+// whether Rock Band 3 Deluxe's part lists are the ones shown. On the game thread.
+bool DeluxeLists(PPCContext& ctx, uint8_t* base);
+
 // the mode's name in score history: score_duel, tug_of_war ("" for none)
 const char* ModeName(Kind kind);
 

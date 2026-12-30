@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <rex/ui/imgui_dialog.h>
@@ -13,6 +14,10 @@
 // Where it all goes: song_pick_qr_model.h.
 
 namespace band3::song_pick_qr {
+
+struct Rect;
+// GameFrame (song_pick_qr_model.h) as the window shows the game now
+Rect CurrentGameFrame(uint32_t window_w, uint32_t window_h);
 
 class SongPickQrDialog : public rex::ui::ImGuiDialog {
 public:

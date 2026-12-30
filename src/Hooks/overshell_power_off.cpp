@@ -11,6 +11,7 @@
 #include "src/Hooks/head_to_head.h"
 #include "src/Input/input_system.h"
 #include "src/Input/xbox360_wireless_driver.h"
+#include "src/Party/party_band.h"
 
 // Turn Off Controller, last in a player's overshell Options (Start on a menu,
 // or the pause menu in a song), when their controller is an Xbox 360 wireless
@@ -192,6 +193,7 @@ extern "C" REX_FUNC(OvershellSlot__UpdateView) {
     __imp__OvershellSlot__UpdateView(ctx, base);
     g_updating_slot = previous;
     band3::head_to_head::OnSlotUpdateView(ctx, base, slot);
+    band3::party_queue::OnSlotUpdateView(slot);
 }
 
 // DataNode UIList::Handle(this, DataArray* msg, bool warn): r3 is the DataNode

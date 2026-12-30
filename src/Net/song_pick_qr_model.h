@@ -35,6 +35,8 @@ struct Modules {
 };
 std::optional<Modules> Encode(const std::string& text, int quiet);
 inline constexpr int kQuiet = 2;
+// as an SVG picture, for a web page (/party/qr.svg)
+std::string Svg(const Modules& modules);
 
 // Where it goes, in the game's 1280x720 frame, as the mockup has it: the code
 // in the gap between "Music Library" and the profile's name, its bottom level

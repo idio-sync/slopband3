@@ -104,7 +104,7 @@ TEST_CASE("a page is a category of its own behind a row of another's") {
 
 TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGame) ==
-          Names{"Game files", "Folders", "Profile", "Startup", "General", "Movies", "Party mode"});
+          Names{"Game files", "Folders", "Profile", "Startup", "General", "Movies", "Party"});
     CHECK(Sections(Category::kGameplay) ==
           Names{"Speed and timing", "Unlocks", "Venue", "Band", "Song list and charts"});
     CHECK(Sections(Category::kDisplay) == Names{"Screen", "Smoothness"});

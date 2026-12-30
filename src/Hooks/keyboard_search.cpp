@@ -9,6 +9,7 @@
 #include "src/Game/Symbol.h"
 #include "src/Input/input_system.h"
 #include "src/Input/keyboard_search_driver.h"
+#include "src/Party/party_band.h"
 #include "src/Render/native_view.h"
 #include "src/settings.h"
 
@@ -79,7 +80,8 @@ bool OnSongList(uint8_t* base) {
 }
 
 Mode CurrentMode(PPCContext& ctx, uint8_t* base) {
-    if (!REXCVAR_GET(keyboard_search) || render::InSong() || input::GameInputBlocked()) {
+    if (!REXCVAR_GET(keyboard_search) || render::InSong() || input::GameInputBlocked() ||
+        party_queue::QueueScreenUp()) {
         return Mode::kOff;
     }
     const bool song_list = OnSongList(base);

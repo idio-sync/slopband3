@@ -14,9 +14,11 @@
 #include <atomic>
 
 #include "src/Audio/master_volume.h"
+#include "src/Audio/mix_low_pass.h"
 #include "src/Audio/mix_recorder.h"
 #include "src/Groovy/groovy_sender.h"
 #include "src/Net/lan_play.h"
+#include "src/Party/queue_preview.h"
 #include "src/Video/visualizer.h"
 #include "src/sdk_export.h"
 #include "src/settings.h"
@@ -39,6 +41,9 @@ extern "C" REX_FUNC(__imp__XAudioSubmitRenderDriverFrame)
                     lan_mute ? "a LAN guest hears its host's speakers"
                              : "not listening to a LAN host now");
     }
+    // the queue screen's preview is muffled
+    static band3::audio::MixLowPass low_pass;
+    if (samples) low_pass.Process(base + samples, band3::party_queue::Previewing());
     // the test harness's record_audio: the game's mix, before band3's volume and the mute
     if (samples) band3::audio::NoteMixBlock(base + samples);
     // a visualizer following the mix, for a song whose audio it couldn't read ahead

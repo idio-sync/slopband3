@@ -91,6 +91,9 @@ see [Building](docs/building.md).
 - Web page for your phone: browse the library, queue the next song, check score history, and
   download customs from [RhythmVerse](https://rhythmverse.co) without restarting
 - Song requests from a Discord server
+- A [party queue](docs/integrations.md#party-queue): guests scan a QR code to ask for songs and
+  sign up for instruments, and you host from your phone, with the instruments locked out of the
+  menus
 - Karaoke web page you can pull up on a second screen or tablet
 - Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Home Assistant integration
 

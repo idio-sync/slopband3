@@ -69,6 +69,7 @@
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Net/song_pick_qr.h"
+#include "Party/party_screen_dialog.h"
 #include "Hooks/head_to_head_gauge_dialog.h"
 #include "Video/visualizer.h"
 #include "Render/native_view.h"
@@ -196,6 +197,8 @@ struct InGameUI::Dialogs {
   Host host;
   std::unique_ptr<FpsCounterDialog> fps_counter;
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr;
+  // the party queue on the game's screen (party_screen_dialog.h)
+  std::unique_ptr<band3::party_queue::PartyScreenDialog> party_screen;
   // Head to Head's gauge between the highways (head_to_head_gauge_dialog.h)
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
@@ -243,6 +246,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   d.fps_counter = std::make_unique<FpsCounterDialog>();
   d.song_pick_qr = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
       nullptr, [] { return band3::ui::TextureDrawer(); });
+  // after it: its board covers that code
+  d.party_screen = std::make_unique<band3::party_queue::PartyScreenDialog>(nullptr);
   // [ and ]: the playing music video earlier (when the singer's lips come
   // after the sound) or later, 50 ms a press, saved to its .ini; the
   // in-game banners say so (InGameHost::notices)
@@ -367,6 +372,7 @@ void InGameUI::SetHidden(bool hidden) {
   dialogs_->hidden = hidden;
   if (dialogs_->fps_counter) dialogs_->fps_counter->set_hidden(hidden);
   if (dialogs_->song_pick_qr) dialogs_->song_pick_qr->set_hidden(hidden);
+  if (dialogs_->party_screen) dialogs_->party_screen->set_hidden(hidden);
   if (dialogs_->head_to_head_gauge) dialogs_->head_to_head_gauge->set_hidden(hidden);
 }
 

@@ -67,6 +67,11 @@ void GameState::SetHarmonies(bool harmonies) {
     state_.harmonies = harmonies;
 }
 
+void GameState::SetAutoSinger(AutoSinger singer) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    state_.auto_singer = singer;
+}
+
 void GameState::SetScore(int64_t score) {
     std::lock_guard<std::mutex> lock(mutex_);
     state_.score = score;

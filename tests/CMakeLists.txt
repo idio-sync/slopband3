@@ -173,9 +173,15 @@ add_executable(band3_tests
     classic_clothes_test.cpp
     classic_sounds_test.cpp
     mix_recorder_test.cpp
+    mix_low_pass_test.cpp
     overshell_pc_menu_test.cpp
     main_hub_anim_test.cpp
     party_mode_test.cpp
+    party_queue_test.cpp
+    menu_lock_test.cpp
+    autopilot_test.cpp
+    party_api_test.cpp
+    band_picks_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -279,6 +285,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Audio/master_volume.cpp
     ${BAND3_ROOT}/src/Audio/song_mix.cpp
     ${BAND3_ROOT}/src/Audio/mix_recorder.cpp
+    ${BAND3_ROOT}/src/Audio/mix_low_pass.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_mdct.cpp
     ${BAND3_ROOT}/src/Audio/vorbis_codebook.cpp
     ${BAND3_ROOT}/src/Content/ark_archive.cpp
@@ -326,6 +333,12 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/overshell_pc_menu.cpp
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
+    ${BAND3_ROOT}/src/Party/party_queue.cpp
+    ${BAND3_ROOT}/src/Party/menu_lock.cpp
+    ${BAND3_ROOT}/src/Party/autopilot.cpp
+    ${BAND3_ROOT}/src/Party/band_picks.cpp
+    ${BAND3_ROOT}/src/Party/party_api.cpp
+    ${BAND3_ROOT}/src/Party/party_screen.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Game/song_id_list.cpp
     ${BAND3_ROOT}/src/Input/gamepad_guitar.cpp
@@ -544,6 +557,25 @@ add_executable(band3_milo_font
     ${BAND3_ROOT}/src/Net/album_art.cpp
 )
 target_include_directories(band3_milo_font PRIVATE ${BAND3_ROOT})
+
+# tools/party_sim: the party queue with a pretend game, for tools/party_preview.py
+add_executable(band3_party_sim
+    ${BAND3_ROOT}/tools/party_sim/party_sim.cpp
+    ${BAND3_ROOT}/src/Party/party_queue.cpp
+    ${BAND3_ROOT}/src/Party/menu_lock.cpp
+    ${BAND3_ROOT}/src/Party/autopilot.cpp
+    ${BAND3_ROOT}/src/Party/band_picks.cpp
+    ${BAND3_ROOT}/src/Party/party_api.cpp
+    ${BAND3_ROOT}/src/Party/party_screen.cpp
+    ${BAND3_ROOT}/src/Net/http_request.cpp
+    ${BAND3_ROOT}/src/Net/json.cpp
+    ${BAND3_ROOT}/src/Net/album_art.cpp
+    ${BAND3_ROOT}/src/Net/milo.cpp
+    ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
+    ${BAND3_ROOT}/src/Render/frame_compose.cpp
+    ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
+)
+target_include_directories(band3_party_sim PRIVATE ${BAND3_ROOT})
 
 if(MSVC)
     target_compile_options(band3_tests PRIVATE /W4)
