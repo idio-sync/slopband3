@@ -236,9 +236,8 @@ band3::events::BandInfo ReadBandInfo(const PPCContext& ctx, uint8_t* base) {
 }
 
 // this machine's players in the band, bit n for the one on pad n: the users in
-// the band's slots, matched to the LocalBandUser RB3 keeps for every pad. (A
-// slot's number isn't its player's, and BandUser's is_participating is still
-// false for a player who has joined in the menus.)
+// the band's slots, matched to the LocalBandUser RB3 keeps for every pad. A
+// slot's number isn't its player's: player 2 alone can be in slot 4.
 uint32_t ReadPlayersInBand(const PPCContext& ctx, uint8_t* base) {
     const uint32_t user_mgr = Load32(base, kTheBandUserMgrPtr);
     if (!user_mgr) return 0;
