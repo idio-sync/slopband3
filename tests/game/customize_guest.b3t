@@ -1,0 +1,83 @@
+# Customize Character for a guest on one of the game's own characters
+# (src/Hooks/customize_guest.cpp), which crashed in CustomizePanel::Load. Needs
+# Rock Band 3 Deluxe, whose main menu opens Customize on any character.
+# Starts where boot.b3t ends (the welcome hint, on a fresh profile):
+#   python tools/band3ctl.py launch --fresh -- --unlock_clothing=false
+#   python tools/band3ctl.py run tests/game/boot.b3t
+#   python tools/band3ctl.py run tests/game/customize_guest.b3t
+# Goes through what asks for the player's profile: opening the screen, New,
+# a clothes list, a change confirmed, and the art maker. The log has "Customize
+# Character: player 2 is a guest". Ends on the art maker's list of art.
+
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press down
+sleep 333ms
+press green until screen=main_hub_screen timeout=30s
+sleep 2s
+# player 2 joins as a guest (skip_profile_prompt)
+p2 instrument guitar
+sleep 1s
+p2 press start
+sleep 4s
+# Customize, Customize Character
+p2 press down
+sleep 700ms
+p2 press down
+sleep 700ms
+p2 press down
+sleep 700ms
+screenshot guest-hub
+p2 press green
+sleep 1500ms
+p2 press down
+sleep 700ms
+screenshot guest-customize-menu
+p2 press green until screen=customize_clothing_screen timeout=30s every=8s
+sleep 5s
+screenshot guest-customize
+# New: nothing is, for a guest
+p2 press green
+sleep 1500ms
+screenshot guest-new
+p2 press green
+sleep 1500ms
+# Clothing, the first shop, Torso, the second in its list
+p2 press down
+sleep 700ms
+p2 press green
+sleep 1500ms
+p2 press green
+sleep 1500ms
+p2 press green
+sleep 3s
+p2 press down
+sleep 3s
+screenshot guest-torso
+p2 press green
+sleep 3s
+screenshot guest-confirm
+# its colours, which confirms the change
+p2 press green until screen=customize_clothing_screen timeout=20s every=1500ms
+sleep 4s
+screenshot guest-changed
+# back to the first menu, Tattoos, the first place, its art: the art maker
+p2 press red
+sleep 1500ms
+p2 press red
+sleep 2s
+p2 press down
+sleep 700ms
+p2 press down
+sleep 700ms
+p2 press down
+sleep 700ms
+screenshot guest-tattoos-menu
+p2 press green until screen=customize_tattoo_screen timeout=20s every=8s
+sleep 4s
+p2 press green
+sleep 2s
+screenshot guest-tattoo-place
+p2 press green until screen=patch_select_screen timeout=20s every=5s
+sleep 3s
+screenshot guest-art
