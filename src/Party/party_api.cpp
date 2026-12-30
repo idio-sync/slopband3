@@ -247,7 +247,7 @@ std::string Party::GuestCall(std::string_view what, const CallArgs& args, int gu
             if (at.starts_with("http://")) at.remove_prefix(7);
             control_.Announce("A guest asked for a song",
                               at.empty() ? "To start the party, open the web page's address with /host after it"
-                                         : "To start the party, open " + std::string(at) + "host on your phone",
+                                         : "To start the party, open " + std::string(at) + "host",
                               "The Host PIN is in Settings > Game > Party");
         }
         return error;

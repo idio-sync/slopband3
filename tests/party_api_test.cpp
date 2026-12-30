@@ -685,7 +685,7 @@ TEST_CASE("Without a host, guests fill the queue and the game stays the players'
     REQUIRE(r.game.banners.size() == 1);  // someone at the TV can do something about it
     CHECK(r.game.banners[0].starts_with("A guest asked for a song|"));
     CHECK(r.game.banners[0].find("4321") == std::string::npos);
-    CHECK(r.game.banners[0].find("open 10.0.0.1:21070/host on your phone") != std::string::npos);
+    CHECK(r.game.banners[0].find("open 10.0.0.1:21070/host|") != std::string::npos);
     CHECK(r.Guest(r.Join("Bo"), "add", ",\"song\":\"two\"")["ok"].Bool());
     CHECK(r.game.banners.size() == 1);  // said once
     r.Tick(60000);
