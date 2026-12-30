@@ -6,6 +6,7 @@
 wait screen=splash_screen timeout=120s
 press start
 wait screen=first_time_calibration timeout=30s
+sleep 2s
 press down
 press green
 wait screen=dx_welcome_screen timeout=30s

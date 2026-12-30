@@ -36,7 +36,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "out")
 CTL = [sys.executable, os.path.join(REPO, "tools", "band3ctl.py")]
 HOST, JOINER = 21181, 21182
-GAME = ["--liveless=true", "--liveless_rooms=true", "--liveless_rooms_server=127.0.0.1",
+# an empty song folder: this PC's own library (band3.toml's) isn't loaded, which the
+# joiner would still be at when its join times out. The song played is the disc's.
+NO_SONGS = os.path.join(OUT, "no_songs")
+GAME = [f"--content_folders={NO_SONGS}",
+        "--liveless=true", "--liveless_rooms=true", "--liveless_rooms_server=127.0.0.1",
         "--log_net_calls=true", "--discord_enabled=false"]
 
 
@@ -107,7 +111,7 @@ def main():
     parser.add_argument("--offline-join", action="store_true",
                         help="the joiner joins from the main hub without going online first")
     args = parser.parse_args()
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(NO_SONGS, exist_ok=True)
     mock_log = os.path.join(OUT, f"{args.name}_mock.log")
     with open(mock_log, "w", encoding="utf-8") as f:
         mock = subprocess.Popen(

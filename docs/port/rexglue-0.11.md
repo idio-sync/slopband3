@@ -897,6 +897,10 @@ device per player over band3's devices and the SDK's own SDL driver (SelectDrive
   Task 4, guest-memory glue with no pure logic) — cost if wrong: a regression shows only in a run.
   After: liveless_rooms_play.py PASS (band score 255291 on both), `--offline-join` PASS (255292).
   This also exercises the NAT punch (the host's "band3 sent 4 bytes ... from the game's socket").
+  **Superseded 2026-12-30:** Quazal posts one receive and waits for it. It posted every poll only
+  because its `WSAGetLastError` was linked to Windows', so it never saw WSA_IO_PENDING. With that
+  and the SDK's WSAWaitForMultipleEvents put right, the SDK's overlapped receive is used again and
+  band3's is gone ("The game's network thread" in `docs/dev/integrations-internals.md`).
 - Fullscreen toggle under band3's driver (C's declined-to-judge item): pass. In game, pause menu >
   Settings > Display > Window mode Windowed → Borderless → Windowed (keyboard through the harness's
   `type`): the window went to 1536x807 (the RDP desktop) and back to 1280x720, the native picture

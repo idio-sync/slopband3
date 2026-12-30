@@ -4,16 +4,13 @@
 #include <rex/types.h>
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <deque>
 #include <format>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Net/game_socket_sends.h"
@@ -31,21 +28,15 @@
 // getsockname itself (v0.10 didn't, and band3 did them on the host), so band3
 // now works around the SDK's calls rather than in place of them:
 //   - XNetDnsLookup, which still finds nothing in the SDK, is band3's;
+//   - WSAWaitForMultipleEvents waits for any event where the game asks for any;
 //   - getsockname tells Quazal the port it asked for, where Liveless moved it
 //     (GuestPort);
-//   - Quazal's overlapped receives on its (non-blocking) sockets are band3's,
-//     as on v0.10: Quazal posts one every poll while the last still waits,
-//     which the SDK (one receive in flight per socket, filled when its datagram
-//     lands) refuses, so a datagram went to a buffer Quazal had let go of and
-//     the joining game's heap went bad. band3 looks for each datagram when the
-//     game asks, through the SDK's receive without an overlapped, into the
-//     buffers the latest post named (TakeOverlappedReceive);
 //   - a received datagram that is a Liveless Rooms port check's
-//     (liveless_rooms.h's TakeProbe) is taken out, the receive posted again,
-//     before the game or the counts see it;
+//     (liveless_rooms.h's TakeProbe) is taken out before the game or the counts
+//     see it, and the receive goes on, or the game posts it again;
 //   - datagrams band3 sends from the game's socket (the Rooms NAT punch,
 //     game_socket_sends.h) go out through the SDK's sendto on a game thread,
-//     at Quazal's next poll;
+//     Quazal's transport thread's, before its next wait (10 ms at most);
 //   - with log_net_calls on, each call is logged; the datagrams sent and
 //     received are counted too (net_stats.h).
 
@@ -85,31 +76,21 @@ std::string Endpoint(uint32_t address, uint16_t port) {
 }
 
 // Winsock errors
+constexpr uint32_t kInvalidHandle = 6;    // WSA_INVALID_HANDLE
 constexpr uint32_t kInvalid = 10022;      // WSAEINVAL
 constexpr uint32_t kIoIncomplete = 996;   // WSA_IO_INCOMPLETE
 constexpr uint32_t kIoPending = 997;      // WSA_IO_PENDING
-constexpr uint32_t kOperationAborted = 995;  // WSA_OPERATION_ABORTED
-constexpr uint32_t kWouldBlock = 10035;   // WSAEWOULDBLOCK
-constexpr uint32_t kNotSocket = 10038;    // WSAENOTSOCK
 constexpr uint32_t kNoBuffers = 10055;    // WSAENOBUFS
 constexpr uint32_t kHostNotFound = 11001; // WSAHOST_NOT_FOUND
 // a NetDll call's 9th and 10th arguments (lpOverlapped and the completion
 // routine for WSASendTo and WSARecvFrom), on the caller's stack
 constexpr uint32_t kNinthArgument = 0x54;
 constexpr uint32_t kTenthArgument = 0x5C;
+// the caller the game's own wrappers pass (XNCALLER_TITLE)
+constexpr uint32_t kTitleCaller = 1;
 // the guest's sockaddr_in: family (big-endian), port and address (network
 // order), padding
 constexpr uint32_t kSockaddrSize = 16;
-// WSAOVERLAPPED: Internal (status), InternalHigh (bytes), Offset, OffsetHigh,
-// hEvent; the status of a receive still waiting, cancelled with its socket, or
-// failed, as a console writes them
-constexpr uint32_t kOverlappedStatus = 0x0;
-constexpr uint32_t kOverlappedBytes = 0x4;
-constexpr uint32_t kOverlappedEvent = 0x10;
-constexpr uint32_t kStatusPending = 0x103;
-constexpr uint32_t kStatusCancelled = 0xC0000120;
-constexpr uint32_t kStatusUnsuccessful = 0xC0000001;
-constexpr uint32_t kSocketErrorResult = 0xFFFFFFFF;
 
 uint16_t HostOrder(uint16_t port) { return static_cast<uint16_t>((port >> 8) | (port << 8)); }
 
@@ -164,12 +145,6 @@ struct Receive {
 };
 // by WSAOVERLAPPED
 std::unordered_map<uint32_t, Receive> g_receives;
-// the receives band3 takes itself (TakeOverlappedReceive) still waiting for a
-// datagram, by WSAOVERLAPPED
-std::unordered_map<uint32_t, Receive> g_waiting;
-// the sockets the game made non-blocking (FIONBIO), whose overlapped receives
-// band3 takes
-std::unordered_set<uint32_t> g_nonblocking;
 
 // datagrams band3 sends from the game's socket (game_socket_sends.h)
 struct QueuedSend {
@@ -221,177 +196,30 @@ bool GamesDatagram(uint8_t* base, const Receive& receive, uint32_t length) {
     return true;
 }
 
-// band3's own byte count and flags for a re-post, in the lowered frame past
-// the 10th argument
-constexpr uint32_t kOwnBytesSlot = 0x60;
-constexpr uint32_t kOwnFlagsSlot = 0x64;
-
-// Posts `receive` again through the SDK's WSARecvFrom, from below the
-// caller's frame (its 9th and 10th arguments go on a stack of their own, not
-// on the caller's locals). From the game's own WSARecvFrom (`in_game_call`)
-// the game's byte count and flags are live and take the answer; from a poll
-// they may be locals of a frame long gone (Quazal's are), so the re-post
-// writes slots of band3's instead. The buffers and the sender's address stay
-// the game's: a pending receive writes those when it completes anyway.
-// Returns the SDK's result: 0 when a datagram came at once, with its length
-// in `length`.
+// Posts `receive` again, from the game's own WSARecvFrom, through the SDK's,
+// from below the caller's frame (its 9th and 10th arguments go on a stack of
+// their own, not on the caller's locals). Returns the SDK's result: 0 when a
+// datagram came at once, with its length in `length`.
 uint32_t PostAgain(PPCContext& ctx, uint8_t* base, const Receive& receive, uint32_t overlapped,
-                   bool in_game_call, uint32_t& length) {
+                   uint32_t& length) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSARecvFrom");
     if (!sdk) return ~0u;
     PPCContext call = ctx;
     call.r1.u64 = ctx.r1.u32 - 0x100;
-    const uint32_t bytes = in_game_call ? receive.bytes : call.r1.u32 + kOwnBytesSlot;
-    const uint32_t flags = in_game_call ? receive.flags : call.r1.u32 + kOwnFlagsSlot;
-    if (bytes) REX_STORE_U32(bytes, 0);
+    if (receive.bytes) REX_STORE_U32(receive.bytes, 0);
     call.r3.u64 = receive.caller;
     call.r4.u64 = receive.socket;
     call.r5.u64 = receive.buffers;
     call.r6.u64 = receive.buffer_count;
-    call.r7.u64 = bytes;
-    call.r8.u64 = flags;
+    call.r7.u64 = receive.bytes;
+    call.r8.u64 = receive.flags;
     call.r9.u64 = receive.from;
     call.r10.u64 = receive.from_length;
     REX_STORE_U32(call.r1.u32 + kNinthArgument, overlapped);
     REX_STORE_U32(call.r1.u32 + kTenthArgument, 0);
     sdk(call, base);
-    if (call.r3.u32 == 0 && bytes) length = REX_LOAD_U32(bytes);
+    if (call.r3.u32 == 0 && receive.bytes) length = REX_LOAD_U32(receive.bytes);
     return call.r3.u32;
-}
-
-bool Nonblocking(uint32_t socket) {
-    std::lock_guard lock(g_mutex);
-    return g_nonblocking.contains(socket);
-}
-
-enum class Took { kDatagram, kNothing, kFailed };
-
-// A datagram for `receive` now, into its buffers, through the SDK's receive
-// without an overlapped, which returns at once on a non-blocking socket. A
-// Rooms port check's is taken out and the next one looked for. kDatagram with
-// its size in `length` (the sender written, the byte count and flags left to
-// the caller: band3's own slots take the SDK's, in the lowered frame, as
-// Quazal's may be locals of a frame long gone); kNothing when none waits;
-// kFailed with the error in `error`.
-Took TakeDatagram(PPCContext& ctx, uint8_t* base, const Receive& receive, uint32_t& length,
-                  uint32_t& error) {
-    static Export* const sdk = SdkExport("__imp__NetDll_WSARecvFrom");
-    if (!sdk) {
-        error = kNotSocket;
-        return Took::kFailed;
-    }
-    while (true) {
-        PPCContext call = ctx;
-        call.r1.u64 = ctx.r1.u32 - 0x100;
-        const uint32_t bytes = call.r1.u32 + kOwnBytesSlot;
-        REX_STORE_U32(bytes, 0);
-        call.r3.u64 = receive.caller;
-        call.r4.u64 = receive.socket;
-        call.r5.u64 = receive.buffers;
-        call.r6.u64 = receive.buffer_count;
-        call.r7.u64 = bytes;
-        call.r8.u64 = call.r1.u32 + kOwnFlagsSlot;
-        call.r9.u64 = receive.from;
-        call.r10.u64 = receive.from_length;
-        REX_STORE_U32(call.r1.u32 + kNinthArgument, 0);
-        REX_STORE_U32(call.r1.u32 + kTenthArgument, 0);
-        sdk(call, base);
-        if (call.r3.u32 != 0) {
-            error = GetLastError(call, base);
-            return error == kWouldBlock ? Took::kNothing : Took::kFailed;
-        }
-        length = REX_LOAD_U32(bytes);
-        if (GamesDatagram(base, receive, length)) return Took::kDatagram;
-    }
-}
-
-void CompleteReceive(uint8_t* base, uint32_t overlapped, uint32_t length) {
-    REX_STORE_U32(overlapped + kOverlappedStatus, 0);
-    REX_STORE_U32(overlapped + kOverlappedBytes, length);
-    SetEvent(REX_LOAD_U32(overlapped + kOverlappedEvent));
-}
-
-// WSARecvFrom with an overlapped on a non-blocking socket: a datagram waiting
-// now completes it at once; otherwise it waits, this post for its
-// WSAOVERLAPPED replacing any before it, and WSAGetOverlappedResult looks for
-// its datagram (FinishWaitingReceive)
-void TakeOverlappedReceive(PPCContext& ctx, uint8_t* base, const Receive& receive,
-                           uint32_t overlapped) {
-    uint32_t length = 0, error = 0;
-    const Took took = TakeDatagram(ctx, base, receive, length, error);
-    {
-        std::lock_guard lock(g_mutex);
-        if (took == Took::kNothing) {
-            g_waiting[overlapped] = receive;
-        } else {
-            g_waiting.erase(overlapped);
-        }
-    }
-    switch (took) {
-    case Took::kDatagram:
-        if (receive.bytes) REX_STORE_U32(receive.bytes, length);
-        if (receive.flags) REX_STORE_U32(receive.flags, 0);
-        CompleteReceive(base, overlapped, length);
-        ctx.r3.u64 = 0;
-        return;
-    case Took::kNothing:
-        REX_STORE_U32(overlapped + kOverlappedStatus, kStatusPending);
-        SetLastError(ctx, base, kIoPending);
-        ctx.r3.u64 = kSocketErrorResult;
-        return;
-    case Took::kFailed:
-        SetLastError(ctx, base, error);
-        ctx.r3.u64 = kSocketErrorResult;
-        return;
-    }
-}
-
-// WSAGetOverlappedResult for a receive TakeOverlappedReceive left waiting: its
-// datagram if one has come, into the buffers its latest post named. False for
-// any other overlapped, which the SDK answers.
-bool FinishWaitingReceive(PPCContext& ctx, uint8_t* base, uint32_t overlapped, uint32_t bytes,
-                          bool wait, uint32_t flags) {
-    Receive receive{};
-    {
-        std::lock_guard lock(g_mutex);
-        const auto it = g_waiting.find(overlapped);
-        if (it == g_waiting.end()) return false;
-        receive = it->second;
-    }
-    uint32_t length = 0, error = 0;
-    Took took = TakeDatagram(ctx, base, receive, length, error);
-    while (wait && took == Took::kNothing) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        {
-            std::lock_guard lock(g_mutex);
-            if (!g_waiting.contains(overlapped)) {
-                // its socket closed meanwhile
-                took = Took::kFailed;
-                error = kOperationAborted;
-                break;
-            }
-        }
-        took = TakeDatagram(ctx, base, receive, length, error);
-    }
-    ctx.r3.u64 = 0;
-    if (took == Took::kNothing) {
-        SetLastError(ctx, base, kIoIncomplete);
-        return true;
-    }
-    {
-        std::lock_guard lock(g_mutex);
-        g_waiting.erase(overlapped);
-    }
-    if (took == Took::kFailed) {
-        REX_STORE_U32(overlapped + kOverlappedStatus, kStatusUnsuccessful);
-        SetLastError(ctx, base, error);
-        return true;
-    }
-    CompleteReceive(base, overlapped, length);
-    if (bytes) REX_STORE_U32(bytes, length);
-    if (flags) REX_STORE_U32(flags, 0);
-    ctx.r3.u64 = 1;
-    return true;
 }
 
 // Sends what band3 queued from the game's socket, through the SDK's sendto,
@@ -424,7 +252,7 @@ void SendQueued(PPCContext& ctx, uint8_t* base) {
         std::memset(sockaddr + 8, 0, 8);
         // NetDll_sendto(caller, socket, buffer, length, flags, to, to_length)
         PPCContext call = ctx;
-        call.r3.u64 = ctx.r3.u32;
+        call.r3.u64 = kTitleCaller;
         call.r4.u64 = *socket;
         call.r5.u64 = block;
         call.r6.u64 = size;
@@ -459,7 +287,6 @@ void SendFromGameSocket(std::vector<uint8_t> datagram, uint32_t address, uint16_
     }
 
 BAND3_NET_CALL(NetDll_WSAStartup)
-BAND3_NET_CALL(NetDll_WSAWaitForMultipleEvents)
 BAND3_NET_CALL(NetDll_WSACreateEvent)
 BAND3_NET_CALL(NetDll_XNetStartup)
 BAND3_NET_CALL(NetDll_XNetGetTitleXnAddr)
@@ -472,6 +299,7 @@ BAND3_NET_CALL(NetDll_XNetQosLookup)
 BAND3_NET_CALL(NetDll_socket)
 BAND3_NET_CALL(NetDll_connect)
 BAND3_NET_CALL(NetDll_setsockopt)
+BAND3_NET_CALL(NetDll_ioctlsocket)
 BAND3_NET_CALL(NetDll_select)
 BAND3_NET_CALL(NetDll_recvfrom)
 BAND3_NET_CALL(NetDll_sendto)
@@ -569,21 +397,50 @@ extern "C" REX_FUNC(__imp__NetDll_getsockname) {
     }
 }
 
-// NetDll_ioctlsocket(caller, socket, command, u32* argument): which sockets
-// are non-blocking (FIONBIO), for TakeOverlappedReceive
-extern "C" REX_FUNC(__imp__NetDll_ioctlsocket) {
-    static Export* const sdk = SdkExport("__imp__NetDll_ioctlsocket");
+// NetDll_WSAWaitForMultipleEvents(count, events, wait_all, timeout, alertable):
+// Quazal's transport thread waits here for any of its 8 events (its receive's,
+// its send's), 10 ms at a time. rexglue v0.16.1's passes wait_all on as the
+// kernel's wait type, where 0 is all of them and 1 any: the thread slept
+// through every datagram. band3 waits through the kernel's own call.
+extern "C" REX_FUNC(__imp__NetDll_WSAWaitForMultipleEvents) {
+    static Export* const sdk = SdkExport("__imp__NtWaitForMultipleObjectsEx");
     static std::atomic<uint64_t> calls{0};
-    constexpr uint32_t kFionbio = 0x8004667E;
-    const uint32_t socket = ctx.r4.u32, command = ctx.r5.u32, argument = ctx.r6.u32;
-    const bool nonblocking = argument && REX_LOAD_U32(argument) != 0;
-    Forward(sdk, "NetDll_ioctlsocket", calls, ctx, base);
-    if (command != kFionbio || ctx.r3.u32 != 0) return;
-    std::lock_guard lock(g_mutex);
-    if (nonblocking) {
-        g_nonblocking.insert(socket);
-    } else {
-        g_nonblocking.erase(socket);
+    constexpr uint32_t kMaxEvents = 64;
+    constexpr uint32_t kWaitAll = 0, kWaitAny = 1;
+    constexpr uint32_t kUserMode = 1;
+    constexpr uint32_t kForever = 0xFFFFFFFF, kFailed = 0xFFFFFFFF;
+    constexpr uint32_t kStatusAlerted = 0x101;
+    SendQueued(ctx, base);
+    const uint32_t count = ctx.r3.u32, events = ctx.r4.u32, wait_all = ctx.r5.u32,
+                   timeout = ctx.r6.u32, alertable = ctx.r7.u32;
+    if (!sdk || !count || count > kMaxEvents) {
+        SetLastError(ctx, base, kInvalid);
+        ctx.r3.u64 = kFailed;
+        return;
+    }
+    PPCContext call = ctx;
+    do {
+        call = ctx;
+        // the timeout, relative and in 100 ns, on a stack below the caller's
+        call.r1.u64 = ctx.r1.u32 - 0x100;
+        const uint32_t ticks = call.r1.u32 + 0x80;
+        REX_STORE_U64(ticks, static_cast<uint64_t>(-static_cast<int64_t>(timeout) * 10000));
+        call.r3.u64 = count;
+        call.r4.u64 = events;
+        call.r5.u64 = wait_all ? kWaitAll : kWaitAny;
+        call.r6.u64 = kUserMode;
+        call.r7.u64 = alertable;
+        call.r8.u64 = timeout == kForever ? 0 : ticks;
+        sdk(call, base);
+    } while (call.r3.u32 == kStatusAlerted);
+    // an event's index, a timeout or an APC, as Winsock says them; else an
+    // NTSTATUS error: a handle that isn't an event's
+    const bool failed = static_cast<int32_t>(call.r3.u32) < 0;
+    if (failed) SetLastError(ctx, base, kInvalidHandle);
+    ctx.r3.u64 = failed ? kFailed : call.r3.u32;
+    if (ShouldLog(calls)) {
+        REXLOG_INFO("net: NetDll_WSAWaitForMultipleEvents({}, {:#x}, {}, {} ms) -> {:#x}", count, events,
+                    wait_all, timeout, ctx.r3.u32);
     }
 }
 
@@ -592,18 +449,9 @@ extern "C" REX_FUNC(__imp__NetDll_ioctlsocket) {
 extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSARecvFrom");
     static std::atomic<uint64_t> calls{0};
-    SendQueued(ctx, base);
     const Receive receive{ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
                           ctx.r7.u32, ctx.r8.u32, ctx.r9.u32, ctx.r10.u32};
     const uint32_t overlapped = REX_LOAD_U32(ctx.r1.u32 + kNinthArgument);
-    if (overlapped && Nonblocking(receive.socket)) {
-        TakeOverlappedReceive(ctx, base, receive, overlapped);
-        if (ShouldLog(calls)) {
-            REXLOG_INFO("net: NetDll_WSARecvFrom({:#x}, {:#x}, {:#x}, {:#x}, {:#x}) -> {:#x}", receive.caller,
-                        receive.socket, receive.buffers, receive.buffer_count, receive.bytes, ctx.r3.u32);
-        }
-        return;
-    }
     if (overlapped) {
         std::lock_guard lock(g_mutex);
         g_receives[overlapped] = receive;
@@ -620,7 +468,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
             length = result == 0 && receive.bytes ? REX_LOAD_U32(receive.bytes) : 0;
             continue;
         }
-        result = PostAgain(ctx, base, receive, overlapped, true, length);
+        result = PostAgain(ctx, base, receive, overlapped, length);
         if (result != 0) {
             // pending again, as the game's call now is
             ctx.r3.u64 = result;
@@ -639,16 +487,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSARecvFrom) {
 extern "C" REX_FUNC(__imp__NetDll_WSAGetOverlappedResult) {
     static Export* const sdk = SdkExport("__imp__NetDll_WSAGetOverlappedResult");
     static std::atomic<uint64_t> calls{0};
-    SendQueued(ctx, base);
     const uint32_t overlapped = ctx.r5.u32, bytes = ctx.r6.u32;
-    if (FinishWaitingReceive(ctx, base, overlapped, bytes, ctx.r7.u32 != 0, ctx.r8.u32)) {
-        if (ShouldLog(calls)) {
-            REXLOG_INFO("net: NetDll_WSAGetOverlappedResult(overlapped {:#x}, bytes {:#x}) -> {:#x}",
-                        overlapped, bytes, ctx.r3.u32);
-        }
-        return;
-    }
-    const PPCContext before = ctx;
     Forward(sdk, "NetDll_WSAGetOverlappedResult", calls, ctx, base);
     Receive receive{};
     {
@@ -660,22 +499,10 @@ extern "C" REX_FUNC(__imp__NetDll_WSAGetOverlappedResult) {
         if (ctx.r3.u32 != 0 || GetLastError(ctx, base) != kIoIncomplete) g_receives.erase(it);
     }
     if (ctx.r3.u32 == 0) return;
-    uint32_t length = bytes ? REX_LOAD_U32(bytes) : 0;
-    while (!GamesDatagram(base, receive, length)) {
-        // a port check's: the receive goes on waiting for the game's
-        const uint32_t result = PostAgain(ctx, base, receive, overlapped, false, length);
-        if (result != 0) {
-            {
-                std::lock_guard lock(g_mutex);
-                g_receives[overlapped] = receive;
-            }
-            ctx = before;
-            ctx.r3.u64 = 0;
-            SetLastError(ctx, base, kIoIncomplete);
-            return;
-        }
-        if (bytes) REX_STORE_U32(bytes, length);
-    }
+    if (GamesDatagram(base, receive, bytes ? REX_LOAD_U32(bytes) : 0)) return;
+    // a port check's: nothing for the game, which posts its receive again
+    ctx.r3.u64 = 0;
+    SetLastError(ctx, base, kIoIncomplete);
 }
 
 // NetDll_WSASendTo(caller, socket, WSABUF* buffers, count, DWORD* bytes, flags,
@@ -696,8 +523,7 @@ extern "C" REX_FUNC(__imp__NetDll_WSASendTo) {
     band3::net_stats::NoteSent(PortOf(socket), address, HostOrder(port), size);
 }
 
-// receives band3 took that still wait on the socket go with it, cancelled; the
-// game's online socket closing is the game leaving online (liveless_join.h)
+// the game's online socket closing is the game leaving online (liveless_join.h)
 extern "C" REX_FUNC(__imp__NetDll_closesocket) {
     static Export* const sdk = SdkExport("__imp__NetDll_closesocket");
     static std::atomic<uint64_t> calls{0};
@@ -705,12 +531,6 @@ extern "C" REX_FUNC(__imp__NetDll_closesocket) {
     {
         std::lock_guard lock(g_mutex);
         std::erase_if(g_receives, [socket](const auto& r) { return r.second.socket == socket; });
-        std::erase_if(g_waiting, [socket, base](const auto& r) {
-            if (r.second.socket != socket) return false;
-            REX_STORE_U32(r.first + kOverlappedStatus, kStatusCancelled);
-            return true;
-        });
-        g_nonblocking.erase(socket);
         g_ports.erase(socket);
     }
     Forward(sdk, "NetDll_closesocket", calls, ctx, base);

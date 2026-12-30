@@ -242,6 +242,27 @@ every request, so edits show on a refresh.
 
 ## Online play
 
+### The game's network thread
+
+Quazal, the game's network library, runs a thread of its own whenever the game is logged in to
+GoCentral or online. It posts one overlapped receive and one send at a time, and sleeps in
+`WSAWaitForMultipleEvents` until either is done, 10 ms at most (`src/Hooks/net_calls.cpp`).
+Until 2026-12-30 it never slept, for two reasons:
+
+- **The game's `WSAGetLastError` was Windows'.** The game's functions are weak symbols, so one
+  named exactly like a function band3 links from Windows is replaced by it without a word from
+  the linker. After posting a receive the game asked for the error, got a leftover pointer in
+  place of `WSA_IO_PENDING`, took the receive as failed and posted another at once, about
+  270,000 times a second. That used a whole CPU core and kept the game's memory lock busy, so
+  opening the Music Library with 6,000 songs froze for 5 seconds (0.2 s with the fix). Its
+  `WSAStartup` had the same trouble, which was the two "write of guest 0x00000000" faults in
+  every log at boot. The names are now `rb3_WSAGetLastError`, `rb3_WSAStartup` and
+  `rb3_WSARecvFrom` in `band3_functions.toml`. A game function must never have a Windows or C
+  library function's exact name: give it the `rb3_` prefix.
+- **The SDK's wait was for all the events, not any.** rexglue v0.16.1 passes `wait_all` to the
+  kernel as the wait type, where 0 means all of them, so datagrams came in and the thread slept
+  on. band3 makes that wait through `NtWaitForMultipleObjectsEx` itself.
+
 ### Port mapping
 
 band3 asks the router to forward `liveless_port` with PCP, then NAT-PMP, then UPnP, as

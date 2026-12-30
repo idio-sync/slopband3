@@ -51215,7 +51215,7 @@ strcpy_s                = 0x8282B0B8
 0x8284D968 = { name = "XNetGetTitleXnAddr", size = 0xC }
 0x8284D978 = { name = "rex_sub_8284D978", size = 0x8 }
 0x8284D980 = { name = "NetDll_WSAStartup_Override", size = 0xAC }
-0x8284DA30 = { name = "WSAStartup", size = 0x10 }
+0x8284DA30 = { name = "rb3_WSAStartup", size = 0x10 }
 0x8284DA40 = { name = "band_NetDll_WSACleanup", size = 0x8 }
 0x8284DA48 = { name = "band_NetDll_socket", size = 0x14 }
 0x8284DA60 = { name = "band_NetDll_closesocket", size = 0xC }
@@ -51231,7 +51231,7 @@ strcpy_s                = 0x8282B0B8
 0x8284DB60 = { name = "rex_sub_8284DB60", size = 0x1C }
 0x8284DB80 = { name = "rex_sub_8284DB80", size = 0x18 }
 0x8284DB98 = { name = "rb3_recvfrom", size = 0x20 }
-0x8284DBB8 = { name = "WSARecvFrom", size = 0x58 }
+0x8284DBB8 = { name = "rb3_WSARecvFrom", size = 0x58 }
 0x8284DC10 = { name = "rex_sub_8284DC10", size = 0x18 }
 0x8284DC28 = { name = "rex_sub_8284DC28", size = 0x20 }
 0x8284DC48 = { name = "rex_sub_8284DC48", size = 0x58 }
@@ -60129,7 +60129,7 @@ strcpy_s                = 0x8282B0B8
 0x82B1B240 = { name = "rex_sub_82B1B240", size = 0x70 }
 0x82B1B2B0 = { name = "rex_sub_82B1B2B0", size = 0x70 }
 0x82B1B320 = { name = "rex_sub_82B1B320", size = 0x7C }
-0x82B1B3A0 = { name = "WSAGetLastError", size = 0x20 }
+0x82B1B3A0 = { name = "rb3_WSAGetLastError", size = 0x20 }
 0x82B1B3C0 = { name = "rex_sub_82B1B3C0", size = 0x2C }
 0x82B1B3F0 = { name = "rex_sub_82B1B3F0", size = 0x60 }
 0x82B1B450 = { name = "rex_sub_82B1B450", size = 0x40 }
