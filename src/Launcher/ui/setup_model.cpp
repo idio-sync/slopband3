@@ -136,10 +136,15 @@ PlayWith PlayWithNow(const SettingReader& settings, bool gamepad) {
     return buttons == PlayWith::kFaceButtons && !gamepad ? PlayWith::kKeyboard : buttons;
 }
 
+PlayWith PlayWithAtFirst(const SettingReader& settings, bool gamepad) {
+    const PlayWith now = PlayWithNow(settings, gamepad);
+    return now == PlayWith::kFaceButtons ? PlayWith::kShoulders : now;
+}
+
 std::vector<PlayWith> PlayWithChoices(const SettingReader& settings) {
     std::vector<PlayWith> out;
     if (ButtonsNow(settings) == PlayWith::kOwnButtons) out.push_back(PlayWith::kOwnButtons);
-    out.insert(out.end(), {PlayWith::kFaceButtons, PlayWith::kShoulders, PlayWith::kKeyboard});
+    out.insert(out.end(), {PlayWith::kShoulders, PlayWith::kFaceButtons, PlayWith::kKeyboard});
     return out;
 }
 

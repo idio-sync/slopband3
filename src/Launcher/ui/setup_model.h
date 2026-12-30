@@ -105,6 +105,9 @@ struct SettingReader {
 // what the settings say now; with nothing chosen yet, the keyboard when
 // there's no gamepad
 PlayWith PlayWithNow(const SettingReader& settings, bool gamepad);
+// what's marked as setup first asks: as above, but a gamepad's shoulder buttons
+// where its buttons are still the defaults
+PlayWith PlayWithAtFirst(const SettingReader& settings, bool gamepad);
 // the ways offered: the player's own buttons only when they have some
 std::vector<PlayWith> PlayWithChoices(const SettingReader& settings);
 // The settings `with` plays by, as (setting, value). The keyboard gets keys that

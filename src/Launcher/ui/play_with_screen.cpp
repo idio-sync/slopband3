@@ -17,7 +17,9 @@ PlayWithScreen::PlayWithScreen(Skin& skin, PlayWithHost host) : skin_(skin), hos
 
 void PlayWithScreen::Show() {
     input_.Show();
-    chosen_ = PlayWithNow(host_.settings, host_.gamepad && host_.gamepad());
+    const bool gamepad = host_.gamepad && host_.gamepad();
+    chosen_ = host_.first && host_.first() ? PlayWithAtFirst(host_.settings, gamepad)
+                                           : PlayWithNow(host_.settings, gamepad);
     auto_strum_ = host_.settings.value("gamepad_auto_strum") == "true";
     // what's chosen will do for most: one press goes on
     board_.Reset(kContinue);

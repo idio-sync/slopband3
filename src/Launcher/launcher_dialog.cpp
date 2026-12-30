@@ -199,6 +199,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                             return value;
                         },
                     .gamepad = [this] { return HasGamepad(); },
+                    .first = [this] { return !changing_ && !controls_chosen_; },
                     .done =
                         [this](const std::vector<std::pair<std::string, std::string>>& settings) {
                             for (const auto& [setting, value] : settings) {
@@ -207,6 +208,7 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                                 }
                             }
                             Save();
+                            controls_chosen_ = true;
                             Show(View::kReady);
                         },
                     .back = [this] { Back(View::kPlayWith); },
