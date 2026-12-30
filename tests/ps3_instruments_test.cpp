@@ -58,6 +58,22 @@ struct Report {
     }
 };
 
+constexpr HidInstrumentType kGuitarHero = HidInstrumentType::kPs3GuitarHeroGuitar;
+
+// a Guitar Hero guitar's report at rest: the hat is neutral at 0x1F, and the
+// accelerometers read 0x200 level
+struct GuitarHeroReport : Report {
+    GuitarHeroReport() {
+        Hat(0x1F);
+        for (size_t axis = 19; axis < 27; axis += 2) bytes[axis + 1] = 0x02;
+    }
+    Report& Tilt(uint16_t x) {
+        bytes[19] = static_cast<uint8_t>(x);
+        bytes[20] = static_cast<uint8_t>(x >> 8);
+        return *this;
+    }
+};
+
 Gamepad360 Translate(HidInstrumentType instrument, const Report& report) {
     HidInstrumentTranslator t(instrument);
     auto g = t.Translate(report.bytes);
@@ -82,8 +98,13 @@ TEST_CASE("PS3 and Wii instruments are identified by USB id") {
     CHECK(IdentifyHidInstrument(0x12BA, 0x0218, 0) == HidInstrumentType::kPs3Drums);
     CHECK(IdentifyHidInstrument(0x1BAD, 0x3138, 0) == HidInstrumentType::kPs3Drums);
 
-    // Guitar Hero guitar, DualShock 3
-    CHECK_FALSE(IdentifyHidInstrument(0x12BA, 0x0100, 0).has_value());
+    // Guitar Hero guitars: PS3, and World Tour's PC one
+    CHECK(IdentifyHidInstrument(0x12BA, 0x0100, 0x0108) ==
+          HidInstrumentType::kPs3GuitarHeroGuitar);
+    CHECK(IdentifyHidInstrument(0x1430, 0x474C, 0) == HidInstrumentType::kPs3GuitarHeroGuitar);
+
+    // Guitar Hero drums, DualShock 3
+    CHECK_FALSE(IdentifyHidInstrument(0x12BA, 0x0120, 0).has_value());
     CHECK_FALSE(IdentifyHidInstrument(0x054C, 0x0268, 0).has_value());
 
     for (const auto& known : KnownHidInstruments()) {
@@ -140,6 +161,106 @@ TEST_CASE("PS3 guitar whammy and pickup hold their value at rest") {
     REQUIRE(g);
     CHECK(g->thumb_rx == 32767);
     CHECK(g->left_trigger == 0xE5);
+}
+
+TEST_CASE("PS3 Guitar Hero guitar frets land on RB3's slots") {
+    // square is yellow and triangle blue, the other way round from Rock Band's
+    const std::pair<uint16_t, int> frets[] = {
+        {kCross, 0}, {kCircle, 1}, {kSquare, 2}, {kTriangle, 3}, {kBit4, 4}};
+    for (const auto& [bit, slot] : frets) {
+        const Gamepad360 g = Translate(kGuitarHero, GuitarHeroReport().Buttons(bit));
+        CAPTURE(slot);
+        CHECK(GuitarSlot(JoypadButtonFor(SlotButtons(g.buttons))) == slot);
+        CHECK((g.buttons & kLeftThumb) == 0);
+    }
+}
+
+TEST_CASE("PS3 Guitar Hero guitar at rest presses nothing") {
+    // PlasticBand gives the whammy's rest as 0x7F or 0x80
+    for (uint8_t whammy : {0x7F, 0x80}) {
+        const Gamepad360 g = Translate(kGuitarHero, GuitarHeroReport().Byte(5, whammy));
+        CHECK(g.buttons == 0);
+        CHECK(g.left_trigger == 0);
+        CHECK(u16(g.thumb_rx) == 0x8000);
+        CHECK(g.thumb_ry == 0);
+    }
+}
+
+TEST_CASE("PS3 Guitar Hero guitar strum, d-pad, menu buttons and whammy") {
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Hat(kHatUp)).buttons == kDpadUp);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Hat(kHatDown)).buttons == kDpadDown);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Hat(2)).buttons == kDpadRight);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Hat(6)).buttons == kDpadLeft);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Buttons(kStartPs3)).buttons == kStart);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Buttons(kSelect)).buttons == kBack);
+
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Byte(5, 0xFF)).thumb_rx == 32767);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Byte(5, 0xC0)).thumb_rx ==
+          doctest::Approx(0).epsilon(500));
+    // the touch strip isn't the pickup switch
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Byte(6, 0xFF)).left_trigger == 0);
+}
+
+TEST_CASE("PS3 Guitar Hero guitar tilt deploys overdrive only with the neck up") {
+    // RB3's mercury_switch_filter threshold (system/run/config/beatmatch.dta)
+    auto deploys = [](const Gamepad360& g) { return g.thumb_ry / 32767.0f >= 0.93f; };
+
+    const Gamepad360 up = Translate(kGuitarHero, GuitarHeroReport().Tilt(0x180));
+    CHECK(deploys(up));
+    CHECK(up.buttons == 0);  // tilting isn't a strum
+    // past the nominal range, which PlasticBand says varies
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Tilt(0x100)).thumb_ry == 32767);
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Tilt(0x280)).thumb_ry == 0);
+    // held at a playing angle of 30 degrees
+    CHECK_FALSE(deploys(Translate(kGuitarHero, GuitarHeroReport().Tilt(0x1C0))));
+    // the pedal socket's bit alone
+    CHECK(Translate(kGuitarHero, GuitarHeroReport().Buttons(kBit5)).thumb_ry == 0);
+}
+
+TEST_CASE("CRKD guitar in PS3 mode, from reports captured off one") {
+    // a CRKD Les Paul's, github.com/MyNameIsAwoo/CHEncore-PS5 issue 2
+    auto captured = [](std::array<uint8_t, 7> start, uint8_t held, std::array<uint8_t, 8> sensors) {
+        Report r;
+        r.bytes = {};
+        std::copy(start.begin(), start.end(), r.bytes.begin());
+        r.bytes[16] = held;
+        std::copy(sensors.begin(), sensors.end(), r.bytes.begin() + 19);
+        return Translate(kGuitarHero, r);
+    };
+    const Gamepad360 level = captured({0x00, 0x00, 0x08, 0x80, 0x80, 0x80, 0x80}, 0,
+                                      {0xE4, 0x01, 0x84, 0x01, 0xCA, 0x01, 0x00, 0x02});
+    CHECK(level.buttons == 0);
+    CHECK(u16(level.thumb_rx) == 0x8000);
+    CHECK(level.thumb_ry / 32767.0f < 0.5f);
+
+    const Gamepad360 up = captured({0x20, 0x00, 0x08, 0x80, 0x80, 0x80, 0x80}, 0xFF,
+                                   {0x82, 0x01, 0x01, 0x02, 0xCD, 0x01, 0x00, 0x02});
+    CHECK(up.buttons == 0);
+    CHECK(up.thumb_ry / 32767.0f >= 0.93f);
+
+    // it sets the pedal bit with the neck at the floor too
+    const Gamepad360 down = captured({0x20, 0x00, 0x08, 0x80, 0x80, 0x80, 0x80}, 0xFF,
+                                     {0x7D, 0x02, 0xFD, 0x01, 0xBD, 0x01, 0x00, 0x02});
+    CHECK(down.buttons == 0);
+    CHECK(down.thumb_ry == 0);
+
+    const Gamepad360 whammy = captured({0x00, 0x00, 0x08, 0x80, 0x80, 0xFF, 0x80}, 0,
+                                       {0xE5, 0x01, 0x86, 0x01, 0xB2, 0x01, 0x00, 0x02});
+    CHECK(whammy.thumb_rx == 32767);
+}
+
+TEST_CASE("PS3 Guitar Hero guitar reports with a report ID, and short ones") {
+    Report r = GuitarHeroReport();
+    r.Buttons(kSquare);
+    std::vector<uint8_t> with_id(r.bytes.begin(), r.bytes.end());
+    with_id.insert(with_id.begin(), 0x00);
+
+    HidInstrumentTranslator t(kGuitarHero);
+    const auto g = t.Translate(with_id);
+    REQUIRE(g);
+    CHECK(g->buttons == kY);
+    CHECK_FALSE(t.Translate(std::span(r.bytes).first(26)).has_value());
+    CHECK_FALSE(t.Translate({}).has_value());
 }
 
 TEST_CASE("reports with a leading report ID, and short reports") {
@@ -219,6 +340,10 @@ TEST_CASE("PS3 instruments report as the matching 360 models") {
     CHECK(guitar.sub_type == kSubtypeGuitar);
     CHECK_FALSE(SeesRb2Guitar(guitar));  // no auto-calibration sensors
     CHECK_FALSE(SeesMidiProAdapter(guitar));
+
+    // RB3's kJoypadXboxRoGuitar, which gets no effect switch
+    CHECK(HidInstrumentCaps(kGuitarHero).sub_type == 7);
+    CHECK_FALSE(SeesMidiProAdapter(HidInstrumentCaps(kGuitarHero)));
 
     const Caps360 drums = HidInstrumentCaps(HidInstrumentType::kPs3Drums);
     CHECK(drums.sub_type == kSubtypeDrums);

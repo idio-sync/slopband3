@@ -102,6 +102,8 @@ Caps360 GuitarCaps(bool rb2) {
     return c;
 }
 
+Caps360 GuitarHeroGuitarCaps() { return BaseCaps(kSubtypeGuitarAlternate, 0); }
+
 Gamepad360 EncodeGuitar(const GuitarInputs& in) {
     Gamepad360 g;
     g.buttons = NavButtons(in.nav);

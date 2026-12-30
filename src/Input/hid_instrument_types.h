@@ -16,6 +16,7 @@ namespace band3::input {
 
 enum class HidInstrumentType {
     kPs3Guitar,     // PS3 and Wii guitars
+    kPs3GuitarHeroGuitar,  // PS3 and World Tour PC ones, and CRKD guitars in PS3 mode
     kPs3DrumsRb1,   // RB1 PS3 and Wii kits: no pad/cymbal flags, no velocity
     kPs3Drums,      // RB2-and-later PS3 and Wii kits, the MIDI Pro Adapter in drum mode
     kPs3Keys,       // the PS3 and Wii RB3 keyboard, the MIDI Pro Adapter in keys mode
@@ -67,8 +68,8 @@ bool NeedsPs3ProEnable(uint16_t vendor, HidInstrumentType type);
 // for the Instrument Lab, e.g. "a PS4 guitar"
 const char* HidInstrumentTypeLabel(HidInstrumentType type);
 
-// What the instrument reports itself as to RB3. Guitars read as RB1-style
-// guitars, since none of these has the 360's auto-calibration sensors.
+// What the instrument reports itself as to RB3. Rock Band guitars read as
+// RB1-style ones, since none of these has the 360's auto-calibration sensors.
 Caps360 HidInstrumentCaps(HidInstrumentType type);
 
 // Turns one device's reports into Xbox 360 state; keeps what little state a

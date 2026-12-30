@@ -13,6 +13,8 @@ using enum HidInstrumentType;
 // ids from PlasticBand's device docs and PlasticBand-Unity's registrations
 constexpr KnownHidInstrument kKnown[] = {
     {0x12BA, 0x0200, kPs3Guitar, "PS3 Rock Band guitar"},
+    {0x12BA, 0x0100, kPs3GuitarHeroGuitar, "PS3 Guitar Hero guitar"},
+    {0x1430, 0x474C, kPs3GuitarHeroGuitar, "Guitar Hero World Tour PC guitar"},
     {0x12BA, 0x0210, kPs3Drums, "PS3 Rock Band drums"},
     {0x12BA, 0x0218, kPs3Drums, "PS3 MIDI Pro Adapter (drums)"},
     {0x1BAD, 0x0004, kPs3Guitar, "Wii Rock Band guitar"},
@@ -51,11 +53,13 @@ constexpr KnownHidInstrument kKnown[] = {
 };
 
 // PlasticBand's Xbox One guitar and drum docs, RB4InstrumentMapper's
-// MapperFactory.cs, and SDL's usb_ids.h for the Red Octane Games (CRKD) ones
+// MapperFactory.cs, and SDL's usb_ids.h for the Red Octane Games (CRKD) ones.
+// 0x0351 is the Xbox CRKD Les Paul's (Santroller's usb_devices.h)
 constexpr KnownHidInstrument kKnownGip[] = {
     {0x0738, 0x4161, kXboxOneGuitar, "Xbox One MadCatz Stratocaster"},
     {0x0E6F, 0x0170, kXboxOneGuitar, "Xbox One PDP Jaguar"},
     {0x0E6F, 0x0248, kXboxOneGuitar, "PDP Riffmaster (Xbox One)"},
+    {0x0351, 0x4161, kXboxOneGuitar, "CRKD guitar (Xbox One)"},
     {0x3651, 0x4161, kXboxOneGuitar, "CRKD guitar (Xbox One)"},
     {0x3958, 0x4161, kXboxOneGuitar, "CRKD guitar (Xbox One)"},
     {0x0738, 0x4262, kXboxOneDrums, "Xbox One MadCatz drums"},
@@ -127,6 +131,7 @@ bool NeedsPs3ProEnable(uint16_t vendor, HidInstrumentType type) {
 const char* HidInstrumentTypeLabel(HidInstrumentType type) {
     switch (type) {
     case kPs3Guitar: return "a PS3/Wii guitar";
+    case kPs3GuitarHeroGuitar: return "a PS3/PC Guitar Hero guitar";
     case kPs3DrumsRb1: return "an RB1 PS3/Wii drum kit (no cymbals or velocity)";
     case kPs3Drums: return "a PS3/Wii drum kit";
     case kPs3Keys: return "a PS3/Wii keyboard";
@@ -148,6 +153,7 @@ Caps360 HidInstrumentCaps(HidInstrumentType type) {
     case kPs5Guitar:
     // its auto-calibration sensors stay off until asked for, and band3 doesn't ask
     case kXboxOneGuitar: return GuitarCaps(false);
+    case kPs3GuitarHeroGuitar: return GuitarHeroGuitarCaps();
     case kPs3DrumsRb1: return DrumCaps(false);
     case kPs3Drums:
     case kPs4Drums:
@@ -162,6 +168,7 @@ Caps360 HidInstrumentCaps(HidInstrumentType type) {
 std::optional<Gamepad360> HidInstrumentTranslator::Translate(std::span<const uint8_t> report) {
     switch (type_) {
     case kPs3Guitar: return TranslatePs3Guitar(report, ps3_guitar_);
+    case kPs3GuitarHeroGuitar: return TranslatePs3GuitarHeroGuitar(report);
     case kPs3DrumsRb1: return TranslatePs3Drums(report, false);
     case kPs3Drums: return TranslatePs3Drums(report, true);
     case kPs3Keys:

@@ -140,6 +140,8 @@ enum class ProGuitarModel { kMustang, kSquier };
 // an RB2-or-later wireless guitar, or with rb2 = false an RB1-style guitar
 // (no auto-calibration sensors)
 Caps360 GuitarCaps(bool rb2 = true);
+// a Guitar Hero guitar, which has no effect switch
+Caps360 GuitarHeroGuitarCaps();
 Gamepad360 EncodeGuitar(const GuitarInputs& in);
 
 // an RB2-or-later drum kit, so cymbals and velocities are read, or with

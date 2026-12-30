@@ -76,6 +76,7 @@ TEST_CASE("Xbox One instruments are identified by USB id") {
     CHECK(IdentifyGipInstrument(0x0E6F, 0x0170) == HidInstrumentType::kXboxOneGuitar);
     CHECK(IdentifyGipInstrument(0x0E6F, 0x0248) == HidInstrumentType::kXboxOneGuitar);
     CHECK(IdentifyGipInstrument(0x3651, 0x4161) == HidInstrumentType::kXboxOneGuitar);
+    CHECK(IdentifyGipInstrument(0x0351, 0x4161) == HidInstrumentType::kXboxOneGuitar);
     CHECK(IdentifyGipInstrument(0x0738, 0x4262) == HidInstrumentType::kXboxOneDrums);
     CHECK(IdentifyGipInstrument(0x0E6F, 0x0171) == HidInstrumentType::kXboxOneDrums);
     // the RB4 wireless legacy adapter and an Xbox One controller aren't read

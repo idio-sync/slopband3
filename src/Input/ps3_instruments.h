@@ -30,6 +30,11 @@ struct Ps3GuitarState {
 // returns nullopt if it is too short to be one.
 std::optional<Gamepad360> TranslatePs3Guitar(std::span<const uint8_t> report,
                                              Ps3GuitarState& state);
+// PS3 Guitar Hero guitars, the Guitar Hero World Tour PC guitar, and a CRKD
+// guitar in its PS3 mode (PlasticBand Docs/Instruments/5-Fret Guitar/Guitar
+// Hero/PS3.md and PS3GuitarHeroGuitar.cs). Yellow and blue are swapped from the
+// Rock Band guitar's, and tilt is an accelerometer.
+std::optional<Gamepad360> TranslatePs3GuitarHeroGuitar(std::span<const uint8_t> report);
 // has_velocity is false for RB1 kits, which send no velocity
 std::optional<Gamepad360> TranslatePs3Drums(std::span<const uint8_t> report, bool has_velocity);
 

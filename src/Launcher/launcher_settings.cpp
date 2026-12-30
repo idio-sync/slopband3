@@ -897,8 +897,8 @@ constexpr Setting kSettings[] = {
      .about = "Input driver used to read controllers. Only change if a controller isn't detected."},
     {.cvar = "hid_instruments", .category = kControllers, .section = "Instruments",
      .label = "Other console instruments", .widget = kCheckbox, .advanced = true,
-     .about = "Maps PlayStation, Wii, and Xbox One Rock Band USB dongles to Xbox 360 "
-              "instruments. Leave on unless troubleshooting."},
+     .about = "Maps PlayStation, Wii, and Xbox One Rock Band USB dongles, and PS3 and PC Guitar "
+              "Hero guitars, to Xbox 360 instruments. Leave on unless troubleshooting."},
     {.cvar = "left_stick_deadzone_percentage", .category = kControllers, .section = "Instruments",
      .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
      .advanced = true,

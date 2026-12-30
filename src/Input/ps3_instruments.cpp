@@ -26,6 +26,9 @@ constexpr size_t kProData = 5;
 // the keyboard's effects touchpad, in the triangle's pressure byte
 constexpr size_t kTouchpad = 15;
 
+// the Guitar Hero guitars' tilt, little-endian
+constexpr size_t kAccelerometerX = 19;
+
 // button bits
 constexpr uint16_t kSquare = 0x0001;
 constexpr uint16_t kCross = 0x0002;
@@ -80,6 +83,38 @@ std::optional<Gamepad360> TranslatePs3Guitar(std::span<const uint8_t> report,
     if ((*r)[kRightStickY] != kAtRest) state.pickup = (*r)[kRightStickY];
     in.whammy = state.whammy / 255.0f;
     in.pickup = state.pickup;
+    return EncodeGuitar(in);
+}
+
+std::optional<Gamepad360> TranslatePs3GuitarHeroGuitar(std::span<const uint8_t> report) {
+    const auto r = Body(report);
+    if (!r) return std::nullopt;
+    const uint16_t b = Buttons(*r);
+    const HatSwitch hat = ReadHatSwitch((*r)[kHat]);
+
+    GuitarInputs in;
+    in.nav.start = b & kStartButton;
+    in.nav.back = b & kSelect;
+    in.nav.dpad_left = hat.left;
+    in.nav.dpad_right = hat.right;
+    in.strum_up = hat.up;
+    in.strum_down = hat.down;
+    in.frets[kGreen] = b & kCross;
+    in.frets[kRed] = b & kCircle;
+    in.frets[kYellow] = b & kSquare;
+    in.frets[kBlue] = b & kTriangle;
+    in.frets[kOrange] = b & kShoulder4;
+    // half the axis: 0x7F or 0x80 released, 0xFF fully pressed
+    in.whammy = ((*r)[kRightStickX] - 0x80) / 127.0f;
+    // 0x200 is level and about 0x180 straight up. RB3 deploys overdrive above
+    // 0.93 (beatmatch.dta), so a full tilt is set a little short of vertical;
+    // 512 / 4.65, from RB3's own scale for these guitars on the PS3.
+    // kShoulder5, the pedal socket, isn't read: a CRKD also sets it with the
+    // neck pointed at the floor.
+    constexpr int kLevel = 0x200;
+    constexpr float kFullTilt = 110.0f;
+    const int accelerometer = (*r)[kAccelerometerX] | (*r)[kAccelerometerX + 1] << 8;
+    in.tilt = (kLevel - accelerometer) / kFullTilt;
     return EncodeGuitar(in);
 }
 
