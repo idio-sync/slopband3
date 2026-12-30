@@ -46,6 +46,11 @@ std::string Hex(uint32_t value) {
     return text;
 }
 
+void KeepCopies(const std::string& title, const std::string& type, const std::string& file_name) {
+    for (const auto& copy : BackUpCaches(band3::sdk::UserRoot(), title, type, file_name))
+        REXLOG_INFO("Song cache: kept a copy at {}", rex::string::PathToUTF8(copy));
+}
+
 }
 
 bool RequestDelete() {
@@ -148,7 +153,9 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
     // library. It gets back the copy kept of it (BackUpCaches), so the game
     // scans only what changed since, or else the empty cache a new profile
     // starts with, which the game reads, then writes the full one once it has
-    // scanned. A whole cache is copied before the game reads or rewrites it.
+    // scanned. A whole cache is copied before the game first reads it here,
+    // while it loads; later ones, as songs come in, by the thread that rewrites
+    // it (CacheXbox::ThreadWrite), as a copy takes 40 ms of a frame.
     if (IsSongCache(file_name)) {
         if (auto* kernel = band3::sdk::Runtime()) {
             const std::string title = Hex(kernel->GetTitleID());
@@ -167,12 +174,12 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
                                 rex::string::PathToUTF8(r.cache));
                 }
             }
-            if (restored.empty()) {
-                for (const auto& copy :
-                     BackUpCaches(band3::sdk::UserRoot(), title, type, file_name)) {
-                    REXLOG_INFO("Song cache: kept a copy at {}", rex::string::PathToUTF8(copy));
-                }
+            bool mounted_before;
+            {
+                std::lock_guard lock(g_mutex);
+                mounted_before = g_file_name == file_name;
             }
+            if (restored.empty() && !mounted_before) KeepCopies(title, type, file_name);
         }
     }
     __imp__CacheMgrXbox__MountAsync(ctx, base);
@@ -186,13 +193,10 @@ extern "C" REX_FUNC(CacheMgrXbox__MountAsync)
 // CacheXbox::ThreadWrite: the cache's worker writing a file into the mounted
 // package (the song cache, rewritten whole). The SDK truncates the file and the
 // game writes it with nothing flushing it, so a crash in the next ~30 s left it
-// cut short (2026-11-27); flushed here once it's written.
+// cut short (2026-11-27); flushed here once it's written, and copied before.
 extern "C" REX_FUNC(CacheXbox__ThreadWrite)
 {
     using namespace band3::song_cache;
-    const uint32_t buffer = WriteBuffer(base, ctx.r3.u32);
-    __imp__CacheXbox__ThreadWrite(ctx, base);
-    FreeSaveBuffer(buffer);
     std::string file_name;
     uint32_t content_type = 0;
     {
@@ -200,12 +204,17 @@ extern "C" REX_FUNC(CacheXbox__ThreadWrite)
         file_name = g_file_name;
         content_type = g_content_type;
     }
-    if (file_name.empty()) return;
     auto* kernel = band3::sdk::Runtime();
-    if (!kernel) return;
+    const bool song_cache = kernel && !file_name.empty();
+    const std::string title = kernel ? Hex(kernel->GetTitleID()) : "";
+    const std::string type = Hex(content_type);
+    if (song_cache) KeepCopies(title, type, file_name);
+    const uint32_t buffer = WriteBuffer(base, ctx.r3.u32);
+    __imp__CacheXbox__ThreadWrite(ctx, base);
+    FreeSaveBuffer(buffer);
+    if (!song_cache) return;
     const auto start = std::chrono::steady_clock::now();
-    const auto synced = SyncCaches(band3::sdk::UserRoot(), Hex(kernel->GetTitleID()),
-                                   Hex(content_type), file_name);
+    const auto synced = SyncCaches(band3::sdk::UserRoot(), title, type, file_name);
     const double ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
             .count();
