@@ -8,10 +8,10 @@
 // band3's pause menu (Escape) pauses a song under it the way a player does:
 // with Start, pressed for the game, which opens the song's own pause menu, and
 // Start again, from the same player, to resume it. Only a player in the band
-// can pause, and nothing says which players those are, so Start goes to each
-// connected player in turn until the song pauses. A song already paused when
-// the menu opens is left as it is, and so is one paused for some other reason
-// when it closes.
+// can pause; from a controller nobody has joined with, Start asks to join. So
+// Start goes to each player in the band in turn until the song pauses. A song
+// already paused when the menu opens is left as it is, and so is one paused for
+// some other reason when it closes.
 //
 // This is the timing, kept apart from the SDK so it can be unit tested;
 // src/Hooks/song_pause.cpp feeds it the game's reads and adds the presses.
@@ -45,7 +45,7 @@ public:
     // resume is under way, nothing.
     void Resume();
     // Resume, or for a song a player paused (not Pause): Start for each
-    // connected player in turn, as Pause does, until it resumes
+    // player in the band in turn, as Pause does, until it resumes
     void ResumeAny();
     // forget Pause: the song stays as it is, and Resume does nothing
     void Forget();
@@ -57,19 +57,20 @@ public:
     bool PausedByUs() const { return paused_by_.has_value(); }
 
     // For each player the game reads, in order: whether Start is pressed for
-    // `user` at `now`. `connected`: the player has a controller. `gameplay`: a
-    // song is on screen, where Start pauses it. `paused`: the song is paused.
-    bool Update(uint32_t user, bool connected, bool gameplay, bool paused, Clock::time_point now);
+    // `user` at `now`. `can_press`: the player is in the band and has a
+    // controller. `gameplay`: a song is on screen, where Start pauses it.
+    // `paused`: the song is paused.
+    bool Update(uint32_t user, bool can_press, bool gameplay, bool paused, Clock::time_point now);
 
 private:
     enum class Goal { kNone, kPause, kResume, kResumeAny };
 
-    // the lowest connected player from `first` on, as last read
+    // the lowest player who can press from `first` on, as last read
     std::optional<uint32_t> NextPlayer(uint32_t first) const;
     void Finish();
 
     Goal goal_ = Goal::kNone;
-    std::array<bool, kPlayers> connected_{};
+    std::array<bool, kPlayers> can_press_{};
     // the player Start is going to, and when it started; none while the next
     // one hasn't been read yet
     std::optional<uint32_t> pressing_;

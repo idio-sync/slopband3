@@ -1,6 +1,7 @@
 // Checks how band3's pause menu pauses a song (src/Input/song_pause.cpp): Start
-// pressed for each connected player in turn until the song pauses, and again
-// for that player to resume it.
+// pressed for each player in the band in turn until the song pauses, and again
+// for that player to resume it. `connected` here is a player in the band with a
+// controller (src/Hooks/song_pause.cpp).
 
 #include <doctest/doctest.h>
 #include <array>

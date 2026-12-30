@@ -63,15 +63,15 @@ void SongPause::Finish() {
 
 std::optional<uint32_t> SongPause::NextPlayer(uint32_t first) const {
     for (uint32_t user = first; user < kPlayers; user++) {
-        if (connected_[user]) return user;
+        if (can_press_[user]) return user;
     }
     return std::nullopt;
 }
 
-bool SongPause::Update(uint32_t user, bool connected, bool gameplay, bool paused,
+bool SongPause::Update(uint32_t user, bool can_press, bool gameplay, bool paused,
                        Clock::time_point now) {
     if (user >= kPlayers) return false;
-    connected_[user] = connected;
+    can_press_[user] = can_press;
     switch (goal_) {
     case Goal::kNone:
         // a song resumed some other way (its player's Start, its own menu), or
@@ -97,7 +97,7 @@ bool SongPause::Update(uint32_t user, bool connected, bool gameplay, bool paused
             since_ = now;
         }
         if (*pressing_ != user) return false;
-        if (now - *since_ < kHold) return connected;
+        if (now - *since_ < kHold) return can_press;
         if (now - *since_ < kHold + kSettle) return false;
         next_ = *pressing_ + 1;
         pressing_.reset();
@@ -132,7 +132,7 @@ bool SongPause::Update(uint32_t user, bool connected, bool gameplay, bool paused
             since_ = now;
         }
         if (*pressing_ != user) return false;
-        if (now - *since_ < kHold) return connected;
+        if (now - *since_ < kHold) return can_press;
         if (now - *since_ < kHold + kSettle) return false;
         next_ = *pressing_ + 1;
         pressing_.reset();
@@ -145,7 +145,7 @@ bool SongPause::Update(uint32_t user, bool connected, bool gameplay, bool paused
             return false;
         }
         if (user != *paused_by_) return false;
-        if (!connected) {
+        if (!can_press) {
             Finish();
             return false;
         }

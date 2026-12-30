@@ -61,6 +61,16 @@ bool MovedOnFromWheel(int32_t dx, int32_t dy, uint32_t window_height) {
     return int64_t(dx) * dx + int64_t(dy) * dy > still * still;
 }
 
+std::optional<uint32_t> MousePlayer(const std::array<bool, 4>& connected, uint32_t in_band) {
+    std::optional<uint32_t> first;
+    for (uint32_t player = 0; player < connected.size(); player++) {
+        if (!connected[player]) continue;
+        if (in_band >> player & 1u) return player;
+        if (!first) first = player;
+    }
+    return first;
+}
+
 uint16_t MouseMenus::Buttons(Clock::time_point now) {
     uint16_t buttons = 0;
     for (Key& key : keys_) {

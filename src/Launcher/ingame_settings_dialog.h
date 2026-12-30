@@ -26,6 +26,7 @@
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
 #include "ui/party_items_screen.h"
+#include "ui/text_entry_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 
@@ -101,6 +102,10 @@ struct InGameHost {
     std::function<void()> signin_closed;
     // whether a pad's player was in the band as the game asked for it
     std::function<bool(int pad)> signin_playing;
+    // a text the game asked for (on the game thread) since last asked, and the
+    // answer: the text, or nothing when it was given up (src/Hooks/keyboard_xam.h)
+    std::function<std::optional<ui::TextEntry>()> text_requested;
+    std::function<void(const std::optional<std::string>&)> text_entered;
     // the drawer the RB3 textures are made with (ui/skin.h)
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
     // notes for the banners since last asked, once a frame: a music video's
@@ -176,6 +181,8 @@ private:
         kProfiles,
         // Report a Bug, from the pause menu
         kReport,
+        // a text the game asked for: a name, on the on-screen keyboard
+        kTextEntry,
     };
     void SetView(View view);
 
@@ -248,6 +255,7 @@ private:
     std::unique_ptr<ui::RoomsScreen> rooms_;
     std::unique_ptr<ui::ReportScreen> report_;
     std::unique_ptr<ui::ProfilesScreen> profiles_;
+    std::unique_ptr<ui::TextEntryScreen> text_entry_;
     // the profiles were opened by the game's Sign In, not the pause menu
     bool profiles_from_game_ = false;
     bool rooms_from_pause_ = false;

@@ -51,6 +51,7 @@
 #include "Game/overshell_pc_menu.h"
 #include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
+#include "Hooks/keyboard_xam.h"
 #include "Hooks/profile_xam.h"
 #include "Input/instrument_lab.h"
 #include "Input/menu_shortcut_dialog.h"
@@ -60,6 +61,7 @@
 #include "Launcher/launcher_cvars.h"
 #include "Launcher/launcher_style.h"
 #include "Launcher/ui/fps_counter.h"
+#include "Launcher/ui/sdk_theme.h"
 #include "Launcher/ui/theme.h"
 #include "Net/discord.h"
 #include "Net/lan_play.h"
@@ -233,6 +235,11 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   Dialogs& d = *dialogs_;
   d.host = std::move(host);
   rex::ui::IUISystem* ui = d.host.ui;
+  // the SDK's own boxes and windows, in the theme's colours
+  if (ui) {
+    band3::launcher::ui::SetLook(band3::launcher::ui::LookFromSetting(REXCVAR_GET(launcher_style)));
+    band3::launcher::ui::ApplySdkTheme(ui->GetStyle(), ui->GetImGuiStyle());
+  }
   d.fps_counter = std::make_unique<FpsCounterDialog>();
   d.song_pick_qr = std::make_unique<band3::song_pick_qr::SongPickQrDialog>(
       nullptr, [] { return band3::ui::TextureDrawer(); });
@@ -286,6 +293,16 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
           .signin_requested = [] { return band3::profile_xam::TakeSigninRequest(); },
           .signin_closed = [] { band3::profile_xam::SigninClosed(); },
           .signin_playing = [](int pad) { return band3::profile_xam::PlayingAtSignin(pad); },
+          .text_requested = []() -> std::optional<band3::launcher::ui::TextEntry> {
+            auto request = band3::keyboard_xam::TakeRequest();
+            if (!request) return std::nullopt;
+            return band3::launcher::ui::TextEntry{.title = std::move(request->title),
+                                                  .description = std::move(request->description),
+                                                  .text = std::move(request->text),
+                                                  .selected = request->selected,
+                                                  .max_length = request->max_length};
+          },
+          .text_entered = [](const std::optional<std::string>& text) { band3::keyboard_xam::Finish(text); },
           .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
           .notices = [] { return TakeNotices(); },
           .banner_icon = [&d](std::string_view key) { return d.AchievementIcon(key); },
@@ -315,6 +332,7 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
                   .liveless_port = [] { return band3::settings::Startup().liveless_port; },
               },
       });
+  band3::keyboard_xam::SetShown(true);
   // under band3's pause menu, its settings (the SDK's page among them) and
   // the Rooms menu too
   d.head_to_head_gauge = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
@@ -335,6 +353,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
 }
 
 InGameUI::~InGameUI() {
+  // a text the game waits for won't come
+  band3::keyboard_xam::SetShown(false);
   for (const char* bind : {"bind_pause_menu", "bind_instrument_lab", "bind_liveless_rooms",
                            "bind_music_video_earlier", "bind_music_video_later", "bind_visualizer_style",
                            "bind_visualizer_preset", "bind_native_view",

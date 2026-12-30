@@ -293,8 +293,9 @@ press Play. Alt+Enter in the launcher then switches only the launcher, and is ne
 
 In the game's menus, pointing at a button or a list's row highlights it, a left click presses
 A (select), a right click B (back), and the wheel presses the d-pad up or down. The presses
-join player 1's controller, so the mouse works with nothing plugged in. `mouse_menus` (**Mouse in
-menus**, Settings > Controllers > Menus) turns it off.
+join the controller of the first player in the band, or player 1's before anyone joins, so the
+mouse works with nothing plugged in. `mouse_menus` (**Mouse in menus**, Settings > Controllers >
+Menus) turns it off.
 
 Limits:
 

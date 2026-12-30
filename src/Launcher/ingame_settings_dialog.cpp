@@ -220,6 +220,11 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                     .go_online = [this] { return TakeOnlineForLan(ui::OnlineClock::now()); },
                     .back = [this] { CloseRooms(); },
                 });
+    text_entry_ = std::make_unique<ui::TextEntryScreen>(
+        *skin_, [this](const std::optional<std::string>& text) {
+            if (host_.text_entered) host_.text_entered(text);
+            SetView(View::kClosed);
+        });
 }
 
 // Not the blocker: the input system may be gone by then.
@@ -243,6 +248,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kRooms:
     case View::kProfiles:
     case View::kReport:
+    case View::kTextEntry:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
         back_requested_ = true;
         break;
@@ -250,6 +256,8 @@ void InGameSettingsDialog::TogglePause() {
 }
 
 void InGameSettingsDialog::ToggleRooms() {
+    // the game waits for the text: that comes first
+    if (view_ == View::kTextEntry) return;
     if (view_ == View::kRooms) {
         // closed all the way, a song paused under the pause menu resumed
         if (rooms_from_pause_) {
@@ -688,6 +696,13 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
         SetView(View::kProfiles);
         REXLOG_INFO("Profiles: sign-in screen opened");
     }
+    // a name the game asks for, likewise
+    if (view_ == View::kClosed && !request_box_ && host_.text_requested) {
+        if (auto entry = host_.text_requested()) {
+            text_entry_->Show(std::move(*entry));
+            SetView(View::kTextEntry);
+        }
+    }
     const bool box = request_box_.has_value();
     HoldInput(io, view_ != View::kClosed || box);
     const std::vector<ui::Banner> banners = banners_.Showing(now);
@@ -774,6 +789,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 report_->Back();
             }
             if (view_ == View::kReport) report_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kTextEntry) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                text_entry_->Back();
+            }
+            if (view_ == View::kTextEntry) text_entry_->Draw(io, pads.nav);
         }
         if (request_box_) {
             // the box's own mouse, which the screens under it didn't get
