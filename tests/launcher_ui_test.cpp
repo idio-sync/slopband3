@@ -416,3 +416,28 @@ TEST_CASE("a box moves over its choices, A picks one, B picks its cancel") {
     CHECK(StepBox(must, Action::kBack) == std::nullopt);
     (void)picked;
 }
+
+TEST_CASE("a box's choices scroll when they don't fit") {
+    const std::vector<float> rows(12, 50.0f);
+    CHECK(VisibleChoices(rows, 600, 0, 0) == ChoiceSpan{0, 12});
+    CHECK(VisibleChoices(rows, 220, 0, 0) == ChoiceSpan{0, 4});
+    // down past the last one in view, a choice at a time, and back up
+    CHECK(VisibleChoices(rows, 220, 0, 3) == ChoiceSpan{0, 4});
+    CHECK(VisibleChoices(rows, 220, 0, 4) == ChoiceSpan{1, 4});
+    CHECK(VisibleChoices(rows, 220, 1, 1) == ChoiceSpan{1, 4});
+    CHECK(VisibleChoices(rows, 220, 1, 0) == ChoiceSpan{0, 4});
+    // around to the last
+    CHECK(VisibleChoices(rows, 220, 0, 11) == ChoiceSpan{8, 4});
+    // the wheel, past either end too
+    CHECK(VisibleChoices(rows, 220, 5, -1) == ChoiceSpan{5, 4});
+    CHECK(VisibleChoices(rows, 220, 40, -1) == ChoiceSpan{8, 4});
+    CHECK(VisibleChoices(rows, 220, -3, -1) == ChoiceSpan{0, 4});
+    // choices of different heights: whole ones only
+    const std::vector<float> mixed{50, 80, 50, 80, 50};
+    CHECK(VisibleChoices(mixed, 140, 0, 0) == ChoiceSpan{0, 2});
+    CHECK(VisibleChoices(mixed, 140, 0, 3) == ChoiceSpan{2, 2});
+    CHECK(VisibleChoices(mixed, 140, 0, 4) == ChoiceSpan{3, 2});
+    // one is always drawn
+    CHECK(VisibleChoices(mixed, 10, 0, 1) == ChoiceSpan{1, 1});
+    CHECK(VisibleChoices({}, 100, 0, 0) == ChoiceSpan{});
+}
