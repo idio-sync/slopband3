@@ -16,6 +16,11 @@ void SetLockRules(const LockRules& rules);
 // the host's remote; false when that player has no controller (0: the first)
 bool PressRemote(int player, uint16_t buttons);
 std::array<bool, Remote::kPlayers> ConnectedPads();
+// seconds since anything was pressed for each player, locked or not
+std::array<double, Remote::kPlayers> IdlePads();
+// for IdlePads: OnPadRead has the controller's own presses, and this is for
+// those added since (the mouse's, the host's)
+void NotePad(uint32_t user, const rex::input::X_INPUT_STATE* state);
 
 // From the game's XInputGetState (src/Hooks/input_lock.cpp), after each read
 // and before band3 adds presses of its own: what of the controller's state the

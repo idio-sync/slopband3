@@ -79,7 +79,7 @@ async function ask(what, args) {
   } catch (e) {
     misses++;
     onOffline(misses, e.message === "off");
-    return {ok: false, error: "Can't reach the game. Are you still on its Wi-Fi?"};
+    return {ok: false, error: "Can't reach the game. Check that you're on the same Wi-Fi."};
   }
   if (misses) onOffline(0, false);
   misses = 0;
@@ -93,7 +93,7 @@ async function ask(what, args) {
 // for a button: says why when it couldn't
 async function act(what, args, done) {
   const reply = await ask(what, args);
-  if (!reply.ok) toast(reply.error || "That didn't work");
+  if (!reply.ok) toast(reply.error || "Something went wrong. Try again.");
   else if (done) toast(done);
   // what it did in the game shows a moment later
   if (reply.ok) setTimeout(() => ask("state"), 700);
@@ -223,6 +223,7 @@ function waits() {
   if (state.game.in_song) at = Math.max(0, state.game.length_ms - Math.max(0, state.game.position_ms)) + BETWEEN;
   return state.queue.map((e) => {
     const wait = at;
+    if (e.aside) return wait;
     at += (e.length_ms || 210000) + BETWEEN;
     return wait;
   });
@@ -264,14 +265,14 @@ function songSearch(root, pick) {
   search.setAttribute("aria-label", "Search songs or artists");
   search.autocomplete = "off";
   const part = el("select");
-  part.setAttribute("aria-label", "With a part for");
+  part.setAttribute("aria-label", "Instrument");
   part.append(new Option("Any part", ""));
   const hardest = el("select");
-  hardest.setAttribute("aria-label", "Difficulty at most");
+  hardest.setAttribute("aria-label", "Maximum difficulty");
   hardest.append(new Option("Any difficulty", ""));
   TIERS.forEach((name, i) => { if (i < 6) hardest.append(new Option("Up to " + name.toLowerCase(), i)); });
   const sort = el("select");
-  sort.setAttribute("aria-label", "Order");
+  sort.setAttribute("aria-label", "Sort by");
   sort.append(new Option("By title", "title"), new Option("By artist", "artist"), new Option("Newest first", "year"));
   const count = el("div", "muted");
   count.setAttribute("role", "status");
@@ -296,7 +297,7 @@ function songSearch(root, pick) {
     if (sort.value === "year") found.sort((a, b) => b.year - a.year);
     const queued = new Set(state ? state.queue.map((e) => e.song) : []);
     const played = new Set(state ? state.history.map((e) => e.song) : []);
-    count.textContent = !songs.length ? "The game is still reading its songs" :
+    count.textContent = !songs.length ? "Loading songs…" :
         found.length + (found.length === 1 ? " song" : " songs");
     list.replaceChildren(...found.slice(0, limit).map((s) => {
       const li = el("li");

@@ -23,6 +23,7 @@
 #include "src/Game/Script.h"
 #include "src/Hooks/auto_singer.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Input/last_press.h"
 #include "src/Launcher/config_file.h"
 #include "src/Lights/hotspot.h"
 #include "src/Net/ha_commands.h"
@@ -250,7 +251,7 @@ std::string HostPin(Runtime& rt) {
         const auto saved = launcher::SaveConfigFile(rt.config_path, edits);
         if (!saved.ok) REXLOG_WARN("Party queue: couldn't save the host PIN: {}", saved.error);
     }
-    REXLOG_INFO("Party queue: made a host PIN: it's in Settings > Other Apps > Party queue");
+    REXLOG_INFO("Party queue: made a host PIN: it's in Settings > Game > Party");
     return pin;
 }
 
@@ -280,6 +281,9 @@ GameView View(const std::string& url) {
     view.score = game.score;
     view.controllers = ConnectedPads();
     view.band = Band();
+    const auto idle = IdlePads();
+    for (size_t i = 0; i < idle.size(); i++) view.band[i].idle_s = idle[i];
+    view.idle_s = std::chrono::duration<double>(Clock::now() - input::LastPress()).count();
     view.volume = audio::Volume();
     view.muted = audio::Muted();
     view.venue = ha::VenueLabel(settings::ForcedVenue());
@@ -420,6 +424,10 @@ void Run(Runtime& rt) {
             std::lock_guard lock(rt.mutex);
             rt.party.SetPin(pin);
             rt.party.Tick(view, rt.pilot, UnixNow(), now);
+            // It presses nothing while the highlight settles, which is when
+            // the Music Library would bring in new songs and make its list
+            // again under it (src/Hooks/library_refresh_wait.cpp)
+            if (rt.party.ThePilot().Busy()) input::NotePress(input::xbox::kButtonA, 0);
             LockRules rules = rt.party.Lock(now);
             *screen = rt.party.Screen(now);
             // no host's page to press the buttons from: never a hold
@@ -430,7 +438,7 @@ void Run(Runtime& rt) {
             SetLockRules(rules);
             const HostSettings& set = rt.party.Settings();
             const bool board = screen->kind == ScreenKind::kBoard;
-            SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join, board,
+            SetBandRules({true, set.no_fail && rt.party.QueuedSong(), set.keep_playing && rules.lock && rules.players_join, board,
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());
             SetBandPicks(rt.party.Picks(), rt.party.Starts());

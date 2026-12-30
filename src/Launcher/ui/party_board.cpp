@@ -111,7 +111,7 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         Centred(dl, centre, y, kCaps(32), color::kText, "Scan to pick a song", side + Px(40));
         y += Px(46);
         if (!info.wifi.empty()) {
-            Centred(dl, centre, y, kPlain(21), color::kSoft, "First join Wi-Fi " + info.wifi, side + Px(40));
+            Centred(dl, centre, y, kPlain(21), color::kSoft, "Join Wi-Fi " + info.wifi, side + Px(40));
             y += Px(27);
             Centred(dl, centre, y, kPlain(21), color::kSoft, "Password " + info.password, side + Px(40));
             y += Px(36);
@@ -119,7 +119,7 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         DrawCode(dl, At(x, y), *code, side);
         Centred(dl, centre, y + side + Px(12), kPlain(22), color::kSoft, Address(info.url), side + Px(40));
         if (info.can_join) {
-            Centred(dl, centre, y + side + Px(50), kPlain(18), color::kMuted, "Got an instrument? Press Start to join in.",
+            Centred(dl, centre, y + side + Px(50), kPlain(18), color::kMuted, "Press Start to join the band",
                     side + Px(40));
         }
         right = x - Px(kColumnGap);
@@ -134,6 +134,9 @@ void DrawBoard(ImDrawList* dl, ImVec2 window, const song_pick_qr::Rect& frame, c
         const std::string when = !info.waiting_for.empty() ? "Waiting for " + info.waiting_for
                                  : *info.starts_s > 0      ? "Starts in " + Clock(*info.starts_s)
                                                            : "Starting now";
+        PaintText(dl, At(right - TextWidth(kCaps(34), when), y), kCaps(34), color::kText, when);
+    } else if (info.held) {
+        const std::string when = "Waiting for the host";
         PaintText(dl, At(right - TextWidth(kCaps(34), when), y), kCaps(34), color::kText, when);
     }
     y += Px(54);

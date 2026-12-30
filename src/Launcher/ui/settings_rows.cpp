@@ -495,7 +495,7 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             }
         }
         // under the switch, the screen of what it hides
-        if (category == Category::kGame && name == "Party mode") {
+        if (category == Category::kGame && name == "Party") {
             const auto on = std::ranges::find_if(section.rows, [](const Row& r) {
                 return r.setting && r.setting->cvar == "party_mode";
             });

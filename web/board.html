@@ -80,18 +80,19 @@ onState = () => {
                         ...(state.current ? [lineup(state.current.slots)] : []), bar);
   }
   const list = el("ol");
-  for (const e of state.queue.slice(0, 6)) {
+  const queue = state.queue.filter((e) => !e.aside);
+  for (const e of queue.slice(0, 6)) {
     const li = el("li"), who = lineup(e.slots);
     const free = e.slots.filter((s) => !s.guest && !s.part.startsWith("harm")).map((s) => PART_NAMES[s.part].toLowerCase());
     li.append(el("div", "title", e.title), el("div", "artist", e.artist + (free.length ? " · free: " + free.join(", ") : "")), who);
     list.append(li);
   }
   const more = el("li", "muted");
-  next.replaceChildren(el("h2", "", state.up && state.queue.length && state.queue[0].slots.some((s) => s.guest) ? "You're up" : "Up next"), state.queue.length ? list : el("div", "title", "Nobody yet. Pick the first song!"));
+  next.replaceChildren(el("h2", "", state.up && queue.length && queue[0].slots.some((s) => s.guest) ? "You're up" : "Up next"), queue.length ? list : el("div", "title", "No songs yet. Pick the first one!"));
   // no half a song at the bottom, but how many more there are
   const bottom = $("left").getBoundingClientRect().bottom;
   for (;;) {
-    const left = state.queue.length - list.querySelectorAll(".title").length;
+    const left = queue.length - list.querySelectorAll(".title").length;
     more.textContent = "and " + left + " more";
     if (left) list.append(more);
     if (list.children.length < 3 || list.lastChild.getBoundingClientRect().bottom <= bottom + 1) break;

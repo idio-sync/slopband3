@@ -1,6 +1,6 @@
-/* The party queue's pages (party.html, host.html, board.html), after Rock
-   Band 3's menus as src/Launcher/ui/theme.h has them: its colours, its yellow
-   bar and its type. Always dark, as the game is. The instruments' icons
+/* The party queue's pages (party.html, host.html, board.html) and the singer's
+   (sing.html), after Rock Band 3's menus as src/Launcher/ui/theme.h has them:
+   its colours, its yellow bar and its type. Always dark, as the game is. The instruments' icons
    are the game's, read from it; the other pictures are drawn here. Nothing comes
    from the internet. */
 :root {
@@ -215,13 +215,13 @@ button.chip.danger, button.chip.more { justify-content: center; text-align: cent
 .panel { padding: 14px; margin-bottom: 8px; background: rgba(4, 8, 28, .86); border: 1px solid var(--edge); }
 
 /* a box in the menus' frame: two lines, cut at the corners */
-dialog, #join, #login {
+dialog, #join, #login, .box {
   border: 18px solid transparent; border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M11 2h38l9 9v38l-9 9H11l-9-9V11z' fill='%230a1030' stroke='%23c9c9a4' stroke-width='2'/%3E%3Cpath d='M17 6.5h26l10.5 10.5v26L43 53.5H17L6.5 43V17z' fill='none' stroke='%23c9c9a4' stroke-opacity='.45'/%3E%3Cpath d='M8 4.5L11.5 8 8 11.5 4.5 8zM52 4.5L55.5 8 52 11.5 48.5 8zM8 48.5L11.5 52 8 55.5 4.5 52zM52 48.5L55.5 52 52 55.5 48.5 52z' fill='%23e6dc1f'/%3E%3C/svg%3E") 18 / 18px;
   background: var(--box) padding-box; color: var(--text);
 }
-#join, #login { max-width: 440px; margin: 34px auto 0; padding: 8px 4px; }
-#join h1, #login h1 { font-size: 30px; margin-bottom: 10px; }
-#join p, #login p { color: var(--soft); font-size: 15px; }
+#join, #login, .box { max-width: 440px; margin: 34px auto 0; padding: 8px 4px; }
+#join h1, #login h1, .box h1 { font-size: 30px; margin-bottom: 10px; }
+#join p, #login p, .box p { color: var(--soft); font-size: 15px; }
 #join .row, #login .row { margin-top: 16px; }
 #join input, #login input { flex: 1 1 100%; font-size: 20px; min-height: 54px; }
 #join button, #login button { flex: 1; font-size: 20px; min-height: 54px; }

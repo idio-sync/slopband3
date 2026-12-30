@@ -56,10 +56,12 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 | `intro_movie`<br>Intro movie | `game` | `game` Default, `rb3` Rock Band 3, `rb2` Rock Band 2, `rb1` Rock Band 1, `random` Random, `none` None | The intro movie at startup: game (the game's: Rock Band 3 Deluxe's, or Rock Band 3's without Deluxe), rb3 (Rock Band 3's, with Deluxe), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_cinematic.bik or videos/rb1/rb_cinematic.bik in the game folder), random (one of those there and the game's) or none (with Deluxe). With Deluxe, this sets its own intro setting, which band3 takes out of its menu |
 | `credits_movie`<br>End credits movie | `game` | `game` Default, `rb2` Rock Band 2, `rb1` Rock Band 1, `random` Random | The end credits movie: game (Rock Band 3's), rb2 or rb1 (Rock Band 2 or 1's, from videos/rb2/rb2_endcredits.bik or videos/rb1/rb_endcredits.bik in the game folder) or random (one of those there and the game's) |
 
-### Party mode
+### Party
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
+| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
+| `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
 | `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
 | `party_hidden_items`<br>Party mode items | `career;training;play_a_show;music_store;options;quit;pc_menu` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
 
@@ -498,13 +500,6 @@ Behind Controllers's **Controller delay**. Extra input delay per controller type
 | `requests_token`<br>Request bot token | *(empty)* | text | The token the paired song request bot gave this game. Set by pairing; band3 never shows it or writes it to its log |
 | `requests_bot_id`<br>Request bot ID | *(empty)* | text | The paired song request bot's ID; set by pairing |
 | `requests_game_id`<br>Request game ID | *(empty)* | text | This game's ID for song request bots, made at random once and kept |
-
-### Party queue
-
-| Setting | Default | Takes | What it does |
-|---|---|---|---|
-| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
-| `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
 
 ### Scrobbling
 

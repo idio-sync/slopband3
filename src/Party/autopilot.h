@@ -52,6 +52,8 @@ public:
     // what it's doing, or why the last start failed, until the game's screen changes
     const std::string& Message() const { return message_; }
     bool Failed() const { return failed_; }
+    // it failed because of the song, not the game or a controller
+    bool SongsFault() const { return failed_ && songs_fault_; }
 
     // a song's results and what the game shows after them, which green leaves
     static bool AfterSong(std::string_view screen);
@@ -59,13 +61,14 @@ public:
 private:
     enum class Step { kIdle, kToLibrary, kSelect, kCheck, kPicked };
     void Go(Step step, Clock::time_point now) { step_ = step, since_ = now; }
-    void Fail(std::string why);
+    void Fail(std::string why, bool songs_fault = false);
     void Done();
 
     Step step_ = Step::kIdle;
     std::string song_;
     std::string message_;
     bool failed_ = false;
+    bool songs_fault_ = false;
     bool was_after_song_ = false;  // on its way out of the results
     bool opening_ = false;         // on its way from the main menu
     std::string failed_screen_;    // the first with a name since it failed

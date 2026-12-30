@@ -52,6 +52,9 @@ struct HostSettings {
     ScreenRules screen;
     bool no_fail = true;
     bool keep_playing = true;  // the song goes on while someone joining it chooses
+    // choosing parts, a player who presses nothing for this long while others
+    // are ready is taken out of the band; 0 for never
+    int drop_idle_s = 30;
 };
 
 // the game as the pages show it
@@ -70,6 +73,7 @@ struct GameView {
     std::string venue;
     std::vector<std::string> venues;  // the choices
     std::string url;  // where a phone opens the guests' page; empty when none can
+    double idle_s = 1e9;  // since anyone pressed anything
 };
 
 class Party {
@@ -111,6 +115,9 @@ public:
     BandPicks Picks() const;
     // VocalsSignUp for the song being started
     std::optional<int> Singer() const;
+    // A song from the queue is on, or on its way: the host's No Fail is for
+    // those, and leaves anyone's own songs alone
+    bool QueuedSong() const;
     // how many songs have been started from the queue
     int Starts() const { return starts_; }
 
@@ -150,7 +157,8 @@ private:
     std::string GuestCall(std::string_view what, const CallArgs& args, int guest);
     std::string Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token);
     std::string StateJson(const Caller& caller, Clock::time_point now) const;
-    std::string EntryState(const Entry& entry, const Caller& caller, bool playing) const;
+    // `yields`: the parts the caller may take from whoever has them; null for none
+    std::string EntryState(const Entry& entry, const std::array<bool, kParts>* yields) const;
     std::string StartEntry(int entry, Clock::time_point now);
     void SetDifficulties(const CallArgs& args, int guest);
     // `aside` false: as if the host weren't using the remote
@@ -161,6 +169,14 @@ private:
     std::string PanelsInTheWay() const;
     // the song playing is nearly over
     bool Soon() const;
+    // A host's phone is signed in. Until one is, guests can fill the queue but
+    // the game stays the players' own.
+    bool HostIn() const { return !hosts_.empty(); }
+    // whether the queue has the game yet: not until a host is in and, at the
+    // menus, nobody is pressing anything
+    void Settle(bool in_song);
+    // choosing parts: warns, then drops, whoever is holding up the rest
+    void DropIdle(Clock::time_point now);
     // the entry whose players should be at their instruments; 0 for none
     int Up() const;
     void Follow(int64_t unix_now, Clock::time_point now);
@@ -168,6 +184,8 @@ private:
     void AutoStart(bool in_song, bool between_songs, Clock::time_point now);
     std::string Lineup(const Entry& entry) const;
     void Touch() { revision_++; }
+    // passes a song over once it has failed enough
+    void NoteFailure(int entry);
 
     Control& control_;
     Queue queue_;
@@ -201,6 +219,14 @@ private:
     std::optional<Clock::time_point> auto_since_;  // a song has been waiting to start
     bool auto_done_ = false;     // its automatic start was made or called off
     bool auto_running_ = false;  // the autopilot is on one
+    // The host took over, or a song was backed out of before it began: none
+    // starts by itself until the host starts one
+    bool held_ = false;
+    bool settled_ = false;      // Settle
+    bool asked_host_ = false;   // the game has said a host is needed
+    std::map<int, int> fails_;  // songs' automatic starts that failed, by entry
+    std::optional<Clock::time_point> parts_since_;  // the players have been choosing
+    std::array<bool, Remote::kPlayers> warned_{}, dropped_{};  // DropIdle's, this time
 };
 
 }  // namespace band3::party_queue

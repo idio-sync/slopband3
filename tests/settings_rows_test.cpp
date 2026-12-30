@@ -107,9 +107,9 @@ TEST_CASE("a category lists its sections' visible rows, under their labels") {
     Screen s;
     const auto game = s.Rows(Category::kGame);
     REQUIRE(game.size() == 7);
-    // party mode's switch, with the screen of what it hides under it
-    CHECK(game[6].name == "Party mode");
-    CHECK(Labels(game[6]) == std::vector<std::string>{"Party mode", "Party mode items"});
+    // the party queue, and party mode with the screen of what it hides under it
+    CHECK(game[6].name == "Party");
+    CHECK(Labels(game[6]) == std::vector<std::string>{"Party queue", "Party mode", "Party mode items"});
     CHECK(game[6].rows.back().control == Control::kPartyItems);
     CHECK(game[0].name == "Game files");
     CHECK(Labels(game[0]) == std::vector<std::string>{"Game copy", "Game version"});

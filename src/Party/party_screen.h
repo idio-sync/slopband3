@@ -69,6 +69,7 @@ struct ScreenInfo {
     std::array<int, 4> panel_tops{};
     std::string waiting_for;     // the song waits for these to close their panels
     std::optional<int> starts_s;  // the first song starts by itself in this long, 0 now
+    bool held = false;            // none starts until the host starts one
     std::vector<ScreenSong> next;
     int more = 0;  // songs after those
 };

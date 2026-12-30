@@ -165,7 +165,7 @@ uint32_t SlotOf(const PPCContext& ctx, uint8_t* base, uint32_t user) {
 void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, int members) {
     const std::string who = "Player " + std::to_string(pad + 1);
     if (members <= 1) {
-        Say(who + " is the only one in the band", "Someone else has to join first");
+        Say(who + " is the only one in the band", "Have someone else join first");
         return;
     }
     const uint32_t slot = SlotOf(ctx, base, user);
@@ -177,7 +177,7 @@ void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, in
     PPCContext call = CallContext(ctx);
     call.r3.u64 = slot;
     OvershellSlot__RemoveUser(call, base);
-    Say(who + " dropped out", "Press Start to join again");
+    Say(who + " dropped out", "Press Start to rejoin");
 }
 
 // the choices made for each player from what they signed up for (game thread)
@@ -446,6 +446,7 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
             const uint32_t state = REX_LOAD_U32(user + kBandUser_OvershellState);
             band[pad].place = {true, true, Choosing(state), state == kState_ChooseDiff,
                                state != kState_JoinedDefault && !Ready(state)};
+            band[pad].ready = Ready(state);
             band[pad].slot = static_cast<int>(at - users.begin());
             if (band[pad].place.menu) band[pad].panel_top = PanelTop(state);
             band[pad].controller = static_cast<int>(REX_LOAD_U32(user + kBandUser_ControllerType));

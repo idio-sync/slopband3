@@ -1,5 +1,6 @@
 #include "party_input.h"
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include "party_band.h"
 #include "src/Hooks/song_pause.h"
@@ -12,6 +13,9 @@ namespace {
 std::atomic<bool> g_lock{false}, g_join{true}, g_pick{true}, g_pause{false}, g_queue_screen{false};
 // where the last read was, for FilterPad, which reads right after
 std::atomic<Where> g_where{Where::kMenus};
+
+// when each controller was last pressed, before anything is taken out
+std::array<std::atomic<std::chrono::steady_clock::rep>, Remote::kPlayers> g_pressed{};
 
 struct Shared {
     std::mutex mutex;
@@ -64,8 +68,26 @@ std::array<bool, Remote::kPlayers> ConnectedPads() {
     return State().remote.Connected(Remote::Clock::now());
 }
 
+std::array<double, Remote::kPlayers> IdlePads() {
+    using Clock = std::chrono::steady_clock;
+    const auto now = Clock::now().time_since_epoch();
+    std::array<double, Remote::kPlayers> out{};
+    for (size_t i = 0; i < out.size(); i++) {
+        out[i] = std::chrono::duration<double>(now - Clock::duration(g_pressed[i].load(std::memory_order_relaxed))).count();
+    }
+    return out;
+}
+
+void NotePad(uint32_t user, const rex::input::X_INPUT_STATE* state) {
+    if (user >= Remote::kPlayers || !state) return;
+    const input::Gamepad360 pad = input::LoadGamepad(state->gamepad);
+    if (!pad.buttons && pad.thumb_ly > -0x4000 && pad.thumb_ly < 0x4000) return;
+    g_pressed[user].store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+}
+
 void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     if (user >= Remote::kPlayers) return;
+    NotePad(user, state);
     const LockRules rules = CurrentRules();
     Where where = Where::kMenus;
     BandPlace place;

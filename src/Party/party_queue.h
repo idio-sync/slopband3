@@ -80,6 +80,10 @@ struct Entry {
     Song song;
     std::array<Slot, kParts> slots;
     int64_t played_at = 0;  // in the history: seconds since 1970
+    bool moved = false;     // the host put it where it is
+    // why the game couldn't start it: it's passed over, last in the order,
+    // until the host puts it back. Not saved, so a restart tries it again.
+    std::string aside;
 
     const Slot& At(Part part) const { return slots[static_cast<size_t>(part)]; }
     Slot& At(Part part) { return slots[static_cast<size_t>(part)]; }
@@ -91,6 +95,8 @@ public:
     static constexpr size_t kMaxGuests = 200;
     static constexpr size_t kMaxHistory = 100;
     static constexpr size_t kMaxNotes = 5;
+    // names from one address, for a phone passed around
+    static constexpr size_t kMaxNamesFrom = 8;
 
     Rules rules;
 
@@ -102,7 +108,14 @@ public:
     // A name is trimmed and cut to kMaxName bytes; two guests can't share one.
     static constexpr size_t kMaxName = 40;
     static std::string CleanName(std::string_view name, size_t max = kMaxName);
+    // From the page, a name whose guest has no phone, or that was entered at the
+    // same address, is taken up again with what it has in the queue. An address
+    // the host blocked someone at is refused.
     std::string Join(std::string_view name, const std::string& token, const std::string& client, int& id);
+    // the guest's phone gives up their name, for them to enter on another
+    void Release(int guest);
+    // where their phone is now
+    void SetClient(int guest, const std::string& client);
     std::string Rename(int guest, std::string_view name);
     Guest* Find(int id);
     const Guest* Find(int id) const;
@@ -125,8 +138,16 @@ public:
     // whether someone else signed up there may take it from them (Rules::fair)
     bool Yields(int entry, Part part, int to) const;
 
-    // the entries' ids in the order they'll play
+    // Yields for every part of every entry in `order` (Order's) at once, which
+    // is what a page draws
+    std::vector<std::array<bool, kParts>> Yielding(int to, const std::vector<int>& order) const;
+
+    // the entries' ids in the order they'll play, those set aside last
     std::vector<int> Order() const;
+    // the first that can play; 0 for none
+    int Next() const;
+    // passes it over, telling whoever's on it; an empty `why` puts it back
+    void SetAside(int entry, std::string why);
     const Entry* Get(int entry) const;
     size_t Size() const { return entries_.size(); }
     // the host puts a song at `to` (0 is next). It, and all before it, stay

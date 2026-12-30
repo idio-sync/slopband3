@@ -20,6 +20,8 @@ struct BandMember {
     int controller = -1;  // ControllerType: 0 drums, 1 guitar, 2 mic, 3 keys, 4 pro guitar
     int track = -1;       // TrackType, once they've a part
     bool picked = false;  // they've chosen it for this song, the last song's until then
+    bool ready = false;   // done choosing for this song
+    double idle_s = 1e9;  // since their controller was last pressed (party.cpp's to fill in)
     int slot = -1;        // where their panel is, 0-3 from the left, once joined
     int panel_top = 0;    // how far down a 720 high screen it starts, while it's open
 };

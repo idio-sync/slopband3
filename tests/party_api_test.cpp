@@ -2,6 +2,7 @@
 // may do what, the PIN, and that the queue follows the game.
 
 #include <doctest/doctest.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 #include "src/Net/json.h"
@@ -28,7 +29,11 @@ struct Pretend : Party::Control, Autopilot::Game {
     void Announce(const std::string& a, const std::string& b, const std::string& c) override {
         banners.push_back(a + "|" + b + "|" + c);
     }
-    Select SelectSong(const std::string&) override { return Select::kHighlighted; }
+    std::string broken;  // a song the game's list doesn't have
+    int tried_broken = 0;
+    Select SelectSong(const std::string& name) override {
+        return name == broken ? tried_broken++, Select::kUnknownSong : Select::kHighlighted;
+    }
     int opened = 0;
     void OpenLibrary() override { opened++; }
     bool controller = true;
@@ -59,8 +64,9 @@ struct Rig {
         REQUIRE_MESSAGE(v, reply);
         return *v;
     }
+    int phones = 0;
     std::string Join(const std::string& name) {
-        const auto v = Raw("{\"do\":\"join\",\"name\":\"" + name + "\"}");
+        const auto v = Raw("{\"do\":\"join\",\"name\":\"" + name + "\"}", "10.0.1." + std::to_string(++phones));
         CHECK(v["ok"].Bool());
         return v["token"].Text();
     }
@@ -219,8 +225,9 @@ TEST_CASE("The host starts the next song, and it can start by itself") {
     CHECK_FALSE(r.party.ThePilot().Busy());
 }
 
-TEST_CASE("The first song starts by itself from the song list, with no host") {
+TEST_CASE("The first song starts by itself from the song list") {
     Rig r;
+    r.Login();
     r.Tick(60000);
     CHECK(r.game.greens == 0);  // nothing asked for
     CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
@@ -262,6 +269,7 @@ TEST_CASE("A song starts by itself only between songs, and only when it's on") {
 
 TEST_CASE("An automatic start that fails is tried again") {
     Rig r;
+    r.Login();
     r.game.controller = false;
     CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
     r.Tick(24000);
@@ -273,13 +281,13 @@ TEST_CASE("An automatic start that fails is tried again") {
 
 TEST_CASE("What the game's own screen shows") {
     Rig r;
+    r.Login();
     r.Go("song_select_screen");
     const auto kind = [&] { return r.party.Screen(r.now).kind; };
     CHECK(kind() == ScreenKind::kNone);  // nobody's using the queue
     const std::string ann = r.Join("Ann");
     CHECK(r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\",\"vocals\"]")["ok"].Bool());
-    CHECK(kind() == ScreenKind::kBoard);
-    r.Login();
+    r.Tick();
     CHECK(kind() == ScreenKind::kBoard);
     const ScreenInfo info = r.party.Screen(r.now);
     REQUIRE(info.next.size() == 1);
@@ -443,6 +451,7 @@ TEST_CASE("The menus are the players' until a song is queued") {
     CHECK(kind() == ScreenKind::kNone);
     r.Go("song_select_screen");
     CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick();
     CHECK(kind() == ScreenKind::kBoard);
     CHECK(r.party.Lock(r.now).lock);
     CHECK(r.party.Lock(r.now).queue_screen);
@@ -457,13 +466,15 @@ TEST_CASE("The menus are the players' until a song is queued") {
     CHECK(kind() == ScreenKind::kNone);
 }
 
-TEST_CASE("The queue screen locks the menus with no host, and while the host uses the remote") {
+TEST_CASE("The queue screen locks the menus with the host's lock off, and while the host uses the remote") {
     Rig r;
+    r.Login();
+    CHECK(r.Host("set", ",\"lock\":false")["ok"].Bool());
     r.Go("song_select_screen");
     CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick();
     CHECK_FALSE(r.party.Settings().lock.lock);  // the host's own switch is as it was
     CHECK(r.party.Lock(r.now).lock);
-    r.Login();
     CHECK(r.Host("press", ",\"button\":\"down\"")["ok"].Bool());
     CHECK(r.party.Screen(r.now).kind == ScreenKind::kNone);
     CHECK(r.party.Lock(r.now).lock);
@@ -519,6 +530,7 @@ TEST_CASE("The host takes the queue screen down and puts it up") {
 
 TEST_CASE("A song waits for the menu of the player who'd start it") {
     Rig r;
+    r.Login();
     r.view.band[0].place = {true, true, false, false, true};
     r.view.band[0].slot = 2;
     r.view.band[0].panel_top = 446;
@@ -527,7 +539,6 @@ TEST_CASE("A song waits for the menu of the player who'd start it") {
     CHECK(r.game.greens == 0);
     CHECK(r.party.Screen(r.now).waiting_for == "Player 1");
     CHECK(r.party.Screen(r.now).panel_tops == std::array<int, 4>{0, 0, 446, 0});
-    r.Login();
     CHECK_FALSE(r.Host("start")["ok"].Bool());
     // another player in the band can start it
     r.view.band[1].place = {true, true, false, false, false};
@@ -538,6 +549,7 @@ TEST_CASE("A song waits for the menu of the player who'd start it") {
 
 TEST_CASE("The board says when the songs start") {
     Rig r;
+    r.Login();
     const std::string ann = r.Join("Ann");
     r.Guest(ann, "add", ",\"song\":\"one\"");
     r.Guest(ann, "add", ",\"song\":\"two\"");
@@ -631,6 +643,7 @@ TEST_CASE("A song started from the queue says who sings it, before its parts are
 
 TEST_CASE("The next players are told as a song ends") {
     Rig r;
+    r.Login();
     const std::string ann = r.Join("Ann");
     r.Guest(ann, "add", R"(,"song":"two","parts":["guitar"],"difficulty":{"guitar":"easy"})");
     r.view.length_ms = 200000;
@@ -653,4 +666,210 @@ TEST_CASE("The next players are told as a song ends") {
     r.view.position_ms = 0;
     r.Play("two");
     CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
+}
+
+TEST_CASE("Without a host, guests fill the queue and the game stays the players'") {
+    Rig r;
+    CHECK_FALSE(r.Raw("{\"do\":\"state\"}")["state"]["host_in"].Bool(true));
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    REQUIRE(r.game.banners.size() == 1);  // someone at the TV can do something about it
+    CHECK(r.game.banners[0].starts_with("A guest asked for a song|"));
+    CHECK(r.game.banners[0].find("4321") == std::string::npos);
+    CHECK(r.Guest(r.Join("Bo"), "add", ",\"song\":\"two\"")["ok"].Bool());
+    CHECK(r.game.banners.size() == 1);  // said once
+    r.Tick(60000);
+    CHECK(r.game.greens == 0);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kNone);
+    CHECK_FALSE(r.party.QueuedSong());
+    // the host arrives: the queue has the game, after the usual wait
+    r.Login();
+    r.Tick();
+    CHECK(r.Raw("{\"do\":\"state\"}")["state"]["host_in"].Bool());
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kBoard);
+    CHECK(r.party.Lock(r.now).lock);
+    CHECK(r.game.greens == 0);
+    r.Tick(24000);
+    CHECK(r.game.greens == 1);
+}
+
+TEST_CASE("The queue screen comes up once nobody is pressing anything") {
+    Rig r;
+    r.Login();
+    r.view.idle_s = 0.2;
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick(30000);
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kNone);
+    CHECK_FALSE(r.party.Lock(r.now).lock);
+    CHECK(r.game.greens == 0);
+    r.view.idle_s = 3.5;
+    r.Tick();
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kBoard);
+    CHECK(r.party.Lock(r.now).lock);
+    // it stays up when they press on, which does nothing now
+    r.view.idle_s = 0;
+    r.Tick(1000);
+    CHECK(r.party.Screen(r.now).kind == ScreenKind::kBoard);
+}
+
+TEST_CASE("A song that can't start is skipped after two tries, and the next one plays") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    CHECK(r.Guest(ann, "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(r.Guest(ann, "add", ",\"song\":\"two\"")["ok"].Bool());
+    r.game.broken = "one";
+    for (int s = 0; s < 90 && !r.game.greens; s++) r.Tick(1000);
+    auto queue = r.Raw("{\"do\":\"state\"}")["state"]["queue"].Items();
+    REQUIRE(queue.size() == 2);
+    CHECK(queue[0]["title"].Text() == "The two");
+    CHECK(queue[1]["title"].Text() == "The one");
+    CHECK_FALSE(queue[1]["aside"].Text().empty());
+    CHECK(r.game.tried_broken == 2);
+    CHECK(std::ranges::any_of(r.game.banners, [](const std::string& b) { return b.starts_with("Skipped The one|"); }));
+    CHECK(r.game.greens == 1);
+    // the skipped one isn't on the TV as if it were coming
+    r.Play("two");
+    CHECK(r.party.Screen(r.now).next.empty());
+    r.Go("song_select_screen");
+    r.Tick(60000);
+    CHECK(r.game.tried_broken == 2);
+    CHECK_FALSE(r.Host("start")["ok"].Bool());
+    // put back, it's tried again
+    r.game.broken.clear();
+    CHECK(r.Host("put_back", ",\"entry\":" + std::to_string(int(queue[1]["id"].Number())))["ok"].Bool());
+    r.Tick(24000);
+    CHECK(r.game.greens == 2);
+}
+
+TEST_CASE("A song backed out of waits for the host") {
+    Rig r;
+    r.Login();
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Tick(24000);
+    CHECK(r.game.greens == 1);
+    r.Go("part_difficulty_screen");
+    r.Go("");  // between two screens
+    r.Go("song_select_screen");
+    r.Tick(120000);
+    CHECK(r.game.greens == 1);
+    CHECK(r.party.Screen(r.now).held);
+    CHECK(r.Host("unpin")["state"]["held"].Bool());
+    CHECK(r.Host("start")["ok"].Bool());
+    CHECK_FALSE(r.party.Screen(r.now).held);
+    r.Tick(3000);
+    CHECK(r.game.greens == 2);
+    // a song played ends it: the one after starts by itself again
+    r.Play("one");
+    CHECK(r.Guest(r.Join("Bo"), "add", ",\"song\":\"two\"")["ok"].Bool());
+    r.Go("song_select_screen");
+    r.Tick(24000);
+    CHECK(r.game.greens == 3);
+}
+
+TEST_CASE("Whoever holds up the parts screen is warned, then taken out of the band") {
+    Rig r;
+    r.Login();
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    for (const size_t i : {size_t(0), size_t(1)}) r.view.band[i].place = {true, true, false, false};
+    r.Tick(24000);
+    r.Go("part_difficulty_screen");
+    const auto warnings = [&] {
+        return std::ranges::count_if(r.game.banners, [](const std::string& b) { return b.starts_with("Player 2: choose a part|"); });
+    };
+    // nobody is ready: nobody is waiting
+    r.Tick(60000);
+    CHECK(r.game.left.empty());
+    CHECK(warnings() == 0);
+    r.Go("song_select_screen");
+    CHECK(r.Host("start")["ok"].Bool());
+    r.Tick(3000);
+    r.Go("part_difficulty_screen");
+    r.view.band[0].ready = true;
+    r.Tick(19000);
+    CHECK(warnings() == 0);
+    r.Tick(2000);
+    CHECK(warnings() == 1);
+    CHECK(r.game.left.empty());
+    r.Tick(10000);
+    CHECK(r.game.left == std::vector<int>{2});
+    r.Tick(60000);
+    CHECK(r.game.left.size() == 1);
+    CHECK(warnings() == 1);
+}
+
+TEST_CASE("Nobody still choosing is taken out, nor anyone with it off") {
+    for (const bool off : {false, true}) {
+        Rig r;
+        r.Login();
+        if (off) CHECK(r.Host("set", ",\"drop_idle\":0")["state"]["settings"]["drop_idle"].Number(-1) == 0);
+        CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+        for (const size_t i : {size_t(0), size_t(1)}) r.view.band[i].place = {true, true, false, false};
+        r.view.band[0].ready = true;
+        r.view.band[1].idle_s = off ? 1e9 : 2;
+        r.Tick(24000);
+        r.Go("part_difficulty_screen");
+        r.Tick(120000);
+        CHECK(r.game.left.empty());
+    }
+}
+
+TEST_CASE("No Fail is for the queue's songs") {
+    Rig r;
+    r.Login();
+    CHECK_FALSE(r.party.QueuedSong());
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    r.Play("three");  // someone's own
+    CHECK_FALSE(r.party.QueuedSong());
+    r.Go("song_select_screen");
+    CHECK(r.Host("start")["ok"].Bool());
+    CHECK(r.party.QueuedSong());
+    r.Tick(3000);
+    r.Go("part_difficulty_screen");
+    CHECK(r.party.QueuedSong());
+    r.Play("one");
+    CHECK(r.party.QueuedSong());
+    r.Go("coop_endgame_screen", true);
+    r.Go("song_select_screen");
+    CHECK_FALSE(r.party.QueuedSong());
+}
+
+TEST_CASE("Hosts are signed out by a new party, and by another night") {
+    Rig r;
+    r.Login();
+    const std::string first = r.host;
+    r.Login();
+    CHECK(r.Host("unpin")["state"]["hosts"].Number() == 2);
+    CHECK(r.Host("new_party")["state"]["hosts"].Number() == 1);
+    CHECK_FALSE(r.Raw("{\"do\":\"host_unpin\",\"host\":\"" + first + "\"}")["ok"].Bool());
+    CHECK(r.Host("unpin")["ok"].Bool());
+    // the same without ending the party
+    const std::string kept = r.host;
+    r.Login();
+    const std::string helper = r.host;
+    r.host = kept;
+    CHECK(r.Guest(r.Join("Ann"), "add", ",\"song\":\"one\"")["ok"].Bool());
+    CHECK(r.Host("sign_out_others")["ok"].Bool());
+    CHECK_FALSE(r.Raw("{\"do\":\"host_unpin\",\"host\":\"" + helper + "\"}")["ok"].Bool());
+    CHECK(r.party.TheQueue().Size() == 1);
+    Rig later;
+    CHECK(later.party.Load(r.party.Save(), false));
+    later.host = r.host;
+    CHECK_FALSE(later.Host("unpin")["ok"].Bool());
+}
+
+TEST_CASE("The host lets a guest back in on another phone") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    const auto other = [&] { return r.Raw("{\"do\":\"join\",\"name\":\"Ann\"}", "10.0.9.9"); };
+    const auto refused = other();
+    CHECK_FALSE(refused["ok"].Bool());
+    CHECK(refused["error"].Text().find("let you back in") != std::string::npos);
+    const std::string id = std::to_string(r.party.TheQueue().ByToken(ann)->id);
+    CHECK_FALSE(r.Guest(ann, "host_guest_release", ",\"guest\":" + id)["ok"].Bool());
+    CHECK(r.Host("guest_release", ",\"guest\":" + id)["ok"].Bool());
+    const auto back = other();
+    CHECK(back["ok"].Bool());
+    CHECK(std::to_string(int(back["state"]["me"]["id"].Number())) == id);
 }

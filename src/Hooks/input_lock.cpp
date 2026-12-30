@@ -175,6 +175,7 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     band3::party_queue::OnPadRead(user, read, base);
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);
+    band3::party_queue::NotePad(user, read);
     std::optional<uint16_t> buttons;
     if (read) {
         buttons = read->gamepad.buttons;
