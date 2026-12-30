@@ -76,6 +76,8 @@ add_executable(band3_tests
     player_slots_test.cpp
     seat_table_test.cpp
     steam_pads_test.cpp
+    steam_shortcuts_test.cpp
+    steam_library_test.cpp
     xbox360_wireless_test.cpp
     character_list_test.cpp
     character_sections_test.cpp
@@ -293,6 +295,9 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Launcher/setup_facts.cpp
     ${BAND3_ROOT}/src/Content/enumerated_items.cpp
     ${BAND3_ROOT}/src/sdk_compat/legacy_options.cpp
+    ${BAND3_ROOT}/src/Steam/shortcuts.cpp
+    ${BAND3_ROOT}/src/Steam/artwork.cpp
+    ${BAND3_ROOT}/src/Steam/steam_library.cpp
     ${BAND3_ROOT}/src/Game/achievement_banners.cpp
     ${BAND3_ROOT}/src/Test/window_capture_pixels.cpp
     ${BAND3_ROOT}/src/Content/save_import.cpp

@@ -26,6 +26,7 @@
 #include "ui/ready_screen.h"
 #include "ui/report_screen.h"
 #include "ui/songs_screen.h"
+#include "ui/steam_flow.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
 #include "ui/widget_gallery.h"
@@ -94,7 +95,8 @@ public:
     void RequestQuit();
 
     // an update is being installed: band3's files are moving, so the window
-    // doesn't close until it's done (and band3 restarts)
+    // doesn't close until it's done (and band3 restarts). Or Steam is closed
+    // for its list of games to be written, and has to start again first.
     bool IsInstalling() const;
 
     // an update under way (launcher_dialog.cpp), shared with the thread it runs on
@@ -186,6 +188,8 @@ private:
     // after an update or going back has installed another build: restarts
     // band3 into it on the hub, or says to start it again
     void RestartInstalled(bool from_settings);
+    // Add to Steam, picked on Settings or on Ready to play: its boxes show there
+    void AddToSteam();
     // the box saying why Play and updating are refused while install_broken_
     void ShowInstallBroken();
 
@@ -252,6 +256,9 @@ private:
     std::unique_ptr<ui::GameVersionScreen> version_;
     std::unique_ptr<ui::PlayWithScreen> play_with_;
     std::unique_ptr<ui::ReadyScreen> ready_;
+    std::unique_ptr<ui::SteamFlow> steam_;
+    // where Add to Steam was picked: Ready to play, or else Settings
+    bool steam_on_ready_ = false;
     std::unique_ptr<ui::SongsScreen> songs_;
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;

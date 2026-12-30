@@ -181,6 +181,27 @@ TEST_CASE("Go back sits under Check for updates in the launcher only, while ther
     CHECK(go_back(rows) == rows.end());
 }
 
+TEST_CASE("Add to Steam ends Startup in the launcher only, while there's a Steam to add band3 to") {
+    Screen s;
+    auto last = [&](RowOptions options) {
+        const auto game = CategoryRows(*s.model, Category::kGame, options);
+        const Section* section = Named(game, "Startup");
+        REQUIRE(section);
+        REQUIRE_FALSE(section->rows.empty());
+        return section->rows.back();
+    };
+    CHECK(last({}).label != "Add to Steam");
+    const Row row = last({.add_to_steam = "Add"});
+    CHECK(row.label == "Add to Steam");
+    CHECK(row.kind == RowKind::kControl);
+    CHECK(row.control == Control::kAddToSteam);
+    CHECK(last({.where = Where::kInGame, .add_to_steam = "Add"}).label != "Add to Steam");
+    // and it's found by search
+    const auto found = SearchRows(*s.model, "add to steam", {.add_to_steam = "Add"});
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].rows.size() == 1);
+}
+
 TEST_CASE("the profiles come first under Profile, a row each, then New profile") {
     Screen s;
     const auto game = [&](RowOptions options) { return CategoryRows(*s.model, Category::kGame, options); };

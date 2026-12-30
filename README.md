@@ -127,6 +127,7 @@ see [Building](docs/building.md).
 - Launcher styled like Rock Band 3's menus, with the same settings in-game from the pause menu
   (Escape)
 - Steam Deck defaults, portable installs, and configurable save, cache, and song folders
+- One click to add it to your Steam library, with artwork
 - Optional auto-updates when new releases come out
 
 **Experimental**

@@ -169,6 +169,8 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
             .game_version = [this] { Open(View::kGameVersion); },
             .go_back_commit = [this] { return go_back_commit_; },
             .go_back = [this] { AskGoBack(); },
+            .steam_value = [this] { return steam_->Value(); },
+            .add_to_steam = [this] { AddToSteam(); },
         });
     find_ = std::make_unique<ui::FindGameScreen>(
         *skin_, ui::FindGameHost{
@@ -228,6 +230,25 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .menu = [this] { ShowHub(); },
                     .steps = [this] { return Steps(View::kReady); },
                 });
+    steam_ = std::make_unique<ui::SteamFlow>(ui::SteamFlowHost{
+        .executable = update::RunningExecutableName().empty()
+                          ? std::filesystem::path()
+                          : (update::InstallFolder() / rex::string::to_path(update::RunningExecutableName()))
+                                .make_preferred(),
+        .scratch = host_.user_data_root ? host_.user_data_root() / "steam_artwork" : std::filesystem::path(),
+        .show_box =
+            [this](ui::Box box) {
+                if (steam_on_ready_) ready_->ShowBox(std::move(box));
+                else screen_->ShowBox(std::move(box));
+            },
+        .current_box = [this] { return steam_on_ready_ ? ready_->CurrentBox() : screen_->CurrentBox(); },
+        .close_box =
+            [this] {
+                if (steam_on_ready_) ready_->CloseBox();
+                else screen_->CloseBox();
+            },
+        .changed = [this] { ready_->Reread(); },
+    });
     songs_ = std::make_unique<ui::SongsScreen>(
         *skin_, ui::SongsScreenHost{
                     .import = {.where = Where::kLauncher,
@@ -459,6 +480,7 @@ void LauncherDialog::BeginUpdate(const update::Release& release) {
 }
 
 bool LauncherDialog::IsInstalling() const {
+    if (steam_ && steam_->MustFinish()) return true;
     return update_job_ && update_job_->installing && !update_job_->done.load(std::memory_order_acquire);
 }
 
@@ -581,6 +603,11 @@ void LauncherDialog::GoBackNow() {
     RestartInstalled(true);
 }
 
+void LauncherDialog::AddToSteam() {
+    steam_on_ready_ = view_ == View::kReady;
+    steam_->Pick();
+}
+
 void LauncherDialog::RestartInstalled(bool from_settings) {
     if (update::StartInstalled()) {
         // no unsaved-changes question: they were saved before anything moved
@@ -633,13 +660,17 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
     switch (view) {
     case View::kHub: hub_->Show(); break;
     case View::kSettings:
+        steam_->Refresh();
         if (category) screen_->Open(*category);
         screen_->Show();
         break;
     case View::kFindGame: find_->Show(); break;
     case View::kGameVersion: version_->Show(); break;
     case View::kPlayWith: play_with_->Show(); break;
-    case View::kReady: ready_->Show(); break;
+    case View::kReady:
+        steam_->Refresh();
+        ready_->Show();
+        break;
     case View::kSongs: songs_->Show(); break;
     case View::kTestControllers: controllers_->Show(); break;
     case View::kVideos: videos_->Show(); break;
@@ -852,6 +883,11 @@ std::vector<ui::ReadyRow> LauncherDialog::ReadyRows() {
     rows.push_back({"Songs",
                     ui::SongsText(songs_->Imported("rb1"), songs_->Imported("rb2"), model_.IsChanged("content_folders")),
                     "Add songs", [this] { Open(View::kSongs); }});
+    // until it's there
+    if (steam_->Wanted()) {
+        rows.push_back({"Steam", steam_->Value() == "Update" ? "Starts band3 from its old folder" : "Not in your library",
+                        steam_->Value(), [this] { AddToSteam(); }});
+    }
     return rows;
 }
 
@@ -945,6 +981,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             // the devices are read only until Play: then they're the game's
             device_panel_.Poll(view_ == View::kTestControllers);
             PollUpdate();
+            steam_->Poll();
             if (ask_updates_later_ && view_ == View::kHub && !hub_->CurrentBox()) {
                 ask_updates_later_ = false;
                 if (model_.Value("update_check") == "ask") StartUpdateCheck(true);

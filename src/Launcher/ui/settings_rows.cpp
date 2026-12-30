@@ -532,6 +532,11 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             section.rows.insert(check == section.rows.end() ? check : check + 1,
                                 ControlRow(Control::kGoBack, "Go back to " + options.go_back));
         }
+        // never in game, whose player may have come from Steam
+        if (category == Category::kGame && name == "Startup" && options.where == Where::kLauncher &&
+            !options.add_to_steam.empty()) {
+            section.rows.push_back(ControlRow(Control::kAddToSteam, "Add to Steam"));
+        }
         if (category == Category::kVideos && name == "Playback") {
             section.rows.insert(section.rows.begin(),
                                 ControlRow(Control::kVideosList, "Music Videos screen"));

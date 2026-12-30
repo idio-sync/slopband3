@@ -84,6 +84,10 @@ struct SettingsScreenHost {
     // and restarts band3). Without them the row isn't shown.
     std::function<std::string()> go_back_commit;
     std::function<void()> go_back;
+    // the launcher's Add to Steam row: its value ("" for no row), and what
+    // selecting it does
+    std::function<std::string()> steam_value;
+    std::function<void()> add_to_steam;
 };
 
 class SettingsScreen {

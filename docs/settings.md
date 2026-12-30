@@ -98,6 +98,8 @@ instrument is plugged in, or if you've played before.
   ones it finds on this PC, or you can choose one. For their venues, characters and sounds, use
   [Content Import](#content-import).
 
+**Steam**, on the same screen, [adds band3 to your Steam library](#adding-band3-to-steam).
+
 ## The launcher
 
 The launcher is band3's setup screen, laid out like Rock Band 3's own menus. It opens in the
@@ -162,6 +164,34 @@ A few settings worth knowing about:
 
 A device (a mic, a MIDI port, a monitor) is picked from a list of what's connected. A saved
 device that isn't plugged in shows as "(not connected)" and stays chosen.
+
+### Adding band3 to Steam
+
+**Settings > Game > Add to Steam** puts this band3 in your Steam library as Rock Band 3 (Windows,
+and Linux with Steam installed as a normal package). Ready to play offers it too, while it isn't
+there. band3 asks first. Then it:
+
+1. downloads the artwork, about 6 MB, from [SteamGridDB](https://www.steamgriddb.com/game/5266955).
+   Without a connection it's added with band3's own icon, and picking the row again gets the
+   artwork later.
+2. closes Steam if it's running, which stops its downloads and closes games started from it. Steam
+   only reads its list of added games as it starts. If Steam hasn't closed after 30 seconds, band3
+   leaves everything as it was.
+3. adds the entry for the account that's signed in, or that was last, and starts Steam again. Your
+   other games aren't changed, and the list as it was is kept beside it as
+   `shortcuts.vdf.band3-backup`.
+
+The row says **In your library** once it's there, and **Update** if you've moved band3's folder,
+which points the entry at the new place. To take it out, or change its name or artwork, use Steam.
+
+Starting from Steam does the same as starting band3 yourself: it opens the launcher only [when it
+otherwise would](#the-launcher). If band3 was started from Steam, start it from its folder instead
+to use this row, as closing Steam could close band3 too.
+
+If an instrument shows up as a gamepad when you start band3 from Steam, turn off Steam Input for
+Rock Band 3: right-click it in Steam, then Properties > Controller.
+
+The artwork is by crystalpepsi (cover and logo), Jeremy (banner and hero) and saturday99 (icon).
 
 ## Playing with the least lag
 
@@ -841,6 +871,9 @@ the Quick Access menu's Manual GPU Clock does, but checks that the GPU took it a
 if it didn't: Steam's can stay on in the menu while the GPU runs at its own clock. band3 puts back
 what was there when it closes, also after a crash. It uses more battery, and needs the Linux build
 on SteamOS.
+
+To play in Game Mode, start band3 in Desktop Mode once and use [Add to
+Steam](#adding-band3-to-steam).
 
 Instruments on a Deck:
 
