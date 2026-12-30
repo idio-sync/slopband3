@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "disc_builder.h"
+#include "update_builder.h"
 #include "src/Launcher/game_search.h"
 
 namespace fs = std::filesystem;
@@ -180,6 +181,18 @@ TEST_CASE("a folder holds a game version with default.xex and the patch beside i
     CHECK_FALSE(HoldsVersion(t.root / "tu5"));
     std::ofstream(t.root / "tu5" / "gen" / "patch_xbox.hdr") << "x";
     CHECK(HoldsVersion(t.root / "tu5"));
+    CHECK_FALSE(HoldsVersion(t.root));
+
+    // or Title Update 5 where an Xbox 360 keeps it
+    const fs::path updates = t.root / "usb" / "45410914" / "000B0000";
+    t.Folder("usb/45410914/000B0000");
+    std::ofstream(updates / "tu00000009_00000000") << "not a package";
+    CHECK_FALSE(HoldsVersion(updates));
+    disc_test::WriteFile(updates / "tu00000001_00000000",
+                         update_test::Package(update_test::Xexp(update_test::DiscXex())));
+    CHECK(HoldsVersion(updates));
+    CHECK(HoldsVersion(updates.parent_path()));
+    CHECK(HoldsVersion(t.root / "usb"));
     CHECK_FALSE(HoldsVersion(t.root));
 }
 

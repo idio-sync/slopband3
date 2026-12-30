@@ -51,6 +51,12 @@ std::unique_ptr<PackageFiles> PackageFiles::Open(const std::filesystem::path& pa
     return std::unique_ptr<PackageFiles>(new PackageFiles(std::move(reader)));
 }
 
+std::unique_ptr<PackageFiles> PackageFiles::Open(std::vector<uint8_t> package) {
+    auto reader = StfsReader::Open(std::move(package), nullptr);
+    if (!reader) return nullptr;
+    return std::unique_ptr<PackageFiles>(new PackageFiles(std::move(reader)));
+}
+
 std::optional<uint64_t> PackageFiles::Size(std::string_view path) const {
     const auto it = files_.find(Key(path));
     if (it == files_.end()) return std::nullopt;

@@ -13,6 +13,7 @@
 #include <windows.h>
 #endif
 #include "src/Content/disc_image.h"
+#include "src/Content/version_install.h"
 #include "src/Content/xex_identity.h"
 
 namespace band3::launcher {
@@ -98,8 +99,9 @@ bool HoldsGamesOnDemand(const fs::path& folder) {
 
 bool HoldsVersion(const fs::path& folder) {
     std::error_code ec;
-    return fs::is_regular_file(folder / "default.xex", ec) &&
-           fs::is_regular_file(folder / "gen" / "patch_xbox.hdr", ec);
+    return (fs::is_regular_file(folder / "default.xex", ec) &&
+            fs::is_regular_file(folder / "gen" / "patch_xbox.hdr", ec)) ||
+           content::HoldsTitleUpdate(folder);
 }
 
 std::vector<fs::path> ListFolders(const fs::path& folder) {

@@ -16,6 +16,8 @@
 #include "src/Content/archive_parts.h"
 #include "src/Content/ark_archive.h"
 #include "src/Content/game_source.h"
+#include "src/Content/package_files.h"
+#include "src/Content/tu5_xex.h"
 #include "src/Content/xex_identity.h"
 
 namespace band3::content {
@@ -35,6 +37,14 @@ constexpr uint32_t kKnownDeluxe[] = {0x979A8FDF};
 constexpr uint64_t kSpareSpace = 64ull << 20;
 // a patch header is half a megabyte
 constexpr uint64_t kMaxHeader = 64ull << 20;
+
+// an update package: a title update's content type, and the header up to its title
+constexpr uint32_t kTitleUpdate = 0x000B0000;
+constexpr const char* kUpdateFolder = "000B0000";
+constexpr const char* kTitleFolder = "45410914";
+constexpr size_t kPackageHeader = 0x364;
+// Title Update 5's is 6 MB
+constexpr uint64_t kMaxPackage = 64ull << 20;
 
 std::string Lower(std::string_view text) {
     std::string out(text);
@@ -202,12 +212,103 @@ VersionCandidate InspectPlace(const Place& place) {
     return out;
 }
 
+bool IsUpdateHeader(std::span<const uint8_t> header) {
+    if (header.size() < kPackageHeader) return false;
+    const auto word = [&](size_t at) {
+        return uint32_t(header[at]) << 24 | uint32_t(header[at + 1]) << 16 | uint32_t(header[at + 2]) << 8 |
+               header[at + 3];
+    };
+    const std::string_view magic(reinterpret_cast<const char*>(header.data()), 4);
+    return (magic == "LIVE" || magic == "PIRS" || magic == "CON ") && word(0x344) == kTitleUpdate &&
+           word(0x360) == kRockBand3Title;
+}
+
+bool IsUpdatePackage(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::vector<uint8_t> header(kPackageHeader);
+    return in.read(reinterpret_cast<char*>(header.data()), std::streamsize(header.size())) && IsUpdateHeader(header);
+}
+
+// Title Update 5 out of an Xbox 360's package: its archive as it is, and its
+// default.xexp put on the default.xex of the player's copy
+VersionCandidate InspectPackage(std::shared_ptr<PackageFiles> package, const UpdateBase& base) {
+    if (!package) return Refuse("This Xbox 360 update can't be read. It may be damaged, or only part of it.");
+    const auto read = [package](const std::string& name) -> std::shared_ptr<const std::vector<uint8_t>> {
+        const auto size = package->Size(name);
+        if (!size || *size > kMaxPackage) return nullptr;
+        auto bytes = std::make_shared<std::vector<uint8_t>>(size_t(*size));
+        return package->Read(name, 0, *bytes) ? bytes : nullptr;
+    };
+    const auto xexp = read("default.xexp");
+    const auto patch = xexp ? ReadXexPatch(*xexp) : std::nullopt;
+    if (!patch) return Refuse("This Xbox 360 update can't be read. It may be damaged, or only part of it.");
+    if (patch->update != 5) {
+        return Refuse("This is Title Update " + std::to_string(patch->update) + ". band3 needs Title Update 5.");
+    }
+
+    const auto disc = base.copy ? base.copy->ReadAll(kXex, kMaxPackage) : std::nullopt;
+    if (!disc || !base.make_xex) {
+        return Refuse("This is the update an Xbox 360 downloads, and it needs the default.xex from your copy of the "
+                      "game. band3 can't read that one. Download Title Update 5 instead.");
+    }
+    if (!PatchFits(*patch, *disc)) {
+        const auto identity = ReadXexIdentity(*base.copy, kXex);
+        return Refuse(std::string("This is the update an Xbox 360 downloads, and it only works with the original "
+                                  "disc's default.xex. ") +
+                      (identity && identity->Runs() ? "Yours has already been updated." : "Yours is a different one.") +
+                      " Download Title Update 5 instead.");
+    }
+    auto xex = std::make_shared<std::vector<uint8_t>>();
+    if (const std::string error = base.make_xex(*disc, *xexp, *xex); !error.empty()) {
+        return Refuse("This update can't be put together with your copy's default.xex: " + error + ".");
+    }
+
+    Place place;
+    auto files = std::make_shared<MemorySource>();
+    files->files[std::string(kXex)] = *xex;
+    if (const auto header = read(std::string(kPatch))) files->files[std::string(kPatch)] = *header;
+    place.files = files;
+    place.find = [xex, read](const std::string& name) -> std::optional<VersionCandidate::File> {
+        const std::shared_ptr<const std::vector<uint8_t>> bytes = name == kXex ? xex : read(name);
+        if (!bytes) return std::nullopt;
+        return VersionCandidate::File{name, bytes->size(), {}, {}, bytes};
+    };
+    place.xex_crc = [xex]() -> std::optional<uint32_t> {
+        return zip::Crc32(std::string_view(reinterpret_cast<const char*>(xex->data()), xex->size()));
+    };
+    return InspectPlace(place);
+}
+
+// where a console keeps the title's updates, from `folder`
+std::vector<fs::path> UpdateFolders(const fs::path& folder) {
+    std::vector<fs::path> out = {folder / kUpdateFolder, folder / kTitleFolder / kUpdateFolder};
+    if (Lower(NameOf(folder)) == Lower(kUpdateFolder)) out.push_back(folder);
+    return out;
+}
+
+// the update in a folder, or where a console keeps it from there: Title Update
+// 5 when it's one of several; nullopt when there's none
+std::optional<VersionCandidate> InspectUpdatesIn(const fs::path& folder, const UpdateBase& base) {
+    std::optional<VersionCandidate> out;
+    std::vector<fs::path> folders = UpdateFolders(folder);
+    folders.insert(folders.begin(), folder);
+    for (const fs::path& in : folders) {
+        for (const fs::path& file : TitleUpdatesIn(in)) {
+            VersionCandidate found = InspectPackage(PackageFiles::Open(file), base);
+            if (found.error.empty()) return found;
+            if (!out) out = std::move(found);
+        }
+    }
+    return out;
+}
+
 constexpr const char* kNothingInIt =
     "There's no default.xex in it. A game version is three files: default.xex, gen/patch_xbox.hdr and "
     "gen/patch_xbox_0.ark.";
 
-VersionCandidate InspectFolder(const fs::path& folder) {
+VersionCandidate InspectFolder(const fs::path& folder, const UpdateBase& base) {
     if (FolderSource(folder)->HasFile(kXex)) return InspectPlace(FolderPlace(folder));
+    if (auto update = InspectUpdatesIn(folder, base)) return std::move(*update);
     std::vector<fs::path> inside;
     std::error_code ec;
     fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
@@ -218,11 +319,28 @@ VersionCandidate InspectFolder(const fs::path& folder) {
     std::sort(inside.begin(), inside.end());
     for (const fs::path& sub : inside) {
         if (FolderSource(sub)->HasFile(kXex)) return InspectPlace(FolderPlace(sub));
+        if (auto update = InspectUpdatesIn(sub, base)) return std::move(*update);
     }
     return Refuse(kNothingInIt);
 }
 
-VersionCandidate InspectZip(const fs::path& zip) {
+// an Xbox 360's update package anywhere in a zip; nullopt when there's none
+std::optional<VersionCandidate> InspectZippedUpdate(const fs::path& zip, const ZipEntries& entries,
+                                                    const UpdateBase& base) {
+    std::optional<VersionCandidate> out;
+    for (const auto& [name, entry] : entries) {
+        // a package's name has no extension
+        if (name.find('.', name.rfind('/') + 1) != std::string::npos || entry.size > kMaxPackage) continue;
+        if (!IsUpdateHeader(ZipBytes(zip, entry, kPackageHeader))) continue;
+        std::vector<uint8_t> bytes = ZipBytes(zip, entry, size_t(entry.size));
+        VersionCandidate found = InspectPackage(PackageFiles::Open(std::move(bytes)), base);
+        if (found.error.empty()) return found;
+        if (!out) out = std::move(found);
+    }
+    return out;
+}
+
+VersionCandidate InspectZip(const fs::path& zip, const UpdateBase& base) {
     std::string error;
     const auto listed = zip::ListFile(zip, &error);
     if (!listed) return Refuse("This .zip can't be opened: " + error + ".");
@@ -241,7 +359,7 @@ VersionCandidate InspectZip(const fs::path& zip) {
         if (std::count(in.begin(), in.end(), '/') > 1) continue;
         if (!folder || in.empty()) folder = in;
     }
-    if (!folder) return Refuse(kNothingInIt);
+    if (!folder) return InspectZippedUpdate(zip, *entries, base).value_or(Refuse(kNothingInIt));
     VersionCandidate out = InspectPlace(ZipPlace(zip, entries, *folder));
     out.zip = zip;
     return out;
@@ -328,7 +446,14 @@ std::string WriteOut(const VersionCandidate& candidate, const VersionCandidate::
         return !cancelled;
     };
     std::string error;
-    if (!candidate.zip.empty()) {
+    if (file.bytes) {
+        const std::span<const uint8_t> all(*file.bytes);
+        for (size_t at = 0; at < all.size() && error.empty();) {
+            const auto piece = all.subspan(at, std::min(all.size() - at, size_t{1} << 20));
+            if (!write(piece)) error = "stopped";
+            at += piece.size();
+        }
+    } else if (!candidate.zip.empty()) {
         error = zip::ExtractFile(candidate.zip, file.entry, write);
         if (!error.empty()) error = "The .zip's " + file.name + " can't be unpacked: " + error + ".";
     } else if (const auto from = FolderSource(file.path)->Open(file.name)) {
@@ -410,7 +535,26 @@ bool IsKnownDeluxeXex(uint32_t crc32) {
     return std::find(std::begin(kKnownDeluxe), std::end(kKnownDeluxe), crc32) != std::end(kKnownDeluxe);
 }
 
-VersionCandidate InspectVersion(const fs::path& picked) {
+std::vector<fs::path> TitleUpdatesIn(const fs::path& folder) {
+    std::vector<fs::path> out;
+    std::error_code ec;
+    fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code type_ec;
+        // the name first: a folder of songs has thousands of packages to open
+        if (!Lower(NameOf(it->path())).starts_with("tu") || !it->is_regular_file(type_ec)) continue;
+        if (IsUpdatePackage(it->path())) out.push_back(it->path());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool HoldsTitleUpdate(const fs::path& folder) {
+    const std::vector<fs::path> folders = UpdateFolders(folder);
+    return std::any_of(folders.begin(), folders.end(), [](const fs::path& in) { return !TitleUpdatesIn(in).empty(); });
+}
+
+VersionCandidate InspectVersion(const fs::path& picked, const UpdateBase& base) {
     std::error_code ec;
     const fs::file_status status = fs::status(picked, ec);
     fs::path named = picked;
@@ -419,9 +563,11 @@ VersionCandidate InspectVersion(const fs::path& picked) {
         return Refuse("There's nothing there.");
     }
     if (fs::is_directory(status)) {
-        out = InspectFolder(picked);
+        out = InspectFolder(picked, base);
+    } else if (IsUpdatePackage(picked)) {
+        out = InspectPackage(PackageFiles::Open(picked), base);
     } else if (const std::string ext = Lower(NameOf(picked.extension())); ext == ".zip") {
-        out = InspectZip(picked);
+        out = InspectZip(picked, base);
     } else if (ext == ".xex") {
         named = picked.parent_path();
         out = Lower(NameOf(picked)) == kXex ? InspectPlace(FolderPlace(named))

@@ -50,6 +50,8 @@ public:
     // the package at path, its file table read; nullptr (and why, in error)
     // when it isn't an STFS package (SVOD isn't) or can't be read
     static std::unique_ptr<StfsReader> Open(const std::filesystem::path& path, std::string* error);
+    // the same for a package held in memory (one out of a zip)
+    static std::unique_ptr<StfsReader> Open(std::vector<uint8_t> package, std::string* error);
 
     const std::vector<Node>& nodes() const { return nodes_; }
     uint32_t total_blocks() const { return total_blocks_; }
@@ -71,6 +73,8 @@ public:
 
 private:
     StfsReader() = default;
+    // the header and the file table; nullptr and why, as Open
+    static std::unique_ptr<StfsReader> Start(std::unique_ptr<StfsReader> reader, std::string* error);
     bool ReadAt(uint64_t offset, void* out, size_t size);  // mutex_ held
     // the hash table entry for data block `block`; mutex_ held
     bool HashEntryInfo(uint32_t block, uint32_t* info);
@@ -79,6 +83,7 @@ private:
     const uint8_t* HashTable(uint64_t offset);  // read once, then kept; mutex_ held
 
     std::FILE* file_ = nullptr;
+    std::vector<uint8_t> bytes_;  // the package, when there's no file_
     std::mutex mutex_;
     uint64_t data_offset_ = 0;  // where block numbering starts: the header, rounded up to a block
     uint32_t tables_per_level_ = 2;  // 1 in a read-only package, else 2 copies of each table

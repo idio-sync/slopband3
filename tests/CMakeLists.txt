@@ -224,6 +224,7 @@ add_executable(band3_tests
     disc_image_test.cpp
     game_copy_test.cpp
     game_version_test.cpp
+    tu5_xex_test.cpp
     version_job_test.cpp
     setup_model_test.cpp
     board_model_test.cpp
@@ -286,6 +287,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/archive_parts.cpp
     ${BAND3_ROOT}/src/Content/game_version.cpp
     ${BAND3_ROOT}/src/Content/version_install.cpp
+    ${BAND3_ROOT}/src/Content/tu5_xex.cpp
     ${BAND3_ROOT}/src/Launcher/version_job.cpp
     ${BAND3_ROOT}/src/Launcher/ui/setup_model.cpp
     ${BAND3_ROOT}/src/Launcher/ui/board_model.cpp
