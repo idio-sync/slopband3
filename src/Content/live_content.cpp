@@ -49,6 +49,7 @@ Scan& TheScan() {
 constexpr uint32_t kXnLiveContentInstalled = 0x02000007;
 // band3 is closing: the kernel may be going, so nothing more is announced
 std::atomic<bool> g_stopping{false};
+std::atomic<bool> g_started{false};
 
 // tells the game of packages it hasn't listed, as the console told it of
 // content it had installed: PlatformMgr passes it on as a ContentInstalledMsg,
@@ -227,6 +228,7 @@ std::vector<std::filesystem::path> ContentFolders(std::string_view setting) {
 
 void StartLiveContent(rex::filesystem::IFileSystem* fs) {
     g_fs = fs;
+    g_started = true;
     // an unreachable network share can take tens of seconds to give up on
     std::thread(RunScan, REXCVAR_GET(content_folders), UserDataRoot()).detach();
 }
@@ -247,6 +249,8 @@ std::vector<Package> LivePackages() {
     }
     return {};
 }
+
+bool LiveContentStarted() { return g_started; }
 
 bool LiveContentScanned() {
     auto& scan = TheScan();

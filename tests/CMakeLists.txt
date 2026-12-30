@@ -145,6 +145,9 @@ add_executable(band3_tests
     content_import_runtime_test.cpp
     content_import_rb3_test.cpp
     clonehero_songs_test.cpp
+    song_zip_test.cpp
+    song_unpack_test.cpp
+    drop_songs_test.cpp
     profiles_test.cpp
     calibration_presets_test.cpp
     json_test.cpp
@@ -313,6 +316,9 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
     ${BAND3_ROOT}/src/Content/content_import_rb3.cpp
     ${BAND3_ROOT}/src/Content/clonehero_songs.cpp
+    ${BAND3_ROOT}/src/Content/song_zip.cpp
+    ${BAND3_ROOT}/src/Content/drop_songs.cpp
+    ${BAND3_ROOT}/src/Content/drop_messages.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
@@ -456,6 +462,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/update_install.cpp
     ${BAND3_ROOT}/src/Net/sha256.cpp
     ${BAND3_ROOT}/src/Net/zip_reader.cpp
+    ${BAND3_ROOT}/src/Net/song_unpack.cpp
     ${BAND3_ROOT}/src/Net/inflate.cpp
     ${BAND3_ROOT}/src/Net/update_apply.cpp
     ${BAND3_ROOT}/src/Net/update_notice.cpp

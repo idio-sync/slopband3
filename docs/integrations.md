@@ -381,9 +381,9 @@ the way into the Music Library. Songs copied in by hand join the same way once a
 seen them.
 
 It downloads songs RhythmVerse hosts, and files on MediaFire, Google Drive, Dropbox or dingorb
-(also through bit.ly or tinyurl). For mega.nz, Drive folders, zipped uploads and official DLC it
-opens the RhythmVerse page instead. A download that isn't a Rock Band package is thrown away. A
-song set aside as a [duplicate](#duplicate-songs) shows **Download** again.
+(also through bit.ly or tinyurl). A `.zip` is unpacked: its Xbox 360 songs are kept, the rest is
+thrown away. For mega.nz, Drive folders, `.rar` and `.7z` files and official DLC it opens the
+RhythmVerse page instead. A download that isn't a Rock Band package is thrown away. A song set aside as a [duplicate](#duplicate-songs) shows **Download** again.
 
 **Updates:** band3 checks the songs it downloaded soon after it starts (at most every 12 hours),
 or when you press **Check for updates**. Songs with a newer version are listed at the top with
@@ -418,7 +418,7 @@ band3 saves the pairing, so it's done once. Select **Request bot** again to unpa
 **Request bot's address** (`requests_server`), and **Request bot** pairs with that.
 
 **What happens to a request:** while band3 runs, it downloads each new request as the
-[RhythmVerse tab](#rhythmverse)'s **Download** does (so not mega.nz, zips or official DLC), and
+[RhythmVerse tab](#rhythmverse)'s **Download** does (so not mega.nz, `.rar` files or official DLC), and
 the song joins the game without a restart. The request's message in Discord follows along:
 queued, downloading, in the library, or why not. Every paired game gets every request, those
 from before it paired too, once each; a song already in your content folders isn't downloaded

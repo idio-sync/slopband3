@@ -27,6 +27,7 @@
 #include "ui/settings_screen.h"
 #include "ui/calibration_screen.h"
 #include "ui/characters_screen.h"
+#include "ui/drop_box.h"
 #include "ui/party_items_screen.h"
 #include "ui/text_entry_screen.h"
 #include "ui/videos_screen.h"
@@ -113,6 +114,8 @@ struct InGameHost {
     // notes for the banners since last asked, once a frame: a music video's
     // offset moved with [ and ], an achievement unlocked
     std::function<std::vector<ui::Banner>()> notices;
+    // a big folder dropped on the window that needs an answer (drop_runner.h)
+    std::function<std::optional<content::drop::Question>()> drop_question;
     // a banner's picture by its icon key (an achievement's), as they draw
     ui::BannerIcon banner_icon;
     OnlineHost online;
@@ -281,6 +284,8 @@ private:
     int box_frame_ = -1;
     bool box_back_requested_ = false;
     bool box_keyboard_hints_ = false;
+    // the question about a dropped folder; a join request's box comes first
+    ui::DropBox drop_box_;
 
     // HoldInput's state
     bool input_held_ = false;

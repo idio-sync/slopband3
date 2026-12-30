@@ -25,6 +25,10 @@ struct Notice {
     // and its name and description where `line` is empty (band3_app.h's
     // TakeNotices looks them up: the harness's `banner achievement <id>`)
     std::optional<uint32_t> achievement;
+    // something went wrong: in the warning colour, and up for longer
+    bool error = false;
+    // no banner: the one with `key` goes now
+    bool end = false;
 };
 
 void Post(Notice notice);

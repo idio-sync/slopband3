@@ -27,6 +27,9 @@ void StartLiveContent(rex::filesystem::IFileSystem* fs);
 // none (the first with a warning)
 std::vector<Package> LivePackages();
 
+// whether the scan has started, so the game is (or is about to be) running
+bool LiveContentStarted();
+
 // whether the scan has finished, so LivePackages won't wait (false before
 // the game starts, in the launcher)
 bool LiveContentScanned();

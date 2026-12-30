@@ -1005,7 +1005,21 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                 model_.Value("update_check") == "ask") {
                 StartUpdateCheck(true);
             }
-            const std::vector<NavPad>& pads = device_panel_.NavPads();
+            std::vector<NavPad> pads = device_panel_.NavPads();
+            // not over the button test, where the pads' buttons are only shown
+            drop_box_.Sync(view_ == View::kTestControllers ? std::nullopt : content::drop::Pending(),
+                           [this](const std::vector<std::filesystem::path>& folders) {
+                               std::string problem;
+                               for (const auto& folder : folders) {
+                                   if (std::string why = AddSongFolder(folder); problem.empty()) problem = why;
+                               }
+                               return problem;
+                           });
+            const bool asking = drop_box_.Up();
+            if (asking) {
+                drop_box_.TakeInput(io, pads);
+                pads.clear();
+            }
             switch (view_) {
             case View::kHub: hub_->Draw(io, pads); break;
             case View::kSettings: screen_->Draw(io, pads, false); break;
@@ -1020,6 +1034,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kPartyItems: party_items_->Draw(io, pads, false); break;
             case View::kReport: report_->Draw(io, pads, false); break;
             }
+            if (asking) drop_box_.Draw(io, *skin_);
         } else {
             // nothing of the launcher's records once Play is pressed: the
             // game's own capture opens the microphones

@@ -46,6 +46,8 @@ see [Building](docs/building.md).
 - Party mode: hide Career, Options, Quit, and other menu items while guests play
 - 32,000 song limit; reads DLC and custom songs (`CON`/`LIVE`/`PIRS`) straight from folders with
   nothing to install
+- Add songs by dropping files, folders or `.zip` files on band3's window, even while the game runs
+  ([details](docs/settings.md#dropping-songs-on-band3))
 - Clone Hero and YARG songs (`song.ini` folders and `.sng` files) in the same folders, converted in
   the background ([details](docs/settings.md#clone-hero-and-yarg-songs))
 - Open and tap notes from Clone Hero, YARG, and Guitar Hero charts on guitar and bass

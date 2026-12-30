@@ -369,14 +369,14 @@ void RunOnce(const fs::path& user_data, const std::vector<fs::path>& folders) {
 
 void Worker() {
     auto& service = TheService();
-    fs::path user_data;
-    std::vector<fs::path> folders;
-    {
-        std::lock_guard lock(service.mutex);
-        user_data = service.user_data;
-        folders = service.folders;
-    }
     for (;;) {
+        fs::path user_data;
+        std::vector<fs::path> folders;
+        {
+            std::lock_guard lock(service.mutex);
+            user_data = service.user_data;
+            folders = service.folders;  // LookAgain adds to them
+        }
         RunOnce(user_data, folders);
         std::unique_lock lock(service.mutex);
         service.cv.wait(lock, [&] { return service.stopping || service.kicked; });
@@ -448,12 +448,38 @@ void StartAfterScan(const fs::path& user_data, std::vector<fs::path> content_fol
         if (service.started || service.stopping) return;
         service.started = true;
         service.user_data = user_data;
+        // with those LookAgain gave already
+        for (auto& folder : service.folders) {
+            if (std::ranges::find(content_folders, folder) == content_folders.end()) {
+                content_folders.push_back(std::move(folder));
+            }
+        }
         service.folders = std::move(content_folders);
         service.status.in_game = true;
         service.status.settings = ReadSettings(user_data);
         service.status.last_log = LatestLog(user_data);
     }
     std::thread(Worker).detach();
+}
+
+void LookAgain(const fs::path& folder) {
+    auto& service = TheService();
+    {
+        std::lock_guard lock(service.mutex);
+        if (std::ranges::find(service.folders, folder) == service.folders.end()) service.folders.push_back(folder);
+        service.notice_posted = true;
+    }
+    Kick();
+}
+
+Blocker WhyWaiting(const fs::path& user_data) {
+    const Settings settings = ReadSettings(user_data);
+    if (settings.paused) return Blocker::kPaused;
+    const auto artifact = ci::PinnedRuntimeForCurrentPlatform();
+    if (!artifact || !ci::FindScriptsParent(rex::platform::GetExecutableFolder())) return Blocker::kUnsupported;
+    if (ci::FindInstalledPython(user_data, *artifact)) return Blocker::kNone;
+    if (settings.consent == Consent::kUnasked) return Blocker::kNeedsAnswer;
+    return settings.consent == Consent::kNo ? Blocker::kDeclined : Blocker::kNone;
 }
 
 void Stop() {

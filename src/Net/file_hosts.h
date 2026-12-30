@@ -6,17 +6,17 @@
 // The sites RhythmVerse's uploads are on besides RhythmVerse itself, as far as
 // band3 can download from them: a file (not a folder) on MediaFire, Google
 // Drive or Dropbox, a song on dingorb (HaramDingo's site, whose files are on
-// Google Drive), and a bit.ly or tinyurl link to one of those. Not mega.nz,
-// whose files are encrypted, and not an archive (.zip, .rar, .7z), which isn't
-// a package band3 can read. Resolve asks the sites (file_hosts_resolve.cpp);
-// the rest only reads their links and pages.
+// Google Drive), and a bit.ly or tinyurl link to one of those. A .zip is
+// unpacked (song_unpack.h). Not mega.nz, whose files are encrypted, and not a
+// .rar or .7z, which band3 can't open. Resolve asks the sites
+// (file_hosts_resolve.cpp); the rest only reads their links and pages.
 
 namespace band3::file_hosts {
 
 enum class Host { kNone, kRhythmVerse, kMediaFire, kDrive, kDropbox, kDingo, kShortLink };
 
 // the site a link is to, if band3 can download from it; kNone for any other
-// (a Drive folder, mega.nz, the Xbox store) and for an archive by its name
+// (a Drive folder, mega.nz, the Xbox store) and for a .rar or .7z by its name
 Host HostOf(std::string_view url);
 inline bool CanDownload(std::string_view url) { return HostOf(url) != Host::kNone; }
 
@@ -39,8 +39,9 @@ std::optional<std::string> MediaFireLink(std::string_view page);
 inline constexpr std::string_view kDingoSongs = "https://www.dingorb.com/api/songs";
 std::optional<std::string> DingoDriveUrl(std::string_view songs_json, std::string_view id);
 
-// the first bytes of a file being an Xbox 360 package's (CON, LIVE, PIRS)
-bool LooksLikePackage(std::string_view first_bytes);
+// the first bytes of a file being an Xbox 360 package's (CON, LIVE, PIRS) or a
+// zip's, rather than a web page's
+bool LooksLikeSongs(std::string_view first_bytes);
 
 // The link a song's file itself comes from, asking the site where it must: a
 // MediaFire page's download link, a Drive file past its warning for big

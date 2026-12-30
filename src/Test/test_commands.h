@@ -9,6 +9,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "src/Content/drop_runner.h"
 #include "src/Input/instrument_kind.h"
 #include "src/Lights/lights_view.h"
 #include "src/Net/discord_join.h"
@@ -498,6 +499,11 @@ public:
     // adds a package to the game's content, as a finished download is; how many
     // were new to it (0 or 1)
     virtual size_t AddContent(const std::string& file) = 0;
+    // drops files on the window as a player does (src/drop_events.h); returns
+    // an error, or empty. What came of them, and an answer to its question.
+    virtual std::string DropFiles(const std::vector<std::string>& /*files*/) { return "no window"; }
+    virtual content::drop::Status DropStatus() { return {}; }
+    virtual std::string AnswerDrop(content::drop::Reply /*reply*/) { return "nothing's asked"; }
     // with `vr`: the capture `capture` saved as screenshots/<name>.cap drawn
     // into VR's eyes as `capture` draws them, as <out>.gpu.L.png and the
     // rest, laid out as in a song (a fixed viewpoint from `anchor`, "x,y,z,yaw",

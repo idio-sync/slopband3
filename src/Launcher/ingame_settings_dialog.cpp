@@ -265,6 +265,10 @@ void InGameSettingsDialog::TogglePause() {
         box_back_requested_ = true;
         return;
     }
+    if (drop_box_.Up()) {
+        drop_box_.Back();
+        return;
+    }
     switch (view_) {
     case View::kClosed:
         OpenPause();
@@ -719,25 +723,27 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     // the overshell's PC Menu: the pause menu, unless something of band3's is
     // open already (the request's taken either way)
     const bool pc_menu = host_.pc_menu_requested && host_.pc_menu_requested();
-    if (pc_menu && view_ == View::kClosed && !request_box_) OpenPause();
+    if (host_.drop_question) drop_box_.Sync(host_.drop_question());
+    const bool asking = request_box_ || drop_box_.Up();
+    if (pc_menu && view_ == View::kClosed && !asking) OpenPause();
     // the game's Sign In: band3's sign-in screen, once nothing else of band3's is open
-    if (view_ == View::kClosed && !request_box_ && host_.signin_requested && host_.signin_requested()) {
+    if (view_ == View::kClosed && !asking && host_.signin_requested && host_.signin_requested()) {
         profiles_from_game_ = true;
         profiles_->ShowSignIn();
         SetView(View::kProfiles);
         REXLOG_INFO("Profiles: sign-in screen opened");
     }
     // a name the game asks for, likewise
-    if (view_ == View::kClosed && !request_box_ && host_.text_requested) {
+    if (view_ == View::kClosed && !asking && host_.text_requested) {
         if (auto entry = host_.text_requested()) {
             text_entry_->Show(std::move(*entry));
             SetView(View::kTextEntry);
         }
     }
     const bool box = request_box_.has_value();
-    HoldInput(io, view_ != View::kClosed || box);
+    HoldInput(io, view_ != View::kClosed || asking);
     const std::vector<ui::Banner> banners = banners_.Showing(now);
-    if (view_ == View::kClosed && !box && banners.empty()) return;
+    if (view_ == View::kClosed && !asking && banners.empty()) return;
 
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiStyle sdk_style = style;
@@ -757,6 +763,9 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             pads.nav.clear();
             io.ClearInputKeys();
             io.ClearInputMouse();
+        } else if (asking) {
+            drop_box_.TakeInput(io, pads.nav);
+            pads.nav.clear();
         } else {
             // the menu shortcut's chords, which the game can't see while it's
             // blocked; none while party mode hides PC Menu (Escape still works)
@@ -837,6 +846,8 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             // the box's own mouse, which the screens under it didn't get
             io.MousePos = mouse;
             DrawRequestBox(io, box_clicked);
+        } else if (asking && !box) {
+            drop_box_.Draw(io, *skin_);
         }
         if (!banners.empty()) DrawBanners(io, banners);
     }

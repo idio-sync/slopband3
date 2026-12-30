@@ -1,0 +1,29 @@
+# Drops songs on band3's window while the game runs (src/drop_events.h) and
+# checks they come into the Music Library's content without a restart. Only
+# SDL's own drop events are pushed, so dragging from Explorer is still to be
+# tried by hand.
+#
+# Needs a folder of songs to drop. Make C:/band3_drop_test with
+#   one_rb3con   a custom song's package the library doesn't have
+#   again.zip    a zip with the same package in it
+#   notes.txt    any text
+# and an empty content folder, so nothing is copied into the player's:
+#   python tools/band3ctl.py --port 21144 launch --fresh -- --content_folders=C:/band3_drop_test_songs
+#   python tools/band3ctl.py --port 21144 run tests/game/boot.b3t
+#   python tools/band3ctl.py --port 21144 run tests/game/drop_songs.b3t
+# Afterwards C:/band3_drop_test_songs/added has one_rb3con alone, and the log's
+# "Dropped songs:" lines say why.
+
+drop C:/band3_drop_test/one_rb3con
+sleep 5s
+screenshot drop-added
+drop_status busy=false done=1 failed=0 added!=0
+
+# the same song in a zip, and something that isn't one
+drop C:/band3_drop_test/again.zip
+sleep 5s
+drop_status busy=false done=2 added=0 already!=0
+drop C:/band3_drop_test/notes.txt
+sleep 3s
+screenshot drop-nothing
+drop_status busy=false done=3 added=0 line~notes.txt

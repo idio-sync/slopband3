@@ -36,11 +36,15 @@ public:
     // over the screen; `help`: the help bar's item the mouse is over, 0 being
     // Select and 1 Cancel
     void Draw(ImDrawList* dl, const ImGuiIO& io, const Skin& skin, const ScreenInput& input, int help) {
+        Draw(dl, io, skin, input.Clicked(), input.MouseMoved(), help);
+    }
+    // the same with the mouse's click and move read before
+    void Draw(ImDrawList* dl, const ImGuiIO& io, const Skin& skin, bool clicked, bool moved, int help) {
         if (!box_) return;
         const int option = DrawBox(dl, ImVec2(0, 0), io.DisplaySize, *box_, skin);
-        if (option >= 0 && input.MouseMoved()) box_->selected = option;
+        if (option >= 0 && moved) box_->selected = option;
         // the click that opened it isn't an answer
-        if (!input.Clicked() || ImGui::GetFrameCount() == frame_) return;
+        if (!clicked || ImGui::GetFrameCount() == frame_) return;
         if (option >= 0) {
             box_->selected = option;
             Handle(Action::kSelect);

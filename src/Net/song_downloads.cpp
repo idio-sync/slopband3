@@ -19,6 +19,7 @@
 #include "announce_batch.h"
 #include "download_records.h"
 #include "file_hosts.h"
+#include "song_unpack.h"
 #include "web_client.h"
 
 namespace band3::rhythmverse {
@@ -95,6 +96,11 @@ Download* FindDownload(State& state, std::string_view file_id) {
 }
 
 std::string CheckPackage(std::string_view first) {
+    // its packages are looked at once it's here (song_unpack.h)
+    if (LooksLikeZip(first)) return {};
+    if (first.starts_with("Rar!") || first.starts_with("7z\xbc\xaf")) {
+        return "it's a .rar or .7z, which band3 can't open, so it wasn't kept";
+    }
     const auto header = content::ParsePackageHeader(
         std::span(reinterpret_cast<const uint8_t*>(first.data()), first.size()));
     if (!header) return "it isn't an Xbox 360 package (CON or LIVE), so it wasn't kept";
@@ -122,22 +128,27 @@ void RemovePartials(const fs::path& folder) {
     }
 }
 
-// "" and the file it's in (name, in folder), or why not
+// "" and the files it's in (name, in folder, and beside it the rest of a
+// zip's), or why not
 std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path& name,
-                        fs::path& path) {
+                        std::vector<fs::path>& files) {
     std::string url;
     if (std::string error = file_hosts::Resolve(song.download_url, url); !error.empty()) return error;
     std::error_code ec;
     fs::create_directories(folder, ec);
     if (ec) return "couldn't make the folder " + rex::string::PathToUTF8(folder) + ": " + ec.message();
-    path = folder / name;
+    const fs::path path = folder / name;
     fs::path partial = path;
     partial += content::kPartialSuffix;
 
     auto& state = TheState();
     web::DownloadHooks hooks;
     hooks.peek = content::kHeaderBytes;
-    hooks.check = CheckPackage;
+    bool zipped = false;
+    hooks.check = [&](std::string_view first) {
+        zipped = LooksLikeZip(first);
+        return CheckPackage(first);
+    };
     hooks.progress = [&](int64_t received, int64_t total) {
         std::lock_guard lock(state.mutex);
         if (Download* d = FindDownload(state, song.file_id)) {
@@ -148,11 +159,18 @@ std::string DownloadOne(const Song& song, const fs::path& folder, const fs::path
     };
     std::string error = web::Download(url, partial, hooks, kMaxBytes);
     if (!error.empty()) return error;
+    if (zipped) {
+        Unpacked unpacked = UnpackSongs(partial, path, [&] { return state.stopping.load(); });
+        fs::remove(partial, ec);
+        files = std::move(unpacked.files);
+        return unpacked.error;
+    }
     fs::rename(partial, path, ec);
     if (ec) {
         fs::remove(partial, ec);
         return "couldn't put the file in place: " + ec.message();
     }
+    files = {path};
     return {};
 }
 
@@ -188,8 +206,8 @@ void Work() {
         }
         REXLOG_INFO("RhythmVerse: {} {} - {} ({})", update ? "updating" : "downloading", song.artist,
                     song.title, song.file_id);
-        fs::path path;
-        const std::string error = DownloadOne(song, folder, name, path);
+        std::vector<fs::path> files;
+        const std::string error = DownloadOne(song, folder, name, files);
         if (error.empty()) {
             REXLOG_INFO("RhythmVerse: downloaded {} - {}", song.artist, song.title);
         } else {
@@ -208,7 +226,7 @@ void Work() {
                     record.latest = song;
                 } else {
                     kept[song.file_id] = {
-                        .file_name = rex::string::PathToUTF8(path.filename()),
+                        .file_name = rex::string::PathToUTF8(files.front().filename()),
                         .hash = VersionOf(song),
                         .pending_hash = {},
                         .downloaded = NowSeconds(),
@@ -227,7 +245,9 @@ void Work() {
         }
         // for the game to take it in (live_content.h); an update waits for the
         // next launch
-        if (error.empty() && !update) state.finished.Add(path);
+        if (error.empty() && !update) {
+            for (const auto& file : files) state.finished.Add(file);
+        }
     }
     state.finished.Flush();
 }

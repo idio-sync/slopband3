@@ -16,6 +16,7 @@
 #include "launcher_settings.h"
 #include "src/Net/update_release.h"
 #include "ui/controllers_screen.h"
+#include "ui/drop_box.h"
 #include "ui/find_game_screen.h"
 #include "ui/game_version_screen.h"
 #include "ui/hub_screen.h"
@@ -263,6 +264,8 @@ private:
     // where Add to Steam was picked: Ready to play, or else Settings
     bool steam_on_ready_ = false;
     std::unique_ptr<ui::SongsScreen> songs_;
+    // the question about a big folder dropped on the window, over any screen
+    ui::DropBox drop_box_;
     std::unique_ptr<ui::ControllersScreen> controllers_;
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;

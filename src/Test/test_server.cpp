@@ -1557,6 +1557,18 @@ public:
         return content::AddLivePackages({rex::string::to_path(file)});
     }
 
+    std::string DropFiles(const std::vector<std::string>& files) override {
+        if (!harness_input::HasWindow()) return "no window";
+        return harness_input::DropFiles(files) ? std::string() : "SDL's event queue refused the event";
+    }
+    content::drop::Status DropStatus() override { return content::drop::CurrentStatus(); }
+    std::string AnswerDrop(content::drop::Reply reply) override {
+        const auto question = content::drop::Pending();
+        if (!question) return "nothing's asked";
+        content::drop::Answer(question->id, reply);
+        return {};
+    }
+
     // the VR frames' timing ring, written whole (a header alone without VR)
     std::string VrFrames(const std::string& name, VrFramesInfo& out) override {
         render::xr::Session& xs = render::xr::Session::Get();

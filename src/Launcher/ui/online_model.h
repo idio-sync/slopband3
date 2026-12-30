@@ -36,6 +36,8 @@ struct Banner {
     std::string icon;
     // a smaller line under `line`, in the muted colour (what the achievement was for)
     std::string detail;
+    // no banner: the one with `key` goes now
+    bool end = false;
     // Set by BannerQueue::Showing, for its entrance and exit: seconds since it
     // first showed (a new step's text doesn't start it again), and until it goes
     float age = 0;
