@@ -112,6 +112,7 @@ add_executable(band3_tests
     present_model_test.cpp
     vblank_model_test.cpp
     song_memory_test.cpp
+    music_readahead_test.cpp
     aspect_model_test.cpp
     http_request_test.cpp
     album_art_test.cpp

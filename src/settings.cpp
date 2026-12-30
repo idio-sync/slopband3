@@ -1281,6 +1281,14 @@ REXCVAR_DEFINE_BOOL(preload_song_start_resources, true, "Band3/Advanced/Game cod
     "starts, in that song's slowest frame (2.3 ms of the game's thread on a Steam Deck), "
     "which could then miss its paint. Costs one small font's memory");
 
+REXCVAR_DEFINE_BOOL(music_read_ahead, true, "Band3/Advanced/Game code",
+    "Read a playing song's audio from disk a few seconds before the game does, on a thread of "
+    "band3's. The game reads it as it goes, on the thread that makes its frames, and waits: a "
+    "song not played lately comes from the drive, and an NVMe drive that has gone to sleep "
+    "between two reads takes about 35 ms to wake (measured on a Steam Deck), so that frame "
+    "takes 50 ms in place of 17. The game's own reads are unchanged and find the audio in the "
+    "system's file cache. Off, only the game reads");
+
 REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
     "Free the copy the game's script command {array X} makes of an array X once nothing uses "
     "it. The game keeps one reference too many to each, so every copy stays in memory for "

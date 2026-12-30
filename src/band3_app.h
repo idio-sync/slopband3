@@ -57,6 +57,7 @@
 #include "Content/live_content.h"
 #include "Content/content_import.h"
 #include "Content/save_import.h"
+#include "Audio/music_readahead.h"
 #include "Hooks/deluxe_settings.h"
 #include "Game/SongCache.h"
 #include "Groovy/groovy_sender.h"
@@ -459,6 +460,7 @@ class Band3App : public rex::app::TitleApp {
     band3::ha::Stop();
     band3::lights::Stop();
     band3::audio::StopUsbMics();
+    band3::audio::StopMusicReadAhead();
     // band3's dialogs go before the UI system does (their guards reach into it),
     // with ImGui's context current: their textures and screens let go through it
     {
