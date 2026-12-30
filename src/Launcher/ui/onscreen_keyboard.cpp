@@ -1,6 +1,8 @@
 #include "onscreen_keyboard.h"
+#include <algorithm>
 #include <cctype>
 #include <span>
+#include <utility>
 
 namespace band3::launcher::ui {
 
@@ -47,6 +49,7 @@ size_t Characters(std::string_view text) {
 void OnScreenKeyboard::Open(std::string text, size_t max_length, Mode mode) {
     mode_ = mode;
     max_length_ = max_length;
+    all_selected_ = false;
     upper_ = mode == Mode::kCode;
     selected_ = 0;
     column_ = 0;
@@ -150,6 +153,12 @@ OnScreenKeyboard::Result OnScreenKeyboard::Press(int index) {
 }
 
 void OnScreenKeyboard::Type(std::string_view text) {
+    // over a selected text, once there's a character to type
+    const auto control = [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7F; };
+    if (all_selected_ && !std::ranges::all_of(text, control)) {
+        text_.clear();
+        all_selected_ = false;
+    }
     size_t count = Characters(text_);
     for (size_t i = 0; i < text.size();) {
         // one character: its lead byte and what continues it
@@ -173,6 +182,10 @@ void OnScreenKeyboard::Type(std::string_view text) {
 }
 
 void OnScreenKeyboard::Backspace() {
+    if (std::exchange(all_selected_, false)) {
+        text_.clear();
+        return;
+    }
     while (!text_.empty() && Continuation(static_cast<unsigned char>(text_.back()))) {
         text_.pop_back();
     }

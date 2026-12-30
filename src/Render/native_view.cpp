@@ -4,6 +4,8 @@
 #include "src/Hooks/aspect_model.h"
 #include "src/Hooks/frame_pacing.h"
 #include "src/Launcher/launcher_platform.h"
+#include "src/Launcher/launcher_style.h"
+#include "src/Launcher/ui/theme.h"
 #include "src/Groovy/crt_picture.h"
 #include "src/Groovy/groovy_sender.h"
 #include "src/Render/camera_cut.h"
@@ -2667,9 +2669,13 @@ void NativeViewDialog::Toggle() {
 }
 
 void NativeViewDialog::OnDraw(ImGuiIO& io) {
-    (void)io;
     if (!visible_) return;
-    ImGui::SetNextWindowSize(ImVec2(700, 520), ImGuiCond_FirstUseEver);
+    // in the menus' font, over the SDK's style in their colours (ui/sdk_theme.h)
+    launcher::SetScale(launcher::ScaleFor(io.DisplaySize));
+    launcher::ui::PushThemeFont(launcher::ui::kPlain(launcher::ui::text::kChip));
+    ImGui::SetNextWindowSize(ImVec2(std::min(launcher::Px(900), io.DisplaySize.x),
+                                    std::min(launcher::Px(660), io.DisplaySize.y)),
+                             ImGuiCond_FirstUseEver);
     bool open = true;
     if (ImGui::Begin("Native view (experimental)", &open)) {
         bool changed = false;
@@ -2682,7 +2688,6 @@ void NativeViewDialog::OnDraw(ImGuiIO& io) {
         changed |= ImGui::Checkbox("Skinning", &options_.skinning);
         ImGui::SameLine();
         changed |= ImGui::Checkbox("Blending", &options_.blending);
-        ImGui::SameLine();
         changed |= ImGui::Checkbox("Culling", &options_.culling);
         ImGui::SameLine();
         changed |= ImGui::Checkbox("Clear depth per camera", &options_.clear_depth_per_camera);
@@ -2738,6 +2743,7 @@ void NativeViewDialog::OnDraw(ImGuiIO& io) {
         }
     }
     ImGui::End();
+    ImGui::PopFont();
     if (!open) Toggle();
 }
 

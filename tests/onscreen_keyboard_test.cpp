@@ -100,6 +100,40 @@ TEST_CASE("a plugged-in keyboard types straight in, up to the limit") {
     CHECK(k.Text() == "abc");
 }
 
+TEST_CASE("typing over a selected text replaces it") {
+    OnScreenKeyboard k;
+    k.Open("Scorchin' Hot Waffles", 30);
+    CHECK_FALSE(k.AllSelected());
+    k.SelectAll();
+    CHECK(k.AllSelected());
+    // moving over the keys leaves it, and so does Done
+    k.Handle(Action::kRight);
+    CHECK(k.AllSelected());
+    CHECK(k.Handle(Action::kPlay) == Result::kDone);
+    CHECK(k.Text() == "Scorchin' Hot Waffles");
+    // nothing typed, nothing replaced
+    k.Type("\t");
+    CHECK(k.Text() == "Scorchin' Hot Waffles");
+    k.Handle(Action::kSelect);
+    CHECK(k.Text() == "b");
+    CHECK_FALSE(k.AllSelected());
+    k.Handle(Action::kSelect);
+    CHECK(k.Text() == "bb");
+    // deleting clears it at once
+    k.SelectAll();
+    k.Backspace();
+    CHECK(k.Text().empty());
+    CHECK_FALSE(k.AllSelected());
+    // a full text can still be typed over; an empty one has nothing to select
+    k.Open("abcd", 4);
+    k.SelectAll();
+    k.Type("x");
+    CHECK(k.Text() == "x");
+    k.Open("");
+    k.SelectAll();
+    CHECK_FALSE(k.AllSelected());
+}
+
 TEST_CASE("the keys cover the characters paths, addresses and lists need") {
     OnScreenKeyboard k;
     k.Open("");

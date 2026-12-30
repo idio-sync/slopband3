@@ -65,7 +65,15 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
         while (cut < shown.size() && Continuation(shown[cut])) cut++;
         shown.erase(0, cut);
     }
-    const float tw = PaintText(dl, page.At(x + 10, y + 9), entry, color::kText, shown);
+    // selected: on the yellow bar, as the key the controller is on
+    const bool selected_text = keyboard.AllSelected();
+    if (selected_text) {
+        const ImVec2 at = page.At(x + 10, y + 9);
+        dl->AddRectFilled(ImVec2(at.x - Px(3), at.y - Px(2)),
+                          ImVec2(at.x + TextWidth(entry, shown) + Px(3), at.y + Px(24)), color::kYellow, Px(2));
+    }
+    const float tw = PaintText(dl, page.At(x + 10, y + 9), entry, selected_text ? color::kOnYellow : color::kText,
+                               shown);
     if (std::fmod(NowSeconds(), 1.0) < 0.6) {
         const ImVec2 c = page.At(x + 12, y + 9);
         dl->AddRectFilled(ImVec2(c.x + tw, c.y), ImVec2(c.x + tw + Px(2), c.y + Px(22)), color::kYellow);

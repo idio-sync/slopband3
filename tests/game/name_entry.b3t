@@ -1,0 +1,34 @@
+# The game's text entry (XShowKeyboardUI) on band3's on-screen keyboard: names
+# the band, then gives up a second time. After boot.b3t:
+#   python tools/band3ctl.py run tests/game/boot.b3t
+#   python tools/band3ctl.py window offscreen
+#   python tools/band3ctl.py run tests/game/name_entry.b3t
+# Off screen, not minimized: band3's own screens don't draw while it is (nor do
+# they show in these screenshots; `band3ctl.py window shot` has them).
+# The suggested name shows selected, so the first letter replaces it. The log
+# says "keyboard: text entry done", then "keyboard: text entry cancelled"; the
+# name at the top left is "ab" from the first on.
+
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+# Edit Band Name: the first letters, then Done
+press green
+sleep 1s
+screenshot name-entry-suggested
+press green
+press right
+press green
+screenshot name-entry-typed
+press start
+sleep 2s
+screenshot name-entry-named
+# again, deleting it all, then Cancel: the name stays
+press green
+sleep 1s
+press blue
+sleep 500ms
+screenshot name-entry-deleted
+press red
+sleep 1s
+screenshot name-entry-cancelled
+wait screen=manage_band_screen timeout=5s

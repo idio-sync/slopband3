@@ -37,6 +37,11 @@ public:
     // dropped.
     void Open(std::string text, size_t max_length = 0, Mode mode = Mode::kText);
 
+    // the whole text selected, as a suggestion to type over: what's typed next
+    // replaces it, and deleting clears it
+    void SelectAll() { all_selected_ = !text_.empty(); }
+    bool AllSelected() const { return all_selected_; }
+
     // a controller's (or the keyboard's) action
     Result Handle(Action action);
     // the mouse's click on key `index`
@@ -67,6 +72,7 @@ private:
     std::string text_;
     size_t max_length_ = 0;
     bool upper_ = false;
+    bool all_selected_ = false;
     int selected_ = 0;
     // the column up and down keep, as a wide key covers several
     int column_ = 0;
