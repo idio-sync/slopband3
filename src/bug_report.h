@@ -86,4 +86,24 @@ int DefaultRun(const std::vector<Run>& runs, Opened from, std::string_view crash
 // what ended the run a crash report is from, by its text
 crash_report::Kind KindOf(std::string_view report);
 
+// the same, finer, as a word: "access-violation", "sigsegv", "gpu-hang"
+std::string CrashWord(std::string_view report);
+// what tells a crash from others wherever it happened: its word and the game's
+// first three functions in its last trace, "access-violation:82803F00:825381C0:
+// 82270080". "" with fewer, as band3's own code moves from build to build.
+std::string Signature(std::string_view report);
+
+// report.json, which band3's server reads (band3-rooms' internal/reports)
+struct Info {
+    // 32 hex digits, the same each time one report is sent
+    std::string id;
+    std::string what, contact;
+    std::string build, os, renderer, gpu, from, run;
+    // a crash's
+    std::string crash, signature;
+};
+std::string InfoJson(const Info& info);
+// a new Info::id
+std::string NewId();
+
 }

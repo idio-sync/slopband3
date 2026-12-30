@@ -7,6 +7,7 @@
 #include "launcher_cvars.h"
 #include "launcher_settings.h"
 #include "src/Content/profiles.h"
+#include "src/Net/report_sender.h"
 #include "src/Net/update_check.h"
 #include "src/build_tag.h"
 #include "src/config.h"
@@ -64,6 +65,8 @@ void AddProfiles(bug_report::Known& known) {
 }
 
 void Prepare(bug_report::Request& request, bool settings, const std::string& where) {
+    // this run's log, up to now
+    rex::GetLogger().Flush();
     request.logs = crash_trace::LogsFolder();
     request.setup = issue_report::SetupText(SetupNow(where));
     if (request.run) {
@@ -72,6 +75,13 @@ void Prepare(bug_report::Request& request, bool settings, const std::string& whe
             request.setup += "Run's build: " + request.run->build + "\n";
         }
     }
+    // the build it happened on, which an update may have replaced since
+    request.info = {.id = bug_report::NewId(),
+                    .build = request.run && !request.run->build.empty() ? request.run->build : BuildTag(),
+                    .os = std::string(issue_report::kOs),
+                    .renderer = REXCVAR_GET(renderer),
+                    .gpu = crash_trace::GpuName(),
+                    .from = where};
     AddProfiles(request.known);
     std::vector<bug_report::SettingValue> values;
     for (const RegistryCvar& cvar : ReadRegistry()) {
@@ -118,15 +128,19 @@ ui::ReportHost MakeReportHost(bug_report::Opened from, std::string where, std::f
                     rex::GetLogger().Flush();
                     return bug_report::ListRuns(crash_trace::LogsFolder(), crash_trace::RunId(), kEarlierRuns);
                 },
-            .make =
-                [](const bug_report::Request& request) {
-                    rex::GetLogger().Flush();
-                    return bug_report::MakeReport(request);
-                },
+            .make = [](const bug_report::Request& request) { return bug_report::MakeReport(request); },
             .prepare = [where](bug_report::Request& request, bool settings) { Prepare(request, settings, where); },
             .open_form = [where](const bug_report::Request& request,
                                  const bug_report::Made& made) { OpenForm(request, made, where); },
             .open_zip = [](const bug_report::Made& made) { OpenFile(made.zip); },
+            .send_to =
+                [] {
+                    const std::string url = REXCVAR_GET(report_url);
+                    return report_sender::Usable(url) ? url : std::string();
+                },
+            .pack = [](const bug_report::Request& request) { return bug_report::PackReport(request); },
+            .preview = [](const bug_report::Request& request) { return bug_report::MakePreview(request); },
+            .send = [](const std::string& url, const std::string& zip) { return report_sender::Send(url, zip); },
             .back = std::move(back),
             .back_label = std::move(back_label)};
 }

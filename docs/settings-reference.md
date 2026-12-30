@@ -587,6 +587,12 @@ Behind Controllers's **Controller delay**. Extra input delay per controller type
 
 Behind Advanced's **Developer settings** and its warning. Internal band3 settings by their band3.toml names.
 
+### Bug reports
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `report_url` | *(empty)* | text | Where Report a Bug sends its reports: the https address of a band3-reports server, which passes them on to a private GitHub repository. Empty sends nothing: band3 makes a file for you to attach to GitHub's public form |
+
 ### Game code
 
 | Setting | Default | Takes | What it does |

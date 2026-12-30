@@ -149,42 +149,117 @@ std::string ReadLog(const fs::path& log, size_t head, size_t tail) {
     return start + "[... " + std::to_string(size - start.size() - end.size()) + " bytes left out ...]\n" + end;
 }
 
-Made MakeReport(const Request& request) {
-    Made made;
-    std::string log;
-    if (request.run && !request.run->log.empty()) log = ReadLog(request.run->log);
-    std::string crash;
-    if (request.run && !request.run->crash.empty()) crash = ReadLog(request.run->crash);
+namespace {
 
+// a request's text files, cleaned; `head` and `tail`: how much of the log
+struct Texts {
+    std::string setup, log, crash, settings;
+};
+Texts Read(const Request& request, size_t head = 1 << 20, size_t tail = 8 << 20) {
+    std::string log, crash;
+    if (request.run && !request.run->log.empty()) log = ReadLog(request.run->log, head, tail);
+    if (request.run && !request.run->crash.empty()) crash = ReadLog(request.run->crash);
     Cleaner cleaner(request.known);
     cleaner.Learn(log);
-    std::vector<zip::File> files;
-    files.push_back({"report.txt", "What happened:\n" + request.what + "\n\n" + cleaner.Clean(request.setup)});
-    if (!log.empty()) files.push_back({"band3.log", cleaner.Clean(log)});
-    if (!crash.empty()) {
-        made.crash_text = cleaner.Clean(crash);
-        files.push_back({"crash.txt", made.crash_text});
-    }
-    if (!request.settings.empty()) files.push_back({"settings.txt", cleaner.Clean(request.settings)});
+    // in the order they're read, so the first stand-ins are in the first file
+    Texts out;
+    out.setup = cleaner.Clean(request.setup);
+    out.log = cleaner.Clean(log);
+    out.crash = cleaner.Clean(crash);
+    out.settings = cleaner.Clean(request.settings);
+    return out;
+}
 
+void AddTexts(std::vector<zip::File>& files, const Texts& texts) {
+    if (!texts.log.empty()) files.push_back({"band3.log", texts.log});
+    if (!texts.crash.empty()) files.push_back({"crash.txt", texts.crash});
+    if (!texts.settings.empty()) files.push_back({"settings.txt", texts.settings});
+}
+
+Made WriteZip(const fs::path& path, const std::string& packed) {
     std::error_code ec;
-    fs::create_directories(request.logs, ec);
-    const fs::path path = request.logs / (std::string(kReportName) + Stamp() + ".zip");
-    const std::string packed = zip::Write(files);
+    fs::create_directories(path.parent_path(), ec);
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(packed.data(), std::streamsize(packed.size()));
     out.close();
-    if (!out) {
-        fs::remove(path, ec);
-        made.error = "The report couldn't be written to the logs folder. The disk may be full.";
-        return made;
-    }
-    made.zip = path;
+    if (out) return {.zip = path};
+    fs::remove(path, ec);
+    return {.error = "The report couldn't be written to the logs folder. The disk may be full."};
+}
+
+}  // namespace
+
+fs::path DumpOf(const Run& run) {
+    if (run.crash.empty()) return {};
+    fs::path dump = run.crash;
+    dump.replace_extension(".dmp");
+    std::error_code ec;
+    return fs::is_regular_file(dump, ec) ? dump : fs::path();
+}
+
+Made MakeReport(const Request& request) {
+    const Texts texts = Read(request);
+    std::vector<zip::File> files;
+    files.push_back({"report.txt", "What happened:\n" + request.what + "\n\n" + texts.setup});
+    AddTexts(files, texts);
+    Made made = WriteZip(request.logs / (std::string(kReportName) + Stamp() + ".zip"), zip::Write(files));
+    made.crash_text = texts.crash;
+    if (!made.error.empty()) return made;
+    std::error_code ec;
     const auto reports = Newest(request.logs, [](const fs::path& p) { return Named(p, kReportName, ".zip"); });
     for (size_t i = kKeepReports; i < reports.size(); i++) {
-        if (reports[i].path != path) fs::remove(reports[i].path, ec);
+        if (reports[i].path != made.zip) fs::remove(reports[i].path, ec);
     }
     return made;
+}
+
+Packed PackReport(const Request& request, size_t limit) {
+    // the server unpacks no more than 32 MB
+    constexpr uint64_t kMaxDump = 20 << 20;
+    std::string dump, no_dump;
+    bool cut = false;
+    if (request.dump && request.run) {
+        const fs::path path = DumpOf(*request.run);
+        std::error_code ec;
+        const uint64_t size = path.empty() ? 0 : fs::file_size(path, ec);
+        if (!ec && size > 0 && size <= kMaxDump) dump = ReadPart(path, 0, size_t(size));
+        if (dump.empty()) no_dump = "The crash dump couldn't be included.";
+    }
+    for (size_t head = 1 << 20, tail = 8 << 20; tail >= 64 << 10; head /= 2, tail /= 2) {
+        const Texts texts = Read(request, head, tail);
+        Info info = request.info;
+        info.what = request.what;
+        info.contact = request.contact;
+        if (request.run) info.run = request.run->id;
+        if (!texts.crash.empty()) {
+            info.crash = CrashWord(texts.crash);
+            info.signature = Signature(texts.crash);
+        }
+        std::vector<zip::File> files;
+        files.push_back({"report.json", InfoJson(info)});
+        AddTexts(files, texts);
+        if (!dump.empty()) {
+            files.push_back({"crash.dmp", dump});
+            std::string packed = zip::Write(files);
+            if (packed.size() <= limit) return {.zip = std::move(packed)};
+            files.pop_back();
+            dump.clear();
+            no_dump = "The crash dump was too big to include.";
+        }
+        std::string packed = zip::Write(files);
+        if (packed.size() <= limit) {
+            if (cut) no_dump += std::string(no_dump.empty() ? "" : " ") + "Only the end of the log fitted.";
+            return {.zip = std::move(packed), .left_out = no_dump};
+        }
+        cut = true;
+    }
+    return {.error = "The report is too big to send."};
+}
+
+Made MakePreview(const Request& request) {
+    const Packed packed = PackReport(request);
+    if (!packed.error.empty()) return {.error = packed.error};
+    return WriteZip(request.logs / "report-preview.zip", packed.zip);
 }
 
 }  // namespace band3::bug_report

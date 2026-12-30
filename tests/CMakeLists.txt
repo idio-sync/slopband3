@@ -419,6 +419,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/port_mapping_lifecycle.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp
+    ${BAND3_ROOT}/src/Net/report_sender_reply.cpp
     ${BAND3_ROOT}/src/History/score_history.cpp
     ${BAND3_ROOT}/src/Net/milo.cpp
     ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp

@@ -1212,6 +1212,13 @@ REXCVAR_DEFINE_INT32(max_song_count, 32000, "Band3/Advanced/Memory",
     .range(3000, 32000)
     .lifecycle(Lifecycle::kRequiresRestart);
 
+// Band3/Advanced/Bug reports: src/Net/report_sender.h. Empty until the server is up
+
+REXCVAR_DEFINE_STRING(report_url, "", "Band3/Advanced/Bug reports",
+    "Where Report a Bug sends its reports: the https address of a band3-reports server, which "
+    "passes them on to a private GitHub repository. Empty sends nothing: band3 makes a file for "
+    "you to attach to GitHub's public form");
+
 // Band3/Advanced/Scrobbling: where scrobbles go, for a test server
 
 REXCVAR_DEFINE_STRING(lastfm_api_url, "https://ws.audioscrobbler.com/2.0/",

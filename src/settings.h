@@ -238,6 +238,9 @@ REXCVAR_DECLARE(bool, wifi_hotspot);
 REXCVAR_DECLARE(std::string, wifi_hotspot_name);
 REXCVAR_DECLARE(std::string, wifi_hotspot_password);
 
+// Band3/Advanced/Bug reports
+REXCVAR_DECLARE(std::string, report_url);
+
 // Band3/Advanced/Memory
 REXCVAR_DECLARE(int32_t, main_heap_size);
 REXCVAR_DECLARE(int32_t, char_heap_size);

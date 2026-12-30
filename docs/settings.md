@@ -32,6 +32,10 @@ and press **Create**. You need a GitHub account, and nothing is sent until you p
   addresses, passwords and keys, and your account's name in folder paths. **See what's in it**
   makes the file and opens it, so you can look first. What you type is left as it is.
 - In the launcher it picks the last time you played, not the launcher's own log.
+- With `report_url` set to a server of [band3-reports](https://github.com/idio-sync/band3-rooms#bug-reports),
+  band3 sends the report itself, to a private GitHub repository, and you don't need an account.
+  You can leave a way to reach you, and add the crash dump. GitHub's public form is still there
+  if you'd rather use it, or if sending fails. It's empty for now, so nothing is sent.
 
 ## Setting up the game
 

@@ -11,7 +11,10 @@
 #include "src/Net/zip_reader.h"
 #include "src/Net/zip_writer.h"
 #include "src/bug_report.h"
+#include "src/Net/json.h"
+#include "src/Net/report_sender.h"
 #include "src/bug_report_files.h"
+#include "src/text_encoding.h"
 #include "src/issue_report.h"
 
 using namespace band3::bug_report;
@@ -296,4 +299,174 @@ TEST_CASE("a crash report's text says what ended the run") {
     CHECK(KindOf("[crash-trace] std::terminate: bad on thread 1") == Kind::kTerminate);
     CHECK(KindOf("[crash-trace] abort() on thread 1\nDRED: no page fault\n") == Kind::kGpuHang);
     CHECK(KindOf("[crash-trace] abort() on thread 1") == Kind::kAbort);
+}
+
+TEST_CASE("a crash's signature is its kind and the game's functions, from its last trace") {
+    const std::string report =
+        "=== band3 x ===\n"
+        "[crash-trace] unhandled exception: stack overflow (0xC00000FD) on thread 1\n"
+        "  #00 guest 0x81111111 (band3.exe+0x1)\n  #01 guest 0x82222222 (band3.exe+0x1)\n  #02 guest 0x83333333 (b+0x1)\n"
+        "[crash-trace] unhandled exception: access violation (0xC0000005), read of 0x1 on thread 2\n"
+        "  #00 rexkernel.dll+0x55076\n"
+        "  #01 guest 0x82803f00 (band3.exe+0x30E1C49)\n"
+        "  #02 band3.exe+0x55\n"
+        "  #03 guest 0x825381C0 (band3.exe+0x225116A)\n"
+        "  #04 guest 0x82270080 (band3.exe+0x13763B8)\n"
+        "  #05 guest 0x82272E68 (band3.exe+0x3F6DF7)\n";
+    CHECK(CrashWord(report) == "access-violation");
+    CHECK(Signature(report) == "access-violation:82803F00:825381C0:82270080");
+    // two of the game's aren't enough to tell it by
+    CHECK(Signature(report.substr(0, report.find("  #04"))) == "");
+    CHECK(CrashWord("[crash-trace] segmentation fault (SIGSEGV), nothing mapped at 0x10 on thread 1\n") == "sigsegv");
+    CHECK(CrashWord("[crash-trace] unhandled exception: in-page error (0xC0000006) on thread 1\n") == "in-page-error");
+    CHECK(CrashWord("[crash-trace] unhandled exception: exception (0xE06D7363) on thread 1\n") == "exception");
+    CHECK(CrashWord("[crash-trace] std::terminate: bad on thread 1") == "terminate");
+    CHECK(CrashWord("[crash-trace] abort() on thread 1\nDRED: no page fault\n") == "gpu-hang");
+    CHECK(CrashWord("") == "abort");
+}
+
+TEST_CASE("report.json says what the server needs, whatever was typed") {
+    const std::string text = InfoJson({.id = NewId(), .what = "\"quotes\"\nand \xC3\xA9 and \x01 \xFF", .os = "Windows"});
+    const auto json = band3::json::Parse(text);
+    REQUIRE(json);
+    CHECK((*json)["format"].Number() == 1);
+    CHECK((*json)["os"].Text() == "Windows");
+    CHECK((*json)["what"].Text().starts_with("\"quotes\"\nand "));
+    CHECK(band3::text::IsUtf8(text));
+    CHECK((*json)["contact"].IsNull());
+    const std::string id = NewId();
+    CHECK(id.size() == 32);
+    CHECK(id.find_first_not_of("0123456789abcdef") == std::string::npos);
+    CHECK(id != NewId());
+}
+
+namespace {
+
+std::vector<std::string> Names(const std::string& packed) {
+    std::vector<std::string> out;
+    const auto entries = zip::List(packed);
+    REQUIRE(entries);
+    for (const auto& e : *entries) out.push_back(e.name);
+    return out;
+}
+
+std::string FileIn(const std::string& packed, std::string_view name) {
+    const auto entries = zip::List(packed);
+    REQUIRE(entries);
+    for (const auto& e : *entries) {
+        if (e.name == name) return *zip::Extract(packed, e);
+    }
+    return {};
+}
+
+std::string Bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), {});
+}
+
+// text no compressor makes smaller
+std::string Noise(size_t size, uint32_t seed) {
+    std::string out;
+    for (size_t i = 0; i < size; i++) {
+        seed = seed * 1664525 + 1013904223;
+        out += i % 80 == 79 ? '\n' : char('!' + (seed >> 24) % 90);
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("the contact and the dump go only to the server, and the dump only when asked") {
+    TempFolder logs;
+    WriteTo(logs.path / "band3_001.log", LogText("08:00:00", "20261230-130000-1", true, "from 203.0.113.7\n"));
+    WriteTo(logs.path / "crash-20261230-130000-1.txt",
+            "[crash-trace] unhandled exception: access violation (0xC0000005) on thread 1\n"
+            "  #00 guest 0x82803F00 (x)\n  #01 guest 0x825381C0 (x)\n  #02 guest 0x82270080 (x)\n");
+    WriteTo(logs.path / "crash-20261230-130000-1.dmp", "MDMP memory");
+    Request request{.logs = logs.path,
+                    .run = ListRuns(logs.path, "none", 5).at(0),
+                    .what = "it closed",
+                    .contact = "sam#1",
+                    .info = {.id = NewId(), .build = "nightly-1", .from = "launcher"}};
+    CHECK(DumpOf(*request.run).filename() == "crash-20261230-130000-1.dmp");
+
+    Packed packed = PackReport(request);
+    CHECK(packed.error == "");
+    CHECK(packed.left_out == "");
+    CHECK(Names(packed.zip) == std::vector<std::string>{"report.json", "band3.log", "crash.txt"});
+    const auto info = band3::json::Parse(FileIn(packed.zip, "report.json"));
+    REQUIRE(info);
+    CHECK((*info)["what"].Text() == "it closed");
+    CHECK((*info)["contact"].Text() == "sam#1");
+    CHECK((*info)["run"].Text() == "20261230-130000-1");
+    CHECK((*info)["crash"].Text() == "access-violation");
+    CHECK((*info)["signature"].Text() == "access-violation:82803F00:825381C0:82270080");
+    CHECK(Has(FileIn(packed.zip, "band3.log"), "from <ip-1>"));
+
+    request.dump = true;
+    packed = PackReport(request);
+    CHECK(FileIn(packed.zip, "crash.dmp") == "MDMP memory");
+
+    // what's looked at is what's sent
+    const Made preview = MakePreview(request);
+    CHECK(preview.zip.filename() == "report-preview.zip");
+    CHECK(Names(Bytes(preview.zip)) == Names(packed.zip));
+
+    // and none of it is in the public one
+    const Made made = MakeReport(request);
+    const std::string open = Bytes(made.zip);
+    CHECK(Names(open) == std::vector<std::string>{"report.txt", "band3.log", "crash.txt"});
+    for (const std::string& name : Names(open)) CHECK_FALSE(Has(FileIn(open, name), "sam#1"));
+}
+
+TEST_CASE("a report too big to send leaves out the dump first, then the log's start") {
+    TempFolder logs;
+    WriteTo(logs.path / "band3_001.log",
+            LogText("08:00:00", "20261230-130000-1", true, Noise(600'000, 7) + "\nthe last line\n"));
+    WriteTo(logs.path / "crash-20261230-130000-1.txt", "[crash-trace] abort() on thread 1\n");
+    WriteTo(logs.path / "crash-20261230-130000-1.dmp", Noise(300'000, 9));
+    Request request{.logs = logs.path, .run = ListRuns(logs.path, "none", 5).at(0), .what = "x", .dump = true};
+
+    CHECK(PackReport(request).left_out == "");
+    Packed packed = PackReport(request, 650'000);
+    CHECK(packed.left_out == "The crash dump was too big to include.");
+    CHECK(packed.zip.size() <= 650'000);
+    CHECK(FileIn(packed.zip, "crash.dmp") == "");
+    packed = PackReport(request, 300'000);
+    CHECK(packed.left_out == "The crash dump was too big to include. Only the end of the log fitted.");
+    CHECK(packed.zip.size() <= 300'000);
+    CHECK(Has(FileIn(packed.zip, "band3.log"), "the last line"));
+    packed = PackReport(request, 100);
+    CHECK(packed.zip == "");
+    CHECK(packed.error == "The report is too big to send.");
+
+    request.dump = true;
+    fs::remove(logs.path / "crash-20261230-130000-1.dmp");
+    CHECK(PackReport(request).left_out == "The crash dump couldn't be included.");
+}
+
+TEST_CASE("reports go only to an https address, or this PC") {
+    using band3::report_sender::Usable;
+    CHECK(Usable("https://rockband.example/api/reports"));
+    CHECK(Usable("http://127.0.0.1:19534/reports"));
+    CHECK(Usable("http://localhost:19534/reports"));
+    for (const char* bad : {"", "https://", "http://rockband.example/api/reports", "http://127.0.0.1.example/", "ftp://x"}) {
+        CHECK_FALSE(Usable(bad));
+    }
+}
+
+TEST_CASE("the server's answers are read, and only its own words are shown") {
+    using band3::report_sender::ReadReply;
+    CHECK(ReadReply(202, R"({"number":"K7M2QX"})", "").number == "K7M2QX");
+    CHECK(ReadReply(202, R"({"number":"K7M2QX"})", "").error == "");
+    CHECK(ReadReply(429, R"({"error":"That's enough for today."})", "").error == "That's enough for today.");
+    CHECK(ReadReply(413, "", "").error == "The report is too big for band3's server.");
+    CHECK(ReadReply(502, "<html>Bad gateway</html>", "").error == "band3's server couldn't take the report (it answered 502).");
+    CHECK(ReadReply(0, "", "couldn't connect").error == "band3's server didn't answer: couldn't connect.");
+    // a page that isn't the server's
+    for (const char* body : {"<html>Sign in to Wi-Fi</html>", "{}", R"({"number":""})", R"({"number":"<b>hello</b>"})"}) {
+        CHECK(ReadReply(202, body, "").number == "");
+        CHECK(ReadReply(202, body, "").error != "");
+    }
+    CHECK(ReadReply(200, R"({"number":"K7M2QX"})", "").number == "");
 }

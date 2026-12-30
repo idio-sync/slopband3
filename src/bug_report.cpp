@@ -5,6 +5,8 @@
 #include <chrono>
 #include <cstdio>
 #include <optional>
+#include <random>
+#include "src/Net/http_request.h"
 #include "src/issue_report.h"
 
 namespace band3::bug_report {
@@ -360,6 +362,83 @@ crash_report::Kind KindOf(std::string_view report) {
     if (has("std::terminate")) return Kind::kTerminate;
     if (has("DRED") || has("device removed") || has("device was removed")) return Kind::kGpuHang;
     return Kind::kAbort;
+}
+
+namespace {
+
+// a report's last trace, which is the one that ended the run
+std::string_view LastTrace(std::string_view report) {
+    constexpr std::string_view kStart = "[crash-trace] ";
+    const size_t at = report.rfind(kStart);
+    return at == std::string_view::npos ? report : report.substr(at + kStart.size());
+}
+
+}  // namespace
+
+std::string CrashWord(std::string_view report) {
+    const crash_report::Kind kind = KindOf(report);
+    std::string word = crash_report::KindName(kind);
+    if (kind != crash_report::Kind::kException) return word;
+    std::string_view line = LastTrace(report);
+    line = line.substr(0, line.find('\n'));
+    std::string_view name;
+    constexpr std::string_view kUnhandled = "unhandled exception: ";
+    if (const size_t signal = line.find("(SIG"); signal != std::string_view::npos) {
+        name = line.substr(signal + 1, line.find(')', signal) - signal - 1);
+    } else if (line.starts_with(kUnhandled)) {
+        name = line.substr(kUnhandled.size());
+        name = name.substr(0, name.find(" (0x"));
+    }
+    if (name.empty() || name.size() > 40) return word;
+    word.clear();
+    for (const char c : name) {
+        if (Alnum(c)) {
+            word += char(std::tolower(static_cast<unsigned char>(c)));
+        } else if (!word.empty() && word.back() != '-') {
+            word += '-';
+        }
+    }
+    while (word.ends_with('-')) word.pop_back();
+    return word.empty() ? "exception" : word;
+}
+
+std::string Signature(std::string_view report) {
+    constexpr std::string_view kGuest = " guest 0x";
+    std::string out = CrashWord(report);
+    std::string_view rest = LastTrace(report);
+    for (int i = 0; i < 3; i++) {
+        const size_t at = rest.find(kGuest);
+        if (at == std::string_view::npos) return {};
+        const std::string_view address = rest.substr(at + kGuest.size(), 8);
+        if (address.size() != 8 || !std::ranges::all_of(address, Hex)) return {};
+        out += ":" + Upper(address);
+        rest.remove_prefix(at + kGuest.size() + 8);
+    }
+    return out;
+}
+
+std::string InfoJson(const Info& info) {
+    std::string out = "{\"format\":1";
+    const std::pair<const char*, const std::string*> fields[] = {
+        {"id", &info.id},       {"what", &info.what}, {"contact", &info.contact},   {"build", &info.build},
+        {"os", &info.os},       {"renderer", &info.renderer}, {"gpu", &info.gpu},   {"from", &info.from},
+        {"run", &info.run},     {"crash", &info.crash},       {"signature", &info.signature},
+    };
+    for (const auto& [name, value] : fields) {
+        if (!value->empty()) out += std::string(",\"") + name + "\":" + http::JsonString(*value);
+    }
+    return out + "}\n";
+}
+
+std::string NewId() {
+    std::random_device random;
+    std::string out;
+    for (int i = 0; i < 4; i++) {
+        char part[16];
+        std::snprintf(part, sizeof(part), "%08x", static_cast<unsigned>(random()));
+        out += part;
+    }
+    return out;
 }
 
 }  // namespace band3::bug_report
