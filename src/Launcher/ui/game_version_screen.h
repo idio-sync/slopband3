@@ -47,6 +47,8 @@ private:
     // what it does, its notice accepted
     void Run(VersionAction action);
     void PickFiles(content::GameVersion version);
+    // the player's copy, for an update that goes on its default.xex
+    content::UpdateBase Base() const;
     // files the player picked: "" once they're being asked about or added
     std::string UseFiles(const std::filesystem::path& picked);
     // asks what there is to ask about them, then adds them

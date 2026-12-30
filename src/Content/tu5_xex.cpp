@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "src/Content/xex_identity.h"
 #include "src/Net/sha1.h"
 
 namespace band3::content {
@@ -22,6 +23,12 @@ constexpr std::string_view kGameDrive{"D:\0\0\0\0\0\0", 8};
 
 constexpr std::array<uint8_t, 20> kTu5Image = {0xA0, 0x58, 0x7B, 0x90, 0xD6, 0xE5, 0xA9, 0xBA, 0xC0, 0xDE,
                                                0x6D, 0xF2, 0x9D, 0x23, 0x9C, 0x32, 0xE4, 0x44, 0x27, 0xC1};
+
+// the signature's digest in the default.xex Title Update 5 goes on
+constexpr XexPatchInfo kTu5Patch{
+    .update = 5,
+    .base_signature = {0xCD, 0xF6, 0x36, 0x57, 0x87, 0xAF, 0xE0, 0x0B, 0x14, 0x0E,
+                       0xD2, 0x0E, 0xC3, 0x66, 0xA1, 0x75, 0xA1, 0x5F, 0x0B, 0x5B}};
 
 std::optional<uint32_t> Word(std::span<const uint8_t> bytes, size_t at) {
     if (at > bytes.size() || bytes.size() - at < 4) return std::nullopt;
@@ -56,6 +63,14 @@ bool PatchFits(const XexPatchInfo& patch, std::span<const uint8_t> xex) {
     const size_t at = size_t(*security) + kSignature;
     if (at > xex.size() || xex.size() - at < kSignatureSize) return false;
     return net::Sha1(xex.subspan(at, kSignatureSize)) == patch.base_signature;
+}
+
+bool HasDiscXex(const GameSource& copy) {
+    const auto file = copy.Open("default.xex");
+    if (!file) return false;
+    std::vector<uint8_t> header(kMaxXexHeader);
+    const auto read = file->Read(0, header);
+    return read && PatchFits(kTu5Patch, std::span(header).first(*read));
 }
 
 std::string WriteXex(std::vector<uint8_t> headers, std::span<const uint8_t> image, std::vector<uint8_t>& xex) {

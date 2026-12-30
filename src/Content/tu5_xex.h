@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "src/Content/game_source.h"
+
 namespace band3::content {
 
 // what a default.xexp says it's for
@@ -25,6 +27,10 @@ struct XexPatchInfo {
 std::optional<XexPatchInfo> ReadXexPatch(std::span<const uint8_t> xexp);
 // whether the patch goes on this default.xex
 bool PatchFits(const XexPatchInfo& patch, std::span<const uint8_t> xex);
+
+// whether the copy has the original disc's default.xex, which Title Update 5's
+// patch goes on. Reads its header only.
+bool HasDiscXex(const GameSource& copy);
 
 // A default.xex of these headers and this image, not encrypted. The headers
 // say which runs of the image are zeros, and those are left out. "" or why not.

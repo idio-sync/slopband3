@@ -51,6 +51,33 @@ TEST_CASE("tu5 xex: a patch says which update it is and which default.xex it goe
     CHECK_FALSE(ReadXexPatch({}));
 }
 
+TEST_CASE("tu5 xex: a copy without the original disc's default.xex is told apart") {
+    // the real one can't be here: only that another isn't taken for it
+    struct Copy final : GameSource {
+        std::string xex;
+        std::optional<Entry> Stat(std::string_view) const override { return std::nullopt; }
+        std::vector<Entry> List(std::string_view) const override { return {}; }
+        std::unique_ptr<GameFile> Open(std::string_view) const override {
+            struct File final : GameFile {
+                std::string bytes;
+                uint64_t Size() const override { return bytes.size(); }
+                std::optional<size_t> Read(uint64_t, std::span<uint8_t> out) override {
+                    const size_t n = std::min(out.size(), bytes.size());
+                    std::copy_n(bytes.begin(), n, out.begin());
+                    return n;
+                }
+            };
+            if (xex.empty()) return nullptr;
+            auto file = std::make_unique<File>();
+            file->bytes = xex;
+            return file;
+        }
+    } copy;
+    CHECK_FALSE(HasDiscXex(copy));
+    copy.xex = update_test::DiscXex();
+    CHECK_FALSE(HasDiscXex(copy));
+}
+
 TEST_CASE("tu5 xex: it's written unencrypted, without the runs of zeros") {
     const Bytes image = {1, 2, 3, 0, 0, 4, 5, 0};
     Bytes xex;

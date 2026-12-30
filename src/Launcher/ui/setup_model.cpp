@@ -39,7 +39,8 @@ std::vector<VersionRow> VersionRows(const VersionFacts& facts) {
     constexpr const char* kOwnFiles = "I already have the files";
     constexpr const char* kDownloadPage = "Open the download page";
     version(GameVersion::kTu5, facts.tu5, VersionAction::kUseTu5);
-    rows.push_back({VersionAction::kDownloadTu5, facts.tu5 ? "Download again (17 MB)" : "Download (17 MB)"});
+    rows.push_back({VersionAction::kDownloadTu5,
+                    std::string(facts.tu5 ? "Download again" : "Download") + (facts.disc_xex ? " (5 MB)" : " (17 MB)")});
     rows.push_back({VersionAction::kAddTu5, kOwnFiles});
     version(GameVersion::kDeluxe, facts.deluxe, VersionAction::kUseDeluxe);
     // its page first, until there's a Deluxe: that's where it comes from

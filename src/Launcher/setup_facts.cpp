@@ -1,6 +1,7 @@
 #include "setup_facts.h"
 #include <system_error>
 #include "game_data_check.h"
+#include "src/Content/tu5_xex.h"
 #include "src/Content/version_install.h"
 
 namespace band3::launcher {
@@ -56,6 +57,7 @@ ui::VersionFacts ReadVersionFacts(const fs::path& root, const content::VersionSe
     }
     const content::Game game = content::OpenGame(root, settings);
     out.own = content::VersionOf(game.copy.files);
+    out.disc_xex = content::HasDiscXex(*game.copy.files);
     if (out.own == GameVersion::kDeluxe) out.own_build = content::DeluxeVersionIn(game.copy.files).value_or("");
     if (game.added) {
         out.in_use = game.added->version;

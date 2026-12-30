@@ -5,12 +5,15 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include "disc_builder.h"
 #include "game_files_builder.h"
 #include "src/Launcher/version_job.h"
 #include "test_zip.h"
+#include "update_builder.h"
 
 using namespace band3::content;
 using band3::launcher::VersionJob;
@@ -47,11 +50,11 @@ TEST_CASE("version job: a download is added, and its zip doesn't stay") {
     TempFolder folder;
     const fs::path versions = folder.path / "game_versions";
     auto job = VersionJob::DownloadAndAdd(
-        [](const fs::path& zip, const std::function<bool(int64_t, int64_t)>& progress, const std::atomic<bool>*) {
+        {[](const fs::path& zip, const std::function<bool(int64_t, int64_t)>& progress, const std::atomic<bool>*) {
             CHECK(progress(5, 10));
             disc_test::WriteFile(zip, Zipped(game_test::Tu5()));
             return std::string();
-        },
+        }},
         versions, "2026-12-29");
     REQUIRE(Finishes(*job));
     CHECK(job->Error() == "");
@@ -70,17 +73,17 @@ TEST_CASE("version job: a download that fails, or isn't a version, says why and 
     TempFolder folder;
     const fs::path versions = folder.path / "game_versions";
     auto job = VersionJob::DownloadAndAdd(
-        [](const fs::path&, const std::function<bool(int64_t, int64_t)>&, const std::atomic<bool>*) {
+        {[](const fs::path&, const std::function<bool(int64_t, int64_t)>&, const std::atomic<bool>*) {
             return std::string("the server said 503");
-        },
+        }},
         versions, "");
     REQUIRE(Finishes(*job));
     CHECK(job->Error() == "The server said 503.");
     job = VersionJob::DownloadAndAdd(
-        [](const fs::path& zip, const std::function<bool(int64_t, int64_t)>&, const std::atomic<bool>*) {
+        {[](const fs::path& zip, const std::function<bool(int64_t, int64_t)>&, const std::atomic<bool>*) {
             disc_test::WriteFile(zip, "not a zip at all, as a page saying sorry would be");
             return std::string();
-        },
+        }},
         versions, "");
     REQUIRE(Finishes(*job));
     CHECK(job->Error().find(".zip") != std::string::npos);
@@ -97,7 +100,7 @@ TEST_CASE("version job: it's cancelled by Cancel, and by going away") {
         left = true;
         return std::string("the download was cancelled");
     };
-    auto job = VersionJob::DownloadAndAdd(slow, folder.path / "v", "");
+    auto job = VersionJob::DownloadAndAdd({slow}, folder.path / "v", "");
     CHECK(job->At() == VersionJob::Stage::kDownloading);
     CHECK_FALSE(job->Done());
     job->Cancel();
@@ -105,9 +108,82 @@ TEST_CASE("version job: it's cancelled by Cancel, and by going away") {
     CHECK(job->Cancelled());
     CHECK(job->Error() == "The download was cancelled.");
     left = false;
-    job = VersionJob::DownloadAndAdd(slow, folder.path / "v", "");
+    job = VersionJob::DownloadAndAdd({slow}, folder.path / "v", "");
     job.reset();
     CHECK(left);
+}
+
+TEST_CASE("version job: the second download is for when the first can't be had or used") {
+    TempFolder folder;
+    const fs::path versions = folder.path / "game_versions";
+    const std::string disc = update_test::DiscXex(), package = update_test::Package(update_test::Xexp(disc));
+    disc_test::WriteFile(folder.path / "disc" / "default.xex", disc);
+    disc_test::WriteFile(folder.path / "other" / "default.xex", update_test::DiscXex("a different disc's"));
+    int whole_asked = 0;
+    using Progress = std::function<bool(int64_t, int64_t)>;
+    const VersionJob::Downloader whole = [&](const fs::path& zip, const Progress&, const std::atomic<bool>*) {
+        whole_asked++;
+        disc_test::WriteFile(zip, Zipped(game_test::Tu5("the whole files")));
+        return std::string();
+    };
+    const VersionJob::Downloader console = [&](const fs::path& zip, const Progress&, const std::atomic<bool>*) {
+        disc_test::WriteFile(zip, test_zip::StoredZip({{.name = "45410914/000B0000/tu00000001_00000000",
+                                                        .data = package}}));
+        return std::string();
+    };
+    const VersionJob::Downloader gone = [](const fs::path&, const Progress&, const std::atomic<bool>*) {
+        return std::string("the server said 404");
+    };
+    const auto base = [&](const char* copy) {
+        return UpdateBase{FolderSource(folder.path / copy), [](auto, auto, std::vector<uint8_t>& xex) {
+                              const std::string made = game_test::Tu5()["default.xex"];
+                              xex.assign(made.begin(), made.end());
+                              return std::string();
+                          }};
+    };
+    const auto archive = [&] {
+        std::ifstream in(versions / "tu5" / "gen" / "patch_xbox_0.ark", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+
+    // the first does: the second isn't asked for
+    auto job = VersionJob::DownloadAndAdd({console, whole}, versions, "", base("disc"));
+    REQUIRE(Finishes(*job));
+    CHECK(job->Error() == "");
+    CHECK(job->PassedOver().empty());
+    CHECK(whole_asked == 0);
+    CHECK(archive() == "title update");
+
+    // it's gone, or doesn't go on this copy
+    job = VersionJob::DownloadAndAdd({gone, whole}, versions, "", base("disc"));
+    REQUIRE(Finishes(*job));
+    CHECK(job->Error() == "");
+    CHECK(job->PassedOver() == std::vector<std::string>{"The server said 404."});
+    CHECK(whole_asked == 1);
+    CHECK(archive() == "the whole files");
+    job = VersionJob::DownloadAndAdd({console, whole}, versions, "", base("other"));
+    REQUIRE(Finishes(*job));
+    CHECK(job->Error() == "");
+    CHECK(job->PassedOver().size() == 1);
+    CHECK(whole_asked == 2);
+
+    // neither: the last one's reason, and the version there stays
+    job = VersionJob::DownloadAndAdd({console, gone}, versions, "", base("other"));
+    REQUIRE(Finishes(*job));
+    CHECK(job->Error() == "The server said 404.");
+    CHECK(archive() == "the whole files");
+
+    // cancelled during the first: the second isn't started
+    const VersionJob::Downloader slow = [](const fs::path&, const Progress& progress, const std::atomic<bool>*) {
+        while (progress(1, 100)) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return std::string("the download was cancelled");
+    };
+    job = VersionJob::DownloadAndAdd({slow, whole}, versions, "", base("disc"));
+    job->Cancel();
+    REQUIRE(Finishes(*job));
+    CHECK(job->Cancelled());
+    CHECK(whole_asked == 2);
+    CHECK_FALSE(fs::exists(versions / "download.zip"));
 }
 
 TEST_CASE("version job: files the player has") {

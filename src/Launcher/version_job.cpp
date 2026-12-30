@@ -50,27 +50,38 @@ std::unique_ptr<VersionJob> VersionJob::Add(content::VersionCandidate candidate,
     return job;
 }
 
-std::unique_ptr<VersionJob> VersionJob::DownloadAndAdd(Downloader download, fs::path versions_folder,
-                                                       std::string date) {
+std::unique_ptr<VersionJob> VersionJob::DownloadAndAdd(std::vector<Downloader> downloads, fs::path versions_folder,
+                                                       std::string date, content::UpdateBase base) {
     std::unique_ptr<VersionJob> job(new VersionJob());
     job->folder_ = std::move(versions_folder);
     job->date_ = std::move(date);
     job->stage_ = Stage::kDownloading;
-    job->Start([job = job.get(), download = std::move(download)]() -> std::string {
+    job->Start([job = job.get(), downloads = std::move(downloads), base = std::move(base)]() -> std::string {
         std::error_code ec;
         fs::create_directories(job->folder_, ec);
         const fs::path zip = job->folder_ / content::kDownloadedZip;
-        std::string error = download(
-            zip,
-            [job](int64_t done, int64_t total) {
-                job->bytes_ = done;
-                job->total_ = total;
-                return !job->cancel_;
-            },
-            &job->cancel_);
-        if (error.empty()) {
-            const content::VersionCandidate candidate = content::InspectVersion(zip);
-            error = candidate.error.empty() ? job->AddFiles(candidate) : candidate.error;
+        std::string error;
+        for (const Downloader& download : downloads) {
+            if (!error.empty()) job->passed_over_.push_back(Sentence(error));
+            job->bytes_ = job->total_ = 0;
+            error = download(
+                zip,
+                [job](int64_t done, int64_t total) {
+                    job->bytes_ = done;
+                    job->total_ = total;
+                    return !job->cancel_;
+                },
+                &job->cancel_);
+            if (error.empty()) {
+                const content::VersionCandidate candidate = content::InspectVersion(zip, base);
+                error = candidate.error;
+                if (error.empty()) {
+                    // what stops this one (a full drive) would stop the next
+                    error = job->AddFiles(candidate);
+                    break;
+                }
+            }
+            if (job->cancel_) break;
         }
         fs::remove(zip, ec);
         return error;

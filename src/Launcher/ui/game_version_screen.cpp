@@ -23,6 +23,8 @@ namespace {
 
 std::string Today() { return update::DateOf(std::chrono::system_clock::now()); }
 
+using Downloads = std::vector<VersionJob::Downloader>;
+
 fs::path VersionsFolder() { return content::CurrentVersionSettings().folder; }
 
 }
@@ -81,7 +83,10 @@ void GameVersionScreen::Run(VersionAction action) {
     case VersionAction::kAddDeluxe: PickFiles(GameVersion::kDeluxe); break;
     case VersionAction::kDownloadTu5:
         REXLOG_INFO("Launcher: downloading Title Update 5");
-        Start(VersionJob::DownloadAndAdd(update::DownloadTu5, VersionsFolder(), Today()), true);
+        Start(VersionJob::DownloadAndAdd(facts_.disc_xex ? Downloads{update::DownloadTu5Package, update::DownloadTu5}
+                                                         : Downloads{update::DownloadTu5},
+                                         VersionsFolder(), Today(), Base()),
+              true);
         break;
     case VersionAction::kDeluxePage:
         if (!SDL_OpenURL(std::string(kDeluxePage).c_str())) {
@@ -110,10 +115,13 @@ void GameVersionScreen::PickFiles(GameVersion version) {
     files_.Show(FindMode::kVersion, version == GameVersion::kTu5 ? "Title Update 5" : "RB3 Deluxe");
 }
 
-std::string GameVersionScreen::UseFiles(const fs::path& picked) {
+content::UpdateBase GameVersionScreen::Base() const {
     const fs::path root = host_.game_data_root ? host_.game_data_root() : fs::path();
-    const VersionCandidate candidate =
-        content::InspectVersion(picked, {content::OpenGameCopy(root).files, content::MakeTu5Xex});
+    return {content::OpenGameCopy(root).files, content::MakeTu5Xex};
+}
+
+std::string GameVersionScreen::UseFiles(const fs::path& picked) {
+    const VersionCandidate candidate = content::InspectVersion(picked, Base());
     if (!candidate.error.empty()) return candidate.error;
     picking_ = false;
     input_.Show();
@@ -186,6 +194,7 @@ void GameVersionScreen::PollJob() {
     }
     const std::unique_ptr<VersionJob> done = std::move(job_);
     box_.Close();
+    for (const std::string& why : done->PassedOver()) REXLOG_WARN("Launcher: used the other download: {}", why);
     if (done->Error().empty()) {
         REXLOG_INFO("Launcher: added {}", content::VersionName(done->Version()));
         Choose(content::VersionKey(done->Version()));

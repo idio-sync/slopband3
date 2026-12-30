@@ -39,6 +39,8 @@ struct VersionFacts {
     // what the copy's own files are, when band3 can run them
     std::optional<content::GameVersion> own;
     std::string own_build;
+    // the copy has the original disc's default.xex: the smaller download will do
+    bool disc_xex = false;
     // the version the game would start with, and whether it's the copy's own
     std::optional<content::GameVersion> in_use;
     bool in_use_is_own = false;
