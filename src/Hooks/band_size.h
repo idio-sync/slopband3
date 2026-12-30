@@ -5,7 +5,9 @@ struct PPCContext;
 
 namespace band3::band_size {
 
-// Each frame, on the game thread (frame_counter.cpp's App::DrawRegular): while
+// Each frame, on the game thread (frame_counter.cpp's App::DrawRegular): notes
+// which of this machine's players are in the band (input::SetPlayersInBand), for
+// the presses band3 makes for a player. And while
 // Discord's Ask to Join runs (discord::JoinActive) or LAN Play does
 // (lan::Running), about twice a second, counts the players in the band: the
 // users in BandUserMgr's four slots, which in an online band are the other

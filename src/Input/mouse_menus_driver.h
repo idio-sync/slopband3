@@ -22,8 +22,8 @@ void StopMouseMenus();
 
 // From the game's XInputGetState (src/Hooks/input_lock.cpp), after each read:
 // `state` is what the game read for `user`, or null when the player has no
-// controller. The lowest connected player gets the mouse's presses, ORed into
-// its buttons, with the packet number moved on when they change.
+// controller. MousePlayer's player gets the mouse's presses, ORed into its
+// buttons, with the packet number moved on when they change.
 void AddMouseMenuPresses(uint32_t user, rex::input::X_INPUT_STATE* state);
 
 // Where the pointer is over the game, for hovering a list's rows
@@ -48,7 +48,7 @@ HoverPointer LastHoverPointer();
 // was on, so the click's A press is dropped rather than confirming it.
 void HoverApplied(uint64_t moves, bool took_click);
 
-// the player (0-3) the mouse's presses go to: the lowest connected
+// the player (0-3) the mouse's presses go to (MousePlayer), or 0 for none
 uint32_t MouseMenuPlayer();
 
 // UI thread: the test harness's `mouse` hands the window events while it

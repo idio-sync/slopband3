@@ -215,11 +215,7 @@ void AddMouseMenuPresses(uint32_t user, rex::input::X_INPUT_STATE* state) {
     std::lock_guard<std::mutex> lock(shared.mutex);
     shared.connected[user] = state != nullptr;
     if (!state) return;
-    // the game reads its players in order each pass, so the lower ones' are
-    // this pass's
-    for (uint32_t lower = 0; lower < user; lower++) {
-        if (shared.connected[lower]) return;
-    }
+    if (MousePlayer(shared.connected, PlayersInBand()) != user) return;
 
     uint16_t presses = 0;
     const auto now = MouseMenus::Clock::now();
@@ -266,10 +262,7 @@ void HoverApplied(uint64_t moves, bool took_click) {
 uint32_t MouseMenuPlayer() {
     Shared& shared = State();
     std::lock_guard<std::mutex> lock(shared.mutex);
-    for (uint32_t user = 0; user < kMaxGuestUsers; user++) {
-        if (shared.connected[user]) return user;
-    }
-    return 0;
+    return MousePlayer(shared.connected, PlayersInBand()).value_or(0);
 }
 
 // rexglue 0.11 port: the harness's events are pushed onto SDL's queue and

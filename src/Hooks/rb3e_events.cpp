@@ -11,6 +11,7 @@
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/heap_report.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Input/song_state.h"
 #include "src/Lights/lights.h"
 #include "src/Net/discord.h"
 #include "src/Net/events.h"
@@ -48,6 +49,7 @@ REX_EXTERN(BandSongMgr__GetSongIDFromShortname);
 REX_EXTERN(BandSongMgr__GetShortNameFromSongID);
 REX_EXTERN(BandSongMgr__Data);
 REX_EXTERN(BandUserMgr__GetUserFromSlot);
+REX_EXTERN(BandUserMgr__GetUserFromPad);
 REX_EXTERN(MetaPerformer__IsNowUsingVocalHarmony);
 
 namespace {
@@ -68,6 +70,10 @@ constexpr uint32_t kString_Length = 0x4;
 constexpr uint32_t kString_Buf = 0x8;
 constexpr uint32_t kBandUser_Difficulty = 0x8;
 constexpr uint32_t kBandUser_TrackType = 0x10;
+// LocalBandUser: its vbtable +4, whose +8 is where its BandUser is from there,
+// as BandUserMgr::GetLocalBandUsers finds it
+constexpr uint32_t kLocalBandUser_Vbtable = 0x4;
+constexpr uint32_t kVbtable_BandUser = 0x8;
 
 uint32_t Load32(uint8_t* base, uint32_t addr) {
     return *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, addr);
@@ -229,6 +235,38 @@ band3::events::BandInfo ReadBandInfo(const PPCContext& ctx, uint8_t* base) {
     return info;
 }
 
+// this machine's players in the band, bit n for the one on pad n: the users in
+// the band's slots, matched to the LocalBandUser RB3 keeps for every pad. (A
+// slot's number isn't its player's, and BandUser's is_participating is still
+// false for a player who has joined in the menus.)
+uint32_t ReadPlayersInBand(const PPCContext& ctx, uint8_t* base) {
+    const uint32_t user_mgr = Load32(base, kTheBandUserMgrPtr);
+    if (!user_mgr) return 0;
+    std::array<uint32_t, 4> in_slots{};
+    for (uint32_t slot = 0; slot < in_slots.size(); slot++) {
+        // BandUserMgr::GetUserFromSlot(BandUserMgr*, int slot) -> BandUser*
+        PPCContext call = CallContext(ctx, 0x100);
+        call.r3.u64 = user_mgr;
+        call.r4.u64 = slot;
+        BandUserMgr__GetUserFromSlot(call, base);
+        in_slots[slot] = call.r3.u32;
+    }
+    uint32_t players = 0;
+    for (uint32_t pad = 0; pad < 4; pad++) {
+        // BandUserMgr::GetUserFromPad(BandUserMgr*, int pad) -> LocalBandUser*
+        PPCContext call = CallContext(ctx, 0x100);
+        call.r3.u64 = user_mgr;
+        call.r4.u64 = pad;
+        BandUserMgr__GetUserFromPad(call, base);
+        const uint32_t local = call.r3.u32;
+        if (!local) continue;
+        const uint32_t vbase = local + kLocalBandUser_Vbtable;
+        const uint32_t user = vbase + Load32(base, Load32(base, vbase) + kVbtable_BandUser);
+        if (std::ranges::find(in_slots, user) != in_slots.end()) players |= 1u << pad;
+    }
+    return players;
+}
+
 // whether the band's vocalist sings harmonies, as MetaPerformer has it once
 // the parts are chosen
 bool ReadHarmonies(const PPCContext& ctx, uint8_t* base) {
@@ -250,6 +288,11 @@ std::atomic<int> g_players{0};
 }
 
 void RunFrame(PPCContext& ctx, uint8_t* base) {
+    const uint32_t in_band = ReadPlayersInBand(ctx, base);
+    if (in_band != band3::input::PlayersInBand()) {
+        band3::input::SetPlayersInBand(in_band);
+        REXLOG_INFO("Band: players on this machine in it: {:#x}", in_band);
+    }
     static uint32_t frame = 0;
     const bool discord = band3::discord::JoinActive();
     const bool harness = band3::test::Enabled();

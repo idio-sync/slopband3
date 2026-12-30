@@ -148,8 +148,7 @@ constexpr uint32_t kNotConnected = 1167;
 
 // XInputGetState(user, state): XamInputGetState(user, 1, state). The game's
 // joypad loop (RunXinputJoypadLoop) reads every player through it each pass.
-// The mouse's menu presses join the lowest connected player's here
-// (mouse_menus_driver.h), and the pause menu's Start the player it's for
+// The mouse's menu presses join one player's here (mouse_menus_driver.h), and the pause menu's Start the player it's for
 // (song_pause.h). song_pause goes first: it says whether a song is on the
 // screen, which the mouse's presses stop for. A gamepad's frets and strums go
 // last (gamepad_guitar.h), after the menu shortcut has seen its own buttons.

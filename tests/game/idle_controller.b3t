@@ -1,0 +1,70 @@
+# A controller nobody has joined with, on player 1, while player 2 plays alone:
+# band3's pause menu (Escape) and the mouse press for player 2, never for the
+# idle player 1, whose Start would ask to join the band (GitHub issue #15).
+#   python tools/band3ctl.py launch --fresh
+#   python tools/band3ctl.py window offscreen
+#   python tools/band3ctl.py run tests/game/idle_controller.b3t
+# Runs from the title screen, in place of boot.b3t: player 2 is the one who
+# presses Start there, and player 1 never presses anything.
+
+p2 instrument guitar
+sleep 1s
+set autoplay true
+wait screen=splash_screen timeout=120s
+p2 press start until screen=first_time_calibration timeout=30s
+p2 press down
+p2 press green until screen=dx_welcome_screen timeout=30s
+p2 press green until screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+p2 press green until screen=manage_band_screen timeout=30s
+sleep 1500ms
+p2 press red until screen=main_hub_screen timeout=30s
+sleep 2s
+
+# the mouse in the menus: Training, then Practice, then back
+mouse target 2
+sleep 500ms
+mouse click
+sleep 2s
+mouse target 0
+sleep 500ms
+mouse click
+wait screen=song_select_screen timeout=30s
+sleep 1s
+screenshot idle-controller-mouse
+mouse click right
+wait screen=main_hub_screen timeout=30s
+expect players=1
+sleep 2s
+
+# Play Now, Quickplay, Choose Songs, 20th Century Boy
+p2 press green
+sleep 1s
+p2 press green
+sleep 1s
+p2 press green until screen=song_select_screen timeout=30s
+sleep 1s
+p2 press down
+p2 press down
+sleep 500ms
+p2 press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+p2 press green
+sleep 500ms
+p2 press green
+wait in_game timeout=60s
+wait screen=game_screen timeout=30s
+wait frames=300 timeout=60s
+
+# Escape: the song pauses at the first press, player 2's, with player 1's place
+# in the band still empty
+type {esc}
+wait paused timeout=5s
+sleep 1s
+expect players=1
+screenshot idle-controller-paused
+# and again closes it and resumes the song
+type {esc}
+sleep 2s
+screenshot idle-controller-resumed
+expect players=1

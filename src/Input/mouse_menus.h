@@ -2,12 +2,13 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include "instruments.h"
 
 // The mouse in the game's menus (mouse_menus): left click presses A, right
 // click B (back), and each notch of the wheel presses the d-pad up or down. The
-// presses join what the game reads from the lowest connected player
-// (src/Input/mouse_menus_driver.cpp, src/Hooks/input_lock.cpp), and stop while
+// presses join what the game reads from one player (MousePlayer;
+// src/Input/mouse_menus_driver.cpp, src/Hooks/input_lock.cpp), and stop while
 // a song is on, where A and B are frets.
 //
 // This is the timing, kept apart from the SDK so it can be unit tested. Every
@@ -77,5 +78,11 @@ private:
 constexpr int32_t kMinStillPixels = 6;
 bool MovedOnFromWheel(int32_t dx, int32_t dy, uint32_t window_height);
 
+// The player (0-3) the mouse presses for: the lowest in the band (`in_band`,
+// bit n for player n) with a controller. A press from a controller nobody has
+// joined with would ask to join, so one of those, the lowest, only gets them
+// when no player in the band has one: on the title screen, before anyone joins.
+// None without a controller.
+std::optional<uint32_t> MousePlayer(const std::array<bool, 4>& connected, uint32_t in_band);
 
 }

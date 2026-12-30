@@ -185,3 +185,19 @@ TEST_CASE("after a notch the pointer moves on only once it's moved far enough") 
     CHECK_FALSE(MovedOnFromWheel(kMinStillPixels, 0, 300));
     CHECK(MovedOnFromWheel(kMinStillPixels + 1, 0, 300));
 }
+
+TEST_CASE("the mouse presses for the first player in the band, not the first controller") {
+    // a guitar dongle on player 1 that nobody joined with, a gamepad singing on player 4
+    CHECK(MousePlayer({true, false, false, true}, 0b1000) == 3u);
+    CHECK(MousePlayer({true, true, false, true}, 0b1010) == 1u);
+    CHECK(MousePlayer({true, true, false, false}, 0b0011) == 0u);
+}
+
+TEST_CASE("with nobody in the band to press for, the mouse is the first controller's") {
+    // the title screen, before anyone joins
+    CHECK(MousePlayer({false, true, true, false}, 0) == 1u);
+    // player 1 is in the band, but their controller is gone
+    CHECK(MousePlayer({false, true, false, false}, 0b0001) == 1u);
+    CHECK_FALSE(MousePlayer({}, 0));
+    CHECK_FALSE(MousePlayer({}, 0b0001));
+}
