@@ -1,5 +1,5 @@
 name: Bug
-description: Something in band3 doesn't work right. band3's "Report a Bug" button fills in the setup details.
+description: Something in band3 doesn't work right. band3's "Report a Bug" fills in most of this and makes the file to attach.
 labels: ["bug"]
 body:
   - type: textarea
@@ -39,7 +39,9 @@ body:
     attributes:
       label: Log
       description: |
-        In band3's `logs` folder (beside band3.exe; Report a Bug opens it), find the newest `band3_….log`. If it's from the run where the problem happened, zip it (right-click > **Send to > Compressed (zipped) folder**) and drag the zip here.
-      placeholder: Drag the zip here.
+        Drag in the `band3-report-….zip` that band3's **Report a Bug** made. It's in the `logs` folder beside band3, which band3 opened for you, and has your profile names, network addresses and passwords taken out.
+
+        Without one: in the `logs` folder, find the `band3_….log` from when the problem happened. If you've started band3 again since, that's not the newest. Zip it (Windows: right-click > **Compress to ZIP file** or **Send to > Compressed (zipped) folder**; Linux: right-click > **Compress**) and drag the zip here. A log you attach yourself still has those details in it, and anyone can see it.
+      placeholder: Drag band3-report-….zip here.
     validations:
       required: false

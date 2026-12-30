@@ -85,3 +85,14 @@ TEST_CASE("a bug's issue gives the setup, unknown where nothing's known") {
     CHECK(Has(bare, Encode("Renderer: unknown\n")));
     CHECK_FALSE(Has(bare, "GPU"));
 }
+
+TEST_CASE("what the player said goes into either form, ahead of the details") {
+    const std::string bug = BugUrl("owner/repo", {.build = "b1", .renderer = "native", .where = "launcher"}, "No sound");
+    CHECK(Has(bug, "template=bug.yml&what-happened=No%20sound&details=Build%3A%20b1"));
+    const std::string crash = CrashUrl("owner/repo", {.report = "crash-1.txt", .build = "b1"}, "=== band3", "It closed");
+    CHECK(Has(crash, "&what-happened=It%20closed&details=OS"));
+    // a long one leaves room for the details, and the link stays short enough
+    const std::string lengthy = BugUrl("owner/repo", {.build = "b1"}, std::string(20000, '!'));
+    CHECK(lengthy.size() <= kMaxUrl);
+    CHECK(Has(lengthy, "&details=Build%3A%20b1"));
+}

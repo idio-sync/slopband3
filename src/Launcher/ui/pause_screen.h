@@ -30,10 +30,10 @@ struct PauseHost {
     std::function<bool()> lan_only;
     std::function<void()> rooms;
     // the web page's item: its name ("RhythmVerse", "Song Browser"), or empty
-    // for none (the web server off); opening it leaves the menu up, as Report a Bug
+    // for none (the web server off); opening it leaves the menu up
     std::function<std::string()> web_page_label;
     std::function<void()> open_web_page;
-    // opens a GitHub issue in the browser; the menu stays up, the game paused
+    // opens the Report a Bug screen; the game stays paused
     std::function<void()> report_bug;
     std::function<void()> quit;
     // what quitting loses, for the box that asks: a song playing, unsaved settings

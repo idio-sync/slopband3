@@ -159,11 +159,15 @@ it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the 
 
 - The report's header names the build and binary (link time stamp, or Linux build id).
 - The next start tells the player where it is, and after a native renderer GPU hang suggests
-  `renderer = emulated`. Its **Report on GitHub** button opens a new issue on the
-  `.github/ISSUE_TEMPLATE/crash.yml` form, with the start of the report filled in (user
-  paths scrubbed, cut to fit a link), and the `logs` folder for attaching the files
-  (`src/issue_report.h`). It reports to the repository a nightly was built from, else
+  `renderer = emulated`. Its **Report** button opens the launcher on **Report a Bug**, which
+  zips the run's log and crash report with the player's details taken out
+  (`src/bug_report.h`; a new setting holding a password or account belongs in its
+  `PrivateSetting` unless its name says so) and opens the
+  `.github/ISSUE_TEMPLATE/crash.yml` form with the start of the report filled in, cut to fit a
+  link (`src/issue_report.h`). It reports to the repository a nightly was built from, else
   `idio-sync/slopband3`.
+- Each run logs its ID (`band3 run 20261006-142122-29936`), which its crash report's name has
+  too, so a log and a crash can be matched.
 - On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
   WinDbg with the build's `band3.pdb`.
 

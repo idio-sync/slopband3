@@ -35,6 +35,7 @@ FetchContent_MakeAvailable(imgui)
 
 add_executable(band3_tests
     main.cpp
+    bug_report_test.cpp
     instruments_test.cpp
     gpu_residency_test.cpp
     gpu_submit_test.cpp
@@ -393,6 +394,9 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Video/visualizer_song.cpp
     ${BAND3_ROOT}/src/Video/visualizer_styles.cpp
     ${BAND3_ROOT}/src/Video/visualizer_text.cpp
+    ${BAND3_ROOT}/src/bug_report.cpp
+    ${BAND3_ROOT}/src/bug_report_files.cpp
+    ${BAND3_ROOT}/src/Net/zip_writer.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp
     ${BAND3_ROOT}/src/Net/broadcast_addresses.cpp
     ${BAND3_ROOT}/src/Net/local_address.cpp

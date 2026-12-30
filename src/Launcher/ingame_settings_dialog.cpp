@@ -18,13 +18,10 @@
 #include "src/Input/input_system.h"
 #include "src/Input/xinput_state.h"
 #include "src/Net/http_server.h"
-#include "src/Net/update_check.h"
 #include "src/Render/native_view.h"
-#include "src/build_tag.h"
-#include "src/crash_trace.h"
-#include "src/issue_report.h"
 #include "src/paths.h"
 #include "src/settings.h"
+#include "bug_report_host.h"
 #include "config_file.h"
 #include "launcher_style.h"
 #include "ui/keyboard_actions.h"
@@ -99,13 +96,10 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             SDL_OpenURL(url.c_str());
                         },
                     .report_bug =
-                        [] {
-                            crash_trace::OpenIssue(issue_report::BugUrl(
-                                issue_report::RepoOr(update::Repo()),
-                                {.build = BuildTag(),
-                                 .renderer = REXCVAR_GET(renderer),
-                                 .gpu = crash_trace::GpuName(),
-                                 .where = "pause menu"}));
+                        [this] {
+                            report_->Show();
+                            SetView(View::kReport);
+                            REXLOG_INFO("Report a Bug: opened from the pause menu");
                         },
                     .quit =
                         [this] {
@@ -169,6 +163,12 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             }
                         },
                 });
+    report_ = std::make_unique<ui::ReportScreen>(*skin_, MakeReportHost(bug_report::Opened::kInGame, "pause menu",
+                                                                        [this] {
+                                                                            SetView(View::kPause);
+                                                                            pause_->Show();
+                                                                        },
+                                                                        [] { return std::string("Back"); }));
     rooms_ = std::make_unique<ui::RoomsScreen>(
         *skin_, ui::RoomsHost{
                     .status = [this] {
@@ -242,6 +242,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kPartyItems:
     case View::kRooms:
     case View::kProfiles:
+    case View::kReport:
         // the frame decides, so the Escape that closes a prompt doesn't also go back
         back_requested_ = true;
         break;
@@ -767,6 +768,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 profiles_->Back();
             }
             if (view_ == View::kProfiles) profiles_->Draw(io, pads.nav, pads.users);
+        } else if (view_ == View::kReport) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                report_->Back();
+            }
+            if (view_ == View::kReport) report_->Draw(io, pads.nav, true);
         }
         if (request_box_) {
             // the box's own mouse, which the screens under it didn't get

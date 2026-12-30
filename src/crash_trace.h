@@ -3,6 +3,7 @@
 // See crash_trace.cpp (Windows) and crash_trace_posix.cpp (elsewhere).
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 namespace band3::crash_trace {
@@ -39,13 +40,17 @@ void WatchGuestFaults();
 // std::terminate), tells the player in a message box: where its report is
 // and, after a GPU hang with band3's native renderer, that renderer = emulated
 // may avoid it (crash_report.h's Notice), with a button that opens the folder
-// and one that opens a GitHub issue about it (issue_report.h's CrashUrl).
-// Once: it forgets the crash.
-void ShowLastCrashNotice();
+// and one that reports it. Once: it forgets the crash. The crashed run's ID when
+// the player picked Report, for the launcher's Report a Bug screen; else "".
+std::string ShowLastCrashNotice();
 
-// Opens `url` (an issue_report.h link) in the browser, and the logs folder
-// beside it, for the player to attach the crash report and the log.
-void OpenIssue(const std::string& url);
+// This run's ID, "20261006-100533-1234": when it started (UTC) and its process
+// ID, as its crash report's name has them. The log has it too (bug_report.h's
+// kRunLine), so the two can be matched.
+std::string RunId();
+
+// band3's logs folder, beside its executable.
+std::filesystem::path LogsFolder();
 
 // The adapter band3's Direct3D 12 device was made on, as the crash report
 // names it; "" before there's one, and elsewhere.

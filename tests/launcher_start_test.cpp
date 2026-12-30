@@ -324,6 +324,17 @@ TEST_CASE("--launcher, Shift and missing game data show it whatever show_launche
     CHECK(DecideLauncher(in).show);
 }
 
+TEST_CASE("reporting the last run's crash shows it, though never in a test run") {
+    StartInputs in;
+    in.show_launcher = false;
+    in.report_crash = true;
+    CHECK(DecideLauncher(in).show);
+    in.relaunched = true;
+    CHECK(DecideLauncher(in).show);
+    in.test_port = true;
+    CHECK_FALSE(DecideLauncher(in).show);
+}
+
 TEST_CASE("a test run shows it only with --launcher, and a relaunch only with --launcher") {
     StartInputs in;
     in.shift_held = true;

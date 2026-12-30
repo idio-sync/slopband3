@@ -140,3 +140,10 @@ TEST_CASE("an exception crash reads back from last_crash.txt") {
     REQUIRE(c);
     CHECK(c->kind == Kind::kException);
 }
+
+TEST_CASE("a run's ID is what its crash report is named by") {
+    CHECK(RunIdOf("C:\\band3\\logs\\crash-20261006-100533-1234.txt") == "20261006-100533-1234");
+    CHECK(RunIdOf("/home/sam/logs/" + ReportFileName({2026, 10, 6, 10, 5, 33}, 7)) == "20261006-100533-7");
+    CHECK(RunIdOf("band3_001.log") == "");
+    CHECK(RunIdOf("crash-1.dmp") == "");
+}

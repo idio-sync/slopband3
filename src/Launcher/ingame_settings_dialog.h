@@ -21,6 +21,7 @@
 #include "ui/online_overlay.h"
 #include "ui/pause_screen.h"
 #include "ui/profiles_screen.h"
+#include "ui/report_screen.h"
 #include "ui/rooms_screen.h"
 #include "ui/settings_screen.h"
 #include "ui/characters_screen.h"
@@ -173,6 +174,8 @@ private:
         kRooms,
         // the sign-in screen the game asked for, or the pause menu's Profiles
         kProfiles,
+        // Report a Bug, from the pause menu
+        kReport,
     };
     void SetView(View view);
 
@@ -243,6 +246,7 @@ private:
     std::unique_ptr<ui::CharactersScreen> characters_;
     std::unique_ptr<ui::PartyItemsScreen> party_items_;
     std::unique_ptr<ui::RoomsScreen> rooms_;
+    std::unique_ptr<ui::ReportScreen> report_;
     std::unique_ptr<ui::ProfilesScreen> profiles_;
     // the profiles were opened by the game's Sign In, not the pause menu
     bool profiles_from_game_ = false;

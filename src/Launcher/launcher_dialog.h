@@ -24,6 +24,7 @@
 #include "ui/party_items_screen.h"
 #include "ui/play_with_screen.h"
 #include "ui/ready_screen.h"
+#include "ui/report_screen.h"
 #include "ui/songs_screen.h"
 #include "ui/videos_screen.h"
 #include "ui/skin.h"
@@ -57,6 +58,9 @@ struct LauncherHost {
     std::function<void()> quit;
     // the drawer the RB3 textures are made with (ui/skin.h); null until there is one
     std::function<rex::ui::ImmediateDrawer*()> immediate_drawer;
+    // the crashed run the player asked to report (crash_trace::
+    // ShowLastCrashNotice): opens on Report a Bug; "" for none
+    std::string report_crash;
 };
 
 // The launcher: band3's screens before the game starts (Band3App::
@@ -119,6 +123,7 @@ private:
         kVideos,
         kCharacters,
         kPartyItems,
+        kReport,
     };
     void ShowHub();
     // shows a screen (Settings at `category`)
@@ -250,6 +255,7 @@ private:
     std::unique_ptr<ui::VideosScreen> videos_;
     std::unique_ptr<ui::CharactersScreen> characters_;
     std::unique_ptr<ui::PartyItemsScreen> party_items_;
+    std::unique_ptr<ui::ReportScreen> report_;
     std::unique_ptr<ui::WidgetGallery> gallery_;
     bool show_gallery_ = false;
 

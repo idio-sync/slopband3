@@ -13,11 +13,25 @@
   missing files in a way the launcher's checks don't cover. Copy the `.iso` or Games on Demand
   copy again, or extract the whole disc again if you play from a folder. If the copy is on
   another drive, check it's still connected.
-- **It crashes:** the next start says so and offers **Report on GitHub**. The `logs` folder
-  beside band3 has the log and the crash report; attach them. If it happened with a frozen or
-  wrong picture, try **Renderer** Emulated ([native renderer](native-renderer.md)).
-- **Anything else:** **Report a Bug** in the launcher or the [pause
-  menu](#pause-menu-and-in-game-settings) opens a GitHub issue with your build filled in.
+- **It crashes:** the next start says so and offers to [report it](#reporting-a-bug). If it
+  happened with a frozen or wrong picture, try **Renderer** Emulated
+  ([native renderer](native-renderer.md)).
+- **Anything else:** pick **Report a Bug** in the launcher or the [pause
+  menu](#pause-menu-and-in-game-settings).
+
+## Reporting a bug
+
+**Report a Bug** asks what happened and which time you played it was, then makes one file with
+what's needed to fix it. GitHub's form opens in your browser: drag the file into its **Log** box
+and press **Create**. You need a GitHub account, and nothing is sent until you press it.
+
+- The file is `band3-report-<time>.zip`, in the `logs` folder beside band3, which opens with it.
+  It has what you wrote, band3's log from that time, the crash report if it crashed, and the
+  settings you've changed (which you can leave out). The newest five are kept.
+- Reports are public. band3 takes out your profile names, Xbox IDs, network and email
+  addresses, passwords and keys, and your account's name in folder paths. **See what's in it**
+  makes the file and opens it, so you can look first. What you type is left as it is.
+- In the launcher it picks the last time you played, not the launcher's own log.
 
 ## Setting up the game
 
@@ -193,9 +207,8 @@ at its RhythmVerse tab when that's on), **Report a Bug** and **Quit Game**.
   game's menus nothing is paused, but the game reads no input while the menu is open.
 - **Instrument Lab** opens the [Instrument Lab](instruments.md#instrument-lab) (also both stick
   clicks and LB, held a second, or F6).
-- **Report a Bug**, here and in the launcher, opens a new GitHub issue in the browser with the
-  build, renderer and graphics card filled in, and opens the `logs` folder beside it. Nothing
-  is sent until you submit the issue.
+- **Report a Bug** is the launcher's too: see [Reporting a bug](#reporting-a-bug). The song stays
+  paused while you write.
 
 `bind_pause_menu` changes the Escape key. The stick-click chords need a controller connected as
 a player (instruments don't count, since their solo frets and pads send stick clicks too).

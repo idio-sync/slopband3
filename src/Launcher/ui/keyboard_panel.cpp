@@ -2,6 +2,7 @@
 #include <imgui_internal.h>
 #include <cmath>
 #include <string>
+#include <vector>
 #include <SDL3/SDL_misc.h>
 #include "src/Launcher/launcher_style.h"
 #include "src/steam_deck.h"
@@ -33,6 +34,24 @@ std::string Utf8(unsigned int c) {
 
 bool Continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
 
+constexpr float kKeyGap = 2, kEntryLine = 26;
+
+float KeyWidth(const OnScreenKeyboard& keyboard, const KeyboardPanel& look) {
+    return (look.width - kKeyGap * float(keyboard.Columns() - 1)) / float(keyboard.Columns());
+}
+
+float KeyHeight(const OnScreenKeyboard& keyboard, const KeyboardPanel& look) {
+    return look.key_height > 0 ? look.key_height : KeyWidth(keyboard, look);
+}
+
+float EntryHeight(const KeyboardPanel& look) { return 40 + float(look.lines - 1) * kEntryLine; }
+
+}
+
+float KeyboardPanelHeight(const OnScreenKeyboard& keyboard, const KeyboardPanel& look, int hint_lines) {
+    return (text::kPanelHeading + 4) + 22 + EntryHeight(look) + 12 +
+           float(keyboard.RowCount()) * (KeyHeight(keyboard, look) + kKeyGap) + 10 +
+           float(hint_lines) * text::kBodyLine;
 }
 
 OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnScreenKeyboard& keyboard,
@@ -48,7 +67,8 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
     y += 22;
 
     // the entry, its end in sight where the typing is
-    const ImVec2 emin = page.At(x, y), emax = page.At(x + width, y + 40);
+    const float entry_height = EntryHeight(look);
+    const ImVec2 emin = page.At(x, y), emax = page.At(x + width, y + entry_height);
     dl->AddRectFilled(emin, emax, IM_COL32(0, 0, 0, 140));
     dl->AddLine(emin, ImVec2(emax.x, emin.y), IM_COL32(255, 255, 255, 178), Px(2));
     dl->AddLine(ImVec2(emin.x, emax.y), emax, IM_COL32(255, 255, 255, 178), Px(2));
@@ -60,30 +80,39 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
         }
     }
     const TextStyle entry = kPlain(22);
+    float line_y = y + 9;
+    if (look.lines > 1) {
+        const std::vector<std::string> wrapped = WrapText(entry, shown, Px(width - 24));
+        const size_t first = wrapped.size() > size_t(look.lines) ? wrapped.size() - size_t(look.lines) : 0;
+        for (size_t i = first; i + 1 < wrapped.size(); i++) {
+            PaintText(dl, page.At(x + 10, line_y), entry, color::kText, wrapped[i]);
+            line_y += kEntryLine;
+        }
+        shown = wrapped.empty() ? std::string() : wrapped.back();
+    }
     while (!shown.empty() && TextWidth(entry, shown) > Px(width - 24)) {
         size_t cut = 1;
         while (cut < shown.size() && Continuation(shown[cut])) cut++;
         shown.erase(0, cut);
     }
-    const float tw = PaintText(dl, page.At(x + 10, y + 9), entry, color::kText, shown);
+    const float tw = PaintText(dl, page.At(x + 10, line_y), entry, color::kText, shown);
     if (std::fmod(NowSeconds(), 1.0) < 0.6) {
-        const ImVec2 c = page.At(x + 12, y + 9);
+        const ImVec2 c = page.At(x + 12, line_y);
         dl->AddRectFilled(ImVec2(c.x + tw, c.y), ImVec2(c.x + tw + Px(2), c.y + Px(22)), color::kYellow);
     }
-    y += 52;
+    y += entry_height + 12;
 
     // the keys
     OnScreenKeyboard::Result result = OnScreenKeyboard::Result::kNone;
-    const float gap = 2;
-    const int columns = keyboard.Columns();
-    const float key = (width - gap * float(columns - 1)) / float(columns);
+    const float gap = kKeyGap;
+    const float key = KeyWidth(keyboard, look), key_height = KeyHeight(keyboard, look);
     const bool moved = io.MouseDelta.x != 0 || io.MouseDelta.y != 0;
     for (int i = 0; i < keyboard.KeyCount(); i++) {
         const OnScreenKeyboard::KeyInfo k = keyboard.Key(i);
         const float kx = x + float(k.column) * (key + gap);
-        const float ky = y + float(k.row) * (key + gap);
+        const float ky = y + float(k.row) * (key_height + gap);
         const ImVec2 min = page.At(kx, ky);
-        const ImVec2 max = page.At(kx + key * float(k.span) + gap * float(k.span - 1), ky + key);
+        const ImVec2 max = page.At(kx + key * float(k.span) + gap * float(k.span - 1), ky + key_height);
         const bool selected = i == keyboard.Selected();
         if (selected) {
             DrawHighlight(dl, min, max, skin, Px(3));
@@ -105,7 +134,7 @@ OnScreenKeyboard::Result DrawKeyboardPanel(ImDrawList* dl, const Page& page, OnS
             if (clicks && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) result = keyboard.Press(i);
         }
     }
-    y += float(keyboard.RowCount()) * (key + gap) + 10;
+    y += float(keyboard.RowCount()) * (key_height + gap) + 10;
     for (const std::string& line : WrapText(kPlain(text::kBody), look.hint, Px(width))) {
         PaintText(dl, page.At(x, y), kPlain(text::kBody), color::kMuted, line);
         y += text::kBodyLine;

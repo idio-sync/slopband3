@@ -45,10 +45,8 @@
 #include <rex/logging/logger.h>
 #include "src/sdk_compat/kernel.h"
 
-#include "src/Net/update_check.h"
 #include "src/build_tag.h"
 #include "src/crash_report.h"
-#include "src/issue_report.h"
 #include "src/process_info.h"
 #include "src/settings.h"
 
@@ -96,19 +94,6 @@ unsigned ThreadId() {
 
 FILE* Open(const std::filesystem::path& path, const char* mode) {
     return std::fopen(path.c_str(), mode);
-}
-
-// a report's text, for its issue: the start of it, which is all a link holds
-std::string ReadReport(const std::filesystem::path& path) {
-    std::string text;
-    FILE* f = Open(path, "rb");
-    if (!f) return text;
-    char buf[4096];
-    for (size_t n; text.size() < 64 * 1024 && (n = std::fread(buf, 1, sizeof(buf), f)) > 0;) {
-        text.append(buf, n);
-    }
-    std::fclose(f);
-    return text;
 }
 
 #ifdef __APPLE__
@@ -480,10 +465,10 @@ void RunCrashTest() {
                 "stack-overflow)");
 }
 
-void ShowLastCrashNotice() {
+std::string ShowLastCrashNotice() {
     const auto marker = g_report.folder / "last_crash.txt";
     FILE* f = Open(marker, "rb");
-    if (!f) return;
+    if (!f) return {};
     std::string text;
     char buf[4096];
     for (size_t n; (n = std::fread(buf, 1, sizeof(buf), f)) > 0;) text.append(buf, n);
@@ -492,7 +477,7 @@ void ShowLastCrashNotice() {
     std::error_code ec;
     std::filesystem::remove(marker, ec);
     const auto crash = band3::crash_report::ParseLastCrash(text);
-    if (!crash) return;
+    if (!crash) return {};
     REXLOG_WARN("The last run crashed; its report: {}", crash->report);
     const std::string notice = band3::crash_report::Notice(*crash);
     // SDL's message box needs no SDL_Init or window
@@ -500,30 +485,23 @@ void ShowLastCrashNotice() {
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0,
          "OK"},
         {0, 1, "Open folder"},
-        {0, 2, "Report on GitHub"},
+        {0, 2, "Report"},
     };
     const SDL_MessageBoxData box{SDL_MESSAGEBOX_WARNING, nullptr, "band3", notice.c_str(),
                                  SDL_arraysize(buttons), buttons, nullptr};
     int chosen = 0;
-    if (!SDL_ShowMessageBox(&box, &chosen)) return;
+    if (!SDL_ShowMessageBox(&box, &chosen)) return {};
     if (chosen == 1) {
         SDL_OpenURL(("file://" + g_report.folder.string()).c_str());
-    } else if (chosen == 2) {
-        OpenIssue(band3::issue_report::CrashUrl(band3::issue_report::RepoOr(band3::update::Repo()),
-                                                *crash, ReadReport(crash->report)));
     }
+    return chosen == 2 ? band3::crash_report::RunIdOf(crash->report) : std::string();
 }
 
-void OpenIssue(const std::string& url) {
-    REXLOG_INFO("Opening a GitHub issue: {}", url);
-    if (!g_report.folder.empty()) {
-        std::error_code ec;
-        std::filesystem::create_directories(g_report.folder, ec);
-        SDL_OpenURL(("file://" + g_report.folder.string()).c_str());
-    }
-    // after the folder, so the browser comes up in front of it
-    SDL_OpenURL(url.c_str());
+std::string RunId() {
+    return band3::crash_report::RunIdOf(g_report.path.filename().string());
 }
+
+std::filesystem::path LogsFolder() { return g_report.folder; }
 
 std::string GpuName() { return {}; }
 

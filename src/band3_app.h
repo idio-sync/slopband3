@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <rex/app/title_app.h>
 #include <rex/logging/logger.h>
@@ -31,6 +32,7 @@
 #include "generated/band3_init.h"
 
 #include "app_quit.h"
+#include "bug_report.h"
 #include "build_tag.h"
 #include "close_guard.h"
 #include "config.h"
@@ -253,6 +255,8 @@ class Band3App : public rex::app::TitleApp {
     // band3's first line, so any log says which build wrote it
     REXLOG_INFO("band3 build {} (rexglue 0.16.1 port; graphics driver {})", band3::BuildTag(),
                 rex::cvar::GetFlagByName("gpu.driver"));
+    // and this one which run it was, for a bug report to find it by
+    REXLOG_INFO("{}{}", band3::bug_report::kRunLine, band3::crash_trace::RunId());
     for (const std::string& line : held_option_lines_) REXLOG_WARN("{}", line);
     // a relaunch (rb3e_relaunch_game) starts before the last run has closed
     band3::relaunch::WaitForPrevious();
@@ -275,7 +279,7 @@ class Band3App : public rex::app::TitleApp {
 #ifdef _WIN32
     if (REXCVAR_GET(dred)) band3::crash_trace::EnableDred();
 #endif
-    if (REXCVAR_GET(test_port) == 0) band3::crash_trace::ShowLastCrashNotice();
+    if (REXCVAR_GET(test_port) == 0) report_crash_ = band3::crash_trace::ShowLastCrashNotice();
 
     band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
     band3::SetUserDataRoot(band3::sdk::UserRoot());
@@ -373,6 +377,7 @@ class Band3App : public rex::app::TitleApp {
 
   // the title is loaded and its main thread not started yet
   rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
+    REXLOG_INFO("{}", band3::bug_report::kGameLine);
     const std::filesystem::path user_data = band3::sdk::UserRoot();
     // the guest memory's /dev/shm file unlinked now it's mapped
     band3::guest_memory_file::Release();
@@ -525,6 +530,7 @@ class Band3App : public rex::app::TitleApp {
         .shift_held = band3::launcher::ShiftHeld(),
         .show_launcher = REXCVAR_GET(show_launcher),
         .update_unfinished = band3::update::SwapUnfinished(band3::update::InstallFolder()),
+        .report_crash = !report_crash_.empty(),
     });
     // cleared, so no later save keeps it
     if (REXCVAR_GET(launcher) && !rex::cvar::SetFlagByName("launcher", "false")) {
@@ -553,6 +559,7 @@ class Band3App : public rex::app::TitleApp {
             .start_game = [this](bool restart) { StartFromLauncher(restart); },
             .quit = [] { rex::app::RequestShutdown(0); },
             .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
+            .report_crash = std::exchange(report_crash_, {}),
         });
     ingame_ui_->SetHidden(true);
     // While the launcher is up band3 applies the window mode over the SDK, which
@@ -707,6 +714,8 @@ class Band3App : public rex::app::TitleApp {
   std::unique_ptr<rex::ui::WindowedAppContext> app_context_;
   // what OnConfigure did with the held-back v0.10 options, for OnInit's log
   std::vector<std::string> held_option_lines_;
+  // the crashed run the player asked to report, for the launcher; "" for none
+  std::string report_crash_;
   std::unique_ptr<band3::ui::DialogHost> dialog_host_;
   std::unique_ptr<band3::InGameUI> ingame_ui_;
   // the launcher while it's up, before the title starts (src/Launcher/)

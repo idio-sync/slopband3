@@ -24,15 +24,14 @@
 #include "src/Net/update_startup.h"
 #include "src/Video/video_jobs.h"
 #include "src/build_tag.h"
-#include "src/crash_trace.h"
 #include "src/game_writes.h"
-#include "src/issue_report.h"
 #include "src/paths.h"
 #include "src/settings.h"
 #include "config_file.h"
 #include "game_search.h"
 #include "key_names.h"
 #include "launcher_start.h"
+#include "bug_report_host.h"
 #include "launcher_style.h"
 #include "setup_facts.h"
 #include "ui/screen_kit.h"
@@ -311,6 +310,9 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .back_label = [this] { return BackLabel(View::kPartyItems); },
                     .play = [this] { Play(); },
                 });
+    report_ = std::make_unique<ui::ReportScreen>(
+        *skin_, MakeReportHost(bug_report::Opened::kLauncher, "launcher", [this] { Back(View::kReport); },
+                               [this] { return BackLabel(View::kReport); }));
     gallery_ = std::make_unique<ui::WidgetGallery>(*skin_);
     // 1 for the gallery, plain for it in the look drawn without the game's textures,
     // simple for it in the Simple look
@@ -349,9 +351,15 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
     }
     ApplyVersionSettings();
     // nothing to play yet: setup, unless a box has something to say first
-    const bool set_up = !problem && !notice && !install_broken_ && !show_gallery_ && !screen_->GameData(true).ok;
+    const bool report = !host_.report_crash.empty();
+    const bool set_up =
+        !problem && !notice && !install_broken_ && !show_gallery_ && !report && !screen_->GameData(true).ok;
     // asked about only with no box up already
-    StartUpdateCheck(!problem && !notice && !set_up);
+    StartUpdateCheck(!problem && !notice && !set_up && !report);
+    if (report) {
+        ask_updates_later_ = true;
+        Open(View::kReport);
+    }
     if (set_up) {
         ask_updates_later_ = true;
         SetUp();
@@ -635,6 +643,7 @@ void LauncherDialog::Show(View view, std::optional<Category> category) {
     case View::kVideos: videos_->Show(); break;
     case View::kCharacters: characters_->Show(); break;
     case View::kPartyItems: party_items_->Show(); break;
+    case View::kReport: report_->Show(std::exchange(host_.report_crash, {})); break;
     }
     view_ = view;
 }
@@ -665,6 +674,8 @@ std::string LauncherDialog::BackLabel(View from) const {
     case View::kPlayWith: return "Back to your controls";
     case View::kReady:
     case View::kSongs: return "Back";
+    // nothing opens from it
+    case View::kReport:
     case View::kHub: break;
     }
     return "Back to menu";
@@ -683,10 +694,7 @@ void LauncherDialog::Pick(ui::HubItem item) {
     case ui::HubItem::kOpenReleasePage: update::OpenPage(); break;
     case ui::HubItem::kUpdateNow: UpdateNow(); break;
     case ui::HubItem::kReportBug:
-        // no GPU yet: the game makes its device
-        crash_trace::OpenIssue(issue_report::BugUrl(
-            issue_report::RepoOr(update::Repo()),
-            {.build = BuildTag(), .renderer = model_.Value("renderer"), .where = "launcher"}));
+        Open(View::kReport);
         break;
     case ui::HubItem::kQuit: Quit(); break;
     }
@@ -952,6 +960,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kVideos: videos_->Draw(io, pads, false); break;
             case View::kCharacters: characters_->Draw(io, pads, false); break;
             case View::kPartyItems: party_items_->Draw(io, pads, false); break;
+            case View::kReport: report_->Draw(io, pads, false); break;
             }
         } else {
             // nothing of the launcher's records once Play is pressed: the

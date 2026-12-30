@@ -18,7 +18,14 @@ struct KeyboardPanel {
     bool secret = false;
     // where it goes, in layout pixels
     float x = 0, y = 0, width = 0;
+    // how many lines of the entry show, its last ones; one scrolls sideways
+    int lines = 1;
+    // 0: as tall as they're wide
+    float key_height = 0;
 };
+
+// how tall it is with `hint_lines` lines of hint, in layout pixels
+float KeyboardPanelHeight(const OnScreenKeyboard& keyboard, const KeyboardPanel& look, int hint_lines);
 
 // draws it; a key the mouse clicked is pressed (`clicks`: the mouse may
 // press keys this frame). Returns what pressing it did.

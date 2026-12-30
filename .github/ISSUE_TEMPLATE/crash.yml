@@ -1,12 +1,12 @@
 name: Crash
-description: band3 closed unexpectedly. The crash notice's "Report on GitHub" button fills in most of this.
+description: band3 closed unexpectedly. The crash notice's "Report" button fills in most of this and makes the file to attach.
 title: "Crash: "
 labels: ["crash"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting this. If you came from band3's crash notice, the details below are already filled in and band3 opened its `logs` folder for you.
+        Thanks for reporting this. If you came from band3, the details below are already filled in and the folder with the file to attach is open.
   - type: textarea
     id: what-happened
     attributes:
@@ -27,7 +27,9 @@ body:
     attributes:
       label: Crash report and log
       description: |
-        In band3's `logs` folder, select the crash report (`crash-….txt`, plus the `.dmp` file with the same name if there is one) and the newest `band3_….log`. Right-click them, choose **Send to > Compressed (zipped) folder**, and drag the zip here.
-      placeholder: Drag the zip here.
+        Drag in the `band3-report-….zip` that band3 made. It's in the `logs` folder beside band3, which band3 opened for you, and has your profile names, network addresses and passwords taken out.
+
+        Without one: in the `logs` folder, select the crash report (`crash-….txt`) and the `band3_….log` from the same time. If you've started band3 again since, that's not the newest. Zip them (Windows: right-click > **Compress to ZIP file** or **Send to > Compressed (zipped) folder**; Linux: right-click > **Compress**) and drag the zip here. Files you attach yourself still have those details in them, and anyone can see them.
+      placeholder: Drag band3-report-….zip here.
     validations:
       required: false

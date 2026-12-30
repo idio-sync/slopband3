@@ -39,6 +39,14 @@ inline std::string ReportFileName(const Utc& started, uint32_t pid) {
     return out;
 }
 
+// a run's ID, from its report's name: "20261006-100533-1234"; "" for another file's
+inline std::string RunIdOf(std::string_view report) {
+    const size_t slash = report.find_last_of("\\/");
+    if (slash != std::string_view::npos) report.remove_prefix(slash + 1);
+    if (!report.starts_with("crash-") || !report.ends_with(".txt")) return {};
+    return std::string(report.substr(6, report.size() - 10));
+}
+
 // which binary wrote a report, as its header says it: band3.exe's link time
 // stamp, which band3.map's "Timestamp is" gives too
 inline std::string PeExeId(uint32_t timestamp) {
@@ -190,7 +198,7 @@ inline std::string Notice(const LastCrash& c) {
     std::string text = "band3 closed unexpectedly the last time it ran";
     if (!c.build.empty()) text += " (build " + c.build + ")";
     text += ".\n\nWhat happened is written in:\n" + c.report +
-            "\n\nIf you report the problem, please include that file and the log beside it.";
+            "\n\nReport gathers what's needed to fix it into one file, and shows you where to send it.";
     if (c.kind == Kind::kGpuHang && c.renderer != "emulated") {
         text += "\n\nThe graphics card stopped responding";
         if (!c.renderer.empty()) text += " with renderer = " + c.renderer;

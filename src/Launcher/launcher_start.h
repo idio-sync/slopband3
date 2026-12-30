@@ -24,6 +24,8 @@ struct StartInputs {
     // update it records (update::SwapUnfinished): band3's files may be half
     // swapped, so the hub says what to do and Play is refused
     bool update_unfinished = false;
+    // the player picked Report in the notice about the last run's crash
+    bool report_crash = false;
 };
 
 struct StartDecision {
