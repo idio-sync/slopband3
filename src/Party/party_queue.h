@@ -31,7 +31,7 @@ inline constexpr uint8_t kAllParts = 0x7F;
 // the lead and both harmonies share the band's one vocals spot
 constexpr bool IsVocals(Part part) { return part >= Part::kVocals; }
 
-// what a player means to play on, for everyone to see; the game asks them itself
+// what a player means to play on; kNoDifficulty leaves the game to ask them
 inline constexpr int kNoDifficulty = -1;
 // "easy", "medium", "hard", "expert"; empty for kNoDifficulty
 std::string_view DifficultyName(int difficulty);

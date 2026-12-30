@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <vector>
 #include "autopilot.h"
+#include "band_picks.h"
 #include "party_band.h"
 #include "menu_lock.h"
 #include "party_queue.h"
@@ -104,6 +105,12 @@ public:
     bool HasCatalog() const { return !catalog_.empty(); }
     // GET /party/songs, made once for each catalog
     std::shared_ptr<const std::string> CatalogJson() const { return catalog_json_; }
+    // the guests on the song playing, or the one being started
+    BandNames Names() const;
+    // what the players choosing parts for the song being started signed up for
+    BandPicks Picks() const;
+    // how many songs have been started from the queue
+    int Starts() const { return starts_; }
 
     // POST /party/api: `body` as sent, from the address `client`. Always JSON:
     // {"ok":true,...} or {"ok":false,"error":"..."}, and the state either way.
@@ -180,6 +187,8 @@ private:
     std::map<std::string, Misses> misses_;  // wrong PINs by address
 
     int starting_ = 0;  // the entry the autopilot is starting, or last did
+    int starts_ = 0;
+    PadGuests pad_guests_{};
     bool was_in_song_ = false;
     std::string last_screen_;
     std::string named_screen_;  // the last with a name: there's none between two

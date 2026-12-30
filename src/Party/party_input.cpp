@@ -36,7 +36,7 @@ Shared& State() {
     return shared;
 }
 
-LockRules Rules() {
+LockRules CurrentRules() {
     return {g_lock.load(std::memory_order_relaxed), g_join.load(std::memory_order_relaxed),
             g_pick.load(std::memory_order_relaxed), g_pause.load(std::memory_order_relaxed),
             g_queue_screen.load(std::memory_order_relaxed)};
@@ -66,7 +66,7 @@ std::array<bool, Remote::kPlayers> ConnectedPads() {
 
 void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
     if (user >= Remote::kPlayers) return;
-    const LockRules rules = Rules();
+    const LockRules rules = CurrentRules();
     Where where = Where::kMenus;
     BandPlace place;
     bool hidden = false;
@@ -114,7 +114,7 @@ void OnPadRead(uint32_t user, rex::input::X_INPUT_STATE* state, uint8_t* base) {
 }
 
 void FilterPad(uint32_t user, rex::input::X_INPUT_STATE& state) {
-    const LockRules rules = Rules();
+    const LockRules rules = CurrentRules();
     if (!rules.lock) return;
     input::StoreGamepad(
         Filter(input::LoadGamepad(state.gamepad), g_where.load(std::memory_order_relaxed), rules, PlaceOf(user)),

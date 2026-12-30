@@ -154,6 +154,7 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
     }
     queue_screen_.reset();
     starting_ = entry;
+    starts_++;
     auto_done_ = true;
     auto_running_ = false;
     pilot_.Start(e->song.shortname, now);
@@ -453,6 +454,28 @@ int Party::Up() const {
     return order.empty() ? 0 : order.front();
 }
 
+BandNames Party::Names() const {
+    BandNames names;
+    const Entry* entry = queue_.Current() ? &*queue_.Current() : nullptr;
+    // back at the song list with it not being started, it was called off
+    if (!entry && (pilot_.Busy() || named_screen_ != "song_select_screen")) entry = queue_.Get(starting_);
+    if (!entry) return names;
+    for (size_t i = 0; i < kParts; i++) {
+        const Guest* g = queue_.Find(entry->slots[i].guest);
+        if (!g) continue;
+        // the lead and the harmonies are one player to the game
+        std::string& name = names[std::min(i, names.size() - 1)];
+        name += (name.empty() ? "" : ", ") + g->name;
+    }
+    return names;
+}
+
+BandPicks Party::Picks() const {
+    const Entry* entry = queue_.Get(starting_);
+    if (!entry || was_in_song_ || game_.screen != "part_difficulty_screen") return {};
+    return PickParts(*entry, game_.band, pad_guests_);
+}
+
 void Party::Follow(int64_t unix_now, Clock::time_point now) {
     const bool results = Autopilot::AfterSong(game_.screen);
     if (!game_.screen.empty()) named_screen_ = game_.screen;
@@ -494,6 +517,7 @@ void Party::Follow(int64_t unix_now, Clock::time_point now) {
         last_screen_ = game_.screen;
     }
 
+    if (in_song && queue_.Current()) NotePadGuests(*queue_.Current(), game_.band, pad_guests_);
     if (in_song) results_since_.reset();
     else if (results && !results_since_) results_since_ = now;
     AutoStart(in_song, results || game_.screen == "song_select_screen", now);
@@ -637,6 +661,7 @@ ScreenInfo Party::Screen(Clock::time_point now) const {
                           (e.slots[4].guest || e.slots[5].guest || e.slots[6].guest ? 1 : 0);
         if (band >= queue_.rules.max_players) song.free.clear();
         song.wait_s = wait_s;
+        song.shortname = e.song.shortname;
         wait_s += (e.song.length_ms > 0 ? e.song.length_ms / 1000 : kUnknownS) + kBetweenS;
         out.next.push_back(std::move(song));
     }

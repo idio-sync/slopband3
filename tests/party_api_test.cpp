@@ -546,6 +546,7 @@ TEST_CASE("The board says when the songs start") {
     CHECK(*info.starts_s <= 16);
     // each song before it (200 s), and the minute between two
     REQUIRE(info.next.size() == 3);
+    CHECK(info.next[0].shortname == "one");
     CHECK(info.next[1].wait_s == *info.starts_s + 260);
     CHECK(info.next[2].wait_s == *info.starts_s + 520);
     r.Tick(15500);
@@ -559,6 +560,55 @@ TEST_CASE("The board says when the songs start") {
     off.Guest(off.Join("Bo"), "add", ",\"song\":\"one\"");
     off.Tick();
     CHECK_FALSE(off.party.Screen(off.now).starts_s);
+}
+
+TEST_CASE("The band has the names of the guests on the song") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]");
+    r.Guest(bo, "add", ",\"song\":\"two\",\"parts\":[\"vocals\"]");
+    const auto entry = [&](size_t i) {
+        return std::to_string(int(r.Raw("{\"do\":\"state\"}")["state"]["queue"].Items()[i]["id"].Number()));
+    };
+    const std::string two = entry(1);
+    r.Guest(ann, "signup", ",\"entry\":" + two + ",\"part\":\"harm2\"");
+    r.Tick();
+    // nobody's on a song that's only waiting
+    CHECK(r.party.Names() == BandNames{});
+    r.Host("start", ",\"entry\":" + two);
+    r.Go("part_difficulty_screen");
+    CHECK(r.party.Names() == BandNames{"", "", "", "", "Bo, Ann"});
+    // backed out of
+    r.Go("song_select_screen");
+    r.Host("stop");
+    CHECK(r.party.Names() == BandNames{});
+    // picked by hand, from the song's start to the end of its results
+    r.Play("one");
+    CHECK(r.party.Names() == BandNames{"Ann", "", "", "", ""});
+    r.Go("coop_endgame_screen");
+    CHECK(r.party.Names() == BandNames{"Ann", "", "", "", ""});
+    r.Go("song_select_screen");
+    CHECK(r.party.Names() == BandNames{});
+}
+
+TEST_CASE("The players of a song started from the queue get what they signed up for") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    r.Guest(ann, "add", R"(,"song":"one","parts":["guitar"],"difficulty":{"guitar":"hard"})");
+    r.view.band[0].place.known = r.view.band[0].place.joined = true;
+    r.view.band[0].controller = 1;
+    r.Tick();
+    CHECK(r.party.Picks() == BandPicks{});
+    const int starts = r.party.Starts();
+    r.Host("start", ",\"entry\":0");
+    CHECK(r.party.Starts() == starts + 1);
+    CHECK(r.party.Picks() == BandPicks{});
+    r.Go("part_difficulty_screen");
+    CHECK(r.party.Picks()[0] == BandPick{Part::kGuitar, false, 2});
+    r.Play("one");
+    CHECK(r.party.Picks() == BandPicks{});
 }
 
 TEST_CASE("The next players are told as a song ends") {

@@ -204,6 +204,8 @@ band and what each player's overshell panel is asking, once a frame, so the filt
 player. It also takes players out (`OvershellSlot::RemoveUser`), and answers
 `Game::OvershellSetPaused` with no while the only panels asking are those of players who aren't in
 the song yet. No Fail is `MetaPerformer::IsNoFailActive`'s answer, in `head_to_head.cpp`'s hook.
+The queue screen's preview is the game's own `SongPreview`, given the next song
+(`src/Hooks/queue_preview.cpp`), with the final mix low-passed (`src/Audio/mix_low_pass.h`).
 
 | Request | Answer |
 |---|---|

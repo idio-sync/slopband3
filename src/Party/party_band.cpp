@@ -5,9 +5,17 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <mutex>
+#include <optional>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
+#include <string>
+#include <utility>
 #include "generated/band3_init.h"
+#include "band_picks.h"
 #include "src/Game/Script.h"
+#include "src/Hooks/head_to_head.h"
 #include "src/notices.h"
 
 // Joining a song under way is the game's own: Start opens the player's
@@ -27,7 +35,11 @@ REX_EXTERN(BandUserMgr__GetUserFromSlot);
 REX_EXTERN(BandUserMgr__GetUserFromPad);
 REX_EXTERN(OvershellSlot__GetUser);
 REX_EXTERN(OvershellSlot__RemoveUser);
+REX_EXTERN(OvershellSlot__SelectPartImpl);
+REX_EXTERN(OvershellSlot__SelectDifficulty);
+REX_EXTERN(OvershellPanel__CanGuitarPlayKeys);
 extern "C" void __imp__Game__OvershellSetPaused(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__LocalUser__UserName_825238B0(PPCContext& ctx, uint8_t* base);
 
 namespace band3::party_queue {
 
@@ -41,11 +53,22 @@ constexpr int kSlots = 4;
 constexpr uint32_t kLocalBandUser_BandUser = 0x6C;
 constexpr uint32_t kBandUser_TrackType = 16;
 constexpr uint32_t kBandUser_ControllerType = 20;
+constexpr uint32_t kBandUser_PreferredScoreType = 28;
 constexpr uint32_t kBandUser_OvershellState = 32;
 constexpr uint32_t kBandUser_Player = 0x8C;  // Player*, once they've a highway
 
 constexpr uint32_t kState_JoinedDefault = 5;
+constexpr uint32_t kState_ChoosePart = 10;
+constexpr uint32_t kState_ChoosePartWait = 11;  // for the others' parts to settle
 constexpr uint32_t kState_ChooseDiff = 12;
+constexpr uint32_t kState_ChooseDiffConfirm = 40;
+
+constexpr uint32_t kOvershellSlot_Panel = 52;
+
+constexpr uint32_t kTrackDrums = 0, kTrackGuitar = 1, kTrackBass = 2, kTrackVocals = 3, kTrackKeys = 4,
+                   kTrackProKeys = 5;
+constexpr uint32_t kScoreProDrums = 6;
+constexpr uint32_t kControllerGuitar = 1, kControllerMic = 2, kControllerKeys = 3;
 
 // done choosing, on the parts screen or on the way into a song
 bool Ready(uint32_t state) { return state == 14 || state == 15; }  // ReadyToPlay, ReadyToPlayWait
@@ -54,13 +77,13 @@ bool Ready(uint32_t state) { return state == 14 || state == 15; }  // ReadyToPla
 // meant to answer. Not the ready ones: a song's players may still be in them.
 bool Choosing(uint32_t state) {
     switch (state) {
-        case 10:  // ChoosePart
-        case 11:  // ChoosePartWait
+        case kState_ChoosePart:
+        case kState_ChoosePartWait:
         case kState_ChooseDiff:
         case 31:  // ChooseProfile
         case 37:  // OptionsDrumInSongSettings (which cymbals there are)
         case 38:  // OptionsDrumMessage
-        case 40:  // ChooseDiffConfirm
+        case kState_ChooseDiffConfirm:
         case 55:  // FirstTimeRG
         case 56:  // SecondTimeRG
         case 68:  // ChoosePartDenial
@@ -84,6 +107,9 @@ int PanelTop(uint32_t state) {
 struct Shared {
     std::mutex mutex;
     std::array<BandMember, kPads> band{};
+    BandNames names;
+    BandPicks picks;
+    int start = 0;  // SetBandPicks'
 };
 Shared& State() {
     static Shared shared;
@@ -125,26 +151,131 @@ void Say(const std::string& title, const std::string& line) {
     notices::Post(std::move(notice));
 }
 
+// the OvershellSlot a player is in; 0 for none
+uint32_t SlotOf(const PPCContext& ctx, uint8_t* base, uint32_t user) {
+    for (const uint32_t slot : g_slots) {
+        if (!slot) continue;
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = slot;
+        OvershellSlot__GetUser(call, base);
+        if (call.r3.u32 == user) return slot;
+    }
+    return 0;
+}
+
 void Leave(const PPCContext& ctx, uint8_t* base, uint32_t user, uint32_t pad, int members) {
     const std::string who = "Player " + std::to_string(pad + 1);
     if (members <= 1) {
         Say(who + " is the only one in the band", "Someone else has to join first");
         return;
     }
-    for (const uint32_t slot : g_slots) {
-        if (!slot) continue;
-        PPCContext call = CallContext(ctx);
-        call.r3.u64 = slot;
-        OvershellSlot__GetUser(call, base);
-        if (call.r3.u32 != user) continue;
-        REXLOG_INFO("Party queue: {} leaves the band", who);
-        call = CallContext(ctx);
-        call.r3.u64 = slot;
-        OvershellSlot__RemoveUser(call, base);
-        Say(who + " dropped out", "Press Start to join again");
+    const uint32_t slot = SlotOf(ctx, base, user);
+    if (!slot) {
+        REXLOG_WARN("Party queue: no slot of the band has {} to take out", who);
         return;
     }
-    REXLOG_WARN("Party queue: no slot of the band has {} to take out", who);
+    REXLOG_INFO("Party queue: {} leaves the band", who);
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = slot;
+    OvershellSlot__RemoveUser(call, base);
+    Say(who + " dropped out", "Press Start to join again");
+}
+
+// the choices made for each player from what they signed up for (game thread)
+struct Chosen {
+    std::optional<BandPick> pick;  // once their part is chosen, this song
+    bool difficulty = false;       // that has been, or was left to them
+    uint32_t state = 0;            // their panel's, and since when
+    std::chrono::steady_clock::time_point since{};
+    bool pro_drums = false, pro_keys = false;  // how they last played those
+};
+
+// what OvershellSlot's part list calls for a pick; false if it wouldn't offer it
+bool ChoosePart(const PPCContext& ctx, uint8_t* base, uint32_t slot, uint32_t controller, const BandPick& pick,
+                const Chosen& last) {
+    uint32_t track = kTrackGuitar;
+    switch (pick.part) {
+        case Part::kBass: track = kTrackBass; break;
+        case Part::kDrums: track = kTrackDrums; break;
+        case Part::kVocals: track = kTrackVocals; break;
+        case Part::kKeys: track = controller == kControllerKeys && last.pro_keys ? kTrackProKeys : kTrackKeys; break;
+        default: break;
+    }
+    PPCContext call = CallContext(ctx);
+    // Deluxe's lists offer both of these to anyone
+    if (!head_to_head::DeluxeLists(call, base)) {
+        if (track == kTrackVocals && controller != kControllerMic) return false;
+        if (track == kTrackKeys && controller == kControllerGuitar) {
+            call = CallContext(ctx);
+            call.r3.u64 = REX_LOAD_U32(slot + kOvershellSlot_Panel);
+            OvershellPanel__CanGuitarPlayKeys(call, base);
+            if (!(call.r3.u32 & 0xFF)) return false;
+        }
+    }
+    call = CallContext(ctx);
+    call.r3.u64 = slot;
+    call.r4.u64 = track;
+    call.r5.u64 = pick.harmonies;
+    call.r6.u64 = track == kTrackDrums && last.pro_drums;
+    OvershellSlot__SelectPartImpl(call, base);
+    return true;
+}
+
+// Answers the players' part and difficulty panels with what they signed up for.
+void Choose(const PPCContext& ctx, uint8_t* base, const std::array<uint32_t, kPads>& users) {
+    using Clock = std::chrono::steady_clock;
+    // a panel still sliding in isn't ready for a choice
+    constexpr auto kSettle = std::chrono::milliseconds(400);
+    static std::array<Chosen, kPads> all;
+    static int started = 0;
+    BandPicks picks;
+    int start;
+    {
+        std::lock_guard lock(State().mutex);
+        picks = State().picks;
+        start = State().start;
+    }
+    if (start != started) {
+        started = start;
+        for (Chosen& c : all) {
+            c.pick.reset();
+            c.difficulty = false;
+        }
+    }
+    const auto now = Clock::now();
+    for (uint32_t pad = 0; pad < kPads; pad++) {
+        const uint32_t user = users[pad];
+        if (!user) continue;
+        Chosen& c = all[pad];
+        const uint32_t track = REX_LOAD_U32(user + kBandUser_TrackType);
+        if (REX_LOAD_U32(user + kBandUser_Player)) {
+            if (track == kTrackDrums) c.pro_drums = REX_LOAD_U32(user + kBandUser_PreferredScoreType) == kScoreProDrums;
+            if (track == kTrackKeys || track == kTrackProKeys) c.pro_keys = track == kTrackProKeys;
+        }
+        const uint32_t state = REX_LOAD_U32(user + kBandUser_OvershellState);
+        if (state != c.state) {
+            c.state = state;
+            c.since = now;
+        }
+        const bool part = state == kState_ChoosePart && !c.pick && picks[pad];
+        const bool difficulty = state == kState_ChooseDiff && c.pick && !c.difficulty;
+        if ((!part && !difficulty) || now - c.since < kSettle) continue;
+        const uint32_t slot = SlotOf(ctx, base, user);
+        if (!slot) continue;
+        if (part) {
+            c.pick = picks[pad];
+            const bool offered = ChoosePart(ctx, base, slot, REX_LOAD_U32(user + kBandUser_ControllerType), *c.pick, c);
+            REXLOG_INFO("Party queue: player {} {} {}", pad + 1, offered ? "plays" : "can't play", PartName(c.pick->part));
+            continue;
+        }
+        c.difficulty = true;
+        // not for another part, chosen after going back
+        if (c.pick->difficulty == kNoDifficulty || PartOfTrack(static_cast<int>(track)) != c.pick->part) continue;
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = slot;
+        call.r4.u64 = static_cast<uint32_t>(c.pick->difficulty);
+        OvershellSlot__SelectDifficulty(call, base);
+    }
 }
 
 // the song's panels that are asking are all a newcomer's, and someone's playing
@@ -178,7 +309,70 @@ void HideSongList(PPCContext& ctx, uint8_t* base) {
     RunScriptInMainDir(ctx, base, hide ? "{song_select_panel set_showing FALSE}" : "{song_select_panel set_showing TRUE}");
 }
 
+// the instrument this controller's player has chosen; none for one who isn't in
+// the band, or is still choosing (they've the last song's until then)
+std::optional<Part> PartOnPad(const PPCContext& ctx, uint8_t* base, uint32_t mgr, uint32_t pad) {
+    PPCContext call = CallContext(ctx);
+    call.r3.u64 = mgr;
+    call.r4.u64 = pad;
+    BandUserMgr__GetUserFromPad(call, base);
+    if (!call.r3.u32) return std::nullopt;
+    const uint32_t user = call.r3.u32 + kLocalBandUser_BandUser;
+    const auto users = Users(ctx, base, mgr);
+    if (std::ranges::find(users, user) == users.end()) return std::nullopt;
+    const uint32_t state = REX_LOAD_U32(user + kBandUser_OvershellState);
+    if (state == kState_ChoosePart || state == kState_ChoosePartWait) return std::nullopt;
+    return PartOfTrack(static_cast<int>(REX_LOAD_U32(user + kBandUser_TrackType)));
+}
+
+// LocalUser::GetPadNum(LocalUser*), its first virtual; the macro calls with `ctx`
+uint32_t PadNum(PPCContext ctx, uint8_t* base, uint32_t local_user) {
+    ctx.r3.u64 = local_user;
+    REX_CALL_INDIRECT_FUNC(REX_LOAD_U32(REX_LOAD_U32(local_user)));
+    return ctx.r3.u32;
+}
+
+// the guest the queue has on this controller's instrument; empty for none
+std::string GuestOnPad(const PPCContext& ctx, uint8_t* base, uint32_t pad) {
+    const uint32_t mgr = REX_LOAD_U32(kTheBandUserMgr);
+    if (!mgr || pad >= kPads) return {};
+    const auto part = PartOnPad(ctx, base, mgr, pad);
+    if (!part) return {};
+    // with two on an instrument, the first is the guest's
+    for (uint32_t p = 0; p < pad; p++) {
+        if (PartOnPad(ctx, base, mgr, p) == part) return {};
+    }
+    std::lock_guard lock(State().mutex);
+    return State().names[static_cast<size_t>(*part)];
+}
+
+// `name` where the game can read it, until this controller's next
+uint32_t GuestText(uint8_t* base, uint32_t pad, const std::string& name) {
+    constexpr uint32_t kSize = 256;
+    static uint32_t buffers = 0;  // the game's thread alone asks
+    if (!buffers) buffers = rex::system::kernel_memory()->SystemHeapAlloc(kSize * kPads, 4);
+    if (!buffers) return 0;
+    const uint32_t at = buffers + pad * kSize;
+    // whole characters only
+    size_t length = std::min<size_t>(name.size(), kSize - 1);
+    while (length < name.size() && length > 0 && (static_cast<uint8_t>(name[length]) & 0xC0) == 0x80) length--;
+    std::memcpy(base + at, name.data(), length);
+    base[at + length] = 0;
+    return at;
+}
+
 }  // namespace
+
+void SetBandPicks(const BandPicks& picks, int start) {
+    std::lock_guard lock(State().mutex);
+    State().picks = picks;
+    State().start = start;
+}
+
+void SetBandNames(BandNames names) {
+    std::lock_guard lock(State().mutex);
+    State().names = std::move(names);
+}
 
 void SetBandRules(const BandRules& rules) {
     g_no_fail.store(rules.on && rules.no_fail, std::memory_order_relaxed);
@@ -257,6 +451,8 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
             if (band[pad].place.menu) band[pad].panel_top = PanelTop(state);
             band[pad].controller = static_cast<int>(REX_LOAD_U32(user + kBandUser_ControllerType));
             band[pad].track = static_cast<int>(REX_LOAD_U32(user + kBandUser_TrackType));
+            band[pad].picked = state == kState_ChoosePartWait || state == kState_ChooseDiff ||
+                               state == kState_ChooseDiffConfirm || Ready(state);
         }
         // Someone in the band this can't place (an online player, or a game
         // laid out some other way): don't take anyone for a newcomer, whose
@@ -272,7 +468,9 @@ void RunBandFrame(PPCContext& ctx, uint8_t* base) {
         for (uint32_t pad = 0; pad < kPads; pad++) {
             if (!(leaving & (1u << pad)) || !of_pad[pad]) continue;
             Leave(ctx, base, of_pad[pad], pad, members--);
+            of_pad[pad] = 0;
         }
+        Choose(ctx, base, of_pad);
     }
     std::lock_guard lock(State().mutex);
     State().band = band;
@@ -288,4 +486,22 @@ extern "C" REX_FUNC(Game__OvershellSetPaused) {
         ctx.r4.u64 = 0;
     }
     __imp__Game__OvershellSetPaused(ctx, base);
+}
+
+// LocalUser::UserName(LocalUser*) -> const char*, from the User it derives from:
+// the name on a player's panel, highway and results. The guest's on their
+// instrument, while the party queue has one there.
+extern "C" REX_FUNC(LocalUser__UserName_825238B0) {
+    using namespace band3::party_queue;
+    if (g_on.load(std::memory_order_relaxed)) {
+        constexpr uint32_t kLocalUser_User = 16;
+        const uint32_t pad = PadNum(CallContext(ctx), base, ctx.r3.u32 - kLocalUser_User);
+        if (const std::string name = GuestOnPad(ctx, base, pad); !name.empty()) {
+            if (const uint32_t text = GuestText(base, pad, name)) {
+                ctx.r3.u64 = text;
+                return;
+            }
+        }
+    }
+    __imp__LocalUser__UserName_825238B0(ctx, base);
 }

@@ -1,7 +1,10 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include "menu_lock.h"
+#include "party_queue.h"
 
 struct PPCContext;
 
@@ -16,6 +19,7 @@ struct BandMember {
     BandPlace place;
     int controller = -1;  // ControllerType: 0 drums, 1 guitar, 2 mic, 3 keys, 4 pro guitar
     int track = -1;       // TrackType, once they've a part
+    bool picked = false;  // they've chosen it for this song, the last song's until then
     int slot = -1;        // where their panel is, 0-3 from the left, once joined
     int panel_top = 0;    // how far down a 720 high screen it starts, while it's open
 };
@@ -29,6 +33,21 @@ struct BandRules {
     bool hide_song_list = false;
 };
 void SetBandRules(const BandRules& rules);
+// who plays each instrument on this song, by Part, guitar to vocals; the game
+// shows them in place of the players' own names. Empty: their own.
+using BandNames = std::array<std::string, 5>;
+void SetBandNames(BandNames names);
+// what a player signed up for, chosen for them on the game's part select
+struct BandPick {
+    Part part = Part::kGuitar;  // guitar to vocals
+    bool harmonies = false;
+    int difficulty = kNoDifficulty;  // or they choose it
+    bool operator==(const BandPick&) const = default;
+};
+using BandPicks = std::array<std::optional<BandPick>, Remote::kPlayers>;
+// `start` is another number each time a song is started: each player's choice
+// is made for them once, so that they can go back and change it
+void SetBandPicks(const BandPicks& picks, int start);
 
 BandPlace PlaceOf(uint32_t pad);
 std::array<BandMember, Remote::kPlayers> Band();

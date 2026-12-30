@@ -13,6 +13,7 @@
 #include "src/game_writes.h"
 #include "src/Hooks/dynamic_tex.h"
 #include "src/Hooks/loose_name.h"
+#include "src/Party/queue_preview.h"
 #include "src/settings.h"
 
 // RB3Enhanced's game origin icons (source/SetlistHooks.c): the Music Library
@@ -223,6 +224,7 @@ extern "C" REX_FUNC(MusicLibrary__OnEnter) {
         }
     }
     __imp__MusicLibrary__OnEnter(ctx, base);
+    band3::party_queue::SetSongListOpen(true);
 }
 
 // the Music Library's panel unloading: its icons go with it

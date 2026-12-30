@@ -19,6 +19,7 @@
 #include <vector>
 #include "party_api.h"
 #include "party_input.h"
+#include "queue_preview.h"
 #include "src/Audio/master_volume.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
@@ -363,6 +364,9 @@ void Run(Runtime& rt) {
             // switching it off in the settings always gives the menus back
             SetLockRules({});
             SetBandRules({});
+            SetBandNames({});
+            SetBandPicks({}, 0);
+            SetPreviewSong({});
             rt.Show(nullptr);
             continue;
         }
@@ -405,6 +409,11 @@ void Run(Runtime& rt) {
             const bool board = screen->kind == ScreenKind::kBoard;
             SetBandRules({true, set.no_fail, set.keep_playing && rules.lock && rules.players_join, board,
                           board && screen->over_scene});
+            SetBandNames(rt.party.Names());
+            SetBandPicks(rt.party.Picks(), rt.party.Starts());
+            // the song list plays it, so only over that
+            const bool preview = board && screen->over_scene && !screen->next.empty();
+            SetPreviewSong(preview ? screen->next.front().shortname : std::string());
         }
         screen->url = url;
         screen->wifi = wifi;
@@ -418,6 +427,9 @@ void Run(Runtime& rt) {
     save();
     SetLockRules({});
     SetBandRules({});
+    SetBandNames({});
+    SetBandPicks({}, 0);
+    SetPreviewSong({});
     rt.Show(nullptr);
     songs.join();
 }

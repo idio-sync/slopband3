@@ -320,13 +320,23 @@ people without a phone and blocks guests.
 
 **Between songs** the next song starts by itself, 20 seconds after the results show. It also does
 from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
-connected, and doesn't leave the main menu: open the song list first. The players still choose
-their parts and difficulty. Pressing a button on the Remote calls it off until the next song.
+connected, and doesn't leave the main menu: open the song list first. Pressing a button on the
+Remote calls it off until the next song.
 It waits while the player who'd start it has their own menu open.
 **Start the next song by itself** on the host page turns it off, and the wait can be changed there.
 
 **Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
-that instrument. It shows beside their name; they still choose it in the game before the song.
+that instrument. It shows beside their name.
+
+**Parts.** When a queued song starts, the game gives each player the instrument and difficulty they
+signed up with, on a controller that plays it. Someone who gave no difficulty chooses just that, and
+a player nobody signed up for chooses both. Two guitar controllers go to whoever had them
+last, otherwise guitar to the first and bass to the second. On Rock Band 3 Deluxe, a singer can
+have joined with any instrument nobody signed up to play. A player can go back and change
+theirs while others are still choosing.
+
+**Names.** During a song, and once a player has picked their part, the game shows the name of the
+guest signed up for that instrument in place of the player's own.
 
 **You're up.** When someone's song is next and the last one is ending, or the host starts it, the
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
@@ -353,6 +363,8 @@ does too.
 the song list. It shows how long until the next song starts, the songs after it with about how
 long each will be, who plays what, which instruments are free, and a large QR code for the guests'
 page. It also covers the results 12 seconds after a song.
+
+Over the song list, the next song's preview plays, muffled and without its vocals.
 
 The menus are locked while it's up, with a host signed in or not. The players' panels at the bottom
 still work: press Start to join, or to open your own menu for your profile, character and options.

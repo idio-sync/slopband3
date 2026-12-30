@@ -53,6 +53,7 @@ struct ScreenSong {
     std::vector<ScreenPlayer> players;
     std::string free;  // "bass, drums": parts nobody's on
     int wait_s = 0;    // about how long until it, past the first song's own wait
+    std::string shortname;
 };
 struct ScreenInfo {
     ScreenKind kind = ScreenKind::kNone;
