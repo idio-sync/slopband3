@@ -122,7 +122,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
                                                  "Music Videos", "Other Apps"});
     CHECK(Sections(Category::kVr) == Names{"VR headset"});
     CHECK(Sections(Category::kCrt) == Names{"MiSTer", "Picture"});
-    CHECK(Sections(Category::kSongMix) == Names{"Instruments", "Everything else"});
+    CHECK(Sections(Category::kSongMix) == Names{"Instruments", "Vocals and backing"});
     CHECK(Sections(Category::kGamepadButtons) == Names{"Frets", "Strum and whammy"});
     CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "Other buttons"});
 }

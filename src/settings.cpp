@@ -303,11 +303,10 @@ REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
 
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
-    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "
-    "(which downloads it, installs it over this build and restarts band3) when there is one, "
-    "and whether a newer Rock Band 3 Deluxe is out than the one there is, and by how much: "
-    "on, off, or ask, which the launcher asks once. Only the nightly builds check for band3's; "
-    "nothing is downloaded until Update now is picked, and Deluxe never is")
+    "Whether the launcher checks GitHub on startup for a newer band3 nightly (offering Update now "
+    "to download, install, and restart) and whether your Rock Band 3 Deluxe is behind: on, off, "
+    "or ask (prompts once). Only nightly builds check for band3 updates; nothing downloads until "
+    "you pick Update now, and Deluxe is never downloaded")
     .allowed({"ask", "on", "off"});
 
 // Band3/Graphics
@@ -1297,7 +1296,7 @@ REXCVAR_DEFINE_BOOL(music_read_ahead, true, "Band3/Advanced/Game code",
     "song not played lately comes from the drive, and an NVMe drive that has gone to sleep "
     "between two reads takes about 35 ms to wake (measured on a Steam Deck), so that frame "
     "takes 50 ms in place of 17. The game's own reads are unchanged and find the audio in the "
-    "system's file cache. Off, only the game reads");
+    "system's file cache. When off, only the game reads");
 
 REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
     "Free the copy the game's script command {array X} makes of an array X once nothing uses "
@@ -1581,8 +1580,8 @@ REXCVAR_DEFINE_BOOL(native_view_song_memory, true, "Band3/Advanced/Native render
     "textures its later shots show for the first time, 90 for a second copy of the buffers its "
     "meshes go in, used in turn. Without it SDL_gpu may need another block of memory "
     "at a camera cut or when those buffers fill up, and then rearranges what it has for several frames, 10 to 30 ms each: a "
-    "stutter. Given back when the song ends. The picture is the same. Off takes memory only as "
-    "it's needed, as before, to compare; applies from the next song");
+    "stutter. Given back when the song ends. The picture is the same. When off, takes memory only "
+    "as needed; applies from the next song");
 
 REXCVAR_DEFINE_INT32(native_view_submit_points, 1, "Band3/Advanced/Native renderer",
     "Where the native renderer hands a frame to the GPU in parts, so the GPU draws the first "

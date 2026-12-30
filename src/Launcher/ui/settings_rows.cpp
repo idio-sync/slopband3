@@ -630,7 +630,7 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
                                        ControlRow(Control::kLightsOff, "All off")}});
     }
     if (category == Category::kSongMix && !out.empty()) {
-        out.back().rows.push_back(ControlRow(Control::kResetMix, "Reset the mix"));
+        out.back().rows.push_back(ControlRow(Control::kResetMix, "Reset mix"));
     }
     // the ways to the category's pages, last in their sections
     for (const SettingsPage& page : SettingsPages()) {
@@ -652,8 +652,8 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
     };
     if (category == Category::kSdk && !emulated_listed()) {
         const std::string note =
-            "Emulated GPU settings appear here while it draws the game: when Renderer is Emulated or "
-            "Both, from the next start.";
+            "Emulated GPU settings appear here in game when Renderer is Emulated or Both (applies "
+            "on next start).";
         const auto gpu = std::ranges::find(out, kGpuSection, &Section::name);
         if (gpu != out.end()) {
             gpu->note = gpu->note ? *gpu->note + " " + note : note;

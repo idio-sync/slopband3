@@ -50,7 +50,7 @@ std::string Start(const std::string& text, size_t shown) {
     if (text.size() <= shown) return text;
     size_t end = shown;
     while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) end--;
-    return text.substr(0, end) + "\xE2\x80\xA6";
+    return text.substr(0, end) + "...";
 }
 
 }
@@ -142,8 +142,8 @@ void ReportScreen::Activate(int card) {
 bool ReportScreen::Said() {
     if (what_.find_first_not_of(" \n\t") != std::string::npos) return true;
     box_.Show(Box{.title = "What happened?",
-                  .lines = {"Say what went wrong first. A sentence is enough."},
-                  .options = {"Write it", "Cancel"},
+                  .lines = {"Describe what went wrong first (a sentence is enough)."},
+                  .options = {"Write", "Cancel"},
                   .cancel = 1,
                   .chosen = [this](int choice) {
                       if (choice == 0) StartTyping(&what_);
@@ -172,7 +172,7 @@ void ReportScreen::Make(bool for_form) {
         request_.contact = contact_;
         request_.dump = dump_;
     }
-    box_.Show(Box{.title = "Making the report\xE2\x80\xA6"});
+    box_.Show(Box{.title = "Creating report..."});
     making_ = std::async(std::launch::async,
                          [make = preview ? host_.preview : host_.make, request = request_] { return make(request); });
 }
@@ -197,7 +197,7 @@ void ReportScreen::Send(std::string zip) {
         if (out.sent.error.empty()) out.sent = send(url, out.zip);
         promise.set_value(std::move(out));
     }).detach();
-    box_.Show(Box{.title = "Sending the report\xE2\x80\xA6", .options = {"Cancel"}, .cancel = 0, .chosen = [this](int) {
+    box_.Show(Box{.title = "Sending report...", .options = {"Cancel"}, .cancel = 0, .chosen = [this](int) {
                       // it may have got there already; its answer isn't waited for
                       sending_ = {};
                   }});
@@ -217,7 +217,7 @@ void ReportScreen::Poll() {
     box_.Close();
     if (!made_.error.empty()) {
         REXLOG_WARN("Report a Bug: {}", made_.error);
-        box_.Show(Box{.title = "Couldn't make the report", .lines = {made_.error}, .options = {"OK"}, .cancel = 0});
+        box_.Show(Box{.title = "Couldn't create report", .lines = {made_.error}, .options = {"OK"}, .cancel = 0});
         return;
     }
     REXLOG_INFO("Report a Bug: made {}", made_.zip.filename().string());
@@ -230,18 +230,18 @@ void ReportScreen::Poll() {
 
 void ReportScreen::ShowMade() {
     box_.Show(Box{.title = "One more step",
-                  .lines = {"GitHub's form opens in your browser. Drag " + made_.zip.filename().string() +
-                                " from its folder into the form's Log box, then press Create.",
-                            "You'll need a GitHub account, and anyone can see the report and the file."},
+                  .lines = {"GitHub will open in your browser. Drag " + made_.zip.filename().string() +
+                                " from its folder into the Log box, then click Create.",
+                            "Requires a GitHub account. The report and attached file will be public."},
                   .options = {"Open GitHub", "Not now"},
                   .cancel = 1,
                   .chosen = [this](int choice) {
                       if (choice != 0) return;
                       if (host_.open_form) host_.open_form(request_, made_);
-                      box_.Show(Box{.title = "Finish it in your browser",
+                      box_.Show(Box{.title = "Finish in your browser",
                                     .lines = {"Drag " + made_.zip.filename().string() +
-                                              " into the form's Log box, then press Create."},
-                                    .options = {"Done", "Open them again"},
+                                              " into the Log box, then click Create."},
+                                    .options = {"Done", "Open again"},
                                     .cancel = 0,
                                     .chosen = [this](int again) {
                                         if (again == 1) {
@@ -257,7 +257,7 @@ void ReportScreen::ShowSent() {
     if (!outcome_.sent.error.empty()) {
         REXLOG_WARN("Report a Bug: not sent: {}", outcome_.sent.error);
         const bool packed = !outcome_.zip.empty();
-        Box box{.title = "Couldn't send the report",
+        Box box{.title = "Couldn't send report",
                 .lines = {outcome_.sent.error, "You can attach it to a public report on GitHub instead."},
                 .options = {"Try again", "Use GitHub instead", "Cancel"},
                 .cancel = 2,
@@ -269,9 +269,9 @@ void ReportScreen::ShowSent() {
         return;
     }
     REXLOG_INFO("Report a Bug: sent, number {}", outcome_.sent.number);
-    Box box{.title = "Report sent", .lines = {"Its number is " + outcome_.sent.number + "."}, .options = {"Done"}, .cancel = 0};
+    Box box{.title = "Report sent", .lines = {"Report number: " + outcome_.sent.number + "."}, .options = {"Done"}, .cancel = 0};
     if (!outcome_.left_out.empty()) box.lines.push_back(outcome_.left_out);
-    box.lines.push_back(contact_.empty() ? "Thank you!" : "Thank you! You may hear back about it.");
+    box.lines.push_back(contact_.empty() ? "Thank you!" : "Thank you! We may reach out if we need more details.");
     box.chosen = [this](int) { Finished(); };
     box_.Show(std::move(box));
 }
@@ -289,60 +289,60 @@ std::vector<Card> ReportScreen::Cards() const {
     out.push_back({.id = "what",
                    .at = send ? Rect{40, 156, 790, 260} : Rect{40, 156, 790, 306},
                    .title = "What happened?",
-                   .text = what_.empty() ? "What went wrong, and what you were doing: the song, the instruments, the menu."
+                   .text = what_.empty() ? "Describe the issue and what you were doing (song, instruments, menu)."
                                          : Start(what_, send ? 80 : 170),
-                   .action = what_.empty() ? "Write it" : "Change it"});
+                   .action = what_.empty() ? "Write" : "Edit"});
     if (send) {
         out.push_back({.id = "contact",
                        .at = {40, 270, 790, 374},
                        .title = "How to reach you",
-                       .text = contact_.empty() ? "In case there's a question: a Discord name or an email address."
+                       .text = contact_.empty() ? "Discord handle or email in case we have follow-up questions."
                                                 : Start(contact_, 80),
-                       .action = contact_.empty() ? "Write it" : "Change it",
+                       .action = contact_.empty() ? "Write" : "Edit",
                        .mark = contact_.empty() ? "Optional" : "",
                        .mark_off = true});
     }
-    std::string run = "Looking for its log\xE2\x80\xA6";
+    std::string run = "Looking for session logs...";
     if (!reading_.valid()) {
         run = run_ >= 0 ? bug_report::DescribeRun(runs_[size_t(run_)], Today())
-                        : std::string("There's no log yet. The report goes without one.");
+                        : std::string("No session log found; report will be sent without one.");
     }
     out.push_back({.id = "run",
                    .at = send ? Rect{40, 384, 790, 488} : Rect{40, 320, 790, 440},
-                   .title = "Which time you played?",
+                   .title = "Session log",
                    .text = std::move(run),
                    .action = runs_.size() > 1 ? "Pick another" : ""});
     const bool dump = send && has_dump_;
     out.push_back({.id = "settings",
                    .at = send ? Rect{40, 498, dump ? 410.0f : 790.0f, 630} : Rect{40, 454, 790, 574},
-                   .title = dump ? "Changed settings" : "Settings you've changed",
-                   .text = "Passwords, keys and account names are never included.",
-                   .action = settings_ ? "Leave them out" : "Include them",
-                   .mark = settings_ ? "Included" : "Left out",
+                   .title = "Changed settings",
+                   .text = "Passwords, keys, and account names are always stripped.",
+                   .action = settings_ ? "Exclude" : "Include",
+                   .mark = settings_ ? "Included" : "Excluded",
                    .mark_off = !settings_});
     if (dump) {
         out.push_back({.id = "dump",
                        .at = {420, 498, 790, 630},
                        .title = "Crash dump",
-                       .text = "Part of band3's memory. It helps, but private details can't be taken out.",
-                       .action = dump_ ? "Leave it out" : "Include it",
-                       .mark = dump_ ? "Included" : "Left out",
+                       .text = "Memory snapshot from the crash. Helpful for debugging, but private data can't be scrubbed.",
+                       .action = dump_ ? "Exclude" : "Include",
+                       .mark = dump_ ? "Included" : "Excluded",
                        .mark_off = !dump_});
     }
     const float x0 = kPanelLeft + 20, x1 = kPanelRight - 20;
     out.push_back({.id = "send",
                    .look = Card::Look::kButton,
                    .at = send ? Rect{x0, 484, x1, 536} : Rect{x0, 456, x1, 508},
-                   .title = send ? "Send the report" : "Make the report"});
+                   .title = send ? "Send report" : "Create report"});
     out.push_back({.id = "look",
                    .look = Card::Look::kLink,
                    .at = send ? Rect{x0 - 8, 542, x1, 574} : Rect{x0 - 8, 514, x1, 550},
-                   .title = "See what's in it"});
+                   .title = "Preview files"});
     if (send) {
         out.push_back({.id = "form",
                        .look = Card::Look::kLink,
                        .at = {x0 - 8, 576, x1, 608},
-                       .title = "Use GitHub's public form instead"});
+                       .title = "Use GitHub public form instead"});
     }
     return out;
 }
@@ -393,10 +393,10 @@ void ReportScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         // sentences: room for a few lines, over keys wider than they're tall
         const bool contact = typing_ == &contact_;
         const KeyboardPanel look{.heading = contact ? "How to reach you" : "What happened?",
-                                 .hint = contact ? "A Discord name or an email address. Only band3's developer sees it."
+                                 .hint = contact ? "Discord handle or email (visible only to the band3 developer)."
                                          : send_to_.empty()
-                                             ? "A plugged-in keyboard types here too. Leave out anything private."
-                                             : "A plugged-in keyboard types here too.",
+                                             ? "You can also type with a physical keyboard. Avoid private info."
+                                             : "You can also type with a physical keyboard.",
                                  .x = kKeysLeft + 30,
                                  .y = kKeysTop + 30,
                                  .width = kKeysWidth - 60,
@@ -426,12 +426,12 @@ void ReportScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
     PaintText(dl, page.At(x, 172), kCaps(text::kPanelHeading), color::kText, "What's in the report");
     float y = 216;
     for (const std::string_view line :
-         {std::string_view("Your words, band3's log from the time you picked, and its crash report if it crashed."),
-          std::string_view("Your words go as you typed them. From the rest, band3 takes out profile names, Xbox IDs, "
-                           "network addresses, passwords and your computer account's name."),
-          send ? std::string_view("It goes through band3's server to a private GitHub repository only band3's "
-                                  "developer can see. Its files are deleted after 90 days.")
-               : std::string_view("It's a public report on GitHub: look through the file first if you're not sure.")}) {
+         {std::string_view("Your description, the selected session log, and its crash report (if it crashed)."),
+          std::string_view("Your text is sent as written. band3 automatically scrubs profile names, Xbox IDs, "
+                           "IP addresses, passwords, and your OS username from logs."),
+          send ? std::string_view("Sent via band3's server to a private repository visible only to the developer. "
+                                  "Files are deleted after 90 days.")
+               : std::string_view("Public GitHub issue -- preview the archive first if you're unsure.")}) {
         y += DrawPageText(dl, page, x, y, width, line, color::kBody) + 10;
     }
     const int clicked = board_.Draw(dl, page, io, input_, skin_, cards, !box_.Up());

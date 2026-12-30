@@ -90,7 +90,8 @@ void ReadyScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     float y = cards.back().at.y1 + 24;
     if (!problem_.empty()) y += DrawPageText(dl, page, 40, y, 1200, problem_, color::kBad) + 8;
     DrawPageText(dl, page, 40, y, 1200,
-                 "To open the settings during the game, press Escape or click both sticks and hold them.", color::kMuted);
+                 "In game, press Escape or hold both stick clicks for a second to open the pause menu and settings.",
+                 color::kMuted);
 
     const int at = board_.Selected(cards);
     const HelpItem help[] = {

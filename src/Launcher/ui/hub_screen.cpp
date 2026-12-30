@@ -201,8 +201,8 @@ void HubScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         float ty = y + 28;
         for (const std::string& line :
              WrapText(kPlain(text::kBody),
-                      "In game, press Escape or hold both stick clicks for a second for the pause "
-                      "menu and these settings.",
+                      "In game, press Escape or hold both stick clicks for a second to open the pause "
+                      "menu and settings.",
                       Px(600))) {
             PaintText(dl, page.At(108, ty), kPlain(text::kBody), IM_COL32(195, 199, 210, 255), line);
             ty += text::kBodyLine;
@@ -279,8 +279,8 @@ void HubScreen::DrawCardFacts(ImDrawList* dl, const Page& page, bool found, floa
         y += 18;
         for (const std::string& l :
              WrapText(kPlain(text::kBody),
-                      nothing ? "band3 plays your own copy of Rock Band 3: a disc image (.iso) or a Games on "
-                                "Demand copy. Set Up Rock Band 3 looks for it, then lets you browse."
+                      nothing ? "band3 runs your own Rock Band 3 copy (an .iso disc image or Games on Demand "
+                                "folder). Select Set Up Rock Band 3 to locate it."
                               : DescribeProblem(problem),
                       Px(width))) {
             PaintText(dl, at(x, y), kPlain(text::kBody), color::kBody, l);

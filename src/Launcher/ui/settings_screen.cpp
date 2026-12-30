@@ -2027,7 +2027,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kVideosList:
             about = "Manage music videos for each song: find, sync, or adjust offsets.";
             break;
-        case Control::kResetMix: about = "Puts every part back to 100%."; break;
+        case Control::kResetMix: about = "Resets all parts to 100%."; break;
         case Control::kCharactersList:
             about = "Hide custom characters from Rock Band 3 Deluxe or your custom folders.";
             break;
@@ -2049,8 +2049,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                     "kept so you can switch back.";
             break;
         case Control::kAddToSteam:
-            about = "Adds this band3 to your Steam library as Rock Band 3, with artwork from SteamGridDB. "
-                    "Asks first, and restarts Steam if it's running.";
+            about = "Adds band3 to your Steam library as Rock Band 3 with SteamGridDB artwork. "
+                    "Prompts before restarting Steam if it's running.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
@@ -2101,9 +2101,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         y += 10;
         Paragraph(dl,
                   host_.where == Where::kInGame
-                      ? "You'll hear the change when the song resumes. Rock Band 3's own volume "
-                        "sliders still apply on top."
-                      : "Rock Band 3's own volume sliders still apply on top.",
+                      ? "Changes apply when the song resumes. Rock Band 3's in-game volume "
+                        "sliders still apply."
+                      : "Rock Band 3's in-game volume sliders still apply.",
                   x, y, width, color::kMuted);
     }
 

@@ -146,7 +146,7 @@ constexpr Choice kLauncherWindows[] = {{"game", "Same as game"}, {"windowed", "W
 
 // game_version's (src/Content/game_version.h)
 constexpr Choice kGameVersions[] = {
-    {"auto", "Automatic"}, {"copy", "The copy's own"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
+    {"auto", "Automatic"}, {"copy", "From copy"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
@@ -396,12 +396,12 @@ constexpr Setting kSettings[] = {
     // Game
     {.cvar = "game_data_root", .category = kGame, .section = "Game files",
      .label = "Game copy", .widget = kPath, .launcher_only = true,
-     .about = "Your copy of Rock Band 3: a disc image (.iso), a Games on Demand copy, or a folder the "
-              "game was extracted to. band3 reads it where it is and never changes it."},
+     .about = "Your Rock Band 3 copy: an .iso disc image, Games on Demand folder, or extracted "
+              "disc folder. Read in place and never modified."},
     {.cvar = "game_version", .category = kGame, .section = "Game files", .label = "Game version",
      .widget = kCombo, .choices = kGameVersions, .launcher_only = true,
-     .about = "Which version's files play over your copy: Title Update 5 or Rock Band 3 Deluxe, added "
-              "here, or the copy's own when band3 can run them."},
+     .about = "Game update layered over your copy: Title Update 5, Rock Band 3 Deluxe, or built-in "
+              "files from your copy (when supported)."},
     {.cvar = "content_folders", .category = kGame, .section = "Folders", .label = "Song folders",
      .widget = kFolderList, .launcher_only = true,
      .about = "Folders of extra songs (customs, exports, and DLC), loose or in packages, "
@@ -438,8 +438,8 @@ constexpr Setting kSettings[] = {
               "when you press Play."},
     {.cvar = "update_check", .category = kGame, .section = "Startup",
      .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
-     .about = "Checks GitHub at startup for a newer band3 (nightly builds only), which it offers to install, "
-              "and tells you when your Rock Band 3 Deluxe is out of date. Nothing downloads until you confirm."},
+     .about = "Checks GitHub at startup for newer band3 nightly builds and outdated Rock Band 3 "
+              "Deluxe versions. Nothing downloads until you confirm."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip splash screens", .widget = kCheckbox,
      .about = "Skips startup logos and goes straight to the title screen once loaded."},
@@ -863,24 +863,22 @@ constexpr Setting kSettings[] = {
     // Song mix
     {.cvar = "mix_drums", .category = kSongMix, .section = "Instruments", .label = "Drums",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The drums on the recording."},
+     .about = "Recorded drum track volume."},
     {.cvar = "mix_bass", .category = kSongMix, .section = "Instruments", .label = "Bass",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The bass on the recording."},
+     .about = "Recorded bass track volume."},
     {.cvar = "mix_guitar", .category = kSongMix, .section = "Instruments", .label = "Guitar",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The guitar on the recording."},
+     .about = "Recorded guitar track volume."},
     {.cvar = "mix_keys", .category = kSongMix, .section = "Instruments", .label = "Keys",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The keys on the recording, in songs that have a keys part."},
-    {.cvar = "mix_vocals", .category = kSongMix, .section = "Everything else", .label = "Vocals",
+     .about = "Recorded keys track volume (for songs with keys)."},
+    {.cvar = "mix_vocals", .category = kSongMix, .section = "Vocals and backing", .label = "Vocals",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The singer on the recording. Turn it down to hear yourself. Your own mic "
-              "isn't affected."},
-    {.cvar = "mix_backing", .category = kSongMix, .section = "Everything else", .label = "Backing",
+     .about = "Recorded vocal track volume. Lower to hear yourself better; doesn't affect your mic."},
+    {.cvar = "mix_backing", .category = kSongMix, .section = "Vocals and backing", .label = "Backing",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "Everything that isn't one of the parts above. In songs with a single full "
-              "mix, this is the whole song."},
+     .about = "All other audio in the recording (or the entire song for single-track mixes)."},
 
     // Controllers
     {.cvar = "controller_type", .category = kControllers, .section = "Instruments",
@@ -897,8 +895,8 @@ constexpr Setting kSettings[] = {
      .about = "Input driver used to read controllers. Only change if a controller isn't detected."},
     {.cvar = "hid_instruments", .category = kControllers, .section = "Instruments",
      .label = "Other console instruments", .widget = kCheckbox, .advanced = true,
-     .about = "Maps PlayStation, Wii, and Xbox One Rock Band USB dongles, and PS3 and PC Guitar "
-              "Hero guitars, to Xbox 360 instruments. Leave on unless troubleshooting."},
+     .about = "Maps PlayStation, Wii, and Xbox One Rock Band dongles, plus PS3 and PC Guitar Hero "
+              "guitars, to Xbox 360 instruments. Leave on unless troubleshooting."},
     {.cvar = "left_stick_deadzone_percentage", .category = kControllers, .section = "Instruments",
      .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
      .advanced = true,
@@ -948,8 +946,8 @@ constexpr Setting kSettings[] = {
     {.cvar = "gamepad_strum_delay_ms", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum delay", .widget = kIntSlider, .range = Range{0, 60, 1}, .unit = "ms",
      .shown_when = kWithAutoStrum,
-     .about = "Wait time before strumming. Best at 0, for chords too: a delay makes fast notes "
-              "drop."},
+     .about = "Delay before auto-strumming (0 ms recommended, even for chords; higher values can "
+              "drop fast notes)."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,
@@ -1426,8 +1424,8 @@ constexpr SettingsPage kPages[] = {
               "picture geometry.",
      .shows = "crt_output"},
     {.page = kSongMix, .parent = kAudio, .section = "Output", .label = "Song mix",
-     .about = "How loud each part of a song's recording plays: drums, bass, guitar, keys, vocals, "
-              "and backing."},
+     .about = "Adjust volume levels for each part of a song's recording: drums, bass, guitar, "
+              "keys, vocals, and backing."},
     {.page = kGamepadButtons, .parent = kControllers, .section = "Gamepad as a guitar",
      .label = "Gamepad buttons",
      .about = "Fret, strum, and whammy bindings when using a gamepad as a guitar."},
@@ -1599,7 +1597,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kCrt:
         return "Play on a CRT TV via a MiSTer running the Groovy_MiSTer core.";
     case Category::kSongMix:
-        return "How loud each part of a song's recording plays.";
+        return "Adjust volume levels for each part of a song's recording.";
     case Category::kGamepadButtons:
         return "Fret, strum, and whammy bindings when using a gamepad as a guitar. Menus stay unchanged.";
     case Category::kKeyboardKeys:
@@ -2016,7 +2014,7 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     }
     // the game has its folders: the game data, the user data and the songs
     if (env_.in_game && category == Category::kGame && section == "Game files") {
-        return "The game is running from these; change them from the launcher.";
+        return "Game files are loaded at startup; change them from the launcher.";
     }
     if (env_.in_game && category == Category::kGame && section == "Folders") {
         return "Folders are loaded at startup; change them from the launcher. New songs added to "

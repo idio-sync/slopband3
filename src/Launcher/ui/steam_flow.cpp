@@ -45,11 +45,11 @@ bool SteamFlow::Wanted() const {
 }
 
 void SteamFlow::ShowByHand(std::string title, std::vector<std::string> lines) {
-    lines.push_back("You can add it in Steam's own window: choose Browse there, then " +
+    lines.push_back("You can add it manually in Steam: click Browse and select " +
                     rex::string::PathToUTF8(host_.executable) + ".");
     host_.show_box(Box{.title = std::move(title),
                        .lines = std::move(lines),
-                       .options = {"Open Steam's window", "Close"},
+                       .options = {"Open Steam", "Close"},
                        .selected = 1,
                        .cancel = 1,
                        .chosen = [](int choice) {
@@ -62,8 +62,8 @@ void SteamFlow::Pick() {
     Refresh();
     if (!library_) return;
     if (standing_.shelf == steam::Shelf::kUnreadable) {
-        ShowByHand("Can't add it to Steam",
-                   {"band3 can't read Steam's list of added games (" + standing_.problem + "), so it won't change it."});
+        ShowByHand("Couldn't add to Steam",
+                   {"Couldn't read Steam's non-Steam games list (" + standing_.problem + "), so nothing was changed."});
         return;
     }
     const bool added = standing_.shelf == steam::Shelf::kAdded;
@@ -72,15 +72,16 @@ void SteamFlow::Pick() {
     const bool from_steam = running && steam::StartedFromSteam();
     if (added && (from_steam || !standing_.art_missing)) {
         host_.show_box(Box{.title = "In your Steam library",
-                           .lines = {"Steam lists this band3 as Rock Band 3. To take it out, or change its name or "
-                                     "artwork, use Steam."},
+                           .lines = {"Rock Band 3 is in your Steam library. Manage its name, artwork, or removal "
+                                     "directly in Steam."},
                            .options = {"OK"},
                            .cancel = 0});
         return;
     }
     if (from_steam) {
-        ShowByHand("Start band3 outside Steam", {"Steam has to be closed for this, and that could close band3 too, as "
-                                                 "Steam started it. Start band3 from its folder instead."});
+        ShowByHand("Start band3 outside Steam",
+                   {"Steam must close to update shortcuts, which may also close band3. Launch band3 directly from "
+                    "its folder instead."});
         return;
     }
 
@@ -88,21 +89,21 @@ void SteamFlow::Pick() {
     std::string verb = "Add";
     const std::string whose = library_->account.empty() ? "your library" : library_->account + "'s library";
     if (added) {
-        verb = "Get artwork";
-        box.title = "Get its artwork?";
-        box.lines = {"Rock Band 3 is in " + whose + ", without some of its artwork. band3 downloads that from "
-                     "SteamGridDB. Artwork you've chosen stays."};
+        verb = "Download artwork";
+        box.title = "Download Steam artwork?";
+        box.lines = {"Rock Band 3 is in " + whose + " but is missing some artwork. band3 can download it from "
+                     "SteamGridDB without replacing custom artwork."};
     } else if (moved) {
         verb = "Update";
-        box.title = "Update it in Steam?";
-        box.lines = {"Steam starts Rock Band 3 from " + standing_.old_path + ", which is gone. It will start this "
-                     "band3 instead."};
+        box.title = "Update Steam shortcut?";
+        box.lines = {"Steam currently points to " + standing_.old_path + ", which no longer exists. Update it to "
+                     "launch this band3?"};
     } else {
         box.title = "Add Rock Band 3 to Steam?";
-        box.lines = {"It's added to " + whose + ", with artwork downloaded from SteamGridDB (about 6 MB)."};
+        box.lines = {"Adds Rock Band 3 to " + whose + " with SteamGridDB artwork (~6 MB)."};
     }
     if (running) {
-        box.lines.push_back("Steam has to restart, which stops its downloads and closes games started from it.");
+        box.lines.push_back("Steam will restart (active downloads and Steam-launched games will close).");
         verb += " and restart Steam";
     }
     box.options = {verb, "Cancel"};
@@ -127,14 +128,14 @@ void SteamFlow::Begin() {
                                            },
                                            host_.scratch);
     host_.show_box(Box{.title = kAdding,
-                       .lines = {"Downloading the artwork"},
+                       .lines = {"Downloading artwork"},
                        .options = {"Cancel"},
                        .cancel = 0,
                        .chosen =
                            [this](int) {
                                if (job_) job_->Cancel();
                                // until the thread stops: then Poll closes it
-                               host_.show_box(Box{.title = kAdding, .lines = {"Cancelling\xE2\x80\xA6"}});
+                               host_.show_box(Box{.title = kAdding, .lines = {"Canceling..."}});
                            },
                        .progress = 0.0f});
 }
@@ -150,14 +151,14 @@ void SteamFlow::Poll() {
         if (at == steam::AddJob::Stage::kDownloading) {
             Box* box = host_.current_box();
             if (box && box->progress && job_->Total() > 0) {
-                box->lines = {"Downloading the artwork: " + ProgressText(job_->Bytes(), job_->Total())};
+                box->lines = {"Downloading artwork: " + ProgressText(job_->Bytes(), job_->Total())};
                 box->progress = float(double(job_->Bytes()) / double(job_->Total()));
             }
         } else if (shown_ != at) {
             // no choices: Steam is to start again, whatever happens
             host_.show_box(Box{.title = kAdding,
                                .lines = {at == steam::AddJob::Stage::kClosing ? "Waiting for Steam to close"
-                                                                              : "Adding it to your library"}});
+                                                                              : "Adding to library"}});
         }
         shown_ = at;
         return;
@@ -178,21 +179,21 @@ void SteamFlow::ShowResult(const steam::AddJob::Result& result) {
     std::vector<std::string> lines;
     if (!result.error.empty()) {
         REXLOG_WARN("Launcher: couldn't add band3 to Steam: {}", result.error);
-        lines = {AsSentence(result.error), "Your Steam library is as it was."};
+        lines = {AsSentence(result.error), "Your Steam library wasn't changed."};
     } else {
         REXLOG_INFO("Launcher: band3 is in the Steam library{}", result.art_missing ? ", without all its artwork" : "");
-        lines = {was_running_ ? "Steam is starting again. Look for Rock Band 3 in your library."
+        lines = {was_running_ ? "Steam is restarting. Look for Rock Band 3 in your library."
                               : "Look for Rock Band 3 in your library when you start Steam."};
         if (result.art_missing) {
-            lines.push_back("Some of its artwork couldn't be downloaded. Settings > Game > Add to Steam gets it later.");
+            lines.push_back("Some artwork couldn't be downloaded. Retry anytime in Settings > Game > Add to Steam.");
         }
     }
     if (result.start_steam_by_hand) {
         if (result.error.empty()) lines.erase(lines.begin());
-        lines.push_back("Steam didn't start again by itself, so start it yourself.");
+        lines.push_back("Steam didn't restart automatically; please reopen it.");
     }
     if (!result.error.empty()) {
-        ShowByHand("Couldn't add it to Steam", std::move(lines));
+        ShowByHand("Couldn't add to Steam", std::move(lines));
         return;
     }
     host_.show_box(Box{.title = "In your Steam library", .lines = std::move(lines), .options = {"OK"}, .cancel = 0});

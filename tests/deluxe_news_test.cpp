@@ -96,13 +96,13 @@ TEST_CASE("Deluxe news: the age reads as a player would say it") {
 TEST_CASE("Deluxe news: the card's line and the Game version screen's") {
     DeluxeNews news{.own_revision = 1736, .own_date = "2026-10-12", .revision = 1815, .date = "2026-12-29",
                     .changes = 181};
-    CHECK(DeluxeCardText(news) == "11 weeks out of date. The latest is r1815.");
+    CHECK(DeluxeCardText(news) == "11 weeks behind (latest: r1815).");
     CHECK(DeluxeNewsText(news) ==
-          "Your Deluxe is 11 weeks out of date. The latest is r1815 from Dec 29, with 181 changes since yours.");
+          "Deluxe is 11 weeks behind. Latest is r1815 (Dec 29, 181 new changes).");
     news.own_revision = news.revision;
-    CHECK(DeluxeCardText(news) == "Less than a day out of date. The latest is r1815.");
+    CHECK(DeluxeCardText(news) == "Less than a day behind (latest: r1815).");
     // the year when the player's is from another one
     news = {.own_revision = 1814, .own_date = "2026-12-29", .revision = 1822, .date = "2027-01-05", .changes = 1};
     CHECK(DeluxeNewsText(news) ==
-          "Your Deluxe is 8 days out of date. The latest is r1822 from Jan 5, 2027, with 1 change since yours.");
+          "Deluxe is 8 days behind. Latest is r1822 (Jan 5, 2027, 1 new change).");
 }

@@ -113,7 +113,7 @@ void DrawGuitar(const Controls& ui, GuitarInputs& g) {
     }
     ImGui::SameLine();
     ui.Toggle("Solo frets", &g.solo);
-    ui.Heading("Strum, whammy and tilt");
+    ui.Heading("Strum, whammy, and tilt");
     g.strum_up = HoldButton(ui, "Strum up");
     ImGui::SameLine();
     g.strum_down = HoldButton(ui, "Strum down");
@@ -299,7 +299,7 @@ void DrawConnectedInstruments(const Controls& ui) {
         DrawState(ui, status.state);
         if (status.capturing) {
             ImGui::TextUnformatted("Capturing...");
-        } else if (ui.Button("Save a 5 second capture")) {
+        } else if (ui.Button("Save 5-second capture")) {
             StartHidCapture(status.id, std::chrono::seconds(5));
         }
         ImGui::PopID();
@@ -595,7 +595,7 @@ void DrawProInstruments(const Controls& ui) {
             for (uint8_t b : s.data) n += std::snprintf(hex + n, sizeof(hex) - n, "%02x ", b);
             ui.Digits(hex);
             if (!GameReadsProData(s.game_type)) {
-                WarnText("the game doesn't read these for this type");
+                WarnText("Ignored by the game for this controller type");
             }
         }
         ImGui::EndTable();
@@ -683,7 +683,7 @@ void DrawUsbMics(const Controls& ui) {
 }
 
 void DrawMicMapping(const Controls& ui) {
-    ui.Heading("Which mic each player sings through");
+    ui.Heading("Player microphones");
     const audio::MicMapping mapping = audio::GetMicMapping();
     if (!mapping.seen) {
         ImGui::TextWrapped("The game hasn't assigned its mics yet. It does when a mic connects "
@@ -974,8 +974,8 @@ void InstrumentLabDialog::DrawVirtualInstrument(const Controls& ui, InstrumentIn
         instrument.SetKind(kInstrumentKinds[(at + step + count) % count]);
     }
     ImGui::Dummy(ImVec2(0, 0));
-    ImGui::TextDisabled("%s", connected ? "Changing the instrument or player unplugs it for a moment."
-                                        : "Not connected; turn Connected on to plug it in.");
+    ImGui::TextDisabled("%s", connected ? "Changing instrument or player briefly reconnects it."
+                                        : "Disconnected. Turn Connected on to attach.");
 
     const NavInputs nav = DrawNav(ui);
 

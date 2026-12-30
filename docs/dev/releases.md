@@ -32,7 +32,7 @@ commit, never checks.
 ### Rock Band 3 Deluxe's
 
 With the same setting on, any build also says when the player's Deluxe is out of date
-(`src/Net/deluxe_check.h`): on the hub's card, in a colour from 30 days behind, and on the
+(`src/Net/deluxe_check.h`): on the hub's card, in a color from 30 days behind, and on the
 Game version screen. Deluxe's version file has the commit it was built from
 (`r1799+228fb43`), and the last successful run of its `build.yml` on `develop` has the commit
 of the zips on its rolling release, whose tag never moves. GitHub's comparison of the two
@@ -73,7 +73,7 @@ Update now saves the launcher's unsaved settings, then:
    a fresh executable), so a running executable or loaded library can move on Windows. The
    executable's own two moves come last, back to back. If a move fails, the moves made so far
    are undone and the hub says why, with the release's page offered instead. A failed or
-   cancelled update deletes its download straight away.
+   canceled update deletes its download straight away.
 4. Writes `update/state.toml` (the previous and current commits, the date) and restarts band3
    with `--launcher=true`, so the new build opens on the hub, which says "Updated to
    `<commit>`" once.

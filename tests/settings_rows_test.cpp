@@ -264,7 +264,7 @@ TEST_CASE("Song mix has a bar for each part, and a row that puts them all back")
     const auto rows = s.Rows(Category::kSongMix);
     REQUIRE(rows.size() == 2);
     CHECK(Labels(rows[0]) == std::vector<std::string>{"Drums", "Bass", "Guitar", "Keys"});
-    CHECK(Labels(rows[1]) == std::vector<std::string>{"Vocals", "Backing", "Reset the mix"});
+    CHECK(Labels(rows[1]) == std::vector<std::string>{"Vocals", "Backing", "Reset mix"});
     CHECK(rows[1].rows.back().control == Control::kResetMix);
     for (const Section& section : rows) {
         for (const Row& r : section.rows) {

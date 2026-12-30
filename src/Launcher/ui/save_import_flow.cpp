@@ -114,7 +114,7 @@ void SaveImportFlow::Import() {
             si::CancelPending(folder_);
             REXLOG_INFO("Save import: cancelled");
             Reload();
-            if (host_.note) host_.note("Import cancelled: your save stays as it is", true);
+            if (host_.note) host_.note("Import canceled: your save stays as it is", true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));

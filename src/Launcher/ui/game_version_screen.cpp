@@ -90,8 +90,8 @@ void GameVersionScreen::Run(VersionAction action) {
         break;
     case VersionAction::kDeluxePage:
         if (!SDL_OpenURL(std::string(kDeluxePage).c_str())) {
-            box_.Show(Box{.title = "Couldn't open your browser",
-                          .lines = {"Deluxe's downloads are at " + std::string(kDeluxePage)},
+            box_.Show(Box{.title = "Couldn't open browser",
+                          .lines = {"Download Rock Band 3 Deluxe at " + std::string(kDeluxePage)},
                           .options = {"OK"},
                           .cancel = 0});
         }
@@ -101,7 +101,7 @@ void GameVersionScreen::Run(VersionAction action) {
         if (error.empty()) {
             Choose(content::VersionKey(GameVersion::kDeluxe));
         } else {
-            box_.Show(Box{.title = "Couldn't go back", .lines = {error}, .options = {"OK"}, .cancel = 0});
+            box_.Show(Box{.title = "Couldn't restore previous version", .lines = {error}, .options = {"OK"}, .cancel = 0});
         }
         break;
     }
@@ -136,8 +136,8 @@ void GameVersionScreen::Consider(const VersionCandidate& candidate) {
     }
     // the files say which version they are, not the row picked
     const bool deluxe = candidate.version == GameVersion::kDeluxe;
-    std::vector<std::string> lines = {"These files are " + std::string(content::VersionName(candidate.version)) +
-                                      "'s, not " + content::VersionName(asked_) + "'s."};
+    std::vector<std::string> lines = {"These files are for " + std::string(content::VersionName(candidate.version)) +
+                                      ", not " + content::VersionName(asked_) + "."};
     if (deluxe) {
         for (std::string& line : DeluxeNotice()) lines.push_back(std::move(line));
     }
@@ -156,9 +156,10 @@ void GameVersionScreen::WarnUnknown(const VersionCandidate& candidate) {
         Start(VersionJob::Add(candidate, VersionsFolder(), Today()), false);
         return;
     }
-    box_.Show(Box{.title = "This Deluxe is new to band3",
-                  .lines = {"It may not work with this version of band3. Check for a band3 update first."},
-                  .options = {"Keep what I have", "Use it anyway"},
+    box_.Show(Box{.title = "Unrecognized Deluxe build",
+                  .lines = {"This build is newer than what band3 was tested with and may not work. "
+                            "Check for a band3 update first."},
+                  .options = {"Keep current", "Use anyway"},
                   .cancel = 0,
                   .chosen = [this, candidate](int choice) {
                       if (choice == 1) Start(VersionJob::Add(candidate, VersionsFolder(), Today()), false);
@@ -168,15 +169,15 @@ void GameVersionScreen::WarnUnknown(const VersionCandidate& candidate) {
 void GameVersionScreen::Start(std::unique_ptr<VersionJob> job, bool download) {
     job_ = std::move(job);
     downloading_ = download;
-    box_.Show(Box{.title = download ? "Downloading Title Update 5" : "Adding the game version",
-                  .lines = {download ? "From archive.org" : "Copying its files"},
+    box_.Show(Box{.title = download ? "Downloading Title Update 5" : "Adding game version",
+                  .lines = {download ? "From archive.org" : "Copying files"},
                   .options = {"Cancel"},
                   .cancel = 0,
                   .chosen =
                       [this](int) {
                           if (job_) job_->Cancel();
                           // until its thread stops: then PollJob closes it
-                          box_.Show(Box{.title = "Cancelling\xE2\x80\xA6"});
+                          box_.Show(Box{.title = "Canceling..."});
                       },
                   .progress = 0.0f});
 }
@@ -188,7 +189,7 @@ void GameVersionScreen::PollJob() {
         if (!box || job_->Cancelled()) return;
         const int64_t total = job_->Total(), bytes = job_->Bytes();
         const bool adding = job_->At() == VersionJob::Stage::kAdding;
-        box->lines = {(adding ? "Adding its files: " : "From archive.org: ") + ProgressText(bytes, total)};
+        box->lines = {(adding ? "Adding files: " : "From archive.org: ") + ProgressText(bytes, total)};
         box->progress = total > 0 ? float(double(bytes) / double(total)) : 0.0f;
         return;
     }
@@ -203,16 +204,16 @@ void GameVersionScreen::PollJob() {
     if (done->Cancelled()) return;
     REXLOG_WARN("Launcher: couldn't add a game version: {}", done->Error());
     if (downloading_) {
-        box_.Show(Box{.title = "Couldn't download it",
+        box_.Show(Box{.title = "Download failed",
                       .lines = {done->Error()},
-                      .options = {"Try again", "Use files I already have", "Cancel"},
+                      .options = {"Try again", "Use existing files", "Cancel"},
                       .cancel = 2,
                       .chosen = [this](int choice) {
                           if (choice == 0) Run(VersionAction::kDownloadTu5);
                           if (choice == 1) Run(VersionAction::kAddTu5);
                       }});
     } else {
-        box_.Show(Box{.title = "Couldn't add it",
+        box_.Show(Box{.title = "Couldn't add version",
                       .lines = {done->Error(), "Nothing was changed."},
                       .options = {"OK"},
                       .cancel = 0});
@@ -323,9 +324,9 @@ void GameVersionScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     DrawSetupHeader(dl, page, skin_, "Game version", host_.steps ? host_.steps() : std::nullopt,
                     "In use: " + InUseText(facts_));
     DrawPageText(dl, page, 40, 152, 1200,
-                 facts_.in_use ? "You can add both and switch between them here."
-                               : "Your copy needs an update before band3 can run it. Pick one. You can switch later in "
-                                 "Settings.",
+                 facts_.in_use ? "You can add both versions and switch between them here."
+                               : "Your copy needs an update before band3 can run it. Pick one below (you can switch "
+                                 "anytime in Settings).",
                  color::kBody);
     for (const Panel& p : layout.panels) {
         const ImVec2 min = page.At(p.at.x0, p.at.y0), max = page.At(p.at.x1, p.at.y1);
@@ -342,13 +343,13 @@ void GameVersionScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         const bool deluxe = p.version == GameVersion::kDeluxe;
         const auto news = deluxe && !broken && host_.newer_deluxe ? host_.newer_deluxe(DeluxeCommit(facts_)) : std::nullopt;
         DrawPageText(dl, page, x, p.at.y0 + 58, width,
-                     broken ? "This one can't be used. " + added->problem + " Add it again to replace it."
-                     : news ? DeluxeNewsText(*news) + " Get " + std::string(kDeluxeFile) +
-                                  " from their download page, then add it here."
+                     broken ? "Can't be used: " + added->problem + " Add it again to replace it."
+                     : news ? DeluxeNewsText(*news) + " Download " + std::string(kDeluxeFile) +
+                                  " from their page, then add it here."
                      : !deluxe
-                         ? "The last official update from Harmonix. band3 downloads it from archive.org."
-                         : "A mod by MiloHax. Get " + std::string(kDeluxeFile) +
-                               " from their download page, then add it here. You don't have to unzip it.",
+                         ? "Final official update from Harmonix, downloaded automatically from archive.org."
+                         : "Community mod by MiloHax. Download " + std::string(kDeluxeFile) +
+                               " from their page, then add it here (no need to unzip).",
                      broken ? color::kBad : color::kBody);
     }
     const int clicked = board_.Draw(dl, page, io, input_, skin_, layout.cards, !box_.Up());

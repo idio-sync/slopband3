@@ -472,7 +472,7 @@ std::string WriteOut(const VersionCandidate& candidate, const VersionCandidate::
         error = file.name + " can't be read.";
     }
     out.close();
-    if (cancelled) return "Adding it was cancelled.";
+    if (cancelled) return "Adding canceled.";
     if (!out) return "Writing " + file.name + " failed. The drive may be full.";
     return error;
 }

@@ -170,8 +170,8 @@ void FindGameScreen::AddFolder(std::vector<Item>& out) const {
     out.push_back({Item::kUp, {.label = "Up a level"}});
     out.insert(out.end(), listing_.begin(), listing_.end());
     if (listing_.empty() && mode_ != FindMode::kSongs) {
-        out.push_back({Item::kText, Note(mode_ == FindMode::kVersion ? "No folders or .zip files in here"
-                                                                     : "No folders or .iso files in here")});
+        out.push_back({Item::kText, Note(mode_ == FindMode::kVersion ? "No folders or .zip files here"
+                                                                     : "No folders or .iso files here")});
     }
 }
 
@@ -204,17 +204,17 @@ void FindGameScreen::AddTop(std::vector<Item>& out) const {
             out.push_back({Item::kPacked, {.label = RowPath(path), .value = kUnzip}, path});
         }
         if (search_->done && out.size() == 1) {
-            out.push_back({Item::kText, Note("Nothing found. Open the drive it's on, or choose the folder in a window.")});
+            out.push_back({Item::kText, Note("Nothing found. Browse a drive below or choose a folder directly.")});
         }
     }
     out.push_back({Item::kText, Band("Browse")});
     if (mode_ == FindMode::kVersion && !downloads_.empty()) out.push_back({Item::kOpen, Opens("Downloads"), downloads_});
     for (size_t i = 0; i < roots_.size(); i++) out.push_back({Item::kOpen, Opens(root_names_[i]), roots_[i]});
     if (mode_ == FindMode::kCopy || mode_ == FindMode::kVersion) {
-        out.push_back({Item::kChooseFile, Opens(mode_ == FindMode::kCopy ? "Choose an .iso in a window..."
-                                                                         : "Choose a .zip in a window...")});
+        out.push_back({Item::kChooseFile, Opens(mode_ == FindMode::kCopy ? "Choose an .iso file..."
+                                                                         : "Choose a .zip file...")});
     }
-    if (mode_ != FindMode::kCopy) out.push_back({Item::kChooseFolder, Opens("Choose a folder in a window...")});
+    if (mode_ != FindMode::kCopy) out.push_back({Item::kChooseFolder, Opens("Choose a folder...")});
 }
 
 std::vector<FindGameScreen::Item> FindGameScreen::Items() const {
@@ -317,7 +317,7 @@ void FindGameScreen::TakeWindowPick() {
     const auto answer = picker_.Take();
     if (!answer) return;
     if (!answer->error.empty()) {
-        problem_ = "The window didn't open: " + answer->error;
+        problem_ = "Couldn't open file picker: " + answer->error;
     } else if (answer->folder) {
         const fs::path picked = FromUtf8(*answer->folder);
         Use(picked);
@@ -329,8 +329,8 @@ void FindGameScreen::TakeWindowPick() {
 
 std::string FindGameScreen::StripText() const {
     if (folder_) return "Looking in " + ShownPath(*folder_);
-    if (mode_ == FindMode::kVersion) return "Choose the .zip, or the folder you unzipped it to";
-    if (mode_ == FindMode::kSongs) return "Open the folder your songs are in";
+    if (mode_ == FindMode::kVersion) return "Choose a .zip file or extracted folder";
+    if (mode_ == FindMode::kSongs) return "Open your songs folder";
     if (drives_ || !search_) return "Browse this PC";
     std::lock_guard lock(search_->mutex);
     if (!search_->done) return "Searching this PC... " + Count(search_->looked_in.load(), "folder", "folders");
@@ -364,7 +364,7 @@ std::vector<Card> FindGameScreen::Cards(const std::vector<Item>& items) const {
             // a Games on Demand copy's folder is named by numbers
             c.title = item.row.value == kOnDemand ? "Rock Band 3" : rex::string::PathToUTF8(item.path.filename());
             if (item.kind == Item::kPacked) {
-                c.text = "Zipped. Unzip it, then search again.";
+                c.text = "Compressed archive. Unzip it, then search again.";
                 c.action = "Open folder";
             } else {
                 c.text = item.row.value + (size.empty() ? "" : ", " + size);
@@ -378,9 +378,9 @@ std::vector<Card> FindGameScreen::Cards(const std::vector<Item>& items) const {
             right += kLine;
             c.title = item.row.label;
             c.mark = item.row.value;
-            c.text = item.kind == Item::kBrowse       ? "Look through your drives"
-                     : item.kind == Item::kChooseFile ? "Pick it in a file window"
-                                                      : "For a disc you've already extracted";
+            c.text = item.kind == Item::kBrowse       ? "Browse local drives"
+                     : item.kind == Item::kChooseFile ? "Open system file picker"
+                                                      : "Select an already-extracted disc folder";
         }
         cards.push_back(std::move(c));
     }
@@ -389,7 +389,7 @@ std::vector<Card> FindGameScreen::Cards(const std::vector<Item>& items) const {
 
 void FindGameScreen::DrawCards(ImDrawList* dl, const Page& page, const std::vector<Item>& items) const {
     DrawPageText(dl, page, kLeft, 152, kRight - kLeft,
-                 "Choose your Xbox 360 copy of Rock Band 3. band3 plays it from where it is, so don't move or delete it.",
+                 "Choose your Xbox 360 copy of Rock Band 3. band3 reads it in place, so don't move or delete it.",
                  color::kBody);
     const size_t found = size_t(std::ranges::count_if(
         items, [](const Item& i) { return i.kind == Item::kUse || i.kind == Item::kPacked; }));
@@ -413,31 +413,31 @@ void FindGameScreen::DrawPanelText(ImDrawList* dl, const Page& page, const Item*
         panel.Heading(version ? "Use these files" : songs ? "Use this folder" : current->row.value);
         panel.Para(ShownPath(current->path), muted);
         panel.Gap(10);
-        panel.Para(version ? "band3 makes its own copy, so you can delete these files afterwards."
-                   : songs ? "The game lists every song in here and in the folders inside it."
-                           : "band3 plays it from here, so don't move or delete it.",
+        panel.Para(version ? "band3 copies these files, so you can delete the originals afterward."
+                   : songs ? "Loads all songs in this folder and its subfolders."
+                           : "band3 reads this copy in place -- don't move or delete it.",
                    body);
     } else if (kind == Item::kPacked) {
-        panel.Heading("Zipped");
+        panel.Heading("Compressed archive");
         panel.Para(ShownPath(current->path), muted);
         panel.Gap(10);
-        panel.Para("band3 can't play a zipped copy. Unzip it, then search again.", body);
+        panel.Para("band3 can't read compressed archives. Unzip it, then search again.", body);
     } else if (kind == Item::kUp) {
         panel.Heading("Up a level");
     } else if (kind == Item::kChooseFile || kind == Item::kChooseFolder) {
         panel.Heading(kind == Item::kChooseFile ? "Choose a file" : "Choose a folder");
-        panel.Para("Opens a window where you can pick it with the mouse.", body);
+        panel.Para("Opens your system file picker.", body);
     } else if (kind == Item::kOpen) {
         panel.Heading(current->row.label);
-        panel.Para(version ? "Look for the .zip, or a folder marked Game version."
-                   : songs ? "Look for the folder your songs are in."
+        panel.Para(version ? "Look for a .zip file or a folder marked Game version."
+                   : songs ? "Browse to your songs folder."
                    : mode_ == FindMode::kFolder
                        ? "Look for a folder marked Extracted."
-                       : "Look for your .iso, or a folder marked Games on Demand.",
+                       : "Look for an .iso file or a folder marked Games on Demand.",
                    body);
     } else if (mode_ == FindMode::kFolder) {
         panel.Heading("Extracted folder");
-        panel.Para("The folder needs default.xex and a gen folder in it.", body);
+        panel.Para("Must contain default.xex and a gen folder.", body);
     }
     if (ShowsProblem(current)) {
         panel.Gap(12);

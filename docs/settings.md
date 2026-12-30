@@ -21,23 +21,23 @@
 
 ## Reporting a bug
 
-**Report a Bug** asks what happened and which time you played it was. Press **Send the report** and
+**Report a Bug** asks what happened and which session it was. Press **Send report** and
 you get its number. You don't need an account, and nothing is sent until you press it.
 
-- It has what you wrote, band3's log from that time, the crash report if it crashed, and the
-  settings you've changed (which you can leave out).
+- It has what you wrote, band3's log from that session, the crash report if it crashed, and the
+  settings you've changed (which you can exclude).
 - band3 takes out your profile names, Xbox IDs, network and email addresses, passwords and keys,
-  and your account's name in folder paths. What you type is left as it is. **See what's in it**
+  and your account's name in folder paths. What you type is left as it is. **Preview files**
   opens the report as a file, so you can look first.
 - It goes through band3's server to a private GitHub repository that only band3's developer can
   see. Its files are deleted after 90 days. The server keeps your network address in memory for a
   day, to limit reports to 5 a day, and doesn't save it or pass it on.
 - **How to reach you** is optional: a Discord name or an email address, in case there's a question.
 - If band3 left a crash dump, you can add it. It's part of band3's memory, so private details
-  can't be taken out of it. It's left out unless you include it.
+  can't be taken out of it. It's excluded unless you include it.
 - In the launcher it picks the last time you played, not the launcher's own log.
 
-**Use GitHub's public form instead** makes a file and opens the form in your browser: drag the file
+**Use GitHub public form instead** makes a file and opens the form in your browser: drag the file
 into its **Log** box and press **Create**. You need a GitHub account, and anyone can see the report
 and the file. band3 offers this too if sending fails. The file is `band3-report-<time>.zip`, in the
 `logs` folder beside band3, and never has the crash dump or how to reach you. The newest five are
@@ -280,7 +280,7 @@ but those a band3 setting sets for you (the window and video mode sizes, which *
 sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
 **Renderer** picks; `query_occlusion_fake_sample_count`, which `native_query_sample_count`
 answers for; the keyboard as a controller, in Controllers > **Keyboard keys**), a section per SDK
-category, labelled with its own name, with the key binds (band3's and the
+category, labeled with its own name, with the key binds (band3's and the
 SDK's) in **Keys**. They're for testing and troubleshooting; some can stop band3 starting, or
 break the picture or the sound, and Reset (Y, or R) puts one back. B goes back to Advanced.
 
@@ -304,7 +304,7 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
 recording plays, from 0% (silent) to 100% (the recording's own level, the default). Turn Vocals
 down to hear yourself sing, or one instrument down to play it yourself.
 
-- Left and right step a bar by 5%, the mouse drags it, and A types a number. **Reset the mix**
+- Left and right step a bar by 5%, the mouse drags it, and A types a number. **Reset mix**
   puts every part back.
 - In game, the song is paused while you're there, so you hear the change when it resumes.
 - **Vocals** is the singer on the recording, not your mic. **Backing** is whatever isn't one of
