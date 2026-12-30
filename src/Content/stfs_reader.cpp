@@ -42,10 +42,6 @@ StfsReader::~StfsReader() {
 }
 
 std::unique_ptr<StfsReader> StfsReader::Open(const std::filesystem::path& path, std::string* error) {
-    auto fail = [&](const char* why) -> std::unique_ptr<StfsReader> {
-        if (error) *error = why;
-        return nullptr;
-    };
     std::unique_ptr<StfsReader> reader(new StfsReader);
 #ifdef _WIN32
     // shared as the SDK's fopen shares it: nothing denied to others
@@ -53,10 +49,26 @@ std::unique_ptr<StfsReader> StfsReader::Open(const std::filesystem::path& path, 
 #else
     reader->file_ = std::fopen(path.c_str(), "rb");
 #endif
-    if (!reader->file_) return fail("can't open it");
+    if (!reader->file_) {
+        if (error) *error = "can't open it";
+        return nullptr;
+    }
     // every read seeks first, so a buffer only copies
     std::setvbuf(reader->file_, nullptr, _IONBF, 0);
+    return Start(std::move(reader), error);
+}
 
+std::unique_ptr<StfsReader> StfsReader::Open(std::vector<uint8_t> package, std::string* error) {
+    std::unique_ptr<StfsReader> reader(new StfsReader);
+    reader->bytes_ = std::move(package);
+    return Start(std::move(reader), error);
+}
+
+std::unique_ptr<StfsReader> StfsReader::Start(std::unique_ptr<StfsReader> reader, std::string* error) {
+    auto fail = [&](const char* why) -> std::unique_ptr<StfsReader> {
+        if (error) *error = why;
+        return nullptr;
+    };
     uint8_t header[kHeaderBytes];
     if (!reader->ReadAt(0, header, sizeof(header))) return fail("too short for a package");
     const uint32_t magic = Be32(header);
@@ -222,6 +234,11 @@ bool StfsReader::Read(const Blocks& blocks, uint64_t size, uint64_t offset, std:
 }
 
 bool StfsReader::ReadAt(uint64_t offset, void* out, size_t size) {
+    if (!file_) {
+        if (offset > bytes_.size() || size > bytes_.size() - offset) return false;
+        std::copy_n(bytes_.begin() + ptrdiff_t(offset), size, static_cast<uint8_t*>(out));
+        return true;
+    }
     return Seek(file_, offset) == 0 && std::fread(out, 1, size, file_) == size;
 }
 

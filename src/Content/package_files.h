@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace band3::content {
 
@@ -23,6 +24,8 @@ public:
     // the package at path, its file table read; nullptr (logged) when it isn't
     // an STFS package (SVOD packages aren't) or can't be read
     static std::unique_ptr<PackageFiles> Open(const std::filesystem::path& path);
+    // the same for a package held in memory
+    static std::unique_ptr<PackageFiles> Open(std::vector<uint8_t> package);
 
     // the size of the file at path inside the package (folders split by \ or /,
     // any case); none for a folder or a path the package doesn't have

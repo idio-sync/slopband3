@@ -15,6 +15,7 @@
 #include "src/Content/game_version.h"
 #include "src/Content/version_install.h"
 #include "test_zip.h"
+#include "update_builder.h"
 
 using namespace band3::content;
 using game_test::Deluxe;
@@ -314,6 +315,74 @@ TEST_CASE("adding a version: what can't be added says why, and changes nothing")
 
     for (const auto& [name, data] : Tu5()) CHECK((ReadHost(versions / "tu5" / name) == data));
     CHECK(Names(versions) == Listed{"tu5"});
+}
+
+TEST_CASE("adding a version: Title Update 5 as an Xbox 360 downloads it goes on the copy's own default.xex") {
+    TempFolder folder("console");
+    const std::string disc_xex = update_test::DiscXex(), xexp = update_test::Xexp(disc_xex);
+    const std::string package = update_test::Package(xexp), name = "tu00000001_00000000";
+    disc_test::WriteFile(folder.path / "disc" / "default.xex", disc_xex);
+    int made = 0;
+    const auto base = [&](const fs::path& copy) {
+        return UpdateBase{FolderSource(copy), [&](std::span<const uint8_t> xex, std::span<const uint8_t> patch,
+                                                  std::vector<uint8_t>& out) {
+                              made++;
+                              CHECK(std::string(xex.begin(), xex.end()) == disc_xex);
+                              CHECK(std::string(patch.begin(), patch.end()) == xexp);
+                              const std::string whole = Tu5()["default.xex"];
+                              out.assign(whole.begin(), whole.end());
+                              return std::string();
+                          }};
+    };
+
+    // the package, the folders a console keeps it in, and a zip of those
+    disc_test::WriteFile(folder.path / "a" / name, package);
+    disc_test::WriteFile(folder.path / "b" / "45410914" / "000B0000" / name, package);
+    const std::string zip =
+        test_zip::StoredZip({{.name = "45410914/000B0000/" + name, .data = package}, {.name = "readme", .data = "hi"}});
+    disc_test::WriteFile(folder.path / "RockBand345410914_TU5.zip", zip);
+    const fs::path title = folder.path / "b" / "45410914";
+    for (const fs::path& picked : {folder.path / "a" / name, folder.path / "a", folder.path / "b", title,
+                                   title / "000B0000", folder.path / "RockBand345410914_TU5.zip"}) {
+        CAPTURE(picked.string());
+        const VersionCandidate found = InspectVersion(picked, base(folder.path / "disc"));
+        REQUIRE(found.error == "");
+        CHECK(found.version == GameVersion::kTu5);
+        CHECK(found.from == picked.filename().string());
+        const fs::path versions = folder.path / "versions";
+        fs::remove_all(versions);
+        REQUIRE(InstallVersion(found, versions, "2026-12-30") == "");
+        for (const auto& [file, data] : Tu5()) CHECK((ReadHost(versions / "tu5" / file) == data));
+        const auto added = FindAdded(versions, GameVersion::kTu5);
+        REQUIRE(added);
+        CHECK(added->problem == "");
+    }
+    CHECK(made == 6);
+
+    // what it can't go on, and what isn't Title Update 5
+    const auto refused = [&](const fs::path& picked, const UpdateBase& on, const char* says) {
+        const std::string error = InspectVersion(picked, on).error;
+        CAPTURE(error);
+        CHECK(error.find(says) != std::string::npos);
+    };
+    refused(folder.path / "a", {}, "Download Title Update 5");
+    refused(folder.path / "a", base(folder.path / "nowhere"), "Download Title Update 5");
+    Write(folder.path / "updated", Tu5());
+    refused(folder.path / "a", base(folder.path / "updated"), "already been updated");
+    disc_test::WriteFile(folder.path / "other" / "default.xex", update_test::DiscXex("a different disc's"));
+    refused(folder.path / "a", base(folder.path / "other"), "a different one");
+    disc_test::WriteFile(folder.path / "four" / name, update_test::Package(update_test::Xexp(disc_xex, 4)));
+    refused(folder.path / "four", base(folder.path / "disc"), "Title Update 4");
+    disc_test::WriteFile(folder.path / "short" / name, package.substr(0, 0x9000));
+    refused(folder.path / "short", base(folder.path / "disc"), "damaged");
+    CHECK(made == 6);
+    UpdateBase failing = base(folder.path / "disc");
+    failing.make_xex = [](auto, auto, auto&) { return std::string("a reason"); };
+    refused(folder.path / "a", failing, "a reason");
+
+    // with several, the fifth
+    disc_test::WriteFile(folder.path / "four" / "tu00000002_00000000", package);
+    CHECK(InspectVersion(folder.path / "four", base(folder.path / "disc")).error == "");
 }
 
 TEST_CASE("adding a version: a zip that doesn't unpack, a cancel and a full disk leave the old one") {
