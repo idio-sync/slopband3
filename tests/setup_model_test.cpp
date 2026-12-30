@@ -170,6 +170,21 @@ struct Settings {
 
 }  // namespace
 
+TEST_CASE("setup: the download's size goes by the copy") {
+    const auto label = [](const VersionFacts& facts) {
+        for (const VersionRow& r : VersionRows(facts)) {
+            if (r.action == VersionAction::kDownloadTu5) return r.label;
+        }
+        return std::string();
+    };
+    VersionFacts facts;
+    CHECK(label(facts) == "Download (17 MB)");
+    facts.disc_xex = true;
+    CHECK(label(facts) == "Download (5 MB)");
+    facts.tu5 = VersionFacts::Added{};
+    CHECK(label(facts) == "Download again (5 MB)");
+}
+
 TEST_CASE("setup: what's played with is read back as it was chosen") {
     for (const PlayWith with : {PlayWith::kFaceButtons, PlayWith::kShoulders, PlayWith::kKeyboard}) {
         Settings s;
