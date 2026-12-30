@@ -151,6 +151,9 @@ public:
     // whether one of its menus is up over the game (not just the banners or
     // a join request's box), for overlays that hide under them
     bool Showing() const { return view_ != View::kClosed; }
+    // the menus' textures, the game's read and made as they come, for another
+    // window in their look (the Instrument Lab); in a dialog's draw
+    const ui::Skin& ReadySkin();
 
 protected:
     void OnDraw(ImGuiIO& io) override;

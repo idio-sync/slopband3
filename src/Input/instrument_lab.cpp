@@ -1,8 +1,11 @@
 #include "instrument_lab.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 #include <imgui.h>
 #include "src/sdk_compat/cvar.h"
@@ -16,31 +19,53 @@
 #include "src/Audio/mic_mapping_status.h"
 #include "src/Audio/usb_mic_capture.h"
 #include "src/Launcher/launcher_style.h"
+#include "src/Launcher/ui/controls.h"
+#include "src/Launcher/ui/widgets.h"
 #include "src/settings.h"
 
 namespace band3::input {
 
 namespace {
 
+namespace ui = launcher::ui;
+namespace color = launcher::ui::color;
+using launcher::Px;
+using ui::Controls;
+
 constexpr const char* kFretNames[kFretCount] = {"Green", "Red", "Yellow", "Blue", "Orange"};
+constexpr ImU32 kFretColors[kFretCount] = {color::kFretGreen, color::kFretRed, color::kFretYellow,
+                                           color::kFretBlue, color::kFretOrange};
 constexpr const char* kPadNames[kPadCount] = {"Red pad", "Yellow pad", "Blue pad", "Green pad"};
+constexpr ImU32 kPadColors[kPadCount] = {color::kFretRed, color::kFretYellow, color::kFretBlue,
+                                         color::kFretGreen};
 constexpr const char* kCymbalNames[kCymbalCount] = {"Yellow cymbal", "Blue cymbal",
                                                     "Green cymbal"};
+constexpr ImU32 kCymbalColors[kCymbalCount] = {color::kFretYellow, color::kFretBlue,
+                                               color::kFretGreen};
 constexpr const char* kStringNames[kStringCount] = {"Low E", "A", "D", "G", "B", "High E"};
 constexpr const char* kNoteNames[12] = {"C", "Db", "D", "Eb", "E", "F",
                                         "Gb", "G", "Ab", "A", "Bb", "B"};
 constexpr int kMustangFrets = 17;
 
+constexpr ImGuiTableFlags kTable = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit |
+                                   ImGuiTableFlags_PadOuterX;
+
 // held for as long as the mouse is down on it
-bool HoldButton(const char* label) {
-    ImGui::Button(label);
+bool HoldButton(const Controls& ui, const char* label, ImU32 tint = 0) {
+    ui.Button(label, tint);
     return ImGui::IsItemActive();
 }
 
 // true on the frame it is pressed
-bool PressButton(const char* label) {
-    ImGui::Button(label);
+bool PressButton(const Controls& ui, const char* label, ImU32 tint = 0) {
+    ui.Button(label, tint);
     return ImGui::IsItemActivated();
+}
+
+void WarnText(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color::kWarn);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
 }
 
 // inputs that only last while a button is held; cleared when the Lab stops
@@ -55,147 +80,163 @@ void ReleaseHeldButtons(InstrumentInputs& in) {
     in.keys.overdrive = false;
 }
 
-NavInputs DrawNav() {
+NavInputs DrawNav(const Controls& ui) {
     NavInputs nav;
-    ImGui::TextDisabled("Buttons, held while pressed");
-    nav.start = HoldButton("Start");
+    ui.Heading("Buttons", "Held while pressed");
+    nav.start = HoldButton(ui, "Start");
     ImGui::SameLine();
-    nav.back = HoldButton("Back");
+    nav.back = HoldButton(ui, "Back");
     ImGui::SameLine();
-    nav.a = HoldButton("A");
+    nav.a = HoldButton(ui, "A", color::kFretGreen);
     ImGui::SameLine();
-    nav.b = HoldButton("B");
+    nav.b = HoldButton(ui, "B", color::kFretRed);
     ImGui::SameLine();
-    nav.x = HoldButton("X");
+    nav.x = HoldButton(ui, "X", color::kFretBlue);
     ImGui::SameLine();
-    nav.y = HoldButton("Y");
+    nav.y = HoldButton(ui, "Y", color::kFretYellow);
     ImGui::SameLine();
-    nav.dpad_up = HoldButton("Up");
+    nav.dpad_up = HoldButton(ui, "Up");
     ImGui::SameLine();
-    nav.dpad_down = HoldButton("Down");
+    nav.dpad_down = HoldButton(ui, "Down");
     ImGui::SameLine();
-    nav.dpad_left = HoldButton("Left");
+    nav.dpad_left = HoldButton(ui, "Left");
     ImGui::SameLine();
-    nav.dpad_right = HoldButton("Right");
+    nav.dpad_right = HoldButton(ui, "Right");
     return nav;
 }
 
-void DrawGuitar(GuitarInputs& g) {
-    ImGui::TextDisabled("Frets");
+void DrawGuitar(const Controls& ui, GuitarInputs& g) {
+    ui.Heading("Frets", "Click to hold or release");
     for (int f = 0; f < kFretCount; f++) {
         if (f > 0) ImGui::SameLine();
-        ImGui::Checkbox(kFretNames[f], &g.frets[f]);
+        ui.Toggle(kFretNames[f], &g.frets[f], kFretColors[f]);
     }
-    ImGui::Checkbox("Solo frets", &g.solo);
-    g.strum_up = HoldButton("Strum up");
     ImGui::SameLine();
-    g.strum_down = HoldButton("Strum down");
-    ImGui::SliderFloat("Whammy", &g.whammy, 0.0f, 1.0f);
+    ui.Toggle("Solo frets", &g.solo);
+    ui.Heading("Strum, whammy and tilt");
+    g.strum_up = HoldButton(ui, "Strum up");
+    ImGui::SameLine();
+    g.strum_down = HoldButton(ui, "Strum down");
+    ImGui::SameLine();
     bool tilted = g.tilt >= 1.0f;
-    if (ImGui::Checkbox("Tilt", &tilted)) g.tilt = tilted ? 1.0f : 0.0f;
+    if (ui.Toggle("Tilt", &tilted)) g.tilt = tilted ? 1.0f : 0.0f;
+    ui.Slider("Whammy", &g.whammy, 0.0f, 1.0f);
     int pickup = g.pickup;
-    if (ImGui::SliderInt("Pickup switch", &pickup, 0, 255)) g.pickup = static_cast<uint8_t>(pickup);
+    if (ui.Slider("Pickup switch", &pickup, 0, 255)) g.pickup = static_cast<uint8_t>(pickup);
 }
 
-void DrawDrums(uint8_t velocity) {
+void DrawDrums(const Controls& ui, uint8_t velocity) {
     auto& instrument = VirtualInstrument::FromSettings();
-    ImGui::TextDisabled("Hits");
     for (int p = 0; p < kPadCount; p++) {
         if (p > 0) ImGui::SameLine();
-        if (PressButton(kPadNames[p])) {
+        if (PressButton(ui, kPadNames[p], kPadColors[p])) {
             instrument.Pulse([p, velocity](InstrumentInputs& in) { in.drums.pads[p] = velocity; });
         }
     }
     for (int c = 0; c < kCymbalCount; c++) {
         if (c > 0) ImGui::SameLine();
-        if (PressButton(kCymbalNames[c])) {
+        if (PressButton(ui, kCymbalNames[c], kCymbalColors[c])) {
             instrument.Pulse(
                 [c, velocity](InstrumentInputs& in) { in.drums.cymbals[c] = velocity; });
         }
     }
-    if (PressButton("Kick")) {
+    if (PressButton(ui, "Kick", color::kFretOrange)) {
         instrument.Pulse([](InstrumentInputs& in) { in.drums.kick1 = true; });
     }
     ImGui::SameLine();
-    if (PressButton("Kick 2")) {
+    if (PressButton(ui, "Kick 2", color::kFretOrange)) {
         instrument.Pulse([](InstrumentInputs& in) { in.drums.kick2 = true; });
     }
 }
 
-void DrawKeys(KeysInputs& k, uint8_t velocity) {
-    ImGui::TextDisabled("Keys, click to hold or release");
+void DrawKeys(const Controls& ui, KeysInputs& k, uint8_t velocity) {
     for (int key = 0; key < kKeyCount; key++) {
         int note = key % 12;
-        if (note != 0) ImGui::SameLine();
+        // an octave a line, the last C after the second
+        if (note != 0 || key == kKeyCount - 1) ImGui::SameLine(0, Px(4));
         char label[8];
         std::snprintf(label, sizeof(label), "%s%d", kNoteNames[note], key / 12 + 1);
         bool sharp = note == 1 || note == 3 || note == 6 || note == 8 || note == 10;
-        if (sharp) ImGui::PushStyleColor(ImGuiCol_Header, launcher::kAccentDim);
         bool held = k.keys[key] != 0;
-        if (ImGui::Selectable(label, held, 0, ImVec2(launcher::Px(34), launcher::Px(40)))) {
-            k.keys[key] = held ? 0 : velocity;
-        }
-        if (sharp) ImGui::PopStyleColor();
+        if (ui.PianoKey(label, held, sharp, 46)) k.keys[key] = held ? 0 : velocity;
     }
-    if (ImGui::Button("Release all")) k.keys = {};
+    if (ui.Button("Release all")) k.keys = {};
     ImGui::SameLine();
-    k.overdrive = HoldButton("Overdrive");
+    k.overdrive = HoldButton(ui, "Overdrive");
 }
 
-void DrawProGuitar(ProGuitarInputs& g, InstrumentKind kind, uint8_t velocity) {
+void DrawProGuitar(const Controls& ui, ProGuitarInputs& g, InstrumentKind kind, uint8_t velocity) {
     auto& instrument = VirtualInstrument::FromSettings();
     const int max_fret = kind == InstrumentKind::kProGuitarMustang ? kMustangFrets : kMaxProFret;
-    ImGui::TextDisabled("Fret held on each string (0 = open), then pluck");
     for (int s = 0; s < kStringCount; s++) {
         ImGui::PushID(s);
         int fret = g.frets[s];
-        ImGui::SetNextItemWidth(launcher::Px(240));
-        if (ImGui::SliderInt(kStringNames[s], &fret, 0, max_fret)) {
+        if (ui.Slider(kStringNames[s], &fret, 0, max_fret)) {
             g.frets[s] = static_cast<uint8_t>(fret);
         }
         ImGui::SameLine();
-        if (PressButton("Pluck")) {
+        if (PressButton(ui, "Pluck")) {
             instrument.Pulse(
                 [s, velocity](InstrumentInputs& in) { in.pro_guitar.velocities[s] = velocity; });
         }
         ImGui::PopID();
     }
-    if (PressButton("Strum all")) {
+    if (PressButton(ui, "Strum all")) {
         instrument.Pulse([velocity](InstrumentInputs& in) { in.pro_guitar.velocities.fill(velocity); });
     }
-    ImGui::TextDisabled("5-fret colors");
+    ui.Heading("5-fret colors", "Click to hold or release");
     for (int f = 0; f < kFretCount; f++) {
         if (f > 0) ImGui::SameLine();
-        ImGui::PushID(100 + f);
-        ImGui::Checkbox(kFretNames[f], &g.colors[f]);
-        ImGui::PopID();
+        ui.Toggle(kFretNames[f], &g.colors[f], kFretColors[f]);
     }
-    ImGui::Checkbox("Solo", &g.solo);
+    ImGui::SameLine();
+    ui.Toggle("Solo", &g.solo);
 }
 
-unsigned U16(int16_t v) { return static_cast<uint16_t>(v); }
-
-void DrawCaps(const Caps360& caps) {
-    ImGui::TextDisabled("Capabilities");
-    ImGui::Text("subtype %u  flags %04X  LX %04X  LY %04X  RX %04X", caps.sub_type, caps.flags,
-                U16(caps.gamepad.thumb_lx), U16(caps.gamepad.thumb_ly),
-                U16(caps.gamepad.thumb_rx));
+std::string Hex(unsigned value, int digits) {
+    char out[16];
+    std::snprintf(out, sizeof(out), "%0*X", digits, value);
+    return out;
 }
 
-void DrawState(const Gamepad360& g) {
-    ImGui::TextDisabled("Sending");
-    ImGui::Text("buttons %04X  LT %02X  RT %02X  LX %04X  LY %04X  RX %04X  RY %04X", g.buttons,
-                g.left_trigger, g.right_trigger, U16(g.thumb_lx), U16(g.thumb_ly),
-                U16(g.thumb_rx), U16(g.thumb_ry));
+// a stick's value as its 16 bits
+std::string Hex16(int16_t v) { return Hex(static_cast<uint16_t>(v), 4); }
+
+// what a line of fields is, in a column left of it
+void FieldsLabel(const char* label) {
+    const float left = ImGui::GetCursorPosX();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(left + Px(112));
 }
 
-void DrawReport(InstrumentKind kind) {
-    DrawCaps(CapsFor(kind));
-    DrawState(Encode(kind, VirtualInstrument::FromSettings().Current()));
+void DrawCaps(const Controls& ui, const Caps360& caps) {
+    FieldsLabel("Capabilities");
+    ui.Fields({{"subtype", std::to_string(caps.sub_type)},
+               {"flags", Hex(caps.flags, 4)},
+               {"LX", Hex16(caps.gamepad.thumb_lx)},
+               {"LY", Hex16(caps.gamepad.thumb_ly)},
+               {"RX", Hex16(caps.gamepad.thumb_rx)}});
+}
+
+void DrawState(const Controls& ui, const Gamepad360& g) {
+    FieldsLabel("Sending");
+    ui.Fields({{"buttons", Hex(g.buttons, 4)},
+               {"LT", Hex(g.left_trigger, 2)},
+               {"RT", Hex(g.right_trigger, 2)},
+               {"LX", Hex16(g.thumb_lx)},
+               {"LY", Hex16(g.thumb_ly)},
+               {"RX", Hex16(g.thumb_rx)},
+               {"RY", Hex16(g.thumb_ry)}});
+}
+
+void DrawReport(const Controls& ui, InstrumentKind kind) {
+    ui.Heading("What the game gets");
+    DrawCaps(ui, CapsFor(kind));
+    DrawState(ui, Encode(kind, VirtualInstrument::FromSettings().Current()));
 }
 
 // a raw report as rows of 16 hex bytes, each row led by its offset
-void DrawHex(const std::vector<uint8_t>& bytes) {
+void DrawHex(const Controls& ui, const std::vector<uint8_t>& bytes) {
     if (bytes.empty()) {
         ImGui::TextDisabled("(no reports yet)");
         return;
@@ -206,11 +247,18 @@ void DrawHex(const std::vector<uint8_t>& bytes) {
         for (size_t i = row; i < bytes.size() && i < row + 16; i++) {
             n += std::snprintf(line + n, sizeof(line) - n, " %02x", bytes[i]);
         }
-        ImGui::TextUnformatted(line);
+        ui.Digits(line);
     }
 }
 
-void DrawConnectedInstruments() {
+// a MIDI message's three bytes
+void DrawMessage(const Controls& ui, uint8_t status, uint8_t data1, uint8_t data2) {
+    char bytes[16];
+    std::snprintf(bytes, sizeof(bytes), "%02x %02x %02x", status, data1, data2);
+    ui.Digits(bytes);
+}
+
+void DrawConnectedInstruments(const Controls& ui) {
     if (!REXCVAR_GET(hid_instruments)) {
         ImGui::TextWrapped("PlayStation, Wii and Xbox One Rock Band instruments are read when "
                            "the hid_instruments setting is on (Escape > Settings > "
@@ -224,9 +272,7 @@ void DrawConnectedInstruments() {
     }
 
     for (const auto& wrong : HidInstrumentsOnOtherDrivers()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, launcher::kWarn);
-        ImGui::TextWrapped("%s", WrongDriverMessage(wrong).c_str());
-        ImGui::PopStyleColor();
+        WarnText(WrongDriverMessage(wrong).c_str());
         ImGui::Spacing();
     }
 
@@ -248,19 +294,19 @@ void DrawConnectedInstruments() {
                     HidInstrumentTypeLabel(status.instrument), status.release,
                     static_cast<unsigned long long>(status.report_count));
         ImGui::TextDisabled("Last report");
-        DrawHex(status.last_report);
-        DrawCaps(HidInstrumentCaps(status.instrument));
-        DrawState(status.state);
+        DrawHex(ui, status.last_report);
+        DrawCaps(ui, HidInstrumentCaps(status.instrument));
+        DrawState(ui, status.state);
         if (status.capturing) {
             ImGui::TextUnformatted("Capturing...");
-        } else if (ImGui::Button("Save a 5 second capture")) {
+        } else if (ui.Button("Save a 5 second capture")) {
             StartHidCapture(status.id, std::chrono::seconds(5));
         }
         ImGui::PopID();
         ImGui::Spacing();
     }
 
-    ImGui::Separator();
+    ui.Heading("Captures");
     const std::string message = LastHidCaptureMessage();
     if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
     ImGui::TextWrapped("A capture records the raw reports while you play whatever misbehaves, "
@@ -268,7 +314,7 @@ void DrawConnectedInstruments() {
                        "went wrong.");
 }
 
-void DrawMidiDrums() {
+void DrawMidiDrums(const Controls& ui) {
     if (!REXCVAR_GET(midi_drums)) {
         ImGui::TextWrapped("MIDI drum kits are read when the midi_drums setting is on (Escape > "
                            "Settings > Controllers, MIDI drum kit). It takes a restart.");
@@ -287,19 +333,18 @@ void DrawMidiDrums() {
         const std::string& wanted = REXCVAR_GET(midi_drums_device);
         ImGui::Text("Waiting for %s", wanted.empty() ? "a MIDI input" : wanted.c_str());
     }
-    ImGui::TextDisabled("MIDI inputs");
+    ui.Heading("MIDI inputs");
     if (status.ports.empty()) ImGui::TextUnformatted("(none found)");
     for (const auto& port : status.ports) ImGui::BulletText("%s", port.c_str());
 
-    ImGui::Separator();
-    ImGui::TextDisabled("Last notes, newest first");
+    ui.Heading("Last notes", "Newest first");
     if (status.recent.empty()) {
         ImGui::TextUnformatted("(nothing yet; hit a pad)");
-    } else if (ImGui::BeginTable("notes", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    } else if (ImGui::BeginTable("notes", 3, kTable)) {
         ImGui::TableSetupColumn("Note");
         ImGui::TableSetupColumn("Velocity");
         ImGui::TableSetupColumn("Plays", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (auto it = status.recent.rbegin(); it != status.recent.rend(); ++it) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -324,7 +369,7 @@ void DrawMidiDrums() {
                        "44=Kick,40=Snare. It takes a restart.");
 }
 
-void DrawMidiKeys() {
+void DrawMidiKeys(const Controls& ui) {
     if (!REXCVAR_GET(midi_keys)) {
         ImGui::TextWrapped("MIDI keyboards are read when the midi_keys setting is on (Escape > "
                            "Settings > Controllers, MIDI keyboard). It takes a restart.");
@@ -343,24 +388,24 @@ void DrawMidiKeys() {
         const std::string& wanted = REXCVAR_GET(midi_keys_device);
         ImGui::Text("Waiting for %s", wanted.empty() ? "a MIDI input" : wanted.c_str());
     }
-    ImGui::TextDisabled("MIDI inputs");
+    ui.Heading("MIDI inputs");
     if (status.ports.empty()) ImGui::TextUnformatted("(none found)");
     for (const auto& port : status.ports) ImGui::BulletText("%s", port.c_str());
 
-    ImGui::Separator();
+    ui.Heading("Keyboard");
     ImGui::Text("Lowest C: note %u (%s)", status.base_note,
                 midi_keys::NoteName(status.base_note).c_str());
     ImGui::Text("Now: %s", status.mode == midi_keys::Mode::kPlaying
                                ? "in a song, every key plays"
                                : "menus, the lowest octave is buttons");
-    ImGui::TextDisabled("Last messages, newest first");
+    ui.Heading("Last messages", "Newest first");
     if (status.recent.empty()) {
         ImGui::TextUnformatted("(nothing yet; play a key)");
-    } else if (ImGui::BeginTable("events", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    } else if (ImGui::BeginTable("events", 3, kTable)) {
         ImGui::TableSetupColumn("Message");
         ImGui::TableSetupColumn("Note");
         ImGui::TableSetupColumn("Does", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (auto it = status.recent.rbegin(); it != status.recent.rend(); ++it) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -368,7 +413,7 @@ void DrawMidiKeys() {
             if (it->message[0] == 0) {
                 ImGui::TextDisabled("(held)");
             } else {
-                ImGui::Text("%02x %02x %02x", it->message[0], it->message[1], it->message[2]);
+                DrawMessage(ui, it->message[0], it->message[1], it->message[2]);
             }
             ImGui::TableNextColumn();
             if (const auto note = midi_keys::NoteOf(it->message)) {
@@ -388,7 +433,7 @@ void DrawMidiKeys() {
                        "Controllers, Keyboard lowest C). It takes at once.");
 }
 
-void DrawMidiGuitar() {
+void DrawMidiGuitar(const Controls& ui) {
     if (!REXCVAR_GET(midi_guitar)) {
         ImGui::TextWrapped("MIDI guitars (experimental) are read when the midi_guitar setting is on "
                            "(Escape > Settings > Controllers, MIDI guitar). It takes a restart.");
@@ -415,11 +460,11 @@ void DrawMidiGuitar() {
                         pedal.c_str());
         }
     }
-    ImGui::TextDisabled("MIDI inputs");
+    ui.Heading("MIDI inputs");
     if (status.ports.empty()) ImGui::TextUnformatted("(none found)");
     for (const auto& port : status.ports) ImGui::BulletText("%s", port.c_str());
 
-    ImGui::Separator();
+    ui.Heading("Strings");
     if (status.bad_channels) {
         ImGui::TextWrapped("midi_guitar_channels isn't six channels, so the default (6 5 4 3 2 1) "
                            "plays.");
@@ -430,13 +475,13 @@ void DrawMidiGuitar() {
     ImGui::Text("Now: %s", status.mode == midi_guitar::Mode::kPlaying
                                ? "in a song, every string plays"
                                : "menus, open strings are buttons");
-    if (ImGui::BeginTable("strings", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    if (ImGui::BeginTable("strings", 5, kTable)) {
         ImGui::TableSetupColumn("String");
         ImGui::TableSetupColumn("Channel");
         ImGui::TableSetupColumn("Open");
         ImGui::TableSetupColumn("Fret");
         ImGui::TableSetupColumn("Velocity", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         // high E on top, as tablature has it
         for (int s = kStringCount - 1; s >= 0; s--) {
             ImGui::TableNextRow();
@@ -466,18 +511,18 @@ void DrawMidiGuitar() {
     ImGui::Text("Overdrive pedal (controller %u): %s", status.settings.overdrive_cc,
                 status.pedal ? "down" : "up");
 
-    ImGui::TextDisabled("Last messages, newest first");
+    ui.Heading("Last messages", "Newest first");
     if (status.recent.empty()) {
         ImGui::TextUnformatted("(nothing yet; play a string)");
-    } else if (ImGui::BeginTable("events", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    } else if (ImGui::BeginTable("events", 3, kTable)) {
         ImGui::TableSetupColumn("Message");
         ImGui::TableSetupColumn("Note");
         ImGui::TableSetupColumn("Does", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (auto it = status.recent.rbegin(); it != status.recent.rend(); ++it) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::Text("%02x %02x %02x", it->message[0], it->message[1], it->message[2]);
+            DrawMessage(ui, it->message[0], it->message[1], it->message[2]);
             ImGui::TableNextColumn();
             if (const auto note = midi_keys::NoteOf(it->message)) {
                 ImGui::Text("ch %d, %d (%s)", (it->message[0] & 0x0F) + 1, *note,
@@ -499,7 +544,7 @@ bool GameReadsProData(uint32_t game_type) {
     return game_type == 30 || game_type == 31 || game_type == 32 || game_type == 34;
 }
 
-void DrawProInstruments() {
+void DrawProInstruments(const Controls& ui) {
     if (!ProPadsPolled()) {
         ImGui::TextWrapped("The game hasn't polled its controllers yet; this fills in once it's "
                            "running.");
@@ -510,12 +555,12 @@ void DrawProInstruments() {
                        "player it sees as one of those, so check that column first.");
 
     const auto pads = ProPadStatuses();
-    if (ImGui::BeginTable("pro", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    if (ImGui::BeginTable("pro", 4, kTable)) {
         ImGui::TableSetupColumn("Player");
         ImGui::TableSetupColumn("Instrument");
         ImGui::TableSetupColumn("Game sees");
         ImGui::TableSetupColumn("Bytes band3 wrote", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (int pad = 0; pad < kProPads; pad++) {
             const ProPadStatus& s = pads[pad];
             ImGui::TableNextRow();
@@ -548,10 +593,9 @@ void DrawProInstruments() {
             char hex[64];
             int n = 0;
             for (uint8_t b : s.data) n += std::snprintf(hex + n, sizeof(hex) - n, "%02x ", b);
-            ImGui::TextUnformatted(hex);
+            ui.Digits(hex);
             if (!GameReadsProData(s.game_type)) {
-                ImGui::TextColored(launcher::kWarn,
-                                   "the game doesn't read these for this type");
+                WarnText("the game doesn't read these for this type");
             }
         }
         ImGui::EndTable();
@@ -561,7 +605,7 @@ void DrawProInstruments() {
                        "along with what you pressed.");
 }
 
-void DrawUsbMics() {
+void DrawUsbMics(const Controls& ui) {
     if (!REXCVAR_GET(usb_mics)) {
         ImGui::TextWrapped("Microphones are used when the usb_mics setting is on (Escape > "
                            "Settings > Advanced, PC microphones). It takes a restart.");
@@ -577,14 +621,14 @@ void DrawUsbMics() {
         ImGui::Text("Singing a %d Hz test tone into mic slot 1", status.test_tone);
     }
 
-    if (ImGui::BeginTable("mics", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    if (ImGui::BeginTable("mics", 6, kTable)) {
         ImGui::TableSetupColumn("Slot");
         ImGui::TableSetupColumn("Recording", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Game thread");
         ImGui::TableSetupColumn("Connected");
         ImGui::TableSetupColumn("Audio fed");
         ImGui::TableSetupColumn("Gain");
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (int i = 0; i < audio::usb_mic::kSlots; i++) {
             const audio::UsbMicSlotStatus& s = status.slots[i];
             ImGui::TableNextRow();
@@ -624,7 +668,7 @@ void DrawUsbMics() {
         ImGui::EndTable();
     }
 
-    ImGui::TextDisabled("Recording devices");
+    ui.Heading("Recording devices");
     if (status.test_tone > 0) {
         ImGui::TextUnformatted("(not listed while the test tone plays)");
     } else if (status.devices.empty()) {
@@ -638,8 +682,8 @@ void DrawUsbMics() {
                        "play, lower during tambourine sections.");
 }
 
-void DrawMicMapping() {
-    ImGui::SeparatorText("Which mic each player sings through");
+void DrawMicMapping(const Controls& ui) {
+    ui.Heading("Which mic each player sings through");
     const audio::MicMapping mapping = audio::GetMicMapping();
     if (!mapping.seen) {
         ImGui::TextWrapped("The game hasn't assigned its mics yet. It does when a mic connects "
@@ -656,11 +700,11 @@ void DrawMicMapping() {
         ImGui::Text(mic.locked ? "%d (held)" : "%d (free)", mic.id);
     }
 
-    if (ImGui::BeginTable("mic_players", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    if (ImGui::BeginTable("mic_players", 3, kTable)) {
         ImGui::TableSetupColumn("Player");
         ImGui::TableSetupColumn("Sings through");
         ImGui::TableSetupColumn("Asked for", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        ui.TableHeader();
         for (size_t i = 0; i < mapping.players.size(); i++) {
             const audio::MicMappingPlayer& p = mapping.players[i];
             ImGui::TableNextRow();
@@ -685,12 +729,12 @@ void DrawMicMapping() {
                        "by no player is one the game has but gives to nobody.");
 }
 
-void DrawMicrophones() {
-    DrawUsbMics();
-    DrawMicMapping();
+void DrawMicrophones(const Controls& ui) {
+    DrawUsbMics(ui);
+    DrawMicMapping(ui);
 }
 
-void DrawLag() {
+void DrawLag(const Controls& ui) {
     if (!ProPadsPolled()) {
         ImGui::TextWrapped("The game hasn't polled its controllers yet; this fills in once it's "
                            "running.");
@@ -704,28 +748,38 @@ void DrawLag() {
 
     const auto pads = ProPadStatuses();
     bool overridden = false;
-    if (ImGui::BeginTable("lag", 1 + kLagContexts,
-                          ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+    // the players across, since the situations' names are too long to be
+    if (ImGui::BeginTable("lag", 1 + kProPads, kTable)) {
         ImGui::TableSetupColumn("Player");
-        for (int c = 0; c < kLagContexts; c++) ImGui::TableSetupColumn(LagContextName(c));
-        ImGui::TableHeadersRow();
         for (int pad = 0; pad < kProPads; pad++) {
-            const ProPadStatus& s = pads[pad];
-            ImGui::TableNextRow();
+            ImGui::TableSetupColumn(std::to_string(pad + 1).c_str(), ImGuiTableColumnFlags_WidthStretch);
+        }
+        ui.TableHeader();
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Type");
+        for (const ProPadStatus& s : pads) {
             ImGui::TableNextColumn();
             if (const char* name = JoypadTypeName(s.game_type)) {
-                ImGui::Text("%d: %s (%u)", pad + 1, name, s.game_type);
+                ImGui::TextWrapped("%s (%u)", name, s.game_type);
             } else {
-                ImGui::Text("%d: type %u", pad + 1, s.game_type);
+                ImGui::Text("type %u", s.game_type);
             }
-            const auto lag = JoypadLagFor(s.game_type);
-            for (int c = 0; c < kLagContexts; c++) {
+        }
+        for (int c = 0; c < kLagContexts; c++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(LagContextName(c));
+            for (const ProPadStatus& s : pads) {
                 ImGui::TableNextColumn();
+                const auto lag = JoypadLagFor(s.game_type);
                 if (!lag) {
                     ImGui::TextDisabled("-");
                 } else if (lag->used[c] != lag->game[c]) {
                     overridden = true;
-                    ImGui::TextColored(launcher::kAccent, "%.0f*", lag->used[c]);
+                    ImGui::PushStyleColor(ImGuiCol_Text, color::kChanged);
+                    ImGui::Text("%.0f*", lag->used[c]);
+                    ImGui::PopStyleColor();
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetTooltip("joypad_lag; the game's is %.0f", lag->game[c]);
                     }
@@ -739,155 +793,225 @@ void DrawLag() {
     if (overridden) ImGui::TextDisabled("* set by joypad_lag");
 }
 
+// the Lab's pages, down its left side
+constexpr const char* kPageNames[] = {"Virtual instrument", "Connected instruments", "MIDI drums",
+                                      "MIDI keyboard",      "MIDI guitar",           "Pro instruments",
+                                      "Microphones",        "Lag"};
+constexpr int kPageCount = static_cast<int>(std::size(kPageNames));
+constexpr int kVirtualPage = 0;
+
+void DrawPage(const Controls& ui, int page) {
+    switch (page) {
+    case 1: DrawConnectedInstruments(ui); break;
+    case 2: DrawMidiDrums(ui); break;
+    case 3: DrawMidiKeys(ui); break;
+    case 4: DrawMidiGuitar(ui); break;
+    case 5: DrawProInstruments(ui); break;
+    case 6: DrawMicrophones(ui); break;
+    case 7: DrawLag(ui); break;
+    default: break;
+    }
 }
 
-// in band3's look (launcher_style.h): its colours and font, scaled with the
-// window as band3's menus are, over the SDK's style for the length of the Lab
+}
+
+InstrumentLabDialog::InstrumentLabDialog(rex::ui::ImGuiDrawer* imgui_drawer, SkinGetter skin)
+    : rex::ui::ImGuiDialog(imgui_drawer), skin_(std::move(skin)) {}
+
+// in the pause menu's and Settings' look (src/Launcher/ui), scaled with the
+// window as they are, over the SDK's style for the length of the Lab
 void InstrumentLabDialog::OnDraw(ImGuiIO& io) {
-    if (!visible_) {
-        DrawLab();
-        return;
-    }
-    ImGuiStyle& style = ImGui::GetStyle();
-    const ImGuiStyle sdk_style = style;
-    launcher::SetScale(launcher::ScaleFor(io.DisplaySize));
-    launcher::ApplyStyle(style, launcher::Scale());
-    {
-        launcher::FontScope font(launcher::kSmallSize);
-        DrawLab();
-    }
-    style = sdk_style;
-}
-
-void InstrumentLabDialog::DrawLab() {
-    auto& instrument = VirtualInstrument::FromSettings();
-    // the Lab's buttons are held only while its Virtual instrument tab shows: let
+    // the Lab's buttons are held only while its Virtual instrument page shows: let
     // go of them once when it stops showing, and otherwise leave the instrument
     // to whatever else plays it (the test harness)
-    auto stop_showing = [&] {
-        if (!showing_virtual_) return;
-        showing_virtual_ = false;
+    bool virtual_page = false;
+    if (visible_) {
+        ImGuiStyle& style = ImGui::GetStyle();
+        const ImGuiStyle sdk_style = style;
+        launcher::SetScale(launcher::ScaleFor(io.DisplaySize));
+        ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
+        launcher::ApplyStyle(style, launcher::Scale());
+        ui::ApplyThemeStyle(style);
+        ui::PushThemeFont(ui::kPlain(ui::text::kBody));
+        virtual_page = DrawLab(io, skin_());
+        ImGui::PopFont();
+        style = sdk_style;
+    }
+    if (showing_virtual_ && !virtual_page) {
+        auto& instrument = VirtualInstrument::FromSettings();
         InstrumentInputs held = instrument.Held();
         ReleaseHeldButtons(held);
         instrument.SetHeld(held);
-    };
-
-    if (!visible_) {
-        stop_showing();
-        return;
     }
-    ImGui::SetNextWindowSize(ImVec2(launcher::Px(980), 0), ImGuiCond_FirstUseEver);
-    // End pairs with every Begin, whatever Begin returns
-    if (!ImGui::Begin("Instrument Lab", &visible_)) {
-        ImGui::End();
-        stop_showing();
-        return;
-    }
-
-    InstrumentInputs in = instrument.Held();
-    bool virtual_tab = false;
-    // whole tab names, scrolling past the window's edge rather than cut short
-    if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
-        if (ImGui::BeginTabItem("Virtual instrument")) {
-            virtual_tab = true;
-            DrawVirtualInstrument(in);
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Connected instruments")) {
-            DrawConnectedInstruments();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("MIDI drums")) {
-            DrawMidiDrums();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("MIDI keyboard")) {
-            DrawMidiKeys();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("MIDI guitar")) {
-            DrawMidiGuitar();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Pro instruments")) {
-            DrawProInstruments();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Microphones")) {
-            DrawMicrophones();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Lag")) {
-            DrawLag();
-            ImGui::EndTabItem();
-        }
-        ImGui::EndTabBar();
-    }
-    if (virtual_tab) {
-        showing_virtual_ = true;
-        instrument.SetHeld(in);
-    } else {
-        stop_showing();
-    }
-    ImGui::End();
+    showing_virtual_ = virtual_page;
 }
 
-void InstrumentLabDialog::DrawVirtualInstrument(InstrumentInputs& in) {
+bool InstrumentLabDialog::DrawLab(const ImGuiIO& io, const ui::Skin& skin) {
+    // placed and sized for the game's window, again when that changes size
+    const ImGuiCond place = scale_ == launcher::Scale() ? ImGuiCond_FirstUseEver : ImGuiCond_Always;
+    scale_ = launcher::Scale();
+    const ImVec2 size(std::min(Px(1100), io.DisplaySize.x), std::min(Px(650), io.DisplaySize.y));
+    ImGui::SetNextWindowPos(ImVec2(std::round((io.DisplaySize.x - size.x) * 0.5f),
+                                   std::round((io.DisplaySize.y - size.y) * 0.5f)),
+                            place);
+    ImGui::SetNextWindowSize(size, place);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(Px(820), size.x), std::min(Px(440), size.y)),
+                                        io.DisplaySize);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(30), Px(24)));
+    // the frame is the theme's panel, dragged by any empty part of it. No
+    // navigation: the controllers and the keyboard are the game's meanwhile.
+    const bool drawn = ImGui::Begin("Instrument Lab", nullptr,
+                                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
+                                        ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
+    ImGui::PopStyleVar();
+    // End pairs with every Begin, whatever Begin returns
+    if (!drawn) {
+        ImGui::End();
+        return false;
+    }
+
+    const ImVec2 min = ImGui::GetWindowPos();
+    const ImVec2 max(min.x + ImGui::GetWindowSize().x, min.y + ImGui::GetWindowSize().y);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ui::DrawPanel(dl, min, max, skin);
+    // the corner it's resized by, inside the frame's ornament
+    for (const float reach : {6.0f, 12.0f}) {
+        dl->AddLine(ImVec2(max.x - Px(22), max.y - Px(22) - Px(reach)),
+                    ImVec2(max.x - Px(22) - Px(reach), max.y - Px(22)), color::kMuted, Px(2));
+    }
+    DrawHeader(dl, min, max, skin);
+
+    const float body_top = Px(82);
+    const float list_width = DrawPageList(dl, ImVec2(min.x + Px(24), min.y + body_top), skin);
+    ImGui::SetCursorPos(ImVec2(Px(24) + list_width + Px(20), body_top));
+    // each page keeps its own place when scrolled
+    ImGui::PushID(page_);
+    if (ImGui::BeginChild("page", ImGui::GetContentRegionAvail(), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav)) {
+        const Controls ui(skin);
+        if (page_ == kVirtualPage) {
+            InstrumentInputs in = VirtualInstrument::FromSettings().Held();
+            DrawVirtualInstrument(ui, in);
+            VirtualInstrument::FromSettings().SetHeld(in);
+        } else {
+            DrawPage(ui, page_);
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopID();
+    ImGui::End();
+    return page_ == kVirtualPage;
+}
+
+void InstrumentLabDialog::DrawHeader(ImDrawList* dl, ImVec2 min, ImVec2 max, const ui::Skin& skin) {
+    ui::PaintText(dl, ImVec2(min.x + Px(38), min.y + Px(24)), ui::kCaps(38),
+                  ui::SimpleLook() ? color::kFlatTitle : color::kText, "Instrument Lab");
+    ui::DrawRule(dl, ImVec2(min.x + Px(24), min.y + Px(66)), ImVec2(max.x - Px(24), min.y + Px(70)), skin);
+
+    // the key that closes it, which a click does too
+    std::string key = rex::cvar::GetFlagByName("bind_instrument_lab");
+    if (key.empty()) key = "X";
+    const ui::TextStyle style = ui::kCaps(ui::text::kHelp);
+    const float key_height = Px(22);
+    const float width = std::max(key_height, ui::TextWidth(ui::kCaps(ui::text::kKey), key) + Px(12)) +
+                        Px(10) + ui::TextWidth(style, "Close");
+    const ImVec2 at(max.x - Px(38) - width, min.y + Px(32));
+    ImGui::SetCursorScreenPos(ImVec2(at.x - Px(8), at.y - Px(6)));
+    if (ImGui::InvisibleButton("close", ImVec2(width + Px(16), key_height + Px(12)))) visible_ = false;
+    const ImU32 ink = ImGui::IsItemHovered() ? color::kYellow : color::kText;
+    const float key_width = ui::DrawKeyCap(dl, at, key, key_height);
+    ui::PaintText(dl, ImVec2(at.x + key_width + Px(10), at.y + (key_height - Px(ui::text::kHelp)) * 0.5f),
+                  style, ink, "Close");
+}
+
+float InstrumentLabDialog::DrawPageList(ImDrawList* dl, ImVec2 at, const ui::Skin& skin) {
+    const ui::TextStyle style = ui::kCaps(20);
+    const float height = Px(36), pad = Px(14);
+    float width = 0;
+    for (const char* name : kPageNames) width = std::max(width, ui::TextWidth(style, name) + pad * 2);
+    for (int i = 0; i < kPageCount; i++) {
+        const ImVec2 imin(at.x, at.y + height * float(i));
+        ImGui::SetCursorScreenPos(imin);
+        if (ImGui::InvisibleButton(kPageNames[i], ImVec2(width, height))) page_ = i;
+        if (ImGui::IsItemHovered() && i != page_) {
+            ui::DrawHighlight(dl, imin, ImVec2(imin.x + width, imin.y + height), skin, Px(4), 0.28f);
+        }
+    }
+    // the bar glides in the list's own space, so dragging the window carries it along
+    ui::Rect bar = glide_.Follow({0, float(page_) * height, width, float(page_ + 1) * height}, ImGui::GetTime());
+    bar = {at.x + bar.x0, at.y + bar.y0, at.x + bar.x1, at.y + bar.y1};
+    ui::DrawHighlight(dl, ui::RectMin(bar), ui::RectMax(bar), skin, Px(4));
+    for (int i = 0; i < kPageCount; i++) {
+        const ImVec2 imin(at.x, at.y + height * float(i)), imax(at.x + width, imin.y + height);
+        ui::SplitByBar(dl, imin, imax, bar, [&](bool lit) {
+            ui::PaintText(dl, ImVec2(imin.x + pad, imin.y + (height - Px(style.size)) * 0.5f), style,
+                          lit ? color::kOnYellow : color::kText, kPageNames[i]);
+        });
+    }
+    return width;
+}
+
+void InstrumentLabDialog::DrawVirtualInstrument(const Controls& ui, InstrumentInputs& in) {
     auto& instrument = VirtualInstrument::FromSettings();
 
-    bool connected = REXCVAR_GET(virtual_instrument);
-    if (ImGui::Checkbox("Connected", &connected)) {
-        rex::cvar::SetFlagByName("virtual_instrument", connected ? "true" : "false");
+    const bool connected = REXCVAR_GET(virtual_instrument);
+    if (ui.Row("connected",
+               {.label = "Connected", .value = connected ? "On" : "Off", .on = connected, .value_caps = true},
+               false)) {
+        rex::cvar::SetFlagByName("virtual_instrument", connected ? "false" : "true");
     }
-    ImGui::SameLine();
-    int player = REXCVAR_GET(virtual_instrument_player);
-    ImGui::SetNextItemWidth(launcher::Px(140));
-    if (ImGui::SliderInt("Player", &player, 1, 4)) {
-        rex::cvar::SetFlagByName("virtual_instrument_player", std::to_string(player));
+    // both go round, so either arrow reaches them all
+    const int player = REXCVAR_GET(virtual_instrument_player);
+    const std::string player_name = std::to_string(player);
+    if (const int step = ui.Row("player", {.label = "Player", .value = player_name}, true)) {
+        rex::cvar::SetFlagByName("virtual_instrument_player", std::to_string((player - 1 + step + 4) % 4 + 1));
     }
-
     const InstrumentKind kind = instrument.kind();
-    if (ImGui::BeginCombo("Instrument", InstrumentKindLabel(kind))) {
-        for (InstrumentKind k : kInstrumentKinds) {
-            if (ImGui::Selectable(InstrumentKindLabel(k), k == kind)) instrument.SetKind(k);
-        }
-        ImGui::EndCombo();
+    if (const int step = ui.Row("instrument", {.label = "Instrument", .value = InstrumentKindLabel(kind)}, true)) {
+        const int count = static_cast<int>(std::size(kInstrumentKinds));
+        const int at = static_cast<int>(std::ranges::find(kInstrumentKinds, kind) - std::begin(kInstrumentKinds));
+        instrument.SetKind(kInstrumentKinds[(at + step + count) % count]);
     }
-    ImGui::TextDisabled("Changing the instrument or player unplugs it for a moment.");
-    if (!connected) ImGui::TextDisabled("Not connected; tick Connected to plug it in.");
+    ImGui::Dummy(ImVec2(0, 0));
+    ImGui::TextDisabled("%s", connected ? "Changing the instrument or player unplugs it for a moment."
+                                        : "Not connected; turn Connected on to plug it in.");
 
-    ImGui::Separator();
-    const NavInputs nav = DrawNav();
-    ImGui::Separator();
+    const NavInputs nav = DrawNav(ui);
 
-    if (kind == InstrumentKind::kDrums || kind == InstrumentKind::kKeys ||
-        kind == InstrumentKind::kProGuitarMustang || kind == InstrumentKind::kProGuitarSquier) {
-        ImGui::SliderInt("Velocity", &velocity_, 1, 127);
+    switch (kind) {
+    case InstrumentKind::kGuitar: break;
+    case InstrumentKind::kDrums: ui.Heading("Hits"); break;
+    case InstrumentKind::kKeys: ui.Heading("Keys", "Click to hold or release"); break;
+    case InstrumentKind::kProGuitarMustang:
+    case InstrumentKind::kProGuitarSquier:
+        ui.Heading("Strings", "Fret held on each (0 = open), then pluck");
+        break;
     }
+    if (kind != InstrumentKind::kGuitar) ui.Slider("Velocity", &velocity_, 1, 127);
     const auto velocity = static_cast<uint8_t>(velocity_);
 
     switch (kind) {
     case InstrumentKind::kGuitar:
         in.guitar.nav = nav;
-        DrawGuitar(in.guitar);
+        DrawGuitar(ui, in.guitar);
         break;
     case InstrumentKind::kDrums:
         in.drums.nav = nav;
-        DrawDrums(velocity);
+        DrawDrums(ui, velocity);
         break;
     case InstrumentKind::kKeys:
         in.keys.nav = nav;
-        DrawKeys(in.keys, velocity);
+        DrawKeys(ui, in.keys, velocity);
         break;
     case InstrumentKind::kProGuitarMustang:
     case InstrumentKind::kProGuitarSquier:
         in.pro_guitar.nav = nav;
-        DrawProGuitar(in.pro_guitar, kind, velocity);
+        DrawProGuitar(ui, in.pro_guitar, kind, velocity);
         break;
     }
 
-    ImGui::Separator();
-    DrawReport(kind);
+    DrawReport(ui, kind);
 }
 
 }

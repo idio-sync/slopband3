@@ -53,9 +53,9 @@ Test Controllers shows the buttons themselves, not what they fret.
 Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrument
 (guitar, drums, keys, or a Mustang or Squier pro guitar) as its own player (player 2
 by default) and plays it with the mouse, showing the exact data it sends. It is a tool
-for checking how the game reads each instrument without the hardware. Its other tabs
-(Connected instruments, MIDI drums, MIDI keyboard, MIDI guitar, Microphones, Pro instruments, Lag) are
-described below.
+for checking how the game reads each instrument without the hardware. Its other tabs,
+down its left side (Connected instruments, MIDI drums, MIDI keyboard, MIDI guitar, Pro
+instruments, Microphones, Lag), are described below.
 
 <img src="images/instrument-lab.png" alt="The Instrument Lab's virtual guitar: green, yellow and orange held, whammy at 0.6, and the XInput bytes it sends" width="600">
 

@@ -243,7 +243,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   binds::Register("bind_music_video_later", [] { band3::video::NudgeMusicVideo(-0.05); });
   binds::Register("bind_visualizer_style", [] { band3::visualizer::StepStyle(); });
   binds::Register("bind_visualizer_preset", [] { band3::visualizer::StepPreset(); });
-  d.instrument_lab = std::make_unique<band3::input::InstrumentLabDialog>(nullptr);
+  d.instrument_lab = std::make_unique<band3::input::InstrumentLabDialog>(
+      nullptr, [&d]() -> const band3::launcher::ui::Skin& { return d.ingame_settings->ReadySkin(); });
   binds::Register("bind_instrument_lab", [&d] {
     if (d.instrument_lab && !d.hidden) d.instrument_lab->Toggle();
   });

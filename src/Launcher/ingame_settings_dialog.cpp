@@ -664,6 +664,12 @@ InGameSettingsDialog::PadReading InGameSettingsDialog::ReadPads() {
     return out;
 }
 
+const ui::Skin& InGameSettingsDialog::ReadySkin() {
+    skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
+    skin_->Poll();
+    return *skin_;
+}
+
 void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     const ui::OnlineClock::time_point now = ui::OnlineClock::now();
     PollOnline(now);
@@ -693,8 +699,7 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     {
         FontScope font(kBodySize);
         PadReading pads = input_held_ ? ReadPads() : PadReading{};
-        skin_->Load(host_.game_data_root ? host_.game_data_root() : std::filesystem::path());
-        skin_->Poll();
+        ReadySkin();
         ui::SetLook(ui::LookFromSetting(REXCVAR_GET(launcher_style)));
         // a join request's box takes the input before the screen under it,
         // which then sees none: no pads, keys or mouse this frame
