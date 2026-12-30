@@ -672,6 +672,12 @@ void Party::AutoStart(bool in_song, bool between_songs, Clock::time_point now) {
 
 void Party::Tick(const GameView& game, Autopilot::Game& pilot, int64_t unix_now, Clock::time_point now) {
     game_ = game;
+    // While a song loads, the game's clock still has where its preview got to,
+    // which can be near the end. It counts from when it's been at the start.
+    constexpr int32_t kStartMs = 10000;
+    if (!was_in_song_) clock_started_ = false;
+    if (game_.in_game && game_.position_ms >= 0 && game_.position_ms < kStartMs) clock_started_ = true;
+    if (!clock_started_) game_.position_ms = -1;
     Follow(unix_now, now);
     // the song it was starting has gone from the queue
     if (pilot_.Busy() && !pilot_.Song().empty() && !queue_.Get(starting_)) {

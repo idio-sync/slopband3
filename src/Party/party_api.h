@@ -222,6 +222,7 @@ private:
     // The host took over, or a song was backed out of before it began: none
     // starts by itself until the host starts one
     bool held_ = false;
+    bool clock_started_ = false;  // the song's clock has been at its start
     bool settled_ = false;      // Settle
     bool asked_host_ = false;   // the game has said a host is needed
     std::map<int, int> fails_;  // songs' automatic starts that failed, by entry

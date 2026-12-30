@@ -647,8 +647,16 @@ TEST_CASE("The next players are told as a song ends") {
     const std::string ann = r.Join("Ann");
     r.Guest(ann, "add", R"(,"song":"two","parts":["guitar"],"difficulty":{"guitar":"easy"})");
     r.view.length_ms = 200000;
-    r.view.position_ms = 100000;
+    // loading, with the clock where the song's preview got to
+    r.view.position_ms = 190000;
     r.Play("one");
+    CHECK_FALSE(r.party.Screen(r.now).soon);
+    CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
+    CHECK(r.Guest(ann, "state")["state"]["game"]["position_ms"].Number(0) == -1);
+    r.view.position_ms = 0;
+    r.Tick();
+    r.view.position_ms = 100000;
+    r.Tick();
     CHECK_FALSE(r.party.Screen(r.now).soon);
     CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
     r.view.position_ms = 170000;
