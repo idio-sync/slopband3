@@ -136,6 +136,7 @@ add_executable(band3_tests
     enumerated_items_test.cpp
     open_ahead_test.cpp
     announce_batch_test.cpp
+    quiet_wait_test.cpp
     legacy_options_test.cpp
     achievement_banners_test.cpp
     window_capture_test.cpp

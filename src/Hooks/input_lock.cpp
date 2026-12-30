@@ -14,6 +14,7 @@
 #include "src/Input/gamepad_guitar.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
+#include "src/Input/last_press.h"
 #include "src/Input/menu_shortcut.h"
 #include "src/Input/mouse_menus_driver.h"
 #include "src/Input/song_state.h"
@@ -171,7 +172,10 @@ extern "C" REX_FUNC(rex_sub_8283FB80) {
     band3::song_pause::AddPress(user, read, base);
     band3::input::AddMouseMenuPresses(user, read);
     std::optional<uint16_t> buttons;
-    if (read) buttons = read->gamepad.buttons;
+    if (read) {
+        buttons = read->gamepad.buttons;
+        band3::input::NotePress(*buttons, read->gamepad.thumb_ly);
+    }
     band3::input::GameChordPads().OnState(user, buttons, band3::input::ChordPads::Clock::now());
     band3::input::PlayAsGuitar(user, read);
     band3::input::ProbeUiRoundTrip();
