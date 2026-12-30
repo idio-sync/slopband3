@@ -52,3 +52,10 @@ TEST_CASE("a fill's textures are of the size SDL puts in the blocks they're for"
     CHECK(kFills[1].edge * kFills[1].edge <= 2u << 20);
     CHECK(kFills[1].edge * kFills[1].edge * kFills[1].per_block == 16u << 20);
 }
+
+TEST_CASE("a replaced mesh arena is the next spare unless the arena grew") {
+    CHECK(KeepAsSpare(72, 18, 72, 18));
+    CHECK(KeepAsSpare(108, 18, 72, 18));
+    CHECK_FALSE(KeepAsSpare(72, 18, 108, 18));
+    CHECK_FALSE(KeepAsSpare(72, 18, 72, 27));
+}

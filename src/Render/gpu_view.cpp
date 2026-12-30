@@ -905,6 +905,11 @@ struct GpuRenderer::Impl {
     // the arena a rebuild this frame replaced; the copy pass copies out of it
     // and then releases it (the handle mustn't be used after release)
     Buffer old_arena_verts, old_arena_indices;
+    // In a song (song_memory.h): a second pair of the arena's size, which the
+    // next rebuild moves into instead of making one; what it replaced is the
+    // spare after that
+    Buffer spare_arena_verts, spare_arena_indices;
+    bool arena_spare = false;
     Buffer pool_verts[2], pool_indices[2];  // by frame serial & 1
     Buffer bones;  // this frame's skinned draws' bones, one after another
 
@@ -2636,11 +2641,16 @@ bool GpuRenderer::Impl::PlaceInArena() {
             ++it;
         }
         // The old buffers live until this frame's copy pass copies out of
-        // them and releases them. Ones a failed frame left go first.
+        // them and releases them, or keeps them as the spare. Ones a failed
+        // frame left go first.
         ReleaseBuffer(old_arena_verts);
         ReleaseBuffer(old_arena_indices);
         old_arena_verts = std::exchange(arena_verts, Buffer{});
         old_arena_indices = std::exchange(arena_indices, Buffer{});
+        // the song's spare, if any; one too small is remade by Reserve
+        const SDL_GPUBuffer* const spare[] = {spare_arena_verts.buffer, spare_arena_indices.buffer};
+        arena_verts = std::exchange(spare_arena_verts, Buffer{});
+        arena_indices = std::exchange(spare_arena_indices, Buffer{});
         arena_vert_count = arena_index_count = 0;
         // twice what goes in, with Reserve's extra half, so rebuilds are rare
         auto twice = [](uint64_t bytes, uint32_t least) {
@@ -2653,6 +2663,14 @@ bool GpuRenderer::Impl::PlaceInArena() {
                      twice(uint64_t(indices) * 2, least / 4))) {
             return false;
         }
+        if (frame_in_song)
+            REXLOG_INFO("native view gpu: the song's mesh arena starts over with {:.1f} MB of {} "
+                        "MB, {}",
+                        double(uint64_t(verts) * sizeof(Vertex) + uint64_t(indices) * 2) / 1048576,
+                        (arena_verts.size + arena_indices.size) >> 20,
+                        spare[0] == arena_verts.buffer && spare[1] == arena_indices.buffer
+                            ? "in its spare"
+                            : "newly made");
     }
     for (Mesh* m : to_arena) {
         m->in_arena = true;
@@ -5533,6 +5551,16 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         }
         SDL_EndGPUCopyPass(copy);
     }
+    if (arena_spare && old_arena_verts.buffer && old_arena_indices.buffer &&
+        song_memory::KeepAsSpare(old_arena_verts.size, old_arena_indices.size, arena_verts.size,
+                                 arena_indices.size)) {
+        // Refilled at the next rebuild. A frame in flight that still draws
+        // from it then is waited for on the GPU, by SDL's barriers.
+        ReleaseBuffer(spare_arena_verts);
+        ReleaseBuffer(spare_arena_indices);
+        spare_arena_verts = std::exchange(old_arena_verts, Buffer{});
+        spare_arena_indices = std::exchange(old_arena_indices, Buffer{});
+    }
     ReleaseBuffer(old_arena_verts);
     ReleaseBuffer(old_arena_indices);
 
@@ -7351,6 +7379,15 @@ void GpuRenderer::Impl::KeepSongMemory(const RasterOptions& o) {
     case song_memory::Step::kTake: break;
     }
     const auto start = std::chrono::steady_clock::now();
+    // The arena's spare first, so the fills don't take its room. Reserve adds
+    // half to what it's asked for: two thirds gives the arena's own size.
+    if (!Reserve(spare_arena_verts, SDL_GPU_BUFFERUSAGE_VERTEX, arena_verts.size / 3 * 2) ||
+        !Reserve(spare_arena_indices, SDL_GPU_BUFFERUSAGE_INDEX, arena_indices.size / 3 * 2)) {
+        DropSongMemory();
+        song_memory_plan.Failed();
+        return;
+    }
+    arena_spare = true;
     uint64_t bytes = 0;
     for (const song_memory::Fill& f : song_memory::kFills) {
         SDL_GPUTextureCreateInfo ti{};
@@ -7375,8 +7412,9 @@ void GpuRenderer::Impl::KeepSongMemory(const RasterOptions& o) {
         }
         bytes += f.bytes();
     }
-    REXLOG_INFO("native view gpu: set {} MB aside for the song's textures in {:.1f} ms",
-                bytes >> 20,
+    REXLOG_INFO("native view gpu: set {} MB aside for the song's textures and {} MB for its "
+                "meshes in {:.1f} ms",
+                bytes >> 20, (spare_arena_verts.size + spare_arena_indices.size) >> 20,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                     .count());
 }
@@ -7385,6 +7423,9 @@ void GpuRenderer::Impl::DropSongMemory() {
     for (SDL_GPUTexture* t : song_memory_fills)
         if (t) SDL_ReleaseGPUTexture(device, t);
     song_memory_fills.clear();
+    ReleaseBuffer(spare_arena_verts);
+    ReleaseBuffer(spare_arena_indices);
+    arena_spare = false;
 }
 
 void GpuRenderer::Impl::Evict() {

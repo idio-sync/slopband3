@@ -19,6 +19,12 @@
 // them kHoldSeconds while SDL tidies (behind the loading, as before), then lets
 // go all but one a block. That one keeps SDL from giving the block back, and
 // the song's textures go in the room beside it.
+//
+// Meshes need a block of their own now and then: the arena is only appended
+// to, and once full it starts over in new buffers (PlaceInArena), 90 MB in a
+// song. With a full band that was one to four minutes apart, 3 or 4 repeated
+// frames each time (2026-12-29). So a second pair of buffers is made with the
+// fills, and the arena moves between the two.
 namespace band3::render::song_memory {
 
 struct Fill {
@@ -43,6 +49,13 @@ constexpr double kHoldSeconds = 1.0;
 // per_block'th kept, each block that's filled has one, wherever it starts, and
 // so does the last, if less than full.
 constexpr bool Stays(const Fill& f, uint32_t i) { return i % f.per_block == f.per_block - 1; }
+
+// Whether the arena's buffers a rebuild replaced are its next spare: not when
+// it had to grow, since the next one wouldn't fit in them.
+constexpr bool KeepAsSpare(uint32_t old_verts, uint32_t old_indices, uint32_t new_verts,
+                           uint32_t new_indices) {
+    return old_verts >= new_verts && old_indices >= new_indices;
+}
 
 enum class Step {
     kNone,

@@ -1559,9 +1559,10 @@ REXCVAR_DEFINE_BOOL(native_view_premake_arrays, true, "Band3/Advanced/Native ren
     "made 19 (about 12 ms). The picture is the same; off makes them as before, to compare");
 
 REXCVAR_DEFINE_BOOL(native_view_song_memory, true, "Band3/Advanced/Native renderer",
-    "On Vulkan (Linux), set about 144 MB of video memory aside as a song loads, for the textures "
-    "its later shots show for the first time. Without it SDL_gpu may need another block of memory "
-    "at a camera cut, and then rearranges what it has for several frames, 10 to 30 ms each: a "
+    "On Vulkan (Linux), set about 234 MB of video memory aside as a song loads: 144 for the "
+    "textures its later shots show for the first time, 90 for a second copy of the buffers its "
+    "meshes go in, used in turn. Without it SDL_gpu may need another block of memory "
+    "at a camera cut or when those buffers fill up, and then rearranges what it has for several frames, 10 to 30 ms each: a "
     "stutter. Given back when the song ends. The picture is the same. Off takes memory only as "
     "it's needed, as before, to compare; applies from the next song");
 

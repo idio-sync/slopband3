@@ -331,7 +331,7 @@ What each does, how it was measured and why it defaults as it does. The
   passes from 24 to 25 to 13 to 15), and its four first-sight frames from 115 to 127 ms in
   all to 92 to 106 (168 to 180 before the pools were warmed and targets made ahead); the
   process's video memory in its 60 s slice stayed 536 to 539 MB.
-- `native_view_song_memory` (on; Vulkan): sets about 144 MB of video memory aside as a song
+- `native_view_song_memory` (on; Vulkan): sets about 234 MB of video memory aside as a song
   loads (`song_memory.h`). SDL_gpu's Vulkan side places resources in blocks of 16 MB (up to
   2 MB each) or 64 MB and more; when one fits nowhere, it takes another block and marks every
   block with more than one gap, whose contents the next presents copy elsewhere
@@ -339,7 +339,10 @@ What each does, how it was measured and why it defaults as it does. The
   song, a cut to textures of new size classes set it off. band3 fills blocks with textures
   once the song's arena and pools are made, waits a second for the tidying that causes behind
   the loading (with the GPU idle after each frame: SDL tidies a block only with no upload to
-  it under way), and lets go all but one a block; the rest go when the song ends.
+  it under way), and lets go all but one a block; the rest go when the song ends. The mesh
+  arena's buffers (72 MB of vertices, 18 MB of indices) set it off too: only appended to, they
+  start over in new ones when full, every one to four minutes with a full band. So a second
+  pair is made first, and the arena moves between the two.
 - `native_view_shader_variants` (on): draws the common venue
   materials with variants of `mesh.hlsl`'s `PSMain` compiled with some of its `kShade*` flags
   fixed and its own texture filtering left out (`build_shaders.py`'s `MESH_VARIANTS`,
