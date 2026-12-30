@@ -492,6 +492,11 @@ TEST_CASE("the question names what was dropped") {
 TEST_CASE("a folder used where it is says when its songs come") {
     CHECK(UsedMessage({fs::path("Customs")}, false).line ==
           "Customs is one of your song folders now. Its songs are there when the game starts.");
+    // by its name: a long path would be cut before it
+    const fs::path deep = fs::temp_directory_path() / std::string(80, 'x') / "Customs";
+    CHECK(UsedMessage({deep}, false).line.starts_with("Customs is one of"));
+    CHECK(UsedMessage({deep / ""}, false).line.starts_with("Customs is one of"));
+    CHECK(UsedMessage({deep.root_path()}, false).line.starts_with(deep.root_path().string() + " is one of"));
     CHECK(UsedMessage({"a", "b"}, true).line ==
           "2 folders are among your song folders now. Their songs are there the next time band3 starts.");
 }

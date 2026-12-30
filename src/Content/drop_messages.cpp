@@ -90,6 +90,14 @@ std::string OtherLine(Other other, const std::string& name) {
     return {};
 }
 
+// a folder by its own name, as its whole path would lose that end when it's
+// cut short; a drive by its path
+std::string FolderName(const fs::path& folder) {
+    return Shown(song_zip::Utf8(IsDriveRoot(folder)      ? folder
+                                : folder.has_filename() ? folder.filename()
+                                                        : folder.parent_path().filename()));
+}
+
 void Say(std::string& text, const std::string& sentence) {
     if (sentence.empty()) return;
     if (!text.empty()) text += ' ';
@@ -182,10 +190,9 @@ Message AskMessage(const std::vector<fs::path>& folders, bool in_game) {
     if (folders.size() > 1) {
         message.line = "You dropped " + std::to_string(folders.size()) + " big folders of songs.";
     } else if (IsDriveRoot(first)) {
-        message.line = Shown(song_zip::Utf8(first)) + " is a whole drive.";
+        message.line = FolderName(first) + " is a whole drive.";
     } else {
-        message.line = Shown(song_zip::Utf8(first.has_filename() ? first.filename() : first.parent_path().filename())) +
-                       " is a big folder of songs.";
+        message.line = FolderName(first) + " is a big folder of songs.";
     }
     const bool one = folders.size() == 1;
     message.detail = "band3 can use " + std::string(one ? "it where it is" : "them where they are") +
@@ -198,7 +205,7 @@ Message AskMessage(const std::vector<fs::path>& folders, bool in_game) {
 Message UsedMessage(const std::vector<fs::path>& folders, bool in_game) {
     const bool one = folders.size() == 1;
     return {.title = one ? "Folder added" : "Folders added",
-            .line = (one ? Shown(song_zip::Utf8(folders.front())) + " is one of your song folders now. Its"
+            .line = (one ? FolderName(folders.front()) + " is one of your song folders now. Its"
                          : std::to_string(folders.size()) + " folders are among your song folders now. Their") +
                     std::string(" songs are there ") +
                     (in_game ? "the next time band3 starts." : "when the game starts.")};
