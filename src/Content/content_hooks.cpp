@@ -1,17 +1,22 @@
 #include "content_hooks.h"
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <rex/kernel/object/object_table.h>
 #include <rex/kernel/thread_registry.h>
 #include <rex/kernel/types/content.h>
+#include <rex/kernel/types/io.h>
 #include <rex/kernel/types/status.h>
 #include <rex/logging/logger.h>
 #include <rex/memory/mapped_ptr.h>
@@ -45,6 +50,7 @@
 
 extern "C" void __imp__XContentCreateCrossTitleEnumerator(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__XContentCrossTitleCreate(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__XboxContent__Poll(PPCContext& ctx, uint8_t* base);
 
 namespace {
 
@@ -160,41 +166,94 @@ u32 Complete(MappedVoid overlapped_ptr, kx::X_RESULT result) {
     return kx::X_ERROR_IO_PENDING;
 }
 
-// XamContentCreateEx for one of band3's packages, which are read-only
+// Opens one of band3's packages as `root`. They're read-only, so only the modes
+// that open what's there do.
+kx::CompletionOptions OpenLive(const band3::content::Package& package, u32 mode, const std::string& root) {
+    constexpr kx::X_RESULT kErrorFileCorrupt = 0x00000570;
+    constexpr u32 kOpen = 2;
+    kx::X_RESULT result = kx::X_ERROR_ACCESS_DENIED;
+    u32 disposition = 0;
+    if (mode == 3 || mode == 4) {  // OPEN_EXISTING, OPEN_ALWAYS
+        if (band3::content::MountLivePackage(package, root)) {
+            result = kx::X_ERROR_SUCCESS;
+            disposition = kOpen;
+        } else {
+            result = kErrorFileCorrupt;
+        }
+    }
+    REXLOG_DEBUG("content: opened {} as {}: -> {:#x}", package.header.content_id, root, result);
+    return kx::CompletionOptions{.result = result,
+                                 .extended_error = kx::XHRESULTFromWin32(result),
+                                 .length = disposition};
+}
+
+// XamContentCreateEx for one of band3's packages
 u32 CreateLive(u32 user_index, MappedString root_name, MappedVoid content_data_ptr, u32 flags,
                MappedU32 disposition_ptr, MappedU32 license_mask_ptr, u32 cache_size,
                u64 content_size, MappedVoid overlapped_ptr) {
     const auto* package = LivePackage(content_data_ptr.As<const XCONTENT_DATA*>());
-    const u32 mode = flags & 0xF;
-    auto run = [package, mode, root = std::string(root_name.GetValue()), disposition_ptr,
+    auto run = [package, mode = flags & 0xF, root = std::string(root_name.GetValue()), disposition_ptr,
                 license_mask_ptr]() mutable -> kx::CompletionOptions {
-        constexpr kx::X_RESULT kErrorFileCorrupt = 0x00000570;
-        constexpr u32 kOpen = 2;
-        kx::X_RESULT result = kx::X_ERROR_ACCESS_DENIED;
-        u32 disposition = 0;
-        if (mode == 3 || mode == 4) {  // OPEN_EXISTING, OPEN_ALWAYS
-            if (band3::content::MountLivePackage(*package, root)) {
-                result = kx::X_ERROR_SUCCESS;
-                disposition = kOpen;
-                if (license_mask_ptr) *license_mask_ptr = package->header.license_mask;
-            } else {
-                result = kErrorFileCorrupt;
-            }
+        const kx::CompletionOptions opened = OpenLive(*package, mode, root);
+        if (license_mask_ptr && opened.result == kx::X_ERROR_SUCCESS) {
+            *license_mask_ptr = package->header.license_mask;
         }
-        if (disposition_ptr) *disposition_ptr = disposition;
-        REXLOG_DEBUG("content: opened {} as {}: -> {:#x}", package->header.content_id, root, result);
-        return kx::CompletionOptions{.result = result,
-                                     .extended_error = kx::XHRESULTFromWin32(result),
-                                     .length = disposition};
+        if (disposition_ptr) *disposition_ptr = *opened.length;
+        return opened;
     };
     rex::kernel::IOverlappedDispatcher* dispatcher = band3::sdk::Overlapped();
     if (!overlapped_ptr || !dispatcher) return run().result;
-    // deferred, as the SDK does it: RB3 only tells its song manager about a
-    // mount it saw pending first, and without that a song's files are looked
-    // for in the game's own archive instead of the package
     if (disposition_ptr) *disposition_ptr = 0;
     dispatcher->CompleteDeferred(overlapped_ptr.GetGuestAddress(), std::move(run));
     return kx::X_ERROR_IO_PENDING;
+}
+
+// RB3 opens its packages one after another, each once the last is open, and the
+// SDK's deferred completion waits 100 ms before it starts: over a minute for a
+// folder of 650. So band3 opens them on a thread of its own, and XboxContent::Poll
+// completes the call. It can't complete as it's made: RB3 only tells its song
+// manager about a mount it saw pending first, and without that a song's files are
+// looked for in the game's own archive instead of the package.
+struct PendingOpen {
+    std::future<kx::CompletionOptions> opened;
+    MappedU32 license_mask;
+    u32 license = 0;
+};
+// by overlapped; the game's thread alone makes these calls and polls them
+std::unordered_map<u32, PendingOpen> g_pending_opens;
+
+// XContentCrossTitleCreate for one of band3's packages, as XboxContent::Poll
+// calls it: always with an overlapped, and for no disposition
+u32 CrossTitleCreateLive(u32 user_index, MappedString root_name, MappedVoid content_data_ptr, u32 flags,
+                         MappedU32 disposition_ptr, MappedU32 license_mask_ptr, u32 cache_size,
+                         u64 content_size, MappedVoid overlapped_ptr) {
+    const auto* package = LivePackage(content_data_ptr.As<const XCONTENT_DATA*>());
+    std::packaged_task<kx::CompletionOptions()> open(
+        [package, mode = flags & 0xF, root = std::string(root_name.GetValue())] {
+            return OpenLive(*package, mode, root);
+        });
+    kx::XOverlappedSetResult(overlapped_ptr.As<void*>(), kx::X_ERROR_IO_PENDING);
+    g_pending_opens.insert_or_assign(
+        overlapped_ptr.GetGuestAddress(),
+        PendingOpen{open.get_future(), license_mask_ptr, package->header.license_mask});
+    std::thread(std::move(open)).detach();
+    return kx::X_ERROR_IO_PENDING;
+}
+
+// completes the call made with this overlapped, if its package is open by now
+void CompleteOpen(u32 overlapped) {
+    const auto it = g_pending_opens.find(overlapped);
+    if (it == g_pending_opens.end()) return;
+    if (it->second.opened.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    rex::kernel::IOverlappedDispatcher* dispatcher = band3::sdk::Overlapped();
+    if (!dispatcher) return;
+    PendingOpen pending = std::move(it->second);
+    g_pending_opens.erase(it);
+    const kx::CompletionOptions opened = pending.opened.get();
+    if (pending.license_mask && opened.result == kx::X_ERROR_SUCCESS) {
+        *pending.license_mask = pending.license;
+    }
+    dispatcher->Complete(overlapped, opened);
 }
 
 u32 CloseLive(MappedString, MappedVoid overlapped_ptr) {
@@ -515,11 +574,12 @@ extern "C" REX_FUNC(XContentCreateCrossTitleEnumerator) {
 
 // RB3 opens what the cross-title enumerator listed through this (recompiled)
 // function, which looks XamContentCreateInternal up in the SDK's own registry,
-// so band3's packages are opened here; it takes XamContentCreateEx's arguments
+// so band3's packages are opened here; it takes XamContentCreateEx's arguments.
+// Only XboxContent::Poll calls it.
 extern "C" REX_FUNC(XContentCrossTitleCreate) {
     const auto* data = ContentData(base, ctx.r5.u32);
     if (LivePackage(data)) {
-        rex::ppc::GuestToHostThunk<CreateLive>(ctx, base);
+        rex::ppc::GuestToHostThunk<CrossTitleCreateLive>(ctx, base);
         return;
     }
     const std::string root_name = GuestString(base, ctx.r4.u32);
@@ -530,6 +590,14 @@ extern "C" REX_FUNC(XContentCrossTitleCreate) {
     __imp__XContentCrossTitleCreate(ctx, base);
     REXLOG_DEBUG("content: cross-title create root '{}' file '{}' flags {:#x} -> {:#x}", root_name,
                  file, flags & 0xF, ctx.r3.u32);
+}
+
+// XboxContent::Poll(XboxContent*): asks for its package to be opened, then checks
+// its overlapped each time
+extern "C" REX_FUNC(XboxContent__Poll) {
+    constexpr u32 kXboxContent_Overlapped = 4;
+    CompleteOpen(REX_LOAD_U32(ctx.r3.u32 + kXboxContent_Overlapped));
+    __imp__XboxContent__Poll(ctx, base);
 }
 
 // XamContentCreateEnumerator(user, device, type, flags, items_per_enumerate,

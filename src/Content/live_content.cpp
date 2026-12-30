@@ -274,7 +274,10 @@ void StopLiveContent() {
 }
 bool MountLivePackage(const Package& package, std::string_view root_name) {
     // a package the SDK has open on this root goes first, as it does for CREATE_ALWAYS
-    (void)band3::sdk::Runtime()->GetContentManager().CloseContent(root_name);
+    // (none once band3 is quitting, which the thread opening a package may outlive)
+    rex::kernel::TitleRuntime* runtime = band3::sdk::Runtime();
+    if (!runtime) return false;
+    (void)runtime->GetContentManager().CloseContent(root_name);
     std::lock_guard lock(g_mutex);
     UnmountLocked(root_name);  // band3's own earlier mount of this root, if any
     const std::string mount = std::format("\\Device\\Band3Content\\{}", ++g_next_mount);
