@@ -1077,6 +1077,7 @@ struct GpuRenderer::Impl {
 
     // a frame's work, kept between frames to avoid allocating
     std::vector<Mesh*> to_pool, to_arena;
+    std::vector<ArenaCopy> arena_copies;  // to_arena's, on the GPU
     std::vector<Tex*> new_textures;
     // An array that grew: only the old layers holding textures sent in an
     // earlier frame are copied, with their written levels (Tex::levels); a
@@ -2615,6 +2616,7 @@ bool GpuRenderer::Impl::PlaceInArena() {
                 frames_bytes += bytes_of(*m.keep);
         }
         const ArenaKeep what = ArenaRebuildKeep(keep_bytes, frames_bytes, kMaxArenaBytes);
+        const size_t first_kept = to_arena.size();
         for (auto it = meshes.begin(); it != meshes.end();) {
             Mesh& m = it->second;
             if (!m.in_arena) {
@@ -2640,6 +2642,9 @@ bool GpuRenderer::Impl::PlaceInArena() {
             indices += IndexSlots(*m.keep);
             ++it;
         }
+        // in the order they lie in, so neighbours are copied together
+        std::sort(to_arena.begin() + first_kept, to_arena.end(),
+                  [](const Mesh* a, const Mesh* b) { return a->arena_vertex < b->arena_vertex; });
         // The old buffers live until this frame's copy pass copies out of
         // them and releases them, or keeps them as the spare. Ones a failed
         // frame left go first.
@@ -5503,6 +5508,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
         send(0, pool_v, 0, pool_vert_count * uint32_t(sizeof(Vertex)), true);
         send(pool_index_at, pool_i, 0, pool_index_count * 2, true);
         uint32_t mesh_at = arena_at;
+        arena_copies.clear();
         for (const Mesh* m : to_arena) {
             const Geometry& g = *m->keep;
             const uint32_t vsize = uint32_t(g.verts.size() * sizeof(Vertex));
@@ -5510,21 +5516,13 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             const uint32_t vto = m->first_vertex * uint32_t(sizeof(Vertex));
             const uint32_t ito = m->first_index * 2;
             // from the old arena (kept by a rebuild) or the last frame's pool
-            auto copy_in = [&](const Buffer& verts, uint32_t vertex, const Buffer& indices,
-                               uint32_t index) {
-                SDL_GPUBufferLocation src{verts.buffer, vertex * uint32_t(sizeof(Vertex))};
-                SDL_GPUBufferLocation dst{arena_verts.buffer, vto};
-                SDL_CopyGPUBufferToBuffer(copy, &src, &dst, vsize, false);
-                src = {indices.buffer, index * 2};
-                dst = {arena_indices.buffer, ito};
-                SDL_CopyGPUBufferToBuffer(copy, &src, &dst, isize, false);
-            };
-            if (m->arena_vertex != ~0u) {
-                copy_in(old_arena_verts, m->arena_vertex, old_arena_indices, m->arena_index);
-                continue;
-            }
-            if (m->pool_vertex != ~0u) {
-                copy_in(last_pool_v, m->pool_vertex, last_pool_i, m->pool_index);
+            if (!m->FromCpu()) {
+                const bool old = m->arena_vertex != ~0u;
+                AddArenaCopy(arena_copies,
+                             {old ? 0u : 1u, old ? m->arena_vertex : m->pool_vertex,
+                              m->first_vertex, uint32_t(g.verts.size()),
+                              old ? m->arena_index : m->pool_index, m->first_index,
+                              IndexSlots(g)});
                 continue;
             }
             send(mesh_at, arena_verts, vto, vsize, false);
@@ -5532,6 +5530,23 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
             send(mesh_at, arena_indices, ito, isize, false);
             mesh_at = Align(mesh_at + isize, 16);
         }
+        for (const ArenaCopy& c : arena_copies) {
+            const Buffer& verts = c.source ? last_pool_v : old_arena_verts;
+            const Buffer& indices = c.source ? last_pool_i : old_arena_indices;
+            constexpr uint32_t kVertex = sizeof(Vertex);
+            SDL_GPUBufferLocation src{verts.buffer, c.from_vertex * kVertex};
+            SDL_GPUBufferLocation dst{arena_verts.buffer, c.to_vertex * kVertex};
+            if (c.vertices)
+                SDL_CopyGPUBufferToBuffer(copy, &src, &dst, c.vertices * kVertex, false);
+            src = {indices.buffer, c.from_index * 2};
+            dst = {arena_indices.buffer, c.to_index * 2};
+            if (c.indices) SDL_CopyGPUBufferToBuffer(copy, &src, &dst, c.indices * 2, false);
+        }
+        if (frame_in_song && old_arena_verts.buffer)
+            REXLOG_INFO("native view gpu: {} of {} meshes copied on the GPU in {} runs",
+                        std::count_if(to_arena.begin(), to_arena.end(),
+                                      [](const Mesh* m) { return !m->FromCpu(); }),
+                        to_arena.size(), arena_copies.size());
         send(bones_at, bones, 0, bone_bytes, true);
         uint32_t tex_at = textures_at;
         for (const Tex* tx : new_textures) {

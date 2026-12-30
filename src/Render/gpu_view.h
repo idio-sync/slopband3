@@ -673,6 +673,30 @@ inline double ClockKeep(bool in_song, bool drawn_in_song, bool across_worlds,
                         double keep_seconds) {
     return in_song && drawn_in_song && across_worlds ? keep_seconds : 0;
 }
+// Meshes copied into the arena on the GPU, from the buffers it replaces or the
+// last frame's pool: `source` says which, the rest is in vertices and indices.
+struct ArenaCopy {
+    uint32_t source = 0;
+    uint32_t from_vertex = 0, to_vertex = 0, vertices = 0;
+    uint32_t from_index = 0, to_index = 0, indices = 0;
+};
+// Adds a mesh's copy to `runs`, in one with the last if it goes on where that
+// ends on both sides. SDL_gpu puts four barriers around each buffer copy, so a
+// rebuild's few thousand meshes, copied one by one, held the GPU 18 to 24 ms
+// (a Steam Deck, 2026-12-29).
+inline void AddArenaCopy(std::vector<ArenaCopy>& runs, const ArenaCopy& c) {
+    if (!runs.empty()) {
+        ArenaCopy& r = runs.back();
+        if (r.source == c.source && r.from_vertex + r.vertices == c.from_vertex &&
+            r.to_vertex + r.vertices == c.to_vertex && r.from_index + r.indices == c.from_index &&
+            r.to_index + r.indices == c.to_index) {
+            r.vertices += c.vertices;
+            r.indices += c.indices;
+            return;
+        }
+    }
+    runs.push_back(c);
+}
 // What a rebuild (at twice the kept size) keeps: everything within its keep
 // (kKeep); if twice `keep_bytes` (including the frame's new meshes) exceeds
 // `cap` (kMaxArenaBytes), those drawn within kEvictAfter frames (kFrames);

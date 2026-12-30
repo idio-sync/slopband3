@@ -342,7 +342,9 @@ What each does, how it was measured and why it defaults as it does. The
   it under way), and lets go all but one a block; the rest go when the song ends. The mesh
   arena's buffers (72 MB of vertices, 18 MB of indices) set it off too: only appended to, they
   start over in new ones when full, every one to four minutes with a full band. So a second
-  pair is made first, and the arena moves between the two.
+  pair is made first, and the arena moves between the two. The kept meshes are copied in
+  the order they lie in, neighbours in one copy (`AddArenaCopy`): SDL puts four barriers around
+  each, and one by one a rebuild held the GPU 18 to 24 ms.
 - `native_view_shader_variants` (on): draws the common venue
   materials with variants of `mesh.hlsl`'s `PSMain` compiled with some of its `kShade*` flags
   fixed and its own texture filtering left out (`build_shaders.py`'s `MESH_VARIANTS`,

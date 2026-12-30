@@ -540,3 +540,30 @@ TEST_CASE("growing a texture array never holds more than twice the cap at once")
     CHECK(bounded);
     CHECK(reaches_cap);
 }
+
+TEST_CASE("arena copies that go on from each other on both sides are one") {
+    std::vector<ArenaCopy> runs;
+    AddArenaCopy(runs, {0, 100, 0, 10, 300, 0, 30});
+    AddArenaCopy(runs, {0, 110, 10, 5, 330, 30, 12});
+    REQUIRE(runs.size() == 1);
+    CHECK(runs[0].from_vertex == 100);
+    CHECK(runs[0].to_vertex == 0);
+    CHECK(runs[0].vertices == 15);
+    CHECK(runs[0].from_index == 300);
+    CHECK(runs[0].to_index == 0);
+    CHECK(runs[0].indices == 42);
+    // a gap where a mesh was let go
+    AddArenaCopy(runs, {0, 120, 15, 5, 342, 42, 6});
+    CHECK(runs.size() == 2);
+    // the indices go on but the vertices don't, and the other way around
+    AddArenaCopy(runs, {0, 126, 20, 4, 348, 48, 6});
+    CHECK(runs.size() == 3);
+    AddArenaCopy(runs, {0, 130, 24, 4, 360, 54, 6});
+    CHECK(runs.size() == 4);
+    // goes on in the destination only
+    AddArenaCopy(runs, {0, 134, 30, 4, 366, 60, 6});
+    CHECK(runs.size() == 5);
+    // from another buffer
+    AddArenaCopy(runs, {1, 138, 34, 4, 372, 66, 6});
+    CHECK(runs.size() == 6);
+}
