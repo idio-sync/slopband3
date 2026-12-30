@@ -58,6 +58,7 @@
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
+#include "Content/profiles.h"
 #include "Content/save_import.h"
 #include "Audio/music_readahead.h"
 #include "Hooks/deluxe_settings.h"
@@ -397,6 +398,8 @@ class Band3App : public rex::app::TitleApp {
     band3::song_cache::DeletePending(user_data);
     // a save imported or restored in the settings, before the game loads its saves
     ApplyImportedSave(user_data);
+    // and a copy of each profile's save as it was before this game
+    BackUpSaves(user_data);
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Music video marks: can't write the icon");
     }
@@ -708,6 +711,28 @@ class Band3App : public rex::app::TitleApp {
     } else {
       REXLOG_INFO("Save import: applied {}; the save it replaced is in {}", result.source,
                   rex::string::PathToUTF8(result.backup));
+    }
+  }
+
+  // each profile's save copied to save_backups, the newest few kept
+  // (save_import.h); a failure is only logged
+  static void BackUpSaves(const std::filesystem::path& user_data) {
+    for (const auto& done : band3::save_import::BackUpSaves(user_data, band3::save_import::NowStamp())) {
+      const std::string profile = band3::profiles::XuidText(done.xuid);
+      if (!done.folder.empty()) {
+        REXLOG_INFO("Save backups: copied profile {}'s save to {}{}", profile,
+                    rex::string::PathToUTF8(done.folder),
+                    done.deleted ? "; old automatic backups deleted: " + std::to_string(done.deleted) : "");
+      }
+      if (done.damaged) {
+        REXLOG_WARN(
+            "Save backups: profile {}'s save looks damaged, so it isn't backed up and the older "
+            "backups are kept: {} If progress is missing, Settings > Game > Profile > Restore a "
+            "backup puts one back",
+            profile, done.problem);
+      } else if (!done.problem.empty()) {
+        REXLOG_WARN("Save backups: profile {}: {}", profile, done.problem);
+      }
     }
   }
 

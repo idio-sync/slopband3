@@ -571,13 +571,26 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
                      (box.details[i].empty() ? 0 : Px(text::kChip + 3)) + Px(8);
         names[i] = std::move(lines);
     }
+    std::vector<float> pitches(heights);
     float options_h = 0;
-    for (const float oh : heights) options_h += oh + Px(2);
-    const float choices_h = std::max(options_h, pictured ? pic_h + Px(2) : 0.0f);
+    for (float& pitch : pitches) options_h += pitch += Px(2);
     const float title_h = Px(text::kBoxTitle + 2) * float(title_lines.size());
     const float body_h = Px(text::kBodyLine) * float(body_lines.size());
     const float prog_h = box.progress ? Px(22) : 0.0f;
-    const float h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + prog_h + Px(20) + choices_h + Px(24);
+    const float rest_h = Px(34) + title_h + (body_lines.empty() ? 0 : Px(10) + body_h) + prog_h + Px(20) + Px(24);
+    // more choices than the screen has room for scroll, clear of the help bar
+    const bool scrolls = options_h > max.y - min.y - Px(60) - rest_h;
+    const float room = scrolls ? std::max(max.y - min.y - Px(120) - rest_h, Px(62)) : options_h;
+    ChoiceSpan visible{0, int(box.options.size())};
+    if (scrolls) {
+        box.first -= int(ImGui::GetIO().MouseWheel);
+        // to the selection when it moves, so the wheel can leave it behind
+        visible = VisibleChoices(pitches, room, box.first, box.selected != box.shown ? box.selected : -1);
+        box.first = visible.first;
+        box.shown = box.selected;
+    }
+    const float choices_h = std::max(room, pictured ? pic_h + Px(2) : 0.0f);
+    const float h = rest_h + choices_h;
     const ImVec2 bmin(std::round((min.x + max.x - w) * 0.5f),
                       std::round(std::max(min.y + Px(30), (min.y + max.y - h) * 0.5f)));
     const ImVec2 bmax(bmin.x + w, bmin.y + h);
@@ -638,15 +651,23 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
     }
     int hovered = -1;
     Rect bar;
-    if (box.selected >= 0 && box.selected < int(box.options.size())) {
+    if (box.selected >= visible.first && box.selected < visible.first + visible.count) {
         float sy = y;
-        for (int i = 0; i < box.selected; i++) sy += heights[size_t(i)] + Px(2);
+        for (int i = visible.first; i < box.selected; i++) sy += pitches[size_t(i)];
         bar = box.glide.Follow(
             ToRect(ImVec2(col_left, sy), ImVec2(col_right, sy + heights[size_t(box.selected)])),
             ImGui::GetTime());
         DrawHighlight(dl, RectMin(bar), RectMax(bar), skin, Px(3));
     }
-    for (size_t i = 0; i < box.options.size(); i++) {
+    if (scrolls) {
+        // where the list is
+        const float count = float(box.options.size());
+        const float thumb = std::max(room * float(visible.count) / count, Px(20));
+        const float ty = y + (room - thumb) * float(visible.first) / std::max(count - float(visible.count), 1.0f);
+        dl->AddRectFilled(ImVec2(col_right + Px(6), ty), ImVec2(col_right + Px(9), ty + thumb),
+                          IM_COL32(255, 255, 255, 120), Px(2));
+    }
+    for (size_t i = size_t(visible.first); i < size_t(visible.first + visible.count); i++) {
         const ImVec2 omin(col_left, y), omax(col_right, y + heights[i]);
         const std::string& label = box.options[i];
         const bool dim = i < box.dimmed.size() && box.dimmed[i];
@@ -669,7 +690,7 @@ int DrawBox(ImDrawList* dl, ImVec2 min, ImVec2 max, const Box& box, const Skin& 
             }
         });
         if (ImGui::IsMouseHoveringRect(omin, omax)) hovered = int(i);
-        y += heights[i] + Px(2);
+        y += pitches[i];
     }
     return hovered;
 }

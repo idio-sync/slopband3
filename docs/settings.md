@@ -452,6 +452,21 @@ band3 had before it had profiles, so its save stays where it was. The song cache
 global options are shared by every profile. Online play goes by the name of the profile player 1
 starts with; switching player 1's profile changes it at the next start.
 
+### Save backups
+
+Each time the game starts, band3 copies every profile's save to `save_backups` in the user data
+folder before the game opens it, and keeps the last 10 copies of each profile (about 4.4 MB
+each). A save that hasn't changed since its last backup isn't copied again, so starting without
+playing pushes nothing out. A save that's damaged isn't copied either, and the older backups stay.
+
+If progress goes missing, use Settings > Game > Profile > **Restore a backup**. The list shows
+when each save was last written, whose it is, and whether it's an automatic backup or one made
+before an import. The one you pick replaces your save the next time the game starts, in the
+profile it came from unless you pick another; the save it replaces is backed up first.
+
+band3 only deletes the automatic copies. Backups made before an import or a restore, and deleted
+profiles, stay until you delete them.
+
 ## Xbox 360 saves
 
 Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 progress over from a
@@ -467,10 +482,9 @@ Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 pro
 3. The import replaces your save the next time the game starts: press Play on the launcher, or,
    in game, restart band3 when it asks.
 
-The save it replaces is kept in `save_backups` in the user data folder, a folder per import.
-**Restore a backup** puts one back the same way, in the profile it came from unless you pick
-another. Only the profile is imported: the song cache and the game's global options stay this
-PC's.
+The save it replaces is kept with the other [save backups](#save-backups), and **Restore a
+backup** puts it back. Only the profile is imported: the song cache and the game's global options
+stay this PC's.
 
 ## DLC and custom songs
 

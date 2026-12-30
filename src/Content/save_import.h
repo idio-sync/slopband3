@@ -1,5 +1,5 @@
-// Importing a Rock Band 3 save from an Xbox 360, and putting back the saves
-// it replaced.
+// Importing a Rock Band 3 save from an Xbox 360, the backups of saves, and
+// putting one back.
 //
 // The 360 keeps the save as an STFS package ("CON"), Content/<XUID>/45410914/
 // 00000001/band3, with one file in it, save.dat. The SDK keeps the same
@@ -14,6 +14,17 @@
 // applied at the next start, before the game mounts its saves (OnPostSetup).
 // Applying copies the save it replaces to <user data>/save_backups/<when>/
 // first; a restore stages a backup's save.dat the same way.
+//
+// Each start also copies every profile's save there (BackUpSaves), so a bad
+// autosave or a crash costs an evening at most. A backup's folder:
+//   band3/save.dat   the save package, as in the profile's folder
+//   band3.header     its header
+//   note.txt         what it was made for
+//   xuid.txt         the profile's XUID
+//   written.txt      when the save was last written, as NowStamp's
+//   automatic.txt    only in one a start made: a number, higher in newer ones.
+//                    Those are the only ones band3 deletes.
+// (a deleted profile's whole folder goes there too: profiles.h, BackUpFolder)
 
 #pragma once
 #include <cstdint>
@@ -29,8 +40,19 @@ namespace band3::save_import {
 // the save revisions Rock Band 3 (TU5) loads
 inline constexpr uint32_t kOldestRevision = 0x8F;
 inline constexpr uint32_t kNewestRevision = 0x98;
-// far over a real save (4.4 MB at 0x98), to turn down a wrong file early
+// far over a real save, to turn down a wrong file early
 inline constexpr uint64_t kMaxSaveBytes = 16ull << 20;
+// every save of kNewestRevision: ProfileMgr::Init adds up the most of
+// everything a save can hold, and the game always writes that much. It loads a
+// shorter one without a word, the rest being whatever its buffer held.
+inline constexpr uint64_t kNewestSaveBytes = 4434217;
+// Where a save of kNewestRevision has the scores (SongStatusMgr), which
+// BandProfile::SaveFixed encrypts: a seed of 4 bytes, little-endian, picked at
+// random for every save, then kScoresBytes scrambled with it (Rand2).
+inline constexpr size_t kScoresAt = 2912547;
+inline constexpr size_t kScoresBytes = 1422136;
+// the automatic backups kept of each profile
+inline constexpr size_t kAutomaticKept = 10;
 
 struct Inspection {
     bool ok = false;
@@ -48,6 +70,11 @@ struct Inspection {
 Inspection Inspect(const std::filesystem::path& file);
 // the checks on a save.dat's own bytes: "" or why the game wouldn't read it
 std::string CheckSave(std::span<const uint8_t> save, uint32_t* revision = nullptr);
+// Whether two saves hold the same: the same bytes, or the same once the scores
+// are unscrambled. The game saves on its way to the main menu though nothing
+// was played, and the new seed changes all of the scores' bytes. False when it
+// can't be told (another revision or size, whose scores' place isn't known).
+bool SameProgress(std::span<const uint8_t> a, std::span<const uint8_t> b);
 
 // Staging. "" or why not, for each that can fail.
 
@@ -94,13 +121,47 @@ struct Backup {
     // its folder's name (NowStamp's)
     std::string stamp;
     uint64_t size = 0;
-    // what replaced it ("before importing <source>")
+    // what it was made for ("before importing <source>")
     std::string note;
     // the profile it was; 0 for a backup from before there were profiles
     uint64_t xuid = 0;
+    // when the save in it was last written, as NowStamp's; "" for a backup
+    // from before that was kept
+    std::string written;
+    // its number among the automatic backups, higher in newer ones whatever
+    // the clock said; none for any other backup
+    std::optional<uint64_t> automatic;
 };
 // every backup with a save.dat in it, newest first
 std::vector<Backup> Backups(const std::filesystem::path& user_data);
+// a backup in a list: when its save is from, whose it is (`profile`, "" to
+// leave it out), and what it was made for
+struct BackupText {
+    std::string label;
+    std::string detail;
+};
+BackupText Describe(const Backup& backup, std::string_view profile);
+
+// what BackUpSaves did about one profile's save
+struct StartBackup {
+    uint64_t xuid = 0;
+    // the backup made; empty when the save is as its newest backup has it, or
+    // it couldn't be made
+    std::filesystem::path folder;
+    // the old automatic backups deleted for it
+    int deleted = 0;
+    // the save isn't one the game can read whole: not backed up, and the
+    // older backups all kept
+    bool damaged = false;
+    // what went wrong, in making it or in deleting an old one
+    std::string problem;
+};
+// Copies the save of every profile to save_backups/<stamp> (or <stamp>-2 ...)
+// and keeps kAutomaticKept such copies of each. Run at a start, after
+// ApplyPending and before the game mounts its saves. The saves themselves are
+// only read; profiles without one are left out.
+std::vector<StartBackup> BackUpSaves(const std::filesystem::path& user_data, std::string_view stamp);
+
 // stages a backup's save.dat, which ApplyPending then puts back, for the
 // profile `xuid` (0: the one it was)
 std::string StageRestore(const std::filesystem::path& user_data, const Backup& backup, uint64_t xuid = 0);
