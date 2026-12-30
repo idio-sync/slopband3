@@ -331,9 +331,10 @@ that instrument. It shows beside their name.
 **Parts.** When a queued song starts, the game gives each player the instrument and difficulty they
 signed up with, on a controller that plays it. Someone who gave no difficulty chooses just that, and
 a player nobody signed up for chooses both. Two guitar controllers go to whoever had them
-last, otherwise guitar to the first and bass to the second. On Rock Band 3 Deluxe, a singer can
-have joined with any instrument nobody signed up to play. A player can go back and change
-theirs while others are still choosing.
+last, otherwise guitar to the first and bass to the second. Vocals only go to a player with a
+microphone's controller. Without one, the game adds a singer, as **All Instruments Mode** does, so
+nobody with an instrument is made to sing. A player can go back and change theirs while others are
+still choosing.
 
 **Names.** During a song, and once a player has picked their part, the game shows the name of the
 guest signed up for that instrument in place of the player's own.

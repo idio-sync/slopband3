@@ -476,6 +476,11 @@ BandPicks Party::Picks() const {
     return PickParts(*entry, game_.band, pad_guests_);
 }
 
+std::optional<int> Party::Singer() const {
+    const Entry* entry = queue_.Get(starting_);
+    return entry && !was_in_song_ ? VocalsSignUp(*entry) : std::nullopt;
+}
+
 void Party::Follow(int64_t unix_now, Clock::time_point now) {
     const bool results = Autopilot::AfterSong(game_.screen);
     if (!game_.screen.empty()) named_screen_ = game_.screen;

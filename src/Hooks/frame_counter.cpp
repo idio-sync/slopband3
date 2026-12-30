@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstdint>
 #include "generated/band3_init.h"
+#include "src/Hooks/auto_singer.h"
 #include "src/Hooks/autoplay.h"
 #include "src/Hooks/band_size.h"
 #include "src/Hooks/char_physics_hooks.h"
@@ -80,6 +81,7 @@ extern "C" REX_FUNC(App__DrawRegular)
     band3::band_size::RunFrame(ctx, base);
     band3::head_to_head::RunFrame(ctx, base);
     band3::party_queue::RunBandFrame(ctx, base);
+    band3::auto_singer::RunFrame(ctx, base);
     band3::autoplay::RunFrame(ctx, base);
     band3::quit_button::RunFrame(ctx, base);
     __imp__App__DrawRegular(ctx, base);

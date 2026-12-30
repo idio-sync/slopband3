@@ -34,6 +34,12 @@ TEST_CASE("the band's vocals come from its members and the harmonies flag") {
     CHECK(FromSnapshot(game).vocals == "harmonies");
     game.band[2].exists = false;
     CHECK(FromSnapshot(game).vocals == "none");
+    // the singer without a controller is in no slot of the band
+    game.harmonies = false;
+    game.auto_singer = band3::test::AutoSinger::kHarmonies;
+    CHECK(FromSnapshot(game).vocals == "harmonies");
+    game.auto_singer = band3::test::AutoSinger::kLead;
+    CHECK(FromSnapshot(game).vocals == "lead");
 }
 
 TEST_CASE("the state event carries the song, or null before any") {

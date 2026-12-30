@@ -32,13 +32,14 @@ SignUp SignUpFor(const Entry& entry, size_t instrument) {
 
 constexpr int kDrumKit = 0, kGuitar = 1, kMic = 2, kKeyboard = 3;  // ControllerType
 
-// in the order they're given. A singer may have joined with any instrument.
+// in the order they're given
 std::vector<Part> Plays(int controller) {
     switch (controller) {
-        case kDrumKit: return {Part::kDrums, Part::kVocals};
-        case kGuitar: return {Part::kGuitar, Part::kBass, Part::kKeys, Part::kVocals};
-        case kKeyboard: return {Part::kKeys, Part::kVocals};
-        default: return {Part::kVocals};  // a pro guitar's player chooses between its own parts
+        case kDrumKit: return {Part::kDrums};
+        case kGuitar: return {Part::kGuitar, Part::kBass, Part::kKeys};
+        case kMic: return {Part::kVocals};
+        case kKeyboard: return {Part::kKeys};
+        default: return {};  // a pro guitar's player chooses between its own parts
     }
 }
 
@@ -60,11 +61,10 @@ BandPicks PickParts(const Entry& entry, const std::array<BandMember, Remote::kPl
     std::array<SignUp, kInstruments> ups;
     for (size_t i = 0; i < kInstruments; i++) ups[i] = SignUpFor(entry, i);
     std::array<bool, kInstruments> gone{};
-    bool keyboard = false, mic = false;
+    bool keyboard = false;
     for (const BandMember& m : band) {
         if (!m.place.joined) continue;
         if (m.controller == kKeyboard) keyboard = true;
-        if (m.controller == kMic) mic = true;
         if (const auto part = PartOfTrack(m.track); m.picked && part) gone[static_cast<size_t>(*part)] = true;
     }
 
@@ -76,7 +76,6 @@ BandPicks PickParts(const Entry& entry, const std::array<BandMember, Remote::kPl
             const size_t i = static_cast<size_t>(part);
             // left to the controller made for it, if there is one
             if (part == Part::kKeys && m.controller != kKeyboard && keyboard) continue;
-            if (part == Part::kVocals && m.controller != kMic && mic) continue;
             if (gone[i] || !ups[i].Taken() || (own && !ups[i].Has(guests[pad]))) continue;
             gone[i] = true;
             picks[pad] = BandPick{part, ups[i].harmonies, ups[i].difficulty};
@@ -87,6 +86,11 @@ BandPicks PickParts(const Entry& entry, const std::array<BandMember, Remote::kPl
         for (size_t pad = 0; pad < band.size(); pad++) give(pad, own);
     }
     return picks;
+}
+
+std::optional<int> VocalsSignUp(const Entry& entry) {
+    const SignUp up = SignUpFor(entry, static_cast<size_t>(Part::kVocals));
+    return up.Taken() ? std::optional(up.difficulty) : std::nullopt;
 }
 
 void NotePadGuests(const Entry& entry, const std::array<BandMember, Remote::kPlayers>& band, PadGuests& guests) {

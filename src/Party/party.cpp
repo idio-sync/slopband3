@@ -21,6 +21,7 @@
 #include "party_input.h"
 #include "queue_preview.h"
 #include "src/Audio/master_volume.h"
+#include "src/Hooks/auto_singer.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Launcher/config_file.h"
 #include "src/Lights/hotspot.h"
@@ -366,6 +367,7 @@ void Run(Runtime& rt) {
             SetBandRules({});
             SetBandNames({});
             SetBandPicks({}, 0);
+            auto_singer::SetSignUp({});
             SetPreviewSong({});
             rt.Show(nullptr);
             continue;
@@ -411,6 +413,7 @@ void Run(Runtime& rt) {
                           board && screen->over_scene});
             SetBandNames(rt.party.Names());
             SetBandPicks(rt.party.Picks(), rt.party.Starts());
+            auto_singer::SetSignUp(rt.party.Singer());
             // the song list plays it, so only over that
             const bool preview = board && screen->over_scene && !screen->next.empty();
             SetPreviewSong(preview ? screen->next.front().shortname : std::string());
@@ -429,6 +432,7 @@ void Run(Runtime& rt) {
     SetBandRules({});
     SetBandNames({});
     SetBandPicks({}, 0);
+    auto_singer::SetSignUp({});
     SetPreviewSong({});
     rt.Show(nullptr);
     songs.join();

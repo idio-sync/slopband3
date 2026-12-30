@@ -24,7 +24,9 @@ LiveState FromSnapshot(const test::GameStateSnapshot& game) {
     const bool vocalist = std::ranges::any_of(game.band, [](const test::BandMember& m) {
         return m.exists && m.track_type == kTrackVocals;
     });
-    state.vocals = !vocalist ? "none" : game.harmonies ? "harmonies" : "lead";
+    const bool harmonies = vocalist ? game.harmonies : game.auto_singer == test::AutoSinger::kHarmonies;
+    const bool sung = vocalist || game.auto_singer != test::AutoSinger::kNone;
+    state.vocals = !sung ? "none" : harmonies ? "harmonies" : "lead";
     for (size_t i = 0; i < state.band.size(); i++) {
         const test::BandMember& m = game.band[i];
         if (m.exists && m.track_type < std::size(kParts)) {

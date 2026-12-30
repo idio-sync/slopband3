@@ -94,20 +94,26 @@ TEST_CASE("Keys go to a keyboard, or a guitar without one") {
     CHECK(picks[1]->part == Part::kKeys);
 }
 
-TEST_CASE("A singer may have joined with an instrument, if nobody has a mic's controller") {
+TEST_CASE("Nobody with an instrument is made the singer") {
     Entry entry;
-    SignUp(entry, Part::kGuitar, kAnn);
     SignUp(entry, Part::kVocals, kBo, kEasy);
-    BandPicks picks = PickParts(entry, Players{Choosing(kGuitar), Choosing(kGuitar), {}, {}}, {});
-    CHECK(picks[0]->part == Part::kGuitar);
-    CHECK(picks[1] == BandPick{Part::kVocals, false, kEasy});
-    // Bo sang on the first last time
-    picks = PickParts(entry, Players{Choosing(kGuitar), Choosing(kGuitar), {}, {}}, {kBo, 0, 0, 0});
-    CHECK(picks[0]->part == Part::kVocals);
-    CHECK(picks[1]->part == Part::kGuitar);
-    picks = PickParts(entry, Players{Choosing(kGuitar), Choosing(kGuitar), Choosing(kMic), {}}, {});
-    CHECK_FALSE(picks[1]);
-    CHECK(picks[2]->part == Part::kVocals);
+    const Players band{Choosing(kGuitar), Choosing(kDrumKit), Choosing(kKeyboard), Choosing(kProGuitar)};
+    CHECK(PickParts(entry, band, {}) == BandPicks{});
+    // not even one Bo has played on
+    CHECK(PickParts(entry, band, {kBo, 0, 0, 0}) == BandPicks{});
+    // the guitar still gets what's signed up for on it
+    SignUp(entry, Part::kGuitar, kAnn, kHard);
+    CHECK(PickParts(entry, band, {})[0] == BandPick{Part::kGuitar, false, kHard});
+}
+
+TEST_CASE("Vocals are signed up for by the lead or a harmony, at the first difficulty said") {
+    Entry entry;
+    SignUp(entry, Part::kGuitar, kAnn, kHard);
+    CHECK_FALSE(VocalsSignUp(entry));
+    SignUp(entry, Part::kVocals, kBo);
+    CHECK(VocalsSignUp(entry) == kNoDifficulty);
+    SignUp(entry, Part::kHarm2, kCy, kExpert);
+    CHECK(VocalsSignUp(entry) == kExpert);
 }
 
 TEST_CASE("Anyone on a harmony makes it harmonies") {

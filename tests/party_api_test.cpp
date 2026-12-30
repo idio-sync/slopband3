@@ -611,6 +611,21 @@ TEST_CASE("The players of a song started from the queue get what they signed up 
     CHECK(r.party.Picks() == BandPicks{});
 }
 
+TEST_CASE("A song started from the queue says who sings it, before its parts are chosen") {
+    Rig r;
+    r.Login();
+    const std::string ann = r.Join("Ann");
+    r.Guest(ann, "add", R"(,"song":"one","parts":["vocals"],"difficulty":{"vocals":"hard"})");
+    r.Tick();
+    CHECK_FALSE(r.party.Singer());
+    r.Host("start", ",\"entry\":0");
+    CHECK(r.party.Singer() == 2);
+    r.Go("part_difficulty_screen");
+    CHECK(r.party.Singer() == 2);
+    r.Play("one");
+    CHECK_FALSE(r.party.Singer());
+}
+
 TEST_CASE("The next players are told as a song ends") {
     Rig r;
     const std::string ann = r.Join("Ann");

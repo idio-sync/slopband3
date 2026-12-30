@@ -109,6 +109,8 @@ public:
     BandNames Names() const;
     // what the players choosing parts for the song being started signed up for
     BandPicks Picks() const;
+    // VocalsSignUp for the song being started
+    std::optional<int> Singer() const;
     // how many songs have been started from the queue
     int Starts() const { return starts_; }
 
